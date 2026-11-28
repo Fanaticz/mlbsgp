@@ -2,6 +2,13 @@
 
 ## 2026-11-28 session
 
+### Kalshi slips: a banner when Novig pays more
+Max, 11-28: looks much better; if Novig is higher than Kalshi, make that clear.
+
+- A Kalshi NBA or NFL slip whose Novig price is higher than Kalshi's has an amber banner under its numbers (`kslip` in `public/nba_scan.html`): "NOVIG PAYS MORE · 4.20x there, 4.04x here · +25.0% at Novig". Novig's price in the numbers line stays amber as before (there also when the two are equal).
+- The slip's own EV, QK $ and Bet button are still Kalshi's: the Bet button still buys on Kalshi. Not on a dimmed kept bet.
+- **Checked**: drawn in a phone-sized browser on a made-up slip. **Not checked**: the live board.
+
 ### Novig page drawn as cards like the Kalshi tabs; the whole board a step lighter
 Max, 11-28, a screenshot of the Novig All tab (two Kyshawn George rows, each with running green and amber text about Kalshi): that's hard to tell what's going on; group Novig like we do Kalshi; take a fresh view of the board; I feel like it's too dark?
 

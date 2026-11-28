@@ -134,6 +134,9 @@
   .slip .s2 .snum { flex:1 1 auto; min-width:0; }
   .slip .s2 .sx { color:var(--txt); font-weight:600; font-size:14px; }
   .slip .s2 .sx.nvb { color:var(--accent); }
+  .slip .nvmore { flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px;
+    background:rgba(247,177,60,.12); color:var(--txt); font-size:12.5px; font-variant-numeric:tabular-nums; }
+  .slip .nvmore b { color:var(--accent); font-size:12px; letter-spacing:.03em; }
   /* every slip the same background; a kept bet the last Fetch did not price is dimmed (.old) and says so */
   .row.slip, .row.slip:hover { background:var(--row); }
   .slip .s3.betform { margin-top:2px; }
@@ -637,6 +640,10 @@ function kslip(c, first, last) {
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span></div>` +
     `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+    // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
+    // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
+    (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>NOVIG PAYS MORE</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
+      (Number.isFinite(c.novig_ev) ? ` · ${pct(c.novig_ev)} at Novig` : "") + `</span></div>` : "") +
     (inLine || btn || msg ? `<div class="s3 kbetrow betform">${inLine}${btn}${msg ? `<span class="kmsg">${esc(msg)}</span>` : ""}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
