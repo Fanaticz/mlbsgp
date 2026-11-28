@@ -2,6 +2,16 @@
 
 ## 2026-11-28 session
 
+### Kalshi NBA and NFL tabs: a player's card opens with his total at risk
+Max, 11-28, a screenshot of the Kalshi NBA tab: show the total at risk for a player better, it's hard to tell.
+
+- **Before**: each row said what was on that slip alone; a player's other slips were under "+N more", in a grey "Already on" line, or in the Bet button's text.
+- **Now** (`riskStrip` in `public/nba_scan.html`): a green strip above the player's first row: the total dollars in over all his slips, the QK $ the Bet button holds him to (the largest among his slips above fair) with a bar, how many slips and what they pay if all hit, then each slip's dollars and payout. The bar and the QK $ turn amber when the total is more than 2% over. Tapping the strip unfolds his slips.
+- **What is counted**: every slip with him in it on any of the sport's boards, on screen or not (folded, under Min EV, swiped away), a teammate slip included, as the Bet button counts. Also what Kalshi holds with his name in its title that no row matches, marked "(not on the board)"; the button's sizing does not count those.
+- **Which dollars**: what Kalshi says is held; this device's own note of a bet only while Kalshi's list has none of that slip. The button still sizes off the larger of the two, so its "Bet $X more" can be a few dollars under the strip's gap.
+- **Gone**: the grey "Already on" line on these two tabs (the strip lists the same). The button that read "$250 is on Demin · bet a typed stake" reads "QK $ is on Demin · bet a typed stake". A row's own "On Kalshi" line is unchanged. "Hide my bets" hides the strip.
+- **Checked**: the page drawn in a phone-sized and a desktop browser on made-up rows and positions (three players, one over his QK $, one position off the board; totals add up; a tap unfolds). **Not checked**: against the live account or a teammate slip.
+
 ### Kalshi NBA combined-stat slips: Overs only, and Novig is not asked
 Max, 11-28: remove the Nos, just do Overs for this; no reason to ask Novig for these, it doesn't let you combine them.
 
