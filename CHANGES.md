@@ -2,6 +2,14 @@
 
 ## 2026-11-28 session
 
+### Kalshi player card: bet any slip from its row, Novig's price back beside Kalshi's
+Max, 11-28, a screenshot of Kyshawn George's card ($188 over his QK $, no button on any slip): what do the grey lines vs black lines mean; I'd rather not expand each row to bet it; can we re-add the Novig price on Kalshi.
+
+- **Bet from the row** (`kslip` in `public/nba_scan.html`): every slip above fair has a stake box and a Bet button on the row. With room left on him the button reads "Bet $82" and an empty box bets that; a typed stake is bet as typed and the button changes to "Bet $25" as it is typed. With no room the box reads "no room" and the button "Bet": it places only a typed stake. Before, a slip with no room had no button and its row had to be opened to type one.
+- **Novig's price**: each slip reads "Kalshi 5.01x ↗ · Novig 5.13x · fair …", both in white; Novig's is amber when it pays at least what Kalshi does. "Novig —" where Novig has no price (hover says why). It had shrunk to a grey "NV 5.13x" in the redraw.
+- **Grey and black**: a dimmed slip is a bet you hold that the last Fetch did not price (its line says "not priced by the last Fetch"); while a pass runs, slips it has not reached yet are dimmed too. The lighter background on some slips was the touch "hover" sticking after a tap and meant nothing: slips now all have the same background.
+- **Checked**: drawn in a phone-sized browser on made-up data; typing in a box changes its button. **Not checked**: a real press of the new button against Kalshi (the press goes through the same `kalshiBet` as before, with the stake from the box or the room left).
+
 ### One bankroll: Kalshi and Novig money on a player count against the same QK $
 Max, 11-28, after the entry below: like same risk, it's all one bankroll.
 

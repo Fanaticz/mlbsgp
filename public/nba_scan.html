@@ -132,6 +132,12 @@
   .slip .s2 { flex:2 1 330px; display:flex; align-items:center; gap:8px; min-width:0; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; }
   .slip .s2 .snum { flex:1 1 auto; min-width:0; }
   .slip .s2 .sx { color:var(--txt); font-weight:600; font-size:14px; }
+  .slip .s2 .sx.nvb { color:var(--accent); }
+  /* every slip the same background; a kept bet the last Fetch did not price is dimmed (.old) and says so */
+  .row.slip, .row.slip:hover { background:var(--bg); }
+  .slip .s3.betform { margin-top:2px; }
+  .slip .s3 .stake { flex:none; width:84px; margin-left:auto; padding:7px 8px; font-size:16px; }
+  .slip .s3 .stake + .kb { margin-left:0; }
   .slip .s2 .re { flex:none; margin-left:0; }
   .slip .s3 { flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; cursor:default; }
   .slip .sin { flex:1 1 auto; min-width:0; color:var(--pos); font-size:12.5px; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -563,32 +569,41 @@ function kslip(c, first, last) {
   const stake = !c.ghost && c.ev > 0 ? kbetStake(c) : 0;
   const inLine = on > 0 ? `<span class="sin">✓ <b>${usd(on)}</b> in` + (r.pays > 0 ? ` · pays <b>${usd(r.pays)}</b>` : "") + `</span>` :
     held(c).length ? `<span class="sin">${heldLine(c).replace(/^<div class="betline">|<\/div>$/g, "")}</span>` : "";
-  const btn = stake > 0 ? `<button type="button" class="kb${first ? " go" : ""}" data-kbet="${esc(rk(c))}"` +
-    ` title="Buys this combo on Kalshi now for this amount: the slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">Bet $${stake.toLocaleString()} at ${c.slip_x.toFixed(2)}x</button>` : "";
-  const nums = [`<span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`,
+  // Every slip above fair has its stake box and Bet button on the row (Max, 11-28: I'd rather not expand each
+  // row to bet it). An empty box bets what the button says, the room left on him; a typed stake is bet as typed.
+  // A slip with no room left says so in the box and bets only a typed stake.
+  const typed = KSTAKE.get(rk(c)) || "", can = !c.ghost && c.ev > 0;
+  const btn = can ? `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${stake}" min="0" step="1" inputmode="decimal" placeholder="${stake > 0 ? "other $" : "no room"}" value="${esc(typed)}"` +
+    ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />` +
+    `<button type="button" class="kb${first ? " go" : ""}" data-kbet="${esc(rk(c))}"${stake > 0 ? "" : ` data-need="1"`}` +
+    ` title="Buys this combo on Kalshi now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
+    `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>` : "";
+  // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
+  const nv = c.novig_x ? `Novig <span class="sx${c.novig_x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${c.novig_x.toFixed(2)}x</span>` :
+    c.stub || c.ghost ? null : `<span title="${c.kind === "nest" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
+  const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
     `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
-    c.novig_x ? `<span title="What Novig's slip pays for the same legs">NV ${c.novig_x.toFixed(2)}x</span>` : null,
     c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
     c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span></div>` +
     `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
-    (inLine || btn || msg ? `<div class="s3 kbetrow">${inLine}${btn}${msg ? `<span class="kmsg">${esc(msg)}</span>` : ""}</div>` : "") +
+    (inLine || btn || msg ? `<div class="s3 kbetrow betform">${inLine}${btn}${msg ? `<span class="kmsg">${esc(msg)}</span>` : ""}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 let KBETTING = false;
 async function kalshiBet(b) {
   const id = b.dataset.kbet, c = S && S.rows.find(r => rk(r) === id), f = b.closest(".row") && b.closest(".row").querySelector(".det");
   if (!c || KBETTING) return;
-  const typed = (f ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
+  const typed = (f && f.querySelector(".stake") ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
-  if (b.dataset.need && !(typed > 0)) { if (f) f.querySelector(".stake").focus(); return; }
+  if (b.dataset.need && !(typed > 0)) { const box = (f || b.closest(".row")).querySelector(".stake"); if (box) box.focus(); return; }
   KSTAKE.delete(id);
   const stake = typed > 0 ? typed : kbetStake(c);
   if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, open the row and type a stake."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
-  if (f) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
+  if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
   KBETTING = true; b.disabled = true; KMSG.set(id, `placing $${stake}…`); render();
   let msg = "";
   try {
@@ -1100,7 +1115,9 @@ function render() {
     });
     rowsEl.querySelectorAll("[data-del]").forEach(b => b.onclick = () => bets({ del: b.dataset.del }));
     rowsEl.querySelectorAll("[data-kbet]").forEach(b => b.onclick = () => kalshiBet(b));
-    rowsEl.querySelectorAll("[data-ks]").forEach(i => i.oninput = () => { i.value ? KSTAKE.set(i.dataset.ks, i.value) : KSTAKE.delete(i.dataset.ks); });
+    rowsEl.querySelectorAll("[data-ks]").forEach(i => i.oninput = () => { i.value ? KSTAKE.set(i.dataset.ks, i.value) : KSTAKE.delete(i.dataset.ks);
+      const kb = i.dataset.rec != null && i.closest(".s3").querySelector(".kb"), v = parseFloat(i.value), rec = parseFloat(i.dataset.rec);
+      if (kb) kb.textContent = v > 0 ? `Bet $${v.toLocaleString()}` : rec > 0 ? `Bet $${rec.toLocaleString()}` : "Bet"; });
     rowsEl.querySelectorAll(".betform input").forEach(i => { i.onkeydown = e => { if (e.key === "Enter") i.closest(".betform").querySelector("[data-add], [data-kbet]").click(); };
       if (i.dataset.ks) { i.onblur = () => setTimeout(() => { if (!i.closest(".betform").contains(document.activeElement)) render(); }, 150); return; }   // a Kalshi stake is bet with its button, never saved on leaving the box
       // Leaving the form with a stake typed saves it: the iPhone keyboard's
