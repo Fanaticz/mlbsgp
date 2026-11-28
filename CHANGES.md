@@ -2,6 +2,14 @@
 
 ## 2026-11-28 session
 
+### Player cards fold when their header is tapped
+Max, 11-28: let me collapse a player by clicking on them.
+
+- Tapping a card's header (the name and money line) on the Kalshi NBA and NFL tabs and on every Novig tab folds the card to that header; tapping again opens it (`shutToggle`, `SHUT` in `public/nba_scan.html`). An arrow at the right of the name shows which way it is.
+- Folded, the header keeps the money line and bar and adds "3 slips folded · best +20.5% · tap to open".
+- Kept on this device for a day, by page and name, so a Fetch or a reload leaves a folded card folded. The order of the cards does not change.
+- **Checked**: tapped shut and open in a phone-sized browser on made-up data, on both pages. **Not checked**: the live board.
+
 ### Kalshi slips: a banner when Novig pays more
 Max, 11-28: looks much better; if Novig is higher than Kalshi, make that clear.
 

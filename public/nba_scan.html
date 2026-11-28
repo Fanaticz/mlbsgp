@@ -110,6 +110,10 @@
      left to bet), then every slip of his as a short block: legs and EV, its numbers, what is in and its Bet button. */
   body.kn .head { display:none; }
   .pc { padding:12px 10px 9px 12px; margin-top:10px; border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; background:var(--panel); }
+  .pc { cursor:pointer; }
+  .pc.shut { border-bottom:1px solid var(--line); border-radius:10px; }
+  .pc .pchev { flex:none; margin-left:auto; padding-left:10px; color:var(--muted); font-size:14px; }
+  .pc .pfold { margin-top:6px; font-size:12.5px; color:var(--muted); }
   .pc .p1 { display:flex; align-items:baseline; min-width:0; font-size:16px; }
   .pc .p1 b { font-weight:700; flex:none; }
   .pc .p1 small { color:var(--muted); font-size:12px; margin-left:8px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -500,7 +504,7 @@ function nameOn(c) {
   return { h, kal, nov, on: kal + nov };
 }
 const nqk = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
-function ncard(head, slips) {
+function ncard(head, slips, card) {
   const k = nameOn(head), d = v => "$" + Math.round(v).toLocaleString();
   const first = slips.find(c => nqk(c) - k.on >= 1);
   const cap = first ? nqk(first) : Math.max(0, ...slips.map(nqk));
@@ -513,11 +517,11 @@ function ncard(head, slips) {
   const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
   const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b> on Kalshi: ${esc(kposLabel(x))}</div>`).join("") +
     (k.nov - listed > 0.5 ? `<div class="prest"><b>${usd(k.nov - listed)}</b> on Novig slips not listed here</div>` : "");
-  return `<div class="pc${over ? " over" : ""}">` +
-    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small></div>` +
+  return pcOpen(card, over) +
+    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
-    (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + more + `</div>` +
-    slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join("");
+    (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + more + pcFold(card, slips) + `</div>` +
+    (isShut(card) ? "" : slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join(""));
 }
 function nslip(c, on, last) {
   const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));
@@ -595,7 +599,24 @@ const koff = c => { if (!KNBA() || c.id == null || String(c.id).includes("+") ||
 // still has room); another slip with room has an outlined one. A slip with no room has no button: open it
 // and type a stake to add more.
 // Every dollar figure here is the one the button counts (kbetOn, kbetOther), so in + to go = QK $.
-function kcard(head, slips) {
+// A card folds to its header when the header is tapped (Max, 11-28: let me collapse a player by clicking on
+// them), and opens again the same way. Folded, the header keeps his money line and says how many slips are
+// under it and the best EV among them. Kept on this device for a day, by page and name.
+const SHUTLS = "nbaScanShut";
+let SHUT = new Map();
+try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem(SHUTLS) || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
+const shutKey = card => PAGE + "|" + card;
+const isShut = card => SHUT.has(shutKey(card));
+function shutToggle(card) {
+  const k = shutKey(card);
+  SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now());
+  try { localStorage.setItem(SHUTLS, JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {}
+  render();
+}
+const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(card) ? " shut" : ""}" data-c="${esc(card)}" title="Tap to fold or open this card">`;
+const pcFold = (card, slips) => isShut(card) ? `<div class="pfold">${slips.length} slip${slips.length === 1 ? "" : "s"} folded · best ${pct(Math.max(...slips.map(c => c.ev)))} · tap to open</div>` : "";
+const pcChev = card => `<span class="pchev">${isShut(card) ? "▸" : "▾"}</span>`;
+function kcard(head, slips, card) {
   const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
   const ref = first || head, on = kbetOn(ref) + kbetOther(ref);
   const cap = first ? kbetFull(first) : Math.max(0, ...slips.filter(c => !c.ghost && c.ev > 0 && c.qk > 0).map(kbetFull));
@@ -610,11 +631,11 @@ function kcard(head, slips) {
   const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b> on Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
     (nov > 0 ? `<div class="prest"><b>${usd(nov)}</b> on Novig (the bets you saved on the Novig page)</div>` : "") +
     (rest > 0.5 ? `<div class="prest"><b>${usd(rest)}</b> on slips not listed here (hidden, filtered out, or a slip with a teammate)</div>` : "");
-  return `<div class="pc${over ? " over" : ""}">` +
-    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small></div>` +
+  return pcOpen(card, over) +
+    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
-    (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + more + `</div>` +
-    slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join("");
+    (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + more + pcFold(card, slips) + `</div>` +
+    (isShut(card) ? "" : slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join(""));
 }
 // A Kalshi slip's legs on Novig (Max, 11-28: and then link to Novig): each leg carries Novig's id for the same
 // line (L.nv, what the pass asks Novig's price with), so the link opens Novig with the slip built, as a Novig
@@ -1155,13 +1176,14 @@ function render() {
     const firstKept = cards.findIndex(c => c.head.ghost);
     rowsEl.innerHTML = cards.map(({ head, others, g }, i) =>
       (i === firstKept ? `<div class="kept">Your bets · not priced by the last Fetch (numbers from when each was last priced)</div>` : "") +
-      (NVP ? ncard(head, [head].concat(others)) : KNBA() && !head.stub ? kcard(head, [head].concat(others)) : one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : ""))).join("");
+      (NVP ? ncard(head, [head].concat(others), cardOf(head)) : KNBA() && !head.stub ? kcard(head, [head].concat(others), cardOf(head)) : one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : ""))).join("");
     rowsEl.querySelectorAll(".more").forEach(b => b.onclick = e => {
       e.stopPropagation();
       const g = b.dataset.g;
       GOPEN.has(g) ? GOPEN.delete(g) : GOPEN.add(g);
       render();
     });
+    rowsEl.querySelectorAll(".pc[data-c]").forEach(el => el.onclick = () => shutToggle(el.dataset.c));
     rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); requote(b.dataset.re); });
     // The app link is opened from the top window: this page sits in a frame on the main page.
     rowsEl.querySelectorAll("a.nv[data-app]").forEach(a => a.onclick = e => {
