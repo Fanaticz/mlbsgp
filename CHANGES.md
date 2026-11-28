@@ -2,7 +2,18 @@
 
 ## 2026-11-28 session
 
-### Kalshi NBA and NFL tabs: a player's card opens with his total at risk
+### Kalshi NBA and NFL tabs: the player card redrawn
+Max, 11-28, after the strip below: rethink how a player's several bets, the recommendations for them and his total are shown; it looks really confusing; don't like the more button.
+
+- **One card a player** (`kcard`, `kslip` in `public/nba_scan.html`), boxed. Header: his name, team and tip, then one line for his money: "$250 in of QK $332 · $82 to go" with a bar; "his QK $354 is on" when there is no room left; "$188 over his QK $354" in amber when more than 2% over; "Nothing in yet · QK $280".
+- **Every slip is listed**, best first: no "+N more" button and nothing folded. A slip is two or three short lines: legs and EV; price (the Kalshi link), fair, QK $, Novig's price, board, age and ↻; then "✓ $100 in · pays $403.87" if anything is on it. A slip under Min EV is listed too when it has money on it. Tapping a slip still opens its legs and the typed-stake box.
+- **One recommendation a card**: a filled green "Bet $82 at 4.04x" on the slip the rest of his QK $ goes to (his best slip with room). Another slip with room has an outlined button. A slip with no room has no button; the texts "QK $355 is on · bet a typed stake" and "$250 is on Demin · bet a typed stake" are gone (open the slip and type a stake to add more).
+- **One set of dollars**: the header, the slip lines and the buttons all use what the button counts (the larger of Kalshi's dollars in and this device's note of the bet, which includes the fee), so in + to go = QK $. The strip used Kalshi's dollars alone, which did not add up to the button's.
+- **Changed in the sizing**: what Kalshi holds with his name in its title that no row matches now counts toward what is on him (it was shown and not counted), so the button offers that much less. It is listed in the header as "on Kalshi, not on the board". Money on slips that are not listed (swiped away, filtered out, a teammate slip) gets one line saying how much.
+- The column headings are hidden on these two tabs (the cards don't use them). Other tabs, the Novig and Ladder pages included, are as they were and keep their "more" chip.
+- **Checked**: drawn in a phone-sized and a desktop browser on made-up rows, positions and notes (over his QK $, part in, nothing in, a slip under Min EV with money, a position off the board; a tap opens the slip). **Not checked**: against the live account, a real bet press from the new button, a teammate card, or Kalshi's real titles (the off-board match depends on them carrying the player's name).
+
+### Kalshi NBA and NFL tabs: a player's card opens with his total at risk (replaced the same day by the entry above)
 Max, 11-28, a screenshot of the Kalshi NBA tab: show the total at risk for a player better, it's hard to tell.
 
 - **Before**: each row said what was on that slip alone; a player's other slips were under "+N more", in a grey "Already on" line, or in the Bet button's text.
