@@ -6,8 +6,10 @@
 <title>Novig SGP Scanner</title>
 <style>
   :root {
-    --bg:#0f1419; --panel:#1a2129; --line:#2a333d; --txt:#e6edf3;
-    --muted:#8b98a5; --accent:#f5a623; --pos:#3fb950; --neg:#f85149;
+    /* A step lighter than the first palette (Max, 11-28: I feel like it's too dark): a slate page, cards that
+       stand off it, grey text light enough to read. --row: a slip inside a card. */
+    --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8;
+    --muted:#aeb8c5; --accent:#f7b13c; --pos:#4cc963; --neg:#ff6b61;
   }
   * { box-sizing:border-box; }
   /* iOS enlarges text it thinks is body copy, which made rows change size. */
@@ -43,7 +45,7 @@
     text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); z-index:4; }
   .head .num, .row .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .row { border-bottom:1px solid var(--line); cursor:pointer; }
-  .row:hover { background:#161d25; }
+  .row:hover { background:#252c37; }
   .row.old { opacity:.55; }
   .kept { padding:14px 12px 6px; color:var(--muted); font-size:11.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; border-top:1px solid var(--line); }
   .who b { font-weight:600; }
@@ -60,7 +62,7 @@
   @keyframes respin { to { transform:rotate(360deg); } }
   .more { flex:none; margin-left:8px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px;
     padding:1px 9px; font-size:11.5px; cursor:pointer; white-space:nowrap; }
-  .row.sub { background:#12181f; }
+  .row.sub { background:#1f252e; }
   .row { touch-action:pan-y; }   /* a sideways drag is ours (swipe right to hide); up and down still scrolls */
   .row.drag { transition:none; user-select:none; -webkit-user-select:none; }
   #unhide { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
@@ -103,7 +105,6 @@
   .betline b { font-variant-numeric:tabular-nums; }
   .betline.also { color:var(--muted); white-space:normal; }
   .betline.also b { color:var(--pos); }
-  .betline.kon { white-space:normal; }
   .row.has { box-shadow:inset 3px 0 0 var(--pos); }
   /* Kalshi NBA and NFL tabs: one card a player. A header (who, what is in on him against his QK $, what is
      left to bet), then every slip of his as a short block: legs and EV, its numbers, what is in and its Bet button. */
@@ -134,7 +135,7 @@
   .slip .s2 .sx { color:var(--txt); font-weight:600; font-size:14px; }
   .slip .s2 .sx.nvb { color:var(--accent); }
   /* every slip the same background; a kept bet the last Fetch did not price is dimmed (.old) and says so */
-  .row.slip, .row.slip:hover { background:var(--bg); }
+  .row.slip, .row.slip:hover { background:var(--row); }
   .slip .s3.betform { margin-top:2px; }
   .slip .s3 .stake { flex:none; width:84px; margin-left:auto; padding:7px 8px; font-size:16px; }
   .slip .s3 .stake + .kb { margin-left:0; }
@@ -144,6 +145,12 @@
   .slip .kb { flex:none; margin-left:auto; background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 13px;
     font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .slip .kb.go { background:var(--pos); border-color:var(--pos); color:#0f1419; }
+  /* a Novig slip: what to bet as a tag that opens Novig with the legs on the slip */
+  .slip .ktag { flex:none; border-radius:6px; padding:5px 10px; font-size:12.5px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
+  .slip .ktag.go { background:var(--pos); color:#0f1419; }
+  .slip .ktag.no { border:1px solid var(--accent); color:var(--accent); }
+  .slip .ktag a.nv { text-decoration:none; color:inherit; }
+  .pc .prest small { margin-left:6px; }
   .slip .kmsg { flex:1 1 100%; color:var(--txt); font-size:12.5px; }
   .slip .det { flex:1 1 100%; }
   @media (max-width:760px) { .slip .s1, .slip .s2 { flex-basis:100%; } .slip .slab { font-size:15px; } .slip .s1 .ev { font-size:17px; } }
@@ -475,18 +482,59 @@ const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").to
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
   return name.length < 5 ? 0 : total(liveBets().filter(b => pageOf(b.board) === "novig" && plain(b.player).includes(name))); };
-// A Novig row: what is on him on both books against this slip's QK $, then his Kalshi slips.
-function kalshiOnLine(c) {
-  if (KPAGE || LPAGE || c.book === "kalshi" || !KPOS.length || !c.player) return "";
-  const name = plain(c.player);
-  if (name.length < 5) return "";
+// The Novig page drawn as the Kalshi tabs are (Max, 11-28: group Novig like we do Kalshi; take a fresh view of
+// the board): one card a name (a player, or a game on the team and college tabs) over every tab's slips, a
+// header with what is on that name on both books against one slip's QK $, then every slip of the name, none
+// folded. Novig can't be bet from here, so a slip's amount is a tag that opens Novig with the legs on the
+// slip ("BET $49 ↗"), and "I bet $49" beside it saves the bet on this device (the box takes another amount).
+const NVP = PAGE === "novig";
+function nameOn(c) {
+  const name = plain(c.player || ""), none = { h: [], kal: 0, nov: 0, on: 0 };
+  if (name.length < 5) return none;
   const h = KPOS.filter(x => x.contracts > 0 && plain(x.title).includes(name)).sort((a, b) => b.cost - a.cost);
-  if (!h.length) return "";
-  const kal = h.reduce((t, x) => t + x.cost, 0), nov = novigOn(c), on = kal + nov, last = esc(c.player.split(" ").slice(-1)[0]);
-  const qk = c.qk > 0 && c.ev > 0 && !c.stub ? Math.round(c.qk * UNIT) : 0, left = Math.round(qk - on);
-  return `<div class="betline kon"><b>${usd(on)}</b> on ${last}: <b>${usd(kal)}</b> Kalshi` + (nov > 0 ? ` + <b>${usd(nov)}</b> Novig` : "") +
-    (qk ? (left > 0 ? ` · <b>$${left.toLocaleString()} to go</b> of this slip’s QK $${qk.toLocaleString()}` : ` · <span style="color:var(--accent)">this slip’s QK $${qk.toLocaleString()} is already on him: no bet</span>`) : "") +
-    `<div style="color:var(--muted)">On Kalshi: ` + h.map(x => `${h.length > 1 ? `<b>${usd(x.cost)}</b> ` : ""}${esc(kposLabel(x))}`).join("; ") + `</div></div>`;
+  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => pageOf(b.board) === "novig" && plain(b.player).includes(name)));
+  return { h, kal, nov, on: kal + nov };
+}
+const nqk = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
+function ncard(head, slips) {
+  const k = nameOn(head), d = v => "$" + Math.round(v).toLocaleString();
+  const first = slips.find(c => nqk(c) - k.on >= 1);
+  const cap = first ? nqk(first) : Math.max(0, ...slips.map(nqk));
+  const togo = first && k.on > 0 ? Math.round(nqk(first) - k.on) : 0, over = cap > 0 && k.on > cap * 1.02;
+  const pin = `<span class="pin">${usd(k.on)}</span> in`;
+  const p2 = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
+    over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
+    togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
+    cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
+  const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
+  const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b> on Kalshi: ${esc(kposLabel(x))}</div>`).join("") +
+    (k.nov - listed > 0.5 ? `<div class="prest"><b>${usd(k.nov - listed)}</b> on Novig slips not listed here</div>` : "");
+  return `<div class="pc${over ? " over" : ""}">` +
+    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small></div>` +
+    (p2 ? `<div class="p2">${p2}</div>` : "") +
+    (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + more + `</div>` +
+    slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join("");
+}
+function nslip(c, on, last) {
+  const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));
+  const typed = KSTAKE.get(rk(c)) || "", book = c.book === "dk" ? "DraftKings" : "Novig";
+  const inLine = mine.length ? `<span class="sin">✓ <b>${usd(total(mine))}</b> in` + (mine.length === 1 && mine[0].x ? ` at ${mine[0].x.toFixed(2)}x` : mine.length > 1 ? ` in ${mine.length} bets` : "") + `</span>` : "";
+  const tag = !qk ? "" : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. Opens ${book} with the legs on the slip.">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
+    `<span class="ktag no" title="What is already on this name on Novig and Kalshi covers this slip's QK $">NO ROOM</span>`;
+  const save = c.ghost || c.stub ? "" : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
+    ` title="The amount you bet on ${book}, if not the one on the button." />` +
+    `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
+    `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
+  const nums = [c.stub ? (c.nox ? null : `${book} <span class="sx">${c.slip_x.toFixed(2)}x</span>`) : `${book} <span class="sx">${nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`,
+    c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
+    c.board ? esc(BOARD[c.board] || "") : null,
+    c.stub ? "a saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
+  return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
+    `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
+    `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}</span></div>` +
+    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+    (inLine || tag || save ? `<div class="s3 kbetrow betform">${inLine}${tag}${save}</div>` : "") +
+    (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 async function kposLoad() {
   if (!KEY || !(KPAGE || LPAGE ? KKEY : KPKEY)) return;
@@ -930,7 +978,7 @@ function render() {
   }
   const onBoard = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "kalshi" && (o.legs || []).length).map(rowLegKey));
   KOFF = KPOS.filter(h => h.contracts > 0 && h.legs.length && !onBoard.has(legKey(h.legs)));
-  document.body.classList.toggle("kn", KNBA());
+  document.body.classList.toggle("kn", KNBA() || NVP);
   const open = S.rows.concat(GHOSTS).filter(c => !c.starts || c.starts > nowMs);
   const all = open.filter(c => !HIDDEN.has(c.key)).sort((a, b) => b.ev - a.ev);
   const gone = open.length - all.length, un = document.getElementById("unhide");
@@ -960,14 +1008,14 @@ function render() {
   // Ranked by what the slip is expected to make at its QK $ (Max, 11-27: QK or EV? whatever is best):
   // QK $ x EV. EV alone puts longshots with small stakes on top, QK alone large stakes at thin edges.
   const worth = c => Math.max(0, c.qk) * UNIT * Math.max(0, c.ev);
-  const cardOf = c => KNBA() && !c.stub ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id;
+  const cardOf = c => NVP ? "n|" + plain(c.player || "") : KNBA() && !c.stub ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id;
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   const mainOf = g => g.find(c => c.main) ||
     g.filter(c => c.tier === 1).sort((a, b) => Math.abs(a.legs[1].p - 0.5) - Math.abs(b.legs[1].p - 0.5))[0];
   const cards = [];
   for (const g of byId.values()) {
     // A Kalshi player card also lists a slip under Min EV that has money on it: the card's total counts it.
-    const shown = g.filter(c => pass(c) || (KNBA() && !c.stub && kbetOn(c) > 0));
+    const shown = g.filter(c => pass(c) || (KNBA() && !c.stub && kbetOn(c) > 0) || (NVP && liveBets().some(b => b.key === c.key)));
     if (!shown.length) continue;
     // Plays: a Points + Threes row under Min EV does not head the card (it
     // would sort his Points + Rebounds play by a price that is not a play).
@@ -978,7 +1026,7 @@ function render() {
     const byQk = (a, b) => !!a.ghost - !!b.ghost || worth(b) - worth(a) || b.ev - a.ev;
     // Every tab (Max, 11-27: rank all tabs like that). A Novig NBA card is still headed by his main-line row.
     shown.sort(byQk);
-    const head = KNBA() ? shown[0] : (m && shown.includes(m) && m) || shown[0];
+    const head = KNBA() || NVP ? shown[0] : (m && shown.includes(m) && m) || shown[0];
     cards.push({ head, others: shown.filter(c => c !== head), g });   // g: his rows under Min EV too, for alsoLine
   }
   // Kept bet rows go under the priced ones, below a line of their own (Max, 11-27: after a Fetch
@@ -1086,11 +1134,11 @@ function render() {
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by it.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
       `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
-      betLine(c, group) + (sub ? "" : kalshiOnLine(c)) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
+      betLine(c, group) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     const firstKept = cards.findIndex(c => c.head.ghost);
     rowsEl.innerHTML = cards.map(({ head, others, g }, i) =>
       (i === firstKept ? `<div class="kept">Your bets · not priced by the last Fetch (numbers from when each was last priced)</div>` : "") +
-      (KNBA() && !head.stub ? kcard(head, [head].concat(others)) : one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : ""))).join("");
+      (NVP ? ncard(head, [head].concat(others)) : KNBA() && !head.stub ? kcard(head, [head].concat(others)) : one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : ""))).join("");
     rowsEl.querySelectorAll(".more").forEach(b => b.onclick = e => {
       e.stopPropagation();
       const g = b.dataset.g;
@@ -1117,8 +1165,17 @@ function render() {
     rowsEl.querySelectorAll("[data-kbet]").forEach(b => b.onclick = () => kalshiBet(b));
     rowsEl.querySelectorAll("[data-ks]").forEach(i => i.oninput = () => { i.value ? KSTAKE.set(i.dataset.ks, i.value) : KSTAKE.delete(i.dataset.ks);
       const kb = i.dataset.rec != null && i.closest(".s3").querySelector(".kb"), v = parseFloat(i.value), rec = parseFloat(i.dataset.rec);
-      if (kb) kb.textContent = v > 0 ? `Bet $${v.toLocaleString()}` : rec > 0 ? `Bet $${rec.toLocaleString()}` : "Bet"; });
-    rowsEl.querySelectorAll(".betform input").forEach(i => { i.onkeydown = e => { if (e.key === "Enter") i.closest(".betform").querySelector("[data-add], [data-kbet]").click(); };
+      const verb = kb && kb.dataset.verb || "Bet";
+      if (kb) kb.textContent = v > 0 ? `${verb} $${v.toLocaleString()}` : rec > 0 ? `${verb} $${rec.toLocaleString()}` : verb; });
+    // "I bet $49" on a Novig slip: saved on this device at the price shown, the box's amount or the tag's.
+    rowsEl.querySelectorAll("[data-nadd]").forEach(b => b.onclick = () => {
+      const k = b.dataset.nadd, c = rowBy(k), box = b.closest(".s3").querySelector(".stake");
+      const stake = parseFloat(KSTAKE.get(k)) || parseFloat(box.dataset.rec);
+      if (!c || !(stake > 0)) return box.focus();
+      KSTAKE.delete(k); document.activeElement.blur();
+      bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake, x: c.slip_x, fair: c.fair, starts: c.starts, row: c } });
+    });
+    rowsEl.querySelectorAll(".betform input").forEach(i => { i.onkeydown = e => { if (e.key === "Enter") i.closest(".betform").querySelector("[data-add], [data-kbet], [data-nadd]").click(); };
       if (i.dataset.ks) { i.onblur = () => setTimeout(() => { if (!i.closest(".betform").contains(document.activeElement)) render(); }, 150); return; }   // a Kalshi stake is bet with its button, never saved on leaving the box
       // Leaving the form with a stake typed saves it: the iPhone keyboard's
       // check mark only closes the keyboard, it sends no Enter. (Moving

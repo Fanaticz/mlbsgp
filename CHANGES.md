@@ -2,6 +2,17 @@
 
 ## 2026-11-28 session
 
+### Novig page drawn as cards like the Kalshi tabs; the whole board a step lighter
+Max, 11-28, a screenshot of the Novig All tab (two Kyshawn George rows, each with running green and amber text about Kalshi): that's hard to tell what's going on; group Novig like we do Kalshi; take a fresh view of the board; I feel like it's too dark?
+
+- **One card a name** on every Novig tab (`ncard`, `nslip` in `public/nba_scan.html`): a player, or a game on the team and college tabs, with every slip of that name from every board in the one card (the All tab had a card a slip). No "more" chip; the column headings are gone here as on the Kalshi tabs.
+- **Header**: name, team, tip; then the same money line as a Kalshi card over both books, "$115 in of QK $140 · $25 to go", "$302 over QK $180", "QK $100 is on", "Nothing in yet · QK $100", with the bar; then what Kalshi holds on the name, a line a slip ("$362.37 on Kalshi: 15+ points · 2+ assists"). This replaces the green lines under each row.
+- **A slip**: legs and EV; "Novig 4.97x ↗ · fair +330 · QK $197 · board · age" and ↻; then a green tag **BET $49 ↗** (the slip's QK $ less what is on the name; it opens Novig with the legs on the slip) or an amber **NO ROOM**, a stake box, and "I bet $49", which saves the bet on this device at the price shown without opening the row (the box takes another amount; × in the opened row removes it). A saved bet shows as "✓ $40 in at 3.00x".
+- **One name, one QK $** on every Novig tab, games included: a game's slips at different lines now share one QK $ as a player's do. Before, each Novig row stood at its own full QK $.
+- **Colours** (all three pages: Novig, Ladder, Kalshi): the page from near-black to slate, cards and the slips in them lighter still, borders and grey text lighter, green, amber and red a little brighter.
+- The Ladder page keeps its rows (two books' prices to a row). The Kalshi CBB and CFB tabs keep theirs.
+- **Checked**: the Novig page drawn in a phone-sized browser on made-up rows, positions and a saved bet, with and without the Kalshi passcode; "I bet $100" pressed (the header went to "QK $100 is on"); the Kalshi page drawn again without a script error. **Not checked**: the live board, the All tab with real rows from several boards, soccer, team and college rows, the Ladder page in the new colours.
+
 ### Kalshi player card: bet any slip from its row, Novig's price back beside Kalshi's
 Max, 11-28, a screenshot of Kyshawn George's card ($188 over his QK $, no button on any slip): what do the grey lines vs black lines mean; I'd rather not expand each row to bet it; can we re-add the Novig price on Kalshi.
 
