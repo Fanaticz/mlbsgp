@@ -2,6 +2,15 @@
 
 ## 2026-11-28 session
 
+### One bankroll: Kalshi and Novig money on a player count against the same QK $
+Max, 11-28, after the entry below: like same risk, it's all one bankroll.
+
+- **Novig page** (`kalshiOnLine`): the line on a player's first row now gives one total over both books against that slip's QK $: "$115 on Jokić: $75 Kalshi + $40 Novig · $25 to go of this slip's QK $140", or, in amber, "this slip's QK $180 is already on him: no bet". His Kalshi slips are listed under it in grey.
+- **Kalshi page** (`novigOn` in `kbetOther`, `kcard`): what is on him on Novig is part of his card's "in", takes room from his QK $ and from what the Bet button offers, and has its own line in the header ("$60 on Novig").
+- **What "on Novig" is**: Novig has no account read here, so it is the bets saved on this device with "I bet this" on the Novig page, matched by the player's name. A Novig bet that was never saved is not counted. A Ladder-page note is not counted as Novig (a Kalshi bet placed there is counted through the account read).
+- The Novig line still shows only where Kalshi holds something on him and the device has the Kalshi passcode; a Novig row's own QK $ column is unchanged (the line says what is left of it).
+- **Checked**: both pages drawn in a phone-sized browser on made-up rows, positions and notes (Novig: covered, and $25 to go; Kalshi: a $60 Novig note takes the button from $280 to $220). **Not checked**: against the live account or real saved bets.
+
 ### Novig page: a player's row says what is on him on Kalshi
 Max, 11-28: if I have bets on Kalshi, show on the Novig tab.
 
