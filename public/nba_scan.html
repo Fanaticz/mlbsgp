@@ -103,6 +103,7 @@
   .betline b { font-variant-numeric:tabular-nums; }
   .betline.also { color:var(--muted); white-space:normal; }
   .betline.also b { color:var(--pos); }
+  .betline.kon { white-space:normal; }
   .row.has { box-shadow:inset 3px 0 0 var(--pos); }
   /* Kalshi NBA and NFL tabs: one card a player. A header (who, what is in on him against his QK $, what is
      left to bet), then every slip of his as a short block: legs and EV, its numbers, what is in and its Bet button. */
@@ -448,12 +449,37 @@ function heldLine(c) {
   return `<div class="betline">On Kalshi: <b>${usd(cost)}</b> in, pays <b>${usd(Math.abs(n))}</b>` +
     (cost > 0 && n > 0 ? ` (${(n / cost).toFixed(2)}x before fees)` : "") + (n < 0 ? " · on the NO side" : "") + `</div>`;
 }
+// The Novig page shows them too (Max, 11-28: if I have bets on Kalshi, show on the Novig tab): a line on a
+// player's row saying what Kalshi holds on him. Only on a device that has the Kalshi passcode from the Kalshi
+// page; the Novig page never asks for it, and sends it with nothing but this read (KPKEY, not KKEY).
+let KPKEY = "";
+try { KPKEY = KPAGE || LPAGE ? "" : localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+const KSTAT = { KXNBAPTS: "points", KXNBAREB: "rebounds", KXNBAAST: "assists", KXNBA3PT: "threes", KXNBAPRA: "PRA", KXNBAPR: "pts + reb", KXNBAPA: "pts + ast", KXNBARA: "reb + ast",
+  KXNFLREC: "receptions", KXNFLRECYDS: "rec yards", KXNFLTD: "TD", KXNFLPASSATT: "pass att", KXNFLPASSCOMP: "completions", KXNFLPASSYDS: "pass yards", KXNFLPASSTDS: "pass TD",
+  KXNFLRSHATT: "carries", KXNFLRSHYDS: "rush yards", KXNFLRRYDS: "rush + rec yards" };
+// A held combo in words, from its legs' market tickers (KXNBAPTS-...-15 is 15+ points); Kalshi's own title when a leg is not a player prop.
+function kposLabel(h) {
+  const parts = h.legs.map(L => { const t = String(L.id || "").split("-"), st = KSTAT[t[0]], n = t[t.length - 1];
+    return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
+  return parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || "");
+}
+const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+function kalshiOnLine(c) {
+  if (KPAGE || LPAGE || c.book === "kalshi" || !KPOS.length || !c.player) return "";
+  const name = plain(c.player);
+  if (name.length < 5) return "";
+  const h = KPOS.filter(x => x.contracts > 0 && plain(x.title).includes(name)).sort((a, b) => b.cost - a.cost);
+  if (!h.length) return "";
+  return `<div class="betline kon">On Kalshi: <b>${usd(h.reduce((t, x) => t + x.cost, 0))}</b> on ${esc(c.player.split(" ").slice(-1)[0])}` +
+    (h.length > 1 ? ` in ${h.length} slips` : "") + ` · ` + h.map(x => `${h.length > 1 ? `<b>${usd(x.cost)}</b> ` : ""}${esc(kposLabel(x))}`).join("; ") + `</div>`;
+}
 async function kposLoad() {
-  if (!(KPAGE || LPAGE) || !KEY || !KKEY) return;
+  if (!KEY || !(KPAGE || LPAGE ? KKEY : KPKEY)) return;
   try {
-    const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; }
+    else if (!(KPAGE || LPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   if (S) render();
 }
@@ -1035,7 +1061,7 @@ function render() {
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by it.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
       `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
-      betLine(c, group) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
+      betLine(c, group) + (sub ? "" : kalshiOnLine(c)) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     const firstKept = cards.findIndex(c => c.head.ghost);
     rowsEl.innerHTML = cards.map(({ head, others, g }, i) =>
       (i === firstKept ? `<div class="kept">Your bets · not priced by the last Fetch (numbers from when each was last priced)</div>` : "") +

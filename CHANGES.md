@@ -2,6 +2,15 @@
 
 ## 2026-11-28 session
 
+### Novig page: a player's row says what is on him on Kalshi
+Max, 11-28: if I have bets on Kalshi, show on the Novig tab.
+
+- **The line** (`kalshiOnLine` in `public/nba_scan.html`): on a player's first row on every Novig tab, in green: "On Kalshi: $482.37 on McCain in 2 slips · $362.37 15+ points · 2+ assists; $120 15+ points · 3+ threes". Dollars in as Kalshi gives them (before fees), Yes positions only. "Hide my bets" hides it.
+- **Which positions**: every open Kalshi combo with his name in Kalshi's title (accents and punctuation ignored), whatever its legs, so a Kalshi slip that is not the Novig row's slip shows too. A slip's words come from its legs' market tickers (KXNBAPTS-…-15 is 15+ points); Kalshi's own title when a leg is a game line.
+- **Who sees it**: only a device that has the Kalshi passcode saved from the Kalshi page. The Novig page never asks for it and sends it with this one read only (once a minute, as on the Kalshi page). If the server refuses it, the page stops asking until it is reloaded.
+- It does not change a Novig row's QK $ or anything that is bet.
+- **Checked**: the Novig page drawn in a phone-sized browser on made-up rows and positions, with and without the saved passcode (without: nothing asked, nothing shown); the Kalshi page drawn again. **Not checked**: against the live account; Kalshi's real titles (the match depends on them carrying the player's name as Novig spells it).
+
 ### Kalshi NBA and NFL tabs: the player card redrawn
 Max, 11-28, after the strip below: rethink how a player's several bets, the recommendations for them and his total are shown; it looks really confusing; don't like the more button.
 
