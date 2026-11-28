@@ -2,6 +2,14 @@
 
 ## 2026-11-28 session
 
+### Card pages: slips under fair are not listed
+Max, 11-28, a screenshot of the NFL tab on All combos (Tee Higgins: one slip at +21.0%, then −1.3%, −5.9%, −6.9%, −7.1%, −9.0%): no need to show negatives.
+
+- On every Novig tab and the Kalshi NBA and NFL tabs a slip with a negative EV is left off its card, on All combos and on a single Kalshi board too. A slip with money on it stays whatever its EV, and so does a kept bet the last Fetch did not price.
+- All combos on these pages now means every slip at fair or better, the ones under Min EV included. A name whose slips are all under fair has no card.
+- The Ladder page and the Kalshi CBB and CFB tabs are unchanged.
+- **Checked**: on made-up rows in a phone-sized browser, All combos: a −5% slip is gone, its card's other slip stays. **Not checked**: the live board.
+
 ### Player cards fold when their header is tapped
 Max, 11-28: let me collapse a player by clicking on them.
 

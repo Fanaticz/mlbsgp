@@ -1053,7 +1053,10 @@ function render() {
   const cards = [];
   for (const g of byId.values()) {
     // A Kalshi player card also lists a slip under Min EV that has money on it: the card's total counts it.
-    const shown = g.filter(c => pass(c) || (KNBA() && !c.stub && kbetOn(c) > 0) || (NVP && liveBets().some(b => b.key === c.key)));
+    // A slip under fair is not listed on the card pages, All combos included (Max, 11-28: no need to show
+    // negatives), unless there is money on it: All combos there means every slip at fair or better, under Min EV too.
+    const money = c => (KNBA() && !c.stub && kbetOn(c) > 0) || (NVP && liveBets().some(b => b.key === c.key));
+    const shown = g.filter(c => (pass(c) && !((NVP || KNBA()) && c.ev < 0 && !c.ghost)) || money(c));
     if (!shown.length) continue;
     // Plays: a Points + Threes row under Min EV does not head the card (it
     // would sort his Points + Rebounds play by a price that is not a play).
