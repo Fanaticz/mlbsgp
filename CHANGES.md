@@ -7,7 +7,8 @@ Max, 11-28: looks much better; if Novig is higher than Kalshi, make that clear.
 
 - A Kalshi NBA or NFL slip whose Novig price is higher than Kalshi's has an amber banner under its numbers (`kslip` in `public/nba_scan.html`): "NOVIG PAYS MORE · 4.20x there, 4.04x here · +25.0% at Novig". Novig's price in the numbers line stays amber as before (there also when the two are equal).
 - The slip's own EV, QK $ and Bet button are still Kalshi's: the Bet button still buys on Kalshi. Not on a dimmed kept bet.
-- **Checked**: drawn in a phone-sized browser on a made-up slip. **Not checked**: the live board.
+- **It links to Novig** (Max, 11-28: and then link to Novig; `nvOf`): "NOVIG PAYS MORE ↗" and the Novig price in the numbers line (on every slip that has one, higher or not) open Novig with the slip built, the app on a phone and `/n/<ids>` on a computer, from the Novig id each leg carries for the same line (`L.nv`, what the pass asks Novig's price with). Plain text when a leg has none.
+- **Checked**: drawn in a phone-sized browser on a made-up slip; the two links carry both legs' ids. **Not checked**: the live board, or that the link builds the right slip in the Novig app (a No leg relies on its `nv` being Novig's Under).
 
 ### Novig page drawn as cards like the Kalshi tabs; the whole board a step lighter
 Max, 11-28, a screenshot of the Novig All tab (two Kyshawn George rows, each with running green and amber text about Kalshi): that's hard to tell what's going on; group Novig like we do Kalshi; take a fresh view of the board; I feel like it's too dark?

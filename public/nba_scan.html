@@ -137,6 +137,7 @@
   .slip .nvmore { flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px;
     background:rgba(247,177,60,.12); color:var(--txt); font-size:12.5px; font-variant-numeric:tabular-nums; }
   .slip .nvmore b { color:var(--accent); font-size:12px; letter-spacing:.03em; }
+  .slip .nvmore b a.nv { color:inherit; text-decoration:underline; text-decoration-color:var(--accent); }
   /* every slip the same background; a kept bet the last Fetch did not price is dimmed (.old) and says so */
   .row.slip, .row.slip:hover { background:var(--row); }
   .slip .s3.betform { margin-top:2px; }
@@ -615,6 +616,15 @@ function kcard(head, slips) {
     (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + more + `</div>` +
     slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join("");
 }
+// A Kalshi slip's legs on Novig (Max, 11-28: and then link to Novig): each leg carries Novig's id for the same
+// line (L.nv, what the pass asks Novig's price with), so the link opens Novig with the slip built, as a Novig
+// row's price does: the app on a phone, /n/<ids> on a computer. The text alone when a leg has no Novig id.
+function nvOf(c, text, cls) {
+  const ids = (c.legs || []).map(L => L.nv);
+  if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i || ""))) return text;
+  return PHONE ? `<a class="nv${cls || ""}" data-app="1" href="novigapp://events/${ids.join(",")}">${text} ↗</a>`
+    : `<a class="nv${cls || ""}" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${text} ↗</a>`;
+}
 function kslip(c, first, last) {
   const on = kbetOn(c), r = on > 0 ? riskOn(c) : null, msg = KMSG.get(rk(c)) || "";
   const stake = !c.ghost && c.ev > 0 ? kbetStake(c) : 0;
@@ -630,7 +640,7 @@ function kslip(c, first, last) {
     ` title="Buys this combo on Kalshi now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>` : "";
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
-  const nv = c.novig_x ? `Novig <span class="sx${c.novig_x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${c.novig_x.toFixed(2)}x</span>` :
+  const nv = c.novig_x ? `Novig <span class="sx${c.novig_x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${nvOf(c, c.novig_x.toFixed(2) + "x")}</span>` :
     c.stub || c.ghost ? null : `<span title="${c.kind === "nest" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
   const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
     `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
@@ -642,7 +652,7 @@ function kslip(c, first, last) {
     `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
     // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
-    (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>NOVIG PAYS MORE</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
+    (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>${nvOf(c, "NOVIG PAYS MORE")}</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
       (Number.isFinite(c.novig_ev) ? ` · ${pct(c.novig_ev)} at Novig` : "") + `</span></div>` : "") +
     (inLine || btn || msg ? `<div class="s3 kbetrow betform">${inLine}${btn}${msg ? `<span class="kmsg">${esc(msg)}</span>` : ""}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
