@@ -1382,6 +1382,18 @@ def nbaline_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
+TOO_GOOD = 1.0        # a slip Kalshi's makers price at over twice our fair payout: their fair value says ours is wrong (too_good)
+
+
+def too_good(ev, x):
+    """Why a slip is not shown or bought when Kalshi's answer is more than TOO_GOOD above fair, else
+    None. A maker's quote is Kalshi's own fair value for the combo: 11-29, 15.14x on a slip we had
+    at 3.28x was the makers pricing another game, not a +361% play. On every Kalshi board."""
+    if ev > TOO_GOOD:
+        return f"not a play: Kalshi pays {x:.2f}x, {ev:+.0%} against our fair value. Its makers price this slip so far from ours that our fair value is wrong"
+    return None
+
+
 OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and ask is not that market's (kalshi_check)
 
 
@@ -1591,6 +1603,9 @@ def place(c, a, stake, min_x, min_ev):
             if p * x - 1 < min_ev - 1e-9:
                 why = why or f"not bet: at {x:.2f}x the slip is {p * x - 1:+.1%} against today's fair value"
                 continue
+            if too_good(p * x - 1, x):
+                why = too_good(p * x - 1, x)
+                continue
             st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"})
             if st not in (200, 204):
                 return None, f"Kalshi did not take the acceptance: {st} {d.get('code') or d.get('message') or ''}".strip()
@@ -1638,6 +1653,8 @@ def requote(c, a):
     if not yes:
         return None, why
     finish(c, yes, a.unit, a.kelly)
+    if too_good(c["ev"], c["slip_x"]):
+        return None, too_good(c["ev"], c["slip_x"])
     novig_price(c)
     return c, None
 
@@ -1833,6 +1850,9 @@ def main():
             return c, None, "Kalshi refused the key", str(e)
         if yes:
             finish(c, yes, a.unit, a.kelly)
+            why = too_good(c["ev"], c["slip_x"])
+            if why:
+                return c, None, why, None
             # Novig's price for the same slip only where the slip is above fair (Max, 11-27: I only care
             # if the play is actually EV): at one Novig quote a second it was half a pass's time. A row's
             # refresh still asks it.
