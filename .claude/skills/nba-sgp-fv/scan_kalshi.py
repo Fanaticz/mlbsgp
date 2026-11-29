@@ -970,14 +970,65 @@ def _same(a, b):
     return 1.0 if a == b else difflib.SequenceMatcher(None, a, b).ratio()
 
 
+CBB_OTHER = 0.4       # with one team the same on both sites, the other's two spellings are at least this alike
+
+
+def cbb_pairs(games, nv):
+    """Each Kalshi college basketball game with its game on Novig: [(code, game)], the game given
+    "nv" (Novig's event) and "name" ({Kalshi's team name: Novig's}). The same game starts within
+    45 minutes on both sites, has one team spelt the same on both (its code, or its name once
+    "St." is written out) and the other at least CBB_OTHER alike, whichever site lists it first:
+    Kalshi's SLUUSF is Novig's "USF @ SLU". The two codes run together are never compared as one
+    word: UWFLFSU (West Florida at Florida St.) is 0.62 like USFSLU and was taken for that game,
+    its Florida St. spread priced as Saint Louis's. A game with two candidates as good as each
+    other, or a Novig game two Kalshi games claim equally, is left out."""
+    like = lambda x, y: difflib.SequenceMatcher(None, x.upper(), y.upper()).ratio()   # noqa: E731
+
+    def same(k, x):   # k: Kalshi's (code, name or None); x: Novig's code or name
+        if k[0].upper() == x.upper() or (k[1] and _team(k[1]) == _team(x)):
+            return 1.0
+        return 0.8 * max(like(k[0], x), _same(k[1], x) if k[1] else 0)
+    found = []
+    for code, g in games.items():
+        if not g["spread"] or not g["total"]:
+            continue
+        ks = sorted({(r["abbr"], r["team"]) for r in g["spread"]})
+        letters = re.sub(r"^\d{2}[A-Z]{3}\d{2}", "", code)
+        if len(ks) == 1:   # only one team's spreads are open: the other's code is the rest of the game's
+            a = ks[0][0]
+            rest = letters[len(a):] if letters.startswith(a) else letters[:-len(a)] if letters.endswith(a) else ""
+            if not rest:
+                continue
+            ks.append((rest, None))
+        if len(ks) != 2:
+            continue
+        for e in nv.values():
+            if len(e["teams"]) != 2 or not e["desc"] or abs(e["starts"] - g["starts"]) > 45 * 60e3:
+                continue
+            x, y = sorted(e["teams"])
+            for n0, n1 in ((x, y), (y, x)):
+                s0, s1 = same(ks[0], n0), same(ks[1], n1)
+                if max(s0, s1) == 1.0 and min(s0, s1) >= 0.8 * CBB_OTHER:
+                    found.append((s0 + s1, code, id(e), e, {k[1]: n for k, n in ((ks[0], n0), (ks[1], n1)) if k[1]}))
+    best = {}   # (Kalshi game, Novig event) -> its better way round
+    for f in found:
+        if f[0] > best.get((f[1], f[2]), (0,))[0]:
+            best[(f[1], f[2])] = f
+    out = []
+    for (code, ev), f in best.items():   # the clear best for its Kalshi game and for its Novig game
+        if all(o[0] < f[0] for k, o in best.items() if k != (code, ev) and (k[0] == code or k[1] == ev)):
+            out.append((code, dict(games[code], nv=f[3], name=f[4])))
+    return out
+
+
 def cbb_candidates(a):
     """College basketball: a game's spread with its total, the two pairings
     that go together in the box scores (cbb_line_correlations.json, by size of
     spread). Kalshi lists "X wins by over 7.5" and "Over 150.5": the favourite
     covering and the Over are Yes legs, the underdog covering and the Under
     are No legs on those same markets. Fair values are Novig's books on the
-    same lines; a game Novig doesn't list, or whose teams can't be matched by
-    name, is left out (Kalshi's own college books are 8 to 10 cents wide)."""
+    same lines; a game Novig doesn't list, or whose teams can't be matched
+    (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
     shapes = json.load(open(scan.CBB_LINES))
     now, games = time.time() * 1000, {}
     for kind, series in (("spread", "KXNCAAMBSPREAD"), ("total", "KXNCAAMBTOTAL")):
@@ -1012,28 +1063,10 @@ def cbb_candidates(a):
                 if x:
                     e["teams"].add(x.group(1))
                     e["spread"][(x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i])
-    import difflib
-    like = lambda x, y: difflib.SequenceMatcher(None, x.upper(), y.upper()).ratio()   # noqa: E731
     out = []
-    for code, g in games.items():
-        if not g["spread"] or not g["total"]:
-            continue
-        # the game on Novig: the same start (within 45 minutes) and the nearest pair of team codes
-        letters, best = re.sub(r"^\d{2}[A-Z]{3}\d{2}", "", code), None
-        for e in nv.values():
-            if len(e["teams"]) != 2 or not e["desc"] or abs(e["starts"] - g["starts"]) > 45 * 60e3:
-                continue
-            score = like(letters, e["desc"].replace(" @ ", ""))
-            if score >= 0.6 and (not best or score > best[0]):
-                best = (score, e)
-        if not best:
-            continue
-        e, name = best[1], {}
+    for code, g in cbb_pairs(games, nv):
+        e, name = g["nv"], g["name"]
         n = sorted(e["teams"])
-        for row in g["spread"]:   # Kalshi's team -> Novig's, by code or by name, whichever is the closer
-            s0, s1 = (max(like(row["abbr"], x), _same(row["team"], x)) for x in n)
-            if abs(s0 - s1) >= 0.15:
-                name[row["team"]] = n[0] if s0 > s1 else n[1]
         g["spread"] = [r for r in g["spread"] if r["team"] in name]
         # the spread leg: "X wins by over L" is Novig's "X -L"; nearest even money on a book both list
         sp = [(r, e["spread"][(name[r["team"]], -r["line"])]) for r in g["spread"] if (name[r["team"]], -r["line"]) in e["spread"]]

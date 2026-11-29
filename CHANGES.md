@@ -2,6 +2,14 @@
 
 ## 2026-11-29 session
 
+### Kalshi CBB: a slip was priced against another game's lines
+Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over 165.5" at +361.4% (fair +228, Kalshi 15.14x), and the combo it opened on Kalshi, "West Florida at Florida St. · No, Florida St. wins by over 6.5 · Over 165.5". $196.60 was bought on it.
+
+- Cause: a Kalshi game was matched to Novig's by its two team codes run together, 0.6 alike or better. `UWFLFSU` is 0.62 like `USFSLU`, both games tipped within 45 minutes, and Florida St. was then taken for Saint Louis (FSU nearer SLU than USF). The real game, Kalshi's `SLUUSF`, is listed the other way round and was 0.5 alike, so it was not matched at all.
+- `.claude/skills/nba-sgp-fv/scan_kalshi.py`, `cbb_pairs`: a game is now matched team by team, either way round. One team is spelt the same on both sites (its code, or its name once "St." is written out) and the other is at least 0.4 alike; a game with two candidates as good as each other is left out.
+- **Checked** on the 11-29 board (45 Kalshi games, 46 on Novig): 43 matched, each read by eye and right, against 37 before with this one wrong; `SLUUSF` is now "USF @ SLU" and `UWFLFSU` matches nothing. The six new ones are games listed the other way round or with a name on Novig for a code on Kalshi (Merrimack @ COLG, Eastern Washington @ WYO, FGCU @ New Orleans, GRAM @ Southern Mississippi, UIW @ Grand Canyon, UTSA @ SIU Edwardsville). The scan ran end to end: 60 slips. **Left out**: West Florida @ FSU and WestGA @ UPST, on both sites but with no team spelt the same or the other too unlike (UWFL, "West Florida").
+- The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
+
 ### Polymarket US probe
 Max, 11-29: should we look at Polymarket and ProphetX. Polymarket US first: it lists NBA points, rebounds, assists, threes and PRA milestones, every one of them open to combos, and a combo is priced by a request for quote as on Kalshi. ProphetX has no public way to ask a parlay price, so nothing was built for it.
 
