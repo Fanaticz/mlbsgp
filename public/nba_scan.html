@@ -571,7 +571,10 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // other slips, on any of the four boards. His slips win and lose together, so one slip's QK $ is the
 // most the button puts on him; the first press takes the best slip, the rest offer what is left of theirs.
 // The Kalshi NFL boards the same (Max, 11-27: for NFL, group by players too).
-const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl");
+// Kalshi Soccer the same, a match in the player's place (Max, 11-29: make this look like NFL and NBA): a
+// match's slips share legs, so they are one card held to one slip's QK $.
+const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl") || LEAGUE === "kalshisoccer";
+const HIS = () => LEAGUE === "kalshisoccer" ? "the match’s" : "his";
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
   return S.rows.concat(GHOSTS).filter(o => o !== c && rk(o) !== rk(c) && o.book === "kalshi" && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
@@ -625,9 +628,9 @@ function kcard(head, slips, card) {
   const togo = first && on > 0 ? kbetStake(first) : 0, over = cap > 0 && on > cap * 1.02;
   const d = v => "$" + Math.round(v).toLocaleString();
   const p2 = on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
-    over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> his QK ${d(cap)}` :
+    over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> ${HIS()} QK ${d(cap)}` :
     togo > 0 ? `<span class="pin">${usd(on)}</span> in of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
-    cap > 0 ? `<span class="pin">${usd(on)}</span> in · his QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip of his is above fair now`;
+    cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
   // what is in on him that no line below shows
   const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
   const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b> on Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
