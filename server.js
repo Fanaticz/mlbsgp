@@ -3405,11 +3405,13 @@ const nvLegKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join('|');
 // The Kalshi markets a row is held through: a Kalshi row's own legs, a Ladder row's Kalshi look.
 const nvRowLegKey = row => !row ? '' : row.book === 'kalshi' && Array.isArray(row.legs) && row.legs.length ? nvLegKey(row.legs.map(L => ({ id: L.id, side: L.yes === false ? 'no' : 'yes' })))
   : Array.isArray(row.kalshi_legs) && row.kalshi_legs.length ? nvLegKey(row.kalshi_legs.map(L => ({ id: L.id, side: 'yes' }))) : '';
+const nvAgo = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 90 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const nvProbOf = fair => (Number.isFinite(fair) && fair !== 0 ? (fair > 0 ? 100 / (fair + 100) : -fair / (100 - fair)) : null);
 // Which script re-prices a board's rows, and as which league: null where the fair value can't be re-read.
 function nvReviewer(board, row) {
   const lg = NV_PY_LEAGUE(board);
-  if (row.book === 'kalshi' || nvKalshi(board)) return ['nba', 'nfl'].includes(lg) ? { py: NV_KALSHI_PY, lg } : null;
+  // (a college or soccer row is not read again off its own book, but is held to Kalshi's book on the markets the bet is on)
+  if (row.book === 'kalshi' || nvKalshi(board)) return ['nba', 'nfl', 'cbb', 'cfb', 'soccer'].includes(lg) ? { py: NV_KALSHI_PY, lg } : null;
   if (NV_OWN_SCRIPT[board]) return null;
   return ['nba', 'nfl', 'nhl'].includes(lg) ? { py: NV_SCAN_PY, lg } : null;
 }
@@ -3494,16 +3496,21 @@ async function nvOpenBets(notes, kalshiOk) {
   }));
   return { now, kalshi, bets: items.map(it => {
     const row = it.row, got = it.got;
-    const fresh = got && got.j > 0 && got.j < 1;
+    const fresh = got && got.j >= 0 && got.j <= 1 && Array.isArray(got.legs);
     // today's fair value, or the row's as it was last priced
     // (a note saved without its legs: the fair value it was bet at)
     const p = fresh ? got.j : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note ? it.p0 : null;
     const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : L.p, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
     const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
-      : fresh ? null : got ? String(got.why || 'not priced') : 'this board\'s fair values are not re-read: shown as last priced';
+      : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
+      : got ? String(got.why || 'not priced') : 'this board\'s fair values are not re-read: shown as last priced';
+    // The scanner's own rule (scan_kalshi.too_good): a price over twice our fair payout says the fair value is wrong, not that the bet is that good.
+    const tooGood = !it.no && p > 0 && it.pays > 0 && it.in > 0 && p * it.pays / it.in - 1 > 1
+      ? `not counted: at this fair value the bet would be ${Math.round(100 * (p * it.pays / it.in - 1))}% above fair. A price over twice the fair payout means the fair value is wrong (a mismatched market or a stale line), as on the scanner` : null;
     const out = { id: it.id, book: it.book, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
-      starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, p: it.no ? null : p, fresh: !!fresh, at: fresh ? got.at * 1000 : row && row.at ? row.at * 1000 : null, why, legs,
+      starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, p: it.no ? null : p, fresh: !!fresh, at: fresh ? got.at * 1000 : row && row.at ? row.at * 1000 : null, why: tooGood ? (why ? why + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why, legs,
+      warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
       r: row && typeof row.r === 'number' ? row.r : null, rough: !!(row && (row.rough || row.model)) };
     return out;
   }) };

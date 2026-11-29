@@ -2,6 +2,16 @@
 
 ## 2026-11-29 session
 
+### Open bets: a college or soccer Kalshi bet is held to Kalshi's own book, and a too-good fair value is not counted
+Max, 11-29, a screenshot of the Open bets tab: "USF @ SLU · USF +6.5 · Over 165.5", $196.60 in, pays $3,048.94, fair +228, shown as +$732.95 expected. "This is an error."
+
+- Why: that is the 11-29 mismatched bet ("USF +6.5" at 56% put on a Kalshi market trading 1 to 15 cents). College and soccer slips are priced off Novig or Pinnacle, so the page did not read them again and showed the row's fair value as last priced, on a market it never belonged to.
+- Now (`scan_kalshi.py`, `outside_fair`, from `--review`): every leg of a college or soccer Kalshi bet is read off Kalshi's own book on the market held. A settled leg is 1 or 0. A fair value within 10 cents of Kalshi's bid and ask stands, held inside them. One outside is not that market's: the leg is priced off Kalshi's own book, the joint rebuilt at the row's r, and the card says in red which leg, what it was priced at and what the market held trades at. With no two-sided book the bet is not priced.
+- And on every bet (`server.js`): at a fair value that would put the bet more than 100% above fair, it is not counted in the expected profit and says why. The scanner's own rule for a slip (`too_good`): a price over twice the fair payout means the fair value is wrong.
+- A bet whose fair value was not its market's has no "expected when bet" figure, and its "fair when bet" is marked wrong.
+- Small: a card no longer shows "CBB · CBB".
+- Checked on live Kalshi college markets: a row at the books' mids stood; a row with a leg claimed at 56% on a market trading 3 to 8 cents was re-priced to 3.9% and read -$183.84 where it had read +$732.95. Not run on the real account.
+
 ### Open bets: every open bet at today's lines, and the expected profit
 Max, 11-29: can we add a dashboard that reviews all open bets vs current lines and gives an expected profit. Then: the new price of the SGP doesn't matter, just the individual lines and correlation, the new FV.
 

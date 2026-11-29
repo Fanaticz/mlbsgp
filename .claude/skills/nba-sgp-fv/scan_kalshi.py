@@ -1963,17 +1963,76 @@ def review(rows, a):
     Nothing is asked of the makers and nothing bought: the legs are read off
     Kalshi's public books and the joint rebuilt as a refresh would (reprice).
     One answer a row, in order: {"key", "j", "legs": [{"p", "read"}], "at"}, or
-    {"key", "why"} where it can't be priced now."""
+    {"key", "why"} where it can't be priced now. A college or soccer row is
+    checked against Kalshi's book on the markets held (outside_fair): "held"
+    where its fair values stood, "note" where a leg was not that market's."""
     out, memo = [], {}
     for c in rows:
         read = []
         try:
-            why = "priced off another book: its fair value is not re-read here" if a.league in OUTSIDE else reprice(c, a, read, memo)
+            why, note = outside_fair(c, read) if a.league in OUTSIDE else (reprice(c, a, read, memo), None)
         except Exception as e:  # noqa: BLE001  a saved row missing a field, or a book not read
-            why = f"could not be priced again: {type(e).__name__} {e}"
+            why, note = f"could not be priced again: {type(e).__name__} {e}", None
+        # held: a college or soccer row's fair values were checked against Kalshi's book, not read again off their own
         out.append({"key": c.get("key"), "why": why} if why else
-                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time()})
+                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time(),
+                    **({"note": note} if note else {}), **({"held": True} if a.league in OUTSIDE and not note else {})})
     return out
+
+
+def outside_fair(c, read):
+    """--review of a college or soccer row. Its legs' fair values are another
+    book's (Novig, Pinnacle), put on Kalshi's markets by matching games, and are
+    not read again here; but the bet is on Kalshi's markets, so each leg is held
+    to what Kalshi's own book says of the market that is held:
+      a settled leg is 1 or 0;
+      a fair value inside Kalshi's bid and ask (give or take OFF_BOOK) stands,
+      held inside them;
+      one outside is not that market's (11-29: "USF +6.5" at 56% was a market
+      trading 1 to 15 cents): the leg is priced off Kalshi's own book, however
+      wide, and the row says so.
+    The joint is rebuilt at the row's own r (two legs), else scaled by the legs'
+    move. Returns (why not, note): why when a leg has no price at all."""
+    _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 20}, signed=False)
+    book = {m["ticker"]: m for m in d.get("markets") or []}
+    old, new, off = [L["p"] for L in c["legs"]], [], []
+    for i, L in enumerate(c["legs"]):
+        m, yes = book.get(L["id"]), L.get("yes", True)
+        if not m:
+            return "a leg's market could not be read on Kalshi", None
+        if m.get("result") in ("yes", "no"):
+            new.append(1.0 if (m["result"] == "yes") == yes else 0.0)
+            read.append(i)
+            continue
+        try:
+            bid, offer = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+        except (KeyError, TypeError, ValueError):
+            return "Kalshi's book on a leg could not be read", None
+        lo, hi = (bid, offer) if yes else (1 - offer, 1 - bid)
+        if lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
+            new.append(min(max(L["p"], lo), hi) if 0 <= lo < hi <= 1 else L["p"])
+            continue
+        if not 0 < bid < offer < 1:
+            return (f"{L.get('text') or L['id']} was priced at {L['p']:.0%}, but Kalshi's own book on the market held "
+                    f"(\"{m.get('title') or L['id']}\") is {lo:.0%} to {hi:.0%}: not the same market, and no two-sided book to price it from"), None
+        p = sgp.devig_worst(offer, 1 - bid)[0]
+        new.append(p if yes else 1 - p)
+        read.append(i)
+        off.append(f"{L.get('text') or L['id']} was priced at {L['p']:.0%}, but the market held (\"{m.get('title') or L['id']}\") is {lo:.0%} to {hi:.0%} on Kalshi")
+    if new != old:
+        if min(new) <= 0:
+            c["j"] = 0.0
+        elif len(new) == 2 and all(0 < p < 1 for p in old + new):
+            lo, hi = -0.99, 0.99   # the r that gave this row's joint
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
+            c["j"] = sgp.joint((lo + hi) / 2, *new)
+        else:
+            c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
+        for L, p in zip(c["legs"], new):
+            L["p"] = p
+    return None, ("not the market the slip was priced for: " + "; ".join(off) + ". Priced off Kalshi's own book instead") if off else None
 
 
 def positions():
