@@ -2,6 +2,16 @@
 
 ## 2026-11-29 session
 
+### Kalshi NBA rows: a refresh prices a leg off Novig when Kalshi's book has gone wide
+Max, 11-29, a screenshot: Ziaire Williams "5+ points · 10+ PRA" answering a refresh with "5+ points has no tight book on Kalshi right now: press Fetch". Then: use Novig's 6 line as a proxy for 5 points, and if still good, show it.
+
+- Before: a refresh (and the Bet button, which re-prices first) read every NBA leg off Kalshi's own book only, and stopped at the first leg wider than 5 cents. A pass already priced such a leg off Novig.
+- Now (`.claude/skills/nba-sgp-fv/scan_kalshi.py`, `novig_leg`, called from `reprice`): an NBA prop leg with no tight Kalshi book is priced by the pass's own rule (`pick_leg` on its one milestone). Novig's book on the same line where it is tight; else, for points, rebounds, assists and threes, Novig's main line shifted to the milestone with the Ladder's model and held inside both books, the row marked modelled (*). The slip is then asked again and shown with its new EV as any refresh is. One Novig read for the stat, only when a leg needs it.
+- The shifted value, not Novig's own number for the other line: 6+ points is less likely than 5+, so Novig's 52.9% for 6+ read as 5+ would price the leg short. Shifted, 5+ is 59.8%.
+- Unchanged: a combined stat (PRA and the like) is read off a book or not at all, as on a pass; the prop + game line board shifts nothing, as on a pass; NFL legs and game lines still answer "press Fetch". With no Novig book either, the reason reads "… has no tight book on Kalshi right now, and Novig has none to price it from".
+- **Checked** on live books, 11-29 about 6:50 AM CT, `reprice` alone (no Kalshi key here): Williams 5+ points, Kalshi 49 / 68, Novig 51 / 55 on 5.5, now priced 0.598 "Novig 5.5"; with his 2+ rebounds the row re-prices. The screenshot's own slip still does not: 10+ PRA is 39 / 50 on Kalshi and 34 / 52 on Novig, so it stops on that leg with the new reason, and a Fetch would drop the slip.
+- **Not checked**: the refresh and Bet buttons on the page, and a price asked of Kalshi after the fallback.
+
 ### Kalshi Soccer: a probe board (the soccer tab's corner slips asked as Kalshi combos)
 Max, 11-29: should we look into other sports on Kalshi, like soccer and NHL? Then: yes, build the soccer probe.
 

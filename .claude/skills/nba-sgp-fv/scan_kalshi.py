@@ -1689,17 +1689,55 @@ def finish(c, yes, unit, kelly):
     return c
 
 
+def novig_leg(c, i, L, m, a, memo):
+    """A refreshed row's leg whose Kalshi book is no longer tight (Max, 11-29: Williams 5+ points,
+    49 / 68 on Kalshi with Novig 51 / 55 on 5.5: use Novig's line for it, and show the slip if it is
+    still good). The leg is priced by the pass's own rule (pick_leg) on its one milestone: Novig's
+    book on the same line, or, for points, rebounds, assists and threes on the boards that shift a leg,
+    Novig's main line shifted to the milestone and held inside both books (shift_leg: the leg carries
+    `from` and the row is marked modelled). A combined stat is read off a book or not at all, as on a
+    pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
+    text, stat = L.get("text") or "a leg", L.get("stat")
+    if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values():
+        return f"{text} has no tight book on Kalshi right now: press Fetch"
+    names = c["player"].split(" + ")
+    name = names[i] if c.get("kind") == "mates" and i < len(names) else names[0]
+    if "by" not in memo:
+        memo["by"] = {novig.norm(n): p for n, p in sgp.load()[1].items()}
+    if stat not in memo:
+        memo[stat] = novig.fetch("NBA", (stat,))
+    _, rows = novig.ladder(memo[stat], name)
+    try:
+        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+    except (KeyError, TypeError, ValueError):
+        size = None
+    k = {"line": L["line"], "ticker": L["id"], "event": L["event"], "size": size,
+         "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
+    who = memo["by"].get(novig.norm(name)) if stat in SERIES.values() and a.league != "nbaline" else None
+    n = pick_leg(stat, [k], rows.get(stat, []), a, who)
+    if not n:
+        return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
+    p = n["p"] if L.get("yes", True) else 1 - n["p"]
+    L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"])
+    L.pop("from", None)
+    if n.get("from") is not None:
+        L["from"] = n["from"]
+        c["model"] = True
+    return None
+
+
 def reprice(c, a):
     """Re-read a row's NBA or NFL legs off Kalshi's own book and rebuild its
-    fair value at the same r (see requote). None, or why it can't be done."""
+    fair value at the same r (see requote). An NBA prop with no tight Kalshi
+    book is priced off Novig (novig_leg). None, or why it can't be done."""
     if a.league in OUTSIDE:
         return None
     _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 10}, signed=False)
     book = {m["ticker"]: m for m in d.get("markets") or []}
     if any(L["id"] not in book or book[L["id"]].get("status") != "active" for L in c["legs"]):
         return "a leg is no longer open on Kalshi"
-    old = [L["p"] for L in c["legs"]]
-    for L in c["legs"]:
+    old, memo = [L["p"] for L in c["legs"]], {}
+    for i, L in enumerate(c["legs"]):
         try:
             bid, offer = float(book[L["id"]]["yes_bid_dollars"]), float(book[L["id"]]["yes_ask_dollars"])
         except (KeyError, TypeError, ValueError):
@@ -1720,8 +1758,13 @@ def reprice(c, a):
             L.update(p=p, fair=sgp.american(p))
             continue
         if not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):
-            # No book to price the leg from now: an old fair value under a new price is worse than no row.
-            return f"{L.get('text') or 'a leg'} has no tight book on Kalshi right now: press Fetch"
+            # No Kalshi book to price the leg from now. An NBA prop is priced as a pass would price it (novig_leg:
+            # Novig's book on the line, or its main line shifted); with neither, an old fair value under a new
+            # price is worse than no row.
+            why = novig_leg(c, i, L, book[L["id"]], a, memo)
+            if why:
+                return why
+            continue
         p = sgp.devig_worst(offer, 1 - bid)[0]
         p = p if L.get("yes", True) else 1 - p   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi")
@@ -1836,7 +1879,8 @@ def requote(c, a):
     """One slip again (the page's refresh button; --requote): (the row with a
     new Kalshi answer and EV, None), or (None, why). Every NBA or NFL leg is
     re-read off Kalshi's own book (inside --kalshi-spread) and the fair value
-    rebuilt with the r that gave the row's joint; a leg with no such book
+    rebuilt with the r that gave the row's joint; an NBA prop with no such book
+    is priced off Novig as a pass would (novig_leg), and any other leg with none
     fails the refresh instead of keeping an old fair value. College legs keep
     theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
     why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
