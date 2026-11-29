@@ -289,21 +289,25 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
 
 
 def shift_leg(stat, kal, nv_rows, a, p, main, near):
-    """NBA: neither milestone beside the main line has a tight book, but
-    Novig's main line does (Max, 11-18: use Novig for help on the main line).
-    The nearer milestone's fair value is shifted from that main line with the
-    Ladder's model (price.leg_prob), then held inside both exchanges' own
-    bid and ask on the milestone itself, however wide those are (Kalshi's
-    only with size on them, or where Novig has none). The leg
-    carries `from`, and its slip is marked modelled (*)."""
-    if not scan.usable(main, a.max_spread):
-        return None
+    """NBA: neither milestone beside the main line has a tight book of its own
+    (Max, 11-18: use Novig for help on the main line). The nearer milestone
+    takes the fair value of Novig's nearest tight line above it, as it is
+    (Max, 11-29: always go up and don't adjust or scale, a shift is hard to get
+    right): 6+ points is no likelier than 5+, so the leg is never priced
+    longer than that book says. Until 11-29 the main line was shifted to the
+    milestone with the Ladder's model (price.leg_prob), up or down. A
+    milestone with no tight Novig line above it has no leg. The value is then
+    held inside both exchanges' own bid and ask on the milestone itself,
+    however wide those are (Kalshi's only with size on them, or where Novig
+    has none). The leg carries `from`, the line it was read off, and its slip
+    is marked (*)."""
     nv = {r["line"]: r for r in nv_rows}
     for k in sorted((k for k in kal if k["line"] in near), key=lambda k: abs(k["line"] - main["line"])):
-        if k["line"] == main["line"]:
+        above = [r for r in nv_rows if r["line"] > k["line"] and scan.usable(r, a.max_spread)]
+        if not above:
             continue
-        po = price.leg_prob(p, {"stat": stat, "side": 1, "line": k["line"], "from": main["line"], "p_over": main["fo"],
-                                "over": None, "under": None})[0]
+        src = min(above, key=lambda r: r["line"])
+        po = src["fo"]
         # Kalshi's own bid and ask bound the leg with real size on them, or
         # where Novig has neither on the line (11-22: one contract bid at 30
         # raised Stirtz's 4+ assists from the model's 0.254).
@@ -317,8 +321,8 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         po = scan.inside(po, max(bids) if bids else None, min(asks) if asks else None)
         if not a.lo <= po <= a.hi:
             continue
-        L = {"stat": stat, "side": "over", "line": k["line"], "p": po, "fair": sgp.american(po), "width": main["spread"],
-             "id": k["ticker"], "event": k["event"], "src": f"Novig {main['line']:g}", "from": main["line"]}
+        L = {"stat": stat, "side": "over", "line": k["line"], "p": po, "fair": sgp.american(po), "width": src["spread"],
+             "id": k["ticker"], "event": k["event"], "src": f"Novig {src['line']:g}", "from": src["line"]}
         if k["line"] in nv and nv[k["line"]]["ids"].get("over"):
             L["nv"] = nv[k["line"]]["ids"]["over"]
         return L
@@ -822,7 +826,7 @@ def candidates(a):
             if kind:
                 c["kind"] = kind
             if la.get("from") is not None or lb.get("from") is not None:
-                c["model"] = True   # a leg shifted from Novig's main line: the page marks the slip *
+                c["model"] = True   # a leg read off a higher Novig line (shift_leg): the page marks the slip *
             return c
         # His main points line: Novig's, or Kalshi's milestone nearest even money where Novig lists none.
         rank = None
@@ -1694,8 +1698,8 @@ def novig_leg(c, i, L, m, a, memo):
     49 / 68 on Kalshi with Novig 51 / 55 on 5.5: use Novig's line for it, and show the slip if it is
     still good). The leg is priced by the pass's own rule (pick_leg) on its one milestone: Novig's
     book on the same line, or, for points, rebounds, assists and threes on the boards that shift a leg,
-    Novig's main line shifted to the milestone and held inside both books (shift_leg: the leg carries
-    `from` and the row is marked modelled). A combined stat is read off a book or not at all, as on a
+    Novig's nearest tight line above the milestone, as it is, held inside both books (shift_leg: the leg
+    carries `from` and the row is marked *). A combined stat is read off a book or not at all, as on a
     pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
     text, stat = L.get("text") or "a leg", L.get("stat")
     if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values():
@@ -1752,7 +1756,7 @@ def reprice(c, a):
             L.update(p=p, fair=sgp.american(p))
             continue
         if L.get("from") is not None and 0 < bid < offer < 1:
-            # A leg shifted from Novig's main line (shift_leg) has no tight book of its own: its
+            # A leg read off a higher Novig line (shift_leg) has no tight book of its own: its
             # fair value stands, held inside Kalshi's bid and ask as they are now.
             p = min(max(L["p"], bid), offer)
             L.update(p=p, fair=sgp.american(p))
