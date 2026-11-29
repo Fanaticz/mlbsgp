@@ -28,7 +28,9 @@ What it asks, per player with open Kalshi props on a game that has not started:
      Novig is never asked for its price on these (it won't combine them). The r is worked out from the spreads
      of points, rebounds and assists and how they move together (nest_r), which gave the
      counted share of games within 0.004 for every pairing on four seasons
-     (scripts/nba_nested_check.py); 0.005 comes off each slip's chance. Their own allowance,
+     (scripts/nba_nested_check.py); 0.005 comes off each slip's chance. Those spreads and
+     correlations are the league's for his averages with his own games blended in
+     (nest_own; Max, 11-29), the league's alone under 30 games of his. Their own allowance,
      --nest-max (600), on top of --max, going round the players. --no-nest leaves them out.
 The three-leg board (--league nbatri; Max, 11-21) asks none of those:
   3  For each player whose main points line is --tri-pts or higher: his points with
@@ -775,13 +777,58 @@ NEST_ERR = 0.005     # the model's miss on a pairing's counted share (0.004 at m
 NEST_WORD = {"pra": "PRA", "pr": "pts + reb", "pa": "pts + ast", "ra": "reb + ast"}
 
 
-def nest_r(a, b, mean):
+# His own games on top of the league's (Max, 11-29: add the player's own points, rebounds and
+# assists instead of the league average). His spread of each stat and his three correlations,
+# measured as the league's are (each game against his average of his previous 15 at 20+ minutes),
+# count for n / (n + k) of the number and the league's for the rest: a spread settles in fewer
+# games than a correlation, so its k is smaller. On four seasons (scripts/nba_nested_check.py) the
+# league's numbers alone missed by about a point of chance on players whose own r sits away from
+# it; his own unblended did worse than the league's. Under NEST_OWN_MIN games, the league's alone.
+NEST_OWN_MIN = 30
+NEST_OWN_K = {"sd": 75, "rho": 200}
+
+
+def nest_devs(games):
+    """[(pts, reb, ast) each less his average of his previous 15 games at 20+
+    minutes] from his game log ([{"d", "min", "pts", "reb", "ast"}, ...])."""
+    h, out = [], []
+    for g in sorted(games, key=lambda g: g["d"]):
+        if (g.get("min") or 0) < 20:
+            continue
+        v = tuple(g[k] for k in ("pts", "reb", "ast"))
+        if len(h) >= 15:
+            out.append(tuple(v[i] - sum(x[i] for x in h[-15:]) / 15 for i in range(3)))
+        h.append(v)
+    return out
+
+
+def nest_own(devs):
+    """(games, {stat: his spread}, {(stat, stat): his r}) from nest_devs, or
+    None under NEST_OWN_MIN games."""
+    n = len(devs)
+    if n < NEST_OWN_MIN:
+        return None
+    mu = [sum(d[i] for d in devs) / n for i in range(3)]
+    cov = lambda i, j: sum((d[i] - mu[i]) * (d[j] - mu[j]) for d in devs) / n   # noqa: E731
+    sd = [math.sqrt(cov(i, i)) for i in range(3)]
+    ks = ("pts", "reb", "ast")
+    return (n, dict(zip(ks, sd)),
+            {(ks[i], ks[j]): cov(i, j) / (sd[i] * sd[j]) if sd[i] and sd[j] else None for i in range(3) for j in range(i + 1, 3)})
+
+
+def nest_r(a, b, mean, own=None):
     """The r between two stats built from points, rebounds and assists
-    (NEST_PARTS), for a player with these averages ({"pts", "reb", "ast"})."""
+    (NEST_PARTS), for a player with these averages ({"pts", "reb", "ast"}).
+    own (nest_own) blends his own spreads and correlations into the league's."""
     sd = {k: price.interp(NEST_SD[k], mean[k]) for k in NEST_SD}
+    rho = dict(NEST_RHO)
+    if own:
+        n, osd, orho = own
+        sd = {k: v + n / (n + NEST_OWN_K["sd"]) * (osd[k] - v) for k, v in sd.items()}
+        rho = {k: v if orho.get(k) is None else v + n / (n + NEST_OWN_K["rho"]) * (orho[k] - v) for k, v in rho.items()}
 
     def cov(x, y):
-        return sd[x] ** 2 if x == y else (NEST_RHO.get((x, y)) or NEST_RHO[(y, x)]) * sd[x] * sd[y]
+        return sd[x] ** 2 if x == y else (rho[(x, y)] if (x, y) in rho else rho[(y, x)]) * sd[x] * sd[y]
     var = lambda s_: sum(cov(x, y) for x in NEST_PARTS[s_] for y in NEST_PARTS[s_])   # noqa: E731
     return sum(cov(x, y) for x in NEST_PARTS[a] for y in NEST_PARTS[b]) / math.sqrt(var(a) * var(b))
 
@@ -885,6 +932,7 @@ def candidates(a):
         # Overs). Each leg on the milestone beside his main line only. The lines must leave both ways
         # open (25+ points with 25+ PRA is one leg).
         mean = {k: p.get(k + "_mean") for k in ("pts", "reb", "ast")}
+        own = nest_own(nest_devs(p.get("recent_games") or [])) if nest else None
         for n, (x, y) in enumerate(NEST_PAIRS if nest and all(mean.values()) else ()):
             if x not in legs or y not in legs:
                 continue
@@ -892,7 +940,7 @@ def candidates(a):
             inside = set(NEST_PARTS[x]) < set(NEST_PARTS[y])
             if inside and lb["line"] <= la["line"]:
                 continue
-            r = nest_r(x, y, mean)
+            r = nest_r(x, y, mean, own)
             j = sgp.joint(r, la["p"], lb["p"]) - NEST_ERR
             if j <= 0:
                 continue
@@ -904,7 +952,7 @@ def candidates(a):
                 mid = (lo + hi) / 2
                 lo, hi = (mid, hi) if sgp.joint(mid, la["p"], lb["p"]) < j else (lo, mid)
             c = row_of(2, (lo + hi) / 2, ls[0], ls[1], kind="nest")
-            c.update(j=j, nest_r=r, devig_r=sgp.devig_r(j, la["p"], lb["p"]), nest=f"{x}+{y}", turn=n)
+            c.update(j=j, nest_r=r, nest_league_r=nest_r(x, y, mean), nest_games=own[0] if own else 0, devig_r=sgp.devig_r(j, la["p"], lb["p"]), nest=f"{x}+{y}", turn=n)
             nested.append(c)
         # Teammates are ranked by each player's own main points line, priced
         # leg or not: ranked by priced legs alone, a second scorer with no

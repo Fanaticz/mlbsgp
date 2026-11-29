@@ -2,6 +2,16 @@
 
 ## 2026-11-29 session
 
+### Kalshi NBA combined-stat slips: his own spreads and correlations blended into the league's
+Max, 11-29, after checking Toumani Camara "2+ assists · 20+ PRA" against his own game log: we should probably add the player's own points, rebounds and assists instead of using the league average.
+
+- Before (`nest_r` in `.claude/skills/nba-sgp-fv/scan_kalshi.py`): the r between two combined stats came from the league's spread of points, rebounds and assists for a player with his averages, and the league's three correlations (0.19, 0.09, 0.14). Nothing of his own but the averages.
+- Now (`nest_devs`, `nest_own`, read from his `recent_games` in `nba_correlations.json`): his own spread of each stat and his own three correlations, measured as the league's are (each game against his average of his previous 15 at 20+ minutes), count for n / (n + 75) of each spread and n / (n + 200) of each correlation, the league's for the rest. Under 30 such games (rookies) the league's alone, as before. The 0.005 off each slip's chance is unchanged.
+- **Checked on four seasons** (`scripts/nba_nested_check.py`, a new last table; each game uses only his games before it; 34,600 player-games with 30+ of his own): with the league's r alone, players whose own r sits 0.02 or more under the league's hit both legs about 0.010 less often than priced on the assists, rebounds + assists and points + PRA pairings, and those over it 0.005 to 0.010 more often. Blended, those are within 0.005 on 10 of 15 pairings, and a group's mean miss goes 0.0070 to 0.0065 over all pairings. Four pairings do not improve (points with points + assists, assists with rebounds + assists, points + assists with PRA, points + rebounds with points + assists: 0.0002 to 0.0010 worse); they were left on the blend with the rest. His own numbers unblended did worse than the league's (0.0083), so the blend is not turned up.
+- **What it moves tonight**: Camara assists with PRA r +0.35 to +0.31 (his assists spread 1.42 against the league's 1.69; fair 2.83x to 2.88x at the legs on his row), Davion Mitchell +0.49 to +0.53, Franz Wagner +0.38 to +0.44. Ryan Conwell has no games in the file, so nothing.
+- `public/nba_scan.html`: the opened row reads "from his own 164 games and the league's for his averages (the league's alone +0.35)".
+- **Checked**: a `--dry` pass of the Kalshi NBA board (488 slips); the page's script parses. **Not checked**: the page in a browser, and a price asked of Kalshi.
+
 ### Kalshi NBA rows: a refresh prices a leg off Novig when Kalshi's book has gone wide
 Max, 11-29, a screenshot: Ziaire Williams "5+ points · 10+ PRA" answering a refresh with "5+ points has no tight book on Kalshi right now: press Fetch". Then: use Novig's 6 line as a proxy for 5 points, and if still good, show it.
 

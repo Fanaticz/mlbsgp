@@ -26,6 +26,11 @@ legs hit, at the group's own rates, is set against the count. Over all
 groups the model is within 0.004 of the count for every pairing, for both
 legs and for each leg alone; a single group of 150+ games misses by 0.003 to
 0.010 on average, which is what that many games gives by chance.
+
+His own games (Max, 11-29; scan_kalshi.nest_own): the board blends his own
+spreads and correlations into the league's. The last table sets the two
+against the count on the games where he had 30+ of his own before them,
+split by whether his r is under, near or over the league's.
 """
 import collections
 import json
@@ -56,7 +61,7 @@ def main():
               f"{a} No + {b} Yes {pb - j:.3f}, {1 / (pb - j):.1f}x")
         return
     d = json.load(open(os.path.join(ROOT, "public", "data", "nba_game_boxes.json")))
-    hist, rows = collections.defaultdict(list), []
+    hist, devs, rows, owns = collections.defaultdict(list), collections.defaultdict(list), [], []
     for gid in sorted(d, key=int):
         for ps in d[gid].values():
             for aid, mn, pts, reb, ast, _ in ps:
@@ -64,7 +69,10 @@ def main():
                     continue
                 v, h = {"pts": pts, "reb": reb, "ast": ast}, hist[aid]
                 if len(h) >= 15:
-                    rows.append((v, {k: float(np.mean([x[k] for x in h[-15:]])) for k in v}))
+                    m = {k: float(np.mean([x[k] for x in h[-15:]])) for k in v}
+                    rows.append((v, m))
+                    owns.append(K.nest_own(devs[aid]))   # his games before this one only
+                    devs[aid].append(tuple(v[k] - m[k] for k in ("pts", "reb", "ast")))
                 h.append(v)
     print(len(rows), "player-games")
     dev = {k: np.array([v[k] - m[k] for v, m in rows]) for k in ("pts", "reb", "ast")}
@@ -103,6 +111,47 @@ def main():
             miss.append((abs(model - both), len(c)))
         print(f"{a:>4} + {b:<4}{n:7d} | {j / n:.3f} / {mj / n:.3f} | {(a1 - j) / n:.3f} / {(a1 - mj) / n:.3f} | {(b1 - j) / n:.3f} / {(b1 - mj) / n:.3f} | "
               f"{sum(e * k for e, k in miss) / n:.4f}  {max(e for e, _ in miss):.3f}  ({len(miss)} groups)")
+    own_check(rows, owns, val)
+
+
+def own_check(rows, owns, val):
+    """His own spreads and correlations blended into the league's (K.nest_own),
+    on the games where he has enough of his own: the same groups, each split
+    by whether his r is 0.02 or more under the league's, within 0.02, or 0.02
+    or more over. Counted share less the model's, the league's r and his."""
+    print("\nhis own games blended in (games with 30+ of his own before them). counted less model, by his r under / near / over the league's:")
+    print("pairing: games | league's r: under near over, a group's mean miss | his r: under near over, a group's mean miss")
+    tot = [0, 0.0, 0.0]
+    for a, b in K.NEST_PAIRS:
+        cells = collections.defaultdict(list)
+        for (v, m), own in zip(rows, owns):
+            ma, mb = val(m, a), val(m, b)
+            if not own or (a in ("reb", "ast") and m[a] < 2.5) or ma < 4 or mb < 8:
+                continue
+            la, lb = line(a, ma), line(b, mb)
+            if lb <= la and set(K.NEST_PARTS[a]) < set(K.NEST_PARTS[b]):
+                continue
+            r0, r1 = K.nest_r(a, b, m), K.nest_r(a, b, m, own)
+            sa = sum(K.price.interp(K.NEST_SD[x], m[x]) ** 2 for x in K.NEST_PARTS[a]) ** 0.5
+            sb = sum(K.price.interp(K.NEST_SD[x], m[x]) ** 2 for x in K.NEST_PARTS[b]) ** 0.5
+            cells[(round((la - ma) / sa * 2.5), round((lb - mb) / sb * 2.5), round(r0 * 12), (r1 > r0 - 0.02) + (r1 > r0 + 0.02))].append((val(v, a) > la, val(v, b) > lb, r0, r1))
+        n, miss, ex, sn = 0, [0.0, 0.0], [[0.0] * 3, [0.0] * 3], [0] * 3
+        for key, c in cells.items():
+            if len(c) < 100:
+                continue
+            x, y = np.array([t[0] for t in c]), np.array([t[1] for t in c])
+            pa, pb, both = x.mean(), y.mean(), (x & y).mean()
+            if not (0.05 < pa < 0.95 and 0.05 < pb < 0.95):
+                continue
+            n, sn[key[3]] = n + len(c), sn[key[3]] + len(c)
+            for i in (0, 1):
+                model = sgp.joint(float(np.mean([t[2 + i] for t in c])), pa, pb)
+                miss[i] += len(c) * abs(model - both)
+                ex[i][key[3]] += len(c) * (both - model)
+        tot = [tot[0] + n, tot[1] + miss[0], tot[2] + miss[1]]
+        side = lambda i: " ".join(f"{ex[i][k] / sn[k]:+.3f}" if sn[k] else "   -  " for k in range(3)) + f", {miss[i] / n:.4f}"   # noqa: E731
+        print(f"{a:>4} + {b:<4}{n:7d} | {side(0)} | {side(1)}")
+    print(f"all pairings: a group's mean miss {tot[1] / tot[0]:.4f} on the league's r, {tot[2] / tot[0]:.4f} on his")
 
 
 if __name__ == "__main__":
