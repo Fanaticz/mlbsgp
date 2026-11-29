@@ -266,7 +266,7 @@
   <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
   <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
   <button type="button" id="hidebets" title="Hide or show your own bets on this page, for a screenshot.">Hide my bets</button>
-  <a class="back" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">Open bets →</a>
+  <a class="back" id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">Open bets →</a>
   <a id="corr" href="nba.html" style="font-size:13px;white-space:nowrap">Correlations →</a>
 </div>
 <div class="bar"><i id="bar"></i></div>
@@ -373,6 +373,8 @@ async function loadGames() {
   }
   el.innerHTML = html;
 }
+// Inside the site's tab frame the Open bets link opens the site's own Open bets tab, not the page in this frame.
+document.getElementById("openbets").onclick = e => { try { if (window.top !== window && typeof window.top.setSport === "function") { e.preventDefault(); window.top.setSport("openbets"); } } catch (_) {} };
 const OPEN = new Set();    // expanded rows, by key
 const BUSY = new Set();    // rows being priced again (their refresh button)
 // One slip again: the server re-reads its legs' books and asks Novig for a

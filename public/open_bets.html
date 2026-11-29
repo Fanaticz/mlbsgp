@@ -55,7 +55,7 @@
 <header>
   <h1>Open bets</h1>
   <span class="sub" id="status"></span>
-  <a class="back" href="nba_scan.html">← Scanner</a>
+  <a class="back" id="back" href="nba_scan.html">← Scanner</a>
 </header>
 <form class="empty" id="lock" style="display:none">
   <div id="lockmsg">Private. Enter the passcode.</div>
@@ -190,6 +190,17 @@ function render() {
       (why ? `<div class="why">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") + `</div>`;
   }
   $("rows").innerHTML = html;
+}
+// As a tab of the main page (in its frame) the tab bar is the way back, and the frame stays loaded while
+// another tab is up: the bets are priced again when this tab is shown after a minute or more away.
+let FRAMED = false;
+try { FRAMED = window.top !== window && !!window.frameElement; } catch (_) {}
+if (FRAMED) {
+  document.getElementById("back").style.display = "none";
+  let was = true;
+  setInterval(() => { const on = window.frameElement.offsetParent !== null;
+    if (on && !was && D && Date.now() - (D.priced || 0) > 60 * 1000) load();
+    was = on; }, 2000);
 }
 load();
 // Priced again when the page comes back on screen after a while (the server answers the same question inside a minute from memory).

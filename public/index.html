@@ -285,6 +285,7 @@ h1 em{color:var(--ac);font-style:normal;}
   <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG SCAN</button>
   <button class="sport-btn" id="sportBtnLadderScan" style="display:none" type="button" onclick="setSport('ladderscan')" aria-pressed="false"><span class="sport-dot"></span>LADDER SCAN</button>
   <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI SCAN</button>
+  <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span>OPEN BETS</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
   <!-- NBA QTRS tab hidden for now (not in use). The page and JS are kept and
        ?sport=nbaqtr still opens it. Uncomment to re-enable. -->
@@ -777,6 +778,12 @@ h1 em{color:var(--ac);font-style:normal;}
 <!-- Kalshi scanner tab (?sport=kalshiscan): the same page in its Kalshi mode, with its own passcode. -->
 <div id="page-kalshiscan" class="page" style="padding:0">
   <iframe id="kalshiScanFrame" title="Kalshi SGP Scanner" data-src="nba_scan.html?kalshi=1"
+    style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
+</div>
+<!-- Open bets tab (?sport=openbets): every open bet at today's lines and the expected profit
+     (public/open_bets.html, priced by /api/nba/open-bets). Shown with the Novig scanner's button. -->
+<div id="page-openbets" class="page" style="padding:0">
+  <iframe id="openBetsFrame" title="Open bets" data-src="open_bets.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
 </div>
 <div id="page-nfl" class="page" style="padding:0">
@@ -3478,11 +3485,11 @@ function getRawCorr(rc,leg1,leg2){if(!rc)return null;var s1=statOf(leg1);var s2=
    keep behaving exactly as before. NBA side is a shell in this phase —
    its page content fills in during Phase 3. */
 function getSportFromUrl(){
-  var m = window.location.search.match(/[?&]sport=(mlb|nba|tennis|worldcup|nbacorr|nbaqtr|nbatm|nbadunk|nbascan|ladderscan|kalshiscan|nfl|nhl)(?:&|$)/i);
+  var m = window.location.search.match(/[?&]sport=(mlb|nba|tennis|worldcup|nbacorr|nbaqtr|nbatm|nbadunk|nbascan|ladderscan|kalshiscan|openbets|nfl|nhl)(?:&|$)/i);
   return m ? m[1].toLowerCase() : 'nbacorr';
 }
 function setSport(sport){
-  if(sport !== 'nba' && sport !== 'tennis' && sport !== 'worldcup' && sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbadunk' && sport !== 'nbascan' && sport !== 'ladderscan' && sport !== 'kalshiscan' && sport !== 'nfl' && sport !== 'nhl') sport = 'mlb';
+  if(sport !== 'nba' && sport !== 'tennis' && sport !== 'worldcup' && sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbadunk' && sport !== 'nbascan' && sport !== 'ladderscan' && sport !== 'kalshiscan' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'mlb';
   document.body.classList.toggle('sport-mlb', sport==='mlb');
   document.body.classList.toggle('sport-nba', sport==='nba');
   document.body.classList.toggle('sport-tennis', sport==='tennis');
@@ -3495,6 +3502,7 @@ function setSport(sport){
   document.body.classList.toggle('sport-nbadunk', sport==='nbadunk');
   document.body.classList.toggle('sport-nbascan', sport==='nbascan');
   document.body.classList.toggle('sport-kalshiscan', sport==='kalshiscan');
+  document.body.classList.toggle('sport-openbets', sport==='openbets');
   document.body.classList.toggle('sport-ladderscan', sport==='ladderscan');
   var show = function(id, on){var el=document.getElementById(id); if(el) el.style.display = on ? '' : 'none';};
   show('navMlb',       sport==='mlb');
@@ -3523,6 +3531,8 @@ function setSport(sport){
   if(btnLadderScan){btnLadderScan.classList.toggle('active', sport==='ladderscan'); btnLadderScan.setAttribute('aria-pressed', sport==='ladderscan');}
   var btnKalshiScan=document.getElementById('sportBtnKalshiScan');
   if(btnKalshiScan){btnKalshiScan.classList.toggle('active', sport==='kalshiscan'); btnKalshiScan.setAttribute('aria-pressed', sport==='kalshiscan');}
+  var btnOpenBets=document.getElementById('sportBtnOpenBets');
+  if(btnOpenBets){btnOpenBets.classList.toggle('active', sport==='openbets'); btnOpenBets.setAttribute('aria-pressed', sport==='openbets');}
   var btnNfl=document.getElementById('sportBtnNfl');
   if(btnNfl){btnNfl.classList.toggle('active', sport==='nfl'); btnNfl.setAttribute('aria-pressed', sport==='nfl');}
   var btnNhl=document.getElementById('sportBtnNhl');
@@ -3583,6 +3593,10 @@ function setSport(sport){
     var al = document.getElementById('appLoading'); if(al) al.style.display = 'none';
     var ks=document.getElementById('page-kalshiscan'); if(ks) ks.classList.add('active');
     var fk=document.getElementById('kalshiScanFrame'); if(fk && !fk.getAttribute('src') && fk.dataset.src) fk.setAttribute('src', fk.dataset.src);
+  } else if(sport === 'openbets'){
+    var al = document.getElementById('appLoading'); if(al) al.style.display = 'none';
+    var ob=document.getElementById('page-openbets'); if(ob) ob.classList.add('active');
+    var fo=document.getElementById('openBetsFrame'); if(fo && !fo.getAttribute('src') && fo.dataset.src) fo.setAttribute('src', fo.dataset.src);
   } else if(sport === 'nfl'){
     var al = document.getElementById('appLoading'); if(al) al.style.display = 'none';
     var nf=document.getElementById('page-nfl'); if(nf) nf.classList.add('active');
@@ -3613,6 +3627,7 @@ function setSport(sport){
     else if(sport === 'nbadunk') u.searchParams.set('sport','nbadunk');
     else if(sport === 'nbascan') u.searchParams.set('sport','nbascan');
     else if(sport === 'kalshiscan') u.searchParams.set('sport','kalshiscan');
+    else if(sport === 'openbets') u.searchParams.set('sport','openbets');
     else if(sport === 'ladderscan') u.searchParams.set('sport','ladderscan');
     else if(sport === 'nfl') u.searchParams.set('sport','nfl');
     else if(sport === 'nhl') u.searchParams.set('sport','nhl');
@@ -3770,7 +3785,10 @@ function applyPF(){
   var khas = function(){ try { return !!localStorage.getItem('nbaScanKalshiKey'); } catch(_) { return false; } };
   /* The Ladder scanner's button shows with the Kalshi one: it is behind the Kalshi passcode. */
   var lbtn = document.getElementById('sportBtnLadderScan');
+  /* The Open bets button shows with the Novig scanner's: the same passcode opens it. */
+  var obtn = document.getElementById('sportBtnOpenBets');
   var sync = function(){ if(btn) btn.style.display = (has() || document.body.classList.contains('sport-nbascan')) ? '' : 'none';
+    if(obtn) obtn.style.display = (has() || document.body.classList.contains('sport-openbets')) ? '' : 'none';
     if(lbtn) lbtn.style.display = (khas() || document.body.classList.contains('sport-ladderscan')) ? '' : 'none';
     if(kbtn) kbtn.style.display = (khas() || document.body.classList.contains('sport-kalshiscan')) ? '' : 'none'; };
   sync();
