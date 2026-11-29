@@ -1778,17 +1778,20 @@ def novig_leg(c, i, L, m, a, memo):
     return None
 
 
-def reprice(c, a):
+def reprice(c, a, read=None, memo=None):
     """Re-read a row's NBA or NFL legs off Kalshi's own book and rebuild its
     fair value at the same r (see requote). An NBA prop with no tight Kalshi
-    book is priced off Novig (novig_leg). None, or why it can't be done."""
+    book is priced off Novig (novig_leg). None, or why it can't be done.
+    `read`, a list, is given the place of each leg read off a book again
+    (the others kept their fair value, held inside Kalshi's bid and ask);
+    `memo`, a dict, keeps what novig_leg reads of Novig from one row to the next."""
     if a.league in OUTSIDE:
         return None
     _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 10}, signed=False)
     book = {m["ticker"]: m for m in d.get("markets") or []}
     if any(L["id"] not in book or book[L["id"]].get("status") != "active" for L in c["legs"]):
         return "a leg is no longer open on Kalshi"
-    old, memo = [L["p"] for L in c["legs"]], {}
+    old, memo = [L["p"] for L in c["legs"]], {} if memo is None else memo
     for i, L in enumerate(c["legs"]):
         try:
             bid, offer = float(book[L["id"]]["yes_bid_dollars"]), float(book[L["id"]]["yes_ask_dollars"])
@@ -1816,7 +1819,11 @@ def reprice(c, a):
             why = novig_leg(c, i, L, book[L["id"]], a, memo)
             if why:
                 return why
+            if read is not None:
+                read.append(i)
             continue
+        if read is not None:
+            read.append(i)
         p = sgp.devig_worst(offer, 1 - bid)[0]
         p = p if L.get("yes", True) else 1 - p   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi")
@@ -1951,11 +1958,29 @@ def requote(c, a):
     return c, None
 
 
+def review(rows, a):
+    """--review (the page's Open bets): each row on stdin at today's fair value.
+    Nothing is asked of the makers and nothing bought: the legs are read off
+    Kalshi's public books and the joint rebuilt as a refresh would (reprice).
+    One answer a row, in order: {"key", "j", "legs": [{"p", "read"}], "at"}, or
+    {"key", "why"} where it can't be priced now."""
+    out, memo = [], {}
+    for c in rows:
+        read = []
+        try:
+            why = "priced off another book: its fair value is not re-read here" if a.league in OUTSIDE else reprice(c, a, read, memo)
+        except Exception as e:  # noqa: BLE001  a saved row missing a field, or a book not read
+            why = f"could not be priced again: {type(e).__name__} {e}"
+        out.append({"key": c.get("key"), "why": why} if why else
+                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time()})
+    return out
+
+
 def positions():
     """The account's open combo positions (--positions; the page's "On
     Kalshi" strip and row lines): [{"ticker", "contracts" (negative on the No
-    side), "cost" (dollars in, before fees), "title", "legs": [{"id", "side"}]}].
-    Read only."""
+    side), "cost" (dollars in, before fees), "fees" (the fees paid on it),
+    "title", "legs": [{"id", "side"}]}]. Read only."""
     held, cursor = [], None
     for _ in range(10):
         q = {"count_filter": "position", "limit": 200}
@@ -1972,7 +1997,11 @@ def positions():
                     cost = float(m.get("market_exposure_dollars") or 0)
                 except (TypeError, ValueError):
                     cost = 0.0
-                held.append({"ticker": m["ticker"], "contracts": n, "cost": cost})
+                try:
+                    fees = float(m.get("fees_paid_dollars") or 0)
+                except (TypeError, ValueError):
+                    fees = 0.0
+                held.append({"ticker": m["ticker"], "contracts": n, "cost": cost, "fees": fees})
         cursor = d.get("cursor")
         if not cursor or not d.get("market_positions"):
             break
@@ -1995,6 +2024,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
+    ap.add_argument("--review", action="store_true",
+                    help="re-price the rows given as a JSON list on stdin off Kalshi's public books, nothing asked or bought; print the answers as JSON (the page's Open bets)")
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
@@ -2064,6 +2095,9 @@ def main():
             print(json.dumps(positions()))
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of positions: {e}")
+        return
+    if a.review:
+        print(json.dumps(review(json.load(sys.stdin), a)))
         return
     if a.requote:
         row, why = requote(json.load(sys.stdin), a)

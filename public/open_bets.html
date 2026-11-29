@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Open bets</title>
+<style>
+  /* The scanner page's palette (nba_scan.html). */
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8;
+    --muted:#aeb8c5; --accent:#f7b13c; --pos:#4cc963; --neg:#ff6b61; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
+  h1 { margin:0; font-size:18px; }
+  .sub { color:var(--muted); font-size:12.5px; }
+  .sub.err { color:var(--neg); }
+  a { color:var(--accent); text-decoration:none; }
+  .back { margin-left:auto; font-size:13px; white-space:nowrap; }
+  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 16px; font-size:13px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .wrap { padding:0 22px 30px; max-width:1100px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 14px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
+  .tile .k { color:var(--muted); font-size:12px; }
+  .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
+  .tile .n { color:var(--muted); font-size:12px; margin-top:1px; }
+  .tile.main { border-color:var(--accent); }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:0 0 12px; }
+  .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
+  .note b { color:var(--txt); font-weight:600; }
+  .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
+  .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px;
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; }
+  .bet.off { opacity:.75; }
+  .who { font-weight:600; overflow-wrap:anywhere; }
+  .who small { color:var(--muted); font-weight:400; margin-left:6px; }
+  .ev { font-size:17px; font-weight:650; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .lab { overflow-wrap:anywhere; }
+  .roi { color:var(--muted); font-size:12px; text-align:right; white-space:nowrap; }
+  .nums { grid-column:1 / -1; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
+  .nums b { color:var(--txt); font-weight:600; }
+  .legs { grid-column:1 / -1; color:var(--muted); font-size:12px; }
+  .why { grid-column:1 / -1; color:var(--accent); font-size:12px; }
+  .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
+  .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; }
+  .empty { padding:40px 22px; text-align:center; color:var(--muted); }
+  input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
+  @media (max-width:560px) { header, .wrap { padding-left:12px; padding-right:12px; } .tile .v { font-size:19px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Open bets</h1>
+  <span class="sub" id="status"></span>
+  <a class="back" href="nba_scan.html">← Scanner</a>
+</header>
+<form class="empty" id="lock" style="display:none">
+  <div id="lockmsg">Private. Enter the passcode.</div>
+  <input type="password" id="pass" autocomplete="current-password" style="margin-top:10px" />
+  <button type="submit" style="margin-left:6px">Open</button>
+</form>
+<div class="wrap" id="wrap" style="display:none">
+  <div class="tiles" id="tiles"></div>
+  <div class="bar">
+    <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
+    <span class="sub" id="kal"></span>
+  </div>
+  <div class="note" id="note"></div>
+  <div id="rows"></div>
+</div>
+
+<script>
+// Every open bet at today's fair value, and what the lot is expected to make
+// (Max, 11-29). POST /api/nba/open-bets does the pricing: this page sends it
+// the "I bet" notes the scanner keeps on this device (Novig has no account to
+// read) and, where this device has the Kalshi passcode, the server adds the
+// account's open Kalshi combos.
+//   expected profit of a bet = today's fair chance x what it pays - what is in
+// The price a slip would get now plays no part: only the legs' lines today and
+// the slip's correlation, against the price that was taken.
+const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", BETSLS = "nbaScanMyBets";
+let KEY = "", KKEY = "", D = null, BUSY = false;
+try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const usd = v => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sgn = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cls = v => (v >= 0 ? "pos" : "neg");
+const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
+const pc = p => (100 * p).toFixed(1) + "%";
+const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
+const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA",
+  kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer" };
+
+function notes() {
+  try { const l = JSON.parse(localStorage.getItem(BETSLS) || "[]"); return Array.isArray(l) ? l : []; } catch (_) { return []; }
+}
+function lock(msg) {
+  $("wrap").style.display = "none"; $("lock").style.display = ""; $("lockmsg").textContent = msg; $("pass").focus();
+}
+$("lock").onsubmit = e => {
+  e.preventDefault();
+  KEY = $("pass").value.trim(); $("pass").value = "";
+  if (!KEY) return;
+  try { localStorage.setItem(KEYLS, KEY); } catch (_) {}
+  $("lock").style.display = "none";
+  load();
+};
+async function load() {
+  if (BUSY) return;
+  if (!KEY) return lock("Private. Enter the passcode.");
+  BUSY = true; $("again").disabled = true; $("status").className = "sub"; $("status").textContent = "pricing at today's lines…";
+  try {
+    const headers = { "X-Scan-Key": KEY, "Content-Type": "application/json" };
+    if (KKEY) headers["X-Kalshi-Key"] = KKEY;
+    const r = await fetch("/api/nba/open-bets", { method: "POST", cache: "no-store", headers, body: JSON.stringify({ bets: notes() }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; return lock("Wrong passcode."); }
+    if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    D = j;
+    $("status").textContent = `priced ${clock(j.priced || j.now)}`;
+    render();
+  } catch (e) {
+    $("status").className = "sub err"; $("status").textContent = "Not priced: " + e.message;
+  }
+  BUSY = false; $("again").disabled = false;
+}
+$("again").onclick = load;
+
+function render() {
+  $("lock").style.display = "none"; $("wrap").style.display = "";
+  const bets = D.bets.map(b => {
+    const ok = b.p > 0 && b.pays > 0;
+    return Object.assign({}, b, { ok, ev: ok ? b.p * b.pays - b.in : null, ev0: b.p0 > 0 && b.pays > 0 ? b.p0 * b.pays - b.in : null });
+  });
+  const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok);
+  const sum = (l, f) => l.reduce((t, b) => t + f(b), 0);
+  const risk = sum(bets, b => b.in), ev = sum(ok, b => b.ev), pays = sum(bets, b => b.pays || 0);
+  const both = ok.filter(b => b.ev0 !== null), ev0 = sum(both, b => b.ev0), move = sum(both, b => b.ev - b.ev0);
+  const okRisk = sum(ok, b => b.in);
+  // A bet wins or it loses, so one evening's result is far from the expected one: the spread of the total, the bets taken as unrelated.
+  const sd = Math.sqrt(sum(ok, b => b.p * (1 - b.p) * b.pays * b.pays));
+  const stale = ok.filter(b => !b.fresh);
+  $("tiles").innerHTML =
+    `<div class="tile main"><div class="k">Expected profit at today's lines</div><div class="v ${cls(ev)}">${ok.length ? sgn(ev) : "—"}</div>` +
+      `<div class="n">${ok.length ? `${okRisk > 0 ? (ev >= 0 ? "+" : "−") + Math.abs(100 * ev / okRisk).toFixed(1) + "% of " + usd(okRisk) : ""} · ${ok.length} bet${ok.length === 1 ? "" : "s"}` : "no bet priced"}</div></div>` +
+    `<div class="tile"><div class="k">Expected when the bets were made</div><div class="v ${both.length ? cls(ev0) : ""}">${both.length ? sgn(ev0) : "—"}</div>` +
+      `<div class="n">${both.length ? `lines since: <span class="${cls(move)}">${sgn(move)}</span>` + (both.length < ok.length ? ` · ${both.length} of ${ok.length} bets` : "") : "no fair value saved with the bets"}</div></div>` +
+    `<div class="tile"><div class="k">At risk</div><div class="v">${usd(risk)}</div><div class="n">${bets.length} open bet${bets.length === 1 ? "" : "s"}</div></div>` +
+    `<div class="tile"><div class="k">Pays if every bet hits</div><div class="v">${usd(pays)}</div><div class="n">${ok.length > 1 ? `one result is about ±${usd(sd)} around the expected` : "&nbsp;"}</div></div>`;
+  const k = D.kalshi || {};
+  $("kal").textContent = k.off ? "Kalshi: switched off on the server." :
+    !k.asked ? (k.wrong ? "Kalshi: this device's Kalshi passcode was refused, so the account was not read." : "Kalshi: the account is not read on this device (no Kalshi passcode here: enter it on the Kalshi tab). Kalshi bets below are this device's notes.") :
+    k.error ? `Kalshi: the account could not be read (${k.error}).` : `Kalshi account read ${clock(k.at)}.`;
+  const parts = [];
+  if (off.length) parts.push(`<b>${off.length} bet${off.length === 1 ? " is" : "s are"} not in the expected profit</b> (${usd(sum(off, b => b.in))} at risk): no fair value could be worked out, as each says.`);
+  if (stale.length) parts.push(`<b>${stale.length} bet${stale.length === 1 ? " is" : "s are"} at an earlier fair value</b>, not today's: the lines could not be read again, as each says.`);
+  parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here.`);
+  $("note").innerHTML = parts.join(" ");
+  if (!bets.length) { $("rows").innerHTML = `<div class="empty">No open bets. Kalshi combos show once this device has the Kalshi passcode; Novig bets once they are saved with “I bet” on the scanner.</div>`; return; }
+  const day = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "No start time";
+  bets.sort((a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.player).localeCompare(String(b.player)) || (b.ev || 0) - (a.ev || 0));
+  let html = "", last = null;
+  for (const b of bets) {
+    const d = day(b.starts);
+    if (d !== last) { html += `<div class="day">${esc(d)}</div>`; last = d; }
+    const live = b.starts && b.starts <= Date.now();
+    const book = b.book === "kalshi" ? "Kalshi" : b.book === "dk" ? "DraftKings" : "Novig";
+    const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
+    const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : ""),
+      b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",
+      b.p0 > 0 ? `fair when bet ${am(b.p0)}` : null,
+      b.p > 0 ? `fair ${b.fresh ? "now" : "last priced"} <b>${am(b.p)}</b> (${pc(b.p)})` : null,
+      b.r !== null ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null].filter(Boolean).join(" · ");
+    const legs = (b.legs || []).filter(L => L.text).map(L => esc(L.text) + (L.p > 0 ? ` ${pc(L.p)}` + (b.fresh && !L.read ? "*" : "") : "")).join(" · ");
+    const kept = b.fresh && (b.legs || []).some(L => L.p > 0 && !L.read);
+    const why = b.why ? b.why + (b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : "") : "";
+    html += `<div class="bet${b.ok ? "" : " off"}">` +
+      `<div class="who"><span class="tag ${esc(b.book)}">${book.toUpperCase()}</span>${esc(b.player || b.title || b.label)}<small>${esc([b.team, BOARD[b.board] || "", b.starts ? clock(b.starts) : "", live ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : ""].filter(Boolean).join(" · "))}</small></div>` +
+      `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
+      `<div class="lab">${b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
+      `<div class="roi">${b.ok && b.in > 0 ? (b.ev >= 0 ? "+" : "−") + Math.abs(100 * b.ev / b.in).toFixed(1) + "%" + (b.ev0 !== null ? ` · was ${sgn(b.ev0)}` : "") : ""}</div>` +
+      `<div class="nums">${nums}</div>` +
+      (legs ? `<div class="legs">${legs}${kept ? ` <span title="This leg has no book of its own to read (a higher line modelled from the main one, or held inside Kalshi's bid and ask): it kept its fair value.">(* not re-read)</span>` : ""}</div>` : "") +
+      (why ? `<div class="why">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") + `</div>`;
+  }
+  $("rows").innerHTML = html;
+}
+load();
+// Priced again when the page comes back on screen after a while (the server answers the same question inside a minute from memory).
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && Date.now() - (D.priced || 0) > 5 * 60 * 1000) load(); });
+</script>
+</body>
+</html>

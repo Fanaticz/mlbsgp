@@ -2,6 +2,17 @@
 
 ## 2026-11-29 session
 
+### Open bets: every open bet at today's lines, and the expected profit
+Max, 11-29: can we add a dashboard that reviews all open bets vs current lines and gives an expected profit. Then: the new price of the SGP doesn't matter, just the individual lines and correlation, the new FV.
+
+- New page `public/open_bets.html`, linked from the scanner's bar ("Open bets →"). Four totals (expected profit at today's lines, expected when the bets were made with what the lines have done since, at risk, pays if every bet hits) over one card a bet: what is in, what it pays, fair when bet, fair now, each leg's chance now, and the bet's expected profit.
+- Expected profit of a bet = today's fair chance x what it pays - what is in. No book is asked for a new slip price: the price taken is the only price used.
+- What counts as open (`POST /api/nba/open-bets`, `nvOpenBets` in `server.js`): the Kalshi account's open combos (dollars in plus fees, a dollar a contract if it hits), read only where the device has the Kalshi passcode; and the "I bet" notes the scanner keeps on the device, which the page sends up (Novig has no account to read). A note that is a Kalshi position's own record is not counted twice; a Kalshi note with no position behind it is dropped once the account has been read.
+- Today's fair value: `scan.py --review` and `scan_kalshi.py --review` (new) take rows on stdin and re-price them with no quote asked. NBA, NFL and NHL legs are re-read off Novig's catalog (one pull a league), Kalshi NBA and NFL legs off Kalshi's public books, and the joint rebuilt at the row's own correlation, exactly as a row's refresh does (`scan.py`'s `requote` now calls the shared `refair`).
+- Not re-read, and said so on the card: soccer and college slips, a game that has started, a closed line (the fair value they were last priced at, with its age); a note saved without its legs (the fair value it was bet at). A Kalshi position that no board, note or logged bet has the legs of has no correlation to price it with: listed, left out of the expected profit, and counted in the line under the totals.
+- From now on the server keeps the row each Kalshi bet was bought on (`kalshi_bet_rows.json` beside the boards, 14 days), so a position still prices after its board is emptied by the next Fetch, with its fair value when bought. Positions bought before this are priced from a board row or a device note with the same legs.
+- `scan_kalshi.py --positions` now also returns the fees paid on a position.
+- Checked: both `--review` modes against live Novig and Kalshi lines; the route and page end to end on a local server with test notes. The Kalshi-account path was run against stand-in positions, not a real account (no key here).
 ### Kalshi NBA combined-stat slips: his own spreads and correlations blended into the league's
 Max, 11-29, after checking Toumani Camara "2+ assists · 20+ PRA" against his own game log: we should probably add the player's own points, rebounds and assists instead of using the league average.
 
