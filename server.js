@@ -3500,7 +3500,7 @@ async function nvOpenBets(notes, kalshiOk) {
     // today's fair value, or the row's as it was last priced
     // (a note saved without its legs: the fair value it was bet at)
     const p = fresh ? got.j : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note ? it.p0 : null;
-    const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : L.p, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
+    const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : L.p, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
     const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
@@ -3511,6 +3511,8 @@ async function nvOpenBets(notes, kalshiOk) {
     const out = { id: it.id, book: it.book, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
       starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, p: it.no ? null : p, fresh: !!fresh, at: fresh ? got.at * 1000 : row && row.at ? row.at * 1000 : null, why: tooGood ? (why ? why + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
+      // the board's name for a bet it put on the wrong market: the card names the bet as Kalshi does, and says what the board called it
+      called: fresh && got.note ? [it.player, it.label].filter(Boolean).join(' · ') : null,
       r: row && typeof row.r === 'number' ? row.r : null, rough: !!(row && (row.rough || row.model)) };
     return out;
   }) };

@@ -179,14 +179,14 @@ function render() {
       b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",
       b.p0 > 0 ? `fair when bet ${am(b.p0)}` + (b.warn ? " (wrong)" : "") : null,
       b.p !== null && b.p >= 0 ? `fair ${b.fresh ? "now" : "last priced"} <b>${am(b.p)}</b> (${pc(b.p)})` : null,
-      b.r !== null ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null].filter(Boolean).join(" · ");
-    const legs = (b.legs || []).filter(L => L.text).map(L => esc(L.text) + (L.p !== null && L.p >= 0 ? ` ${pc(L.p)}` + (b.fresh && !L.read ? "*" : "") : "")).join(" · ");
+      b.r !== null && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null].filter(Boolean).join(" · ");
+    const legs = (b.legs || []).filter(L => L.text).map(L => esc(L.text) + (L.p !== null && L.p >= 0 ? ` ${pc(L.p)}` + (b.fresh && !L.read ? "*" : "") : "")).join(b.called ? "<br>" : " · ");
     const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && (b.legs || []).some(L => L.p > 0 && !L.read);
     const why = b.why ? b.why + (!b.fresh && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
     html += `<div class="bet${b.ok ? "" : " off"}">` +
-      `<div class="who"><span class="tag ${esc(b.book)}">${book.toUpperCase()}</span>${esc(b.player || b.title || b.label)}<small>${esc([b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts ? clock(b.starts) : "", live ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : ""].filter(Boolean).join(" · "))}</small></div>` +
+      `<div class="who"><span class="tag ${esc(b.book)}">${book.toUpperCase()}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : ""].filter(Boolean).join(" · "))}</small></div>` +
       `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
-      `<div class="lab">${b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
+      `<div class="lab">${b.called ? `<span class="sub">The board called it “${esc(b.called)}”. Held on Kalshi:</span>` : b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
       `<div class="roi">${b.ok && b.in > 0 ? (b.ev >= 0 ? "+" : "−") + Math.abs(100 * b.ev / b.in).toFixed(1) + "%" + (b.ev0 !== null ? ` · was ${sgn(b.ev0)}` : "") : ""}</div>` +
       `<div class="nums">${nums}</div>` +
       (legs ? `<div class="legs">${legs}${kept ? ` <span title="This leg has no book of its own to read (a higher line modelled from the main one, or held inside Kalshi's bid and ask): it kept its fair value.">(* not re-read)</span>` : ""}</div>` : "") +

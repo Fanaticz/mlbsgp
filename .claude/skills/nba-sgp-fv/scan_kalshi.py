@@ -1975,7 +1975,8 @@ def review(rows, a):
             why, note = f"could not be priced again: {type(e).__name__} {e}", None
         # held: a college or soccer row's fair values were checked against Kalshi's book, not read again off their own
         out.append({"key": c.get("key"), "why": why} if why else
-                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time(),
+                   {"key": c.get("key"), "j": c["j"], "at": time.time(),
+                    "legs": [{"p": L["p"], "read": i in read, **({"kalshi": L["kalshi"]} if note and L.get("kalshi") else {})} for i, L in enumerate(c["legs"])],
                     **({"note": note} if note else {}), **({"held": True} if a.league in OUTSIDE and not note else {})})
     return out
 
@@ -1989,19 +1990,23 @@ def outside_fair(c, read):
       a fair value inside Kalshi's bid and ask (give or take OFF_BOOK) stands,
       held inside them;
       one outside is not that market's (11-29: "USF +6.5" at 56% was a market
-      trading 1 to 15 cents): the leg is priced off Kalshi's own book, however
-      wide, and the row says so.
+      trading 1 to 15 cents, in another game: the board had matched the wrong
+      game). Then no leg's fair value is this bet's: every leg is priced off
+      Kalshi's own book, however wide, each leg carries "kalshi" (Kalshi's own
+      words for the market held) and the row says so.
     The joint is rebuilt at the row's own r (two legs), else scaled by the legs'
     move. Returns (why not, note): why when a leg has no price at all."""
     _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 20}, signed=False)
     book = {m["ticker"]: m for m in d.get("markets") or []}
-    old, new, off = [L["p"] for L in c["legs"]], [], []
+    old, new, off, own = [L["p"] for L in c["legs"]], [], [], []
     for i, L in enumerate(c["legs"]):
         m, yes = book.get(L["id"]), L.get("yes", True)
         if not m:
             return "a leg's market could not be read on Kalshi", None
+        L["kalshi"] = f"{'Yes' if yes else 'No'}: {m.get('title') or L['id']}"   # Kalshi's own words for the market held
         if m.get("result") in ("yes", "no"):
             new.append(1.0 if (m["result"] == "yes") == yes else 0.0)
+            own.append(None)
             read.append(i)
             continue
         try:
@@ -2009,16 +2014,24 @@ def outside_fair(c, read):
         except (KeyError, TypeError, ValueError):
             return "Kalshi's book on a leg could not be read", None
         lo, hi = (bid, offer) if yes else (1 - offer, 1 - bid)
+        p = sgp.devig_worst(offer, 1 - bid)[0] if 0 < bid < offer < 1 else None
+        own.append(None if p is None else p if yes else 1 - p)   # the leg off Kalshi's own book, where it has both sides
         if lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
             new.append(min(max(L["p"], lo), hi) if 0 <= lo < hi <= 1 else L["p"])
             continue
-        if not 0 < bid < offer < 1:
+        if p is None:
             return (f"{L.get('text') or L['id']} was priced at {L['p']:.0%}, but Kalshi's own book on the market held "
-                    f"(\"{m.get('title') or L['id']}\") is {lo:.0%} to {hi:.0%}: not the same market, and no two-sided book to price it from"), None
-        p = sgp.devig_worst(offer, 1 - bid)[0]
-        new.append(p if yes else 1 - p)
+                    f"(\"{L['kalshi']}\") is {lo:.0%} to {hi:.0%}: not the same market, and no two-sided book to price it from"), None
+        new.append(own[i])
         read.append(i)
-        off.append(f"{L.get('text') or L['id']} was priced at {L['p']:.0%}, but the market held (\"{m.get('title') or L['id']}\") is {lo:.0%} to {hi:.0%} on Kalshi")
+        off.append(f"{L.get('text') or L['id']} was priced at {L['p']:.0%}, but the market held (\"{L['kalshi']}\") is {lo:.0%} to {hi:.0%} on Kalshi")
+    if off:
+        # One leg on another market means the slip was put on the wrong game (the board's match of the two
+        # sites' games), so no leg's fair value is this bet's: every leg with a two-sided book is priced off it.
+        for i, p in enumerate(own):
+            if p is not None and i not in read:
+                new[i] = p
+                read.append(i)
     if new != old:
         if min(new) <= 0:
             c["j"] = 0.0
@@ -2032,7 +2045,7 @@ def outside_fair(c, read):
             c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         for L, p in zip(c["legs"], new):
             L["p"] = p
-    return None, ("not the market the slip was priced for: " + "; ".join(off) + ". Priced off Kalshi's own book instead") if off else None
+    return None, ("the board put this slip on the wrong market: " + "; ".join(off) + ". Every leg is priced off Kalshi's own book on the markets held, and named as Kalshi names it") if off else None
 
 
 def positions():
