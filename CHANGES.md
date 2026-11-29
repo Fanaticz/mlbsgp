@@ -2,13 +2,8 @@
 
 ## 2026-11-29 session
 
-### A Pikkit link on every slip
-Max, 11-29: can we add a button to view in Pikkit, to compare to other books? Might not be possible.
-
-- Pikkit has no link that opens a slip already built. Its slip links (`links.pikkit.com/slip/…`, `quickpick.pikkit.com/betslip/…`) are made inside the signed-in app or behind a captcha on its QuickPickBot page, and that page reads nothing from its address.
-- So the link is two steps (`pkLink` in `nba_scan.html`): **Pikkit ↗** on a slip copies it as a sentence ("Jalen Brunson (NYK): 25+ points, 3+ threes made (same game parlay)") and opens quickpick.pikkit.com in a new tab. Paste there; Pikkit builds the slip and prices it at its books.
-- It is at the end of the slip's number line on the card pages (Novig, Kalshi NBA and NFL) and in the opened row on the table pages.
-- **Checked**: the page's script parses; the sentence for six made-up slips. **Not checked**: the link pressed in a browser, and whether Pikkit's bot reads each sentence right (its page needs a captcha).
+### No Pikkit link
+Max, 11-29: asked for a button to view a slip in Pikkit; a link that copied the slip as text and opened Pikkit's QuickPickBot page to paste into was added and then removed the same day (too slow). Pikkit has no link that opens a slip already built: its slip links are made inside the signed-in app or behind a captcha.
 
 ## 2026-11-28 session
 

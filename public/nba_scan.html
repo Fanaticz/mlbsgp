@@ -536,7 +536,7 @@ function nslip(c, on, last) {
   const nums = [c.stub ? (c.nox ? null : `${book} <span class="sx">${c.slip_x.toFixed(2)}x</span>`) : `${book} <span class="sx">${nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`,
     c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
     c.board ? esc(BOARD[c.board] || "") : null,
-    c.stub ? "a saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c), pkLink(c)].filter(Boolean).join(" · ");
+    c.stub ? "a saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}</span></div>` +
@@ -666,7 +666,7 @@ function kslip(c, first, last) {
   const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
     `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
     c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
-    c.ghost ? "not priced by the last Fetch" : age(c), pkLink(c)].filter(Boolean).join(" · ");
+    c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span></div>` +
@@ -891,28 +891,6 @@ const nvLink = (c, text) => {
     : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${text} ↗</a>`;
 };
 
-// Pikkit, to see the slip at the other books (Max, 11-29). Pikkit has no link that opens a slip built: its
-// slip links are made signed in or behind a captcha. So the link copies the slip as a sentence and opens
-// Pikkit's QuickPickBot page (quickpick.pikkit.com), which builds a slip from a pasted sentence and prices
-// it at 30+ books: paste there.
-const PKW = { PTS:"points", REB:"rebounds", AST:"assists", "3PM":"threes made", REC:"receptions", YDS:"receiving yards", TD:"touchdowns",
-              "PASS ATT":"pass attempts", CMP:"completions", "PASS YDS":"passing yards", "PASS TD":"passing touchdowns", CAR:"carries",
-              "RUSH YDS":"rushing yards", "RUSH+REC YDS":"rushing + receiving yards", G:"goals", SOG:"shots on goal", BLK:"blocks", "PTS+REB+AST":"points + rebounds + assists" };
-const PKRE = new RegExp("(^|[\\s(])(" + Object.keys(PKW).sort((a, b) => b.length - a.length).map(k => k.replace(/[+]/g, "\\+")).join("|") + ")(?=$|[\\s,)])", "g");
-function pkText(c) {
-  const legs = String(c.label || "").split(" · ").map(t => t.replace(/^U(\d)/, "Under $1").replace(PKRE, (m, a, k) => a + PKW[k]));
-  return `${c.player || ""}${c.team && c.team !== "CBB" ? ` (${c.team})` : ""}: ${legs.join(", ")}` + (legs.length > 1 ? " (same game parlay)" : "");
-}
-const pkLink = c => c.stub || !c.label ? null :
-  `<a class="nv pk" data-pk="${esc(pkText(c))}" href="https://quickpick.pikkit.com/" target="_blank" rel="noopener" title="Copies this slip as text and opens Pikkit’s QuickPickBot: paste it there to see the slip’s price at the other books">Pikkit ↗</a>`;
-function pkCopy(t) {
-  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).catch(() => {}); return; } } catch (_) { /* the old way below */ }
-  const a = document.createElement("textarea");
-  a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select();
-  try { document.execCommand("copy"); } catch (_) { /* nothing copied: the slip is typed in Pikkit */ }
-  a.remove();
-}
-
 // A Ladder row's second price: what Kalshi pays for the same slip after its fee (the server's
 // kalshi_x; kalshi_why where it has none). Green when it is more than Novig's.
 const kalBetter = c => c.book !== "kalshi" && c.kalshi_x > 0 && c.kalshi_x > c.slip_x + 0.005;
@@ -998,7 +976,6 @@ function detail(c) {
     c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
     c.qk > 0 ? `${c.qk.toFixed(2)}u` : null,
     c.forced ? "threes alone clear the points line" : null,
-    NVP || (KNBA() && !c.stub) ? null : pkLink(c),   // the card pages have it on the slip's own line
   ].filter(Boolean).join(" · ") + (kalTech(c) ? `<div>${kalTech(c)}</div>` : "");
   const mine = liveBets().filter(b => b.key === c.key);
   // A Kalshi row's box places the bet (Max, 11-27: I type $100 and Save and it just saves it, doesn't bet it).
@@ -1215,11 +1192,6 @@ function render() {
     rowsEl.querySelectorAll("a.nv[data-app]").forEach(a => a.onclick = e => {
       e.preventDefault(); e.stopPropagation();
       try { window.top.location.href = a.href; } catch (_) { location.href = a.href; }
-    });
-    // Pikkit: the slip's text goes on the clipboard, then the link opens as any link does.
-    rowsEl.querySelectorAll("a.pk").forEach(a => a.onclick = e => {
-      e.stopPropagation(); pkCopy(a.dataset.pk);
-      a.textContent = "copied: paste in Pikkit ↗";
     });
     rowsEl.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
       const c = rowBy(b.dataset.add), f = b.closest(".betform");
