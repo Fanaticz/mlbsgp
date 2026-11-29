@@ -1404,7 +1404,8 @@ def soccer_candidates(a):
     line a team; no slip is moved a line.
     Every leg's fair value is Pinnacle's no-vig price on the same line (pinnacle.board), as on
     the Novig board: a match Pinnacle doesn't list, or a corners line it doesn't price, is not
-    asked. Novig is not read. The joint is that board's: the copula at the pair r's measured by
+    asked. Novig is read only for its price on the same slip, where it lists every leg on the same
+    line (novig_price): no fair value comes from it. The joint is that board's: the copula at the pair r's measured by
     strength of favourite, times the shape's scale (soccer_corner_correlations.json). A match
     is Pinnacle's by kickoff and both names, and by its 3-way price being within OFF_BOOK of
     Kalshi's own book on each team to win; kalshi_check reads every leg again before a price is asked."""
@@ -1430,6 +1431,16 @@ def soccer_candidates(a):
         if not crn:
             continue
         seen["leagues"].append(lg)
+        # Novig's markets for the league, for its price on the same slip beside Kalshi's (novig_price;
+        # Max, 11-29: add Novig compare). Only the outcome ids are taken: no fair value is read from
+        # Novig. If it doesn't answer, the rows carry no Novig price.
+        nv = {}      # Novig's event id -> its win, corners and goals markets
+        try:
+            for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS"}):
+                if len(m.get("outcomes") or []) == 2:
+                    nv.setdefault(m["eventId"], []).append(m)
+        except Exception:
+            nv = {}
         games = {}   # Kalshi's match code -> its teams, kickoff and markets
         for m in _markets(kx + "GAME"):
             code, tail = m["event_ticker"].split("-", 1)[1], m["ticker"].rsplit("-", 1)[-1]
@@ -1491,19 +1502,45 @@ def soccer_candidates(a):
             if fl is None or dl is None:
                 continue
             seen["lined"] += 1
+            # The same match on Novig: kickoff and both names against Pinnacle's, one match only.
+            nteam, nms = {}, []   # Kalshi's team code -> Novig's id for the team
+            hits = []
+            for ms in nv.values():
+                ws = [m for m in ms if m["marketType"] == "MONEYLINE_3_WAY_WIN"]
+                if len(ws) != 2 or abs(ws[0]["startsTs"] / 1000 - pg["start"]) > SOCCER_KICK_S:
+                    continue
+                nm = [m["description"].replace(" MONEYLINE_3_WAY_WIN", "") for m in ws]
+                for i, t in ((0, k0), (1, k0)):
+                    u = k1
+                    if pinnacle.alike(nm[i], pg[side[t]]) + pinnacle.alike(nm[1 - i], pg[side[u]]) >= 1.3:
+                        hits.append((ms, {t: ws[i], u: ws[1 - i]}))
+            if len(hits) == 1:
+                nms, nteam = hits[0]
 
-            def L(m, yes, stat, way, x, text, sharp):
+            def nvid(stat, t, x, i):
+                """Novig's outcome id for the leg (i: 0 its Over or Yes side, 1 its Under), or None."""
+                if stat == "ml":
+                    m = nteam.get(t)
+                elif stat == "tot":
+                    m = next((m for m in nms if m["marketType"] == "TOTAL" and float(m.get("strike") or 0) == x), None)
+                else:
+                    sj = (nteam.get(t) or {}).get("outcomes", [{}])[0].get("subjectId")
+                    m = next((m for m in nms if m["marketType"] == "TEAM_TOTAL_CORNERS" and sj and m["outcomes"][0].get("subjectId") == sj
+                              and float(m.get("strike") or 0) == x), None)
+                return m["outcomes"][i]["outcomeId"] if m else None
+
+            def L(m, yes, stat, way, x, text, sharp, t=None):
                 bid, offer = book(m)
-                return {"stat": stat, "side": way, "line": x, "p": sharp[0], "fair": sgp.american(sharp[0]), "width": offer - bid,
+                return {"nv": nvid(stat, t, x, 0 if way == "over" else 1), "stat": stat, "side": way, "line": x, "p": sharp[0], "fair": sgp.american(sharp[0]), "width": offer - bid,
                         "id": m["ticker"], "event": m["event_ticker"], "yes": yes, "text": text, "sharp": True, "src": "pinnacle",
                         "books": f"Pinnacle {sharp[1]:+d}, Kalshi's book {bid if yes else 1 - offer:.2f} to {offer if yes else 1 - bid:.2f}"}
 
             def win(t):
-                return L(g["win"][t], True, "ml", "over", 0.0, f"{g['teams'][t]} win", pg["ml"][side[t]])
+                return L(g["win"][t], True, "ml", "over", 0.0, f"{g['teams'][t]} win", pg["ml"][side[t]], t)
 
             def corners(t, x, way):
                 return L(g["crn"][t][x], way == "over", "crn", way, x, f"{g['teams'][t]} {'O' if way == 'over' else 'U'}{x} corners",
-                         pg["corners"][(side[t], x)][way])
+                         pg["corners"][(side[t], x)][way], t)
             base = [win(fav), corners(fav, fl, "under"), corners(dog, dl, "over")]
             band = next((b for b in bands if b["fav"][0] <= base[0]["p"] < b["fav"][1] + 1e-9), None)
             if not band:
