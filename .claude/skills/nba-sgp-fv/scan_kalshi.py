@@ -1382,6 +1382,35 @@ def nbaline_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
+OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and ask is not that market's (kalshi_check)
+
+
+def kalshi_check(c):
+    """Is each leg the market its fair value was read for? A college slip's fair values are Novig's,
+    put on a Kalshi market by matching the two sites' games (cbb_pairs, cfb_candidates), and a wrong
+    match looks like a slip far above fair: 11-29, "USF +6.5" at 56% was No on "Florida St. wins by
+    over 6.5", 1 to 15 cents on Kalshi's own book, shown at +361% and bought. So every leg is read off
+    Kalshi again: None when each fair value is within OFF_BOOK of that market's own bid and ask (a
+    side with no order says nothing), else why not. Each leg is also given "kalshi", Kalshi's own
+    words for it, for the page to show beside ours."""
+    _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 10}, signed=False)
+    book = {m["ticker"]: m for m in d.get("markets") or []}
+    for L in c["legs"]:
+        m, yes = book.get(L["id"]), L.get("yes", True)
+        if not m or m.get("status") != "active":
+            return "a leg is no longer open on Kalshi"
+        L["kalshi"] = f"{'Yes' if yes else 'No'}: {m.get('title') or L['id']}"
+        try:
+            bid, offer = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+        except (KeyError, TypeError, ValueError):
+            return "Kalshi's book on a leg could not be read"
+        lo, hi = (bid, offer) if yes else (1 - offer, 1 - bid)
+        if not lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
+            return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on Novig, but Kalshi's own book on "
+                    f"\"{L['kalshi']}\" is {lo:.0%} to {hi:.0%}")
+    return None
+
+
 def ask(c, a):
     """(Yes price a contract before the fee, None) for the slip, or (None, why)."""
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
@@ -1516,7 +1545,7 @@ def place(c, a, stake, min_x, min_ev):
     bet against the account's position in the combo: a positive position is
     Yes. Anything else comes back as bet["side"] != "yes" and the server
     stops the button."""
-    why = reprice(c, a)
+    why = reprice(c, a) or (kalshi_check(c) if a.league in ("cbb", "cfb") else None)
     if why:
         return None, why
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
@@ -1599,7 +1628,7 @@ def requote(c, a):
     rebuilt with the r that gave the row's joint; a leg with no such book
     fails the refresh instead of keeping an old fair value. College legs keep
     theirs (priced off Novig; Kalshi's college books are too wide)."""
-    why = reprice(c, a)
+    why = reprice(c, a) or (kalshi_check(c) if a.league in ("cbb", "cfb") else None)
     if why:
         return None, why
     try:
@@ -1798,7 +1827,8 @@ def main():
 
     def one(c):
         try:
-            yes, why = ask(c, a)
+            why = kalshi_check(c) if a.league in ("cbb", "cfb") else None   # before a price is asked: a wrong game is never shown
+            yes, why = (None, why) if why else ask(c, a)
         except Refused as e:
             return c, None, "Kalshi refused the key", str(e)
         if yes:
