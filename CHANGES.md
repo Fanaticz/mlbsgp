@@ -2,6 +2,15 @@
 
 ## 2026-11-29 session
 
+### Polymarket US probe
+Max, 11-29: should we look at Polymarket and ProphetX. Polymarket US first: it lists NBA points, rebounds, assists, threes and PRA milestones, every one of them open to combos, and a combo is priced by a request for quote as on Kalshi. ProphetX has no public way to ask a parlay price, so nothing was built for it.
+
+- `.claude/skills/nba-sgp-fv/scan_polymarket.py`: the Kalshi NBA boards' slips (`nba`, `nba3`, `nbatri`) read off Polymarket's markets, asked as Polymarket combos, with Novig's price beside each and Kalshi's with `--kalshi`. It ends on how many slips pay more here than on each. A script only: no tab, nothing in server.js.
+- The fee is the combo taker curve, a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)^4].
+- It has no call that accepts a quote or places an order. A pass asks 60 slips at most, one at a time (Polymarket allows one new combo or request a second and 3,000 new combos a week).
+- Needs `POLYMARKET_KEY_ID` and `POLYMARKET_SECRET_KEY` to ask a price. `--list` and `--dry` need no key.
+- **Checked**: `--list` and `--dry` on the live markets, 19 hours before the first tip (3 games with props, 25 players, 5 slips; no book with 500 shares on each side, and Novig had no tight book on those players yet); the fee against Polymarket's table at 10c; a made-up key is refused with Polymarket's own reason. **Not checked**: asking a price (no key in the session), so the combo, request and quote calls have run against nothing but the documentation; `--kalshi`.
+
 ### No Pikkit link
 Max, 11-29: asked for a button to view a slip in Pikkit; a link that copied the slip as text and opened Pikkit's QuickPickBot page to paste into was added and then removed the same day (too slow). Pikkit has no link that opens a slip already built: its slip links are made inside the signed-in app or behind a captcha.
 
