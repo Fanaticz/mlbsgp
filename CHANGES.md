@@ -2,6 +2,16 @@
 
 ## 2026-11-29 session
 
+### Kalshi Soccer: a probe board (the soccer tab's corner slips asked as Kalshi combos)
+Max, 11-29: should we look into other sports on Kalshi, like soccer and NHL? Then: yes, build the soccer probe.
+
+- **What Kalshi lists** (public reads, 11-29): soccer legs that can go in a combo are the 3-way winner, total goals, spread, both teams to score, team total, total corners and team corners; team corners for the EPL and La Liga only. Books 2c to 3.5c wide at the median on most. Of 8,000 open combos read, 3,663 have a soccer leg (the most of any sport), nearly all multi-game. NHL: skater goals, assists and points on two games, 7c to 9c wide on assists and points; 179 combos with an NHL leg, none same-game. NHL was left alone.
+- **The board** (`scan_kalshi.py --league soccer`, `soccer_candidates`; `kalshisoccer` in `server.js`; the Kalshi Soccer tab on the Kalshi page): per match with team-corners markets, favourite to win + his corners Under + the underdog's corners Over, alone and with Over 1.5 and Over 2.5; in a close game (underdog 26% or better) the mirror. "X wins" is 3-way; "6+ corners" is Over 5.5; a corners Under is No on that market. Kalshi posts one corners line a team, so no slip is moved a line.
+- **Fair value**: every leg is Pinnacle's no-vig price on the same line, and the joint is the soccer tab's (the pair r's by strength of favourite, times the shape's scale). Novig is not read. A match is Pinnacle's by kickoff (within 90 minutes) and both names, with Pinnacle's price for each team to win within 10 cents of Kalshi's own book; `kalshi_check` reads every leg again before a price is asked, refreshed or bought, as on the college boards. A refresh keeps the fair value from the last Fetch.
+- Fetch only, not on the All tab, not in Auto-scan.
+- **Checked** without a Kalshi key (`--dry`, 11-29): 12 matches with team corners, 11 found on Pinnacle, Pinnacle prices Kalshi's corner lines on 8, 21 slips; all 21 pass the leg check against Kalshi's books (Coventry U5.5 corners at 57% is No on "Coventry: 6+ corners", 55 to 60 cents). The tab opened in a phone-sized browser against a local server, with those slips and made-up Kalshi answers: rows, filters and the note draw, no script error.
+- **Not checked**: no price was asked of Kalshi (the key is on Railway), so whether it combines these legs, whether a maker answers, and what they pay are all unknown. That is what the first Fetch shows. Refresh and Bet were not pressed.
+
 ### Kalshi CBB: a slip was priced against another game's lines
 Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over 165.5" at +361.4% (fair +228, Kalshi 15.14x), and the combo it opened on Kalshi, "West Florida at Florida St. · No, Florida St. wins by over 6.5 · Over 165.5". $196.60 was bought on it.
 
