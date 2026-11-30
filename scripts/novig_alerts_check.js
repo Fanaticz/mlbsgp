@@ -47,13 +47,16 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
   assert.ok(e.description.includes(`[Open in the Novig app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [on a computer ↗](https://novig.com/events/${two})`));
   assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[on a computer ↗](https://app.example/n/11111111-'));
-  // the body: six lines, one emoji each, the stake in units on its own line (Max, 11-30). "Bet down to" is the
-  // price that still leaves 5% at this fair value: 3.5 x 1.05 = 3.675, up to the cent.
+  // the body: six lines, one emoji each, the stake in units on its own line (Max, 11-30). "Bet down to" is 10%
+  // under the price, but never a price that leaves under 3% at this fair value: 3.75 less 10% is 3.375, under
+  // fair (3.5), so it is 3.5 x 1.03 = 3.605, up to the cent.
   assert.deepStrictEqual(e.description.split('\n').slice(0, 6), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)',
-    '⬇️ Bet down to 3.68x (+268)', '⚖️ Fair +250', '📈 EV +7.1%', '🎯 QK 0.60u']);
-  assert.ok(!A.embed(A.settings({}), 'nba', row({ ev: 0.04, slip_x: 3.64 })).description.includes('Bet down'));   // already under it: no such line
-  assert.ok(!A.embed(A.settings({ ALERT_BET_DOWN_EV: '0' }), 'nba', row({})).description.includes('Bet down'));
-  assert.ok(A.embed(A.settings({ ALERT_BET_DOWN_EV: '3' }), 'nba', row({})).description.includes('⬇️ Bet down to 3.61x (+261)'));
+    '⬇️ Bet down to 3.61x (+261)', '⚖️ Fair +250', '📈 EV +7.1%', '🎯 QK 0.60u']);
+  const far = o => A.embed(A.settings(o || {}), 'nba', row({ ev: 0.4286, slip_x: 5 })).description;
+  assert.ok(far().includes('⬇️ Bet down to 4.50x (+350)'));   // a slip well over fair: 10% under its price
+  assert.ok(far({ ALERT_BET_DOWN_DROP: '5' }).includes('⬇️ Bet down to 4.75x (+375)'));
+  assert.ok(!far({ ALERT_BET_DOWN_DROP: '0' }).includes('Bet down'));
+  assert.ok(!A.embed(A.settings({}), 'nba', row({ ev: 0.02, slip_x: 3.57 })).description.includes('Bet down'));   // already under it: no such line
   assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));   // the stake in units, never dollars
   assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n**['));   // no QK line on a slip under fair
   assert.strictEqual(a.consider('nba', row({ ev: 0.085 })), 'already sent');   // under 2 points: nothing
@@ -142,7 +145,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(k.title, 'Trae Young: 15+ points, double-double · 5.34x · +14.4%');
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
   assert.deepStrictEqual(k.description.split('\n').slice(0, 6).map(l => l.split(' ')[0]), ['🏀', '💰', '⬇️', '⚖️', '📈', '🎯']);
-  assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 4.67 x 1.05 = 4.9035, up to the cent
+  assert.ok(k.description.includes('⬇️ Bet down to 4.82x (+382)'));   // 5.34 less 10% is 4.806; 3% over fair is 4.67 x 1.03 = 4.8101, the higher
   assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)'));
   assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);

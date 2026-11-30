@@ -33,8 +33,9 @@
 //                         kept +22% plays back behind the first two the pass reached)
 //   ALERT_MIN_TTL_S       a quote with less than this left is not sent: 10
 //   ALERT_UNIT            not used since 11-30: a message gives the stake in units, not dollars
-//   ALERT_BET_DOWN_EV     the EV% a slip still has at the message's "Bet down to" price: 5
-//                         (0: no such line)
+//   ALERT_BET_DOWN_DROP   the message's "Bet down to" price is this many % under the price
+//                         it was sent at: 10 (0: no such line)
+//   ALERT_BET_DOWN_EV     and never a price that leaves less than this EV%: 3
 //   ALERT_ROUGH           1 to alert on rows whose fair value is rough (a wide book)
 //   PUBLIC_URL            this app's address, for the slip link (else Railway's domain)
 //
@@ -63,7 +64,8 @@ function settings(env) {
     perGame: Math.max(0, Math.round(num(env.ALERT_MAX_PER_GAME, 0))),
     minTtl: num(env.ALERT_MIN_TTL_S, 10),
     unit: num(env.ALERT_UNIT, 200),
-    betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),
+    betDrop: Math.min(90, Math.max(0, num(env.ALERT_BET_DOWN_DROP, 10))),
+    betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 3)),
     rough: on(env.ALERT_ROUGH),
     base: String(env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : '')).trim().replace(/\/+$/, ''),
   };
@@ -161,10 +163,14 @@ function embed(S, board, row, extra) {
     row.gtd ? `Game-time decision: ${row.gtd}` : '',
   ].filter(Boolean);
   // "Bet down to" (11-30, asked in the channel: the price moves a little between the post and the bet, so
-  // say how far down it is still a bet). The lowest price that still leaves S.betDown % of EV at this fair
-  // value, rounded up to the cent. Left off a slip that is not above it now.
-  const floor = S.betDown > 0 && row.fair_x > 1 ? Math.ceil(row.fair_x * (1 + S.betDown / 100) * 100 - 1e-9) / 100 : 0;
-  const down = floor > 1 && row.ev * 100 > S.betDown + 1e-9 && row.slip_x > floor ? floor : 0;
+  // say how far down it is still a bet). The price S.betDrop % under the one sent (Max, the same day:
+  // instead of 5% EV, do like a 10% drop), but never one that leaves less than S.betDown % of EV at this
+  // fair value: 10% off a +8% slip is under fair. Rounded up to the cent. Left off a slip that is not
+  // above it now.
+  const up = v => Math.ceil(v * 100 - 1e-9) / 100;
+  const floor = row.fair_x > 1 ? up(row.fair_x * (1 + S.betDown / 100)) : 0;
+  const drop = S.betDrop > 0 ? Math.max(up(row.slip_x * (1 - S.betDrop / 100)), floor) : 0;
+  const down = drop > 1 && floor > 1 && row.slip_x > drop ? drop : 0;
   const where = [extra.game || (/ v | @ /.test(String(row.player || '')) ? '' : row.team), when].filter(Boolean).join(' · ');
   return {
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),

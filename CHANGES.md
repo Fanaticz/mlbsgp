@@ -2,6 +2,13 @@
 
 ## 2026-11-30 session
 
+### Discord message: "Bet down to" is 10% under the price
+Max, 11-30, on the line below: "instead of 5% EV, do like a 10% drop or something."
+
+- "Bet down to" is now the price 10% under the one the message was sent at (`novigAlerts.js`, `ALERT_BET_DOWN_DROP`): 5.00x reads "Bet down to 4.50x".
+- Never a price that leaves less than 3% of EV at the message's fair value (`ALERT_BET_DOWN_EV`, now 3, the page's Min EV): 10% off a slip sent at +8% is under fair. So a slip sent under about +14.5% reads the 3% price, a slip sent over it the 10% drop. Young's 5.34x at +14.4%: 4.82x.
+- No such line on a slip already at or under that price.
+
 ### Discord message: a Kalshi slip's heading is its link
 Max, 11-30: "remove the 'open game on kalshi'. just make that the link to the bet."
 
