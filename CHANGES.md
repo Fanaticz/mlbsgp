@@ -2,6 +2,14 @@
 
 ## 2026-11-30 session
 
+### Kalshi slips: a phone link and a computer link
+Max, 11-30, two screenshots: a Kalshi slip's Discord message tapped on his phone opened the Kalshi app on an empty combo builder ("Pick 2 markets"). "Kalshi links don't work." Then: "Make a pc and phone link."
+
+- Why: the combo's own address (`kalshi.com/combos?marketTicker=...`) builds the combo in a computer's browser, as he saw earlier, but the phone's app opens it on an empty builder.
+- Discord message (`novigAlerts.js`): a Kalshi slip has two links, as a Novig slip has. The heading and "Open in the Kalshi app ↗" are the phone's: the game's page, which the app opens on that game for the combo to be built there. "on a computer ↗" is the built combo. A row with no combo ticker has the heading alone.
+- Page (`nba_scan.html`): a Kalshi price link opens the built combo on a computer and the game on a phone.
+- Not tried on a phone from here: whether the app can be made to open a built combo at all (a second tap once its first-time "How combos work" sheet is closed, or the address in the phone's browser) is not known.
+
 ### Discord message: the QK stops at 1 unit
 Max, 11-30: "For QK, max it off at 1 unit. Don't say max. Just stop at 1 unit."
 

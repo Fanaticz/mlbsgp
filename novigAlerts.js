@@ -134,7 +134,8 @@ const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 // simpler): the game and its start, the book's price, how far down it is still a bet, the fair value,
 // the EV, the quarter-Kelly stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
 // line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
-// Kalshi, and its heading is the link to the combo there (the game's page for a row with no combo ticker).
+// Kalshi; its heading opens the game's page (the phone's link), and a line under the rest gives that and
+// the built combo for a computer.
 const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
 const isKalshi = (board, row) => (row && row.book === 'kalshi') || String(board || '').startsWith('kalshi');
 function embed(S, board, row, extra) {
@@ -150,11 +151,14 @@ function embed(S, board, row, extra) {
   // without this app's address). A row with no real outcome ids (the test
   // button's stand-in) links to novig.com.
   const tail = ids.join(',');
-  // A Kalshi slip the scanner asked for is a market of its own there, and its ticker (row.combo) opens it
-  // with the legs on it: the address Kalshi's app shares for a combo (Max, 11-30: why does the link not
-  // build a Kalshi play). A row with no ticker links to the game's page.
-  const kurl = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/combos?marketTicker=${row.combo}` :
-    /^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com';
+  // Two links for a Kalshi slip too (Max, 11-30: make a pc and phone link). The phone's (the title, and the
+  // first link): the game's page, which the Kalshi app opens on that game for the combo to be built there.
+  // The computer's: the combo itself, a market of its own whose ticker (row.combo) opens it on the website
+  // with the legs on it and a Buy Combo button. That address was the title for an hour: it built the combo
+  // in a computer's browser and opened an empty combo builder in the phone's app. A row with no ticker
+  // (priced before tickers were kept) has the game's page alone.
+  const kurl = /^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com';
+  const kcombo = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/combos?marketTicker=${row.combo}` : '';
   const url = kalshi ? kurl : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;
   const when = row.starts ? `<t:${Math.floor(row.starts / 1000)}:t>` : '';
@@ -197,11 +201,12 @@ function embed(S, board, row, extra) {
       // Never more than S.qkCap units (Max, 11-30: stop at 1 unit, and don't say it is a cap): a slip whose
       // quarter Kelly is 1.48u reads "QK 1.00u", like any other.
       row.qk > 0 ? `🎯 QK ${(S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk).toFixed(2)}u` : '',
-      // A Kalshi slip has no link line (Max, 11-30: remove "Open the game on Kalshi", just make the heading
-      // the link): its heading opens the combo on Kalshi.
-      // A Novig slip keeps its line: the heading is the phone's link, which is a dead page on a computer,
-      // so the line carries the computer's link beside it.
-      kalshi ? '' : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      // A Kalshi slip with its combo's ticker: the phone's link and the computer's, as a Novig slip has.
+      // Without one there is no line (Max, 11-30: remove "Open the game on Kalshi", just make the heading
+      // the link): the heading is the game's page.
+      // A Novig slip's heading is the phone's link, which is a dead page on a computer, so its line carries
+      // the computer's link beside it.
+      kalshi ? (kcombo ? `**[Open in the Kalshi app ↗](${kurl})** · [on a computer ↗](${kcombo})` : '') : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
       ...notes].filter(Boolean).join('\n').slice(0, 1000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
   };
