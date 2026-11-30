@@ -67,6 +67,7 @@ create 5,000 new combos a week. So a pass asks at most --max slips (400 on the P
 """
 import argparse
 import base64
+import datetime
 import difflib
 import itertools
 import json
@@ -1671,6 +1672,35 @@ def kalshi_check(c):
     return None
 
 
+def open_rfq(ticker, stake, older=0):
+    """(status, body) of a new request for quote on the combo. Kalshi allows the
+    account one open request a market and answers 409 already_exists while an
+    earlier one stands, which is forever when its delete never ran (Max, 11-30:
+    Doncic, "Bet $29" refused five minutes after the last rescan). The account's
+    own open requests on the market are then withdrawn and the request made once
+    more. `older` spares requests younger than that many seconds: a scan must
+    not withdraw the one a bet is waiting on."""
+    body = {"market_ticker": ticker, "rest_remainder": False, "target_cost_dollars": f"{stake:.2f}"}
+    st, d = call("POST", "/communications/rfqs", body)
+    if st != 409:
+        return st, d
+    _, lst = call("GET", "/communications/rfqs", query={"market_ticker": ticker, "status": "open", "user_filter": "self", "limit": 100})
+    gone = 0
+    for r in lst.get("rfqs") or []:
+        if r.get("market_ticker") != ticker or r.get("status", "open") != "open" or not r.get("id"):
+            continue
+        if older:
+            try:
+                made = datetime.datetime.fromisoformat(str(r.get("created_ts")).replace("Z", "+00:00"))
+                if (datetime.datetime.now(datetime.timezone.utc) - made).total_seconds() < older:
+                    continue
+            except (ValueError, TypeError):
+                continue
+        call("DELETE", f"/communications/rfqs/{r['id']}")
+        gone += 1
+    return call("POST", "/communications/rfqs", body) if gone else (st, d)
+
+
 def ask(c, a):
     """(Yes price a contract before the fee, None) for the slip, or (None, why)."""
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
@@ -1687,8 +1717,7 @@ def ask(c, a):
             break
     if not ticker:
         return None, why or "the combo could not be created"
-    st, d = call("POST", "/communications/rfqs", {"market_ticker": ticker, "rest_remainder": False,
-                                                  "target_cost_dollars": f"{a.stake:.2f}"})
+    st, d = open_rfq(ticker, a.stake, older=60)
     rfq = d.get("id") or (d.get("rfq") or {}).get("id")
     if st not in (200, 201) or not rfq:
         return None, f"request for quote refused: {st} {d.get('code') or d.get('message') or ''}".strip()
@@ -1874,7 +1903,7 @@ def place(c, a, stake, min_x, min_ev):
     yes = x = why = None
     first_stake = stake
     for stake in [stake] + ([a.stake] if stake > a.stake + 0.5 else []):
-        st, d = call("POST", "/communications/rfqs", {"market_ticker": ticker, "rest_remainder": False, "target_cost_dollars": f"{stake:.2f}"})
+        st, d = open_rfq(ticker, stake)
         rfq = d.get("id") or (d.get("rfq") or {}).get("id")
         if st not in (200, 201) or not rfq:
             return None, why or f"request for quote refused: {st} {d.get('code') or d.get('message') or ''}".strip()

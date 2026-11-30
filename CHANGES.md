@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-11-30 session
+
+### Kalshi bet button: a leftover request for quote no longer blocks the bet
+Max, 11-30, a screenshot of the Kalshi scan: Doncic "35+ points · 6+ rebounds · 8+ assists", "Bet $29" answered "request for quote refused: 409 already_exists", five minutes after the last rescan.
+
+- Why: Kalshi allows the account one open request for quote a market. An earlier request on the combo was still open (its delete never ran or did not take), so every new one was refused.
+- Now (`scan_kalshi.py`, `open_rfq`): on that 409 the account's own open requests on the combo are listed (`GET /communications/rfqs`, `user_filter=self`), withdrawn, and the request made once more. The bet withdraws any of them; a scan only those over a minute old, so it cannot withdraw the one a bet is waiting on.
+- Checked against a stand-in for Kalshi's answers, not the real account (no key here).
+
 ## 2026-11-29 session
 
 ### Open bets: a college or soccer Kalshi bet is held to Kalshi's own book, and a too-good fair value is not counted
