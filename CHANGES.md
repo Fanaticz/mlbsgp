@@ -2,6 +2,14 @@
 
 ## 2026-11-30 session
 
+### Kalshi NBA double-doubles: a three-leg slip no longer priced 4% under the same bet in two legs
+Max, 11-30, a screenshot: "2+ assists · double-double" fair +353 beside "10+ points · 2+ assists · double-double" fair +372. "Seems like top and 3rd should have same FV. Or very close."
+
+- Why they differed: for a man whose double-doubles are all points and rebounds the 10+ points leg adds nothing, so the two are one bet. The three-leg slip carried a x0.96 (the stat triples' correction) and the two-leg one did not.
+- Now (`price.dd_three`): a double-double with two of points, rebounds and assists carries no cut for being three legs. Kessler's two came out at +362 and +362, Diabate's at +282 and +282.
+- Held-out games, three legs with two parts, no cut: 0.97 to 0.98 of the real rate (0.94 to 0.96 with it), so still on the short side.
+- Three legs with a threes leg are unchanged (the fitted r's three-way joint, x0.92).
+
 ### Kalshi NBA double-doubles: threes legs priced as the bet they are, combined-stat legs at the lower of two prices
 After the Diabate rows above: the same question asked of the double-double legs still on its own fitted r.
 

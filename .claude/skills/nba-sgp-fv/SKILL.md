@@ -122,9 +122,13 @@ are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
     (below) and the slip priced as what it is. The fitted r is the better of
     the two on average but can run high on a player, and the lower one
     can't say more than the same legs' pair slips on the board.
-  - **Three legs:** two of points, rebounds and assists the same way, x0.96
-    (the stat triples' own correction). With a threes leg, the fitted r's
-    three-way joint x0.92, never above any pair of the legs.
+  - **Three legs:** two of points, rebounds and assists the same way, with
+    no cut for being three legs (Max, 11-30: "2+ assists · double-double"
+    showed +353 beside "10+ points · 2+ assists · double-double" at +372,
+    the same bet for a man whose double-doubles are all points and
+    rebounds; the three-leg one carried a x0.96 the other did not). With a
+    threes leg, the fitted r's three-way joint x0.92, never above any pair
+    of the legs.
   - **One leg, not two:** a combined leg the double-double already decides
     (20+ PRA or less; 10+ or less of two parts added) is dropped by
     `price.py` and not asked on Kalshi.
@@ -154,7 +158,7 @@ are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
   0.98 / 0.96 / 0.93 / 0.90, points + rebounds 0.97 / 0.96 / 0.92 / 0.88,
   points + assists 0.97 / 0.95 / 0.90 / 0.83, rebounds + assists 0.97 / 0.97
   / 0.95 / 0.91. 10+ of a part: points 0.95, rebounds 0.96, assists 0.97.
-  Three legs at his medians: 0.94 to 1.00. So every slip is priced a little
+  Three legs at his medians: 0.97 to 1.00. So every slip is priced a little
   under the real rate, 0 to 5% for the stat legs and more for a combined
   stat at a far line: the side that shows no edge that isn't there. The
   double-double's own r alone was nearer 1.00 on average (1.00 to 1.05 to

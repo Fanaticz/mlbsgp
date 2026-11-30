@@ -37,7 +37,8 @@ moved to fit his double-double rate.
 PRA 0.98 / 0.96 / 0.93 / 0.90, points + rebounds 0.97 / 0.96 / 0.92 / 0.88,
 points + assists 0.97 / 0.95 / 0.90 / 0.83, rebounds + assists 0.97 / 0.97 /
 0.95 / 0.91. Tens: 10+ points 0.95, 10+ rebounds 0.96, 10+ assists 0.97.
-Three legs at his medians 0.94 to 1.00.
+Three legs at his medians 0.97 to 1.00 (0.94 to 0.96 for two parts while
+those carried a x0.96).
 The fitted r alone on the same games: points 1.02 / 1.03 / 1.00 / 0.92,
 rebounds 1.01 / 1.00 / 0.98 / 0.94, assists 1.02 / 1.02 / 1.00 / 0.93, threes
 1.03 / 1.05 / 1.03 / 0.97, the combined stats 0.94 to 1.03, game total 1.01 /

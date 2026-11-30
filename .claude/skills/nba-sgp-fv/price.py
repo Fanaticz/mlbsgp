@@ -521,7 +521,12 @@ def dd_three(others, p_dd, r_dds, r_xy, rfun=None, tens=None, fix=None):
     P(over))] x 2; r_dds: the double-double's r with each; r_xy: theirs."""
     (sx, lx, px), (sy, ly, py) = others
     if sx in DD_PARTS and sy in DD_PARTS and rfun and tens:
-        return min(dd_exact(others, tens, rfun, DD_FLOOR_FIX), p_dd, sgp.joint(r_xy, px, py)), EXACT
+        # No cut for being three legs (Max, 11-30: "2+ assists · double-double" at +353 beside "10+ points ·
+        # 2+ assists · double-double" at +372, the same bet for a man whose double-doubles are all points and
+        # rebounds; the gap was a x0.96 the three-leg slip carried and the two-leg one did not). The slip is
+        # the same statement about the three stats however many legs spell it, and priced with no cut it was
+        # 0.97 to 0.98 of the real rate on held-out games, 0.94 to 0.96 with it.
+        return min(dd_exact(others, tens, rfun), p_dd, sgp.joint(r_xy, px, py)), EXACT
     j, k = tri_shrunk([p_dd, px, py], [r_dds[0], r_dds[1], r_xy])
     j *= DD_TRI_FIX["tpm" in (sx, sy)] if fix is None else fix
     caps = [dd_two(sx, lx, p_dd, px, r_dds[0], rfun, tens)[0], dd_two(sy, ly, p_dd, py, r_dds[1], rfun, tens)[0],
