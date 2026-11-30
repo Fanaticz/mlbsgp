@@ -3468,7 +3468,7 @@ async function nvOpenBets(notes, kalshiOk) {
         player: row ? row.player : '', team: row ? row.team || '' : '', label: row ? row.label : h.title || h.ticker, title: h.title || '',
         starts: row ? row.starts || null : null, in: h.cost + fees, fees, pays: Math.abs(h.contracts), no: h.contracts < 0,
         p0: wsum > 0 ? was.reduce((t, b) => t + (b.p ? b.p * b.stake : 0), 0) / wsum : null,
-        legs0: !row && h.legs ? h.legs.map(L => { const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1]; return st && /^\d+$/.test(n) ? (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st : String(L.id || ''); }) : null });
+        legs0: !row && h.legs ? h.legs.map(L => { const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1]; if (t[0] === 'KXNBA2D') return L.side === 'no' ? 'no double-double' : 'double-double'; return st && /^\d+$/.test(n) ? (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st : String(L.id || ''); }) : null });
     }
   }
   for (const b of live) {

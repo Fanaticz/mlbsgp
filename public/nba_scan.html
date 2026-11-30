@@ -317,8 +317,8 @@ const PAIR_OPTS = {
   kalshinbaall: [],   // the four Kalshi NBA boards together
   kalshinflall: [],   // the three Kalshi NFL boards together
   kalshinba3: [],
-  kalshinba: [["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
-  kalshinbatri: [],
+  kalshinba: [["k:nest", "Combined stats"], ["k:dd", "Double-doubles"], ["k:mates", "Teammates"]],
+  kalshinbatri: [["k:dd", "Double-doubles"]],
   kalshinbaline: [["l:cover", "With the spread"], ["l:tt", "With his team's total"], ["l:opp_tt", "With the other team's total"], ["l:over", "With the game total"], ["l:h1cover", "With the 1H spread"], ["l:h1over", "With the 1H total"]],
   kalshinfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"]],
   kalshinflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
@@ -486,6 +486,7 @@ const KSTAT = { KXNBAPTS: "points", KXNBAREB: "rebounds", KXNBAAST: "assists", K
 // A held combo in words, from its legs' market tickers (KXNBAPTS-...-15 is 15+ points); Kalshi's own title when a leg is not a player prop.
 function kposLabel(h) {
   const parts = h.legs.map(L => { const t = String(L.id || "").split("-"), st = KSTAT[t[0]], n = t[t.length - 1];
+    if (t[0] === "KXNBA2D") return L.side === "no" ? "no double-double" : "double-double";   // a yes or no, with no milestone
     return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
   return parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || "");
 }
@@ -670,7 +671,7 @@ function kslip(c, first, last) {
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>` : "";
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = c.novig_x ? `Novig <span class="sx${c.novig_x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${nvOf(c, c.novig_x.toFixed(2) + "x")}</span>` :
-    c.stub || c.ghost ? null : `<span title="${c.kind === "nest" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
+    c.stub || c.ghost ? null : `<span title="${c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
   const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
     `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
     c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
@@ -993,12 +994,12 @@ function detail(c) {
   const tech = [
     c.model && c.book === "kalshi" ? `r ${sg(c.r)} · a leg priced as Novig’s next line up, not shifted` :
     c.model ? `r ${sg(c.r)} · modelled from the main line${c.fix > 1 ? `, ×${c.fix.toFixed(2)} for fat tails` : ""}` :
-    c.r === null ? `unrelated legs ${c.unrelated_x.toFixed(2)}x, hits ×${c.lift.toFixed(2)} as often` : c.rs ? `pair r’s ${c.rs.map(sg).join(" / ")}` : c.legs.length === 3 ? `lowest pair r ${sg(c.r)}` : c.kind === "nest" ? `the two stats share a part: r ${sg(c.nest_r != null ? c.nest_r : c.r)} between them, ${c.nest_games ? `from his own ${c.nest_games} games and the league’s for his averages (the league’s alone ${sg(c.nest_league_r)})` : "from his averages"}; less 0.005 on the chance` : c.kind === "mate" && c.fit_r != null ? `r ${sg(c.r)}: league-wide for the two roles, fitted ${sg(c.fit_r)}, less one standard error · devig r ${sg(c.devig_r)}` : `r ${sg(c.r)} · devig r ${sg(c.devig_r)}`,
+    c.r === null ? `unrelated legs ${c.unrelated_x.toFixed(2)}x, hits ×${c.lift.toFixed(2)} as often` : c.rs ? `pair r’s ${c.rs.map(sg).join(" / ")}${c.dd_note ? ` · ${esc(c.dd_note)}` : ""}` : c.legs.length === 3 ? `lowest pair r ${sg(c.r)}` : c.kind === "dd" ? `the double-double’s own r with that leg ${sg(c.r)}, fitted at its line${c.dd_note ? ` · ${esc(c.dd_note)}` : ""} · devig r ${sg(c.devig_r)}` : c.kind === "nest" ? `the two stats share a part: r ${sg(c.nest_r != null ? c.nest_r : c.r)} between them, ${c.nest_games ? `from his own ${c.nest_games} games and the league’s for his averages (the league’s alone ${sg(c.nest_league_r)})` : "from his averages"}; less 0.005 on the chance` : c.kind === "mate" && c.fit_r != null ? `r ${sg(c.r)}: league-wide for the two roles, fitted ${sg(c.fit_r)}, less one standard error · devig r ${sg(c.devig_r)}` : `r ${sg(c.r)} · devig r ${sg(c.devig_r)}`,
     c.games != null ? (LEAGUE === "nbateam" ? (c.role ? `league-wide r for a player with that line${c.spread ? ` on a team ${c.spread < 0 ? "favoured by" : "getting"} ${Math.abs(c.spread)}` : " in an even game"} (${c.games.toLocaleString()} player-games)${c.fit_r ? `, fitted ${c.fit_r.toFixed(2)} less one standard error` : ""}` : `${c.games.toLocaleString()} games`) :
       c.games ? `${c.games} games${c.kind === "mate" ? " together" : ""}` : c.role ? "league-wide r for his position and ice time" : "position average r") : null,
     `books ${c.legs.map(L => L.width == null ? "none" : (100 * L.width).toFixed(1)).join(" / ")}¢`,
     c.book === "dk" ? `DraftKings’ parlay price; its two legs multiplied would pay ${c.legs_x.toFixed(2)}x` :
-    c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
+    c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" || c.kind === "dd" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
     c.qk > 0 ? `${c.qk.toFixed(2)}u` : null,
     c.forced ? "threes alone clear the points line" : null,
   ].filter(Boolean).join(" · ") + (kalTech(c) ? `<div>${kalTech(c)}</div>` : "") +

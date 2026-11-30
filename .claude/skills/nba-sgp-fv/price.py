@@ -57,10 +57,12 @@ import dd as ddr  # noqa: E402
 STATS = {"pts": "pts", "points": "pts", "reb": "reb", "rebounds": "reb", "ast": "ast",
          "assists": "ast", "tpm": "tpm", "3pm": "tpm", "threes": "tpm",
          "op": "op", "opp": "op", "tm": "tm", "team": "tm", "tot": "tot", "total": "tot",
-         "dd": "dd", "double-double": "dd", "doubledouble": "dd"}
+         "dd": "dd", "double-double": "dd", "doubledouble": "dd",
+         "pra": "pra", "pr": "pr", "pa": "pa", "ra": "ra"}
 SCORE = ("tot", "tm", "op")  # game total, his team's score, the opponent's score
 SIDES = {"over": 1, "o": 1, "yes": 1, "under": -1, "u": -1, "no": -1}
-ORDER = ["pts", "reb", "ast", "tpm", "tot", "tm", "op", "dd"]
+ORDER = ["pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "tot", "tm", "op", "dd"]
+COMBINED = ("pra", "pr", "pa", "ra")   # priced beside a double-double only (dd.py fits that r); Kalshi lists them
 DATA_PAIR = {("pts", "reb"): "pts_reb", ("pts", "ast"): "pts_ast", ("pts", "tpm"): "pts_3pm",
              ("reb", "tot"): "tot_reb", ("reb", "tm"): "tm_reb", ("reb", "op"): "op_reb"}
 # Pairs the data file doesn't carry: shrink toward rotation players binned by
@@ -370,6 +372,101 @@ def dd_joint(parts, rfun, overs=(), unders=()):
     return max(0.0, f(P, R) + f(P, A) + f(R, A) - 2 * f(P, R, A))
 
 
+# --- A double-double beside his other legs: what logic settles --------------
+# The r is the double-double's own (dd.py), but some slips are decided, or
+# bounded, by what a double-double is, and no fitted r should be trusted over
+# that:
+#   - A double-double is 20+ points + rebounds + assists, and 10+ of any two
+#     of the three added (two of the three are 10+, and one of any pair is):
+#     a combined leg at or under that adds nothing, the slip is one leg.
+#   - Two of his legs can be a double-double by themselves (12+ points with
+#     10+ rebounds): the double-double leg adds nothing.
+#   - 10+ rebounds with a double-double is 10+ rebounds and 10+ of points or
+#     assists. So it is at least 10+ rebounds with 10+ points, which the two
+#     stats' own r prices: a floor under the fitted r's answer. The same for
+#     any part at 10 or more, and with a third leg in the slip.
+#   - Never more than any leg, or any pair of the legs, by itself.
+DD_IMPLIES = {"pra": 20, "pr": 10, "pa": 10, "ra": 10}
+# Three legs with a double-double: the three-way joint from pair r's runs high, as it does for
+# three stat legs (scan_kalshi.TRI_FIX). Held-out games, 11-30 (scripts/nba_dd_research.py): 1.04 to
+# 1.05 of the real rate with two of points, rebounds and assists, 1.08 to 1.11 with a threes leg.
+DD_TRI_FIX = {False: 0.95, True: 0.92}   # keyed by "a threes leg in the slip"
+DD_FLOOR_FIX = 0.96   # a floor that is itself three stats' joint: scan_kalshi.TRI_FIX, measured on three stat legs
+
+
+def dd_forced(others):
+    """others: [(stat, line)], the Overs beside a double-double. Why the slip
+    is fewer legs than it looks, or None."""
+    for s, line in others:
+        if s in DD_IMPLIES and math.floor(line) + 1 <= DD_IMPLIES[s]:
+            return f"a double-double is {DD_IMPLIES[s]}+ {s} already: that leg adds nothing"
+    made = sorted({s for s, line in others if s in DD_PARTS and line >= 9.5}, key=ORDER.index)
+    if len(made) >= 2:
+        return f"the {' and '.join(made)} legs are a double-double by themselves"
+    return None
+
+
+def dd_floor(others, rfun, tens):
+    """The least a double-double with these Overs can be: for a leg that is
+    10+ of a part, all the legs with 10+ of another part. others: [(stat,
+    line, P(over))]; tens: {part: P(10+)}; rfun(a, b): the r of two stats."""
+    best = 0.0
+    for s, line, _ in others:
+        if s not in DD_PARTS or line < 9.5:
+            continue
+        for o in DD_PARTS:
+            if o != s and o in (tens or {}) and all(x in DD_PARTS or x == "tpm" for x, _, _ in others):
+                evs = [(x, q) for x, _, q in others] + [(o, tens[o])]
+                # A floor leans the safe way: three stats' joint from pair r's runs a little high (scan_kalshi.TRI_FIX).
+                three = len({x for x, q in evs if q < 1 - 1e-6}) >= 3
+                try:
+                    best = max(best, orthant(evs, rfun) * (DD_FLOOR_FIX if three else 1.0))
+                except (ValueError, ZeroDivisionError, OverflowError):
+                    pass
+    return best
+
+
+def tri_shrunk(ps, rs):
+    """Three legs' joint from pair r's fitted apart (legs a, b, c: r_ab, r_ac,
+    r_bc), which needn't be a possible set: shrunk together until they are
+    (scan.tri_safe's rule). (joint, what the r's were taken by)."""
+    k = 1.0
+    while 1 + 2 * k ** 3 * rs[0] * rs[1] * rs[2] - k * k * (rs[0] ** 2 + rs[1] ** 2 + rs[2] ** 2) < 0.02:
+        k *= 0.97
+    rab, rac, rbc = (k * r for r in rs)
+    return tri_joint(ps, [[1, rab, rac], [rab, 1, rbc], [rac, rbc, 1]]), k
+
+
+def dd_two(stat, line, p_dd, p_leg, r_dd, rfun=None, tens=None):
+    """(P(double-double and this Over), a note when logic moved it)."""
+    j = sgp.joint(r_dd, p_dd, p_leg)
+    floor = min(dd_floor([(stat, line, p_leg)], rfun, tens), p_dd, p_leg) if rfun else 0.0
+    if j < floor:
+        return floor, f"raised from {j:.1%}: {math.floor(line) + 1}+ {stat} with 10+ of another part is a double-double"
+    return j, None
+
+
+def dd_three(others, p_dd, r_dds, r_xy, rfun=None, tens=None, fix=None):
+    """(P(double-double and both Overs), a note). others: [(stat, line,
+    P(over))] x 2; r_dds: the double-double's r with each; r_xy: theirs."""
+    (sx, lx, px), (sy, ly, py) = others
+    j, k = tri_shrunk([p_dd, px, py], [r_dds[0], r_dds[1], r_xy])
+    j *= DD_TRI_FIX["tpm" in (sx, sy)] if fix is None else fix
+    caps = [dd_two(sx, lx, p_dd, px, r_dds[0], rfun, tens)[0], dd_two(sy, ly, p_dd, py, r_dds[1], rfun, tens)[0],
+            sgp.joint(r_xy, px, py)]
+    j, note = min(j, *caps), None if k == 1 else f"the three r's can't all hold together: each taken x{k:.2f}"
+    floor = min(dd_floor(others, rfun, tens), *caps) if rfun else 0.0
+    if j < floor:
+        j, note = floor, f"raised from {j:.1%}: the legs with 10+ of another part are a double-double"
+    return j, note
+
+
+def dd_tens(p, parts, how):
+    """The 10+ chances a floor may lean on: a part read off a book as it is,
+    one shifted from another line no higher than his own game-log rate."""
+    return {s: x if how[s] in ("Novig", "book") else min(x, log_rate(p, s)) for s, x in parts.items()}
+
+
 def log_rate(p, stat, at=10):
     """Share of his games (the two latest seasons) with `at` or more."""
     last = sorted(season_games(p, keep_short=True))[-2:]
@@ -478,7 +575,8 @@ def main():
     if ask_novig or dd or any(leg.get("novig") for leg in legs):
         need = ask_novig or any(leg.get("novig") for leg in legs)
         try:
-            name, rows = novig.ladder(novig.fetch(stats=(*novig.TYPES, "dd")), hits[0])
+            more = tuple(novig.EXTRA_TYPES) if any(leg["stat"] in COMBINED for leg in legs) else ()
+            name, rows = novig.ladder(novig.fetch(stats=(*novig.TYPES, *more, "dd")), hits[0])
         except OSError:
             if need:
                 raise
@@ -499,9 +597,9 @@ def main():
         # The leg's fair value is Novig's own double-double market, or the
         # odds given. The same thing built from his 10+ lines is printed
         # beside it, and stands in when that market has no tight book.
-        parts, how = dd_parts(p, name or hits[0], rows, args.novig_spread)
+        parts, part_how = dd_parts(p, name or hits[0], rows, args.novig_spread)
         built = dd_joint(parts, lambda x, y: shrunk_r(d, by, p, x, y)[0])
-        text = ", ".join(f"{s} 10+ {parts[s]:.1%} ({how[s]})" for s in DD_PARTS)
+        text = ", ".join(f"{s} 10+ {parts[s]:.1%} ({part_how[s]})" for s in DD_PARTS)
         if dd.get("built"):
             dd["p_over"] = built
             dd["note"] = f"no tight Novig double-double book: built from {text}"
@@ -514,15 +612,25 @@ def main():
         side = "over" if leg["side"] > 0 else "under"
         what = f"dd {'yes' if leg['side'] > 0 else 'no'}" if leg is dd else f"{leg['stat']} {side} {leg['line']:g}"
         print(f"  {what}: {q:.1%}" + (f"  ({note})" if note else ""))
-    # Two of his other legs can be a double-double by themselves (12+ points
-    # with 10+ rebounds): the double-double leg then adds nothing to the slip.
-    made = {leg["stat"] for leg in legs if leg["stat"] in DD_PARTS and leg["side"] > 0 and leg["line"] >= 9.5}
-    if dd and len(made) >= 2:
-        if dd["side"] < 0:
-            raise SystemExit("these legs can't all hit: the other legs are a double-double by themselves")
-        print(f"  the {' and '.join(sorted(made, key=ORDER.index))} legs are a double-double by themselves: the slip is the other legs")
-        keep = [i for i, leg in enumerate(legs) if leg is not dd]
-        legs, ps, dd = [legs[i] for i in keep], [ps[i] for i in keep], None
+    if any(leg["stat"] in COMBINED for leg in legs) and not (dd and len(legs) == 2):
+        raise SystemExit("a combined stat (pra, pr, pa, ra) is priced beside a double-double only, two legs")
+    # What a double-double is settles some slips before any r is asked (see
+    # dd_forced): a leg that adds nothing is dropped and the rest priced.
+    why = dd_forced([(leg["stat"], leg["line"]) for leg in legs if leg is not dd and leg["side"] > 0]) if dd else None
+    if why and dd["side"] < 0:
+        if "by themselves" in why:
+            raise SystemExit(f"these legs can't all hit: {why}")
+        why = None   # no double-double with 20+ PRA is a slip like any other
+    if why:
+        drop = dd if "by themselves" in why else next(leg for leg in legs if leg["stat"] in DD_IMPLIES and leg["side"] > 0
+                                                      and math.floor(leg["line"]) + 1 <= DD_IMPLIES[leg["stat"]])
+        print(f"  {why}: the slip is the other leg" + ("s" if len(legs) > 2 else ""))
+        keep = [i for i, leg in enumerate(legs) if leg is not drop]
+        legs, ps = [legs[i] for i in keep], [ps[i] for i in keep]
+        dd = None if drop is dd else dd
+    # A double-double Yes with one or two Overs: the fitted r, inside what logic allows (dd_two, dd_three).
+    logic = bool(dd) and dd["side"] > 0 and len(legs) in (2, 3) and all(leg["side"] > 0 for leg in legs) \
+        and all(leg["stat"] in ("pts", "reb", "ast", "tpm") + (COMBINED if len(legs) == 2 else ()) for leg in legs if leg is not dd)
     n = len(legs)
     R = [[1.0] * n for _ in range(n)]
     for i in range(n):
@@ -532,24 +640,36 @@ def main():
                               ps[other] if legs[other]["side"] > 0 else 1 - ps[other])
             R[i][j] = R[j][i] = legs[i]["side"] * legs[j]["side"] * r
             print(f"  r {legs[i]['stat']}-{legs[j]['stat']} {r:+.3f} ({how})")
-    if n == 2:
-        j = sgp.joint(R[0][1], ps[0], ps[1])
-        print(f"  plug-in r at these lines {sgp.binary(R[0][1], ps[0], ps[1]):+.3f}")
+    note = None
+    if logic:
+        i_dd = legs.index(dd)
+        rest = [i for i in range(n) if i != i_dd]
+        rfun = lambda x, y: shrunk_r(d, by, p, x, y)[0]   # noqa: E731
+        tens = dd_tens(p, parts, part_how)
+        if n == 2:
+            j, note = dd_two(legs[rest[0]]["stat"], legs[rest[0]]["line"], ps[i_dd], ps[rest[0]], R[i_dd][rest[0]], rfun, tens)
+        else:
+            j, note = dd_three([(legs[i]["stat"], legs[i]["line"], ps[i]) for i in rest], ps[i_dd],
+                               [R[i_dd][i] for i in rest], R[rest[0]][rest[1]], rfun, tens)
+        if note:
+            print(f"  {note}")
+    if logic and n == 3:
+        pass
+    elif n == 2:
+        j = j if logic else sgp.joint(R[0][1], ps[0], ps[1])
+        print(f"  plug-in r at these lines {(j - ps[0] * ps[1]) / math.sqrt(ps[0] * (1 - ps[0]) * ps[1] * (1 - ps[1])):+.3f}")
         print(f"  devig r (devig tool's Correlation box) {sgp.devig_r(j, ps[0], ps[1]):+.3f}")
     elif n == 1:
         j = ps[0]
     elif n == 3:
         # The three r's are fitted apart, so they needn't be a possible set
         # (a double-double at 0.92 with rebounds and 0.67 with points, whose
-        # own r is 0.31): shrink them together until they are, and never
-        # above the tightest pair's own joint.
-        k = 1.0
-        while 1 + 2 * k ** 3 * R[0][1] * R[0][2] * R[1][2] - k * k * (R[0][1] ** 2 + R[0][2] ** 2 + R[1][2] ** 2) < 0.02:
-            k *= 0.97
+        # own r is 0.31): shrunk together until they are, and never above
+        # the tightest pair's own joint.
+        j, k = tri_shrunk(ps, [R[0][1], R[0][2], R[1][2]])
         if k < 1:
-            R = [[1.0 if a == b else k * R[a][b] for b in range(3)] for a in range(3)]
             print(f"  the three r's can't all hold together: each taken x{k:.2f}")
-        j = min(tri_joint(ps, R), *(sgp.joint(R[a][b], ps[a], ps[b]) for a, b in ((0, 1), (0, 2), (1, 2))))
+        j = min(j, *(sgp.joint(R[a][b], ps[a], ps[b]) for a, b in ((0, 1), (0, 2), (1, 2))))
     else:
         j = mc_joint(ps, R)
     print(f"  joint {j:.1%} (independent {math.prod(ps):.1%})")

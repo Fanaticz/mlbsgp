@@ -2,6 +2,22 @@
 
 ## 2026-11-30 session
 
+### Kalshi NBA: double-doubles, with every leg they pair with
+Max, 11-30, after Novig's quote refused every double-double slip: "They work for Kalshi." "Will need a lot of logic for all combos for Kalshi. Build it."
+
+- **Kalshi NBA tab** (`scan_kalshi.py`, slips "D"): for every player whose double-double (Kalshi's `KXNBA2D`) is 30% or better, the double-double with each of his other legs, both Yes: points, rebounds, assists and threes on both milestones beside his main line, PRA / pts + reb / pts + ast / reb + ast on one. Up to 12 a player, 42 to 61 on today's slate as the books moved. Own allowance (`--dd-max` 200), going round the players. A **Double-doubles** filter on the tab.
+- **Kalshi NBA 3-Leg tab** (slips "D3"): the double-double with two of points, rebounds, assists and threes. 25 to 38 on today's slate.
+- **Fair value:** the double-double leg is the tighter of Novig's double-double book and Kalshi's. Its r with each other leg is its own (`dd.py`, now fitted for the combined stats too), read at that leg's line.
+- **The logic** (`price.dd_forced`, `dd_two`, `dd_three`):
+  - 20+ PRA or less with a double-double is one leg (a double-double is 20+ PRA already); the same for 10+ or less of two parts added. Not asked.
+  - Two legs that are a double-double by themselves (12+ points, 10+ rebounds): not asked as three legs.
+  - 10+ rebounds with a double-double is at least 10+ rebounds with 10+ points: a floor under the fitted r's answer, with a third leg too.
+  - Never more than a leg, or a pair of legs, by itself. Three legs taken x0.95 (x0.92 with a threes leg), measured.
+- **Check** (`scripts/nba_dd_research.py`, held-out games): two legs within 6% of the real rate at every line, to a player's 90th percentile, on points, rebounds, assists, threes and the combined stats. The logic is most of it at 10+ lines: 10+ rebounds was 0.86 of the real rate on the fitted r alone, 0.97 with the floor; 10+ assists 0.81 and 0.97. Three legs 1.04 to 1.11 before the correction, 1.01 after.
+- **Refresh, Bet, Open bets:** a double-double row is rebuilt from the legs' prices as they are then, by the same rules. A held double-double leg reads "double-double" on the page.
+- Not built: triple-doubles, a double-double with a game line, No on a double-double.
+- Not checked against Kalshi itself: there is no key here, so no combo was created and no maker asked. The boards were run with `--dry`, and rows through `--review` (Kalshi's public books).
+
 ### NBA SGP pricer: a double-double leg, with its own correlation
 Max, 11-30, a Novig slip: Doncic double-double + 35+ points at 6.09x. "Let's add double doubles to the tool." Then: use the double-double line or 10+ assists or 10+ rebounds? And: "Do its own correlation. No short cuts."
 

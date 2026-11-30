@@ -39,6 +39,9 @@ inverse of the expected information at the prior, not at his own r, as the
 data script does. A player with too few double-doubles (or too few games
 without one) to fit takes the role prior.
 
+A combined stat (PRA, points + rebounds, points + assists, rebounds +
+assists) is fitted the same way on the sum of its parts.
+
 The pool's fit takes a few seconds a stat, so it is kept on disk beside the
 system's temp files, keyed by the data file's date.
 """
@@ -52,14 +55,22 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import sgp  # noqa: E402
 
 PARTS = ("pts", "reb", "ast")
-STATS = ("pts", "reb", "ast", "tpm", "tot", "tm", "op")
+STATS = ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "tot", "tm", "op")
+SUMS = {"pra": ("pts", "reb", "ast"), "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}   # the combined stats
 POOL = {"min_mpg": 20.0, "min_games": 40}   # the rotation players the role prior is fitted on
 MIN_SEASON = 8        # a season with fewer games than this is left out of his fit
 MIN_EACH = 4          # double-doubles, and games without one, he needs for an r of his own
 GRID = (0.75, 0.50, 0.25, 0.10)   # the chances of the stat leg an r is fitted at
 TAU2_FLOOR = 0.02 ** 2
 R_MAX = 0.97
-VERSION = 4           # of the method: part of the cache's name
+VERSION = 5           # of the method: part of the cache's name
+
+
+def val(g, stat):
+    """A game's value of the stat (a combined stat is the sum of its parts); None where it was not recorded."""
+    if stat in SUMS:
+        return sum(g[s] for s in SUMS[stat])
+    return g.get(stat)
 
 
 def is_dd(g):
@@ -115,10 +126,10 @@ def tables(games, stat, weights, at):
     and his Kish effective number of games. None when there is nothing to fit."""
     by = {}
     for g in games:
-        if g.get(stat) is not None:
+        if val(g, stat) is not None:
             by.setdefault(int(g["s"]), []).append(g)
     by = {s: v for s, v in by.items() if len(v) >= MIN_SEASON and weights.get(s, 0) > 0}
-    every = sorted(g[stat] for v in by.values() for g in v)
+    every = sorted(val(g, stat) for v in by.values() for g in v)
     if not every:
         return None
     # A game is in band i when it is at or past i of these values.
@@ -129,11 +140,11 @@ def tables(games, stat, weights, at):
     for s, v in by.items():
         n, w = len(v), weights[s]
         # Shares smoothed by half a game, so a cut nobody is past in one season still has a place.
-        taus = [sgp.nppf(min(1 - 1e-6, max(1e-6, (sum(g[stat] < c for g in v) + 0.5) / (n + 1)))) for c in cuts]
+        taus = [sgp.nppf(min(1 - 1e-6, max(1e-6, (sum(val(g, stat) < c for g in v) + 0.5) / (n + 1)))) for c in cuts]
         t = sgp.nppf((sum(not is_dd(g) for g in v) + 0.5) / (n + 1))   # no double-double: below t
         cells = {}
         for g in v:
-            key = (sum(g[stat] >= c for c in cuts), int(is_dd(g)))
+            key = (sum(val(g, stat) >= c for c in cuts), int(is_dd(g)))
             cells[key] = cells.get(key, 0) + 1
         out.append((w, taus, t, cells))
         sw += w * n
@@ -310,6 +321,17 @@ def at_grid(d, by, p, stat):
     return out
 
 
+def between(pts, at):
+    """pts: [(chance, r, ...)] sorted by chance. (r at `at` on the straight
+    line between the fits either side, the nearer fit's row, `at` held
+    inside the fitted range)."""
+    at = min(pts[-1][0], max(pts[0][0], at))
+    lo = max((x for x in pts if x[0] <= at), key=lambda x: x[0])
+    hi = min((x for x in pts if x[0] >= at), key=lambda x: x[0])
+    f = 0.0 if hi[0] == lo[0] else (at - lo[0]) / (hi[0] - lo[0])
+    return lo[1] + f * (hi[1] - lo[1]), (lo if f < 0.5 else hi), at
+
+
 def dd_r(d, by, p, stat, at=0.5):
     """(r, how): the double-double's r with a `stat` Over whose chance is
     `at`, for this player: the shrunk r's fitted either side of it, joined
@@ -317,12 +339,7 @@ def dd_r(d, by, p, stat, at=0.5):
     pts = sorted(at_grid(d, by, p, stat))
     if not pts:
         raise SystemExit(f"double-double r with {stat}: too few players to fit a prior")
-    at = min(pts[-1][0], max(pts[0][0], at))
-    lo = max((x for x in pts if x[0] <= at), key=lambda x: x[0])
-    hi = min((x for x in pts if x[0] >= at), key=lambda x: x[0])
-    f = 0.0 if hi[0] == lo[0] else (at - lo[0]) / (hi[0] - lo[0])
-    r = lo[1] + f * (hi[1] - lo[1])
-    near = lo if f < 0.5 else hi
+    r, near, at = between(pts, at)
     own = "too few double-doubles of his own to fit" if near[2] is None else f"own {near[2]:+.3f}"
     return r, f"game logs at a {at:.0%} leg, {own} -> prior {near[3]:+.3f}"
 

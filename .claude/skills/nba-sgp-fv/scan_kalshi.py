@@ -32,7 +32,24 @@ What it asks, per player with open Kalshi props on a game that has not started:
      correlations are the league's for his averages with his own games blended in
      (nest_own; Max, 11-29), the league's alone under 30 games of his. Their own allowance,
      --nest-max (600), on top of --max, going round the players. --no-nest leaves them out.
-The three-leg board (--league nbatri; Max, 11-21) asks none of those:
+  D  Double-doubles (Max, 11-30: Novig's quote refuses them, Kalshi combines them), for every
+     player whose double-double (Kalshi's KXNBA2D market) has a fair value of --leg-min or
+     better, as every leg on the board: the double-double with each of his other legs, both Yes. Points, rebounds,
+     assists and threes on both milestones beside his main line; PRA, points + rebounds,
+     points + assists and rebounds + assists on the one beside it. Up to 12 slips a player.
+     The double-double's fair value is the tighter of Novig's own double-double book and
+     Kalshi's, as any leg. Its r with the other leg is its own, fitted on his game log at
+     that leg's line (dd.py), and the slip is held inside what a double-double is
+     (price.dd_two): a combined leg the double-double already decides (20+ PRA; 10+ of any
+     two parts added) is one leg and not asked, and 10+ rebounds with a double-double is at
+     least 10+ rebounds with 10+ points. Their own allowance, --dd-max (200), going round
+     the players; which pairing leads moves on each hour. --no-dd leaves them out.
+The three-leg board (--league nbatri; Max, 11-21) asks none of those, and adds:
+  D3 A double-double with two of his points, rebounds, assists and threes, each on the
+     milestone beside his main line, where no pair of the three has a negative r. Not
+     asked where the two legs are a double-double by themselves (12+ points with 10+
+     rebounds). Fair value is the three-way joint inside the same logic (price.dd_three).
+Then its own slips:
   3  For each player whose main points line is --tri-pts or higher: his points with
      two of rebounds, assists and threes, Yes + Yes + Yes, where all three pair r's
      are --tri-r or better (each leg goes with both others). Also asked with the
@@ -235,7 +252,7 @@ def kalshi_props(before=None, series=SERIES):
                 except (KeyError, TypeError, ValueError):
                     size = None
                 starts = (starts - TIP_S) * 1000
-                if not name or len(parts) < 4 or starts <= now or (before and starts >= before):
+                if not name or len(parts) < 3 or starts <= now or (before and starts >= before):
                     continue
                 who = out.setdefault(novig.norm(name), {"name": name, "team": parts[2][:3], "starts": starts,
                                                         "game": parts[1], "stats": {}})
@@ -332,7 +349,7 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
     return None
 
 
-WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "rec": "receptions", "yds": "receiving yards",
+WORD = {"dd": "double-double", "pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "rec": "receptions", "yds": "receiving yards",
         "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards", "ptd": "passing TDs",
         "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards", "pra": "pts + reb + ast"}
 
@@ -767,6 +784,8 @@ def nfltri_candidates(a):
 NEST_PARTS = {"pts": ("pts",), "reb": ("reb",), "ast": ("ast",), "pra": ("pts", "reb", "ast"),
               "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
 NEST_SERIES = {"KXNBAPRA": "pra", "KXNBAPR": "pr", "KXNBAPA": "pa", "KXNBARA": "ra"}
+DD_SERIES = {"KXNBA2D": "dd"}   # Kalshi's double-double market: Yes / No at "0.5", one a player
+DD_WITH = ("pts", "reb", "ast", "tpm")   # asked with the double-double on both milestones beside his main line; the combined stats on one
 NEST_PAIRS = (("pts", "pra"), ("pts", "pr"), ("pts", "pa"), ("reb", "pra"), ("reb", "pr"), ("reb", "ra"),
               ("ast", "pra"), ("ast", "pa"), ("ast", "ra"), ("pr", "pra"), ("pa", "pra"), ("ra", "pra"),
               ("pr", "pa"), ("pr", "ra"), ("pa", "ra"))
@@ -834,13 +853,48 @@ def nest_r(a, b, mean, own=None):
     return sum(cov(x, y) for x in NEST_PARTS[a] for y in NEST_PARTS[b]) / math.sqrt(var(a) * var(b))
 
 
+def dd_tens(p, info, rows, a):
+    """{part: his chance of 10+} for the floors under a double-double slip (price.dd_floor): the
+    10+ milestone off the tighter of the two books where it has one, else Novig's ladder
+    (price.dd_parts: its 10+ line, or his nearest tight line shifted), a shifted value no
+    higher than his own game-log rate."""
+    parts, how = price.dd_parts(p, p["name"], rows, a.max_spread)
+    for s in price.DD_PARTS:
+        k = next((k for k in info["stats"].get(s, []) if k["line"] == 9.5), None)
+        nv = next((r for r in rows.get(s, []) if r["line"] == 9.5), None)
+        b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size")) if k else None
+        if b:
+            parts[s], how[s] = b[0], "book"
+    return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
+
+
+def dd_again(c):
+    """A double-double row's fair value at its legs' prices as they are now: the r's and 10+
+    chances the pass gave it, inside the same logic (a refresh, a bet, the Open bets page)."""
+    i = next(n for n, L in enumerate(c["legs"]) if L["stat"] == "dd")
+    D, rest = c["legs"][i], [L for n, L in enumerate(c["legs"]) if n != i]
+    pair = c.get("dd_pair") or {}
+
+    def rfun(x, y):
+        return pair[",".join(sorted((x, y), key=price.ORDER.index))]
+    if len(rest) == 1:
+        c["j"], note = price.dd_two(rest[0]["stat"], rest[0]["line"], D["p"], rest[0]["p"], c["dd_r"][0], rfun, c.get("dd_tens"))
+        c["devig_r"] = sgp.devig_r(c["j"], rest[0]["p"], D["p"])
+    else:
+        c["j"], note = price.dd_three([(L["stat"], L["line"], L["p"]) for L in rest], D["p"], c["dd_r"], c["rs"][0], rfun, c.get("dd_tens"))
+    c.pop("dd_note", None)
+    if note:
+        c["dd_note"] = note
+
+
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
     nest = a.league == "nba" and getattr(a, "nest", True)   # points with PRA: the Kalshi NBA (pairs) board only
-    board = kalshi_props(a.before, dict(SERIES, **NEST_SERIES) if nest else SERIES)
-    markets = novig.fetch("NBA", scan.STATS + tuple(NEST_SERIES.values())) if nest else novig.fetch()
-    nested = []
+    ddm = a.league in ("nba", "nbatri") and getattr(a, "dd", True)   # double-doubles: two legs on the NBA board, three on the 3-Leg board
+    board = kalshi_props(a.before, dict(SERIES, **(NEST_SERIES if nest else {}), **(DD_SERIES if ddm else {})))
+    markets = novig.fetch("NBA", scan.STATS + (tuple(NEST_SERIES.values()) if nest else ()) + (("dd",) if ddm else ()))
+    nested, dds = [], []
     SEEN.update(kalshi=len(board), known=sum(1 for nm in board if nm in key), novig=len(markets))
     out, teams = [], {}
     for nm, info in board.items():
@@ -861,7 +915,9 @@ def candidates(a):
                 L2 = pick_leg(stat, kal, rows.get(stat, []), a, who, skip=(L["line"],))
                 opts[stat] = [L] + ([L2] if L2 else [])
                 for o in opts[stat]:
-                    o["text"] = f"{int(o['line'] + 0.5)}+ {NEST_WORD.get(stat) or WORD[stat]}"
+                    o["text"] = WORD[stat] if stat == "dd" else f"{int(o['line'] + 0.5)}+ {NEST_WORD.get(stat) or WORD[stat]}"
+                    if stat == "dd":
+                        o.pop("nv", None)   # Novig's quote refuses any slip with a double-double in it: its price is never asked
                 legs[stat] = L
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p):
@@ -876,6 +932,70 @@ def candidates(a):
             if la.get("from") is not None or lb.get("from") is not None:
                 c["model"] = True   # a leg read off a higher Novig line (shift_leg): the page marks the slip *
             return c
+        def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of):
+            """His double-double with his other legs (D and D3 in the docstring)."""
+            D = legs.get("dd")
+            if not D or D["p"] < a.leg_min - 1e-9:   # the board's rule for every leg (and server.js hides a row with a leg under it)
+                return []
+            tens = dd_tens(p, info, rows, a)
+            pair = {}   # the r's of his stats with each other, kept on the row for a refresh
+
+            def rfun(x, y):
+                k = ",".join(sorted((x, y), key=price.ORDER.index))
+                if k not in pair:
+                    pair[k] = price.shrunk_r(d, by, p, x, y)[0]
+                return pair[k]
+            for x, y in itertools.combinations(DD_WITH, 2):
+                rfun(x, y)
+            got = []
+            if a.league == "nba":
+                with_ = [(s, lb) for s in DD_WITH for lb in opts.get(s, [])] + [(s, legs[s]) for s in NEST_SERIES.values() if s in legs]
+                for n, (s, lb) in enumerate(with_):
+                    if lb["p"] < a.leg_min - 1e-9 or price.dd_forced([(s, lb["line"])]):
+                        continue
+                    r = price.shrunk_r(d, by, p, s, "dd", lb["p"])[0]
+                    j, note = price.dd_two(s, lb["line"], D["p"], lb["p"], r, rfun, tens)
+                    if not 0 < j < 1:
+                        continue
+                    lb = {k: v for k, v in lb.items() if k != "nv"}
+                    c = row_of(2, r, lb, D, kind="dd")
+                    c.update(j=j, devig_r=sgp.devig_r(j, lb["p"], D["p"]), dd_r=[r], dd_pair=pair, dd_tens=tens, turn=n,
+                             alt=0 if lb is legs.get(s) or lb["id"] == legs[s]["id"] else 1)
+                    if note:
+                        c["dd_note"] = note
+                    got.append(c)
+            else:
+                for n, (x, y) in enumerate(itertools.combinations([s for s in TRI_STATS if s in legs], 2)):
+                    la, lb = legs[x], legs[y]
+                    if min(la["p"], lb["p"]) < a.leg_min - 1e-9 or price.dd_forced([(x, la["line"]), (y, lb["line"])]):
+                        continue
+                    if {x, y} == {"pts", "tpm"} and 3 * (math.floor(legs["tpm"]["line"]) + 1) > legs["pts"]["line"]:
+                        continue   # the threes leg forces the points leg: two legs, not three
+                    rd = [price.shrunk_r(d, by, p, s, "dd", L["p"])[0] for s, L in ((x, la), (y, lb))]
+                    rxy = rfun(x, y)
+                    if rxy is None or min(rxy, *rd) < 0:
+                        continue
+                    try:
+                        j, note = price.dd_three([(x, la["line"], la["p"]), (y, lb["line"], lb["p"])], D["p"], rd, rxy, rfun, tens)
+                    except (ValueError, ZeroDivisionError, OverflowError):
+                        continue
+                    if not 0 < j < 1:
+                        continue
+                    ls = [{k: v for k, v in L.items() if k != "nv"} for L in (la, lb, D)]
+                    c = {"key": ",".join(L["id"] for L in ls), "tier": 4, "player": p["name"], "id": p["athlete_id"],
+                         "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": ls,
+                         "label": " · ".join(L["text"] for L in ls), "r": min(rxy, *rd), "rs": [rxy, rd[0], rd[1]], "j": j, "forced": False,
+                         "devig_r": None, "book": "kalshi", "event": info["game"], "kind": "dd",
+                         "dd_r": rd, "dd_pair": pair, "dd_tens": tens, "turn": n, "alt": 0,
+                         "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(L["p"] for L in ls)}
+                    if note:
+                        c["dd_note"] = note
+                    if any(L.get("from") is not None for L in ls):
+                        c["model"] = True
+                    got.append(c)
+            return got
+        if ddm:
+            dds += dd_rows()
         # His main points line: Novig's, or Kalshi's milestone nearest even money where Novig lists none.
         rank = None
         if "pts" in info["stats"]:
@@ -993,7 +1113,14 @@ def candidates(a):
         c["turn"] = seen[c["id"]] = seen.get(c["id"], -1) + 1
     nested.sort(key=lambda c: (c["turn"], c["starts"]))
     nmax = getattr(a, "nest_max", 0)
-    return out + (nested[:nmax] if nmax else nested), d
+    # The double-double slips, the same way: their own allowance (--dd-max), every player's first
+    # slip, then every player's second, the pairing that leads moving on each hour.
+    first, seen = int(time.time() // 3600) % 12, {}
+    for c in sorted(dds, key=lambda c: ((c["turn"] - first) % 12, c["starts"])):
+        c["turn"] = seen[c["id"]] = seen.get(c["id"], -1) + 1
+    dds.sort(key=lambda c: (c["turn"], c["starts"]))
+    dmax = getattr(a, "dd_max", 0)
+    return out + (nested[:nmax] if nmax else nested) + (dds[:dmax] if dmax else dds), d
 
 
 def _markets(series):
@@ -1792,7 +1919,7 @@ def novig_leg(c, i, L, m, a, memo):
     carries `from` and the row is marked *). A combined stat is read off a book or not at all, as on a
     pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
     text, stat = L.get("text") or "a leg", L.get("stat")
-    if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values():
+    if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
     names = c["player"].split(" + ")
     name = names[i] if c.get("kind") == "mates" and i < len(names) else names[0]
@@ -1871,7 +1998,9 @@ def reprice(c, a, read=None, memo=None):
         L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi")
     new = [L["p"] for L in c["legs"]]
     if new != old:
-        if len(new) == 3:   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
+        if c.get("kind") == "dd":   # a double-double slip: its own r's again, inside the same logic
+            dd_again(c)
+        elif len(new) == 3:   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
         else:
             lo, hi = -0.99, 0.99   # the r that gave this row's joint
@@ -2173,6 +2302,8 @@ def main():
     ap.add_argument("--team-lines", nargs="+", default=list(scan.NBA_PROP_LINES), choices=tuple(scan.NBA_PROP_LINES),
                     help="nbaline: the game lines a prop is asked with (default: all six)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="nba: no combined-stat slips (points + PRA and the like)")
+    ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
+    ap.add_argument("--dd-max", type=int, default=200, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line)")

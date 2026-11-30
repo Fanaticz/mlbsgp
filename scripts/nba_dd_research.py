@@ -1,34 +1,46 @@
 #!/usr/bin/env python3
-"""Does the double-double's own r (dd.py) price a slip right? A held-out check.
+"""Does the double-double's own r (dd.py), with the rules for what a
+double-double is (price.dd_two, dd_three), price a slip right? A held-out check.
 
-  python3 scripts/nba_dd_research.py [pts reb ...] [--structural]
+  python3 scripts/nba_dd_research.py [pairs] [tens] [three] [--structural]
 
 Each player's games are split in two by date (every other game). The r's are
-fitted on one half only, at the line being priced: his own r, the role prior
-(the line fitted on that half of every rotation player), and the two shrunk
-together.
-The other half is then priced: a double-double with the stat Over a line, at
-that half's own rates for each leg, so only the correlation is being tested.
-Lines: his 25th percentile, median, 75th and 90th percentile of the stat. Summed over players
-(both halves take a turn as the held-out one):
+fitted on one half only, as dd.py fits them: the role prior on that half of
+every rotation player, his own r shrunk toward it, at four lines and read off
+between them. The other half is then priced at its own rates for each leg, so
+only the dependence is being tested. Both halves take a turn as the held-out one.
 
-  ratio  the model's both-legs games / the real ones (1.00 = right on average)
-  miss   the typical miss on one player's both-legs rate (root mean square,
+  ratio  the model's all-legs games / the real ones (1.00 = right on average)
+  miss   the typical miss on one player's all-legs rate (root mean square,
          weighted by games), in percentage points. Part of it is the held-out
          half's own sampling noise, the same for every row.
 
-11-30, 16,370 held-out games, shrunk r, ratio at his 25th / median / 75th /
-90th: points 1.02 / 1.02 / 0.98 / 0.91, rebounds 1.01 / 1.00 / 0.98 / 0.95,
-assists 1.02 / 1.01 / 1.00 / 0.94, threes 1.03 / 1.02 / 1.00 / 0.90, game
-total 1.01 / 1.00 / 0.97 / 0.88 (unrelated legs on points: 0.85 to 0.59).
-One r for every line, the first version, gave 0.98 / 1.07 / 1.15 on points at
-his median / 75th / 90th. Structural on the same games: 0.99 to 1.01 at every
-line, and a miss of 1.1 to 1.9 against 1.9 to 2.6.
+pairs   a double-double with one Over, at his 25th percentile, median, 75th
+        and 90th percentile line of the stat. A line the double-double
+        already decides (20+ PRA) is not a slip and is left out.
+tens    a double-double with 10+ of one of its parts, where logic gives a
+        floor (10+ rebounds with 10+ points is a double-double).
+three   a double-double with two Overs at his median lines.
 
-"structural" (--structural) is the other way to price it, with no r of its own: the
-double-double as two of 10+ points, rebounds and assists on the stat pairs'
-copula. "stars": players at 10+ points in 97% of games or more.
+Rows: unrelated legs; the fitted r by itself; the fitted r inside the logic
+(what prices); and with --structural the double-double with no r of its own
+(two of 10+ points, rebounds, assists on the stat pairs' copula, fitted to
+his double-double rate).
+
+11-30, 16,370 held-out games, the fitted r inside the logic. Pairs, ratio at
+his 25th / median / 75th / 90th: points 1.02 / 1.04 / 1.03 / 1.03, rebounds
+1.01 / 1.01 / 1.01 / 1.01, assists 1.02 / 1.02 / 1.01 / 0.97, threes 1.03 /
+1.05 / 1.03 / 0.97, PRA 1.01 / 1.02 / 1.01 / 0.96, points + rebounds 1.01 /
+1.02 / 1.00 / 0.94, points + assists 1.02 / 1.03 / 0.99 / 0.95, rebounds +
+assists 1.00 / 1.02 / 1.03 / 1.02, game total 1.01 / 1.00 / 0.96 / 0.88.
+Tens: 10+ points 0.98 (the fitted r alone 0.98), 10+ rebounds 0.97 (0.86),
+10+ assists 0.97 (0.81). Three legs: 1.04 to 1.11 with the logic, 1.01 with
+price.DD_TRI_FIX, which was set from this run.
+One r for every line, the first version, gave 0.98 / 1.07 / 1.15 on points at
+his median / 75th / 90th. Structural (first version of this check): 0.99 to
+1.01 at every line, and a miss of 1.1 to 1.9 against 1.9 to 2.6.
 """
+import itertools
 import math
 import os
 import sys
@@ -40,7 +52,9 @@ import price  # noqa: E402
 import sgp  # noqa: E402
 
 LINES = (("25th", 0.75), ("median", 0.5), ("75th", 0.25), ("90th", 0.10))   # the line, and how often he clears it
-STATS = [a for a in sys.argv[1:] if not a.startswith("-")] or ["pts", "reb", "ast", "tpm", "tot"]
+PAIR_STATS = ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "tot")
+TRI_STATS = ("pts", "reb", "ast", "tpm")
+WHAT = [a for a in sys.argv[1:] if not a.startswith("-")] or ["pairs", "tens", "three"]
 STRUCTURAL = "--structural" in sys.argv   # slow: about 15 minutes more
 
 
@@ -64,67 +78,95 @@ def main():
     for p in by.values():
         g = sorted(p["recent_games"], key=lambda x: x["d"])
         halves[p["name"]] = (g[0::2], g[1::2])
-    acc, fits = {}, {}
+    acc, order = {}, []
 
     def add(key, pred, act, n):
-        t = acc.setdefault(key, [0.0, 0.0, 0.0, 0.0])
+        if key not in acc:
+            acc[key] = [0.0, 0.0, 0.0, 0.0]
+            order.append(key)
+        t = acc[key]
         t[0] += pred * n
         t[1] += act
         t[2] += n * (pred - act / n) ** 2
         t[3] += n
 
-    for stat in STATS:
-        for a, b in ((0, 1), (1, 0)):
+    stats = sorted(set((PAIR_STATS if "pairs" in WHAT else ()) + (dd.PARTS if "tens" in WHAT else ())
+                       + (TRI_STATS if "three" in WHAT else ())), key=dd.STATS.index)
+    for a, b in ((0, 1), (1, 0)):
+        fits = {}
+        for stat in stats:
             print(f"fitting {stat}, half {a + 1}", file=sys.stderr, flush=True)
-            fit = {at: dd.fit_prior(list(by.values()), stat, W, at, games_of=lambda p: halves[p["name"]][a]) for _, at in LINES}
-            for p in by.values():
-                A, B = halves[p["name"]][a], [g for g in halves[p["name"]][b] if g.get(stat) is not None]
-                if len(B) < 40 or p["min_mean"] < 20:
-                    continue
-                n = len(B)
-                rate = sum(map(dd.is_dd, B)) / n
-                if not 0.05 <= rate <= 0.95:
-                    continue
-                parts = {s: min(0.998, max(0.002, sum(g[s] >= 10 for g in B) / n)) for s in dd.PARTS}
-                rs = {}
-
-                def rfun(x, y):
-                    if (x, y) not in rs:
-                        rs[x, y] = rs[y, x] = price.shrunk_r(d, by, p, x, y)[0]
-                    return rs[x, y]
-                if STRUCTURAL and (p["name"], b) not in fits:   # the same for every stat
-                    fits[p["name"], b] = dd_fit(parts, rate, rfun)
-                fitted = fits.get((p["name"], b))
-                star = sum(g["pts"] >= 10 for g in B) / n >= 0.97
-                v = sorted(g[stat] for g in B)
-                for lab, at in LINES:
-                    if not fit[at]:
-                        continue
-                    shrunk, own, prior = dd.shrink(A, stat, W, fit[at], at)
-                    line = v[int((1 - at) * n)] - 0.5
-                    po = sum(g[stat] > line for g in B) / n
-                    if line < 0.5 or not 0.03 < po < 0.97:
-                        continue
-                    act = sum(1 for g in B if dd.is_dd(g) and g[stat] > line)
-                    for who in ("all",) + (("stars",) if star else ()):
-                        k = (stat, lab, who)
-                        add(k + ("independent",), rate * po, act, n)
-                        add(k + ("own r",), sgp.joint(own, rate, po) if own is not None else rate * po, act, n)
-                        add(k + ("role prior",), sgp.joint(prior, rate, po), act, n)
-                        add(k + ("shrunk",), sgp.joint(shrunk, rate, po), act, n)
-                        if stat in dd.PARTS:   # with threes or a score it is a four-way integral: too slow here
-                            if STRUCTURAL:
-                                if who == "all":
-                                    st = price.dd_joint(fitted, rfun, [(stat, po)])
-                                add(k + ("structural",), st, act, n)
-        last = None
-        for (st_, lab, who, how), (pred, act, se, n) in sorted(acc.items(), key=lambda kv: kv[0][2]):
-            if st_ != stat:
+            fits[stat] = {at: dd.fit_prior(list(by.values()), stat, W, at, games_of=lambda p: halves[p["name"]][a]) for at in dd.GRID}
+        for p in by.values():
+            A, B = halves[p["name"]]
+            A, B = (A, B) if a == 0 else (B, A)
+            n = len(B)
+            if n < 40 or p["min_mean"] < 20:
                 continue
-            if (lab, who) != last:
-                print(f"\ndd + {stat} over his {lab} · {who} · {n:,.0f} held-out games, {act:,.0f} hit both")
-                last = (lab, who)
-            print(f"  {how:12} ratio {pred / act:5.3f}   miss {100 * math.sqrt(se / n):4.2f}", flush=True)
+            rate = sum(map(dd.is_dd, B)) / n
+            if not 0.05 <= rate <= 0.95:
+                continue
+            memo, rs = {}, {}
+
+            def r_dd(stat, at):
+                """As dd.dd_r reads it, off the fits on the other half."""
+                if stat not in memo:
+                    memo[stat] = sorted((g,) + dd.shrink(A, stat, W, fits[stat][g], g) for g in dd.GRID if fits[stat][g])
+                return dd.between(memo[stat], at)[0]
+
+            def rfun(x, y):
+                if (x, y) not in rs:
+                    rs[x, y] = rs[y, x] = price.shrunk_r(d, by, p, x, y)[0]
+                return rs[x, y]
+            tens = {s: min(0.998, max(0.002, sum(g[s] >= 10 for g in B) / n)) for s in dd.PARTS}
+            fitted = dd_fit(tens, rate, rfun) if STRUCTURAL else None
+
+            def score(key, stat, line):
+                v = [dd.val(g, stat) for g in B]
+                if any(x is None for x in v) or line < 0.5:
+                    return
+                po = sum(x > line for x in v) / n
+                if not 0.03 < po < 0.97 or price.dd_forced([(stat, line)]):
+                    return
+                act = sum(1 for g, x in zip(B, v) if dd.is_dd(g) and x > line)
+                r = r_dd(stat, po)
+                add(key + ("unrelated legs",), rate * po, act, n)
+                add(key + ("fitted r alone",), sgp.joint(r, rate, po), act, n)
+                add(key + ("with the logic",), price.dd_two(stat, line, rate, po, r, rfun, tens)[0], act, n)
+                if STRUCTURAL and stat in dd.PARTS:
+                    add(key + ("structural",), price.dd_joint(fitted, rfun, [(stat, po)]), act, n)
+
+            if "pairs" in WHAT:
+                for stat in PAIR_STATS:
+                    v = sorted(x for x in (dd.val(g, stat) for g in B) if x is not None)
+                    for lab, at in LINES if len(v) == n else ():
+                        score((f"dd + {stat} over his {lab}",), stat, v[int((1 - at) * n)] - 0.5)
+            if "tens" in WHAT:
+                for stat in dd.PARTS:
+                    score((f"dd + 10+ {stat}",), stat, 9.5)
+            if "three" in WHAT:
+                med = {s: sorted(g[s] for g in B)[n // 2] - 0.5 for s in TRI_STATS}
+                for x, y in itertools.combinations(TRI_STATS, 2):
+                    others = []
+                    for s in (x, y):
+                        po = sum(g[s] > med[s] for g in B) / n
+                        others.append((s, med[s], po))
+                    if any(not 0.03 < q < 0.97 or line < 0.5 for _, line, q in others) or price.dd_forced([(s, line) for s, line, _ in others]):
+                        continue
+                    act = sum(1 for g in B if dd.is_dd(g) and g[x] > med[x] and g[y] > med[y])
+                    rd = [r_dd(s, q) for s, _, q in others]
+                    for key in ((f"dd + {x} + {y} over his medians",), ("dd + any two over his medians",)):
+                        add(key + ("unrelated legs",), rate * others[0][2] * others[1][2], act, n)
+                        add(key + ("fitted r alone",), price.tri_shrunk([rate, others[0][2], others[1][2]], rd + [rfun(x, y)])[0], act, n)
+                        add(key + ("with the logic",), price.dd_three(others, rate, rd, rfun(x, y), rfun, tens, fix=1.0)[0], act, n)
+                        add(key + ("and DD_TRI_FIX",), price.dd_three(others, rate, rd, rfun(x, y), rfun, tens)[0], act, n)
+    last = None
+    for key in order:
+        pred, act, se, n = acc[key]
+        if key[:-1] != last:
+            print(f"\n{key[0]} · {n:,.0f} held-out games, {act:,.0f} hit all legs")
+            last = key[:-1]
+        print(f"  {key[-1]:15} ratio {pred / act:5.3f}   miss {100 * math.sqrt(se / n):4.2f}", flush=True)
 
 
 if __name__ == "__main__":
