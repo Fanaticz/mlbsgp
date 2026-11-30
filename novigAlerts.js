@@ -126,7 +126,7 @@ const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 // simpler): the game and its start, the book's price, how far down it is still a bet, the fair value,
 // the EV, the quarter-Kelly stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
 // line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
-// Kalshi and links to the game's page there, where the combo is built.
+// Kalshi, and its heading is the link to the game's page there, where the combo is built.
 const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
 const isKalshi = (board, row) => (row && row.book === 'kalshi') || String(board || '').startsWith('kalshi');
 function embed(S, board, row, extra) {
@@ -179,9 +179,11 @@ function embed(S, board, row, extra) {
       // The quarter-Kelly stake in units on a line of its own, never in dollars (Max, 11-30: show QK as
       // well, but don't show $; then: make the QK on a separate line). A slip at or under fair has none.
       row.qk > 0 ? `🎯 QK ${row.qk.toFixed(2)}u` : '',
-      // The title is the phone's link too; this line is the one that looks like a link.
-      kalshi ? `**[Open the game on Kalshi ↗](${url})**` :
-        okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      // A Kalshi slip has no link line (Max, 11-30: remove "Open the game on Kalshi", just make the heading
+      // the link): its heading opens the game's page on Kalshi, where the combo is built.
+      // A Novig slip keeps its line: the heading is the phone's link, which is a dead page on a computer,
+      // so the line carries the computer's link beside it.
+      kalshi ? '' : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
       ...notes].filter(Boolean).join('\n').slice(0, 1000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
   };

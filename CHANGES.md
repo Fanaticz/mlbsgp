@@ -2,6 +2,12 @@
 
 ## 2026-11-30 session
 
+### Discord message: a Kalshi slip's heading is its link
+Max, 11-30: "remove the 'open game on kalshi'. just make that the link to the bet."
+
+- The "Open the game on Kalshi ↗" line is gone from a Kalshi slip's message (`novigAlerts.js`). Its heading is the link, as it already was: it opens the game's page on Kalshi, where the combo is built (Kalshi has no address that opens a combo with its legs filled in).
+- A Novig slip keeps its link line: its heading is the phone's link to the app, a dead page on a computer, so the line carries the computer's link beside it.
+
 ### Discord message: "Bet down to"
 Max, 11-30, a screenshot of the channel the plays are forwarded to: "Would it be too much work for us to include like 'bet down to __' in the post · might be helpful since it moves slightly sometimes."
 

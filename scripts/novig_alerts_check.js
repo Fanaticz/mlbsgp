@@ -143,7 +143,8 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
   assert.deepStrictEqual(k.description.split('\n').slice(0, 6).map(l => l.split(' ')[0]), ['🏀', '💰', '⬇️', '⚖️', '📈', '🎯']);
   assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 4.67 x 1.05 = 4.9035, up to the cent
-  assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)') && k.description.includes('[Open the game on Kalshi ↗]'));
+  assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)'));
+  assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
