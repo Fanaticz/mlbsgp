@@ -49,7 +49,8 @@ import novig  # noqa: E402
 
 STATS = {"pts": "pts", "points": "pts", "reb": "reb", "rebounds": "reb", "ast": "ast",
          "assists": "ast", "tpm": "tpm", "3pm": "tpm", "threes": "tpm",
-         "op": "op", "opp": "op", "tm": "tm", "team": "tm", "tot": "tot", "total": "tot"}
+         "op": "op", "opp": "op", "tm": "tm", "team": "tm", "tot": "tot", "total": "tot",
+         "dd": "dd", "double-double": "dd", "doubledouble": "dd"}
 SCORE = ("tot", "tm", "op")  # game total, his team's score, the opponent's score
 SIDES = {"over": 1, "o": 1, "yes": 1, "under": -1, "u": -1, "no": -1}
 ORDER = ["pts", "reb", "ast", "tpm", "tot", "tm", "op"]
@@ -73,9 +74,21 @@ UP_WEIGHT = {"pts": 0.8, "reb": 1.0, "ast": 1.0, "tpm": 1.0}
 DOWN_WEIGHT = {"pts": 0.0, "reb": 0.5, "ast": 0.5, "tpm": 0.5}
 
 
+def _is_number(x):
+    try:
+        float(x)
+        return True
+    except ValueError:
+        return False
+
+
 def parse_leg(text):
     t = text.lower().replace(",", " ").split()
+    if STATS.get(t[0]) == "dd" and not _is_number(t[2] if len(t) > 2 else ""):
+        t.insert(2, "0.5")   # "dd yes novig": the market's one line
     leg = {"stat": STATS[t[0]], "side": SIDES[t[1]], "line": float(t[2]), "from": None}
+    if leg["stat"] == "dd" and (leg["line"] != 0.5 or "from" in t):
+        raise SystemExit(f"leg {text!r}: a double-double is 'dd yes' or 'dd no', with no line")
     i = 3
     if t[i] == "from":
         leg["from"] = float(t[i + 1])
@@ -303,6 +316,90 @@ def mc_joint(ps, R, draws=4_000_000):
     return float(np.mean(np.all(Z < np.array([sgp.nppf(q) for q in ps]), axis=1)))
 
 
+# --- Double-doubles -------------------------------------------------------
+# A double-double is two of 10+ points, 10+ rebounds, 10+ assists (steals and
+# blocks never get there), so it is not given an r of its own: it is priced
+# on the same copula as its three parts. The parts' chances come off Novig's
+# 10+ lines; all three are then moved by one step on the normal scale until
+# the double-double they imply is the fair value of Novig's own double-double
+# market, which is the better book (one market, traded, against two or three
+# untraded 10+ lines and an r). With no tight double-double book the parts
+# stand as read ("built"). A slip's other legs sit on the same copula, so
+# 35+ points with a double-double, or 8+ rebounds with one, is priced as
+# what it is: the points leg makes 10+ points certain, the rebounds leg is
+# most of the way to 10.
+DD_PARTS = ("pts", "reb", "ast")
+
+
+def orthant(overs, rfun):
+    """P(every one of these Overs hits). overs: [(stat, P(over))]; two lines
+    of one stat are the higher one. rfun(a, b): the r between two stats."""
+    q = {}
+    for s, x in overs:
+        q[s] = min(q.get(s, 1.0), x)
+    if any(x <= 1e-9 for x in q.values()):
+        return 0.0
+    ks = sorted((s for s, x in q.items() if x < 1 - 1e-6), key=ORDER.index)   # a certain leg drops out
+    ps = [q[s] for s in ks]
+    if len(ks) < 2:
+        return ps[0] if ks else 1.0
+    if len(ks) == 2:
+        return sgp.joint(rfun(*ks), *ps)
+    R = [[1.0 if i == j else rfun(*sorted((a, b), key=ORDER.index)) for j, b in enumerate(ks)] for i, a in enumerate(ks)]
+    return tri_joint(ps, R) if len(ks) == 3 else quad_joint(ps, R) if len(ks) == 4 else mc_joint(ps, R)
+
+
+def hit_all(overs, unders, rfun):
+    """P(every Over hits and every Under hits). unders: [(stat, P(over))]."""
+    if not unders:
+        return orthant(overs, rfun)
+    return hit_all(overs, unders[1:], rfun) - hit_all(overs + [unders[0]], unders[1:], rfun)
+
+
+def dd_joint(parts, rfun, overs=(), unders=()):
+    """P(double-double and the other legs). parts: {stat: P(10+)}."""
+    P, R, A = ((s, parts[s]) for s in DD_PARTS)
+    f = lambda *ev: max(0.0, hit_all(list(ev) + list(overs), list(unders), rfun))   # noqa: E731
+    return max(0.0, f(P, R) + f(P, A) + f(R, A) - 2 * f(P, R, A))
+
+
+def dd_shift(parts, step):
+    return {s: min(1 - 1e-9, max(1e-9, sgp.ncdf(sgp.nppf(min(1 - 1e-9, max(1e-9, x))) + step))) for s, x in parts.items()}
+
+
+def dd_fit(parts, target, rfun):
+    """The parts moved by one step each so that they make `target` of a double-double."""
+    lo, hi = -5.0, 5.0
+    for _ in range(26):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if dd_joint(dd_shift(parts, mid), rfun) < target else (lo, mid)
+    return dd_shift(parts, (lo + hi) / 2)
+
+
+def log_rate(p, stat, at=10):
+    """Share of his games (the two latest seasons) with `at` or more."""
+    last = sorted(season_games(p, keep_short=True))[-2:]
+    v = [g[stat] for s in last for g in season_games(p, keep_short=True)[s] if g.get(stat) is not None]
+    return min(0.998, max(0.002, (sum(x >= at for x in v) + 0.5) / (len(v) + 1)))
+
+
+def dd_parts(p, name, rows, max_spread):
+    """({stat: P(10+)}, where each came from): Novig's 10+ line where it is
+    tight, else his nearest tight line shifted to 10+, else his game logs."""
+    parts, how = {}, {}
+    for s in DD_PARTS:
+        leg = {"stat": s, "side": 1, "line": 9.5, "from": None, "novig": True, "over": None, "under": None}
+        try:
+            if not rows.get(s):
+                raise ValueError
+            novig_legs(name, rows, [leg], max_spread)
+            parts[s] = leg_prob(p, leg)[0]
+            how[s] = "Novig" if leg["from"] is None else f"from {leg['from']:g}"
+        except (SystemExit, ValueError, ZeroDivisionError, OverflowError):
+            parts[s], how[s] = log_rate(p, s), "game logs"
+    return parts, how
+
+
 def novig_payout(rows, legs):
     """Novig's parlay quote for the slip as decimal odds text, before its
     parlay fee. Every leg must be a player stat posted on Novig at its own line."""
@@ -324,6 +421,15 @@ def novig_legs(name, rows, legs, max_spread):
     two sides' asks, from the leg's side), from, and a note."""
     for leg in legs:
         if not leg.get("novig"):
+            continue
+        if leg["stat"] == "dd":   # one line; a wide book is not shifted from, the leg is built (main)
+            r = novig.pick(rows.get("dd", []), 0.5, max_spread)
+            if r is None:
+                leg["built"] = True
+            else:
+                leg["p_over"] = r["fo"] if leg["side"] > 0 else 1 - r["fu"]
+                leg["note"] = (f"Novig fair Yes {r['fo']:.1%} / No {r['fu']:.1%} (mid {r['mid']:.1%}), "
+                               f"{r['spread'] * 100:.1f}c wide")
             continue
         want = leg["from"] if leg["from"] is not None else leg["line"]
         r = novig.pick(rows.get(leg["stat"], []), want, max_spread)
@@ -371,10 +477,20 @@ def main():
         raise SystemExit("need at least two legs")
     print(f"{hits[0]} ({p['team_abbr']}) · data {d['generated_at'][:10]}")
     ask_novig = (args.payout or "").lower() == "novig"
-    if ask_novig or any(leg.get("novig") for leg in legs):
-        name, rows = novig.ladder(novig.fetch(), hits[0])
-        if not name:
+    dd = next((leg for leg in legs if leg["stat"] == "dd"), None)
+    if sum(leg["stat"] == "dd" for leg in legs) > 1:
+        raise SystemExit("one double-double leg a slip")
+    name, rows = None, {}
+    if ask_novig or dd or any(leg.get("novig") for leg in legs):
+        need = ask_novig or any(leg.get("novig") for leg in legs)
+        try:
+            name, rows = novig.ladder(novig.fetch(stats=(*novig.TYPES, "dd")), hits[0])
+        except OSError:
+            if need:
+                raise
+        if not name and need:
             raise SystemExit(f"{hits[0]}: not on Novig's open pregame NBA props")
+        rows = rows if name else {}
         if ask_novig:
             args.payout, args.before_fee = novig_payout(rows, legs), True
         novig_legs(name, rows, legs, args.novig_spread)
@@ -385,20 +501,55 @@ def main():
         ladders = books.load(p.get("team_name"))
         for leg in shifted:
             leg["book"] = books.check(ladders, hits[0], leg["stat"], leg["line"])
+    rs = {}
+
+    def rfun(x, y):
+        if (x, y) not in rs:
+            rs[x, y] = rs[y, x] = shrunk_r(d, by, p, x, y)
+        return rs[x, y][0]
+    if dd:
+        # The double-double's parts, then the leg itself: Novig's own market
+        # (or the odds given) with the parts fitted to it, or the parts as read.
+        parts, how = dd_parts(p, name or hits[0], rows, args.novig_spread)
+        built = dd_joint(parts, rfun)
+        text = ", ".join(f"{s} 10+ {parts[s]:.1%} ({how[s]})" for s in DD_PARTS)
+        if dd.get("built"):
+            dd["p_over"] = built
+            dd["note"] = f"no tight Novig double-double book: built from {text}"
+        else:
+            q = leg_prob(p, dd)[0]
+            parts = dd_fit(parts, q if dd["side"] > 0 else 1 - q, rfun)
+            dd["note"] = (dd.get("note") or "odds given") + f"; built {built:.1%} from {text}"
     ps = []
     for leg in legs:
         q, note = leg_prob(p, leg)
         ps.append(q)
         side = "over" if leg["side"] > 0 else "under"
-        print(f"  {leg['stat']} {side} {leg['line']:g}: {q:.1%}" + (f"  ({note})" if note else ""))
+        what = f"dd {'yes' if leg['side'] > 0 else 'no'}" if leg is dd else f"{leg['stat']} {side} {leg['line']:g}"
+        print(f"  {what}: {q:.1%}" + (f"  ({note})" if note else ""))
     n = len(legs)
     R = [[1.0] * n for _ in range(n)]
-    for i in range(n):
+    if dd:
+        rest = [(leg, q) for leg, q in zip(legs, ps) if leg is not dd]
+        overs = [(leg["stat"], q) for leg, q in rest if leg["side"] > 0]
+        unders = [(leg["stat"], 1 - q) for leg, q in rest if leg["side"] < 0]
+        j = dd_joint(parts, rfun, overs, unders)
+        if dd["side"] < 0:
+            j = hit_all(overs, unders, rfun) - j
+        for (x, y), (r, how_r) in sorted(rs.items(), key=lambda kv: (ORDER.index(kv[0][0]), ORDER.index(kv[0][1]))):
+            if ORDER.index(x) < ORDER.index(y):
+                print(f"  r {x}-{y} {r:+.3f} ({how_r})")
+        if n == 2:
+            print(f"  plug-in r at these lines {(j - ps[0] * ps[1]) / math.sqrt(ps[0] * (1 - ps[0]) * ps[1] * (1 - ps[1])):+.3f}")
+            print(f"  devig r (devig tool's Correlation box) {sgp.devig_r(j, ps[0], ps[1]):+.3f}")
+    for i in range(n if not dd else 0):
         for j in range(i + 1, n):
             r, how = shrunk_r(d, by, p, legs[i]["stat"], legs[j]["stat"])
             R[i][j] = R[j][i] = legs[i]["side"] * legs[j]["side"] * r
             print(f"  r {legs[i]['stat']}-{legs[j]['stat']} {r:+.3f} ({how})")
-    if n == 2:
+    if dd:
+        pass
+    elif n == 2:
         j = sgp.joint(R[0][1], ps[0], ps[1])
         print(f"  plug-in r at these lines {sgp.binary(R[0][1], ps[0], ps[1]):+.3f}")
         print(f"  devig r (devig tool's Correlation box) {sgp.devig_r(j, ps[0], ps[1]):+.3f}")
