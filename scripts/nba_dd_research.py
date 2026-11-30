@@ -31,18 +31,19 @@ is, a combined stat at the lower of that and the fitted r); and with
 --structural the first version of pricing a slip as what it is, the parts
 moved to fit his double-double rate.
 
-11-30, 16,370 held-out games, the fitted r inside the logic. Pairs, ratio at
-his 25th / median / 75th / 90th: points 1.02 / 1.04 / 1.03 / 1.03, rebounds
-1.01 / 1.01 / 1.01 / 1.01, assists 1.02 / 1.02 / 1.01 / 0.97, threes 1.03 /
-1.05 / 1.03 / 0.97, PRA 1.01 / 1.02 / 1.01 / 0.96, points + rebounds 1.01 /
-1.02 / 1.00 / 0.94, points + assists 1.02 / 1.03 / 0.99 / 0.95, rebounds +
-assists 1.00 / 1.02 / 1.03 / 1.02, game total 1.01 / 1.00 / 0.96 / 0.88.
-Tens: 10+ points 0.98 (the fitted r alone 0.98), 10+ rebounds 0.97 (0.86),
-10+ assists 0.97 (0.81). Three legs: 1.04 to 1.11 with the logic, 1.01 with
-price.DD_TRI_FIX, which was set from this run.
-One r for every line, the first version, gave 0.98 / 1.07 / 1.15 on points at
-his median / 75th / 90th. Structural (first version of this check): 0.99 to
-1.01 at every line, and a miss of 1.1 to 1.9 against 1.9 to 2.6.
+11-30, 16,370 held-out games, "as it prices", ratio at his 25th / median /
+75th / 90th: points 0.97 / 0.97 / 1.00 / 1.00, rebounds 0.97 / 0.97 / 0.98 /
+0.98, assists 0.98 / 0.97 / 0.98 / 0.97, threes 1.00 / 0.99 / 0.98 / 0.97,
+PRA 0.98 / 0.96 / 0.93 / 0.90, points + rebounds 0.97 / 0.96 / 0.92 / 0.88,
+points + assists 0.97 / 0.95 / 0.90 / 0.83, rebounds + assists 0.97 / 0.97 /
+0.95 / 0.91. Tens: 10+ points 0.95, 10+ rebounds 0.96, 10+ assists 0.97.
+Three legs at his medians 0.94 to 1.00.
+The fitted r alone on the same games: points 1.02 / 1.03 / 1.00 / 0.92,
+rebounds 1.01 / 1.00 / 0.98 / 0.94, assists 1.02 / 1.02 / 1.00 / 0.93, threes
+1.03 / 1.05 / 1.03 / 0.97, the combined stats 0.94 to 1.03, game total 1.01 /
+1.00 / 0.96 / 0.88; 10+ rebounds 0.86, 10+ assists 0.81; three legs 1.03 to
+1.10. One r for every line, the first version, gave 0.98 / 1.07 / 1.15 on
+points at his median / 75th / 90th.
 """
 import itertools
 import math

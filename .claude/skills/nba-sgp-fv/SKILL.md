@@ -105,56 +105,62 @@ are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
   in when the double-double book is wider than `--novig-spread`; say so in
   the trailing line when it does.
   `python3 .claude/skills/nba-sgp-fv/novig.py "Luka Doncic" dd` prints the book.
-- **Its r is its own** (`dd.py`; `python3 .claude/skills/nba-sgp-fv/dd.py
-  "Luka Doncic"` prints them). A yes/no has no Pearson r the copula can use,
-  so it is the tetrachoric r, fitted by maximum likelihood on his game log:
-  the stat cut where the leg's line sits in his own games, a 2 x 2 table a
-  season with each season's own rates (the yes/no version of within-season
-  centring), seasons weighted as the data file weights them. Shrunk,
-  empirical Bayes, toward rotation players in the same role: a line in his
-  10+ points, 10+ rebounds, 10+ assists and double-double rates. Fitted
-  for points, rebounds, assists, threes, the combined stats (PRA, points +
-  rebounds, points + assists, rebounds + assists) and the game's scores.
-- **The r depends on the line**, so it is fitted at legs he clears 75%, 50%,
-  25% and 10% of the time and read off between them at the leg's own fair
-  value. Kessler with points: 0.95, 0.66, 0.43, 0.29 (past 10 points, more
-  points add nothing). Doncic with points: -0.06 to 0.18 (10 points is
-  given; it comes from rebounds and assists).
-- **What a double-double is decides or bounds some slips**, whatever the r
-  says (`price.dd_forced`, `dd_two`, `dd_three`):
-  - A combined leg the double-double already decides is one leg: 20+ PRA
-    or less, 10+ or less of points + rebounds, points + assists or
-    rebounds + assists. Dropped by `price.py`, not asked on Kalshi.
-  - Two legs that are a double-double by themselves (12+ points with 10+
-    rebounds): the double-double leg adds nothing.
-  - 10+ of a part with a double-double is at least that leg with 10+ of
-    another part (10+ rebounds and 10+ points are a double-double), priced
-    on the two stats' own r: a floor under the fitted r's answer. With a
-    third leg, all the legs with 10+ of another part. A floor that is three
-    stats' joint is taken x0.96 (the stat triples' own correction). The 10+
-    chances come off the 10+ lines' books; one shifted from another line is
-    held to his game-log rate.
-  - Never more than a leg, or a pair of the legs, by itself.
-  - Three legs: the three-way joint from the pair r's runs high and is
-    taken x0.95, x0.92 with a threes leg (`DD_TRI_FIX`, measured below).
-- **Held-out check** (`scripts/nba_dd_research.py`: r's fitted on every other
-  game, the rest priced; 16,370 games; all-legs rate as a share of the real
-  one). Two legs, at his 25th percentile line / median / 75th / 90th:
-  points 1.02 / 1.04 / 1.03 / 1.03, rebounds 1.01 / 1.01 / 1.01 / 1.01,
-  assists 1.02 / 1.02 / 1.01 / 0.97, threes 1.03 / 1.05 / 1.03 / 0.97, PRA
-  1.01 / 1.02 / 1.01 / 0.96, points + rebounds 1.01 / 1.02 / 1.00 / 0.94,
-  points + assists 1.02 / 1.03 / 0.99 / 0.95, rebounds + assists 1.00 / 1.02
-  / 1.03 / 1.02, game total 1.01 / 1.00 / 0.96 / 0.88. Unrelated legs would
-  give 0.31 to 0.97. At 10+ of a part the logic is most of it: 10+ rebounds
-  0.86 on the fitted r alone, 0.97 with the floor; 10+ assists 0.81 and
-  0.97. Three legs at his medians: 1.04 to 1.11 before `DD_TRI_FIX`, 1.01
-  after (the fix was measured on these same games).
-- **Not as sharp as it could be:** pricing the double-double with no r of
-  its own (two of 10+ points, rebounds, assists on the stat pairs' copula,
-  fitted to the market's price) missed one player's rate by less on the
-  first version of this check (1.1 to 1.9 points against 1.9 to 2.6). Max
-  asked for its own r (11-30), so that is what prices, inside the logic
-  above; `--structural` in the research script reruns the comparison.
+- **A slip is priced as the bet it is wherever logic says what that is**
+  (Max, 11-30: Diabate's "12+ rebounds · double-double" showed fair +210
+  beside "10+ points · 12+ rebounds" at +256, the same bet for a man who
+  never has 10 assists; "they should NOT have different FVs"). A
+  double-double is 10+ of two of points, rebounds and assists, so
+  (`price.dd_exact`, `dd_two`, `dd_three`):
+  - **With a points, rebounds or assists leg:** that leg with 10+ points
+    and 10+ rebounds, or 10+ points and 10+ assists, or 10+ rebounds and
+    10+ assists, on the three stats' own r's and the 10+ lines' books, as
+    the board's plain slips are. The two can't disagree.
+  - **With a threes leg:** the same, with the threes leg on its r's with
+    the three stats.
+  - **With a combined stat** (PRA, points + rebounds, points + assists,
+    rebounds + assists): the lower of the double-double's own fitted r
+    (below) and the slip priced as what it is. The fitted r is the better of
+    the two on average but can run high on a player, and the lower one
+    can't say more than the same legs' pair slips on the board.
+  - **Three legs:** two of points, rebounds and assists the same way, x0.96
+    (the stat triples' own correction). With a threes leg, the fitted r's
+    three-way joint x0.92, never above any pair of the legs.
+  - **One leg, not two:** a combined leg the double-double already decides
+    (20+ PRA or less; 10+ or less of two parts added) is dropped by
+    `price.py` and not asked on Kalshi.
+  - **Two legs, not three:** two legs that are a double-double by
+    themselves (12+ points with 10+ rebounds).
+  - Never more than the double-double's own price, or any leg's. Where the
+    double-double market sits under what the two 10+ lines imply, its row is
+    the lower one (Diabate "10+ points · double-double" +174 beside "10+
+    points · 10+ rebounds" +169).
+  - The 10+ chances come off the 10+ lines' books; one shifted from another
+    line is held to his game-log rate.
+- **The double-double's own r** (`dd.py`; `python3 .claude/skills/nba-sgp-fv/dd.py
+  "Luka Doncic"` prints them) now prices only what logic doesn't settle: a
+  combined-stat leg where it is the lower price, three legs with a threes
+  leg, and in `price.py` a game-score leg or a No. It is the tetrachoric r,
+  fitted by maximum likelihood on his game log: the stat cut where the
+  leg's line sits in his own games, a 2 x 2 table a season with each
+  season's own rates, seasons weighted as the data file weights them,
+  shrunk toward rotation players who get their double-doubles the same way.
+  It depends on the line, so it is fitted at legs he clears 75%, 50%, 25%
+  and 10% of the time and read off between them.
+- **Held-out check** (`scripts/nba_dd_research.py`: fitted on every other
+  game, the rest priced at its own rates; 16,370 games; all-legs rate as a
+  share of the real one, at his 25th percentile line / median / 75th / 90th):
+  points 0.97 / 0.97 / 1.00 / 1.00, rebounds 0.97 / 0.97 / 0.98 / 0.98,
+  assists 0.98 / 0.97 / 0.98 / 0.97, threes 1.00 / 0.99 / 0.98 / 0.97, PRA
+  0.98 / 0.96 / 0.93 / 0.90, points + rebounds 0.97 / 0.96 / 0.92 / 0.88,
+  points + assists 0.97 / 0.95 / 0.90 / 0.83, rebounds + assists 0.97 / 0.97
+  / 0.95 / 0.91. 10+ of a part: points 0.95, rebounds 0.96, assists 0.97.
+  Three legs at his medians: 0.94 to 1.00. So every slip is priced a little
+  under the real rate, 0 to 5% for the stat legs and more for a combined
+  stat at a far line: the side that shows no edge that isn't there. The
+  double-double's own r alone was nearer 1.00 on average (1.00 to 1.05 to
+  his 75th percentile line) but 14% and 19% short at 10+ rebounds and 10+
+  assists, 4 to 11% high on three legs, and disagreed with the same bet
+  written in stat legs.
 - **`price.py`:** `"dd yes novig"`, `"dd no novig"`, or odds by hand. A
   combined stat (`pra`, `pr`, `pa`, `ra`) is taken beside a double-double
   only, two legs. `--payout novig` does not work with a double-double leg
@@ -183,10 +189,10 @@ the 30% (`--leg-min`):
 - The double-double leg is the tighter of Novig's double-double book and
   Kalshi's own, as any leg (`scan.two_books`). Novig is never asked for
   its price on these slips.
-- A refresh, the Bet button and Open bets rebuild the fair value from the
-  legs' prices as they are then, with the r's and 10+ chances the pass gave
-  the row, inside the same logic (`dd_again`). A row says when logic moved
-  it ("raised from 15.4%: ...").
+- A refresh, the Bet button and Open bets always rebuild a double-double
+  row by the same rules (`dd_again`): the legs' prices as they are then,
+  Kalshi's 10+ lines read again, the r's the pass gave the row. The row
+  says how it was priced ("priced as what it is ...", "held to 30.2% ...").
 - Not asked: triple-doubles (too few to fit an r), a double-double with a
   game line, and No on a double-double.
 - `scan.py --ddm` builds the double-double + points slip for the Novig

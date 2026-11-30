@@ -10,6 +10,7 @@ After the Diabate rows above: the same question asked of the double-double legs 
 - The row says which price it took ("held to 30.2%, the slip priced as what it is ...").
 - Three legs with a threes leg are still the fitted r's three-way joint (x0.92), never above any pair of the legs, whose prices are the ones above.
 - So the double-double's own r now prices only: a combined-stat leg where it is the lower price, three legs with a threes leg, and in `price.py` a game-score leg or a No.
+- Check, every slip as it prices now (`scripts/nba_dd_research.py`, held-out games): points, rebounds, assists and threes legs 0.97 to 1.00 of the real rate at every line, 10+ of a part 0.95 to 0.97, three legs 0.94 to 1.00, combined stats 0.95 to 0.98 to a player's median line and 0.83 to 0.93 beyond his 75th. All on the short side: a fair value a little long, never an edge that is not there.
 
 ### Kalshi NBA double-doubles: a double-double with a points, rebounds or assists leg is priced as the bet it is
 Max, 11-30, a screenshot of Diabate on the Kalshi NBA tab: "12+ rebounds · double-double" fair +210 (+20.7%) beside "10+ points · 12+ rebounds" fair +256 (+5.9%). "They should NOT have different FVs."
