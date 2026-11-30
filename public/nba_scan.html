@@ -685,6 +685,7 @@ function kslip(c, first, last) {
   const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
     `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
     c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
+    c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${o.slip_x.toFixed(2)}x`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways to write it</span>` : null,
     c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
@@ -1007,6 +1008,7 @@ function detail(c) {
     c.r === null ? `unrelated legs ${c.unrelated_x.toFixed(2)}x, hits ×${c.lift.toFixed(2)} as often` : c.kind === "dd" && c.dd_exact ? `${esc(c.dd_note || "priced as what it is")}${c.legs.length === 2 ? ` · that is r ${sg(c.r)} between the two legs · devig r ${sg(c.devig_r)}` : ""}` : c.rs ? `pair r’s ${c.rs.map(sg).join(" / ")}${c.dd_note ? ` · ${esc(c.dd_note)}` : ""}` : c.legs.length === 3 ? `lowest pair r ${sg(c.r)}` : c.kind === "dd" ? `the double-double’s own r with that leg ${sg(c.r)}, fitted at its line${c.dd_note ? ` · ${esc(c.dd_note)}` : ""} · devig r ${sg(c.devig_r)}` : c.kind === "nest" ? `the two stats share a part: r ${sg(c.nest_r != null ? c.nest_r : c.r)} between them, ${c.nest_games ? `from his own ${c.nest_games} games and the league’s for his averages (the league’s alone ${sg(c.nest_league_r)})` : "from his averages"}; less 0.005 on the chance` : c.kind === "mate" && c.fit_r != null ? `r ${sg(c.r)}: league-wide for the two roles, fitted ${sg(c.fit_r)}, less one standard error · devig r ${sg(c.devig_r)}` : `r ${sg(c.r)} · devig r ${sg(c.devig_r)}`,
     c.games != null ? (LEAGUE === "nbateam" ? (c.role ? `league-wide r for a player with that line${c.spread ? ` on a team ${c.spread < 0 ? "favoured by" : "getting"} ${Math.abs(c.spread)}` : " in an even game"} (${c.games.toLocaleString()} player-games)${c.fit_r ? `, fitted ${c.fit_r.toFixed(2)} less one standard error` : ""}` : `${c.games.toLocaleString()} games`) :
       c.games ? `${c.games} games${c.kind === "mate" ? " together" : ""}` : c.role ? "league-wide r for his position and ice time" : "position average r") : null,
+    c.also && c.also.length ? `the same bet was also asked as ${c.also.map(o => `“${esc(o.label)}” (${o.slip_x.toFixed(2)}x)`).join(", ")}: a leg that adds nothing does not change the bet, and this slip pays most` : null,
     `books ${c.legs.map(L => L.width == null ? "none" : (100 * L.width).toFixed(1)).join(" / ")}¢`,
     c.book === "dk" ? `DraftKings’ parlay price; its two legs multiplied would pay ${c.legs_x.toFixed(2)}x` :
     c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" || c.kind === "dd" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
@@ -1097,7 +1099,25 @@ function render() {
     // A slip under fair is not listed on the card pages, All combos included (Max, 11-28: no need to show
     // negatives), unless there is money on it: All combos there means every slip at fair or better, under Min EV too.
     const money = c => (KNBA() && !c.stub && kbetOn(c) > 0) || (NVP && liveBets().some(b => b.key === c.key));
-    const shown = g.filter(c => (pass(c) && !((NVP || KNBA()) && c.ev < 0 && !c.ghost)) || money(c));
+    let shown = g.filter(c => (pass(c) && !((NVP || KNBA()) && c.ev < 0 && !c.ghost)) || money(c));
+    // One slip a bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points · 8+ assists ·
+    // double-double" are one bet, his double-double being 10+ assists already: "clearly the top play is
+    // better. Why show both"). The scanner marks slips that come to the same bet (c.same); of those the card
+    // lists the one that pays most, which carries the others (c.also) for its open row. A slip with money
+    // on it is always listed.
+    for (const c of g) delete c.also;
+    if (KNBA()) {
+      const bets = new Map();
+      for (const c of shown) if (c.same && !c.ghost && !c.stub) (bets.get(c.same) || bets.set(c.same, []).get(c.same)).push(c);
+      const gone = new Set();
+      for (const v of bets.values()) {
+        if (v.length < 2) continue;
+        const best = v.slice().sort((a, b) => b.slip_x - a.slip_x || a.legs.length - b.legs.length)[0];
+        best.also = v.filter(c => c !== best);
+        for (const c of best.also) if (!money(c)) gone.add(c);
+      }
+      shown = shown.filter(c => !gone.has(c));
+    }
     if (!shown.length) continue;
     // Plays: a Points + Threes row under Min EV does not head the card (it
     // would sort his Points + Rebounds play by a price that is not a play).

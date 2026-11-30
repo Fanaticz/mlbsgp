@@ -197,6 +197,15 @@ the 30% (`--leg-min`):
   row by the same rules (`dd_again`): the legs' prices as they are then,
   Kalshi's 10+ lines read again, the r's the pass gave the row. The row
   says how it was priced ("priced as what it is ...", "held to 30.2% ...").
+- **One slip a bet on a card** (Max, 11-30: Young's "15+ points ·
+  double-double" over "15+ points · 8+ assists · double-double", one bet
+  since his double-double is 10+ assists already). The scanner marks every
+  slip of points, rebounds and assists Overs, with or without the
+  double-double, with what it comes to once a leg that adds nothing is taken
+  off (`same_bet`: the slip is as likely without it, within 1.5%); the card
+  lists the best-paying slip of each bet and names the others in its open
+  row. All of them are still asked, since any can be the one a maker pays
+  most for. A slip with money on it is always listed.
 - Not asked: triple-doubles (too few to fit an r), a double-double with a
   game line, and No on a double-double.
 - `scan.py --ddm` builds the double-double + points slip for the Novig

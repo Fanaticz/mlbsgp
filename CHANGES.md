@@ -2,6 +2,16 @@
 
 ## 2026-11-30 session
 
+### Kalshi NBA cards: one slip a bet
+Max, 11-30, a screenshot of Young's card: "15+ points · double-double" (5.34x, +14.4%) over "15+ points · 8+ assists · double-double" (5.28x, +13.1%), both fair +367. "So clearly the top play is better. Why show both."
+
+- Why both were there: his double-double is 10+ assists already, so the 8+ assists leg adds nothing and the two slips are one bet, asked twice and listed twice.
+- Scanner (`scan_kalshi.same_bet`): every slip made of a player's points, rebounds and assists Overs, with or without his double-double, is marked with what it comes to once a leg that adds nothing is taken off (the slip is as likely without it, within 1.5%). Two of the three at 10+ count as carrying the double-double. So these are marked as one bet: Young's two above; Kessler's "2+ assists · double-double", "10+ points · 2+ assists · double-double" and "10+ rebounds · 2+ assists · double-double"; his "10+ points · 12+ rebounds" and "12+ rebounds · double-double"; his "10+ points · 10+ rebounds", "10+ points · double-double" and "10+ rebounds · double-double".
+- Page (`nba_scan.html`): a card lists one slip a bet, the one that pays most; it reads "best of 3 ways to write it", and its open row names the others and their prices. A slip with money on it is always listed.
+- Both are still asked: either can be the one a maker pays more for (Kessler's three-leg version paid 5.62x against 5.59x earlier today).
+- Rows priced before this change carry no mark: the cards thin out on the next Fetch.
+- Slips with a threes or combined-stat leg are not compared (their chances are not exact), so two of those are never folded into one.
+
 ### Kalshi NBA double-doubles: a three-leg slip no longer priced 4% under the same bet in two legs
 Max, 11-30, a screenshot: "2+ assists · double-double" fair +353 beside "10+ points · 2+ assists · double-double" fair +372. "Seems like top and 3rd should have same FV. Or very close."
 

@@ -44,6 +44,9 @@ What it asks, per player with open Kalshi props on a game that has not started:
      two parts added) is one leg and not asked, and 10+ rebounds with a double-double is at
      least 10+ rebounds with 10+ points. Their own allowance, --dd-max (200), going round
      the players; which pairing leads moves on each hour. --no-dd leaves them out.
+     Two slips can be one bet (a double-double that is always 10+ assists, asked with and
+     without 8+ assists): each slip of his points, rebounds and assists is marked with the bet it
+     comes to (same_bet), and the page lists the best-paying slip of each.
 The three-leg board (--league nbatri; Max, 11-21) asks none of those, and adds:
   D3 A double-double with two of his points, rebounds, assists and threes, each on the
      milestone beside his main line, where no pair of the three has a negative r. Not
@@ -868,6 +871,69 @@ def dd_tens(p, info, rows, a):
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
 
 
+def dd_setup(d, by, p, info, rows, a):
+    """A player's 10+ chances off the books, Kalshi's 10+ markets (for a refresh to read them again),
+    and the r's of his stats with each other, kept on a row for a refresh."""
+    pair = {}
+    nmean = {k: p.get(k + "_mean") for k in price.DD_PARTS}
+    nown = nest_own(nest_devs(p.get("recent_games") or []))
+
+    def rfun(x, y):
+        k = ",".join(sorted((x, y), key=price.ORDER.index))
+        if k not in pair:   # a combined stat with one of its parts: the board's own r for those (nest_r)
+            pair[k] = nest_r(x, y, nmean, nown) if x in NEST_PARTS and y in NEST_PARTS and (x in price.COMBINED or y in price.COMBINED) \
+                else price.shrunk_r(d, by, p, x, y)[0]
+        return pair[k]
+    for x, y in itertools.combinations(DD_WITH, 2):
+        rfun(x, y)
+    return {"pair": pair, "rfun": rfun, "nmean": nmean, "tens": dd_tens(p, info, rows, a),
+            "ten_ids": {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}}
+
+
+SAME_TOL = 0.015   # a leg whose removal moves the slip's chance by less than this share adds nothing
+
+
+def same_bet(c, p_dd, ddx):
+    """What a slip comes to as a bet, for telling two slips that are one: its legs with every leg
+    that adds nothing taken off, as text ("pts14.5|dd"), or None for a slip this can't be said of.
+    Only slips whose legs are his points, rebounds and assists Overs, with or without his
+    double-double: those are statements about the three stats, so their chances can be compared
+    exactly (price.dd_exact). Two of the three at 10+ are a double-double by themselves, so such a
+    slip is read as carrying one. A leg is taken off when the slip is as likely without it (within
+    SAME_TOL): 8+ assists beside a double-double that is always 10+ assists; 10+ points beside a
+    double-double that is always points and rebounds. Stat legs first, the double-double last."""
+    if c.get("kind") not in (None, "dd") or any(L.get("side") != "over" for L in c["legs"]):
+        return None
+    has_dd = any(L["stat"] == "dd" for L in c["legs"])
+    rest = [L for L in c["legs"] if L["stat"] != "dd"]
+    if any(L["stat"] not in price.DD_PARTS for L in rest) or len({L["stat"] for L in rest}) != len(rest):
+        return None
+    cur = {L["stat"]: (L["line"], L["p"]) for L in rest}
+    tens, rfun = ddx["tens"], ddx["rfun"]
+    if sum(1 for line, _ in cur.values() if line >= 9.5) >= 2:
+        has_dd = True
+
+    def chance(ls, dd_):
+        others = [(s_, line, q) for s_, (line, q) in ls.items()]
+        if not dd_:
+            return price.orthant([(s_, q) for s_, _, q in others], rfun)
+        return min(price.dd_exact(others, tens, rfun), p_dd) if others else p_dd
+    try:
+        base = chance(cur, has_dd)
+        for s_ in [x for x in price.DD_PARTS if x in cur]:
+            less = {k: v for k, v in cur.items() if k != s_}
+            if not less and not has_dd:
+                continue
+            j = chance(less, has_dd)
+            if j <= base * (1 + SAME_TOL):
+                cur, base = less, j
+        if has_dd and cur and chance(cur, False) <= base * (1 + SAME_TOL):
+            has_dd = False
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    return ",".join(f"{s_}{cur[s_][0]:g}" for s_ in price.DD_PARTS if s_ in cur) + ("|dd" if has_dd else "")
+
+
 def implied_r(j, a, b):
     """The copula r that gives two legs at a and b the joint j."""
     lo, hi = -0.999, 0.999
@@ -946,6 +1012,11 @@ def candidates(a):
                         o.pop("nv", None)   # Novig's quote refuses any slip with a double-double in it: its price is never asked
                 legs[stat] = L
 
+        # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
+        # from (dd_rows), and what says two of his slips are one bet (same_bet).
+        ddx = dd_setup(d, by, p, info, rows, a) if ddm and legs.get("dd") else None
+        n0 = len(out)
+
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p):
             j = sgp.joint(r, la["p"], lb["p"])
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
@@ -958,31 +1029,16 @@ def candidates(a):
             if la.get("from") is not None or lb.get("from") is not None:
                 c["model"] = True   # a leg read off a higher Novig line (shift_leg): the page marks the slip *
             return c
-        def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of):
+        def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of, ddx=ddx):
             """His double-double with his other legs (D and D3 in the docstring)."""
             D = legs.get("dd")
             # The double-double leg has its own floor, --dd-min (0.15), not the board's 30% (Max, 11-30). That
             # rule is for a leg stranded on a milestone well over his line; a double-double is one market
             # with no line to be stranded on, and the r's were checked on players down to one in 20 games.
             # The leg beside it keeps the 30%. server.js (nvLong) shows a row by the same two floors.
-            if not D or D["p"] < getattr(a, "dd_min", 0.15) - 1e-9:
+            if not D or not ddx or D["p"] < getattr(a, "dd_min", 0.15) - 1e-9:
                 return []
-            tens = dd_tens(p, info, rows, a)
-            # Kalshi's own 10+ markets, for a refresh to read those chances again (dd_again).
-            ten_ids = {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}
-            pair = {}   # the r's of his stats with each other, kept on the row for a refresh
-
-            nmean = {k: p.get(k + "_mean") for k in price.DD_PARTS}
-            nown = nest_own(nest_devs(p.get("recent_games") or []))
-
-            def rfun(x, y):
-                k = ",".join(sorted((x, y), key=price.ORDER.index))
-                if k not in pair:   # a combined stat with one of its parts: the board's own r for those (nest_r)
-                    pair[k] = nest_r(x, y, nmean, nown) if x in NEST_PARTS and y in NEST_PARTS and (x in price.COMBINED or y in price.COMBINED) \
-                        else price.shrunk_r(d, by, p, x, y)[0]
-                return pair[k]
-            for x, y in itertools.combinations(DD_WITH, 2):
-                rfun(x, y)
+            tens, ten_ids, pair, rfun, nmean = ddx["tens"], ddx["ten_ids"], ddx["pair"], ddx["rfun"], ddx["nmean"]
             got = []
             if a.league == "nba":
                 with_ = [(s, lb) for s in DD_WITH for lb in opts.get(s, [])] + [(s, legs[s]) for s in NEST_SERIES.values() if s in legs]
@@ -1039,6 +1095,11 @@ def candidates(a):
                         c["model"] = True
                     got.append(c)
             return got
+        def tag_same(p=p, legs=legs, ddx=ddx, n0=n0):
+            for c in ([c for c in out[n0:] if c.get("kind") != "mates"] + [c for c in dds if c["id"] == p["athlete_id"]]) if ddx else ():
+                sig = same_bet(c, legs["dd"]["p"], ddx)
+                if sig:
+                    c["same"] = f"{p['athlete_id']}|{sig}"
         if ddm:
             dds += dd_rows()
         # His main points line: Novig's, or Kalshi's milestone nearest even money where Novig lists none.
@@ -1077,6 +1138,7 @@ def candidates(a):
                     if any(L.get("from") is not None for L in ls):
                         c["model"] = True
                     out.append(c)
+            tag_same()
             continue
         # Points + Threes has its own board (--league nba3, Max 11-18); the NBA board asks the rest.
         only3 = a.league == "nba3"
@@ -1120,6 +1182,12 @@ def candidates(a):
             c = row_of(2, (lo + hi) / 2, ls[0], ls[1], kind="nest")
             c.update(j=j, nest_r=r, nest_league_r=nest_r(x, y, mean), nest_games=own[0] if own else 0, devig_r=sgp.devig_r(j, la["p"], lb["p"]), nest=f"{x}+{y}", turn=n)
             nested.append(c)
+        # Two of his slips can be one bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points ·
+        # 8+ assists · double-double", his double-double being 10+ assists already: "clearly the top play is
+        # better. Why show both"). Each slip carries what it comes to once a leg that adds nothing is taken
+        # off (same_bet); the page shows one slip a bet, the one that pays most. Both are still asked: either
+        # can be the one a maker pays more for.
+        tag_same()
         # Teammates are ranked by each player's own main points line, priced
         # leg or not: ranked by priced legs alone, a second scorer with no
         # tight book on a Kalshi milestone handed his place to the third
