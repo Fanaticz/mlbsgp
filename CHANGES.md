@@ -2,6 +2,13 @@
 
 ## 2026-11-30 session
 
+### Discord: nothing is sent by itself any more
+Max, 11-30: "Don't make them auto send anymore."
+
+- The automatic alerts are off (`novigAlerts.js`): a pass or a refresh no longer posts a slip that clears its EV bar, and a message already sent is no longer edited when its price moves up. The only messages are the ones the Discord button on a slip sends.
+- Off whatever the server's settings say today: sending by itself now also needs `ALERTS_AUTO=1`, which is not set. `ALERTS_ENABLED` alone no longer sends anything. Setting `ALERTS_AUTO=1` on the server brings the automatic alerts back as they were.
+- The button, the message's layout and the webhook are unchanged.
+
 ### Kalshi NBA: one price for a player's double-double, in every row of his
 Max, 11-30, a screenshot of Diabate's card with two things circled: "10+ points · 10+ rebounds" at fair +177 and, on another row, his double-double leg at +190. (Earlier the same day on Kessler's, +151 beside +161: "10+ and 10+ should not have different FV than DD", then "small gap is fine". It came up again.)
 

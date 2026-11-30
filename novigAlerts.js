@@ -13,8 +13,11 @@
 //
 // Settings (all from the environment):
 //   DISCORD_WEBHOOK_URL   the channel's webhook. Never logged or sent to the page.
-//   ALERTS_ENABLED        1 to send alerts. Default off. The job starts no passes, and the server
-//                         offers it rows only while Auto-scan is on.
+//   ALERTS_AUTO           1 to send alerts by themselves. Default off (Max, 11-30: don't make
+//                         them auto send anymore): with it off the only messages are the ones
+//                         the page's Discord button sends, and nothing sent is edited.
+//   ALERTS_ENABLED        1 as well, for those automatic alerts. Default off. The job starts no
+//                         passes, and the server offers it rows only while Auto-scan is on.
 //   ALERTS_DRY_RUN        1 to print would-be alerts to the log and post nothing.
 //   ALERT_SPORTS          boards that may alert: every Novig tab on the page
 //                         (nba,ladder,nbateam,nfl,nflladder,soccer,cfb,cbb)
@@ -55,6 +58,7 @@ function settings(env) {
   return {
     webhook: String(env.DISCORD_WEBHOOK_URL || '').trim(),
     enabled: on(env.ALERTS_ENABLED),
+    auto: on(env.ALERTS_AUTO),
     dry: on(env.ALERTS_DRY_RUN),
     sports,
     minEv: num(env.ALERT_MIN_EV, 10),
@@ -306,6 +310,7 @@ function create(opts) {
   function consider(board, row, o) {
     o = o || {};
     if (!S.enabled) return 'alerts off';
+    if (!S.auto) return 'automatic alerts off';   // the button (push) still sends
     if (!S.dry && !S.webhook) return 'no webhook';
     prune();
     const moved = update(board, row, o);
@@ -358,7 +363,7 @@ function create(opts) {
     return { ok: true, dry: false };
   }
 
-  const status = () => ({ enabled: S.enabled, dry: S.dry, webhook: !!S.webhook, sports: S.sports, minEv: S.minEv,
+  const status = () => ({ enabled: S.enabled, auto: S.auto, dry: S.dry, webhook: !!S.webhook, sports: S.sports, minEv: S.minEv,
                           minEvPts3: S.minEvPts3, oneType: S.oneType, update: S.update, perGame: S.perGame, sent, lastError });
   return { S, consider, verdict, test, push, status, heading, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }

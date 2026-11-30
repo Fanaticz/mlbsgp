@@ -2915,7 +2915,8 @@ function nvAlert(league, wide, row) {
 }
 {
   const a = NV_ALERTS.status();
-  if (a.enabled) console.log(`Novig alerts: on${a.dry ? ' (dry run: nothing is posted)' : a.webhook ? '' : ' but DISCORD_WEBHOOK_URL is not set'}; boards ${a.sports.join(', ')}; sent only while Auto-scan is on`);
+  if (a.enabled && a.auto) console.log(`Novig alerts: on${a.dry ? ' (dry run: nothing is posted)' : a.webhook ? '' : ' but DISCORD_WEBHOOK_URL is not set'}; boards ${a.sports.join(', ')}; sent only while Auto-scan is on`);
+  else console.log(`Novig alerts: nothing is sent by itself (ALERTS_AUTO is not on); the page's Discord button posts${a.webhook ? '' : ' once DISCORD_WEBHOOK_URL is set'}`);
 }
 // POST /api/nba/novig-alert-test — one message marked TEST (the page's button
 // for it was taken off 11-19; the route is kept for a check by hand), with the numbers of the best row on the alert boards

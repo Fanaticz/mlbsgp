@@ -11,7 +11,7 @@ const fetchStub = async (url, o) => {
   return { status: a.status, ok: a.status < 300, headers: { get: k => (a.headers || {})[k] || null }, json: async () => a.body || { id: 'm1' } };
 };
 const logs = [];
-const mk = env => A.create({ env: Object.assign({ ALERTS_ENABLED: '1', DISCORD_WEBHOOK_URL: 'https://discord.invalid/api/webhooks/1/SECRET' }, env), fetch: fetchStub, now: () => T, log: m => logs.push(m) });
+const mk = env => A.create({ env: Object.assign({ ALERTS_ENABLED: '1', ALERTS_AUTO: '1', DISCORD_WEBHOOK_URL: 'https://discord.invalid/api/webhooks/1/SECRET' }, env), fetch: fetchStub, now: () => T, log: m => logs.push(m) });
 const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, team: 'MEM', event: 'g1', label: '13+ PTS · 3+ 3PM', starts: T + 3600e3,
   legs: [{ id: '11111111-1111-1111-1111-111111111111', stat: 'pts', fair: -110 }, { id: '22222222-2222-2222-2222-222222222222', stat: 'tpm', fair: 140 }],
   fair: 250, fair_x: 3.5, slip_x: 3.75, ev: 0.071, qk: 0.6, at: T / 1000, expires: T + 28000 }, o);
@@ -130,6 +130,14 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   a = mk({ ALERTS_DRY_RUN: '1' }); assert.strictEqual(a.consider('nba', row({})), null); await a.flush();
   assert.strictEqual(posts.length, 0); assert.ok(logs.some(l => l.startsWith('[novig-alert dry] NBA | Cam Spencer')));
   assert.strictEqual(mk({ ALERTS_ENABLED: '' }).consider('nba', row({})), 'alerts off');
+  // nothing goes out by itself unless ALERTS_AUTO is on too (Max, 11-30: don't make them auto send anymore); the button still sends
+  a = mk({ ALERTS_AUTO: '' }); posts = [];
+  assert.strictEqual(a.consider('nba', row({ key: 'auto,off' })), 'automatic alerts off');
+  await a.flush();
+  assert.strictEqual(posts.length, 0);
+  assert.deepStrictEqual(await a.push('nba', row({ key: 'auto,off' }), 'MEM @ DAL'), { ok: true, dry: false });
+  assert.strictEqual(posts.length, 1);
+  assert.strictEqual(a.status().auto, false);
   // the page's Discord button: one slip, whatever its EV, alerts on or off, sent again when pressed again
   a = mk({ ALERTS_ENABLED: '' }); posts = [];
   assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
