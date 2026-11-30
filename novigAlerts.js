@@ -128,7 +128,7 @@ const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 // simpler): the game and its start, the book's price, how far down it is still a bet, the fair value,
 // the EV, the quarter-Kelly stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
 // line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
-// Kalshi, and its heading is the link to the game's page there, where the combo is built.
+// Kalshi, and its heading is the link to the combo there (the game's page for a row with no combo ticker).
 const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
 const isKalshi = (board, row) => (row && row.book === 'kalshi') || String(board || '').startsWith('kalshi');
 function embed(S, board, row, extra) {
@@ -144,7 +144,11 @@ function embed(S, board, row, extra) {
   // without this app's address). A row with no real outcome ids (the test
   // button's stand-in) links to novig.com.
   const tail = ids.join(',');
-  const kurl = /^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com';
+  // A Kalshi slip the scanner asked for is a market of its own there, and its ticker (row.combo) opens it
+  // with the legs on it: the address Kalshi's app shares for a combo (Max, 11-30: why does the link not
+  // build a Kalshi play). A row with no ticker links to the game's page.
+  const kurl = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/combos?marketTicker=${row.combo}` :
+    /^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com';
   const url = kalshi ? kurl : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;
   const when = row.starts ? `<t:${Math.floor(row.starts / 1000)}:t>` : '';
@@ -186,7 +190,7 @@ function embed(S, board, row, extra) {
       // well, but don't show $; then: make the QK on a separate line). A slip at or under fair has none.
       row.qk > 0 ? `🎯 QK ${row.qk.toFixed(2)}u` : '',
       // A Kalshi slip has no link line (Max, 11-30: remove "Open the game on Kalshi", just make the heading
-      // the link): its heading opens the game's page on Kalshi, where the combo is built.
+      // the link): its heading opens the combo on Kalshi.
       // A Novig slip keeps its line: the heading is the phone's link, which is a dead page on a computer,
       // so the line carries the computer's link beside it.
       kalshi ? '' : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,

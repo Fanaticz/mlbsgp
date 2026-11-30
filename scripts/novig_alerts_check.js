@@ -149,6 +149,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
   assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)'));
   assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
+  // with the combo's own ticker on the row, the heading opens that combo; a ticker that is not one is not used
+  assert.strictEqual(A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' })).url,
+    'https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF');
+  assert.strictEqual(A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' })).url, kal.url);
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
