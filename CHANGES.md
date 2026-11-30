@@ -2,6 +2,21 @@
 
 ## 2026-11-30 session
 
+### A Discord button on every slip, and a simpler Discord message with no stake
+Max, 11-30: "Can I have a button on novig and Kalshi for a 'push to discord button'?? And remove the suggested $$. Also, can you make it like 4 emojis. Make it simpler. I'll mock something up."
+
+- **Button** (`nba_scan.html`): a small "Discord" pill beside the refresh button on every slip, on the Novig, Ladder and Kalshi pages. It posts that slip, as the board has it now, to the alerts' channel. Nothing is priced again and nothing is bet. The pill reads "sent ✓" for a few seconds, or says why not; pressing it again posts again.
+- **Route** (`server.js`, `POST /api/nba/novig-push`): behind the scanner's passcode, and the Kalshi passcode too for a Kalshi or Ladder slip. It works whether or not alerts are on and whatever the slip's EV; the automatic alerts' once-a-slip rule is left as it was.
+- **Message** (`novigAlerts.js`), for the button and the automatic alerts alike: the heading as before (who and what, the price, the EV: the line a phone's notification shows), then four lines, one emoji each:
+  - 🏀 the game and its start (🏈 ⚽ 🏒 by sport; the team where the game's name is not known, as on a Kalshi slip)
+  - 💰 the book's price, "Kalshi 5.34x (+434)"
+  - ⚖️ the fair value
+  - 📈 the EV
+  - then the link: the Novig app and a computer for a Novig slip, the game's page on Kalshi for a Kalshi slip.
+- **Gone from the message:** the stake (dollars and units), each leg's fair value, when the quote expires, the tab's name, the footer.
+- First cut of the layout: Max is sending a mock-up, and it will be matched to that.
+- Checked against a stand-in webhook (`scripts/novig_alerts_check.js`, and the server run locally with the page open in a browser: the pill posts a Novig slip and a Kalshi slip, a Kalshi slip without the Kalshi passcode is refused). Not posted to the real channel: there is no webhook here.
+
 ### Kalshi NBA cards: one slip a bet
 Max, 11-30, a screenshot of Young's card: "15+ points · double-double" (5.34x, +14.4%) over "15+ points · 8+ assists · double-double" (5.28x, +13.1%), both fair +367. "So clearly the top play is better. Why show both."
 

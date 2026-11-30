@@ -45,7 +45,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
   assert.ok(e.description.includes(`[Open in the Novig app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [on a computer ↗](https://novig.com/events/${two})`));
   assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[on a computer ↗](https://app.example/n/11111111-'));
-  assert.strictEqual(e.fields.find(f => f.name.startsWith('Stake')).value, '$120 · 0.60u');   // 0.6u x $200
+  // the body: four lines, one emoji each, and no stake (Max, 11-30)
+  assert.deepStrictEqual(e.description.split('\n').slice(0, 4), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)', '⚖️ Fair +250', '📈 EV +7.1%']);
+  assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));
   assert.strictEqual(a.consider('nba', row({ ev: 0.085 })), 'already sent');   // under 2 points: nothing
   // moved 2+ points: the message is edited where it stands, no new message
   calls = [];
@@ -116,6 +118,25 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   a = mk({ ALERTS_DRY_RUN: '1' }); assert.strictEqual(a.consider('nba', row({})), null); await a.flush();
   assert.strictEqual(posts.length, 0); assert.ok(logs.some(l => l.startsWith('[novig-alert dry] NBA | Cam Spencer')));
   assert.strictEqual(mk({ ALERTS_ENABLED: '' }).consider('nba', row({})), 'alerts off');
+  // the page's Discord button: one slip, whatever its EV, alerts on or off, sent again when pressed again
+  a = mk({ ALERTS_ENABLED: '' }); posts = [];
+  assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
+  assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
+  assert.strictEqual(posts.length, 2);
+  assert.strictEqual(posts[0].embeds[0].title, 'Spencer: 13+ PTS, 3+ 3PM · 3.75x · -2.0%');
+  assert.strictEqual(a.verdict('nba', row({})), null);   // a push is not kept as an alert sent
+  // a Kalshi slip: names Kalshi, links to its game on Kalshi, the team where no game name is known
+  const kal = row({ book: 'kalshi', key: 'KXA,KXB', player: 'Trae Young', team: 'WSH', label: '15+ points · double-double', slip_x: 5.34, ev: 0.144, fair: 367,
+                    url: 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha', legs: [{ id: 'KXA' }, { id: 'KXB' }] });
+  await a.push('kalshinba', kal, '');
+  const k = posts[2].embeds[0];
+  assert.strictEqual(posts[2].username, 'Kalshi Scan');
+  assert.strictEqual(k.title, 'Young: 15+ points, double-double · 5.34x · +14.4%');
+  assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
+  assert.deepStrictEqual(k.description.split('\n').slice(0, 4).map(l => l.split(' ')[0]), ['🏀', '💰', '⚖️', '📈']);
+  assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)') && k.description.includes('[Open the game on Kalshi ↗]'));
+  await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
+  assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
   console.log('novig alerts: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

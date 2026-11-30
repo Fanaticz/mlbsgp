@@ -56,6 +56,13 @@
   .re { margin-left:6px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px; width:24px; height:24px;
         padding:0; font-size:13px; line-height:1; cursor:pointer; vertical-align:middle; }
   .re:hover { color:var(--txt); border-color:var(--muted); }
+  /* the Discord button on a slip: a small pill beside the refresh button */
+  .dc { flex:none; margin-left:6px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px; height:24px; padding:0 9px;
+        font:inherit; font-size:11.5px; line-height:22px; cursor:pointer; white-space:nowrap; }
+  .dc:hover { color:var(--txt); border-color:var(--muted); }
+  .dc.ok { color:var(--pos); border-color:var(--pos); }
+  .dc.bad { color:var(--neg); border-color:var(--neg); }
+  .slip .s2 .dc { margin-left:0; }
   a.nv { color:inherit; text-decoration:underline; text-decoration-color:var(--muted); text-underline-offset:3px; white-space:nowrap; }
   a.nv:hover { text-decoration-color:var(--txt); }
   .re.spin { animation:respin 0.9s linear infinite; opacity:.6; }
@@ -409,6 +416,30 @@ async function requote(key) {
   } catch (_) { NOTE = "Could not refresh that slip: no connection."; setTimeout(() => { NOTE = ""; render(); }, 6000); }
   BUSY.delete(key); render();
 }
+// The Discord button on a slip (Max, 11-30: a "push to Discord" button on Novig and Kalshi): that slip, as the
+// board has it now, is posted to the alerts' channel as one message. Nothing is priced again and nothing is
+// bet. The button says what happened for a few seconds; pressing it again posts again.
+const DCSAID = new Map();   // slip -> what its button says for now
+function dcBtn(c) {
+  if (c.ghost || c.stub) return "";
+  const said = DCSAID.get(rk(c));
+  return `<button type="button" class="dc${said === "sent ✓" ? " ok" : said && said !== "…" ? " bad" : ""}" data-dc="${esc(rk(c))}"` +
+    ` title="Post this slip to Discord: who and what, the price, the fair value and the EV. No stake.">${esc(said || "Discord")}</button>`;
+}
+async function pushDiscord(key) {
+  const c = S && S.rows.find(r => rk(r) === key);
+  if (!c || DCSAID.get(key) === "…") return;
+  DCSAID.set(key, "…"); render();
+  let said;
+  try {
+    const r = await fetch("/api/nba/novig-push", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
+                                                   body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key }) });
+    const j = await r.json().catch(() => ({}));
+    said = r.ok ? (j.dry ? "dry run: not posted" : "sent ✓") : String(j.error || r.status);
+  } catch (_) { said = "no connection"; }
+  DCSAID.set(key, said); render();
+  setTimeout(() => { if (DCSAID.get(key) === said) { DCSAID.delete(key); render(); } }, said === "sent ✓" ? 4000 : 8000);
+}
 // The ten best rows on screen again, one after another (the server prices
 // one slip at a time). Novig's quote on a slip can sit at two prices in turn,
 // about 30 seconds each (11-25: LaPorta 2.17x and 2.89x), so the price a pass
@@ -556,7 +587,7 @@ function nslip(c, on, last) {
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}</span></div>` +
-    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
     (inLine || tag || save ? `<div class="s3 kbetrow betform">${inLine}${tag}${save}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
@@ -690,7 +721,7 @@ function kslip(c, first, last) {
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span></div>` +
-    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
     // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
     (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>${nvOf(c, "NOVIG PAYS MORE")}</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
@@ -1235,7 +1266,7 @@ function render() {
       `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 && !c.stub ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
-      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
       betLine(c, group) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     const firstKept = cards.findIndex(c => c.head.ghost);
     rowsEl.innerHTML = cards.map(({ head, others, g }, i) =>
@@ -1249,6 +1280,7 @@ function render() {
     });
     rowsEl.querySelectorAll(".pc[data-c]").forEach(el => el.onclick = () => shutToggle(el.dataset.c));
     rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); requote(b.dataset.re); });
+    rowsEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
     // The app link is opened from the top window: this page sits in a frame on the main page.
     rowsEl.querySelectorAll("a.nv[data-app]").forEach(a => a.onclick = e => {
       e.preventDefault(); e.stopPropagation();

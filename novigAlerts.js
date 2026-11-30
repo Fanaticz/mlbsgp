@@ -5,6 +5,10 @@
 // Kelly already on it (scan.py's finish()). This file decides whether the row
 // is worth a message, keeps what it has already sent, and posts to the webhook.
 // Alerts only: nothing here, or anywhere in the app, places a Novig bet.
+// push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
+// included), whatever its EV and whether or not alerts are on.
+// A message is its heading (who and what, the price, the EV) over four lines led by an emoji: the
+// game and its start, the book's price, the fair value, the EV. It names no stake (Max, 11-30).
 //
 // Settings (all from the environment):
 //   DISCORD_WEBHOOK_URL   the channel's webhook. Never logged or sent to the page.
@@ -27,7 +31,7 @@
 //   ALERT_MAX_PER_GAME    most alerts for one game: 0, no limit (Max, 11-19: a limit of 2
 //                         kept +22% plays back behind the first two the pass reached)
 //   ALERT_MIN_TTL_S       a quote with less than this left is not sent: 10
-//   ALERT_UNIT            dollars a unit for the stake: 200 (the page's QK $)
+//   ALERT_UNIT            not used since 11-30: a message names no stake
 //   ALERT_ROUGH           1 to alert on rows whose fair value is rough (a wide book)
 //   PUBLIC_URL            this app's address, for the slip link (else Railway's domain)
 //
@@ -104,11 +108,19 @@ const american = x => (x >= 2 ? '+' + Math.round((x - 1) * 100) : String(Math.ro
 const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 
 // The Discord message for a row. extra: { game, test, was }.
+// Four lines, each led by one emoji (Max, 11-30: remove the suggested $, make it like 4 emojis, make it
+// simpler): the game and its start, the book's price, the fair value, the EV. No stake: what to bet is
+// his call on the page. The heading still says who and what, with the price and EV, since it is the
+// line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
+// Kalshi and links to the game's page there, where the combo is built.
+const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
+const isKalshi = (board, row) => (row && row.book === 'kalshi') || String(board || '').startsWith('kalshi');
 function embed(S, board, row, extra) {
   extra = extra || {};
+  const kalshi = isKalshi(board, row), book = kalshi ? 'Kalshi' : 'Novig';
   const ids = (row.legs || []).map(L => L.id);
-  const okIds = ids.length && ids.every(i => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(i)));
-  // Two links. The phone's (the title, and the first link): Novig's own
+  const okIds = !kalshi && ids.length && ids.every(i => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(i)));
+  // Two links for a Novig slip. The phone's (the title, and the first link): Novig's own
   // universal-link address, which iOS hands straight to the app with the legs
   // on the slip and no "Open this page in Novig?" question (Max, 11-19: works).
   // It is a dead page in a computer's browser, so the second link is for a
@@ -116,19 +128,14 @@ function embed(S, board, row, extra) {
   // without this app's address). A row with no real outcome ids (the test
   // button's stand-in) links to novig.com.
   const tail = ids.join(',');
-  const url = okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
+  const kurl = /^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com';
+  const url = kalshi ? kurl : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;
-  const texts = String(row.label || '').split(' · ');
-  const legs = (row.legs || []).map((L, i) => {
-    const t = L.text || (texts.length === row.legs.length ? texts[i] : `${L.side || ''} ${L.line != null ? L.line : ''} ${L.stat || ''}`.trim());
-    return `${t} (${L.fair > 0 ? '+' : ''}${L.fair})`;
-  });
-  const stake = Math.round((row.qk || 0) * S.unit);
   const when = row.starts ? `<t:${Math.floor(row.starts / 1000)}:t>` : '';
   // An edited message: what it said when it was sent, and what moved since.
   const was = extra.was, moved = [];
   if (was) {
-    if (Math.abs(row.slip_x - was.slip_x) >= 0.005) moved.push(`Novig ${was.slip_x.toFixed(2)}x → ${row.slip_x.toFixed(2)}x`);
+    if (Math.abs(row.slip_x - was.slip_x) >= 0.005) moved.push(`${book} ${was.slip_x.toFixed(2)}x → ${row.slip_x.toFixed(2)}x`);
     if (row.fair !== was.fair) moved.push(`Fair ${was.fair > 0 ? '+' : ''}${was.fair} → ${row.fair > 0 ? '+' : ''}${row.fair} (${row.fair > was.fair ? 'longer: less likely to hit' : 'shorter: more likely to hit'})`);
     moved.push(`EV ${pct(was.ev)} → ${pct(row.ev)}`);
   }
@@ -139,29 +146,25 @@ function embed(S, board, row, extra) {
     row.rough ? 'A leg sits on a wide book: rough fair value.' : '',
     row.gtd ? `Game-time decision: ${row.gtd}` : '',
   ].filter(Boolean);
+  const where = [extra.game || (/ v | @ /.test(String(row.player || '')) ? '' : row.team), when].filter(Boolean).join(' · ');
   return {
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
     url,
     color: extra.test || extra.gone ? 0x8a8f98 : row.ev >= 0.10 ? 0x2ecc71 : 0xf1c40f,
-    // The title is the phone's link too; this line is the one that looks like a link.
-    description: [[extra.game, when].filter(Boolean).join(' · '),
-      okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`, ...notes]
-      .filter(Boolean).join('\n').slice(0, 1000) || undefined,
-    fields: [
-      { name: legs.length > 1 ? `${legs.length} legs` : 'Leg', value: legs.join('\n').slice(0, 1000) || String(row.label || '-') },
-      { name: 'Novig', value: `${row.slip_x.toFixed(2)}x (${american(row.slip_x)})`, inline: true },
-      { name: 'Fair', value: `${row.fair > 0 ? '+' : ''}${row.fair} (${row.fair_x.toFixed(2)}x)`, inline: true },
-      { name: 'EV', value: pct(row.ev), inline: true },
-      { name: 'Stake (quarter Kelly)', value: stake > 0 ? `$${stake.toLocaleString('en-US')} · ${row.qk.toFixed(2)}u` : '-', inline: true },
-      { name: 'Quote expires', value: row.expires ? `<t:${Math.floor(row.expires / 1000)}:R>` : 'unknown', inline: true },
-      { name: 'Tab', value: BOARD_NAME[board] || board, inline: true },
-    ],
-    footer: { text: 'Novig Scan · the price is a new auction when you open the slip' },
+    description: [
+      where ? `${SPORT(board)} ${where}` : '',
+      `💰 ${book} ${row.slip_x.toFixed(2)}x (${american(row.slip_x)})`,
+      `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`,
+      `📈 EV ${pct(row.ev)}`,
+      // The title is the phone's link too; this line is the one that looks like a link.
+      kalshi ? `**[Open the game on Kalshi ↗](${url})**` :
+        okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      ...notes].filter(Boolean).join('\n').slice(0, 1000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
   };
 }
 
-const line = (board, row, game) => `${BOARD_NAME[board] || board} | ${row.player} | ${row.label}${game ? ' | ' + game : ''} | Novig ${row.slip_x.toFixed(2)}x | fair ${row.fair > 0 ? '+' : ''}${row.fair} | EV ${pct(row.ev)} | QK ${(row.qk || 0).toFixed(2)}u`;
+const line = (board, row, game) => `${BOARD_NAME[board] || board} | ${row.player} | ${row.label}${game ? ' | ' + game : ''} | ${isKalshi(board, row) ? 'Kalshi' : 'Novig'} ${row.slip_x.toFixed(2)}x | fair ${row.fair > 0 ? '+' : ''}${row.fair} | EV ${pct(row.ev)} | QK ${(row.qk || 0).toFixed(2)}u`;
 
 // opts: { env, dir (where the sent list is kept), log, fetch, now }
 function create(opts) {
@@ -307,9 +310,22 @@ function create(opts) {
     return { ok: true, dry: false };
   }
 
+  // The page's Discord button on a slip (Max, 11-30: a "push to Discord" button on Novig and Kalshi): that
+  // one slip as a message, now, whatever its EV, whether or not alerts are on, and on any board, the
+  // Kalshi ones included. It is not kept as sent: pressing again posts again, and the alerts' own
+  // once-a-slip rule is left as it was.
+  async function push(board, row, game) {
+    if (!row || !(row.slip_x > 1) || !Number.isFinite(row.ev)) throw new Error('that slip has no price to send');
+    if (S.dry) { log('[novig-alert dry] PUSHED ' + line(board, row, game)); return { ok: true, dry: true }; }
+    await (chain = chain.catch(() => {}).then(() => post({ username: isKalshi(board, row) ? 'Kalshi Scan' : 'Novig Scan',
+      embeds: [embed(S, board, row, { game })], allowed_mentions: { parse: [] } })));
+    log('[novig-alert] pushed ' + line(board, row, game));
+    return { ok: true, dry: false };
+  }
+
   const status = () => ({ enabled: S.enabled, dry: S.dry, webhook: !!S.webhook, sports: S.sports, minEv: S.minEv,
                           minEvPts3: S.minEvPts3, oneType: S.oneType, update: S.update, perGame: S.perGame, sent, lastError });
-  return { S, consider, verdict, test, status, heading, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
+  return { S, consider, verdict, test, push, status, heading, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }
 
 module.exports = { create, settings, isPts3, gameOf, embed, BOARD_NAME };

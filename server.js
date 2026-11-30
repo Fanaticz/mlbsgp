@@ -3549,6 +3549,22 @@ app.post('/api/nba/novig-requote', (req, res) => {
 
 
 
+// POST /api/nba/novig-push { league, wide, key } — the Discord button on a slip (Max, 11-30: a "push to
+// Discord" button on Novig and Kalshi). The row as the board has it now goes to the alerts' channel as one
+// message, whatever its EV and whether or not alerts are on. Nothing is priced and nothing is bet. A Kalshi
+// or Ladder row needs the Kalshi passcode too, as everything else on those boards does.
+app.post('/api/nba/novig-push', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const { league, wide, key } = req.body || {};
+  if ((nvKalshi(league) || NV_LADDERS.includes(league)) && !nvKalshiAuth(req, res)) return;
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
+  if (!row) return res.status(404).json({ error: 'not on the board now' });
+  try {
+    const g = ((NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games || []).find(x => x.id === (row.event || row.id));
+    res.json(await NV_ALERTS.push(league, nvFlag(league, row), g ? g.name : ''));
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
 app.get('/healthz', (_req, res) => res.send('ok'));
 
 app.listen(PORT, '0.0.0.0', () => console.log('Listening on 0.0.0.0:' + PORT));
