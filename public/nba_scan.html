@@ -539,7 +539,7 @@ function nslip(c, on, last) {
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
   const nums = [c.stub ? (c.nox ? null : `${book} <span class="sx">${c.slip_x.toFixed(2)}x</span>`) : `${book} <span class="sx">${nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`,
-    c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
+    c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
     c.board ? esc(BOARD[c.board] || "") : null,
     c.stub ? "a saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
@@ -672,7 +672,7 @@ function kslip(c, first, last) {
   const nv = c.novig_x ? `Novig <span class="sx${c.novig_x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${nvOf(c, c.novig_x.toFixed(2) + "x")}</span>` :
     c.stub || c.ghost ? null : `<span title="${c.kind === "nest" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
   const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
-    `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
+    `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
     c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
     c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
@@ -906,6 +906,9 @@ function growth(c) {
   if (!(x > 1) || !(p > 0 && p < 1) || !(f > 0 && f < 1)) return approx;
   return 100 * UNIT * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f));
 }
+
+// The same on a card's line of numbers, after its QK $ (Max, 11-30: the cards showed the stake, not what they are ranked by).
+const growTag = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">grows +$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()}</span>` : null;
 
 // A Ladder row's second price: what Kalshi pays for the same slip after its fee (the server's
 // kalshi_x; kalshi_why where it has none). Green when it is more than Novig's.
