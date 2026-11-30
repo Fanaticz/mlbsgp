@@ -35,7 +35,7 @@
 //   ALERT_UNIT            not used since 11-30: a message gives the stake in units, not dollars
 //   ALERT_BET_DOWN_DROP   the message's "Bet down to" price is this many % under the price
 //                         it was sent at: 10 (0: no such line)
-//   ALERT_BET_DOWN_EV     and never a price that leaves less than this EV%: 3
+//   ALERT_BET_DOWN_EV     and never a price that leaves less than this EV%: 5
 //   ALERT_ROUGH           1 to alert on rows whose fair value is rough (a wide book)
 //   PUBLIC_URL            this app's address, for the slip link (else Railway's domain)
 //
@@ -65,7 +65,7 @@ function settings(env) {
     minTtl: num(env.ALERT_MIN_TTL_S, 10),
     unit: num(env.ALERT_UNIT, 200),
     betDrop: Math.min(90, Math.max(0, num(env.ALERT_BET_DOWN_DROP, 10))),
-    betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 3)),
+    betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),
     rough: on(env.ALERT_ROUGH),
     base: String(env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : '')).trim().replace(/\/+$/, ''),
   };
@@ -165,8 +165,8 @@ function embed(S, board, row, extra) {
   // "Bet down to" (11-30, asked in the channel: the price moves a little between the post and the bet, so
   // say how far down it is still a bet). The price S.betDrop % under the one sent (Max, the same day:
   // instead of 5% EV, do like a 10% drop), but never one that leaves less than S.betDown % of EV at this
-  // fair value: 10% off a +8% slip is under fair. Rounded up to the cent. Left off a slip that is not
-  // above it now.
+  // fair value (5: Max, the same day, "add a 5% guard"; 3 for an hour before): 10% off a +8% slip is
+  // under fair. Rounded up to the cent. Left off a slip that is not above it now.
   const up = v => Math.ceil(v * 100 - 1e-9) / 100;
   const floor = row.fair_x > 1 ? up(row.fair_x * (1 + S.betDown / 100)) : 0;
   const drop = S.betDrop > 0 ? Math.max(up(row.slip_x * (1 - S.betDrop / 100)), floor) : 0;
