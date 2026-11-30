@@ -2,6 +2,14 @@
 
 ## 2026-11-30 session
 
+### Discord message: "Bet down to"
+Max, 11-30, a screenshot of the channel the plays are forwarded to: "Would it be too much work for us to include like 'bet down to __' in the post · might be helpful since it moves slightly sometimes."
+
+- A line under the price (`novigAlerts.js`): "⬇️ Bet down to 4.91x (+391)". It is the lowest price that still leaves 5% of EV at the message's fair value (fair payout x 1.05, rounded up to the cent), so a price that has slipped a little is still a bet and one near the fair line is not.
+- 5% is `ALERT_BET_DOWN_EV` on the server (0 takes the line off). It is the lower of the two bars a slip needs to be sent at all.
+- No such line on a slip that is not above that price now (a slip pushed by hand at +4%).
+- On the button's messages and the automatic alerts alike.
+
 ### A Discord button on every slip, and a simpler Discord message with no stake
 Max, 11-30: "Can I have a button on novig and Kalshi for a 'push to discord button'?? And remove the suggested $$. Also, can you make it like 4 emojis. Make it simpler. I'll mock something up."
 

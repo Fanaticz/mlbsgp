@@ -7,8 +7,9 @@
 // Alerts only: nothing here, or anywhere in the app, places a Novig bet.
 // push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
 // included), whatever its EV and whether or not alerts are on.
-// A message is its heading (who and what, the price, the EV) over five lines led by an emoji: the
-// game and its start, the book's price, the fair value, the EV, the QK in units. No dollars (Max, 11-30).
+// A message is its heading (who and what, the price, the EV) over six lines led by an emoji: the game
+// and its start, the book's price, the price to bet down to, the fair value, the EV, the QK in units.
+// No dollars (Max, 11-30).
 //
 // Settings (all from the environment):
 //   DISCORD_WEBHOOK_URL   the channel's webhook. Never logged or sent to the page.
@@ -32,6 +33,8 @@
 //                         kept +22% plays back behind the first two the pass reached)
 //   ALERT_MIN_TTL_S       a quote with less than this left is not sent: 10
 //   ALERT_UNIT            not used since 11-30: a message gives the stake in units, not dollars
+//   ALERT_BET_DOWN_EV     the EV% a slip still has at the message's "Bet down to" price: 5
+//                         (0: no such line)
 //   ALERT_ROUGH           1 to alert on rows whose fair value is rough (a wide book)
 //   PUBLIC_URL            this app's address, for the slip link (else Railway's domain)
 //
@@ -60,6 +63,7 @@ function settings(env) {
     perGame: Math.max(0, Math.round(num(env.ALERT_MAX_PER_GAME, 0))),
     minTtl: num(env.ALERT_MIN_TTL_S, 10),
     unit: num(env.ALERT_UNIT, 200),
+    betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),
     rough: on(env.ALERT_ROUGH),
     base: String(env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : '')).trim().replace(/\/+$/, ''),
   };
@@ -118,9 +122,9 @@ const american = x => (x >= 2 ? '+' + Math.round((x - 1) * 100) : String(Math.ro
 const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 
 // The Discord message for a row. extra: { game, test, was }.
-// Five lines, each led by one emoji (Max, 11-30: remove the suggested $, make it like 4 emojis, make it
-// simpler): the game and its start, the book's price, the fair value, the EV, the quarter-Kelly
-// stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
+// Six lines, each led by one emoji (Max, 11-30: remove the suggested $, make it like 4 emojis, make it
+// simpler): the game and its start, the book's price, how far down it is still a bet, the fair value,
+// the EV, the quarter-Kelly stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
 // line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
 // Kalshi and links to the game's page there, where the combo is built.
 const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
@@ -156,6 +160,11 @@ function embed(S, board, row, extra) {
     row.rough ? 'A leg sits on a wide book: rough fair value.' : '',
     row.gtd ? `Game-time decision: ${row.gtd}` : '',
   ].filter(Boolean);
+  // "Bet down to" (11-30, asked in the channel: the price moves a little between the post and the bet, so
+  // say how far down it is still a bet). The lowest price that still leaves S.betDown % of EV at this fair
+  // value, rounded up to the cent. Left off a slip that is not above it now.
+  const floor = S.betDown > 0 && row.fair_x > 1 ? Math.ceil(row.fair_x * (1 + S.betDown / 100) * 100 - 1e-9) / 100 : 0;
+  const down = floor > 1 && row.ev * 100 > S.betDown + 1e-9 && row.slip_x > floor ? floor : 0;
   const where = [extra.game || (/ v | @ /.test(String(row.player || '')) ? '' : row.team), when].filter(Boolean).join(' · ');
   return {
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
@@ -164,6 +173,7 @@ function embed(S, board, row, extra) {
     description: [
       where ? `${SPORT(board)} ${where}` : '',
       `💰 ${book} ${row.slip_x.toFixed(2)}x (${american(row.slip_x)})`,
+      down ? `⬇️ Bet down to ${down.toFixed(2)}x (${american(down)})` : '',
       `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`,
       `📈 EV ${pct(row.ev)}`,
       // The quarter-Kelly stake in units on a line of its own, never in dollars (Max, 11-30: show QK as
