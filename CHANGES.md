@@ -2,6 +2,18 @@
 
 ## 2026-11-30 session
 
+### Kalshi NBA: one price for a player's double-double, in every row of his
+Max, 11-30, a screenshot of Diabate's card with two things circled: "10+ points · 10+ rebounds" at fair +177 and, on another row, his double-double leg at +190. (Earlier the same day on Kessler's, +151 beside +161: "10+ and 10+ should not have different FV than DD", then "small gap is fine". It came up again.)
+
+- Why they differed: for a man who never has 10 assists the two are one event, read off two places. The plain slip came from his 10+ points and 10+ rebounds lines and their r; the double-double from its own market. The lines said 36.1%, the market 34.4%.
+- Now (`price.dd_reconcile`): one chance of his double-double, the lower of the two readings, and every slip of his is priced off it.
+  - The market is the lower: his 10+ chances are moved down, one step each on the normal scale, until they make the market's double-double. Any slip of his with a 10+ leg uses the moved chance, the plain ones too ("10+ points · 12+ rebounds"). The leg is still shown at its own book's fair value; the open row says the 10+ lines are held to the market.
+  - The 10+ lines are the lower: the double-double is priced at what they make, under its own market, and the row says so.
+- Dry run: Diabate's "10+ points · 10+ rebounds", "10+ points · double-double" and "10+ rebounds · double-double" all +191 (+190 for the last, the assists route); his "10+ points · 12+ rebounds" and "12+ rebounds · double-double" both +285. Kessler's three at +168.
+- A refresh keeps it: a double-double row re-reads its market and the 10+ lines and reconciles again (`dd_again`); a plain row with a 10+ leg does the same (`held_again`, from what the row keeps in `dd_ref`). Checked through `--review`: Diabate's and Kessler's rows came back within a point of each other.
+- What it costs: fair values go down, never up, on the side that was higher. Diabate's "10+ points · 10+ rebounds" at 2.96x reads about +2% where it read +7.0%.
+- Rows priced before this change are reconciled on their next refresh or Fetch.
+
 ### A Kalshi slip's link opens the combo, not the game
 Max, 11-30: "why does the link not build a kalshi play", then "try again."
 

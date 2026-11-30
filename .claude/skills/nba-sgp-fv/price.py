@@ -484,6 +484,44 @@ def dd_exact(others, tens, rfun, tri_fix=1.0):
     return max(0.0, f("pts", "reb") + f("pts", "ast") + f("reb", "ast") - 2 * f("pts", "reb", "ast"))
 
 
+def dd_shift(parts, step):
+    return {s: min(1 - 1e-9, max(1e-9, sgp.ncdf(sgp.nppf(min(1 - 1e-9, max(1e-9, x))) + step))) for s, x in parts.items()}
+
+
+def dd_fit(parts, target, rfun):
+    """The 10+ chances moved by one step each (on the normal scale) so that they make `target` of a double-double."""
+    lo, hi = -5.0, 5.0
+    for _ in range(20):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if dd_joint(dd_shift(parts, mid), rfun) < target else (lo, mid)
+    return dd_shift(parts, (lo + hi) / 2)
+
+
+def dd_reconcile(p_dd, tens, rfun):
+    """One chance of his double-double from the two readings of it: its own
+    market (p_dd), and what his 10+ points, rebounds and assists lines make
+    (tens, on the stats' own r's). They are one event (Max, 11-30, twice:
+    Kessler's double-double at +161 beside his "10+ points · 10+ rebounds"
+    at +151, "10+ and 10+ should not have different FV than DD"; then
+    Diabate's at +190 beside +177), so every slip of his is priced off one
+    number, the lower of the two:
+      the market is the lower   his 10+ chances are moved down, one step
+                                each on the normal scale, until they make the
+                                market's double-double; a slip with a 10+
+                                leg in it uses the moved chance
+      the 10+ lines are lower   the double-double is priced at what they
+                                make, under its own market
+    (the double-double's chance, the 10+ chances to use, a note or None)."""
+    built = dd_joint(tens, rfun)
+    if built > p_dd + 5e-4:
+        return p_dd, dd_fit(tens, p_dd, rfun), (f"his 10+ lines make a double-double {built:.1%} and its own market says {p_dd:.1%}: "
+                                                 f"one event, so the 10+ lines are held to the market")
+    if built < p_dd - 5e-4:
+        return built, dict(tens), (f"the double-double's own market says {p_dd:.1%} and his 10+ lines make it {built:.1%}: "
+                                   f"one event, priced at the lower")
+    return p_dd, dict(tens), None
+
+
 DD_EXACT = DD_PARTS + ("tpm",)   # legs beside a double-double that are priced as what the slip is, with no r of the double-double's
 
 
@@ -731,7 +769,13 @@ def main():
                 mean = {k: p.get(k + "_mean") for k in DD_PARTS}
                 return scan_kalshi.nest_r(x, y, mean, scan_kalshi.nest_own(scan_kalshi.nest_devs(p.get("recent_games") or [])))
             return shrunk_r(d, by, p, x, y)[0]
-        tens = dd_tens(p, parts, part_how)
+        # One chance of the double-double for the whole slip: the lower of its market and what his 10+ lines make.
+        ps[i_dd], tens, held = dd_reconcile(ps[i_dd], dd_tens(p, parts, part_how), rfun)
+        if held:
+            print(f"  {held}")
+        for i in rest:   # a 10+ leg of his is the same line: the slip uses the held chance
+            if legs[i]["stat"] in DD_PARTS and legs[i]["line"] == 9.5:
+                ps[i] = min(ps[i], tens[legs[i]["stat"]])
         if n == 2:
             j, note = dd_two(legs[rest[0]]["stat"], legs[rest[0]]["line"], ps[i_dd], ps[rest[0]], R[i_dd][rest[0]], rfun, tens)
         else:

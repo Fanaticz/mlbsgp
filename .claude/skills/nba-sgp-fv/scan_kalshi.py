@@ -875,9 +875,11 @@ def dd_tens(p, info, rows, a):
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
 
 
-def dd_setup(d, by, p, info, rows, a):
-    """A player's 10+ chances off the books, Kalshi's 10+ markets (for a refresh to read them again),
-    and the r's of his stats with each other, kept on a row for a refresh."""
+def dd_setup(d, by, p, info, rows, legs, opts, a):
+    """What every slip of his with a double-double or a 10+ line in it is priced from: the r's of his
+    stats with each other (kept on a row for a refresh), his 10+ chances off the books, Kalshi's 10+
+    markets (for a refresh to read them again), and the one chance of his double-double that the 10+
+    lines and its own market are reconciled to (price.dd_reconcile)."""
     pair = {}
     nmean = {k: p.get(k + "_mean") for k in price.DD_PARTS}
     nown = nest_own(nest_devs(p.get("recent_games") or []))
@@ -890,7 +892,15 @@ def dd_setup(d, by, p, info, rows, a):
         return pair[k]
     for x, y in itertools.combinations(DD_WITH, 2):
         rfun(x, y)
-    return {"pair": pair, "rfun": rfun, "nmean": nmean, "tens": dd_tens(p, info, rows, a),
+    raw = dd_tens(p, info, rows, a)
+    for s in price.DD_PARTS:   # his 10+ leg on the board is that line's chance here too
+        o = next((o for o in opts.get(s, []) if o["line"] == 9.5), None)
+        if o:
+            raw[s] = round(o["p"], 4)
+    mkt = legs["dd"]["p"]
+    p_dd, tens, note = price.dd_reconcile(mkt, raw, rfun)
+    return {"pair": pair, "rfun": rfun, "nmean": nmean, "tens_raw": raw, "tens": {s: round(x, 4) for s, x in tens.items()},
+            "p_dd": p_dd, "mkt": mkt, "note": note,
             "ten_ids": {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}}
 
 
@@ -938,6 +948,53 @@ def same_bet(c, p_dd, ddx):
     return ",".join(f"{s_}{cur[s_][0]:g}" for s_ in price.DD_PARTS if s_ in cur) + ("|dd" if has_dd else "")
 
 
+def dd_ref(ddx, dd_id):
+    """What a plain slip with a 10+ leg keeps of his double-double, for a refresh (held_again): its
+    market's ticker and last fair value, his 10+ chances off the books and their tickers, and the
+    three stats' r's with each other."""
+    parts = [",".join(k) for k in itertools.combinations(price.DD_PARTS, 2)]
+    return {"id": dd_id, "mkt": ddx["mkt"], "tens_raw": dict(ddx["tens_raw"]), "ten_ids": dict(ddx["ten_ids"]),
+            "pair": {k: ddx["pair"][k] for k in parts if k in ddx["pair"]}}
+
+
+def held_again(c, a):
+    """A plain slip with a 10+ points, rebounds or assists leg, at its legs' prices as they are now:
+    the leg is held to his double-double's market again, as the pass held it (dd_setup), so the slip
+    and his double-double stay one price after a refresh. The double-double's market and the 10+
+    lines are read off Kalshi's own books where those are tight; the pass's numbers otherwise."""
+    ref = c["dd_ref"]
+    tens, mkt = dict(ref.get("tens_raw") or {}), ref.get("mkt")
+    ids = dict(ref.get("ten_ids") or {})
+    _, d = call("GET", "/markets", query={"tickers": ",".join([ref["id"]] + list(ids.values())), "limit": 10}, signed=False)
+    book = {m["ticker"]: m for m in d.get("markets") or []}
+
+    def fair(t):
+        try:
+            bid, offer = float(book[t]["yes_bid_dollars"]), float(book[t]["yes_ask_dollars"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return sgp.devig_worst(offer, 1 - bid)[0] if 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9 else None
+    mkt = fair(ref["id"]) or mkt
+    for s, t in ids.items():
+        tens[s] = round(fair(t) or tens[s], 4)
+    for L in c["legs"]:
+        if L["stat"] in price.DD_PARTS and L["line"] == 9.5:
+            tens[L["stat"]] = round(L["p"], 4)
+    pair = ref.get("pair") or {}
+    _, fitted, note = price.dd_reconcile(mkt, tens, lambda x, y: pair[",".join(sorted((x, y), key=price.ORDER.index))])
+    hp = [min(L["p"], fitted[L["stat"]]) if L["stat"] in price.DD_PARTS and L["line"] == 9.5 else L["p"] for L in c["legs"]]
+    ps = [L["p"] for L in c["legs"]]
+    if len(ps) == 2:
+        c["j"] = sgp.joint(c["r"], *hp)
+        c["devig_r"] = sgp.devig_r(c["j"], *ps)
+    else:
+        c["j"] = scan.tri_safe(hp, c["rs"]) * c.get("tri_fix", TRI_FIX)
+    ref.update(mkt=mkt, tens_raw=tens)
+    c.pop("dd_held", None)
+    if note and hp != ps:
+        c["dd_held"] = note
+
+
 def implied_r(j, a, b):
     """The copula r that gives two legs at a and b the joint j."""
     lo, hi = -0.999, 0.999
@@ -951,7 +1008,7 @@ def dd_again(c, a=None):
     """A double-double row's fair value at its legs' prices as they are now, by the pass's own
     rules (a refresh, a bet, the Open bets page): the r's the pass gave it, and the 10+ chances
     read again off Kalshi's 10+ markets where they have a tight book (the pass's otherwise)."""
-    tens = dict(c.get("dd_tens") or {})
+    tens = dict(c.get("dd_tens_raw") or c.get("dd_tens") or {})   # off the books, before the double-double's market is laid over them
     ids = c.get("dd_ten_ids") or {}
     if ids and a is not None:
         _, d = call("GET", "/markets", query={"tickers": ",".join(ids.values()), "limit": 10}, signed=False)
@@ -963,13 +1020,25 @@ def dd_again(c, a=None):
                 continue
             if 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
                 tens[s] = round(sgp.devig_worst(offer, 1 - bid)[0], 4)
-        c["dd_tens"] = tens
     i = next(n for n, L in enumerate(c["legs"]) if L["stat"] == "dd")
     D, rest = c["legs"][i], [L for n, L in enumerate(c["legs"]) if n != i]
     pair = c.get("dd_pair") or {}
 
     def rfun(x, y):
         return pair[",".join(sorted((x, y), key=price.ORDER.index))]
+    for L in rest:   # his 10+ leg in this slip is that line's chance
+        if L["stat"] in price.DD_PARTS and L["line"] == 9.5:
+            tens[L["stat"]] = round(L["p"], 4)
+    # The double-double's leg was just read off its market (reprice): one chance again from that and the
+    # 10+ lines. With no `a` nothing was read, and the row's own numbers stand.
+    if a is not None:
+        c.update(dd_tens_raw=dict(tens), dd_mkt=D["p"])
+        p_dd, tens, held = price.dd_reconcile(D["p"], tens, rfun)
+        D.update(p=p_dd, fair=sgp.american(p_dd))
+        c.pop("dd_held", None)
+        if held:
+            c["dd_held"] = held
+    c["dd_tens"] = {s: round(x, 4) for s, x in tens.items()}
     if len(rest) == 1:
         c["j"], note = price.dd_two(rest[0]["stat"], rest[0]["line"], D["p"], rest[0]["p"], c["dd_r"][0], rfun, tens)
         c["devig_r"] = sgp.devig_r(c["j"], rest[0]["p"], D["p"])
@@ -1018,11 +1087,26 @@ def candidates(a):
 
         # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
         # from (dd_rows), and what says two of his slips are one bet (same_bet).
-        ddx = dd_setup(d, by, p, info, rows, a) if ddm and legs.get("dd") else None
+        ddx = dd_setup(d, by, p, info, rows, legs, opts, a) if ddm and legs.get("dd") else None
         n0 = len(out)
+        # One price for his double-double (price.dd_reconcile). held: a 10+ leg's chance inside a slip where
+        # the double-double's market holds his 10+ lines under their own books; the leg is still shown at its
+        # book's fair value. Where the 10+ lines make less than the market says, the double-double is priced at that.
+        held = {}
+        if ddx:
+            for s_ in price.DD_PARTS:
+                for o in opts.get(s_, []):
+                    if o["line"] == 9.5 and ddx["tens"][s_] < o["p"] - 1e-6:
+                        held[o["id"]] = ddx["tens"][s_]
+            if ddx["p_dd"] < legs["dd"]["p"] - 1e-6:
+                legs["dd"] = dict(legs["dd"], p=ddx["p_dd"], fair=sgp.american(ddx["p_dd"]))
+                opts["dd"] = [legs["dd"]]
 
-        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p):
-            j = sgp.joint(r, la["p"], lb["p"])
+        def hp(L, held=held):
+            return held.get(L["id"], L["p"])
+
+        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p, hp=hp, ddx=ddx):
+            j = sgp.joint(r, hp(la), hp(lb))
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(la), dict(lb)],
                  "label": label or f"{la['text']} · {lb['text']}", "r": r, "j": j, "forced": False,
@@ -1032,6 +1116,10 @@ def candidates(a):
                 c["kind"] = kind
             if la.get("from") is not None or lb.get("from") is not None:
                 c["model"] = True   # a leg read off a higher Novig line (shift_leg): the page marks the slip *
+            if ddx and ddx["note"] and (hp(la) != la["p"] or hp(lb) != lb["p"]):
+                c["dd_held"] = ddx["note"]   # a 10+ leg held to the double-double's market: the page says so
+            if ddx and not kind and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in (la, lb)):
+                c["dd_ref"] = dd_ref(ddx, legs["dd"]["id"])   # for a refresh to hold the 10+ leg the same way (held_again)
             return c
         def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of, ddx=ddx):
             """His double-double with his other legs (D and D3 in the docstring)."""
@@ -1043,6 +1131,7 @@ def candidates(a):
             if not D or not ddx or D["p"] < getattr(a, "dd_min", 0.15) - 1e-9:
                 return []
             tens, ten_ids, pair, rfun, nmean = ddx["tens"], ddx["ten_ids"], ddx["pair"], ddx["rfun"], ddx["nmean"]
+            more = {"dd_tens_raw": ddx["tens_raw"], "dd_mkt": ddx["mkt"], **({"dd_held": ddx["note"]} if ddx["note"] else {})}
             got = []
             if a.league == "nba":
                 with_ = [(s, lb) for s in DD_WITH for lb in opts.get(s, [])] + [(s, legs[s]) for s in NEST_SERIES.values() if s in legs]
@@ -1064,6 +1153,7 @@ def candidates(a):
                              alt=0 if lb is legs.get(s) or lb["id"] == legs[s]["id"] else 1)
                     if note:
                         c["dd_note"] = note
+                    c.update(more)
                     got.append(c)
             else:
                 for n, (x, y) in enumerate(itertools.combinations([s for s in TRI_STATS if s in legs], 2)):
@@ -1095,6 +1185,7 @@ def candidates(a):
                         c.pop("rs")   # the page reads "pair r's" off rs: there are none of the double-double's here
                     if note:
                         c["dd_note"] = note
+                    c.update(more)
                     if any(L.get("from") is not None for L in ls):
                         c["model"] = True
                     got.append(c)
@@ -1128,7 +1219,7 @@ def candidates(a):
                         continue
                     ps = [L["p"] for L in ls]
                     try:
-                        j = scan.tri_safe(ps, rs) * TRI_FIX
+                        j = scan.tri_safe([hp(L) for L in ls], rs) * TRI_FIX
                     except (ValueError, ZeroDivisionError, OverflowError):
                         continue
                     if not 0 < j < 1:
@@ -1141,6 +1232,10 @@ def candidates(a):
                          "alt": 0 if all(L is legs[L["stat"]] for L in ls) else 1}
                     if any(L.get("from") is not None for L in ls):
                         c["model"] = True
+                    if ddx and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in ls):
+                        c["dd_ref"] = dd_ref(ddx, legs["dd"]["id"])
+                        if ddx["note"] and any(hp(L) != L["p"] for L in ls):
+                            c["dd_held"] = ddx["note"]
                     out.append(c)
             tag_same()
             continue
@@ -1173,7 +1268,7 @@ def candidates(a):
             if inside and lb["line"] <= la["line"]:
                 continue
             r = nest_r(x, y, mean, own)
-            j = sgp.joint(r, la["p"], lb["p"]) - NEST_ERR
+            j = sgp.joint(r, hp(la), hp(lb)) - NEST_ERR
             if j <= 0:
                 continue
             ls = [dict(la, yes=True), dict(lb, yes=True)]
@@ -2118,9 +2213,15 @@ def reprice(c, a, read=None, memo=None):
         p = p if L.get("yes", True) else 1 - p   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi")
     new = [L["p"] for L in c["legs"]]
-    if new != old or c.get("kind") == "dd":   # a double-double row is always rebuilt: its 10+ chances are read again too
+    # A double-double row, and a plain row with a 10+ leg held to his double-double, are always rebuilt:
+    # the double-double's market and the 10+ lines are read again too.
+    plain_held = bool(c.get("dd_ref")) and not c.get("kind") and c.get("r") is not None and (len(new) == 2 or c.get("rs"))
+    if new != old or c.get("kind") == "dd" or plain_held:
         if c.get("kind") == "dd":   # a double-double slip: by the pass's own rules again
             dd_again(c, a)
+            new = [L["p"] for L in c["legs"]]   # the double-double's leg may now be priced under its market
+        elif plain_held:
+            held_again(c, a)
         elif len(new) == 3:   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
         else:

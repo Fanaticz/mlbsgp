@@ -65,19 +65,6 @@ WHAT = [a for a in sys.argv[1:] if not a.startswith("-")] or ["pairs", "tens", "
 STRUCTURAL = "--structural" in sys.argv   # slow: about 15 minutes more
 
 
-def dd_shift(parts, step):
-    return {s: min(1 - 1e-9, max(1e-9, sgp.ncdf(sgp.nppf(min(1 - 1e-9, max(1e-9, x))) + step))) for s, x in parts.items()}
-
-
-def dd_fit(parts, target, rfun):
-    """The parts moved by one step each so that they make `target` of a double-double."""
-    lo, hi = -5.0, 5.0
-    for _ in range(18):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if price.dd_joint(dd_shift(parts, mid), rfun) < target else (lo, mid)
-    return dd_shift(parts, (lo + hi) / 2)
-
-
 def main():
     d, by = sgp.load()
     W = {int(k): v for k, v in d["weighting"]["per_game_season_weights"].items()}
@@ -132,7 +119,7 @@ def main():
             def rboth(x, y):
                 return scan_kalshi.nest_r(x, y, mean, own) if x in dd.SUMS or y in dd.SUMS else rfun(x, y)
             tens = {s: min(0.998, max(0.002, sum(g[s] >= 10 for g in B) / n)) for s in dd.PARTS}
-            fitted = dd_fit(tens, rate, rfun) if STRUCTURAL else None
+            fitted = price.dd_fit(tens, rate, rfun) if STRUCTURAL else None
 
             def score(key, stat, line):
                 v = [dd.val(g, stat) for g in B]

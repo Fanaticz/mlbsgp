@@ -134,10 +134,20 @@ are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
     `price.py` and not asked on Kalshi.
   - **Two legs, not three:** two legs that are a double-double by
     themselves (12+ points with 10+ rebounds).
-  - Never more than the double-double's own price, or any leg's. Where the
-    double-double market sits under what the two 10+ lines imply, its row is
-    the lower one (Diabate "10+ points · double-double" +174 beside "10+
-    points · 10+ rebounds" +169).
+  - **One price for the double-double itself** (`price.dd_reconcile`; Max,
+    11-30: Kessler's double-double at +161 beside his "10+ points · 10+
+    rebounds" at +151, then Diabate's at +190 beside +177: one event, two
+    prices). His double-double has two readings, its own market and what
+    his 10+ lines make, and every slip of his is priced off the lower.
+    Where the market is the lower, his 10+ chances are moved down (one step
+    each on the normal scale) until they make the market's double-double,
+    and any slip with a 10+ leg uses the moved chance, the plain ones too.
+    Where the 10+ lines are the lower, the double-double is priced at what
+    they make. Either way "10+ points · 10+ rebounds", "10+ points ·
+    double-double" and the double-double are one number, and the row says
+    which way it went. A refresh does the same again (`dd_again`,
+    `held_again`).
+  - Never more than the double-double's own price, or any leg's.
   - The 10+ chances come off the 10+ lines' books; one shifted from another
     line is held to his game-log rate.
 - **The double-double's own r** (`dd.py`; `python3 .claude/skills/nba-sgp-fv/dd.py
