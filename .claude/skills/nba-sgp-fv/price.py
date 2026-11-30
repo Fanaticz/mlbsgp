@@ -19,6 +19,12 @@ Each leg: <stat> <over|under> <line> [from <posted line>] odds <over> [<under>]
   stat   pts, reb, ast, tpm (3pm / threes accepted), or a score leg: op = the
          opponent's team total, tm = his team's total, tot = the game total
          (DK's "Team Total - IND" on a BKN player is op)
+         dd = a double-double, with no line: "dd yes novig", "dd no novig",
+         or "dd yes odds +205 -250" (Yes then No). novig reads Novig's own
+         double-double market; where that has no tight book the leg is built
+         from his 10+ points, rebounds and assists lines, and the built
+         number is always printed beside the market's. Its r with each other
+         leg is the double-double's own, fitted on his game log (dd.py).
   odds   Over and Under prices of the posted line: Vulture's Fair column, or a
          book's two-way price. With both, the leg's side is its worst-case
          devig (lowest of multiplicative, additive, power, Shin), as Vulture
@@ -46,6 +52,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  prob, american, nppf, ncdf, joint, binary, stat_sd, load
 import novig  # noqa: E402
+import dd as ddr  # noqa: E402
 
 STATS = {"pts": "pts", "points": "pts", "reb": "reb", "rebounds": "reb", "ast": "ast",
          "assists": "ast", "tpm": "tpm", "3pm": "tpm", "threes": "tpm",
@@ -53,7 +60,7 @@ STATS = {"pts": "pts", "points": "pts", "reb": "reb", "rebounds": "reb", "ast": 
          "dd": "dd", "double-double": "dd", "doubledouble": "dd"}
 SCORE = ("tot", "tm", "op")  # game total, his team's score, the opponent's score
 SIDES = {"over": 1, "o": 1, "yes": 1, "under": -1, "u": -1, "no": -1}
-ORDER = ["pts", "reb", "ast", "tpm", "tot", "tm", "op"]
+ORDER = ["pts", "reb", "ast", "tpm", "tot", "tm", "op", "dd"]
 DATA_PAIR = {("pts", "reb"): "pts_reb", ("pts", "ast"): "pts_ast", ("pts", "tpm"): "pts_3pm",
              ("reb", "tot"): "tot_reb", ("reb", "tm"): "tm_reb", ("reb", "op"): "op_reb"}
 # Pairs the data file doesn't carry: shrink toward rotation players binned by
@@ -256,9 +263,13 @@ def role_prior(d, by, key, weights):
     return _PRIORS[key]
 
 
-def shrunk_r(d, by, p, a, b):
-    """(r, how) for the pair, oriented as corr(a, b)."""
+def shrunk_r(d, by, p, a, b, at=0.5):
+    """(r, how) for the pair, oriented as corr(a, b). `at`: for a pair with
+    a double-double in it, the chance of the other leg's Over (its r depends
+    on where the line is)."""
     key = tuple(sorted((a, b), key=ORDER.index))
+    if key[1] == "dd":   # a yes/no: its own fit (dd.py)
+        return ddr.dd_r(d, by, p, key[0], at)
     if key in DATA_PAIR:
         pair = p[DATA_PAIR[key]]
         if "shrunk" in pair:
@@ -317,17 +328,13 @@ def mc_joint(ps, R, draws=4_000_000):
 
 
 # --- Double-doubles -------------------------------------------------------
-# A double-double is two of 10+ points, 10+ rebounds, 10+ assists (steals and
-# blocks never get there), so it is not given an r of its own: it is priced
-# on the same copula as its three parts. The parts' chances come off Novig's
-# 10+ lines; all three are then moved by one step on the normal scale until
-# the double-double they imply is the fair value of Novig's own double-double
-# market, which is the better book (one market, traded, against two or three
-# untraded 10+ lines and an r). With no tight double-double book the parts
-# stand as read ("built"). A slip's other legs sit on the same copula, so
-# 35+ points with a double-double, or 8+ rebounds with one, is priced as
-# what it is: the points leg makes 10+ points certain, the rebounds leg is
-# most of the way to 10.
+# The leg's fair value is Novig's own double-double market (one traded book,
+# against two or three untraded 10+ lines and an r), and its r with his
+# other legs is the double-double's own, fitted on his game log (dd.py).
+# What is built here is the cross-check printed beside the market's price,
+# and the stand-in when that market has no tight book: a double-double as two
+# of 10+ points, 10+ rebounds, 10+ assists (steals and blocks never get
+# there) on the copula of those three stats, each 10+ read off Novig.
 DD_PARTS = ("pts", "reb", "ast")
 
 
@@ -361,19 +368,6 @@ def dd_joint(parts, rfun, overs=(), unders=()):
     P, R, A = ((s, parts[s]) for s in DD_PARTS)
     f = lambda *ev: max(0.0, hit_all(list(ev) + list(overs), list(unders), rfun))   # noqa: E731
     return max(0.0, f(P, R) + f(P, A) + f(R, A) - 2 * f(P, R, A))
-
-
-def dd_shift(parts, step):
-    return {s: min(1 - 1e-9, max(1e-9, sgp.ncdf(sgp.nppf(min(1 - 1e-9, max(1e-9, x))) + step))) for s, x in parts.items()}
-
-
-def dd_fit(parts, target, rfun):
-    """The parts moved by one step each so that they make `target` of a double-double."""
-    lo, hi = -5.0, 5.0
-    for _ in range(26):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if dd_joint(dd_shift(parts, mid), rfun) < target else (lo, mid)
-    return dd_shift(parts, (lo + hi) / 2)
 
 
 def log_rate(p, stat, at=10):
@@ -501,24 +495,17 @@ def main():
         ladders = books.load(p.get("team_name"))
         for leg in shifted:
             leg["book"] = books.check(ladders, hits[0], leg["stat"], leg["line"])
-    rs = {}
-
-    def rfun(x, y):
-        if (x, y) not in rs:
-            rs[x, y] = rs[y, x] = shrunk_r(d, by, p, x, y)
-        return rs[x, y][0]
     if dd:
-        # The double-double's parts, then the leg itself: Novig's own market
-        # (or the odds given) with the parts fitted to it, or the parts as read.
+        # The leg's fair value is Novig's own double-double market, or the
+        # odds given. The same thing built from his 10+ lines is printed
+        # beside it, and stands in when that market has no tight book.
         parts, how = dd_parts(p, name or hits[0], rows, args.novig_spread)
-        built = dd_joint(parts, rfun)
+        built = dd_joint(parts, lambda x, y: shrunk_r(d, by, p, x, y)[0])
         text = ", ".join(f"{s} 10+ {parts[s]:.1%} ({how[s]})" for s in DD_PARTS)
         if dd.get("built"):
             dd["p_over"] = built
             dd["note"] = f"no tight Novig double-double book: built from {text}"
         else:
-            q = leg_prob(p, dd)[0]
-            parts = dd_fit(parts, q if dd["side"] > 0 else 1 - q, rfun)
             dd["note"] = (dd.get("note") or "odds given") + f"; built {built:.1%} from {text}"
     ps = []
     for leg in legs:
@@ -527,34 +514,42 @@ def main():
         side = "over" if leg["side"] > 0 else "under"
         what = f"dd {'yes' if leg['side'] > 0 else 'no'}" if leg is dd else f"{leg['stat']} {side} {leg['line']:g}"
         print(f"  {what}: {q:.1%}" + (f"  ({note})" if note else ""))
+    # Two of his other legs can be a double-double by themselves (12+ points
+    # with 10+ rebounds): the double-double leg then adds nothing to the slip.
+    made = {leg["stat"] for leg in legs if leg["stat"] in DD_PARTS and leg["side"] > 0 and leg["line"] >= 9.5}
+    if dd and len(made) >= 2:
+        if dd["side"] < 0:
+            raise SystemExit("these legs can't all hit: the other legs are a double-double by themselves")
+        print(f"  the {' and '.join(sorted(made, key=ORDER.index))} legs are a double-double by themselves: the slip is the other legs")
+        keep = [i for i, leg in enumerate(legs) if leg is not dd]
+        legs, ps, dd = [legs[i] for i in keep], [ps[i] for i in keep], None
     n = len(legs)
     R = [[1.0] * n for _ in range(n)]
-    if dd:
-        rest = [(leg, q) for leg, q in zip(legs, ps) if leg is not dd]
-        overs = [(leg["stat"], q) for leg, q in rest if leg["side"] > 0]
-        unders = [(leg["stat"], 1 - q) for leg, q in rest if leg["side"] < 0]
-        j = dd_joint(parts, rfun, overs, unders)
-        if dd["side"] < 0:
-            j = hit_all(overs, unders, rfun) - j
-        for (x, y), (r, how_r) in sorted(rs.items(), key=lambda kv: (ORDER.index(kv[0][0]), ORDER.index(kv[0][1]))):
-            if ORDER.index(x) < ORDER.index(y):
-                print(f"  r {x}-{y} {r:+.3f} ({how_r})")
-        if n == 2:
-            print(f"  plug-in r at these lines {(j - ps[0] * ps[1]) / math.sqrt(ps[0] * (1 - ps[0]) * ps[1] * (1 - ps[1])):+.3f}")
-            print(f"  devig r (devig tool's Correlation box) {sgp.devig_r(j, ps[0], ps[1]):+.3f}")
-    for i in range(n if not dd else 0):
+    for i in range(n):
         for j in range(i + 1, n):
-            r, how = shrunk_r(d, by, p, legs[i]["stat"], legs[j]["stat"])
+            other = next((k for k in (i, j) if legs[k] is not dd), i)   # the leg beside a double-double: its Over's chance
+            r, how = shrunk_r(d, by, p, legs[i]["stat"], legs[j]["stat"],
+                              ps[other] if legs[other]["side"] > 0 else 1 - ps[other])
             R[i][j] = R[j][i] = legs[i]["side"] * legs[j]["side"] * r
             print(f"  r {legs[i]['stat']}-{legs[j]['stat']} {r:+.3f} ({how})")
-    if dd:
-        pass
-    elif n == 2:
+    if n == 2:
         j = sgp.joint(R[0][1], ps[0], ps[1])
         print(f"  plug-in r at these lines {sgp.binary(R[0][1], ps[0], ps[1]):+.3f}")
         print(f"  devig r (devig tool's Correlation box) {sgp.devig_r(j, ps[0], ps[1]):+.3f}")
+    elif n == 1:
+        j = ps[0]
     elif n == 3:
-        j = tri_joint(ps, R)
+        # The three r's are fitted apart, so they needn't be a possible set
+        # (a double-double at 0.92 with rebounds and 0.67 with points, whose
+        # own r is 0.31): shrink them together until they are, and never
+        # above the tightest pair's own joint.
+        k = 1.0
+        while 1 + 2 * k ** 3 * R[0][1] * R[0][2] * R[1][2] - k * k * (R[0][1] ** 2 + R[0][2] ** 2 + R[1][2] ** 2) < 0.02:
+            k *= 0.97
+        if k < 1:
+            R = [[1.0 if a == b else k * R[a][b] for b in range(3)] for a in range(3)]
+            print(f"  the three r's can't all hold together: each taken x{k:.2f}")
+        j = min(tri_joint(ps, R), *(sgp.joint(R[a][b], ps[a], ps[b]) for a, b in ((0, 1), (0, 2), (1, 2))))
     else:
         j = mc_joint(ps, R)
     print(f"  joint {j:.1%} (independent {math.prod(ps):.1%})")

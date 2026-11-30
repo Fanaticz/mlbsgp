@@ -1,6 +1,6 @@
 ---
 name: nba-sgp-fv
-description: Fair value of an NBA same-player SGP (2+ legs of points, rebounds, assists, threes) from a bet-slip screenshot (Novig, Pikkit, a book), with leg fair values pulled live from Novig's exchange, or taken from Vulture fair odds or a book's two-way price. Triggers on a slip screenshot with "FV?", "fair value", "price this", "calc FV", or "what r should I use". Reply with the four-line FV / EV% / Kelly Wager / QK block (quarter Kelly, $250 units).
+description: Fair value of an NBA same-player SGP (2+ legs of points, rebounds, assists, threes, a double-double) from a bet-slip screenshot (Novig, Pikkit, a book), with leg fair values pulled live from Novig's exchange, or taken from Vulture fair odds or a book's two-way price. Triggers on a slip screenshot with "FV?", "fair value", "price this", "calc FV", or "what r should I use". Reply with the four-line FV / EV% / Kelly Wager / QK block (quarter Kelly, $250 units).
 ---
 
 # NBA same-player SGP fair value
@@ -54,6 +54,9 @@ player sheet doesn't carry them: take Pinnacle's two-way price
 (`python3 dk_api.py pinnacle-nba-props` prints each game's total and team
 totals) and name it in the trailing line.
 
+A double-double is a leg with no line: `"dd yes novig"`, `"dd no novig"`, or
+`"dd yes odds +205 -250"` (Yes then No). See "Double-doubles" below.
+
 Odds are always the posted line's **Over then Under** price, whichever side
 the leg takes. With both, each side is the **worst case** (lowest
 probability) of the multiplicative, additive, power and Shin devigs, as
@@ -87,6 +90,55 @@ value off the app's percentages. Pregame game markets charge no taker fee.
   (one row per line: bid, ask, mid, fair Over/Under American, spread, volume).
 - Live games (`OPEN_INGAME`) are left out on purpose: those books move
   every possession and do carry a fee.
+
+## Double-doubles
+
+Added 11-30 for Max's slip, Doncic's double-double with 35+ points on Novig.
+
+- **The leg's fair value** is Novig's own `DOUBLE_DOUBLE` market (worst-case
+  devig, as any leg), not 10+ rebounds or 10+ assists put together: that is
+  one traded book against two or three untraded 10+ lines and an r. The
+  built number is printed beside it (`built 30.9% from pts 10+ ..., reb 10+
+  ..., ast 10+ ...`) and stands in when the double-double book is wider than
+  `--novig-spread`; say so in the trailing line when it does.
+  `python3 .claude/skills/nba-sgp-fv/novig.py "Luka Doncic" dd` prints the book.
+- **Its r is its own** (`dd.py`; `python3 .claude/skills/nba-sgp-fv/dd.py
+  "Luka Doncic"` prints them). A yes/no has no Pearson r the copula can use,
+  so it is the tetrachoric r, fitted by maximum likelihood on his game log:
+  the stat cut where the leg's line sits in his own games, a 2 x 2 table a
+  season with each season's own rates (the yes/no version of within-season
+  centring), seasons weighted as the data file weights them. Shrunk,
+  empirical Bayes, toward rotation players in the same role: a line in his
+  10+ points, 10+ rebounds, 10+ assists and double-double rates.
+- **The r depends on the line**, so it is fitted at legs he clears 75%, 50%,
+  25% and 10% of the time and read off between them at the leg's own fair
+  value. Kessler with points: 0.95, 0.66, 0.43, 0.29 (past 10 points, more
+  points add nothing). Doncic with points: -0.06 to 0.18 (10 points is
+  given; it comes from rebounds and assists).
+- **Held-out check** (`scripts/nba_dd_research.py`: r's fitted on every other
+  game, the rest priced; 16,370 games): both-legs rate as a share of the
+  real one, at his 25th percentile line / median / 75th / 90th: points 1.02
+  / 1.02 / 0.98 / 0.91, rebounds 1.01 / 1.00 / 0.98 / 0.95, assists 1.02 /
+  1.01 / 1.00 / 0.94, threes 1.03 / 1.02 / 1.00 / 0.90, game total 1.01 /
+  1.00 / 0.97 / 0.88. Unrelated legs would give 0.59 to 0.85 on points. So
+  right within 3% to his 75th percentile line and 5 to 12% short (a longer
+  fair value, the safe side) at a far line.
+- **Not as sharp as it could be:** the same check prices the double-double
+  with no r of its own (two of 10+ points, rebounds, assists on the stat
+  pairs' copula, fitted to the market's price) and that misses one player's
+  rate by less: 1.1 to 1.9 points against 1.9 to 2.6 here, and holds 0.99 to
+  1.01 at every line. Max asked for its own r (11-30), so that is what
+  prices; `--structural` in the research script reruns the comparison.
+- **Two legs that are a double-double by themselves** (12+ points with 10+
+  rebounds): the double-double leg adds nothing and the slip is priced as
+  the other legs. Three r's fitted apart that can't all hold together are
+  shrunk until they can (printed).
+- **`--payout novig` does not work with a double-double leg:** Novig's app
+  prices these slips but its keyless quote refuses them ("400 Invalid parlay
+  combination", all seven tried 11-30). Read the payout off the slip.
+- **Scanner:** `scan.py --ddm` builds each player's double-double + points
+  main line slip, but for the same reason nothing comes back priced, so it
+  is off by default and not on the page's boards.
 
 ## 3. Reply: this block, every time
 

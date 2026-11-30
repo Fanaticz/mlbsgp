@@ -2,6 +2,15 @@
 
 ## 2026-11-30 session
 
+### NBA SGP pricer: a double-double leg, with its own correlation
+Max, 11-30, a Novig slip: Doncic double-double + 35+ points at 6.09x. "Let's add double doubles to the tool." Then: use the double-double line or 10+ assists or 10+ rebounds? And: "Do its own correlation. No short cuts."
+
+- **Leg** (`price.py`): `"dd yes novig"`, `"dd no novig"`, or with odds by hand. Its fair value is Novig's own double-double market (`novig.py` reads `DOUBLE_DOUBLE`; `novig.py "Luka Doncic" dd`). The same thing built from his 10+ lines is printed beside it and stands in when that book is wide. Doncic that morning: market 31.0 / 34.5, built 31.3%.
+- **Correlation** (`dd.py`, new): the double-double's own r with each stat, a tetrachoric r fitted by maximum likelihood on his game log at the leg's own line, each season with its own rates, shrunk toward players who get their double-doubles the same way. It is fitted at four lines and read off between them, because one r for every line overpriced high points lines (7 to 15% on held-out games).
+- **Check** (`scripts/nba_dd_research.py`, new): r's fitted on every other game, the rest priced. Right within 3% up to a player's 75th percentile line on points, rebounds, assists and threes; 5 to 12% short at his 90th. Pricing the double-double as two of its three parts, with no r of its own, misses one player's rate by less (1.1 to 1.9 points against 1.9 to 2.6) and holds at every line; its own r is what was asked for and is what prices.
+- **Scanner** (`scan.py --ddm`): the double-double + points main line slip is built, but Novig's keyless quote refuses every slip with a double-double in it (400 Invalid parlay combination, seven tried), so it is off by default and nothing on the page changes. `--payout novig` stops the same way: the payout is read off the slip.
+- Two legs that are a double-double by themselves (12+ points with 10+ rebounds) price as those legs alone.
+
 ### Kalshi bet button: an accepted price the maker never confirmed is not a bet
 Max, 11-30, after the 409 below: "I just checked Kalshi and I have no open Luka bets." The board had both Doncic slips at "✓ $100 in".
 
