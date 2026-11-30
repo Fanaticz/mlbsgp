@@ -972,10 +972,14 @@ def candidates(a):
             ten_ids = {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}
             pair = {}   # the r's of his stats with each other, kept on the row for a refresh
 
+            nmean = {k: p.get(k + "_mean") for k in price.DD_PARTS}
+            nown = nest_own(nest_devs(p.get("recent_games") or []))
+
             def rfun(x, y):
                 k = ",".join(sorted((x, y), key=price.ORDER.index))
-                if k not in pair:
-                    pair[k] = price.shrunk_r(d, by, p, x, y)[0]
+                if k not in pair:   # a combined stat with one of its parts: the board's own r for those (nest_r)
+                    pair[k] = nest_r(x, y, nmean, nown) if x in NEST_PARTS and y in NEST_PARTS and (x in price.COMBINED or y in price.COMBINED) \
+                        else price.shrunk_r(d, by, p, x, y)[0]
                 return pair[k]
             for x, y in itertools.combinations(DD_WITH, 2):
                 rfun(x, y)
@@ -985,7 +989,9 @@ def candidates(a):
                 for n, (s, lb) in enumerate(with_):
                     if lb["p"] < a.leg_min - 1e-9 or price.dd_forced([(s, lb["line"])]):
                         continue
-                    exact = s in price.DD_PARTS   # priced as what it is, with no r of the double-double's (price.dd_exact)
+                    if s in price.COMBINED and not all(nmean.values()):
+                        continue
+                    exact = s in price.DD_EXACT   # priced as what it is, with no r of the double-double's (price.dd_exact)
                     r = None if exact else price.shrunk_r(d, by, p, s, "dd", lb["p"])[0]
                     j, note = price.dd_two(s, lb["line"], D["p"], lb["p"], r, rfun, tens)
                     if not 0 < j < 1:

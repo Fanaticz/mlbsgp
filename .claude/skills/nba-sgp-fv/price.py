@@ -455,25 +455,65 @@ def dd_exact(others, tens, rfun, tri_fix=1.0):
     for his 10+ points with 12+ rebounds, the same bet for a man who never
     has 10 assists. tens: {part: P(10+)}. tri_fix: taken off a term that is
     three stats' joint (a three-leg slip carries the stat triples' own)."""
-    overs = [(s, q) for s, _, q in others]
-
-    def f(*ev):
-        evs = list(ev) + overs
+    def f(*route):
+        evs = [(s, tens[s]) for s in route]
+        for s, line, x in others:
+            # 10+ points and 10+ rebounds are 20+ PRA already: on that way to a double-double the combined leg is given.
+            if s in ddr.SUMS and math.floor(line) + 1 <= 10 * len(set(ddr.SUMS[s]) & set(route)):
+                continue
+            evs.append((s, x))
         q = {}
         for s, x in evs:
             q[s] = min(q.get(s, 1.0), x)
+        live = [s for s, x in q.items() if x < 1 - 1e-6]
+        if len(live) <= 3:
+            val = orthant(evs, rfun)
+        else:
+            # Four stats (all three parts at 10+ with a threes or combined leg): the three parts' own joint, times the
+            # leg's chance given the two of them it goes with most. It is the small term taken off, so the high side is the safe one.
+            base, extra = orthant([(s, q[s]) for s in route], rfun), [(s, q[s]) for s in live if s not in route]
+            cond = 0.0
+            for i, a in enumerate(route):
+                for b in route[i + 1:]:
+                    pair = orthant([(a, q[a]), (b, q[b])], rfun)
+                    if pair > 0:
+                        cond = max(cond, orthant([(a, q[a]), (b, q[b])] + extra, rfun) / pair)
+            val = base * min(1.0, cond)
         three = sum(1 for x in q.values() if x < 0.98) >= 3   # a near-certain leg (a star's 10+ points) is no third stat
-        return orthant(evs, rfun) * (tri_fix if three else 1.0)
-    P, R, A = ((s, tens[s]) for s in DD_PARTS)
-    return max(0.0, f(P, R) + f(P, A) + f(R, A) - 2 * f(P, R, A))
+        return val * (tri_fix if three else 1.0)
+    return max(0.0, f("pts", "reb") + f("pts", "ast") + f("reb", "ast") - 2 * f("pts", "reb", "ast"))
+
+
+DD_EXACT = DD_PARTS + ("tpm",)   # legs beside a double-double that are priced as what the slip is, with no r of the double-double's
 
 
 def dd_two(stat, line, p_dd, p_leg, r_dd, rfun=None, tens=None):
-    """(P(double-double and this Over), a note on how). A points, rebounds
-    or assists leg: exactly (dd_exact). Any other: the double-double's own r."""
-    if stat in DD_PARTS and rfun and tens:
+    """(P(double-double and this Over), a note on how).
+    Points, rebounds, assists: as what the slip is (dd_exact); logic leaves
+    nothing else. Threes: the same, the three parts' joint with the threes
+    leg on the stats' own r's. Held-out games (11-30) had the fitted r at
+    1.03 / 1.05 / 1.03 / 0.97 of the real rate at his 25th / median / 75th /
+    90th percentile threes line and this at 1.00 / 0.99 / 0.98 / 0.97, with
+    a smaller miss a player.
+    A combined stat (PRA and the like): the fitted r, or the slip as what it
+    is where that is lower. There the fitted r is the better of the two on
+    average (1.00 to 1.03 against 0.88 to 0.98, the copula of a sum with its
+    parts running short three ways), but the board shows the slips where a
+    fair value is most off, and the lower one cannot say more than the same
+    legs' pair slips on the board do. rfun must then answer for a combined
+    stat with a part (scan_kalshi.nest_r)."""
+    if stat in DD_EXACT and rfun and tens:
         return min(dd_exact([(stat, line, p_leg)], tens, rfun), p_dd, p_leg), EXACT
-    return sgp.joint(r_dd, p_dd, p_leg), None
+    j = sgp.joint(r_dd, p_dd, p_leg)
+    if stat in COMBINED and rfun and tens:
+        try:
+            ex = min(dd_exact([(stat, line, p_leg)], tens, rfun), p_dd, p_leg)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+            return j, None
+        if ex < j:
+            return ex, (f"held to {ex:.1%}, the slip priced as what it is (this leg with 10+ of two of points, rebounds and "
+                        f"assists): lower than the {j:.1%} the double-double's own r gives")
+    return j, None
 
 
 def dd_three(others, p_dd, r_dds, r_xy, rfun=None, tens=None, fix=None):
@@ -665,7 +705,8 @@ def main():
         and all(leg["stat"] in ("pts", "reb", "ast", "tpm") + (COMBINED if len(legs) == 2 else ()) for leg in legs if leg is not dd)
     n = len(legs)
     R = [[1.0] * n for _ in range(n)]
-    exact = logic and all(leg["stat"] in DD_PARTS for leg in legs if leg is not dd)   # no r of the double-double's is used (dd_exact)
+    # No r of the double-double's is used (dd_exact): two legs with a part or threes, three with two parts.
+    exact = logic and all(leg["stat"] in (DD_EXACT if len(legs) == 2 else DD_PARTS) for leg in legs if leg is not dd)
     for i in range(n):
         for j in range(i + 1, n):
             if exact and dd in (legs[i], legs[j]):
@@ -679,7 +720,12 @@ def main():
     if logic:
         i_dd = legs.index(dd)
         rest = [i for i in range(n) if i != i_dd]
-        rfun = lambda x, y: shrunk_r(d, by, p, x, y)[0]   # noqa: E731
+        def rfun(x, y):
+            if x in COMBINED or y in COMBINED:   # a sum with one of its parts: the Kalshi board's own r for them
+                import scan_kalshi
+                mean = {k: p.get(k + "_mean") for k in DD_PARTS}
+                return scan_kalshi.nest_r(x, y, mean, scan_kalshi.nest_own(scan_kalshi.nest_devs(p.get("recent_games") or [])))
+            return shrunk_r(d, by, p, x, y)[0]
         tens = dd_tens(p, parts, part_how)
         if n == 2:
             j, note = dd_two(legs[rest[0]]["stat"], legs[rest[0]]["line"], ps[i_dd], ps[rest[0]], R[i_dd][rest[0]], rfun, tens)

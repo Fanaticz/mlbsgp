@@ -22,10 +22,14 @@ tens    a double-double with 10+ of one of its parts, where logic gives a
         floor (10+ rebounds with 10+ points is a double-double).
 three   a double-double with two Overs at his median lines.
 
-Rows: unrelated legs; the fitted r by itself; the fitted r inside the logic
-(what prices); and with --structural the double-double with no r of its own
-(two of 10+ points, rebounds, assists on the stat pairs' copula, fitted to
-his double-double rate).
+exact   threes and combined-stat legs two ways: the fitted r, and the slip
+        priced as what it is (price.dd_exact), and the lower of the two.
+
+Rows: unrelated legs; the fitted r by itself; "as it prices" (price.dd_two,
+dd_three: a slip with a points, rebounds, assists or threes leg as what it
+is, a combined stat at the lower of that and the fitted r); and with
+--structural the first version of pricing a slip as what it is, the parts
+moved to fit his double-double rate.
 
 11-30, 16,370 held-out games, the fitted r inside the logic. Pairs, ratio at
 his 25th / median / 75th / 90th: points 1.02 / 1.04 / 1.03 / 1.03, rebounds
@@ -54,6 +58,7 @@ import sgp  # noqa: E402
 LINES = (("25th", 0.75), ("median", 0.5), ("75th", 0.25), ("90th", 0.10))   # the line, and how often he clears it
 PAIR_STATS = ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "tot")
 TRI_STATS = ("pts", "reb", "ast", "tpm")
+EXACT_STATS = ("tpm", "pra", "pr", "pa", "ra")   # "exact": these legs priced as what the slip is (price.dd_exact) beside the fitted r
 WHAT = [a for a in sys.argv[1:] if not a.startswith("-")] or ["pairs", "tens", "three"]
 STRUCTURAL = "--structural" in sys.argv   # slow: about 15 minutes more
 
@@ -90,7 +95,8 @@ def main():
         t[2] += n * (pred - act / n) ** 2
         t[3] += n
 
-    stats = sorted(set((PAIR_STATS if "pairs" in WHAT else ()) + (dd.PARTS if "tens" in WHAT else ())
+    import scan_kalshi   # nest_r: the r of a combined stat with one of its parts
+    stats = sorted(set((PAIR_STATS if "pairs" in WHAT else ()) + (dd.PARTS if "tens" in WHAT else ()) + (EXACT_STATS if "exact" in WHAT else ())
                        + (TRI_STATS if "three" in WHAT else ())), key=dd.STATS.index)
     for a, b in ((0, 1), (1, 0)):
         fits = {}
@@ -118,6 +124,11 @@ def main():
                 if (x, y) not in rs:
                     rs[x, y] = rs[y, x] = price.shrunk_r(d, by, p, x, y)[0]
                 return rs[x, y]
+            mean = {k: p.get(k + "_mean") for k in dd.PARTS}
+            own = scan_kalshi.nest_own(scan_kalshi.nest_devs(p.get("recent_games") or []))
+
+            def rboth(x, y):
+                return scan_kalshi.nest_r(x, y, mean, own) if x in dd.SUMS or y in dd.SUMS else rfun(x, y)
             tens = {s: min(0.998, max(0.002, sum(g[s] >= 10 for g in B) / n)) for s in dd.PARTS}
             fitted = dd_fit(tens, rate, rfun) if STRUCTURAL else None
 
@@ -132,10 +143,33 @@ def main():
                 r = r_dd(stat, po)
                 add(key + ("unrelated legs",), rate * po, act, n)
                 add(key + ("fitted r alone",), sgp.joint(r, rate, po), act, n)
-                add(key + ("with the logic",), price.dd_two(stat, line, rate, po, r, rfun, tens)[0], act, n)
+                if stat not in price.DD_EXACT + price.COMBINED:   # a game score: the fitted r is all there is
+                    return
+                try:
+                    add(key + ("as it prices",), price.dd_two(stat, line, rate, po, r, rboth, tens)[0], act, n)
+                except (ValueError, ZeroDivisionError, OverflowError):
+                    add(key + ("as it prices",), sgp.joint(r, rate, po), act, n)
                 if STRUCTURAL and stat in dd.PARTS:
                     add(key + ("structural",), price.dd_joint(fitted, rfun, [(stat, po)]), act, n)
 
+            if "exact" in WHAT:
+                for stat in EXACT_STATS:
+                    v = [dd.val(g, stat) for g in B]
+                    for lab, at in LINES:
+                        line = sorted(v)[int((1 - at) * n)] - 0.5
+                        po = sum(x > line for x in v) / n
+                        if line < 0.5 or not 0.03 < po < 0.97 or price.dd_forced([(stat, line)]):
+                            continue
+                        act = sum(1 for g, x in zip(B, v) if dd.is_dd(g) and x > line)
+                        key = (f"dd + {stat} over his {lab}",)
+                        add(key + ("unrelated legs",), rate * po, act, n)
+                        add(key + ("fitted r",), sgp.joint(r_dd(stat, po), rate, po), act, n)
+                        try:
+                            ex = min(price.dd_exact([(stat, line, po)], tens, rboth), rate, po)
+                        except (ValueError, ZeroDivisionError, OverflowError):
+                            continue
+                        add(key + ("as what it is",), ex, act, n)
+                        add(key + ("the lower",), min(ex, sgp.joint(r_dd(stat, po), rate, po)), act, n)
             if "pairs" in WHAT:
                 for stat in PAIR_STATS:
                     v = sorted(x for x in (dd.val(g, stat) for g in B) if x is not None)
@@ -158,8 +192,7 @@ def main():
                     for key in ((f"dd + {x} + {y} over his medians",), ("dd + any two over his medians",)):
                         add(key + ("unrelated legs",), rate * others[0][2] * others[1][2], act, n)
                         add(key + ("fitted r alone",), price.tri_shrunk([rate, others[0][2], others[1][2]], rd + [rfun(x, y)])[0], act, n)
-                        add(key + ("with the logic",), price.dd_three(others, rate, rd, rfun(x, y), rfun, tens, fix=1.0)[0], act, n)
-                        add(key + ("and DD_TRI_FIX",), price.dd_three(others, rate, rd, rfun(x, y), rfun, tens)[0], act, n)
+                        add(key + ("as it prices",), price.dd_three(others, rate, rd, rfun(x, y), rfun, tens)[0], act, n)
     last = None
     for key in order:
         pred, act, se, n = acc[key]
