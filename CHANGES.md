@@ -11,9 +11,9 @@ Max, 11-30: "Can I have a button on novig and Kalshi for a 'push to discord butt
   - 🏀 the game and its start (🏈 ⚽ 🏒 by sport; the team where the game's name is not known, as on a Kalshi slip)
   - 💰 the book's price, "Kalshi 5.34x (+434)"
   - ⚖️ the fair value
-  - 📈 the EV
+  - 📈 the EV, and the quarter-Kelly stake in units: "EV +14.4% · QK 0.83u" (Max, the same day, on the first cut: "That looks good. Show QK as well. But don't show $$")
   - then the link: the Novig app and a computer for a Novig slip, the game's page on Kalshi for a Kalshi slip.
-- **Gone from the message:** the stake (dollars and units), each leg's fair value, when the quote expires, the tab's name, the footer.
+- **Gone from the message:** the stake in dollars, each leg's fair value, when the quote expires, the tab's name, the footer.
 - First cut of the layout: Max is sending a mock-up, and it will be matched to that.
 - Checked against a stand-in webhook (`scripts/novig_alerts_check.js`, and the server run locally with the page open in a browser: the pill posts a Novig slip and a Kalshi slip, a Kalshi slip without the Kalshi passcode is refused). Not posted to the real channel: there is no webhook here.
 

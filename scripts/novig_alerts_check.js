@@ -46,8 +46,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(e.description.includes(`[Open in the Novig app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [on a computer ↗](https://novig.com/events/${two})`));
   assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[on a computer ↗](https://app.example/n/11111111-'));
   // the body: four lines, one emoji each, and no stake (Max, 11-30)
-  assert.deepStrictEqual(e.description.split('\n').slice(0, 4), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)', '⚖️ Fair +250', '📈 EV +7.1%']);
-  assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));
+  assert.deepStrictEqual(e.description.split('\n').slice(0, 4), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)', '⚖️ Fair +250', '📈 EV +7.1% · QK 0.60u']);
+  assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));   // the stake in units, never dollars
+  assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n'));   // no QK on a slip under fair
   assert.strictEqual(a.consider('nba', row({ ev: 0.085 })), 'already sent');   // under 2 points: nothing
   // moved 2+ points: the message is edited where it stands, no new message
   calls = [];
