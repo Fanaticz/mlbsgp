@@ -52,6 +52,11 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   // fair (3.5), so it is 3.5 x 1.05 = 3.675, up to the cent.
   assert.deepStrictEqual(e.description.split('\n').slice(0, 6), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)',
     '⬇️ Bet down to 3.68x (+268)', '⚖️ Fair +250', '📈 EV +7.1%', '🎯 QK 0.60u']);
+  // the QK line stops at 1 unit and does not say so (Max, 11-30)
+  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.00u\n'));
+  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes('\n🎯 QK 0.99u\n'));
+  assert.ok(A.embed(A.settings({ ALERT_QK_CAP: '0' }), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.48u\n'));
+  assert.ok(!/max|cap/i.test(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description));
   const far = o => A.embed(A.settings(o || {}), 'nba', row({ ev: 0.4286, slip_x: 5 })).description;
   assert.ok(far().includes('⬇️ Bet down to 4.50x (+350)'));   // a slip well over fair: 10% under its price
   assert.ok(far({ ALERT_BET_DOWN_DROP: '5' }).includes('⬇️ Bet down to 4.75x (+375)'));

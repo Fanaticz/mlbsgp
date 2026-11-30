@@ -36,6 +36,7 @@
 //                         kept +22% plays back behind the first two the pass reached)
 //   ALERT_MIN_TTL_S       a quote with less than this left is not sent: 10
 //   ALERT_UNIT            not used since 11-30: a message gives the stake in units, not dollars
+//   ALERT_QK_CAP          the most units a message's QK line shows: 1 (0: as it comes)
 //   ALERT_BET_DOWN_DROP   the message's "Bet down to" price is this many % under the price
 //                         it was sent at: 10 (0: no such line)
 //   ALERT_BET_DOWN_EV     and never a price that leaves less than this EV%: 5
@@ -68,6 +69,7 @@ function settings(env) {
     perGame: Math.max(0, Math.round(num(env.ALERT_MAX_PER_GAME, 0))),
     minTtl: num(env.ALERT_MIN_TTL_S, 10),
     unit: num(env.ALERT_UNIT, 200),
+    qkCap: Math.max(0, num(env.ALERT_QK_CAP, 1)),
     betDrop: Math.min(90, Math.max(0, num(env.ALERT_BET_DOWN_DROP, 10))),
     betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),
     rough: on(env.ALERT_ROUGH),
@@ -192,7 +194,9 @@ function embed(S, board, row, extra) {
       `📈 EV ${pct(row.ev)}`,
       // The quarter-Kelly stake in units on a line of its own, never in dollars (Max, 11-30: show QK as
       // well, but don't show $; then: make the QK on a separate line). A slip at or under fair has none.
-      row.qk > 0 ? `🎯 QK ${row.qk.toFixed(2)}u` : '',
+      // Never more than S.qkCap units (Max, 11-30: stop at 1 unit, and don't say it is a cap): a slip whose
+      // quarter Kelly is 1.48u reads "QK 1.00u", like any other.
+      row.qk > 0 ? `🎯 QK ${(S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk).toFixed(2)}u` : '',
       // A Kalshi slip has no link line (Max, 11-30: remove "Open the game on Kalshi", just make the heading
       // the link): its heading opens the combo on Kalshi.
       // A Novig slip keeps its line: the heading is the phone's link, which is a dead page on a computer,

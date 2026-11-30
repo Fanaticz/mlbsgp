@@ -2,6 +2,12 @@
 
 ## 2026-11-30 session
 
+### Discord message: the QK stops at 1 unit
+Max, 11-30: "For QK, max it off at 1 unit. Don't say max. Just stop at 1 unit."
+
+- The message's QK line never reads more than 1.00u (`novigAlerts.js`, `ALERT_QK_CAP`): a slip whose quarter Kelly is 1.48u reads "🎯 QK 1.00u", with nothing to say it was held there. Under 1 unit it reads as before.
+- The Discord message only. The page's QK $, its Bet button and the cards' ranking are the slip's own quarter Kelly, as they were.
+
 ### Discord: nothing is sent by itself any more
 Max, 11-30: "Don't make them auto send anymore."
 
