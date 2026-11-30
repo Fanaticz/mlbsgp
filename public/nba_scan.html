@@ -162,6 +162,16 @@
   .slip .kmsg { flex:1 1 100%; color:var(--txt); font-size:12.5px; }
   .slip .det { flex:1 1 100%; }
   @media (max-width:760px) { .slip .s1, .slip .s2 { flex-basis:100%; } .slip .slab { font-size:15px; } .slip .s1 .ev { font-size:17px; } }
+  /* A wide screen: a slip is one line (legs and EV, the numbers, then the bet), in columns that line up down the card. */
+  @media (min-width:1200px) {
+    .row.slip { gap:6px 22px; padding:8px 12px 8px 14px; }
+    .slip .s1 { flex:0 0 380px; }
+    .slip .s2 { flex:1 1 0; }
+    .slip .s3, .slip .s3.betform { flex:0 0 auto; min-width:330px; margin-top:0; flex-wrap:nowrap; }
+    .slip .s3 .sin { flex:none; overflow:visible; }
+    .slip .s3 .kb { min-width:98px; }
+    .slip .s3 .kmsg { flex:1 1 auto; }
+  }
   body.nobets .bet, body.nobets .betline, body.nobets .betform:not(.kbetrow) { display:none; }
   body.nobets .row.has { box-shadow:none; }
   body.nobets #hidebets { border-color:var(--accent); color:var(--accent); font-weight:600; }
