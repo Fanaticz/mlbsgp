@@ -35,11 +35,13 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   await a.flush();
   assert.strictEqual(posts.length, 1);
   const e = posts[0].embeds[0];
-  assert.strictEqual(e.title, 'Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');   // the heading: who and what, not just the name
-  assert.strictEqual(a.heading({ player: 'Emari Demercado', label: '22+ RUSH YDS · 1+ TD' }), 'Demercado: 22+ Rush, 1+ TD');
-  assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: '60+ YDS · 5+ REC' }), 'Shannon Jr.: 60+ Rec Yds, 5+ Rec');
-  assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Jokic 27+ PTS, Murray 22+ PTS');
-  assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'Stroud: 230+ Pass Yds, Collins 70+ Rec Yds');
+  assert.strictEqual(e.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');   // the heading: who and what, not just the name
+  assert.strictEqual(a.heading({ player: 'Emari Demercado', label: '22+ RUSH YDS · 1+ TD' }), 'Emari Demercado: 22+ Rush, 1+ TD');
+  assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: '60+ YDS · 5+ REC' }), 'Terrence Shannon Jr.: 60+ Rec Yds, 5+ Rec');
+  assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Nikola Jokic 27+ PTS, Jamal Murray 22+ PTS');
+  assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'C.J. Stroud: 230+ Pass Yds, Nico Collins 70+ Rec Yds');
+  assert.strictEqual(a.heading({ player: 'Luka Doncic + Austin Reaves', label: 'Doncic 35+ points · Reaves 20+ points' }), 'Luka Doncic 35+ points, Austin Reaves 20+ points');
+  assert.strictEqual(a.heading({ player: 'Nene', label: '10+ PTS · 8+ REB' }), 'Nene: 10+ PTS, 8+ REB');
   assert.strictEqual(a.heading({ player: 'TA&M @ TCU (NCAAB)', label: 'TA&M team total Under 80.5 · TCU team total Under 81.5' }), 'TA&M team total Under 80.5, TCU team total Under 81.5');
   const two = '11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
@@ -124,7 +126,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
   assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
   assert.strictEqual(posts.length, 2);
-  assert.strictEqual(posts[0].embeds[0].title, 'Spencer: 13+ PTS, 3+ 3PM · 3.75x · -2.0%');
+  assert.strictEqual(posts[0].embeds[0].title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · -2.0%');
   assert.strictEqual(a.verdict('nba', row({})), null);   // a push is not kept as an alert sent
   // a Kalshi slip: names Kalshi, links to its game on Kalshi, the team where no game name is known
   const kal = row({ book: 'kalshi', key: 'KXA,KXB', player: 'Trae Young', team: 'WSH', label: '15+ points · double-double', slip_x: 5.34, ev: 0.144, fair: 367,
@@ -132,7 +134,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   await a.push('kalshinba', kal, '');
   const k = posts[2].embeds[0];
   assert.strictEqual(posts[2].username, 'Kalshi Scan');
-  assert.strictEqual(k.title, 'Young: 15+ points, double-double · 5.34x · +14.4%');
+  assert.strictEqual(k.title, 'Trae Young: 15+ points, double-double · 5.34x · +14.4%');
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
   assert.deepStrictEqual(k.description.split('\n').slice(0, 5).map(l => l.split(' ')[0]), ['🏀', '💰', '⚖️', '📈', '🎯']);
   assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)') && k.description.includes('[Open the game on Kalshi ↗]'));

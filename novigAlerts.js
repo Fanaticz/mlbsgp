@@ -88,11 +88,13 @@ function typeOf(S, board, row) {
   return { key: `${gameOf(row)}|${board}|${group}`, rank };
 }
 
-// The message's heading: who and what, "Demercado: 22+ Rush, 1+ TD" (Max,
+// The message's heading: who and what, "Emari Demercado: 22+ Rush, 1+ TD" (Max,
 // 11-19: not just the name; it is the line a phone's notification shows).
-// One player: his last name, then the legs. Two players: the first one's last
-// name, unless the legs already name them (NBA teammates). A slip across a
-// game's own lines: the legs alone, which name the teams.
+// Full names (Max, 11-30: add first names; it was the last name alone). One
+// player: his name, then the legs. Two players: a leg that names one of them
+// by his last name ("Collins 70+ Rec Yds", NBA teammates' two legs) gets his
+// full name, and the first player's name leads unless the legs already start
+// with it. A slip across a game's own lines: the legs alone, which name the teams.
 const STAT_WORD = [['RUSH+REC YDS', 'Rush+Rec'], ['RUSH YDS', 'Rush'], ['PASS YDS', 'Pass Yds'], ['PASS ATT', 'Pass Att'],
                    ['PASS TD', 'Pass TD'], ['PTS+REB+AST', 'PRA'], ['YDS', 'Rec Yds'], ['REC', 'Rec'], ['CMP', 'Cmp'], ['CAR', 'Carries']];
 function heading(row) {
@@ -100,8 +102,16 @@ function heading(row) {
   for (const [a, b] of STAT_WORD) legs = legs.split(a).join(b);
   const who = String(row.player || '');
   if (/ v | @ /.test(who) || !who) return legs || who;
-  const last = who.split(' + ')[0].trim().split(' ').slice(1).join(' ') || who;
-  return !legs ? who : legs.startsWith(last + ' ') ? legs : `${last}: ${legs}`;
+  const names = who.split(' + ').map(n => n.trim()).filter(Boolean);
+  if (!legs) return who;
+  legs = legs.split(', ').map(leg => {
+    for (const name of names) {
+      const last = name.split(' ').slice(1).join(' ');
+      if (last && leg.startsWith(last + ' ')) return name + leg.slice(last.length);
+    }
+    return leg;
+  }).join(', ');
+  return legs.startsWith(names[0] + ' ') ? legs : `${names[0]}: ${legs}`;
 }
 
 const american = x => (x >= 2 ? '+' + Math.round((x - 1) * 100) : String(Math.round(-100 / (x - 1))));
