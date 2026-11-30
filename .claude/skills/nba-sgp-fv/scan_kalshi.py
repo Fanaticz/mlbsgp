@@ -868,9 +868,32 @@ def dd_tens(p, info, rows, a):
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
 
 
-def dd_again(c):
-    """A double-double row's fair value at its legs' prices as they are now: the r's and 10+
-    chances the pass gave it, inside the same logic (a refresh, a bet, the Open bets page)."""
+def implied_r(j, a, b):
+    """The copula r that gives two legs at a and b the joint j."""
+    lo, hi = -0.999, 0.999
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sgp.joint(mid, a, b) < j else (lo, mid)
+    return (lo + hi) / 2
+
+
+def dd_again(c, a=None):
+    """A double-double row's fair value at its legs' prices as they are now, by the pass's own
+    rules (a refresh, a bet, the Open bets page): the r's the pass gave it, and the 10+ chances
+    read again off Kalshi's 10+ markets where they have a tight book (the pass's otherwise)."""
+    tens = dict(c.get("dd_tens") or {})
+    ids = c.get("dd_ten_ids") or {}
+    if ids and a is not None:
+        _, d = call("GET", "/markets", query={"tickers": ",".join(ids.values()), "limit": 10}, signed=False)
+        book = {m["ticker"]: m for m in d.get("markets") or []}
+        for s, t in ids.items():
+            try:
+                bid, offer = float(book[t]["yes_bid_dollars"]), float(book[t]["yes_ask_dollars"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
+                tens[s] = round(sgp.devig_worst(offer, 1 - bid)[0], 4)
+        c["dd_tens"] = tens
     i = next(n for n, L in enumerate(c["legs"]) if L["stat"] == "dd")
     D, rest = c["legs"][i], [L for n, L in enumerate(c["legs"]) if n != i]
     pair = c.get("dd_pair") or {}
@@ -878,10 +901,13 @@ def dd_again(c):
     def rfun(x, y):
         return pair[",".join(sorted((x, y), key=price.ORDER.index))]
     if len(rest) == 1:
-        c["j"], note = price.dd_two(rest[0]["stat"], rest[0]["line"], D["p"], rest[0]["p"], c["dd_r"][0], rfun, c.get("dd_tens"))
+        c["j"], note = price.dd_two(rest[0]["stat"], rest[0]["line"], D["p"], rest[0]["p"], c["dd_r"][0], rfun, tens)
         c["devig_r"] = sgp.devig_r(c["j"], rest[0]["p"], D["p"])
+        if c.get("dd_exact"):
+            c["r"] = implied_r(c["j"], rest[0]["p"], D["p"])
     else:
-        c["j"], note = price.dd_three([(L["stat"], L["line"], L["p"]) for L in rest], D["p"], c["dd_r"], c["rs"][0], rfun, c.get("dd_tens"))
+        rxy = c["rs"][0] if c.get("rs") else c["r"]
+        c["j"], note = price.dd_three([(L["stat"], L["line"], L["p"]) for L in rest], D["p"], c["dd_r"], rxy, rfun, tens)
     c.pop("dd_note", None)
     if note:
         c["dd_note"] = note
@@ -942,6 +968,8 @@ def candidates(a):
             if not D or D["p"] < getattr(a, "dd_min", 0.15) - 1e-9:
                 return []
             tens = dd_tens(p, info, rows, a)
+            # Kalshi's own 10+ markets, for a refresh to read those chances again (dd_again).
+            ten_ids = {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}
             pair = {}   # the r's of his stats with each other, kept on the row for a refresh
 
             def rfun(x, y):
@@ -957,13 +985,16 @@ def candidates(a):
                 for n, (s, lb) in enumerate(with_):
                     if lb["p"] < a.leg_min - 1e-9 or price.dd_forced([(s, lb["line"])]):
                         continue
-                    r = price.shrunk_r(d, by, p, s, "dd", lb["p"])[0]
+                    exact = s in price.DD_PARTS   # priced as what it is, with no r of the double-double's (price.dd_exact)
+                    r = None if exact else price.shrunk_r(d, by, p, s, "dd", lb["p"])[0]
                     j, note = price.dd_two(s, lb["line"], D["p"], lb["p"], r, rfun, tens)
                     if not 0 < j < 1:
                         continue
                     lb = {k: v for k, v in lb.items() if k != "nv"}
-                    c = row_of(2, r, lb, D, kind="dd")
-                    c.update(j=j, devig_r=sgp.devig_r(j, lb["p"], D["p"]), dd_r=[r], dd_pair=pair, dd_tens=tens, turn=n,
+                    c = row_of(2, r or 0.0, lb, D, kind="dd")
+                    if exact:   # the r the page shows: the one that gives this chance at the two legs' prices
+                        c.update(r=implied_r(j, lb["p"], D["p"]), dd_exact=True)
+                    c.update(j=j, devig_r=sgp.devig_r(j, lb["p"], D["p"]), dd_r=[r], dd_pair=pair, dd_tens=tens, dd_ten_ids=ten_ids, turn=n,
                              alt=0 if lb is legs.get(s) or lb["id"] == legs[s]["id"] else 1)
                     if note:
                         c["dd_note"] = note
@@ -975,7 +1006,8 @@ def candidates(a):
                         continue
                     if {x, y} == {"pts", "tpm"} and 3 * (math.floor(legs["tpm"]["line"]) + 1) > legs["pts"]["line"]:
                         continue   # the threes leg forces the points leg: two legs, not three
-                    rd = [price.shrunk_r(d, by, p, s, "dd", L["p"])[0] for s, L in ((x, la), (y, lb))]
+                    exact = x in price.DD_PARTS and y in price.DD_PARTS
+                    rd = [0.0, 0.0] if exact else [price.shrunk_r(d, by, p, s, "dd", L["p"])[0] for s, L in ((x, la), (y, lb))]
                     rxy = rfun(x, y)
                     if rxy is None or min(rxy, *rd) < 0:
                         continue
@@ -990,8 +1022,11 @@ def candidates(a):
                          "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": ls,
                          "label": " · ".join(L["text"] for L in ls), "r": min(rxy, *rd), "rs": [rxy, rd[0], rd[1]], "j": j, "forced": False,
                          "devig_r": None, "book": "kalshi", "event": info["game"], "kind": "dd",
-                         "dd_r": rd, "dd_pair": pair, "dd_tens": tens, "turn": n, "alt": 0,
+                         "dd_r": rd, "dd_pair": pair, "dd_tens": tens, "dd_ten_ids": ten_ids, "turn": n, "alt": 0,
                          "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(L["p"] for L in ls)}
+                    if exact:
+                        c.update(dd_exact=True, r=rxy)
+                        c.pop("rs")   # the page reads "pair r's" off rs: there are none of the double-double's here
                     if note:
                         c["dd_note"] = note
                     if any(L.get("from") is not None for L in ls):
@@ -2001,9 +2036,9 @@ def reprice(c, a, read=None, memo=None):
         p = p if L.get("yes", True) else 1 - p   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi")
     new = [L["p"] for L in c["legs"]]
-    if new != old:
-        if c.get("kind") == "dd":   # a double-double slip: its own r's again, inside the same logic
-            dd_again(c)
+    if new != old or c.get("kind") == "dd":   # a double-double row is always rebuilt: its 10+ chances are read again too
+        if c.get("kind") == "dd":   # a double-double slip: by the pass's own rules again
+            dd_again(c, a)
         elif len(new) == 3:   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
         else:

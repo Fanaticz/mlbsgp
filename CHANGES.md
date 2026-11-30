@@ -2,6 +2,16 @@
 
 ## 2026-11-30 session
 
+### Kalshi NBA double-doubles: a double-double with a points, rebounds or assists leg is priced as the bet it is
+Max, 11-30, a screenshot of Diabate on the Kalshi NBA tab: "12+ rebounds · double-double" fair +210 (+20.7%) beside "10+ points · 12+ rebounds" fair +256 (+5.9%). "They should NOT have different FVs."
+
+- Why they differed: the two are the same bet for a man who never has 10 assists, but one was priced from the double-double's own fitted r with rebounds (0.91) and the other from points and rebounds' r (0.42). The +20.7% was not there.
+- Now (`price.dd_exact`): where every other leg is points, rebounds or assists, the slip is a statement about those three stats alone (that leg with 10+ points, or with 10+ of the third), and is priced as that on the stats' own r's and the 10+ lines' books, as the board's plain slips are. The double-double's fitted r has no say there. Diabate's two rows are both +256; Kessler's "15+ points · double-double" and "15+ points · 10+ rebounds" both +360.
+- Still never more than the double-double's own price: where its market sits under what the two 10+ lines imply, the double-double row is the lower of the two (Diabate "10+ points · double-double" +174 against "10+ points · 10+ rebounds" +169).
+- Three legs the same way where both other legs are parts, with the stat triples' own x0.96.
+- A refresh always rebuilds a double-double row, and reads the 10+ lines' books again. Rows already on the board are repriced by this rule on their next refresh or pass.
+- Threes and combined-stat legs (25+ PRA with a double-double) are still on the double-double's own r: see the next entry.
+
 ### Kalshi NBA double-doubles: the double-double leg is asked from 15%, not 30%
 Max, 11-30, on "the double-double leg must be 30% or better": "must be 30% or better??"
 

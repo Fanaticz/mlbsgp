@@ -381,10 +381,15 @@ def dd_joint(parts, rfun, overs=(), unders=()):
 #     a combined leg at or under that adds nothing, the slip is one leg.
 #   - Two of his legs can be a double-double by themselves (12+ points with
 #     10+ rebounds): the double-double leg adds nothing.
-#   - 10+ rebounds with a double-double is 10+ rebounds and 10+ of points or
-#     assists. So it is at least 10+ rebounds with 10+ points, which the two
-#     stats' own r prices: a floor under the fitted r's answer. The same for
-#     any part at 10 or more, and with a third leg in the slip.
+#   - A slip whose other legs are all points, rebounds or assists is a
+#     statement about those three stats and nothing else: 12+ rebounds with a
+#     double-double is 12+ rebounds with 10+ points, or with 10+ assists. It
+#     is priced as that, on the stats' own r's (dd_exact), so it can't
+#     disagree with the same bet written as two stat legs. The double-double's
+#     fitted r has no say there; it prices the legs logic does not settle
+#     (threes, the combined stats).
+#   - With a threes leg and a part at 10 or more, the legs with 10+ of
+#     another part are a double-double: a floor under the fitted r's answer.
 #   - Never more than any leg, or any pair of the legs, by itself.
 DD_IMPLIES = {"pra": 20, "pr": 10, "pa": 10, "ra": 10}
 # Three legs with a double-double: the three-way joint from pair r's runs high, as it does for
@@ -437,19 +442,46 @@ def tri_shrunk(ps, rs):
     return tri_joint(ps, [[1, rab, rac], [rab, 1, rbc], [rac, rbc, 1]]), k
 
 
+EXACT = "priced as what it is: these legs with 10+ of two of points, rebounds and assists, on those stats' own r's"
+
+
+def dd_exact(others, tens, rfun, tri_fix=1.0):
+    """P(double-double and these Overs) where every Over is points, rebounds
+    or assists: the slip is then a statement about those three stats alone
+    (12+ rebounds with a double-double is 12+ rebounds with 10+ points, or
+    with 10+ assists), so it is priced on their own r's, as the board's plain
+    slips are, and leaves the double-double's fitted r no say. Max, 11-30:
+    Diabate's 12+ rebounds with a double-double showed fair +210 beside +256
+    for his 10+ points with 12+ rebounds, the same bet for a man who never
+    has 10 assists. tens: {part: P(10+)}. tri_fix: taken off a term that is
+    three stats' joint (a three-leg slip carries the stat triples' own)."""
+    overs = [(s, q) for s, _, q in others]
+
+    def f(*ev):
+        evs = list(ev) + overs
+        q = {}
+        for s, x in evs:
+            q[s] = min(q.get(s, 1.0), x)
+        three = sum(1 for x in q.values() if x < 0.98) >= 3   # a near-certain leg (a star's 10+ points) is no third stat
+        return orthant(evs, rfun) * (tri_fix if three else 1.0)
+    P, R, A = ((s, tens[s]) for s in DD_PARTS)
+    return max(0.0, f(P, R) + f(P, A) + f(R, A) - 2 * f(P, R, A))
+
+
 def dd_two(stat, line, p_dd, p_leg, r_dd, rfun=None, tens=None):
-    """(P(double-double and this Over), a note when logic moved it)."""
-    j = sgp.joint(r_dd, p_dd, p_leg)
-    floor = min(dd_floor([(stat, line, p_leg)], rfun, tens), p_dd, p_leg) if rfun else 0.0
-    if j < floor:
-        return floor, f"raised from {j:.1%}: {math.floor(line) + 1}+ {stat} with 10+ of another part is a double-double"
-    return j, None
+    """(P(double-double and this Over), a note on how). A points, rebounds
+    or assists leg: exactly (dd_exact). Any other: the double-double's own r."""
+    if stat in DD_PARTS and rfun and tens:
+        return min(dd_exact([(stat, line, p_leg)], tens, rfun), p_dd, p_leg), EXACT
+    return sgp.joint(r_dd, p_dd, p_leg), None
 
 
 def dd_three(others, p_dd, r_dds, r_xy, rfun=None, tens=None, fix=None):
     """(P(double-double and both Overs), a note). others: [(stat, line,
     P(over))] x 2; r_dds: the double-double's r with each; r_xy: theirs."""
     (sx, lx, px), (sy, ly, py) = others
+    if sx in DD_PARTS and sy in DD_PARTS and rfun and tens:
+        return min(dd_exact(others, tens, rfun, DD_FLOOR_FIX), p_dd, sgp.joint(r_xy, px, py)), EXACT
     j, k = tri_shrunk([p_dd, px, py], [r_dds[0], r_dds[1], r_xy])
     j *= DD_TRI_FIX["tpm" in (sx, sy)] if fix is None else fix
     caps = [dd_two(sx, lx, p_dd, px, r_dds[0], rfun, tens)[0], dd_two(sy, ly, p_dd, py, r_dds[1], rfun, tens)[0],
@@ -633,8 +665,11 @@ def main():
         and all(leg["stat"] in ("pts", "reb", "ast", "tpm") + (COMBINED if len(legs) == 2 else ()) for leg in legs if leg is not dd)
     n = len(legs)
     R = [[1.0] * n for _ in range(n)]
+    exact = logic and all(leg["stat"] in DD_PARTS for leg in legs if leg is not dd)   # no r of the double-double's is used (dd_exact)
     for i in range(n):
         for j in range(i + 1, n):
+            if exact and dd in (legs[i], legs[j]):
+                continue
             other = next((k for k in (i, j) if legs[k] is not dd), i)   # the leg beside a double-double: its Over's chance
             r, how = shrunk_r(d, by, p, legs[i]["stat"], legs[j]["stat"],
                               ps[other] if legs[other]["side"] > 0 else 1 - ps[other])
