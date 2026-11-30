@@ -2875,7 +2875,7 @@ async function nvNbaReport() {
 // leg names) out?
 // Kalshi Pts + 3s, Kalshi NBA and Kalshi NBA 3-Leg show no slip with a leg under 30% (Max, 11-18; scan_kalshi.py
 // --leg-min stops asking them, this hides rows from older passes and rows a refresh moved under it).
-const nvLong = (league, row) => (league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri') && (row.legs || []).some(L => L.p < 0.30 - 1e-9);
+const nvLong = (league, row) => (league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri') && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.15 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
 function nvOut(league, row) {
   const O = NV_OUT[NV_PY_LEAGUE(league)];
   if (O && O.league && String(row.player || '').split(' + ').some(n => O.league.out.has(nvKeyX(n)))) return true;   // the NBA's own report

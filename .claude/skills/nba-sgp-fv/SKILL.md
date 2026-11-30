@@ -165,19 +165,21 @@ are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
 
 `scan_kalshi.py` asks them (the Kalshi NBA and Kalshi NBA 3-Leg tabs; the
 **Double-doubles** filter shows them alone). For every player whose
-double-double has a fair value of 30% or better (`--leg-min`, the boards'
-rule for every leg):
+double-double has a fair value of 15% or better (`--dd-min`; Max, 11-30,
+not the boards' 30%: that rule is for a leg stranded on a milestone well
+over his line, and a double-double has no line). The leg beside it keeps
+the 30% (`--leg-min`):
 
 - **Kalshi NBA:** the double-double with each of his other legs, both Yes:
   points, rebounds, assists and threes on both milestones beside his main
   line, PRA / points + rebounds / points + assists / rebounds + assists on
-  the one beside it. Up to 12 slips a player (42 to 61 on the 11-30 slate, as
-  the books moved). Their own allowance, `--dd-max` (200), going
+  the one beside it. Up to 12 slips a player (99 on 16 players on the 11-30
+  slate). Their own allowance, `--dd-max` (200), going
   round the players; which pairing leads moves on each hour. `--no-dd`
   leaves them out.
 - **Kalshi NBA 3-Leg:** the double-double with two of his points, rebounds,
   assists and threes at the milestones beside his main lines, where no
-  pair has a negative r (25 to 38 on the 11-30 slate).
+  pair has a negative r (59 on the 11-30 slate).
 - The double-double leg is the tighter of Novig's double-double book and
   Kalshi's own, as any leg (`scan.two_books`). Novig is never asked for
   its price on these slips.

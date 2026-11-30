@@ -33,8 +33,8 @@ What it asks, per player with open Kalshi props on a game that has not started:
      (nest_own; Max, 11-29), the league's alone under 30 games of his. Their own allowance,
      --nest-max (600), on top of --max, going round the players. --no-nest leaves them out.
   D  Double-doubles (Max, 11-30: Novig's quote refuses them, Kalshi combines them), for every
-     player whose double-double (Kalshi's KXNBA2D market) has a fair value of --leg-min or
-     better, as every leg on the board: the double-double with each of his other legs, both Yes. Points, rebounds,
+     player whose double-double (Kalshi's KXNBA2D market) has a fair value of --dd-min (15%) or
+     better; the leg beside it is held to --leg-min, as every other leg on the board: the double-double with each of his other legs, both Yes. Points, rebounds,
      assists and threes on both milestones beside his main line; PRA, points + rebounds,
      points + assists and rebounds + assists on the one beside it. Up to 12 slips a player.
      The double-double's fair value is the tighter of Novig's own double-double book and
@@ -935,7 +935,11 @@ def candidates(a):
         def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of):
             """His double-double with his other legs (D and D3 in the docstring)."""
             D = legs.get("dd")
-            if not D or D["p"] < a.leg_min - 1e-9:   # the board's rule for every leg (and server.js hides a row with a leg under it)
+            # The double-double leg has its own floor, --dd-min (0.15), not the board's 30% (Max, 11-30). That
+            # rule is for a leg stranded on a milestone well over his line; a double-double is one market
+            # with no line to be stranded on, and the r's were checked on players down to one in 20 games.
+            # The leg beside it keeps the 30%. server.js (nvLong) shows a row by the same two floors.
+            if not D or D["p"] < getattr(a, "dd_min", 0.15) - 1e-9:
                 return []
             tens = dd_tens(p, info, rows, a)
             pair = {}   # the r's of his stats with each other, kept on the row for a refresh
@@ -2303,6 +2307,8 @@ def main():
                     help="nbaline: the game lines a prop is asked with (default: all six)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="nba: no combined-stat slips (points + PRA and the like)")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
+    ap.add_argument("--dd-min", type=float, default=0.15,
+                    help="nba, nbatri: a double-double leg has a fair value of at least this (the leg beside it keeps --leg-min)")
     ap.add_argument("--dd-max", type=int, default=200, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",

@@ -2,6 +2,13 @@
 
 ## 2026-11-30 session
 
+### Kalshi NBA double-doubles: the double-double leg is asked from 15%, not 30%
+Max, 11-30, on "the double-double leg must be 30% or better": "must be 30% or better??"
+
+- Why it was 30%: the boards' rule for every leg (11-18), which the server also hides rows by. That rule is for a leg stranded on a Kalshi milestone well over a player's line. A double-double is one market with no line, and its r's were checked on players down to one double-double in 20 games.
+- Now: the double-double leg has its own floor, `--dd-min` 0.15 (`scan_kalshi.py`; `server.js` `nvLong` shows a row by the same floor). The leg beside it keeps the 30%.
+- Today's slate: 99 two-leg slips on 16 players (61 on 10 at 30%), 59 three-leg slips. Doncic, Tatum, Young, Castle and Flagg no longer depend on a point of price.
+
 ### Kalshi NBA: double-doubles, with every leg they pair with
 Max, 11-30, after Novig's quote refused every double-double slip: "They work for Kalshi." "Will need a lot of logic for all combos for Kalshi. Build it."
 
