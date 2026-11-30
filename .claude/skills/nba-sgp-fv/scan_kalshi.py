@@ -788,8 +788,8 @@ NEST_PARTS = {"pts": ("pts",), "reb": ("reb",), "ast": ("ast",), "pra": ("pts", 
               "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
 NEST_SERIES = {"KXNBAPRA": "pra", "KXNBAPR": "pr", "KXNBAPA": "pa", "KXNBARA": "ra"}
 # A combo's own page: the address Kalshi's app shares for one ("kalshi.com/combos?utm_source=kalshiapp_eventdetails&
-# marketTicker=KXMVECROSSCATEGORY-S...", found indexed 11-30). Kalshi's site turns this container's browser away,
-# so it is unchecked from here. server.js and nba_scan.html build the same address from a row's "combo".
+# marketTicker=KXMVECROSSCATEGORY-S...", found indexed 11-30). Max opened one the same day: the combo came up
+# with its three legs on it and a Buy Combo button. server.js and nba_scan.html build the same address from a row's "combo".
 COMBO_URL = "https://kalshi.com/combos?marketTicker={}"
 DD_SERIES = {"KXNBA2D": "dd"}   # Kalshi's double-double market: Yes / No at "0.5", one a player
 DD_WITH = ("pts", "reb", "ast", "tpm")   # asked with the double-double on both milestones beside his main line; the combined stats on one

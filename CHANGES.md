@@ -8,7 +8,7 @@ Max, 11-30: "why does the link not build a kalshi play", then "try again."
 - Why it didn't: the link was the game's page on Kalshi, the only address the code knew. A combo is a market of its own on Kalshi, made when the scanner asks for its price, and its ticker was never kept.
 - The address: `kalshi.com/combos?marketTicker=<the combo's ticker>`, the form Kalshi's own app shares a combo with (one such link is indexed, with a ticker of the same shape as ours).
 - Now: `scan_kalshi.ask` keeps the ticker on the row (`combo`); the page's Kalshi price link (`nba_scan.html`, `nvLink`) and the Discord message's heading (`novigAlerts.js`) open that combo. A row priced before this, or with no ticker, still opens the game's page.
-- Not checked from here: Kalshi's site turns this container's browser away, so the address was not opened. A live combo to try: `https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026JY22XAAHEIHJYPEY-UMGROFVNR` (no Bey 25+, yes Williamson 10+, yes Acuff 15+).
+- Checked by Max (Kalshi's site turns this container's browser away): `https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026JY22XAAHEIHJYPEY-UMGROFVNR` opened the combo with its three legs on it (no Bey 25+, yes Williamson 10+, yes Acuff 15+) and a Buy Combo button. "That worked."
 
 ### Discord message: "Bet down to" is 10% under the price
 Max, 11-30, on the line below: "instead of 5% EV, do like a 10% drop or something."
