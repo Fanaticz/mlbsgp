@@ -7,11 +7,12 @@ Max, 11-30: "Can I have a button on novig and Kalshi for a 'push to discord butt
 
 - **Button** (`nba_scan.html`): a small "Discord" pill beside the refresh button on every slip, on the Novig, Ladder and Kalshi pages. It posts that slip, as the board has it now, to the alerts' channel. Nothing is priced again and nothing is bet. The pill reads "sent ✓" for a few seconds, or says why not; pressing it again posts again.
 - **Route** (`server.js`, `POST /api/nba/novig-push`): behind the scanner's passcode, and the Kalshi passcode too for a Kalshi or Ladder slip. It works whether or not alerts are on and whatever the slip's EV; the automatic alerts' once-a-slip rule is left as it was.
-- **Message** (`novigAlerts.js`), for the button and the automatic alerts alike: the heading as before (who and what, the price, the EV: the line a phone's notification shows), then four lines, one emoji each:
+- **Message** (`novigAlerts.js`), for the button and the automatic alerts alike: the heading as before (who and what, the price, the EV: the line a phone's notification shows), then five lines, one emoji each:
   - 🏀 the game and its start (🏈 ⚽ 🏒 by sport; the team where the game's name is not known, as on a Kalshi slip)
   - 💰 the book's price, "Kalshi 5.34x (+434)"
   - ⚖️ the fair value
-  - 📈 the EV, and the quarter-Kelly stake in units: "EV +14.4% · QK 0.83u" (Max, the same day, on the first cut: "That looks good. Show QK as well. But don't show $$")
+  - 📈 the EV
+  - 🎯 the quarter-Kelly stake in units, "QK 0.83u", on a line of its own (Max, the same day, on the first cut: "That looks good. Show QK as well. But don't show $$", then "Make the QK on a separate line as well"); no such line on a slip at or under fair
   - then the link: the Novig app and a computer for a Novig slip, the game's page on Kalshi for a Kalshi slip.
 - **Gone from the message:** the stake in dollars, each leg's fair value, when the quote expires, the tab's name, the footer.
 - First cut of the layout: Max is sending a mock-up, and it will be matched to that.

@@ -7,8 +7,8 @@
 // Alerts only: nothing here, or anywhere in the app, places a Novig bet.
 // push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
 // included), whatever its EV and whether or not alerts are on.
-// A message is its heading (who and what, the price, the EV) over four lines led by an emoji: the
-// game and its start, the book's price, the fair value, the EV and the QK in units. No dollars (Max, 11-30).
+// A message is its heading (who and what, the price, the EV) over five lines led by an emoji: the
+// game and its start, the book's price, the fair value, the EV, the QK in units. No dollars (Max, 11-30).
 //
 // Settings (all from the environment):
 //   DISCORD_WEBHOOK_URL   the channel's webhook. Never logged or sent to the page.
@@ -108,8 +108,8 @@ const american = x => (x >= 2 ? '+' + Math.round((x - 1) * 100) : String(Math.ro
 const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 
 // The Discord message for a row. extra: { game, test, was }.
-// Four lines, each led by one emoji (Max, 11-30: remove the suggested $, make it like 4 emojis, make it
-// simpler): the game and its start, the book's price, the fair value, the EV with the quarter-Kelly
+// Five lines, each led by one emoji (Max, 11-30: remove the suggested $, make it like 4 emojis, make it
+// simpler): the game and its start, the book's price, the fair value, the EV, the quarter-Kelly
 // stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
 // line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
 // Kalshi and links to the game's page there, where the combo is built.
@@ -155,8 +155,10 @@ function embed(S, board, row, extra) {
       where ? `${SPORT(board)} ${where}` : '',
       `💰 ${book} ${row.slip_x.toFixed(2)}x (${american(row.slip_x)})`,
       `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`,
-      // The quarter-Kelly stake in units beside the EV, never in dollars (Max, 11-30: show QK as well, but don't show $).
-      `📈 EV ${pct(row.ev)}` + (row.qk > 0 ? ` · QK ${row.qk.toFixed(2)}u` : ''),
+      `📈 EV ${pct(row.ev)}`,
+      // The quarter-Kelly stake in units on a line of its own, never in dollars (Max, 11-30: show QK as
+      // well, but don't show $; then: make the QK on a separate line). A slip at or under fair has none.
+      row.qk > 0 ? `🎯 QK ${row.qk.toFixed(2)}u` : '',
       // The title is the phone's link too; this line is the one that looks like a link.
       kalshi ? `**[Open the game on Kalshi ↗](${url})**` :
         okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,

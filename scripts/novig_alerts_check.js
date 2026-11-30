@@ -45,10 +45,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
   assert.ok(e.description.includes(`[Open in the Novig app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [on a computer ↗](https://novig.com/events/${two})`));
   assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[on a computer ↗](https://app.example/n/11111111-'));
-  // the body: four lines, one emoji each, and no stake (Max, 11-30)
-  assert.deepStrictEqual(e.description.split('\n').slice(0, 4), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)', '⚖️ Fair +250', '📈 EV +7.1% · QK 0.60u']);
+  // the body: five lines, one emoji each, the stake in units on its own line (Max, 11-30)
+  assert.deepStrictEqual(e.description.split('\n').slice(0, 5), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)', '⚖️ Fair +250', '📈 EV +7.1%', '🎯 QK 0.60u']);
   assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));   // the stake in units, never dollars
-  assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n'));   // no QK on a slip under fair
+  assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n**['));   // no QK line on a slip under fair
   assert.strictEqual(a.consider('nba', row({ ev: 0.085 })), 'already sent');   // under 2 points: nothing
   // moved 2+ points: the message is edited where it stands, no new message
   calls = [];
@@ -134,7 +134,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(posts[2].username, 'Kalshi Scan');
   assert.strictEqual(k.title, 'Young: 15+ points, double-double · 5.34x · +14.4%');
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
-  assert.deepStrictEqual(k.description.split('\n').slice(0, 4).map(l => l.split(' ')[0]), ['🏀', '💰', '⚖️', '📈']);
+  assert.deepStrictEqual(k.description.split('\n').slice(0, 5).map(l => l.split(' ')[0]), ['🏀', '💰', '⚖️', '📈', '🎯']);
   assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)') && k.description.includes('[Open the game on Kalshi ↗]'));
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
