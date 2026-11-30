@@ -1672,6 +1672,19 @@ def kalshi_check(c):
     return None
 
 
+def position(ticker):
+    """(contracts held on the market, negative on the No side; dollars in), or (None, None) when the account holds none."""
+    _, d = call("GET", "/portfolio/positions", query={"ticker": ticker, "limit": 10})
+    for m in d.get("market_positions") or []:
+        if m.get("ticker") == ticker:
+            try:
+                return (float(m.get("position_fp") if m.get("position_fp") is not None else m.get("position") or 0),
+                        float(m.get("market_exposure_dollars") or 0) or None)
+            except (TypeError, ValueError):
+                pass
+    return None, None
+
+
 def open_rfq(ticker, stake, older=0):
     """(status, body) of a new request for quote on the combo. Kalshi allows the
     account one open request a market and answers 409 already_exists while an
@@ -1902,6 +1915,7 @@ def place(c, a, stake, min_x, min_ev):
     # under the same two limits; the bet returned says what was staked, and the page's button asks for the rest.
     yes = x = why = None
     first_stake = stake
+    pos0 = position(ticker)[0] or 0.0
     for stake in [stake] + ([a.stake] if stake > a.stake + 0.5 else []):
         st, d = open_rfq(ticker, stake)
         rfq = d.get("id") or (d.get("rfq") or {}).get("id")
@@ -1944,22 +1958,36 @@ def place(c, a, stake, min_x, min_ev):
     else:
         return None, why + (f" (nor for ${a.stake:g})" if stake != first_stake and why.startswith("not bet: Kalshi now pays") else "")
     # The maker confirms within 3 seconds and the trade prints a second later: read the position.
+    # It is compared with what was held before the request (pos0), so a bet added to a slip already
+    # held is not taken as made on the strength of the earlier one.
     pos = cost = None
+
+    def grew():
+        nonlocal pos, cost
+        pos, cost = position(ticker)
+        return pos is not None and abs(pos - pos0) > 1e-6
+
     for _ in range(6):
         time.sleep(1.5)
-        _, d = call("GET", "/portfolio/positions", query={"ticker": ticker, "limit": 10})
-        for m in d.get("market_positions") or []:
-            if m.get("ticker") == ticker:
-                try:
-                    pos = float(m.get("position_fp") if m.get("position_fp") is not None else m.get("position") or 0)
-                    cost = float(m.get("market_exposure_dollars") or 0) or None
-                except (TypeError, ValueError):
-                    pass
-        if pos:
+        if grew():
             break
+    else:
+        # An acceptance is not a trade: the maker has the last look, and one who does not confirm leaves
+        # nothing bought and the request open, so every later request on the combo is refused 409
+        # already_exists (Max, 11-30: Doncic, two slips "$100 in", no position on Kalshi). Unless Kalshi
+        # says the answer was executed, the request is withdrawn and the bet reported as not made.
+        _, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+        status = next((q.get("status") for q in d.get("quotes") or [] if q.get("id") == best[1]), None)
+        if status != "executed":
+            call("DELETE", f"/communications/rfqs/{rfq}")
+            time.sleep(1.5)
+            if not grew():
+                return None, (f"not bet: the maker did not confirm {x:.2f}x after it was accepted (Kalshi has the answer as "
+                              f"{status or 'gone'}). Nothing was bought and the request is withdrawn: press Bet again.")
+        pos = cost = None   # executed by Kalshi's word, with no position read to show for it: the side is unknown
     finish(c, yes, a.unit, a.kelly)
-    bet = {"ticker": ticker, "stake": stake, "x": x, "yes": yes, "contracts": abs(pos) if pos else None, "cost": cost,
-           "side": "yes" if pos and pos > 0 else "no" if pos and pos < 0 else "unknown", "at": time.time()}
+    bet = {"ticker": ticker, "stake": stake, "x": x, "yes": yes, "contracts": abs(pos - pos0) if pos is not None else None, "cost": cost,
+           "side": "unknown" if pos is None else "yes" if pos > pos0 else "no", "at": time.time()}
     return {"bet": bet, "row": c}, None
 
 

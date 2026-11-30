@@ -2,6 +2,15 @@
 
 ## 2026-11-30 session
 
+### Kalshi bet button: an accepted price the maker never confirmed is not a bet
+Max, 11-30, after the 409 below: "I just checked Kalshi and I have no open Luka bets." The board had both Doncic slips at "✓ $100 in".
+
+- Why: accepting a maker's answer is not a trade; the maker has the last look. With no confirmation nothing was bought, but the button reported "Accepted at 9.90x, but no position showed", the page saved the $100 as a bet, and the request was left open on Kalshi, which is what refused the next press with 409 already_exists.
+- Now (`scan_kalshi.py`, `place`): when no position shows after an acceptance, Kalshi is asked for the answer's status. Unless it is `executed`, the request is withdrawn, the position read once more, and the press reported as "not bet: the maker did not confirm". Nothing is saved on the page.
+- The position is compared with what was held before the press, so a bet added to a slip already held is judged on its own; the contracts reported are this bet's.
+- Page (`nba_scan.html`, `noPos`): a note of a bet on a Kalshi board is not counted once the account has been read and holds no such position, five minutes after it was saved, as the Open bets page already did. The two $100 Doncic notes stop counting on the next read of the account.
+- Checked against a stand-in for Kalshi's answers (confirmed, not confirmed, each with and without an earlier position, and executed with no position read), not the real account (no key here).
+
 ### Kalshi bet button: a leftover request for quote no longer blocks the bet
 Max, 11-30, a screenshot of the Kalshi scan: Doncic "35+ points · 6+ rebounds · 8+ assists", "Bet $29" answered "request for quote refused: 409 already_exists", five minutes after the last rescan.
 
