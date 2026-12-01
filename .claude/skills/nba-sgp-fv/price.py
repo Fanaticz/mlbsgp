@@ -16,7 +16,8 @@ bankroll), dollars = units x --unit (default $250, Max's unit).
 
 Each leg: <stat> <over|under> <line> [from <posted line>] odds <over> [<under>]
       or: <stat> <over|under> <line> [from <posted line>] odds novig
-  stat   pts, reb, ast, tpm (3pm / threes accepted), or a score leg: op = the
+  stat   pts, reb, ast, tpm (3pm / threes accepted); stl, blk, stk (steals,
+         blocks, steals + blocks; never stk beside stl or blk); or a score leg: op = the
          opponent's team total, tm = his team's total, tot = the game total
          (DK's "Team Total - IND" on a BKN player is op)
          dd = a double-double, with no line: "dd yes novig", "dd no novig",
@@ -58,13 +59,34 @@ STATS = {"pts": "pts", "points": "pts", "reb": "reb", "rebounds": "reb", "ast": 
          "assists": "ast", "tpm": "tpm", "3pm": "tpm", "threes": "tpm",
          "op": "op", "opp": "op", "tm": "tm", "team": "tm", "tot": "tot", "total": "tot",
          "dd": "dd", "double-double": "dd", "doubledouble": "dd",
-         "pra": "pra", "pr": "pr", "pa": "pa", "ra": "ra"}
+         "pra": "pra", "pr": "pr", "pa": "pa", "ra": "ra",
+         "stl": "stl", "steals": "stl", "blk": "blk", "blocks": "blk",
+         "stk": "stk", "stocks": "stk", "sb": "stk", "stl+blk": "stk"}
 SCORE = ("tot", "tm", "op")  # game total, his team's score, the opponent's score
 SIDES = {"over": 1, "o": 1, "yes": 1, "under": -1, "u": -1, "no": -1}
-ORDER = ["pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "tot", "tm", "op", "dd"]
+ORDER = ["stl", "blk", "stk", "pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "tot", "tm", "op", "dd"]
 COMBINED = ("pra", "pr", "pa", "ra")   # priced beside a double-double only (dd.py fits that r); Kalshi lists them
 DATA_PAIR = {("pts", "reb"): "pts_reb", ("pts", "ast"): "pts_ast", ("pts", "tpm"): "pts_3pm",
              ("reb", "tot"): "tot_reb", ("reb", "tm"): "tm_reb", ("reb", "op"): "op_reb"}
+# Steals, blocks and steals + blocks ("stk") with points, rebounds, assists and threes, and steals with
+# blocks (Max, 12-1): the data file carries each as <stat>_<other> ("stl_pts", "blk_3pm"), shrunk toward
+# rotation players of his minutes (scripts/nba_fetch_correlations.py: STOCK_PAIRS, with the held-out check).
+# Steals + blocks is never priced beside steals or blocks: one is part of the other (stock_clash).
+STOCKS = ("stl", "blk", "stk")
+DATA_PAIR.update({(a, b): f"{a}_{'3pm' if b == 'tpm' else b}" for a in STOCKS for b in ("pts", "reb", "ast", "tpm")})
+DATA_PAIR[("stl", "blk")] = "stl_blk"
+
+
+def stock_clash(stats):
+    """Steals + blocks in a slip with steals or with blocks: the same count twice, which no r here prices."""
+    return "stk" in stats and ("stl" in stats or "blk" in stats)
+
+
+def val(g, stat):
+    """A game's value of a stat; steals + blocks is the two added. None where the game has none."""
+    if stat == "stk":
+        return None if g.get("stl") is None or g.get("blk") is None else g["stl"] + g["blk"]
+    return g.get(stat)
 # Pairs the data file doesn't carry: shrink toward rotation players binned by
 # this box stat, like the data script does for its pairs. REB·AST moves with
 # minutes, as PTS·REB and PTS·AST do, so its role is minutes.
@@ -81,6 +103,10 @@ BINS = 5
 # ladders agree: their price over the count-model fair is their margin.
 UP_WEIGHT = {"pts": 0.8, "reb": 1.0, "ast": 1.0, "tpm": 1.0}
 DOWN_WEIGHT = {"pts": 0.0, "reb": 0.5, "ast": 0.5, "tpm": 0.5}
+# Steals, blocks and steals + blocks are counts of 0 to 3: the count model alone, both ways (not in the
+# 11-11 study; the scanners never shift one, a leg is read off a book on its own line).
+UP_WEIGHT.update({s: 1.0 for s in STOCKS})
+DOWN_WEIGHT.update({s: 1.0 for s in STOCKS})
 
 
 def _is_number(x):
@@ -153,7 +179,8 @@ def season_games(p, keep_short=False):
 def nb_over(p, stat, posted, target, p_posted):
     """Negative binomial through the posted line, with the player's own
     within-season dispersion; returns P(stat > target)."""
-    seasons = [[g[stat] for g in v] for v in season_games(p).values() if len(v) > 1]
+    seasons = [[x for x in (val(g, stat) for g in v) if x is not None] for v in season_games(p).values()]
+    seasons = [v for v in seasons if len(v) > 1]
     var = sum(sum((x - sum(v) / len(v)) ** 2 for x in v) for v in seasons) / sum(len(v) - 1 for v in seasons)
     mean = sum(sum(v) for v in seasons) / sum(len(v) for v in seasons)
     q = 1 / max(var / mean, 1.0001)
@@ -172,12 +199,17 @@ def nb_over(p, stat, posted, target, p_posted):
     return sf(math.ceil(target), mid)
 
 
+def stock_sd(p):
+    """sgp.stat_sd for steals + blocks: the within-season SD of the two added (short games left out)."""
+    return sgp.stat_sd({"recent_games": [dict(g, stk=val(g, "stk")) for g in p["recent_games"]]}, "stk")
+
+
 def leg_prob(p, leg):
     """(probability the leg hits, note)"""
     po = leg["p_over"] if "p_over" in leg else over_prob(leg["over"], leg["under"], leg["side"])
     note = leg.get("note", "")
     if leg["from"] is not None and leg["from"] != leg["line"]:
-        sd = sgp.stat_sd(p, leg["stat"])
+        sd = stock_sd(p) if leg["stat"] == "stk" else sgp.stat_sd(p, leg["stat"])
         mu = leg["from"] - sd * sgp.nppf(1 - po)
         normal = 1 - sgp.ncdf((leg["line"] - mu) / sd)
         up = leg["line"] > leg["from"]
@@ -218,12 +250,13 @@ def wcorr(p, a, b, weights):
     every game played."""
     xs, ys, ws = [], [], []
     for s, v in season_games(p, keep_short=True).items():
-        v = [g for g in v if g.get(a) is not None and g.get(b) is not None]  # scores can be missing
+        v = [(val(g, a), val(g, b)) for g in v]
+        v = [x for x in v if x[0] is not None and x[1] is not None]  # scores can be missing
         if len(v) < 3:
             continue
-        ma, mb = sum(g[a] for g in v) / len(v), sum(g[b] for g in v) / len(v)
-        for g in v:
-            xs.append(g[a] - ma); ys.append(g[b] - mb); ws.append(weights.get(int(s), 0.0))
+        ma, mb = sum(x for x, _ in v) / len(v), sum(y for _, y in v) / len(v)
+        for x, y in v:
+            xs.append(x - ma); ys.append(y - mb); ws.append(weights.get(int(s), 0.0))
     sw = sum(ws)
     sxx = sum(w * x * x for w, x in zip(ws, xs)); syy = sum(w * y * y for w, y in zip(ws, ys))
     if len(xs) < 10 or not sw or not sxx or not syy:
@@ -277,7 +310,7 @@ def shrunk_r(d, by, p, a, b, at=0.5):
     key = tuple(sorted((a, b), key=ORDER.index))
     if key[1] == "dd":   # a yes/no: its own fit (dd.py)
         return ddr.dd_r(d, by, p, key[0], at)
-    if key in DATA_PAIR:
+    if key in DATA_PAIR and DATA_PAIR[key] in p:
         pair = p[DATA_PAIR[key]]
         if "shrunk" in pair:
             return pair["shrunk"]["r"], "data file"
@@ -695,11 +728,17 @@ def main():
     # has no spread to shift it by (sgp.stat_sd divided by zero).
     if any(leg["stat"] in COMBINED for leg in legs) and not (dd and len(legs) == 2):
         raise SystemExit("a combined stat (pra, pr, pa, ra) is priced beside a double-double only, two legs")
+    stocks = [leg["stat"] for leg in legs if leg["stat"] in STOCKS]
+    if stock_clash(stocks):
+        raise SystemExit("steals + blocks beside steals or blocks is not priced: one is part of the other")
+    if stocks and dd:
+        raise SystemExit("steals and blocks are not priced beside a double-double (no r is fitted for the two)")
     name, rows = None, {}
     if ask_novig or dd or any(leg.get("novig") for leg in legs):
         need = ask_novig or any(leg.get("novig") for leg in legs)
         try:
             more = tuple(novig.EXTRA_TYPES) if any(leg["stat"] in COMBINED for leg in legs) else ()
+            more += tuple(novig.STOCK_TYPES) if stocks else ()
             name, rows = novig.ladder(novig.fetch(stats=(*novig.TYPES, *more, "dd")), hits[0])
         except OSError:
             if need:

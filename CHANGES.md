@@ -2,6 +2,18 @@
 
 ## 2026-12-01 session
 
+### Steals, blocks and steals + blocks: correlation data and a board on Novig, Kalshi and Polymarket
+Max, 12-1: "Let's add steals/blocks and steals+blocks. Build player correlation data. Novig and Kalshi and poly."
+
+- **Data** (`scripts/nba_fetch_correlations.py`, `public/data/nba_correlations.json`): every game in the log now carries `stl` and `blk`; each player has `stl_mean`, `blk_mean` and 13 new pairs, each with its unweighted, weighted and shrunk r like the points pairs: steals, blocks and steals + blocks (`stk`) with points, rebounds, assists and threes (`stl_pts`, `blk_reb`, `stk_3pm` ...) and `stl_blk`. Shrunk toward rotation players of his minutes (blocks with points or rebounds: minutes and blocks a game). The file goes from 20 MB to 25 MB.
+- **What the r's are**: small. League average +0.03 (steals with blocks) to +0.16 (steals + blocks with points); a 21-minute player runs about twice a 34-minute one. Fitted on every other game and checked on the rest (273 rotation players, three seasons), two Overs priced at these r's hit 1.00 to 1.03 times as often as priced (blocks + assists at 2+ blocks: 1.08); unrelated legs would have been 3% to 17% short.
+- **`price.py`**: `stl`, `blk`, `stk` legs (`"blk over 1.5 odds +180 -230"`). Not priced: steals + blocks beside steals or blocks, and any of the three beside a double-double.
+- **The boards**, the same slips on each: a player's steals, blocks or steals + blocks Over with his points, rebounds, assists or threes, and steals with blocks, where r is 0.10 or better (`--stock-r`), his three best by lift (`--per`), one slip a pair of stats. A steals or blocks leg is any line with a fair value of 30% to 85%, read off a book on that line and never shifted.
+  - Novig: `scan.py --kind stocks`, tab **NBA Stl + Blk** (`nbastk`). Novig's own books on these are 20c to 50c wide (none of 174 inside 4c), so the leg is Kalshi's book on the same line, held inside Novig's bid and ask. Its quote prices the slips; it refuses steals + blocks with steals or blocks.
+  - Kalshi: `scan_kalshi.py --league nbastk` (`KXNBASTL`, `KXNBABLK`, `KXNBASTOCK`), a fifth board in the Kalshi NBA tab.
+  - Polymarket: `scan_polymarket.py --league nbastk`, a fourth board in the Polymarket NBA tab. It lists no steals + blocks market, and its steals and blocks books are mostly dust orders, so a milestone with no tight book there takes Kalshi's on the same line.
+- **Checked**: dry runs on the 12-1 slate list 41 slips on 28 players (Novig), 80 (Kalshi) and 36 on 23 players (Polymarket); one live Novig pass priced all 41, 2 above fair; `price.py` by hand; `node --check` on the server and the page's script. **Not checked**: the new tabs in a browser, a Kalshi or Polymarket price (no keys here), a refresh or a Bet on one of these rows.
+
 ### Bet history: every bet kept, and where the edge was
 Max, 12-1: "Can we make it save all the Kalshi and Novig bets and then review them to try to understand edges."
 

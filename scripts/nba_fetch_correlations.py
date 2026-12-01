@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Pull NBA per-game logs from ESPN and compute per-player correlations
-between PTS-REB, PTS-AST and PTS-3PM over the last three seasons.
+between PTS-REB, PTS-AST and PTS-3PM over the last three seasons, and of
+steals, blocks and steals + blocks with points, rebounds, assists and threes
+(STOCK_PAIRS; Max, 12-1).
 
 Seasons use ESPN's convention of naming a season by the year it ends, so
 2027 = the 2026-27 season.
@@ -75,7 +77,7 @@ SITE_API = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba"
 # These are the defaults; gamelog_columns() re-reads them from each payload's
 # labels in case ESPN reorders. The 3PT cell is a "made-attempted" string like
 # "3-5"; we take the made part.
-DEFAULT_COLS = {"MIN": 0, "PTS": 13, "REB": 7, "AST": 8, "3PT": 3}
+DEFAULT_COLS = {"MIN": 0, "PTS": 13, "REB": 7, "AST": 8, "3PT": 3, "BLK": 9, "STL": 10}
 
 # Game-scoring stats correlated against the player's REB: final game total
 # (both teams, incl. OT), his team's score, and the opponent's score.
@@ -95,6 +97,28 @@ SCORE_KEYS = ("tot", "tm", "op")
 SHRINK_COVARIATE = {"pts_reb": ("min_mean", "reb_mean"), "pts_ast": "min_mean",
                     "pts_3pm": "tpm_mean", "tot_reb": "reb_mean", "tm_reb": "reb_mean",
                     "op_reb": "reb_mean"}
+# Steals, blocks and steals + blocks ("stk") against points, rebounds, assists and threes, and
+# steals against blocks (Max, 12-1: add steals / blocks and steals + blocks, build player
+# correlation data). Each is the same within-season, recency-weighted r as the points pairs,
+# shrunk toward rotation players of his minutes: the r's are small (league average +0.03 to
+# +0.16) and come mostly through minutes, so they run higher for a 21-minute man (stk-pts
+# +0.21) than a 34-minute one (+0.11). Blocks with points or rebounds also rise with how many
+# he blocks, so those two take minutes and blocks a game. Fitted on every other game and
+# checked on the rest (273 rotation players, three seasons), a slip of two Overs at these r's
+# hit 1.00 to 1.03 times as often as priced on every pair but blocks + assists at 2+ blocks
+# (1.08); unrelated legs would have been 3% to 17% short. Steals + blocks is never paired
+# with steals or with blocks: one is part of the other.
+STOCK_STATS = ("stl", "blk", "stk")
+STOCK_PAIRS = tuple((a, b) for a in STOCK_STATS for b in ("pts", "reb", "ast", "tpm")) + (("stl", "blk"),)
+
+
+def pair_key(a: str, b: str) -> str:
+    """'stl_pts', 'blk_3pm': the data file's name for a pair (threes are '3pm', as in pts_3pm)."""
+    return f"{a}_{'3pm' if b == 'tpm' else b}"
+
+
+SHRINK_COVARIATE.update({pair_key(a, b): "min_mean" for a, b in STOCK_PAIRS})
+SHRINK_COVARIATE.update({"blk_pts": ("min_mean", "blk_mean"), "blk_reb": ("min_mean", "blk_mean")})
 SHRINK_POOL = {"min_mpg": 20.0, "min_games": 40}
 SHRINK_BINS = 5
 SHRINK_TAU2_FLOOR = 0.02 ** 2
@@ -286,6 +310,9 @@ def regular_season_games(
                 ast = _num(stats[cols["AST"]])
                 tpm = _made(stats[cols["3PT"]])
                 mins = _num(stats[cols["MIN"]])
+                # Steals and blocks ride along where ESPN has them: a game without them still
+                # counts for the other stats, and is left out of the steals and blocks r's.
+                stl, blk = _num(stats[cols["STL"]]), _num(stats[cols["BLK"]])
                 if pts is None or reb is None or ast is None or tpm is None:
                     continue
                 if eid:
@@ -294,6 +321,7 @@ def regular_season_games(
                 sc = _scores(m)
                 out.append({
                     "pts": pts, "reb": reb, "ast": ast, "tpm": tpm,
+                    "stl": stl, "blk": blk,
                     "min": 0.0 if mins is None else mins,
                     "date": (m.get("gameDate") or "")[:10],
                     "opp": (m.get("opponent") or {}).get("abbreviation") or "",
@@ -432,11 +460,45 @@ def _season_stats(games: list[dict]) -> dict:
         "reb_mean": round(sum(reb) / n, 2),
         "ast_mean": round(sum(ast) / n, 2),
         "tpm_mean": round(sum(tpm) / n, 2),
+        **_stock_means(games),
         "pts_reb": _pair(pearson(pts, reb), n),
         "pts_ast": _pair(pearson(pts, ast), n),
         "pts_3pm": _pair(pearson(pts, tpm), n),
         **{f"{k}_reb": _pair(*_score_reb(games, k)) for k in SCORE_KEYS},
     }
+
+
+def _stock(g: dict, stat: str) -> float | None:
+    """A game's value of a stat, steals + blocks ("stk") included. None where ESPN had no steals or blocks."""
+    if stat == "stk":
+        return None if g.get("stl") is None or g.get("blk") is None else g["stl"] + g["blk"]
+    return g.get(stat)
+
+
+def _stock_means(games: list[dict]) -> dict:
+    """Steals and blocks a game, over the games that have them."""
+    out = {}
+    for k in ("stl", "blk"):
+        v = [g[k] for g in games if g.get(k) is not None]
+        out[f"{k}_mean"] = round(sum(v) / len(v), 2) if v else None
+    return out
+
+
+def stock_corr(games: list[dict], yrs: list[int], ws: list[float]) -> dict:
+    """{pair: {"unweighted", "weighted"}} for STOCK_PAIRS, as the points pairs are measured:
+    each stat centered on its season mean, every game played, the weighted r on the season
+    weights with its Kish n for the test."""
+    out = {}
+    for a, b in STOCK_PAIRS:
+        rows = [(_stock(g, a), _stock(g, b), y, w) for g, y, w in zip(games, yrs, ws)]
+        rows = [r for r in rows if r[0] is not None and r[1] is not None]
+        ys = [r[2] for r in rows]
+        dfx = len(set(ys)) - 1
+        ca, cb = _centered([r[0] for r in rows], ys), _centered([r[1] for r in rows], ys)
+        wk = weighted_pearson(ca, cb, [r[3] for r in rows])
+        out[pair_key(a, b)] = {"unweighted": _pair(pearson(ca, cb), len(rows) - dfx),
+                               "weighted": _pair(wk[0] if wk else None, wk[1] - dfx if wk else None)}
+    return out
 
 
 def _centered(vals: list[float], seasons: list[int]) -> list[float]:
@@ -526,7 +588,8 @@ def add_shrinkage(players: list[dict]) -> dict:
     fits = {}
     for pair, cov in SHRINK_COVARIATE.items():
         def usable(p: dict) -> bool:
-            return p[pair]["weighted"]["r"] is not None and bool(p["effective_n"])
+            return (pair in p and p[pair]["weighted"]["r"] is not None and bool(p["effective_n"])
+                    and all(p.get(c) is not None for c in (cov if isinstance(cov, tuple) else (cov,))))
         pool = [p for p in players if usable(p)
                 and p["min_mean"] >= SHRINK_POOL["min_mpg"]
                 and p["n_games"] >= SHRINK_POOL["min_games"]]
@@ -577,6 +640,7 @@ def process_player(
     min_mpg: float, team_map: dict[str, dict], recent: list[int], short_frac: float
 ) -> dict | None:
     by_year: dict[int, list[dict]] = {}
+    played: list[dict] = []     # every game, in the order of yrs and ws (stock_corr)
     pts: list[float] = []
     reb: list[float] = []
     ast: list[float] = []
@@ -601,7 +665,7 @@ def process_player(
         for gm in g:
             pts.append(gm["pts"]); reb.append(gm["reb"]); ast.append(gm["ast"])
             tpm.append(gm["tpm"]); mins.append(gm["min"]); ws.append(w)
-            yrs.append(yr)
+            yrs.append(yr); played.append(gm)
             if gm["tot"] is not None:
                 scored.append(gm); scored_ws.append(w); scored_yrs.append(yr)
     n = len(pts)
@@ -665,6 +729,7 @@ def process_player(
         {"s": yr, "d": gm["date"], "opp": gm["opp"], "loc": gm["loc"],
          "res": gm["res"], "min": _i(gm["min"]), "pts": _i(gm["pts"]),
          "reb": _i(gm["reb"]), "ast": _i(gm["ast"]), "tpm": _i(gm["tpm"]),
+         **{k: _i(gm[k]) for k in ("stl", "blk") if gm[k] is not None},
          **{k: _i(gm[k]) for k in SCORE_KEYS if gm[k] is not None},
          **({"short": 1} if gm["short"] else {})}
         for yr in recent for gm in by_year.get(yr, [])
@@ -686,6 +751,7 @@ def process_player(
         "reb_mean": round(sum(reb) / n, 2),
         "ast_mean": round(sum(ast) / n, 2),
         "tpm_mean": round(sum(tpm) / n, 2),
+        **_stock_means(played),
         "pts_mean_weighted": round(sum(w * x for w, x in zip(ws, pts)) / W, 2),
         "pts_reb": {
             "unweighted": _pair(r_pr, n - dfx),
@@ -700,6 +766,7 @@ def process_player(
             "weighted": _pair(wp3[0] if wp3 else None, n_test),
         },
         **score_corr,
+        **stock_corr(played, yrs, ws),
         "by_season": by_season,
         "recent_games": recent_games,
     }

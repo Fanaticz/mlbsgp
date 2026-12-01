@@ -54,6 +54,15 @@ player sheet doesn't carry them: take Pinnacle's two-way price
 (`python3 dk_api.py pinnacle-nba-props` prints each game's total and team
 totals) and name it in the trailing line.
 
+Steals, blocks and steals + blocks are legs too (`stl`, `blk`, `stk`; Max,
+12-1): `"blk over 1.5 odds +180 -230"`. Their r's with points, rebounds,
+assists and threes are in the data file (`stl_pts`, `blk_reb`, `stk_ast` ...),
+small (+0.03 to +0.22). Not priced: `stk` beside `stl` or `blk` (one is part
+of the other), and any of the three beside a double-double. Novig's books on
+them are too wide for `odds novig`: give odds by hand. The slate scans are
+`scan.py --kind stocks`, `scan_kalshi.py --league nbastk` and
+`scan_polymarket.py --league nbastk` (see scan.py's docstring).
+
 A double-double is a leg with no line: `"dd yes novig"`, `"dd no novig"`, or
 `"dd yes odds +205 -250"` (Yes then No). See "Double-doubles" below.
 
