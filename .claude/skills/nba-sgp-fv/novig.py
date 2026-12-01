@@ -3,6 +3,7 @@
 
   python3 novig.py "Domantas Sabonis"          # the player's ladder
   python3 novig.py "Domantas Sabonis" ast 6.5  # one stat, nearest lines first
+  python3 novig.py "Rudy Gobert" blk           # steals (stl), blocks (blk), steals + blocks (stk)
 
 Reads Novig's public catalog (GET /v3/public/catalog/markets, no key, throttled
 per IP at the edge): every open pregame market with each outcome's best bid.
@@ -48,7 +49,13 @@ NHL_TYPES = {"g": "PLAYER_GOALS", "ast": "ASSISTS", "pts": "POINTS", "sog": "SHO
 EXTRA_TYPES = {"pra": "POINTS_REBOUNDS_ASSISTS", "pr": "POINTS_REBOUNDS", "pa": "POINTS_ASSISTS", "ra": "REBOUNDS_ASSISTS"}
 # dd: Novig's own double-double market, a Yes / No at "0.5" (price.py's dd leg, the NBA scan's DD slips).
 DD_TYPES = {"dd": "DOUBLE_DOUBLE"}
-ALL_TYPES = {**TYPES, **NFL_TYPES, **NHL_TYPES, **EXTRA_TYPES, **DD_TYPES}
+# Steals, blocks and steals + blocks ("stk"): the Steals + Blocks boards (scan.py --kind stocks, scan_kalshi.py
+# --league nbastk). BLOCKS is the NHL's blocked shots too, under the same key. Novig's own books on these run
+# 20c to 50c wide (12-1: none of 174 inside 4c), so a leg is priced off Kalshi's book on the same line where
+# that is tight (scan.two_books); its quote prices them with any other stat, but not steals + blocks with
+# steals or with blocks ("400 Invalid parlay combination").
+STOCK_TYPES = {"stl": "STEALS", "blk": "BLOCKS", "stk": "STEALS_BLOCKS"}
+ALL_TYPES = {**TYPES, **NFL_TYPES, **NHL_TYPES, **EXTRA_TYPES, **DD_TYPES, **STOCK_TYPES}
 STAT = {v: k for k, v in ALL_TYPES.items()}
 MAX_SPREAD = 0.04  # ask - bid on the Over, in probability
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
@@ -278,7 +285,7 @@ def american(p):
 
 def show(name, rows, stat=None, line=None):
     print(f"Novig · {name} · {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
-    for s in ([stat] if stat else [k for k in (*TYPES, "dd") if k in rows]):
+    for s in ([stat] if stat else [k for k in (*TYPES, *STOCK_TYPES, "dd") if k in rows]):
         rs = rows.get(s, [])
         if line is not None:
             rs = sorted(rs, key=lambda r: abs(r["line"] - line))
@@ -298,10 +305,11 @@ def main():
     stat = sys.argv[2].lower() if len(sys.argv) > 2 else None
     if stat == "3pm" or stat == "threes":
         stat = "tpm"
-    if stat and stat not in TYPES and stat != "dd":
-        raise SystemExit(f"stat {stat!r}: use pts, reb, ast, tpm or dd")
+    stat = {"steals": "stl", "blocks": "blk", "stocks": "stk"}.get(stat, stat)
+    if stat and stat not in TYPES and stat not in STOCK_TYPES and stat != "dd":
+        raise SystemExit(f"stat {stat!r}: use pts, reb, ast, tpm, stl, blk, stk or dd")
     line = float(sys.argv[3]) if len(sys.argv) > 3 else None
-    name, rows = ladder(fetch(stats=(*TYPES, "dd")), sys.argv[1])
+    name, rows = ladder(fetch(stats=(*TYPES, *STOCK_TYPES, "dd")), sys.argv[1])
     if not name:
         raise SystemExit(f"{sys.argv[1]!r}: not on Novig's open pregame NBA props (or ambiguous)")
     show(name, rows, stat, line)

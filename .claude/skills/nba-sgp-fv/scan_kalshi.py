@@ -8,6 +8,7 @@
   python3 scan_kalshi.py --league nbaline   # a player's prop with a game line (nbaline_candidates)
   python3 scan_kalshi.py --league nba3      # Points + Threes alone (the Kalshi Pts + 3s board)
   python3 scan_kalshi.py --league nbatri    # three legs on the high scorers (the Kalshi NBA 3-Leg board)
+  python3 scan_kalshi.py --league nbastk    # steals, blocks or steals + blocks with another of his stats (stock_candidates)
   python3 scan_kalshi.py --league nfl       # NFL: a player's own pairs and QB + teammate stacks, Overs and Unders (nfl_candidates)
   python3 scan_kalshi.py --league nflline   # NFL: a player's prop with a game line (nflline_candidates)
   python3 scan_kalshi.py --league nfltri    # NFL: three legs, props alone or two with a game line (the Kalshi NFL 3-Leg board)
@@ -115,6 +116,8 @@ API = "/trade-api/v2"
 SERIES = {"KXNBAPTS": "pts", "KXNBAREB": "reb", "KXNBAAST": "ast", "KXNBA3PT": "tpm"}
 NFL_SERIES = {"KXNFLREC": "rec", "KXNFLRECYDS": "yds", "KXNFLTD": "td", "KXNFLPASSATT": "att", "KXNFLPASSCOMP": "cmp",
               "KXNFLPASSYDS": "pyds", "KXNFLPASSTDS": "ptd", "KXNFLRSHATT": "car", "KXNFLRSHYDS": "ryds", "KXNFLRRYDS": "rry"}
+# Steals, blocks and steals + blocks ("stk"): the Steals + Blocks board (--league nbastk; Max, 12-1).
+STOCK_SERIES = {"KXNBASTL": "stl", "KXNBABLK": "blk", "KXNBASTOCK": "stk"}
 PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
 TRI_STATS = ("pts", "reb", "ast", "tpm")   # the three-leg board: points with two of the others
 # Three legs hit together a little less often than the three pair r's say. 56 players averaging
@@ -130,7 +133,7 @@ STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a be
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
 # A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them.
-GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline"), "nflall": ("nfl", "nflline", "nfltri")}
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk"), "nflall": ("nfl", "nflline", "nfltri")}
 REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
 
 
@@ -484,7 +487,8 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
 
 WORD = {"dd": "double-double", "pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "rec": "receptions", "yds": "receiving yards",
         "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards", "ptd": "passing TDs",
-        "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards", "pra": "pts + reb + ast"}
+        "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards", "pra": "pts + reb + ast",
+        "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 
 
 NFL_TEAM = {"JAC": "JAX", "WAS": "WSH"}   # Kalshi's team code -> Novig's and the data's
@@ -1474,6 +1478,104 @@ def candidates(a):
     return out + (nested[:nmax] if nmax else nested) + (dds[:dmax] if dmax else dds), d
 
 
+# The other exchange's steals and blocks books, for a board whose own are wide: None here; scan_polymarket.py sets
+# it to a read of Kalshi's (before -> kalshi_props' shape). 12-1, mid-morning: Polymarket's listings showed 47
+# steals and blocks milestones inside 5c, and with the orders under 10 shares left out (scan_polymarket.book)
+# 1 of the first 25 was; Kalshi had 72.
+STOCK_OTHER = None
+SAME_GAME_S = 12 * 3600   # the two exchanges' start times for one game are within this (Kalshi's is worked out)
+
+
+def stock_candidates(a):
+    """The Steals + Blocks board (--league nbastk; Max, 12-1: add steals / blocks and steals + blocks):
+    for every player with an open Kalshi steals (KXNBASTL), blocks (KXNBABLK) or steals + blocks
+    (KXNBASTOCK) market on a game that has not started, that leg with one of his points, rebounds,
+    assists, threes or points + rebounds + assists legs, and steals with blocks, both Yes
+    (scan.stock_pairs: the Novig board's own rule); and for a big man his points + rebounds + blocks,
+    three legs (scan.stock_trios).
+    A stock leg is any of his milestones ("2+ steals" is Over 1.5) with a fair value of --leg-min to
+    --hi, priced off the tighter of the two books on that line (scan.two_books), which today is
+    Kalshi's own: Novig lists the three markets 20c to 50c wide, so its book only holds a thin Kalshi
+    one inside its bid and ask. Nothing is shifted from another line. The other leg is the board's
+    usual one (pick_leg): the milestone beside his main line, and the one the other side of it.
+    The r's are his own, shrunk toward rotation players of his minutes (nba_correlations.json:
+    stl_pts, blk_reb, stk_ast ...; +0.03 to +0.22), so the legs are close to unrelated: a slip is
+    asked at --stock-r (0.10) or better, each player's --per (3) best by lift over unrelated legs,
+    one slip a pair of stats. Steals + blocks is never asked with steals or with blocks.
+    On Polymarket (STOCK_OTHER) a stock milestone with no tight book of its own takes Kalshi's
+    on the same line, held inside Polymarket's own bid and ask (scan.inside); its src says so."""
+    d, by = sgp.load()
+    key = {novig.norm(n): p for n, p in by.items()}
+    board = kalshi_props(a.before, dict(SERIES, KXNBAPRA="pra", **STOCK_SERIES))
+    markets = novig.fetch("NBA", scan.STATS + ("pra",) + price.STOCKS)
+    SEEN.update(kalshi=len(board), known=sum(1 for nm in board if nm in key), novig=len(markets))
+    try:
+        other = STOCK_OTHER(a.before) if STOCK_OTHER else {}
+    except (SystemExit, Exception) as e:  # noqa: BLE001  the other exchange unread: this one's own books alone
+        print(f"The other exchange's steals and blocks books were not read ({e})", file=sys.stderr)
+        other = {}
+    out = []
+    for nm, info in board.items():
+        p = key.get(nm)
+        if not p or not any(s in info["stats"] for s in price.STOCKS):
+            continue
+        there = other.get(nm) or {}
+        if there and abs(there["starts"] - info["starts"]) > SAME_GAME_S * 1000:
+            there = {}   # his next game there is not this one
+        _, rows = novig.ladder(markets, p["name"])
+        info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
+        others, stocks = {}, {}
+        for stat in scan.STOCK_WITH:
+            kal, nv = info["stats"].get(stat) or [], rows.get(stat, [])
+            who = p if stat in SERIES.values() else None   # a combined leg is read off a book or not taken (candidates)
+            L = pick_leg(stat, kal, nv, a, who) if kal else None
+            L2 = pick_leg(stat, kal, nv, a, who, skip=(L["line"],)) if L else None
+            others[stat] = [x for x in (L, L2) if x and x["p"] >= a.leg_min - 1e-9]
+        for stat in price.STOCKS:
+            nv = {r["line"]: r for r in rows.get(stat, [])}
+            for k in info["stats"].get(stat, []):
+                b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"))
+                o = None if b else next((x for x in there.get("stats", {}).get(stat, []) if x["line"] == k["line"]), None)
+                if o:
+                    b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"))
+                    if b:
+                        ok = lambda x: x if 0 < x < 1 else None   # noqa: E731
+                        b = (scan.inside(b[0], ok(k["bid"]), ok(k["ask"])), None, b[2], "Kalshi's book")
+                if not b or not a.leg_min - 1e-9 <= b[0] <= a.hi:
+                    continue
+                L = {"stat": stat, "side": "over", "line": k["line"], "p": b[0], "fair": sgp.american(b[0]), "width": b[2],
+                     "id": k["ticker"], "event": k["event"], "src": b[3]}
+                if k["line"] in nv and nv[k["line"]]["ids"].get("over"):   # Novig's Over on the same line, for its price on the slip
+                    L["nv"] = nv[k["line"]]["ids"]["over"]
+                stocks.setdefault(stat, []).append(L)
+        for ls in list(others.values()) + list(stocks.values()):
+            for L in ls:
+                L["text"] = f"{int(L['line'] + 0.5)}+ {NEST_WORD.get(L['stat']) or WORD[L['stat']]}"
+        for r, la, lb in scan.stock_pairs(d, by, p, stocks, others, a.stock_r, a.per):
+            j = sgp.joint(r, la["p"], lb["p"])
+            c = {"key": f"{la['id']},{lb['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
+                 "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(la), dict(lb)],
+                 "label": f"{la['text']} · {lb['text']}", "r": r, "j": j, "forced": False, "kind": "stocks",
+                 "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi", "event": info["game"],
+                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb)), "legs_x": 1 / (la["p"] * lb["p"])}
+            if la.get("from") is not None or lb.get("from") is not None:
+                c["model"] = True   # the other leg read off a higher Novig line (shift_leg): the page marks the slip *
+            out.append(c)
+        for rs, ls in scan.stock_trios(d, by, p, stocks, others):   # a big man's points + rebounds + blocks (Max, 12-1)
+            try:
+                c = scan.stock_trio_row(rs, ls, [L["text"] for L in ls])
+            except (ValueError, ZeroDivisionError, OverflowError):
+                continue
+            c.update(player=p["name"], id=p["athlete_id"], team=p.get("team_abbr") or info["team"], starts=info["starts"],
+                     book="kalshi", event=info["game"], rough=any(L["width"] > a.max_spread + 1e-9 for L in ls))
+            if any(L.get("from") is not None for L in ls):
+                c["model"] = True
+            out.append(c)
+    # The most lift over unrelated legs first, so a cut at --max drops the slips nearest to unrelated.
+    out.sort(key=lambda c: -c["j"] * c["legs_x"])
+    return (out[:a.max] if a.max else out), d
+
+
 def _markets(series):
     """Every open market of a Kalshi series (no key needed)."""
     out, cursor = [], None
@@ -2373,7 +2475,7 @@ def novig_leg(c, i, L, m, a, memo):
     carries `from` and the row is marked *). A combined stat is read off a book or not at all, as on a
     pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
     text, stat = L.get("text") or "a leg", L.get("stat")
-    if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat != "dd":
+    if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
     names = c["player"].split(" + ")
     name = names[i] if c.get("kind") == "mates" and i < len(names) else names[0]
@@ -2915,7 +3017,7 @@ def settled_legs(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nfl", "nflline", "nfltri", "cbb", "cfb", "soccer") + tuple(GROUPS))
+    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nfl", "nflline", "nfltri", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
@@ -2936,11 +3038,12 @@ def main():
                          "asking 20 cents or more, and leaves it there. Kalshi grants Advanced only to an account with such an order among its last 100")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
-    ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri: every leg of a slip has a fair value of at least this (teammates slips too)")
+    ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri, nbastk: every leg of a slip has a fair value of at least this (teammates slips too)")
     ap.add_argument("--max-fair", type=float, default=1000.0,
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +1000 since 12-1 (Max: remove long shots; "
                          "5 of a night's 381 slips), no limit from --leg-min until then")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes, and for an NFL stack")
+    ap.add_argument("--stock-r", type=float, default=0.10, help="nbastk: smallest r for a steals / blocks slip")
     ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
     ap.add_argument("--tri-r", type=float, default=0.03, help="nbatri: each of the three pair r's is at least this")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
@@ -2979,14 +3082,14 @@ def main():
         import copy
         b = copy.copy(a)
         b.league = league
-        b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 2
+        b.per = raw_per if raw_per is not None else 3 if league in ("nfltri", "nbastk") else 2
         b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400}.get(league, 200)
         return b
 
     def build(b):
         lg = b.league
         return (nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
-                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else candidates(b))
+                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
         a.per, a.max = board_args(a.league).per, board_args(a.league).max
