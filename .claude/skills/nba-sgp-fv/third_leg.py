@@ -18,7 +18,7 @@ PLAYER, PL, TL = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
 d,by=sgp.load(); ms=novig.fetch(stats=("pts","tpm")); nm,rows=novig.ladder(ms,PLAYER)
 P=next(r for r in rows["pts"] if r["line"]==PL); T=next(r for r in rows["tpm"] if r["line"]==TL)
 r=price.shrunk_r(d,by,by[PLAYER],"pts","tpm")[0]; j=sgp.joint(r,P["fo"],T["fo"]); base=[P["ids"]["over"],T["ids"]["over"]]
-ev_id=next(m["eventId"] for m in ms if novig.player_name(m)==nm)
+ev_id=novig.event_of(ms,nm)   # the game his ladder was read from (the first market under his name can be tomorrow's)
 q2s=[]
 for _ in range(3): q,_w=novig.parlay(base); q2s.append(q); time.sleep(1.2)
 q2=q2s[-1]; print(f"{nm} {int(PL+.5)}+ PTS · {int(TL+.5)}+ 3PM: fair {1/j:.2f}x · two-leg quotes {q2s} -> slip {novig.slip_multiplier(q2):.2f}x EV {j*novig.slip_multiplier(q2)-1:+.1%}")
