@@ -247,7 +247,8 @@ def poly_props(before=None, series=None, sizes=True, league="nba"):
     "ask", "size"}]}}}. "ticker" is the market's slug, the symbol a combo leg
     names. No key needed. series: accepted for candidates(), not used.
     sizes: read the book of each market whose bid and ask are inside the
-    widest spread a leg is read from, for the shares on its thinner side.
+    widest spread a leg is read from, for its bid and ask without the dust
+    (book) and the shares on the thinner of them.
     An NFL player's "team" is Kalshi's code for it, as scan_kalshi.nfl_on_team reads it."""
     types, out = NFL_TYPES if league == "nfl" else TYPES, {}
     back = {v: k for k, v in K.NFL_TEAM.items()}
@@ -273,7 +274,7 @@ def poly_props(before=None, series=None, sizes=True, league="nba"):
             for ks in who["stats"].values():
                 for k in ks:
                     if 0 < k["bid"] < k["ask"] < 1 and k["ask"] - k["bid"] <= SEEN.get("spread", scan.KALSHI["spread"]) + 1e-9:
-                        k["size"] = top_size(k["ticker"])
+                        k["bid"], k["ask"], k["size"] = book(k["ticker"])   # the listing's quote may be dust
     SEEN[league] = len(out)
     return out
 
@@ -281,7 +282,7 @@ def poly_props(before=None, series=None, sizes=True, league="nba"):
 def _row(m, slug, line=0.0, inv=False, **more):
     """A market as a row of scan_kalshi's game-line boards. inv: the row's Yes is the market's short side
     (the other team covering or winning), so its bid and ask are the market's turned round and its id ends INV."""
-    bid, ask = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
+    bid, ask, _ = quote(m, SEEN.get("spread", scan.KALSHI["spread"]))
     if inv:
         bid, ask = round(1 - ask, 4), round(1 - bid, 4)
     return dict({"line": line, "ticker": m["slug"] + (INV if inv else ""), "event": slug, "bid": bid, "ask": ask}, **more)
@@ -359,16 +360,39 @@ def cbb_rows(a):
     return games
 
 
-def top_size(slug):
-    """Shares on the thinner side of a market's best bid and ask, or None."""
+DUST = 10.0   # an order under this many shares is not a quote (book)
+
+
+def book(slug):
+    """A market's (bid, ask, shares on the thinner of the two), read off its order book with every order
+    under DUST shares left out: bid 0.0 or ask 1.0 where a side has no other order, the shares None then.
+    (0.0, 1.0, None) when the book can't be read. The listing's bestBidQuote and bestAskQuote count
+    orders of a hundredth of a share, which sit a cent apart on markets no one quotes (Max, 12-1: Simons
+    4+ assists read +102 off 0.02 shares at 49 / 50, the real orders 1 bid and 50 offered, the books
+    +480; the slip showed +74%)."""
     st, d = call("GET", f"/v1/markets/{slug}/book", signed=False)
-    md = d.get("marketData") or {}
-    try:
-        bid = max(md.get("bids") or [], key=lambda x: float(x["px"]["value"]))
-        ask = min(md.get("offers") or [], key=lambda x: float(x["px"]["value"]))
-        return min(float(bid["qty"]), float(ask["qty"]))
-    except (ValueError, KeyError, TypeError):
-        return None
+    md = d.get("marketData") if st == 200 and isinstance(d, dict) else None
+    if not md:
+        return 0.0, 1.0, None
+    def side(rows, best):
+        try:
+            real = [(float(x["px"]["value"]), float(x["qty"])) for x in rows or []]
+        except (ValueError, KeyError, TypeError):
+            return None
+        real = [x for x in real if x[1] >= DUST and 0 < x[0] < 1]
+        return best(real) if real else None
+    b, o = side(md.get("bids"), max), side(md.get("offers"), min)
+    return (b[0] if b else 0.0, o[0] if o else 1.0, min(b[1], o[1]) if b and o else None)
+
+
+def quote(m, spread):
+    """(bid, ask, shares) of a listed market: its listing's best bid and ask where they are wider than
+    spread or a side is empty (no leg is priced off those, and the real orders are no tighter), else
+    its order book's without the dust (book)."""
+    bid, ask = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
+    if 0 < bid < ask < 1 and ask - bid <= spread + 1e-9:
+        return book(m["slug"])
+    return bid, ask, None
 
 
 def fee(p):
@@ -506,11 +530,10 @@ def reprice(c, a):
         m = market(L["id"])
         if not m or m.get("closed") or m.get("status") != "MARKET_STATUS_OPEN":
             return "a leg is no longer open on Polymarket"
-        bid, ask_ = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
+        bid, ask_, size = quote(m, a.kalshi_spread)
         p = key.get(novig.norm(name))
         rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
         nv = next((r for r in rows if r["line"] == L["line"]), None)
-        size = top_size(L["id"]) if 0 < bid < ask_ < 1 and ask_ - bid <= a.kalshi_spread + 1e-9 else None
         b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size)
         if b and L.get("from") is None:
             L.update(p=b[0], fair=sgp.american(b[0]), width=b[2], src=b[3].replace("kalshi", "polymarket"))
@@ -543,7 +566,7 @@ def reprice_nfl(c, a):
         m = market(L["id"])
         if not m or not _open(m):
             return "a leg is no longer open on Polymarket"
-        bid, offer = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
+        bid, offer, _ = quote(m, a.kalshi_spread)
         if L.get("sell"):
             bid, offer = 1 - offer, 1 - bid
         if L.get("src") != "novig" and 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
@@ -611,7 +634,7 @@ def poly_check(c):
         m = market(L["id"])
         if not m or not _open(m):
             return "a leg is no longer open on Polymarket"
-        bid, offer = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
+        bid, offer, _ = quote(m, scan.KALSHI["spread"])
         lo, hi = (1 - offer, 1 - bid) if L.get("sell") else (bid, offer)
         if not lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
             return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on Novig, but Polymarket's own book on "

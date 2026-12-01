@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Polymarket: a leg is not priced off dust orders
+Max, 12-1: Simons 4+ assists · 15+ PRA showed +74.1%, the assists leg at +102 with the books at +420 to +480.
+
+- Polymarket's listed best bid and ask count orders of a hundredth of a share. They sit a cent apart on markets no one quotes: Simons 4+ assists was 0.02 shares at 49 / 50, the real orders 1 bid and 50 offered. The scanner read that as a 1c book.
+- `scan_polymarket.py` now reads each tight-looking market's order book and leaves out orders under 10 shares (`book`, `DUST`), on a pass, on a row's refresh and in the college check. On tonight's NBA board, 284 of 1,016 prop markets looked tight on the listing; 62 are.
+
 ### Polymarket: NFL and CBB tabs; the top tabs run Novig, Kalshi, Polymarket
 Max, 12-1: "Add NFL and cbb to Polymarket. Also, order the tabs novig, kalshi, then poly."
 
