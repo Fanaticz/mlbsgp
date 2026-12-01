@@ -74,7 +74,7 @@
   <div class="tiles" id="tiles"></div>
   <div class="bar">
     <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
-    <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="For the Kalshi bets now under fair (negative expected profit at today's lines): asks Kalshi's makers what they would pay now for each combo (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
+    <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="For the Kalshi bets now under fair (negative expected profit at today's lines) or with the line moved against them since the bet (negative CLV): asks Kalshi's makers what they would pay now for each combo (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
     <span class="sub" id="kal"></span>
   </div>
   <div class="note" id="note"></div>
@@ -152,8 +152,8 @@ $("again").onclick = load;
 let CASH = null, CASHING = false;
 $("cashb").onclick = async () => {
   if (CASHING) return;
-  // Only the bets now under fair are asked (Max, 12-1: just do cashouts on negative EV plays): a bet still
-  // above fair at today's lines is one to keep, and a request for a quote on it is a call for nothing.
+  // Only the bets under fair or with negative CLV are asked (Max, 12-1: just do cashouts on negative EV plays;
+  // then: quote the negative CLV ones too). The rest are ones to keep, and get no request for a quote.
   const tickers = under().map(b => b.ticker);
   if (!tickers.length) { CASH = { cash: {}, none: true, at: Date.now() }; render(); return; }
   CASHING = true; $("cashb").disabled = true; $("cashb").textContent = "Asking the makers…";
@@ -166,8 +166,11 @@ $("cashb").onclick = async () => {
   } catch (e) { CASH = { cash: {}, error: e.message, at: Date.now() }; render(); }
   CASHING = false; $("cashb").disabled = false; $("cashb").textContent = "Read cash-outs";
 };
-// The Kalshi bets now worth less than what is in them at the fair value shown: negative EV as the page counts it.
-const under = () => (D ? D.bets : []).filter(b => b.book === "kalshi" && b.ticker && b.p !== null && b.p >= 0 && b.pays > 0 && !b.skip && b.p * b.pays - b.in < 0);
+// The Kalshi bets asked: those now worth less than what is in them at the fair value shown (negative EV as the
+// page counts it), and those whose line has moved against them since the bet (Max, 12-1: quote the negative
+// CLV ones too): CLV under zero as the bet's box shows it, to a tenth of a percent.
+const under = () => (D ? D.bets : []).filter(b => b.book === "kalshi" && b.ticker && b.p !== null && b.p >= 0 && b.pays > 0 && !b.skip &&
+  (b.p * b.pays - b.in < 0 || (b.p0 > 0 && !b.warn && b.p / b.p0 - 1 <= -0.0005)));
 // A bet's three numbers, each a share of the dollars in (Max, 12-1: show EV% now and EV% then more clearly, and CLV%):
 //   EV now       today's fair chance × what the bet pays ÷ dollars in − 1
 //   EV when bet  the same at the fair chance it was bought at
@@ -240,9 +243,9 @@ function render() {
   if (CASH) {
     const got = bets.map(cashOf).filter(Boolean), take = got.filter(c => c.take > 0);
     parts.unshift(CASH.error ? `<b class="neg">Cash-outs not read</b>: ${esc(CASH.error)}.` :
-      CASH.none ? `<b>No cash-out asked</b>: no Kalshi bet is under fair at today's lines.` :
+      CASH.none ? `<b>No cash-out asked</b>: no Kalshi bet is under fair at today's lines or has a line that moved against it.` :
       `<b>Cash-outs read ${clock(CASH.at)}</b>: ${take.length ? `<b class="pos">${take.length} worth taking</b>, ${usd(sum(take, c => c.take))} over what they are worth at today's fair values` : "none pays more than the bet is worth at today's fair value"}` + (got.some(c => c.even) ? `, ${got.filter(c => c.even).length} about even` : "") +
-      ` (${got.length} Kalshi bet${got.length === 1 ? "" : "s"} asked: the ones now under fair). A cash-out is a maker's price for the size you hold, good for a few seconds: sell it on Kalshi.`);
+      ` (${got.length} Kalshi bet${got.length === 1 ? "" : "s"} asked: the ones now under fair or with negative CLV). A cash-out is a maker's price for the size you hold, good for a few seconds: sell it on Kalshi.`);
   }
   if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
   parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here.`);

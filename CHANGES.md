@@ -2,6 +2,11 @@
 
 ## 2026-12-01 session
 
+### Cash-outs: the negative CLV bets are asked too
+Max, 12-1: "Quote the negative CLV ones too."
+
+- "Read cash-outs" asks the makers about a Kalshi bet that is under fair at today's lines (negative EV) or whose fair chance has fallen since it was bet (CLV under zero as its box shows it, −0.1% or worse). A bet above fair with the line moved its way is still not asked.
+
 ### Cash-outs: the bets asked are listed at the top
 Max, 12-1: "Cash out didn't work" (the read had worked: 4 asked, 4 bids, all under fair; the answers sat on four bets among 55).
 
