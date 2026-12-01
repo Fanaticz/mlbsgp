@@ -200,6 +200,8 @@ def one_event(markets, name):
     two men and is not priced. A market with no subject id says nothing
     either way, so a catalog without them is filtered by game only."""
     mine = [m for m in markets if player_name(m) == name]
+    if ONLY_EVENTS:   # the games picked on the page: his props in one of those, not in a sooner game left unpicked
+        mine = [m for m in mine if m["eventId"] in ONLY_EVENTS]
     starts = {}
     for m in mine:
         starts[m["eventId"]] = min(starts.get(m["eventId"], m["startsTs"]), m["startsTs"])
@@ -216,6 +218,9 @@ def one_event(markets, name):
 
 
 SAID = set()   # names one_event has already written a line about
+# The games a pass was told to price (scan.py --events sets it), or None for every game. Without it a team on a
+# back-to-back picked for its second game had every player read from the first, and so no slip at all.
+ONLY_EVENTS = None
 
 
 def _two_men(name, why):

@@ -2,6 +2,20 @@
 
 ## 2026-12-01 session
 
+### A second reader went over the day's changes: what it found, fixed
+An independent read of everything changed on 12-1 (the Bet button's code had only been run against a made-up Kalshi).
+
+- **A position that could not be read passed for "holds nothing"** (`scan_kalshi.py`, `position`). On a slip already held, a failed first read followed by a refused acceptance read the old position as a new bet: "bought", in the log and the ledger, with nothing bought. A read that fails is now its own answer: before anything is sent the bet is refused ("your position could not be read… nothing was sent"), and after an acceptance it is never taken for "bought" or for "nothing bought".
+- A 401 / 403 on the acceptance, or on a read after it, lost the outcome (it came back as a plain refusal). It is treated as not known, and the position decides.
+- Kalshi's own no to an acceptance (the answer expired or was withdrawn: the commonest miss) read "may or may not have gone in" after nine seconds. It reads "not bet: Kalshi did not take the acceptance" after one look at the position. "May or may not" is kept for no answer and errors.
+- A soccer slip could be refused as "started" up to 50 minutes before kickoff (its start is Kalshi's guess): soccer is allowed the 90 minutes that guess is allowed elsewhere.
+- **Picking one game for a pass could return nothing** for a team on a back-to-back: every player was read from his sooner game, then left out for not being in the game picked. A picked game's props are read from that game.
+- **A failed catalog read mid-pass took every play off the board** for 150 seconds (the rows were sent as misses, which also removes last pass's copy). They are shown on the legs they have, marked rough (~) with the reason. A re-read no longer makes an old quote look new.
+- Bet history: a college or soccer bet's "close" was its own fair value back (those boards are not re-read): no close is kept for them. A note on a Kalshi board keeps its combo's ticker, so it settles by Kalshi's result and "Bring in Kalshi's history" does not add the same combo twice. The row kept with a bet is dropped a day after its game. A bet's id from the page can no longer reach the server's own objects.
+- The opened row's "Bet on Kalshi at …x" button also sends the price on it. Temporary files from an interrupted write are cleared at start.
+- **Checked**: `place()` against a made-up Kalshi through eleven cases (a read that fails first, a refusal on a slip already held, a timeout with and without a fill, a 403 on the acceptance); the ledger cases on a local server.
+- **Left**: nothing confirms that Kalshi's game and Novig's are the same game for a player on a back-to-back near tip-off (each site's soonest is used). The new CBB refresh step has no sanity check on what it writes.
+
 ### Bet history: a Novig or Polymarket NBA bet is graded off the box score
 - Novig has no account to read, so its bets were marked Won / Lost by hand. A bet on one NBA player's own props (points, rebounds, assists, threes, their sums, the double-double) is now graded from ESPN's box score once his game is final and four hours past its start: every leg hit is a win, any leg missed a loss (`nvLedgerGrade`, every half hour and on "Read results"). The bet says "graded off the box score", and the Won / Lost / Void buttons still change it.
 - Left for the hand, with the reason where there is one: a slip with two players or a game line, a player who did not play (Novig voids the leg and re-prices the slip), a push on a whole-number line, a win with no price kept, NFL and NHL bets.

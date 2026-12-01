@@ -2161,9 +2161,19 @@ def kalshi_check(c):
     return None
 
 
+UNREAD = object()   # position(): the account could not be read. Not the same as holding nothing.
+
+
 def position(ticker):
-    """(contracts held on the market, negative on the No side; dollars in), or (None, None) when the account holds none."""
-    _, d = call("GET", "/portfolio/positions", query={"ticker": ticker, "limit": 10})
+    """(contracts held on the market, negative on the No side; dollars in), (None, None) when the account
+    holds none, or (UNREAD, None) when Kalshi did not answer the read (an error, a refusal, no answer):
+    a bet is told from what was already held by this number, so "could not read" must not pass for "none"."""
+    try:
+        st, d = call("GET", "/portfolio/positions", query={"ticker": ticker, "limit": 10})
+    except Refused:
+        return UNREAD, None
+    if st != 200 or not isinstance(d, dict):
+        return UNREAD, None
     for m in d.get("market_positions") or []:
         if m.get("ticker") == ticker:
             try:
@@ -2485,12 +2495,14 @@ def reprice(c, a, read=None, memo=None):
     return None
 
 
-def started(c):
+def started(c, league=None):
     """Has the row's game started? "starts" is epoch ms on every board; a row with none is not held back.
     A Kalshi row's start is worked out (a market's occurrence_datetime less TIP_S, "about"), so it can be a
     few minutes early: ten minutes are allowed past it before a bet or a refresh is refused."""
     try:
-        return bool(c.get("starts")) and float(c["starts"]) + STARTED_GRACE_S * 1000 <= time.time() * 1000
+        # (a soccer row's start is Kalshi's own guess, allowed to sit up to SOCCER_KICK_S from the real kickoff: that much is allowed it here too)
+        grace = SOCCER_KICK_S if league == "soccer" else STARTED_GRACE_S
+        return bool(c.get("starts")) and float(c["starts"]) + grace * 1000 <= time.time() * 1000
     except (TypeError, ValueError):
         return False
 
@@ -2507,7 +2519,7 @@ def place(c, a, stake, min_x, min_ev):
     bet against the account's position in the combo: a positive position is
     Yes. Anything else comes back as bet["side"] != "yes" and the server
     stops the button."""
-    if started(c):
+    if started(c, a.league):
         return None, "not bet: the game has started"
     if a.league in OUTSIDE:
         # A college or soccer row's fair values are another book's as read on the pass (fv_at), and reprice
@@ -2539,14 +2551,31 @@ def place(c, a, stake, min_x, min_ev):
     yes = x = why = None
     first_stake = stake
     pos0, cost0 = position(ticker)
+    if pos0 is UNREAD:
+        # Nothing has been asked of anyone yet. Without this number a refused bet on a slip already held would
+        # read as bought (the old position taken for the new one).
+        return None, "not bet: your Kalshi position in this combo could not be read just now, and a bet is told from what is already held by it. Nothing was sent: press Bet again."
     pos0, cost0 = pos0 or 0.0, cost0 or 0.0
     pos = cost = None
+    unread = False   # the last read of the position failed: neither "bought" nor "nothing bought" can be said from it
 
     def grew():
         """Has the position in the combo changed from what was held before the request (pos0)?"""
-        nonlocal pos, cost
-        pos, cost = position(ticker)
+        nonlocal pos, cost, unread
+        got, spent = position(ticker)
+        unread = got is UNREAD
+        if unread:
+            return False
+        pos, cost = got, spent
         return pos is not None and abs(pos - pos0) > 1e-6
+
+    def withdraw():
+        try:
+            call("DELETE", f"/communications/rfqs/{rfq}")
+        except Refused:
+            pass
+
+    unsure = ("The bet may or may not have gone in: no position shows yet. Look at your Kalshi positions before pressing Bet again.")
 
     for stake in [stake] + ([a.stake] if stake > a.stake + 0.5 else []):
         st, d = open_rfq(ticker, stake)
@@ -2583,9 +2612,21 @@ def place(c, a, stake, min_x, min_ev):
                 continue
             # Sent once (retry=False): an acceptance that timed out may have been taken, and a second one would
             # be a second bet.
-            st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"}, retry=False)
-            if st not in (200, 204):
-                # No clear yes from Kalshi (a refusal, an error, no answer at all) is not a clear no: the position
+            try:
+                st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"}, retry=False)
+            except Refused as e:   # a 401 / 403 on the acceptance itself: not known to be a no
+                st, d = 0, {"message": f"refused: {e}"}
+            said = f"{st} {d.get('code') or d.get('message') or ''}".strip()
+            if st not in (200, 204) and 400 <= st < 500 and st not in (401, 403, 408, 429):
+                # Kalshi's own no (the answer expired, was withdrawn, or is not there): the commonest miss, and
+                # nothing was bought. One look at the position all the same, and it is said plainly.
+                time.sleep(2)
+                if not grew():
+                    if unread:
+                        return None, f"Kalshi refused the acceptance ({said}), and your position could not be read to be sure. " + unsure
+                    return None, f"not bet: Kalshi did not take the acceptance ({said}). Nothing was bought: press Bet again."
+            elif st not in (200, 204):
+                # No clear yes from Kalshi (an error, no answer at all) is not a clear no: the position
                 # says which. If it grew, the bet is in and is reported as any other; if not, the request is
                 # withdrawn, the position read once more, and the answer says that it is not known.
                 for _ in range(4):
@@ -2593,17 +2634,16 @@ def place(c, a, stake, min_x, min_ev):
                     if grew():
                         break
                 else:
-                    call("DELETE", f"/communications/rfqs/{rfq}")
+                    withdraw()
                     accepted = True   # withdrawn here: not once more on the way out
                     time.sleep(1.5)
                     if not grew():
-                        return None, (f"Kalshi did not confirm the acceptance ({st} {d.get('code') or d.get('message') or ''}".strip() + "). "
-                                      "The bet may or may not have gone in: no position shows yet. Look at your Kalshi positions before pressing Bet again.")
+                        return None, f"Kalshi did not confirm the acceptance ({said}). " + unsure
             accepted = True
             break
         finally:
             if not accepted:
-                call("DELETE", f"/communications/rfqs/{rfq}")
+                withdraw()
     else:
         return None, why + (f" (nor for ${a.stake:g})" if stake != first_stake and why.startswith("not bet: Kalshi now pays") else "")
     # The maker confirms within 3 seconds and the trade prints a second later: read the position.
@@ -2618,13 +2658,16 @@ def place(c, a, stake, min_x, min_ev):
         # nothing bought and the request open, so every later request on the combo is refused 409
         # already_exists (Max, 11-30: Doncic, two slips "$100 in", no position on Kalshi). Unless Kalshi
         # says the answer was executed, the request is withdrawn and the bet reported as not made.
-        _, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+        try:
+            _, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+        except Refused:
+            d = {}
         status = next((q.get("status") for q in d.get("quotes") or [] if q.get("id") == best[1]), None)
         if status != "executed":
-            call("DELETE", f"/communications/rfqs/{rfq}")
+            withdraw()
             time.sleep(1.5)
             if not grew():
-                if not status:
+                if not status or unread:
                     # The answer's status could not be read (the read failed, or the answer is not in it): nothing
                     # says the maker turned it down, so nothing here says the bet is not in.
                     return None, (f"The acceptance of {x:.2f}x was sent and Kalshi does not say what became of it. The bet may or may not "
@@ -2648,7 +2691,7 @@ def requote(c, a):
     is priced off Novig as a pass would (novig_leg), and any other leg with none
     fails the refresh instead of keeping an old fair value. College legs keep
     theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
-    if started(c):
+    if started(c, a.league):
         return None, "not priced again: the game has started"
     why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
