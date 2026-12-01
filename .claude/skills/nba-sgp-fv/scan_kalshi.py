@@ -2683,7 +2683,7 @@ def main():
         try:
             if a.upgrade:
                 try:
-                    st, d = call("POST", "/account/api_usage_level/upgrade")
+                    st, d = call("POST", "/account/api_usage_level/upgrade", {})   # an empty JSON body: with none Kalshi answers 400 invalid_content_type
                     out_["upgrade"] = "granted" if st in (200, 201) else f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
                 except Refused as e:
                     if not str(e).startswith("403"):
