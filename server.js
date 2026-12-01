@@ -2568,6 +2568,13 @@ const NV_SCAN_FILE = (() => {
   }
   return null;
 })();
+// Said at start, so the log shows whether the boards, the Kalshi bet log, the Bet button's off switch, the
+// combos already made and the alerts already sent outlive a redeploy: they do only on a volume (/data).
+const NV_STATE_KEPT = (() => {   // is the state directory on a disk of its own (a mounted volume), not the container's?
+  try { const fsx = require('fs'); return !!NV_SCAN_FILE && fsx.statSync(path.dirname(NV_SCAN_FILE)).dev !== fsx.statSync('/').dev; } catch (_) { return false; }
+})();
+console.log('State kept in: ' + (NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : 'nowhere (no writable directory)') +
+  (NV_STATE_KEPT ? ' (a volume: it outlives a redeploy)' : ' — NOT a volume: it is lost on every redeploy (mount one at /data)'));
 function nvBoard(key) {
   if (!NV_BOARDS.has(key)) {
     NV_BOARDS.set(key, { started: 0, finished: 0, total: 0, done: 0, players: 0, data: null, seconds: 0,

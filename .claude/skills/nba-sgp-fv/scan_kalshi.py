@@ -2476,7 +2476,8 @@ def place(c, a, stake, min_x, min_ev):
     # under the same two limits; the bet returned says what was staked, and the page's button asks for the rest.
     yes = x = why = None
     first_stake = stake
-    pos0 = position(ticker)[0] or 0.0
+    pos0, cost0 = position(ticker)
+    pos0, cost0 = pos0 or 0.0, cost0 or 0.0
     for stake in [stake] + ([a.stake] if stake > a.stake + 0.5 else []):
         st, d = open_rfq(ticker, stake)
         rfq = d.get("id") or (d.get("rfq") or {}).get("id")
@@ -2547,7 +2548,9 @@ def place(c, a, stake, min_x, min_ev):
                               f"{status or 'gone'}). Nothing was bought and the request is withdrawn: press Bet again.")
         pos = cost = None   # executed by Kalshi's word, with no position read to show for it: the side is unknown
     finish(c, yes, a.unit, a.kelly)
-    bet = {"ticker": ticker, "stake": stake, "x": x, "yes": yes, "contracts": abs(pos - pos0) if pos is not None else None, "cost": cost,
+    bet = {"ticker": ticker, "stake": stake, "x": x, "yes": yes, "contracts": abs(pos - pos0) if pos is not None else None,
+           # this bet's own dollars: the position's, less what the slip already held (a second bet on a slip read as both)
+           "cost": round(cost - cost0, 4) if cost is not None and cost > cost0 else cost,
            "side": "unknown" if pos is None else "yes" if pos > pos0 else "no", "at": time.time()}
     return {"bet": bet, "row": c}, None
 
