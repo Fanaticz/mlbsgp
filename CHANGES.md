@@ -2,6 +2,13 @@
 
 ## 2026-12-01 session
 
+### Open bets: EV now, EV when bet and CLV, side by side
+Max, 12-1, a screenshot of the page ("+9.3% · was +$79.20" under the dollar figure): "Show EV% now and EV% then better. More clear. And CLV% would be cool."
+
+- Each bet has three boxes under its name: **EV now** and **EV when bet**, each as a percent of the dollars in with the dollars under it, and **CLV**: fair chance now ÷ fair chance when bet − 1, with the two fair prices under it (−107 → +101). Above zero the line has moved the bet's way since it was made; below, against it. The small line that mixed a percent with a "was" in dollars is gone.
+- The second tile at the top gives the lot's EV when bet as a percent and its CLV (each bet's, weighted by the dollars in).
+- The "502" on Read cash-outs in the same screenshot was the server restarting for a deploy as it was pressed. The press before it did read Kalshi: 21 combos held, a bid on every one, so the makers do answer a request sized in contracts. It took 31 seconds for 21; with only the bets under fair asked it is a few.
+
 ### Cash-outs: only the bets now under fair are asked
 Max, 12-1: "Just do cashouts on negative EV plays."
 

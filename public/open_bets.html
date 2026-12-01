@@ -40,6 +40,12 @@
   .ev { font-size:17px; font-weight:650; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .lab { overflow-wrap:anywhere; }
   .roi { color:var(--muted); font-size:12px; text-align:right; white-space:nowrap; }
+  /* A bet's three numbers side by side: EV now, EV when bet, CLV. */
+  .stats { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:6px 0 2px; }
+  .stat { background:var(--row); border:1px solid var(--line); border-radius:8px; padding:5px 8px; min-width:0; }
+  .stat .k { color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
+  .stat .v { font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.25; }
+  .stat .n { color:var(--muted); font-size:11.5px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .nums { grid-column:1 / -1; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
   .nums b { color:var(--txt); font-weight:600; }
   .legs { grid-column:1 / -1; color:var(--muted); font-size:12px; }
@@ -162,6 +168,23 @@ $("cashb").onclick = async () => {
 };
 // The Kalshi bets now worth less than what is in them at the fair value shown: negative EV as the page counts it.
 const under = () => (D ? D.bets : []).filter(b => b.book === "kalshi" && b.ticker && b.p !== null && b.p >= 0 && b.pays > 0 && !b.skip && b.p * b.pays - b.in < 0);
+// A bet's three numbers, each a share of the dollars in (Max, 12-1: show EV% now and EV% then more clearly, and CLV%):
+//   EV now       today's fair chance × what the bet pays ÷ dollars in − 1
+//   EV when bet  the same at the fair chance it was bought at
+//   CLV          how far the fair price has moved since: fair chance now ÷ fair chance when bet − 1. Above zero the
+//                line moved the bet's way (it would cost more to buy now); below, against it. It is the part of
+//                the change in EV that the line made, and does not depend on the price taken.
+const pct1 = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
+function statsOf(b) {
+  const cell = (k, v, n, c, tip) => `<div class="stat" title="${esc(tip)}"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
+  const now = b.ok && b.in > 0 ? b.ev / b.in : null, then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
+  const clv = b.ok && b.p0 > 0 && !b.warn ? b.p / b.p0 - 1 : null;
+  return `<div class="stats">` +
+    cell(b.fresh ? "EV now" : "EV last priced", now === null ? "—" : pct1(now), now === null ? "not priced" : sgn(b.ev), now === null ? "" : cls(now), "Today's fair chance × what the bet pays − what is in, as a share of what is in") +
+    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "no fair value saved" : sgn(b.ev0), then === null ? "" : cls(then), "The same at the fair chance the bet was bought at") +
+    cell("CLV", clv === null ? "—" : pct1(clv), clv === null ? "&nbsp;" : `${am(b.p0)} → ${am(b.p)}`, clv === null ? "" : cls(clv), "Closing line value so far: fair chance now ÷ fair chance when bet − 1. Above zero the line has moved the bet's way since it was made; below, against it.") +
+    `</div>`;
+}
 // A Kalshi bet's cash-out line, and whether to take it.
 function cashOf(b) {
   const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
@@ -191,6 +214,8 @@ function render() {
   const risk = sum(bets, b => b.in), ev = sum(ok, b => b.ev), pays = sum(bets, b => b.pays || 0);
   const both = ok.filter(b => b.ev0 !== null), ev0 = sum(both, b => b.ev0), move = sum(both, b => b.ev - b.ev0);
   const okRisk = sum(ok, b => b.in);
+  // CLV of the lot: each bet's fair chance now over its fair chance when bet, weighted by the dollars in.
+  const clvOf = both.filter(b => b.p0 > 0), clvAll = clvOf.length ? sum(clvOf, b => b.in * (b.p / b.p0 - 1)) / (sum(clvOf, b => b.in) || 1) : 0;
   // A bet wins or it loses, so one evening's result is far from the expected one: the spread of the total, the bets taken as unrelated.
   const sd = Math.sqrt(sum(ok, b => b.p * (1 - b.p) * b.pays * b.pays));
   const stale = ok.filter(b => !b.fresh);
@@ -199,7 +224,7 @@ function render() {
     `<div class="tile main"><div class="k">Expected profit at today's lines</div><div class="v ${cls(ev)}">${ok.length ? sgn(ev) : "—"}</div>` +
       `<div class="n">${ok.length ? `${okRisk > 0 ? (ev >= 0 ? "+" : "−") + Math.abs(100 * ev / okRisk).toFixed(1) + "% of " + usd(okRisk) : ""} · ${ok.length} bet${ok.length === 1 ? "" : "s"}` : "no bet priced"}</div></div>` +
     `<div class="tile"><div class="k">Expected when the bets were made</div><div class="v ${both.length ? cls(ev0) : ""}">${both.length ? sgn(ev0) : "—"}</div>` +
-      `<div class="n">${both.length ? `lines since: <span class="${cls(move)}">${sgn(move)}</span>` + (both.length < ok.length ? ` · ${both.length} of ${ok.length} bets` : "") : "no fair value saved with the bets"}</div></div>` +
+      `<div class="n">${both.length ? `${pct1(ev0 / (sum(both, b => b.in) || 1))} then · lines since: <span class="${cls(move)}">${sgn(move)}</span> · CLV <span class="${cls(clvAll)}">${pct1(clvAll)}</span>` + (both.length < ok.length ? ` · ${both.length} of ${ok.length} bets` : "") : "no fair value saved with the bets"}</div></div>` +
     `<div class="tile"><div class="k">At risk</div><div class="v">${usd(risk)}</div><div class="n">${bets.length} open bet${bets.length === 1 ? "" : "s"}</div></div>` +
     `<div class="tile"><div class="k">Pays if every bet hits</div><div class="v">${usd(pays)}</div><div class="n">${ok.length > 1 ? `one result is about ±${usd(sd)} around the expected` : "&nbsp;"}</div></div>`;
   const k = D.kalshi || {};
@@ -242,7 +267,7 @@ function render() {
       `<div class="who"><span class="tag ${esc(b.book)}">${book.toUpperCase()}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : ""].filter(Boolean).join(" · "))}</small></div>` +
       `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
       `<div class="lab">${b.called ? `<span class="sub">The board called it “${esc(b.called)}”. Held on Kalshi:</span>` : b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
-      `<div class="roi">${b.ok && b.in > 0 ? (b.ev >= 0 ? "+" : "−") + Math.abs(100 * b.ev / b.in).toFixed(1) + "%" + (b.ev0 !== null ? ` · was ${sgn(b.ev0)}` : "") : ""}</div>` +
+      `<div class="roi"></div>` + statsOf(b) +
       `<div class="nums">${nums}</div>` +
       (legs ? `<div class="legs">${legs}${kept ? ` <span title="This leg has no book of its own to read (a higher line modelled from the main one, or held inside Kalshi's bid and ask): it kept its fair value.">(* not re-read)</span>` : ""}</div>` : "") +
       (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") + ((cashOf(b) || {}).html || "") + `</div>`;
