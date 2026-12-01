@@ -918,7 +918,8 @@ function pairR(p, a, b) {
   }
   const { knots, tau2 } = R_POOL[ck];
   if (!knots.length) return 0;
-  const prior = interpK(knots, p[cov] || 0), c = wcorrJS(p, u, v);
+  // minutes are read at the role he has now (his last 15 games, `role`), volume all-season
+  const prior = interpK(knots, (cov === "min_mean" && p.role && p.role[cov]) || p[cov] || 0), c = wcorrJS(p, u, v);
   if (!c) return prior;
   const w = tau2 / (tau2 + (1 - prior * prior) ** 2 / c.n);
   return w * c.r + (1 - w) * prior;

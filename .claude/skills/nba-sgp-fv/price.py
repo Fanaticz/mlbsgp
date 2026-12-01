@@ -320,7 +320,9 @@ def shrunk_r(d, by, p, a, b, at=0.5):
         return pair["weighted"]["r"] or 0.0, "data file (unshrunk)"
     weights = {int(k): v for k, v in d["weighting"]["per_game_season_weights"].items()}
     knots, tau2 = role_prior(d, by, key, weights)
-    prior = interp(knots, p[COVARIATE.get(key, "min_mean")])
+    cov = COVARIATE.get(key, "min_mean")
+    # minutes are read at the role he has now (his last 15 games), volume all-season
+    prior = interp(knots, (cov == "min_mean" and (p.get("role") or {}).get(cov)) or p[cov])
     r, n = wcorr(p, a, b, weights)
     if r is None:
         return prior, "role prior (too few games)"

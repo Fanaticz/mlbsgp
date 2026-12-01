@@ -128,6 +128,35 @@ def pair_key(a: str, b: str) -> str:
 SHRINK_COVARIATE.update({pair_key(a, b): "min_mean" for a, b in STOCK_PAIRS})
 SHRINK_COVARIATE.update({"blk_pts": ("min_mean", "blk_mean"), "blk_reb": ("min_mean", "blk_mean")})
 SHRINK_POOL = {"min_mpg": 20.0, "min_games": 40}
+# A player's prior is read at the role he has now: his means over his last ROLE_GAMES
+# games played, not over every season pulled (Max, 12-1: Jerome, a 20-minute bench man
+# for 70 games and a 30-minute starter since, was getting a bench man's r's, +0.24
+# points-assists where a starter's is +0.16). The role line itself is still fitted on
+# each pool player's all-season means, which is what his r was measured over.
+# Checked on 2025-26: players whose first 15 games ran 4+ minutes over their earlier
+# average (38) had a points-assists r of +0.16 the rest of the season; the prior at
+# their all-season minutes said +0.25, at their last 15 games' +0.18 (points-rebounds
+# +0.29 against +0.32 and +0.26). Down 4+ minutes (25): +0.34 against +0.19 and +0.25.
+# Minutes only. Volume covariates (threes, rebounds, blocks a game) stay all-season: 15
+# games of a count is mostly noise, and points-threes read at the last 15 games' threes
+# was worse (2025-26, 262 players: squared error 0.039 against 0.036; for the 32 whose
+# threes fell most the prior said +0.59 where the rest of the season was +0.72).
+ROLE_GAMES = 15
+ROLE_COVARIATES = ("min_mean",)
+ROLE_STATS = ("min", "pts", "reb", "ast", "tpm", "stl", "blk")
+
+
+def role_means(games: list[dict], n: int = ROLE_GAMES) -> dict | None:
+    """Means over the last `n` games of a date-ordered log, keyed as the all-season
+    means are (`min_mean`, `reb_mean` ...), with `games` = how many were used."""
+    last = games[-n:]
+    if not last:
+        return None
+    out: dict = {"games": len(last)}
+    for k in ROLE_STATS:
+        v = [g[k] for g in last if g.get(k) is not None]
+        out[f"{k}_mean"] = round(sum(v) / len(v), 2) if v else None
+    return out
 SHRINK_BINS = 5
 SHRINK_TAU2_FLOOR = 0.02 ** 2
 
@@ -596,6 +625,16 @@ def add_shrinkage(players: list[dict]) -> dict:
     games) would get the least noise and the most weight on it.
     Returns the per-pair fit for the payload."""
     fits = {}
+    for p in players:
+        role = role_means(p.get("recent_games") or [])
+        if role:
+            p["role"] = role
+
+    def now(p: dict) -> dict:
+        """The player with his covariates as they are in his current role."""
+        role = p.get("role") or {}
+        return {**p, **{k: role[k] for k in ROLE_COVARIATES if role.get(k) is not None}}
+
     for pair, cov in SHRINK_COVARIATE.items():
         def usable(p: dict) -> bool:
             return (pair in p and p[pair]["weighted"]["r"] is not None and bool(p["effective_n"])
@@ -617,13 +656,14 @@ def add_shrinkage(players: list[dict]) -> dict:
         for p in players:
             if not usable(p):
                 continue
-            prior = prior_of(p)
-            w = tau2 / (tau2 + noise(p))
+            prior = prior_of(now(p))
+            w = tau2 / (tau2 + (1 - prior * prior) ** 2 / p["effective_n"])
             p[pair]["shrunk"] = {"r": round(w * p[pair]["weighted"]["r"] + (1 - w) * prior, 4),
                                  "prior": round(prior, 4), "w": round(w, 3)}
         fits[pair] = {**fit, "tau": round(math.sqrt(tau2), 4), "pool_n": len(pool)}
     return {"method": "empirical Bayes: weighted r shrunk toward rotation players "
-                      "with a similar covariate value; noise evaluated at the prior",
+                      "with a similar covariate value; noise evaluated at the prior; "
+                      f"each player's prior read at his last {ROLE_GAMES} games' minutes (`role`)",
             "pool": SHRINK_POOL, "pairs": fits}
 
 

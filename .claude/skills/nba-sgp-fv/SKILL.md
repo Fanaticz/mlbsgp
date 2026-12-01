@@ -279,7 +279,9 @@ QK=1.38u
   rotation players in a similar role: minutes and rebound volume for PTS·REB
   (bigs run higher than guards at equal minutes), minutes for PTS·AST and
   REB·AST (all three move together mostly through minutes); 3PM or REB
-  volume for the threes pairs. One player's r carries about 0.10 of sampling noise, as
+  volume for the threes pairs. Minutes are read at the role he has now, his
+  last 15 games (`role` in the data file; Max, 12-1: Jerome, a bench man
+  turned starter, was getting a bench man's r's), volume all-season. One player's r carries about 0.10 of sampling noise, as
   much as the real spread between players, so raw r's must not be used.
   Points pairs (PTS·REB, PTS·AST, PTS·3PM) and the score-REB pairs
   (TOT·REB, TM·REB, OPP·REB) come from `public/data/nba_correlations.json`
