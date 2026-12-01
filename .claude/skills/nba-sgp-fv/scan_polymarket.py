@@ -44,46 +44,6 @@ Every call that asks is signed with the account's API key (polymarket.us/develop
   POLYMARKET_KEY_ID       the key id
   POLYMARKET_SECRET_KEY   the secret key (base64, shown once when the key is made)
 The market data (--dry, --list) is public.
-"""Polymarket US probe: the Kalshi NBA boards' slips, priced as Polymarket US combos.
-
-  python3 scan_polymarket.py --dry      # the slips it would ask, no price asked (no key needed)
-  python3 scan_polymarket.py --list     # what Polymarket lists tonight and how tight its books are (no key needed)
-  python3 scan_polymarket.py --check    # is the key accepted? (reads the RFQ user id, asks nothing)
-  python3 scan_polymarket.py            # ask them and print the best, with Novig's price beside each
-  python3 scan_polymarket.py --kalshi   # and Kalshi's price for the same slip (needs the Kalshi key too)
-  python3 scan_polymarket.py --league nba3 | nbatri   # Points + Threes alone, three legs on the high scorers
-
-A probe, not a board (Max, 11-29: should we look at Polymarket): does a slip pay more
-here, after the fee, than on Kalshi or Novig, often enough to build a board for it.
-
-The slips are scan_kalshi.candidates' own, read off Polymarket's markets in place of
-Kalshi's: its props are milestones too ("25+ points" is Over 24.5), listed for points,
-rebounds, assists, threes and PRA (no points + rebounds, points + assists or rebounds +
-assists, so 5 of the 15 combined-stat pairings). Each leg sits on the milestone beside
-Novig's main line and is priced off the tighter of Novig's book and Polymarket's own,
-by the same rule as the Kalshi boards (scan.two_books), so a row's fair value is the
-one the Kalshi board would show wherever the two list the same line. Points milestones
-are 5 apart here, as on Kalshi.
-
-Price: a combo here is an instrument with its own order book, and a request for quote
-is how a price is asked. For each slip: create the combo (POST /v1/combos, every leg
-SIDE_BUY), send a request for --stake dollars (POST /v1/rfqs), wait --wait seconds,
-read the makers' answers (GET /v1/rfqs/quotes?rfqId=), close the request (DELETE
-/v1/rfqs/{id}). A maker answers with buyPrice, what a buyer pays a contract; the
-lowest is taken. The fee is the combo taker curve on top, a contract at price p:
-  p x [THETA x (1 - p) + 0.06 x (1 - p)^4],  THETA 0.0695 for every trade sent by API
-(docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). Nothing here accepts
-a quote or places an order: the probe has no call that trades.
-
-Limits (docs.polymarket.us/api-reference/rate-limits, combos/overview): creating
-combos and requests share 1 a second, reading quotes is 1 a second, and an account may
-create 3,000 new combos a week (an existing combo does not count). So slips are asked
-one at a time, about --wait + 3 seconds each, and a pass asks at most --max (60).
-
-Every call that asks is signed with the account's API key (polymarket.us/developer):
-  POLYMARKET_KEY_ID       the key id
-  POLYMARKET_SECRET_KEY   the secret key (base64, shown once when the key is made)
-The market data (--dry, --list) is public.
 """
 import argparse
 import base64
