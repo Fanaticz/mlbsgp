@@ -1128,8 +1128,11 @@ def print_game(res):
         role = "start" if r["start"] else ("" if r["player"].startswith("Other") else "bench")
         if r.get("play", 1) < 1:
             role += f" {round(100 * r['play'])}%"
+        # (a quote inside an f-string of the same quote is Python 3.12's: the daily refresh runs 3.11, where
+        # this file did not parse, so the first-dunk data stood still from 11-17 to 12-1)
+        ev = f"{100 * r['ev']:+.1f}%" if r["ev"] is not None else ""
         print(f"{r['player'][:26]:26s} {r['team']:5s} {role:6s} {100 * r['prob']:6.1f}% {r['fair']:>7s} "
-              f"{(str(round(r['price'], 2)) if r['price'] else ''):>7s} {(f'{100 * r['ev']:+.1f}%' if r['ev'] is not None else ''):>7s}")
+              f"{(str(round(r['price'], 2)) if r['price'] else ''):>7s} {ev:>7s}")
 
 
 def check_mc(games, n_games=3, sims=200000):

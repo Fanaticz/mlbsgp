@@ -35,6 +35,12 @@ jobs:
       - name: Install dependencies
         run: pip install pandas openpyxl numpy requests
 
+      # Every script must at least parse on this Python. The refresh steps below carry on past a failure,
+      # so a script that does not parse fails without a sound and its data stands still (the first-dunk
+      # model, 11-17 to 12-1). This step is the one that stops the run.
+      - name: Check that every script parses
+        run: python -m py_compile scripts/*.py build_*.py
+
       - name: Fetch MLB starting-pitcher box scores from ESPN
         run: python scripts/fetch_espn_2026_pitchers.py
 

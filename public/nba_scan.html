@@ -594,12 +594,16 @@ function nameOn(c) {
   const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => (pageOf(b.board) === "novig" || POLY(b.board)) && plain(b.player).includes(name)));   // the bets noted on this device: Novig's and Polymarket's
   return { h, kal, nov, on: kal + nov };
 }
+// "Over" his QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his
+// QK $173"). The bet itself moves the price a tick (4.14x to 4.11x), the QK $ follows the price down, and the
+// stake the button offered a second ago reads as too much. Inside 15% the header says the QK $ is on.
+const QK_OVER = 1.15;
 const nqk = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
 function ncard(head, slips, card) {
   const k = nameOn(head), d = v => "$" + Math.round(v).toLocaleString();
   const first = slips.find(c => nqk(c) - k.on >= 1);
   const cap = first ? nqk(first) : Math.max(0, ...slips.map(nqk));
-  const togo = first && k.on > 0 ? Math.round(nqk(first) - k.on) : 0, over = cap > 0 && k.on > cap * 1.02;
+  const togo = first && k.on > 0 ? Math.round(nqk(first) - k.on) : 0, over = cap > 0 && k.on > cap * QK_OVER;
   const pin = `<span class="pin">${usd(k.on)}</span> in`;
   const p2 = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
     over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
@@ -720,7 +724,7 @@ function kcard(head, slips, card) {
   const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
   const ref = first || head, on = kbetOn(ref) + kbetOther(ref);
   const cap = first ? kbetFull(first) : Math.max(0, ...slips.filter(c => !c.ghost && c.ev > 0 && c.qk > 0).map(kbetFull));
-  const togo = first && on > 0 ? kbetStake(first) : 0, over = cap > 0 && on > cap * 1.02;
+  const togo = first && on > 0 ? kbetStake(first) : 0, over = cap > 0 && on > cap * QK_OVER;
   const d = v => "$" + Math.round(v).toLocaleString();
   const p2 = on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
     over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> ${HIS()} QK ${d(cap)}` :
@@ -803,7 +807,7 @@ async function kalshiBet(b) {
           (j.first ? `. That was the $2 test of the button and it landed on the Yes side: the next press bets the full amount.` : "")
         : t.side === "no" ? "WRONG SIDE: this landed on the No side of the combo. Close it on Kalshi. The button is now off."
         : `Accepted at ${t.x.toFixed(2)}x, but no position showed within 9 seconds: look at your Kalshi positions before betting again.`;
-      if (t.side !== "no") bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c } });
+      if (t.side !== "no") bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); }
     } else msg = j.error || `not placed (${r.status})`;
   } catch (e) { msg = "No answer from the server. The bet may or may not have gone in: look at your Kalshi positions."; }
@@ -886,7 +890,7 @@ function bets(body) {
     const a = body.add, stake = Math.round(Number(a.stake) * 100) / 100, x = Number(a.x);
     if (stake > 0 && a.player) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(),
       key: String(a.key || ""), board: String(a.board || ""), player: String(a.player), team: String(a.team || ""), label: String(a.label || ""),
-      stake, x: x > 1 ? x : null, fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null,
+      stake, x: x > 1 ? x : null, fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
       row: a.row ? Object.assign({}, a.row, { board: undefined, ghost: undefined }) : null });
   }
   // A bet leaves the list three days after its game (or after it was added).
@@ -896,6 +900,25 @@ function bets(body) {
   BETS_AT = Date.now();
   keepRows();
   render();
+  if (body && body.del) ledger({ del: String(body.del) });
+  ledgerNotes();
+}
+// The owner's bets are also kept on the server for good, for the Bet history page (Max, 12-1: save all the
+// Kalshi and Novig bets, then review them). Only a device that holds the Kalshi passcode sends its notes:
+// anyone else's stay on their device, as before. A note the Bet button made is not sent (the server kept
+// that bet itself). Sent when the list changes and once when the page opens.
+let LEDGER_SENT = "";
+function ledger(body) {
+  const k = KKEY || KPKEY;
+  if (!KEY || !k) return;
+  fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+}
+function ledgerNotes() {
+  const notes = BETS.filter(b => b.via !== "button");
+  const sig = notes.map(b => `${b.id}:${b.stake}:${b.x}`).join("|");
+  if (!notes.length || sig === LEDGER_SENT || !KEY || !(KKEY || KPKEY)) return;
+  LEDGER_SENT = sig;
+  ledger({ notes });
 }
 // A bet keeps the row it was made on (Max, 11-25: bets went away after an
 // update). A bet shows on its own row only, so when the board lost that row

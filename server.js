@@ -3372,6 +3372,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     NV_KPOS.at = 0;   // the next read of positions is fresh
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip }));
     nvKlogAdd(r.bet, league, ladder ? row : r.row || row);   // for the Open bets page: the slip as it was priced when bought
+    nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row);   // and for the Bet history page: kept for good
     if (ladder) {
       // The Ladder row stays Novig's row: only Kalshi's price on it is new (what the bet was taken at).
       if (r.bet.x > 1 && row.fair_x > 1) {
@@ -3599,6 +3600,169 @@ app.post('/api/nba/open-bets', async (req, res) => {
   try { await NV_REVIEW.busy; } catch (e) { return res.status(502).json({ error: 'the bets could not be priced: ' + e.message }); }
   if (NV_REVIEW.key !== key || !NV_REVIEW.body) return res.status(502).json({ error: 'the bets could not be priced' });
   send();
+});
+// ---------------------------------------------------------------------------
+// The bet ledger (Max, 12-1: save all the Kalshi and Novig bets, then review them to understand the edges).
+// Every bet is kept for good in bet_ledger.json beside the boards (on the volume), each with the slip as it
+// was priced when bought: legs, fair value, correlation, price taken, dollars in. Three things are added later:
+//   close: the slip's fair value in the last quarter hour before its game (nvLedgerClose), the measure of
+//          whether the price taken beat the closing line;
+//   res:   won / lost / void — a Kalshi bet's from the account's settlements (nvLedgerSettle), any other
+//          by hand on the page (Novig has no account to read);
+//   pnl:   dollars won or lost.
+// Where the bets come from: the Bet button (nvLedgerKalshi), and the "I bet" notes of a device that holds
+// the Kalshi passcode, which the scanner page sends here as they are made (POST /api/nba/bet-ledger). The
+// notes of a device with the scanner's passcode alone are not kept: other people use the scanner, and the
+// ledger is the owner's.
+// GET /api/nba/bet-ledger is what public/bet_review.html reads. Both passcodes.
+const NV_LEDGER_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'bet_ledger.json') : null;
+let NV_LEDGER = {};   // id -> bet
+try { if (NV_LEDGER_FILE) NV_LEDGER = JSON.parse(require('fs').readFileSync(NV_LEDGER_FILE, 'utf8')) || {}; } catch (_) { /* no bet kept yet */ }
+// Written whole, to a second file that then takes the first one's place, one write at a time: a redeploy
+// in the middle of a write leaves the last good copy.
+let NV_LEDGER_WRITE = Promise.resolve(), NV_LEDGER_DIRTY = false;
+function nvLedgerSave() {
+  if (!NV_LEDGER_FILE || NV_LEDGER_DIRTY) return;
+  NV_LEDGER_DIRTY = true;
+  NV_LEDGER_WRITE = NV_LEDGER_WRITE.then(() => new Promise(done => {
+    NV_LEDGER_DIRTY = false;
+    const fsx = require('fs'), tmp = NV_LEDGER_FILE + '.tmp';
+    fsx.writeFile(tmp, JSON.stringify(NV_LEDGER), e => (e ? done() : fsx.rename(tmp, NV_LEDGER_FILE, () => done())));
+  }));
+}
+const nvBookOf = board => (nvPoly(board) ? 'polymarket' : nvKalshi(board) ? 'kalshi' : board === 'dknba' ? 'dk' : 'novig');
+const nvRowP = row => (!row ? null : row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : nvProbOf(Number(row.fair)));
+// The slip as the ledger keeps it: what the review needs to group bets by, and the row itself to price it again.
+function nvLedgerSlip(row) {
+  if (!row || typeof row !== 'object') return { legs: [], r: null, row: null };
+  const legs = (Array.isArray(row.legs) ? row.legs : []).map(L => ({ text: nvLegText(L).slice(0, 80), stat: String(L.stat || '').slice(0, 40), side: L.side === 'under' || L.yes === false ? 'under' : 'over',
+    line: Number.isFinite(Number(L.line)) ? Number(L.line) : null, p: L.p > 0 && L.p < 1 ? L.p : null }));
+  let copy = null;
+  try { const t = JSON.stringify(row); if (t.length < 20000) copy = JSON.parse(t); } catch (_) { /* kept without its row */ }
+  return { legs, r: typeof row.r === 'number' ? row.r : null, rough: !!(row.rough || row.model), row: copy };
+}
+function nvLedgerKalshi(bet, league, row) {
+  if (!bet || !bet.ticker || bet.side === 'no' || !(bet.x > 1)) return;
+  const at = Math.round((bet.at || Date.now() / 1000) * 1000), p0 = nvRowP(row);
+  // dollars in, fees with them: what the contracts cost at the price taken (x is the payout after the fee)
+  const stake = bet.contracts > 0 ? bet.contracts / bet.x : Number(bet.stake);
+  NV_LEDGER['kb:' + bet.ticker + ':' + at] = Object.assign({ id: 'kb:' + bet.ticker + ':' + at, book: 'kalshi', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
+    stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, ticker: bet.ticker, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
+    key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
+    starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row));
+  nvLedgerSave();
+}
+// An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
+function nvLedgerNote(b) {
+  if (!b || typeof b !== 'object' || !/^[a-z0-9]{6,40}$/.test(String(b.id || '')) || b.via === 'button') return false;
+  const stake = Number(b.stake), x = Number(b.x), at = Number(b.at), id = 'n:' + b.id;
+  if (!(stake > 0 && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
+  const had = NV_LEDGER[id];
+  // a Bet button note from before the notes said so: the same bet, to the minute, is already in from the button
+  if (!had && nvKalshi(String(b.board || '')) && Object.values(NV_LEDGER).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
+  if (had) {   // the page keeps the note's row up to date; the ledger keeps the bet as it was made
+    if (had.stake === stake && had.x === (x > 1 ? x : null)) return false;
+    had.stake = stake; had.x = x > 1 ? x : null;
+    return true;
+  }
+  const board = String(b.board || '').slice(0, 40), row = b.row && typeof b.row === 'object' ? b.row : null;
+  const fair = nvProbOf(Number(b.fair));
+  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, x: x > 1 ? x : null, p0: fair || nvRowP(row),
+    key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
+    starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row));
+  return true;
+}
+// The fair value at the close: every kept bet whose game starts in the next quarter hour is priced again,
+// as the Open bets page prices (nvReviewer / nvReviewRun: the legs' books re-read, no quote asked), and
+// the last answer before the start stands. A board whose fair values can't be re-read gets no close.
+const NV_CLOSE_MS = 15 * 60 * 1000;
+let NV_CLOSING = false;
+async function nvLedgerClose() {
+  if (NV_CLOSING) return;
+  const now = Date.now(), groups = new Map();
+  for (const b of Object.values(NV_LEDGER)) {
+    if (!b.row || !b.starts || b.res || b.starts <= now || b.starts - now > NV_CLOSE_MS || !Array.isArray(b.row.legs) || !b.row.legs.length) continue;
+    const rv = nvReviewer(b.board, b.row);
+    if (!rv) continue;
+    const k = rv.py + '|' + rv.lg, g = groups.get(k) || groups.set(k, { py: rv.py, lg: rv.lg, its: [] }).get(k);
+    if (g.its.length < 200) g.its.push(b);
+  }
+  if (!groups.size) return;
+  NV_CLOSING = true;
+  try {
+    for (const g of groups.values()) {
+      const got = await nvReviewRun(g.py, g.lg, g.its.map(b => b.row));
+      if (!Array.isArray(got)) continue;
+      g.its.forEach((b, i) => {
+        const v = got[i];
+        if (!v || !(v.j > 0 && v.j < 1) || !Array.isArray(v.legs) || v.note || b.starts <= Date.now()) return;
+        b.close = { p: v.j, at: Date.now(), legs: v.legs.map(L => (L && L.p > 0 && L.p < 1 ? L.p : null)) };
+      });
+    }
+    nvLedgerSave();
+  } catch (e) { console.log('[ledger] close not read: ' + e.message); }
+  NV_CLOSING = false;
+}
+// A Kalshi bet's result: the account's settlements (scan_kalshi.py --settlements), read while a kept Kalshi
+// bet has a game two hours or more behind it and no result. A combo that settled Yes won.
+let NV_SETTLING = false, NV_SETTLE_AT = 0;
+function nvLedgerSettle(force) {
+  const now = Date.now();
+  const open = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && b.ticker && !b.res && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  if (NV_SETTLING || !open.length || !NV_KALSHI_ON || (!force && now - NV_SETTLE_AT < 20 * 60 * 1000)) return Promise.resolve();
+  NV_SETTLING = true; NV_SETTLE_AT = now;
+  const since = Math.floor(Math.min(...open.map(b => b.at)) / 1000) - 3600;
+  return new Promise(done => {
+    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--since', String(since)], { timeout: 60 * 1000, maxBuffer: 16 << 20 }, (e, out, err) => {
+      NV_SETTLING = false;
+      let list = null;
+      try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
+      if (!Array.isArray(list)) { console.log('[ledger] settlements not read: ' + String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200)); return done(); }
+      const by = new Map(list.filter(s => s && s.ticker).map(s => [s.ticker, s]));
+      let n = 0;
+      for (const b of open) {
+        const s = by.get(b.ticker);
+        if (!s) continue;
+        b.res = s.result === 'yes' ? 'won' : s.result === 'no' ? 'lost' : 'void';
+        b.pnl = b.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : b.res === 'lost' ? -b.stake : 0;
+        b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; n++;
+      }
+      if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' Kalshi bet(s) settled'); }
+      done();
+    });
+  });
+}
+if (NV_LEDGER_FILE) {
+  setInterval(() => { nvLedgerClose().catch(() => {}); }, 4 * 60 * 1000).unref();
+  setInterval(() => { nvLedgerSettle(false); }, 30 * 60 * 1000).unref();
+}
+const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvKalshiAuth(req, res);
+app.get('/api/nba/bet-ledger', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (req.query.settle === '1') await nvLedgerSettle(true);
+  // the page has no use for the rows kept to price a slip again
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });
+});
+// POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
+//      { del: id } a note removed on the page, while it has no result,
+//      { grade: { id, res } } a result set by hand: 'won', 'lost', 'void', or '' to clear it.
+app.post('/api/nba/bet-ledger', (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  const body = req.body || {};
+  let n = 0;
+  if (Array.isArray(body.notes)) for (const b of body.notes.slice(0, 500)) if (nvLedgerNote(b)) n++;
+  if (body.del) { const id = 'n:' + String(body.del), b = NV_LEDGER[id]; if (b && b.via === 'note' && !b.res) { delete NV_LEDGER[id]; n++; } }
+  if (body.grade && typeof body.grade === 'object') {
+    const b = NV_LEDGER[String(body.grade.id)], r = String(body.grade.res || '');
+    if (!b) return res.status(404).json({ error: 'no such bet' });
+    if (!['won', 'lost', 'void', ''].includes(r)) return res.status(400).json({ error: 'won, lost, void or nothing' });
+    if (r && !b.x && r === 'won') return res.status(400).json({ error: 'this bet was saved without its price' });
+    if (r) { b.res = r; b.pnl = r === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : r === 'lost' ? -b.stake : 0; b.settled = b.settled || Date.now(); b.graded = 'hand'; }
+    else { delete b.res; delete b.pnl; delete b.settled; delete b.graded; }
+    n++;
+  }
+  if (n) nvLedgerSave();
+  res.json({ ok: true, changed: n, bets: Object.keys(NV_LEDGER).length });
 });
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
