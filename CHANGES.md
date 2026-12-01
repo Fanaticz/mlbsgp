@@ -8,6 +8,7 @@ Max, 12-1: "List the r we used to calc FV. Nice to spot check and sanity check t
 - **Each slip says the r its fair value was built with**, after the board and age under the bet: "r +0.31" for two legs, each pair's for three ("r +0.31 +0.12 −0.05"; the row's `rs` or `pair_rs`). A slip priced without one has none. On every screen.
 - **The board dropdown is gone** ("All five boards"): a Kalshi or Polymarket tab is all of its boards. A page last left on one board alone opens on its tab.
 - **A Kalshi slip's buttons are in a Novig slip's order**: Bet first, in the same style, then the box. With no room left the amber NO ROOM tag is in its place and a small Bet takes a typed stake. Kalshi's Bet is kept narrower than Novig's on a phone: it places the bet on one tap, where Novig's only opens Novig.
+- **Kalshi and Polymarket slips use the Novig tab's short words** (Max, 12-1: "Use the shorter Novig style on Kalshi too"): "15+ points · 2+ assists" reads "15+ PTS · 2+ AST", "under 15 points" reads "U14.5 PTS", and the NFL words the same ("250+ passing yards" is "250+ PASS YDS"). The card's line of what Kalshi holds too. Only what is shown (`shortLegs`): the row's label, and Kalshi's own words for each leg in an opened row, are as they were.
 - The status line names a tab's boards by their short names ("Pts + 3s 12 min ago · Pairs 12 min ago"; it was "Kalshi Pts + 3s", "Kalshi NBA Pairs"…), and on a phone the Kalshi API tier link is under the list with Hide my bets.
 
 ### Scanner on a phone: a table of slips, six or so to a screen

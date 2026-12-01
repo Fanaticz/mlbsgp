@@ -699,7 +699,7 @@ function kposLabel(h) {
   const parts = h.legs.map(L => { const t = String(L.id || "").split("-"), st = KSTAT[t[0]], n = t[t.length - 1];
     if (t[0] === "KXNBA2D") return L.side === "no" ? "no double-double" : "double-double";   // a yes or no, with no milestone
     return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
-  return parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || "");
+  return shortLegs(parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || ""));
 }
 const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 // One bankroll (Max, 11-28: same risk, it's all one bankroll): what is on a player counts against his QK $
@@ -761,7 +761,7 @@ function slipCells(c, o) {
   const rTag = rs.length ? `<span class="rused" title="${rs.length > 1 ? "The correlation of each pair of legs" : "The correlation of the two legs"} the fair value was built with">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>` : null;
   // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
   // has ↻ and Discord on the line of buttons under the numbers.
-  return `<div class="cbet"><span class="slab">${esc(c.label)}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
+  return `<div class="cbet"><span class="slab">${esc(c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : c.label)}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
     `<div class="sact">${o.re || ""}</div>` +
     `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
@@ -998,6 +998,20 @@ const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute
 const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
                 att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD",
                 car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
+// A Kalshi or Polymarket slip's legs in the Novig tab's short words (Max, 12-1: use the shorter Novig style on
+// Kalshi too): "15+ points · under 5 assists" reads "15+ PTS · U4.5 AST". Only what is shown: the row's own
+// label, which bets and Kalshi's holdings are matched by, is as the scanner wrote it. Longer names first, so
+// "pts + reb + ast" is not read as "pts + reb". Game lines ("Over 228.5", "VT team total Under 72.5") are the
+// same words on both already.
+const KWORD = [["pts + reb + ast", "PRA"], ["rush + rec yards", "RUSH+REC YDS"], ["steals + blocks", "STL+BLK"], ["receiving yards", "YDS"],
+  ["passing yards", "PASS YDS"], ["rushing yards", "RUSH YDS"], ["pass attempts", "PASS ATT"], ["passing TDs", "PASS TD"], ["completions", "CMP"],
+  ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"], ["carries", "CAR"],
+  ["rebounds", "REB"], ["assists", "AST"], ["points", "PTS"], ["threes", "3PM"], ["steals", "STL"], ["blocks", "BLK"]];
+const KWORD_RE = new RegExp("\\b(under )?(\\d+)(\\+?) (" + KWORD.map(w => w[0].replace(/\+/g, "\\+")).join("|") + ")(?![A-Za-z])", "g");
+const shortLegs = s => String(s == null ? "" : s)
+  .replace(KWORD_RE, (m, under, n, plus, w) => { const ab = KWORD.find(k => k[0] === w)[1]; return under ? `U${n - 0.5} ${ab}` : plus ? `${n}+ ${ab}` : m; })
+  .replace(/\b(no )?double-double\b/g, (m, no) => no ? "No double-double" : "Double-double")
+  .replace(/\banytime touchdown\b/g, "1+ TD").replace(/\bno touchdown\b/g, "U0.5 TD");
 const UNIT = 250;   // dollars a unit, for the QK $ column. $250 on every tab (Max, 12-1; it was $200 from 11-24, $100 from 11-19, the Novig tabs $500 before)
 const SOC = () => LEAGUE === "soccer";
 // The Kalshi NBA and NFL tabs: each sport's boards as one list (the server's NV_KGROUPS), drawn as the
