@@ -249,6 +249,13 @@ Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over
 - `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
 - The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
+### Polymarket tab, hidden as the Kalshi one is
+Max, 12-1: hide the Polymarket tab, same access as the Kalshi one.
+
+- A POLYMARKET button in the sport row, beside LADDER SCAN and KALSHI SCAN. It shows only on a device that holds the Kalshi passcode, the rule the Kalshi and Ladder buttons follow. It opens the probe's page inside the site (`?sport=polyscan`).
+- `/polymarket.html` opened on its own shows nothing but the passcode boxes until the server has accepted both passcodes.
+- **Checked**: local server, phone-sized browser: no passcodes on the device, no Polymarket or Kalshi button and the page alone shows only the passcode boxes; with both, the button shows, the tab opens and Check key runs. **Not checked**: on Railway.
+
 ### Polymarket probe runs on the server
 Max, 12-1: the Polymarket key is on Railway. The probe was a script with nowhere to run it where the key is.
 
