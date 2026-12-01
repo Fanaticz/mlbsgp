@@ -37,6 +37,9 @@ import numpy as np
 
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from _write import write_json  # noqa: E402  leaves a file alone when its content is unchanged
+
 DATA_DIR = ROOT / "public" / "data"
 COMBO_SPEC_PATH = ROOT / "combo_spec.json"
 
@@ -731,8 +734,7 @@ def main() -> int:
             pairs, triples, legs_set,
         )
         out = DATA_DIR / f"aggregates_{year}.json"
-        with out.open("w", encoding="utf-8") as f:
-            json.dump(agg, f, ensure_ascii=False, separators=(",", ":"))
+        write_json(out, agg, ensure_ascii=False, separators=(",", ":"))
         size = out.stat().st_size / (1024 * 1024)
         summary.append((year, agg["n_starts"], agg["n_pitchers"], size, out))
 
@@ -750,8 +752,7 @@ def main() -> int:
             pairs, triples, legs_sorted,
         )
         out = DATA_DIR / f"aggregates_pooled_{scheme_name}.json"
-        with out.open("w", encoding="utf-8") as f:
-            json.dump(pooled, f, ensure_ascii=False, separators=(",", ":"))
+        write_json(out, pooled, ensure_ascii=False, separators=(",", ":"))
         size = out.stat().st_size / (1024 * 1024)
         pooled_summary.append((scheme_name, pooled["n_pitchers"], size, out))
 

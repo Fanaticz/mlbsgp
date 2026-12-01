@@ -56,6 +56,8 @@ import urllib.request
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  joint
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _write import write_json  # noqa: E402  keeps the old file when only the date it was built changed
 
 GAMES = os.path.join(ROOT, "public", "data", "nba_game_lines.json")
 BOXES = os.path.join(ROOT, "public", "data", "nba_game_boxes.json")
@@ -64,6 +66,13 @@ SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
 SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary"
 CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events"
 BUCKETS = [(0, 4), (4, 8), (8, 12), (12, 99)]   # by the closing spread, points
+# ESPN's abbreviations for the 30 clubs. Rows in the games file carry no team
+# id, so this is how a row already on disk is told from an All-Star game
+# (EAST v WEST, ...). New rows are checked by team id in day(). If a club is
+# ever renamed or moved, add its new abbreviation here.
+NBA_TEAMS = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GS", "HOU", "IND", "LAC", "LAL", "MEM",
+             "MIA", "MIL", "MIN", "NO", "NY", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SA", "TOR", "UTAH", "WSH"}
+RETRY_ODDS_DAYS = 14   # a game left without a closing line is asked for again for this long
 
 
 def get(url):
@@ -103,6 +112,9 @@ def day(d):
             continue
         t = {x["homeAway"]: x for x in c["competitors"]}
         try:
+            # ESPN files the All-Star games (East/West, Stars/Stripes/World, ...) as regular season; the 30 clubs are ids 1-30
+            if not all(1 <= int(t[k]["team"]["id"]) <= 30 for k in ("home", "away")):
+                continue
             q = [[int(l["value"]) for l in t[k]["linescores"]] for k in ("home", "away")]
         except (KeyError, ValueError, TypeError):
             continue
@@ -152,13 +164,24 @@ def fetch_boxes():
             for gid, b in zip(chunk, ex.map(box, chunk)):
                 if b:
                     have[gid] = b
-            json.dump(have, open(BOXES, "w"), separators=(",", ":"))
+            write_json(BOXES, have, separators=(",", ":"))
             print(f"{min(i + 200, len(want))} / {len(want)} box scores, {len(have)} on disk", file=sys.stderr, flush=True)
 
 
 def fetch(seasons):
     have = json.load(open(GAMES)) if os.path.exists(GAMES) else {"days": [], "games": []}
     done, today = set(have["days"]), datetime.date.today()
+    # A game whose odds call failed was stored with no spread or total. Ask
+    # again for those from the last two weeks (older ones are left as they are).
+    since = (today - datetime.timedelta(days=RETRY_ODDS_DAYS)).strftime("%Y%m%d")
+    again = [i for i, g in enumerate(have["games"]) if (g[7] is None or g[8] is None) and g[0] >= since]
+    if again:
+        with cf.ThreadPoolExecutor(8) as ex:
+            for i, g in zip(again, ex.map(odds, [have["games"][i][:7] for i in again])):
+                have["games"][i] = g
+        got = sum(have["games"][i][7] is not None for i in again)
+        write_json(GAMES, have, separators=(",", ":"))
+        print(f"{len(again)} recent games had no closing line; {got} have one now", file=sys.stderr, flush=True)
     want = []
     for y in seasons:
         d = datetime.date(y - 1, 10, 15)
@@ -173,7 +196,7 @@ def fetch(seasons):
             new = [g for gs in days if gs for g in gs]
             have["games"] += list(ex.map(odds, new))
             have["days"] += [d for d, gs in zip(chunk, days) if gs is not None]
-            json.dump(have, open(GAMES, "w"), separators=(",", ":"))
+            write_json(GAMES, have, separators=(",", ":"))
             print(f"{min(i + 20, len(want))} / {len(want)} days, {len(have['games'])} games", file=sys.stderr, flush=True)
 
 
@@ -234,8 +257,21 @@ SPREAD_CAP = 13.0
 MIN_GAMES, MIN_MINUTES = 20, 20.0
 
 
+def drop_non_nba():
+    """Take rows that are not between two of the 30 clubs (All-Star games) out of the games file."""
+    have = json.load(open(GAMES))
+    keep = [g for g in have["games"] if g[3] in NBA_TEAMS and g[4] in NBA_TEAMS]
+    if len(keep) != len(have["games"]):
+        for g in have["games"]:
+            if g not in keep:
+                print(f"dropping {g[0]} {g[1]} {g[4]} at {g[3]}: not two NBA teams", file=sys.stderr)
+        have["games"] = keep
+        write_json(GAMES, have, separators=(",", ":"))
+    return keep
+
+
 def build():
-    rows = [g for g in json.load(open(GAMES))["games"] if g[7] is not None and g[8]]
+    rows = [g for g in drop_non_nba() if g[7] is not None and g[8]]
     G, by_key = [], {}
     for d, gid, utc, home, away, hq, aq, sp, tot in rows:
         h, a, h1, a1 = sum(hq), sum(aq), hq[0] + hq[1], aq[0] + aq[1]
@@ -313,7 +349,7 @@ def build():
                                       "x0": round(wx / w, 3), "a_se": round(math.sqrt(1 / w), 4),
                                       "lo": round(min(p[0] for p in pts), 2), "hi": round(max(p[0] for p in pts), 2)}})
     out.update(player_seasons=seasons, prop_events=PROP_EVENTS, spread_bands=SPREAD_BANDS, spread_cap=SPREAD_CAP, props=props)
-    json.dump(out, open(OUT, "w"), indent=1)
+    write_json(OUT, out, indent=1)
     print(f"{len(G)} games with a closing spread and total; 1H spread = {slope:.3f} x spread, 1H total = {slope_t:.3f} x total")
     for name, v in out["shapes"].items():
         a = v["all"]

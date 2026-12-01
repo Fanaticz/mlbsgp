@@ -3,9 +3,16 @@
 
 The 2026 xlsx season feed (05-15-2026-mlb-season-player-feed.xlsx) ends on
 2026-05-15. This script pulls every completed regular-season game from ESPN's
-public site API for a date window (default 2026-05-16 .. today) and writes the
-starting pitcher lines to espn-2026-pitcher-supplement.json at the repo root,
-using the same record schema as public/data/pitchers_YYYY.json.
+public site API for a date window and writes the starting pitcher lines to
+espn-2026-pitcher-supplement.json at the repo root, using the same record
+schema as public/data/pitchers_YYYY.json.
+
+Each run is incremental: the window starts three days before the last game
+already in the supplement (2026-05-16 for an empty file) and the games fetched
+are merged into the file by ESPN event id, replacing that game's rows. Once the
+supplement runs to the last day of the 2026 regular season and that day has
+passed, a run does nothing and leaves the file untouched. --start / --end
+override the window (e.g. --start 2026-05-16 to refetch the whole season).
 
 build_pitcher_data.py merges this supplement into pitchers_2026.json and
 dedupes against the xlsx rows by (pitcher name, date), so re-running either
@@ -38,6 +45,9 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _write import write_json  # noqa: E402  leaves the file alone when nothing changed
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "public" / "data"
 OUT_PATH = ROOT / "espn-2026-pitcher-supplement.json"
@@ -62,6 +72,9 @@ ATHLETE_URL = (
 )
 
 DEFAULT_START = "2026-05-16"  # day after the xlsx feed's last covered date
+SEASON = 2026                 # only this season's games belong in the supplement
+SEASON_END = "2026-09-27"     # last day of the 2026 regular season
+RECHECK_DAYS = 3              # each run goes back this far from the last game on file
 REQUEST_PAUSE_S = 0.15
 
 
@@ -266,49 +279,98 @@ def extract_starters(event_id: str, game_date: str, known: dict[str, dict]) -> l
     return records
 
 
+def load_supplement() -> list[dict]:
+    """Rows already in the supplement file ([] if it is missing or unreadable)."""
+    try:
+        with OUT_PATH.open(encoding="utf-8") as f:
+            rows = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return rows if isinstance(rows, list) else []
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--start", default=DEFAULT_START)
-    parser.add_argument("--end", default=date.today().isoformat())
+    parser.add_argument("--start", default=None,
+                        help=f"First day to fetch (default: {RECHECK_DAYS} days before the last "
+                             f"game already in the supplement, never before {DEFAULT_START}).")
+    parser.add_argument("--end", default=None,
+                        help=f"Last day to fetch (default: today, never after {SEASON_END}).")
     args = parser.parse_args()
 
-    start = datetime.strptime(args.start, "%Y-%m-%d").date()
-    end = datetime.strptime(args.end, "%Y-%m-%d").date()
+    have = load_supplement()
+    last_have = max((r["d"] for r in have if r.get("d")), default=None)
+    today = date.today()
+    season_end = datetime.strptime(SEASON_END, "%Y-%m-%d").date()
+
+    # Off-season: the supplement already runs to the season's last day, so
+    # there is nothing to ask ESPN for. Leave the file as it is.
+    if args.start is None and args.end is None and last_have and last_have >= SEASON_END and today > season_end:
+        print(f"  {SEASON} regular season ended {SEASON_END} and the supplement runs to {last_have}: nothing to fetch.")
+        return 0
+
+    if args.start is not None:
+        start = datetime.strptime(args.start, "%Y-%m-%d").date()
+    else:
+        # Incremental: go back a few days from the last game on file, to pick
+        # up games that were postponed, suspended or not final on the last run.
+        start = datetime.strptime(DEFAULT_START, "%Y-%m-%d").date()
+        if last_have:
+            start = max(start, datetime.strptime(last_have, "%Y-%m-%d").date() - timedelta(days=RECHECK_DAYS))
+    end = datetime.strptime(args.end, "%Y-%m-%d").date() if args.end is not None else min(today, season_end)
     known = load_known_pitchers()
 
-    records: list[dict] = []
+    # Rows on file, by game; a game fetched again below replaces its rows.
+    by_game: dict[str, list[dict]] = {}
+    for r in have:
+        by_game.setdefault(r["gid"], []).append(r)
+
     seen_events: set[str] = set()
     day = start
     n_games = 0
+    failed: Exception | None = None
     while day <= end:
         ymd = day.strftime("%Y%m%d")
-        sb = fetch_mirrored(SCOREBOARD_URLS, ymd=ymd)
-        for ev in sb.get("events", []):
-            eid = str(ev.get("id"))
-            status = ev.get("status", {}).get("type", {}).get("name")
-            season_type = ev.get("season", {}).get("type")
-            # Regular season only (type 2); skip in-progress/postponed games.
-            if eid in seen_events or status != "STATUS_FINAL" or season_type != 2:
-                continue
-            seen_events.add(eid)
-            recs = extract_starters(eid, day.isoformat(), known)
-            records.extend(recs)
-            n_games += 1
-            time.sleep(REQUEST_PAUSE_S)
-        print(f"  {day}: {len(sb.get('events', []))} events, cumulative starters={len(records)}")
+        try:
+            sb = fetch_mirrored(SCOREBOARD_URLS, ymd=ymd)
+            for ev in sb.get("events", []):
+                eid = str(ev.get("id"))
+                status = ev.get("status", {}).get("type", {}).get("name")
+                season = ev.get("season", {})
+                # Regular season only (type 2) and this season only (a 2027
+                # game must never land in the 2026 supplement); skip
+                # in-progress/postponed games.
+                if (eid in seen_events or status != "STATUS_FINAL"
+                        or season.get("type") != 2 or season.get("year") != SEASON):
+                    continue
+                seen_events.add(eid)
+                recs = extract_starters(eid, day.isoformat(), known)
+                if recs:
+                    by_game[f"espn-{eid}"] = recs
+                n_games += 1
+                time.sleep(REQUEST_PAUSE_S)
+        except Exception as err:  # noqa: BLE001
+            # Stop at the first day ESPN does not answer for, and keep what was
+            # merged before it: the next run starts again from a few days
+            # before the last game on file, so nothing after a gap is skipped.
+            failed = err
+            print(f"  {day}: fetch failed, stopping here: {err}", file=sys.stderr)
+            break
+        print(f"  {day}: {len(sb.get('events', []))} events, games fetched so far={n_games}")
         day += timedelta(days=1)
         time.sleep(REQUEST_PAUSE_S)
 
+    records = [r for recs in by_game.values() for r in recs]
     records.sort(key=lambda r: (r["d"], r["gid"], r["p"]))
-    with OUT_PATH.open("w", encoding="utf-8") as f:
-        json.dump(records, f, ensure_ascii=False, separators=(",", ":"))
+    wrote = write_json(OUT_PATH, records, ensure_ascii=False, separators=(",", ":"))
 
     new_names = sorted({r["p"] for r in records if name_key(r["p"]) not in known})
     print("-" * 64)
-    print(f"  window: {start} .. {end}   final games: {n_games}")
-    print(f"  starter rows: {len(records)} -> {OUT_PATH.name}")
+    print(f"  window: {start} .. {end}   final games fetched: {n_games}")
+    print(f"  starter rows: {len(have)} -> {len(records)} in {OUT_PATH.name}"
+          + ("" if wrote else " (unchanged, file left as it is)"))
     print(f"  pitchers not in existing data ({len(new_names)}): {new_names}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

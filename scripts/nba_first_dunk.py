@@ -48,6 +48,8 @@ from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from _write import write_json  # noqa: E402  keeps the old file when only its "built" time changed
 GAMES = os.path.join(ROOT, "public", "data", "nba_dunk_games.json")
 OUT = os.path.join(ROOT, "public", "data", "nba_first_dunk.json")
 FIXTURE = os.path.join(HERE, "fixtures", "first_dunk_case.json")
@@ -322,13 +324,11 @@ def fetch(seasons: list[int], workers: int) -> list[dict]:
                 if done % 200 == 0:
                     print(f"  {done}/{len(todo)}", file=sys.stderr)
         if have:
-            with open(GAMES, "w") as fh:
-                json.dump({"games": sorted(have.values(), key=lambda g: (g["d"], g["id"]))}, fh, separators=(",", ":"))
+            write_json(GAMES, {"games": sorted(have.values(), key=lambda g: (g["d"], g["id"]))}, separators=(",", ":"))
     games = sorted(have.values(), key=lambda g: (g["d"], g["id"]))
     if not games:
         sys.exit("No games fetched; leaving the data files alone.")
-    with open(GAMES, "w") as fh:
-        json.dump({"games": games}, fh, separators=(",", ":"))
+    write_json(GAMES, {"games": games}, separators=(",", ":"))
     return games
 
 
@@ -1246,12 +1246,14 @@ def main() -> None:
         roster = team_roster_map(make_session()) or None
     except Exception as e:  # noqa: BLE001
         print(f"  ! rosters: {e!r}", file=sys.stderr)
-    if not roster:
-        print("No rosters from ESPN; each player stays on the team he last played for.", file=sys.stderr)
+    # Without today's rosters every player would be priced on the team he last
+    # played for (a traded or waived player on the wrong club). Like the other
+    # refresh scripts, stop rather than replace a good file with a worse one.
+    if not roster or len({r["team_id"] for r in roster.values()}) < 30:
+        sys.exit(f"No rosters from ESPN (or not all 30 teams'); leaving {OUT} alone.")
     out, _ = build(games, roster)
-    with open(OUT, "w") as fh:
-        json.dump(out, fh, separators=(",", ":"))
-    print(f"wrote {OUT}: {len(out['players'])} players, {len(out['teams'])} teams, {out['games']} games through {out['through']}",
+    wrote = write_json(OUT, out, separators=(",", ":"))
+    print(f"{'wrote' if wrote else 'no change in'} {OUT}: {len(out['players'])} players, {len(out['teams'])} teams, {out['games']} games through {out['through']}",
           file=sys.stderr)
 
 

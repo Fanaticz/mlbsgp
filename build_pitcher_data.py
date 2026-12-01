@@ -12,7 +12,8 @@ its rows are merged into pitchers_2026.json. Supplement rows are deduped
 against the xlsx by (pitcher name, date) — xlsx wins on conflict — so
 overlapping windows never double-count a start.
 
-Idempotent: rerunning overwrites outputs cleanly.
+Idempotent: rerunning overwrites outputs cleanly, and a file whose content
+has not changed (the manifest's last_updated aside) is left as it is.
 """
 from __future__ import annotations
 
@@ -27,6 +28,9 @@ import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from _write import write_json  # noqa: E402  keeps a file whose content (apart from its timestamp) is unchanged
+
 DATA_DIR = ROOT / "public" / "data"
 ESPN_SUPPLEMENT = ROOT / "espn-2026-pitcher-supplement.json"
 
@@ -201,8 +205,7 @@ def main() -> int:
                     f"{n_skipped} already covered by xlsx (skipped)"
                 )
         out_path = DATA_DIR / f"pitchers_{year}.json"
-        with out_path.open("w", encoding="utf-8") as f:
-            json.dump(records, f, ensure_ascii=False, separators=(",", ":"))
+        write_json(out_path, records, ensure_ascii=False, separators=(",", ":"))
         size = out_path.stat().st_size
         row_counts[str(year)] = len(records)
         date_ranges[str(year)] = drange
@@ -215,8 +218,11 @@ def main() -> int:
         "date_ranges": date_ranges,
     }
     manifest_path = DATA_DIR / "manifest.json"
-    with manifest_path.open("w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    # last_updated only moves when a row count or date range does: with
+    # nothing new the manifest (and so the commit) stays as it was.
+    if not write_json(manifest_path, manifest, ensure_ascii=False, indent=2):
+        with manifest_path.open(encoding="utf-8") as f:
+            manifest = json.load(f)
 
     print("Pitcher dataset build summary")
     print("-" * 64)

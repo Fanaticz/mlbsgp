@@ -4,6 +4,7 @@ final scores against closing lines. Feeds the CBB board of the Novig Scan
 (.claude/skills/nba-sgp-fv/scan.py --league cbb).
 
   python3 scripts/cbb_line_correlations.py --fetch 2024 2025 2026   # seasons by the year they end; adds missing days
+  python3 scripts/cbb_line_correlations.py --fetch                  # this season's new games (the daily refresh)
   python3 scripts/cbb_line_correlations.py                          # rebuild the correlations from the games on disk
 
 Games (public/data/cbb_game_lines.json): every Division I final from ESPN's
@@ -40,6 +41,8 @@ import urllib.request
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  joint
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _write import write_json  # noqa: E402  keeps the old file when only the date it was built changed
 
 GAMES = os.path.join(ROOT, "public", "data", "cbb_game_lines.json")
 OUT = os.path.join(ROOT, "public", "data", "cbb_line_correlations.json")
@@ -122,7 +125,7 @@ def fetch(seasons):
             new = [g for gs in days if gs for g in gs]
             have["games"] += list(ex.map(odds, new))
             have["days"] += [d for d, gs in zip(chunk, days) if gs is not None]
-            json.dump(have, open(GAMES, "w"), separators=(",", ":"))
+            write_json(GAMES, have, separators=(",", ":"))
             print(f"{min(i + 20, len(want))} / {len(want)} days, {len(have['games'])} games", file=sys.stderr, flush=True)
 
 
@@ -229,7 +232,7 @@ def build():
     for name, legs in shapes.items():
         out["shapes"][name] = {"all": measure(G, legs), "curve": curve(legs),
                                "by_spread": [measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in BUCKETS]}
-    json.dump(out, open(OUT, "w"), indent=1)
+    write_json(OUT, out, indent=1)
     print(f"{len(G)} games with a closing spread and total, {len(H)} with a halftime score; 1H spread = {slope:.3f} x spread")
     for name, v in out["shapes"].items():
         a = v["all"]
@@ -242,8 +245,10 @@ def build():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--fetch", type=int, nargs="+", metavar="SEASON", help="seasons to add, by the year they end (2026 = 2025-26)")
+    ap.add_argument("--fetch", type=int, nargs="*", metavar="SEASON",
+                    help="seasons to add, by the year they end (2027 = 2026-27); no year: the season being played")
     a = ap.parse_args()
-    if a.fetch:
-        fetch(a.fetch)
+    if a.fetch is not None:
+        today = datetime.date.today()
+        fetch(a.fetch or [today.year + (today.month >= 9)])
     build()

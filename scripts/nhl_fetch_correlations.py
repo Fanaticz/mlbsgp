@@ -87,6 +87,7 @@ import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nba_fetch_correlations import get_json  # noqa: E402  GET with backoff
+from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "public", "data")
@@ -168,8 +169,7 @@ def save_logs(logs: dict) -> None:
     logs["rows"] = "[date, team, goals, assists, shots on goal, blocked shots, ice time (s), source m=MoneyPuck e=ESPN]"
     logs["credit"] = "History: MoneyPuck.com. New games: ESPN box scores."
     os.makedirs(DATA, exist_ok=True)
-    with open(LOGS, "w", encoding="utf-8") as f:
-        json.dump(logs, f, separators=(",", ":"), sort_keys=True)
+    write_json(LOGS, logs, separators=(",", ":"), sort_keys=True)
 
 
 def by_name(logs: dict) -> dict[str, list[str]]:
@@ -293,9 +293,22 @@ def subseq(short: str, long: str) -> bool:
     return all(c in it for c in short)
 
 
-def match(logs: dict, idx: dict, by_espn: dict, row: dict, report: dict, create: bool = True) -> dict | None:
+def espn_ids(logs: dict) -> dict:
+    """ESPN athlete id -> the history's key, for every id a skater has had
+    (ESPN sometimes moves a player to a new id; the old ones are in espn_other_ids)."""
+    out = {}
+    for k, p in logs["players"].items():
+        for i in [p.get("espn_id")] + (p.get("espn_other_ids") or []):
+            if i:
+                out[i] = k
+    return out
+
+
+def match(logs: dict, idx: dict, by_espn: dict, row: dict, report: dict, create: bool = True,
+          game_ids: set | None = None) -> dict | None:
     """The history's skater for an ESPN row {id, name, pos, team}; a skater
-    nobody matches is made (and reported) unless create is False."""
+    nobody matches is made (and reported) unless create is False. game_ids:
+    the ESPN ids of everyone in the row's game."""
     if row["id"] in by_espn:
         return logs["players"][by_espn[row["id"]]]
     n, grp = norm(row["name"]), group(row["pos"])
@@ -328,6 +341,14 @@ def match(logs: dict, idx: dict, by_espn: dict, row: dict, report: dict, create:
             report["moved"].append(f"{row['name']}: {p['games'][-1][TM]} in the history, {row['team']} on ESPN")
     elif not create:
         return None
+    elif len(same := same_skater(logs, n, grp, row, game_ids)) == 1:
+        # The same skater under a second ESPN id (Ian Moore, ANA, 11-23): keep
+        # one log, take the new id and remember the old one.
+        keys = same
+        p = logs["players"][keys[0]]
+        if p.get("espn_id") and p["espn_id"] != row["id"]:
+            p["espn_other_ids"] = sorted(set(p.get("espn_other_ids") or []) | {p["espn_id"]})
+        report["alias"].append(f"{row['name']} ({row['team']}), ESPN id {row['id']} = the skater on file under ESPN id {p.get('espn_id')}")
     else:
         key = f"{norm(row['name'])}|{grp}"
         while key in logs["players"]:   # a second skater of that name and position
@@ -340,6 +361,22 @@ def match(logs: dict, idx: dict, by_espn: dict, row: dict, report: dict, create:
     p["espn_id"], p["espn_name"] = row["id"], row["name"]
     by_espn[row["id"]] = keys[0]
     return p
+
+
+def same_skater(logs: dict, n: str, grp: str, row: dict, game_ids: set | None) -> list[str]:
+    """Skaters on file with this row's name and position group whose last game
+    was for the row's team, and who are not in the row's game under an ESPN id
+    of their own (two players in one game are two players)."""
+    out = []
+    for k, p in logs["players"].items():
+        if p["grp"] != grp or not p["games"] or n not in (norm(p["name"]), norm(p.get("espn_name") or "")):
+            continue
+        if max(p["games"], key=lambda g: g[D])[TM] != row["team"]:
+            continue
+        if (set(game_ids or ()) - {row["id"]}) & ({p.get("espn_id")} | set(p.get("espn_other_ids") or [])):
+            continue
+        out.append(k)
+    return out
 
 
 def rosters(sess: requests.Session, logs: dict, idx: dict, by_espn: dict, report: dict) -> None:
@@ -426,7 +463,7 @@ def espn(logs: dict, since: str | None, until: str | None) -> dict:
     end = dt.datetime.strptime(until, "%Y%m%d").date() if until else today
     done = set(logs.get("espn_events") or [])
     idx = by_name(logs)
-    by_espn = {p["espn_id"]: k for k, p in logs["players"].items() if p.get("espn_id")}
+    by_espn = espn_ids(logs)
     report = {"games": 0, "rows": 0, "new": 0, "same": 0, "differs": [], "alias": [], "moved": [], "unmatched": [],
               "failed": []}
     rosters(sess, logs, idx, by_espn, report)
@@ -455,8 +492,9 @@ def espn(logs: dict, since: str | None, until: str | None) -> dict:
                 continue
             when = dt.datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(ET)
             date = int(when.strftime("%Y%m%d"))
+            in_game = {r["id"] for r in rows}
             for row in rows:
-                p = match(logs, idx, by_espn, row, report)
+                p = match(logs, idx, by_espn, row, report, game_ids=in_game)
                 res = put(p, [date, row["team"], row["g"], row["a"], row["sog"], row["blk"], row["toi"], "e"])
                 report["rows"] += 1
                 report["new"] += res == "new"
@@ -892,19 +930,16 @@ def main() -> None:
             for line in rep[k]:
                 print(f"  {label}: {line}", file=sys.stderr)
     out = build(logs)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(out, f, separators=(",", ":"))
+    write_json(OUT, out, separators=(",", ":"))
     lines = build_lines(logs)
-    with open(LINE_OUT, "w", encoding="utf-8") as f:
-        json.dump(lines, f, separators=(",", ":"))
+    write_json(LINE_OUT, lines, separators=(",", ":"))
     print(f"NHL game lines: {len(lines['game'])} role r's")
     for grp in ("F", "D"):
         top = [e for e in lines["game"] if e["grp"] == grp and e["max"] is None and e["stat"] == "pts" and e["line"] == 0.5]
         print(f"  {grp}, most ice time, 1+ point: " + "  ".join(
             f"{e['ev']}{'' if e['strike'] is None else ' ' + format(e['strike'], 'g')} {e['r']:+.2f}" for e in top))
     mates = build_teammates(logs, season_of(out["through"]))
-    with open(MATE_OUT, "w", encoding="utf-8") as f:
-        json.dump(mates, f, separators=(",", ":"))
+    write_json(MATE_OUT, mates, separators=(",", ":"))
     mp = mates["priors"]["values"]
     print(f"NHL teammates: {mates['n_pairs']} ordered pairs with their own r")
     for grps in ("FF", "FD", "DF", "DD"):

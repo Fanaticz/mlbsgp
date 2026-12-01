@@ -46,6 +46,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nfl_stack_correlations as S  # noqa: E402
+from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 EDGES = {"R": (2.0, 4.0, 7.0), "B": (2.0, 6.0, 13.0)}   # targets a game, carries a game
 # the pairings fitted, by the two roles' kinds (the first player's stat, the second's)
@@ -158,8 +159,7 @@ def main():
                          "a player took an offensive snap in with no line in the weekly stats, as a zero for him",
                "rows": rows}
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        json.dump(payload, f, separators=(",", ":"))
+    write_json(a.out, payload, separators=(",", ":"))
     print(f"Wrote {a.out}: {len(rows)} rows, {seasons[0]}-{seasons[-1]}, {len(teams)} team-games")
 
 

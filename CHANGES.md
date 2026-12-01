@@ -2,6 +2,29 @@
 
 ## 2026-12-01 session
 
+### Second pass: fair values mid-pass, the scanner page, the daily refresh
+**Fair values (`scan.py`, `novig.py`)**
+- An NBA, NFL or NHL pass read every leg's fair value once, at its start, and asked for quotes for up to 50 minutes. A row that comes out above fair more than two minutes in now has its legs read again before it is shown (one catalog pull for all such rows, at most every 150 seconds), and is left out with its reason when a leg has closed or the read fails. Rows carry `fv_at`, when their legs were read. A leg the refresh button does not re-read (modelled from another line, priced off other books, a book gone one-sided) is still not re-read.
+- A player's Novig markets were grouped by his name alone. Novig's live catalog on 12-1 had 261 NFL names and 58 NHL names with props open for two or more games: one ladder was made of both games. Only the soonest game's markets are used. Novig's player props carry no player id, so two men of one name in one game still can't be told apart.
+
+**The scanner page (`nba_scan.html`)**
+- Kalshi NBA and NFL tabs: a slip with money on it that re-priced under Min EV fell back to its saved copy (the old EV, dimmed, no ↻ or Bet), because the server left it out of the answer. The tab asks for every row while there is money on its boards and filters on the page. The Novig page's All tab can still do it.
+- A note made in one scanner tab inside 30 seconds of another tab's poll was overwritten by that tab's older list.
+- "Enter Kalshi passcode" is a button on a locked Kalshi page (a triple tap on a phone is not a triple click), and a cancelled Kalshi prompt no longer leaves the lock form on "Checking…".
+- With every slip under fair, the empty page says to set Min EV below 0 (it pointed to All combos, which showed the same).
+- NHL page: a data file that fails to load says so and retries on a tap. NBA sheet page: server and file text is escaped.
+
+**The daily refresh (`.github/workflows/refresh-data.yml`, `scripts/`)**
+- A file whose content did not change is not rewritten for its timestamp alone (`scripts/_write.py`), so a day with nothing new is no commit and no redeploy. The MLB aggregates can still differ by float rounding between machines.
+- MLB: the fetch asks only for the days since the last one on file less three, and nothing once the 2026 season is over; it refetched all of it daily. A game of another season is not merged into 2026. A failed fetch no longer stops the NBA, NFL and NHL steps.
+- NBA quarters: a failed day no longer reads as a day with no games, and the season is added to, not rebuilt.
+- NBA seasons are worked out from the date (three scripts had 2026-27 written in).
+- First dunk: no file is written when the rosters can't be read.
+- NBA game lines: the 2024 All-Star game was in them (East 392.5 total). Removed and the correlations rebuilt: r's moved by at most 0.015. A game whose odds call failed is asked again for 14 days.
+- NHL: Ian Moore (ANA) was two skaters since 11-23, under two ESPN ids. Merged, the correlations rebuilt, and a second id for a man already on the team's list joins him.
+- CBB game lines are in the daily refresh (they were not: no 2026-27 game yet). The first run fetches all of November.
+- **Not changed**: NBA game dates are still UTC days.
+
 ### Bet history: Kalshi's own history brought in; more of the server tidied
 - **"Bring in Kalshi's history"** on the Bet history page: every combo the account has had settled, with Kalshi's words for it, its legs, the dollars in (fees with them), the contracts and the result (`scan_kalshi.py --settlements --legs`, `nvLedgerBackfill`). They were bought before bets were kept, so they have no fair value: they count in the results (won–lost, result, profit, by league and by legs), not in the edges, and their time is when they settled. A combo the ledger already has from the Bet button is left alone. Pressing it again only adds what has settled since.
 - The page counts a bet with no fair value in the results and the dollars in, and leaves it out of the edges (it was left out of everything).

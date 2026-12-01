@@ -7,7 +7,7 @@ this one), plus play-by-play assist totals between current teammates. The
 page computes every teammate stat correlation from these logs in the
 browser, at tonight's Pinnacle lines.
 
-  python3 scripts/nba_teammate_logs.py                  # seasons 2026 2027
+  python3 scripts/nba_teammate_logs.py                  # last season and this one
   python3 scripts/nba_teammate_logs.py --seasons 2027
 
 Game summaries are cached in .cache/nba_games_<season>.json by
@@ -25,13 +25,15 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from nba_fetch_correlations import make_session, team_roster_map  # noqa: E402
+from nba_fetch_correlations import current_season, make_session, team_roster_map  # noqa: E402
+from _write import write_json  # noqa: E402
 from nba_fetch_teammates import fetch_games  # noqa: E402
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--seasons", type=int, nargs="+", default=[2026, 2027])
+    cur = current_season()  # last season and this one
+    ap.add_argument("--seasons", type=int, nargs="+", default=[cur - 1, cur])
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--out", default=os.path.join(ROOT, "public", "data", "nba_teammate_logs.json"))
     args = ap.parse_args()
@@ -88,8 +90,7 @@ def main() -> None:
         "logs": logs,
         "assists": {k: v for k, v in assists.items() if v[0] or v[1]},
     }
-    with open(args.out, "w") as fh:
-        json.dump(out, fh, separators=(",", ":"))
+    write_json(args.out, out, separators=(",", ":"))
     print(f"Wrote {args.out}: {len(players)} players, {len(games)} games, {len(out['assists'])} assist links")
 
 

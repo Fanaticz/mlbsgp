@@ -6,7 +6,9 @@
 # rerunning is always safe — no start is ever double-counted.
 #
 # 11:00 UTC = 6/7am ET, after even the latest West Coast games are final.
-# If nothing changed (off-day, off-season), no commit is made.
+# If nothing changed (off-day, off-season), no commit is made: every script
+# writes through scripts/_write.py, which leaves a file as it is when only
+# its timestamp would change.
 name: Refresh MLB + NBA + NFL + NHL data
 
 on:
@@ -32,6 +34,20 @@ jobs:
         with:
           python-version: "3.11"
 
+      # .cache/ is not in the repository. scripts/nba_teammate_logs.py keeps
+      # each game's summary there (.cache/nba_games_<season>.json) and only
+      # asks ESPN for games it does not have. A key per run, so each run saves
+      # its own copy and the next one restores the latest. Only those files:
+      # the NFL scripts read anything already in .cache/nflverse instead of
+      # downloading it, so carrying that over would freeze their data.
+      - name: Restore and save the NBA game cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/nba_games_*.json
+          key: refresh-data-cache-${{ github.run_id }}
+          restore-keys: |
+            refresh-data-cache-
+
       - name: Install dependencies
         run: pip install pandas openpyxl numpy requests
 
@@ -41,7 +57,12 @@ jobs:
       - name: Check that every script parses
         run: python -m py_compile scripts/*.py build_*.py
 
+      # Only the days since the last game on file are asked for, and nothing
+      # at all once the season is over. If ESPN fails, what was read before
+      # the failure is kept and the run carries on: the two build steps below
+      # need no network, and NBA / NFL / NHL should still refresh.
       - name: Fetch MLB starting-pitcher box scores from ESPN
+        continue-on-error: true
         run: python scripts/fetch_espn_2026_pitchers.py
 
       - name: Rebuild pitcher JSONs (merges ESPN supplement, dedupes vs xlsx)
@@ -74,6 +95,13 @@ jobs:
       - name: Refresh NBA game-line correlations
         continue-on-error: true
         run: python scripts/nba_line_correlations.py --fetch
+
+      # The same for college basketball: this season's new finals with their
+      # closing spread and total (ESPN), then the game-line correlations
+      # behind the Novig Scan's CBB board rebuilt.
+      - name: Refresh CBB game-line correlations
+        continue-on-error: true
+        run: python scripts/cbb_line_correlations.py --fetch
 
       # New NBA finals' play-by-play (every made dunk, who was on the floor,
       # possessions), then the first-dunk rates behind the FIRST DUNK tab

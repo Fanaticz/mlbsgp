@@ -7,6 +7,7 @@ Seasons use ESPN's convention of naming a season by the year it ends, so
 
 Correlations are reported two ways per player: unweighted (every game equal)
 and recency-weighted, where each game carries a per-season weight (default
+0.15 / 0.35 / 0.50 from the oldest season to the current one, e.g.
 2025=0.15, 2026=0.35, 2027=0.50 — only the ratios matter). The weighted
 significance test uses the Kish effective sample size so leaning on recent
 games is reflected honestly in the p-value.
@@ -41,7 +42,7 @@ Outputs:
   - A human-readable summary table to stdout.
 
 Usage:
-  python3 scripts/nba_fetch_correlations.py                 # seasons 2025,2026,2027
+  python3 scripts/nba_fetch_correlations.py                 # the last two seasons and this one
   python3 scripts/nba_fetch_correlations.py --seasons 2025 2026
   python3 scripts/nba_fetch_correlations.py --min-games 25 --workers 8
 """
@@ -61,6 +62,9 @@ import time
 from typing import Any
 
 import requests
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
 CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba"
 SITE = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba"
@@ -705,11 +709,26 @@ def process_player(
     }
 
 
+def current_season(today: dt.date | None = None) -> int:
+    """The NBA season in progress (or about to start), named by the year it
+    ends: a season starts in October, so from October on it is next year's."""
+    today = today or dt.datetime.now(dt.timezone.utc).date()
+    return today.year + (1 if today.month >= 10 else 0)
+
+
+def default_weights(seasons: list[int]) -> str:
+    """Recency weights for the default three seasons, oldest to current."""
+    return ",".join(f"{s}={w:.2f}" for s, w in zip(seasons, (0.15, 0.35, 0.50)))
+
+
 def main() -> None:
+    cur = current_season()
+    seasons = [cur - 2, cur - 1, cur]
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--seasons", type=int, nargs="+", default=[2025, 2026, 2027],
-                    help="Seasons to pool (default: 2025 2026 2027; 2027 = 2026-27, in progress).")
-    ap.add_argument("--weights", default="2025=0.15,2026=0.35,2027=0.50",
+    ap.add_argument("--seasons", type=int, nargs="+", default=seasons,
+                    help="Seasons to pool (default: the last two and the current one, "
+                         f"now {' '.join(map(str, seasons))}; {cur} = {cur - 1}-{str(cur)[2:]}).")
+    ap.add_argument("--weights", default=default_weights(seasons),
                     help="Per-game recency weights as season=weight pairs. Only "
                          "the ratios matter (weighted Pearson is scale-free in "
                          "weights). Seasons absent here default to weight 0.")
@@ -737,8 +756,7 @@ def main() -> None:
         with open(args.out, encoding="utf-8") as f:
             payload = json.load(f)
         payload["shrinkage"] = add_shrinkage(payload["players"])
-        with open(args.out, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
+        write_json(args.out, payload, indent=2)
         for pair, fit in payload["shrinkage"]["pairs"].items():
             if "knots" in fit:
                 how = f"{fit['covariate']}: " + "  ".join(f"{x:g}->{y:+.3f}" for x, y in fit["knots"])
@@ -859,8 +877,7 @@ def main() -> None:
             sys.exit(f"Only {len(players)} players came back (the file has {had}): {args.out} left as it is.")
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+    write_json(args.out, payload, indent=2)
 
     # --- stdout summary ---
     def cell(v: float | None, w: int, prec: int) -> str:
