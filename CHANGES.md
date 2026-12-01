@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Cash-outs: only the bets now under fair are asked
+Max, 12-1: "Just do cashouts on negative EV plays."
+
+- "Read cash-outs" asks the makers only about the Kalshi bets whose expected profit at today's lines is under zero (worth less than the dollars in). A bet still above fair is one to keep, and gets no request for a quote. With none under fair the page says so and asks nothing. The page names the combos (`{ tickers }` to `/api/nba/kalshi-cashouts`); the server asks for those among the ones held.
+- Still a read: nothing is sold from the page.
+
 ### Open bets: Kalshi cash-outs against today's fair values
 Max, 12-1: "Can we read cash outs on Kalshi vs new fair values where lines have moved against us and we should cash out."
 

@@ -3488,15 +3488,19 @@ app.post('/api/nba/kalshi-tier', nvKTier(true));
 // --cashout sends a request for quote sized to the contracts held, reads the answers and withdraws it:
 // nothing is sold. The Open bets page sets each against the bet's value at today's fair value. Both
 // passcodes; one read at a time; the same answer inside 45 seconds; not while a bet is being placed.
-let NV_CASH = { at: 0, cash: {}, error: null, busy: null };
+// The page names the combos to ask (Max, 12-1: just the negative EV plays): { tickers: [...] }. With none named, every combo held.
+let NV_CASH = { at: 0, cash: {}, error: null, busy: null, key: '' };
 app.post('/api/nba/kalshi-cashouts', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   if (!nvKalshiAuth(req, res)) return;
   if (NV_KBET_BUSY) return res.status(429).json({ error: 'a bet is being placed: read the cash-outs in a moment' });
-  if (Date.now() - NV_CASH.at > 45 * 1000 && !NV_CASH.busy) {
+  const want = Array.isArray((req.body || {}).tickers) ? new Set(req.body.tickers.slice(0, 200).map(String)) : null;
+  const key = want ? [...want].sort().join(',') : '*';
+  if (NV_CASH.busy) await NV_CASH.busy;   // one read at a time: another device's, or the last press
+  if ((Date.now() - NV_CASH.at > 45 * 1000 || NV_CASH.key !== key) && !NV_CASH.busy) {
     NV_CASH.busy = (async () => {
       await nvKposRead();
-      const held = NV_KPOS.list.filter(h => h.contracts > 0).map(h => ({ ticker: h.ticker, contracts: h.contracts }));
+      const held = NV_KPOS.list.filter(h => h.contracts > 0 && (!want || want.has(h.ticker))).map(h => ({ ticker: h.ticker, contracts: h.contracts }));
       if (NV_KPOS.error && !held.length) return { at: Date.now(), cash: {}, error: 'the account could not be read: ' + NV_KPOS.error };
       if (!held.length) return { at: Date.now(), cash: {}, error: null };
       return new Promise(done => {
@@ -3520,7 +3524,7 @@ app.post('/api/nba/kalshi-cashouts', async (req, res) => {
         proc.stdin.on('error', () => {});
         proc.stdin.end(JSON.stringify(held));
       });
-    })().then(v => { NV_CASH = Object.assign(v, { busy: null }); }, e => { NV_CASH = { at: Date.now(), cash: {}, error: e.message, busy: null }; });
+    })().then(v => { NV_CASH = Object.assign(v, { busy: null, key }); }, e => { NV_CASH = { at: Date.now(), cash: {}, error: e.message, busy: null, key }; });
   }
   if (NV_CASH.busy) await NV_CASH.busy;
   res.json({ cash: NV_CASH.cash, error: NV_CASH.error, at: NV_CASH.at, now: Date.now() });
