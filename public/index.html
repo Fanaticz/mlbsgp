@@ -23,12 +23,15 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 .sport-btn .sport-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45;}
 @media(max-width:600px){.sport-bar{padding:10px 12px;gap:6px;}.sport-btn{padding:8px 11px;}.sport-btn .sport-dot{display:none;}.sport-bar .sport-label{margin-right:0;}}
 .sport-btn.active .sport-dot{opacity:1;}
-/* Phone / saved web app: one swipeable row of readable tabs, clear of the status bar. */
+/* Phone / saved web app: one swipeable row of small tabs, close under the status bar (Max, 12-1: make these
+   buttons smaller and less blank space up top; the row was 22px under the status bar's own space, its tabs
+   13px in 9px of padding). The top padding is the status bar's space less 6px on a phone with a notch or an
+   island, whose space reaches a little past the clock, and 4px past it on one with neither. */
 @media (max-width:760px){
-  .sport-bar{padding:calc(22px + env(safe-area-inset-top)) 12px 10px;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .sport-bar{padding:max(calc(4px + min(env(safe-area-inset-top), 20px)), calc(env(safe-area-inset-top) - 6px)) 10px 6px;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
   .sport-bar::-webkit-scrollbar{display:none;}
-  .sport-bar .sport-label{font-size:11px;color:#9aa7b4;flex:none;padding:8px 2px;}
-  .sport-btn{flex:none;white-space:nowrap;font-size:13px;padding:9px 14px;color:#d5dde5;border-color:#3a4652;}
+  .sport-bar .sport-label{font-size:10px;color:#9aa7b4;flex:none;padding:4px 2px;}
+  .sport-btn{flex:none;white-space:nowrap;font-size:11px;letter-spacing:.4px;padding:5px 10px;border-radius:12px;color:#d5dde5;border-color:#3a4652;}
   .sport-btn .sport-dot{opacity:.5;}
   .sport-btn.active{color:#0d0f14;border-color:var(--ac);}
   .sport-btn.active .sport-dot{opacity:1;}

@@ -11,6 +11,7 @@ Max, 12-1, a screenshot of the Novig page with two slips on screen: "Redesign. T
 - **Off the top on a phone**: the title, the line about what Auto-scan is doing, Wide books, Open bets and Correlations. Hide my bets is under the list. A computer keeps all of them where they were.
 - **The frame reaches the bottom of the screen** (`fitFrame` in `index.html`). Its height was the screen less 132px, a guess at the tab bar that left a dead strip under every tab's frame on a phone.
 - A computer's layout (1200px and wider) is as it was. Between a phone and that, the same five columns with the buttons under them.
+- **The row of tabs over every page is smaller on a phone** (Max, 12-1: "Make these buttons smaller and less blank spaces up top"): 11px in 5px of padding (13px in 9px), and it starts just under the status bar; it had 22px more above it. About 48 points shorter in all.
 
 ### Open bets: two legs with the same words are told apart
 Max, 12-1, Maxey 25+ points · Embiid 25+ points with its legs as "25+ points +105 → +102 · 25+ points +105 → +135": "Show which line moved. Both are 25+."
