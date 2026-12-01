@@ -23,6 +23,30 @@ const DEBUG = process.env.DEBUG === 'true';
 
 app.use(compression());
 app.use(express.json({ limit: '25mb' }));
+// The response caches below are keyed by what the caller sends (a date, a list of candidates) and their
+// age is looked at only on a read, so nothing ever left them. cacheSet keeps each to its newest 200.
+function cacheSet(map, key, val) {
+  map.delete(key);
+  map.set(key, val);
+  while (map.size > 200) map.delete(map.keys().next().value);
+}
+// The routes that spend the server's Anthropic key take no passcode (the sheet pages are open). A caller's
+// address gets 40 calls in ten minutes and the server 400 in an hour: far over a night's sheets, and a
+// ceiling on what a stranger's loop can cost.
+const AI_CALLS = new Map();   // address -> [times]
+let AI_HOUR = [];
+function aiLimit(req, res, next) {
+  const now = Date.now(), ip = req.ip || '';
+  AI_HOUR = AI_HOUR.filter(t => now - t < 3600000);
+  const mine = (AI_CALLS.get(ip) || []).filter(t => now - t < 600000);
+  if (mine.length >= 40 || AI_HOUR.length >= 400) {
+    console.log('[ai-limit] refused ' + req.path + ' from ' + ip + ' (' + mine.length + ' in 10 min, ' + AI_HOUR.length + ' in the hour)');
+    return res.status(429).json({ error: 'Too many reads in a short time: try again in a few minutes.' });
+  }
+  mine.push(now); AI_HOUR.push(now); AI_CALLS.set(ip, mine);
+  if (AI_CALLS.size > 2000) for (const [k, v] of AI_CALLS) if (!v.some(t => now - t < 600000)) AI_CALLS.delete(k);
+  next();
+}
 app.use(express.static(path.join(__dirname, 'public'), {
   /* Default per-file cache window. Keeps the big public/data/*.json
      aggregates (~30 MB) cacheable for an hour — they only change on
@@ -257,7 +281,7 @@ function collapseLegDupes(legs) {
   return out;
 }
 
-app.post('/api/extract', async (req, res) => {
+app.post('/api/extract', aiLimit, async (req, res) => {
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return res.status(500).json({ error: 'ANTHROPIC_API_KEY not set on server' });
@@ -692,7 +716,7 @@ WRONG — merged rows:
 Return exactly this JSON shape, nothing else:
 {"rows":[{"L":1,"batter":"...","team":"...","game":"...","market":"...","bet_name":"...","direction":"Over","line":0.5,"avg_odds":"+X / -Y","avg_fv":123,"books_count":7}, ...]}`;
 
-app.post('/api/extract-batter', async (req, res) => {
+app.post('/api/extract-batter', aiLimit, async (req, res) => {
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return res.status(500).json({ error: 'ANTHROPIC_API_KEY not set on server' });
@@ -1029,7 +1053,7 @@ function groupNbaPlayers(normRows) {
   return out;
 }
 
-app.post('/api/extract-nba', async (req, res) => {
+app.post('/api/extract-nba', aiLimit, async (req, res) => {
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return res.status(500).json({ error: 'ANTHROPIC_API_KEY not set on server' });
@@ -1237,7 +1261,7 @@ function parseTennisRow(r) {
   return { kind: null, reason: 'unknown market: ' + r.market };
 }
 
-app.post('/api/extract-tennis', async (req, res) => {
+app.post('/api/extract-tennis', aiLimit, async (req, res) => {
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return res.status(500).json({ error: 'ANTHROPIC_API_KEY not set on server' });
@@ -1330,7 +1354,7 @@ app.post('/api/dk/find-sgps-tennis', async (req, res) => {
     }
     const result = await dkCall(['find-sgps-tennis'], JSON.stringify({ candidates }));
     if (result.error && !result.results) return res.json(result);
-    if (!result.error) TENNIS_DK_CACHE.set(key, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(TENNIS_DK_CACHE, key, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'DK find-sgps-tennis failed: ' + e.message });
@@ -1362,7 +1386,7 @@ app.get('/api/dk/tennis-resolve-league', async (req, res) => {
     }
     const result = await dkCall(['resolve-tennis-league', slug]);
     if (!result.error && result.league_id) {
-      TENNIS_LEAGUE_RESOLVE_CACHE.set(slug, { ts: Date.now(), body: result });
+      cacheSet(TENNIS_LEAGUE_RESOLVE_CACHE, slug, { ts: Date.now(), body: result });
     }
     return res.json(result);
   } catch (e) {
@@ -1406,7 +1430,7 @@ app.post('/api/dk/tennis-autoscan', async (req, res) => {
     }
     const result = await dkCall(['enumerate-sgps-tennis'], JSON.stringify(params));
     if (result.error && !result.candidates) return res.json(result);
-    if (!result.error) TENNIS_AUTOSCAN_CACHE.set(key, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(TENNIS_AUTOSCAN_CACHE, key, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'DK tennis autoscan failed: ' + e.message });
@@ -1512,7 +1536,7 @@ app.get('/api/pinnacle/worldcup-games', async (req, res) => {
     const args = ['pinnacle-wc-games'];
     if (arg) args.push(arg);
     const result = await dkCall(args);
-    if (!result.error) PIN_WC_GAMES_CACHE.set(cacheKey, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(PIN_WC_GAMES_CACHE, cacheKey, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'Pinnacle games failed: ' + e.message });
@@ -1531,7 +1555,7 @@ app.get('/api/pinnacle/worldcup-match/:matchupId', async (req, res) => {
       return res.json(Object.assign({}, hit.body, { cached: true }));
     }
     const result = await dkCall(['pinnacle-wc-specials', mid]);
-    if (!result.error) PIN_WC_MATCH_CACHE.set(mid, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(PIN_WC_MATCH_CACHE, mid, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'Pinnacle match fetch failed: ' + e.message });
@@ -1576,7 +1600,7 @@ app.get('/api/dk/worldcup-resolve-league', async (req, res) => {
     }
     const result = await dkCall(['resolve-worldcup-league', slug]);
     if (!result.error && result.league_id) {
-      WC_LEAGUE_RESOLVE_CACHE.set(slug, { ts: Date.now(), body: result });
+      cacheSet(WC_LEAGUE_RESOLVE_CACHE, slug, { ts: Date.now(), body: result });
     }
     return res.json(result);
   } catch (e) {
@@ -1620,7 +1644,7 @@ app.post('/api/dk/find-sgps-worldcup', async (req, res) => {
       return res.json(Object.assign({}, hit.body, { cached: true, cache_age_s: Math.round((Date.now() - hit.ts) / 1000) }));
     }
     const result = await dkCall(['find-sgps-worldcup'], JSON.stringify(body));
-    if (!result.error) WC_DK_CACHE.set(key, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(WC_DK_CACHE, key, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'DK find-sgps-worldcup failed: ' + e.message });
@@ -1628,7 +1652,7 @@ app.post('/api/dk/find-sgps-worldcup', async (req, res) => {
 });
 
 // ===== SGP AI Insight =====
-app.post('/api/sgp-insight', async (req, res) => {
+app.post('/api/sgp-insight', aiLimit, async (req, res) => {
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return res.status(500).json({ error: 'ANTHROPIC_API_KEY not set on server' });
@@ -1762,7 +1786,7 @@ app.post('/api/soccer/scrape-all', async (req, res) => {
       return res.json(Object.assign({}, hit.body, { cached: true, cache_age_s: Math.round((Date.now() - hit.ts) / 1000) }));
     }
     const result = await dkCall(['find-sgps-soccer-all'], JSON.stringify(body));
-    if (!result.error) SOCCER_SWEEP_CACHE.set(key, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(SOCCER_SWEEP_CACHE, key, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'soccer scrape failed: ' + e.message });
@@ -1948,7 +1972,7 @@ app.post('/api/dk/find-sgps-nba', async (req, res) => {
     if (result.error && !result.results) return res.json(result);
     /* Only cache successful responses. A single transient Akamai 503
        shouldn't lock in a broken response for 10 minutes. */
-    if (!result.error) NBA_DK_CACHE.set(key, { ts: Date.now(), body: result });
+    if (!result.error) cacheSet(NBA_DK_CACHE, key, { ts: Date.now(), body: result });
     return res.json(result);
   } catch (e) {
     return res.status(500).json({ error: 'DK find-sgps-nba failed: ' + e.message });
@@ -2007,7 +2031,7 @@ async function getBoxscore(gamePk) {
   const hit = BOXSCORE_CACHE.get(gamePk);
   if (hit && Date.now() - hit.ts < BOXSCORE_CACHE_TTL_MS) return hit.data;
   const j = await mlbApi('/api/v1/game/' + gamePk + '/boxscore');
-  BOXSCORE_CACHE.set(gamePk, { ts: Date.now(), data: j });
+  cacheSet(BOXSCORE_CACHE, gamePk, { ts: Date.now(), data: j });
   return j;
 }
 
@@ -2261,7 +2285,7 @@ app.get('/api/lineups', async (req, res) => {
   }
   try {
     const body = await buildLineupsForDate(date);
-    LINEUP_CACHE.set(date, { ts: Date.now(), body });
+    cacheSet(LINEUP_CACHE, date, { ts: Date.now(), body });
     return res.json(body);
   } catch (e) {
     return res.status(500).json({ error: 'lineups fetch failed: ' + e.message });
@@ -2859,8 +2883,12 @@ async function nvOutRefresh() {
       NV_OUT[lg].names = names; NV_OUT[lg].last = last; NV_OUT[lg].maybe = maybe;
     } catch (e) { console.warn(`Novig scan: could not read ESPN's ${lg.toUpperCase()} injury report: ${e.message}`); }
     if (lg === 'nba') {
-      try { NV_OUT.nba.league = await nvNbaReport(); }
-      catch (e) { console.warn(`Novig scan: could not read the NBA's injury report: ${e.message}`); }
+      try { NV_OUT.nba.league = await nvNbaReport(); NV_OUT.nba.leagueAt = Date.now(); }
+      catch (e) {
+        console.warn(`Novig scan: could not read the NBA's injury report: ${e.message}`);
+        // A report that can't be read again is yesterday's after six hours: its Outs were for a game that has been played.
+        if (NV_OUT.nba.league && Date.now() - (NV_OUT.nba.leagueAt || 0) > 6 * 3600000) NV_OUT.nba.league = null;
+      }
     }
   }
   NV_OUT_BUSY = false;
@@ -3106,7 +3134,7 @@ if (!NV_KALSHI_ON) console.log('[kalshi] boards off: ' + (NV_KALSHI_KEY ? 'KALSH
 const NV_GUESS = new Map(), NV_GUESS_MAX = 5, NV_GUESS_MS = 15 * 60 * 1000;   // 'scan:ip' -> { n, since, until }
 const nvSame = (a, b) => { const h = x => require('crypto').createHash('sha256').update(String(x)).digest(); return require('crypto').timingSafeEqual(h(a), h(b)); };
 // { ok: true } or { ok: false, code, body, slow } for the scanner's passcode ('scan') or the Kalshi one ('kalshi').
-function nvCheck(req, kind) {
+function nvCheck(req, kind, quiet) {   // quiet: a wrong passcode is refused but not counted (a request that had no need of it)
   const want = kind === 'kalshi' ? NV_KALSHI_KEY : NV_SCAN_KEY, got = String(req.get(kind === 'kalshi' ? 'X-Kalshi-Key' : 'X-Scan-Key') || '');
   const no = kind === 'kalshi' ? { code: 423, body: { error: 'locked' } } : { code: 403, body: { error: 'wrong passcode' } };
   if (kind === 'kalshi' && !NV_KALSHI_ON) return { ok: false, code: 423, body: { error: 'the Kalshi boards are off on the server (no KALSHI_TAB_KEY set)', off: true } };
@@ -3114,6 +3142,7 @@ function nvCheck(req, kind) {
   if (g && g.until > now) return { ok: false, code: 429, body: { error: 'too many wrong passcodes: try again in ' + Math.ceil((g.until - now) / 60000) + ' min', kind, wait: g.until - now } };
   if (!got) return Object.assign({ ok: false }, no);
   if (nvSame(got, want)) { NV_GUESS.delete(k); return { ok: true }; }
+  if (quiet) return Object.assign({ ok: false }, no);
   const n = g && now - g.since < NV_GUESS_MS ? g : { n: 0, since: now, until: 0 };
   if (++n.n >= NV_GUESS_MAX) { n.until = now + NV_GUESS_MS; n.n = 0; n.since = now; console.log('[passcode] ' + kind + ': ' + NV_GUESS_MAX + ' wrong from ' + req.ip + ', refused for 15 min'); }
   if (NV_GUESS.size > 5000) for (const [x, v] of NV_GUESS) if (v.until < now && now - v.since > NV_GUESS_MS) NV_GUESS.delete(x);
@@ -3133,7 +3162,11 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // The Kalshi board asks with the owner's own Kalshi key, so it has a second
   // passcode (X-Kalshi-Key). Without it the board can't be read or started,
   // its rows stay off the All tab, and a pass on it shows as no board's.
-  const kc = nvCheck(req, 'kalshi'), kalshiOk = kc.ok;
+  // On a plain Novig board the Kalshi passcode opens nothing, so a wrong one there is not counted as a guess:
+  // a device holding an old Kalshi passcode was locked out by its own polls. Everywhere it does open
+  // something (a Kalshi, Ladder or group board, the All tab) a wrong one counts, as before.
+  const kNeeded = nvKalshi(league) || NV_LADDERS.includes(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
+  const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok;
   if (nvKalshi(league) && !kalshiOk) return nvDeny(res, kc);
   // The Ladder boards are behind the Kalshi passcode too (Max, 11-27: make it hidden behind the Kalshi PW).
   if (NV_LADDERS.includes(league) && !kalshiOk) return nvDeny(res, kc);
@@ -3368,7 +3401,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const finish = (code, body) => { if (done) return; done = true; NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
   try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); NV_KPOS.at = 0; finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
+  timer = setTimeout(() => { proc.kill(); nvKposStale(); finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
@@ -3378,11 +3411,11 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     // The script's own "not bet: ..." is a refusal (409), said in the log: it was a 502, which is also what
     // Railway answers when the server is down, and left no trace. No JSON at all is the script failing (502).
     if (!r) { console.log('[kalshi-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }
-    if (r.error || !r.bet) { console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); NV_KPOS.at = 0; return finish(409, { error: r.error || 'no answer' }); }
+    if (r.error || !r.bet) { console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvKposStale(); return finish(409, { error: r.error || 'no answer' }); }
     if (r.bet.side === 'yes') NV_KBET.ok = true;
     else if (r.bet.side === 'no') NV_KBET.off = 'the last bet landed on the No side of the combo. Close that position on Kalshi; the button stays off until this is fixed in the code.';
     nvKbetSave();
-    NV_KPOS.at = 0;   // the next read of positions is fresh
+    nvKposStale();   // the next read of positions is fresh
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip }));
     nvKlogAdd(r.bet, league, ladder ? row : r.row || row);   // for the Open bets page: the slip as it was priced when bought
     nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row);   // and for the Bet history page: kept for good
@@ -3407,15 +3440,20 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
 // strip and row lines. Both passcodes. Read once a minute at most; a bet
 // clears the copy so the next read is fresh.
 let NV_KPOS = { at: 0, list: [], error: null, busy: null };
+// Counted up by every bet (nvKposStale): a read of the account that began before a bet holds the list from
+// before it, and is not kept as a fresh one (the page's read 2.5 s after a bet got the old list for a minute).
+let NV_KPOS_GEN = 0;
+const nvKposStale = () => { NV_KPOS_GEN++; NV_KPOS.at = 0; };
 // Resolves once NV_KPOS is no more than a minute old (one read at a time).
 function nvKposRead() {
   if (Date.now() - NV_KPOS.at < 60 * 1000) return Promise.resolve();
   if (!NV_KPOS.busy) {
+    const gen = NV_KPOS_GEN;
     NV_KPOS.busy = new Promise(done => {
       require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--positions'], { timeout: 45 * 1000, maxBuffer: 4 << 20 }, (e, out, err) => {
         let list = null;
         try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-        if (Array.isArray(list)) NV_KPOS = { at: Date.now(), list, error: null, busy: null };
+        if (Array.isArray(list)) NV_KPOS = { at: gen === NV_KPOS_GEN ? Date.now() : 0, list, error: null, busy: null };
         else NV_KPOS = { at: Date.now(), list: NV_KPOS.list, error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200), busy: null };
         done();
       });
@@ -3599,8 +3637,7 @@ async function nvOpenBets(notes, kalshiOk) {
 let NV_REVIEW = { key: '', at: 0, body: null, busy: null };
 app.post('/api/nba/open-bets', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  const kc = nvCheck(req, 'kalshi');
-  if (!kc.ok && kc.code === 429) return nvDeny(res, kc);
+  const kc = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
   const notes = (req.body || {}).bets;
   const key = require('crypto').createHash('sha256').update(JSON.stringify([kc.ok, notes || null])).digest('hex');
   const send = () => res.json(Object.assign({}, NV_REVIEW.body, { kalshi: Object.assign({}, NV_REVIEW.body.kalshi, { asked: kc.ok, off: !NV_KALSHI_ON, wrong: !kc.ok && !!req.get('X-Kalshi-Key') && NV_KALSHI_ON }), priced: NV_REVIEW.at }));
@@ -3747,6 +3784,46 @@ function nvLedgerSettle(force) {
     });
   });
 }
+// The bets made before the ledger was kept (Max, 12-1): every combo the Kalshi account has had settled, with
+// Kalshi's own words for it and its legs (scan_kalshi.py --settlements --legs). One entry a combo, as Kalshi
+// has it: dollars in with fees, contracts, the result and the dollars back. There is no fair value for
+// these (the scanner's was not kept), so they count in the results and not in the edges, and their time
+// is when they settled, not when they were bought. A combo the ledger already has from the Bet button is left.
+const NV_KLINE = { KXNBASPREAD: 'spread', KXNBATEAMTOTAL: 'team total', KXNBATOTAL: 'total', KXNBAGAME: 'moneyline', KXNBA2D: 'double-double', KXNFLSPREAD: 'spread', KXNFLTEAMTOTAL: 'team total', KXNFLTOTAL: 'total', KXNFLGAME: 'moneyline' };
+const nvKLeague = id => (/^KXNBA/.test(id) ? 'nba' : /^KXNFL/.test(id) ? 'nfl' : /^KX(NCAAMB|NCAAB|CBB)/.test(id) ? 'cbb' : /^KX(NCAAF|CFB)/.test(id) ? 'cfb' : /^KXNHL/.test(id) ? 'nhl' : 'other');
+let NV_BACKFILLING = false;
+function nvLedgerBackfill() {
+  if (NV_BACKFILLING || !NV_KALSHI_ON) return Promise.resolve({ error: NV_KALSHI_ON ? 'already reading' : 'the Kalshi boards are off' });
+  NV_BACKFILLING = true;
+  return new Promise(done => {
+    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs'], { timeout: 150 * 1000, maxBuffer: 64 << 20 }, (e, out, err) => {
+      NV_BACKFILLING = false;
+      let list = null;
+      try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
+      if (!Array.isArray(list)) return done({ error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200) });
+      const have = new Set(Object.values(NV_LEDGER).filter(b => b.ticker && b.via !== 'history').map(b => b.ticker));
+      let n = 0;
+      for (const h of list) {
+        if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;   // combos held on the Yes side only
+        const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
+        if (!(stake > 0)) continue;
+        const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => {
+          const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]] || NV_KLINE[t[0]] || t[0].replace(/^KX/, '').toLowerCase(), num = t[t.length - 1], under = L.side === 'no';
+          return { text: (/^\d+$/.test(num) && NV_KSTAT[t[0]] ? (under ? 'under ' + num + ' ' : num + '+ ') : under ? 'no ' : '') + st, stat: st, side: under ? 'under' : 'over', line: /^\d+$/.test(num) ? Number(num) - 0.5 : null, p: null };
+        });
+        const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
+        NV_LEDGER['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: '', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other', at,
+          stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
+          label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
+          res, pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, settled: at, graded: 'kalshi' };
+        n++;
+      }
+      if (n) nvLedgerSave();
+      console.log('[ledger] Kalshi history read: ' + list.length + ' settled markets, ' + n + ' combos kept');
+      done({ settled: list.length, kept: n });
+    });
+  });
+}
 if (NV_LEDGER_FILE) {
   setInterval(() => { nvLedgerClose().catch(() => {}); }, 4 * 60 * 1000).unref();
   setInterval(() => { nvLedgerSettle(false); }, 30 * 60 * 1000).unref();
@@ -3755,8 +3832,9 @@ const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvKalshiAuth(req, res
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   if (req.query.settle === '1') await nvLedgerSettle(true);
+  const history = req.query.history === '1' ? await nvLedgerBackfill() : undefined;   // the page's "Bring in Kalshi's history"
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
 //      { del: id } a note removed on the page, while it has no result,

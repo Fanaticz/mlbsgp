@@ -2850,6 +2850,26 @@ def settlements(since=None):
     return out
 
 
+def settled_legs(rows):
+    """Adds to each settled combo of `rows` (settlements()) what the combo was: "title" (Kalshi's own words
+    for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
+    40 at a time; a combo Kalshi no longer lists keeps neither. For the server's Bet history: the bets made
+    before it kept them, which have no row of the board to name their legs."""
+    held = [r for r in rows if str(r.get("ticker") or "").startswith("KXMVE")]
+    info = {}
+    for i in range(0, len(held), 40):
+        st, d = call("GET", "/markets", query={"tickers": ",".join(h["ticker"] for h in held[i:i + 40]), "limit": 1000, "mve_filter": "only"},
+                     signed=False)
+        if st == 200:
+            info.update({m["ticker"]: m for m in d.get("markets") or [] if m.get("ticker")})
+    for h in held:
+        m = info.get(h["ticker"])
+        if m:
+            h["title"] = m.get("yes_sub_title") or h["ticker"]
+            h["legs"] = [{"id": L.get("market_ticker"), "side": L.get("side")} for L in m.get("mve_selected_legs") or []]
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nfl", "nflline", "nfltri", "cbb", "cfb", "soccer") + tuple(GROUPS))
@@ -2863,6 +2883,7 @@ def main():
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
     ap.add_argument("--settlements", action="store_true",
                     help="print the account's settled markets as JSON: ticker, result, contracts on each side, cost, fees, revenue, when (read only)")
+    ap.add_argument("--legs", action="store_true", help="with --settlements: each settled combo with its title and legs")
     ap.add_argument("--since", type=float, default=None, metavar="S", help="with --settlements: only what settled after this time (epoch seconds)")
     ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
     ap.add_argument("--upgrade", action="store_true",
@@ -3005,7 +3026,8 @@ def main():
         return
     if a.settlements:
         try:
-            print(json.dumps(settlements(a.since)))
+            rows = settlements(a.since)
+            print(json.dumps(settled_legs(rows) if a.legs else rows))
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of settlements: {e}")
         return

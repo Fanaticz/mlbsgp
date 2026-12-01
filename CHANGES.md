@@ -2,6 +2,16 @@
 
 ## 2026-12-01 session
 
+### Bet history: Kalshi's own history brought in; more of the server tidied
+- **"Bring in Kalshi's history"** on the Bet history page: every combo the account has had settled, with Kalshi's words for it, its legs, the dollars in (fees with them), the contracts and the result (`scan_kalshi.py --settlements --legs`, `nvLedgerBackfill`). They were bought before bets were kept, so they have no fair value: they count in the results (won–lost, result, profit, by league and by legs), not in the edges, and their time is when they settled. A combo the ledger already has from the Bet button is left alone. Pressing it again only adds what has settled since.
+- The page counts a bet with no fair value in the results and the dollars in, and leaves it out of the edges (it was left out of everything).
+- The routes that spend the Anthropic key (the sheet readers, the insight) take 40 calls in ten minutes from one address and 400 an hour in all. They take no passcode, as before.
+- A wrong Kalshi passcode on a plain Novig board is not counted as a guess (a device holding an old one locked itself out by polling). Open bets prices the notes when the Kalshi passcode has had too many guesses; it refused the lot.
+- The account's positions read after a bet is not one that began before it.
+- The NBA's own injury report is dropped once it is six hours old and can't be read again (yesterday's Outs hid today's players).
+- The response caches keyed by what a caller sends hold their newest 200; they held everything, for good.
+- **Checked**: the history against a made-up settlements answer on a local server, and the page in a browser. **Not checked**: Kalshi's real answer (no key here): if its field names differ from the ones read, the page says the history was not read, or shows combos with no legs.
+
 ### Bet history: every bet kept, and where the edge was
 Max, 12-1: "Can we make it save all the Kalshi and Novig bets and then review them to try to understand edges."
 
