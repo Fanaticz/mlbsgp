@@ -132,6 +132,7 @@ GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline"), "nflall": ("nfl", "nfl
 REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
 
 
+WAITED = [0.0]        # seconds a pass has spent backing off Kalshi's 429s, for its "done" line
 SEEN = {}             # what the NBA props boards read, for the reason an empty pass gives
 
 
@@ -214,7 +215,9 @@ def call(method, path, body=None, query=None, signed=True):
                 err = {"message": raw[:200]}
             err = err.get("error", err) if isinstance(err, dict) else {"message": str(err)[:200]}
             if e.code == 429 and err.get("code") != "open_rfq_limit_exceeded" and attempt < 5:
-                time.sleep(float(e.headers.get("Retry-After") or 2 + 2 * attempt))
+                wait = float(e.headers.get("Retry-After") or 2 + 2 * attempt)
+                WAITED[0] += wait
+                time.sleep(wait)
                 continue
             if signed and e.code in (401, 403):
                 # "details" is Kalshi's own reason (NOT_FOUND: it has no key with this id)
@@ -2582,9 +2585,13 @@ def main():
         a.per, a.max = board_args(a.league).per, board_args(a.league).max
     t0 = time.time()
 
+    import threading
+    out = threading.Lock()   # a pass prints from two threads: its own and the Novig one
+
     def emit(e):
         if a.json:
-            print(json.dumps(e), flush=True)
+            with out:
+                print(json.dumps(e), flush=True)
     if a.check:
         try:
             st, d = call("GET", "/portfolio/balance")
@@ -2674,10 +2681,34 @@ def main():
     # --workers slips in flight at once (Max, 11-27: Kalshi is taking a long time). A slip is about
     # 5 seconds, 3 of them waiting on the makers, so one at a time the four NBA boards were well
     # over an hour. The same number of asks, sooner: nothing here raises what a pass asks for.
-    # Novig's second opinion stays one quote a second (its keyless limit), under a lock.
+    # Novig's second opinion is one quote a second (its keyless limit, shared with every other pass
+    # on the server), so it is asked on a thread of its own after the row is out (Max, 12-1: 12 minutes
+    # and not done). It was asked inside the worker, under a lock: with auto-scan or a Polymarket pass
+    # taking Novig's one a second, each quote sat through its 429 waits holding the lock, and the eight
+    # workers queued behind it with their Kalshi answers in hand. The price now reaches the row a moment
+    # later as a "novig" event; a pass ends at most NV_TAIL_S after Kalshi's last answer, and a row
+    # Novig had not got to by then shows none (its refresh asks).
     import concurrent.futures
-    import threading
-    nv_lock, nv_last = threading.Lock(), [0.0]
+    import queue
+    NV_TAIL_S = 45
+    nv_q, nv_stop = queue.Queue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
+
+    def novig_loop():
+        last = 0.0
+        while True:
+            c = nv_q.get()
+            if c is None or (nv_stop[0] and time.time() > nv_stop[0]):
+                return
+            time.sleep(max(0.0, last + 1.05 - time.time()))
+            got = {"legs": c["legs"], "j": c["j"]}
+            novig_price(got)
+            last = time.time()
+            if got.get("novig_x"):
+                c["novig_x"], c["novig_ev"] = got["novig_x"], got["novig_ev"]
+                emit(dict({"type": "novig", "key": c["key"], "set": {"novig_x": got["novig_x"], "novig_ev": got["novig_ev"]}},
+                          **({"board": c["board"]} if c.get("board") else {})))
+    nv_thread = threading.Thread(target=novig_loop, daemon=True)
+    nv_thread.start()
 
     def one(c):
         try:
@@ -2687,17 +2718,11 @@ def main():
             return c, None, "Kalshi refused the key", str(e)
         if yes:
             finish(c, yes, a.unit, a.kelly)
+            c.pop("novig_x", None)
+            c.pop("novig_ev", None)
             why = too_good(c["ev"], c["slip_x"])
             if why:
                 return c, None, why, None
-            # Novig's price for the same slip only where the slip is above fair (Max, 11-27: I only care
-            # if the play is actually EV): at one Novig quote a second it was half a pass's time. A row's
-            # refresh still asks it.
-            if c["ev"] > 0:
-                with nv_lock:
-                    time.sleep(max(0.0, nv_last[0] + 1.05 - time.time()))
-                    novig_price(c)
-                    nv_last[0] = time.time()
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
@@ -2711,12 +2736,19 @@ def main():
             if yes:
                 rows.append(c)
                 emit(dict(c, type="row"))
+                # Novig's price for the same slip only where the slip is above fair (Max, 11-27: I only care
+                # if the play is actually EV). A row's refresh still asks it.
+                if c["ev"] > 0:
+                    nv_q.put(c)
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
+    nv_stop[0] = time.time() + NV_TAIL_S
+    nv_q.put(None)
+    nv_thread.join(NV_TAIL_S + 70)   # one quote in flight may outlast the stop (60s timeout)
     for board, cs in boards:
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
+    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "waited_429": round(WAITED[0], 1), "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:

@@ -2686,7 +2686,9 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     // A Ladder row's Kalshi price, after its Novig one (scan.py --kalshi): set on the row it belongs to.
     else if (e.type === 'kalshi') { const r = B.rows.get(e.key); if (r && e.set) { for (const k of Object.keys(r)) if (k.startsWith('kalshi_')) delete r[k]; Object.assign(r, e.set); } }
     else if (e.type === 'kalshi_off') { B.knote = String(e.why || '').slice(0, 300); }
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; }
+    // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
+    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) Object.assign(r, e.set); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); }
   };
   proc.stdout.on('data', chunk => {
     buf += chunk;
@@ -2751,7 +2753,7 @@ function startKalshiGroup(name, wide) {
   const onEvent = e => {
     if (!live) return;
     const B = Bs.get(e.board);
-    if (!B) { if (e.type === 'done') ok = true; return; }
+    if (!B) { if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); } return; }
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = null; }
     else if (e.type === 'row') {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
@@ -2759,6 +2761,7 @@ function startKalshiGroup(name, wide) {
       B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvAlert(e.board, wide, row);
     }
     else if (e.type === 'miss') { B.done++; B.rows.delete(e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
+    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) Object.assign(r, e.set); }
     else if (e.type === 'done') { B.seconds = e.seconds; }
   };
   proc.stdout.on('data', chunk => {
