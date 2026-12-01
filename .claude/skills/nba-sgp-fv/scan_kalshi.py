@@ -294,6 +294,14 @@ def call(method, path, body=None, query=None, signed=True):
             err = err.get("error", err) if isinstance(err, dict) else {"message": str(err)[:200]}
             if e.code == 429 and err.get("code") != "open_rfq_limit_exceeded":
                 cost, left, refill = _budget(method, path, e.headers)
+                if cost and left is not None and left >= cost:
+                    # The bucket had the tokens: this 429 is another limit of Kalshi's, and asking again does not lift
+                    # it. The 4:43 pass, 12-1: 1,220 of them on making combos, ten a slip on 122 slips, 1,848 seconds.
+                    RATE["hits"] += 1
+                    HITS[method + " " + path.split("/")[1]] = HITS.get(method + " " + path.split("/")[1], 0) + 1
+                    err.setdefault("code", "too_many_requests")
+                    err["message"] = (err.get("message") or "") + " (not the token bucket: " + ", ".join(f"{k[12:]} {v}" for k, v in e.headers.items() if k.lower().startswith("x-ratelimit-")) + ")"
+                    return 429, err
                 B_ = PACED.get(_kind(method, path)) or {}
                 if cost and B_.get("limit") and cost > B_["limit"]:
                     return 429, {"code": "too_many_requests", "message": f"this call costs {cost:g} tokens and the key's bucket holds {B_['limit']:g}"}
@@ -2224,7 +2232,7 @@ def ask(c, a, fresh=False):
             break
         why = {"conflicting_leg_outcomes": "Kalshi says these legs can't both hit",
                "duplicated_legs": "Kalshi says one leg already decides the other",
-               "invalid_market_combination": "Kalshi won't combine these legs"}.get(d.get("code"), f"{st} {d.get('code') or d.get('message') or ''}".strip())
+               "invalid_market_combination": "Kalshi won't combine these legs"}.get(d.get("code"), f"combo not made: {st} {d.get('code') or ''} {d.get('message') or ''}".strip())
         if d.get("code") in ("conflicting_leg_outcomes", "duplicated_legs"):
             break
     if made:
@@ -2942,12 +2950,12 @@ def main():
                 return c, None, why, None
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
-    said = [0]
+    said, whys = [0], {}
 
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]), "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
                 "per": {k: round(v / TIMES["n"], 2) for k, v in TIMES.items() if k != "n"} if TIMES["n"] else None, "seconds": round(time.time() - t0), "at": time.time()}
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, yes, why, ref in pool.map(one, cands):
@@ -2967,6 +2975,8 @@ def main():
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
+            if not yes:
+                whys[str(why)[:160]] = whys.get(str(why)[:160], 0) + 1
             said[0] += 1
             if said[0] % 20 == 5:
                 emit(limits())
