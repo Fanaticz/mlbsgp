@@ -9,6 +9,7 @@ The 12:46 pass, 12-1: 332 slips, 180 on combos already made (the volume kept the
 - At the end of a pass the slips refused that way are asked again one at a time, a second apart, for up to 90 seconds, and it stops after ten refusals in a row (`SECOND_S`, `SECOND_GAP_S`, `SECOND_ROW`). A combo made is kept for good, so each one is a slip priced on every later pass.
 - This is a trial. The pass's log line has `"second": {tried, made, priced, seconds}`: many made means spacing is what Kalshi wants, and the pass's own pace on new combos should follow; ten refusals and a stop means it is something else, at a cost of about fifteen seconds a pass.
 - **Not checked** against Kalshi (no key here): the scanners were checked for names that do not exist, nothing more.
+
 ### Checked and not built: a leg from another game, and slips of unrelated legs, on Novig
 Max, 12-1: "does adding an independent 3rd leg or even find EV parlays on novig?" No to both, on live quotes at 12:45 UTC.
 
