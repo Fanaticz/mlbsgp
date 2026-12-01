@@ -2714,14 +2714,20 @@ def main():
                         ". Kalshi holds the account's money per exchange, and none of the three tried has a cent free: move a dollar at kalshi.com/account/exchange-indexes"
                         if said_ and all("insufficient_shard_balance" in x for x in said_) else "")
             if a.upgrade:
-                try:
-                    st, d = call("POST", "/account/api_usage_level/upgrade", {})   # an empty JSON body: with none Kalshi answers 400 invalid_content_type
-                    out_["upgrade"] = "granted" if st in (200, 201) else f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
-                except Refused as e:
-                    if not str(e).startswith("403"):
-                        raise
-                    out_["upgrade"] = "Kalshi said no (403): Kalshi counts none of this account's last 100 orders as made through the API (a Bet button buy is an accepted quote, not an order)."
-                    out_["need_order"] = True
+                # Asked a few times after an order just placed: Kalshi answered 403 a moment after one went on the book (12-1).
+                for wait in ((3, 6, 10) if "was placed" in out_.get("order", "") else (0,)):
+                    time.sleep(wait)
+                    out_.pop("need_order", None)
+                    try:
+                        st, d = call("POST", "/account/api_usage_level/upgrade", {})   # an empty JSON body: with none Kalshi answers 400 invalid_content_type
+                        out_["upgrade"] = "granted" if st in (200, 201) else f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
+                    except Refused as e:
+                        if not str(e).startswith("403"):
+                            raise
+                        out_["upgrade"] = "Kalshi said no (403): Kalshi counts none of this account's last 100 orders as made through the API (a Bet button buy is an accepted quote, not an order)."
+                        out_["need_order"] = True
+                    if out_.get("upgrade") == "granted":
+                        break
             st, d = call("GET", "/account/limits")
             out_.update({"tier": d.get("usage_tier"), "read": d.get("read"), "write": d.get("write"), "grants": d.get("grants")} if st == 200
                         else {"error": f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()})
