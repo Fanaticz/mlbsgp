@@ -99,7 +99,7 @@
 // that keeps beating the closing fair value is an edge whichever way the games went. Where the close sits
 // well under the edge when bet, the scanner's fair value was too generous on that kind of slip.
 const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey";
-let KEY = "", KKEY = "", D = null, BUSY = false, ONLYOPEN = false;
+let KEY = "", KKEY = "", D = null, BUSY = false, ONLYOPEN = false, NOTED = false;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
@@ -129,7 +129,16 @@ async function load(settle, hist) {
   if (BUSY) return;
   if (!KEY) return lock("Private. Enter the passcode.");
   if (!KKEY) return lock("The bet history is behind the Kalshi passcode too. Enter it.");
-  BUSY = true; $("again").disabled = true; $("status").className = "sub"; $("status").textContent = hist ? "reading every settled combo off Kalshi (a minute or so)…" : settle ? "reading Kalshi's settlements…" : "loading…";
+  BUSY = true; $("again").disabled = true; $("status").className = "sub";
+  // This device's "I bet" notes go to the server first, as the scanner page sends them: a note carries its row,
+  // and the row names the Kalshi markets a bet kept before 12-1 is settled by. Once a visit.
+  if (!NOTED) {
+    NOTED = true;
+    try {
+      const notes = (JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]") || []).filter(b => b && b.via !== "button");
+      if (notes.length) await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ notes }) });
+    } catch (_) { /* the bets already kept are shown all the same */ }
+  } $("status").textContent = hist ? "reading every settled combo off Kalshi (a minute or so)…" : settle ? "reading Kalshi's settlements…" : "loading…";
   try {
     const r = await fetch("/api/nba/bet-ledger" + (hist ? "?history=1" : settle ? "?settle=1" : ""), { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
     const j = await r.json().catch(() => ({}));
