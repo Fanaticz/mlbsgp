@@ -219,7 +219,9 @@
     .slip .s3, .slip .s3.betform { grid-area:3 / 1 / auto / -1; justify-content:flex-start; margin-top:7px; padding-right:var(--sact, 104px); }
     .slip:has(.sact:empty) .s3 { padding-right:0; }
     .slip .s3 .stake { margin-left:0; }
-    .slip .sact { grid-area:3 / 1 / auto / -1; justify-self:end; align-self:center; margin-top:7px; }
+    /* Drawn over that line, not under it: the line reaches under these two (its right end is padding kept clear
+       for them) and comes later in the slip, so it took their taps and neither button did anything (12-1). */
+    .slip .sact { grid-area:3 / 1 / auto / -1; justify-self:end; align-self:center; margin-top:7px; position:relative; z-index:1; }
     .slip .sact .dc { max-width:64px; overflow:hidden; text-overflow:ellipsis; }
     .slip .nvmore { grid-area:4 / 1 / auto / -1; margin-top:7px; }
     .slip .kmsg { grid-area:5 / 1 / auto / -1; margin-top:5px; }

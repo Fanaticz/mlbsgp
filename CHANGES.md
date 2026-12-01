@@ -2,6 +2,14 @@
 
 ## 2026-12-01 session
 
+### Scanner: the Discord button and ↻ work again on a phone
+Max, 12-1: "Discord button doesn't work anymore."
+
+- **What it was**: on a phone, or any window narrower than 1200px, a tap on a slip's Discord button or its ↻ did nothing: no message, no "sent ✓", no new price. Since the slips became a table this afternoon (about 2:30 PM Central) the line of bet buttons under a slip reaches the slip's full width, with its right end left empty for ↻ and Discord, and it was drawn over them, so it took their taps. The server's log has no push after 1:19 PM Central, and none was refused: nothing reached it.
+- **Now** (`public/nba_scan.html`): ↻ and Discord are drawn over that line. Nothing looks different.
+- A wide window (1200px or more) was not affected: its buttons are in columns of their own. A slip with no bet buttons (one under fair) was not either.
+- **Checked** in a browser against this server with two test boards and alerts on dry run: at a phone's width and at 1000px, on the Novig and Kalshi pages, a tap landed on the bet line before the change (no request) and on the button after (the push is asked, the pill answers). 1400px worked before and after. Not checked: a real phone, and a real message in the channel (the server's side is unchanged and was posting until the layout changed).
+
 ### Scanner: the r under each bet; the Kalshi and Polymarket tabs laid out as Novig's
 Max, 12-1: "List the r we used to calc FV. Nice to spot check and sanity check them." And, of the Novig and Kalshi tabs side by side: "Consistency across tabs", "Remove all five boards filter thing".
 
