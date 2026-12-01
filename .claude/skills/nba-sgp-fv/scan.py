@@ -123,8 +123,9 @@ Novig lists the three markets but its books on them run 20c to 50c wide
 off Kalshi's book where that is tight, held inside Novig's bid and ask. The
 r's are each player's own, shrunk toward rotation players of his minutes
 (nba_correlations.json: stl_pts, blk_reb, stk_ast ...): +0.03 to +0.22, so
-the legs are close to unrelated and a slip is asked only at --stock-r (0.10)
-or better, each player's --per (3) best by lift. Novig's quote prices these
+the legs are close to unrelated and a slip is asked only at --stock-r (0.15)
+or better, each player's --per (2) best by lift (0.10 and 3 until Max's
+cut of 12-1: fewer combos). Novig's quote prices these
 slips; it refuses steals + blocks with steals or with blocks, which are
 never asked (one is part of the other).
 
@@ -2408,7 +2409,7 @@ def stock_candidates(markets, d, by, a):
     KALSHI["spread"] (two_books, held inside Novig's bid and ask), on every line whose fair value is
     --stock-leg (30%) to 85%; a line Kalshi does not list, or has no tight book on, has no leg. The
     r's are small (+0.03 to +0.22, shrunk toward players of his minutes: nba_correlations.json), so
-    a slip is asked only at --stock-r (0.10) or better, each player's --per best by lift."""
+    a slip is asked only at --stock-r (0.15) or better, each player's --per (2) best by lift."""
     key = {novig.norm(n): n for n in by}
     out = []
     for nm in sorted({novig.player_name(m) for m in markets}):
@@ -3149,7 +3150,7 @@ def main():
                     help="NBA main scope: skip each player's main-line Points + Rebounds slip")
     ap.add_argument("--pr-r", type=float, default=0.25, help="NBA main scope: smallest r for that Points + Rebounds slip")
     ap.add_argument("--pr-leg", type=float, default=0.30, help="NBA main scope: each leg of that slip has a fair value of at least this")
-    ap.add_argument("--stock-r", type=float, default=0.10, help="NBA --kind stocks: smallest r for a steals / blocks slip")
+    ap.add_argument("--stock-r", type=float, default=0.15, help="NBA --kind stocks: smallest r for a steals / blocks slip")
     ap.add_argument("--stock-leg", type=float, default=0.30, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
@@ -3211,7 +3212,7 @@ def main():
         return
     BOOKS["on"] = not a.no_books
     if a.per is None:
-        a.per = 4 if a.league == "nhl" and a.kind == "lines" else 3
+        a.per = 4 if a.league == "nhl" and a.kind == "lines" else 2 if a.kind == "stocks" else 3
     if a.unit is None:
         a.unit = 500.0 if a.league == "nhl" else 250.0
     if a.min_r is None:

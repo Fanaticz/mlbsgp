@@ -732,7 +732,7 @@ def main():
     ap.add_argument("--leg-min", type=float, default=0.30)
     ap.add_argument("--max-fair", type=float, default=0.0)
     ap.add_argument("--min-r", type=float, default=0.25)
-    ap.add_argument("--stock-r", type=float, default=0.10, help="nbastk: smallest r for a steals / blocks slip")
+    ap.add_argument("--stock-r", type=float, default=0.15, help="nbastk: smallest r for a steals / blocks slip")
     ap.add_argument("--tri-pts", type=float, default=19.5)
     ap.add_argument("--tri-r", type=float, default=0.03)
     ap.add_argument("--line-r", type=float, default=0.30, help="nflline, nfltri: smallest |r| between a prop and a game line")
@@ -808,7 +808,7 @@ def main():
     for lg in GROUPS.get(a.league, (a.league,)):
         b = copy.copy(a)
         b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
-        b.per = raw_per if raw_per is not None else 3 if lg in ("nfltri", "nbastk") else 2
+        b.per = raw_per if raw_per is not None else 3 if lg == "nfltri" else 2
         cs, d = build.get(lg, K.candidates)(b)
         for c in cs:
             tidy(c)

@@ -1500,7 +1500,7 @@ def stock_candidates(a):
     usual one (pick_leg): the milestone beside his main line, and the one the other side of it.
     The r's are his own, shrunk toward rotation players of his minutes (nba_correlations.json:
     stl_pts, blk_reb, stk_ast ...; +0.03 to +0.22), so the legs are close to unrelated: a slip is
-    asked at --stock-r (0.10) or better, each player's --per (3) best by lift over unrelated legs,
+    asked at --stock-r (0.15) or better, each player's --per (2) best by lift over unrelated legs,
     one slip a pair of stats. Steals + blocks is never asked with steals or with blocks.
     On Polymarket (STOCK_OTHER) a stock milestone with no tight book of its own takes Kalshi's
     on the same line, held inside Polymarket's own bid and ask (scan.inside); its src says so."""
@@ -3000,7 +3000,10 @@ def main():
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +1000 since 12-1 (Max: remove long shots; "
                          "5 of a night's 381 slips), no limit from --leg-min until then")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes, and for an NFL stack")
-    ap.add_argument("--stock-r", type=float, default=0.10, help="nbastk: smallest r for a steals / blocks slip")
+    # 0.15 and two a player since 12-1 (Max: cut down on combos; the board was the fifth of a pass and 35 of its 37 new combos
+    # were refused, 429). At 0.10 and three it was 125 slips on the 12-1 slate, a fifth of the tab's 660; now about 45. A slip
+    # under 0.15 has about 6% of lift over unrelated legs, less than a maker's margin and the fee.
+    ap.add_argument("--stock-r", type=float, default=0.15, help="nbastk: smallest r for a steals / blocks slip")
     ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
     ap.add_argument("--tri-r", type=float, default=0.03, help="nbatri: each of the three pair r's is at least this")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
@@ -3039,7 +3042,7 @@ def main():
         import copy
         b = copy.copy(a)
         b.league = league
-        b.per = raw_per if raw_per is not None else 3 if league in ("nfltri", "nbastk") else 2
+        b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 2
         b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400}.get(league, 200)
         return b
 
