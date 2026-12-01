@@ -2950,12 +2950,16 @@ def main():
                 return c, None, why, None
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
-    said, whys, egs = [0], {}, {}
+    said, whys, egs, legs_, notmade = [0], {}, {}, {}, []
 
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
                 "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
+                "legs": {"never": {k: v[1] for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:25] if v[1] and not v[0]},
+                         "both": {k: v for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:40] if v[1] and v[0]},
+                         "not_made": len(notmade), "with_a_never_leg": sum(1 for ls in notmade if any(not legs_[i][0] for i in ls)),
+                         "legs_seen": len(legs_), "legs_never": sum(1 for v in legs_.values() if v[1] and not v[0])},
                 "eg": {k: egs[k] for k, _ in sorted(whys.items(), key=lambda x: -x[1])[:6]}, "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
                 "per": {k: round(v / TIMES["n"], 2) for k, v in TIMES.items() if k != "n"} if TIMES["n"] else None, "seconds": round(time.time() - t0), "at": time.time()}
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
@@ -2976,6 +2980,14 @@ def main():
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
+            # Is it the legs (Max, 12-1: I don't think that combo can be priced by a maker)? Each leg's combos made and
+            # not made this pass, for the log: a leg in many slips Kalshi would not make and none it did is the answer.
+            made_ = bool(yes) or not str(why).startswith("combo not made: 429")
+            if made_ or str(why).startswith("combo not made: 429"):
+                for L in c["legs"]:
+                    legs_[L["id"]] = [legs_.get(L["id"], [0, 0])[0] + (1 if made_ else 0), legs_.get(L["id"], [0, 0])[1] + (0 if made_ else 1)]
+                if not made_:
+                    notmade.append([L["id"] for L in c["legs"]])
             if not yes:
                 whys[str(why)[:160]] = whys.get(str(why)[:160], 0) + 1
                 egs.setdefault(str(why)[:160], [])[3:] = []   # three slips a reason, for the log: which ones Kalshi would not take
