@@ -249,6 +249,15 @@ Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over
 - `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
 - The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
+### Polymarket probe: results that fit a phone
+Max, 12-1, a screenshot of the first priced run (Pts + 3s, 14 of 14 priced, median EV −5.4%, more than Novig on 4 of 14): the prices were off the right edge of the screen and nothing said whether Kalshi had been asked.
+
+- Each slip is two short lines: its EV, player and legs, then fair, PM (Polymarket after its fee, and without it), NV (Novig) and K (Kalshi), all American. Long lines wrap.
+- A line is printed as each slip is priced, then the list best first.
+- The ending says the median EV before the fee as well as after, and for Kalshi one of: how many it paid less on, that it was not asked, or why it priced none.
+- A refused start (a run or a Kalshi fetch already going) stays on the status line; the last run's status used to replace it.
+- **Checked**: the two-line row on a made-up slip; the slips-with-no-prices run. **Not checked**: a priced run with the new layout (no key here).
+
 ### Polymarket tab, hidden as the Kalshi one is
 Max, 12-1: hide the Polymarket tab, same access as the Kalshi one.
 

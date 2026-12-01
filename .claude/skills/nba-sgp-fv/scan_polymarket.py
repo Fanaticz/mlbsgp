@@ -276,6 +276,15 @@ def finish(c, p, unit, kelly):
     return c
 
 
+def lines(c):
+    """A priced slip on two lines a phone shows whole: its EV and what it is, then what $1 pays at fair
+    value, here before and after the fee, on Novig and on Kalshi."""
+    am = lambda x: f"{sgp.american(1 / x):+d}"   # noqa: E731
+    return (f"{c['ev']:+6.1%} {c['player'][:20]} {c['label']}" + (" ~" if c["rough"] else "") + "\n"
+            f"       fair {c['fair']:+d} PM {c['slip']:+d} (no fee {am(c['raw_x'])})"
+            + (f" NV {am(c['novig_x'])}" if c.get("novig_x") else "") + (f" K {am(c['kalshi_x'])}" if c.get("kalshi_x") else ""))
+
+
 def kalshi_same(c, board):
     """The slip's legs as Kalshi markets on the same player, stat and line:
     [{"id", "event"} a leg], or None where Kalshi lacks one of them."""
@@ -388,6 +397,8 @@ def main():
         finish(c, p, a.unit, a.kelly)
         K.novig_price(c)   # one keyless Novig quote, where it lists every leg on the same line
         legs = kalshi_same(c, kboard) if a.kalshi else None
+        if a.kalshi and not legs:
+            c["kalshi_why"] = "Kalshi does not list every leg on the same line"
         if legs:
             try:
                 yes, why = K.ask({"legs": legs}, a)
@@ -401,18 +412,26 @@ def main():
         rows.append(c)
         if a.json:
             print(json.dumps(dict(c, type="row")), flush=True)
+        else:   # as each is priced, so a run shows it is moving
+            print(f"{len(rows)}/{len(cands)} " + lines(c).replace("\n       ", " | "), flush=True)
     rows.sort(key=lambda c: -c["ev"])
+    print(f"\n{len(rows)} of {len(cands)} priced in {time.time() - t0:.0f}s, best first. PM: Polymarket after its fee. NV: Novig. K: Kalshi.")
     for c in rows[:a.top or None]:
-        print(f"{c['ev']:+6.1%}  {c['player'][:26]:26s} {c['label'][:34]:34s} fair {c['fair']:+5d}  Polymarket {c['slip']:+5d} "
-              f"({c['slip_x']:.2f}x, at {c['quote']:.3f})" + (f"  Novig {c['novig_x']:.2f}x" if c.get("novig_x") else "")
-              + (f"  Kalshi {c['kalshi_x']:.2f}x" if c.get("kalshi_x") else "") + ("  ~" if c["rough"] else ""))
-    print(f"{len(rows)} of {len(cands)} priced in {time.time() - t0:.0f}s")
+        print(lines(c))
     if rows:
         nv = [c for c in rows if c.get("novig_x")]
         kx = [c for c in rows if c.get("kalshi_x")]
-        print(f"median EV {statistics.median(c['ev'] for c in rows):+.1%}; above fair on {sum(1 for c in rows if c['ev'] > 0)}"
-              + (f"; pays more than Novig on {sum(1 for c in nv if c['slip_x'] > c['novig_x'])} of {len(nv)}" if nv else "")
-              + (f"; pays more than Kalshi on {sum(1 for c in kx if c['slip_x'] > c['kalshi_x'])} of {len(kx)}" if kx else ""))
+        raw = statistics.median(c["j"] * c["raw_x"] - 1 for c in rows)
+        print(f"\nMedian EV {statistics.median(c['ev'] for c in rows):+.1%} after the fee ({raw:+.1%} before it); above fair on {sum(1 for c in rows if c['ev'] > 0)} of {len(rows)}.")
+        print(f"Pays more than Novig on {sum(1 for c in nv if c['slip_x'] > c['novig_x'])} of the {len(nv)} Novig priced." if nv else "Novig priced none of them.")
+        if not a.kalshi:
+            print("Kalshi was not asked.")
+        elif kx:
+            print(f"Pays more than Kalshi on {sum(1 for c in kx if c['slip_x'] > c['kalshi_x'])} of the {len(kx)} Kalshi priced.")
+        else:
+            import collections
+            why = collections.Counter(c.get("kalshi_why") or "no reason given" for c in rows).most_common(2)
+            print("Kalshi priced none of them: " + "; ".join(f"{w} ({n})" for w, n in why) + ".")
 
 
 if __name__ == "__main__":

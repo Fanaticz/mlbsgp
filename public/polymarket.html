@@ -18,7 +18,7 @@
   input[type=number] { width: 70px; }
   label { color: #9aa4b2; }
   #state { color: #9aa4b2; margin: 0 0 8px; }
-  pre { margin: 0; padding: 12px; background: #151a21; border: 1px solid #232a34; border-radius: 8px; overflow-x: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; min-height: 120px; }
+  pre { margin: 0; padding: 12px; background: #151a21; border: 1px solid #232a34; border-radius: 8px; overflow-x: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; min-height: 120px; }
 </style>
 </head>
 <body>
@@ -79,7 +79,7 @@ document.querySelectorAll('button[data-m]').forEach(b => b.onclick = async () =>
   const price = b.classList.contains('go');
   const q = '?start=' + b.dataset.m + (price ? '&max=' + (parseInt($('max').value, 10) || 60) + ($('kalshi').checked ? '&kalshi=1' : '') : '');
   const d = await ask(q);
-  if (d && d.mode) show(d); else if (d) show(await ask());
+  if (d && d.mode) show(d);   // a refusal (a run or a Kalshi fetch is going) stays on the status line
 });
 $('stop').onclick = async () => show(await ask('?stop=1'));
 $('save').onclick = async () => {
