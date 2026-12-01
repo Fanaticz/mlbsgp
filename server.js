@@ -3722,6 +3722,7 @@ app.post('/api/nba/open-bets', async (req, res) => {
 const NV_LEDGER_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'bet_ledger.json') : null;
 let NV_LEDGER = Object.create(null);   // id -> bet (no prototype: an id sent by the page, "__proto__" say, finds nothing)
 try { if (NV_LEDGER_FILE) Object.assign(NV_LEDGER, JSON.parse(require('fs').readFileSync(NV_LEDGER_FILE, 'utf8')) || {}); } catch (_) { /* no bet kept yet */ }
+for (const b of Object.values(NV_LEDGER)) if (b && b.row && !b.legkey && b.book === 'kalshi') { const k = nvRowLegKey(b.row); if (k) b.legkey = k; }
 // Written whole, to a second file that then takes the first one's place, one write at a time: a redeploy
 // in the middle of a write leaves the last good copy.
 let NV_LEDGER_WRITE = Promise.resolve(), NV_LEDGER_DIRTY = false;
@@ -3743,7 +3744,9 @@ function nvLedgerSlip(row) {
     line: Number.isFinite(Number(L.line)) ? Number(L.line) : null, p: L.p > 0 && L.p < 1 ? L.p : null }));
   let copy = null;
   try { const t = JSON.stringify(row); if (t.length < 20000) copy = JSON.parse(t); } catch (_) { /* kept without its row */ }
-  return { legs, r: typeof row.r === 'number' ? row.r : null, rough: !!(row.rough || row.model), row: copy };
+  // legkey: the Kalshi markets the slip is on and the side of each (nvRowLegKey), '' off Kalshi. A bet noted before
+  // rows carried their combo's ticker has no ticker to settle by: Kalshi's settled combos are matched to it by these.
+  return { legs, r: typeof row.r === 'number' ? row.r : null, rough: !!(row.rough || row.model), row: copy, legkey: nvRowLegKey(row) || undefined };
 }
 function nvLedgerKalshi(bet, league, row) {
   if (!bet || !bet.ticker || bet.side === 'no' || !(bet.x > 1)) return;
@@ -3766,9 +3769,13 @@ function nvLedgerNote(b) {
   // (on any board: a Ladder row's Kalshi buy is a button entry too)
   if (!had && Object.values(NV_LEDGER).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
   if (had) {   // the page keeps the note's row up to date; the ledger keeps the bet as it was made
-    if (had.stake === stake && had.x === (x > 1 ? x : null)) return false;
-    had.stake = stake; had.x = x > 1 ? x : null;
-    return true;
+    let changed = false;
+    // (a bet kept before the ledger held these: the note still carries its row, which names the markets it is on)
+    const r0 = b.row && typeof b.row === 'object' ? b.row : null;
+    if (r0 && !had.legkey && had.book === 'kalshi' && nvRowLegKey(r0)) { had.legkey = nvRowLegKey(r0); changed = true; }
+    if (r0 && !had.ticker && had.book === 'kalshi' && /^KXMVE[\w.-]{4,120}$/.test(String(r0.combo || ''))) { had.ticker = String(r0.combo); changed = true; }
+    if (had.stake !== stake || had.x !== (x > 1 ? x : null)) { had.stake = stake; had.x = x > 1 ? x : null; changed = true; }
+    return changed;
   }
   const board = String(b.board || '').slice(0, 40), row = b.row && typeof b.row === 'object' ? b.row : null;
   const fair = nvProbOf(Number(b.fair));
@@ -3819,26 +3826,37 @@ let NV_SETTLING = false, NV_SETTLE_AT = 0;
 function nvLedgerSettle(force) {
   const now = Date.now();
   // (three weeks at most: a position sold before its game never settles, and is not asked about for good)
-  const open = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && b.ticker && !b.res && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
-  if (NV_SETTLING || !open.length || !NV_KALSHI_ON || (!force && now - NV_SETTLE_AT < 20 * 60 * 1000)) return Promise.resolve();
+  const open = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  if (NV_SETTLING || !open.length || !NV_KALSHI_ON || (!force && now - NV_SETTLE_AT < 10 * 60 * 1000)) return Promise.resolve();
   NV_SETTLING = true; NV_SETTLE_AT = now;
   const since = Math.floor(Math.min(...open.map(b => b.at)) / 1000) - 3600;
   return new Promise(done => {
-    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--since', String(since)], { timeout: 60 * 1000, maxBuffer: 16 << 20 }, (e, out, err) => {
+    // --legs: each settled combo with the markets it was on, for the bets that have no ticker of their own
+    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs', '--since', String(since)], { timeout: 150 * 1000, maxBuffer: 64 << 20 }, (e, out, err) => {
       NV_SETTLING = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
       if (!Array.isArray(list)) { console.log('[ledger] settlements not read: ' + String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200)); return done(); }
       const by = new Map(list.filter(s => s && s.ticker).map(s => [s.ticker, s]));
-      let n = 0;
-      for (const b of open) {
-        const s = by.get(b.ticker);
+      const byLegs = new Map(list.filter(s => s && Array.isArray(s.legs) && s.legs.length).map(s => [nvLegKey(s.legs), s]));
+      let n = 0, sold = 0, same = 0;
+      // Every kept Kalshi bet, not only the ones waiting: one already graded off the box score, or noted with no
+      // ticker, is still the same combo as an entry of Kalshi's history, which is then not a second bet.
+      const mine = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && b.via !== 'history' && (b.ticker || b.legkey));
+      for (const b of mine) {
+        const s = (b.ticker && by.get(b.ticker)) || (b.legkey && byLegs.get(b.legkey));
         if (!s) continue;
+        if (!b.ticker && s.ticker) b.ticker = s.ticker;
+        if (s.ticker && NV_LEDGER['ks:' + s.ticker]) { delete NV_LEDGER['ks:' + s.ticker]; same++; }
+        if (b.res && b.graded !== 'box') continue;   // Kalshi's result or one set by hand stands; a box-score one gives way to Kalshi's
+        // Nothing held on the Yes side when it settled: it was sold first, and what it sold for is not in a settlement.
+        if (!(s.yes > 0)) { if (!b.gradeNote) { b.gradeNote = 'sold on Kalshi before it settled: mark it by hand'; sold++; } continue; }
         b.res = s.result === 'yes' ? 'won' : s.result === 'no' ? 'lost' : 'void';
         b.pnl = b.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : b.res === 'lost' ? -b.stake : 0;
-        b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; n++;
+        b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; delete b.gradeNote; n++;
       }
-      if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' Kalshi bet(s) settled'); }
+      if (n || sold || same) nvLedgerSave();
+      console.log('[ledger] settlements read: ' + list.length + ' settled on Kalshi, ' + open.length + ' bets waiting, ' + n + ' given a result' + (sold ? ', ' + sold + ' sold before settling' : '') + (same ? ', ' + same + ' of Kalshi\'s history were bets already kept' : ''));
       done();
     });
   });
@@ -3861,9 +3879,11 @@ function nvLedgerBackfill() {
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
       if (!Array.isArray(list)) return done({ error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200) });
       const have = new Set(Object.values(NV_LEDGER).filter(b => b.ticker && b.via !== 'history').map(b => b.ticker));
+      const haveLegs = new Set(Object.values(NV_LEDGER).filter(b => b.legkey && b.via !== 'history' && b.book === 'kalshi').map(b => b.legkey));   // kept with no ticker: known by its markets
       let n = 0;
       for (const h of list) {
-        if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;   // combos held on the Yes side only
+        if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;
+        if (Array.isArray(h.legs) && h.legs.length && haveLegs.has(nvLegKey(h.legs))) { delete NV_LEDGER['ks:' + h.ticker]; continue; }   // combos held on the Yes side only
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
         if (!(stake > 0)) continue;
         const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => {
@@ -3961,7 +3981,10 @@ async function nvLedgerGrade() {
 }
 if (NV_LEDGER_FILE) {
   setInterval(() => { nvLedgerClose().catch(() => {}); }, 4 * 60 * 1000).unref();
-  setInterval(() => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); }, 30 * 60 * 1000).unref();
+  const nvLedgerResults = () => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); };
+  setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
+  // ... and a minute after start: on a day of many deploys the half hour never came round, and no bet got its result (12-1).
+  setTimeout(nvLedgerResults, 60 * 1000).unref();
 }
 // The row kept with a bet is there to price its close. A day after the game (or once it has a result) it has no
 // more use, and the ledger is written whole on every change: it is dropped, the legs and numbers stay.
@@ -3975,6 +3998,7 @@ const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvKalshiAuth(req, res
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   if (req.query.settle === '1') { await nvLedgerSettle(true); await nvLedgerGrade().catch(() => {}); }
+  else { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
   const history = req.query.history === '1' ? await nvLedgerBackfill() : undefined;   // the page's "Bring in Kalshi's history"
   // the page has no use for the rows kept to price a slip again
   res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });

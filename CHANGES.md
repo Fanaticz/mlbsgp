@@ -2,6 +2,16 @@
 
 ## 2026-12-01 session
 
+### Bet history: results for the bets that had none, and Kalshi's history no longer counts a bet twice
+Max, 12-1, three screenshots of Bet history after "Bring in Kalshi's history": "Most bets are settled." 301 bets with an edge and "—" for won–lost on most boards; a "Kalshi" row of 568 combos from the history beside the same bets on their own boards.
+
+- **Why no results.** A Kalshi bet is settled by its combo's ticker, and the "I bet" notes from before 11-30 carry none (rows had no ticker then). And the read of results ran on a half-hour timer that every deploy reset: on 12-1 it never came round.
+- A kept bet now holds the Kalshi markets it is on (`legkey`), and Kalshi's settled combos are matched to it by those where it has no ticker (`--settlements --legs`). The scanner page's notes fill this in for the bets already kept, the next time the scanner is opened on the device that made them.
+- Results are read a minute after the server starts, every half hour, when the Bet history page is opened (shown at the next load), and on "Read results".
+- **Counted twice.** A combo in Kalshi's history that is also a kept bet (by ticker or by its markets) is one bet: the history's copy is dropped, on a read of results and on "Bring in Kalshi's history". Until this the totals held both.
+- A Kalshi bet graded off the box score takes Kalshi's own result once Kalshi has it. A combo sold before it settled is marked for the hand: a settlement does not say what it sold for.
+- **Checked**: on a local server with a made-up settlements answer: two notes with no ticker on one combo, one already graded off the box score, both given Kalshi's result and the history's copy dropped; the history read again does not bring it back.
+
 ### Open bets: EV now, EV when bet and CLV, side by side
 Max, 12-1, a screenshot of the page ("+9.3% · was +$79.20" under the dollar figure): "Show EV% now and EV% then better. More clear. And CLV% would be cool."
 
