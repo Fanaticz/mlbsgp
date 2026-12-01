@@ -3408,10 +3408,11 @@ function nvKposRead() {
 const nvKTier = upgrade => (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   if (!nvKalshiAuth(req, res)) return;
-  require('child_process').execFile(PYTHON, [NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'], { timeout: 45 * 1000, maxBuffer: 1 << 20 }, (e, out, err) => {
+  // ?order=1: one 1-cent resting order is placed through the API and cancelled first (scan_kalshi.py --api-order); the page asks before sending it.
+  require('child_process').execFile(PYTHON, [NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'].concat(upgrade && req.query.order === '1' ? ['--api-order'] : []), { timeout: 45 * 1000, maxBuffer: 1 << 20 }, (e, out, err) => {
     let d = null;
     try { d = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
-    if (upgrade) console.log('[kalshi] tier upgrade asked', JSON.stringify({ answer: d && d.upgrade, tier: d && d.tier, from: req.ip }));
+    if (upgrade) console.log('[kalshi] tier upgrade asked', JSON.stringify({ order: d && d.order, answer: d && d.upgrade, tier: d && d.tier, from: req.ip }));
     res.status(d ? 200 : 502).json(d || { error: (String(err || (e && e.message) || 'no answer').trim().split('\n').pop()).slice(0, 300) });
   });
 };

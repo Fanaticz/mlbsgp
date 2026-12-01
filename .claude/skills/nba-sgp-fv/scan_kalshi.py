@@ -2608,6 +2608,9 @@ def main():
     ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
     ap.add_argument("--upgrade", action="store_true",
                     help="ASKS Kalshi for the permanent Advanced tier (POST /account/api_usage_level/upgrade: 300 write tokens a second for Basic's 100), then prints the tier")
+    ap.add_argument("--api-order", action="store_true",
+                    help="with --upgrade: first PLACES one order through the API, a 1-contract Yes bid at 1 cent that only rests, on an NBA points market "
+                         "asking 20 cents or more, and cancels it at once. Kalshi grants Advanced only to an account with such an order among its last 100")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
     ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri: every leg of a slip has a fair value of at least this (teammates slips too)")
@@ -2681,6 +2684,25 @@ def main():
         # to an account with one of its last 100 orders made through the API; a 403 with no body says none was.
         out_ = {}
         try:
+            if a.upgrade and a.api_order:
+                # The Bet button's buys are accepted quotes, which Kalshi does not count as orders made through the
+                # API (Max, 12-1: 403 with three such buys that day). One order on the book does: a bid a seller would
+                # have to hit at 1 cent on a market asking 20 or more, post-only so it can only rest, cancelled at once.
+                ms = [m for m in _markets("KXNBAPTS") if float(m.get("yes_ask_dollars") or 0) >= 0.20 and float(m.get("yes_bid_dollars") or 0) >= 0.05]
+                if not ms:
+                    out_["order"] = "no order placed: no open NBA points market is asking 20 cents or more right now"
+                else:
+                    m = max(ms, key=lambda m: float(m["yes_bid_dollars"]))
+                    st, d = call("POST", "/portfolio/events/orders", {"ticker": m["ticker"], "side": "bid", "count": "1.00", "price": "0.0100",
+                                                                      "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": True})
+                    oid = d.get("order_id")
+                    if st not in (200, 201) or not oid:
+                        out_["order"] = f"no order placed: Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
+                    else:
+                        st2, d2 = call("DELETE", f"/portfolio/events/orders/{oid}", query={"market_ticker": m["ticker"]})
+                        filled = float(d.get("fill_count") or 0)
+                        out_["order"] = (f"a 1-contract Yes bid at 1c on {m['ticker']} was placed" + (f" and {filled:g} of it filled" if filled else "")
+                                         + (" and cancelled" if st2 in (200, 204) else f"; ITS CANCEL WAS ANSWERED {st2} {d2.get('code') or d2.get('message') or ''}: cancel order {oid} on Kalshi".rstrip()))
             if a.upgrade:
                 try:
                     st, d = call("POST", "/account/api_usage_level/upgrade", {})   # an empty JSON body: with none Kalshi answers 400 invalid_content_type
@@ -2688,7 +2710,8 @@ def main():
                 except Refused as e:
                     if not str(e).startswith("403"):
                         raise
-                    out_["upgrade"] = "Kalshi said no (403): none of this account's last 100 orders was made through the API. Buy one slip with the Bet button, then ask again."
+                    out_["upgrade"] = "Kalshi said no (403): Kalshi counts none of this account's last 100 orders as made through the API (a Bet button buy is an accepted quote, not an order)."
+                    out_["need_order"] = True
             st, d = call("GET", "/account/limits")
             out_.update({"tier": d.get("usage_tier"), "read": d.get("read"), "write": d.get("write"), "grants": d.get("grants")} if st == 200
                         else {"error": f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()})
