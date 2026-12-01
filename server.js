@@ -2537,6 +2537,11 @@ const NV_BOARDS = new Map();
 const NV_LEAD_EV = -0.02, NV_LEAD_MAX = 400;
 let NV_RUN = null;   // { proc, key, stop, auto } while a pass is running
 let NV_KRUN = null;  // the same for a Kalshi board: its own slot, so it runs beside a Novig pass
+// And one for the Polymarket boards (Max, 12-1: why can't Polymarket and Kalshi go at the same time): a Polymarket
+// pass asks nothing of Kalshi since the same day, so the two run side by side. kRun / kSet: a board's slot of the two.
+let NV_PRUN = null;
+const kRun = league => (String(league).startsWith('kalshipoly') ? NV_PRUN : NV_KRUN);
+const kSet = (league, run) => { if (String(league).startsWith('kalshipoly')) NV_PRUN = run; else NV_KRUN = run; };
 // The Kalshi NBA tab's Fetch (Max, 11-26: hard to tell which board to run): the four NBA boards
 // priced one after another in the order listed, on the one Kalshi slot. NV_KQUEUE holds the ones still to
 // come, as { league, wide }. A pass that fails or times out moves on to the next; Stop ends the lot.
@@ -2628,7 +2633,7 @@ function nvGames(lg, cb) {
 // kalshi: a Ladder board's pass also asks Kalshi for each slip (the request carried the Kalshi passcode).
 function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   const onKalshi = String(league).startsWith('kalshi');
-  if (onKalshi ? NV_KRUN : NV_RUN) return;
+  if (onKalshi ? kRun(league) : NV_RUN) return;
   events = events || [];
   const key = `${league}:${wide ? 1 : 0}`, B = nvBoard(key);
   // wide: also price legs on books up to 8c (10c for the second threes
@@ -2666,7 +2671,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   // A Kalshi board starts each pass empty (Max, 11-20): only what this
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) B.rows.clear();
-  const timer = setTimeout(() => { const R = onKalshi ? NV_KRUN : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
+  const timer = setTimeout(() => { const R = onKalshi ? kRun(league) : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
   let buf = '', err = '', ok = false;
   const onEvent = e => {
     if (!live) return;
@@ -2691,8 +2696,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     if (!live) return;
     live = false;
     clearTimeout(timer);
-    if (onKalshi) NV_KRUN = null; else { NV_RUN = null; NV_LAST_END = Date.now(); }
-    if (onKalshi && stopped) NV_KQUEUE = [];   // Stop ends the boards still queued behind this one
+    if (onKalshi) kSet(league, null); else { NV_RUN = null; NV_LAST_END = Date.now(); }
+    if (onKalshi && !nvPoly(league) && stopped) NV_KQUEUE = [];   // Stop ends the boards still queued behind this one
     if (stopped && !ok) {
       // Stopped from the page: rows it priced are kept, and rows it didn't
       // reach stay at their earlier prices (each row carries its own age).
@@ -2715,7 +2720,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   proc.on('close', () => end(''));
   // Frees the scanner at once, so another pass can start in the same request.
   const run = { proc, key, auto: !!auto, stop: () => { end('', true); proc.kill(); } };
-  if (onKalshi) NV_KRUN = run; else NV_RUN = run;
+  if (onKalshi) kSet(league, run); else NV_RUN = run;
 }
 
 // A Kalshi tab's Fetch (Max, 11-27: it looks like we do 3s first, then other plays; do everything at
@@ -2724,7 +2729,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
 // names its board and is filed under that board, which is read and bet on as before. It holds the one
 // Kalshi slot; run.keys are the boards it is pricing.
 function startKalshiGroup(name, wide) {
-  if (NV_KRUN) return;
+  if (kRun(name)) return;
   const leagues = NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`;
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
   let proc;
@@ -2739,7 +2744,7 @@ function startKalshiGroup(name, wide) {
     Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events: [], before: 0, why: {}, kalshi: false, knote: null });
     B.rows.clear();
   }
-  const timer = setTimeout(() => { if (NV_KRUN && NV_KRUN.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
+  const timer = setTimeout(() => { const R = kRun(name); if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
   const onEvent = e => {
     if (!live) return;
     const B = Bs.get(e.board);
@@ -2764,8 +2769,8 @@ function startKalshiGroup(name, wide) {
     if (!live) return;
     live = false;
     clearTimeout(timer);
-    NV_KRUN = null;
-    if (stopped) NV_KQUEUE = [];
+    kSet(name, null);
+    if (stopped && !nvPoly(name)) NV_KQUEUE = [];
     for (const B of Bs.values()) {
       if (stopped && !ok) B.stopped = Date.now();   // the rows it reached are kept
       else if (ok) B.finished = Date.now();
@@ -2776,7 +2781,7 @@ function startKalshiGroup(name, wide) {
   };
   proc.on('error', e => end('scan could not start: ' + e.message));
   proc.on('close', () => end(''));
-  NV_KRUN = { proc, key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: false, stop: () => { end('', true); proc.kill(); } };
+  kSet(name, { proc, key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: false, stop: () => { end('', true); proc.kill(); } });
 }
 
 // Players who are out: ESPN's injury report for the NFL and the NBA, read
@@ -3112,7 +3117,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // league=kalshinbaall or kalshinflall: the Kalshi NBA or NFL tab, its boards as one list with one Fetch.
   const group = Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league) ? NV_KGROUPS[req.query.league] : null;
   if (group && !kalshiOk) return nvDeny(res, kc);
-  const RUN = group || (nvKalshi(league) && req.query.league !== 'all') ? NV_KRUN : NV_RUN;
+  const RUN = group ? kRun(req.query.league) : nvKalshi(league) && req.query.league !== 'all' ? kRun(league) : NV_RUN;
   const busyName = () => (RUN ? RUN.key.split(':')[0] : null);
   // One pass at a time (Novig's limit is per IP), and only when asked.
   if (req.query.stop === '1' && RUN) RUN.stop();
@@ -3125,7 +3130,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     // another Kalshi board unless that one was stopped just above.
     // Every board in it is emptied at the press, not when its turn comes (Max, 11-27: old ones
     // don't go away when you hit Fetch): the list holds only what this Fetch has priced.
-    if (group && req.query.now === '1' && !NV_KRUN) {
+    if (group && req.query.now === '1' && !kRun(req.query.league)) {
       for (const league of group) nvBoard(`${league}:${wide ? 1 : 0}`).rows.clear();
       nvSaveBoards();
       startKalshiGroup(req.query.league, wide);   // one pass over all of them, player by player (it was one board after another)
@@ -3144,14 +3149,14 @@ app.get('/api/nba/novig-scan', (req, res) => {
         priced++;
         if (r.ev >= floor) rows.push(Object.assign({}, nvFlag(league, r), { board: league }));
       }
-      const R = nvKalshi(league) ? NV_KRUN : NV_RUN;
+      const R = nvKalshi(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,
                     stopped: B.stopped || 0, total: B.total || 0, done: B.done || 0, error: B.error || null, priced,
                     queued: !!group && NV_KQUEUE.some(q => q.league === league && q.wide === wide) });
     }
     if (group) {
       const mine = boards.some(b => b.scanning || b.queued);
-      return res.json({ now, league: req.query.league, wide, scanning: mine, busy: NV_KRUN && !mine ? NV_KRUN.key.split(':')[0] : null,
+      return res.json({ now, league: req.query.league, wide, scanning: mine, busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
                         boards, rows, out, cycle: nvCycleState() });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),

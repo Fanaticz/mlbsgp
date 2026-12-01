@@ -249,6 +249,13 @@ Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over
 - `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
 - The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
+### Polymarket and Kalshi fetch at the same time
+Max, 12-1, a screenshot of the Kalshi NBA tab: "A Polymarket NBA pass is running. Wait for it, or stop it and fetch these." Why can't Polymarket and Kalshi go at the same time?
+
+- They shared one slot because a Polymarket pass used to ask Kalshi for each slip. It asks only Novig now, so the Polymarket boards have a slot of their own: a Polymarket Fetch and a Kalshi Fetch run side by side, and neither tab offers to stop the other's pass.
+- Stopping one leaves the other running.
+- **Checked**: local server: with a Polymarket pass running, the Kalshi NBA tab reports nothing busy and its own Fetch starts; the Polymarket pass keeps running and stops on its own Stop. **Not checked**: on Railway, with both exchanges answering.
+
 ### Polymarket NBA: Novig is the only compare
 Max, 12-1: don't show Kalshi on that tab; stick with Novig as the compare.
 
