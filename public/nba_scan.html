@@ -521,7 +521,22 @@ function kalshiLock() {   // the server refused it: forget it and ask once more
 }
 // KWHY: what the server said when it refused without a wrong passcode (the boards are off, or too many wrong ones from this connection).
 let KWHY = "";
-const kalshiNote = () => { if ((KPAGE || LPAGE) && !KKEY) document.getElementById("rows").innerHTML = `<div class="empty">${KWHY ? esc(KWHY) : "Locked. Click the title three times to enter the Kalshi passcode."}</div>`; };
+// The way back in was three clicks on the title alone, which a phone's taps may never report as a triple
+// click: the note now carries a button that opens the same prompt. And the note is written into the board,
+// which was still hidden behind the scanner's passcode form when that passcode had just been taken (the form
+// sat on "Checking…"): the board is shown and the form put away, once the scanner's passcode is held.
+const kalshiNote = () => {
+  if (!(KPAGE || LPAGE) || KKEY) return;
+  const off = KWHY.startsWith("The Kalshi boards are switched off");   // no passcode opens them
+  const html = `<div class="empty">${KWHY ? esc(KWHY) : "Locked."}` + (off ? "" :
+    `<div><button type="button" id="kask" style="margin-top:10px;background:var(--accent);border:0;border-radius:8px;padding:10px 16px;font-weight:600;font-size:14px;cursor:pointer">Enter Kalshi passcode</button></div>`) + `</div>`;
+  const b = document.getElementById("kask");
+  if (!b || b.dataset.why !== KWHY) document.getElementById("rows").innerHTML = html;   // (not drawn again under a tap: every poll comes here)
+  const nb = document.getElementById("kask");
+  if (nb) nb.dataset.why = KWHY;
+  if (nb) nb.onclick = () => { kalshiAsk(); if (KKEY && !LPAGE) poll(); };   // (kalshiAsk polls on the Ladder page itself)
+  if (KEY) { document.getElementById("lock").style.display = "none"; document.querySelector(".board").style.display = ""; }
+};
 // The Kalshi key's API tier (Max, 12-1: still slow): a pass goes as fast as the key's write tokens allow, 100 a
 // second on Basic and 300 on Advanced, which Kalshi grants for good on request. The link reads the tier and, on
 // Basic, offers to ask for Advanced.
@@ -916,7 +931,10 @@ let LEDGER_SENT = "";
 function ledger(body) {
   const k = KKEY || KPKEY;
   if (!KEY || !k) return;
-  fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+  // (refused on the Novig page: the Kalshi passcode kept here is not the server's, and is not sent again
+  // until the page is reloaded, as with the positions read: a wrong one counts against the connection)
+  fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(r => { if (r.status === 423 && !(KPAGE || LPAGE)) KPKEY = ""; }).catch(() => {});
 }
 function ledgerNotes() {
   const notes = BETS.filter(b => b.via !== "button");
@@ -931,15 +949,33 @@ function ledgerNotes() {
 // row under Min EV on the All tab) the bet was nowhere. Each bet now carries
 // its row as last seen, refreshed whenever the board shows it, and render()
 // draws that copy, dimmed, while the board has none.
+// The list is shared by every scanner page on this device (the Novig, Kalshi, Ladder and Polymarket pages
+// are frames of one page, and a second window), and this page reads it only every 30 seconds: saving its own
+// copy here wrote over a note another page had added since. What is saved now is the stored list as it
+// stands, with these rows put on its notes by id. A row replaces a kept one only when it is newer (it was
+// "different"): two pages holding the same board a poll apart would else swap copies back and forth for good.
 function keepRows() {
   if (!S || !S.rows) return;
-  let changed = false;
+  const fresh = [];
   for (const b of BETS) {
     const r = S.rows.find(r => r.key === b.key && (r.board || LEAGUE) === b.board);
-    if (r && (!b.row || b.row.at !== r.at)) { b.row = Object.assign({}, r, { board: undefined }); changed = true; }
+    if (r && (!b.row || !(b.row.at >= r.at))) { b.row = Object.assign({}, r, { board: undefined }); fresh.push(b); }
   }
-  if (changed) try { localStorage.setItem(BETSLS, JSON.stringify(BETS)); } catch (_) {}
+  if (!fresh.length) return;
+  try {
+    let list = null;
+    try { list = JSON.parse(localStorage.getItem(BETSLS) || "null"); } catch (_) {}
+    if (Array.isArray(list)) {
+      for (const b of fresh) { const o = list.find(o => o.id === b.id); if (o) o.row = b.row; }
+      BETS = list;
+    }
+    localStorage.setItem(BETSLS, JSON.stringify(BETS));
+  } catch (_) {}
 }
+// Another page on this device changed the list (a note added or removed there): read it now, not at the next
+// half minute. The event is not sent to the page that wrote, and a write that changes nothing sends none, so
+// two pages can't keep answering each other.
+window.addEventListener("storage", e => { if (e.key === BETSLS) bets(); });
 let GHOSTS = [];           // bets' rows drawn from their saved copy (render)
 // A bet saved before rows were kept with bets has no copy: its row is made
 // from what the bet itself holds (who, the legs' text, the fair value and the
@@ -1353,7 +1389,10 @@ function render() {
         LEAGUE === "nbateam" ? `No open game has a tight spread book and a player whose prop goes with it strongly enough right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
         SOC() ? "No open match has both teams’ corners on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
         `Nothing to price right now: no player has two Novig books tight enough.${S.wide ? "" : ` They tighten ${LEAGUE.startsWith("nfl") ? "toward the weekend" : LEAGUE.startsWith("nhl") ? "toward puck drop" : "through the day"}; tick <b>Wide books</b> for rough numbers.`}`) :
-      `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(best.label)} at ${pct(best.ev)}. <b>All combos</b> shows the rest.`
+      `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(best.label)} at ${pct(best.ev)}. ${
+        // The card pages list no slip under fair, All combos included, unless Min EV is under zero: "All combos
+        // shows the rest" sent you to a list just as empty when every slip was under fair.
+        (NC() || KNBA()) && best.ev < 0 ? `Every slip is under fair, and those are listed only down to a <b>Min EV</b> below 0: set it to ${Math.floor(best.ev * 100)} or lower.` : "<b>All combos</b> shows the rest."}`
     }</div>`;
   } else {
     const one = (c, sub, others, group) =>
@@ -1485,7 +1524,15 @@ async function poll() {
   try {
     const stop = STOP; STOP = false;
     const tab = LEAGUE;
-    const r = await fetch(ALL() ? `/api/nba/novig-scan?league=${LEAGUE}&min=${MINEV}${WIDE ? "&wide=1" : ""}${GROUP() && stop ? "&stop=1" : ""}${GROUP() && NOW ? "&now=1" : ""}` : `/api/nba/novig-scan?league=${LEAGUE}${WIDE ? "&wide=1" : ""}${stop ? "&stop=1" : ""}${NOW ? "&now=1" + (document.getElementById("game").value ? "&events=" + document.getElementById("game").value : "") : ""}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    // A Kalshi or Polymarket group tab asks for every row (min=-100), not only those at Min EV: the server left
+    // the rest out, so a slip bet at +5% that re-priced to +1% fell back to its dimmed kept copy at the old
+    // +5%, with no ↻ and no Bet. render() applies Min EV itself (pass), and lists a slip with money on it
+    // whatever its EV. Asked that way only while there is money on these boards (a note of a bet here, or a
+    // position Kalshi holds; or the first poll, before the notes are read): four boards' every row is a large
+    // answer to read every four seconds for nothing.
+    // The All tab still asks at Min EV: it gathers fourteen boards.
+    const every = GROUP() && (!BETS_AT || liveBets().some(b => GROUP().boards.includes(b.board)) || KPOS.some(h => h.contracts > 0));
+    const r = await fetch(ALL() ? `/api/nba/novig-scan?league=${LEAGUE}&min=${every ? -100 : MINEV}${WIDE ? "&wide=1" : ""}${GROUP() && stop ? "&stop=1" : ""}${GROUP() && NOW ? "&now=1" : ""}` : `/api/nba/novig-scan?league=${LEAGUE}${WIDE ? "&wide=1" : ""}${stop ? "&stop=1" : ""}${NOW ? "&now=1" + (document.getElementById("game").value ? "&events=" + document.getElementById("game").value : "") : ""}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
     if (r.status === 423 || r.status === 429) {
       const j = await r.json().catch(() => ({}));
       if (r.status === 429 && j.kind !== "kalshi") {
@@ -1497,7 +1544,7 @@ async function poll() {
       // No prompt: the passcode isn't the problem (or can't be tried yet). It is forgotten on this device either way.
       KKEY = "";
       try { localStorage.removeItem(KKEYLS); } catch (_) {}
-      KWHY = j.off ? "The Kalshi boards are switched off on the server: KALSHI_TAB_KEY is not set there (8 characters or more)." : "Too many wrong Kalshi passcodes from this connection. Try again in 15 minutes, then click the title three times.";
+      KWHY = j.off ? "The Kalshi boards are switched off on the server: KALSHI_TAB_KEY is not set there (8 characters or more)." : "Too many wrong Kalshi passcodes from this connection. Try again in 15 minutes, then press the button below.";
       return kalshiNote();
     }
     if (r.status === 403) {

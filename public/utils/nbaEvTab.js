@@ -117,6 +117,8 @@
     if (rb) rb.style.opacity = (m.status === 'ok') ? '1' : '0.5';
   }
 
+  // Callers pass HTML. Anything in it that is not this file's own text (the server's error text, a file's name or
+  // type, an exception's message) went in as it came and could carry markup: each is now wrapped in esc() where it is joined.
   function setStatus(html) {
     var el = document.getElementById('nbaCorrStatus');
     if (el) el.innerHTML = html;
@@ -125,14 +127,14 @@
   function postCorrFile(file) {
     if (!file) return;
     if (!/\.xlsx$/i.test(file.name)) {
-      setStatus('<span style="color:var(--red)">File must be .xlsx (got ' + file.name + ')</span>');
+      setStatus('<span style="color:var(--red)">File must be .xlsx (got ' + esc(file.name) + ')</span>');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
       setStatus('<span style="color:var(--red)">File too large: ' + (file.size / 1024 / 1024).toFixed(1) + ' MB (max 10)</span>');
       return;
     }
-    setStatus('<span style="color:var(--ac2)">Uploading + parsing ' + file.name + '...</span>');
+    setStatus('<span style="color:var(--ac2)">Uploading + parsing ' + esc(file.name) + '...</span>');
     var fd = new FormData();
     fd.append('file', file, file.name);
     fetch('/api/nba/upload-correlations', { method: 'POST', body: fd })
@@ -140,7 +142,7 @@
       .then(function (res) {
         var j = res.body || {};
         if (!j.ok) {
-          setStatus('<span style="color:var(--red)">Upload failed: ' + (j.error || ('HTTP ' + res.status)) + '</span>');
+          setStatus('<span style="color:var(--red)">Upload failed: ' + esc(j.error || ('HTTP ' + res.status)) + '</span>');
           return;
         }
         var rejNote = j.rejected_rows ? ' &middot; ' + fmtInt(j.rejected_rows) + ' rejected' : '';
@@ -149,7 +151,7 @@
         return reload();
       })
       .catch(function (e) {
-        setStatus('<span style="color:var(--red)">Upload error: ' + (e.message || e) + '</span>');
+        setStatus('<span style="color:var(--red)">Upload error: ' + esc(e.message || e) + '</span>');
       });
   }
 
@@ -166,12 +168,12 @@
       .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
       .then(function (res) {
         var j = res.body || {};
-        if (!j.ok) { setStatus('<span style="color:var(--red)">Rollback failed: ' + (j.error || ('HTTP ' + res.status)) + '</span>'); return; }
-        setStatus('<span style="color:var(--ac)">&#10003; Rolled back to ' + (j.restored_from || 'previous snapshot') + '</span>');
+        if (!j.ok) { setStatus('<span style="color:var(--red)">Rollback failed: ' + esc(j.error || ('HTTP ' + res.status)) + '</span>'); return; }
+        setStatus('<span style="color:var(--ac)">&#10003; Rolled back to ' + esc(j.restored_from || 'previous snapshot') + '</span>');
         state._activated = true;
         return reload();
       })
-      .catch(function (e) { setStatus('<span style="color:var(--red)">Rollback error: ' + (e.message || e) + '</span>'); });
+      .catch(function (e) { setStatus('<span style="color:var(--red)">Rollback error: ' + esc(e.message || e) + '</span>'); });
   }
 
   /* ---------- FV sheet upload (POSTs to /api/extract-nba, Phase 4) ---------- */
@@ -192,7 +194,7 @@
   function handleFvImage(file) {
     if (!file) return;
     if (file.type && file.type.indexOf('image/') !== 0) {
-      setFvStatus('<span style="color:var(--red)">File must be an image (got ' + (file.type || 'unknown') + ')</span>');
+      setFvStatus('<span style="color:var(--red)">File must be an image (got ' + esc(file.type || 'unknown') + ')</span>');
       return;
     }
     setFvStatus('<span style="color:var(--ac2)">OCR &middot; extracting NBA prop legs...</span>');
@@ -228,7 +230,7 @@
       if (!res) return;
       var j = res.body || {};
       if (!j.players || !j.players.length) {
-        setFvStatus('<span style="color:var(--red)">OCR extracted no NBA props: ' + (j.error || 'empty response') + '</span>');
+        setFvStatus('<span style="color:var(--red)">OCR extracted no NBA props: ' + esc(j.error || 'empty response') + '</span>');
         return;
       }
       state.fv = indexFvPlayers(j.players);
@@ -240,7 +242,7 @@
          a second render. Synthetic dev path (devSimulate) skips this
          since it pre-attaches dk_sgp_american on every entry. */
       fetchDkPricing();
-    }).catch(function (e) { setFvStatus('<span style="color:var(--red)">OCR error: ' + (e.message || e) + '</span>'); });
+    }).catch(function (e) { setFvStatus('<span style="color:var(--red)">OCR error: ' + esc(e.message || e) + '</span>'); });
   }
 
   /* Build { player -> { stat -> { threshold -> { over_fv, under_fv, … } } } }
@@ -1069,7 +1071,7 @@
     }).then(function (r) { return r.json(); })
       .then(function (j) {
         if (j.error && !j.results) {
-          setFvStatus('<span style="color:var(--red)">DK pricing error: ' + j.error + '</span>');
+          setFvStatus('<span style="color:var(--red)">DK pricing error: ' + esc(j.error) + '</span>');
           return;
         }
         mergeDkPrices(j);
@@ -1080,7 +1082,7 @@
         setFvStatus('<span style="color:var(--ac)">&#10003; DK priced ' + priced + '/' + total + ' candidates</span>' + cached + trunc);
         if (typeof renderResults === 'function') renderResults();
       })
-      .catch(function (e) { setFvStatus('<span style="color:var(--red)">DK pricing failed: ' + (e.message || e) + '</span>'); });
+      .catch(function (e) { setFvStatus('<span style="color:var(--red)">DK pricing failed: ' + esc(e.message || e) + '</span>'); });
   }
 
   /* Exact-line-only toggle. Fires from the checkbox inside #nbaDiag.

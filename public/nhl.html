@@ -111,6 +111,23 @@ STATS.forEach((x, i) => STATS.slice(i + 1).forEach(y => PAIRS.push([x, y])));
 const PART_OF = { g:["pts", "sog"], ast:["pts"] };
 const nested = (x, lx, y, ly) => ((PART_OF[x] || []).includes(y) && ly <= lx) || ((PART_OF[y] || []).includes(x) && lx <= ly);
 let D = null, LOGS = null, GRP = "", SORT = { k:"sog_mean", asc:false };
+// The game log, teammates and game-lines files: a load that failed (the server answered an error, or no
+// connection) was swallowed, so "Loading…" stayed for good and the game log was never asked again. Each now
+// checks the answer and, on a failure, says so in a line that asks again when tapped.
+const FAIL = {};
+const LOADS = {
+  logs: () => load("logs", "data/nhl_game_logs.json", j => { LOGS = j; }),
+  mates: () => load("mates", "data/nhl_teammate_correlations.json", j => { M = j; }),
+  lines: () => load("lines", "data/nhl_line_correlations.json", j => { GL = j; }),
+};
+function load(what, url, set) {
+  delete FAIL[what];
+  if (what === "logs") LOGS = false;   // asked for
+  fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => { set(j); render(); })
+    .catch(() => { FAIL[what] = true; if (what === "logs") LOGS = null; render(); });
+}
+const retry = what => `<button type="button" data-retry="${what}" style="background:none;border:0;padding:6px 0;color:var(--neg);font:inherit;text-decoration:underline;cursor:pointer">Couldn’t load — tap to retry</button>`;
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-retry]"); if (b) { LOADS[b.dataset.retry](); render(); } });
 const OPEN = new Set();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const sg = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
@@ -180,7 +197,7 @@ function detail(p) {
     return `<div><h3>${LAB[x]} · ${LAB[y]}</h3><div class="scroll"><table class="subt"><thead><tr><th class="l">Legs</th><th>r</th><th>own</th>` +
       `<th>hit 1</th><th>hit 2</th><th>both</th><th>fair</th><th>vs unrelated</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }).join("");
-  let log = `<div class="muted">Loading game log…</div>`;
+  let log = FAIL.logs ? `<div>${retry("logs")}</div>` : `<div class="muted">Loading game log…</div>`;
   if (LOGS) {
     const g = ((LOGS.players[p.key] || {}).games || []).slice(-15).reverse();
     log = `<div><h3>Last ${g.length} games</h3><div class="scroll"><table class="subt"><thead><tr><th class="l">Date</th><th class="l">Team</th><th>G</th><th>A</th><th>P</th><th>SOG</th><th>BLK</th><th>TOI</th></tr></thead><tbody>` +
@@ -196,7 +213,7 @@ let VIEW = "skaters", M = null;
 function renderMates() {
   const el = document.getElementById("body");
   document.getElementById("priors").style.display = "none";
-  if (!M) { el.innerHTML = `<tr><td class="l muted">Loading teammates…</td></tr>`; return; }
+  if (!M) { el.innerHTML = `<tr><td class="l muted">${FAIL.mates ? retry("mates") : "Loading teammates…"}</td></tr>`; return; }
   const q = document.getElementById("search").value.trim().toLowerCase();
   const ming = parseFloat(document.getElementById("ming").value) || 0;
   const cell = v => v ? `<td class="r ${cls(v[0])}">${sg(v[0])}</td><td class="muted">${sg(v[1])}</td>` : `<td class="muted">—</td><td class="muted">—</td>`;
@@ -226,7 +243,7 @@ let GL = null;
 function renderLines() {
   const el = document.getElementById("body");
   document.getElementById("priors").style.display = "none";
-  if (!GL) { el.innerHTML = `<tr><td class="l muted">Loading game lines…</td></tr>`; return; }
+  if (!GL) { el.innerHTML = `<tr><td class="l muted">${FAIL.lines ? retry("lines") : "Loading game lines…"}</td></tr>`; return; }
   const evs = [["win", null, "Win"], ["m15", null, "−1.5"], ["p15", null, "+1.5"], ["over", 5.5, "Over 5.5"], ["over", 6.5, "Over 6.5"],
                ["tt", 2.5, "Team o2.5"], ["tt", 3.5, "Team o3.5"]];
   const legs = [["pts", 0.5], ["pts", 1.5], ["g", 0.5], ["ast", 0.5], ["sog", 2.5]];
@@ -270,10 +287,7 @@ function render() {
   document.querySelectorAll("tr.prow").forEach(tr => tr.onclick = () => {
     const k = tr.dataset.k;
     OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k);
-    if (!LOGS && LOGS !== false) {
-      LOGS = false;   // asked for
-      fetch("data/nhl_game_logs.json").then(r => r.json()).then(j => { LOGS = j; render(); }).catch(() => {});
-    }
+    if (!LOGS && LOGS !== false) LOADS.logs();   // not asked for yet, or the last ask failed
     render();
   });
 }
@@ -306,8 +320,8 @@ fetch("data/nhl_correlations.json").then(r => { if (!r.ok) throw new Error(r.sta
 document.querySelectorAll("#view button").forEach(b => b.onclick = () => {
   VIEW = b.dataset.v;
   document.querySelectorAll("#view button").forEach(o => o.classList.toggle("on", o === b));
-  if (VIEW === "mates" && !M) fetch("data/nhl_teammate_correlations.json").then(r => r.json()).then(j => { M = j; render(); }).catch(() => {});
-  if (VIEW === "lines" && !GL) fetch("data/nhl_line_correlations.json").then(r => r.json()).then(j => { GL = j; render(); }).catch(() => {});
+  if (VIEW === "mates" && !M) LOADS.mates();
+  if (VIEW === "lines" && !GL) LOADS.lines();
   if (VIEW === "skaters") head();
   render();
 });
