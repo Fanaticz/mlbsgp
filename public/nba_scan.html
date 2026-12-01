@@ -149,6 +149,7 @@
   .slip .gw { display:none; }
   .slip .slab { display:block; font-size:15px; font-weight:600; }
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .slip .c b { display:block; font-size:15px; font-weight:600; }
   .slip .c small { display:block; color:var(--muted); font-size:11.5px; }
@@ -166,6 +167,7 @@
   .slip .kb { flex:none; background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 13px;
     font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .slip .kb.go { background:var(--pos); border-color:var(--pos); color:#0f1419; }
+  .slip .kb.main { font-size:12.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
   /* a Novig slip: what to bet as a tag that opens Novig with the legs on the slip */
   .slip .ktag { flex:none; border-radius:6px; padding:5px 10px; font-size:12.5px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
   .slip .ktag.go { background:var(--pos); color:#0f1419; }
@@ -178,7 +180,7 @@
     color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
   /* A wide screen: the bet, price, fair, EV, bet size, what is in, then ↻ and Discord and the bet's buttons. */
   @media (min-width:1200px) {
-    .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 132px 92px var(--act, 214px); align-items:center; gap:6px 18px; padding:8px 12px 8px 14px; }
+    .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 132px 92px var(--act, 240px); align-items:center; gap:6px 18px; padding:8px 12px 8px 14px; }
     body.ncp .row.slip, body.ncp .shead { --act:306px; }
     .slip .cbet, .slip .c, .slip .sact, .slip .s3 { grid-row:1; }
     .slip .cbet { grid-column:1; }
@@ -222,7 +224,9 @@
     .slip .nvmore { grid-area:4 / 1 / auto / -1; margin-top:7px; }
     .slip .kmsg { grid-area:5 / 1 / auto / -1; margin-top:5px; }
     .slip .det { grid-area:6 / 1 / auto / -1; }
-    .slip .s3 .ktag { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
+    .slip .s3 .ktag, .slip .s3 .kb.main { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
+    /* Kalshi's Bet places the bet on one tap (Novig's only opens Novig): not as wide a thing to brush past */
+    .slip .s3 .kb.main { max-width:150px; }
   }
   body.nobets .bet, body.nobets .betline, body.nobets .betform:not(.kbetrow) { display:none; }
   body.nobets .row.has { box-shadow:none; }
@@ -246,7 +250,7 @@
   /* The Kalshi NBA tab gathers the four NBA boards the same way, and its Fetch prices all four. */
   body.all.grp #now { display:inline-block !important; }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
-  .tools { padding:0 22px 10px; }
+  .tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:0 22px 10px; }
   .tools:empty { display:none; }
   .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
 
@@ -260,7 +264,7 @@
     body { font-size:12.5px; }
     /* Too much going on up top (Max, 12-1): no title (the tab above says which page this is), no line about
        what Auto-scan is doing (its button says it is on), no Wide books, Open bets (a tab above) or
-       Correlations; Hide my bets is under the list. */
+       Correlations; Hide my bets and the Kalshi API tier link are under the list. */
     header { padding:7px 10px 5px; }
     h1, .autol, .wd, #widel, #openbets, #corr { display:none !important; }
     .sub { font-size:11px; }
@@ -308,7 +312,8 @@
     .slip .cin::before { font-size:9px; }
     .slip .s3, .slip .s3.betform { gap:6px; margin-top:5px; }
     .slip .sact { margin-top:5px; gap:5px; }
-    .slip .s3 .ktag { padding:6px 8px; font-size:11.5px; border-radius:7px; }
+    .slip .s3 .ktag, .slip .s3 .kb.main { padding:6px 8px; font-size:11.5px; border-radius:7px; }
+    .slip .s3 .ktag.no { padding:5px 8px; }
     .slip .kb { padding:5px 9px; font-size:11.5px; border-radius:7px; }
     .slip .s3 .stake { width:62px; height:27px; padding:0 6px; border-radius:7px; }
     .slip .sact .re { width:27px; height:27px; font-size:13px; margin-left:0; }
@@ -357,8 +362,8 @@
     <button data-league="soccer">Soccer</button>
     <button data-league="cfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total">CBB</button>
-    <button data-league="kalshinbaall" hidden title="NBA: the five NBA boards in one list, best first. Fetch prices all five in one pass, player by player. The dropdown below shows one board alone.">Kalshi NBA</button>
-    <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player. The dropdown below shows one board alone.">Kalshi NFL</button>
+    <button data-league="kalshinbaall" hidden title="NBA: the five NBA boards in one list, best first. Fetch prices all five in one pass, player by player.">Kalshi NBA</button>
+    <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its four boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all four in one pass.">Polymarket NBA</button>
     <button data-league="kalshipolynflall" hidden title="NFL on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NFL</button>
     <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: a game's spread with its total, each slip with Novig's price for the same legs.">Polymarket CBB</button>
@@ -378,7 +383,6 @@
     <button data-mode="plays" class="on">Plays</button>
     <button data-mode="all">All combos</button>
   </div>
-  <select id="kboard" title="All of this sport's Kalshi boards together, or one board alone (its own Fetch, and its slips under Min EV)" style="display:none;background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"></select>
   <input type="search" id="search" placeholder="Filter by name…" />
   <select id="pair" title="Show one kind of combo" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px">
   </select>
@@ -481,13 +485,6 @@ function pairOpts() {
     PAIR_OPTS[LEAGUE].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   document.getElementById("corr").href = CORR[LEAGUE] || "nba.html";
   document.getElementById("ktier").hidden = !(KPAGE && KALSHI(LEAGUE) && !POLY(LEAGUE));
-  // The Kalshi NBA tab's board picker: the four boards have no tab of their own (Max, 11-26: one NBA tab).
-  const kb = document.getElementById("kboard"), g = KGROUPS[tabOf(LEAGUE)];
-  kb.style.display = g ? "" : "none";
-  if (g) {
-    kb.innerHTML = `<option value="${tabOf(LEAGUE)}">All ${g.n} boards</option>` + g.boards.map((b, i) => `<option value="${b}">${g.pick[i]}</option>`).join("");
-    kb.value = LEAGUE;
-  }
 }
 // The game picker: Fetch prices only the game or slate chosen (Novig event
 // ids), so one game takes a couple of minutes instead of the whole board's
@@ -757,9 +754,14 @@ function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
     (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
   const g = growTag(c);
+  // The r the fair value was built with (Max, 12-1: list the r we used to calc FV, to spot check them), after
+  // the board and the age under the bet: one r for two legs, each pair's for three. None on a slip priced
+  // without one (a nested slip, a saved bet not priced).
+  const rs = [c.rs, c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (Number.isFinite(c.r) ? [c.r] : []);
+  const rTag = rs.length ? `<span class="rused" title="${rs.length > 1 ? "The correlation of each pair of legs" : "The correlation of the two legs"} the fair value was built with">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>` : null;
   // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
   // has ↻ and Discord on the line of buttons under the numbers.
-  return `<div class="cbet"><span class="slab">${esc(c.label)}${marks}</span><small class="csub">${o.sub.filter(Boolean).join(" · ")}</small></div>` +
+  return `<div class="cbet"><span class="slab">${esc(c.label)}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
     `<div class="sact">${o.re || ""}</div>` +
     `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
@@ -906,11 +908,15 @@ function kslip(c, first, last) {
   // row to bet it). An empty box bets what the button says, the room left on him; a typed stake is bet as typed.
   // A slip with no room left says so in the box and bets only a typed stake.
   const typed = KSTAKE.get(rk(c)) || "", can = !c.ghost && c.ev > 0;
-  const btn = can ? `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${stake}" min="0" step="1" inputmode="decimal" placeholder="${stake > 0 ? "other $" : "no room"}" value="${esc(typed)}"` +
-    ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />` +
-    `<button type="button" class="kb${first ? " go" : ""}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
+  // The buttons as a Novig slip has them (Max, 12-1: consistency across tabs): the bet first and wide, then the
+  // box. With no room left the amber NO ROOM tag is in the bet's place and a small Bet takes the typed stake.
+  const box = ph => `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${stake}" min="0" step="1" inputmode="decimal" placeholder="${ph}" value="${esc(typed)}"` +
+    ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />`;
+  const bet = cls => `<button type="button" class="kb${cls}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
     ` title="Buys this combo on Kalshi now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
-    `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>` : "";
+    `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>`;
+  const btn = !can ? "" : stake > 0 ? bet(" main" + (first ? " go" : "")) + box("other $") :
+    `<span class="ktag no" title="What is already on ${HIS() === "his" ? "him" : "the match"} covers this slip's QK $. Type a stake to add more.">NO ROOM</span>` + box("stake $") + bet("");
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = c.novig_x ? `Novig <span class="${c.novig_x >= c.slip_x ? "nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${nvOf(c, c.novig_x.toFixed(2) + "x")}</span>` :
     c.stub || c.ghost ? null : `<span title="${c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
@@ -1005,6 +1011,8 @@ const KGROUPS = {
 const gname = k => `${POLY(k) ? "Polymarket" : "Kalshi"} ${KGROUPS[k].sport}`;
 // The tab a board sits under.
 const tabOf = l => Object.keys(KGROUPS).find(t => KGROUPS[t].boards.includes(l)) || l;
+// No board is shown alone (Max, 12-1: remove the "All five boards" filter): a page last left on one opens on its tab.
+LEAGUE = tabOf(LEAGUE);
 const GROUP = () => KGROUPS[LEAGUE];
 const ALL = () => LEAGUE === "all" || !!GROUP();
 const allClass = () => { document.body.classList.toggle("all", ALL()); document.body.classList.toggle("grp", !!GROUP()); };
@@ -1426,7 +1434,7 @@ function render() {
       b.error ? `<span style="color:var(--neg)" title="${esc(b.error)}">failed</span>` :
       Math.max(b.finished, b.stopped) ? ago(nowMs - Math.max(b.finished, b.stopped)) : "";
     st.classList.remove("err");
-    st.innerHTML = `${n} on ${GROUP() ? `the ${GROUP().n} ${GROUP().sport} boards` : "all boards"}${S.out ? ` · ${S.out} hidden, player out` : ""}<div>` + S.boards.filter(b => at(b)).map(b => `${BOARD[b.league]} <b>${at(b)}</b>`).join(" · ") + `</div>` +
+    st.innerHTML = `${n} on ${GROUP() ? `the ${GROUP().n} ${GROUP().sport} boards` : "all boards"}${S.out ? ` · ${S.out} hidden, player out` : ""}<div>` + S.boards.filter(b => at(b)).map(b => `${GROUP() ? String(BOARD[b.league] || "").replace(/^(Kalshi|Polymarket) ((NBA|NFL) )?/, "") : BOARD[b.league]} <b>${at(b)}</b>`).join(" · ") + `</div>` +
       (GROUP() && S.busy ? `<div>A ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} pass is running. Wait for it, or stop it and fetch these.</div>` : "") +
       (GROUP() && !S.scanning && !S.busy && !S.boards.some(b => at(b)) ? `<div>Press Fetch to price all ${GROUP().n} boards.</div>` : "");
   } else if (S.scanning) {
@@ -1750,7 +1758,6 @@ document.querySelectorAll("#league button").forEach(b => {
   b.classList.toggle("on", b.dataset.league === tabOf(LEAGUE));
   b.onclick = () => go(b.dataset.league);
 });
-document.getElementById("kboard").onchange = e => go(e.target.value);
 document.getElementById("pair").onchange = render;
 document.getElementById("top10").onclick = requoteTop;
 topBtn();   // a phone's shorter name for it
@@ -1794,7 +1801,7 @@ document.getElementById("ktier").onclick = e => { e.preventDefault(); ktier(); }
 }
 document.getElementById("unhide").onclick = () => { HIDDEN.clear(); saveHidden(); render(); };
 // A phone (Max, 12-1: too much going on up top; move Hide my bets): the button sits under the list.
-if (matchMedia("(max-width:760px)").matches) document.getElementById("tools").appendChild(document.getElementById("hidebets"));
+if (matchMedia("(max-width:760px)").matches) ["hidebets", "ktier"].forEach(id => document.getElementById("tools").appendChild(document.getElementById(id)));
 document.getElementById("hidebets").onclick = () => {
   HIDEBETS = !HIDEBETS;
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}

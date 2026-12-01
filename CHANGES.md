@@ -2,6 +2,14 @@
 
 ## 2026-12-01 session
 
+### Scanner: the r under each bet; the Kalshi and Polymarket tabs laid out as Novig's
+Max, 12-1: "List the r we used to calc FV. Nice to spot check and sanity check them." And, of the Novig and Kalshi tabs side by side: "Consistency across tabs", "Remove all five boards filter thing".
+
+- **Each slip says the r its fair value was built with**, after the board and age under the bet: "r +0.31" for two legs, each pair's for three ("r +0.31 +0.12 −0.05"; the row's `rs` or `pair_rs`). A slip priced without one has none. On every screen.
+- **The board dropdown is gone** ("All five boards"): a Kalshi or Polymarket tab is all of its boards. A page last left on one board alone opens on its tab.
+- **A Kalshi slip's buttons are in a Novig slip's order**: Bet first, in the same style, then the box. With no room left the amber NO ROOM tag is in its place and a small Bet takes a typed stake. Kalshi's Bet is kept narrower than Novig's on a phone: it places the bet on one tap, where Novig's only opens Novig.
+- The status line names a tab's boards by their short names ("Pts + 3s 12 min ago · Pairs 12 min ago"; it was "Kalshi Pts + 3s", "Kalshi NBA Pairs"…), and on a phone the Kalshi API tier link is under the list with Hide my bets.
+
 ### Scanner on a phone: a table of slips, six or so to a screen
 Max, 12-1, a screenshot of the Novig page with two slips on screen: "Redesign. Too zoomed. Looks odd." Then: "Only seeing 2 bets at once is bad", "Too much going on up top still. Hide wide books, move hide my bets. Hide the open bets and correlations button", "Still so zoomed in".
 
