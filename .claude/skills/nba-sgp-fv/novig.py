@@ -10,8 +10,11 @@ per IP at the edge): every open pregame market with each outcome's best bid.
 The Over ask is 1 - the Under bid, so the two sides' asks are a two-way price
 whose vig is the spread. Each side's fair is the worst case of four devigs
 (sgp.devig_worst), as Vulture does; on a tight book that's a hair under the mid.
-Pregame game markets charge no taker fee (fee.charged = WHEN_LIVE), so the mid
-needs no fee adjustment.
+From 12-1-2026 a pregame straight fill costs the taker 0.03 x P x (1 - P) a
+contract (the market's fee.preGame.coefficient; 0.06 live). The fee is the
+same at P and 1 - P, so the mid and the fair values here are not moved by it:
+it is a cost of taking a single (straight_multiplier), not a change to the
+legs. The parlay fee did not change that day (slip_multiplier).
 
 The mid is only as good as the market is tight. Main lines run 0.5-2c wide;
 alt lines run wider and some are junk (one-sided, or out of order with the
@@ -154,6 +157,22 @@ def slip_multiplier(price):
     new fee pays more than the old on slips shorter than about +270 and less
     on longer ones (at 0.10: 8.88x against 9.17x)."""
     return 1 / (price * (1 + FEE_RULES[FEE_RULE](price)))
+
+
+STRAIGHT_FEE = 0.03   # pregame taker coefficient from 12-1-2026 (0.06 live); makers pay nothing
+
+
+def straight_multiplier(price, coef=STRAIGHT_FEE):
+    """What Novig's order slip pays on a single taken at `price` (the ask):
+    1 / (price x (1 + coef x (1 - price))). The fee, coef x P x (1 - P) a
+    contract, comes out of the order amount, so the stake buys fewer
+    contracts. Max's slip of 12-1, the first day of the pregame fee: Maxey 3+
+    threes at 43.5%, $25 paid $56.51 with a $0.42 fee (56.513 and 0.4167
+    here; $57.47 with no fee). About 1.5% of the stake at even money, 2.3% at
+    20%, 0.6% at 80%. The taker rebate (5% to 15% of straight fees, 10% to
+    20% of parlay fees, from $100,000 of price x (1 - price) x contracts in
+    30 days) is paid a month later and is not counted here."""
+    return 1 / (price * (1 + coef * (1 - price)))
 
 
 EXPIRES = {}  # "id,id,..." -> when the last quote for those legs expires (ms, this clock)

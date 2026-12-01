@@ -86,7 +86,11 @@ The Over ask is 1 − the Under bid, so the two sides' asks are a two-way price
 whose vig is the spread; each side's fair is its worst-case devig (above),
 a hair under the mid on a tight book. The app
 shows asks (Avdija O14.5 91% / U14.5 15% = 106%), so never read a fair
-value off the app's percentages. Pregame game markets charge no taker fee.
+value off the app's percentages. From 12-1-2026 a pregame single costs the
+taker 0.03 × P × (1 − P) a contract, taken out of the order amount (a single
+at the ask pays `novig.straight_multiplier(ask)`: 43.5% pays 2.26x, not
+2.30x). The fee is the same on both sides, so the fair values are unchanged,
+and so is the parlay fee.
 
 - The price is only as good as the book: main lines run 0.5–2¢ wide, alts
   wider, and some are junk (Sabonis 18.5 pts 0.21/0.48, out of order with
