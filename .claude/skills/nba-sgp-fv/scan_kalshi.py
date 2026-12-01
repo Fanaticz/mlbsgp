@@ -2186,10 +2186,12 @@ def open_rfq(ticker, stake, older=0):
 # (and the 5,000 new combos a week). Kept beside the boards (NBA_DATA_DIR), so a redeploy does not lose it.
 _COMBOS = None
 # New combos this pass: made, refused with a 429 that is not the token bucket, refused in a row, and not asked
-# because CREATE_STOP in a row had just been refused (the 4:59 pass, 12-1: 137 slips, 274 calls, every one
+# (the 4:59 pass, 12-1: 137 slips, 274 calls, every one
 # refused, most of them on the games listed latest: Kalshi was making no new combo for this key at all).
 CREATED = {"made": 0, "refused": 0, "row": 0, "skipped": 0, "reused": 0}
-CREATE_STOP = 25
+# No stop after a run of refusals (there was one for an hour, at 25 in a row): the refusals come game by game
+# (Max, 12-1, 5am: no makers on SGPs at this hour; the late games' slips refused, the early ones made), so a run
+# on one game says nothing of the next, and a refusal is two quick calls.
 
 
 def _combo_file():
@@ -2231,9 +2233,6 @@ def ask(c, a, fresh=False):
     made = None if fresh else combos().get(ck)
     if made:
         CREATED["reused"] += 1
-    elif CREATED["row"] >= CREATE_STOP:
-        CREATED["skipped"] += 1
-        return None, f"combo not made: Kalshi had just refused {CREATE_STOP} new combos in a row, so this one was not asked"
     t_ = time.time()
     for coll in () if made else COLLECTIONS:
         st, d = call("POST", f"/multivariate_event_collections/{coll}", body)
