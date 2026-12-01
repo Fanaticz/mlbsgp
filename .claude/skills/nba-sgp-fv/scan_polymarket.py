@@ -850,7 +850,7 @@ def main():
     if a.dry:
         import collections
         for c in cands:
-            print(f"{c['player'][:26]:26s} {c['label'][:34 if sport == 'nba' else 70]:34s} r {c['r']:+.2f} fair {sgp.american(c['j']):+5d}  legs "
+            print(f"{c['player'][:26]:26s} {c['label'][:44 if sport == 'nba' else 70]:44s} r {c['r']:+.2f} fair {sgp.american(c['j']):+5d}  legs "
                   + " / ".join(f"{L['p']:.2f} ({L['src']})" for L in c["legs"]))
         n = collections.Counter(L["src"] for c in cands for L in c["legs"])
         print(f"{len(cands)} slips on {len({c['id'] for c in cands})} {'games' if sport == 'cbb' else 'players'} (Polymarket lists {SEEN.get(sport)}"

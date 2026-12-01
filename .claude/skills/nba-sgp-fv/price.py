@@ -73,7 +73,8 @@ DATA_PAIR = {("pts", "reb"): "pts_reb", ("pts", "ast"): "pts_ast", ("pts", "tpm"
 # rotation players of his minutes (scripts/nba_fetch_correlations.py: STOCK_PAIRS, with the held-out check).
 # Steals + blocks is never priced beside steals or blocks: one is part of the other (stock_clash).
 STOCKS = ("stl", "blk", "stk")
-DATA_PAIR.update({(a, b): f"{a}_{'3pm' if b == 'tpm' else b}" for a in STOCKS for b in ("pts", "reb", "ast", "tpm")})
+SUMS = {"pra": ("pts", "reb", "ast"), "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
+DATA_PAIR.update({(a, b): f"{a}_{'3pm' if b == 'tpm' else b}" for a in STOCKS for b in ("pts", "reb", "ast", "tpm", "pra")})
 DATA_PAIR[("stl", "blk")] = "stl_blk"
 
 
@@ -86,6 +87,8 @@ def val(g, stat):
     """A game's value of a stat; steals + blocks is the two added. None where the game has none."""
     if stat == "stk":
         return None if g.get("stl") is None or g.get("blk") is None else g["stl"] + g["blk"]
+    if stat in SUMS:
+        return sum(g[k] for k in SUMS[stat])
     return g.get(stat)
 # Pairs the data file doesn't carry: shrink toward rotation players binned by
 # this box stat, like the data script does for its pairs. REB·AST moves with
@@ -726,8 +729,10 @@ def main():
         raise SystemExit("one double-double leg a slip")
     # Said before any leg is priced: a combined stat shifted from another line
     # has no spread to shift it by (sgp.stat_sd divided by zero).
-    if any(leg["stat"] in COMBINED for leg in legs) and not (dd and len(legs) == 2):
-        raise SystemExit("a combined stat (pra, pr, pa, ra) is priced beside a double-double only, two legs")
+    stock_pra = len(legs) == 2 and {leg["stat"] for leg in legs} & set(STOCKS) and any(leg["stat"] == "pra" for leg in legs)
+    if any(leg["stat"] in COMBINED for leg in legs) and not (dd and len(legs) == 2) and not stock_pra:
+        raise SystemExit("a combined stat (pra, pr, pa, ra) is priced beside a double-double only, two legs "
+                         "(or pra beside steals, blocks or steals + blocks)")
     stocks = [leg["stat"] for leg in legs if leg["stat"] in STOCKS]
     if stock_clash(stocks):
         raise SystemExit("steals + blocks beside steals or blocks is not priced: one is part of the other")

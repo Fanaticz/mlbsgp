@@ -109,7 +109,11 @@ SHRINK_COVARIATE = {"pts_reb": ("min_mean", "reb_mean"), "pts_ast": "min_mean",
 # (1.08); unrelated legs would have been 3% to 17% short. Steals + blocks is never paired
 # with steals or with blocks: one is part of the other.
 STOCK_STATS = ("stl", "blk", "stk")
-STOCK_PAIRS = tuple((a, b) for a in STOCK_STATS for b in ("pts", "reb", "ast", "tpm")) + (("stl", "blk"),)
+# With points + rebounds + assists ("pra"; Max, 12-1: blocks + PRA and steals + PRA, since more minutes):
+# the one stat that follows his minutes most closely, so these are the highest r's of the lot (league
+# average steals + blocks +0.19, steals +0.16, blocks +0.10; a 21-minute man +0.25 / +0.20 / +0.14). Held
+# out as above: 1.00 to 1.03 times as often as priced, blocks at 3+ 1.06; unrelated legs 7% to 16% short.
+STOCK_PAIRS = tuple((a, b) for a in STOCK_STATS for b in ("pts", "reb", "ast", "tpm", "pra")) + (("stl", "blk"),)
 
 
 def pair_key(a: str, b: str) -> str:
@@ -472,6 +476,8 @@ def _stock(g: dict, stat: str) -> float | None:
     """A game's value of a stat, steals + blocks ("stk") included. None where ESPN had no steals or blocks."""
     if stat == "stk":
         return None if g.get("stl") is None or g.get("blk") is None else g["stl"] + g["blk"]
+    if stat == "pra":
+        return g["pts"] + g["reb"] + g["ast"]
     return g.get(stat)
 
 

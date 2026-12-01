@@ -1490,8 +1490,9 @@ def stock_candidates(a):
     """The Steals + Blocks board (--league nbastk; Max, 12-1: add steals / blocks and steals + blocks):
     for every player with an open Kalshi steals (KXNBASTL), blocks (KXNBABLK) or steals + blocks
     (KXNBASTOCK) market on a game that has not started, that leg with one of his points, rebounds,
-    assists or threes legs, and steals with blocks, both Yes (scan.stock_pairs: the Novig board's
-    own rule).
+    assists, threes or points + rebounds + assists legs, and steals with blocks, both Yes
+    (scan.stock_pairs: the Novig board's own rule); and for a big man his points + rebounds + blocks,
+    three legs (scan.stock_trios).
     A stock leg is any of his milestones ("2+ steals" is Over 1.5) with a fair value of --leg-min to
     --hi, priced off the tighter of the two books on that line (scan.two_books), which today is
     Kalshi's own: Novig lists the three markets 20c to 50c wide, so its book only holds a thin Kalshi
@@ -1505,8 +1506,8 @@ def stock_candidates(a):
     on the same line, held inside Polymarket's own bid and ask (scan.inside); its src says so."""
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
-    board = kalshi_props(a.before, dict(SERIES, **STOCK_SERIES))
-    markets = novig.fetch("NBA", scan.STATS + price.STOCKS)
+    board = kalshi_props(a.before, dict(SERIES, KXNBAPRA="pra", **STOCK_SERIES))
+    markets = novig.fetch("NBA", scan.STATS + ("pra",) + price.STOCKS)
     SEEN.update(kalshi=len(board), known=sum(1 for nm in board if nm in key), novig=len(markets))
     try:
         other = STOCK_OTHER(a.before) if STOCK_OTHER else {}
@@ -1526,8 +1527,9 @@ def stock_candidates(a):
         others, stocks = {}, {}
         for stat in scan.STOCK_WITH:
             kal, nv = info["stats"].get(stat) or [], rows.get(stat, [])
-            L = pick_leg(stat, kal, nv, a, p) if kal else None
-            L2 = pick_leg(stat, kal, nv, a, p, skip=(L["line"],)) if L else None
+            who = p if stat in SERIES.values() else None   # a combined leg is read off a book or not taken (candidates)
+            L = pick_leg(stat, kal, nv, a, who) if kal else None
+            L2 = pick_leg(stat, kal, nv, a, who, skip=(L["line"],)) if L else None
             others[stat] = [x for x in (L, L2) if x and x["p"] >= a.leg_min - 1e-9]
         for stat in price.STOCKS:
             nv = {r["line"]: r for r in rows.get(stat, [])}
@@ -1548,7 +1550,7 @@ def stock_candidates(a):
                 stocks.setdefault(stat, []).append(L)
         for ls in list(others.values()) + list(stocks.values()):
             for L in ls:
-                L["text"] = f"{int(L['line'] + 0.5)}+ {WORD[L['stat']]}"
+                L["text"] = f"{int(L['line'] + 0.5)}+ {NEST_WORD.get(L['stat']) or WORD[L['stat']]}"
         for r, la, lb in scan.stock_pairs(d, by, p, stocks, others, a.stock_r, a.per):
             j = sgp.joint(r, la["p"], lb["p"])
             c = {"key": f"{la['id']},{lb['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
@@ -1558,6 +1560,16 @@ def stock_candidates(a):
                  "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb)), "legs_x": 1 / (la["p"] * lb["p"])}
             if la.get("from") is not None or lb.get("from") is not None:
                 c["model"] = True   # the other leg read off a higher Novig line (shift_leg): the page marks the slip *
+            out.append(c)
+        for rs, ls in scan.stock_trios(d, by, p, stocks, others):   # a big man's points + rebounds + blocks (Max, 12-1)
+            try:
+                c = scan.stock_trio_row(rs, ls, [L["text"] for L in ls])
+            except (ValueError, ZeroDivisionError, OverflowError):
+                continue
+            c.update(player=p["name"], id=p["athlete_id"], team=p.get("team_abbr") or info["team"], starts=info["starts"],
+                     book="kalshi", event=info["game"], rough=any(L["width"] > a.max_spread + 1e-9 for L in ls))
+            if any(L.get("from") is not None for L in ls):
+                c["model"] = True
             out.append(c)
     # The most lift over unrelated legs first, so a cut at --max drops the slips nearest to unrelated.
     out.sort(key=lambda c: -c["j"] * c["legs_x"])

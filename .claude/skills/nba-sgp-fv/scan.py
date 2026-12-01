@@ -114,8 +114,10 @@ against 26.6%), which a straight line misses. Threes were in the wrong
 role for 26 of 83 players when the role was read off the line alone.
 
 NBA Steals + Blocks (--league nba --kind stocks; Max, 12-1): a player's
-steals, blocks or steals + blocks Over with his points, rebounds, assists or
-threes Over at its main line, and steals with blocks (stock_candidates).
+steals, blocks or steals + blocks Over with his points, rebounds, assists,
+threes or points + rebounds + assists Over at its main line, and steals with
+blocks (stock_candidates); for a big man also points + rebounds + blocks as
+three legs (stock_trios: 1.3 times unrelated legs on the game logs).
 Novig lists the three markets but its books on them run 20c to 50c wide
 (none of 174 inside 4c on 12-1), so a stock leg takes the line's fair value
 off Kalshi's book where that is tight, held inside Novig's bid and ask. The
@@ -2342,7 +2344,37 @@ def candidates(markets, d, by, a):
     return (out[:a.max] if a.max else out), ctx
 
 
-STOCK_WITH = ("pts", "reb", "ast", "tpm")   # what a steals, blocks or steals + blocks leg is asked with
+# What a steals, blocks or steals + blocks leg is asked with. Points + rebounds + assists (Max, 12-1: "blocks
+# + PRA and steals + PRA, since more minutes") is the stat that follows his minutes most closely, so it has
+# the highest r's with these: steals + blocks +0.19 on average, steals +0.16, blocks +0.10.
+STOCK_WITH = ("pts", "reb", "ast", "tpm", "pra")
+# A big man's points + rebounds + blocks (Max, 12-1: "bigs rebounds / points / blocks would be a good pair").
+# Fitted on every other game and checked on the rest (34 bigs at 0.7+ blocks a game, each at his median points
+# and rebounds lines): all three hit 1.29 times as often as unrelated legs at 1+ blocks and 1.32 at 2+, and
+# 1.02 and 0.98 times the three-way joint of the three pair r's (points + rebounds 0.34, blocks with each
+# 0.13 and 0.17). The joint is cut 3%, so the 2+ slips are not priced over what they hit.
+STOCK_TRI_FIX = 0.97
+
+
+def stock_trios(d, by, p, stocks, others):
+    """A big man's points + rebounds + blocks slips, as (the three pair r's, [points, rebounds, blocks
+    legs]): one for each of his blocks lines with a fair value, the points and rebounds legs his first
+    (main line; on Kalshi the milestone beside it). Only for big(p), and only where no pair of the
+    three has a negative r."""
+    if not big(p) or not others.get("pts") or not others.get("reb"):
+        return []
+    rs = [price.shrunk_r(d, by, p, x, y)[0] for x, y in (("pts", "reb"), ("blk", "pts"), ("blk", "reb"))]
+    if any(r is None or r < 0 for r in rs):
+        return []
+    return [(rs, [others["pts"][0], others["reb"][0], lb]) for lb in stocks.get("blk", [])]
+
+
+def stock_trio_row(rs, legs, texts):
+    """The fields of a points + rebounds + blocks row every board shares: its chance, the r's, the label."""
+    ps = [L["p"] for L in legs]
+    return {"key": ",".join(L["id"] for L in legs), "tier": 4, "legs": [dict(L) for L in legs], "label": " · ".join(texts),
+            "r": min(rs), "rs": rs, "tri_fix": STOCK_TRI_FIX, "j": tri_safe(ps, rs) * STOCK_TRI_FIX, "forced": False,
+            "devig_r": None, "kind": "stocks", "legs_x": 1 / math.prod(ps)}
 
 
 def stock_pairs(d, by, p, stocks, others, min_r, per):
@@ -2356,7 +2388,7 @@ def stock_pairs(d, by, p, stocks, others, min_r, per):
     best = {}
     pairs = [(x, y) for x in price.STOCKS for y in STOCK_WITH] + [("stl", "blk")]
     for x, y in pairs:
-        r = price.shrunk_r(d, by, p, x, y)[0]
+        r = price.shrunk_r(d, by, p, x, y)[0] if stocks.get(x) else None
         if r is None or r < min_r:
             continue
         for la in stocks.get(x, []):
@@ -2369,8 +2401,9 @@ def stock_pairs(d, by, p, stocks, others, min_r, per):
 
 def stock_candidates(markets, d, by, a):
     """NBA Steals + Blocks (--kind stocks; Max, 12-1: add steals / blocks and steals + blocks): a
-    player's steals, blocks or steals + blocks Over with his points, rebounds, assists or threes
-    Over at its main line, and steals with blocks (stock_pairs). Novig's own books on these are 20c
+    player's steals, blocks or steals + blocks Over with his points, rebounds, assists, threes or
+    points + rebounds + assists Over at its main line, and steals with blocks (stock_pairs); and
+    for a big man, points + rebounds + blocks as three legs (stock_trios). Novig's own books on these are 20c
     to 50c wide, so a stock leg is the line's fair value off Kalshi's book where that is inside
     KALSHI["spread"] (two_books, held inside Novig's bid and ask), on every line whose fair value is
     --stock-leg (30%) to 85%; a line Kalshi does not list, or has no tight book on, has no leg. The
@@ -2401,7 +2434,14 @@ def stock_candidates(markets, d, by, a):
                         "label": f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
                         "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
                         "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
-    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+        for rs, ls in stock_trios(d, by, p, stocks, others):   # a big man's points + rebounds + blocks
+            try:
+                c = stock_trio_row(rs, ls, [leg_text(L) for L in ls])
+            except (ValueError, ZeroDivisionError, OverflowError):
+                continue
+            out.append(dict(c, player=p["name"], id=p["athlete_id"], team=p.get("team_abbr") or "", starts=starts,
+                            rough=max(L["width"] for L in ls) > novig.MAX_SPREAD + 1e-9))
+    out.sort(key=lambda c: -c["j"] / math.prod(L["p"] for L in c["legs"]))
     return out[:a.max] if a.max else out
 
 
@@ -2773,8 +2813,8 @@ def scan(a, emit):
     elif a.kind == "stocks":
         import scan_kalshi
         d, by = sgp.load()
-        KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi.SERIES, **scan_kalshi.STOCK_SERIES), True
-        cands, ctx = stock_candidates(novig.fetch(stats=(*novig.TYPES, *novig.STOCK_TYPES)), d, by, a), {}
+        KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi.SERIES, KXNBAPRA="pra", **scan_kalshi.STOCK_SERIES), True
+        cands, ctx = stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a), {}
         stats, rfun, a.tri, a.stars = (), None, 0, False
     else:
         d, by = sgp.load()
