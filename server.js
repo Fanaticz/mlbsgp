@@ -3612,14 +3612,16 @@ function nvLegsWhenBet(entries) {
   const by = new Map(), first = [];
   for (const b of entries) {
     const w = b.stake > 0 ? Number(b.stake) : 1;
-    (Array.isArray(b.legs) ? b.legs : []).forEach((L, i) => {
+    const ls = Array.isArray(b.legs) ? b.legs : [], same = new Set(ls.map(L => String((L || {}).text || '').slice(0, 80))).size < ls.length;
+    // (two legs with the same words, as two teammates' "25+ points": told apart by their place, Max, 12-1)
+    ls.forEach((L, i) => {
       if (!(L && L.p > 0 && L.p < 1)) return;
-      const t = String(L.text || '').slice(0, 80), o = by.get(t) || by.set(t, { w: 0, s: 0 }).get(t);
+      const t = (same ? i + '|' : '') + String(L.text || '').slice(0, 80), o = by.get(t) || by.set(t, { w: 0, s: 0 }).get(t);
       o.w += w; o.s += w * L.p;
       if (b === entries[0]) first[i] = L.p;
     });
   }
-  return entries.length ? { of: (text, i, n) => { const o = by.get(String(text || '').slice(0, 80)); return o ? o.s / o.w : entries.length === 1 && entries[0].legs.length === n && first[i] ? first[i] : null; } } : null;
+  return entries.length ? { of: (text, i, n) => { const o = by.get(String(text || '').slice(0, 80)) || by.get(i + '|' + String(text || '').slice(0, 80)); return o ? o.s / o.w : entries.length === 1 && entries[0].legs.length === n && first[i] ? first[i] : null; } } : null;
 }
 const nvLegsOfRow = row => (row && Array.isArray(row.legs) ? [{ stake: 1, legs: row.legs.map(L => ({ text: nvLegText(L), p: L.p })) }] : []);
 async function nvOpenBets(notes, kalshiOk) {
@@ -3694,7 +3696,10 @@ async function nvOpenBets(notes, kalshiOk) {
     // today's fair value, or the row's as it was last priced
     // (a note saved without its legs: the fair value it was bet at)
     const p = fresh ? got.j : row ? (row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : null) : it.note ? it.p0 : null;
-    const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
+    // (legs with the same words, two teammates' "25+ points": each is named as the label names it, "Maxey 25+ points")
+    const parts = row && Array.isArray(row.legs) ? String(it.label || row.label || '').split(' · ') : [];
+    const named = row && Array.isArray(row.legs) && parts.length === row.legs.length && new Set(row.legs.map(nvLegText)).size < row.legs.length;
+    const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
     const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)

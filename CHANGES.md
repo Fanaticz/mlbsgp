@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Open bets: two legs with the same words are told apart
+Max, 12-1, Maxey 25+ points · Embiid 25+ points with its legs as "25+ points +105 → +102 · 25+ points +105 → +135": "Show which line moved. Both are 25+."
+
+- A slip whose legs have the same words names each as its label does ("Maxey 25+ points", "Embiid 25+ points").
+- The fair price when bet was looked up by the leg's words, so both legs got the two prices' average (+105 and +105). Legs with the same words are now read by their place in the slip, each with its own price. The fair value when bet at today's correlation was built from the same averaged pair, and is right now too.
+
 ### Open bets: a changed correlation is not shown as EV lost
 Max, 12-1, Ty Jerome 20+ points · 4+ rebounds · 6+ assists at EV +20.4% when bet and +9.6% now with its legs hardly moved: "We changed the correlation on this. Not right to show EV that went down."
 
