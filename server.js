@@ -2540,6 +2540,8 @@ let NV_KRUN = null;  // the same for a Kalshi board: its own slot, so it runs be
 // And one for the Polymarket boards (Max, 12-1: why can't Polymarket and Kalshi go at the same time): a Polymarket
 // pass asks nothing of Kalshi since the same day, so the two run side by side. kRun / kSet: a board's slot of the two.
 let NV_PRUN = null;
+// What Kalshi's rate limit cost the last Kalshi pass (scan_kalshi.py's "limits" events), for the page's status line.
+let NV_KLIMIT = null;
 const kRun = league => (String(league).startsWith('kalshipoly') ? NV_PRUN : NV_KRUN);
 const kSet = (league, run) => { if (String(league).startsWith('kalshipoly')) NV_PRUN = run; else NV_KRUN = run; };
 // The Kalshi NBA tab's Fetch (Max, 11-26: hard to tell which board to run): the four NBA boards
@@ -2688,6 +2690,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     else if (e.type === 'kalshi_off') { B.knote = String(e.why || '').slice(0, 300); }
     // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
     else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) Object.assign(r, e.set); }
+    else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); }
   };
   proc.stdout.on('data', chunk => {
@@ -2753,7 +2756,7 @@ function startKalshiGroup(name, wide) {
   const onEvent = e => {
     if (!live) return;
     const B = Bs.get(e.board);
-    if (!B) { if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); } return; }
+    if (!B) { if (e.type === 'limits' && !nvPoly(name)) NV_KLIMIT = e; if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); } return; }
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = null; }
     else if (e.type === 'row') {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
@@ -3162,7 +3165,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     }
     if (group) {
       const mine = boards.some(b => b.scanning || b.queued);
-      return res.json({ now, league: req.query.league, wide, scanning: mine, busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
+      return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
                         boards, rows, out, cycle: nvCycleState() });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
@@ -3181,6 +3184,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     started: B.started, finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done, players: B.players, data: B.data,
     seconds: B.seconds, error: B.error, books: B.books || null, events: B.events || [], before: B.before || 0, rows: shown,
     out: B.rows.size - shown.length, cycle: nvCycleState(), why: B.why || {},
+    ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
     // A Ladder board: did its last pass ask Kalshi too, and why not if it could not.
     ...(ladder ? { kalshi: !!B.kalshi, knote: B.knote || null } : {}),
   });

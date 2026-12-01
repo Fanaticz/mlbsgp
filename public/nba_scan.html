@@ -1249,6 +1249,14 @@ function render() {
     { textContent: `Last pass: games through ${new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL and soccer through Sunday, CFB through Saturday). Later days’ rows are from earlier passes (see Age).` }));
   if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), style: "color:var(--pos)" }));
   if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
+  // A Kalshi pass: what Kalshi's rate limit is costing it (Max, 12-1: still slow). Said only once the pass has been held back.
+  const kl = S.klimit;
+  if (kl && kl.rfq_cost && kl.refill && (kl.hits || kl.waited > 30)) {
+    const tier = kl.refill < 200 ? "Basic" : kl.refill < 450 ? "Advanced" : "a higher";
+    const per = kl.refill / (kl.rfq_cost + 10), mm = t => `${Math.floor(t / 60)}m ${String(Math.round(t % 60)).padStart(2, "0")}s`;
+    st.appendChild(Object.assign(document.createElement("div"), {
+      textContent: `Kalshi’s rate limit sets the pace: a request for quote costs this key ${kl.rfq_cost} tokens and it gets ${kl.refill} a second (${tier} tier), so about ${per >= 1 ? per.toFixed(1) + " slips a second" : (1 / per).toFixed(1) + " seconds a slip"} at best. This pass: ${mm(kl.seconds)} so far.` }));
+  }
   // Ladder boards: is Kalshi being asked for the same slips, and how many pay more there.
   if (LADDER(LEAGUE) && !S.error) {
     const more = all.filter(c => !c.ghost && kalBetter(c)).length, got = all.filter(c => !c.ghost && c.kalshi_x).length;

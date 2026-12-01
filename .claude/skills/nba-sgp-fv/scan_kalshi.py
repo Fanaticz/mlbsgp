@@ -133,6 +133,60 @@ REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
 
 
 WAITED = [0.0]        # seconds a pass has spent backing off Kalshi's 429s, for its "done" line
+# Kalshi's rate limit (docs.kalshi.com/getting_started/rate_limits, read 12-1): every call costs tokens
+# from a bucket that refills at the account's tier (Basic: 100 a second for writes, and it holds one
+# second's worth; Advanced: 300, holding three). The RFQ calls are writes, and creating one costs more
+# than the usual 10 for an account that asks a lot and seldom accepts, which a scanner is. A 429
+# carries no Retry-After, only X-RateLimit-Limit / -Remaining / -Reset / -Cost. RATE is what those
+# headers have said; GATE is when the next write may go, so the workers queue for the bucket and do not
+# each run into a 429 and sleep seconds over a wait of a fraction of one (Max, 12-1: still slow).
+RATE = {"limit": None, "refill": None, "rfq_cost": None, "hits": 0}
+GATE = [0.0]
+import threading  # noqa: E402
+GATE_LOCK = threading.Lock()
+
+
+def _is_write(method, path):
+    return method != "GET" and path.startswith("/communications/")
+
+
+def _is_rfq(method, path):
+    return method == "POST" and path == "/communications/rfqs"
+
+
+def _turn(method, path):
+    """Wait for this write's turn at the bucket: one RFQ's worth of refill after the write before it."""
+    if not _is_write(method, path) or not RATE["refill"]:
+        return
+    cost = (RATE["rfq_cost"] or 10) if _is_rfq(method, path) else 10
+    with GATE_LOCK:
+        at = max(GATE[0], time.time())
+        GATE[0] = at + cost / RATE["refill"]
+    wait = at - time.time()
+    if wait > 0:
+        WAITED[0] += wait
+        time.sleep(wait)
+
+
+def _budget(method, path, h):
+    """Read the rate-limit headers of a write's answer. Returns (cost, remaining, refill), None where not said."""
+    if not _is_write(method, path):
+        return None, None, None
+    def num(k):
+        try:
+            return float(h.get(k))
+        except (TypeError, ValueError):
+            return None
+    limit, left, reset, cost = num("X-RateLimit-Limit"), num("X-RateLimit-Remaining"), num("X-RateLimit-Reset"), num("X-RateLimit-Cost")
+    refill = None
+    if limit and left is not None and reset and limit - left > 0:
+        refill = (limit - left) / reset
+        # the tiers refill at 100, 300, 600, ... a second: a reading well off its bucket's size is a late count
+        if 0.3 * limit / 3 <= refill <= 1.5 * limit:
+            RATE["limit"], RATE["refill"] = limit, refill
+    if cost and _is_rfq(method, path):
+        RATE["rfq_cost"] = cost
+    return cost, left, RATE["refill"]
 SEEN = {}             # what the NBA props boards read, for the reason an empty pass gives
 
 
@@ -193,7 +247,9 @@ def call(method, path, body=None, query=None, signed=True):
     full = API + path
     url = HOST + full + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
-    for attempt in range(6):
+    attempt = full_ = 0
+    while attempt < 6:
+        _turn(method, path)
         headers = {"Accept": "application/json", "User-Agent": "nba-sgp-fv"}
         if data is not None:
             headers["Content-Type"] = "application/json"
@@ -206,6 +262,7 @@ def call(method, path, body=None, query=None, signed=True):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
                 raw = r.read()
+                _budget(method, path, r.headers)
                 return r.status, (json.loads(raw) if raw else {})
         except urllib.error.HTTPError as e:
             raw = e.read().decode(errors="replace")
@@ -214,11 +271,28 @@ def call(method, path, body=None, query=None, signed=True):
             except ValueError:
                 err = {"message": raw[:200]}
             err = err.get("error", err) if isinstance(err, dict) else {"message": str(err)[:200]}
-            if e.code == 429 and err.get("code") != "open_rfq_limit_exceeded" and attempt < 5:
-                wait = float(e.headers.get("Retry-After") or 2 + 2 * attempt)
-                WAITED[0] += wait
-                time.sleep(wait)
-                continue
+            if e.code == 429 and err.get("code") != "open_rfq_limit_exceeded":
+                cost, left, refill = _budget(method, path, e.headers)
+                if cost and RATE["limit"] and cost > RATE["limit"]:
+                    return 429, {"code": "too_many_requests", "message": f"this call costs {cost:g} tokens and the key's bucket holds {RATE['limit']:g}"}
+                if cost and left is not None and refill and cost > left and full_ < 15:
+                    # the bucket is short by this much: wait for exactly that, and hold the other writes back too.
+                    # Not counted against the six tries: with a scan and a bet on the one bucket it can take a few.
+                    RATE["hits"] += 1
+                    full_ += 1
+                    wait = min(3.0, max(0.05, (cost - left) / refill))
+                    with GATE_LOCK:
+                        GATE[0] = max(GATE[0], time.time() + wait)
+                    WAITED[0] += wait
+                    time.sleep(wait)
+                    continue
+                if attempt < 5:
+                    RATE["hits"] += 1
+                    wait = float(e.headers.get("Retry-After") or (0.5 + 0.5 * attempt if _is_write(method, path) else 2 + 2 * attempt))
+                    WAITED[0] += wait
+                    time.sleep(wait)
+                    attempt += 1
+                    continue
             if signed and e.code in (401, 403):
                 # "details" is Kalshi's own reason (NOT_FOUND: it has no key with this id)
                 why = f"{e.code} {err.get('code') or ''} {err.get('message') or ''}".strip()
@@ -228,6 +302,7 @@ def call(method, path, body=None, query=None, signed=True):
             if attempt == 5:
                 return 0, {"message": "unreachable"}
             time.sleep(2 + 2 * attempt)
+            attempt += 1
     return 429, {"code": "too_many_requests"}
 
 
@@ -2585,7 +2660,6 @@ def main():
         a.per, a.max = board_args(a.league).per, board_args(a.league).max
     t0 = time.time()
 
-    import threading
     out = threading.Lock()   # a pass prints from two threads: its own and the Novig one
 
     def emit(e):
@@ -2725,6 +2799,12 @@ def main():
                 return c, None, why, None
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
+    said = [0]
+
+    def limits():
+        """What Kalshi's rate limit is costing this pass, for the page's status line."""
+        return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "seconds": round(time.time() - t0), "at": time.time()}
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, yes, why, ref in pool.map(one, cands):
             if ref:
@@ -2743,6 +2823,10 @@ def main():
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
+            said[0] += 1
+            if said[0] % 20 == 5:
+                emit(limits())
+    emit(limits())
     nv_stop[0] = time.time() + NV_TAIL_S
     nv_q.put(None)
     nv_thread.join(NV_TAIL_S + 70)   # one quote in flight may outlast the stop (60s timeout)
