@@ -253,6 +253,8 @@
     <button data-league="kalshinbaall" hidden title="NBA: the four NBA boards in one list, best first. Fetch prices all four in one pass, player by player. The dropdown below shows one board alone.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player. The dropdown below shows one board alone.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NBA</button>
+    <button data-league="kalshipolynflall" hidden title="NFL on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NFL</button>
+    <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: a game's spread with its total, each slip with Novig's price for the same legs.">Polymarket CBB</button>
     <button data-league="kalshinba3" hidden title="NBA: one player's Points + Threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi Pts + 3s</button>
     <button data-league="kalshinba" hidden title="NBA: a player's other pairs and each team's top two scorers, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Pairs</button>
     <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (points with two of rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
@@ -339,6 +341,12 @@ const PAIR_OPTS = {
   kalshipolynba3: [],
   kalshipolynba: [["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
   kalshipolynbatri: [],
+  kalshipolynflall: [],   // the three Polymarket NFL boards together
+  kalshipolynfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"]],
+  kalshipolynflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
+    ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
+  kalshipolynfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
+  kalshipolycbb: [],
   kalshinba: [["k:nest", "Combined stats"], ["k:dd", "Double-doubles"], ["k:mates", "Teammates"]],
   kalshinbatri: [["k:dd", "Double-doubles"]],
   kalshinbaline: [["l:cover", "With the spread"], ["l:tt", "With his team's total"], ["l:opp_tt", "With the other team's total"], ["l:over", "With the game total"], ["l:h1cover", "With the 1H spread"], ["l:h1over", "With the 1H total"]],
@@ -601,7 +609,7 @@ function nslip(c, on, last) {
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
   const nums = [c.stub ? (c.nox ? null : `${book} <span class="sx">${c.slip_x.toFixed(2)}x</span>`) : `${book} <span class="sx">${nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, ...beside,
     c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
-    c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket (NBA )?/, "")) : null,
+    c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null,
     c.stub ? "a saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
@@ -815,8 +823,9 @@ const KGROUPS = {
   kalshinbaall: { sport: "NBA", n: "four", boards: ["kalshinba3", "kalshinba", "kalshinbatri", "kalshinbaline"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg", "Lines"] },
   kalshinflall: { sport: "NFL", n: "three", boards: ["kalshinfl", "kalshinflline", "kalshinfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
   kalshipolynbaall: { sport: "NBA", n: "three", boards: ["kalshipolynba3", "kalshipolynba", "kalshipolynbatri"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg"] },
+  kalshipolynflall: { sport: "NFL", n: "three", boards: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
 };
-const gname = k => POLY(k) ? "Polymarket NBA" : `Kalshi ${KGROUPS[k].sport}`;
+const gname = k => `${POLY(k) ? "Polymarket" : "Kalshi"} ${KGROUPS[k].sport}`;
 // The tab a board sits under.
 const tabOf = l => Object.keys(KGROUPS).find(t => KGROUPS[t].boards.includes(l)) || l;
 const GROUP = () => KGROUPS[LEAGUE];
@@ -831,7 +840,7 @@ let HIDDEN = new Map();
 try { HIDDEN = new Map(Object.entries(JSON.parse(localStorage.getItem("nbaScanHidden") || "{}")).filter(([, t]) => t > Date.now())); } catch (_) {}
 const saveHidden = () => { try { localStorage.setItem("nbaScanHidden", JSON.stringify(Object.fromEntries(HIDDEN))); } catch (_) {} };
 let SWIPE = null, SWIPED = 0;   // the drag under way; when the last one ended (its click is not a row press)
-const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer" };
+const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshipolynflall:"Polymarket NFL", kalshipolynfl:"Polymarket NFL Props", kalshipolynflline:"Polymarket NFL Lines", kalshipolynfltri:"Polymarket NFL 3-Leg", kalshipolycbb:"Polymarket CBB", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer" };
 
 // My bets: what I have down, kept on the server (same list on every device).
 let BETS = [], BETS_AT = 0;
@@ -1265,7 +1274,7 @@ function render() {
     const best = all[0];
     rowsEl.innerHTML = `<div class="empty">${
       q ? "No combo for that name." :
-      GROUP() ? (S.scanning ? `Pricing the ${GROUP().n} ${GROUP().sport} boards in one pass, player by player. Plays appear as Kalshi answers.` :
+      GROUP() ? (S.scanning ? `Pricing the ${GROUP().n} ${GROUP().sport} boards in one pass, player by player. Plays appear as ${VEN()} answers.` :
         // boards with nothing to price say why, in place of "press Fetch" on a board just fetched
         S.boards.some(b => b.error && b.error.startsWith("Nothing listed yet")) ? esc(S.boards.find(b => b.error && b.error.startsWith("Nothing listed yet")).error) :
         `No play at ${MINEV > 0 ? "+" : ""}${MINEV}% or better on the ${GROUP().n} ${GROUP().sport} boards right now. Press <b>Fetch</b> to price all ${GROUP().n}.`) :
@@ -1357,10 +1366,16 @@ function render() {
       render();
     });
   }
+  // The Polymarket boards: what the sport's slips are, then what a Fetch does (the same on all three sports).
+  const PSPORT = LEAGUE === "kalshipolycbb" ? "cbb" : LEAGUE.startsWith("kalshipolynfl") ? "nfl" : "nba";
   document.getElementById("foot").innerHTML = POLY(LEAGUE) ?
-    `Polymarket NBA: the Kalshi NBA slips asked as Polymarket US combos, on three boards (Pts + 3s; the other pairs, teammates and combined stats; three legs on a high scorer). Every leg is a Yes on a milestone (25+ points is Over 24.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as the Kalshi boards price theirs. Polymarket lists points, rebounds, assists, threes and points + rebounds + assists, a game at a time in the hours before its tip, so early in the day the list is short. ` +
-    `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Novig for the same legs: each slip shows both prices, with an amber line where Novig pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). ` +
-    `Nothing is bought from this page: a slip’s green tag opens the game on Polymarket, where you build the combo, and <b>I bet</b> notes the bet on this device so the player’s card counts it. Press ↻ on a slip to price it again. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
+    (PSPORT === "nfl" ?
+    `Polymarket NFL: the Kalshi NFL slips asked as Polymarket US combos, on three boards (one team’s props and stacks, Overs and Unders; a prop with a game line; three legs in one game). A prop leg is a milestone (60+ yards is Over 59.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as a game line is. An Under, “no touchdown” and the other team covering are the other side of the same market: the combo sells that leg, where Kalshi takes No. Polymarket lists a game’s props in the days before it, so early in the week the list is the next game or two. A 3-Leg fair value is rougher than a two-leg one, and a slip across two players or with a game line uses a league-wide correlation, not the player’s own. ` :
+    PSPORT === "cbb" ?
+    `Polymarket CBB: a college game’s spread with its total, asked as Polymarket US combos: the two pairings that go together in four seasons of box scores (the favourite covering with the Under and the underdog with the Over; the other way round on spreads of 20 or more). Polymarket lists one market a spread and one a total: the other team covering and the Under are the other side of it, a leg the combo sells. Fair values are Novig’s books on the same lines; a game Novig doesn’t list, or whose teams can’t be matched across the two sites, is left out, and each leg is checked against Polymarket’s own book before a price is asked. The games starting in the next 36 hours, the soonest 60. ` :
+    `Polymarket NBA: the Kalshi NBA slips asked as Polymarket US combos, on three boards (Pts + 3s; the other pairs, teammates and combined stats; three legs on a high scorer). Every leg is a Yes on a milestone (25+ points is Over 24.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as the Kalshi boards price theirs. Polymarket lists points, rebounds, assists, threes and points + rebounds + assists, a game at a time in the hours before its tip, so early in the day the list is short. `) +
+    `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Novig for the same legs: each slip shows both prices, with an amber line where Novig pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). A board asks at most 120 slips a Fetch (80 on a 3-Leg board), against Polymarket’s 3,000 new combos a week; a slip asked before is not a new one. ` +
+    `Nothing is bought from this page: a slip’s green tag opens the game on Polymarket, where you build the combo, and <b>I bet</b> notes the bet on this device so the ${PSPORT === "cbb" ? "game" : "player"}’s card counts it. Press ↻ on a slip to price it again${PSPORT === "nfl" ? " (a leg priced off Novig keeps its fair value from the Fetch, held inside Polymarket’s bid and ask)" : PSPORT === "cbb" ? " (its legs keep Novig’s fair values from the Fetch)" : ""}. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
     GROUP() ?
     `Kalshi ${GROUP().sport}: the ${GROUP().n} ${GROUP().sport} boards in one list, slips at Min EV or better, best first, for games that haven’t started. <b>Fetch</b> prices all ${GROUP().n} in one pass (${GROUP().boards.map(b => BOARD[b]).join(", ")}), player by player: every slip of a player on every board is asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far each board is, and <b>Stop</b> ends the pass. Fetch empties the list first: it then holds only what this Fetch has priced, filling in board by board as Kalshi answers (a slip you have bet keeps a dimmed row until its board reaches it). A run you stop leaves the boards it didn’t reach empty. All ${GROUP().n} is as many new combos as fetching each board in turn, against Kalshi’s 5,000 a week${LEAGUE === "kalshinflall" ? " (up to 200 a board, 600 a Fetch, next day of games first)" : ""}. ` +
     `Each row carries its board; pick that board in the dropdown beside the name filter for how its fair value is made, for the slips under Min EV, and to fetch that board alone. A 3-Leg fair value is rougher than a two-leg one, and ${LEAGUE === "kalshinflall" ? "a slip across two players or with a game line" : "an NBA Lines row"} uses a league-wide correlation, not the player’s own. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet. Press ↻ on a row to price it again now; a row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch.` :

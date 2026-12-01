@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-01 session
+
+### Polymarket: NFL and CBB tabs; the top tabs run Novig, Kalshi, Polymarket
+Max, 12-1: "Add NFL and cbb to Polymarket. Also, order the tabs novig, kalshi, then poly."
+
+- **Polymarket NFL** (three boards, one Fetch, as the Kalshi NFL tab): one team's props and stacks, a prop with a game line, three legs. **Polymarket CBB**: a game's spread with its total. Both are the Kalshi boards' own slips (`scan_kalshi.nfl_candidates`, `nflline_candidates`, `nfltri_candidates`, `cbb_candidates`), built from Polymarket's markets. Each slip shows Polymarket's price after its fee and Novig's for the same legs; nothing is bought from the page.
+- How (`scan_polymarket.py`): Polymarket's markets are put in the shape the Kalshi boards read Kalshi's in (`poly_props` for NFL props, `nfl_line_rows`, `cbb_rows`). For that the two reads of Kalshi's game lines became functions of their own in `scan_kalshi.py` (`nfl_game_rows`, `cbb_games`); the Kalshi boards build the same slips as before.
+- The other side of a market: Polymarket has no "No" to buy. An Under, "no touchdown" and the other team covering are sell legs in the combo (`SIDE_SELL`). It lists one market a spread ("KC +3.5"), so "LAR -3.5" is a sell of it, and one market for the winner.
+- Fair values: an NFL leg off the tighter of Novig's book and Polymarket's own, as on the NBA boards; a college leg off Novig's book on the same line, its game matched to Novig's by `cbb_pairs`, and every college leg checked against Polymarket's own book before a price is asked (`poly_check`, the Kalshi boards' `kalshi_check`).
+- Limits: 120 slips a board a Fetch (80 on NFL 3-Leg), college games starting in the next 36 hours, NFL games in the next 8 days. Polymarket allows 3,000 new combos a week.
+- ↻ on an NFL slip re-reads a leg priced off Polymarket's own book; a leg priced off Novig keeps its fair value from the Fetch, held inside Polymarket's bid and ask. A college slip's legs keep Novig's values.
+- Top tabs (`public/index.html`): NOVIG SCAN, LADDER SCAN, KALSHI SCAN, POLYMARKET. Polymarket was before Kalshi.
+- **Checked**: against Polymarket's live markets (12-1, the Thursday NFL game and 37 college games), all 192 slips built had every leg on the right market and side: each leg's fair value sat inside that market's own bid and ask for the side taken. Local server with made-up Polymarket answers, in a browser at phone and desktop width: both tabs fetch, list and refresh slips, and the top tabs are in the new order.
+- **Not checked**: a real Polymarket quote. There is no Polymarket key where this was written, so no combo with a sell leg has been sent to Polymarket. If it refuses one, the slip shows "the combo was not created" with Polymarket's reason in the line at the top.
+
 ## 2026-11-30 session
 
 ### Kalshi slips: the built bet in a phone's browser

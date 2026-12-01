@@ -493,10 +493,11 @@ def nfl_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
-def nfl_games(a):
-    """Kalshi's NFL game lines on games that have not started, each row priced like a prop leg (the
-    tighter of Novig's book on the same line and Kalshi's own): {Kalshi's game code: {"starts",
-    "teams", "fav" and "spread" where a spread is priced, kind: [row]}}."""
+def nfl_game_rows(a):
+    """Kalshi's open NFL game-line markets on games that have not started: {Kalshi's game code:
+    {"starts", kind: [{"line", "ticker", "event", "bid", "ask", "team" (not on a total)}]}}. A
+    spread row is "team wins by over line"; a winner row is "team wins". scan_polymarket.py puts
+    Polymarket's markets in this shape in its place."""
     now, games = time.time() * 1000, {}
     for series, kind in NFL_LINE_SERIES.items():
         for m in _markets(series):
@@ -513,6 +514,14 @@ def nfl_games(a):
                 code = re.sub(r"\d+$", "", tail)
                 row["team"] = NFL_TEAM.get(code, code)
             games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts}).setdefault(kind, []).append(row)
+    return games
+
+
+def nfl_games(a):
+    """Kalshi's NFL game lines on games that have not started (nfl_game_rows), each row priced like
+    a prop leg (the tighter of Novig's book on the same line and Kalshi's own): {Kalshi's game code:
+    {"starts", "teams", "fav" and "spread" where a spread is priced, kind: [row]}}."""
+    games = nfl_game_rows(a)
     # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
     nv, by_event = {}, {}
     for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NFL_LINE_NOVIG)}):
@@ -1386,7 +1395,7 @@ def cbb_pairs(games, nv):
     for code, g in games.items():
         if not g["spread"] or not g["total"]:
             continue
-        ks = sorted({(r["abbr"], r["team"]) for r in g["spread"]})
+        ks = sorted(g.get("teams") or {(r["abbr"], r["team"]) for r in g["spread"]})   # "teams": both, where the site names them (Polymarket)
         letters = re.sub(r"^\d{2}[A-Z]{3}\d{2}", "", code)
         if len(ks) == 1:   # only one team's spreads are open: the other's code is the rest of the game's
             a = ks[0][0]
@@ -1415,15 +1424,11 @@ def cbb_pairs(games, nv):
     return out
 
 
-def cbb_candidates(a):
-    """College basketball: a game's spread with its total, the two pairings
-    that go together in the box scores (cbb_line_correlations.json, by size of
-    spread). Kalshi lists "X wins by over 7.5" and "Over 150.5": the favourite
-    covering and the Over are Yes legs, the underdog covering and the Under
-    are No legs on those same markets. Fair values are Novig's books on the
-    same lines; a game Novig doesn't list, or whose teams can't be matched
-    (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
-    shapes = json.load(open(scan.CBB_LINES))
+def cbb_games(a):
+    """Kalshi's open college basketball spreads and totals on games that have not started: {game
+    code: {"starts", "spread": [{"line", "ticker", "event", "team", "abbr"}], "total": [{"line",
+    "ticker", "event"}]}}. A spread row is "team wins by over line". scan_polymarket.py puts
+    Polymarket's markets in this shape in its place."""
     now, games = time.time() * 1000, {}
     for kind, series in (("spread", "KXNCAAMBSPREAD"), ("total", "KXNCAAMBTOTAL")):
         for m in _markets(series):
@@ -1442,6 +1447,19 @@ def cbb_candidates(a):
                     continue
                 row["team"], row["abbr"] = t.group(1).strip(), ab.group(1)
             g[kind].append(row)
+    return games
+
+
+def cbb_candidates(a):
+    """College basketball: a game's spread with its total, the two pairings
+    that go together in the box scores (cbb_line_correlations.json, by size of
+    spread). Kalshi lists "X wins by over 7.5" and "Over 150.5": the favourite
+    covering and the Over are Yes legs, the underdog covering and the Under
+    are No legs on those same markets. Fair values are Novig's books on the
+    same lines; a game Novig doesn't list, or whose teams can't be matched
+    (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
+    shapes = json.load(open(scan.CBB_LINES))
+    games = cbb_games(a)
     nv = {}
     for m in novig.catalog({"league": "NCAAB", "marketType": "SPREAD,TOTAL", "eventStatus": "OPEN_PREGAME"}):
         t = scan.two_way(m)
