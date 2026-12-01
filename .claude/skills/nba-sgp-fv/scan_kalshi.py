@@ -2185,6 +2185,11 @@ def open_rfq(ticker, stake, older=0):
 # then on, pass after pass (Max, 12-1: still slow). Making it is a call of its own a slip, against its own limit
 # (and the 5,000 new combos a week). Kept beside the boards (NBA_DATA_DIR), so a redeploy does not lose it.
 _COMBOS = None
+# New combos this pass: made, refused with a 429 that is not the token bucket, refused in a row, and not asked
+# because CREATE_STOP in a row had just been refused (the 4:59 pass, 12-1: 137 slips, 274 calls, every one
+# refused, most of them on the games listed latest: Kalshi was making no new combo for this key at all).
+CREATED = {"made": 0, "refused": 0, "row": 0, "skipped": 0, "reused": 0}
+CREATE_STOP = 25
 
 
 def _combo_file():
@@ -2224,6 +2229,11 @@ def ask(c, a, fresh=False):
     ck = "|".join(f"{m['market_ticker']}:{m['side']}" for m in body["selected_markets"])
     ticker = why = None
     made = None if fresh else combos().get(ck)
+    if made:
+        CREATED["reused"] += 1
+    elif CREATED["row"] >= CREATE_STOP:
+        CREATED["skipped"] += 1
+        return None, f"combo not made: Kalshi had just refused {CREATE_STOP} new combos in a row, so this one was not asked"
     t_ = time.time()
     for coll in () if made else COLLECTIONS:
         st, d = call("POST", f"/multivariate_event_collections/{coll}", body)
@@ -2239,6 +2249,11 @@ def ask(c, a, fresh=False):
         ticker = made[0]
     elif ticker:
         combos()[ck] = [ticker, time.time()]
+        CREATED["made"] += 1
+        CREATED["row"] = 0
+    elif st == 429:
+        CREATED["refused"] += 1
+        CREATED["row"] += 1
     if not ticker:
         return None, why or "the combo could not be created"
     # The combo is a market of its own on Kalshi, and its ticker opens it there with the legs on it
@@ -2958,7 +2973,7 @@ def main():
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
                 "legs": {"never": {k: v[1] for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:25] if v[1] and not v[0]},
                          "both": {k: v for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:40] if v[1] and v[0]},
                          "not_made": len(notmade), "with_a_never_leg": sum(1 for ls in notmade if any(not legs_[i][0] for i in ls)),
