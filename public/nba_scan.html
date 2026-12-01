@@ -536,8 +536,8 @@ async function ktier() {
     if (!confirm(`${told(d)}\n\nAsk Kalshi for the Advanced tier (300 write tokens a second, three seconds banked)? It is free and permanent. Kalshi grants it only if one of the account's last 100 orders was made through the API (a Bet button buy).`)) return say(told(d));
     let u = await (await fetch("/api/nba/kalshi-tier", { method: "POST", headers: H })).json();
     // Kalshi wants an order made through its API, and a Bet button buy (an accepted quote) is not one.
-    if (u.need_order && confirm(`${u.upgrade}\n\nPlace one now? A bid for 1 Yes contract at 1¢ on an NBA points market asking 20¢ or more, set so it can only rest on the book, and cancelled at once. If someone sold into it first you would own 1 contract for 1¢. Then Kalshi is asked for Advanced again.`)) {
-      say("Placing and cancelling one 1¢ order, then asking Kalshi again…");
+    if (u.need_order && confirm(`${u.upgrade}\n\nPlace one now? A bid for 1 Yes contract at 1¢ on an NBA points market asking 20¢ or more, set so it can only rest on the book, and left there (if someone sells into it you own 1 contract for 1¢). Then Kalshi is asked for Advanced again.`)) {
+      say("Placing one 1¢ order, then asking Kalshi again…");
       u = await (await fetch("/api/nba/kalshi-tier?order=1", { method: "POST", headers: H })).json();
     }
     say((u.order ? `Order: ${u.order}. ` : "") + (u.upgrade ? `Advanced tier: ${u.upgrade}. ` : "") + told(u) + (u.upgrade === "granted" ? " Stop and Fetch again for a pass at the new pace." : ""));

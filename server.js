@@ -3408,7 +3408,7 @@ function nvKposRead() {
 const nvKTier = upgrade => (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   if (!nvKalshiAuth(req, res)) return;
-  // ?order=1: one 1-cent resting order is placed through the API and cancelled first (scan_kalshi.py --api-order); the page asks before sending it.
+  // ?order=1: one 1-cent resting order is placed through the API first and left on the book (scan_kalshi.py --api-order); the page asks before sending it.
   require('child_process').execFile(PYTHON, [NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'].concat(upgrade && req.query.order === '1' ? ['--api-order'] : []), { timeout: 45 * 1000, maxBuffer: 1 << 20 }, (e, out, err) => {
     let d = null;
     try { d = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }

@@ -2610,7 +2610,7 @@ def main():
                     help="ASKS Kalshi for the permanent Advanced tier (POST /account/api_usage_level/upgrade: 300 write tokens a second for Basic's 100), then prints the tier")
     ap.add_argument("--api-order", action="store_true",
                     help="with --upgrade: first PLACES one order through the API, a 1-contract Yes bid at 1 cent that only rests, on an NBA points market "
-                         "asking 20 cents or more, and cancels it at once. Kalshi grants Advanced only to an account with such an order among its last 100")
+                         "asking 20 cents or more, and leaves it there. Kalshi grants Advanced only to an account with such an order among its last 100")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
     ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri: every leg of a slip has a fair value of at least this (teammates slips too)")
@@ -2687,7 +2687,7 @@ def main():
             if a.upgrade and a.api_order:
                 # The Bet button's buys are accepted quotes, which Kalshi does not count as orders made through the
                 # API (Max, 12-1: 403 with three such buys that day). One order on the book does: a bid a seller would
-                # have to hit at 1 cent on a market asking 20 or more, post-only so it can only rest, cancelled at once.
+                # have to hit at 1 cent on a market asking 20 or more, post-only so it can only rest. It is not cancelled.
                 ms = [m for m in _markets("KXNBAPTS") if float(m.get("yes_ask_dollars") or 0) >= 0.20 and float(m.get("yes_bid_dollars") or 0) >= 0.05]
                 if not ms:
                     out_["order"] = "no order placed: no open NBA points market is asking 20 cents or more right now"
@@ -2699,10 +2699,9 @@ def main():
                     if st not in (200, 201) or not oid:
                         out_["order"] = f"no order placed: Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
                     else:
-                        st2, d2 = call("DELETE", f"/portfolio/events/orders/{oid}", query={"market_ticker": m["ticker"]})
+                        # Left on the book (Max, 12-1: no need to cancel): one contract at a cent, until the game settles it.
                         filled = float(d.get("fill_count") or 0)
-                        out_["order"] = (f"a 1-contract Yes bid at 1c on {m['ticker']} was placed" + (f" and {filled:g} of it filled" if filled else "")
-                                         + (" and cancelled" if st2 in (200, 204) else f"; ITS CANCEL WAS ANSWERED {st2} {d2.get('code') or d2.get('message') or ''}: cancel order {oid} on Kalshi".rstrip()))
+                        out_["order"] = f"a 1-contract Yes bid at 1c on {m['ticker']} was placed" + (f" and {filled:g} of it filled" if filled else " and left on the book")
             if a.upgrade:
                 try:
                     st, d = call("POST", "/account/api_usage_level/upgrade", {})   # an empty JSON body: with none Kalshi answers 400 invalid_content_type
