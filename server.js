@@ -3868,6 +3868,21 @@ function nvLedgerSettle(force) {
 // is when they settled, not when they were bought. A combo the ledger already has from the Bet button is left.
 const NV_KLINE = { KXNBASPREAD: 'spread', KXNBATEAMTOTAL: 'team total', KXNBATOTAL: 'total', KXNBAGAME: 'moneyline', KXNBA2D: 'double-double', KXNFLSPREAD: 'spread', KXNFLTEAMTOTAL: 'team total', KXNFLTOTAL: 'total', KXNFLGAME: 'moneyline' };
 const nvKLeague = id => (/^KXNBA/.test(id) ? 'nba' : /^KXNFL/.test(id) ? 'nfl' : /^KX(NCAAMB|NCAAB|CBB)/.test(id) ? 'cbb' : /^KX(NCAAF|CFB)/.test(id) ? 'cfb' : /^KXNHL/.test(id) ? 'nhl' : 'other');
+// The board a combo of Kalshi's history would have been bet from (Max, 12-1: why is $49k under "Kalshi" with no
+// grouping), worked out from its legs: the league by the markets' series, then a game line among the legs
+// (Lines), three legs (3-Leg), points with threes (Pts + 3s), else the pairs board. So the history sits in the
+// same rows as the bets kept since, on the Bet history page's By board.
+function nvHistoryBoard(lg, legs) {
+  if (!Array.isArray(legs) || !legs.length) return '';
+  if (lg === 'cbb' || lg === 'cfb') return 'kalshi' + lg;
+  if (lg !== 'nba' && lg !== 'nfl') return '';
+  const props = new Set(Object.values(NV_KSTAT).concat('double-double')), stats = legs.map(L => String(L.stat || ''));
+  if (stats.some(t => !props.has(t))) return lg === 'nba' ? 'kalshinbaline' : 'kalshinflline';
+  if (legs.length >= 3) return lg === 'nba' ? 'kalshinbatri' : 'kalshinfltri';
+  if (lg === 'nfl') return 'kalshinfl';
+  return stats.includes('points') && stats.includes('threes') ? 'kalshinba3' : 'kalshinba';
+}
+for (const b of Object.values(NV_LEDGER)) if (b && b.via === 'history' && !b.board) b.board = nvHistoryBoard(b.lg, b.legs);   // the ones brought in before this
 let NV_BACKFILLING = false;
 function nvLedgerBackfill() {
   if (NV_BACKFILLING || !NV_KALSHI_ON) return Promise.resolve({ error: NV_KALSHI_ON ? 'already reading' : 'the Kalshi boards are off' });
@@ -3891,7 +3906,8 @@ function nvLedgerBackfill() {
           return { text: (/^\d+$/.test(num) && NV_KSTAT[t[0]] ? (under ? 'under ' + num + ' ' : num + '+ ') : under ? 'no ' : '') + st, stat: st, side: under ? 'under' : 'over', line: /^\d+$/.test(num) ? Number(num) - 0.5 : null, p: null };
         });
         const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
-        NV_LEDGER['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: '', lg: legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other', at,
+        const lg_ = legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other';
+        NV_LEDGER['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
           stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
           res, pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, settled: at, graded: 'kalshi' };

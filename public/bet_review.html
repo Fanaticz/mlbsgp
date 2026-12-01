@@ -203,7 +203,8 @@ const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v <
 const CUTS = [
   ["Book", b => BOOK[b.book] || b.book],
   ["League", b => LG[b.lg] || b.lg],
-  ["Board", b => b.via === "history" ? "Kalshi's history (no fair value kept)" : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
+  ["Board", b => b.via === "history" && !b.board ? "Kalshi's history, no board" : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
   ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],

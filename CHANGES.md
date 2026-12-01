@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Bet history: Kalshi's history is sorted into its boards
+Max, 12-1: "Why does Kalshi say $49k in without grouping it." By board had one row, "Kalshi", for the 404 combos brought in from the account's history.
+
+- A history combo carried no board (it was never a row of one). Its board is now worked out from its legs (`nvHistoryBoard`): the league by the markets' series, then Lines where a leg is a game line, 3-Leg for three legs, Pts + 3s for points with threes, else Pairs (NFL: Props). The ones already brought in are sorted the same way when the server starts. They sit in the same rows as the bets kept since: a row's edge is over its bets that have a fair value, its results over all of them.
+- The name column of each table stays put when the table is pushed sideways.
+
 ### Bet history: results for the bets that had none, and Kalshi's history no longer counts a bet twice
 Max, 12-1, three screenshots of Bet history after "Bring in Kalshi's history": "Most bets are settled." 301 bets with an edge and "—" for won–lost on most boards; a "Kalshi" row of 568 combos from the history beside the same bets on their own boards.
 
