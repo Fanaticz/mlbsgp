@@ -11,6 +11,7 @@ player, ranked by EV at what Novig's slip pays.
   python3 scan.py --max 120       # stop after 120 quotes
   python3 scan.py --min-ev 3      # print only rows at +3% or better
   python3 scan.py --kind team     # NBA Team board: a player's prop with the spread, and a game's own lines
+  python3 scan.py --kind stocks   # NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats
   python3 scan.py --league nfl    # NFL: a player's own props, QB + receiver stacks, props + game lines, three legs, teammates
   python3 scan.py --league nfl --kind stacks   # one kind only: props, stacks, lines, tri or mates
   python3 scan.py --league nfl --kind tri      # NFL three-leg slips alone
@@ -111,6 +112,21 @@ side for points and PRA. The favourite side is real from 11 points
 (28.8% hit at 11 to 14, unrelated legs 24.2%) and absent at 8 to 11 (26.9%
 against 26.6%), which a straight line misses. Threes were in the wrong
 role for 26 of 83 players when the role was read off the line alone.
+
+NBA Steals + Blocks (--league nba --kind stocks; Max, 12-1): a player's
+steals, blocks or steals + blocks Over with his points, rebounds, assists,
+threes or points + rebounds + assists Over at its main line, and steals with
+blocks (stock_candidates); for a big man also points + rebounds + blocks as
+three legs (stock_trios: 1.3 times unrelated legs on the game logs).
+Novig lists the three markets but its books on them run 20c to 50c wide
+(none of 174 inside 4c on 12-1), so a stock leg takes the line's fair value
+off Kalshi's book where that is tight, held inside Novig's bid and ask. The
+r's are each player's own, shrunk toward rotation players of his minutes
+(nba_correlations.json: stl_pts, blk_reb, stk_ast ...): +0.03 to +0.22, so
+the legs are close to unrelated and a slip is asked only at --stock-r (0.10)
+or better, each player's --per (3) best by lift. Novig's quote prices these
+slips; it refuses steals + blocks with steals or with blocks, which are
+never asked (one is part of the other).
 
 NFL (--league nfl): WRs, TEs and RBs in public/data/nfl_correlations.json,
 whose shrunk r's are already copula correlations. Over + Over at main lines,
@@ -296,7 +312,7 @@ STATS = ("pts", "reb", "ast", "tpm")
 LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
          "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD",
          "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
-         "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST"}
+         "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST", "stl": "STL", "stk": "STL+BLK"}
 PAIRS = [("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm")]
 NFL_STATS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry")
 NFL_PAIRS = {("rec", "yds"): "rec_yds", ("rec", "td"): "rec_td", ("yds", "td"): "yds_td",
@@ -657,7 +673,7 @@ def beside(rows, main):
 
 # spread: widest Kalshi book a leg is read from. size: contracts ($1 each) on the thinner side of
 # Kalshi's best bid and ask for its book to count beside Novig's. props: its NBA props, pulled once a run.
-KALSHI = {"spread": 0.05, "size": 500, "props": None}
+KALSHI = {"spread": 0.05, "size": 500, "props": None, "series": None}   # series: the Kalshi series read (None: scan_kalshi.SERIES)
 
 
 def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None):
@@ -712,7 +728,7 @@ def kalshi_blend(nm, rows, max_spread):
     if KALSHI["props"] is None:
         try:
             import scan_kalshi
-            KALSHI["props"] = scan_kalshi.kalshi_props()
+            KALSHI["props"] = scan_kalshi.kalshi_props(series=KALSHI["series"] or scan_kalshi.SERIES)
         except (SystemExit, Exception) as e:  # noqa: BLE001
             print(f"Kalshi's books were not read ({e}): fair values are off Novig's alone", file=sys.stderr)
             KALSHI["props"] = {}
@@ -749,7 +765,11 @@ def kalshi_same(c, league):
         if nfl and KALSHI_LOOK["nfl"] is None:
             KALSHI_LOOK["nfl"] = scan_kalshi.kalshi_props(series=scan_kalshi.NFL_SERIES)
         if not nfl and not KALSHI["props"]:   # not read yet, or the fair values' read failed: once more
-            KALSHI["props"] = scan_kalshi.kalshi_props()
+            KALSHI["props"] = scan_kalshi.kalshi_props(series=KALSHI["series"] or scan_kalshi.SERIES)
+        if not nfl and any(L["stat"] in price.STOCKS for L in c["legs"]) and not KALSHI.get("stocks"):
+            # a steals or blocks leg on a row from another run (its refresh): those series are read too
+            KALSHI["series"] = dict(scan_kalshi.SERIES, **scan_kalshi.STOCK_SERIES)
+            KALSHI["props"], KALSHI["stocks"] = scan_kalshi.kalshi_props(series=KALSHI["series"]), True
     except (SystemExit, Exception) as e:  # noqa: BLE001
         return None, None, f"Kalshi's props could not be read ({e})"
     who = (KALSHI_LOOK["nfl"] if nfl else KALSHI["props"]).get(novig.norm(c["player"]))
@@ -2324,6 +2344,107 @@ def candidates(markets, d, by, a):
     return (out[:a.max] if a.max else out), ctx
 
 
+# What a steals, blocks or steals + blocks leg is asked with. Points + rebounds + assists (Max, 12-1: "blocks
+# + PRA and steals + PRA, since more minutes") is the stat that follows his minutes most closely, so it has
+# the highest r's with these: steals + blocks +0.19 on average, steals +0.16, blocks +0.10.
+STOCK_WITH = ("pts", "reb", "ast", "tpm", "pra")
+# A big man's points + rebounds + blocks (Max, 12-1: "bigs rebounds / points / blocks would be a good pair").
+# Fitted on every other game and checked on the rest (34 bigs at 0.7+ blocks a game, each at his median points
+# and rebounds lines): all three hit 1.29 times as often as unrelated legs at 1+ blocks and 1.32 at 2+, and
+# 1.02 and 0.98 times the three-way joint of the three pair r's (points + rebounds 0.34, blocks with each
+# 0.13 and 0.17). The joint is cut 3%, so the 2+ slips are not priced over what they hit.
+STOCK_TRI_FIX = 0.97
+
+
+def stock_trios(d, by, p, stocks, others):
+    """A big man's points + rebounds + blocks slips, as (the three pair r's, [points, rebounds, blocks
+    legs]): one for each of his blocks lines with a fair value, the points and rebounds legs his first
+    (main line; on Kalshi the milestone beside it). Only for big(p), and only where no pair of the
+    three has a negative r."""
+    if not big(p) or not others.get("pts") or not others.get("reb"):
+        return []
+    rs = [price.shrunk_r(d, by, p, x, y)[0] for x, y in (("pts", "reb"), ("blk", "pts"), ("blk", "reb"))]
+    if any(r is None or r < 0 for r in rs):
+        return []
+    return [(rs, [others["pts"][0], others["reb"][0], lb]) for lb in stocks.get("blk", [])]
+
+
+def stock_trio_row(rs, legs, texts):
+    """The fields of a points + rebounds + blocks row every board shares: its chance, the r's, the label."""
+    ps = [L["p"] for L in legs]
+    return {"key": ",".join(L["id"] for L in legs), "tier": 4, "legs": [dict(L) for L in legs], "label": " · ".join(texts),
+            "r": min(rs), "rs": rs, "tri_fix": STOCK_TRI_FIX, "j": tri_safe(ps, rs) * STOCK_TRI_FIX, "forced": False,
+            "devig_r": None, "kind": "stocks", "legs_x": 1 / math.prod(ps)}
+
+
+def stock_pairs(d, by, p, stocks, others, min_r, per):
+    """One player's Steals + Blocks slips as (r, stock leg, other leg), his `per` best by lift over
+    unrelated legs (the same rule on the Novig, Kalshi and Polymarket boards). stocks: {stat: [legs]}
+    for steals, blocks and steals + blocks, every line with a fair value; others: {stat: [legs]} for
+    points, rebounds, assists and threes. A stock leg with each of those, and steals with blocks,
+    both Overs, where his shrunk r is min_r or better. Never steals + blocks with steals or with
+    blocks (one is part of the other; Novig refuses the slip), and one slip a pair of stats: the
+    pair of lines with the most lift."""
+    best = {}
+    pairs = [(x, y) for x in price.STOCKS for y in STOCK_WITH] + [("stl", "blk")]
+    for x, y in pairs:
+        r = price.shrunk_r(d, by, p, x, y)[0] if stocks.get(x) else None
+        if r is None or r < min_r:
+            continue
+        for la in stocks.get(x, []):
+            for lb in (stocks if y == "blk" else others).get(y, []):
+                lift = sgp.joint(r, la["p"], lb["p"]) / (la["p"] * lb["p"])
+                if (x, y) not in best or lift > best[(x, y)][0]:
+                    best[(x, y)] = (lift, r, la, lb)
+    return [(r, la, lb) for _, r, la, lb in sorted(best.values(), key=lambda v: -v[0])[:per]]
+
+
+def stock_candidates(markets, d, by, a):
+    """NBA Steals + Blocks (--kind stocks; Max, 12-1: add steals / blocks and steals + blocks): a
+    player's steals, blocks or steals + blocks Over with his points, rebounds, assists, threes or
+    points + rebounds + assists Over at its main line, and steals with blocks (stock_pairs); and
+    for a big man, points + rebounds + blocks as three legs (stock_trios). Novig's own books on these are 20c
+    to 50c wide, so a stock leg is the line's fair value off Kalshi's book where that is inside
+    KALSHI["spread"] (two_books, held inside Novig's bid and ask), on every line whose fair value is
+    --stock-leg (30%) to 85%; a line Kalshi does not list, or has no tight book on, has no leg. The
+    r's are small (+0.03 to +0.22, shrunk toward players of his minutes: nba_correlations.json), so
+    a slip is asked only at --stock-r (0.10) or better, each player's --per best by lift."""
+    key = {novig.norm(n): n for n in by}
+    out = []
+    for nm in sorted({novig.player_name(m) for m in markets}):
+        p = by.get(key.get(novig.norm(nm), ""))
+        if not p:
+            continue
+        _, rows = novig.ladder(markets, nm)
+        kalshi_blend(nm, rows, a.max_spread)
+        tight = {s: [r for r in rows.get(s, []) if usable(r, a.max_spread) and "over" in r["ids"]] for s in STOCK_WITH + price.STOCKS}
+        main = {s: main_line(tight[s]) for s in STOCK_WITH if tight[s]}
+        for s in list(main):   # a far milestone is not his main line (candidates)
+            two = [r for r in rows.get(s, []) if r.get("mid") is not None]
+            if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
+                del main[s]
+        ok = lambda r: a.stock_leg - 1e-9 <= r["fo"] <= 0.85   # noqa: E731
+        stocks = {s: [leg(s, r, 1) for r in tight[s] if ok(r)] for s in price.STOCKS}
+        others = {s: [leg(s, main[s], 1)] for s in main if ok(main[s])}
+        starts = min((r["starts"] for v in rows.values() for r in v), default=None)
+        for r, la, lb in stock_pairs(d, by, p, stocks, others, a.stock_r, a.per):
+            j = sgp.joint(r, la["p"], lb["p"])
+            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
+                        "team": p.get("team_abbr") or "", "starts": starts, "legs": [la, lb], "kind": "stocks",
+                        "label": f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
+                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+        for rs, ls in stock_trios(d, by, p, stocks, others):   # a big man's points + rebounds + blocks
+            try:
+                c = stock_trio_row(rs, ls, [leg_text(L) for L in ls])
+            except (ValueError, ZeroDivisionError, OverflowError):
+                continue
+            out.append(dict(c, player=p["name"], id=p["athlete_id"], team=p.get("team_abbr") or "", starts=starts,
+                            rough=max(L["width"] for L in ls) > novig.MAX_SPREAD + 1e-9))
+    out.sort(key=lambda c: -c["j"] / math.prod(L["p"] for L in c["legs"]))
+    return out[:a.max] if a.max else out
+
+
 # Two teammates' points Overs. Measured unrelated across the league (+0.02, see
 # nba_mate_candidates), but priced at -0.05 since 11-18 (Max's number): one pair can sit well
 # off the league's number and its own history is too short to say (Maxey +
@@ -2698,6 +2819,12 @@ def scan(a, emit):
         d, by = sgp.load()
         cands, ctx = nba_team_candidates(d, by, a), {}
         stats, rfun, a.tri, a.stars = (), None, 0, False
+    elif a.kind == "stocks":
+        import scan_kalshi
+        d, by = sgp.load()
+        KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi.SERIES, KXNBAPRA="pra", **scan_kalshi.STOCK_SERIES), True
+        cands, ctx = stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a), {}
+        stats, rfun, a.tri, a.stars = (), None, 0, False
     else:
         d, by = sgp.load()
         markets = novig.fetch(stats=(*novig.TYPES, "dd") if a.ddm else tuple(novig.TYPES))
@@ -2955,11 +3082,12 @@ def scan(a, emit):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb"))
-    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team"),
+    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
                          "NHL: props (a skater's own goals + shots), mates (two teammates) or lines (points + a game line). "
-                         "NBA: team (the NBA Team board: a player's prop with a game line, and slips across a game's own lines)")
+                         "NBA: team (the NBA Team board: a player's prop with a game line, and slips across a game's own lines), "
+                         "or stocks (the NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats)")
     ap.add_argument("--team", default="all", choices=("all", "props", "game"),
                     help="NBA Team board: props (a player's prop + a game line) or game (a game's own lines) only")
     ap.add_argument("--team-lines", nargs="+", default=["cover"], choices=tuple(NBA_PROP_LINES),
@@ -3021,6 +3149,8 @@ def main():
                     help="NBA main scope: skip each player's main-line Points + Rebounds slip")
     ap.add_argument("--pr-r", type=float, default=0.25, help="NBA main scope: smallest r for that Points + Rebounds slip")
     ap.add_argument("--pr-leg", type=float, default=0.30, help="NBA main scope: each leg of that slip has a fair value of at least this")
+    ap.add_argument("--stock-r", type=float, default=0.10, help="NBA --kind stocks: smallest r for a steals / blocks slip")
+    ap.add_argument("--stock-leg", type=float, default=0.30, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
     ap.add_argument("--mate-r", type=float, default=0.20, help="NHL teammates: smallest r for a slip across two skaters")
@@ -3108,8 +3238,8 @@ def main():
         a.ladder_pts = 15 if a.scope == "ladder" else 10
     if a.ladder_3s is None:
         a.ladder_3s = 3 if a.scope == "ladder" else 2
-    if a.kind == "team" and (a.league != "nba" or a.scope == "ladder"):
-        raise SystemExit("--kind team is NBA only (and not with --scope ladder)")
+    if a.kind in ("team", "stocks") and (a.league != "nba" or a.scope == "ladder"):
+        raise SystemExit(f"--kind {a.kind} is NBA only (and not with --scope ladder)")
     if a.kind == "tri" and (a.league != "nfl" or a.scope == "ladder"):
         raise SystemExit("--kind tri is NFL only (and not with --scope ladder)")
     if a.scope == "ladder":

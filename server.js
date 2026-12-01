@@ -2577,12 +2577,12 @@ const kSet = (league, run) => { if (String(league).startsWith('kalshipoly')) NV_
 // priced one after another in the order listed, on the one Kalshi slot. NV_KQUEUE holds the ones still to
 // come, as { league, wide }. A pass that fails or times out moves on to the next; Stop ends the lot.
 // The Kalshi NFL tab is the same over its three boards (Max, 11-26: let's combine NFL too).
-const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline'],
+const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinbastk'],   // 'kalshinbastk': Steals + Blocks (Max, 12-1)
                      kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'],
                      // The Polymarket NBA tab (Max, 12-1: make it a board like the Kalshi tabs): its three boards, priced by
                      // scan_polymarket.py. Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot
                      // (one priced board at a time on the owner's keys); nvPoly tells them apart.
-                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri'],
+                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynbastk'],
                      // And its NFL tab (Max, 12-1: add NFL and CBB to Polymarket): the Kalshi NFL tab's three boards.
                      // Polymarket CBB ('kalshipolycbb') is one board, with no group.
                      kalshipolynflall: ['kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri'] };
@@ -2627,11 +2627,13 @@ try {
   }
 } catch (_) { /* no saved boards yet */ }
 
-const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', dknba: 'nba', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
+const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.
 const NV_DK_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_dk.py');
 // Every board but 'nba' (the default). 'nbateam' is the NBA Team board:
-// scan.py --league nba --kind team.
+// scan.py --league nba --kind team. 'nbastk' is the NBA Steals + Blocks board (Max, 12-1): scan.py --league nba
+// --kind stocks, a player's steals, blocks or steals + blocks with another of his stats. Fetch only: it is not
+// in Auto-scan's cycle or the All tab. 'kalshinbastk' and 'kalshipolynbastk' are the same slips on Kalshi and Polymarket.
 // The Kalshi boards: slips asked as Kalshi combos (scan_kalshi.py; 'kalshinba3' is Points + Threes
 // alone, 'kalshinba' the other pairs and teammates: split 11-18; 'kalshinbatri' three legs on the
 // high scorers, 11-21; 'kalshinfltri' the NFL three-leg slips, 11-23), signed with
@@ -2641,7 +2643,7 @@ const NV_KALSHI_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'sc
 // POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY. Fetch only. Nothing is bought from here: the script has no call that trades.
 const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
 const nvPoly = league => String(league).startsWith('kalshipoly');
-const NV_OWN_SCRIPT = { kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, kalshipolynfl: PM_PY, kalshipolynflline: PM_PY, kalshipolynfltri: PM_PY, kalshipolycbb: PM_PY, dknba: NV_DK_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY };
+const NV_OWN_SCRIPT = { kalshipolynbastk: PM_PY, kalshinbastk: NV_KALSHI_PY, kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, kalshipolynfl: PM_PY, kalshipolynflline: PM_PY, kalshipolynfltri: PM_PY, kalshipolycbb: PM_PY, dknba: NV_DK_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY };
 const nvKalshi = league => String(league).startsWith('kalshi');
 // The Ladder boards (Max, 11-27: their own tab, off the Novig one; and look up Novig and Kalshi,
 // to see a slip taken on Novig isn't better on Kalshi). A pass on one asks Novig as before, then
@@ -2649,7 +2651,7 @@ const nvKalshi = league => String(league).startsWith('kalshi');
 // Kalshi asks are signed with the owner's key, so the Ladder boards answer only to a request that
 // carries the Kalshi passcode as well as the scanner's (423 without it, as the Kalshi boards).
 const NV_LADDERS = ['ladder', 'nflladder'];
-const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'dknba', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
+const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
 // page's game picker: [{ id, name, starts }]. One catalog read, kept 2 minutes.
 const NV_GAMES = new Map();   // python league -> { at, games }
@@ -2687,7 +2689,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvKalshi(league) ? ['--league', league.slice(6)] : []).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(league === 'ladder' ? ['--league', 'nba', '--scope', 'ladder'] :
     league === 'nflladder' ? ['--league', 'nfl', '--scope', 'ladder'] :
     league === 'nhllines' ? ['--league', 'nhl', '--kind', 'lines'] :
-    league === 'nbateam' ? ['--league', 'nba', '--kind', 'team'] : ['--league', league]).concat(wide ? ['--max-spread', '0.08', '--alt-spread', '0.10'] : [])
+    league === 'nbateam' ? ['--league', 'nba', '--kind', 'team'] :
+    league === 'nbastk' ? ['--league', 'nba', '--kind', 'stocks'] : ['--league', league]).concat(wide ? ['--max-spread', '0.08', '--alt-spread', '0.10'] : [])
     .concat(events.length ? ['--events', ...events] : []).concat(before ? ['--before', String(before)] : [])
     .concat(full ? ['--full-before', String(full)] : []);
   kalshi = !!kalshi && NV_LADDERS.includes(league);
@@ -2940,7 +2943,7 @@ async function nvNbaReport() {
 // leg names) out?
 // Kalshi Pts + 3s, Kalshi NBA and Kalshi NBA 3-Leg show no slip with a leg under 30% (Max, 11-18; scan_kalshi.py
 // --leg-min stops asking them, this hides rows from older passes and rows a refresh moved under it).
-const nvLong = (league, row) => (league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri') && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.15 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
+const nvLong = (league, row) => (league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri' || league === 'kalshinbastk') && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.15 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
 function nvOut(league, row) {
   const O = NV_OUT[NV_PY_LEAGUE(league)];
   if (O && O.league && String(row.player || '').split(' + ').some(n => O.league.out.has(nvKeyX(n)))) return true;   // the NBA's own report
@@ -3832,7 +3835,8 @@ function nvLedgerBackfill() {
 // in a finished box score or did not play (Novig voids that leg and re-prices the slip), or when a win has
 // no price kept to pay it at. Marked graded "box", and a result set by hand is never changed.
 const NV_BOX_STATS = { pts: ['PTS'], reb: ['REB'], ast: ['AST'], tpm: ['3PT'], pra: ['PTS', 'REB', 'AST'], pr: ['PTS', 'REB'], pa: ['PTS', 'AST'], ra: ['REB', 'AST'],
-  points: ['PTS'], rebounds: ['REB'], assists: ['AST'], threes: ['3PT'], PRA: ['PTS', 'REB', 'AST'], 'pts + reb': ['PTS', 'REB'], 'pts + ast': ['PTS', 'AST'], 'reb + ast': ['REB', 'AST'] };
+  points: ['PTS'], rebounds: ['REB'], assists: ['AST'], threes: ['3PT'], PRA: ['PTS', 'REB', 'AST'], 'pts + reb': ['PTS', 'REB'], 'pts + ast': ['PTS', 'AST'], 'reb + ast': ['REB', 'AST'],
+  stl: ['STL'], blk: ['BLK'], stk: ['STL', 'BLK'], steals: ['STL'], blocks: ['BLK'], 'steals + blocks': ['STL', 'BLK'] };   // the Steals + Blocks boards
 const nvBoxName = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(w)).join('');
 const NV_BOXES = new Map();   // ESPN event id -> { name -> { PTS, REB, AST, '3PT', STL, BLK, played } } for a finished game
 let NV_GRADING = false;
