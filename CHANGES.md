@@ -2,6 +2,11 @@
 
 ## 2026-12-01 session
 
+### Cash-outs: the bets asked are listed at the top
+Max, 12-1: "Cash out didn't work" (the read had worked: 4 asked, 4 bids, all under fair; the answers sat on four bets among 55).
+
+- Under the "Cash-outs read" line the page lists each bet asked with its answer: cash out, what it is worth at today's fair value, and the call (cash out, about even, hold and by how much, or why no bid). Best first. A line goes to its bet.
+
 ### Scanner: QK in units is shown again
 Max, 12-1: "Let's add QK back", then "I meant display QK. We currently don't."
 
