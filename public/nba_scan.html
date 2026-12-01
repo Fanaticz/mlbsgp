@@ -703,6 +703,9 @@ function kposLabel(h) {
     return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
   return shortLegs(parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || ""));
 }
+// The price a held Kalshi bet was taken at, after its dollars on a card's line (Max, 12-1: for bets taken, say
+// "$200 (3.24x), Kalshi: 15+ ..."): a contract pays $1, so it is the contracts held over the dollars in.
+const kposAt = h => h.cost > 0 && h.contracts > 0 ? ` (${(h.contracts / h.cost).toFixed(2)}x)` : "";
 const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 // One bankroll (Max, 11-28: same risk, it's all one bankroll): what is on a player counts against his QK $
 // whichever book it is on. Novig has no account to read, so its side is this device's "I bet this" notes.
@@ -739,7 +742,7 @@ function ncard(head, slips, card) {
     togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
     cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
   const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
-  const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b> on Kalshi: ${esc(kposLabel(x))}</div>`).join("") +
+  const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b>${kposAt(x)}, Kalshi: ${esc(kposLabel(x))}</div>`).join("") +
     (k.nov - listed > 0.5 ? `<div class="prest"><b>${usd(k.nov - listed)}</b> on ${POLY(LEAGUE) ? "Novig or Polymarket" : "Novig"} slips not listed here</div>` : "");
   return pcOpen(card, over) +
     `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
@@ -882,7 +885,7 @@ function kcard(head, slips, card) {
     cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
   // what is in on him that no line below shows
   const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
-  const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b> on Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
+  const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b>${kposAt(h)}, Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
     (nov > 0 ? `<div class="prest"><b>${usd(nov)}</b> on Novig (the bets you saved on the Novig page)</div>` : "") +
     (rest > 0.5 ? `<div class="prest"><b>${usd(rest)}</b> on slips not listed here (hidden, filtered out, or a slip with a teammate)</div>` : "");
   return pcOpen(card, over) +

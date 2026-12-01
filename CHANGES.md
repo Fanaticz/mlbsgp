@@ -2,6 +2,14 @@
 
 ## 2026-12-01 session
 
+### A card's line for a bet held on Kalshi gives the price it was taken at
+Max, 12-1, a screenshot of Jarrett Allen's card on the Novig page ("$176.44 on Kalshi: 15+ PTS · 10+ REB"): "For bets taken, say $200 (3.24x), Kalshi: 15+. Etc"
+
+- **Now** (`public/nba_scan.html`, `kposAt`): "$176.44 (3.24x), Kalshi: 15+ PTS · 10+ REB". The price is the contracts held over the dollars in (a contract pays $1), so it is the average over every buy of that combo.
+- The same on a Kalshi card's line for a bet that is not on the board: "$94.21 (3.18x), Kalshi, not on the board: …".
+- **Not changed**: a slip's own "In" figure, which already gave its price ("$100 at 4.55x"), and the lines that add several bets up ("on Novig slips not listed here").
+- **Checked** in a browser at a phone's width, with a made-up list of Kalshi holdings in place of the account's: both lines read as above. Not checked against the real account.
+
 ### Scanner: the Discord button and ↻ work again on a phone
 Max, 12-1: "Discord button doesn't work anymore."
 
