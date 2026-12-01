@@ -2,6 +2,14 @@
 
 ## 2026-12-01 session
 
+### Kalshi pass: a second go, one at a time, at the combos Kalshi would not make
+The 12:46 pass, 12-1: 332 slips, 180 on combos already made (the volume kept them), 19 new combos made, 133 refused with the 429 that is not the token bucket. So two slips in five had no price.
+
+- That 429 is no limit Kalshi's pages describe (`docs.kalshi.com/getting_started/rate_limits`: the token buckets, the balance read, transfers, nothing on making combos). The bucket has the tokens, the same leg is in combos made and combos not made, and each pass gets about twenty made whatever it asks. That looks like a rate on new combos.
+- At the end of a pass the slips refused that way are asked again one at a time, a second apart, for up to 90 seconds, and it stops after ten refusals in a row (`SECOND_S`, `SECOND_GAP_S`, `SECOND_ROW`). A combo made is kept for good, so each one is a slip priced on every later pass.
+- This is a trial. The pass's log line has `"second": {tried, made, priced, seconds}`: many made means spacing is what Kalshi wants, and the pass's own pace on new combos should follow; ten refusals and a stop means it is something else, at a cost of about fifteen seconds a pass.
+- **Not checked** against Kalshi (no key here): the scanners were checked for names that do not exist, nothing more.
+
 ### Kalshi boards: Novig's prices only from the same game; the CBB build checks itself
 - A Kalshi slip's fair values come off Novig where Kalshi's own book is thin, and each site gives a player's soonest game. Near tip-off on a back-to-back those are two games (Novig has closed tonight's and shows tomorrow's; Kalshi still lists tonight's): tomorrow's prices would be tonight's fair values. Novig's ladder is used only when its game starts within 12 hours of Kalshi's (`novig_game`, `scan_kalshi.py`: the NBA and NFL boards, NBA Lines, and a refreshed leg priced off Novig).
 - The daily CBB build (`scripts/cbb_line_correlations.py`) leaves the file alone and fails when the new numbers do not look like yesterday's with a day's games added: 2% fewer games, a shape gone, or a shape's r moved by 0.03. Its r's price real slips and nobody watches the run.

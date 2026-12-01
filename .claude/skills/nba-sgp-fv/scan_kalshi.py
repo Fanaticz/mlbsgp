@@ -129,6 +129,7 @@ TRI_FIX = 0.96
 OUTSIDE = ("cbb", "cfb", "soccer")   # boards whose legs are priced off another book (Novig, Pinnacle): kalshi_check reads them, reprice leaves them
 COLLECTIONS = ("KXMVECROSSCATEGORY-R", "KXMVESPORTSMULTIGAMEEXTENDED-R")
 TIP_S = 3 * 3600      # a market's occurrence_datetime is about this long after the game starts
+SECOND_S, SECOND_GAP_S, SECOND_ROW = 90, 1.0, 10   # the pass's second go at combos not made: how long, how far apart, and the run of refusals that ends it
 STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a bet or refresh is still taken
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
@@ -3315,11 +3316,12 @@ def main():
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
     said, whys, egs, legs_, notmade = [0], {}, {}, {}, []
+    again, SECOND = [], {"tried": 0, "made": 0, "priced": 0, "seconds": 0}   # the slips whose combo Kalshi would not make, asked once more at the end
 
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "second": dict(SECOND), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
                 "legs": {"never": {k: v[1] for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:25] if v[1] and not v[0]},
                          "both": {k: v for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:40] if v[1] and v[0]},
                          "not_made": len(notmade), "with_a_never_leg": sum(1 for ls in notmade if any(not legs_[i][0] for i in ls)),
@@ -3352,6 +3354,7 @@ def main():
                     legs_[L["id"]] = [legs_.get(L["id"], [0, 0])[0] + (1 if made_ else 0), legs_.get(L["id"], [0, 0])[1] + (0 if made_ else 1)]
                 if not made_:
                     notmade.append([L["id"] for L in c["legs"]])
+                    again.append(c)
             if not yes:
                 whys[str(why)[:160]] = whys.get(str(why)[:160], 0) + 1
                 egs.setdefault(str(why)[:160], [])[3:] = []   # three slips a reason, for the log: which ones Kalshi would not take
@@ -3360,6 +3363,32 @@ def main():
             said[0] += 1
             if said[0] % 20 == 5:
                 emit(limits())
+    # A second go at the combos Kalshi would not make. The 429 it answers them with is no limit its pages
+    # describe: the bucket has the tokens, the same leg is in combos it made and combos it did not, and a
+    # pass with twenty workers gets about twenty new combos made whatever it asks (12-1: 19 made, 133
+    # not). So the ones left are asked again here one at a time, a second apart, for up to SECOND_S. A
+    # combo made is kept for good (combos), so each one got here is a slip priced on every later pass.
+    # Ten refusals in a row and it stops: then spacing is not what Kalshi wants. The log's "second" line
+    # says how many were tried, made and priced, which is how this is to be judged.
+    t2, row2 = time.time(), 0
+    for c in again:
+        if time.time() - t2 > SECOND_S or row2 >= SECOND_ROW:
+            break
+        time.sleep(SECOND_GAP_S)
+        made0 = CREATED["made"]
+        c, yes, why, ref = one(c)
+        SECOND["tried"] += 1
+        SECOND["made"] += CREATED["made"] - made0
+        if ref:
+            break
+        row2 = row2 + 1 if str(why).startswith("combo not made: 429") else 0
+        if yes:
+            SECOND["priced"] += 1
+            rows.append(c)
+            emit(dict(c, type="row"))
+            if c["ev"] > 0:
+                nv_q.put(c)
+    SECOND["seconds"] = round(time.time() - t2)
     combos_save()
     emit(limits())
     nv_stop[0] = time.time() + NV_TAIL_S
