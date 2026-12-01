@@ -776,7 +776,9 @@ function evCell(j, txt) {
 // bid. The Over ask is 1 - the Under bid, so the two asks are a two-way price
 // whose vig is the spread; each side's fair is its worst-case devig
 // (devigWorst), a hair under the mid on a tight book. TOUCHDOWNS 0.5 is the
-// anytime TD. Pregame game markets charge no taker fee. Wide books (thin alts)
+// anytime TD. From 12-1-2026 a pregame single costs the taker
+// 0.03 x P x (1 - P) a contract, the same on both sides, so the fair values
+// are not moved by it. Wide books (thin alts)
 // are not priced from; same rule as .claude/skills/nba-sgp-fv/novig.py.
 const NV_URL = "https://api.novig.com/v3/public/catalog/markets";
 const NV_TYPES = { rec:"RECEPTIONS", yds:"RECEIVING_YARDS", td:"TOUCHDOWNS" };

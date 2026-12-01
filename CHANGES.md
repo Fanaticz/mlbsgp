@@ -2,6 +2,16 @@
 
 ## 2026-12-01 session
 
+### Novig's pregame fee on singles, from 12-1
+Max, 12-1 (a Maxey 3+ threes slip showing a $0.42 trading fee on $25, and a Maxey 25+ points + 3+ threes parlay at 2.92x): "I think Novig added fees starting 12/1".
+
+- **What changed at Novig** (docs.novig.com/api/concepts/fees, and `fee.preGame` on every market in the catalog): a pregame single now costs the taker 0.03 × P × (1 − P) a contract; live stays 0.06; makers still pay nothing. It comes out of the order amount, so a single at price P pays 1 / (P × (1 + 0.03 × (1 − P))): about 1.5% of the stake at even money, 2.3% at 20%, 0.6% at 80%.
+- **Parlays: no change.** The parlay fee is still 0.038 × −log₂(quote) × stake. Asked just after the slip, Novig quoted the Maxey parlay 3.10x, which is 2.92x after that fee, the slip's number. The boards' Novig prices and EVs are right as they are.
+- **Fair values: no change.** The fee is the same at P and 1 − P, so the mid of a book is where it was. Books may get wider, since a taker now needs more to cross; a leg wider than 4c is already not priced from.
+- **Taker rebate**, also from 12-1: 5% / 10% / 15% of single fees and 10% / 15% / 20% of parlay fees back in cash a month later, at $100,000 / $1M / $10M of price × (1 − price) × contracts over 30 days, makes and takes both counted. Not counted in any EV here.
+- **Change**: `novig.straight_multiplier` (what a single pays at the ask), and the notes in `novig.py`, the `nba-sgp-fv` skill, `nba.html` and `nfl.html` that said pregame markets carry no fee.
+- **Checked**: the Maxey single to the cent ($25 at 43.5%: 56.513 contracts, fee $0.4167; the slip showed $56.51 and $0.42).
+
 ### Steals, blocks and steals + blocks: correlation data and a board on Novig, Kalshi and Polymarket
 Max, 12-1: "Let's add steals/blocks and steals+blocks. Build player correlation data. Novig and Kalshi and poly."
 
