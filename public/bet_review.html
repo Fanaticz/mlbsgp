@@ -39,7 +39,9 @@
   table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:13px; }
   th, td { padding:7px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
   th { color:var(--muted); font-weight:500; font-size:12px; position:sticky; top:0; background:var(--panel); }
-  th:first-child, td:first-child { text-align:left; white-space:normal; min-width:130px; }
+  /* The name stays put when the table is pushed sideways on a phone: the results are the last columns. */
+  th:first-child, td:first-child { text-align:left; white-space:normal; min-width:118px; max-width:150px; position:sticky; left:0; z-index:1; background:var(--panel); box-shadow:1px 0 0 var(--line); }
+  th:first-child { z-index:2; }
   tr:last-child td { border-bottom:0; }
   td.thin { color:var(--muted); }
   .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px;
@@ -201,7 +203,7 @@ const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v <
 const CUTS = [
   ["Book", b => BOOK[b.book] || b.book],
   ["League", b => LG[b.lg] || b.lg],
-  ["Board", b => (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  ["Board", b => b.via === "history" ? "Kalshi's history (no fair value kept)" : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
   ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
