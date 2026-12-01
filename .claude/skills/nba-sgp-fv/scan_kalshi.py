@@ -2434,20 +2434,24 @@ def novig_price(c):
     """Novig's price for the same slip, as a second opinion beside Kalshi's:
     c["novig_x"] (what its slip pays after its parlay fee) and c["novig_ev"]
     at this row's fair value. Asked only where Novig lists every leg on the
-    same line; one keyless Novig quote."""
+    same line; one keyless Novig quote. Returns "priced", "refused" (Novig
+    lists a leg on another line, or will not price the slip) or "lost" (rate
+    limited or unreachable: worth asking again)."""
     c.pop("novig_x", None)
     c.pop("novig_ev", None)
     ids = [L.get("nv") for L in c["legs"]]
     if not all(ids):
-        return
+        return "refused"
     try:
-        q, _ = novig.parlay(ids)
+        q, why = novig.parlay(ids)
         x = novig.slip_multiplier(q) if q else None
     except Exception:  # noqa: BLE001  an answer from Novig that is not a quote (no "price", not JSON): the row has no Novig price
-        return         # and neither the pass nor its Novig thread ends on it
+        return "lost"  # and neither the pass nor its Novig thread ends on it
     if x:
         c["novig_x"] = x
         c["novig_ev"] = c["j"] * x - 1
+        return "priced"
+    return "lost" if str(why).startswith(("rate limited", "429", "5")) else "refused"
 
 
 def slip_x(p):
@@ -3341,21 +3345,41 @@ def main():
     # workers queued behind it with their Kalshi answers in hand. The price now reaches the row a moment
     # later as a "novig" event; a pass ends at most NV_TAIL_S after Kalshi's last answer, and a row
     # Novig had not got to by then shows none (its refresh asks).
+    # The best slip waiting is asked first (Max, 12-1: Jerome's three legs at +41% showed "Novig —" beside a
+    # +12% pair that had its price). They were asked in the order Kalshi answered, a pass of 550 rows has more
+    # above fair than one quote a second gets through, and a quote lost to a 429 was never asked again: which
+    # rows got a price was chance. A lost quote now goes back in the queue (NV_TRIES in all), and the pass's
+    # log line counts what Novig was asked and what it answered (NV).
     import concurrent.futures
     import queue
-    NV_TAIL_S = 45
-    nv_q, nv_stop = queue.Queue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
+    NV_TAIL_S, NV_TRIES = 90, 3
+    nv_q, nv_stop = queue.PriorityQueue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
+    nv_n = itertools.count()
+    NV = {"wanted": 0, "asked": 0, "priced": 0, "refused": 0, "lost": 0, "no_id": 0, "seconds": 0.0}
+
+    def nv_put(c, tries=0):
+        if not all(L.get("nv") for L in c["legs"]):
+            NV["no_id"] += 1   # Novig lists a leg on another line, or not at all: nothing to ask
+            return
+        NV["wanted"] += 0 if tries else 1
+        nv_q.put((-c["ev"], next(nv_n), tries, c))
 
     def novig_loop():
         last = 0.0
         while True:
-            c = nv_q.get()
+            _, _, tries, c = nv_q.get()
             if c is None or (nv_stop[0] and time.time() > nv_stop[0]):
                 return
             time.sleep(max(0.0, last + 1.05 - time.time()))
-            got = {"legs": c["legs"], "j": c["j"]}
-            novig_price(got)
+            got, t_ = {"legs": c["legs"], "j": c["j"]}, time.time()
+            how = novig_price(got)
             last = time.time()
+            NV["asked"] += 1
+            NV["seconds"] += last - t_
+            if how == "lost" and tries + 1 < NV_TRIES:
+                nv_put(c, tries + 1)
+            else:
+                NV[how] += 1
             if got.get("novig_x"):
                 c["novig_x"], c["novig_ev"] = got["novig_x"], got["novig_ev"]
                 emit(dict({"type": "novig", "key": c["key"], "set": {"novig_x": got["novig_x"], "novig_ev": got["novig_ev"]}},
@@ -3405,7 +3429,7 @@ def main():
                 # Novig's price for the same slip only where the slip is above fair (Max, 11-27: I only care
                 # if the play is actually EV). A row's refresh still asks it.
                 if c["ev"] > 0:
-                    nv_q.put(c)
+                    nv_put(c)
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
@@ -3450,16 +3474,17 @@ def main():
             rows.append(c)
             emit(dict(c, type="row"))
             if c["ev"] > 0:
-                nv_q.put(c)
+                nv_put(c)
     SECOND["seconds"] = round(time.time() - t2)
     combos_save()
     emit(limits())
     nv_stop[0] = time.time() + NV_TAIL_S
-    nv_q.put(None)
+    nv_q.put((float("inf"), next(nv_n), 0, None))   # after every row still waiting
     nv_thread.join(NV_TAIL_S + 70)   # one quote in flight may outlast the stop (60s timeout)
+    NV.update(seconds=round(NV["seconds"]), left=max(0, NV["wanted"] - NV["priced"] - NV["refused"] - NV["lost"]))
     for board, cs in boards:
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "waited_429": round(WAITED[0], 1), "at": time.time()})
+    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:

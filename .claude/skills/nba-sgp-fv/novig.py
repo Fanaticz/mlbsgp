@@ -199,7 +199,7 @@ def parlay(outcome_ids):
                 return float(q["price"]), None
         except urllib.error.HTTPError as e:
             if e.code == 429:
-                time.sleep(float(e.headers.get("Retry-After") or 2))
+                time.sleep(min(10.0, float(e.headers.get("Retry-After") or 2)))   # capped: a long one held every quote queued behind it
                 continue
             body = e.read().decode(errors="replace")[:200]
             return None, "no price for these legs right now" if e.code == 404 else f"{e.code} {body}"

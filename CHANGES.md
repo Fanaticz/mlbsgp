@@ -2,6 +2,15 @@
 
 ## 2026-12-01 session
 
+### Kalshi boards: Novig's price is asked for the best slip first, and a lost quote is asked again
+Max, 12-1, a screenshot of Ty Jerome on the Kalshi NBA tab: "Novig not being pulled for Kalshi plays." His two three-leg slips (+41.1%, +27.6%) showed "Novig —"; a +11.9% pair under them had its price.
+
+- **Not the legs, and not Novig**: on a dry run of the 3-Leg board all six of Jerome's slips carry Novig's id on every leg (88 of 110 slips on the board do), and Novig's keyless quote priced the 25+ / 4+ / 6+ slip when asked by hand (10.48x after its fee).
+- **The cause, as far as it can be read**: a pass asks Novig on a thread of its own, one quote a second, for every row above fair, in the order Kalshi answered. The 14:51 UTC pass priced 551 rows in 199 seconds, so there were more rows waiting than quotes to give them, and the thread stopped 45 seconds after Kalshi's last answer. A quote Novig refused with a 429 three times was dropped and never asked again. Which rows got a price was chance. The server's log said nothing about any of this, so how many were lost to each is not known.
+- **Change** (`scan_kalshi.py`): the row with the highest EV waiting is asked first; a quote lost to a 429 or a dropped connection goes back in the queue (three tries in all); the thread runs 90 seconds after Kalshi's last answer, not 45. A 429's wait is capped at 10 seconds (`novig.parlay`): an uncapped one held every quote behind it.
+- **Log**: the `[kalshi] pass` line now has `novig`: rows wanted, quotes asked, priced, refused, lost, left unasked, rows with a leg Novig does not list on that line (`no_id`), and the seconds spent in its quotes.
+- **Checked**: the dry run and the hand quotes above; `novig_price` on a live slip, a slip with a leg missing its id and one with an id Novig does not know; `py_compile`, `node --check server.js`. **Not checked**: a live pass (no Kalshi key here). The next pass's log line says whether rows are still left unasked.
+
 ### Bet history: Kalshi's history is sorted into its boards
 Max, 12-1: "Why does Kalshi say $49k in without grouping it." By board had one row, "Kalshi", for the 404 combos brought in from the account's history.
 
