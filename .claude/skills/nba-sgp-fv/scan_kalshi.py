@@ -2605,6 +2605,9 @@ def main():
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
+    ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
+    ap.add_argument("--upgrade", action="store_true",
+                    help="ASKS Kalshi for the permanent Advanced tier (POST /account/api_usage_level/upgrade: 300 write tokens a second for Basic's 100), then prints the tier")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
     ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri: every leg of a slip has a fair value of at least this (teammates slips too)")
@@ -2672,6 +2675,26 @@ def main():
         except Refused as e:
             raise SystemExit(f"Kalshi refused the key: {e}")
         print("key accepted" if st == 200 else f"unexpected answer: {st} {d}")
+        return
+    if a.tier or a.upgrade:
+        # Kalshi's tiers (docs.kalshi.com/getting_started/rate_limits): Advanced is granted on request, for good,
+        # to an account with one of its last 100 orders made through the API; a 403 with no body says none was.
+        out_ = {}
+        try:
+            if a.upgrade:
+                try:
+                    st, d = call("POST", "/account/api_usage_level/upgrade")
+                    out_["upgrade"] = "granted" if st in (200, 201) else f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
+                except Refused as e:
+                    if not str(e).startswith("403"):
+                        raise
+                    out_["upgrade"] = "Kalshi said no (403): none of this account's last 100 orders was made through the API. Buy one slip with the Bet button, then ask again."
+            st, d = call("GET", "/account/limits")
+            out_.update({"tier": d.get("usage_tier"), "read": d.get("read"), "write": d.get("write"), "grants": d.get("grants")} if st == 200
+                        else {"error": f"Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()})
+        except Refused as e:
+            out_["error"] = f"Kalshi refused the key: {e}"
+        print(json.dumps(out_))
         return
     if a.positions:
         try:

@@ -288,6 +288,7 @@
   <button type="button" id="hidebets" title="Hide or show your own bets on this page, for a screenshot.">Hide my bets</button>
   <a class="back" id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">Open bets →</a>
   <a id="corr" href="nba.html" style="font-size:13px;white-space:nowrap">Correlations →</a>
+  <a id="ktier" href="#" hidden style="font-size:13px;white-space:nowrap" title="This Kalshi key's API tier: how many requests for quote a second a pass can make. Basic can be raised to Advanced here.">Kalshi API tier</a>
 </div>
 <div class="bar"><i id="bar"></i></div>
 <form class="empty" id="lock" style="display:none">
@@ -365,6 +366,7 @@ function pairOpts() {
   document.getElementById("pair").innerHTML = `<option value="">All pairs</option>` +
     PAIR_OPTS[LEAGUE].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   document.getElementById("corr").href = CORR[LEAGUE] || "nba.html";
+  document.getElementById("ktier").hidden = !(KPAGE && KALSHI(LEAGUE) && !POLY(LEAGUE));
   // The Kalshi NBA tab's board picker: the four boards have no tab of their own (Max, 11-26: one NBA tab).
   const kb = document.getElementById("kboard"), g = KGROUPS[tabOf(LEAGUE)];
   kb.style.display = g ? "" : "none";
@@ -520,6 +522,22 @@ function kalshiLock() {   // the server refused it: forget it and ask once more
 // KWHY: what the server said when it refused without a wrong passcode (the boards are off, or too many wrong ones from this connection).
 let KWHY = "";
 const kalshiNote = () => { if ((KPAGE || LPAGE) && !KKEY) document.getElementById("rows").innerHTML = `<div class="empty">${KWHY ? esc(KWHY) : "Locked. Click the title three times to enter the Kalshi passcode."}</div>`; };
+// The Kalshi key's API tier (Max, 12-1: still slow): a pass goes as fast as the key's write tokens allow, 100 a
+// second on Basic and 300 on Advanced, which Kalshi grants for good on request. The link reads the tier and, on
+// Basic, offers to ask for Advanced.
+async function ktier() {
+  const say = t => { NOTE = t; render(); setTimeout(() => { if (NOTE === t) { NOTE = ""; render(); } }, 20000); };
+  const H = { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY };
+  const told = d => d.error ? `Kalshi API tier: ${d.error}` : `Kalshi API tier: ${d.tier || "not said"}` + (d.write ? `, ${d.write.refill_rate} write tokens a second (the bucket holds ${d.write.bucket_capacity})` : "") + ".";
+  try {
+    say("Reading the Kalshi key’s API tier…");
+    const d = await (await fetch("/api/nba/kalshi-tier", { cache: "no-store", headers: H })).json();
+    if (d.error || String(d.tier).toLowerCase() !== "basic") return say(told(d));
+    if (!confirm(`${told(d)}\n\nAsk Kalshi for the Advanced tier (300 write tokens a second, three seconds banked)? It is free and permanent. Kalshi grants it only if one of the account's last 100 orders was made through the API (a Bet button buy).`)) return say(told(d));
+    const u = await (await fetch("/api/nba/kalshi-tier", { method: "POST", headers: H })).json();
+    say((u.upgrade ? `Advanced tier: ${u.upgrade}. ` : "") + told(u) + (u.upgrade === "granted" ? " Stop and Fetch again for a pass at the new pace." : ""));
+  } catch (_) { say("Kalshi API tier: no answer from the server."); }
+}
 // What the account already holds on Kalshi (GET /api/nba/kalshi-positions, read
 // once a minute and after a bet): a line on the row whose legs match. The strip
 // of every combo above the board is gone (Max, 11-25: bets show in their row only).
@@ -1531,6 +1549,7 @@ document.querySelectorAll("#league button").forEach(b => {
 document.getElementById("kboard").onchange = e => go(e.target.value);
 document.getElementById("pair").onchange = render;
 document.getElementById("top10").onclick = requoteTop;
+document.getElementById("ktier").onclick = e => { e.preventDefault(); ktier(); };
 // Swipe a row right to hide it. The drag starts on the row itself, not on
 // its buttons, links, bet form or opened details.
 {
