@@ -2716,7 +2716,7 @@ def main():
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
     ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri: every leg of a slip has a fair value of at least this (teammates slips too)")
     ap.add_argument("--max-fair", type=float, default=1000.0,
-                    help="the NBA boards: the longest fair value a slip is asked at, American (0: no limit). +1000 since 12-1 (Max: remove long shots; "
+                    help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +1000 since 12-1 (Max: remove long shots; "
                          "5 of a night's 381 slips), no limit from --leg-min until then")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes, and for an NFL stack")
     ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
@@ -2868,7 +2868,7 @@ def main():
     cands, d, boards = [], None, []
     for lg in group or (a.league,):
         cs, d = build(board_args(lg) if group else a)
-        if lg.startswith("nba") and a.max_fair:   # every NBA board, the Lines board too (candidates() cuts its own)
+        if lg.startswith(("nba", "nfl")) and a.max_fair:   # every NBA and NFL board (Max, 12-1: the same cutoff for the NFL); candidates() cuts its own
             cs = [c for c in cs if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
         if group:
             for c in cs:
