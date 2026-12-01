@@ -2,6 +2,60 @@
 
 ## 2026-12-01 session
 
+### Open bets: Kalshi cash-outs against today's fair values
+Max, 12-1: "Can we read cash outs on Kalshi vs new fair values where lines have moved against us and we should cash out."
+
+- **Read cash-outs** on the Open bets page (shown where the account is read and a combo is held). For each combo held, Kalshi's makers are asked for a price on the contracts held: a request for quote sized to them, the answers read and the request withdrawn (`scan_kalshi.py --cashout`, `POST /api/nba/kalshi-cashouts`). **Nothing is sold.** An answer has a bid for each side; the Yes bid is what a maker pays to take the position.
+- Each Kalshi bet then says: cash out now (contracts × the best Yes bid less the 7% × p × (1 − p) fee on the sale, and what that is against the dollars in) and worth (contracts × today's fair chance). **CASH OUT** in green when the makers pay more than the slip is worth at today's lines, with by how much; **About even** inside 2% under fair (selling only takes the risk off); **Hold** below that, with what selling gives up. Each says whether the line has moved against the bet or its way since it was made. The line at the top counts the ones worth taking and the dollars over fair.
+- No call is made where today's fair value was not really read: a game under way (the fair value is from before it started; a maker knows the score) or a board whose lines are not read again. The cash-out is shown with that said.
+- A combo a pass or a bet is asking a price on at that moment is skipped ("read again in a minute"): its request is never withdrawn. Not read while a bet is being placed. The same answer inside 45 seconds.
+- To take one, sell it on Kalshi: the page does not sell. A maker's price stands for a few seconds, so the number is a guide to what Kalshi will show.
+- **Checked**: the reader against a made-up Kalshi (a bid, a combo already being asked, answers with no Yes bid, none at all; nothing accepted, every request withdrawn), and the page in a browser at phone width with a made-up account: a bet to hold, one about even with the line against it, a game under way, a combo with no fair value. **Not checked**: Kalshi's real answers. Whether makers bid on a request sized in contracts as they do on one sized in dollars is not known until it is pressed.
+
+### Kalshi pass: a second go, one at a time, at the combos Kalshi would not make
+The 12:46 pass, 12-1: 332 slips, 180 on combos already made (the volume kept them), 19 new combos made, 133 refused with the 429 that is not the token bucket. So two slips in five had no price.
+
+- That 429 is no limit Kalshi's pages describe (`docs.kalshi.com/getting_started/rate_limits`: the token buckets, the balance read, transfers, nothing on making combos). The bucket has the tokens, the same leg is in combos made and combos not made, and each pass gets about twenty made whatever it asks. That looks like a rate on new combos.
+- At the end of a pass the slips refused that way are asked again one at a time, a second apart, for up to 90 seconds, and it stops after ten refusals in a row (`SECOND_S`, `SECOND_GAP_S`, `SECOND_ROW`). A combo made is kept for good, so each one is a slip priced on every later pass.
+- This is a trial. The pass's log line has `"second": {tried, made, priced, seconds}`: many made means spacing is what Kalshi wants, and the pass's own pace on new combos should follow; ten refusals and a stop means it is something else, at a cost of about fifteen seconds a pass.
+- **Not checked** against Kalshi (no key here): the scanners were checked for names that do not exist, nothing more.
+
+### Checked and not built: a leg from another game, and slips of unrelated legs, on Novig
+Max, 12-1: "does adding an independent 3rd leg or even find EV parlays on novig?" No to both, on live quotes at 12:45 UTC.
+
+- **Slips of unrelated legs only** (`unrelated_legs.py`, new): 110 two-leg and 60 three-leg slips, each leg a main line from a different game (book at most 1.5c wide, 20,000+ volume; NBA, NFL, NHL, college, tennis, UFC), each leg at its own book's fair value. None above fair. EV after the fee: median -8.0% on two legs (best -1.4%, worst -18.4%), -11.1% on three (best -5.2%).
+- **Where the cost is**: the makers' quote is about fair, a median 0.8% under on two legs and 1.6% on three, and about 1% better than the legs' asks multiplied. The parlay fee, 0.038 × −log₂(quote) of the stake, is then a median 7.8% on two legs and 11.3% on three. A slip of unrelated legs is above fair only where the quote beats fair by the fee, and the best of 170 beat it by 5.4% (two college basketball legs, the thinnest fair values of the lot).
+- **The same legs as singles**, each taken at its ask with the new 3% pregame fee and rolled over: median -4.9% for two and -6.8% for three. Cheaper than the parlay.
+- **A leg from another game added to Points + Threes** (`third_leg.py`, run again; first run 11-10): Maxey 25+ points + 3+ threes, 144 legs. The added leg is priced a median 2.5% over its fair price (11% to 31% on 11-10), 3.8% when its game is more than two days out, and the longer slip pays a larger fee. Two legs -9.0%; the best three-leg slip -10.5%; none of 144 better than the two legs alone. For a third leg to add EV the makers must give it at about 1.6% under fair at -300 and 3.8% under at even money; the best seen were 2.1% and 1.4% under, both at even money.
+- **Limits**: one morning, one base slip, and every fair value is Novig's own book. No leg was checked against Pinnacle.
+
+### Kalshi boards: Novig's prices only from the same game; the CBB build checks itself
+- A Kalshi slip's fair values come off Novig where Kalshi's own book is thin, and each site gives a player's soonest game. Near tip-off on a back-to-back those are two games (Novig has closed tonight's and shows tomorrow's; Kalshi still lists tonight's): tomorrow's prices would be tonight's fair values. Novig's ladder is used only when its game starts within 12 hours of Kalshi's (`novig_game`, `scan_kalshi.py`: the NBA and NFL boards, NBA Lines, and a refreshed leg priced off Novig).
+- The daily CBB build (`scripts/cbb_line_correlations.py`) leaves the file alone and fails when the new numbers do not look like yesterday's with a day's games added: 2% fewer games, a shape gone, or a shape's r moved by 0.03. Its r's price real slips and nobody watches the run.
+
+### A second reader went over the day's changes: what it found, fixed
+An independent read of everything changed on 12-1 (the Bet button's code had only been run against a made-up Kalshi).
+
+- **A position that could not be read passed for "holds nothing"** (`scan_kalshi.py`, `position`). On a slip already held, a failed first read followed by a refused acceptance read the old position as a new bet: "bought", in the log and the ledger, with nothing bought. A read that fails is now its own answer: before anything is sent the bet is refused ("your position could not be read… nothing was sent"), and after an acceptance it is never taken for "bought" or for "nothing bought".
+- A 401 / 403 on the acceptance, or on a read after it, lost the outcome (it came back as a plain refusal). It is treated as not known, and the position decides.
+- Kalshi's own no to an acceptance (the answer expired or was withdrawn: the commonest miss) read "may or may not have gone in" after nine seconds. It reads "not bet: Kalshi did not take the acceptance" after one look at the position. "May or may not" is kept for no answer and errors.
+- A soccer slip could be refused as "started" up to 50 minutes before kickoff (its start is Kalshi's guess): soccer is allowed the 90 minutes that guess is allowed elsewhere.
+- **Picking one game for a pass could return nothing** for a team on a back-to-back: every player was read from his sooner game, then left out for not being in the game picked. A picked game's props are read from that game.
+- **A failed catalog read mid-pass took every play off the board** for 150 seconds (the rows were sent as misses, which also removes last pass's copy). They are shown on the legs they have, marked rough (~) with the reason. A re-read no longer makes an old quote look new.
+- Bet history: a college or soccer bet's "close" was its own fair value back (those boards are not re-read): no close is kept for them. A note on a Kalshi board keeps its combo's ticker, so it settles by Kalshi's result and "Bring in Kalshi's history" does not add the same combo twice. The row kept with a bet is dropped a day after its game. A bet's id from the page can no longer reach the server's own objects.
+- The opened row's "Bet on Kalshi at …x" button also sends the price on it. Temporary files from an interrupted write are cleared at start.
+- **Checked**: `place()` against a made-up Kalshi through eleven cases (a read that fails first, a refusal on a slip already held, a timeout with and without a fill, a 403 on the acceptance); the ledger cases on a local server.
+- **Left**: nothing confirms that Kalshi's game and Novig's are the same game for a player on a back-to-back near tip-off (each site's soonest is used). The new CBB refresh step has no sanity check on what it writes.
+### Novig's pregame fee on singles, from 12-1
+Max, 12-1 (a Maxey 3+ threes slip showing a $0.42 trading fee on $25, and a Maxey 25+ points + 3+ threes parlay at 2.92x): "I think Novig added fees starting 12/1".
+
+- **What changed at Novig** (docs.novig.com/api/concepts/fees, and `fee.preGame` on every market in the catalog): a pregame single now costs the taker 0.03 × P × (1 − P) a contract; live stays 0.06; makers still pay nothing. It comes out of the order amount, so a single at price P pays 1 / (P × (1 + 0.03 × (1 − P))): about 1.5% of the stake at even money, 2.3% at 20%, 0.6% at 80%.
+- **Parlays: no change.** The parlay fee is still 0.038 × −log₂(quote) × stake. Asked just after the slip, Novig quoted the Maxey parlay 3.10x, which is 2.92x after that fee, the slip's number. The boards' Novig prices and EVs are right as they are.
+- **Fair values: no change.** The fee is the same at P and 1 − P, so the mid of a book is where it was. Books may get wider, since a taker now needs more to cross; a leg wider than 4c is already not priced from.
+- **Taker rebate**, also from 12-1: 5% / 10% / 15% of single fees and 10% / 15% / 20% of parlay fees back in cash a month later, at $100,000 / $1M / $10M of price × (1 − price) × contracts over 30 days, makes and takes both counted. Not counted in any EV here.
+- **Change**: `novig.straight_multiplier` (what a single pays at the ask), and the notes in `novig.py`, the `nba-sgp-fv` skill, `nba.html` and `nfl.html` that said pregame markets carry no fee.
+- **Checked**: the Maxey single to the cent ($25 at 43.5%: 56.513 contracts, fee $0.4167; the slip showed $56.51 and $0.42).
+
 ### Steals, blocks and steals + blocks: correlation data and a board on Novig, Kalshi and Polymarket
 Max, 12-1: "Let's add steals/blocks and steals+blocks. Build player correlation data. Novig and Kalshi and poly."
 

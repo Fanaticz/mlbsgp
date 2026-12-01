@@ -9,6 +9,10 @@ added leg's own Novig price as its fair value. Prints the best and worst and
 what the added leg cost by league, market type, price and time to start.
 First run (11-10, overnight): every leg cost EV; same-day legs about 11-13%,
 legs more than two days out about 31%, spreads twice moneylines and totals.
+12-1 (Maxey 25+ / 3+, 144 legs): the makers now charge about 2.5% over the
+leg's fair price (3.8% more than two days out), and the longer slip's parlay
+fee takes the rest: two legs -9.0%, the best three-leg slip -10.5%, none
+better than the two legs alone. unrelated_legs.py: slips of unrelated legs only.
 """
 import sys, json, math, collections, concurrent.futures, urllib.request, urllib.parse, random, time
 import os
@@ -18,7 +22,7 @@ PLAYER, PL, TL = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
 d,by=sgp.load(); ms=novig.fetch(stats=("pts","tpm")); nm,rows=novig.ladder(ms,PLAYER)
 P=next(r for r in rows["pts"] if r["line"]==PL); T=next(r for r in rows["tpm"] if r["line"]==TL)
 r=price.shrunk_r(d,by,by[PLAYER],"pts","tpm")[0]; j=sgp.joint(r,P["fo"],T["fo"]); base=[P["ids"]["over"],T["ids"]["over"]]
-ev_id=next(m["eventId"] for m in ms if novig.player_name(m)==nm)
+ev_id=novig.event_of(ms,nm)   # the game his ladder was read from (the first market under his name can be tomorrow's)
 q2s=[]
 for _ in range(3): q,_w=novig.parlay(base); q2s.append(q); time.sleep(1.2)
 q2=q2s[-1]; print(f"{nm} {int(PL+.5)}+ PTS · {int(TL+.5)}+ 3PM: fair {1/j:.2f}x · two-leg quotes {q2s} -> slip {novig.slip_multiplier(q2):.2f}x EV {j*novig.slip_multiplier(q2)-1:+.1%}")

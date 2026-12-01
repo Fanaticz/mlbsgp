@@ -2983,12 +2983,19 @@ def scan(a, emit):
             where, at, err = fresh["where"], fresh["at"], fresh["why"]
         old = f"above fair on leg prices read {(time.time() - c['fv_at']) / 60:.0f} minutes ago"
         if where is None:
-            return f"not shown: {old}, and Novig's lines could not be read again ({err})"
+            # Novig throttling the catalog is no reason to take every play off the board (a "miss" removes the
+            # row, last pass's copy with it): the slip is shown on the legs it has, marked rough, with why.
+            c["rough"] = True
+            c["stale"] = f"{old}: Novig's lines could not be read again ({err})"[:200]
+            return None
+        legs0, j0 = c["legs"], c.get("j")
         c["legs"], read = [dict(L) for L in c["legs"]], []
         try:
             why = refair(c, a.league, a.max_spread, where, read)
-        except Exception as e:  # noqa: BLE001  one slip lost, not the pass
-            why = f"could not be priced again: {type(e).__name__} {e}"
+        except Exception as e:  # noqa: BLE001  one slip not re-read, not the pass: shown as it was, marked rough
+            c["legs"], c["j"], c["rough"] = legs0, j0, True
+            c["stale"] = f"{old}: it could not be priced again ({type(e).__name__} {e})"[:200]
+            return None
         if why:
             return f"not shown: {old}, and {why}"
         if not priceable(c.get("j")):
@@ -3013,7 +3020,10 @@ def scan(a, emit):
                 if why:
                     quote = None
                 else:
-                    finish(c, quote, a.unit, a.kelly)   # the same quote, seconds old, against the new fair value
+                    at0 = c.get("at")
+                    finish(c, quote, a.unit, a.kelly)   # the same quote against the new fair value
+                    if at0:
+                        c["at"] = at0                   # ... and as old as it is: a wait on the catalog does not make it new
         with lock:
             if quote:
                 rows.append(c)
@@ -3190,6 +3200,7 @@ def main():
     ap.add_argument("--kalshi-stake", type=float, default=KALSHI_LOOK["stake"], help="--kalshi: dollars each Kalshi request is sized at")
     a = ap.parse_args()
     a.events = set(a.events) if a.events else None
+    novig.ONLY_EVENTS = a.events   # a player's props are read from a picked game (novig.one_event)
     if a.games:
         print(json.dumps(games(a.league)))
         return

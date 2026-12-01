@@ -129,6 +129,7 @@ TRI_FIX = 0.96
 OUTSIDE = ("cbb", "cfb", "soccer")   # boards whose legs are priced off another book (Novig, Pinnacle): kalshi_check reads them, reprice leaves them
 COLLECTIONS = ("KXMVECROSSCATEGORY-R", "KXMVESPORTSMULTIGAMEEXTENDED-R")
 TIP_S = 3 * 3600      # a market's occurrence_datetime is about this long after the game starts
+SECOND_S, SECOND_GAP_S, SECOND_ROW = 90, 1.0, 10   # the pass's second go at combos not made: how long, how far apart, and the run of refusals that ends it
 STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a bet or refresh is still taken
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
@@ -512,7 +513,7 @@ def nfl_legs(a):
         p = key.get(nm)
         if not p:
             continue
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         legs = {}
         for stat, kal in info["stats"].items():
@@ -1209,7 +1210,7 @@ def candidates(a):
         p = key.get(nm)
         if not p:
             continue
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         # legs: his leg on each stat, the milestone beside his main line. opts:
         # that one first, then the milestone on the other side of the main
@@ -1522,7 +1523,7 @@ def stock_candidates(a):
         there = other.get(nm) or {}
         if there and abs(there["starts"] - info["starts"]) > SAME_GAME_S * 1000:
             there = {}   # his next game there is not this one
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         others, stocks = {}, {}
         for stat in scan.STOCK_WITH:
@@ -1983,7 +1984,7 @@ def nbaline_candidates(a):
         me = info["team"]
         them = next(t for t in g["teams"] if t != me)
         my_spread = -g["spread"] if me == g["fav"] else g["spread"]
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         mine = []
         for stat, kal in info["stats"].items():
             la = pick_leg(stat, kal, rows.get(stat, []), a)
@@ -2263,9 +2264,19 @@ def kalshi_check(c):
     return None
 
 
+UNREAD = object()   # position(): the account could not be read. Not the same as holding nothing.
+
+
 def position(ticker):
-    """(contracts held on the market, negative on the No side; dollars in), or (None, None) when the account holds none."""
-    _, d = call("GET", "/portfolio/positions", query={"ticker": ticker, "limit": 10})
+    """(contracts held on the market, negative on the No side; dollars in), (None, None) when the account
+    holds none, or (UNREAD, None) when Kalshi did not answer the read (an error, a refusal, no answer):
+    a bet is told from what was already held by this number, so "could not read" must not pass for "none"."""
+    try:
+        st, d = call("GET", "/portfolio/positions", query={"ticker": ticker, "limit": 10})
+    except Refused:
+        return UNREAD, None
+    if st != 200 or not isinstance(d, dict):
+        return UNREAD, None
     for m in d.get("market_positions") or []:
         if m.get("ticker") == ticker:
             try:
@@ -2473,7 +2484,7 @@ def novig_leg(c, i, L, m, a, memo):
         memo["by"] = {novig.norm(n): p for n, p in sgp.load()[1].items()}
     if stat not in memo:
         memo[stat] = novig.fetch("NBA", (stat,))
-    _, rows = novig.ladder(memo[stat], name)
+    rows = novig_game(novig.ladder(memo[stat], name)[1], c)   # his game on Novig must be this row's
     try:
         size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
     except (KeyError, TypeError, ValueError):
@@ -2587,12 +2598,29 @@ def reprice(c, a, read=None, memo=None):
     return None
 
 
-def started(c):
+def novig_game(rows, info):
+    """Novig's ladder for a player (novig.ladder's rows), or {} when the game it is read from is not the one
+    Kalshi's markets are for. Each site gives a player's soonest game, and near tip-off those differ for a
+    team on a back-to-back (Novig has closed tonight's and shows tomorrow's; Kalshi still lists tonight's):
+    tomorrow's Novig prices would then be the fair values of tonight's Kalshi legs. Kalshi's start is worked
+    out and Novig's is the clock's, so they are held to SAME_GAME_S of each other, not to the minute."""
+    nv = next((r["starts"] for v in rows.values() for r in v if r.get("starts")), None)
+    try:
+        if nv and info.get("starts") and abs(float(nv) - float(info["starts"])) > SAME_GAME_S * 1000:
+            return {}
+    except (TypeError, ValueError):
+        pass
+    return rows
+
+
+def started(c, league=None):
     """Has the row's game started? "starts" is epoch ms on every board; a row with none is not held back.
     A Kalshi row's start is worked out (a market's occurrence_datetime less TIP_S, "about"), so it can be a
     few minutes early: ten minutes are allowed past it before a bet or a refresh is refused."""
     try:
-        return bool(c.get("starts")) and float(c["starts"]) + STARTED_GRACE_S * 1000 <= time.time() * 1000
+        # (a soccer row's start is Kalshi's own guess, allowed to sit up to SOCCER_KICK_S from the real kickoff: that much is allowed it here too)
+        grace = SOCCER_KICK_S if league == "soccer" else STARTED_GRACE_S
+        return bool(c.get("starts")) and float(c["starts"]) + grace * 1000 <= time.time() * 1000
     except (TypeError, ValueError):
         return False
 
@@ -2609,7 +2637,7 @@ def place(c, a, stake, min_x, min_ev):
     bet against the account's position in the combo: a positive position is
     Yes. Anything else comes back as bet["side"] != "yes" and the server
     stops the button."""
-    if started(c):
+    if started(c, a.league):
         return None, "not bet: the game has started"
     if a.league in OUTSIDE:
         # A college or soccer row's fair values are another book's as read on the pass (fv_at), and reprice
@@ -2641,14 +2669,31 @@ def place(c, a, stake, min_x, min_ev):
     yes = x = why = None
     first_stake = stake
     pos0, cost0 = position(ticker)
+    if pos0 is UNREAD:
+        # Nothing has been asked of anyone yet. Without this number a refused bet on a slip already held would
+        # read as bought (the old position taken for the new one).
+        return None, "not bet: your Kalshi position in this combo could not be read just now, and a bet is told from what is already held by it. Nothing was sent: press Bet again."
     pos0, cost0 = pos0 or 0.0, cost0 or 0.0
     pos = cost = None
+    unread = False   # the last read of the position failed: neither "bought" nor "nothing bought" can be said from it
 
     def grew():
         """Has the position in the combo changed from what was held before the request (pos0)?"""
-        nonlocal pos, cost
-        pos, cost = position(ticker)
+        nonlocal pos, cost, unread
+        got, spent = position(ticker)
+        unread = got is UNREAD
+        if unread:
+            return False
+        pos, cost = got, spent
         return pos is not None and abs(pos - pos0) > 1e-6
+
+    def withdraw():
+        try:
+            call("DELETE", f"/communications/rfqs/{rfq}")
+        except Refused:
+            pass
+
+    unsure = ("The bet may or may not have gone in: no position shows yet. Look at your Kalshi positions before pressing Bet again.")
 
     for stake in [stake] + ([a.stake] if stake > a.stake + 0.5 else []):
         st, d = open_rfq(ticker, stake)
@@ -2685,9 +2730,21 @@ def place(c, a, stake, min_x, min_ev):
                 continue
             # Sent once (retry=False): an acceptance that timed out may have been taken, and a second one would
             # be a second bet.
-            st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"}, retry=False)
-            if st not in (200, 204):
-                # No clear yes from Kalshi (a refusal, an error, no answer at all) is not a clear no: the position
+            try:
+                st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"}, retry=False)
+            except Refused as e:   # a 401 / 403 on the acceptance itself: not known to be a no
+                st, d = 0, {"message": f"refused: {e}"}
+            said = f"{st} {d.get('code') or d.get('message') or ''}".strip()
+            if st not in (200, 204) and 400 <= st < 500 and st not in (401, 403, 408, 429):
+                # Kalshi's own no (the answer expired, was withdrawn, or is not there): the commonest miss, and
+                # nothing was bought. One look at the position all the same, and it is said plainly.
+                time.sleep(2)
+                if not grew():
+                    if unread:
+                        return None, f"Kalshi refused the acceptance ({said}), and your position could not be read to be sure. " + unsure
+                    return None, f"not bet: Kalshi did not take the acceptance ({said}). Nothing was bought: press Bet again."
+            elif st not in (200, 204):
+                # No clear yes from Kalshi (an error, no answer at all) is not a clear no: the position
                 # says which. If it grew, the bet is in and is reported as any other; if not, the request is
                 # withdrawn, the position read once more, and the answer says that it is not known.
                 for _ in range(4):
@@ -2695,17 +2752,16 @@ def place(c, a, stake, min_x, min_ev):
                     if grew():
                         break
                 else:
-                    call("DELETE", f"/communications/rfqs/{rfq}")
+                    withdraw()
                     accepted = True   # withdrawn here: not once more on the way out
                     time.sleep(1.5)
                     if not grew():
-                        return None, (f"Kalshi did not confirm the acceptance ({st} {d.get('code') or d.get('message') or ''}".strip() + "). "
-                                      "The bet may or may not have gone in: no position shows yet. Look at your Kalshi positions before pressing Bet again.")
+                        return None, f"Kalshi did not confirm the acceptance ({said}). " + unsure
             accepted = True
             break
         finally:
             if not accepted:
-                call("DELETE", f"/communications/rfqs/{rfq}")
+                withdraw()
     else:
         return None, why + (f" (nor for ${a.stake:g})" if stake != first_stake and why.startswith("not bet: Kalshi now pays") else "")
     # The maker confirms within 3 seconds and the trade prints a second later: read the position.
@@ -2720,13 +2776,16 @@ def place(c, a, stake, min_x, min_ev):
         # nothing bought and the request open, so every later request on the combo is refused 409
         # already_exists (Max, 11-30: Doncic, two slips "$100 in", no position on Kalshi). Unless Kalshi
         # says the answer was executed, the request is withdrawn and the bet reported as not made.
-        _, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+        try:
+            _, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+        except Refused:
+            d = {}
         status = next((q.get("status") for q in d.get("quotes") or [] if q.get("id") == best[1]), None)
         if status != "executed":
-            call("DELETE", f"/communications/rfqs/{rfq}")
+            withdraw()
             time.sleep(1.5)
             if not grew():
-                if not status:
+                if not status or unread:
                     # The answer's status could not be read (the read failed, or the answer is not in it): nothing
                     # says the maker turned it down, so nothing here says the bet is not in.
                     return None, (f"The acceptance of {x:.2f}x was sent and Kalshi does not say what became of it. The bet may or may not "
@@ -2750,7 +2809,7 @@ def requote(c, a):
     is priced off Novig as a pass would (novig_leg), and any other leg with none
     fails the refresh instead of keeping an old fair value. College legs keep
     theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
-    if started(c):
+    if started(c, a.league):
         return None, "not priced again: the game has started"
     why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
@@ -2952,6 +3011,61 @@ def settlements(since=None):
     return out
 
 
+def cashouts(held, a):
+    """What the makers would pay now for combos the account holds (--cashout; the Open bets page's "Read
+    cash-outs"): for each of `held` ([{"ticker", "contracts"}]) a request for quote sized to the contracts
+    held, the answers read as a pass reads them, and the request withdrawn. Nothing is accepted: this sells
+    nothing. An answer carries two bids, one for each side; the one for Yes is what a maker pays to take
+    the position, a contract. Returns [{"ticker", "bid" (the best Yes bid, dollars a contract, or None),
+    "net" (the bid less the taker fee on the sale), "quotes" (open answers on the last read), "why"}].
+    A combo with a request already open (a pass or a bet asking a price on it) is left alone, never
+    withdrawn: its row says to read again."""
+    def one(h):
+        row = {"ticker": h.get("ticker"), "bid": None, "net": None, "quotes": 0, "why": None}
+        try:
+            n = abs(float(h.get("contracts") or 0))
+        except (TypeError, ValueError):
+            n = 0
+        if not row["ticker"] or n < 0.01:
+            row["why"] = "nothing held"
+            return row
+        try:
+            st, d = call("POST", "/communications/rfqs", {"market_ticker": row["ticker"], "rest_remainder": False, "contracts_fp": f"{n:.2f}"})
+            rfq = d.get("id") or (d.get("rfq") or {}).get("id")
+            if st not in (200, 201) or not rfq:
+                row["why"] = ("a price is being asked on this combo right now (a pass or a bet): read again in a minute" if st == 409
+                              else "the game is over or the market is closed" if d.get("code") == "rfq_market_not_open"
+                              else f"Kalshi would not take the request: {st} {d.get('code') or d.get('message') or ''}".strip())
+                return row
+            best, seen = None, 0
+            try:
+                for _ in range(a.polls):
+                    time.sleep(a.wait / a.polls)
+                    st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+                    if st == 200:
+                        best, seen = None, 0   # the answers as they stand on this read
+                    for q in d.get("quotes") or []:
+                        if q.get("status", "open") != "open":
+                            continue
+                        seen += 1
+                        try:
+                            yb = float(q.get("yes_bid_dollars") or 0)
+                        except (TypeError, ValueError):
+                            continue
+                        if 0 < yb < 1:
+                            best = max(best or 0, yb)
+            finally:
+                call("DELETE", f"/communications/rfqs/{rfq}")
+            row.update(bid=best, net=round(best - FEE * best * (1 - best), 4) if best else None, quotes=seen,
+                       why=None if best else "the makers answered with no bid for it" if seen else "no maker answered")
+        except Refused as e:
+            row["why"] = f"Kalshi refused the request: {e}"
+        return row
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        return list(pool.map(one, held[:80]))
+
+
 def settled_legs(rows):
     """Adds to each settled combo of `rows` (settlements()) what the combo was: "title" (Kalshi's own words
     for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
@@ -2985,6 +3099,8 @@ def main():
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
     ap.add_argument("--settlements", action="store_true",
                     help="print the account's settled markets as JSON: ticker, result, contracts on each side, cost, fees, revenue, when (read only)")
+    ap.add_argument("--cashout", action="store_true",
+                    help="stdin: [{ticker, contracts}] of combos held. Prints what the makers bid for each now (a request for quote, read and withdrawn; nothing is sold)")
     ap.add_argument("--legs", action="store_true", help="with --settlements: each settled combo with its title and legs")
     ap.add_argument("--since", type=float, default=None, metavar="S", help="with --settlements: only what settled after this time (epoch seconds)")
     ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
@@ -3130,6 +3246,9 @@ def main():
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of positions: {e}")
         return
+    if a.cashout:
+        print(json.dumps(cashouts(json.load(sys.stdin), a)))
+        return
     if a.settlements:
         try:
             rows = settlements(a.since)
@@ -3260,11 +3379,12 @@ def main():
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
     said, whys, egs, legs_, notmade = [0], {}, {}, {}, []
+    again, SECOND = [], {"tried": 0, "made": 0, "priced": 0, "seconds": 0}   # the slips whose combo Kalshi would not make, asked once more at the end
 
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "second": dict(SECOND), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
                 "legs": {"never": {k: v[1] for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:25] if v[1] and not v[0]},
                          "both": {k: v for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:40] if v[1] and v[0]},
                          "not_made": len(notmade), "with_a_never_leg": sum(1 for ls in notmade if any(not legs_[i][0] for i in ls)),
@@ -3297,6 +3417,7 @@ def main():
                     legs_[L["id"]] = [legs_.get(L["id"], [0, 0])[0] + (1 if made_ else 0), legs_.get(L["id"], [0, 0])[1] + (0 if made_ else 1)]
                 if not made_:
                     notmade.append([L["id"] for L in c["legs"]])
+                    again.append(c)
             if not yes:
                 whys[str(why)[:160]] = whys.get(str(why)[:160], 0) + 1
                 egs.setdefault(str(why)[:160], [])[3:] = []   # three slips a reason, for the log: which ones Kalshi would not take
@@ -3305,6 +3426,32 @@ def main():
             said[0] += 1
             if said[0] % 20 == 5:
                 emit(limits())
+    # A second go at the combos Kalshi would not make. The 429 it answers them with is no limit its pages
+    # describe: the bucket has the tokens, the same leg is in combos it made and combos it did not, and a
+    # pass with twenty workers gets about twenty new combos made whatever it asks (12-1: 19 made, 133
+    # not). So the ones left are asked again here one at a time, a second apart, for up to SECOND_S. A
+    # combo made is kept for good (combos), so each one got here is a slip priced on every later pass.
+    # Ten refusals in a row and it stops: then spacing is not what Kalshi wants. The log's "second" line
+    # says how many were tried, made and priced, which is how this is to be judged.
+    t2, row2 = time.time(), 0
+    for c in again:
+        if time.time() - t2 > SECOND_S or row2 >= SECOND_ROW:
+            break
+        time.sleep(SECOND_GAP_S)
+        made0 = CREATED["made"]
+        c, yes, why, ref = one(c)
+        SECOND["tried"] += 1
+        SECOND["made"] += CREATED["made"] - made0
+        if ref:
+            break
+        row2 = row2 + 1 if str(why).startswith("combo not made: 429") else 0
+        if yes:
+            SECOND["priced"] += 1
+            rows.append(c)
+            emit(dict(c, type="row"))
+            if c["ev"] > 0:
+                nv_q.put(c)
+    SECOND["seconds"] = round(time.time() - t2)
     combos_save()
     emit(limits())
     nv_stop[0] = time.time() + NV_TAIL_S

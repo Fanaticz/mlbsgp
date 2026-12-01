@@ -2600,6 +2600,9 @@ const NV_SCAN_FILE = (() => {
 // A state file is written beside itself and renamed into place: a redeploy in the middle of a write leaves the
 // last good copy, not half a file (the Bet button's off switch is one of these files).
 const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) fsx.unlink(tmp, () => {}); else fsx.rename(tmp, file, () => {}); }); };
+if (NV_SCAN_FILE) require('fs').readdir(path.dirname(NV_SCAN_FILE), (e, names) => {   // what a redeploy in the middle of a write left behind
+  for (const n of names || []) if (/\.tmp$/.test(n)) require('fs').unlink(path.join(path.dirname(NV_SCAN_FILE), n), () => {});
+});
 // Said at start, so the log shows whether the boards, the Kalshi bet log, the Bet button's off switch, the
 // combos already made and the alerts already sent outlive a redeploy: they do only on a volume (/data).
 const NV_STATE_KEPT = (() => {   // is the state directory on a disk of its own (a mounted volume), not the container's?
@@ -3480,6 +3483,48 @@ const nvKTier = upgrade => (req, res) => {
 };
 app.get('/api/nba/kalshi-tier', nvKTier(false));
 app.post('/api/nba/kalshi-tier', nvKTier(true));
+// POST /api/nba/kalshi-cashouts — what the makers would pay now for each combo the account holds (Max, 12-1:
+// read cash-outs against the new fair values, where the lines have moved against us). scan_kalshi.py
+// --cashout sends a request for quote sized to the contracts held, reads the answers and withdraws it:
+// nothing is sold. The Open bets page sets each against the bet's value at today's fair value. Both
+// passcodes; one read at a time; the same answer inside 45 seconds; not while a bet is being placed.
+let NV_CASH = { at: 0, cash: {}, error: null, busy: null };
+app.post('/api/nba/kalshi-cashouts', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  if (!nvKalshiAuth(req, res)) return;
+  if (NV_KBET_BUSY) return res.status(429).json({ error: 'a bet is being placed: read the cash-outs in a moment' });
+  if (Date.now() - NV_CASH.at > 45 * 1000 && !NV_CASH.busy) {
+    NV_CASH.busy = (async () => {
+      await nvKposRead();
+      const held = NV_KPOS.list.filter(h => h.contracts > 0).map(h => ({ ticker: h.ticker, contracts: h.contracts }));
+      if (NV_KPOS.error && !held.length) return { at: Date.now(), cash: {}, error: 'the account could not be read: ' + NV_KPOS.error };
+      if (!held.length) return { at: Date.now(), cash: {}, error: null };
+      return new Promise(done => {
+        let out = '', err = '', over = false, proc;
+        const end = v => { if (over) return; over = true; clearTimeout(timer); done(v); };
+        try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--cashout'], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+        catch (e) { return done({ at: Date.now(), cash: {}, error: 'could not start: ' + e.message }); }
+        const timer = setTimeout(() => { proc.kill(); end({ at: Date.now(), cash: {}, error: 'no answer in two minutes' }); }, 120 * 1000);
+        proc.stdout.on('data', c => { out += c; });
+        proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
+        proc.on('error', e => end({ at: Date.now(), cash: {}, error: 'could not start: ' + e.message }));
+        proc.on('close', () => {
+          let list = null;
+          try { list = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* said below */ }
+          if (!Array.isArray(list)) return end({ at: Date.now(), cash: {}, error: (err.trim().split('\n').pop() || 'no answer').slice(0, 200) });
+          const cash = {};
+          for (const r of list) if (r && r.ticker) cash[r.ticker] = { bid: r.bid > 0 ? r.bid : null, net: r.net > 0 ? r.net : null, quotes: r.quotes || 0, why: r.why || null };
+          console.log('[kalshi] cash-outs read: ' + list.length + ' held, ' + list.filter(r => r.bid > 0).length + ' with a bid');
+          end({ at: Date.now(), cash, error: null });
+        });
+        proc.stdin.on('error', () => {});
+        proc.stdin.end(JSON.stringify(held));
+      });
+    })().then(v => { NV_CASH = Object.assign(v, { busy: null }); }, e => { NV_CASH = { at: Date.now(), cash: {}, error: e.message, busy: null }; });
+  }
+  if (NV_CASH.busy) await NV_CASH.busy;
+  res.json({ cash: NV_CASH.cash, error: NV_CASH.error, at: NV_CASH.at, now: Date.now() });
+});
 app.get('/api/nba/kalshi-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   if (!nvKalshiAuth(req, res)) return;
@@ -3671,8 +3716,8 @@ app.post('/api/nba/open-bets', async (req, res) => {
 // ledger is the owner's.
 // GET /api/nba/bet-ledger is what public/bet_review.html reads. Both passcodes.
 const NV_LEDGER_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'bet_ledger.json') : null;
-let NV_LEDGER = {};   // id -> bet
-try { if (NV_LEDGER_FILE) NV_LEDGER = JSON.parse(require('fs').readFileSync(NV_LEDGER_FILE, 'utf8')) || {}; } catch (_) { /* no bet kept yet */ }
+let NV_LEDGER = Object.create(null);   // id -> bet (no prototype: an id sent by the page, "__proto__" say, finds nothing)
+try { if (NV_LEDGER_FILE) Object.assign(NV_LEDGER, JSON.parse(require('fs').readFileSync(NV_LEDGER_FILE, 'utf8')) || {}); } catch (_) { /* no bet kept yet */ }
 // Written whole, to a second file that then takes the first one's place, one write at a time: a redeploy
 // in the middle of a write leaves the last good copy.
 let NV_LEDGER_WRITE = Promise.resolve(), NV_LEDGER_DIRTY = false;
@@ -3714,7 +3759,8 @@ function nvLedgerNote(b) {
   if (!(stake > 0 && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
   const had = NV_LEDGER[id];
   // a Bet button note from before the notes said so: the same bet, to the minute, is already in from the button
-  if (!had && nvKalshi(String(b.board || '')) && Object.values(NV_LEDGER).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
+  // (on any board: a Ladder row's Kalshi buy is a button entry too)
+  if (!had && Object.values(NV_LEDGER).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
   if (had) {   // the page keeps the note's row up to date; the ledger keeps the bet as it was made
     if (had.stake === stake && had.x === (x > 1 ? x : null)) return false;
     had.stake = stake; had.x = x > 1 ? x : null;
@@ -3722,9 +3768,13 @@ function nvLedgerNote(b) {
   }
   const board = String(b.board || '').slice(0, 40), row = b.row && typeof b.row === 'object' ? b.row : null;
   const fair = nvProbOf(Number(b.fair));
-  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, x: x > 1 ? x : null, p0: fair || nvRowP(row),
+  // A note on a Kalshi board carries its combo's ticker, so Kalshi's settlement gives it its result and the
+  // account's history does not bring the same combo in a second time.
+  const ticker = nvBookOf(board) === 'kalshi' && row && /^KXMVE[\w.-]{4,120}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
+  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, ticker, x: x > 1 ? x : null, p0: fair || nvRowP(row),
     key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
     starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row));
+  if (ticker) delete NV_LEDGER['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
   return true;
 }
 // The fair value at the close: every kept bet whose game starts in the next quarter hour is priced again,
@@ -3750,7 +3800,8 @@ async function nvLedgerClose() {
       if (!Array.isArray(got)) continue;
       g.its.forEach((b, i) => {
         const v = got[i];
-        if (!v || !(v.j > 0 && v.j < 1) || !Array.isArray(v.legs) || v.note || b.starts <= Date.now()) return;
+        // (held: the board's fair values are not read again, the answer is the bet's own number back: not a close)
+        if (!v || !(v.j > 0 && v.j < 1) || !Array.isArray(v.legs) || v.note || v.held || b.starts <= Date.now()) return;
         b.close = { p: v.j, at: Date.now(), legs: v.legs.map(L => (L && L.p > 0 && L.p < 1 ? L.p : null)) };
       });
     }
@@ -3763,7 +3814,8 @@ async function nvLedgerClose() {
 let NV_SETTLING = false, NV_SETTLE_AT = 0;
 function nvLedgerSettle(force) {
   const now = Date.now();
-  const open = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && b.ticker && !b.res && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  // (three weeks at most: a position sold before its game never settles, and is not asked about for good)
+  const open = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && b.ticker && !b.res && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
   if (NV_SETTLING || !open.length || !NV_KALSHI_ON || (!force && now - NV_SETTLE_AT < 20 * 60 * 1000)) return Promise.resolve();
   NV_SETTLING = true; NV_SETTLE_AT = now;
   const since = Math.floor(Math.min(...open.map(b => b.at)) / 1000) - 3600;
@@ -3905,7 +3957,15 @@ async function nvLedgerGrade() {
 }
 if (NV_LEDGER_FILE) {
   setInterval(() => { nvLedgerClose().catch(() => {}); }, 4 * 60 * 1000).unref();
-  setInterval(() => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); }, 30 * 60 * 1000).unref();
+  setInterval(() => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); }, 30 * 60 * 1000).unref();
+}
+// The row kept with a bet is there to price its close. A day after the game (or once it has a result) it has no
+// more use, and the ledger is written whole on every change: it is dropped, the legs and numbers stay.
+function nvLedgerTrim() {
+  const now = Date.now();
+  let n = 0;
+  for (const b of Object.values(NV_LEDGER)) if (b.row && (b.res || (b.starts ? b.starts : b.at) < now - 86400000)) { delete b.row; n++; }
+  if (n) nvLedgerSave();
 }
 const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvKalshiAuth(req, res);
 app.get('/api/nba/bet-ledger', async (req, res) => {
@@ -3925,7 +3985,7 @@ app.post('/api/nba/bet-ledger', (req, res) => {
   if (Array.isArray(body.notes)) for (const b of body.notes.slice(0, 500)) if (nvLedgerNote(b)) n++;
   if (body.del) { const id = 'n:' + String(body.del), b = NV_LEDGER[id]; if (b && b.via === 'note' && !b.res) { delete NV_LEDGER[id]; n++; } }
   if (body.grade && typeof body.grade === 'object') {
-    const b = NV_LEDGER[String(body.grade.id)], r = String(body.grade.res || '');
+    const b = NV_LEDGER[String(body.grade.id)], r = String(body.grade.res || '');   // (NV_LEDGER has no prototype: only a kept bet's id finds one)
     if (!b) return res.status(404).json({ error: 'no such bet' });
     if (!['won', 'lost', 'void', ''].includes(r)) return res.status(400).json({ error: 'won, lost, void or nothing' });
     if (r && !b.x && r === 'won') return res.status(400).json({ error: 'this bet was saved without its price' });

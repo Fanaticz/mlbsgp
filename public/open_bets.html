@@ -68,6 +68,7 @@
   <div class="tiles" id="tiles"></div>
   <div class="bar">
     <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
+    <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="Asks Kalshi's makers what they would pay now for each combo you hold (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
     <span class="sub" id="kal"></span>
   </div>
   <div class="note" id="note"></div>
@@ -134,6 +135,44 @@ async function load() {
   BUSY = false; $("again").disabled = false;
 }
 $("again").onclick = load;
+// Cash-outs (Max, 12-1: read cash-outs on Kalshi against the new fair values, where lines have moved against
+// us and we should cash out). POST /api/nba/kalshi-cashouts asks the makers for a price on each combo held
+// and sells nothing. A bet's two numbers:
+//   cash out now = contracts × (the best Yes bid − the taker fee on the sale)
+//   worth        = contracts × today's fair chance (each contract pays $1 if the slip hits)
+// When the cash-out is the larger, selling beats holding at today's lines: the makers are paying more than
+// the slip is worth. That is said only where today's fair value was really read: not for a game under way
+// or a board whose lines are not read again, where the fair value is an old one and a maker knows more.
+let CASH = null, CASHING = false;
+$("cashb").onclick = async () => {
+  if (CASHING) return;
+  CASHING = true; $("cashb").disabled = true; $("cashb").textContent = "Asking the makers…";
+  try {
+    const r = await fetch("/api/nba/kalshi-cashouts", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    CASH = j;
+    await load();   // the fair values the cash-outs are set against, read at the same time
+  } catch (e) { CASH = { cash: {}, error: e.message, at: Date.now() }; render(); }
+  CASHING = false; $("cashb").disabled = false; $("cashb").textContent = "Read cash-outs";
+};
+// A Kalshi bet's cash-out line, and whether to take it.
+function cashOf(b) {
+  const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
+  if (!c || b.no || !(b.pays > 0)) return null;
+  if (!(c.net > 0)) return { html: `<div class="why">Cash out: ${esc(c.why || "no bid")}.</div>`, take: 0 };
+  const cash = b.pays * c.net, live = b.starts && b.starts <= Date.now(), sure = b.ok && b.fresh && !live;
+  const worth = b.ok ? b.p * b.pays : null, diff = worth === null ? null : cash - worth;
+  const moved = b.p0 > 0 && b.ok ? (b.p < b.p0 - 0.005 ? ` The line has moved against it (fair ${am(b.p0)} when bet, ${am(b.p)} now).` : b.p > b.p0 + 0.005 ? ` The line has moved its way (fair ${am(b.p0)} when bet, ${am(b.p)} now).` : "") : "";
+  const head = `Cash out now <b>${usd(cash)}</b> (${sgn(cash - b.in)} on the ${usd(b.in)} in; makers bid ${(100 * c.bid).toFixed(1)}¢ a contract, ${(100 * c.net).toFixed(1)}¢ after the fee)`;
+  if (worth === null) return { html: `<div class="why">${head}. No fair value to set it against.</div>`, take: 0 };
+  const versus = ` · worth <b>${usd(worth)}</b> at ${sure ? "today's" : "the last"} fair value`;
+  if (!sure) return { html: `<div class="why">${head}${versus}: ${live ? "the game is under way, so that fair value is from before it started and says nothing of the score" : "that fair value was not read again today"}. Not a call either way.${moved}</div>`, take: 0 };
+  if (diff > 0) return { html: `<div class="why" style="color:var(--pos)"><b>CASH OUT</b>: ${head}${versus}. Selling beats holding by <b>${usd(diff)}</b> (${(100 * diff / worth).toFixed(1)}% over fair).${moved}</div>`, take: diff };
+  // Inside 2% of fair there is nothing in it either way on expectation: selling only takes the risk off.
+  if (-diff <= 0.02 * worth) return { html: `<div class="why" style="color:var(--txt)"><b>About even</b>: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (${(100 * -diff / worth).toFixed(1)}% under fair) and takes the risk off.${moved}</div>`, take: 0, even: 1 };
+  return { html: `<div class="why" style="color:var(--muted)">Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).${moved}</div>`, take: 0 };
+}
 
 function render() {
   $("lock").style.display = "none"; $("wrap").style.display = "";
@@ -164,6 +203,13 @@ function render() {
   const parts = [];
   if (off.length) parts.push(`<b>${off.length} bet${off.length === 1 ? " is" : "s are"} not in the expected profit</b> (${usd(sum(off, b => b.in))} at risk): no fair value could be worked out, as each says.`);
   if (stale.length) parts.push(`<b>${stale.length} bet${stale.length === 1 ? " is" : "s are"} at an earlier fair value</b>, not today's: the lines could not be read again, as each says.`);
+  $("cashb").style.display = k.asked && !k.off && bets.some(b => b.ticker && !b.no) ? "" : "none";
+  if (CASH) {
+    const got = bets.map(cashOf).filter(Boolean), take = got.filter(c => c.take > 0);
+    parts.unshift(CASH.error ? `<b class="neg">Cash-outs not read</b>: ${esc(CASH.error)}.` :
+      `<b>Cash-outs read ${clock(CASH.at)}</b>: ${take.length ? `<b class="pos">${take.length} worth taking</b>, ${usd(sum(take, c => c.take))} over what they are worth at today's fair values` : "none pays more than the bet is worth at today's fair value"}` + (got.some(c => c.even) ? `, ${got.filter(c => c.even).length} about even` : "") +
+      ` (${got.length} Kalshi bet${got.length === 1 ? "" : "s"} asked). A cash-out is a maker's price for the size you hold, good for a few seconds: sell it on Kalshi.`);
+  }
   if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
   parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here.`);
   $("note").innerHTML = parts.join(" ");
@@ -192,7 +238,7 @@ function render() {
       `<div class="roi">${b.ok && b.in > 0 ? (b.ev >= 0 ? "+" : "−") + Math.abs(100 * b.ev / b.in).toFixed(1) + "%" + (b.ev0 !== null ? ` · was ${sgn(b.ev0)}` : "") : ""}</div>` +
       `<div class="nums">${nums}</div>` +
       (legs ? `<div class="legs">${legs}${kept ? ` <span title="This leg has no book of its own to read (a higher line modelled from the main one, or held inside Kalshi's bid and ask): it kept its fair value.">(* not re-read)</span>` : ""}</div>` : "") +
-      (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") + `</div>`;
+      (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") + ((cashOf(b) || {}).html || "") + `</div>`;
   }
   $("rows").innerHTML = html;
 }
