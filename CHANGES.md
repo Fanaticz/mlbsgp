@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Novig and Kalshi cards: a Min EV under zero lists slips under fair
+Max, 12-01, CBB on All combos with Min EV -10: the top line read "278 at -10% or better of 379 priced" over a single card, the one slip above fair. "Why is just one play showing."
+
+- The card pages hid every slip under fair that had no money on it, whatever Min EV said (11-28: no need to show negatives). The count in the top line did follow Min EV, so the two disagreed.
+- Now (`public/nba_scan.html`): a slip under fair is listed when Min EV is set under zero and the slip is at Min EV or better. At Min EV 0 or above nothing changes: no negatives, on Plays or All combos.
+
 ### Polymarket: a leg is not priced off dust orders
 Max, 12-1: Simons 4+ assists · 15+ PRA showed +74.1%, the assists leg at +102 with the books at +420 to +480.
 
