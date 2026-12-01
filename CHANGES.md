@@ -2,6 +2,15 @@
 
 ## 2026-12-01 session
 
+### Open bets: CLV is the price, not the fair value; each leg's fair value when bet beside today's
+Max, 12-1, a card with CLV −12.8% under "+331 → +394" (the two fair values): "That's not right for CLV. CLV should be what price is now, not what FV is now. Also, save the FV of each line so we can track which ones move."
+
+- **CLV** = what $1 paid when bet ÷ what $1 pays on the same slip now − 1, with the two prices under it (price taken → price now). Above zero the bet was bought at a better price than the book gives now. No fair value is in it.
+- The price now is the book's last answer for the slip on its board (`x_now`, `x_at` from `/api/nba/open-bets`: a board row's `slip_x`, which a pass asks; the row a bet carries is the price it was bought at, and is not used). The box says how old it is past ten minutes. Where cash-outs were read, the price now is the makers' cheapest Yes in those same answers (`x` from `scan_kalshi.py --cashout`), which is read on the spot. A slip on no board and not asked has no price now: "—".
+- The lot's CLV on the second tile is the same, by the dollars in, over the bets with a price now (it says how many). The change in expected profit from the fair values moving is still there, named as that.
+- Each leg shows its fair chance when bet → now, coloured where it has moved half a point or more. The bet-time values are the ledger's (every kept bet has its slip as bought, each leg with its fair chance); a slip bought more than once is its bets' own, by stake; a Kalshi bet from before the ledger uses the row the Bet button bought it on. Read only with the Kalshi passcode, as the ledger is.
+- "Read cash-outs" asks the bets under fair, those whose fair chance has fallen since the bet, and those whose CLV is under zero.
+
 ### Cash-outs: a table, not a line of prose a bet
 Max, 12-1: "How am I supposed to read this wall of text" (22 bets asked, a sentence each).
 

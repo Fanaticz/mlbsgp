@@ -3021,11 +3021,12 @@ def cashouts(held, a):
     held, the answers read as a pass reads them, and the request withdrawn. Nothing is accepted: this sells
     nothing. An answer carries two bids, one for each side; the one for Yes is what a maker pays to take
     the position, a contract. Returns [{"ticker", "bid" (the best Yes bid, dollars a contract, or None),
-    "net" (the bid less the taker fee on the sale), "quotes" (open answers on the last read), "why"}].
+    "net" (the bid less the taker fee on the sale), "x" (what $1 pays on the same combo bought now, after the
+    fee: the cheapest Yes among the same answers, the slip's price now), "quotes" (open answers on the last read), "why"}].
     A combo with a request already open (a pass or a bet asking a price on it) is left alone, never
     withdrawn: its row says to read again."""
     def one(h):
-        row = {"ticker": h.get("ticker"), "bid": None, "net": None, "quotes": 0, "why": None}
+        row = {"ticker": h.get("ticker"), "bid": None, "net": None, "x": None, "quotes": 0, "why": None}
         try:
             n = abs(float(h.get("contracts") or 0))
         except (TypeError, ValueError):
@@ -3041,13 +3042,13 @@ def cashouts(held, a):
                               else "the game is over or the market is closed" if d.get("code") == "rfq_market_not_open"
                               else f"Kalshi would not take the request: {st} {d.get('code') or d.get('message') or ''}".strip())
                 return row
-            best, seen = None, 0
+            best, seen, no = None, 0, None
             try:
                 for _ in range(a.polls):
                     time.sleep(a.wait / a.polls)
                     st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
                     if st == 200:
-                        best, seen = None, 0   # the answers as they stand on this read
+                        best, seen, no = None, 0, None   # the answers as they stand on this read
                     for q in d.get("quotes") or []:
                         if q.get("status", "open") != "open":
                             continue
@@ -3058,9 +3059,15 @@ def cashouts(held, a):
                             continue
                         if 0 < yb < 1:
                             best = max(best or 0, yb)
+                        try:
+                            nb = float(q.get("no_bid_dollars") or 0)
+                        except (TypeError, ValueError):
+                            nb = 0
+                        if 0 < nb < 1:
+                            no = max(no or 0, nb)   # the highest No bid is the cheapest Yes, as a pass reads it
             finally:
                 call("DELETE", f"/communications/rfqs/{rfq}")
-            row.update(bid=best, net=round(best - FEE * best * (1 - best), 4) if best else None, quotes=seen,
+            row.update(bid=best, net=round(best - FEE * best * (1 - best), 4) if best else None, x=round(slip_x(1 - no), 4) if no else None, quotes=seen,
                        why=None if best else "the makers answered with no bid for it" if seen else "no maker answered")
         except Refused as e:
             row["why"] = f"Kalshi refused the request: {e}"
