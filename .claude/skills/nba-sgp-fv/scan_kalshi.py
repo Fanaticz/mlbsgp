@@ -3149,7 +3149,7 @@ def main():
                     help="slips asked at once on a pass (1: one at a time, as before 11-27; 4, then 8 until 12-1). A slip is mostly the wait for the makers, "
                          "and on the Advanced tier (300 tokens a second, an RFQ and its withdrawal 10 each) the key's budget is far above 20 slips in flight")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
-    ap.add_argument("--unit", type=float, default=200.0, help="dollars in one unit on the Kalshi boards (Max, 11-24: 1u = $200; $100 from 11-16)")
+    ap.add_argument("--unit", type=float, default=250.0, help="dollars in one unit on the Kalshi boards (Max, 12-1: 1u = $250; $200 from 11-24, $100 from 11-16)")
     ap.add_argument("--kelly", type=float, default=0.25)
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")

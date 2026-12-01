@@ -68,7 +68,7 @@ function settings(env) {
     update: Math.max(0, num(env.ALERT_UPDATE_STEP, 2)),
     perGame: Math.max(0, Math.round(num(env.ALERT_MAX_PER_GAME, 0))),
     minTtl: num(env.ALERT_MIN_TTL_S, 10),
-    unit: num(env.ALERT_UNIT, 200),
+    unit: num(env.ALERT_UNIT, 250),
     qkCap: Math.max(0, num(env.ALERT_QK_CAP, 1)),
     betDrop: Math.min(90, Math.max(0, num(env.ALERT_BET_DOWN_DROP, 10))),
     betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),

@@ -2,6 +2,13 @@
 
 ## 2026-12-01 session
 
+### Scanner: one unit is $250
+Max, 12-1: "let's up units to $250".
+
+- The QK $ on every scanner tab, the cards' "in of QK $", the Bet button's stake and the Growth figure (`UNIT` in `public/nba_scan.html`), and `--unit` in `scan_kalshi.py` and `scan_polymarket.py`, are at $250 a unit; all were $200. QK in units is unchanged: 0.45u is now $111, was $89. The Discord message is in units and does not change.
+- A card that read "his QK $ is on" at $200 has room again: a quarter more.
+- **Checked**: the page's script parses, `py_compile`. The page was not opened.
+
 ### Kalshi boards: Novig's price is asked for the best slip first, and a lost quote is asked again
 Max, 12-1, a screenshot of Ty Jerome on the Kalshi NBA tab: "Novig not being pulled for Kalshi plays." His two three-leg slips (+41.1%, +27.6%) showed "Novig —"; a +11.9% pair under them had its price.
 

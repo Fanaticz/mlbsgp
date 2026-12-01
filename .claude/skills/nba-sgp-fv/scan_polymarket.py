@@ -749,7 +749,7 @@ def main():
     ap.add_argument("--polls", type=int, default=1, help="reads of the answers within --wait (reading quotes is 1 a second for the account)")
     ap.add_argument("--workers", type=int, default=4, help="slips in flight at once: their waits overlap, the calls stay 1 a second")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
-    ap.add_argument("--unit", type=float, default=200.0)
+    ap.add_argument("--unit", type=float, default=250.0)
     ap.add_argument("--kelly", type=float, default=0.25)
     ap.add_argument("--top", type=int, default=25)
     a = ap.parse_args()
