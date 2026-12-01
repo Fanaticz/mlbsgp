@@ -2323,6 +2323,9 @@ def finish(c, yes, unit, kelly):
     return c
 
 
+HELD_S = 20 * 60     # how long after it was priced a row's leg may keep its fair value when no book on it is tight any more
+
+
 def novig_leg(c, i, L, m, a, memo):
     """A refreshed row's leg whose Kalshi book is no longer tight (Max, 11-29: Williams 5+ points,
     49 / 68 on Kalshi with Novig 51 / 55 on 5.5: use Novig's line for it, and show the slip if it is
@@ -2399,6 +2402,16 @@ def reprice(c, a, read=None, memo=None):
             # Novig's book on the line, or its main line shifted); with neither, an old fair value under a new
             # price is worse than no row.
             why = novig_leg(c, i, L, book[L["id"]], a, memo)
+            if why and 0 < bid < offer < 1 and time.time() - (c.get("at") or 0) <= HELD_S:
+                # Neither book is tight on the leg now, and the row was priced minutes ago off one that was (Max,
+                # 12-1: Shannon 15+ points · 4+ rebounds at 3.21x with FanDuel at +165, "this play is good", and the
+                # Bet button answered that 4+ rebounds had no tight book). The fair value the row was shown at
+                # stands, held inside Kalshi's bid and ask as they are now, and the row is marked rough (~).
+                p = min(max(L["p"] if L.get("yes", True) else 1 - L["p"], bid), offer)
+                p = p if L.get("yes", True) else 1 - p
+                L.update(p=p, fair=sgp.american(p), width=offer - bid, src="held")
+                c["rough"] = True
+                why = None
             if why:
                 return why
             if read is not None:
