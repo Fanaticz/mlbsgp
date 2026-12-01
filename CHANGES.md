@@ -2,6 +2,11 @@
 
 ## 2026-12-01 session
 
+### Cash-outs: a table, not a line of prose a bet
+Max, 12-1: "How am I supposed to read this wall of text" (22 bets asked, a sentence each).
+
+- The bets asked are a table under the "Cash-outs read" line: bet (legs beneath), cash out, worth at today's fair value, and the bid against fair as a percent with the call under it (CASH OUT, even, hold). Whole dollars. Nearest to a sale first. A row goes to its bet.
+
 ### Cash-outs: the negative CLV bets are asked too
 Max, 12-1: "Quote the negative CLV ones too."
 

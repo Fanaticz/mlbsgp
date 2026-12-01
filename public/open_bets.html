@@ -31,6 +31,15 @@
   .bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:0 0 12px; }
   .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
   .note b { color:var(--txt); font-weight:600; }
+  /* The cash-outs read: a row a bet. */
+  .cash { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; font-variant-numeric:tabular-nums; color:var(--txt); }
+  .cash th { color:var(--muted); font-size:10.5px; font-weight:500; text-transform:uppercase; letter-spacing:.03em; text-align:right; padding:0 0 4px 10px; white-space:nowrap; }
+  .cash th:first-child, .cash td:first-child { text-align:left; padding-left:0; }
+  .cash td { text-align:right; padding:6px 0 6px 10px; border-top:1px solid var(--line); vertical-align:top; white-space:nowrap; }
+  .cash td:first-child { white-space:normal; overflow-wrap:anywhere; }
+  .cash td.l { text-align:left; white-space:normal; color:var(--muted); }
+  .cash small { display:block; color:var(--muted); font-size:11.5px; font-weight:400; }
+  .cash tr { cursor:pointer; }
   .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
   .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px;
     display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; }
@@ -193,19 +202,18 @@ const bid = b => "bet-" + String(b.ticker).replace(/[^A-Za-z0-9_-]/g, "_");
 function cashOf(b) {
   const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
   if (!c || b.no || !(b.pays > 0)) return null;
-  if (!(c.net > 0)) return { html: `<div class="why">Cash out: ${esc(c.why || "no bid")}.</div>`, take: 0, short: `no cash-out: ${esc(c.why || "no bid")}` };
+  if (!(c.net > 0)) return { html: `<div class="why">Cash out: ${esc(c.why || "no bid")}.</div>`, take: 0, row: { call: "no bid", why: c.why || "no bid" } };
   const cash = b.pays * c.net, live = b.starts && b.starts <= Date.now(), sure = b.ok && b.fresh && !live;
   const worth = b.ok ? b.p * b.pays : null, diff = worth === null ? null : cash - worth;
   const moved = b.p0 > 0 && b.ok ? (b.p < b.p0 - 0.005 ? ` The line has moved against it (fair ${am(b.p0)} when bet, ${am(b.p)} now).` : b.p > b.p0 + 0.005 ? ` The line has moved its way (fair ${am(b.p0)} when bet, ${am(b.p)} now).` : "") : "";
   const head = `Cash out now <b>${usd(cash)}</b> (${sgn(cash - b.in)} on the ${usd(b.in)} in; makers bid ${(100 * c.bid).toFixed(1)}¢ a contract, ${(100 * c.net).toFixed(1)}¢ after the fee)`;
-  if (worth === null) return { html: `<div class="why">${head}. No fair value to set it against.</div>`, take: 0, short: `cash out <b>${usd(cash)}</b> · no fair value to set it against` };
+  if (worth === null) return { html: `<div class="why">${head}. No fair value to set it against.</div>`, take: 0, row: { cash, call: "no fair value" } };
   const versus = ` · worth <b>${usd(worth)}</b> at ${sure ? "today's" : "the last"} fair value`;
-  const nums = `cash out <b>${usd(cash)}</b> · worth <b>${usd(worth)}</b>`;
-  if (!sure) return { short: `${nums} at an old fair value · no call`, html: `<div class="why">${head}${versus}: ${live ? "the game is under way, so that fair value is from before it started and says nothing of the score" : "that fair value was not read again today"}. Not a call either way.${moved}</div>`, take: 0 };
-  if (diff > 0) return { short: `${nums} · <b class="pos">CASH OUT, ${usd(diff)} over fair</b>`, html: `<div class="why" style="color:var(--pos)"><b>CASH OUT</b>: ${head}${versus}. Selling beats holding by <b>${usd(diff)}</b> (${(100 * diff / worth).toFixed(1)}% over fair).${moved}</div>`, take: diff };
+  if (!sure) return { row: { cash, worth, diff, call: live ? "started" : "old fair value" }, html: `<div class="why">${head}${versus}: ${live ? "the game is under way, so that fair value is from before it started and says nothing of the score" : "that fair value was not read again today"}. Not a call either way.${moved}</div>`, take: 0 };
+  if (diff > 0) return { row: { cash, worth, diff, call: "CASH OUT", c: "pos" }, html: `<div class="why" style="color:var(--pos)"><b>CASH OUT</b>: ${head}${versus}. Selling beats holding by <b>${usd(diff)}</b> (${(100 * diff / worth).toFixed(1)}% over fair).${moved}</div>`, take: diff };
   // Inside 2% of fair there is nothing in it either way on expectation: selling only takes the risk off.
-  if (-diff <= 0.02 * worth) return { short: `${nums} · about even (${usd(-diff)} under fair)`, html: `<div class="why" style="color:var(--txt)"><b>About even</b>: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (${(100 * -diff / worth).toFixed(1)}% under fair) and takes the risk off.${moved}</div>`, take: 0, even: 1 };
-  return { short: `${nums} · hold: the bid is ${usd(-diff)} (${(100 * -diff / worth).toFixed(1)}%) under fair`, html: `<div class="why" style="color:var(--muted)">Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).${moved}</div>`, take: 0 };
+  if (-diff <= 0.02 * worth) return { row: { cash, worth, diff, call: "even" }, html: `<div class="why" style="color:var(--txt)"><b>About even</b>: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (${(100 * -diff / worth).toFixed(1)}% under fair) and takes the risk off.${moved}</div>`, take: 0, even: 1 };
+  return { row: { cash, worth, diff, call: "hold", c: "neg" }, html: `<div class="why" style="color:var(--muted)">Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).${moved}</div>`, take: 0 };
 }
 
 function render() {
@@ -249,12 +257,17 @@ function render() {
   }
   if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
   parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here.`);
-  // The bets asked, each with its answer, at the top: among fifty bets the lines on the bets themselves are
-  // not found (Max, 12-1: "cash out didn't work", with four read and four held). A line goes to its bet.
-  const asked = CASH && !CASH.error ? bets.map(b => ({ b, c: cashOf(b) })).filter(x => x.c).sort((x, y) => y.c.take - x.c.take) : [];
-  $("note").innerHTML = parts.join(" ") + (asked.length ? `<div style="margin-top:8px">` + asked.map(({ b, c }) =>
-    `<div style="margin:4px 0"><a href="#${esc(bid(b))}" style="color:var(--txt)">${esc(b.player || b.title || b.label || "Kalshi bet")}${b.player && b.label ? " · " + esc(b.label) : ""}</a>: ${c.short}</div>`).join("") + `</div>` : "");
-  if (!bets.length) { $("rows").innerHTML = `<div class="empty">No open bets. Kalshi combos show once this device has the Kalshi passcode; Novig bets once they are saved with “I bet” on the scanner.</div>`; return; }
+  // The bets asked, each with its answer, in a table at the top: among fifty bets the lines on the bets
+  // themselves are not found (Max, 12-1: "cash out didn't work", with four read and four held), and a line of
+  // prose a bet is a wall of text. Nearest to a sale first: the bid against fair, as a share of fair. A row goes to its bet.
+  const share = c => c.row.worth > 0 ? c.row.diff / c.row.worth : -Infinity;
+  const asked = CASH && !CASH.error ? bets.map(b => ({ b, c: cashOf(b) })).filter(x => x.c).sort((x, y) => share(y.c) - share(x.c)) : [];
+  const d0 = v => "$" + Math.round(v).toLocaleString();
+  $("note").innerHTML = parts.join(" ") + (asked.length ? `<table class="cash"><thead><tr><th>Bet</th><th>Cash out</th><th>Worth</th><th>Bid vs fair</th></tr></thead><tbody>` + asked.map(({ b, c }) => { const r = c.row;
+    return `<tr onclick="location.hash='${esc(bid(b))}'"><td><b>${esc(b.player || b.title || b.label || "Kalshi bet")}</b>${b.player && b.label ? `<small>${esc(b.label)}</small>` : ""}</td>` +
+      (r.cash === undefined ? `<td colspan="3" class="l">${esc(r.why)}</td>` :
+        `<td>${d0(r.cash)}</td><td>${r.worth === undefined ? "—" : d0(r.worth)}</td>` +
+        `<td class="${r.c || ""}">${r.worth > 0 ? `<b>${pct1(r.diff / r.worth)}</b>` : ""}<small>${esc(r.call)}</small></td>`) + `</tr>`; }).join("") + `</tbody></table>` : "");
   const day = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "No start time";
   bets.sort((a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.player).localeCompare(String(b.player)) || (b.ev || 0) - (a.ev || 0));
   let html = "", last = null;
