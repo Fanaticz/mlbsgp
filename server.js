@@ -2545,7 +2545,7 @@ const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', '
                      kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'],
                      // The Polymarket NBA tab (Max, 12-1: make it a board like the Kalshi tabs): its three boards, priced by
                      // scan_polymarket.py. Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot
-                     // (a pass also asks Kalshi for each slip, on the owner's key); nvPoly tells them apart.
+                     // (one priced board at a time on the owner's keys); nvPoly tells them apart.
                      kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri'] };
 let NV_KQUEUE = [];
 function nvKNext() { while (!NV_KRUN && NV_KQUEUE.length) { const q = NV_KQUEUE.shift(); startNovigScan(q.league, q.wide); } }
@@ -2642,7 +2642,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     .concat(events.length ? ['--events', ...events] : []).concat(before ? ['--before', String(before)] : [])
     .concat(full ? ['--full-before', String(full)] : []);
   kalshi = !!kalshi && NV_LADDERS.includes(league);
-  if (kalshi || nvPoly(league)) args.push('--kalshi');   // a Polymarket pass always asks Kalshi for the same slip
+  if (kalshi) args.push('--kalshi');   // a Polymarket pass does not ask Kalshi (Max, 12-1: stick with Novig as the compare)
   // The last pass's best rows are asked first (scan.py --first), so the top
   // of the board is fresh minutes into a pass instead of whenever the pass
   // reaches each row (an NFL pass is about 50 minutes).
@@ -2729,7 +2729,7 @@ function startKalshiGroup(name, wide) {
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
   let proc;
   try {
-    proc = require('child_process').spawn(PYTHON, nvPoly(name) ? [PM_PY, '--json', '--kalshi', '--league', name.slice(6)] : [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    proc = require('child_process').spawn(PYTHON, nvPoly(name) ? [PM_PY, '--json', '--league', name.slice(6)] : [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     for (const B of Bs.values()) B.error = 'scan could not start: ' + e.message;
     return;
@@ -3261,7 +3261,7 @@ function nvRequote(league, wide, key, cb, kalshi) {
   NV_REQUOTE = true;
   const lg = NV_PY_LEAGUE(league);
   const args = [nvPoly(league) ? PM_PY : onKalshi ? NV_KALSHI_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
-    .concat((kalshi && NV_LADDERS.includes(league)) || nvPoly(league) ? ['--kalshi'] : []);
+    .concat(kalshi && NV_LADDERS.includes(league) ? ['--kalshi'] : []);
   let out = '', err = '', done = false, timer = null;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
   let proc;

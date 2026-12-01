@@ -249,6 +249,14 @@ Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over
 - `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
 - The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
+### Polymarket NBA: Novig is the only compare
+Max, 12-1: don't show Kalshi on that tab; stick with Novig as the compare.
+
+- A Polymarket slip shows its own price and Novig's for the same legs, with the amber "NOVIG PAYS MORE" line where Novig does. No Kalshi price, no Kalshi line in an opened row.
+- A Polymarket Fetch and ↻ no longer ask Kalshi at all, so a pass spends none of Kalshi's requests and is quicker.
+- The card's money line still counts what is on the player on Kalshi (one bankroll).
+- **Checked**: local server, made-up Polymarket answers, phone-sized browser: no "Kalshi" on any slip or opened row, Novig's price and amber line show. **Not checked**: a real pass.
+
 ### Polymarket NBA: a board, as the Kalshi tabs are
 Max, 12-1: make it a board like the Kalshi tabs. The probe page is gone; the POLYMARKET button now opens the scanner page with a Polymarket NBA tab.
 

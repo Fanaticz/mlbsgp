@@ -252,7 +252,7 @@
     <button data-league="cbb" title="College basketball: a game's spread with its total">CBB</button>
     <button data-league="kalshinbaall" hidden title="NBA: the four NBA boards in one list, best first. Fetch prices all four in one pass, player by player. The dropdown below shows one board alone.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player. The dropdown below shows one board alone.">Kalshi NFL</button>
-    <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its three boards in one list, best first, each slip with Kalshi's and Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NBA</button>
+    <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NBA</button>
     <button data-league="kalshinba3" hidden title="NBA: one player's Points + Threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi Pts + 3s</button>
     <button data-league="kalshinba" hidden title="NBA: a player's other pairs and each team's top two scorers, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Pairs</button>
     <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (points with two of rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
@@ -489,7 +489,7 @@ const KALSHI = l => String(l).startsWith("kalshi");
 // The Polymarket boards (Max, 12-1: make it a board like the Kalshi tabs): the Kalshi page opened with &poly,
 // behind the same passcode. Their names start "kalshipoly": the server keeps them with the Kalshi boards.
 // A Polymarket slip is not bought from here, so its card is the Novig page's (a tag that opens the game on
-// Polymarket, and "I bet" to note the bet), with Kalshi's and Novig's price for the same slip beside its own.
+// Polymarket, and "I bet" to note the bet), with Novig's price for the same slip beside its own (Max, 12-1: don't show Kalshi on that tab).
 const POLY = l => String(l).startsWith("kalshipoly");
 const PPAGE = KPAGE && new URLSearchParams(location.search).has("poly");
 const VEN = () => POLY(LEAGUE) ? "Polymarket" : "Kalshi";
@@ -586,11 +586,11 @@ function ncard(head, slips, card) {
 function nslip(c, on, last) {
   const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));
   const typed = KSTAKE.get(rk(c)) || "", pm = c.book === "polymarket", book = c.book === "dk" ? "DraftKings" : pm ? "Polymarket" : "Novig";
-  // A Polymarket slip: Kalshi's and Novig's price for the same legs beside its own, the higher of them in amber.
+  // A Polymarket slip: Novig's price for the same legs beside its own, in amber where it pays at least as much.
   const px = (name, x, link, why) => x ? `${name} <span class="sx${x >= c.slip_x ? " nvb" : ""}" title="What ${name}'s slip pays for the same legs${x >= c.slip_x ? ": at least what Polymarket pays" : ""}">${link ? nvOf(c, x.toFixed(2) + "x") : x.toFixed(2) + "x"}</span>` :
     c.stub || c.ghost ? null : `<span title="${esc(why)}">${name} —</span>`;
-  const beside = !pm ? [] : [px("Kalshi", c.kalshi_x, false, c.kalshi_why || "Kalshi was not asked"), px("Novig", c.novig_x, true, c.kind === "nest" ? "Novig won't combine these legs" : "Novig has no price for this slip")];
-  const more = !pm || c.ghost ? "" : [["KALSHI", c.kalshi_x, c.kalshi_ev, false], ["NOVIG", c.novig_x, c.novig_ev, true]].filter(o => o[1] > c.slip_x + 0.005).sort((a, b) => b[1] - a[1]).slice(0, 1)
+  const beside = !pm ? [] : [px("Novig", c.novig_x, true, c.kind === "nest" ? "Novig won't combine these legs" : "Novig has no price for this slip")];
+  const more = !pm || c.ghost ? "" : [["NOVIG", c.novig_x, c.novig_ev, true]].filter(o => o[1] > c.slip_x + 0.005).sort((a, b) => b[1] - a[1]).slice(0, 1)
     .map(o => `<div class="nvmore"><b>${o[3] ? nvOf(c, o[0] + " PAYS MORE") : o[0] + " PAYS MORE"}</b><span>${o[1].toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here${Number.isFinite(o[2]) ? ` · ${pct(o[2])} at ${o[0] === "KALSHI" ? "Kalshi" : "Novig"}` : ""}</span></div>`).join("");
   const inLine = mine.length ? `<span class="sin">✓ <b>${usd(total(mine))}</b> in` + (mine.length === 1 && mine[0].x ? ` at ${mine[0].x.toFixed(2)}x` : mine.length > 1 ? ` in ${mine.length} bets` : "") + `</span>` : "";
   const tag = !qk ? "" : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
@@ -606,7 +606,7 @@ function nslip(c, on, last) {
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}</span></div>` +
-    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket, Kalshi and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` + more +
+    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` + more +
     (inLine || tag || save ? `<div class="s3 kbetrow betform">${inLine}${tag}${save}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
@@ -1026,7 +1026,7 @@ function lbetLine(c) {
 }
 // The same, spelt out in the opened row.
 const kalTech = c => {
-  if (c.book === "kalshi" || !(c.kalshi_x || c.kalshi_why)) return null;
+  if (c.book === "kalshi" || c.book === "polymarket" || !(c.kalshi_x || c.kalshi_why)) return null;
   const link = /^https:\/\/kalshi\.com\//.test(c.kalshi_url || "") ? ` · <a href="${esc(c.kalshi_url)}" target="_blank" rel="noopener" style="color:inherit">its game on Kalshi ↗</a>` : "";
   if (!c.kalshi_x) return `${esc(kwhy(c))}${link}`;
   const d = c.kalshi_x / c.slip_x - 1;
@@ -1359,7 +1359,7 @@ function render() {
   }
   document.getElementById("foot").innerHTML = POLY(LEAGUE) ?
     `Polymarket NBA: the Kalshi NBA slips asked as Polymarket US combos, on three boards (Pts + 3s; the other pairs, teammates and combined stats; three legs on a high scorer). Every leg is a Yes on a milestone (25+ points is Over 24.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as the Kalshi boards price theirs. Polymarket lists points, rebounds, assists, threes and points + rebounds + assists, a game at a time in the hours before its tip, so early in the day the list is short. ` +
-    `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Kalshi and Novig for the same legs: each slip shows all three prices, with an amber line where one of the others pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). ` +
+    `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Novig for the same legs: each slip shows both prices, with an amber line where Novig pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). ` +
     `Nothing is bought from this page: a slip’s green tag opens the game on Polymarket, where you build the combo, and <b>I bet</b> notes the bet on this device so the player’s card counts it. Press ↻ on a slip to price it again. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
     GROUP() ?
     `Kalshi ${GROUP().sport}: the ${GROUP().n} ${GROUP().sport} boards in one list, slips at Min EV or better, best first, for games that haven’t started. <b>Fetch</b> prices all ${GROUP().n} in one pass (${GROUP().boards.map(b => BOARD[b]).join(", ")}), player by player: every slip of a player on every board is asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far each board is, and <b>Stop</b> ends the pass. Fetch empties the list first: it then holds only what this Fetch has priced, filling in board by board as Kalshi answers (a slip you have bet keeps a dimmed row until its board reaches it). A run you stop leaves the boards it didn’t reach empty. All ${GROUP().n} is as many new combos as fetching each board in turn, against Kalshi’s 5,000 a week${LEAGUE === "kalshinflall" ? " (up to 200 a board, 600 a Fetch, next day of games first)" : ""}. ` +
