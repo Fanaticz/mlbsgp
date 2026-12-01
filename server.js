@@ -2542,7 +2542,11 @@ let NV_KRUN = null;  // the same for a Kalshi board: its own slot, so it runs be
 // come, as { league, wide }. A pass that fails or times out moves on to the next; Stop ends the lot.
 // The Kalshi NFL tab is the same over its three boards (Max, 11-26: let's combine NFL too).
 const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline'],
-                     kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'] };
+                     kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'],
+                     // The Polymarket NBA tab (Max, 12-1: make it a board like the Kalshi tabs): its three boards, priced by
+                     // scan_polymarket.py. Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot
+                     // (a pass also asks Kalshi for each slip, on the owner's key); nvPoly tells them apart.
+                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri'] };
 let NV_KQUEUE = [];
 function nvKNext() { while (!NV_KRUN && NV_KQUEUE.length) { const q = NV_KQUEUE.shift(); startNovigScan(q.league, q.wide); } }
 let NV_LAST_END = 0; // when the last pass ended, however it ended
@@ -2574,7 +2578,7 @@ try {
   }
 } catch (_) { /* no saved boards yet */ }
 
-const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', dknba: 'nba', kalshinba: 'nba', kalshinba3: 'nba', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
+const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', dknba: 'nba', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.
 const NV_DK_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_dk.py');
 // Every board but 'nba' (the default). 'nbateam' is the NBA Team board:
@@ -2584,7 +2588,11 @@ const NV_DK_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_d
 // high scorers, 11-21; 'kalshinfltri' the NFL three-leg slips, 11-23), signed with
 // KALSHI_KEY_ID / KALSHI_PRIVATE_KEY. Fetch only, like the DK board.
 const NV_KALSHI_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_kalshi.py');
-const NV_OWN_SCRIPT = { dknba: NV_DK_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY };
+// The Polymarket boards: the Kalshi NBA slips asked as Polymarket US combos (scan_polymarket.py), signed with
+// POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY. Fetch only. Nothing is bought from here: the script has no call that trades.
+const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
+const nvPoly = league => String(league).startsWith('kalshipoly');
+const NV_OWN_SCRIPT = { kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, dknba: NV_DK_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY };
 const nvKalshi = league => String(league).startsWith('kalshi');
 // The Ladder boards (Max, 11-27: their own tab, off the Novig one; and look up Novig and Kalshi,
 // to see a slip taken on Novig isn't better on Kalshi). A pass on one asks Novig as before, then
@@ -2592,7 +2600,7 @@ const nvKalshi = league => String(league).startsWith('kalshi');
 // Kalshi asks are signed with the owner's key, so the Ladder boards answer only to a request that
 // carries the Kalshi passcode as well as the scanner's (423 without it, as the Kalshi boards).
 const NV_LADDERS = ['ladder', 'nflladder'];
-const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'dknba', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer'];
+const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'dknba', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri'];
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
 // page's game picker: [{ id, name, starts }]. One catalog read, kept 2 minutes.
 const NV_GAMES = new Map();   // python league -> { at, games }
@@ -2634,7 +2642,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     .concat(events.length ? ['--events', ...events] : []).concat(before ? ['--before', String(before)] : [])
     .concat(full ? ['--full-before', String(full)] : []);
   kalshi = !!kalshi && NV_LADDERS.includes(league);
-  if (kalshi) args.push('--kalshi');
+  if (kalshi || nvPoly(league)) args.push('--kalshi');   // a Polymarket pass always asks Kalshi for the same slip
   // The last pass's best rows are asked first (scan.py --first), so the top
   // of the board is fresh minutes into a pass instead of whenever the pass
   // reaches each row (an NFL pass is about 50 minutes).
@@ -2721,7 +2729,7 @@ function startKalshiGroup(name, wide) {
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
   let proc;
   try {
-    proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    proc = require('child_process').spawn(PYTHON, nvPoly(name) ? [PM_PY, '--json', '--kalshi', '--league', name.slice(6)] : [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     for (const B of Bs.values()) B.error = 'scan could not start: ' + e.message;
     return;
@@ -3252,14 +3260,14 @@ function nvRequote(league, wide, key, cb, kalshi) {
   if (NV_REQUOTE) return cb('another slip is being refreshed', null, 429);
   NV_REQUOTE = true;
   const lg = NV_PY_LEAGUE(league);
-  const args = [onKalshi ? NV_KALSHI_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
-    .concat(kalshi && NV_LADDERS.includes(league) ? ['--kalshi'] : []);
+  const args = [nvPoly(league) ? PM_PY : onKalshi ? NV_KALSHI_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
+    .concat((kalshi && NV_LADDERS.includes(league)) || nvPoly(league) ? ['--kalshi'] : []);
   let out = '', err = '', done = false, timer = null;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
   let proc;
   try { proc = require('child_process').spawn(PYTHON, args, { stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (e) { return finish('could not start: ' + e.message, null, 502); }
-  timer = setTimeout(() => { proc.kill(); finish((onKalshi ? 'Kalshi' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
+  timer = setTimeout(() => { proc.kill(); finish((nvPoly(league) ? 'Polymarket' : onKalshi ? 'Kalshi' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish('could not start: ' + e.message, null, 502));
@@ -3299,6 +3307,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const x = Number((req.body || {}).x);
   const ladder = NV_LADDERS.includes(league);
   if (!nvKalshi(league) && !ladder) return res.status(423).json({ error: 'locked' });
+  if (nvPoly(league)) return res.status(400).json({ error: 'A Polymarket slip is not bought from here: open it on Polymarket.' });
   if (!nvKalshiAuth(req, res)) return;
   if (NV_KBET.off) return res.status(409).json({ error: 'Betting is off: ' + NV_KBET.off });
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
@@ -3426,6 +3435,7 @@ const nvProbOf = fair => (Number.isFinite(fair) && fair !== 0 ? (fair > 0 ? 100 
 function nvReviewer(board, row) {
   const lg = NV_PY_LEAGUE(board);
   // (a college or soccer row is not read again off its own book, but is held to Kalshi's book on the markets the bet is on)
+  if (nvPoly(board) || row.book === 'polymarket') return null;   // a Polymarket row's legs are not Kalshi markets
   if (row.book === 'kalshi' || nvKalshi(board)) return ['nba', 'nfl', 'cbb', 'cfb', 'soccer'].includes(lg) ? { py: NV_KALSHI_PY, lg } : null;
   if (NV_OWN_SCRIPT[board]) return null;
   return ['nba', 'nfl', 'nhl'].includes(lg) ? { py: NV_SCAN_PY, lg } : null;
@@ -3488,7 +3498,7 @@ async function nvOpenBets(notes, kalshiOk) {
   }
   for (const b of live) {
     if (taken.has(b)) continue;
-    const onK = nvKalshi(String(b.board));
+    const onK = nvKalshi(String(b.board)) && !nvPoly(String(b.board));   // a Polymarket bet is a note on the device, not a Kalshi position
     // Kalshi's own list was read and holds no such position: the combo has settled or was sold. Kept only while the list may not have caught up.
     if (onK && kalshi.read && Number(b.at) < now - 5 * 60 * 1000) continue;
     const row = onBoard(String(b.board), String(b.key)) || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
@@ -3581,44 +3591,5 @@ app.post('/api/nba/novig-push', async (req, res) => {
 });
 
 app.get('/healthz', (_req, res) => res.send('ok'));
-
-// The Polymarket US probe (Max, 12-1: the Polymarket key is on Railway): scan_polymarket.py run here, where
-// POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY are, and its printed lines read back by public/polymarket.html.
-// Not a board: nothing is kept, and the script has no call that trades. Both passcodes, as the Kalshi boards
-// (a pass asks with the owner's keys). One run at a time; a run is ended after 30 minutes.
-//   GET /api/polymarket/probe                 where the last run stands, and what it has printed
-//   ...?start=check|list|dry|nba|nba3|nbatri  start that run (409 while one is going); &kalshi=1 asks Kalshi too, &max=N slips
-//   ...?stop=1                                end the run
-const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
-const PM_MODES = { check: ['--check'], list: ['--list'], dry: ['--dry'], nba: ['--league', 'nba'], nba3: ['--league', 'nba3'], nbatri: ['--league', 'nbatri'] };
-let PM_RUN = null;   // { mode, started, ended, code, out, proc }
-app.get('/api/polymarket/probe', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
-  const sc = nvCheck(req, 'scan');
-  if (!sc.ok) return nvDeny(res, sc);
-  if (!nvKalshiAuth(req, res)) return;
-  if (req.query.stop === '1' && PM_RUN && !PM_RUN.ended) PM_RUN.proc.kill();
-  const mode = String(req.query.start || '');
-  if (mode) {
-    if (!Object.prototype.hasOwnProperty.call(PM_MODES, mode)) return res.status(400).json({ error: 'start is one of ' + Object.keys(PM_MODES).join(', ') });
-    if (PM_RUN && !PM_RUN.ended) return res.status(409).json({ error: 'a ' + PM_RUN.mode + ' run is going' });
-    const kalshi = req.query.kalshi === '1' && !['check', 'list', 'dry'].includes(mode);
-    if (kalshi && NV_KRUN) return res.status(409).json({ error: 'a Kalshi board is being fetched: wait for it, or run without Kalshi' });
-    const max = Math.min(200, Math.max(1, parseInt(req.query.max, 10) || 60));
-    const args = ['-u', PM_PY].concat(PM_MODES[mode], PM_MODES[mode][0] === '--league' ? ['--max', String(max)] : [], kalshi ? ['--kalshi'] : []);
-    const run = PM_RUN = { mode: mode + (kalshi ? ' + Kalshi' : ''), started: Date.now(), ended: 0, code: null, out: '', proc: null };
-    try { run.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch (e) { run.ended = Date.now(); run.out = 'could not start: ' + e.message; return res.status(500).json({ error: run.out }); }
-    const take = b => { run.out = (run.out + b.toString()).slice(-200000); };
-    run.proc.stdout.on('data', take);
-    run.proc.stderr.on('data', take);
-    const timer = setTimeout(() => { take('\nended after 30 minutes\n'); run.proc.kill(); }, 30 * 60 * 1000);
-    run.proc.on('error', e => { take('\n' + e.message + '\n'); run.ended = run.ended || Date.now(); clearTimeout(timer); });
-    run.proc.on('close', code => { run.code = code; run.ended = Date.now(); clearTimeout(timer); });
-  }
-  const r = PM_RUN;
-  res.json(r ? { mode: r.mode, started: r.started, ended: r.ended, running: !r.ended, code: r.code, out: r.out } : { running: false, out: '' });
-});
 
 app.listen(PORT, '0.0.0.0', () => console.log('Listening on 0.0.0.0:' + PORT));

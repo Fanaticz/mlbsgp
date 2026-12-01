@@ -1,4 +1,49 @@
 #!/usr/bin/env python3
+"""Polymarket US NBA boards: the Kalshi NBA boards' slips, priced as Polymarket US combos.
+
+  python3 scan_polymarket.py --dry      # the slips it would ask, no price asked (no key needed)
+  python3 scan_polymarket.py --list     # what Polymarket lists tonight and how tight its books are (no key needed)
+  python3 scan_polymarket.py --check    # is the key accepted? (reads the RFQ user id, asks nothing)
+  python3 scan_polymarket.py            # ask them and print the best, with Novig's price beside each
+  python3 scan_polymarket.py --kalshi   # and Kalshi's price for the same slip (needs the Kalshi key too)
+  python3 scan_polymarket.py --league nba3 | nba | nbatri | nbaall   # Points + Threes alone, the other pairs, three legs, all three
+  python3 scan_polymarket.py --json     # one JSON event per line (server.js: the Polymarket NBA tab)
+  python3 scan_polymarket.py --requote  # the one slip given as JSON on stdin, priced again (the page's refresh)
+
+It began as a probe (Max, 11-29: should we look at Polymarket) and is the Polymarket NBA
+tab's scanner since 12-1 (make it a board like the Kalshi tabs). Each slip is asked of
+Polymarket, then of Novig and, with --kalshi, of Kalshi for the same legs, so a row
+shows which of the three pays most.
+
+The slips are scan_kalshi.candidates' own, read off Polymarket's markets in place of
+Kalshi's: its props are milestones too ("25+ points" is Over 24.5), listed for points,
+rebounds, assists, threes and PRA (no points + rebounds, points + assists or rebounds +
+assists, so 5 of the 15 combined-stat pairings). Each leg sits on the milestone beside
+Novig's main line and is priced off the tighter of Novig's book and Polymarket's own,
+by the same rule as the Kalshi boards (scan.two_books), so a row's fair value is the
+one the Kalshi board would show wherever the two list the same line. Points milestones
+are 5 apart here, as on Kalshi.
+
+Price: a combo here is an instrument with its own order book, and a request for quote
+is how a price is asked. For each slip: create the combo (POST /v1/combos, every leg
+SIDE_BUY), send a request for --stake dollars (POST /v1/rfqs), wait --wait seconds,
+read the makers' answers (GET /v1/rfqs/quotes?rfqId=), close the request (DELETE
+/v1/rfqs/{id}). A maker answers with buyPrice, what a buyer pays a contract; the
+lowest is taken. The fee is the combo taker curve on top, a contract at price p:
+  p x [THETA x (1 - p) + 0.06 x (1 - p)^4],  THETA 0.0695 for every trade sent by API
+(docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). Nothing here accepts
+a quote or places an order: the script has no call that trades.
+
+Limits (docs.polymarket.us/api-reference/rate-limits, combos/overview): creating
+combos and requests share 1 a second, reading quotes is 1 a second, and an account may
+create 3,000 new combos a week (an existing combo does not count). So a slip is two
+seconds of calls: --workers slips are in flight at once so their waits overlap, the
+calls themselves stay a second apart, and a board asks at most MAX slips a pass.
+
+Every call that asks is signed with the account's API key (polymarket.us/developer):
+  POLYMARKET_KEY_ID       the key id
+  POLYMARKET_SECRET_KEY   the secret key (base64, shown once when the key is made)
+The market data (--dry, --list) is public.
 """Polymarket US probe: the Kalshi NBA boards' slips, priced as Polymarket US combos.
 
   python3 scan_polymarket.py --dry      # the slips it would ask, no price asked (no key needed)
@@ -44,9 +89,11 @@ import argparse
 import base64
 import calendar
 import json
+import math
 import os
 import statistics
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -67,6 +114,10 @@ POST_S = 1.05         # between two creating calls (combos and requests share 1 
 READ_S = 1.05         # between two reads of quotes
 REFUSED_AFTER = 3     # this many 401 / 403 answers with no price at all: stop
 SEEN = {}
+# The boards (server.js: the Polymarket NBA tab): Points + Threes alone, the other pairs with teammates and
+# combined stats, three legs on the high scorers. --league nbaall prices all three in one pass.
+BOARDS = ("nba3", "nba", "nbatri")
+MAX = {"nba3": 120, "nba": 120, "nbatri": 80}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
 
 kalshi_props = K.kalshi_props   # Kalshi's own, kept for --kalshi before candidates() is pointed at Polymarket's
 
@@ -221,11 +272,15 @@ def slip_x(p):
 
 
 _last = {"post": 0.0, "read": 0.0}
+_pace_lock = threading.Lock()
 
 
 def _pace(kind, gap):
-    time.sleep(max(0.0, _last[kind] + gap - time.time()))
-    _last[kind] = time.time()
+    """Wait for this call's turn: calls of one kind go out `gap` apart, whichever worker makes them."""
+    with _pace_lock:
+        at = max(time.time(), _last[kind] + gap)
+        _last[kind] = at
+    time.sleep(max(0.0, at - time.time()))
 
 
 def ask(c, a):
@@ -240,7 +295,7 @@ def ask(c, a):
         return None, f"the combo was not created: {st} {d.get('message') or d.get('error') or ''}".strip()
     if combo.get("state") not in (None, "INSTRUMENT_STATE_OPEN"):
         return None, f"the combo is not open ({combo.get('state')})"
-    c["symbol"] = sym
+    c["combo"] = sym
     _pace("post", POST_S)
     st, d = call("POST", "/v1/rfqs", {"symbol": sym, "cashOrderQty": f"{a.stake:.4f}", "restRemainder": False})
     rfq = d.get("rfqId")
@@ -317,15 +372,121 @@ def show_list(board, a):
               f"{tight.get(stat, 0):4d}, {sized.get(stat, 0):4d} of those with {scan.KALSHI['size']}+ shares on each side")
 
 
+def _names(c):
+    """The player each leg is on: one name, or the two of a teammates slip in leg order."""
+    who = c["player"].split(" + ") if c.get("kind") == "mates" else [c["player"]]
+    return who if len(who) == len(c["legs"]) else [who[0]] * len(c["legs"])
+
+
+def reprice(c, a):
+    """Read each leg's fair value again, as a pass reads it (the tighter of Novig's book and Polymarket's
+    own on that line: scan.two_books), and rebuild the slip's chance at the r it was priced with. A leg
+    neither has a tight book on now keeps its fair value, held inside Polymarket's bid and ask.
+    None, or why it can't be done."""
+    if len(c["legs"]) == 3 and not c.get("rs"):
+        return "this slip can't be priced again one at a time: press Fetch"
+    _, by = sgp.load()
+    key = {novig.norm(n): p for n, p in by.items()}
+    markets = novig.fetch("NBA", scan.STATS + ("pra",)) if any(L["stat"] == "pra" for L in c["legs"]) else novig.fetch()
+    for L, name in zip(c["legs"], _names(c)):
+        m = market(L["id"])
+        if not m or m.get("closed") or m.get("status") != "MARKET_STATUS_OPEN":
+            return "a leg is no longer open on Polymarket"
+        bid, ask_ = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
+        p = key.get(novig.norm(name))
+        rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
+        nv = next((r for r in rows if r["line"] == L["line"]), None)
+        size = top_size(L["id"]) if 0 < bid < ask_ < 1 and ask_ - bid <= a.kalshi_spread + 1e-9 else None
+        b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size)
+        if b and L.get("from") is None:
+            L.update(p=b[0], fair=sgp.american(b[0]), width=b[2], src=b[3].replace("kalshi", "polymarket"))
+        else:
+            q = min(max(L["p"], bid), ask_)
+            L.update(p=q, fair=sgp.american(q))
+        if nv and nv["ids"].get("over") and "nv" in L:
+            L["nv"] = nv["ids"]["over"]
+    ps = [L["p"] for L in c["legs"]]
+    try:
+        j = scan.tri_safe(ps, c["rs"]) * K.TRI_FIX if len(ps) == 3 else sgp.joint(c["r"], ps[0], ps[1])
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return "the slip's chance could not be worked out from today's legs"
+    if not 0 < j < 1:
+        return "the slip's chance could not be worked out from today's legs"
+    c.update(j=j, legs_x=1 / math.prod(ps))
+    return None
+
+
+def market(slug):
+    st, d = call("GET", f"/v1/market/slug/{slug}", signed=False)
+    return (d.get("market") or d) if st == 200 else None
+
+
+def others(c, a, kboard, nv_lock=None, nv_last=None):
+    """Novig's and Kalshi's price for the same slip, set on the row: novig_x / novig_ev (scan_kalshi.novig_price)
+    and kalshi_x / kalshi_ev / kalshi_qk, or kalshi_why. Kalshi is asked only where it lists every leg on the same line."""
+    if nv_lock:
+        with nv_lock:   # one keyless Novig quote a second
+            time.sleep(max(0.0, nv_last[0] + 1.05 - time.time()))
+            K.novig_price(c)
+            nv_last[0] = time.time()
+    else:
+        K.novig_price(c)
+    for k in ("kalshi_x", "kalshi_ev", "kalshi_qk", "kalshi_why"):
+        c.pop(k, None)
+    if kboard is None:
+        return
+    legs = kalshi_same(c, kboard)
+    if not legs:
+        c["kalshi_why"] = "Kalshi does not list every leg on the same line"
+        return
+    try:
+        yes, why = K.ask({"legs": legs}, a)
+    except K.Refused as e:
+        yes, why = None, f"Kalshi refused the request: {e}"
+    if yes:
+        x = K.slip_x(yes)
+        b = x - 1
+        c.update(kalshi_x=x, kalshi_ev=c["j"] * x - 1, kalshi_qk=max(0.0, (c["j"] * b - (1 - c["j"])) / b) * a.kelly * 100)
+    else:
+        c["kalshi_why"] = why or "no maker answered"
+
+
+def tidy(c):
+    for L in c["legs"]:
+        L["src"] = L["src"].replace("kalshi", "polymarket")
+    c.update(book="polymarket", url=f"https://polymarket.us/sports/nba/{c['event']}")
+    return c
+
+
+def requote(c, a, kboard):
+    """One slip again (the page's refresh button): (the row with today's leg prices and new answers, None), or (None, why)."""
+    why = reprice(c, a)
+    if why:
+        return None, why
+    try:
+        p, why = ask(c, a)
+    except Refused as e:
+        return None, f"Polymarket refused the request: {e}"
+    if not p:
+        return None, why
+    finish(c, p, a.unit, a.kelly)
+    bad = K.too_good(c["ev"], c["slip_x"])
+    if bad:
+        return None, bad.replace("Kalshi", "Polymarket")
+    others(c, a, kboard)
+    return tidy(c), None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri"))
+    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, or nbaall for all three (server.js sends them as polynba3 ...)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask for no price (no key needed)")
     ap.add_argument("--list", action="store_true", help="what is listed and how tight its books are (no key needed)")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
     ap.add_argument("--kalshi", action="store_true", help="also ask Kalshi for the same slip where it lists every leg on the same line (needs the Kalshi key)")
-    ap.add_argument("--json", action="store_true", help="print each priced slip as a JSON line as well")
-    ap.add_argument("--max", type=int, default=60, help="ask at most this many slips a pass (0: all)")
+    ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js: the Polymarket boards)")
+    ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
+    ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a board (0: all; default 120, 80 on the three-leg board)")
     ap.add_argument("--leg-min", type=float, default=0.30)
     ap.add_argument("--max-fair", type=float, default=0.0)
     ap.add_argument("--min-r", type=float, default=0.25)
@@ -334,18 +495,22 @@ def main():
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
     ap.add_argument("--kalshi-spread", type=float, default=0.05, help="widest Polymarket book a leg's fair value is read from when Novig has none")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="no combined-stat slips (points + PRA and the like)")
-    ap.add_argument("--nest-max", type=int, default=20, help="at most this many combined-stat slips a pass, on top of --max (0: all)")
+    ap.add_argument("--nest-max", type=int, default=60, help="at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--lo", type=float, default=0.15)
     ap.add_argument("--hi", type=float, default=0.85)
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")
     ap.add_argument("--wait", type=float, default=3.0, help="seconds to wait for makers' answers")
-    ap.add_argument("--polls", type=int, default=2, help="reads of the answers within --wait")
+    ap.add_argument("--polls", type=int, default=1, help="reads of the answers within --wait (reading quotes is 1 a second for the account)")
+    ap.add_argument("--workers", type=int, default=4, help="slips in flight at once: their waits overlap, the calls stay 1 a second")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
     ap.add_argument("--unit", type=float, default=200.0)
     ap.add_argument("--kelly", type=float, default=0.25)
     ap.add_argument("--top", type=int, default=25)
     a = ap.parse_args()
-    a.per = 2
+    a.league = a.league[4:] if a.league.startswith("poly") else a.league
+    if a.league not in BOARDS + ("nbaall",):
+        raise SystemExit("--league is one of " + ", ".join(BOARDS + ("nbaall",)))
+    a.per, a.unders, a.update, raw_max = 2, True, False, a.max
     if a.check:
         try:
             st, d = call("GET", "/v1/rfqs/user-id")
@@ -357,20 +522,63 @@ def main():
     if a.list:
         show_list(poly_props(a.before), a)
         return
+    have_kalshi = bool(os.environ.get("KALSHI_KEY_ID", "").strip() and os.environ.get("KALSHI_PRIVATE_KEY", "").strip())
     if not a.dry:
         _signer()   # no key, or one that can't be read: say so before anything is fetched
-        if a.kalshi:
+    if a.requote:
+        c = json.load(sys.stdin)
+        a.league = "nba"
+        kboard = kalshi_props(a.before) if a.kalshi and have_kalshi else None
+        row, why = requote(c, a, kboard)
+        print(json.dumps(row if row else {"error": why}))
+        return
+    kboard = None
+    if a.kalshi and not a.dry:
+        if have_kalshi:
+            kboard = kalshi_props(a.before)   # Kalshi's own markets, read before candidates() is pointed at Polymarket's
+        elif not a.json:
             K._signer()
-    kboard = kalshi_props(a.before) if a.kalshi else {}
     K.kalshi_props = poly_props    # candidates() reads Polymarket's markets for Kalshi's
-    cands, d = K.candidates(a)
-    for c in cands:
-        c["book"] = "polymarket"
-        c["url"] = f"https://polymarket.us/event/{c['event']}"
-        for L in c["legs"]:
-            L["src"] = L["src"].replace("kalshi", "polymarket")
-    cands.sort(key=lambda c: c.get("starts") or float("inf"))   # stable: the soonest game first
+    memo = {}
+
+    def props(before=None, series=None):   # one read of Polymarket's markets for all three boards
+        if "p" not in memo:
+            memo["p"] = poly_props(before)
+        return json.loads(json.dumps(memo["p"]))
+    K.kalshi_props = props
+    import copy
+    group = a.league == "nbaall"
+    cands, d, boards = [], None, []
+    for lg in BOARDS if group else (a.league,):
+        b = copy.copy(a)
+        b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
+        cs, d = K.candidates(b)
+        for c in cs:
+            tidy(c)
+            if group:
+                c["board"] = "kalshipoly" + lg
+        boards.append(("kalshipoly" + lg, cs))
+        cands += cs
+    # A player's slips together, players in the order their games start (as the Kalshi tabs ask).
+    first, tip = {}, {}
+    for i, c in enumerate(cands):
+        first.setdefault(c["id"], i)
+        tip[c["id"]] = min(tip.get(c["id"], float("inf")), c.get("starts") or float("inf"))
+    cands.sort(key=lambda c: (tip[c["id"]], first[c["id"]]))
     t0 = time.time()
+
+    def emit(e):
+        if a.json:
+            print(json.dumps(e), flush=True)
+    if not cands and not a.dry and a.json:
+        if not K.SEEN.get("kalshi"):   # nothing is broken: the page shows this line plainly, not as a failed scan
+            raise SystemExit("Nothing listed yet: Polymarket has no open NBA player props on a game that has not started. "
+                             "It lists a game's props some hours before its tip. Fetch again later.")
+        raise SystemExit(f"No slip to ask: Polymarket lists open props on {K.SEEN['kalshi']} players in games that have not started "
+                         f"({K.SEEN['known']} of them in the data), and Novig lists {K.SEEN['novig']} NBA prop markets.")
+    for board, cs in boards:
+        emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board,
+                   "data": d["generated_at"][:10], "at": t0}, **({"board": board} if group else {})))
     if a.dry:
         import collections
         for c in cands:
@@ -382,38 +590,44 @@ def main():
               f"{sum(1 for c in cands if c['rough'])} slips with a leg on a book wider than {a.max_spread * 100:g}c, "
               f"{sum(1 for c in cands if all(L.get('nv') for L in c['legs']))} that Novig can price too")
         return
-    rows, refused = [], 0
-    for c in cands:
+    rows, refused, why_refused = [], 0, ""
+    import concurrent.futures
+    nv_lock, nv_last = threading.Lock(), [0.0]
+
+    def one(c):
         try:
             p, why = ask(c, a)
         except Refused as e:
-            refused += 1
-            if not rows and refused >= REFUSED_AFTER:
-                raise SystemExit(f"Polymarket is refusing this key's requests: {e}")
-            continue
-        if not p:
-            print(f"   --   {c['player'][:26]:26s} {c['label'][:34]:34s} {why}", file=sys.stderr)
-            continue
-        finish(c, p, a.unit, a.kelly)
-        K.novig_price(c)   # one keyless Novig quote, where it lists every leg on the same line
-        legs = kalshi_same(c, kboard) if a.kalshi else None
-        if a.kalshi and not legs:
-            c["kalshi_why"] = "Kalshi does not list every leg on the same line"
-        if legs:
-            try:
-                yes, why = K.ask({"legs": legs}, a)
-            except K.Refused as e:
-                yes, why = None, str(e)
-            if yes:
-                c["kalshi_x"] = K.slip_x(yes)
-                c["kalshi_ev"] = c["j"] * c["kalshi_x"] - 1
+            return c, None, "Polymarket refused the key", str(e)
+        if p:
+            finish(c, p, a.unit, a.kelly)
+            bad = K.too_good(c["ev"], c["slip_x"])
+            if bad:
+                return c, None, bad.replace("Kalshi", "Polymarket"), None
+            others(c, a, kboard, nv_lock, nv_last)
+        return c, p, why, None
+    with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
+        for c, p, why, ref in pool.map(one, cands):
+            if ref:
+                refused, why_refused = refused + 1, ref
+                if not rows and refused >= REFUSED_AFTER:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise SystemExit(f"Polymarket is refusing this key's requests: {why_refused}")
+            if p:
+                rows.append(c)
+                emit(dict(c, type="row"))
+                if not a.json:
+                    print(f"{len(rows)}/{len(cands)} " + lines(c).replace("\n       ", " | "), flush=True)
             else:
-                c["kalshi_why"] = why
-        rows.append(c)
-        if a.json:
-            print(json.dumps(dict(c, type="row")), flush=True)
-        else:   # as each is priced, so a run shows it is moving
-            print(f"{len(rows)}/{len(cands)} " + lines(c).replace("\n       ", " | "), flush=True)
+                emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
+                          **({"board": c["board"]} if c.get("board") else {})))
+                if not a.json:
+                    print(f"   --   {c['player'][:26]} {c['label'][:34]}: {why}", file=sys.stderr)
+    for board, cs in boards if group else ():
+        emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
+    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
+    if a.json:
+        return
     rows.sort(key=lambda c: -c["ev"])
     print(f"\n{len(rows)} of {len(cands)} priced in {time.time() - t0:.0f}s, best first. PM: Polymarket after its fee. NV: Novig. K: Kalshi.")
     for c in rows[:a.top or None]:
@@ -424,7 +638,7 @@ def main():
         raw = statistics.median(c["j"] * c["raw_x"] - 1 for c in rows)
         print(f"\nMedian EV {statistics.median(c['ev'] for c in rows):+.1%} after the fee ({raw:+.1%} before it); above fair on {sum(1 for c in rows if c['ev'] > 0)} of {len(rows)}.")
         print(f"Pays more than Novig on {sum(1 for c in nv if c['slip_x'] > c['novig_x'])} of the {len(nv)} Novig priced." if nv else "Novig priced none of them.")
-        if not a.kalshi:
+        if kboard is None:
             print("Kalshi was not asked.")
         elif kx:
             print(f"Pays more than Kalshi on {sum(1 for c in kx if c['slip_x'] > c['kalshi_x'])} of the {len(kx)} Kalshi priced.")

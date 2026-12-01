@@ -249,6 +249,17 @@ Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over
 - `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
 - The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
+### Polymarket NBA: a board, as the Kalshi tabs are
+Max, 12-1: make it a board like the Kalshi tabs. The probe page is gone; the POLYMARKET button now opens the scanner page with a Polymarket NBA tab.
+
+- **The tab**: Polymarket NBA, three boards in one list (Pts + 3s, Pairs + teammates with the combined stats, 3-Leg), with the Kalshi tabs' dropdown to show one board alone. One card a player, his slips under it, ranked as the other tabs are. Fetch prices all three in one pass and Stop ends it. ↻ prices one slip again with today's leg prices.
+- **Three prices a slip**: Polymarket's after its combo fee, then Kalshi's and Novig's for the same legs, with an amber "KALSHI PAYS MORE" or "NOVIG PAYS MORE" line where one does. The EV, QK $ and ranking are at Polymarket's price. Kalshi is asked where it lists every leg on the same line; the open row says why where it is not.
+- **No Bet button**: nothing is bought from this page. A slip's green tag opens the game on Polymarket (it has no link that builds a combo), and "I bet" notes the bet on this device, counted on the player's card with what is on him on Kalshi and Novig. The server refuses a bet on a Polymarket board. No Discord button either.
+- **Speed**: about two seconds a slip (Polymarket allows one new combo or request a second), four in flight at once. A pass asks at most 120 slips on Pts + 3s, 120 on Pairs plus 60 combined-stat slips, 80 on 3-Leg. An account may create 3,000 new combos a week.
+- **Access**: as before, the POLYMARKET button shows only with the Kalshi passcode on the device, and the boards answer only to both passcodes. A Polymarket pass holds the Kalshi slot (it asks Kalshi too), so it and a Kalshi Fetch wait for each other.
+- The boards are named `kalshipolynba3`, `kalshipolynba`, `kalshipolynbatri` on the server, so the Kalshi boards' passcode, slot and saved-board code cover them; `nvPoly` and the page's `POLY` tell them apart. `public/polymarket.html` and `/api/polymarket/probe` are removed.
+- **Checked**: on a local server with Polymarket's and Kalshi's answers made up (no key here), in a phone-sized browser: Fetch fills the three boards, cards and the three prices draw, the amber line shows, ↻ re-prices a slip, I bet is counted on the card, an opened row explains the price; the Kalshi page still shows only Kalshi tabs and the Novig page its own; no page errors. The first real run on Railway (Pts + 3s, 14 of 14 priced) was with the earlier probe code. **Not checked**: a real pass or refresh with this code (the request pacing with four in flight, and Kalshi's price beside a slip, have never run against the exchanges).
+
 ### Polymarket probe: results that fit a phone
 Max, 12-1, a screenshot of the first priced run (Pts + 3s, 14 of 14 priced, median EV −5.4%, more than Novig on 4 of 14): the prices were off the right edge of the screen and nothing said whether Kalshi had been asked.
 
