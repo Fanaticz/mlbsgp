@@ -2688,20 +2688,31 @@ def main():
                 # The Bet button's buys are accepted quotes, which Kalshi does not count as orders made through the
                 # API (Max, 12-1: 403 with three such buys that day). One order on the book does: a bid a seller would
                 # have to hit at 1 cent on a market asking 20 or more, post-only so it can only rest. It is not cancelled.
-                ms = [m for m in _markets("KXNBAPTS") if float(m.get("yes_ask_dollars") or 0) >= 0.20 and float(m.get("yes_bid_dollars") or 0) >= 0.05]
-                if not ms:
-                    out_["order"] = "no order placed: no open NBA points market is asking 20 cents or more right now"
-                else:
-                    m = max(ms, key=lambda m: float(m["yes_bid_dollars"]))
-                    st, d = call("POST", "/portfolio/events/orders", {"ticker": m["ticker"], "side": "bid", "count": "1.00", "price": "0.0100",
+                # Kalshi keeps an account's money per exchange shard, and an order needs a cent on its market's own
+                # (404 insufficient_shard_balance, 12-1, on an NBA market: basketball is shard 3). So one market a shard
+                # is tried until one takes the order: NBA points (3), an NFL touchdown market (0), a combo the account holds (1).
+                def book(series):
+                    ms = [m for m in _markets(series) if float(m.get("yes_ask_dollars") or 0) >= 0.20 and float(m.get("yes_bid_dollars") or 0) >= 0.05]
+                    return max(ms, key=lambda m: float(m["yes_bid_dollars"]))["ticker"] if ms else None
+                tries, said_ = [lambda: book("KXNBAPTS"), lambda: book("KXNFLTD"), lambda: next((h["ticker"] for h in positions() if h.get("status") in ("active", "open")), None)], []
+                for pick in tries:
+                    t = pick()
+                    if not t:
+                        continue
+                    st, d = call("POST", "/portfolio/events/orders", {"ticker": t, "side": "bid", "count": "1.00", "price": "0.0100",
                                                                       "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": True})
-                    oid = d.get("order_id")
-                    if st not in (200, 201) or not oid:
-                        out_["order"] = f"no order placed: Kalshi answered {st} {d.get('code') or d.get('message') or ''}".strip()
-                    else:
+                    if st in (200, 201) and d.get("order_id"):
                         # Left on the book (Max, 12-1: no need to cancel): one contract at a cent, until the game settles it.
                         filled = float(d.get("fill_count") or 0)
-                        out_["order"] = f"a 1-contract Yes bid at 1c on {m['ticker']} was placed" + (f" and {filled:g} of it filled" if filled else " and left on the book")
+                        out_["order"] = f"a 1-contract Yes bid at 1c on {t} was placed" + (f" and {filled:g} of it filled" if filled else " and left on the book")
+                        break
+                    said_.append(f"{t.split('-')[0]}: {st} {d.get('code') or d.get('message') or ''}".strip())
+                    if d.get("code") != "insufficient_shard_balance":
+                        break
+                if "order" not in out_:
+                    out_["order"] = "no order placed (" + "; ".join(said_ or ["no open market to bid on"]) + ")" + (
+                        ". Kalshi holds the account's money per exchange, and none of the three tried has a cent free: move a dollar at kalshi.com/account/exchange-indexes"
+                        if said_ and all("insufficient_shard_balance" in x for x in said_) else "")
             if a.upgrade:
                 try:
                     st, d = call("POST", "/account/api_usage_level/upgrade", {})   # an empty JSON body: with none Kalshi answers 400 invalid_content_type
