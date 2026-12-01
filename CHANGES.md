@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Scanner: QK in units is shown again
+Max, 12-1: "Let's add QK back", then "I meant display QK. We currently don't."
+
+- A slip on a Kalshi or Novig card reads "QK 0.45u · $111" where it read "QK $111" (`public/nba_scan.html`). On the tabs drawn as a table, the units are a small line in the QK $ cell: the units column had become Growth on 11-30.
+- **Checked**: the page's script parses. The page was not opened.
+
 ### Scanner: one unit is $250
 Max, 12-1: "let's up units to $250".
 
