@@ -141,6 +141,10 @@ WAITED = [0.0]        # seconds a pass has spent backing off Kalshi's 429s, for 
 # headers have said; GATE is when the next write may go, so the workers queue for the bucket and do not
 # each run into a 429 and sleep seconds over a wait of a fraction of one (Max, 12-1: still slow).
 RATE = {"limit": None, "refill": None, "rfq_cost": None, "hits": 0}
+# Where a pass's time goes (Max, 12-1: still seems slow, on Advanced with an RFQ at 10 tokens): seconds summed over
+# its slips in each step of ask(), the slips counted, and the 429s by the call that got them.
+TIMES = {"n": 0, "combo": 0.0, "rfq": 0.0, "makers": 0.0, "withdraw": 0.0}
+HITS = {}
 GATE = [0.0]
 import threading  # noqa: E402
 GATE_LOCK = threading.Lock()
@@ -279,6 +283,7 @@ def call(method, path, body=None, query=None, signed=True):
                     # the bucket is short by this much: wait for exactly that, and hold the other writes back too.
                     # Not counted against the six tries: with a scan and a bet on the one bucket it can take a few.
                     RATE["hits"] += 1
+                    HITS[method + " " + path.split("/")[1]] = HITS.get(method + " " + path.split("/")[1], 0) + 1
                     full_ += 1
                     wait = min(3.0, max(0.05, (cost - left) / refill))
                     with GATE_LOCK:
@@ -288,6 +293,7 @@ def call(method, path, body=None, query=None, signed=True):
                     continue
                 if attempt < 5:
                     RATE["hits"] += 1
+                    HITS[method + " " + path.split("/")[1]] = HITS.get(method + " " + path.split("/")[1], 0) + 1
                     wait = float(e.headers.get("Retry-After") or (0.5 + 0.5 * attempt if _is_write(method, path) else 2 + 2 * attempt))
                     WAITED[0] += wait
                     time.sleep(wait)
@@ -2153,6 +2159,7 @@ def ask(c, a):
     """(Yes price a contract before the fee, None) for the slip, or (None, why)."""
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
     ticker = why = None
+    t_ = time.time()
     for coll in COLLECTIONS:
         st, d = call("POST", f"/multivariate_event_collections/{coll}", body)
         if st in (200, 201) and d.get("market_ticker"):
@@ -2169,7 +2176,11 @@ def ask(c, a):
     # (COMBO_URL; Max, 11-30: why does the link not build a Kalshi play). Kept on the row for the page's
     # link and the Discord message's; a row priced before this has none and links to the game's page.
     c["combo"] = ticker
+    TIMES["combo"] += time.time() - t_
+    t_ = time.time()
     st, d = open_rfq(ticker, a.stake, older=60)
+    TIMES["rfq"] += time.time() - t_
+    t_ = time.time()
     rfq = d.get("id") or (d.get("rfq") or {}).get("id")
     if st not in (200, 201) or not rfq:
         return None, f"request for quote refused: {st} {d.get('code') or d.get('message') or ''}".strip()
@@ -2186,7 +2197,11 @@ def ask(c, a):
                 if q.get("status", "open") == "open" and 0 < nb < 1:
                     best = max(best or 0, nb)   # the highest No bid is the cheapest Yes
     finally:
+        TIMES["makers"] += time.time() - t_
+        t_ = time.time()
         call("DELETE", f"/communications/rfqs/{rfq}")
+        TIMES["withdraw"] += time.time() - t_
+        TIMES["n"] += 1
     if not best:
         return None, "no maker answered"
     return 1 - best, None
@@ -2638,7 +2653,9 @@ def main():
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")
     ap.add_argument("--wait", type=float, default=3.0, help="seconds to wait for makers' answers")
     ap.add_argument("--polls", type=int, default=2, help="reads of the answers within --wait")
-    ap.add_argument("--workers", type=int, default=8, help="slips asked at once on a pass (1: one at a time, as before 11-27; 4 until later that day)")
+    ap.add_argument("--workers", type=int, default=20,
+                    help="slips asked at once on a pass (1: one at a time, as before 11-27; 4, then 8 until 12-1). A slip is mostly the wait for the makers, "
+                         "and on the Advanced tier (300 tokens a second, an RFQ and its withdrawal 10 each) the key's budget is far above 20 slips in flight")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
     ap.add_argument("--unit", type=float, default=200.0, help="dollars in one unit on the Kalshi boards (Max, 11-24: 1u = $200; $100 from 11-16)")
     ap.add_argument("--kelly", type=float, default=0.25)
@@ -2866,7 +2883,8 @@ def main():
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "seconds": round(time.time() - t0), "at": time.time()}
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers,
+                "per": {k: round(v / TIMES["n"], 2) for k, v in TIMES.items() if k != "n"} if TIMES["n"] else None, "seconds": round(time.time() - t0), "at": time.time()}
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, yes, why, ref in pool.map(one, cands):
             if ref:

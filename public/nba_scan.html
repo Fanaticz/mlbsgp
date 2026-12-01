@@ -1274,11 +1274,12 @@ function render() {
   if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
   // A Kalshi pass: what Kalshi's rate limit is costing it (Max, 12-1: still slow). Said only once the pass has been held back.
   const kl = S.klimit;
-  if (kl && kl.rfq_cost && kl.refill && (kl.hits || kl.waited > 30)) {
-    const tier = kl.refill < 200 ? "Basic" : kl.refill < 450 ? "Advanced" : "a higher";
-    const per = kl.refill / (kl.rfq_cost + 10), mm = t => `${Math.floor(t / 60)}m ${String(Math.round(t % 60)).padStart(2, "0")}s`;
+  if (kl && kl.per && KALSHI(LEAGUE) && (S.scanning || (S.boards || []).some(b => b.scanning) || Date.now() / 1000 - kl.at < 1800)) {
+    const p = kl.per, tot = p.combo + p.rfq + p.makers + p.withdraw, mm = t => `${Math.floor(t / 60)}m ${String(Math.round(t % 60)).padStart(2, "0")}s`;
+    const by = Object.entries(kl.by || {}).map(([k, n]) => `${n} on ${k}`).join(", ");
     st.appendChild(Object.assign(document.createElement("div"), {
-      textContent: `Kalshi’s rate limit sets the pace: a request for quote costs this key ${kl.rfq_cost} tokens and it gets ${kl.refill} a second (${tier} tier), so about ${per >= 1 ? per.toFixed(1) + " slips a second" : (1 / per).toFixed(1) + " seconds a slip"} at best. This pass: ${mm(kl.seconds)} so far.` }));
+      textContent: `Pace: ${kl.workers} slips at once, ${tot.toFixed(1)}s a slip (build the combo ${p.combo.toFixed(1)}s · request ${p.rfq.toFixed(1)}s · wait for makers ${p.makers.toFixed(1)}s · withdraw ${p.withdraw.toFixed(1)}s). ` +
+        `Kalshi’s limit: ${kl.refill || "?"} tokens a second, a request costs ${kl.rfq_cost || "?"}; ${kl.hits ? `${kl.hits} refusals (${by}), ` : "no refusals, "}${Math.round(kl.waited)}s waited in all. ${mm(kl.seconds)} in.` }));
   }
   // Ladder boards: is Kalshi being asked for the same slips, and how many pay more there.
   if (LADDER(LEAGUE) && !S.error) {
