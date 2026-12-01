@@ -3582,4 +3582,43 @@ app.post('/api/nba/novig-push', async (req, res) => {
 
 app.get('/healthz', (_req, res) => res.send('ok'));
 
+// The Polymarket US probe (Max, 12-1: the Polymarket key is on Railway): scan_polymarket.py run here, where
+// POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY are, and its printed lines read back by public/polymarket.html.
+// Not a board: nothing is kept, and the script has no call that trades. Both passcodes, as the Kalshi boards
+// (a pass asks with the owner's keys). One run at a time; a run is ended after 30 minutes.
+//   GET /api/polymarket/probe                 where the last run stands, and what it has printed
+//   ...?start=check|list|dry|nba|nba3|nbatri  start that run (409 while one is going); &kalshi=1 asks Kalshi too, &max=N slips
+//   ...?stop=1                                end the run
+const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
+const PM_MODES = { check: ['--check'], list: ['--list'], dry: ['--dry'], nba: ['--league', 'nba'], nba3: ['--league', 'nba3'], nbatri: ['--league', 'nbatri'] };
+let PM_RUN = null;   // { mode, started, ended, code, out, proc }
+app.get('/api/polymarket/probe', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  if (!nvKalshiAuth(req, res)) return;
+  if (req.query.stop === '1' && PM_RUN && !PM_RUN.ended) PM_RUN.proc.kill();
+  const mode = String(req.query.start || '');
+  if (mode) {
+    if (!Object.prototype.hasOwnProperty.call(PM_MODES, mode)) return res.status(400).json({ error: 'start is one of ' + Object.keys(PM_MODES).join(', ') });
+    if (PM_RUN && !PM_RUN.ended) return res.status(409).json({ error: 'a ' + PM_RUN.mode + ' run is going' });
+    const kalshi = req.query.kalshi === '1' && !['check', 'list', 'dry'].includes(mode);
+    if (kalshi && NV_KRUN) return res.status(409).json({ error: 'a Kalshi board is being fetched: wait for it, or run without Kalshi' });
+    const max = Math.min(200, Math.max(1, parseInt(req.query.max, 10) || 60));
+    const args = ['-u', PM_PY].concat(PM_MODES[mode], PM_MODES[mode][0] === '--league' ? ['--max', String(max)] : [], kalshi ? ['--kalshi'] : []);
+    const run = PM_RUN = { mode: mode + (kalshi ? ' + Kalshi' : ''), started: Date.now(), ended: 0, code: null, out: '', proc: null };
+    try { run.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (e) { run.ended = Date.now(); run.out = 'could not start: ' + e.message; return res.status(500).json({ error: run.out }); }
+    const take = b => { run.out = (run.out + b.toString()).slice(-200000); };
+    run.proc.stdout.on('data', take);
+    run.proc.stderr.on('data', take);
+    const timer = setTimeout(() => { take('\nended after 30 minutes\n'); run.proc.kill(); }, 30 * 60 * 1000);
+    run.proc.on('error', e => { take('\n' + e.message + '\n'); run.ended = run.ended || Date.now(); clearTimeout(timer); });
+    run.proc.on('close', code => { run.code = code; run.ended = Date.now(); clearTimeout(timer); });
+  }
+  const r = PM_RUN;
+  res.json(r ? { mode: r.mode, started: r.started, ended: r.ended, running: !r.ended, code: r.code, out: r.out } : { running: false, out: '' });
+});
+
 app.listen(PORT, '0.0.0.0', () => console.log('Listening on 0.0.0.0:' + PORT));

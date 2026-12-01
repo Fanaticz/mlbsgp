@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polymarket probe</title>
+<style>
+  :root { color-scheme: dark; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 16px; background: #0f1216; color: #e6e9ee; font: 15px/1.45 -apple-system, system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #9aa4b2; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; align-items: center; }
+  button { font: inherit; padding: 9px 13px; border-radius: 8px; border: 1px solid #2c3440; background: #1a2029; color: inherit; }
+  button.go { background: #2b5fd9; border-color: #2b5fd9; }
+  button:disabled { opacity: .5; }
+  input[type=password], input[type=number] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #2c3440; background: #151a21; color: inherit; width: 150px; }
+  input[type=number] { width: 70px; }
+  label { color: #9aa4b2; }
+  #state { color: #9aa4b2; margin: 0 0 8px; }
+  pre { margin: 0; padding: 12px; background: #151a21; border: 1px solid #232a34; border-radius: 8px; overflow-x: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; min-height: 120px; }
+</style>
+</head>
+<body>
+<h1>Polymarket probe</h1>
+<p>The Kalshi NBA slips asked as Polymarket US combos. It asks for quotes only: nothing here places a bet.</p>
+<div class="row" id="keys" hidden>
+  <input type="password" id="k1" placeholder="Scanner passcode" autocomplete="off">
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off">
+  <button id="save">Save</button>
+</div>
+<div class="row">
+  <button data-m="check">Check key</button>
+  <button data-m="list">What is listed</button>
+  <button data-m="dry">Slips, no prices</button>
+</div>
+<div class="row">
+  <button class="go" data-m="nba">Price NBA pairs</button>
+  <button class="go" data-m="nba3">Price Pts + 3s</button>
+  <button class="go" data-m="nbatri">Price 3-leg</button>
+  <button id="stop">Stop</button>
+</div>
+<div class="row">
+  <label><input type="checkbox" id="kalshi" checked> ask Kalshi too</label>
+  <label>slips <input type="number" id="max" value="60" min="1" max="200"></label>
+</div>
+<div id="state">&nbsp;</div>
+<pre id="out"></pre>
+<script>
+const $ = id => document.getElementById(id);
+const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let timer = null;
+function keys(show) { $('keys').hidden = !show; }
+async function ask(q) {
+  let r, d = {};
+  try {
+    r = await fetch('/api/polymarket/probe' + (q || ''), { headers: { 'X-Scan-Key': get('nbaScanKey'), 'X-Kalshi-Key': get('nbaScanKalshiKey') } });
+    d = await r.json();
+  } catch (e) { $('state').textContent = 'The server did not answer.'; return null; }
+  if (r.status === 403 || r.status === 423) { keys(true); $('state').textContent = r.status === 403 ? 'Enter the scanner passcode.' : (d.off ? d.error : 'Enter the Kalshi passcode.'); return null; }
+  if (!r.ok) { $('state').textContent = d.error || ('Error ' + r.status); if (r.status !== 409) return null; }
+  return d;
+}
+function show(d) {
+  if (!d) return;
+  const out = $('out'), low = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+  out.textContent = d.out || '';
+  if (low) out.scrollTop = out.scrollHeight;
+  const secs = d.started ? Math.round(((d.ended || Date.now()) - d.started) / 1000) : 0;
+  if (d.mode) $('state').textContent = d.running ? `Running ${d.mode}, ${secs}s…` : `${d.mode}: finished in ${secs}s` + (d.code ? ' with an error' : '');
+  clearTimeout(timer);
+  if (d.running) timer = setTimeout(async () => show(await ask()), 2000);
+}
+document.querySelectorAll('button[data-m]').forEach(b => b.onclick = async () => {
+  const price = b.classList.contains('go');
+  const q = '?start=' + b.dataset.m + (price ? '&max=' + (parseInt($('max').value, 10) || 60) + ($('kalshi').checked ? '&kalshi=1' : '') : '');
+  const d = await ask(q);
+  if (d && d.mode) show(d); else if (d) show(await ask());
+});
+$('stop').onclick = async () => show(await ask('?stop=1'));
+$('save').onclick = async () => {
+  if ($('k1').value) set('nbaScanKey', $('k1').value.trim());
+  if ($('k2').value) set('nbaScanKalshiKey', $('k2').value.trim());
+  $('k1').value = $('k2').value = '';
+  keys(false);
+  show(await ask());
+};
+ask().then(show);
+</script>
+</body>
+</html>

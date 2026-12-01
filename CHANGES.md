@@ -249,6 +249,13 @@ Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over
 - `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
 - The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
+### Polymarket probe runs on the server
+Max, 12-1: the Polymarket key is on Railway. The probe was a script with nowhere to run it where the key is.
+
+- `/polymarket.html`: buttons for Check key, What is listed, Slips with no prices, and Price NBA pairs / Pts + 3s / 3-leg, with "ask Kalshi too" and the number of slips. It shows what the script prints as it runs. Both passcodes, the ones the scanner page already keeps on the device.
+- `GET /api/polymarket/probe` (`start=`, `stop=1`, `kalshi=1`, `max=`): one run at a time, ended after 30 minutes; a run with Kalshi is refused while a Kalshi board is being fetched. Nothing is kept and nothing trades.
+- **Checked**: on a local server with no Polymarket key, in a phone-sized browser: the passcodes are asked for and kept, Check key shows the script's "key not set" line, Slips with no prices ran in 33 s (49 slips on 12 players, 26 that Novig can price too), a second start while one runs is refused. **Not checked**: on Railway; a priced run (no key here).
+
 ### Polymarket US probe
 Max, 11-29: should we look at Polymarket and ProphetX. Polymarket US first: it lists NBA points, rebounds, assists, threes and PRA milestones, every one of them open to combos, and a combo is priced by a request for quote as on Kalshi. ProphetX has no public way to ask a parlay price, so nothing was built for it.
 
