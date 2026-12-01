@@ -512,7 +512,7 @@ def nfl_legs(a):
         p = key.get(nm)
         if not p:
             continue
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         legs = {}
         for stat, kal in info["stats"].items():
@@ -1209,7 +1209,7 @@ def candidates(a):
         p = key.get(nm)
         if not p:
             continue
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         # legs: his leg on each stat, the milestone beside his main line. opts:
         # that one first, then the milestone on the other side of the main
@@ -1522,7 +1522,7 @@ def stock_candidates(a):
         there = other.get(nm) or {}
         if there and abs(there["starts"] - info["starts"]) > SAME_GAME_S * 1000:
             there = {}   # his next game there is not this one
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         others, stocks = {}, {}
         for stat in scan.STOCK_WITH:
@@ -1983,7 +1983,7 @@ def nbaline_candidates(a):
         me = info["team"]
         them = next(t for t in g["teams"] if t != me)
         my_spread = -g["spread"] if me == g["fav"] else g["spread"]
-        _, rows = novig.ladder(markets, p["name"])
+        rows = novig_game(novig.ladder(markets, p["name"])[1], info)
         mine = []
         for stat, kal in info["stats"].items():
             la = pick_leg(stat, kal, rows.get(stat, []), a)
@@ -2483,7 +2483,7 @@ def novig_leg(c, i, L, m, a, memo):
         memo["by"] = {novig.norm(n): p for n, p in sgp.load()[1].items()}
     if stat not in memo:
         memo[stat] = novig.fetch("NBA", (stat,))
-    _, rows = novig.ladder(memo[stat], name)
+    rows = novig_game(novig.ladder(memo[stat], name)[1], c)   # his game on Novig must be this row's
     try:
         size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
     except (KeyError, TypeError, ValueError):
@@ -2595,6 +2595,21 @@ def reprice(c, a, read=None, memo=None):
         c["legs_x"] = 1 / math.prod(new)
         c["rough"] = any(L["width"] > a.max_spread + 1e-9 for L in c["legs"])
     return None
+
+
+def novig_game(rows, info):
+    """Novig's ladder for a player (novig.ladder's rows), or {} when the game it is read from is not the one
+    Kalshi's markets are for. Each site gives a player's soonest game, and near tip-off those differ for a
+    team on a back-to-back (Novig has closed tonight's and shows tomorrow's; Kalshi still lists tonight's):
+    tomorrow's Novig prices would then be the fair values of tonight's Kalshi legs. Kalshi's start is worked
+    out and Novig's is the clock's, so they are held to SAME_GAME_S of each other, not to the minute."""
+    nv = next((r["starts"] for v in rows.values() for r in v if r.get("starts")), None)
+    try:
+        if nv and info.get("starts") and abs(float(nv) - float(info["starts"])) > SAME_GAME_S * 1000:
+            return {}
+    except (TypeError, ValueError):
+        pass
+    return rows
 
 
 def started(c, league=None):

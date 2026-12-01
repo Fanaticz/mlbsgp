@@ -232,6 +232,26 @@ def build():
     for name, legs in shapes.items():
         out["shapes"][name] = {"all": measure(G, legs), "curve": curve(legs),
                                "by_spread": [measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in BUCKETS]}
+    # These r's price real slips, and this runs unattended every day: a build that does not look like
+    # yesterday's with a day's games added is not written. A day adds about 0.5% of the games, which cannot
+    # lose 2% of them, drop a shape, or move a shape's r by 0.03.
+    if os.path.exists(OUT):
+        try:
+            was = json.load(open(OUT))
+        except ValueError:
+            was = None
+        if was and was.get("shapes"):
+            wrong = []
+            if out["games"] < 0.98 * was.get("games", 0):
+                wrong.append(f"{out['games']} games where there were {was['games']}")
+            for name, v in was["shapes"].items():
+                now_ = out["shapes"].get(name)
+                if not now_:
+                    wrong.append(f"{name} is gone")
+                elif abs(now_["all"]["r"] - v["all"]["r"]) > 0.03:
+                    wrong.append(f"{name} r {v['all']['r']:+.3f} -> {now_['all']['r']:+.3f}")
+            if wrong:
+                sys.exit("cbb_line_correlations.json left as it was, the new build does not look right: " + "; ".join(wrong[:6]))
     write_json(OUT, out, indent=1)
     print(f"{len(G)} games with a closing spread and total, {len(H)} with a halftime score; 1H spread = {slope:.3f} x spread")
     for name, v in out["shapes"].items():

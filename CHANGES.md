@@ -2,6 +2,10 @@
 
 ## 2026-12-01 session
 
+### Kalshi boards: Novig's prices only from the same game; the CBB build checks itself
+- A Kalshi slip's fair values come off Novig where Kalshi's own book is thin, and each site gives a player's soonest game. Near tip-off on a back-to-back those are two games (Novig has closed tonight's and shows tomorrow's; Kalshi still lists tonight's): tomorrow's prices would be tonight's fair values. Novig's ladder is used only when its game starts within 12 hours of Kalshi's (`novig_game`, `scan_kalshi.py`: the NBA and NFL boards, NBA Lines, and a refreshed leg priced off Novig).
+- The daily CBB build (`scripts/cbb_line_correlations.py`) leaves the file alone and fails when the new numbers do not look like yesterday's with a day's games added: 2% fewer games, a shape gone, or a shape's r moved by 0.03. Its r's price real slips and nobody watches the run.
+
 ### A second reader went over the day's changes: what it found, fixed
 An independent read of everything changed on 12-1 (the Bet button's code had only been run against a made-up Kalshi).
 
