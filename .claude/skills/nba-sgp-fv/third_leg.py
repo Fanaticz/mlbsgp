@@ -9,6 +9,10 @@ added leg's own Novig price as its fair value. Prints the best and worst and
 what the added leg cost by league, market type, price and time to start.
 First run (11-10, overnight): every leg cost EV; same-day legs about 11-13%,
 legs more than two days out about 31%, spreads twice moneylines and totals.
+12-1 (Maxey 25+ / 3+, 144 legs): the makers now charge about 2.5% over the
+leg's fair price (3.8% more than two days out), and the longer slip's parlay
+fee takes the rest: two legs -9.0%, the best three-leg slip -10.5%, none
+better than the two legs alone. unrelated_legs.py: slips of unrelated legs only.
 """
 import sys, json, math, collections, concurrent.futures, urllib.request, urllib.parse, random, time
 import os
