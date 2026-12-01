@@ -2,6 +2,15 @@
 
 ## 2026-12-01 session
 
+### Kalshi slips: one link, the combo's own address
+Max, 12-1: "Let's change how we do kalshi links for phone. Best is I think keep combo builder. Then people can build."
+
+- A Kalshi slip's link on a phone is the combo's address (`kalshi.com/combos?marketTicker=<ticker>`), which the Kalshi app opens on its combo builder, empty, for the legs to be added there. It was the game's page. A computer's browser opens the same address with the legs on it, as before.
+- Discord message (`novigAlerts.js`): the heading and one line, "Open the combo on Kalshi ↗", both that address. The two links of 11-30 ("Open in the Kalshi app" to the game, "built bet in a browser" by `/k/`) are gone. A row with no combo ticker keeps the game's page on its heading, with no line.
+- Page (`nba_scan.html`): a Kalshi price link is the combo's address on a phone as on a computer.
+- `/k/<ticker>` stays on the server for the messages already sent.
+- **Checked**: the alerts check (`node scripts/novig_alerts_check.js`); `node --check server.js`. **Not checked**: on a phone.
+
 ### Novig and Kalshi cards: a Min EV under zero lists slips under fair
 Max, 12-01, CBB on All combos with Min EV -10: the top line read "278 at -10% or better of 379 priced" over a single card, the one slip above fair. "Why is just one play showing."
 

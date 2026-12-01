@@ -162,15 +162,16 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
   assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)'));
   assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
-  // with the combo's own ticker on the row: the heading and the first link are the phone's (the game's page, which
-  // the app opens), the second the computer's (the built combo). A ticker that is not one is not used.
-  const kc = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }));
-  assert.strictEqual(kc.url, kal.url);
-  assert.strictEqual(kc.description.split('\n')[6],
-    `**[Open in the Kalshi app ↗](${kal.url})** · [built bet in a browser ↗](https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF)`);
-  // with this app's address known, the built bet goes by it (/k/<ticker>), so a phone keeps it in its browser
-  assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }))
-    .description.includes('[built bet in a browser ↗](https://app.example/k/KXMVECROSSCATEGORY-S2026ABC-123DEF)'));
+  // with the combo's own ticker on the row: the heading and the one link line are the combo's address (a computer
+  // builds it, a phone's app opens its combo builder), whether or not this app's address is known. A ticker that
+  // is not one is not used.
+  const KC = 'https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF';
+  for (const env of [{}, { PUBLIC_URL: 'https://app.example/' }]) {
+    const kc = A.embed(A.settings(env), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }));
+    assert.strictEqual(kc.url, KC);
+    assert.strictEqual(kc.description.split('\n')[6], `**[Open the combo on Kalshi ↗](${KC})**`);
+    assert.ok(!kc.description.includes('/k/'));
+  }
   const kx = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' }));
   assert.ok(kx.url === kal.url && !/Open|combos/.test(kx.description));
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
