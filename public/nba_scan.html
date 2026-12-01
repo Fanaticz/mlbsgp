@@ -137,12 +137,18 @@
   /* A slip is a line of columns (Max, 12-1: easier columns, fewer words): the bet, the price, fair, EV, bet
      size, what is in, then the buttons. One row of column names over the list on a wide screen (.shead); on a
      narrow one each number has its name over it. */
-  .row.slip { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); align-items:center; gap:8px 10px; padding:10px 10px 10px 12px;
+  .row.slip { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); align-items:start; gap:10px 10px; padding:10px 10px 10px 12px;
     border-left:1px solid var(--line); border-right:1px solid var(--line); }
   .row.slip.last { border-radius:0 0 10px 10px; }
   .row.slip, .row.slip:hover { background:var(--row); }
   .slip > * { min-width:0; }
   .slip .cbet, .slip .cin, .slip .s3, .slip .nvmore, .slip .kmsg, .slip .det { grid-column:1 / -1; }
+  /* narrow: ↻ and Discord sit at the right of the slip's first line, the bet's own buttons on its last */
+  .slip .sact { grid-column:3 / -1; grid-row:1; justify-self:end; display:flex; align-items:center; gap:6px; }
+  .slip .sact .re, .slip .sact .dc { flex:none; margin-left:0; }
+  .slip .cbet { grid-row:1; padding-right:100px; }
+  .slip .gw { display:none; }
+  .slip .s3 .ktag { flex:1 1 auto; text-align:center; padding:9px 10px; }
   .slip .slab { display:block; font-size:15px; font-weight:600; }
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -161,7 +167,6 @@
   .slip .nvmore b { color:var(--accent); font-size:12px; letter-spacing:.03em; }
   .slip .nvmore b a.nv { color:inherit; text-decoration:underline; text-decoration-color:var(--accent); }
   .slip .s3, .slip .s3.betform { display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:0; cursor:default; }
-  .slip .s3 .re, .slip .s3 .dc { flex:none; margin-left:0; }
   .slip .s3 .stake { flex:none; width:84px; margin-left:auto; padding:7px 8px; font-size:16px; }
   .slip .kb { flex:none; background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 13px;
     font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -177,11 +182,14 @@
   .shead { display:none; }
   /* A wide screen: every slip on the page in the same columns, named once at the top. */
   @media (min-width:1200px) {
-    .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 132px var(--act, 312px); gap:6px 18px; padding:8px 12px 8px 14px; }
-    body.ncp .row.slip, body.ncp .shead { --act:400px; }
+    .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 132px 92px var(--act, 214px); align-items:center; gap:6px 18px; padding:8px 12px 8px 14px; }
+    body.ncp .row.slip, body.ncp .shead { --act:306px; }
     .shead { display:grid; position:sticky; top:0; z-index:2; background:var(--bg); border:1px solid transparent; border-bottom-color:var(--line);
       color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
-    .slip .cbet, .slip .cin, .slip .s3 { grid-column:auto; }
+    .slip .cbet, .slip .cin, .slip .s3, .slip .sact { grid-column:auto; grid-row:auto; }
+    .slip .cbet { grid-row:auto; padding-right:0; }
+    .slip .gw { display:inline; }
+    .slip .s3 .ktag { flex:none; padding:5px 10px; }
     .slip .c::before { display:none; }
     .slip .cin.none { display:block; }
     .slip .cin b, .slip .cin small { display:block; margin-right:0; }
@@ -650,7 +658,7 @@ function ncard(head, slips, card) {
 // table; ours was a lot of words): the bet with its board and age under it, the price with the other book's
 // under it, fair, EV as a badge over the growth, the bet size in dollars over units, and what is in over what
 // it pays. Each number's name is in the page's one header row (SHEAD), or over the number on a narrow screen.
-const SHEAD = () => `<div class="shead"><div>Bet</div><div>Price</div><div>Fair</div><div>EV</div><div title="Quarter Kelly at $${UNIT} a unit">Bet size</div><div>In</div><div></div></div>`;
+const SHEAD = () => `<div class="shead"><div>Bet</div><div>Price</div><div>Fair</div><div>EV</div><div title="Quarter Kelly at $${UNIT} a unit">Bet size</div><div>In</div><div></div><div></div></div>`;
 function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
     (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
@@ -683,7 +691,7 @@ function nslip(c, on, last) {
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
-    `<div class="s3 kbetrow betform">${re}${tag}${save}</div>` + more +
+    `<div class="sact">${re}</div>` + (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 async function kposLoad() {
@@ -815,7 +823,7 @@ function kslip(c, first, last) {
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${o.slip_x.toFixed(2)}x`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
         c.ghost ? "not priced by the last Fetch" : age(c)] }) +
-    `<div class="s3 kbetrow betform">${re}${btn}</div>` +
+    `<div class="sact">${re}</div>` + (btn ? `<div class="s3 kbetrow betform">${btn}</div>` : "") +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
     // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
     (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>${nvOf(c, "NOVIG PAYS MORE")}</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
@@ -1106,7 +1114,7 @@ function growth(c) {
 }
 
 // The same on a card's line of numbers, after its QK $ (Max, 11-30: the cards showed the stake, not what they are ranked by).
-const growTag = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">+$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()} growth</span>` : null;
+const growTag = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">+$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()}<i class="gw" style="font-style:normal"> growth</i></span>` : null;
 
 // A Ladder row's second price: what Kalshi pays for the same slip after its fee (the server's
 // kalshi_x; kalshi_why where it has none). Green when it is more than Novig's.
