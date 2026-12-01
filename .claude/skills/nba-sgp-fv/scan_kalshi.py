@@ -145,13 +145,26 @@ RATE = {"limit": None, "refill": None, "rfq_cost": None, "hits": 0}
 # its slips in each step of ask(), the slips counted, and the 429s by the call that got them.
 TIMES = {"n": 0, "combo": 0.0, "rfq": 0.0, "makers": 0.0, "withdraw": 0.0}
 HITS = {}
-GATE = [0.0]
 import threading  # noqa: E402
 GATE_LOCK = threading.Lock()
 
 
+# Two kinds of call are paced, each by the bucket its own answers describe (a pass on Advanced with an RFQ at 10
+# tokens still ran at half a slip a second, 12-1: the RFQ calls were paced and creating the combo was not, and its
+# 429s slept 2 to 10 seconds each): "rfq", the request-for-quote calls, and "combo", creating the combo market.
+PACED = {"rfq": {"limit": None, "refill": None, "gate": 0.0, "cost": {}}, "combo": {"limit": None, "refill": None, "gate": 0.0, "cost": {}}}
+
+
+def _kind(method, path):
+    if method != "GET" and path.startswith("/communications/"):
+        return "rfq"
+    if method == "POST" and path.startswith("/multivariate_event_collections/"):
+        return "combo"
+    return None
+
+
 def _is_write(method, path):
-    return method != "GET" and path.startswith("/communications/")
+    return _kind(method, path) is not None
 
 
 def _is_rfq(method, path):
@@ -159,13 +172,13 @@ def _is_rfq(method, path):
 
 
 def _turn(method, path):
-    """Wait for this write's turn at the bucket: one RFQ's worth of refill after the write before it."""
-    if not _is_write(method, path) or not RATE["refill"]:
+    """Wait for this call's turn at its bucket: its own cost's worth of refill after the call before it."""
+    B = PACED.get(_kind(method, path))
+    if not B or not B["refill"]:
         return
-    cost = (RATE["rfq_cost"] or 10) if _is_rfq(method, path) else 10
     with GATE_LOCK:
-        at = max(GATE[0], time.time())
-        GATE[0] = at + cost / RATE["refill"]
+        at = max(B["gate"], time.time())
+        B["gate"] = at + B["cost"].get(method, 10) / B["refill"]
     wait = at - time.time()
     if wait > 0:
         WAITED[0] += wait
@@ -173,8 +186,9 @@ def _turn(method, path):
 
 
 def _budget(method, path, h):
-    """Read the rate-limit headers of a write's answer. Returns (cost, remaining, refill), None where not said."""
-    if not _is_write(method, path):
+    """Read the rate-limit headers of a paced call's answer. Returns (cost, remaining, refill), None where not said."""
+    B = PACED.get(_kind(method, path))
+    if not B:
         return None, None, None
     def num(k):
         try:
@@ -182,18 +196,21 @@ def _budget(method, path, h):
         except (TypeError, ValueError):
             return None
     limit, left, reset, cost = num("X-RateLimit-Limit"), num("X-RateLimit-Remaining"), num("X-RateLimit-Reset"), num("X-RateLimit-Cost")
-    refill = None
     if limit and left is not None and reset and limit - left > 0:
         refill = (limit - left) / reset
         # the tiers refill at 100, 300, 600, ... a second: a reading well off its bucket's size is a late count
         if 0.3 * limit / 3 <= refill <= 1.5 * limit:
-            RATE["limit"], RATE["refill"] = limit, refill
-    if cost and _is_rfq(method, path):
-        RATE["rfq_cost"] = cost
-    return cost, left, RATE["refill"]
+            B["limit"], B["refill"] = limit, refill
+    if cost:
+        B["cost"][method] = cost
+    if B is PACED["rfq"]:
+        RATE["limit"], RATE["refill"] = B["limit"], B["refill"]
+        if cost and _is_rfq(method, path):
+            RATE["rfq_cost"] = cost
+    return cost, left, B["refill"]
+
+
 SEEN = {}             # what the NBA props boards read, for the reason an empty pass gives
-
-
 class Refused(Exception):
     """Kalshi answered a signed call with 401 or 403."""
 
@@ -277,8 +294,9 @@ def call(method, path, body=None, query=None, signed=True):
             err = err.get("error", err) if isinstance(err, dict) else {"message": str(err)[:200]}
             if e.code == 429 and err.get("code") != "open_rfq_limit_exceeded":
                 cost, left, refill = _budget(method, path, e.headers)
-                if cost and RATE["limit"] and cost > RATE["limit"]:
-                    return 429, {"code": "too_many_requests", "message": f"this call costs {cost:g} tokens and the key's bucket holds {RATE['limit']:g}"}
+                B_ = PACED.get(_kind(method, path)) or {}
+                if cost and B_.get("limit") and cost > B_["limit"]:
+                    return 429, {"code": "too_many_requests", "message": f"this call costs {cost:g} tokens and the key's bucket holds {B_['limit']:g}"}
                 if cost and left is not None and refill and cost > left and full_ < 15:
                     # the bucket is short by this much: wait for exactly that, and hold the other writes back too.
                     # Not counted against the six tries: with a scan and a bet on the one bucket it can take a few.
@@ -287,7 +305,7 @@ def call(method, path, body=None, query=None, signed=True):
                     full_ += 1
                     wait = min(3.0, max(0.05, (cost - left) / refill))
                     with GATE_LOCK:
-                        GATE[0] = max(GATE[0], time.time() + wait)
+                        B_["gate"] = max(B_["gate"], time.time() + wait)
                     WAITED[0] += wait
                     time.sleep(wait)
                     continue
@@ -2155,12 +2173,51 @@ def open_rfq(ticker, stake, older=0):
     return call("POST", "/communications/rfqs", body) if gone else (st, d)
 
 
-def ask(c, a):
+# The combo markets already made, legs -> [ticker, when]: a slip's combo is made once and asked by its ticker from
+# then on, pass after pass (Max, 12-1: still slow). Making it is a call of its own a slip, against its own limit
+# (and the 5,000 new combos a week). Kept beside the boards (NBA_DATA_DIR), so a redeploy does not lose it.
+_COMBOS = None
+
+
+def _combo_file():
+    d = os.environ.get("NBA_DATA_DIR") or "/data/nba"
+    if not os.path.isdir(d):
+        import tempfile
+        d = tempfile.gettempdir()
+    return os.path.join(d, "kalshi_combos.json")
+
+
+def combos():
+    global _COMBOS
+    if _COMBOS is None:
+        try:
+            with open(_combo_file()) as f:
+                _COMBOS = {k: v for k, v in json.load(f).items() if time.time() - v[1] < 4 * 86400}
+        except (OSError, ValueError, TypeError, IndexError):
+            _COMBOS = {}
+    return _COMBOS
+
+
+def combos_save():
+    if _COMBOS is None:
+        return
+    try:
+        tmp = _combo_file() + f".{os.getpid()}"
+        with open(tmp, "w") as f:
+            json.dump(_COMBOS, f)
+        os.replace(tmp, _combo_file())
+    except OSError:
+        pass
+
+
+def ask(c, a, fresh=False):
     """(Yes price a contract before the fee, None) for the slip, or (None, why)."""
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
+    ck = "|".join(f"{m['market_ticker']}:{m['side']}" for m in body["selected_markets"])
     ticker = why = None
+    made = None if fresh else combos().get(ck)
     t_ = time.time()
-    for coll in COLLECTIONS:
+    for coll in () if made else COLLECTIONS:
         st, d = call("POST", f"/multivariate_event_collections/{coll}", body)
         if st in (200, 201) and d.get("market_ticker"):
             ticker = d["market_ticker"]
@@ -2170,6 +2227,10 @@ def ask(c, a):
                "invalid_market_combination": "Kalshi won't combine these legs"}.get(d.get("code"), f"{st} {d.get('code') or d.get('message') or ''}".strip())
         if d.get("code") in ("conflicting_leg_outcomes", "duplicated_legs"):
             break
+    if made:
+        ticker = made[0]
+    elif ticker:
+        combos()[ck] = [ticker, time.time()]
     if not ticker:
         return None, why or "the combo could not be created"
     # The combo is a market of its own on Kalshi, and its ticker opens it there with the legs on it
@@ -2183,6 +2244,9 @@ def ask(c, a):
     t_ = time.time()
     rfq = d.get("id") or (d.get("rfq") or {}).get("id")
     if st not in (200, 201) or not rfq:
+        if made and st != 429:   # a remembered combo Kalshi no longer takes requests on: made anew, once
+            combos().pop(ck, None)
+            return ask(c, a, fresh=True)
         return None, f"request for quote refused: {st} {d.get('code') or d.get('message') or ''}".strip()
     best = None
     try:
@@ -2883,7 +2947,7 @@ def main():
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers,
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
                 "per": {k: round(v / TIMES["n"], 2) for k, v in TIMES.items() if k != "n"} if TIMES["n"] else None, "seconds": round(time.time() - t0), "at": time.time()}
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, yes, why, ref in pool.map(one, cands):
@@ -2906,6 +2970,7 @@ def main():
             said[0] += 1
             if said[0] % 20 == 5:
                 emit(limits())
+    combos_save()
     emit(limits())
     nv_stop[0] = time.time() + NV_TAIL_S
     nv_q.put(None)

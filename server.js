@@ -2691,7 +2691,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
     else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) Object.assign(r, e.set); }
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
-    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); }
+    else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); }
   };
   proc.stdout.on('data', chunk => {
     buf += chunk;
@@ -2756,7 +2756,7 @@ function startKalshiGroup(name, wide) {
   const onEvent = e => {
     if (!live) return;
     const B = Bs.get(e.board);
-    if (!B) { if (e.type === 'limits' && !nvPoly(name)) NV_KLIMIT = e; if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429 })); } return; }
+    if (!B) { if (e.type === 'limits' && !nvPoly(name)) NV_KLIMIT = e; if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, limits: NV_KLIMIT })); } return; }
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = null; }
     else if (e.type === 'row') {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
