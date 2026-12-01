@@ -3824,14 +3824,89 @@ function nvLedgerBackfill() {
     });
   });
 }
+// A Novig or Polymarket NBA bet's result, off the box score (Max, 12-1: review the bets; Novig has no account
+// to read, so these were marked by hand). One player's own props only: points, rebounds, assists, threes,
+// their sums and the double-double. ESPN's scoreboard for the bet's day (Eastern) names the finished games;
+// each game's box score is read once and the player found in it by name. Every leg hit is a win, any leg
+// missed a loss. A slip is left for the hand when it has two players or a game line, when the player is not
+// in a finished box score or did not play (Novig voids that leg and re-prices the slip), or when a win has
+// no price kept to pay it at. Marked graded "box", and a result set by hand is never changed.
+const NV_BOX_STATS = { pts: ['PTS'], reb: ['REB'], ast: ['AST'], tpm: ['3PT'], pra: ['PTS', 'REB', 'AST'], pr: ['PTS', 'REB'], pa: ['PTS', 'AST'], ra: ['REB', 'AST'],
+  points: ['PTS'], rebounds: ['REB'], assists: ['AST'], threes: ['3PT'], PRA: ['PTS', 'REB', 'AST'], 'pts + reb': ['PTS', 'REB'], 'pts + ast': ['PTS', 'AST'], 'reb + ast': ['REB', 'AST'] };
+const nvBoxName = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(w)).join('');
+const NV_BOXES = new Map();   // ESPN event id -> { name -> { PTS, REB, AST, '3PT', STL, BLK, played } } for a finished game
+let NV_GRADING = false;
+async function nvBoxDay(ymd) {   // the finished games of one Eastern day, each as its players' lines
+  const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
+  const sb = await get(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${ymd}`);
+  const out = [];
+  for (const ev of sb.events || []) {
+    if (!(ev.status && ev.status.type && ev.status.type.completed)) continue;
+    if (!NV_BOXES.has(ev.id)) {
+      const sm = await get(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${ev.id}`);
+      const players = new Map();
+      for (const team of (sm.boxscore && sm.boxscore.players) || []) for (const grp of team.statistics || []) {
+        const labels = grp.labels || grp.names || [];
+        for (const a of grp.athletes || []) {
+          const line = { played: !a.didNotPlay && Array.isArray(a.stats) && a.stats.length > 0 };
+          labels.forEach((l, i) => { const v = String((a.stats || [])[i] ?? ''); line[l] = l === '3PT' ? parseInt(v.split('-')[0], 10) : parseFloat(v); });
+          if (a.athlete && a.athlete.displayName) players.set(nvBoxName(a.athlete.displayName), line);
+        }
+      }
+      cacheSet(NV_BOXES, ev.id, players);
+    }
+    out.push(NV_BOXES.get(ev.id));
+  }
+  return out;
+}
+const nvEtDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)).replace(/-/g, '');
+async function nvLedgerGrade() {
+  if (NV_GRADING) return;
+  const now = Date.now();
+  const open = Object.values(NV_LEDGER).filter(b => !b.res && b.lg === 'nba' && !(b.book === 'kalshi' && b.ticker) && b.starts && b.starts + 4 * 3600000 < now && b.starts > now - 10 * 86400000 &&
+    b.player && !b.player.includes(' + ') && Array.isArray(b.legs) && b.legs.length &&
+    b.legs.every(L => (NV_BOX_STATS[L.stat] && Number.isFinite(L.line)) || L.stat === 'dd' || L.stat === 'double-double'));
+  if (!open.length) return;
+  NV_GRADING = true;
+  let n = 0;
+  try {
+    const days = new Map();
+    for (const b of open) { const d = nvEtDay(b.starts); if (!days.has(d)) days.set(d, []); days.get(d).push(b); }
+    for (const [d, bets] of days) {
+      let boxes;
+      try { boxes = await nvBoxDay(d); } catch (e) { console.log('[ledger] box scores of ' + d + ' not read: ' + e.message); continue; }
+      for (const b of bets) {
+        const me = nvBoxName(b.player), line = boxes.map(m => m.get(me)).find(Boolean);
+        if (!line) continue;                                            // his game is not final yet, or ESPN spells him another way
+        if (!line.played) { b.gradeNote = 'he did not play: mark it by hand (Novig voids the leg)'; continue; }
+        const hit = b.legs.map(L => {
+          if (L.stat === 'dd' || L.stat === 'double-double') {
+            const tens = ['PTS', 'REB', 'AST', 'STL', 'BLK'].filter(k => line[k] >= 10).length;
+            return L.side === 'under' ? tens < 2 : tens >= 2;
+          }
+          const v = NV_BOX_STATS[L.stat].reduce((t, k) => t + line[k], 0);
+          return Number.isFinite(v) ? (L.side === 'under' ? v < L.line : v > L.line) : null;
+        });
+        if (hit.includes(null) || hit.some((h, i) => !h && Number.isInteger(b.legs[i].line) && NV_BOX_STATS[b.legs[i].stat] && NV_BOX_STATS[b.legs[i].stat].reduce((t, k) => t + line[k], 0) === b.legs[i].line)) continue;   // a stat ESPN did not give, or a push on a whole-number line: by hand
+        const won = hit.every(Boolean);
+        if (won && !(b.x > 1)) continue;
+        b.res = won ? 'won' : 'lost'; b.pnl = won ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : -b.stake;
+        b.settled = now; b.graded = 'box'; delete b.gradeNote; n++;
+      }
+    }
+    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' NBA bet(s) graded off the box scores'); }
+  } catch (e) { console.log('[ledger] box-score grading stopped: ' + e.message); }
+  NV_GRADING = false;
+  return n;
+}
 if (NV_LEDGER_FILE) {
   setInterval(() => { nvLedgerClose().catch(() => {}); }, 4 * 60 * 1000).unref();
-  setInterval(() => { nvLedgerSettle(false); }, 30 * 60 * 1000).unref();
+  setInterval(() => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); }, 30 * 60 * 1000).unref();
 }
 const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvKalshiAuth(req, res);
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (req.query.settle === '1') await nvLedgerSettle(true);
+  if (req.query.settle === '1') { await nvLedgerSettle(true); await nvLedgerGrade().catch(() => {}); }
   const history = req.query.history === '1' ? await nvLedgerBackfill() : undefined;   // the page's "Bring in Kalshi's history"
   // the page has no use for the rows kept to price a slip again
   res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });

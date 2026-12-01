@@ -182,7 +182,10 @@ function stats(list) {
   return s;
 }
 // What a bet is grouped by.
-const STAT = { points:"pts", rebounds:"reb", assists:"ast", threes:"3s", PRA:"PRA", "pts + reb":"P+R", "pts + ast":"P+A", "reb + ast":"R+A", "double-double":"DD" };
+// One name a stat, whichever board the bet came from (the scanners' rows say pts, tpm, yds; Kalshi's history says points, threes, rec yards).
+const STAT = { points:"pts", pts:"pts", rebounds:"reb", reb:"reb", assists:"ast", ast:"ast", threes:"3s", tpm:"3s", PRA:"PRA", pra:"PRA", "pts + reb":"P+R", pr:"P+R", "pts + ast":"P+A", pa:"P+A", "reb + ast":"R+A", ra:"R+A",
+  "double-double":"DD", dd:"DD", receptions:"rec", rec:"rec", "rec yards":"rec yds", yds:"rec yds", TD:"TD", td:"TD", "pass att":"pass att", att:"pass att", completions:"cmp", cmp:"cmp", "pass yards":"pass yds", pyds:"pass yds",
+  "pass TD":"pass TD", ptd:"pass TD", carries:"car", car:"car", "rush yards":"rush yds", ryds:"rush yds", "rush + rec yards":"rush+rec", rry:"rush+rec", g:"goals", sog:"SOG", cover:"spread", spread:"spread", over:"total", total:"total" };
 const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "?"); });
   return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
 const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };
@@ -252,7 +255,7 @@ function render() {
     const e = ev0(b), c = evc(b);
     const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${usd(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :
       b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
-    const hand = b.graded !== "kalshi";
+    const hand = b.graded !== "kalshi";   // Kalshi's own result stands; a box-score or hand result can be changed
     html += `<div class="bet"><div class="who"><span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>${esc(b.player || b.label || b.ticker || "")}` +
       ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
       `<div class="lab">${esc(b.player ? b.label || shape(b) : shape(b))}</div><div></div>` +
@@ -260,6 +263,7 @@ function render() {
       (c !== null ? ` · close ${am(b.close.p)}, edge <b class="${cls(c)}">${pct(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
       (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">not counted: over twice the fair payout</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
+      (b.graded === "box" ? ` · graded off the box score` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
       ` · ${b.via === "history" ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
       (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
         (b.book === "kalshi" && !b.res ? `<span class="sub">Kalshi's own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;

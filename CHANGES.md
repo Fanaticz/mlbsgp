@@ -2,6 +2,12 @@
 
 ## 2026-12-01 session
 
+### Bet history: a Novig or Polymarket NBA bet is graded off the box score
+- Novig has no account to read, so its bets were marked Won / Lost by hand. A bet on one NBA player's own props (points, rebounds, assists, threes, their sums, the double-double) is now graded from ESPN's box score once his game is final and four hours past its start: every leg hit is a win, any leg missed a loss (`nvLedgerGrade`, every half hour and on "Read results"). The bet says "graded off the box score", and the Won / Lost / Void buttons still change it.
+- Left for the hand, with the reason where there is one: a slip with two players or a game line, a player who did not play (Novig voids the leg and re-prices the slip), a push on a whole-number line, a win with no price kept, NFL and NHL bets.
+- "By legs" names a stat one way whichever board the bet came from (pts, 3s, rec yds…): the scanners' rows and Kalshi's history named them differently and made two groups of one slip.
+- **Checked**: against ESPN's real box score of 11-30 (Davis 20 / 10 / 7): a winning slip, a losing one, PRA with a double-double, a player who did not play, a two-player slip and a bet with no price, each as described.
+
 ### Second pass: fair values mid-pass, the scanner page, the daily refresh
 **Fair values (`scan.py`, `novig.py`)**
 - An NBA, NFL or NHL pass read every leg's fair value once, at its start, and asked for quotes for up to 50 minutes. A row that comes out above fair more than two minutes in now has its legs read again before it is shown (one catalog pull for all such rows, at most every 150 seconds), and is left out with its reason when a leg has closed or the read fails. Rows carry `fv_at`, when their legs were read. A leg the refresh button does not re-read (modelled from another line, priced off other books, a book gone one-sided) is still not re-read.
