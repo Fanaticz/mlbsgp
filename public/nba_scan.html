@@ -177,7 +177,7 @@
   .shead { display:none; }
   /* A wide screen: every slip on the page in the same columns, named once at the top. */
   @media (min-width:1200px) {
-    .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 118px var(--act, 312px); gap:6px 18px; padding:8px 12px 8px 14px; }
+    .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 132px var(--act, 312px); gap:6px 18px; padding:8px 12px 8px 14px; }
     body.ncp .row.slip, body.ncp .shead { --act:400px; }
     .shead { display:grid; position:sticky; top:0; z-index:2; background:var(--bg); border:1px solid transparent; border-bottom-color:var(--line);
       color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
@@ -671,7 +671,8 @@ function nslip(c, on, last) {
   const beside = !pm ? [] : [px("Novig", c.novig_x, true, c.kind === "nest" ? "Novig won't combine these legs" : "Novig has no price for this slip")];
   const more = !pm || c.ghost ? "" : [["NOVIG", c.novig_x, c.novig_ev, true]].filter(o => o[1] > c.slip_x + 0.005).sort((a, b) => b[1] - a[1]).slice(0, 1)
     .map(o => `<div class="nvmore"><b>${o[3] ? nvOf(c, o[0] + " PAYS MORE") : o[0] + " PAYS MORE"}</b><span>${o[1].toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here${Number.isFinite(o[2]) ? ` · ${pct(o[2])} at ${o[0] === "KALSHI" ? "Kalshi" : "Novig"}` : ""}</span></div>`).join("");
-  const inn = mine.length ? `<b>${usd(total(mine))}</b>` + (mine.length === 1 && mine[0].x ? `<small>at ${mine[0].x.toFixed(2)}x</small>` : mine.length > 1 ? `<small>${mine.length} bets</small>` : "") : "";
+  const inn = mine.length ? (() => { const st = total(mine), pays = mine.reduce((t, b) => t + b.stake * (b.x || 0), 0), all = mine.every(b => b.x > 1);
+    return `<b>$${Math.round(st).toLocaleString()}${all ? ` at ${(pays / st).toFixed(2)}x` : ""}</b>` + (all ? `<small>pays $${Math.round(pays).toLocaleString()}</small>` : ""); })() : "";
   const tag = !qk ? "" : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
     `<span class="ktag no" title="What is already on this name on Novig and Kalshi covers this slip's QK $">NO ROOM</span>`;
   const save = c.ghost || c.stub ? "" : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
@@ -793,7 +794,8 @@ function nvOf(c, text, cls) {
 function kslip(c, first, last) {
   const on = kbetOn(c), r = on > 0 ? riskOn(c) : null, msg = KMSG.get(rk(c)) || "";
   const stake = !c.ghost && c.ev > 0 ? kbetStake(c) : 0;
-  const inn = on > 0 ? `<b>${usd(on)}</b>` + (r.pays > 0 ? `<small>pays ${usd(r.pays)}</small>` : "") :
+  const d0 = v => "$" + Math.round(v).toLocaleString();
+  const inn = on > 0 ? `<b>${d0(on)}${r.pays > 0 && r.in > 0 ? ` at ${(r.pays / r.in).toFixed(2)}x` : ""}</b>` + (r.pays > 0 ? `<small>pays ${d0(r.pays)}</small>` : "") :
     held(c).length ? `<small>${heldLine(c).replace(/^<div class="betline">|<\/div>$/g, "")}</small>` : "";
   // Every slip above fair has its stake box and Bet button on the row (Max, 11-28: I'd rather not expand each
   // row to bet it). An empty box bets what the button says, the room left on him; a typed stake is bet as typed.
@@ -1180,24 +1182,9 @@ function detail(c) {
   }
   const legs = c.legs.map(L =>
     `<span class="lg">${L.text ? esc(L.text) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}`} <b>${am(L.fair)}</b>${L.from != null ? ` <small>from ${L.src ? esc(L.src) : L.from}</small>` : ""}${L.books ? ` <small>· ${esc(L.books)}</small>` : ""}</span>`).join("");
-  const sg = v => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`;
-  const tech = [
-    c.model && (c.book === "kalshi" || c.book === "polymarket") ? `r ${sg(c.r)} · a leg priced as Novig’s next line up, not shifted` :
-    c.model ? `r ${sg(c.r)} · modelled from the main line${c.fix > 1 ? `, ×${c.fix.toFixed(2)} for fat tails` : ""}` :
-    c.r === null ? `unrelated legs ${c.unrelated_x.toFixed(2)}x, hits ×${c.lift.toFixed(2)} as often` : c.kind === "dd" && c.dd_exact ? `${esc(c.dd_note || "priced as what it is")}${c.legs.length === 2 ? ` · that is r ${sg(c.r)} between the two legs · devig r ${sg(c.devig_r)}` : ""}` : c.rs ? `pair r’s ${c.rs.map(sg).join(" / ")}${c.dd_note ? ` · ${esc(c.dd_note)}` : ""}` : c.legs.length === 3 ? `lowest pair r ${sg(c.r)}` : c.kind === "dd" ? `the double-double’s own r with that leg ${sg(c.r)}, fitted at its line${c.dd_note ? ` · ${esc(c.dd_note)}` : ""} · devig r ${sg(c.devig_r)}` : c.kind === "nest" ? `the two stats share a part: r ${sg(c.nest_r != null ? c.nest_r : c.r)} between them, ${c.nest_games ? `from his own ${c.nest_games} games and the league’s for his averages (the league’s alone ${sg(c.nest_league_r)})` : "from his averages"}; less 0.005 on the chance` : c.kind === "mate" && c.fit_r != null ? `r ${sg(c.r)}: league-wide for the two roles, fitted ${sg(c.fit_r)}, less one standard error · devig r ${sg(c.devig_r)}` : `r ${sg(c.r)} · devig r ${sg(c.devig_r)}`,
-    c.games != null ? (LEAGUE === "nbateam" ? (c.role ? `league-wide r for a player with that line${c.spread ? ` on a team ${c.spread < 0 ? "favoured by" : "getting"} ${Math.abs(c.spread)}` : " in an even game"} (${c.games.toLocaleString()} player-games)${c.fit_r ? `, fitted ${c.fit_r.toFixed(2)} less one standard error` : ""}` : `${c.games.toLocaleString()} games`) :
-      c.games ? `${c.games} games${c.kind === "mate" ? " together" : ""}` : c.role ? "league-wide r for his position and ice time" : "position average r") : null,
-    c.dd_held ? esc(c.dd_held) : null,   // his double-double and his 10+ lines priced as the one event they are
-    c.also && c.also.length ? `the same bet was also asked as ${c.also.map(o => `“${esc(o.label)}” (${o.slip_x.toFixed(2)}x)`).join(", ")}: a leg that adds nothing does not change the bet, and this slip pays most` : null,
-    `books ${c.legs.map(L => L.width == null ? "none" : (100 * L.width).toFixed(1)).join(" / ")}¢`,
-    c.book === "dk" ? `DraftKings’ parlay price; its two legs multiplied would pay ${c.legs_x.toFixed(2)}x` :
-    c.book === "polymarket" ? `Polymarket’s best answer: ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee, ${c.slip_x.toFixed(2)}x after it` + (c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip` : "") :
-    c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" || c.kind === "dd" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
-    c.qk > 0 ? `${+c.qk.toFixed(2)}u` : null,
-    c.forced ? "threes alone clear the points line" : null,
-  ].filter(Boolean).join(" · ") + (kalTech(c) ? `<div>${kalTech(c)}</div>` : "") +
-    // Kalshi's own words for each leg (scan_kalshi.kalshi_check): the team is named, so a slip put on another game shows
-    (c.legs.some(L => L.kalshi) ? `<div>The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "");
+  // No account of how the slip was priced (Max, 12-1: I don't need an explanation of the bet): the legs with
+  // their fair odds, and Kalshi's own words for each leg (the team is named, so a slip put on another game shows).
+  const tech = c.legs.some(L => L.kalshi) ? `<div class="tech">The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "";
   const mine = liveBets().filter(b => b.key === c.key);
   // A Kalshi row's box places the bet (Max, 11-27: I type $100 and Save and it just saves it, doesn't bet it).
   // It was the "I bet this" note of the Novig rows, which buys nothing; what is held on Kalshi is read from
@@ -1213,7 +1200,7 @@ function detail(c) {
     `<button type="button" data-add="${esc(rk(c))}">Save</button></div>`;
   // Kalshi rows: one press buys the slip, the row's QK $ unless a stake is typed in the box above; the server refuses a price more than 1% worse.
   const kbet = "";   // the Bet button is on the row itself (kbetLine); a stake typed here is what it bets
-  return `<div class="det"><div class="lgs">${legs}</div><div class="tech">${tech}</div>${form}${kbet}</div>`;
+  return `<div class="det"><div class="lgs">${legs}</div>${tech}${form}${kbet}</div>`;
 }
 
 function render() {
