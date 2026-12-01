@@ -2,6 +2,16 @@
 
 ## 2026-12-01 session
 
+### Scanner on a phone: a table of slips, six or so to a screen
+Max, 12-1, a screenshot of the Novig page with two slips on screen: "Redesign. Too zoomed. Looks odd." Then: "Only seeing 2 bets at once is bad", "Too much going on up top still. Hide wide books, move hide my bets. Hide the open bets and correlations button", "Still so zoomed in".
+
+- **A slip is a row of a table** on a phone, as it is on a computer: the bet, price, fair, bet size and EV in columns, named once in a line that stays at the top of the screen. The age is under the bet, the units under the bet size, the growth under the EV. The buttons are one slim line under it: Bet, the box, I bet, ↻ and Discord. A slip is about 86 points tall; it was about 160.
+- **The page is no longer drawn at 85%.** That shrank everything but the boxes you type in (iOS zooms the page in on a box under 16px), so they sat half as big again as the words beside them. Sizes are set small at their real size; a box keeps 16px for what you type and its placeholder is the size of the buttons.
+- **The controls scroll away with the page**; they were fixed over the top third of the screen. The tabs are one line (swiped sideways if they don't fit), then Plays and the filter, then Min EV, Fetch, Auto and Rescan 10.
+- **Off the top on a phone**: the title, the line about what Auto-scan is doing, Wide books, Open bets and Correlations. Hide my bets is under the list. A computer keeps all of them where they were.
+- **The frame reaches the bottom of the screen** (`fitFrame` in `index.html`). Its height was the screen less 132px, a guess at the tab bar that left a dead strip under every tab's frame on a phone.
+- A computer's layout (1200px and wider) is as it was. Between a phone and that, the same five columns with the buttons under them.
+
 ### Open bets: two legs with the same words are told apart
 Max, 12-1, Maxey 25+ points · Embiid 25+ points with its legs as "25+ points +105 → +102 · 25+ points +105 → +135": "Show which line moved. Both are 25+."
 

@@ -135,25 +135,21 @@
   .pc .prest { margin-top:5px; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pc .prest b { color:var(--pos); font-variant-numeric:tabular-nums; }
   body.nobets .pc .p2, body.nobets .pc .pbar, body.nobets .pc .prest, body.nobets .slip .sin { display:none; }
-  /* A slip is a line of columns (Max, 12-1: easier columns, fewer words): the bet, the price, fair, EV, bet
-     size, what is in, then the buttons. One row of column names over the list on a wide screen (.shead); on a
-     narrow one each number has its name over it. */
-  .row.slip { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); align-items:start; gap:10px 10px; padding:10px 10px 10px 12px;
-    border-left:1px solid var(--line); border-right:1px solid var(--line); }
+  /* A slip is a line of columns under one row of column names (.shead), on every screen (Max, 12-1: easier
+     columns, fewer words; then, the same day: only seeing 2 bets at once is bad; still so zoomed in). A wide
+     screen has the buttons in the line too. A narrower one has five columns (the bet, price, fair, bet size,
+     EV) and the buttons on a slim line under them. */
+  .row.slip { display:grid; border-left:1px solid var(--line); border-right:1px solid var(--line); }
   .row.slip.last { border-radius:0 0 10px 10px; }
   .row.slip, .row.slip:hover { background:var(--row); }
   .slip > * { min-width:0; }
-  .slip .cbet, .slip .cin, .slip .s3, .slip .nvmore, .slip .kmsg, .slip .det { grid-column:1 / -1; }
-  /* narrow: ↻ and Discord sit at the right of the slip's first line, the bet's own buttons on its last */
-  .slip .sact { grid-column:3 / -1; grid-row:1; justify-self:end; display:flex; align-items:center; gap:6px; }
+  .slip .nums { display:contents; }   /* its numbers are columns of the slip */
+  .slip .sact { display:flex; align-items:center; gap:6px; }
   .slip .sact .re, .slip .sact .dc { flex:none; margin-left:0; }
-  .slip .cbet { grid-row:1; padding-right:100px; }
   .slip .gw { display:none; }
-  .slip .s3 .ktag { flex:1 1 auto; text-align:center; padding:9px 10px; }
   .slip .slab { display:block; font-size:15px; font-weight:600; }
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .slip .c::before { content:attr(data-l); display:block; color:var(--muted); font-size:10.5px; letter-spacing:.04em; text-transform:uppercase; margin-bottom:1px; }
   .slip .c b { display:block; font-size:15px; font-weight:600; }
   .slip .c small { display:block; color:var(--muted); font-size:11.5px; }
   .slip .c small .nvb, .slip .c small .nvb a { color:var(--accent); font-weight:600; }
@@ -161,8 +157,6 @@
   .slip .evb.pos { background:var(--pos); color:#0f1419; }
   .slip .evb.neg { border:1px solid var(--neg); color:var(--neg); font-weight:500; }
   .slip .cin b { color:var(--pos); }
-  .slip .cin.none { display:none; }
-  .slip .cin::before, .slip .cin b, .slip .cin small { display:inline; margin-right:6px; }
   .slip .nvmore { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px;
     background:rgba(247,177,60,.12); color:var(--txt); font-size:12.5px; font-variant-numeric:tabular-nums; }
   .slip .nvmore b { color:var(--accent); font-size:12px; letter-spacing:.03em; }
@@ -180,21 +174,55 @@
   .pc .prest small { margin-left:6px; }
   .slip .kmsg { color:var(--txt); font-size:12.5px; }
   body.nobets .slip .cin > * { visibility:hidden; }
-  .shead { display:none; }
-  /* A wide screen: every slip on the page in the same columns, named once at the top. */
+  .shead { display:grid; position:sticky; top:0; z-index:2; background:var(--bg); border:1px solid transparent; border-bottom-color:var(--line);
+    color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
+  /* A wide screen: the bet, price, fair, EV, bet size, what is in, then ↻ and Discord and the bet's buttons. */
   @media (min-width:1200px) {
     .row.slip, .shead { grid-template-columns:minmax(200px,1fr) 112px 62px 108px 78px 132px 92px var(--act, 214px); align-items:center; gap:6px 18px; padding:8px 12px 8px 14px; }
     body.ncp .row.slip, body.ncp .shead { --act:306px; }
-    .shead { display:grid; position:sticky; top:0; z-index:2; background:var(--bg); border:1px solid transparent; border-bottom-color:var(--line);
-      color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
-    .slip .cbet, .slip .cin, .slip .s3, .slip .sact { grid-column:auto; grid-row:auto; }
-    .slip .cbet { grid-row:auto; padding-right:0; }
+    .slip .cbet, .slip .c, .slip .sact, .slip .s3 { grid-row:1; }
+    .slip .cbet { grid-column:1; }
+    .slip .cpx { grid-column:2; }
+    .slip .cfair { grid-column:3; }
+    .slip .cev { grid-column:4; }
+    .slip .csz { grid-column:5; }
+    .slip .cin { grid-column:6; }
+    .slip .sact { grid-column:7; justify-self:end; }
+    .slip .s3 { grid-column:8; }
+    .slip .nvmore, .slip .kmsg, .slip .det { grid-column:1 / -1; }
     .slip .gw { display:inline; }
-    .slip .s3 .ktag { flex:none; padding:5px 10px; }
-    .slip .c::before { display:none; }
-    .slip .cin.none { display:block; }
-    .slip .cin b, .slip .cin small { display:block; margin-right:0; }
     .slip .s3 .stake { margin-left:0; }
+  }
+  /* Narrower: the numbers right-aligned in four columns after the bet, EV last; what is in on a line of its
+     own when there is any; then the buttons, with ↻ and Discord at the right. */
+  @media (max-width:1199px) {
+    .row.slip, .shead { grid-template-columns:minmax(0,1fr) 70px 52px 56px 74px; column-gap:10px; align-items:start; padding:8px 10px 9px 12px; }
+    /* the names stay at the top of the screen only on a phone, where the controls scroll away */
+    .shead { position:static; padding-top:5px; padding-bottom:4px; font-size:10px; }
+    .shead > :nth-child(n+2) { text-align:right; }
+    .shead > :nth-child(4) { grid-column:5; grid-row:1; }
+    .shead > :nth-child(5) { grid-column:4; grid-row:1; }
+    .shead > :nth-child(n+6) { display:none; }
+    .slip .c { text-align:right; }
+    .slip .cbet { grid-area:1 / 1; }
+    .slip .cpx { grid-area:1 / 2; }
+    .slip .cfair { grid-area:1 / 3; }
+    .slip .csz { grid-area:1 / 4; }
+    .slip .cev { grid-area:1 / 5; }
+    .slip .cin { grid-area:2 / 1 / auto / -1; text-align:left; margin-top:3px; }
+    .slip .cin.none, .slip .sact:empty { display:none; }
+    .slip .cin::before { content:"In"; margin-right:6px; color:var(--muted); font-size:10px; letter-spacing:.05em; text-transform:uppercase; }
+    .slip .cin b, .slip .cin small { display:inline; margin-right:6px; }
+    /* the buttons' line: the bet's own from the left, ↻ and Discord over its right end */
+    .slip .s3, .slip .s3.betform { grid-area:3 / 1 / auto / -1; justify-content:flex-start; margin-top:7px; padding-right:var(--sact, 104px); }
+    .slip:has(.sact:empty) .s3 { padding-right:0; }
+    .slip .s3 .stake { margin-left:0; }
+    .slip .sact { grid-area:3 / 1 / auto / -1; justify-self:end; align-self:center; margin-top:7px; }
+    .slip .sact .dc { max-width:64px; overflow:hidden; text-overflow:ellipsis; }
+    .slip .nvmore { grid-area:4 / 1 / auto / -1; margin-top:7px; }
+    .slip .kmsg { grid-area:5 / 1 / auto / -1; margin-top:5px; }
+    .slip .det { grid-area:6 / 1 / auto / -1; }
+    .slip .s3 .ktag { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
   }
   body.nobets .bet, body.nobets .betline, body.nobets .betform:not(.kbetrow) { display:none; }
   body.nobets .row.has { box-shadow:none; }
@@ -218,45 +246,95 @@
   /* The Kalshi NBA tab gathers the four NBA boards the same way, and its Fetch prices all four. */
   body.all.grp #now { display:inline-block !important; }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
+  .tools { padding:0 22px 10px; }
+  .tools:empty { display:none; }
   .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
 
   @media (max-width:760px) {
-    header { padding:12px 14px 8px; }
-    /* A phone (Max, 12-1: zoom out; hide the games list; Min EV, Auto, Fetch and Rescan on one line): the page
-       is drawn at 85%, and the boxes you type in are set larger so they still come out at 16px (iOS zooms
-       the page in on a smaller one). */
-    body { zoom:.85; }
-    .controls { padding:8px 14px; gap:8px 8px; }
+    /* A phone (Max, 12-1: too zoomed, looks odd; only seeing 2 bets at once is bad; still so zoomed in). The
+       page is no longer drawn at 85%: that shrank everything but the boxes you type in (iOS zooms the page in
+       on one under 16px), which sat half as big again as the words beside them. Everything is set small at
+       its real size instead, a table of slips. A box keeps 16px for what you type; its placeholder is the size
+       of the buttons. The controls scroll away with the page, so the whole screen is the list; the tabs are
+       one line, swiped sideways if they don't fit. */
+    body { font-size:12.5px; }
+    /* Too much going on up top (Max, 12-1): no title (the tab above says which page this is), no line about
+       what Auto-scan is doing (its button says it is on), no Wide books, Open bets (a tab above) or
+       Correlations; Hide my bets is under the list. */
+    header { padding:7px 10px 5px; }
+    h1, .autol, .wd, #widel, #openbets, #corr { display:none !important; }
+    .sub { font-size:11px; }
+    .tools { padding:0 10px 10px; }
+    .controls { position:static; padding:6px 8px; gap:6px 6px; }
     #game { display:none !important; }
-    .brk { display:block; flex:0 0 100%; height:0; margin:-4px 0; }
+    .brk { display:block; flex:0 0 100%; height:0; margin:-3px 0; }
     .b1, #minevl, #auto, #now, #top10 { order:1; }
-    .b2, #widel, #unhide, #hidebets, #openbets, #corr, #ktier { order:2; }
+    .b2, #unhide, #hidebets, #ktier { order:2; }
     #minevl, #auto, #now, #top10 { flex:0 1 auto; }
-    #minev { width:52px; }
-    #now { padding:8px 12px !important; }
-    .toggle { flex:1 1 40%; }
-    .toggle button { flex:1; padding:9px 8px; }
-    #league { flex:1 1 100%; }
-    #league button { padding:9px 3px; font-size:12px; }
+    .toggle button, label.muted, #auto, #top10, #unhide, #hidebets, #ktier { font-size:12px !important; }
+    #league { flex:1 1 100%; overflow-x:auto; scrollbar-width:none; }
+    #league::-webkit-scrollbar { display:none; }
+    #league button { flex:1 0 auto; padding:6px 7px; white-space:nowrap; }
+    #mode { flex:none; }
+    #mode button { padding:6px 10px; }
     input[type=search] { flex:1 1 40%; width:auto; min-width:0; }
-    input[type=search], input[type=number] { font-size:19px; }
-    .board { padding:0 6px 24px; }
+    input[type=search], input[type=number] { font-size:16px; height:29px; padding:0 8px; }
+    input::placeholder { font-size:12px; }
+    #minev { width:46px; }
+    #now { padding:6px 12px !important; font-size:12px !important; }
+    #auto, #top10, #unhide, #hidebets { padding:5px 9px; }
+    .board { padding:0 5px 24px; }
     .head { display:none; }
-    .row { grid-template-columns:repeat(4, minmax(0,1fr)) auto; gap:5px 8px; padding:11px 8px; }
-    .who { grid-column:1 / span 4; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .ev { grid-column:5; grid-row:1; font-size:17px; }
-    .legs { grid-column:1 / -1; font-size:15px; }
+    /* a player's card */
+    .pc { padding:7px 9px 7px 10px; margin-top:6px; border-radius:8px 8px 0 0; }
+    .pc.shut { border-radius:8px; }
+    .row.slip.last { border-radius:0 0 8px 8px; }
+    .pc .p1 { font-size:13.5px; }
+    .pc .p1 small { font-size:11px; margin-left:6px; }
+    .pc .p2 { margin-top:1px; font-size:11.5px; }
+    .pc .p2 .pin { font-size:13px; }
+    .pc .pbar { height:3px; margin-top:5px; }
+    .pc .prest, .pc .pfold { margin-top:3px; font-size:10.5px; }
+    .pc .pchev { font-size:11px; }
+    .kept { padding:10px 10px 4px; font-size:10px; }
+    /* a slip */
+    .row.slip, .shead { grid-template-columns:minmax(0,1fr) 54px 40px 46px 56px; column-gap:6px; padding:6px 9px 7px 10px; --sact:92px; }
+    .shead { position:sticky; padding-top:4px; padding-bottom:3px; font-size:9px; }
+    .slip .slab { font-size:12.5px; line-height:1.3; }
+    .slip .csub { margin-top:0; font-size:10px; }
+    .slip .c b { font-size:12.5px; line-height:1.3; }
+    .slip .c small { font-size:10px; }
+    .slip .evb { padding:0 5px; border-radius:5px; font-size:12px; line-height:16px; vertical-align:top; }
+    .slip .cin::before { font-size:9px; }
+    .slip .s3, .slip .s3.betform { gap:6px; margin-top:5px; }
+    .slip .sact { margin-top:5px; gap:5px; }
+    .slip .s3 .ktag { padding:6px 8px; font-size:11.5px; border-radius:7px; }
+    .slip .kb { padding:5px 9px; font-size:11.5px; border-radius:7px; }
+    .slip .s3 .stake { width:62px; height:27px; padding:0 6px; border-radius:7px; }
+    .slip .sact .re { width:27px; height:27px; font-size:13px; margin-left:0; }
+    .slip .sact .dc { height:27px; padding:0 8px; font-size:10.5px; line-height:25px; }
+    .slip .nvmore, .slip .kmsg { font-size:11px; }
+    .slip .nvmore { margin-top:5px; padding:4px 8px; }
+    .slip .nvmore b { font-size:10.5px; }
+    /* the tabs with no cards (the Ladder): a row of a name, its legs and four numbers */
+    .row { grid-template-columns:repeat(4, minmax(0,1fr)) auto; gap:3px 8px; padding:8px 8px; }
+    .who { grid-column:1 / span 4; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ev { grid-column:5; grid-row:1; font-size:14px; }
+    .legs { grid-column:1 / -1; font-size:12.5px; }
     .row.sub { padding-left:20px; }
     .row.sub .who { display:none; }
     .row.sub .legs { grid-column:1 / span 4; grid-row:1; padding-left:0; }
-    .row .num:not(.ev) { font-size:14px; }
-    .foot { font-size:11.5px; }
-    .row .num:not(.ev) { text-align:left; }
-    .re { width:32px; height:32px; font-size:16px; margin-left:8px; }
-    .lab { display:block; font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; font-weight:400; }
+    .row .num:not(.ev) { font-size:12.5px; text-align:left; }
+    .re { width:27px; height:27px; font-size:13px; margin-left:8px; }
+    .lab { display:block; font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; font-weight:400; }
     .rr { display:none; }
-    .foot { padding:4px 14px 60px; }
-    .betform input, .slip .s3 .stake { font-size:19px; width:104px; }
+    .lg { font-size:11.5px; }
+    .tech { font-size:10.5px; }
+    .empty { padding:22px 12px; }
+    .foot { font-size:10.5px; padding:4px 10px 60px; }
+    .betform { font-size:11.5px; }
+    .betform input { font-size:16px; width:84px; }
+    .betform button { font-size:11.5px; }
   }
 </style>
 </head>
@@ -305,7 +383,7 @@
   <select id="pair" title="Show one kind of combo" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px">
   </select>
   <i class="brk b1"></i>
-  <label class="muted" id="minevl" title="Plays shows combos at this EV or better.">Min EV %
+  <label class="muted" id="minevl" title="Plays shows combos at this EV or better.">Min EV<span class="wd"> %</span>
     <input type="number" id="minev" value="0" step="1" /></label>
   <i class="brk b2"></i>
   <label class="muted" id="widel" title="Also price legs on Novig books up to 8¢ wide (10¢ for the second threes milestone). Their fair values are rough: marked ~.">
@@ -335,6 +413,7 @@
   </div>
   <div id="rows"></div>
 </div>
+<div class="tools" id="tools"></div>
 <div class="foot" id="foot"></div>
 
 <script>
@@ -500,7 +579,8 @@ let TOPRUN = null;         // { i, n, stop } while the ten are being priced
 function topBtn() {
   const b = document.getElementById("top10");
   b.classList.toggle("on", !!TOPRUN);
-  b.textContent = TOPRUN ? `Rescanning ${Math.min(TOPRUN.i + 1, TOPRUN.n)} / ${TOPRUN.n} · stop` : "Rescan top 10";
+  const n = TOPRUN ? `${Math.min(TOPRUN.i + 1, TOPRUN.n)} / ${TOPRUN.n} · stop` : "";
+  b.textContent = matchMedia("(max-width:760px)").matches ? (TOPRUN ? n : "Rescan 10") : TOPRUN ? "Rescanning " + n : "Rescan top 10";
 }
 async function requoteTop() {
   if (TOPRUN) { TOPRUN.stop = true; return; }
@@ -672,17 +752,20 @@ function ncard(head, slips, card) {
 // table; ours was a lot of words): the bet with its board and age under it, the price with the other book's
 // under it, fair, EV as a badge over the growth, the bet size in dollars over units, and what is in over what
 // it pays. Each number's name is in the page's one header row (SHEAD), or over the number on a narrow screen.
-const SHEAD = () => `<div class="shead"><div>Bet</div><div>Price</div><div>Fair</div><div>EV</div><div title="Quarter Kelly at $${UNIT} a unit">Bet size</div><div>In</div><div></div><div></div></div>`;
+const SHEAD = () => `<div class="shead"><div>Bet</div><div>Price</div><div>Fair</div><div>EV</div><div title="Quarter Kelly at $${UNIT} a unit"><span class="wd">Bet </span>size</div><div>In</div><div></div><div></div></div>`;
 function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
     (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
   const g = growTag(c);
+  // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
+  // has ↻ and Discord on the line of buttons under the numbers.
   return `<div class="cbet"><span class="slab">${esc(c.label)}${marks}</span><small class="csub">${o.sub.filter(Boolean).join(" · ")}</small></div>` +
-    `<div class="c" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
-    `<div class="c" data-l="Fair"><b>${c.stub && !c.fair ? "—" : am(c.fair)}</b></div>` +
-    `<div class="c" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
-    `<div class="c" data-l="Bet size" title="Quarter Kelly at $${UNIT} a unit"><b>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${c.qk > 0 ? `<small>${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
-    `<div class="c cin${o.inn ? "" : " none"}" data-l="In">${o.inn || ""}</div>`;
+    `<div class="sact">${o.re || ""}</div>` +
+    `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
+    `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
+    `<div class="c cfair" data-l="Fair"><b>${c.stub && !c.fair ? "—" : am(c.fair)}</b></div>` +
+    `<div class="c csz" data-l="Bet size" title="Quarter Kelly at $${UNIT} a unit"><b>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${c.qk > 0 ? `<small>${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
+    `<div class="c cin${o.inn ? "" : " none"}" data-l="In">${o.inn || ""}</div></div>`;
 }
 function nslip(c, on, last) {
   const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));
@@ -703,9 +786,9 @@ function nslip(c, on, last) {
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn,
+    slipCells(c, { book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
-    `<div class="sact">${re}</div>` + (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more +
+    (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 async function kposLoad() {
@@ -833,11 +916,11 @@ function kslip(c, first, last) {
     c.stub || c.ghost ? null : `<span title="${c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { book: "Kalshi", price: c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x"), other: nv, inn,
+    slipCells(c, { book: "Kalshi", price: c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x"), other: nv, inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${o.slip_x.toFixed(2)}x`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
         c.ghost ? "not priced by the last Fetch" : age(c)] }) +
-    `<div class="sact">${re}</div>` + (btn ? `<div class="s3 kbetrow betform">${btn}</div>` : "") +
+    (btn ? `<div class="s3 kbetrow betform">${btn}</div>` : "") +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
     // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
     (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>${nvOf(c, "NOVIG PAYS MORE")}</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
@@ -1369,7 +1452,7 @@ function render() {
     { textContent: `Last pass: ${S.events.length === 1 ? "one game" : S.events.length + " games"} only. Other games’ rows are from earlier passes (see Age).` }));
   else if (S.before && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
     { textContent: `Last pass: games through ${new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL and soccer through Sunday, CFB through Saturday). Later days’ rows are from earlier passes (see Age).` }));
-  if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), style: "color:var(--pos)" }));
+  if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: "color:var(--pos)" }));
   if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
   // A Kalshi pass: what Kalshi's rate limit is costing it (Max, 12-1: still slow). Said only once the pass has been held back.
   const kl = S.klimit;
@@ -1670,6 +1753,7 @@ document.querySelectorAll("#league button").forEach(b => {
 document.getElementById("kboard").onchange = e => go(e.target.value);
 document.getElementById("pair").onchange = render;
 document.getElementById("top10").onclick = requoteTop;
+topBtn();   // a phone's shorter name for it
 document.getElementById("ktier").onclick = e => { e.preventDefault(); ktier(); };
 // Swipe a row right to hide it. The drag starts on the row itself, not on
 // its buttons, links, bet form or opened details.
@@ -1709,6 +1793,8 @@ document.getElementById("ktier").onclick = e => { e.preventDefault(); ktier(); }
   rowsEl.addEventListener("pointercancel", end);
 }
 document.getElementById("unhide").onclick = () => { HIDDEN.clear(); saveHidden(); render(); };
+// A phone (Max, 12-1: too much going on up top; move Hide my bets): the button sits under the list.
+if (matchMedia("(max-width:760px)").matches) document.getElementById("tools").appendChild(document.getElementById("hidebets"));
 document.getElementById("hidebets").onclick = () => {
   HIDEBETS = !HIDEBETS;
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}

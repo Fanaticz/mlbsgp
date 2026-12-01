@@ -3495,7 +3495,20 @@ function getSportFromUrl(){
   var m = window.location.search.match(/[?&]sport=(mlb|nba|tennis|worldcup|nbacorr|nbaqtr|nbatm|nbadunk|nbascan|ladderscan|kalshiscan|polyscan|openbets|nfl|nhl)(?:&|$)/i);
   return m ? m[1].toLowerCase() : 'nbacorr';
 }
+/* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
+   page is the screen less 132px, a guess at the bar that left a dead strip under the frame on a phone, where
+   the bar is shorter (Max, 12-1: only seeing 2 bets at once is bad). Measured here instead, when a tab opens
+   and when the screen turns. A wider screen keeps the height it had. */
+function fitFrame(){
+  if(!window.matchMedia || !window.matchMedia('(max-width:760px)').matches) return;
+  var f = document.querySelector('.page.active > iframe'); if(!f) return;
+  var h = Math.round(window.innerHeight - f.getBoundingClientRect().top - (window.scrollY || 0));
+  if(h > 240) f.style.height = h + 'px';
+}
+window.addEventListener('resize', fitFrame);
+window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });
 function setSport(sport){
+  setTimeout(fitFrame, 0);
   if(sport !== 'nba' && sport !== 'tennis' && sport !== 'worldcup' && sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbadunk' && sport !== 'nbascan' && sport !== 'ladderscan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'mlb';
   document.body.classList.toggle('sport-mlb', sport==='mlb');
   document.body.classList.toggle('sport-nba', sport==='nba');
