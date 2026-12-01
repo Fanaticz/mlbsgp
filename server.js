@@ -3483,6 +3483,48 @@ const nvKTier = upgrade => (req, res) => {
 };
 app.get('/api/nba/kalshi-tier', nvKTier(false));
 app.post('/api/nba/kalshi-tier', nvKTier(true));
+// POST /api/nba/kalshi-cashouts — what the makers would pay now for each combo the account holds (Max, 12-1:
+// read cash-outs against the new fair values, where the lines have moved against us). scan_kalshi.py
+// --cashout sends a request for quote sized to the contracts held, reads the answers and withdraws it:
+// nothing is sold. The Open bets page sets each against the bet's value at today's fair value. Both
+// passcodes; one read at a time; the same answer inside 45 seconds; not while a bet is being placed.
+let NV_CASH = { at: 0, cash: {}, error: null, busy: null };
+app.post('/api/nba/kalshi-cashouts', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  if (!nvKalshiAuth(req, res)) return;
+  if (NV_KBET_BUSY) return res.status(429).json({ error: 'a bet is being placed: read the cash-outs in a moment' });
+  if (Date.now() - NV_CASH.at > 45 * 1000 && !NV_CASH.busy) {
+    NV_CASH.busy = (async () => {
+      await nvKposRead();
+      const held = NV_KPOS.list.filter(h => h.contracts > 0).map(h => ({ ticker: h.ticker, contracts: h.contracts }));
+      if (NV_KPOS.error && !held.length) return { at: Date.now(), cash: {}, error: 'the account could not be read: ' + NV_KPOS.error };
+      if (!held.length) return { at: Date.now(), cash: {}, error: null };
+      return new Promise(done => {
+        let out = '', err = '', over = false, proc;
+        const end = v => { if (over) return; over = true; clearTimeout(timer); done(v); };
+        try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--cashout'], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+        catch (e) { return done({ at: Date.now(), cash: {}, error: 'could not start: ' + e.message }); }
+        const timer = setTimeout(() => { proc.kill(); end({ at: Date.now(), cash: {}, error: 'no answer in two minutes' }); }, 120 * 1000);
+        proc.stdout.on('data', c => { out += c; });
+        proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
+        proc.on('error', e => end({ at: Date.now(), cash: {}, error: 'could not start: ' + e.message }));
+        proc.on('close', () => {
+          let list = null;
+          try { list = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* said below */ }
+          if (!Array.isArray(list)) return end({ at: Date.now(), cash: {}, error: (err.trim().split('\n').pop() || 'no answer').slice(0, 200) });
+          const cash = {};
+          for (const r of list) if (r && r.ticker) cash[r.ticker] = { bid: r.bid > 0 ? r.bid : null, net: r.net > 0 ? r.net : null, quotes: r.quotes || 0, why: r.why || null };
+          console.log('[kalshi] cash-outs read: ' + list.length + ' held, ' + list.filter(r => r.bid > 0).length + ' with a bid');
+          end({ at: Date.now(), cash, error: null });
+        });
+        proc.stdin.on('error', () => {});
+        proc.stdin.end(JSON.stringify(held));
+      });
+    })().then(v => { NV_CASH = Object.assign(v, { busy: null }); }, e => { NV_CASH = { at: Date.now(), cash: {}, error: e.message, busy: null }; });
+  }
+  if (NV_CASH.busy) await NV_CASH.busy;
+  res.json({ cash: NV_CASH.cash, error: NV_CASH.error, at: NV_CASH.at, now: Date.now() });
+});
 app.get('/api/nba/kalshi-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   if (!nvKalshiAuth(req, res)) return;

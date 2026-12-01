@@ -3011,6 +3011,61 @@ def settlements(since=None):
     return out
 
 
+def cashouts(held, a):
+    """What the makers would pay now for combos the account holds (--cashout; the Open bets page's "Read
+    cash-outs"): for each of `held` ([{"ticker", "contracts"}]) a request for quote sized to the contracts
+    held, the answers read as a pass reads them, and the request withdrawn. Nothing is accepted: this sells
+    nothing. An answer carries two bids, one for each side; the one for Yes is what a maker pays to take
+    the position, a contract. Returns [{"ticker", "bid" (the best Yes bid, dollars a contract, or None),
+    "net" (the bid less the taker fee on the sale), "quotes" (open answers on the last read), "why"}].
+    A combo with a request already open (a pass or a bet asking a price on it) is left alone, never
+    withdrawn: its row says to read again."""
+    def one(h):
+        row = {"ticker": h.get("ticker"), "bid": None, "net": None, "quotes": 0, "why": None}
+        try:
+            n = abs(float(h.get("contracts") or 0))
+        except (TypeError, ValueError):
+            n = 0
+        if not row["ticker"] or n < 0.01:
+            row["why"] = "nothing held"
+            return row
+        try:
+            st, d = call("POST", "/communications/rfqs", {"market_ticker": row["ticker"], "rest_remainder": False, "contracts_fp": f"{n:.2f}"})
+            rfq = d.get("id") or (d.get("rfq") or {}).get("id")
+            if st not in (200, 201) or not rfq:
+                row["why"] = ("a price is being asked on this combo right now (a pass or a bet): read again in a minute" if st == 409
+                              else "the game is over or the market is closed" if d.get("code") == "rfq_market_not_open"
+                              else f"Kalshi would not take the request: {st} {d.get('code') or d.get('message') or ''}".strip())
+                return row
+            best, seen = None, 0
+            try:
+                for _ in range(a.polls):
+                    time.sleep(a.wait / a.polls)
+                    st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+                    if st == 200:
+                        best, seen = None, 0   # the answers as they stand on this read
+                    for q in d.get("quotes") or []:
+                        if q.get("status", "open") != "open":
+                            continue
+                        seen += 1
+                        try:
+                            yb = float(q.get("yes_bid_dollars") or 0)
+                        except (TypeError, ValueError):
+                            continue
+                        if 0 < yb < 1:
+                            best = max(best or 0, yb)
+            finally:
+                call("DELETE", f"/communications/rfqs/{rfq}")
+            row.update(bid=best, net=round(best - FEE * best * (1 - best), 4) if best else None, quotes=seen,
+                       why=None if best else "the makers answered with no bid for it" if seen else "no maker answered")
+        except Refused as e:
+            row["why"] = f"Kalshi refused the request: {e}"
+        return row
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        return list(pool.map(one, held[:80]))
+
+
 def settled_legs(rows):
     """Adds to each settled combo of `rows` (settlements()) what the combo was: "title" (Kalshi's own words
     for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
@@ -3044,6 +3099,8 @@ def main():
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
     ap.add_argument("--settlements", action="store_true",
                     help="print the account's settled markets as JSON: ticker, result, contracts on each side, cost, fees, revenue, when (read only)")
+    ap.add_argument("--cashout", action="store_true",
+                    help="stdin: [{ticker, contracts}] of combos held. Prints what the makers bid for each now (a request for quote, read and withdrawn; nothing is sold)")
     ap.add_argument("--legs", action="store_true", help="with --settlements: each settled combo with its title and legs")
     ap.add_argument("--since", type=float, default=None, metavar="S", help="with --settlements: only what settled after this time (epoch seconds)")
     ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
@@ -3185,6 +3242,9 @@ def main():
             print(json.dumps(positions()))
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of positions: {e}")
+        return
+    if a.cashout:
+        print(json.dumps(cashouts(json.load(sys.stdin), a)))
         return
     if a.settlements:
         try:

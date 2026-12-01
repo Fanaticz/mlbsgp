@@ -2,6 +2,16 @@
 
 ## 2026-12-01 session
 
+### Open bets: Kalshi cash-outs against today's fair values
+Max, 12-1: "Can we read cash outs on Kalshi vs new fair values where lines have moved against us and we should cash out."
+
+- **Read cash-outs** on the Open bets page (shown where the account is read and a combo is held). For each combo held, Kalshi's makers are asked for a price on the contracts held: a request for quote sized to them, the answers read and the request withdrawn (`scan_kalshi.py --cashout`, `POST /api/nba/kalshi-cashouts`). **Nothing is sold.** An answer has a bid for each side; the Yes bid is what a maker pays to take the position.
+- Each Kalshi bet then says: cash out now (contracts × the best Yes bid less the 7% × p × (1 − p) fee on the sale, and what that is against the dollars in) and worth (contracts × today's fair chance). **CASH OUT** in green when the makers pay more than the slip is worth at today's lines, with by how much; **About even** inside 2% under fair (selling only takes the risk off); **Hold** below that, with what selling gives up. Each says whether the line has moved against the bet or its way since it was made. The line at the top counts the ones worth taking and the dollars over fair.
+- No call is made where today's fair value was not really read: a game under way (the fair value is from before it started; a maker knows the score) or a board whose lines are not read again. The cash-out is shown with that said.
+- A combo a pass or a bet is asking a price on at that moment is skipped ("read again in a minute"): its request is never withdrawn. Not read while a bet is being placed. The same answer inside 45 seconds.
+- To take one, sell it on Kalshi: the page does not sell. A maker's price stands for a few seconds, so the number is a guide to what Kalshi will show.
+- **Checked**: the reader against a made-up Kalshi (a bid, a combo already being asked, answers with no Yes bid, none at all; nothing accepted, every request withdrawn), and the page in a browser at phone width with a made-up account: a bet to hold, one about even with the line against it, a game under way, a combo with no fair value. **Not checked**: Kalshi's real answers. Whether makers bid on a request sized in contracts as they do on one sized in dollars is not known until it is pressed.
+
 ### Kalshi pass: a second go, one at a time, at the combos Kalshi would not make
 The 12:46 pass, 12-1: 332 slips, 180 on combos already made (the volume kept them), 19 new combos made, 133 refused with the 429 that is not the token bucket. So two slips in five had no price.
 
