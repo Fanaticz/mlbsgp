@@ -2950,12 +2950,13 @@ def main():
                 return c, None, why, None
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
-    said, whys = [0], {}
+    said, whys, egs = [0], {}, {}
 
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]), "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
+                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
+                "eg": {k: egs[k] for k, _ in sorted(whys.items(), key=lambda x: -x[1])[:6]}, "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
                 "per": {k: round(v / TIMES["n"], 2) for k, v in TIMES.items() if k != "n"} if TIMES["n"] else None, "seconds": round(time.time() - t0), "at": time.time()}
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, yes, why, ref in pool.map(one, cands):
@@ -2977,6 +2978,9 @@ def main():
                           **({"board": c["board"]} if c.get("board") else {})))
             if not yes:
                 whys[str(why)[:160]] = whys.get(str(why)[:160], 0) + 1
+                egs.setdefault(str(why)[:160], [])[3:] = []   # three slips a reason, for the log: which ones Kalshi would not take
+                if len(egs[str(why)[:160]]) < 3:
+                    egs[str(why)[:160]].append(f"{c['player']}: {c['label']}")
             said[0] += 1
             if said[0] % 20 == 5:
                 emit(limits())
