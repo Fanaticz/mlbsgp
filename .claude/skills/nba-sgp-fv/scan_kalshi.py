@@ -87,6 +87,7 @@ create 5,000 new combos a week. So a pass asks at most --max slips (400 on the P
 """
 import argparse
 import base64
+import calendar
 import datetime
 import difflib
 import itertools
@@ -125,6 +126,7 @@ TRI_FIX = 0.96
 OUTSIDE = ("cbb", "cfb", "soccer")   # boards whose legs are priced off another book (Novig, Pinnacle): kalshi_check reads them, reprice leaves them
 COLLECTIONS = ("KXMVECROSSCATEGORY-R", "KXMVESPORTSMULTIGAMEEXTENDED-R")
 TIP_S = 3 * 3600      # a market's occurrence_datetime is about this long after the game starts
+STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a bet or refresh is still taken
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
 # A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them.
@@ -262,9 +264,13 @@ def _signer():
     return _KEY
 
 
-def call(method, path, body=None, query=None, signed=True):
+def call(method, path, body=None, query=None, signed=True, retry=True):
     """(status, parsed JSON or {}) for one Kalshi call. 429 and dropped
-    connections are retried; 401 / 403 on a signed call raise Refused."""
+    connections are retried; 401 / 403 on a signed call raise Refused.
+    retry=False (the acceptance of a quote, place): a dropped or timed-out
+    connection is not sent again, since Kalshi may have taken the first one;
+    it comes back at once as (0, {"message": "unreachable"}). A 429 is Kalshi
+    saying it did not take the call, and is still asked again."""
     full = API + path
     url = HOST + full + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
@@ -284,7 +290,10 @@ def call(method, path, body=None, query=None, signed=True):
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
                 raw = r.read()
                 _budget(method, path, r.headers)
-                return r.status, (json.loads(raw) if raw else {})
+                try:
+                    return r.status, (json.loads(raw) if raw else {})
+                except ValueError:   # a 2xx whose body is not JSON: the status stands, with nothing read from the body
+                    return r.status, {}
         except urllib.error.HTTPError as e:
             raw = e.read().decode(errors="replace")
             try:
@@ -292,6 +301,8 @@ def call(method, path, body=None, query=None, signed=True):
             except ValueError:
                 err = {"message": raw[:200]}
             err = err.get("error", err) if isinstance(err, dict) else {"message": str(err)[:200]}
+            if not isinstance(err, dict):   # {"error": "some text"}: the text is the message
+                err = {"message": str(err)[:200]}
             if e.code == 429 and err.get("code") != "open_rfq_limit_exceeded":
                 cost, left, refill = _budget(method, path, e.headers)
                 if cost and left is not None and left >= cost:
@@ -320,7 +331,10 @@ def call(method, path, body=None, query=None, signed=True):
                 if attempt < 5:
                     RATE["hits"] += 1
                     HITS[method + " " + path.split("/")[1]] = HITS.get(method + " " + path.split("/")[1], 0) + 1
-                    wait = float(e.headers.get("Retry-After") or (0.5 + 0.5 * attempt if _is_write(method, path) else 2 + 2 * attempt))
+                    try:   # Retry-After in seconds, 20 at most; a date, or none: the usual wait
+                        wait = min(20.0, max(0.0, float(e.headers.get("Retry-After") or "")))
+                    except (TypeError, ValueError):
+                        wait = 0.5 + 0.5 * attempt if _is_write(method, path) else 2 + 2 * attempt
                     WAITED[0] += wait
                     time.sleep(wait)
                     attempt += 1
@@ -331,7 +345,7 @@ def call(method, path, body=None, query=None, signed=True):
                 raise Refused(why + (f" ({err['details']})" if err.get("details") else ""))
             return e.code, err
         except OSError:
-            if attempt == 5:
+            if attempt == 5 or not retry:
                 return 0, {"message": "unreachable"}
             time.sleep(2 + 2 * attempt)
             attempt += 1
@@ -341,8 +355,10 @@ def call(method, path, body=None, query=None, signed=True):
 def kalshi_props(before=None, series=SERIES):
     """{normalised player name: {"name", "team", "starts" (ms), "game", "stats":
     {stat: [{"line", "ticker", "event", "bid", "ask"}]}}} from Kalshi's open NBA
-    player-prop markets on games that have not started. No key needed."""
-    out, now = {}, time.time() * 1000
+    player-prop markets on games that have not started. No key needed.
+    One game a player, the soonest to start: with two of his games listed (tonight's
+    and tomorrow's), a leg from one is never put beside a leg from the other."""
+    games, now = {}, time.time() * 1000   # (normalised name, the game's part of the ticker) -> his markets in that game
     for series, stat in series.items():
         cursor = None
         for _ in range(20):
@@ -354,7 +370,7 @@ def kalshi_props(before=None, series=SERIES):
                 raise SystemExit(f"Kalshi's {series} markets could not be read: {st} {d.get('code') or d.get('message') or ''}".strip())
             for m in d.get("markets") or []:
                 try:
-                    starts = time.mktime(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+                    starts = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S"))
                     line, parts = float(m["floor_strike"]), m["ticker"].split("-")
                     name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()
                     bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
@@ -367,13 +383,17 @@ def kalshi_props(before=None, series=SERIES):
                 starts = (starts - TIP_S) * 1000
                 if not name or len(parts) < 3 or starts <= now or (before and starts >= before):
                     continue
-                who = out.setdefault(novig.norm(name), {"name": name, "team": parts[2][:3], "starts": starts,
-                                                        "game": parts[1], "stats": {}})
+                who = games.setdefault((novig.norm(name), parts[1]), {"name": name, "team": parts[2][:3], "starts": starts,
+                                                                      "game": parts[1], "stats": {}})
                 who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["ticker"], "event": m["event_ticker"],
                                                           "bid": bid, "ask": ask, "size": size})
             cursor = d.get("cursor")
             if not cursor or not d.get("markets"):
                 break
+    out = {}
+    for (key, _), who in games.items():
+        if key not in out or who["starts"] < out[key]["starts"]:
+            out[key] = who
     return out
 
 
@@ -613,7 +633,7 @@ def nfl_game_rows(a):
         for m in _markets(series):
             tail = m["ticker"].rsplit("-", 1)[-1]
             try:
-                starts = (time.mktime(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone - TIP_S) * 1000
+                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
                 row = {"line": float(m.get("floor_strike") or 0), "ticker": m["ticker"], "event": m["event_ticker"],
                        "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
             except (KeyError, TypeError, ValueError):
@@ -1543,7 +1563,7 @@ def cbb_games(a):
     for kind, series in (("spread", "KXNCAAMBSPREAD"), ("total", "KXNCAAMBTOTAL")):
         for m in _markets(series):
             try:
-                starts = (time.mktime(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone - TIP_S) * 1000
+                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
                 line = float(m["floor_strike"])
             except (KeyError, TypeError, ValueError):
                 continue
@@ -1570,7 +1590,7 @@ def cbb_candidates(a):
     (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
     shapes = json.load(open(scan.CBB_LINES))
     games = cbb_games(a)
-    nv = {}
+    nv, fv_at = {}, time.time()   # fv_at: when the fair values were read, here; kept on each row (place holds a bet to HELD_S of it)
     for m in novig.catalog({"league": "NCAAB", "marketType": "SPREAD,TOTAL", "eventStatus": "OPEN_PREGAME"}):
         t = scan.two_way(m)
         if not t or t["spread"] > a.max_spread + 1e-9:
@@ -1622,7 +1642,7 @@ def cbb_candidates(a):
             out.append({"key": f"{la['id']}:{x},{lb['id']}:{y}", "tier": 1, "player": e["desc"], "id": code,
                         "team": "CBB", "starts": e["starts"], "legs": [dict(la), dict(lb)], "label": f"{la['text']} · {lb['text']}",
                         "r": rr, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi",
-                        "event": code, "rough": False, "legs_x": 1 / (la["p"] * lb["p"])})
+                        "event": code, "rough": False, "legs_x": 1 / (la["p"] * lb["p"]), "fv_at": fv_at})
     out.sort(key=lambda c: (c["starts"], -c["r"]))
     return (out[:a.max] if a.max else out), {"generated_at": shapes["generated_at"]}
 
@@ -1715,6 +1735,7 @@ def cfb_candidates(a):
                 kmap[L["id"]] = dict(k, yes=yes, code=code)
             return bool(k)
         return on
+    fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
     rows, _ = scan.cfb_candidates(argparse.Namespace(league="cfb", max_spread=a.max_spread, alts=False, max=0), listed)
     out = []
     for c in rows:
@@ -1729,7 +1750,7 @@ def cfb_candidates(a):
         for L in legs:
             p *= L["p"]
         out.append(dict(c, key=",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in legs), tier=1, id=code, team="CFB",
-                        legs=legs, book="kalshi", event=code, legs_x=1 / p))
+                        legs=legs, book="kalshi", event=code, legs_x=1 / p, fv_at=fv_at))
     return (out[:a.max] if a.max else out), {"generated_at": time.strftime("%Y-%m-%d", time.gmtime())}
 
 
@@ -1761,7 +1782,7 @@ def nbaline_candidates(a):
     for series, kind in LINE_SERIES.items():
         for m in _markets(series):
             try:
-                starts = (time.mktime(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone - TIP_S) * 1000
+                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
                 row = {"line": float(m["floor_strike"]), "ticker": m["ticker"], "event": m["event_ticker"],
                        "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
             except (KeyError, TypeError, ValueError):
@@ -1931,6 +1952,7 @@ def soccer_candidates(a):
     Kalshi's own book on each team to win; kalshi_check reads every leg again before a price is asked."""
     try:
         import pinnacle
+        fv_at = time.time()   # when the fair values were read, here (Pinnacle's); kept on each row for place
         pin = pinnacle.board()
     except Exception as e:
         raise SystemExit(f"Pinnacle didn't answer ({type(e).__name__}): soccer fair values are Pinnacle's only, so nothing was priced")
@@ -1969,7 +1991,7 @@ def soccer_candidates(a):
             g = games.setdefault(code, {"teams": {}, "win": {}, "crn": {}, "tot": {}, "start": None})
             g["teams"][tail], g["win"][tail] = m.get("yes_sub_title") or tail, m
             try:
-                g["start"] = time.mktime(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone - TIP_S
+                g["start"] = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S
             except (KeyError, TypeError, ValueError):
                 pass
         for m in crn:
@@ -2085,7 +2107,7 @@ def soccer_candidates(a):
                         "starts": g["start"] * 1000, "legs": [dict(x) for x in legs], "label": " · ".join(x["text"] for x in legs),
                         "r": None, "j": j, "forced": False, "devig_r": None, "pair_rs": [round(v, 2) for v in prs.values()],
                         "lift": j / unrelated, "unrelated_x": 1 / unrelated, "legs_x": 1 / unrelated, "sharp": len(legs),
-                        "rough": False, "book": "kalshi", "kind": name,
+                        "rough": False, "book": "kalshi", "kind": name, "fv_at": fv_at,
                         "url": f"https://kalshi.com/markets/{kx.lower()}game/game/{kx.lower()}game-{code.lower()}"}
             out.append(slip("fav", base))
             for x in ("1.5", "2.5"):
@@ -2275,10 +2297,12 @@ def ask(c, a, fresh=False):
         for _ in range(a.polls):
             time.sleep(a.wait / a.polls)
             st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+            if st == 200:
+                best = None   # the answers as they stand on this read: one withdrawn since the last is not shown
             for q in d.get("quotes") or []:
                 try:
                     nb = float(q.get("no_bid_dollars") or 0)
-                except ValueError:
+                except (TypeError, ValueError):
                     continue
                 if q.get("status", "open") == "open" and 0 < nb < 1:
                     best = max(best or 0, nb)   # the highest No bid is the cheapest Yes
@@ -2303,10 +2327,14 @@ def novig_price(c):
     ids = [L.get("nv") for L in c["legs"]]
     if not all(ids):
         return
-    q, _ = novig.parlay(ids)
-    if q:
-        c["novig_x"] = novig.slip_multiplier(q)
-        c["novig_ev"] = c["j"] * c["novig_x"] - 1
+    try:
+        q, _ = novig.parlay(ids)
+        x = novig.slip_multiplier(q) if q else None
+    except Exception:  # noqa: BLE001  an answer from Novig that is not a quote (no "price", not JSON): the row has no Novig price
+        return         # and neither the pass nor its Novig thread ends on it
+    if x:
+        c["novig_x"] = x
+        c["novig_ev"] = c["j"] * x - 1
 
 
 def slip_x(p):
@@ -2355,7 +2383,7 @@ def novig_leg(c, i, L, m, a, memo):
     if not n:
         return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
     p = n["p"] if L.get("yes", True) else 1 - n["p"]
-    L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"])
+    L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"], read_at=time.time())
     L.pop("from", None)
     if n.get("from") is not None:
         L["from"] = n["from"]
@@ -2402,7 +2430,12 @@ def reprice(c, a, read=None, memo=None):
             # Novig's book on the line, or its main line shifted); with neither, an old fair value under a new
             # price is worse than no row.
             why = novig_leg(c, i, L, book[L["id"]], a, memo)
-            if why and 0 < bid < offer < 1 and time.time() - (c.get("at") or 0) <= HELD_S:
+            # HELD_S runs from when this leg was last read off a book (read_at), not from the row's "at": finish()
+            # renews that on every refresh, and a leg refreshed every few minutes was held with no end. A leg with
+            # no read_at (a row from the pass, or from before legs carried one) is given the row's "at" as it is
+            # now, the pass's or the last refresh that read it, and keeps it.
+            L.setdefault("read_at", c.get("at") or 0)
+            if why and 0 < bid < offer < 1 and time.time() - (L.get("read_at") or 0) <= HELD_S:
                 # Neither book is tight on the leg now, and the row was priced minutes ago off one that was (Max,
                 # 12-1: Shannon 15+ points · 4+ rebounds at 3.21x with FanDuel at +165, "this play is good", and the
                 # Bet button answered that 4+ rebounds had no tight book). The fair value the row was shown at
@@ -2421,7 +2454,7 @@ def reprice(c, a, read=None, memo=None):
             read.append(i)
         p = sgp.devig_worst(offer, 1 - bid)[0]
         p = p if L.get("yes", True) else 1 - p   # a No leg: the other side of the same book
-        L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi")
+        L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi", read_at=time.time())
     new = [L["p"] for L in c["legs"]]
     # A double-double row, and a plain row with a 10+ leg held to his double-double, are always rebuilt:
     # the double-double's market and the 10+ lines are read again too.
@@ -2432,8 +2465,14 @@ def reprice(c, a, read=None, memo=None):
             new = [L["p"] for L in c["legs"]]   # the double-double's leg may now be priced under its market
         elif plain_held:
             held_again(c, a)
-        elif len(new) == 3:   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
+        elif len(new) == 3 and c.get("rs"):   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
+        elif len(new) == 3 and c.get("hold") and math.prod(old) > 0:
+            # A three-leg Ladder row carries no pair r's (server.js sends none: this was a KeyError): its chance
+            # moves with its legs', as outside_fair scales a slip it has no r for, and is never above its least likely leg's.
+            c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
+        elif len(new) == 3:
+            return "this slip can't be priced again one at a time: press Fetch"
         else:
             lo, hi = -0.99, 0.99   # the r that gave this row's joint
             for _ in range(30):
@@ -2444,6 +2483,16 @@ def reprice(c, a, read=None, memo=None):
         c["legs_x"] = 1 / math.prod(new)
         c["rough"] = any(L["width"] > a.max_spread + 1e-9 for L in c["legs"])
     return None
+
+
+def started(c):
+    """Has the row's game started? "starts" is epoch ms on every board; a row with none is not held back.
+    A Kalshi row's start is worked out (a market's occurrence_datetime less TIP_S, "about"), so it can be a
+    few minutes early: ten minutes are allowed past it before a bet or a refresh is refused."""
+    try:
+        return bool(c.get("starts")) and float(c["starts"]) + STARTED_GRACE_S * 1000 <= time.time() * 1000
+    except (TypeError, ValueError):
+        return False
 
 
 def place(c, a, stake, min_x, min_ev):
@@ -2458,6 +2507,19 @@ def place(c, a, stake, min_x, min_ev):
     bet against the account's position in the combo: a positive position is
     Yes. Anything else comes back as bet["side"] != "yes" and the server
     stops the button."""
+    if started(c):
+        return None, "not bet: the game has started"
+    if a.league in OUTSIDE:
+        # A college or soccer row's fair values are another book's as read on the pass (fv_at), and reprice
+        # leaves them as they are: one read more than HELD_S ago is not bet on. A row from before rows
+        # carried fv_at is let through (its "at" is renewed by every refresh, so it says nothing of this).
+        try:
+            age = time.time() - float(c["fv_at"]) if c.get("fv_at") else None
+        except (TypeError, ValueError):
+            age = None
+        if age is not None and age > HELD_S:
+            return None, (f"not bet: this slip's fair values were read {age / 60:.0f} minutes ago and are not read again "
+                          "by the Bet button: press Fetch for today's, then bet")
     why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
         return None, why
@@ -2478,6 +2540,14 @@ def place(c, a, stake, min_x, min_ev):
     first_stake = stake
     pos0, cost0 = position(ticker)
     pos0, cost0 = pos0 or 0.0, cost0 or 0.0
+    pos = cost = None
+
+    def grew():
+        """Has the position in the combo changed from what was held before the request (pos0)?"""
+        nonlocal pos, cost
+        pos, cost = position(ticker)
+        return pos is not None and abs(pos - pos0) > 1e-6
+
     for stake in [stake] + ([a.stake] if stake > a.stake + 0.5 else []):
         st, d = open_rfq(ticker, stake)
         rfq = d.get("id") or (d.get("rfq") or {}).get("id")
@@ -2487,11 +2557,13 @@ def place(c, a, stake, min_x, min_ev):
         try:
             for _ in range(a.polls):
                 time.sleep(a.wait / a.polls)
-                _, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+                st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
+                if st == 200:
+                    best = None   # the answers as they stand on this read: one withdrawn since the last is not accepted
                 for q in d.get("quotes") or []:
                     try:
                         nb = float(q.get("no_bid_dollars") or 0)
-                    except ValueError:
+                    except (TypeError, ValueError):
                         continue
                     if q.get("status", "open") == "open" and 0 < nb < 1 and q.get("id") and (not best or nb > best[0]):
                         best = (nb, q["id"])
@@ -2509,9 +2581,24 @@ def place(c, a, stake, min_x, min_ev):
             if too_good(p * x - 1, x):
                 why = too_good(p * x - 1, x)
                 continue
-            st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"})
+            # Sent once (retry=False): an acceptance that timed out may have been taken, and a second one would
+            # be a second bet.
+            st, d = call("PUT", f"/communications/rfqs/{rfq}/quotes/{best[1]}/accept", {"accepted_side": "no"}, retry=False)
             if st not in (200, 204):
-                return None, f"Kalshi did not take the acceptance: {st} {d.get('code') or d.get('message') or ''}".strip()
+                # No clear yes from Kalshi (a refusal, an error, no answer at all) is not a clear no: the position
+                # says which. If it grew, the bet is in and is reported as any other; if not, the request is
+                # withdrawn, the position read once more, and the answer says that it is not known.
+                for _ in range(4):
+                    time.sleep(1.5)
+                    if grew():
+                        break
+                else:
+                    call("DELETE", f"/communications/rfqs/{rfq}")
+                    accepted = True   # withdrawn here: not once more on the way out
+                    time.sleep(1.5)
+                    if not grew():
+                        return None, (f"Kalshi did not confirm the acceptance ({st} {d.get('code') or d.get('message') or ''}".strip() + "). "
+                                      "The bet may or may not have gone in: no position shows yet. Look at your Kalshi positions before pressing Bet again.")
             accepted = True
             break
         finally:
@@ -2521,14 +2608,7 @@ def place(c, a, stake, min_x, min_ev):
         return None, why + (f" (nor for ${a.stake:g})" if stake != first_stake and why.startswith("not bet: Kalshi now pays") else "")
     # The maker confirms within 3 seconds and the trade prints a second later: read the position.
     # It is compared with what was held before the request (pos0), so a bet added to a slip already
-    # held is not taken as made on the strength of the earlier one.
-    pos = cost = None
-
-    def grew():
-        nonlocal pos, cost
-        pos, cost = position(ticker)
-        return pos is not None and abs(pos - pos0) > 1e-6
-
+    # held is not taken as made on the strength of the earlier one (grew, above).
     for _ in range(6):
         time.sleep(1.5)
         if grew():
@@ -2544,8 +2624,13 @@ def place(c, a, stake, min_x, min_ev):
             call("DELETE", f"/communications/rfqs/{rfq}")
             time.sleep(1.5)
             if not grew():
+                if not status:
+                    # The answer's status could not be read (the read failed, or the answer is not in it): nothing
+                    # says the maker turned it down, so nothing here says the bet is not in.
+                    return None, (f"The acceptance of {x:.2f}x was sent and Kalshi does not say what became of it. The bet may or may not "
+                                  "have gone in: no position shows yet. Look at your Kalshi positions before pressing Bet again.")
                 return None, (f"not bet: the maker did not confirm {x:.2f}x after it was accepted (Kalshi has the answer as "
-                              f"{status or 'gone'}). Nothing was bought and the request is withdrawn: press Bet again.")
+                              f"{status}). Nothing was bought and the request is withdrawn: press Bet again.")
         pos = cost = None   # executed by Kalshi's word, with no position read to show for it: the side is unknown
     finish(c, yes, a.unit, a.kelly)
     bet = {"ticker": ticker, "stake": stake, "x": x, "yes": yes, "contracts": abs(pos - pos0) if pos is not None else None,
@@ -2563,6 +2648,8 @@ def requote(c, a):
     is priced off Novig as a pass would (novig_leg), and any other leg with none
     fails the refresh instead of keeping an old fair value. College legs keep
     theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
+    if started(c):
+        return None, "not priced again: the game has started"
     why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
         return None, why
@@ -2711,6 +2798,58 @@ def positions():
     return held
 
 
+def settlements(since=None):
+    """The account's settled markets (--settlements; GET /portfolio/settlements, every page): [{"ticker",
+    "result" (Kalshi's market_result: "yes", "no", or what else it says), "yes" and "no" (contracts held
+    on each side), "cost" (dollars paid, the two sides together), "fees" (dollars), "revenue" (dollars
+    paid out), "at" (epoch seconds it settled)}]. since: epoch seconds, only what settled after it
+    (Kalshi's min_ts). Read only. Kalshi is moving these fields from whole cents and whole contracts to
+    strings ("..._dollars", "..._fp"): the new one is read where it is there, else the old (cents / 100;
+    fee_cost has always been dollars). A field Kalshi does not send, or one that is no number, is None."""
+    def num(m, *names):
+        for k in names:
+            try:
+                if m.get(k) is not None:
+                    return float(m[k])
+            except (TypeError, ValueError):
+                pass
+        return None
+
+    def dollars(m, name):   # name_dollars, else name in cents
+        v = num(m, name + "_dollars", name + "_fp")
+        if v is not None:
+            return v
+        v = num(m, name)
+        return None if v is None else v / 100
+
+    out, cursor = [], None
+    for _ in range(100):
+        q = {"limit": 200}
+        if since is not None:
+            q["min_ts"] = int(since)
+        if cursor:
+            q["cursor"] = cursor
+        st, d = call("GET", "/portfolio/settlements", query=q)
+        if st != 200 or not isinstance(d, dict):   # half a list would read as "nothing else settled"
+            raise SystemExit(f"Kalshi's settlements could not be read: {st} {(d.get('code') or d.get('message') or '') if isinstance(d, dict) else ''}".strip())
+        for m in d.get("settlements") or []:
+            if not isinstance(m, dict):
+                continue
+            costs = [v for v in (dollars(m, "yes_total_cost"), dollars(m, "no_total_cost")) if v is not None]
+            try:
+                at = calendar.timegm(time.strptime(str(m.get("settled_time"))[:19], "%Y-%m-%dT%H:%M:%S"))
+            except (TypeError, ValueError):
+                at = None
+            out.append({"ticker": m.get("ticker"), "result": m.get("market_result"),
+                        "yes": num(m, "yes_count_fp", "yes_count"), "no": num(m, "no_count_fp", "no_count"),
+                        "cost": round(sum(costs), 4) if costs else None, "fees": num(m, "fee_cost_dollars", "fee_cost"),
+                        "revenue": dollars(m, "revenue"), "at": at})
+        cursor = d.get("cursor")
+        if not cursor or not d.get("settlements"):
+            break
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nfl", "nflline", "nfltri", "cbb", "cfb", "soccer") + tuple(GROUPS))
@@ -2722,6 +2861,9 @@ def main():
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
+    ap.add_argument("--settlements", action="store_true",
+                    help="print the account's settled markets as JSON: ticker, result, contracts on each side, cost, fees, revenue, when (read only)")
+    ap.add_argument("--since", type=float, default=None, metavar="S", help="with --settlements: only what settled after this time (epoch seconds)")
     ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
     ap.add_argument("--upgrade", action="store_true",
                     help="ASKS Kalshi for the permanent Advanced tier (POST /account/api_usage_level/upgrade: 300 write tokens a second for Basic's 100), then prints the tier")
@@ -2860,6 +3002,12 @@ def main():
             print(json.dumps(positions()))
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of positions: {e}")
+        return
+    if a.settlements:
+        try:
+            print(json.dumps(settlements(a.since)))
+        except Refused as e:
+            raise SystemExit(f"Kalshi refused the read of settlements: {e}")
         return
     if a.review:
         print(json.dumps(review(json.load(sys.stdin), a)))

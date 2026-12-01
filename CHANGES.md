@@ -2,6 +2,73 @@
 
 ## 2026-12-01 session
 
+### Bet history: every bet kept, and where the edge was
+Max, 12-1: "Can we make it save all the Kalshi and Novig bets and then review them to try to understand edges."
+
+- **Kept** (`server.js`, `bet_ledger.json` beside the boards): every Bet button buy, and every "I bet" note made on a device that holds the Kalshi passcode (the scanner page sends them as they are made; a device with the scanner's passcode alone sends nothing, as before). Each bet keeps its slip as priced: legs, fair value, correlation, price, dollars in. Nothing is ever dropped from it.
+- **The close**: in the last quarter hour before a bet's game the slip is priced again as the Open bets page prices (books re-read, no quote asked), and the last answer before the start stands. Boards whose fair values can't be re-read (college, soccer, Polymarket) get none.
+- **Results**: a Kalshi bet's from the account's settlements (`scan_kalshi.py --settlements`, new), read every half hour while a bet is waiting and on the page's "Read results". A Novig or Polymarket bet is marked Won / Lost / Void by hand on the page: Novig has no account to read.
+- **The page** (`public/bet_review.html`, "Bet history →" on Open bets): edge when bet, edge at the close, share that beat the close, result, and result against what the fair values expected (in standard deviations), then the same cut by book, league, board, legs (pts · reb, 3s · PRA…), edge when bet, price, correlation, how long before the game, and overs / unders. A sentence says how much of the edge was still there at the close.
+- **Checked**: a local server with 70 made-up bets, in a browser at phone and desktop width; a note made on the scanner page reaches the ledger; the grading buttons. **Not checked**: a real settlement read (no Kalshi key here), and a real close.
+
+### The server had no volume: its saved state was lost on every push
+- Railway showed no volume on the service, so `/data/nba` was the container's own disk: the boards, the Kalshi bet log, the Bet button's off switch (`kalshi_bet_state.json`), the combos already made (`kalshi_combos.json`, against Kalshi's weekly limit) and the alerts already sent all started empty after each deploy. A 1 GB volume is now mounted at `/data` (Railway, 12-1).
+- The server says at start where its state is and whether that outlives a redeploy; the Bet history page says so in red when it does not. State files are written beside themselves and renamed into place.
+
+### Kalshi cards: "over" his QK only past 15%
+Max, 12-1, two screenshots: Allen "$157 in of QK $186 · $29 to go", Bet $29 pressed, then "$186 in · $13 over his QK $173". "I bet suggested and then it says over?"
+
+- The bet moved Kalshi's price a tick (4.14x to 4.11x) and the QK $ follows the price. Inside 15% the header now reads "his QK $ is on" (`QK_OVER`, `nba_scan.html`).
+
+### A review of the whole thing (five readers), and what was fixed
+**The Bet button and Kalshi (`scan_kalshi.py`, `server.js`, `nba_scan.html`)**
+- A second bet on a slip already held reported the whole position's dollars as its cost (Kuminga, 12-1: $33 staked, cost $110.25).
+- The acceptance of a quote is sent once. It was retried on a timeout, and an acceptance that had landed then read as "did not take the acceptance" with nothing bought. Any answer short of a clear yes now reads the position first, and says "may or may not have gone in" where it cannot tell.
+- The Bet button sends the price and stake that were on the button when pressed. A poll or a rescan could re-price the row under a focused stake box, and the server's "no more than 1% worse" was then measured from a price never shown.
+- Not bet, and not refreshed, more than ten minutes past a game's start. A college or soccer slip is not bet on fair values read more than 20 minutes ago (they are another book's, and the Bet button does not read them again): press Fetch.
+- A leg's fair value held from an earlier read ran out after 20 minutes only if the row was never refreshed: each refresh renewed it. It is now timed from when the leg was really read.
+- A quote a maker withdrew between two reads could be shown as the price, or accepted (and refused). The best answer is taken from the latest read.
+- A player with props open for two games (a back-to-back) had both games' markets in one list: only the sooner game's are used (Kalshi and Polymarket).
+- A three-leg Ladder bet could fail with `KeyError: 'rs'`.
+- A refusal ("not bet: Kalshi now pays…", "no maker answered") answers 409 and is written to the log with its reason. It was a 502, the same as Railway's own when the server is down, and left no trace: about a third of Bet presses in the logs.
+- A failed or restarting server reads "may or may not have gone in" on the page, not "not placed (502)".
+
+**Fair values (`scan.py`, `price.py`, `sgp.py`, `pinnacle.py`, `scan_dk.py`)**
+- A refresh of an NFL stack-with-a-line slip dropped the 0.95 its pass prices it with: every refreshed one read about 5 points of EV too good.
+- A refresh lost the rule that holds a thin Kalshi book inside Novig's bid and ask (Novig 25 / 31, Kalshi 38 / 41 with 7 contracts: 31.0% on the pass, 39.4% on a refresh). The Stirtz case, on every refresh.
+- A refresh left a forced Points + Threes row's joint as it was when its legs moved.
+- NBA three-leg slips on the Novig board were priced without the 0.96 and the pair cap the Kalshi and Polymarket boards use for the same slip, so the same slip read 4% better on Novig. Now the same (lower) fair chance. The 0.96 was measured on trios with points for 19+ scorers and is now on every NBA trio.
+- One bad row could end a pass: an impossible set of three r's, a joint of exactly 0 or 1, a market with no strike, a player with no rows. Each is skipped.
+- Start times were an hour out on a machine in a daylight-saving zone (not on Railway, which is on UTC).
+- `price.py --payout 150x` is 150x; it was read as +150.
+
+**The server (`server.js`, `novigAlerts.js`)**
+- Two helpers (`dkCall`, `nbaRunPython`) could take the whole server down: a Python helper that died before reading its input was an unhandled error.
+- Open bets: with the scanner's passcode alone, a note naming a Kalshi board and key got that board's row back. It needs the Kalshi passcode, as everywhere else.
+- "Stop X and fetch" starts its pass in the same request, and the answer that starts a pass says it is scanning.
+- A Fetch pressed inside a minute of a board's last pass (which the server does not take) was carried to the next tab opened and started a pass there.
+- An auto NFL pass removed the later games' rows a manual Fetch had priced.
+- A Discord push that failed made the next automatic alert be skipped.
+- Open bets: a Polymarket note is tagged Polymarket, not Novig.
+
+**Polymarket (`scan_polymarket.py`)**
+- One unreadable game ended the whole pass; a malformed Novig answer could too. Dust orders still set the bounds a held leg was kept inside (the Simons case of this morning, on a refresh).
+
+**Data refresh**
+- `scripts/nba_first_dunk.py` did not parse on the refresh's Python (3.11: a 3.12-only f-string), behind a step that carries on past a failure: the first-dunk data has stood still since 11-17. Fixed, and the workflow now stops on any script that does not parse.
+- Tennis sheet runs ended in a ReferenceError (`tennisEvTab.js`).
+
+**Found and not changed** (each needs a decision or more than a small edit):
+- A second Railway project, "appealing-reverence", also deploys this repo on every push, with no domain, no scanner passcode and alerts on dry run. It does nothing and is billed.
+- An NFL pass reads every leg's fair value once at its start and asks for quotes for up to 50 minutes: a line that moves mid-pass shows an edge that is not there until the row is refreshed.
+- Novig's markets are grouped by a player's name alone (two NHL players named Elias Pettersson; a back-to-back).
+- NBA game dates in the data files are UTC days, so most games are dated the day after they were played (257 player-dates hold two games).
+- The MLB refresh refetches the whole 2026 season daily and has "2026" written into it; three NBA scripts have the 2026-27 season written in and will go stale in October 2027.
+- Every refresh commits, so every day redeploys: the timestamps change when nothing else does.
+- CBB game lines, soccer corners and the tennis check are not in the daily refresh at all (CBB: no 2026-27 game yet). `public/data/nba_teammates.json` (3.6 MB) is read by nothing.
+- NHL: Ian Moore (ANA) is two players in the game logs since 11-23.
+- The OCR, DraftKings-cookie and correlation-upload routes take no passcode (the OCR ones spend the Anthropic key).
+
 ### Kalshi slips: one link, the combo's own address
 Max, 12-1: "Let's change how we do kalshi links for phone. Best is I think keep combo builder. Then people can build."
 

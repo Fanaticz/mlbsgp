@@ -30,6 +30,7 @@ instead of asking again and again. Reading the slate and the lines needs
 no such trust.
 """
 import argparse
+import calendar
 import json
 import math
 import os
@@ -62,7 +63,7 @@ def dk_lines(dk, before=None):
         if g.get("isLive") or g.get("status") != "NOT_STARTED":
             continue
         try:
-            starts = int(time.mktime(time.strptime(g["startDate"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone) * 1000
+            starts = calendar.timegm(time.strptime(g["startDate"][:19], "%Y-%m-%dT%H:%M:%S")) * 1000   # the time is UTC
         except (KeyError, ValueError):
             continue
         if before and starts >= before:

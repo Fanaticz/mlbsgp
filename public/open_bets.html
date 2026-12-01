@@ -46,7 +46,7 @@
   .why { grid-column:1 / -1; color:var(--accent); font-size:12px; }
   .why.warn { color:var(--neg); }
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
-  .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; }
+  .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
   .empty { padding:40px 22px; text-align:center; color:var(--muted); }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
   @media (max-width:560px) { header, .wrap { padding-left:12px; padding-right:12px; } .tile .v { font-size:19px; } }
@@ -56,7 +56,8 @@
 <header>
   <h1>Open bets</h1>
   <span class="sub" id="status"></span>
-  <a class="back" id="back" href="nba_scan.html">← Scanner</a>
+  <a class="back" href="bet_review.html" title="Every bet kept, with its edge when bet, at the close, and its result">Bet history →</a>
+  <a id="back" href="nba_scan.html" style="font-size:13px;white-space:nowrap">← Scanner</a>
 </header>
 <form class="empty" id="lock" style="display:none">
   <div id="lockmsg">Private. Enter the passcode.</div>
@@ -95,7 +96,8 @@ const pc = p => (100 * p).toFixed(1) + "%";
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
 const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
 const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA",
-  kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer" };
+  kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer",
+  kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB" };
 
 function notes() {
   try { const l = JSON.parse(localStorage.getItem(BETSLS) || "[]"); return Array.isArray(l) ? l : []; } catch (_) { return []; }
@@ -173,7 +175,7 @@ function render() {
     const d = day(b.starts);
     if (d !== last) { html += `<div class="day">${esc(d)}</div>`; last = d; }
     const live = b.starts && b.starts <= Date.now();
-    const book = b.book === "kalshi" ? "Kalshi" : b.book === "dk" ? "DraftKings" : "Novig";
+    const book = b.book === "kalshi" ? "Kalshi" : b.book === "dk" ? "DraftKings" : b.book === "polymarket" ? "Polymarket" : "Novig";
     const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
     const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : ""),
       b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",

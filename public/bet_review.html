@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Bet history</title>
+<style>
+  /* The scanner page's palette (nba_scan.html, open_bets.html). */
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8;
+    --muted:#aeb8c5; --accent:#f7b13c; --pos:#4cc963; --neg:#ff6b61; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
+  h1 { margin:0; font-size:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:22px 0 6px; font-weight:600; }
+  .sub { color:var(--muted); font-size:12.5px; }
+  .sub.err { color:var(--neg); }
+  a { color:var(--accent); text-decoration:none; }
+  .back { margin-left:auto; font-size:13px; white-space:nowrap; }
+  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 16px; font-size:13px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); font-weight:500; padding:5px 10px; font-size:12px; }
+  button.ghost.on { border-color:var(--accent); color:var(--accent); }
+  select { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:14px; }
+  .wrap { padding:0 22px 40px; max-width:1100px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 14px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
+  .tile .k { color:var(--muted); font-size:12px; }
+  .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
+  .tile .n { color:var(--muted); font-size:12px; margin-top:1px; }
+  .tile.main { border-color:var(--accent); }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .dim { color:var(--muted); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:0 0 12px; }
+  .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
+  .note b { color:var(--txt); font-weight:600; }
+  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:13px; }
+  th, td { padding:7px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; font-size:12px; position:sticky; top:0; background:var(--panel); }
+  th:first-child, td:first-child { text-align:left; white-space:normal; min-width:130px; }
+  tr:last-child td { border-bottom:0; }
+  td.thin { color:var(--muted); }
+  .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px;
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; }
+  .who { font-weight:600; overflow-wrap:anywhere; }
+  .lab { overflow-wrap:anywhere; }
+  .res { font-size:15px; font-weight:650; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .nums { grid-column:1 / -1; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
+  .nums b { color:var(--txt); font-weight:600; }
+  .grade { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; }
+  .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
+  .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; }
+  .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
+  .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
+  .empty { padding:40px 22px; text-align:center; color:var(--muted); }
+  input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
+  @media (max-width:560px) { header, .wrap { padding-left:12px; padding-right:12px; } .tile .v { font-size:19px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bet history</h1>
+  <span class="sub" id="status"></span>
+  <a class="back" href="open_bets.html">← Open bets</a>
+</header>
+<form class="empty" id="lock" style="display:none">
+  <div id="lockmsg">Private. Enter the passcode.</div>
+  <input type="password" id="pass" autocomplete="current-password" style="margin-top:10px" />
+  <button type="submit" style="margin-left:6px">Open</button>
+</form>
+<div class="wrap" id="wrap" style="display:none">
+  <div class="bar">
+    <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="dk">DraftKings</option></select>
+    <select id="flg"><option value="">Every league</option></select>
+    <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select>
+    <button type="button" id="again">Read results</button>
+  </div>
+  <div class="note" id="warn"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="note" id="read"></div>
+  <div id="cuts"></div>
+  <h2>Every bet</h2>
+  <div class="bar"><button type="button" class="ghost" id="onlyopen">Only bets with no result</button></div>
+  <div id="rows"></div>
+</div>
+
+<script>
+// Every bet kept, and where the edge was (Max, 12-1: save all the Kalshi and Novig bets, then review them to
+// understand the edges). GET /api/nba/bet-ledger is the server's ledger: each bet with the slip as it was
+// priced when bought, its fair value in the last quarter hour before the game ("close"), and its result.
+// Three numbers a bet, each as a share of the dollars in:
+//   edge when bet  = fair chance when bought x price - 1          what the scanner said it was worth
+//   edge at close  = fair chance at the close x price - 1         what it was worth when the game started
+//   result         = dollars won or lost / dollars in             what happened
+// The close is the one to trust on few bets: a result is mostly luck until there are hundreds, while a price
+// that keeps beating the closing fair value is an edge whichever way the games went. Where the close sits
+// well under the edge when bet, the scanner's fair value was too generous on that kind of slip.
+const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey";
+let KEY = "", KKEY = "", D = null, BUSY = false, ONLYOPEN = false;
+try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const usd = v => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd0 = v => (v < 0 ? "−$" : "$") + Math.round(Math.abs(v)).toLocaleString();
+const sgn = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = v => (v === null || !Number.isFinite(v) ? "—" : (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
+const cls = v => (v === null || !Number.isFinite(v) ? "dim" : v >= 0 ? "pos" : "neg");
+const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
+const LG = { nba:"NBA", nfl:"NFL", nhl:"NHL", cbb:"CBB", cfb:"CFB", soccer:"Soccer" };
+const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA",
+  kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer",
+  kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB" };
+const BOOK = { kalshi:"Kalshi", novig:"Novig", polymarket:"Polymarket", dk:"DraftKings" };
+
+function lock(msg) { $("wrap").style.display = "none"; $("lock").style.display = ""; $("lockmsg").textContent = msg; $("pass").focus(); }
+$("lock").onsubmit = e => {
+  e.preventDefault();
+  const v = $("pass").value.trim(); $("pass").value = "";
+  if (!v) return;
+  // the scanner's passcode first, then the Kalshi one (the ledger is behind both)
+  if (!KEY) { KEY = v; try { localStorage.setItem(KEYLS, KEY); } catch (_) {} } else { KKEY = v; try { localStorage.setItem(KKEYLS, KKEY); } catch (_) {} }
+  $("lock").style.display = "none";
+  load(false);
+};
+async function load(settle) {
+  if (BUSY) return;
+  if (!KEY) return lock("Private. Enter the passcode.");
+  if (!KKEY) return lock("The bet history is behind the Kalshi passcode too. Enter it.");
+  BUSY = true; $("again").disabled = true; $("status").className = "sub"; $("status").textContent = settle ? "reading Kalshi's settlements…" : "loading…";
+  try {
+    const r = await fetch("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""), { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; return lock("Wrong passcode."); }
+    if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} BUSY = false; return lock(j.off ? "The Kalshi boards are off on the server, and the bet history with them." : "Enter the Kalshi passcode."); }
+    if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    D = j;
+    $("wrap").style.display = "";
+    $("status").textContent = `${j.bets.length} bet${j.bets.length === 1 ? "" : "s"} kept`;
+    const lgs = [...new Set(j.bets.map(b => b.lg))].sort(), cur = $("flg").value;
+    $("flg").innerHTML = `<option value="">Every league</option>` + lgs.map(l => `<option value="${esc(l)}">${esc(LG[l] || l)}</option>`).join("");
+    $("flg").value = lgs.includes(cur) ? cur : "";
+    render();
+  } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not loaded: " + e.message; }
+  BUSY = false; $("again").disabled = false;
+}
+$("again").onclick = () => load(true);
+["fbook", "flg", "fdays"].forEach(id => $(id).onchange = render);
+$("onlyopen").onclick = () => { ONLYOPEN = !ONLYOPEN; $("onlyopen").classList.toggle("on", ONLYOPEN); render(); };
+
+// A bet's three edges. A bet saved without its price or its fair value has none and is listed but not counted.
+const ev0 = b => (b.x > 1 && b.p0 > 0 && b.p0 < 1 ? b.p0 * b.x - 1 : null);
+const evc = b => (b.x > 1 && b.close && b.close.p > 0 && b.close.p < 1 ? b.close.p * b.x - 1 : null);
+// The scanner's own rule (scan_kalshi.too_good): a price over twice the fair payout says the fair value was
+// wrong (a mismatched market, a stale line), not that the bet was that good. Such a bet is listed, not counted.
+const off = b => ev0(b) !== null && ev0(b) > 1;
+function stats(list) {
+  const s = { n: 0, in: 0, exp: 0, cn: 0, cin: 0, cexp0: 0, cexp: 0, beat: 0, sn: 0, sin: 0, pnl: 0, sexp: 0, svar: 0, w: 0, l: 0 };
+  for (const b of list) {
+    const e = ev0(b);
+    if (e === null || off(b)) continue;
+    s.n++; s.in += b.stake; s.exp += b.stake * e;
+    const c = evc(b);
+    if (c !== null) { s.cn++; s.cin += b.stake; s.cexp0 += b.stake * e; s.cexp += b.stake * c; if (b.close.p > b.p0) s.beat++; }
+    if (b.res === "won" || b.res === "lost") {
+      s.sn++; s.sin += b.stake; s.pnl += b.pnl || 0; s.sexp += b.stake * e;
+      s.svar += b.stake * b.stake * b.x * b.x * b.p0 * (1 - b.p0);   // of one bet's profit, at the fair chance it was bet at
+      if (b.res === "won") s.w++; else s.l++;
+    }
+  }
+  return s;
+}
+// What a bet is grouped by.
+const STAT = { points:"pts", rebounds:"reb", assists:"ast", threes:"3s", PRA:"PRA", "pts + reb":"P+R", "pts + ast":"P+A", "reb + ast":"R+A", "double-double":"DD" };
+const shape = b => { const t = (b.legs || []).map(L => { const s = String(L.stat || "").trim(); return (L.side === "under" ? "u " : "") + (STAT[s] || s || "?"); });
+  return t.length ? t.sort().join(" · ") : "(saved without its legs)"; };
+const band = (v, cuts, names) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return names[i]; return names[cuts.length]; };
+const CUTS = [
+  ["Book", b => BOOK[b.book] || b.book],
+  ["League", b => LG[b.lg] || b.lg],
+  ["Board", b => (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  ["Legs", b => shape(b)],
+  ["Edge when bet", b => band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
+  ["Price", b => band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
+  ["Correlation", b => (typeof b.r === "number" ? band(b.r, [0, 0.15, 0.3, 0.45], ["1 negative", "2 0 to .15", "3 .15 to .30", "4 .30 to .45", "5 .45 and up"]) : "9 none kept"), true],
+  ["Bet how long before the game", b => (b.starts ? band((b.starts - b.at) / 3600000, [0, 1, 3, 8], ["0 after the start", "1 the last hour", "2 1 to 3 h", "3 3 to 8 h", "4 8 h or more"]) : "9 no start kept"), true],
+  ["Sides", b => { const u = (b.legs || []).filter(L => L.side === "under").length, n = (b.legs || []).length; return !n ? "(no legs kept)" : u === 0 ? "all overs" : u === n ? "all unders" : "over with under"; }],
+];
+function cutTable(name, key, ordered, list) {
+  const g = new Map();
+  for (const b of list) { if (ev0(b) === null || off(b)) continue; const k = key(b); if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
+  if (g.size < 2 && name !== "Book") return "";
+  const rows = [...g.entries()].map(([k, l]) => [k, stats(l)]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in));
+  const tr = ([k, s]) => `<tr><td>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</td><td>${s.n}</td><td>${usd0(s.in)}</td>` +
+    `<td class="${cls(s.exp / s.in)}">${pct(s.exp / s.in)}</td>` +
+    `<td class="${s.cn ? cls(s.cexp / s.cin) : "dim"}" title="${s.cn} of ${s.n} bets have a close">${s.cn ? pct(s.cexp / s.cin) : "—"}</td>` +
+    `<td class="${s.cn ? "" : "dim"}">${s.cn ? Math.round(100 * s.beat / s.cn) + "%" : "—"}</td>` +
+    `<td class="${s.sn ? "" : "dim"}">${s.sn ? s.w + "–" + s.l : "—"}</td>` +
+    `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? pct(s.pnl / s.sin) : "—"}</td>` +
+    `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "—"}</td></tr>`;
+  return `<h2>By ${esc(name.toLowerCase())}</h2><div class="scroll"><table><thead><tr><th>${esc(name)}</th><th>Bets</th><th>In</th><th title="Dollars in, weighted: fair chance when bought x price - 1">Edge when bet</th>` +
+    `<th title="The same at the fair value in the last quarter hour before the game, over the bets that have one">Edge at close</th><th title="Share of the bets with a close whose fair chance rose after they were bought">Beat close</th>` +
+    `<th>Won–lost</th><th title="Dollars won or lost over dollars in, settled bets">Result</th><th>Profit</th></tr></thead><tbody>${rows.slice(0, 40).map(tr).join("")}</tbody></table></div>`;
+}
+function view() {
+  const book = $("fbook").value, lg = $("flg").value, days = +$("fdays").value;
+  const from = days === 1 ? new Date().setHours(0, 0, 0, 0) : days ? Date.now() - days * 86400000 : 0;
+  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && b.at >= from).sort((a, b) => b.at - a.at);
+}
+function render() {
+  if (!D) return;
+  const list = view(), s = stats(list);
+  $("warn").innerHTML = D.kept ? "" : `<b style="color:var(--neg)">The server is not keeping its files on a volume: this list is lost at the next redeploy.</b>`;
+  const tile = (k, v, n, c, main) => `<div class="tile${main ? " main" : ""}"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="n">${n}</div></div>`;
+  const sd = Math.sqrt(s.svar), z = sd > 0 ? (s.pnl - s.sexp) / sd : null;
+  $("tiles").innerHTML =
+    tile("Bets", s.n, `${usd0(s.in)} in`) +
+    tile("Edge when bet", s.in ? pct(s.exp / s.in) : "—", s.in ? `${sgn(s.exp)} expected` : "no bets", s.in ? cls(s.exp) : "dim") +
+    tile("Edge at close", s.cn ? pct(s.cexp / s.cin) : "—", s.cn ? `${s.cn} bets · bet at ${pct(s.cexp0 / s.cin)} · ${Math.round(100 * s.beat / s.cn)}% beat the close` : "no bet has a close yet", s.cn ? cls(s.cexp) : "dim", true) +
+    tile("Result", s.sn ? sgn(s.pnl) : "—", s.sn ? `${s.w}–${s.l} · ${pct(s.pnl / s.sin)} on ${usd0(s.sin)}` : "no bet has a result yet", s.sn ? cls(s.pnl) : "dim") +
+    tile("Against expected", s.sn ? sgn(s.pnl - s.sexp) : "—", s.sn ? `expected ${sgn(s.sexp)} ± ${usd0(sd)}` + (z !== null ? ` · ${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} sd` : "") : "", s.sn ? cls(s.pnl - s.sexp) : "dim");
+  const skipped = list.filter(b => ev0(b) === null).length, wrong = list.filter(off).length;
+  // What the numbers say, in a sentence, once there is something to say.
+  let read = "";
+  if (s.cn >= 20) {
+    const kept = s.cexp0 > 0 ? s.cexp / s.cexp0 : null;
+    read = `<b>The close:</b> on the ${s.cn} bets that have one, the edge was ${pct(s.cexp0 / s.cin)} when bet and ${pct(s.cexp / s.cin)} at the close` +
+      (kept !== null ? (kept >= 0.8 ? `: the fair values held up.` : kept >= 0.4 ? `: about ${Math.round(100 * kept)}% of the edge was still there at the start. The rest was the scanner's fair value being generous, or the line moving against the bets.` :
+        kept > 0 ? `: only ${Math.round(100 * kept)}% of the edge was left at the start. On these bets the scanner's fair value was too generous.` : `: the bets were under fair by the start. On these bets the scanner's edge was not real.`) : ".") + " ";
+  } else if (s.n) read = `<b>The close</b> is the number to watch: ${s.cn} of ${s.n} bets have one so far (it is read in the last quarter hour before each game, on the boards whose fair values can be read again). `;
+  if (s.sn >= 10 && z !== null) read += `<b>The results</b> are ${Math.abs(z) < 1 ? "about what the fair values expected" : Math.abs(z) < 2 ? (z > 0 ? "a little better than expected, within luck" : "a little worse than expected, within luck") : z > 0 ? "well above what the fair values expected" : "well below what the fair values expected: more than luck usually gives"} (${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} standard deviations over ${s.sn} settled bets). `;
+  if (skipped || wrong) read += `Not counted: ${[skipped ? `${skipped} saved without a price or a fair value` : "", wrong ? `${wrong} whose price was over twice the fair payout (the fair value was wrong, as on the scanner)` : ""].filter(Boolean).join(", ")}.`;
+  $("read").innerHTML = read;
+  $("cuts").innerHTML = s.n ? CUTS.map(([n, k, o]) => cutTable(n, k, o, list)).join("") : "";
+  const shown = (ONLYOPEN ? list.filter(b => !b.res) : list).slice(0, 400);
+  let day = "", html = "";
+  for (const b of shown) {
+    const d = new Date(b.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
+    const e = ev0(b), c = evc(b);
+    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${usd(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :
+      b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
+    const hand = b.graded !== "kalshi";
+    html += `<div class="bet"><div class="who"><span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>${esc(b.player || b.ticker || "")}` +
+      ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
+      `<div class="lab">${esc(b.label || shape(b))}</div><div></div>` +
+      `<div class="nums"><b>${usd(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b> · fair ${am(b.p0)} when bet · edge <b class="${cls(e)}">${pct(e)}</b>` +
+      (c !== null ? ` · close ${am(b.close.p)}, edge <b class="${cls(c)}">${pct(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
+      (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">not counted: over twice the fair payout</span>` : "") +
+      (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
+      ` · ${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
+      (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
+        (b.book === "kalshi" && !b.res ? `<span class="sub">Kalshi's own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;
+  }
+  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, and every “I bet” note made on a device that holds the Kalshi passcode."}</div>`;
+  $("rows").querySelectorAll("[data-id]").forEach(el => el.onclick = () => grade(el.dataset.id, el.dataset.res));
+}
+async function grade(id, res) {
+  try {
+    const r = await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ grade: { id, res } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    load(false);
+  } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not saved: " + e.message; }
+}
+load(false);
+</script>
+</body>
+</html>

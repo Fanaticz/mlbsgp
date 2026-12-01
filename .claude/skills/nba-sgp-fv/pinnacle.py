@@ -14,6 +14,7 @@ Two calls for the whole soccer board (matches, then prices), public guest
 API, standard library only. Corners are a child match ("Albania (Corners)")
 of the main one.
 """
+import calendar
 import difflib
 import json
 import os
@@ -74,7 +75,7 @@ def board():
         if not ps.get("home") or not ps.get("away"):
             continue
         try:
-            start = time.mktime(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+            start = calendar.timegm(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S"))   # the time is UTC
         except Exception:
             continue
         games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "ml": {}, "goals": {}, "corners": {}}
@@ -120,7 +121,7 @@ def tennis():
         if not ps.get("home") or not ps.get("away"):
             continue
         try:
-            start = time.mktime(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+            start = calendar.timegm(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S"))   # the time is UTC
         except Exception:
             continue
         games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "league": (m.get("league") or {}).get("name", ""),
@@ -167,7 +168,7 @@ def lines(league):
         if not ps.get("home") or not ps.get("away"):
             continue
         try:
-            start = time.mktime(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+            start = calendar.timegm(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S"))   # the time is UTC
         except Exception:
             continue
         games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "mk": {}}

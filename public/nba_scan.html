@@ -761,7 +761,7 @@ function kslip(c, first, last) {
   const typed = KSTAKE.get(rk(c)) || "", can = !c.ghost && c.ev > 0;
   const btn = can ? `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${stake}" min="0" step="1" inputmode="decimal" placeholder="${stake > 0 ? "other $" : "no room"}" value="${esc(typed)}"` +
     ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />` +
-    `<button type="button" class="kb${first ? " go" : ""}" data-kbet="${esc(rk(c))}"${stake > 0 ? "" : ` data-need="1"`}` +
+    `<button type="button" class="kb${first ? " go" : ""}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
     ` title="Buys this combo on Kalshi now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>` : "";
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
@@ -791,7 +791,11 @@ async function kalshiBet(b) {
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
   if (b.dataset.need && !(typed > 0)) { const box = (f || b.closest(".row")).querySelector(".stake"); if (box) box.focus(); return; }
   KSTAKE.delete(id);
-  const stake = typed > 0 ? typed : kbetStake(c);
+  // The price and stake sent are the ones on the button when it was pressed. The rows are not redrawn while a
+  // stake box has the cursor, but a poll or a rescan can re-price the row underneath: the server's "no more
+  // than 1% worse" was then measured from a price that was never on screen.
+  const shownX = parseFloat(b.dataset.x), shownStake = parseFloat(b.dataset.stake);
+  const stake = typed > 0 ? typed : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
   if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, open the row and type a stake."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
   if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
@@ -799,7 +803,7 @@ async function kalshiBet(b) {
   let msg = "";
   try {
     const r = await fetch("/api/nba/kalshi-bet", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
-                                                    body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: c.book === "kalshi" ? c.slip_x : c.kalshi_x }) });
+                                                    body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: shownX > 1 ? shownX : c.book === "kalshi" ? c.slip_x : c.kalshi_x }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.bet) {
       const t = j.bet;
@@ -809,7 +813,8 @@ async function kalshiBet(b) {
         : `Accepted at ${t.x.toFixed(2)}x, but no position showed within 9 seconds: look at your Kalshi positions before betting again.`;
       if (t.side !== "no") bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); }
-    } else msg = j.error || `not placed (${r.status})`;
+    } else msg = r.status >= 500 && !/may or may not/.test(j.error || "")   // the server failed or was restarting: the bet's fate is not known
+      ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your Kalshi positions.` : j.error || `not placed (${r.status})`;
   } catch (e) { msg = "No answer from the server. The bet may or may not have gone in: look at your Kalshi positions."; }
   KBETTING = false; KMSG.set(id, msg); render();
   setTimeout(kposLoad, 2500);
@@ -962,7 +967,7 @@ const total = list => list.reduce((s, b) => s + b.stake, 0);
 function kbetLine(c) {
   const msg = KMSG.get(rk(c)) || "";
   if (c.book !== "kalshi" || c.ghost || !(c.ev > 0 || msg)) return "";
-  return `<div class="betform kbetrow" style="grid-column:1 / -1">` + (c.ev > 0 ? `<button type="button" class="kbet" data-kbet="${esc(rk(c))}"` +
+  return `<div class="betform kbetrow" style="grid-column:1 / -1">` + (c.ev > 0 ? `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${kbetStake(c)}"` +
     ` title="Buys this combo on Kalshi now: the row's QK $ less what is already on this slip, or the stake typed in the opened row. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     kbetText(c) + ` at ${c.slip_x.toFixed(2)}x</button>` : "") + `<span class="kmsg">${esc(msg)}</span></div>`;
 }
@@ -1076,7 +1081,7 @@ function lbetLine(c) {
   const other = c.best === "kalshi" ? `Novig pays ${c.slip_x.toFixed(2)}x (${pct(c.nv_ev)})` :
     c.kalshi_x ? `Kalshi pays ${c.kalshi_x.toFixed(2)}x (${pct(c.kalshi_ev)})` : c.kalshi_why ? kwhy(c) : "";
   const btn = !(c.ev > 0) ? "" : c.best === "kalshi" ?
-    `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" title="Buys this combo on Kalshi now: the row's QK $ at Kalshi's price less what is already on this slip, or the stake typed in the opened row. Not placed if Kalshi's price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old.">` +
+    `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.kalshi_x}" data-stake="${kbetStake(c)}" title="Buys this combo on Kalshi now: the row's QK $ at Kalshi's price less what is already on this slip, or the stake typed in the opened row. Not placed if Kalshi's price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old.">` +
       kbetText(c) + ` at ${c.kalshi_x.toFixed(2)}x on Kalshi</button>` :
     nvLink(c, `Open on Novig at ${c.slip_x.toFixed(2)}x`).replace('class="nv"', 'class="nv nbtn"');
   return `<div class="betform kbetrow" style="grid-column:1 / -1">${btn}<span class="kother">${esc(other)}</span><span class="kmsg">${esc(msg)}</span></div>`;
@@ -1567,6 +1572,9 @@ if (KPAGE) {
 if (LPAGE) document.getElementById("now").title = "Run one pass: every slip is sent to Novig's pricers as a live auction, and each one Novig prices is then asked of Kalshi as the same combo (a request for quote; nothing is bought). While a pass runs, this button stops it.";
 bookHead();
 const go = league => {
+  // A Fetch the server did not take (pressed inside a minute of the board's last pass) is not carried to
+  // the next board: it used to start a pass on whichever tab was opened next.
+  NOW = STOP = false;
   LEAGUE = league; save(); OPEN.clear(); pairOpts(); loadGames(); bookHead();
   allClass(); S = null;
   document.querySelectorAll("#league button").forEach(o => o.classList.toggle("on", o.dataset.league === tabOf(LEAGUE)));

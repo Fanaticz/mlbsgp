@@ -69,7 +69,9 @@ def joint(r, a, b):
         q = 1 - rho * rho
         f = math.exp(-(x * x - 2 * rho * x * y + y * y) / (2 * q)) / (2 * math.pi * math.sqrt(q))
         tot += f * (1 if i in (0, n) else 4 if i % 2 else 2)
-    return a * b + tot * h / 3
+    # Never outside what any two events allow (the sum can land a hair past
+    # it: joint(-0.9, 0.05, 0.05) came to -3.4e-15).
+    return min(max(a * b + tot * h / 3, 0.0, a + b - 1), a, b)
 
 
 def binary(r, a, b):

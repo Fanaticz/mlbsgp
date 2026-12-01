@@ -308,7 +308,7 @@ function create(opts) {
     const text = `${gone ? 'player out' : row.ev > a.first.ev ? 'moved up' : 'moved down'}: ` + line(board, row, o.game) + ` | was ${pct(a.first.ev)} at ${a.first.slip_x.toFixed(2)}x, fair ${a.first.fair}`;
     if (S.dry) { log('[novig-alert dry] ' + text); return 'message edited'; }
     const body = { embeds: [embed(S, board, row, { game: o.game, was: a.first, gone })] };
-    chain = chain.then(() => post(body, null, a.id)).then(() => log('[novig-alert] ' + text))
+    chain = chain.catch(() => {}).then(() => post(body, null, a.id)).then(() => log('[novig-alert] ' + text))
       .catch(e => { lastError = e.message; log('[novig-alert] message not edited: ' + e.message); a.shown = prev.shown; a.gone = prev.gone; save(); });
     return 'message edited';
   }
@@ -335,7 +335,7 @@ function create(opts) {
     save();
     if (S.dry) { sent++; log('[novig-alert dry] ' + line(board, row, o.game)); return null; }
     const body = { username: 'Novig Scan', embeds: [embed(S, board, row, { game: o.game })], allowed_mentions: { parse: [] } };
-    chain = chain.then(() => post(body, row.expires)).then(id => { if (M.slips[key] === mark) { mark.id = id; save(); } sent++; lastError = null; log('[novig-alert] sent ' + line(board, row, o.game)); })
+    chain = chain.catch(() => {}).then(() => post(body, row.expires)).then(id => { if (M.slips[key] === mark) { mark.id = id; save(); } sent++; lastError = null; log('[novig-alert] sent ' + line(board, row, o.game)); })
       .catch(e => {
         lastError = e.message;
         log('[novig-alert] not sent: ' + e.message);
@@ -366,8 +366,11 @@ function create(opts) {
   async function push(board, row, game) {
     if (!row || !(row.slip_x > 1) || !Number.isFinite(row.ev)) throw new Error('that slip has no price to send');
     if (S.dry) { log('[novig-alert dry] PUSHED ' + line(board, row, game)); return { ok: true, dry: true }; }
-    await (chain = chain.catch(() => {}).then(() => post({ username: isKalshi(board, row) ? 'Kalshi Scan' : 'Novig Scan',
-      embeds: [embed(S, board, row, { game })], allowed_mentions: { parse: [] } })));
+    // (the chain itself never stays rejected: a failed push used to make the next automatic alert be skipped)
+    const posted = chain.catch(() => {}).then(() => post({ username: isKalshi(board, row) ? 'Kalshi Scan' : 'Novig Scan',
+      embeds: [embed(S, board, row, { game })], allowed_mentions: { parse: [] } }));
+    chain = posted.catch(() => {});
+    await posted;
     log('[novig-alert] pushed ' + line(board, row, game));
     return { ok: true, dry: false };
   }

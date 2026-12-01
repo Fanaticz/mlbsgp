@@ -164,7 +164,10 @@ def call(method, path, body=None, query=None, signed=True):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
                 raw = r.read()
-                return r.status, (json.loads(raw) if raw else {})
+                try:
+                    return r.status, (json.loads(raw) if raw else {})
+                except ValueError:   # a 2xx whose body is not JSON: the status stands, with nothing read from the body
+                    return r.status, {}
         except urllib.error.HTTPError as e:
             raw = e.read().decode(errors="replace")
             try:
@@ -173,8 +176,16 @@ def call(method, path, body=None, query=None, signed=True):
                 err = {"message": raw[:200]}
             if not isinstance(err, dict):
                 err = {"message": str(err)[:200]}
+            if isinstance(err.get("error"), dict):   # {"error": {"message": ...}}: the inner answer is the error
+                err = err["error"]
+            elif err.get("error") is not None and not err.get("message"):   # {"error": "some text"}: the text is the message
+                err["message"] = str(err["error"])[:200]
             if e.code == 429 and attempt < 5:
-                time.sleep(float(e.headers.get("Retry-After") or 1 + 2 ** attempt))
+                try:   # Retry-After in seconds, 20 at most; a date, or none: the usual wait
+                    wait = min(20.0, max(0.0, float(e.headers.get("Retry-After") or "")))
+                except (TypeError, ValueError):
+                    wait = 1 + 2 ** attempt
+                time.sleep(wait)
                 continue
             if signed and e.code in (401, 403):
                 raise Refused(f"{e.code} {err.get('message') or err.get('error') or ''}".strip())
@@ -224,14 +235,23 @@ def events(league, before=None):
             continue
         want.append((starts, ev["slug"]))
 
+    failed = []
+
     def one(x):
+        # One game that can't be read is left out of the pass, not the end of it (it used to raise from
+        # inside pool.map and take every other game with it).
         st, e = call("GET", f"/v1/events/slug/{x[1]}", signed=False)
-        if st != 200:
-            raise SystemExit(f"Polymarket's game {x[1]} could not be read: {st} {e.get('message') or ''}".strip())
+        if st != 200 or not isinstance(e, dict):
+            failed.append(f"{x[1]}: {st} {e.get('message') or '' if isinstance(e, dict) else ''}".strip())
+            return None
         return x[0], x[1], e.get("event", e)
     import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        _EVENTS[league] = list(pool.map(one, sorted(want)))
+        got = [x for x in pool.map(one, sorted(want)) if x]
+    SEEN[league + "_unread"] = len(failed)
+    if want and not got:
+        raise SystemExit(f"Polymarket's {league.upper()} games could not be read, not one of {len(want)} ({failed[0] if failed else 'no answer'})")
+    _EVENTS[league] = got
     return _EVENTS[league]
 
 
@@ -264,8 +284,14 @@ def poly_props(before=None, series=None, sizes=True, league="nba"):
                 continue
             bid, ask = _px(m.get("bestBidQuote")), _px(m.get("bestAskQuote"))
             team = teams.get(md.get("teamId"), "")
-            who = out.setdefault(novig.norm(name), {"name": name, "team": back.get(team, team) if league == "nfl" else team,
-                                                    "starts": starts, "game": slug, "stats": {}})
+            # One game a player, the soonest to start (events() lists them soonest first; the starts are compared
+            # all the same): a leg from tomorrow's game is never put beside one from tonight's.
+            who = out.get(novig.norm(name))
+            if who and who["game"] != slug and who["starts"] <= starts:
+                continue
+            if not who or who["game"] != slug:
+                who = out[novig.norm(name)] = {"name": name, "team": back.get(team, team) if league == "nfl" else team,
+                                               "starts": starts, "game": slug, "stats": {}}
             # bid 0 / ask 1 where a side is empty: no book to scan.two_books, as an unquoted Kalshi market reads
             who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["slug"], "event": slug,
                                                       "bid": bid or 0.0, "ask": ask or 1.0, "size": None})
@@ -363,17 +389,18 @@ def cbb_rows(a):
 DUST = 10.0   # an order under this many shares is not a quote (book)
 
 
-def book(slug):
+def book(slug, strict=False):
     """A market's (bid, ask, shares on the thinner of the two), read off its order book with every order
     under DUST shares left out: bid 0.0 or ask 1.0 where a side has no other order, the shares None then.
-    (0.0, 1.0, None) when the book can't be read. The listing's bestBidQuote and bestAskQuote count
+    (0.0, 1.0, None) when the book can't be read, or with strict None (a caller that holds a fair value
+    inside the bid and ask must not take an unread book for an empty one). The listing's bestBidQuote and bestAskQuote count
     orders of a hundredth of a share, which sit a cent apart on markets no one quotes (Max, 12-1: Simons
     4+ assists read +102 off 0.02 shares at 49 / 50, the real orders 1 bid and 50 offered, the books
     +480; the slip showed +74%)."""
     st, d = call("GET", f"/v1/markets/{slug}/book", signed=False)
     md = d.get("marketData") if st == 200 and isinstance(d, dict) else None
     if not md:
-        return 0.0, 1.0, None
+        return None if strict else (0.0, 1.0, None)
     def side(rows, best):
         try:
             real = [(float(x["px"]["value"]), float(x["qty"])) for x in rows or []]
@@ -388,11 +415,20 @@ def book(slug):
 def quote(m, spread):
     """(bid, ask, shares) of a listed market: its listing's best bid and ask where they are wider than
     spread or a side is empty (no leg is priced off those, and the real orders are no tighter), else
-    its order book's without the dust (book)."""
+    its order book's without the dust (book). The listing's count the dust, so they are not the bounds
+    to hold a fair value inside or to check one against: firm() for that."""
     bid, ask = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
     if 0 < bid < ask < 1 and ask - bid <= spread + 1e-9:
         return book(m["slug"])
     return bid, ask, None
+
+
+def firm(m, slug=None):
+    """(bid, ask, shares) of a listed market off its order book without the dust, whatever its listing
+    says, or None when the book can't be read: the bid and ask a leg's fair value is held inside
+    (reprice, reprice_nfl) or checked against (poly_check). One read of the book, which quote() makes
+    already for a market whose listing is tight; so the one more is for a leg being held or checked."""
+    return book(m.get("slug") or slug, strict=True)
 
 
 def fee(p):
@@ -530,7 +566,10 @@ def reprice(c, a):
         m = market(L["id"])
         if not m or m.get("closed") or m.get("status") != "MARKET_STATUS_OPEN":
             return "a leg is no longer open on Polymarket"
-        bid, ask_, size = quote(m, a.kalshi_spread)
+        got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
+        if not got:
+            return "Polymarket's book on a leg could not be read"
+        bid, ask_, size = got
         p = key.get(novig.norm(name))
         rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
         nv = next((r for r in rows if r["line"] == L["line"]), None)
@@ -566,7 +605,10 @@ def reprice_nfl(c, a):
         m = market(L["id"])
         if not m or not _open(m):
             return "a leg is no longer open on Polymarket"
-        bid, offer, _ = quote(m, a.kalshi_spread)
+        got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
+        if not got:
+            return "Polymarket's book on a leg could not be read"
+        bid, offer, _ = got
         if L.get("sell"):
             bid, offer = 1 - offer, 1 - bid
         if L.get("src") != "novig" and 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
@@ -634,7 +676,10 @@ def poly_check(c):
         m = market(L["id"])
         if not m or not _open(m):
             return "a leg is no longer open on Polymarket"
-        bid, offer, _ = quote(m, scan.KALSHI["spread"])
+        got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
+        if not got:
+            return "Polymarket's book on a leg could not be read"
+        bid, offer, _ = got
         lo, hi = (1 - offer, 1 - bid) if L.get("sell") else (bid, offer)
         if not lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
             return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on Novig, but Polymarket's own book on "

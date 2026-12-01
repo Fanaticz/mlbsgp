@@ -115,10 +115,15 @@ def parse_leg(text):
 
 
 def decimal_odds(text):
-    """3.80 / 3.80x -> 3.80; +280 / -120 / 280 -> decimal."""
-    t = text.strip().lower().rstrip("x")
+    """3.80 / 3.80x -> 3.80; +280 / -120 / 280 -> decimal. A payout of 100x
+    or more is read as one only where it is written with an x (150x); a bare
+    150 or 150.0 is +150, the side that understates a slip if it is wrong."""
+    s = text.strip().lower()
+    t = s.rstrip("x")
     v = float(t)
-    if t.startswith(("+", "-")) or abs(v) >= 100:
+    signed = t.startswith(("+", "-"))
+    written = not signed and s.endswith("x")
+    if signed or (abs(v) >= 100 and not written):
         return 1 + v / 100 if v > 0 else 1 + 100 / abs(v)
     return v
 
@@ -686,6 +691,10 @@ def main():
     dd = next((leg for leg in legs if leg["stat"] == "dd"), None)
     if sum(leg["stat"] == "dd" for leg in legs) > 1:
         raise SystemExit("one double-double leg a slip")
+    # Said before any leg is priced: a combined stat shifted from another line
+    # has no spread to shift it by (sgp.stat_sd divided by zero).
+    if any(leg["stat"] in COMBINED for leg in legs) and not (dd and len(legs) == 2):
+        raise SystemExit("a combined stat (pra, pr, pa, ra) is priced beside a double-double only, two legs")
     name, rows = None, {}
     if ask_novig or dd or any(leg.get("novig") for leg in legs):
         need = ask_novig or any(leg.get("novig") for leg in legs)
@@ -722,13 +731,15 @@ def main():
             dd["note"] = (dd.get("note") or "odds given") + f"; built {built:.1%} from {text}"
     ps = []
     for leg in legs:
+        if leg["stat"] in COMBINED and leg["from"] is not None and leg["from"] != leg["line"]:
+            # No game log of the sum to shift it by (sgp.stat_sd divided by zero).
+            raise SystemExit(f"{leg['stat']} {leg['line']:g}: a combined stat can't be shifted from another line "
+                             f"({leg['from']:g}); give its odds on its own line")
         q, note = leg_prob(p, leg)
         ps.append(q)
         side = "over" if leg["side"] > 0 else "under"
         what = f"dd {'yes' if leg['side'] > 0 else 'no'}" if leg is dd else f"{leg['stat']} {side} {leg['line']:g}"
         print(f"  {what}: {q:.1%}" + (f"  ({note})" if note else ""))
-    if any(leg["stat"] in COMBINED for leg in legs) and not (dd and len(legs) == 2):
-        raise SystemExit("a combined stat (pra, pr, pa, ra) is priced beside a double-double only, two legs")
     # What a double-double is settles some slips before any r is asked (see
     # dd_forced): a leg that adds nothing is dropped and the rest priced.
     why = dd_forced([(leg["stat"], leg["line"]) for leg in legs if leg is not dd and leg["side"] > 0]) if dd else None

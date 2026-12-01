@@ -464,7 +464,9 @@ def nhl_line_candidates(markets, d, a):
         _, rows = novig.ladder(markets, nm)
         main = {s: main_line(v) for s in ("pts", "g", "ast", "sog")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
-        starts = min(r["starts"] for v in rows.values() for r in v)
+        starts = min((r["starts"] for v in rows.values() for r in v), default=None)
+        if starts is None:   # no row of his was read: nothing to pair with a line
+            continue
         # (kind, the event in the data, its strike, market, index of the side that is the event, text for each side)
         offers = []
         for m in ev["lines"].get("MONEY", []):
@@ -917,7 +919,7 @@ def nfl_ladder_candidates(markets, by, a):
                 if book_text:
                     ly["books"] = book_text
                 j = sgp.joint(r, po, lz["p"])
-                if a.ladder_fair and not a.ladder_fair[0] <= sgp.american(j) <= a.ladder_fair[1]:
+                if not priceable(j) or (a.ladder_fair and not a.ladder_fair[0] <= sgp.american(j) <= a.ladder_fair[1]):
                     continue
                 out.append({"key": f"{ly['id']},{lz['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
                             "team": p.get("team_abbr") or "", "starts": starts, "legs": [ly, lz],
@@ -1031,8 +1033,12 @@ def two_way(m):
     b0, b1 = float(o[0]["bid"]["price"]), float(o[1]["bid"]["price"])
     if not 0 < b0 < 1 - b1 < 1:
         return None
+    try:
+        strike = float(m["strike"])
+    except (KeyError, TypeError, ValueError):   # no line on the market: it is skipped, as one with no bid is
+        return None
     f0, f1 = sgp.devig_worst(1 - b1, 1 - b0)
-    return {"desc": m["description"], "strike": float(m["strike"]), "p": (f0, f1), "spread": 1 - b1 - b0,
+    return {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
             "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
             "volume": m["volume"]}
 
@@ -1314,6 +1320,22 @@ def tri_safe(ps, rs):
     return min(j, sgp.joint(rab, ps[0], ps[1]), sgp.joint(rac, ps[0], ps[2]), sgp.joint(rbc, ps[1], ps[2]))
 
 
+def priceable(j):
+    """A joint a fair value can be made of: a number strictly between 0 and 1
+    (sgp.american divides by zero at either end, and a slip that sure or that
+    impossible is a fault in its legs, not a bet)."""
+    return isinstance(j, (int, float)) and 1e-6 < j < 1 - 1e-6
+
+
+# An NBA player's three legs (points, rebounds, assists, threes) hit together a
+# little less often than the three pair r's say: the Kalshi board's own cut,
+# measured there (scan_kalshi.TRI_FIX and its comment: 56 players averaging 19+
+# points, three seasons, 0.95 to 0.99 by trio). The same number, so the same
+# slip reads the same on every board. Kept equal to scan_kalshi's by hand:
+# that file imports this one.
+TRI_FIX = 0.96
+
+
 # A QB prop + his receiver's prop + a game line hits less often than the
 # three pair r's say: the pairs each reproduce their own history, the three
 # together don't quite. Ten seasons, each game priced at the rates of that
@@ -1411,12 +1433,11 @@ def nfl_tri_candidates(a):
                     ids = frozenset(x["id"] for x in legs)
                     if n >= a.per or shapes.get(shape, 0) >= 2 or line in lines_used or ids in seen:
                         continue
+                    fix = STACKLINE_FIX if shape == "stackline" else 1.0
                     try:
-                        j = tri_safe([x["p"] for x in legs], rs)
+                        j = tri_safe([x["p"] for x in legs], rs) * fix
                     except (ValueError, ZeroDivisionError, OverflowError):
                         continue
-                    if shape == "stackline":
-                        j *= STACKLINE_FIX
                     if not 0 < j < 1:
                         continue
                     seen.add(ids)
@@ -1427,7 +1448,7 @@ def nfl_tri_candidates(a):
                     out.append({"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
                                 "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": shape, "line": line,
                                 "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(r, 3) for r in rs],
-                                "j": j, "forced": False, "devig_r": None,
+                                "tri_fix": fix, "j": j, "forced": False, "devig_r": None,   # tri_fix: what the joint was scaled by, for the refresh
                                 "rough": max(x["width"] for x in legs) > novig.MAX_SPREAD + 1e-9})
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"] * c["legs"][2]["p"]))
     return out[:a.max] if a.max else out
@@ -1611,7 +1632,8 @@ def soccer_candidates(a):
             if a.alts and band:
                 moved("fav", base, c, [(1, fav, fside, fc, 1, "under"), (2, dog, dside, dc, 0, "over")])
             for line in ("1.5", "2.5"):
-                t = next((m for m in ms if m["type"] == "TOTAL" and m["strike"] == line), None)
+                # as numbers: Novig's strike can be 1.5 or "1.5", and a market may carry none
+                t = next((m for m in ms if m["type"] == "TOTAL" and m["strike"] is not None and float(m["strike"]) == float(line)), None)
                 sharp = game["goals"].get(float(line), {}).get("over")
                 if t and sharp:
                     out.append(slip("fav", [base[0], L(t, 0, "tot", f"Over {line}", sharp)] + base[1:], goals=line))
@@ -2203,6 +2225,8 @@ def candidates(markets, d, by, a):
                             fix = LADDER_FIX[(min(8, 2 * round(dp / 2)), min(2, int(dt)))] if a.ladder_fix else 1.0
                             # never past what near-perfect dependence would give
                             c.update(j=min(c["j"] * fix, sgp.joint(0.97, la["p"], lb["p"])), model=True, fix=fix, devig_r=None)
+                            if not priceable(c["j"]):
+                                continue
                             if a.ladder_fair and not a.ladder_fair[0] <= sgp.american(c["j"]) <= a.ladder_fair[1]:
                                 continue   # outside the fair-value band the ladder is kept to
                             lad.append(c)
@@ -2357,6 +2381,8 @@ def triples(rows, ctx, stats, rfun, a):
                    and c["ev"] * 100 >= a.tri_min_ev), key=lambda c: -c["ev"])[:a.tri]
     out, seen = [], set()
     for c in base:
+        if c["id"] not in ctx:   # a row from somewhere else: no main lines to add a leg from
+            continue
         p, main, starts = ctx[c["id"]]
         la, lb = c["legs"]
         for s in stats:
@@ -2371,12 +2397,22 @@ def triples(rows, ctx, stats, rfun, a):
             if rac is None or rbc is None or min(rac, rbc) < 0:
                 continue
             # Forced points (see candidates): the parlay is threes + the new leg.
-            j = (sgp.joint(rbc, lb["p"], lc["p"]) if c["forced"] else
-                 price.tri_joint([la["p"], lb["p"], lc["p"]], [[1, c["r"], rac], [c["r"], 1, rbc], [rac, rbc, 1]]))
-            out.append({"key": f"{c['key']},{lc['id']}", "tier": 4, "player": c["player"], "id": c["id"], "team": c["team"],
-                        "starts": starts, "legs": [la, lb, lc], "label": f"{c['label']} · {leg_text(lc)}",
-                        "r": min(c["r"], rac, rbc), "j": j, "forced": c["forced"], "devig_r": None,
-                        "rough": c["rough"] or lc["width"] > novig.MAX_SPREAD + 1e-9})
+            # Otherwise the three-way joint as the Kalshi board prices the same
+            # slip: never above a pair's own joint (tri_safe), scaled by TRI_FIX.
+            rs = (c["r"], rac, rbc)
+            try:
+                j = sgp.joint(rbc, lb["p"], lc["p"]) if c["forced"] else tri_safe([la["p"], lb["p"], lc["p"]], rs) * TRI_FIX
+            except (TypeError, ValueError, ZeroDivisionError, OverflowError):   # one row's bad numbers: that slip is left out
+                continue
+            if not 0 < j < 1:
+                continue
+            row = {"key": f"{c['key']},{lc['id']}", "tier": 4, "player": c["player"], "id": c["id"], "team": c["team"],
+                   "starts": starts, "legs": [la, lb, lc], "label": f"{c['label']} · {leg_text(lc)}",
+                   "r": min(rs), "j": j, "forced": c["forced"], "devig_r": None,
+                   "rough": c["rough"] or lc["width"] > novig.MAX_SPREAD + 1e-9}
+            if not c["forced"]:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
+                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
+            out.append(row)
     return out
 
 
@@ -2408,17 +2444,20 @@ def star_triples(ctx, rfun, a):
                 if forced:
                     rest = [L for L in legs if L["stat"] != "pts"]
                     j = sgp.joint(rfun(p, rest[0]["stat"], rest[1]["stat"]), rest[0]["p"], rest[1]["p"])
-                else:
-                    j = price.tri_joint([L["p"] for L in legs], [[1, rs[0], rs[1]], [rs[0], 1, rs[2]], [rs[1], rs[2], 1]])
-            except (ValueError, ZeroDivisionError, OverflowError):
+                else:   # as the Kalshi board prices the same slip: tri_safe, scaled by TRI_FIX
+                    j = tri_safe([L["p"] for L in legs], rs) * TRI_FIX
+            except (TypeError, ValueError, ZeroDivisionError, OverflowError):
                 continue
             if not 0 < j < 1:
                 continue
-            out.append({"key": ",".join(L["id"] for L in legs), "tier": 4, "player": p["name"], "id": p["athlete_id"],
-                        "team": p.get("team_abbr") or "", "starts": starts, "legs": legs,
-                        "label": " · ".join(leg_text(L) for L in legs), "r": min(rs), "j": j, "forced": forced,
-                        "devig_r": None, "star": True,
-                        "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
+            row = {"key": ",".join(L["id"] for L in legs), "tier": 4, "player": p["name"], "id": p["athlete_id"],
+                   "team": p.get("team_abbr") or "", "starts": starts, "legs": legs,
+                   "label": " · ".join(leg_text(L) for L in legs), "r": min(rs), "j": j, "forced": forced,
+                   "devig_r": None, "star": True,
+                   "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9}
+            if not forced:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
+                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
+            out.append(row)
     out.sort(key=lambda c: -c["j"])
     return out
 
@@ -2509,8 +2548,14 @@ def refair(c, league, max_spread, where=None, read=None):
                 kz = min(float(d["market"]["yes_bid_size_fp"]), float(d["market"]["yes_ask_size_fp"]))
             except (KeyError, TypeError, ValueError):
                 kb = ka = kz = None
-            b = two_books({"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "bid": 0.001, "ask": 0.999}   # two_way checked the book
-                          if t["spread"] <= max_spread + 1e-9 else None, kb, ka, max_spread, ksize=kz) if st == 200 else None
+            # Novig's own row on the line as a pass hands it over (kalshi_blend): its real bid and ask, at any
+            # width. two_books takes it as a book only inside max_spread, and holds a thin Kalshi book inside
+            # that bid and ask (a refresh used to pass none: Novig 25 / 31 with Kalshi a thin 38 / 41 read
+            # 0.310 on the pass and 0.394 on the refresh). two_way checked both bids are there.
+            o = m["outcomes"]
+            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1],
+                  "bid": float(o[0]["bid"]["price"]), "ask": 1 - float(o[1]["bid"]["price"])}
+            b = two_books(nv, kb, ka, max_spread, ksize=kz) if st == 200 else None
             if b:
                 t = dict(t, p=(b[0], b[1]), spread=b[2])
         if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:
@@ -2518,17 +2563,38 @@ def refair(c, league, max_spread, where=None, read=None):
             if read is not None:
                 read.append(n)
     new = [L["p"] for L in c["legs"]]
-    if new != old and not c.get("forced"):
-        if len(new) == 2:
-            lo, hi = -0.99, 0.99   # the r that gave this row's joint
-            for _ in range(30):
-                mid = (lo + hi) / 2
-                lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
-            c["j"] = sgp.joint((lo + hi) / 2, *new)
+
+    def again(old2, new2):
+        """Two legs' joint at their new prices, with the r that gave this row's joint at the old ones."""
+        lo, hi = -0.99, 0.99
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if sgp.joint(mid, *old2) < c["j"] else (lo, mid)
+        return sgp.joint((lo + hi) / 2, *new2)
+
+    if new != old:
+        if c.get("forced"):
+            # Threes that clear the points line by themselves: the row was priced without its points leg
+            # (candidates, triples, star_triples), and is again. Two legs: the less likely of the two, as
+            # on the pass. Three: the other two legs' joint, at the r that gave it.
+            rest = [n for n, L in enumerate(c["legs"]) if L["stat"] != "pts"]
+            if len(new) == 2:
+                c["j"] = min(new)
+                if c.get("devig_r") is not None:
+                    c["devig_r"] = sgp.devig_r(c["j"], *new)
+            elif len(new) == 3 and len(rest) == 2:
+                c["j"] = again([old[n] for n in rest], [new[n] for n in rest])
+            else:   # not a shape a pass builds: moved with its legs, never above the least likely one
+                c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
+        elif len(new) == 2:
+            c["j"] = again(old, new)
             if c.get("devig_r") is not None:
                 c["devig_r"] = sgp.devig_r(c["j"], *new)
         elif len(new) == 3 and c.get("rs"):
-            c["j"] = tri_safe(new, c["rs"])
+            # The same three pair r's, and the same cut the pass took: tri_fix on the row (NBA's TRI_FIX,
+            # a stackline's STACKLINE_FIX, 1 for the other NFL shapes). A row saved before it carried one
+            # is told by its kind: a stackline's refresh used to come back without the 0.95.
+            c["j"] = tri_safe(new, c["rs"]) * c.get("tri_fix", STACKLINE_FIX if c.get("kind") == "stackline" else 1.0)
         else:
             c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         c["rough"] = max(L["width"] for L in c["legs"]) > novig.MAX_SPREAD + 1e-9
@@ -2571,6 +2637,8 @@ def requote(c, league, max_spread, unit, kelly):
         why = refair(c, league, max_spread)
         if why:
             return None, why
+    if not priceable(c.get("j")):
+        return None, "its fair value could not be worked out from its legs' prices"
     quote, why = novig.parlay([L["id"] for L in c["legs"]])
     if not quote:
         return None, why
@@ -2647,6 +2715,12 @@ def scan(a, emit):
     def mine(cs):
         # --max-fair: an NFL slip whose fair value is longer than +600 is not
         # asked at all (Max, 11-15: keep the NFL FVs we scan under +600).
+        # A slip whose chance is not a number strictly between 0 and 1 is left out
+        # here, before anything turns it into odds: one such row ended the pass.
+        for c in cs:
+            if not priceable(c.get("j")):
+                print(f"left out, its chance is {c.get('j')!r}: {c.get('player')} {c.get('label')}", file=sys.stderr)
+        cs = [c for c in cs if priceable(c.get("j"))]
         for c in cs:
             c["event"] = where.get(c["legs"][0]["id"])
         # --before: games starting later than that are left out (Auto-scan
@@ -2747,6 +2821,8 @@ def scan(a, emit):
     def one(c):
         pace.wait()
         quote, why = novig.parlay([L["id"] for L in c["legs"]])
+        if quote and not priceable(c.get("j")):   # mine() leaves these out; never a reason to end the pass
+            quote, why = None, "its fair value could not be worked out from its legs' prices"
         with lock:
             if quote:
                 finish(c, quote, a.unit, a.kelly)

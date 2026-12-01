@@ -449,6 +449,8 @@
     } catch (e) {
       setStatus('DK scan failed: ' + e.message, 'var(--red)');
     } finally {
+      // (btn is runAutoScan's own: here it was an undeclared name, and every sheet run ended in a ReferenceError)
+      var btn = $('tnsAutoScanBtn');
       if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
     }
   }

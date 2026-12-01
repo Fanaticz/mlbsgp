@@ -1722,6 +1722,10 @@ function dkCall(args, stdinData) {
     let stdout = '', stderr = '';
     proc.stdout.on('data', d => stdout += d);
     proc.stderr.on('data', d => stderr += d);
+    // Without these two, a helper that dies before reading its input (EPIPE) or an interpreter that
+    // can't be started is an unhandled 'error' event, and the whole server goes down with it.
+    proc.on('error', reject);
+    proc.stdin.on('error', () => {});
     proc.on('close', code => {
       if (code !== 0) {
         // dk_api.py prints {"error": ...} to stdout before exiting 1 — that
@@ -2310,6 +2314,7 @@ function nbaRunPython(args, stdinBuf) {
     proc.stdout.on('data', d => { stdout += d; });
     proc.stderr.on('data', d => { stderr += d; });
     proc.on('error', err => reject(err));
+    proc.stdin.on('error', () => {});   // a parser that died before reading its input: the close below says why
     proc.on('close', code => {
       if (code !== 0) {
         return reject(new Error(stderr || ('nba_parse_correlations.py exited ' + code)));
@@ -2568,6 +2573,9 @@ const NV_SCAN_FILE = (() => {
   }
   return null;
 })();
+// A state file is written beside itself and renamed into place: a redeploy in the middle of a write leaves the
+// last good copy, not half a file (the Bet button's off switch is one of these files).
+const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) fsx.unlink(tmp, () => {}); else fsx.rename(tmp, file, () => {}); }); };
 // Said at start, so the log shows whether the boards, the Kalshi bet log, the Bet button's off switch, the
 // combos already made and the alerts already sent outlive a redeploy: they do only on a volume (/data).
 const NV_STATE_KEPT = (() => {   // is the state directory on a disk of its own (a mounted volume), not the container's?
@@ -2586,7 +2594,7 @@ function nvSaveBoards() {
   if (!NV_SCAN_FILE) return;
   const out = {};
   for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined });
-  require('fs').writeFile(NV_SCAN_FILE, JSON.stringify(out), () => {});
+  nvWriteWhole(NV_SCAN_FILE, JSON.stringify(out));
 }
 try {
   const saved = JSON.parse(require('fs').readFileSync(NV_SCAN_FILE, 'utf8'));
@@ -2723,7 +2731,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
       // A pass of picked games says nothing about the other games' rows.
       // Nor does a pass of today's games about later days' rows.
       for (const [k, r] of [...B.rows]) {
-        if (!B.seen.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before)) B.rows.delete(k);
+        if (!B.seen.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before) && (!full || !r.starts || r.starts < full)) B.rows.delete(k);   // (full: the later games got one slip type only, so their other rows were not asked, not lost)
       }
     } else {
       B.error = (why || err.trim().split('\n').pop() || 'scan stopped early').slice(0, 500);
@@ -3133,10 +3141,10 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // league=kalshinbaall or kalshinflall: the Kalshi NBA or NFL tab, its boards as one list with one Fetch.
   const group = Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league) ? NV_KGROUPS[req.query.league] : null;
   if (group && !kalshiOk) return nvDeny(res, kc);
-  const RUN = group ? kRun(req.query.league) : nvKalshi(league) && req.query.league !== 'all' ? kRun(league) : NV_RUN;
+  let RUN = group ? kRun(req.query.league) : nvKalshi(league) && req.query.league !== 'all' ? kRun(league) : NV_RUN;
   const busyName = () => (RUN ? RUN.key.split(':')[0] : null);
   // One pass at a time (Novig's limit is per IP), and only when asked.
-  if (req.query.stop === '1' && RUN) RUN.stop();
+  if (req.query.stop === '1' && RUN) { RUN.stop(); RUN = null; }   // (null: "Stop X and fetch" starts its pass in this same request)
   nvOutRefresh();
   // league=all[&min=EV%]: the page's All tab. Every board's rows at that EV
   // or better whose game hasn't started, each tagged with its board, and
@@ -3184,6 +3192,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
   const other = events.join() !== (B.events || []).join();   // other games than the last pass: no minute's wait
   const ladder = NV_LADDERS.includes(league);
   if (req.query.now === '1' && !RUN && (B.stopped || other || now - Math.max(B.finished, B.started) > NV_SCAN_NOW_MS)) startNovigScan(league, wide, events, false, 0, 0, ladder && kalshiOk);
+  // read again: the pass this request has just started is running (the page drops its Fetch on "scanning")
+  if (!group && req.query.league !== 'all') RUN = nvKalshi(league) ? kRun(league) : NV_RUN;
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
   const shown = [...B.rows.values()].filter(r => !nvLong(league, r) && !nvOut(league, r)).map(r => nvFlag(league, r));
   res.json({
@@ -3296,7 +3306,7 @@ function nvRequote(league, wide, key, cb, kalshi) {
   proc.on('close', () => {
     let r = null;
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-    if (!r || r.error || !r.key) return finish((r && r.error) || err.trim().split('\n').pop() || 'no answer', null, 502);
+    if (!r || r.error || !r.key) return finish((r && r.error) || err.trim().split('\n').pop() || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
     r.type = 'row';
     if (B.rows.has(r.key)) { B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
     nvAlert(league, wide, r);
@@ -3321,7 +3331,7 @@ const NV_KBET_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'kalsh
 // so no $2 test is asked for any more. The position is still read after every bet.
 let NV_KBET = { ok: true, off: '' }, NV_KBET_BUSY = false;
 try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs').readFileSync(NV_KBET_FILE, 'utf8'))); } catch (_) { /* no bet placed yet */ }
-const nvKbetSave = () => { if (NV_KBET_FILE) require('fs').writeFile(NV_KBET_FILE, JSON.stringify(NV_KBET), () => {}); };
+const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
 app.post('/api/nba/kalshi-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
@@ -3358,14 +3368,17 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const finish = (code, body) => { if (done) return; done = true; NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
   try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
+  timer = setTimeout(() => { proc.kill(); NV_KPOS.at = 0; finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
   proc.on('close', () => {
     let r = null;
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-    if (!r || r.error || !r.bet) return finish(502, { error: (r && r.error) || err.trim().split('\n').pop() || 'no answer' });
+    // The script's own "not bet: ..." is a refusal (409), said in the log: it was a 502, which is also what
+    // Railway answers when the server is down, and left no trace. No JSON at all is the script failing (502).
+    if (!r) { console.log('[kalshi-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }
+    if (r.error || !r.bet) { console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); NV_KPOS.at = 0; return finish(409, { error: r.error || 'no answer' }); }
     if (r.bet.side === 'yes') NV_KBET.ok = true;
     else if (r.bet.side === 'no') NV_KBET.off = 'the last bet landed on the No side of the combo. Close that position on Kalshi; the button stays off until this is fixed in the code.';
     nvKbetSave();
@@ -3462,7 +3475,7 @@ function nvKlogAdd(bet, league, row) {
   e.row = JSON.parse(JSON.stringify(row));
   e.bets.push({ stake: bet.stake, x: bet.x, p: row.fair_x > 1 ? 1 / row.fair_x : row.j, at: Date.now() });
   for (const [t, v] of Object.entries(NV_KLOG)) if (!v.bets.some(b => b.at > Date.now() - 14 * 86400000)) delete NV_KLOG[t];
-  if (NV_KLOG_FILE) require('fs').writeFile(NV_KLOG_FILE, JSON.stringify(NV_KLOG), () => {});
+  if (NV_KLOG_FILE) nvWriteWhole(NV_KLOG_FILE, JSON.stringify(NV_KLOG));
 }
 const nvLegKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join('|');
 // The Kalshi markets a row is held through: a Kalshi row's own legs, a Ladder row's Kalshi look.
@@ -3540,9 +3553,11 @@ async function nvOpenBets(notes, kalshiOk) {
     const onK = nvKalshi(String(b.board)) && !nvPoly(String(b.board));   // a Polymarket bet is a note on the device, not a Kalshi position
     // Kalshi's own list was read and holds no such position: the combo has settled or was sold. Kept only while the list may not have caught up.
     if (onK && kalshi.read && Number(b.at) < now - 5 * 60 * 1000) continue;
-    const row = onBoard(String(b.board), String(b.key)) || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
+    // (a Kalshi or Ladder board's row only with the Kalshi passcode, as everywhere else: a note names any board and key it likes)
+    const mayRead = kalshiOk || !(nvKalshi(String(b.board)) || NV_LADDERS.includes(String(b.board)));
+    const row = (mayRead && onBoard(String(b.board), String(b.key))) || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
     const stake = Number(b.stake), x = Number(b.x) > 1 ? Number(b.x) : null;
-    items.push({ id: 'n:' + String(b.id || b.key), book: onK ? 'kalshi' : row && row.book === 'dk' ? 'dk' : 'novig', note: true, board: String(b.board || ''), row,
+    items.push({ id: 'n:' + String(b.id || b.key), book: nvPoly(String(b.board || '')) ? 'polymarket' : onK ? 'kalshi' : row && row.book === 'dk' ? 'dk' : 'novig', note: true, board: String(b.board || ''), row,
       player: String(b.player || ''), team: String(b.team || ''), label: String(b.label || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null,
       in: stake, fees: 0, pays: x ? stake * x : null, no: false, p0: nvProbOf(Number(b.fair)), legs0: null });
   }
