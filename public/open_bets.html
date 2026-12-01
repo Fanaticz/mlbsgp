@@ -298,10 +298,11 @@ function render() {
       b.p0 > 0 ? `fair when bet ${am(b.p0)}` + (b.warn ? " (wrong)" : "") : null,
       b.p !== null && b.p >= 0 ? `fair ${b.fresh ? "now" : "last priced"} <b>${am(b.p)}</b> (${pc(b.p)})` : null,
       b.r !== null && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null].filter(Boolean).join(" · ");
+    // Each leg at its fair price when bet and now, in American odds (Max, 12-1: don't say 52.1%, say +102)
     // Each leg at its fair chance when bet and now (Max, 12-1: save the FV of each line so we can track which
     // ones move): coloured where it has moved half a point or more, its way or against it.
     const legOf = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, d = had && has ? L.p - L.p0 : 0;
-      return `<span class="leg">${esc(L.text)}` + (has ? ` ${had ? `<span title="Fair chance when bet">${pc(L.p0)}</span> → ` : ""}<b class="${Math.abs(d) >= 0.005 ? cls(d) : ""}" title="${had ? `Fair chance ${b.fresh ? "now" : "last priced"}: ${d >= 0 ? "+" : "−"}${Math.abs(100 * d).toFixed(1)} points since the bet` : "Fair chance " + (b.fresh ? "now" : "last priced") + ": none was saved with the bet"}">${pc(L.p)}</b>` + (b.fresh && !L.read ? "*" : "") : had ? ` ${pc(L.p0)} when bet` : "") + `</span>`; };
+      return `<span class="leg">${esc(L.text)}` + (has ? ` ${had ? `<span title="Fair price when bet (${pc(L.p0)})">${am(L.p0)}</span> → ` : ""}<b class="${Math.abs(d) >= 0.005 ? cls(d) : ""}" title="${had ? `Fair price ${b.fresh ? "now" : "last priced"} (${pc(L.p)}): ${d >= 0 ? "+" : "−"}${Math.abs(100 * d).toFixed(1)} points since the bet` : "Fair chance " + (b.fresh ? "now" : "last priced") + ": none was saved with the bet"}">${am(L.p)}</b>` + (b.fresh && !L.read ? "*" : "") : had ? ` ${am(L.p0)} when bet` : "") + `</span>`; };
     const legs = (b.legs || []).filter(L => L.text).map(legOf).join(b.called ? "<br>" : " · ");
     const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && (b.legs || []).some(L => L.p > 0 && !L.read);
     const why = b.why ? b.why + (!b.fresh && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
