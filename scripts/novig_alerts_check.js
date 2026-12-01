@@ -167,7 +167,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   const kc = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }));
   assert.strictEqual(kc.url, kal.url);
   assert.strictEqual(kc.description.split('\n')[6],
-    `**[Open in the Kalshi app ↗](${kal.url})** · [on a computer ↗](https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF)`);
+    `**[Open in the Kalshi app ↗](${kal.url})** · [built bet in a browser ↗](https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF)`);
+  // with this app's address known, the built bet goes by it (/k/<ticker>), so a phone keeps it in its browser
+  assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }))
+    .description.includes('[built bet in a browser ↗](https://app.example/k/KXMVECROSSCATEGORY-S2026ABC-123DEF)'));
   const kx = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' }));
   assert.ok(kx.url === kal.url && !/Open|combos/.test(kx.description));
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);

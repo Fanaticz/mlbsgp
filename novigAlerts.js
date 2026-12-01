@@ -151,14 +151,19 @@ function embed(S, board, row, extra) {
   // without this app's address). A row with no real outcome ids (the test
   // button's stand-in) links to novig.com.
   const tail = ids.join(',');
-  // Two links for a Kalshi slip too (Max, 11-30: make a pc and phone link). The phone's (the title, and the
+  // Two links for a Kalshi slip too (Max, 11-30: make a pc and phone link). The app's (the title, and the
   // first link): the game's page, which the Kalshi app opens on that game for the combo to be built there.
-  // The computer's: the combo itself, a market of its own whose ticker (row.combo) opens it on the website
+  // The browser's, for a computer or a phone's browser: the combo itself, a market of its own whose ticker (row.combo) opens it on the website
   // with the legs on it and a Buy Combo button. That address was the title for an hour: it built the combo
   // in a computer's browser and opened an empty combo builder in the phone's app. A row with no ticker
   // (priced before tickers were kept) has the game's page alone.
   const kurl = /^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com';
-  const kcombo = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/combos?marketTicker=${row.combo}` : '';
+  // The built combo goes by this app's own address where it has one (/k/<ticker>, which sends the browser
+  // on to Kalshi): tapped on a phone, a kalshi.com link is handed to the Kalshi app, which opens the combo's
+  // address on an empty builder; a link to this app stays in the phone's browser, where Kalshi's website
+  // builds the combo as it does on a computer. So the one link serves a computer and a phone's browser.
+  const kcombo = !/^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? '' :
+    S.base ? `${S.base}/k/${row.combo}` : `https://kalshi.com/combos?marketTicker=${row.combo}`;
   const url = kalshi ? kurl : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;
   const when = row.starts ? `<t:${Math.floor(row.starts / 1000)}:t>` : '';
@@ -206,7 +211,7 @@ function embed(S, board, row, extra) {
       // the link): the heading is the game's page.
       // A Novig slip's heading is the phone's link, which is a dead page on a computer, so its line carries
       // the computer's link beside it.
-      kalshi ? (kcombo ? `**[Open in the Kalshi app ↗](${kurl})** · [on a computer ↗](${kcombo})` : '') : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      kalshi ? (kcombo ? `**[Open in the Kalshi app ↗](${kurl})** · [built bet in a browser ↗](${kcombo})` : '') : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
       ...notes].filter(Boolean).join('\n').slice(0, 1000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
   };

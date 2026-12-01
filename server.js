@@ -3193,6 +3193,20 @@ a{display:block;width:240px;text-align:center;padding:14px 0;border-radius:10px;
 <a class="a" href="https://novig.onelink.me/JHQQ/${tail}">Open in the Novig app</a><a class="w" href="${web}">Open on novig.com</a><a class="w" href="/">Back to the scanner</a>`);
 });
 
+// GET /k/<combo ticker> — a Kalshi slip's built combo, in a browser (Max, 11-30). Kalshi's website
+// opens kalshi.com/combos?marketTicker=<ticker> with the legs on the slip and a Buy Combo button; its
+// phone app opens the same address on an empty combo builder, and a phone hands any kalshi.com link it
+// is tapped on to the app. A link to this app's own address is not the app's to take, and the redirect
+// from here to kalshi.com happens inside the browser, so a phone stays in its browser and gets the built
+// combo (logged in to Kalshi on the web). A computer just goes there. Needs no passcode: it only
+// redirects, and takes nothing but a combo's ticker.
+app.get('/k/:ticker', (req, res) => {
+  const t = String(req.params.ticker).toUpperCase();
+  if (!/^KXMVE[A-Z0-9-]{1,120}$/.test(t)) return res.status(404).send('not a combo');
+  res.set('Cache-Control', 'no-store');
+  res.redirect(302, 'https://kalshi.com/combos?marketTicker=' + t);
+});
+
 // POST /api/nba/novig-cycle { on, wide, tz } — switch auto-scan on or off. On: the
 // first board starts at once (if nothing is running). Off: a pass the cycle
 // started is stopped too; one started with Fetch runs on.

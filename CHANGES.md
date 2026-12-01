@@ -2,6 +2,13 @@
 
 ## 2026-11-30 session
 
+### Kalshi slips: the built bet in a phone's browser
+Max, 11-30, three taps on his phone. The game's page opened the game in the Kalshi app ("Link still doesn't work": no bet built). The combo's address opened the app on an empty builder, with no first-time sheet in the way. The combo's own market page opened a list of the legs' Yes / No variants with no prices. So the app opens no link on a built, priced bet. Asked whether to try the built bet in the phone's browser: "Yeah. Try that."
+
+- `GET /k/<combo ticker>` (`server.js`): sends the browser on to `kalshi.com/combos?marketTicker=<ticker>`. A kalshi.com link tapped on a phone is handed to the Kalshi app; a link to this app's own address is not, and the redirect happens inside the browser, so the phone stays in its browser, where Kalshi's website builds the combo as it does on a computer. No passcode: it only redirects.
+- Discord message (`novigAlerts.js`): the second link reads "built bet in a browser ↗" and goes by `/k/` where the server knows its own address (`PUBLIC_URL`, or Railway's domain), straight to kalshi.com otherwise. It serves a computer too. The heading and "Open in the Kalshi app ↗" still open the game in the app.
+- Not known yet: whether a phone does stay in its browser, and whether Kalshi's website builds the combo at a phone's width. Each person has to be logged in to Kalshi in that browser. Max is to try it.
+
 ### Kalshi slips: a phone link and a computer link
 Max, 11-30, two screenshots: a Kalshi slip's Discord message tapped on his phone opened the Kalshi app on an empty combo builder ("Pick 2 markets"). "Kalshi links don't work." Then: "Make a pc and phone link."
 
