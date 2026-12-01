@@ -455,7 +455,7 @@ def nhl_line_candidates(markets, d, a):
         p = find(nm)
         if not p:
             continue
-        eid = next(m["eventId"] for m in markets if novig.player_name(m) == nm)
+        eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
         ev = events.get(eid) or {}
         team = p.get("team_abbr")
         if not ev.get("teams") or team not in ev["teams"]:
@@ -547,7 +547,7 @@ def nhl_mate_candidates(markets, d, a):
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         if not main:
             continue
-        eid = next(m["eventId"] for m in markets if novig.player_name(m) == nm)
+        eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
         starts = min(r["starts"] for v in rows.values() for r in v)
         sides.setdefault((eid, p.get("team_abbr")), []).append((p, main, starts))
     out = []
@@ -1077,7 +1077,7 @@ def nfl_slate(a, game):
         _, rows = novig.ladder(props, nm)
         main = {s: main_line(v) for s in STACK_PROPS
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
-        eid = next(m["eventId"] for m in props if novig.player_name(m) == nm)
+        eid = novig.event_of(props, nm)   # the game his ladder is read from (the sooner of two)
         teams = (events.get(eid) or {}).get("teams")
         if not main or not teams or p.get("team_abbr") not in teams:
             continue   # no tight book, or he has changed teams since the data was built
@@ -2101,7 +2101,7 @@ def nba_team_candidates(d, by, a):
         key = {novig.norm(n): n for n in by}
         for nm in sorted({novig.player_name(m) for m in markets}):
             p = by.get(key.get(novig.norm(nm)))
-            eid = next(m["eventId"] for m in markets if novig.player_name(m) == nm)
+            eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
             g = games.get(eid)
             team = p and NBA_TEAM.get(p.get("team_abbr"), p.get("team_abbr"))
             if not g or team not in (g["fav"], g["dog"]):
@@ -2349,9 +2349,9 @@ def nba_mate_candidates(markets, ctx):
     +6% to +10% against unrelated legs and the same on a second ask.
     Opposing stars it prices about right (8 slips, median -2.7%), and one
     player's Over + Under came back -6% to -30% (6 slips): neither is asked."""
-    event = {}
-    for m in markets:
-        event.setdefault(novig.norm(novig.player_name(m)), m["eventId"])
+    event = {}   # the game each player's ladder was read from (novig.event_of: the sooner of two, none for a shared name)
+    for nm in sorted({novig.player_name(m) for m in markets}):
+        event.setdefault(novig.norm(nm), novig.event_of(markets, nm))
     teams = {}   # (game, team): the data's team can be out of date, so two teammates must also be in the same game
     for p, main, starts in ctx.values():
         ev = event.get(novig.norm(p["name"]))
@@ -2520,6 +2520,12 @@ def outcome_events(league):
 
 
 REFAIR = ("nba", "nfl", "nhl")   # the boards whose legs are re-read off Novig's book (refair)
+# A pass reads its legs' fair values once, before the first quote, and then asks for quotes for up to 50
+# minutes. A slip quoted above fair on legs read more than REREAD_AFTER_S ago has them read again before
+# it goes out (scan's reread), off one catalog pull the whole pass shares, made at most once every
+# REREAD_EVERY_S: Novig throttles the catalog per IP, and a pull is every open market in the league.
+REREAD_AFTER_S = 120
+REREAD_EVERY_S = 150
 
 
 def open_outcomes(league):
@@ -2634,9 +2640,12 @@ def requote(c, league, max_spread, unit, kelly):
     was (and than --max-spread), keeps its fair value. Soccer and college
     rows keep theirs too: only the quote is new."""
     if league in REFAIR:
-        why = refair(c, league, max_spread)
+        read, t = [], time.time()
+        why = refair(c, league, max_spread, read=read)
         if why:
             return None, why
+        if len(read) == len(c["legs"]):   # every leg read again: the row says so (fv_at, as a pass stamps it)
+            c["fv_at"] = t
     if not priceable(c.get("j")):
         return None, "its fair value could not be worked out from its legs' prices"
     quote, why = novig.parlay([L["id"] for L in c["legs"]])
@@ -2818,14 +2827,67 @@ def scan(a, emit):
     if kthread:
         kthread.start()
 
+    # The legs read again in the middle of a pass. A quote is Novig's price now; the legs' fair values are
+    # from the start of the pass, so a line that has moved since leaves a slip that looks above fair and
+    # new (a QB's passing yards 50% -> 42% twenty minutes in: about +15% on a two-leg slip, none of it
+    # there). Only a slip quoted above fair is read again, and only on NBA, NFL and NHL (REFAIR: soccer
+    # and the college boards take their fair values from another book, and stay as they were). The
+    # catalog is one pull for every worker, behind its own lock: the worker that finds it old pulls it
+    # and the others wait for that pull, so a burst of slips above fair costs one. A pull that fails is
+    # not tried again inside the same REREAD_EVERY_S, and the slips that needed it are not shown.
+    fresh, flock = {"where": None, "at": t0, "tried": None, "why": None}, threading.Lock()
+
+    def reread(c):
+        """A slip quoted above fair on old legs: its legs at Novig's book now and its fair value rebuilt,
+        as the page's refresh does (refair). None, or why it is not shown: what a refresh says of a leg
+        that has closed, or that Novig's lines could not be read. Its own copy of the legs is changed,
+        never one another slip holds. fv_at becomes the pull's time when every leg was read from it; a
+        slip with a leg refair leaves alone (one modelled from another line or priced off other books,
+        or whose book has gone wider) keeps the start of the pass."""
+        with flock:
+            now = time.time()
+            if fresh["tried"] is None or now - fresh["tried"] >= REREAD_EVERY_S:
+                fresh["tried"] = now
+                try:
+                    fresh.update(where=open_outcomes(a.league), at=now, why=None)
+                except Exception as e:  # noqa: BLE001  Novig not read: no slip is shown on the old legs
+                    fresh.update(where=None, why=f"{type(e).__name__} {e}")
+            where, at, err = fresh["where"], fresh["at"], fresh["why"]
+        old = f"above fair on leg prices read {(time.time() - c['fv_at']) / 60:.0f} minutes ago"
+        if where is None:
+            return f"not shown: {old}, and Novig's lines could not be read again ({err})"
+        c["legs"], read = [dict(L) for L in c["legs"]], []
+        try:
+            why = refair(c, a.league, a.max_spread, where, read)
+        except Exception as e:  # noqa: BLE001  one slip lost, not the pass
+            why = f"could not be priced again: {type(e).__name__} {e}"
+        if why:
+            return f"not shown: {old}, and {why}"
+        if not priceable(c.get("j")):
+            return "its fair value could not be worked out from its legs' prices"
+        if len(read) == len(c["legs"]):
+            c["fv_at"] = at
+        return None
+
     def one(c):
         pace.wait()
         quote, why = novig.parlay([L["id"] for L in c["legs"]])
         if quote and not priceable(c.get("j")):   # mine() leaves these out; never a reason to end the pass
             quote, why = None, "its fair value could not be worked out from its legs' prices"
+        if quote:
+            # c is this worker's alone until it is in rows, so it is priced outside the lock: a re-read
+            # can wait on the catalog, and the other workers' rows should not wait with it.
+            if a.league in REFAIR:
+                c["fv_at"] = t0   # when its legs' fair values were read (unix seconds): not after the start of the pass
+            finish(c, quote, a.unit, a.kelly)
+            if a.league in REFAIR and c["ev"] > 0 and time.time() - t0 > REREAD_AFTER_S:
+                why = reread(c)
+                if why:
+                    quote = None
+                else:
+                    finish(c, quote, a.unit, a.kelly)   # the same quote, seconds old, against the new fair value
         with lock:
             if quote:
-                finish(c, quote, a.unit, a.kelly)
                 rows.append(c)
                 emit(dict(c, type="row"))
             else:

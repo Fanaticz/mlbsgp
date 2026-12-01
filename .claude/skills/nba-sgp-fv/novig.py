@@ -187,16 +187,67 @@ def player_name(m):
     return m["description"].rsplit(" ", 2)[0]
 
 
+def one_event(markets, name):
+    """The markets ladder() reads for a player Novig lists as `name`: those of
+    ONE game, the soonest to start, or [] when the name can't be told to be
+    one man. A display name alone is not a player. A team on a back-to-back
+    has his props open for both games, and tonight's points beside tomorrow's
+    rebounds are not one game's slip: only the sooner game is kept (two games
+    starting at the same moment: neither). Two players can share a name in a
+    league (the NHL data has two Elias Petterssons, both Vancouver): inside
+    the game kept, a name that sits on more than one of Novig's subject ids
+    (outcomes[0].subjectId, the id the game-line code matches teams by) is
+    two men and is not priced. A market with no subject id says nothing
+    either way, so a catalog without them is filtered by game only."""
+    mine = [m for m in markets if player_name(m) == name]
+    starts = {}
+    for m in mine:
+        starts[m["eventId"]] = min(starts.get(m["eventId"], m["startsTs"]), m["startsTs"])
+    if len(starts) > 1:
+        first = min(starts.values())
+        soonest = [e for e, t in starts.items() if t == first]
+        if len(soonest) != 1:
+            return _two_men(name, "two games at the same start")
+        mine = [m for m in mine if m["eventId"] == soonest[0]]
+    subjects = {(m["outcomes"] or [{}])[0].get("subjectId") for m in mine} - {None}
+    if len(subjects) > 1:
+        return _two_men(name, "two players of that name in one game")
+    return mine
+
+
+SAID = set()   # names one_event has already written a line about
+
+
+def _two_men(name, why):
+    """[] for one_event, and one line a run on stderr saying whose props were left out."""
+    if name not in SAID:
+        SAID.add(name)
+        print(f"left out, {why}: {name}", file=sys.stderr)
+    return []
+
+
+def event_of(markets, name):
+    """Novig's event id for the game ladder() reads this name's props from
+    (one_event), or None. The first market under the name is not it when his
+    team has two games open."""
+    mine = one_event(markets, name)
+    return mine[0]["eventId"] if mine else None
+
+
 def ladder(markets, player):
-    """(Novig's name, {stat: rows sorted by line}) for the player, or (None, {})."""
+    """(Novig's name, {stat: rows sorted by line}) for the player, or (None, {}).
+    One game's props only, and none for a name two players share (one_event)."""
     want = norm(player)
     names = {player_name(m) for m in markets}
     hits = [n for n in names if norm(n) == want] or [n for n in names if want in norm(n)]
     if len(hits) != 1:
         return None, {}
+    mine = one_event(markets, hits[0])
+    if not mine:
+        return None, {}
     rows = {}
-    for m in markets:
-        if player_name(m) == hits[0] and m["marketType"] in STAT:
+    for m in mine:
+        if m["marketType"] in STAT:
             rows.setdefault(STAT[m["marketType"]], []).append(quote(m))
     for v in rows.values():
         v.sort(key=lambda r: r["line"])
