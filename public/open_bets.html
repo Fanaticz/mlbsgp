@@ -142,6 +142,10 @@ async function load() {
     if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; return lock("Wrong passcode."); }
     if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    // A bet's fair value when bet is the one today's correlation gives its legs' prices of that day, where the
+    // server could work it out (p0r; Max, 12-1: we changed the correlation on this, not right to show EV that went
+    // down): the change from then to now is then the lines' alone. p0as keeps the fair value it was bet at.
+    for (const b of j.bets || []) { b.p0as = b.p0; if (b.p0r > 0) b.p0 = b.p0r; }
     D = j;
     $("status").textContent = `priced ${clock(j.priced || j.now)}`;
     render();
@@ -206,7 +210,7 @@ function statsOf(b) {
   const clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000;
   return `<div class="stats">` +
     cell(b.fresh ? "EV now" : "EV last priced", now === null ? "—" : pct1(now), now === null ? "not priced" : sgn(b.ev), now === null ? "" : cls(now), "Today's fair chance × what the bet pays − what is in, as a share of what is in") +
-    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "no fair value saved" : sgn(b.ev0), then === null ? "" : cls(then), "The same at the fair chance the bet was bought at") +
+    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "no fair value saved" : sgn(b.ev0), then === null ? "" : cls(then), b.p0r > 0 ? "The same at the bet's fair chance when it was made: its legs' fair prices of that day, joined at the correlation used today, so a change in the correlation is not shown as a change in the bet" : "The same at the fair chance the bet was bought at") +
     cell("CLV" + (old ? ` · ${short(clv.at)} ago` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
       clv === null ? "Closing line value: the price taken against the slip's price now. No price for this slip now: it is on no board (a pass has not priced it), and no cash-out was read for it."
         : `Closing line value so far: what $1 paid when bet (${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${clv.now.toFixed(2)}x${clv.at ? ", the book's answer " + ago(clv.at) : ""}) − 1. Above zero the bet was bought at a better price than the book gives now.`) +
@@ -295,7 +299,7 @@ function render() {
     const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
     const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : ""),
       b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",
-      b.p0 > 0 ? `fair when bet ${am(b.p0)}` + (b.warn ? " (wrong)" : "") : null,
+      b.p0 > 0 ? `fair when bet ${am(b.p0)}` + (b.warn ? " (wrong)" : "") + (b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? ` <span title="The legs' fair prices when bet, joined at the correlation used today. The bet was made at a fair value of ${am(b.p0as)}, at the correlation of that day: the difference is the correlation's, not the lines'.">at today's r (${am(b.p0as)} at the r then)</span>` : "") : null,
       b.p !== null && b.p >= 0 ? `fair ${b.fresh ? "now" : "last priced"} <b>${am(b.p)}</b> (${pc(b.p)})` : null,
       b.r !== null && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null].filter(Boolean).join(" · ");
     // Each leg at its fair price when bet and now, in American odds (Max, 12-1: don't say 52.1%, say +102)

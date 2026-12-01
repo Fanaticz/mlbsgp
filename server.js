@@ -3682,7 +3682,10 @@ async function nvOpenBets(notes, kalshiOk) {
     g.its.push(it);
   }
   await Promise.all([...groups.values()].map(async g => {
-    const got = await nvReviewRun(g.py, g.lg, g.its.map(it => it.row));
+    // (was: each leg's fair chance when bet, where every leg has one: the review gives back the slip's fair value
+    // when bet at today's correlation, j0)
+    const wasOf = it => { const n = it.row.legs.length, w = it.was ? it.row.legs.map((L, i) => it.was.of(nvLegText(L), i, n)) : []; return w.length && w.every(x => x > 0 && x < 1) ? w : null; };
+    const got = await nvReviewRun(g.py, g.lg, g.its.map(it => { const w = wasOf(it); return w ? Object.assign({}, it.row, { was: w }) : it.row; }));
     g.its.forEach((it, i) => { it.got = Array.isArray(got) ? got[i] : { why: got.error }; });
   }));
   return { now, kalshi, bets: items.map(it => {
@@ -3705,6 +3708,10 @@ async function nvOpenBets(notes, kalshiOk) {
       // The slip's price now, for CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what
       // the book last answered for these legs, on a board's own row (a pass asks it; the row a bet carries holds the
       // price it was bought at), with when. No quote is asked here.
+      // The fair chance when bet as today's correlation has it (Max, 12-1: we changed the correlation on this, not
+      // right to show EV that went down): the legs' fair chances when bet, joined at the r today's fair value is
+      // built with. p0 stays the fair value the bet was made at.
+      p0r: fresh && got.j0 > 0 && got.j0 < 1 && !it.no ? got.j0 : null,
       x_now: it.live && !it.no && row && row.slip_x > 1 ? row.slip_x : null, x_at: it.live && row && row.at ? row.at * 1000 : null,
       // the board's name for a bet it put on the wrong market: the card names the bet as Kalshi does, and says what the board called it
       called: fresh && got.note ? [it.player, it.label].filter(Boolean).join(' · ') : null,

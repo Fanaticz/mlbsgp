@@ -2850,7 +2850,9 @@ def review(rows, a):
         out.append({"key": c.get("key"), "why": why} if why else
                    {"key": c.get("key"), "j": c["j"], "at": time.time(),
                     "legs": [{"p": L["p"], "read": i in read, **({"kalshi": L["kalshi"]} if note and L.get("kalshi") else {})} for i, L in enumerate(c["legs"])],
-                    **({"note": note} if note else {}), **({"held": True} if a.league in OUTSIDE and not note else {})})
+                    **({"note": note} if note else {}), **({"held": True} if a.league in OUTSIDE and not note else {}),
+                    # the fair value when bet, at today's correlation (scan.was_joint)
+                    **({"j0": scan.was_joint(c, c["was"])} if c.get("was") and not note else {})})
     return out
 
 

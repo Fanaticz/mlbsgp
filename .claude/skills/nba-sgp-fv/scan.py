@@ -2729,6 +2729,35 @@ def refair(c, league, max_spread, where=None, read=None):
     return None
 
 
+def was_joint(c, was):
+    """A re-priced row's joint at other leg prices and the same correlation (--review: `was`, the legs' fair
+    chances when the bet was made). Max, 12-1: "We changed the correlation on this. Not right to show EV
+    that went down": a bet's fair value when bet was built at the r of that day, today's at today's, so the
+    change between them was the r's as much as the lines'. This is the fair value when bet as today's r has
+    it, and what is left between the two is the lines' own move. Two legs: the r that gives the row's joint
+    at its legs now, at the old prices. Three with pair r's: the same three-way joint, and the same cut the
+    row carries over it. Otherwise the joint scaled by the legs' move. None where it can't be worked out."""
+    try:
+        new, j = [float(L["p"]) for L in c["legs"]], float(c["j"])
+        was = [float(x) for x in was]
+        if len(was) != len(new) or not all(0 < x < 1 for x in was + new) or not 0 < j < 1:
+            return None
+        if len(new) == 2:
+            lo, hi = -0.99, 0.99
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if sgp.joint(mid, *new) < j else (lo, mid)
+            out = sgp.joint((lo + hi) / 2, *was)
+        elif len(new) == 3 and c.get("rs"):
+            out = tri_safe(was, c["rs"]) * j / tri_safe(new, c["rs"])
+        else:
+            out = j * math.prod(was) / math.prod(new)
+        out = min(out, min(was))
+        return out if 0 < out < 1 else None
+    except Exception:  # noqa: BLE001  a saved row missing a field: no restated value, the bet's own stands
+        return None
+
+
 def review(rows, league, max_spread):
     """--review (the page's Open bets): each row on stdin at today's fair value.
     Nothing is quoted or bought: one catalog pull for the league, the legs re-read
@@ -2747,7 +2776,8 @@ def review(rows, league, max_spread):
         except Exception as e:  # noqa: BLE001  a saved row missing a field
             why = f"could not be priced again: {type(e).__name__} {e}"
         out.append({"key": c.get("key"), "why": why} if why else
-                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time()})
+                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time(),
+                    **({"j0": was_joint(c, c["was"])} if c.get("was") else {})})
     return out
 
 

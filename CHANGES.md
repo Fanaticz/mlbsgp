@@ -2,6 +2,14 @@
 
 ## 2026-12-01 session
 
+### Open bets: a changed correlation is not shown as EV lost
+Max, 12-1, Ty Jerome 20+ points · 4+ rebounds · 6+ assists at EV +20.4% when bet and +9.6% now with its legs hardly moved: "We changed the correlation on this. Not right to show EV that went down."
+
+- The fair value when bet was the one built at that day's r, and today's is built at today's (the NBA r's were changed 12-1), so the fall between them was the r's. **EV when bet is now worked out at today's correlation**: the legs' fair prices when bet (the ledger's), joined as today's fair value is (`scan.was_joint`, asked in the same `--review` as `was` on each row and answered as `j0`; `p0r` from `/api/nba/open-bets`). Two legs: the r that gives today's joint at today's legs. Three with pair r's: the same three-way joint and cut. Otherwise scaled by the legs' move. What is left between EV when bet and EV now is the lines' move.
+- The card says "fair when bet +634 at today's r (+574 at the r then)" where the two differ. The second tile's totals, the cash-out lines and which bets are asked for a cash-out all use the restated value.
+- A bet with no leg prices kept from when it was made (not in the ledger), or on a board that is not re-read, keeps the fair value it was bet at.
+- Bet history is not changed: its "edge when bet" is still at the r of the day.
+
 ### Open bets: CLV is the price, not the fair value; each leg's fair value when bet beside today's
 Max, 12-1, a card with CLV −12.8% under "+331 → +394" (the two fair values): "That's not right for CLV. CLV should be what price is now, not what FV is now. Also, save the FV of each line so we can track which ones move."
 
