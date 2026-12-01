@@ -293,7 +293,7 @@ import price  # noqa: E402  shrunk_r
 import sgp  # noqa: E402  joint, american, prob, load
 
 STATS = ("pts", "reb", "ast", "tpm")
-LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "rec": "REC", "yds": "YDS", "td": "TD",
+LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
          "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD",
          "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
          "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST"}
@@ -802,6 +802,8 @@ def leg(stat, row, side):
 
 def leg_text(L):
     """'13+ PTS' for Over 12.5 (Novig's "13+ Points · Yes"), 'U26.5 PTS' for an Under."""
+    if L["stat"] == "dd":   # Novig's own market, a yes or no
+        return "Double-double" if L["side"] == "over" else "No double-double"
     if L["side"] == "over":
         return f"{math.floor(L['line']) + 1}+ {LABEL[L['stat']]}"
     return f"U{L['line']:g} {LABEL[L['stat']]}"
@@ -2136,7 +2138,7 @@ def candidates(markets, d, by, a):
     """(every 2-leg combo worth a quote, in quoting order; {player id: (player,
     his main-line rows by stat)} for the 3-leg pass)."""
     key = {novig.norm(n): n for n in by}
-    t1, lad, dds, rest, ctx = [], [], [], [], {}
+    t1, lad, dds, rest, ctx, ddm = [], [], [], [], {}, []
     for nm in sorted({novig.player_name(m) for m in markets}):
         p = by.get(key.get(novig.norm(nm), ""))
         if not p:
@@ -2204,6 +2206,22 @@ def candidates(markets, d, by, a):
                             if a.ladder_fair and not a.ladder_fair[0] <= sgp.american(c["j"]) <= a.ladder_fair[1]:
                                 continue   # outside the fair-value band the ladder is kept to
                             lad.append(c)
+        # Novig's own double-double market with his points main line (Max,
+        # 11-30: the slip he was looking at, Doncic's double-double with 35+
+        # points). One slip a player who has a tight double-double book whose
+        # fair value is --dd-leg or better. The leg is that book's fair
+        # value and its r with points is the double-double's own (dd.py).
+        # Not held back by his Points + Threes price, and not on the Ladder board.
+        # Asked only with --ddm: Novig's app prices these slips, but its keyless
+        # quote refused all seven tried 11-30 (Doncic's and Kessler's
+        # double-double with points, rebounds and threes lines: "400 Invalid
+        # parlay combination"), so a pass would only list them as not priced.
+        if a.ddm and a.scope != "ladder" and "pts" in main:
+            dq = next((q for q in rows.get("dd", []) if usable(q, a.max_spread) and "over" in q["ids"]), None)
+            if dq and a.dd_leg - 1e-9 <= dq["fo"] <= 1 - a.dd_leg + 1e-9:
+                c = combo(9, price.shrunk_r(d, by, p, "pts", "dd", main["pts"]["fo"])[0], leg("pts", main["pts"], 1), leg("dd", dq, 1))
+                c["legs"][1]["text"] = leg_text(c["legs"][1])
+                ddm.append(dict(c, ddm=True))
         if a.tier == 0 and a.dd:
             for x, y in (("pts", "reb"), ("pts", "ast"), ("reb", "ast")):
                 rx = next((q for q in rows.get(x, []) if q["line"] == 9.5 and "over" in q["ids"]), None)
@@ -2276,8 +2294,9 @@ def candidates(markets, d, by, a):
     rest.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
     lad.sort(key=lambda c: -c["r"])
     dds.sort(key=lambda c: -c["j"])
+    ddm.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
     seen = {c["key"] for c in t1 + lad + rest}
-    out = t1 + lad + rest + [c for c in dds if c["key"] not in seen]
+    out = t1 + lad + rest + ddm + [c for c in dds if c["key"] not in seen]
     return (out[:a.max] if a.max else out), ctx
 
 
@@ -2334,7 +2353,7 @@ def nba_mate_candidates(markets, ctx):
 def triples(rows, ctx, stats, rfun, a):
     """Three-leg combos: the best two-leg Over + Over rows, each with one more
     stat's main-line Over. rfun(player, stat, stat) is the pair's r (or None)."""
-    base = sorted((c for c in rows if len(c["legs"]) == 2 and not c.get("model") and not c.get("kind") and all(L["side"] == "over" for L in c["legs"])
+    base = sorted((c for c in rows if len(c["legs"]) == 2 and not c.get("model") and not c.get("kind") and not c.get("ddm") and all(L["side"] == "over" for L in c["legs"])
                    and c["ev"] * 100 >= a.tri_min_ev), key=lambda c: -c["ev"])[:a.tri]
     out, seen = [], set()
     for c in base:
@@ -2461,6 +2480,83 @@ def outcome_events(league):
             for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME"}) for o in m["outcomes"]}
 
 
+REFAIR = ("nba", "nfl", "nhl")   # the boards whose legs are re-read off Novig's book (refair)
+
+
+def open_outcomes(league):
+    """{outcome id: (its market, the outcome's place in it)} for the league's open pregame markets: one catalog pull."""
+    return {o["outcomeId"]: (m, i) for m in novig.catalog({"league": league.upper(), "eventStatus": "OPEN_PREGAME"})
+            for i, o in enumerate(m["outcomes"])}
+
+
+def refair(c, league, max_spread, where=None, read=None):
+    """A row's fair value at today's leg prices, no quote asked (requote's first
+    half, and --review): None, or why it can't be done. `where`: open_outcomes,
+    when the caller has it already. `read`, a list, is given the place of each
+    leg that was read off a book again; the others kept their fair value."""
+    where = open_outcomes(league) if where is None else where
+    if any(L["id"] not in where for L in c["legs"]):
+        return "a leg is no longer open (the game has started or the line closed)"
+    old = [L["p"] for L in c["legs"]]
+    for n, L in enumerate(c["legs"]):
+        m, i = where[L["id"]]
+        t = two_way(m) if L.get("from") is None and not L.get("src") else None
+        if t and L.get("kal"):   # a line Kalshi lists too: both books again, by the same rule (two_books)
+            import scan_kalshi
+            st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
+            try:
+                kb, ka = float(d["market"]["yes_bid_dollars"]), float(d["market"]["yes_ask_dollars"])
+                kz = min(float(d["market"]["yes_bid_size_fp"]), float(d["market"]["yes_ask_size_fp"]))
+            except (KeyError, TypeError, ValueError):
+                kb = ka = kz = None
+            b = two_books({"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "bid": 0.001, "ask": 0.999}   # two_way checked the book
+                          if t["spread"] <= max_spread + 1e-9 else None, kb, ka, max_spread, ksize=kz) if st == 200 else None
+            if b:
+                t = dict(t, p=(b[0], b[1]), spread=b[2])
+        if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:
+            L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
+            if read is not None:
+                read.append(n)
+    new = [L["p"] for L in c["legs"]]
+    if new != old and not c.get("forced"):
+        if len(new) == 2:
+            lo, hi = -0.99, 0.99   # the r that gave this row's joint
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
+            c["j"] = sgp.joint((lo + hi) / 2, *new)
+            if c.get("devig_r") is not None:
+                c["devig_r"] = sgp.devig_r(c["j"], *new)
+        elif len(new) == 3 and c.get("rs"):
+            c["j"] = tri_safe(new, c["rs"])
+        else:
+            c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
+        c["rough"] = max(L["width"] for L in c["legs"]) > novig.MAX_SPREAD + 1e-9
+    return None
+
+
+def review(rows, league, max_spread):
+    """--review (the page's Open bets): each row on stdin at today's fair value.
+    Nothing is quoted or bought: one catalog pull for the league, the legs re-read
+    and the joint rebuilt as a refresh would (refair). One answer a row, in order:
+    {"key", "j", "legs": [{"p", "read"}], "at"}, or {"key", "why"} where it can't
+    be priced now (its game has started, a line has closed)."""
+    try:
+        where = open_outcomes(league)
+    except Exception as e:  # noqa: BLE001  Novig not read: every row says so
+        return [{"key": c.get("key"), "why": f"Novig's lines could not be read: {e}"} for c in rows]
+    out = []
+    for c in rows:
+        read = []
+        try:
+            why = refair(c, league, max_spread, where, read)
+        except Exception as e:  # noqa: BLE001  a saved row missing a field
+            why = f"could not be priced again: {type(e).__name__} {e}"
+        out.append({"key": c.get("key"), "why": why} if why else
+                   {"key": c.get("key"), "j": c["j"], "legs": [{"p": L["p"], "read": i in read} for i, L in enumerate(c["legs"])], "at": time.time()})
+    return out
+
+
 def requote(c, league, max_spread, unit, kelly):
     """One slip again (the page's refresh button; --requote): (the row with
     today's leg prices, a new Novig quote and EV, None), or (None, why).
@@ -2471,44 +2567,10 @@ def requote(c, league, max_spread, unit, kelly):
     leg modelled from another line, or whose book has gone wider than it
     was (and than --max-spread), keeps its fair value. Soccer and college
     rows keep theirs too: only the quote is new."""
-    if league in ("nba", "nfl", "nhl"):
-        where = {o["outcomeId"]: (m, i) for m in novig.catalog({"league": league.upper(), "eventStatus": "OPEN_PREGAME"})
-                 for i, o in enumerate(m["outcomes"])}
-        if any(L["id"] not in where for L in c["legs"]):
-            return None, "a leg is no longer open (the game has started or the line closed)"
-        old = [L["p"] for L in c["legs"]]
-        for L in c["legs"]:
-            m, i = where[L["id"]]
-            t = two_way(m) if L.get("from") is None and not L.get("src") else None
-            if t and L.get("kal"):   # a line Kalshi lists too: both books again, by the same rule (two_books)
-                import scan_kalshi
-                st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
-                try:
-                    kb, ka = float(d["market"]["yes_bid_dollars"]), float(d["market"]["yes_ask_dollars"])
-                    kz = min(float(d["market"]["yes_bid_size_fp"]), float(d["market"]["yes_ask_size_fp"]))
-                except (KeyError, TypeError, ValueError):
-                    kb = ka = kz = None
-                b = two_books({"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "bid": 0.001, "ask": 0.999}   # two_way checked the book
-                              if t["spread"] <= max_spread + 1e-9 else None, kb, ka, max_spread, ksize=kz) if st == 200 else None
-                if b:
-                    t = dict(t, p=(b[0], b[1]), spread=b[2])
-            if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:
-                L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
-        new = [L["p"] for L in c["legs"]]
-        if new != old and not c.get("forced"):
-            if len(new) == 2:
-                lo, hi = -0.99, 0.99   # the r that gave this row's joint
-                for _ in range(30):
-                    mid = (lo + hi) / 2
-                    lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
-                c["j"] = sgp.joint((lo + hi) / 2, *new)
-                if c.get("devig_r") is not None:
-                    c["devig_r"] = sgp.devig_r(c["j"], *new)
-            elif len(new) == 3 and c.get("rs"):
-                c["j"] = tri_safe(new, c["rs"])
-            else:
-                c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
-            c["rough"] = max(L["width"] for L in c["legs"]) > novig.MAX_SPREAD + 1e-9
+    if league in REFAIR:
+        why = refair(c, league, max_spread)
+        if why:
+            return None, why
     quote, why = novig.parlay([L["id"] for L in c["legs"]])
     if not quote:
         return None, why
@@ -2561,7 +2623,7 @@ def scan(a, emit):
         stats, rfun, a.tri, a.stars = (), None, 0, False
     else:
         d, by = sgp.load()
-        markets = novig.fetch()
+        markets = novig.fetch(stats=(*novig.TYPES, "dd") if a.ddm else tuple(novig.TYPES))
         cands, ctx = candidates(markets, d, by, a)
         if a.scope != "ladder" and a.mates:   # not under --tier: the NBA board runs at --tier 1
             cands = cands + nba_mate_candidates(markets, ctx)
@@ -2706,7 +2768,7 @@ def scan(a, emit):
             best[c["id"]] = max(best.get(c["id"], -9.0), c["ev"])
 
         def go(c):
-            return c.get("pr") or c["id"] not in asked or best.get(c["id"], -9.0) * 100 > a.gate
+            return c.get("pr") or c.get("ddm") or c["id"] not in asked or best.get(c["id"], -9.0) * 100 > a.gate
         rest = [c for c in cands if c["tier"] != 1]
         if first:   # leagues with no Points + Threes tier are not gated
             up, kept = [c for c in ladder if go(c)], [c for c in rest if go(c)]
@@ -2809,6 +2871,11 @@ def main():
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="NFL: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line)")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="skip the build-your-own double-doubles")
+    ap.add_argument("--ddm", action="store_true",
+                    help="NBA: also ask each player's double-double market + points main line slip. Off: Novig's keyless "
+                         "quote refuses every slip with a double-double in it (400 Invalid parlay combination, 11-30)")
+    ap.add_argument("--dd-leg", type=float, default=0.10,
+                    help="NBA: that slip is asked where the double-double's fair value is at least this (and no more than 1 - this)")
     ap.add_argument("--no-ladder", dest="ladder", action="store_false", help="skip the higher-line combos")
     ap.add_argument("--min-r", type=float, default=None,
                     help="smallest r for an Over + Over on the other pairs (0.15; NHL 0.10)")
@@ -2829,6 +2896,8 @@ def main():
     ap.add_argument("--min-ev", type=float, default=None, help="print only rows at this EV%% or better")
     ap.add_argument("--top", type=int, default=25, help="rows to print (default 25; 0 = all)")
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines instead of a table")
+    ap.add_argument("--review", action="store_true",
+                    help="re-price the rows given as a JSON list on stdin at today's leg prices, no quote asked; print the answers as JSON (the page's Open bets)")
     ap.add_argument("--requote", action="store_true",
                     help="price one slip again: a board row (JSON) on stdin, the row with today's leg prices and "
                          "a new quote on stdout, or {\"error\": why}")
@@ -2854,6 +2923,10 @@ def main():
     a.events = set(a.events) if a.events else None
     if a.games:
         print(json.dumps(games(a.league)))
+        return
+    if a.review:
+        print(json.dumps(review(json.load(sys.stdin), a.league, a.max_spread) if a.league in REFAIR else
+                         [{"key": c.get("key"), "why": "this board's fair values are not re-read off a book"} for c in json.load(sys.stdin)]))
         return
     if a.requote:
         row, why = requote(json.load(sys.stdin), a.league, a.max_spread,

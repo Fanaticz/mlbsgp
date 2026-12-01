@@ -1,6 +1,6 @@
 ---
 name: nba-sgp-fv
-description: Fair value of an NBA same-player SGP (2+ legs of points, rebounds, assists, threes) from a bet-slip screenshot (Novig, Pikkit, a book), with leg fair values pulled live from Novig's exchange, or taken from Vulture fair odds or a book's two-way price. Triggers on a slip screenshot with "FV?", "fair value", "price this", "calc FV", or "what r should I use". Reply with the four-line FV / EV% / Kelly Wager / QK block (quarter Kelly, $250 units).
+description: Fair value of an NBA same-player SGP (2+ legs of points, rebounds, assists, threes, a double-double) from a bet-slip screenshot (Novig, Pikkit, a book), with leg fair values pulled live from Novig's exchange, or taken from Vulture fair odds or a book's two-way price. Triggers on a slip screenshot with "FV?", "fair value", "price this", "calc FV", or "what r should I use". Reply with the four-line FV / EV% / Kelly Wager / QK block (quarter Kelly, $250 units).
 ---
 
 # NBA same-player SGP fair value
@@ -54,6 +54,9 @@ player sheet doesn't carry them: take Pinnacle's two-way price
 (`python3 dk_api.py pinnacle-nba-props` prints each game's total and team
 totals) and name it in the trailing line.
 
+A double-double is a leg with no line: `"dd yes novig"`, `"dd no novig"`, or
+`"dd yes odds +205 -250"` (Yes then No). See "Double-doubles" below.
+
 Odds are always the posted line's **Over then Under** price, whichever side
 the leg takes. With both, each side is the **worst case** (lowest
 probability) of the multiplicative, additive, power and Shin devigs, as
@@ -87,6 +90,136 @@ value off the app's percentages. Pregame game markets charge no taker fee.
   (one row per line: bid, ask, mid, fair Over/Under American, spread, volume).
 - Live games (`OPEN_INGAME`) are left out on purpose: those books move
   every possession and do carry a fee.
+
+## Double-doubles
+
+Added 11-30 for Max's slip, Doncic's double-double with 35+ points on Novig.
+Novig's app prices these slips but its keyless quote refuses them, so they
+are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
+
+- **The leg's fair value** is the double-double market's own price (Novig's
+  `DOUBLE_DOUBLE`, Kalshi's `KXNBA2D`; worst-case devig, as any leg), not 10+
+  rebounds or 10+ assists put together: that is one traded book against two
+  or three untraded 10+ lines and an r. The built number is printed beside
+  it (`built 30.9% from pts 10+ ..., reb 10+ ..., ast 10+ ...`) and stands
+  in when the double-double book is wider than `--novig-spread`; say so in
+  the trailing line when it does.
+  `python3 .claude/skills/nba-sgp-fv/novig.py "Luka Doncic" dd` prints the book.
+- **A slip is priced as the bet it is wherever logic says what that is**
+  (Max, 11-30: Diabate's "12+ rebounds · double-double" showed fair +210
+  beside "10+ points · 12+ rebounds" at +256, the same bet for a man who
+  never has 10 assists; "they should NOT have different FVs"). A
+  double-double is 10+ of two of points, rebounds and assists, so
+  (`price.dd_exact`, `dd_two`, `dd_three`):
+  - **With a points, rebounds or assists leg:** that leg with 10+ points
+    and 10+ rebounds, or 10+ points and 10+ assists, or 10+ rebounds and
+    10+ assists, on the three stats' own r's and the 10+ lines' books, as
+    the board's plain slips are. The two can't disagree.
+  - **With a threes leg:** the same, with the threes leg on its r's with
+    the three stats.
+  - **With a combined stat** (PRA, points + rebounds, points + assists,
+    rebounds + assists): the lower of the double-double's own fitted r
+    (below) and the slip priced as what it is. The fitted r is the better of
+    the two on average but can run high on a player, and the lower one
+    can't say more than the same legs' pair slips on the board.
+  - **Three legs:** two of points, rebounds and assists the same way, with
+    no cut for being three legs (Max, 11-30: "2+ assists · double-double"
+    showed +353 beside "10+ points · 2+ assists · double-double" at +372,
+    the same bet for a man whose double-doubles are all points and
+    rebounds; the three-leg one carried a x0.96 the other did not). With a
+    threes leg, the fitted r's three-way joint x0.92, never above any pair
+    of the legs.
+  - **One leg, not two:** a combined leg the double-double already decides
+    (20+ PRA or less; 10+ or less of two parts added) is dropped by
+    `price.py` and not asked on Kalshi.
+  - **Two legs, not three:** two legs that are a double-double by
+    themselves (12+ points with 10+ rebounds).
+  - **One price for the double-double itself** (`price.dd_reconcile`; Max,
+    11-30: Kessler's double-double at +161 beside his "10+ points · 10+
+    rebounds" at +151, then Diabate's at +190 beside +177: one event, two
+    prices). His double-double has two readings, its own market and what
+    his 10+ lines make, and every slip of his is priced off the lower.
+    Where the market is the lower, his 10+ chances are moved down (one step
+    each on the normal scale) until they make the market's double-double,
+    and any slip with a 10+ leg uses the moved chance, the plain ones too.
+    Where the 10+ lines are the lower, the double-double is priced at what
+    they make. Either way "10+ points · 10+ rebounds", "10+ points ·
+    double-double" and the double-double are one number, and the row says
+    which way it went. A refresh does the same again (`dd_again`,
+    `held_again`).
+  - Never more than the double-double's own price, or any leg's.
+  - The 10+ chances come off the 10+ lines' books; one shifted from another
+    line is held to his game-log rate.
+- **The double-double's own r** (`dd.py`; `python3 .claude/skills/nba-sgp-fv/dd.py
+  "Luka Doncic"` prints them) now prices only what logic doesn't settle: a
+  combined-stat leg where it is the lower price, three legs with a threes
+  leg, and in `price.py` a game-score leg or a No. It is the tetrachoric r,
+  fitted by maximum likelihood on his game log: the stat cut where the
+  leg's line sits in his own games, a 2 x 2 table a season with each
+  season's own rates, seasons weighted as the data file weights them,
+  shrunk toward rotation players who get their double-doubles the same way.
+  It depends on the line, so it is fitted at legs he clears 75%, 50%, 25%
+  and 10% of the time and read off between them.
+- **Held-out check** (`scripts/nba_dd_research.py`: fitted on every other
+  game, the rest priced at its own rates; 16,370 games; all-legs rate as a
+  share of the real one, at his 25th percentile line / median / 75th / 90th):
+  points 0.97 / 0.97 / 1.00 / 1.00, rebounds 0.97 / 0.97 / 0.98 / 0.98,
+  assists 0.98 / 0.97 / 0.98 / 0.97, threes 1.00 / 0.99 / 0.98 / 0.97, PRA
+  0.98 / 0.96 / 0.93 / 0.90, points + rebounds 0.97 / 0.96 / 0.92 / 0.88,
+  points + assists 0.97 / 0.95 / 0.90 / 0.83, rebounds + assists 0.97 / 0.97
+  / 0.95 / 0.91. 10+ of a part: points 0.95, rebounds 0.96, assists 0.97.
+  Three legs at his medians: 0.97 to 1.00. So every slip is priced a little
+  under the real rate, 0 to 5% for the stat legs and more for a combined
+  stat at a far line: the side that shows no edge that isn't there. The
+  double-double's own r alone was nearer 1.00 on average (1.00 to 1.05 to
+  his 75th percentile line) but 14% and 19% short at 10+ rebounds and 10+
+  assists, 4 to 11% high on three legs, and disagreed with the same bet
+  written in stat legs.
+- **`price.py`:** `"dd yes novig"`, `"dd no novig"`, or odds by hand. A
+  combined stat (`pra`, `pr`, `pa`, `ra`) is taken beside a double-double
+  only, two legs. `--payout novig` does not work with a double-double leg
+  ("400 Invalid parlay combination", all seven tried 11-30): read the
+  payout off the slip.
+
+### On Kalshi
+
+`scan_kalshi.py` asks them (the Kalshi NBA and Kalshi NBA 3-Leg tabs; the
+**Double-doubles** filter shows them alone). For every player whose
+double-double has a fair value of 15% or better (`--dd-min`; Max, 11-30,
+not the boards' 30%: that rule is for a leg stranded on a milestone well
+over his line, and a double-double has no line). The leg beside it keeps
+the 30% (`--leg-min`):
+
+- **Kalshi NBA:** the double-double with each of his other legs, both Yes:
+  points, rebounds, assists and threes on both milestones beside his main
+  line, PRA / points + rebounds / points + assists / rebounds + assists on
+  the one beside it. Up to 12 slips a player (99 on 16 players on the 11-30
+  slate). Their own allowance, `--dd-max` (200), going
+  round the players; which pairing leads moves on each hour. `--no-dd`
+  leaves them out.
+- **Kalshi NBA 3-Leg:** the double-double with two of his points, rebounds,
+  assists and threes at the milestones beside his main lines, where no
+  pair has a negative r (59 on the 11-30 slate).
+- The double-double leg is the tighter of Novig's double-double book and
+  Kalshi's own, as any leg (`scan.two_books`). Novig is never asked for
+  its price on these slips.
+- A refresh, the Bet button and Open bets always rebuild a double-double
+  row by the same rules (`dd_again`): the legs' prices as they are then,
+  Kalshi's 10+ lines read again, the r's the pass gave the row. The row
+  says how it was priced ("priced as what it is ...", "held to 30.2% ...").
+- **One slip a bet on a card** (Max, 11-30: Young's "15+ points ·
+  double-double" over "15+ points · 8+ assists · double-double", one bet
+  since his double-double is 10+ assists already). The scanner marks every
+  slip of points, rebounds and assists Overs, with or without the
+  double-double, with what it comes to once a leg that adds nothing is taken
+  off (`same_bet`: the slip is as likely without it, within 1.5%); the card
+  lists the best-paying slip of each bet and names the others in its open
+  row. All of them are still asked, since any can be the one a maker pays
+  most for. A slip with money on it is always listed.
+- Not asked: triple-doubles (too few to fit an r), a double-double with a
+  game line, and No on a double-double.
+- `scan.py --ddm` builds the double-double + points slip for the Novig
+  board; nothing comes back priced (Novig's quote refuses it), so it is off.
 
 ## 3. Reply: this block, every time
 

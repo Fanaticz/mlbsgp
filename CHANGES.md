@@ -1,6 +1,253 @@
 # Changes
 
+## 2026-11-30 session
+
+### Kalshi slips: the built bet in a phone's browser
+Max, 11-30, three taps on his phone. The game's page opened the game in the Kalshi app ("Link still doesn't work": no bet built). The combo's address opened the app on an empty builder, with no first-time sheet in the way. The combo's own market page opened a list of the legs' Yes / No variants with no prices. So the app opens no link on a built, priced bet. Asked whether to try the built bet in the phone's browser: "Yeah. Try that."
+
+- `GET /k/<combo ticker>` (`server.js`): sends the browser on to `kalshi.com/combos?marketTicker=<ticker>`. A kalshi.com link tapped on a phone is handed to the Kalshi app; a link to this app's own address is not, and the redirect happens inside the browser, so the phone stays in its browser, where Kalshi's website builds the combo as it does on a computer. No passcode: it only redirects.
+- Discord message (`novigAlerts.js`): the second link reads "built bet in a browser ↗" and goes by `/k/` where the server knows its own address (`PUBLIC_URL`, or Railway's domain), straight to kalshi.com otherwise. It serves a computer too. The heading and "Open in the Kalshi app ↗" still open the game in the app.
+- Not known yet: whether a phone does stay in its browser, and whether Kalshi's website builds the combo at a phone's width. Each person has to be logged in to Kalshi in that browser. Max is to try it.
+
+### Kalshi slips: a phone link and a computer link
+Max, 11-30, two screenshots: a Kalshi slip's Discord message tapped on his phone opened the Kalshi app on an empty combo builder ("Pick 2 markets"). "Kalshi links don't work." Then: "Make a pc and phone link."
+
+- Why: the combo's own address (`kalshi.com/combos?marketTicker=...`) builds the combo in a computer's browser, as he saw earlier, but the phone's app opens it on an empty builder.
+- Discord message (`novigAlerts.js`): a Kalshi slip has two links, as a Novig slip has. The heading and "Open in the Kalshi app ↗" are the phone's: the game's page, which the app opens on that game for the combo to be built there. "on a computer ↗" is the built combo. A row with no combo ticker has the heading alone.
+- Page (`nba_scan.html`): a Kalshi price link opens the built combo on a computer and the game on a phone.
+- Not tried on a phone from here: whether the app can be made to open a built combo at all (a second tap once its first-time "How combos work" sheet is closed, or the address in the phone's browser) is not known.
+
+### Discord message: the QK stops at 1 unit
+Max, 11-30: "For QK, max it off at 1 unit. Don't say max. Just stop at 1 unit."
+
+- The message's QK line never reads more than 1.00u (`novigAlerts.js`, `ALERT_QK_CAP`): a slip whose quarter Kelly is 1.48u reads "🎯 QK 1.00u", with nothing to say it was held there. Under 1 unit it reads as before.
+- The Discord message only. The page's QK $, its Bet button and the cards' ranking are the slip's own quarter Kelly, as they were.
+
+### Discord: nothing is sent by itself any more
+Max, 11-30: "Don't make them auto send anymore."
+
+- The automatic alerts are off (`novigAlerts.js`): a pass or a refresh no longer posts a slip that clears its EV bar, and a message already sent is no longer edited when its price moves up. The only messages are the ones the Discord button on a slip sends.
+- Off whatever the server's settings say today: sending by itself now also needs `ALERTS_AUTO=1`, which is not set. `ALERTS_ENABLED` alone no longer sends anything. Setting `ALERTS_AUTO=1` on the server brings the automatic alerts back as they were.
+- The button, the message's layout and the webhook are unchanged.
+
+### Kalshi NBA: one price for a player's double-double, in every row of his
+Max, 11-30, a screenshot of Diabate's card with two things circled: "10+ points · 10+ rebounds" at fair +177 and, on another row, his double-double leg at +190. (Earlier the same day on Kessler's, +151 beside +161: "10+ and 10+ should not have different FV than DD", then "small gap is fine". It came up again.)
+
+- Why they differed: for a man who never has 10 assists the two are one event, read off two places. The plain slip came from his 10+ points and 10+ rebounds lines and their r; the double-double from its own market. The lines said 36.1%, the market 34.4%.
+- Now (`price.dd_reconcile`): one chance of his double-double, the lower of the two readings, and every slip of his is priced off it.
+  - The market is the lower: his 10+ chances are moved down, one step each on the normal scale, until they make the market's double-double. Any slip of his with a 10+ leg uses the moved chance, the plain ones too ("10+ points · 12+ rebounds"). The leg is still shown at its own book's fair value; the open row says the 10+ lines are held to the market.
+  - The 10+ lines are the lower: the double-double is priced at what they make, under its own market, and the row says so.
+- Dry run: Diabate's "10+ points · 10+ rebounds", "10+ points · double-double" and "10+ rebounds · double-double" all +191 (+190 for the last, the assists route); his "10+ points · 12+ rebounds" and "12+ rebounds · double-double" both +285. Kessler's three at +168.
+- A refresh keeps it: a double-double row re-reads its market and the 10+ lines and reconciles again (`dd_again`); a plain row with a 10+ leg does the same (`held_again`, from what the row keeps in `dd_ref`). Checked through `--review`: Diabate's and Kessler's rows came back within a point of each other.
+- What it costs: fair values go down, never up, on the side that was higher. Diabate's "10+ points · 10+ rebounds" at 2.96x reads about +2% where it read +7.0%.
+- Rows priced before this change are reconciled on their next refresh or Fetch.
+
+### A Kalshi slip's link opens the combo, not the game
+Max, 11-30: "why does the link not build a kalshi play", then "try again."
+
+- Why it didn't: the link was the game's page on Kalshi, the only address the code knew. A combo is a market of its own on Kalshi, made when the scanner asks for its price, and its ticker was never kept.
+- The address: `kalshi.com/combos?marketTicker=<the combo's ticker>`, the form Kalshi's own app shares a combo with (one such link is indexed, with a ticker of the same shape as ours).
+- Now: `scan_kalshi.ask` keeps the ticker on the row (`combo`); the page's Kalshi price link (`nba_scan.html`, `nvLink`) and the Discord message's heading (`novigAlerts.js`) open that combo. A row priced before this, or with no ticker, still opens the game's page.
+- Checked by Max (Kalshi's site turns this container's browser away): `https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026JY22XAAHEIHJYPEY-UMGROFVNR` opened the combo with its three legs on it (no Bey 25+, yes Williamson 10+, yes Acuff 15+) and a Buy Combo button. "That worked."
+
+### Discord message: "Bet down to" is 10% under the price
+Max, 11-30, on the line below: "instead of 5% EV, do like a 10% drop or something."
+
+- "Bet down to" is now the price 10% under the one the message was sent at (`novigAlerts.js`, `ALERT_BET_DOWN_DROP`): 5.00x reads "Bet down to 4.50x".
+- Never a price that leaves less than 5% of EV at the message's fair value (`ALERT_BET_DOWN_EV`; Max, the same day: "add a 5% guard"; it was 3 for an hour): 10% off a slip sent at +8% is under fair. So a slip sent under about +16.7% reads the 5% price, a slip sent over it the 10% drop. Young's 5.34x at +14.4%: 4.91x.
+- No such line on a slip already at or under that price.
+
+### Discord message: a Kalshi slip's heading is its link
+Max, 11-30: "remove the 'open game on kalshi'. just make that the link to the bet."
+
+- The "Open the game on Kalshi ↗" line is gone from a Kalshi slip's message (`novigAlerts.js`). Its heading is the link, as it already was: it opens the game's page on Kalshi, where the combo is built (Kalshi has no address that opens a combo with its legs filled in).
+- A Novig slip keeps its link line: its heading is the phone's link to the app, a dead page on a computer, so the line carries the computer's link beside it.
+
+### Discord message: "Bet down to"
+Max, 11-30, a screenshot of the channel the plays are forwarded to: "Would it be too much work for us to include like 'bet down to __' in the post · might be helpful since it moves slightly sometimes."
+
+- A line under the price (`novigAlerts.js`): "⬇️ Bet down to 4.91x (+391)". It is the lowest price that still leaves 5% of EV at the message's fair value (fair payout x 1.05, rounded up to the cent), so a price that has slipped a little is still a bet and one near the fair line is not.
+- 5% is `ALERT_BET_DOWN_EV` on the server (0 takes the line off). It is the lower of the two bars a slip needs to be sent at all.
+- No such line on a slip that is not above that price now (a slip pushed by hand at +4%).
+- On the button's messages and the automatic alerts alike.
+
+### A Discord button on every slip, and a simpler Discord message with no stake
+Max, 11-30: "Can I have a button on novig and Kalshi for a 'push to discord button'?? And remove the suggested $$. Also, can you make it like 4 emojis. Make it simpler. I'll mock something up."
+
+- **Button** (`nba_scan.html`): a small "Discord" pill beside the refresh button on every slip, on the Novig, Ladder and Kalshi pages. It posts that slip, as the board has it now, to the alerts' channel. Nothing is priced again and nothing is bet. The pill reads "sent ✓" for a few seconds, or says why not; pressing it again posts again.
+- **Route** (`server.js`, `POST /api/nba/novig-push`): behind the scanner's passcode, and the Kalshi passcode too for a Kalshi or Ladder slip. It works whether or not alerts are on and whatever the slip's EV; the automatic alerts' once-a-slip rule is left as it was.
+- **Message** (`novigAlerts.js`), for the button and the automatic alerts alike: the heading as before (who and what, the price, the EV: the line a phone's notification shows), then five lines, one emoji each:
+  - 🏀 the game and its start (🏈 ⚽ 🏒 by sport; the team where the game's name is not known, as on a Kalshi slip)
+  - 💰 the book's price, "Kalshi 5.34x (+434)"
+  - ⚖️ the fair value
+  - 📈 the EV
+  - 🎯 the quarter-Kelly stake in units, "QK 0.83u", on a line of its own (Max, the same day, on the first cut: "That looks good. Show QK as well. But don't show $$", then "Make the QK on a separate line as well"); no such line on a slip at or under fair
+  - then the link: the Novig app and a computer for a Novig slip, the game's page on Kalshi for a Kalshi slip.
+- **Full names in the heading** (Max, the same day: "Add first names"): "Trae Young: 15+ points, double-double", where it was "Young: ...". A two-player slip names both in full: "Luka Doncic 35+ points, Austin Reaves 20+ points".
+- **Gone from the message:** the stake in dollars, each leg's fair value, when the quote expires, the tab's name, the footer.
+- First cut of the layout: Max is sending a mock-up, and it will be matched to that.
+- Checked against a stand-in webhook (`scripts/novig_alerts_check.js`, and the server run locally with the page open in a browser: the pill posts a Novig slip and a Kalshi slip, a Kalshi slip without the Kalshi passcode is refused). Not posted to the real channel: there is no webhook here.
+
+### Kalshi NBA cards: one slip a bet
+Max, 11-30, a screenshot of Young's card: "15+ points · double-double" (5.34x, +14.4%) over "15+ points · 8+ assists · double-double" (5.28x, +13.1%), both fair +367. "So clearly the top play is better. Why show both."
+
+- Why both were there: his double-double is 10+ assists already, so the 8+ assists leg adds nothing and the two slips are one bet, asked twice and listed twice.
+- Scanner (`scan_kalshi.same_bet`): every slip made of a player's points, rebounds and assists Overs, with or without his double-double, is marked with what it comes to once a leg that adds nothing is taken off (the slip is as likely without it, within 1.5%). Two of the three at 10+ count as carrying the double-double. So these are marked as one bet: Young's two above; Kessler's "2+ assists · double-double", "10+ points · 2+ assists · double-double" and "10+ rebounds · 2+ assists · double-double"; his "10+ points · 12+ rebounds" and "12+ rebounds · double-double"; his "10+ points · 10+ rebounds", "10+ points · double-double" and "10+ rebounds · double-double".
+- Page (`nba_scan.html`): a card lists one slip a bet, the one that pays most; it reads "best of 3 ways to write it", and its open row names the others and their prices. A slip with money on it is always listed.
+- Both are still asked: either can be the one a maker pays more for (Kessler's three-leg version paid 5.62x against 5.59x earlier today).
+- Rows priced before this change carry no mark: the cards thin out on the next Fetch.
+- Slips with a threes or combined-stat leg are not compared (their chances are not exact), so two of those are never folded into one.
+
+### Kalshi NBA double-doubles: a three-leg slip no longer priced 4% under the same bet in two legs
+Max, 11-30, a screenshot: "2+ assists · double-double" fair +353 beside "10+ points · 2+ assists · double-double" fair +372. "Seems like top and 3rd should have same FV. Or very close."
+
+- Why they differed: for a man whose double-doubles are all points and rebounds the 10+ points leg adds nothing, so the two are one bet. The three-leg slip carried a x0.96 (the stat triples' correction) and the two-leg one did not.
+- Now (`price.dd_three`): a double-double with two of points, rebounds and assists carries no cut for being three legs. Kessler's two came out at +362 and +362, Diabate's at +282 and +282.
+- Held-out games, three legs with two parts, no cut: 0.97 to 0.98 of the real rate (0.94 to 0.96 with it), so still on the short side.
+- Three legs with a threes leg are unchanged (the fitted r's three-way joint, x0.92).
+
+### Kalshi NBA double-doubles: threes legs priced as the bet they are, combined-stat legs at the lower of two prices
+After the Diabate rows above: the same question asked of the double-double legs still on its own fitted r.
+
+- **Threes** (`price.dd_two`, `dd_exact`): a double-double with a threes leg is now priced as what it is too, the three parts' joint with the threes leg on the stats' own r's. Held-out games: the fitted r gave 1.03 / 1.05 / 1.03 / 0.97 of the real rate at a player's 25th / median / 75th / 90th percentile threes line, this 1.00 / 0.99 / 0.98 / 0.97, with a smaller miss a player.
+- **PRA, pts + reb, pts + ast, reb + ast:** the fitted r, or the slip priced as what it is where that is lower. On average the fitted r is the better of the two there (1.00 to 1.03 against 0.88 to 0.98), but it is the one that can run high on a player, and the board shows the slips where a fair value is most off. The lower one cannot say more than the same legs' pair slips on the board. It costs about 5% of fair value on average. Diabate "25+ PRA · double-double": fair +204 became +231, so its +13.9% at 3.47x is about +5%.
+- The row says which price it took ("held to 30.2%, the slip priced as what it is ...").
+- Three legs with a threes leg are still the fitted r's three-way joint (x0.92), never above any pair of the legs, whose prices are the ones above.
+- So the double-double's own r now prices only: a combined-stat leg where it is the lower price, three legs with a threes leg, and in `price.py` a game-score leg or a No.
+- Check, every slip as it prices now (`scripts/nba_dd_research.py`, held-out games): points, rebounds, assists and threes legs 0.97 to 1.00 of the real rate at every line, 10+ of a part 0.95 to 0.97, three legs 0.94 to 1.00, combined stats 0.95 to 0.98 to a player's median line and 0.83 to 0.93 beyond his 75th. All on the short side: a fair value a little long, never an edge that is not there.
+
+### Kalshi NBA double-doubles: a double-double with a points, rebounds or assists leg is priced as the bet it is
+Max, 11-30, a screenshot of Diabate on the Kalshi NBA tab: "12+ rebounds · double-double" fair +210 (+20.7%) beside "10+ points · 12+ rebounds" fair +256 (+5.9%). "They should NOT have different FVs."
+
+- Why they differed: the two are the same bet for a man who never has 10 assists, but one was priced from the double-double's own fitted r with rebounds (0.91) and the other from points and rebounds' r (0.42). The +20.7% was not there.
+- Now (`price.dd_exact`): where every other leg is points, rebounds or assists, the slip is a statement about those three stats alone (that leg with 10+ points, or with 10+ of the third), and is priced as that on the stats' own r's and the 10+ lines' books, as the board's plain slips are. The double-double's fitted r has no say there. Diabate's two rows are both +256; Kessler's "15+ points · double-double" and "15+ points · 10+ rebounds" both +360.
+- Still never more than the double-double's own price: where its market sits under what the two 10+ lines imply, the double-double row is the lower of the two (Diabate "10+ points · double-double" +174 against "10+ points · 10+ rebounds" +169).
+- Three legs the same way where both other legs are parts, with the stat triples' own x0.96.
+- A refresh always rebuilds a double-double row, and reads the 10+ lines' books again. Rows already on the board are repriced by this rule on their next refresh or pass.
+- Threes and combined-stat legs (25+ PRA with a double-double) are still on the double-double's own r: see the next entry.
+
+### Kalshi NBA double-doubles: the double-double leg is asked from 15%, not 30%
+Max, 11-30, on "the double-double leg must be 30% or better": "must be 30% or better??"
+
+- Why it was 30%: the boards' rule for every leg (11-18), which the server also hides rows by. That rule is for a leg stranded on a Kalshi milestone well over a player's line. A double-double is one market with no line, and its r's were checked on players down to one double-double in 20 games.
+- Now: the double-double leg has its own floor, `--dd-min` 0.15 (`scan_kalshi.py`; `server.js` `nvLong` shows a row by the same floor). The leg beside it keeps the 30%.
+- Today's slate: 99 two-leg slips on 16 players (61 on 10 at 30%), 59 three-leg slips. Doncic, Tatum, Young, Castle and Flagg no longer depend on a point of price.
+
+### Kalshi NBA: double-doubles, with every leg they pair with
+Max, 11-30, after Novig's quote refused every double-double slip: "They work for Kalshi." "Will need a lot of logic for all combos for Kalshi. Build it."
+
+- **Kalshi NBA tab** (`scan_kalshi.py`, slips "D"): for every player whose double-double (Kalshi's `KXNBA2D`) is 30% or better, the double-double with each of his other legs, both Yes: points, rebounds, assists and threes on both milestones beside his main line, PRA / pts + reb / pts + ast / reb + ast on one. Up to 12 a player, 42 to 61 on today's slate as the books moved. Own allowance (`--dd-max` 200), going round the players. A **Double-doubles** filter on the tab.
+- **Kalshi NBA 3-Leg tab** (slips "D3"): the double-double with two of points, rebounds, assists and threes. 25 to 38 on today's slate.
+- **Fair value:** the double-double leg is the tighter of Novig's double-double book and Kalshi's. Its r with each other leg is its own (`dd.py`, now fitted for the combined stats too), read at that leg's line.
+- **The logic** (`price.dd_forced`, `dd_two`, `dd_three`):
+  - 20+ PRA or less with a double-double is one leg (a double-double is 20+ PRA already); the same for 10+ or less of two parts added. Not asked.
+  - Two legs that are a double-double by themselves (12+ points, 10+ rebounds): not asked as three legs.
+  - 10+ rebounds with a double-double is at least 10+ rebounds with 10+ points: a floor under the fitted r's answer, with a third leg too.
+  - Never more than a leg, or a pair of legs, by itself. Three legs taken x0.95 (x0.92 with a threes leg), measured.
+- **Check** (`scripts/nba_dd_research.py`, held-out games): two legs within 6% of the real rate at every line, to a player's 90th percentile, on points, rebounds, assists, threes and the combined stats. The logic is most of it at 10+ lines: 10+ rebounds was 0.86 of the real rate on the fitted r alone, 0.97 with the floor; 10+ assists 0.81 and 0.97. Three legs 1.04 to 1.11 before the correction, 1.01 after.
+- **Refresh, Bet, Open bets:** a double-double row is rebuilt from the legs' prices as they are then, by the same rules. A held double-double leg reads "double-double" on the page.
+- Not built: triple-doubles, a double-double with a game line, No on a double-double.
+- Not checked against Kalshi itself: there is no key here, so no combo was created and no maker asked. The boards were run with `--dry`, and rows through `--review` (Kalshi's public books).
+
+### NBA SGP pricer: a double-double leg, with its own correlation
+Max, 11-30, a Novig slip: Doncic double-double + 35+ points at 6.09x. "Let's add double doubles to the tool." Then: use the double-double line or 10+ assists or 10+ rebounds? And: "Do its own correlation. No short cuts."
+
+- **Leg** (`price.py`): `"dd yes novig"`, `"dd no novig"`, or with odds by hand. Its fair value is Novig's own double-double market (`novig.py` reads `DOUBLE_DOUBLE`; `novig.py "Luka Doncic" dd`). The same thing built from his 10+ lines is printed beside it and stands in when that book is wide. Doncic that morning: market 31.0 / 34.5, built 31.3%.
+- **Correlation** (`dd.py`, new): the double-double's own r with each stat, a tetrachoric r fitted by maximum likelihood on his game log at the leg's own line, each season with its own rates, shrunk toward players who get their double-doubles the same way. It is fitted at four lines and read off between them, because one r for every line overpriced high points lines (7 to 15% on held-out games).
+- **Check** (`scripts/nba_dd_research.py`, new): r's fitted on every other game, the rest priced. Right within 3% up to a player's 75th percentile line on points, rebounds, assists and threes; 5 to 12% short at his 90th. Pricing the double-double as two of its three parts, with no r of its own, misses one player's rate by less (1.1 to 1.9 points against 1.9 to 2.6) and holds at every line; its own r is what was asked for and is what prices.
+- **Scanner** (`scan.py --ddm`): the double-double + points main line slip is built, but Novig's keyless quote refuses every slip with a double-double in it (400 Invalid parlay combination, seven tried), so it is off by default and nothing on the page changes. `--payout novig` stops the same way: the payout is read off the slip.
+- Two legs that are a double-double by themselves (12+ points with 10+ rebounds) price as those legs alone.
+
+### Kalshi bet button: an accepted price the maker never confirmed is not a bet
+Max, 11-30, after the 409 below: "I just checked Kalshi and I have no open Luka bets." The board had both Doncic slips at "✓ $100 in".
+
+- Why: accepting a maker's answer is not a trade; the maker has the last look. With no confirmation nothing was bought, but the button reported "Accepted at 9.90x, but no position showed", the page saved the $100 as a bet, and the request was left open on Kalshi, which is what refused the next press with 409 already_exists.
+- Now (`scan_kalshi.py`, `place`): when no position shows after an acceptance, Kalshi is asked for the answer's status. Unless it is `executed`, the request is withdrawn, the position read once more, and the press reported as "not bet: the maker did not confirm". Nothing is saved on the page.
+- The position is compared with what was held before the press, so a bet added to a slip already held is judged on its own; the contracts reported are this bet's.
+- Page (`nba_scan.html`, `noPos`): a note of a bet on a Kalshi board is not counted once the account has been read and holds no such position, five minutes after it was saved, as the Open bets page already did. The two $100 Doncic notes stop counting on the next read of the account.
+- Checked against a stand-in for Kalshi's answers (confirmed, not confirmed, each with and without an earlier position, and executed with no position read), not the real account (no key here).
+
+### Kalshi bet button: a leftover request for quote no longer blocks the bet
+Max, 11-30, a screenshot of the Kalshi scan: Doncic "35+ points · 6+ rebounds · 8+ assists", "Bet $29" answered "request for quote refused: 409 already_exists", five minutes after the last rescan.
+
+- Why: Kalshi allows the account one open request for quote a market. An earlier request on the combo was still open (its delete never ran or did not take), so every new one was refused.
+- Now (`scan_kalshi.py`, `open_rfq`): on that 409 the account's own open requests on the combo are listed (`GET /communications/rfqs`, `user_filter=self`), withdrawn, and the request made once more. The bet withdraws any of them; a scan only those over a minute old, so it cannot withdraw the one a bet is waiting on.
+- Checked against a stand-in for Kalshi's answers, not the real account (no key here).
+
 ## 2026-11-29 session
+
+### Open bets: a college or soccer Kalshi bet is held to Kalshi's own book, and a too-good fair value is not counted
+Max, 11-29, a screenshot of the Open bets tab: "USF @ SLU · USF +6.5 · Over 165.5", $196.60 in, pays $3,048.94, fair +228, shown as +$732.95 expected. "This is an error."
+
+- Why: that is the 11-29 mismatched bet ("USF +6.5" at 56% put on a Kalshi market trading 1 to 15 cents). College and soccer slips are priced off Novig or Pinnacle, so the page did not read them again and showed the row's fair value as last priced, on a market it never belonged to.
+- Now (`scan_kalshi.py`, `outside_fair`, from `--review`): every leg of a college or soccer Kalshi bet is read off Kalshi's own book on the market held. A settled leg is 1 or 0. A fair value within 10 cents of Kalshi's bid and ask stands, held inside them. One outside is not that market's: the leg is priced off Kalshi's own book, the joint rebuilt at the row's r, and the card says in red which leg, what it was priced at and what the market held trades at. With no two-sided book the bet is not priced.
+- Max, after the first fix: "This is the wrong game. It was an error in the board." So one leg on another market means the whole slip is on the wrong game: every leg is then priced off Kalshi's own book (the other leg's fair value was the wrong game's too, however near it happened to sit), and the card no longer carries the board's name for the bet. It is headed "Not the board's game", says what the board called it, and lists each leg in Kalshi's own words for the market held.
+- And on every bet (`server.js`): at a fair value that would put the bet more than 100% above fair, it is not counted in the expected profit and says why. The scanner's own rule for a slip (`too_good`): a price over twice the fair payout means the fair value is wrong.
+- A bet whose fair value was not its market's has no "expected when bet" figure, and its "fair when bet" is marked wrong.
+- Small: a card no longer shows "CBB · CBB".
+- Checked on live Kalshi college markets: a row at the books' mids stood; a row with a leg claimed at 56% on a market trading 3 to 8 cents was re-priced to 3.9% and read -$183.84 where it had read +$732.95. Not run on the real account.
+
+### Open bets: every open bet at today's lines, and the expected profit
+Max, 11-29: can we add a dashboard that reviews all open bets vs current lines and gives an expected profit. Then: the new price of the SGP doesn't matter, just the individual lines and correlation, the new FV.
+
+- New page `public/open_bets.html`, linked from the scanner's bar ("Open bets →"). Four totals (expected profit at today's lines, expected when the bets were made with what the lines have done since, at risk, pays if every bet hits) over one card a bet: what is in, what it pays, fair when bet, fair now, each leg's chance now, and the bet's expected profit.
+- Expected profit of a bet = today's fair chance x what it pays - what is in. No book is asked for a new slip price: the price taken is the only price used.
+- What counts as open (`POST /api/nba/open-bets`, `nvOpenBets` in `server.js`): the Kalshi account's open combos (dollars in plus fees, a dollar a contract if it hits), read only where the device has the Kalshi passcode; and the "I bet" notes the scanner keeps on the device, which the page sends up (Novig has no account to read). A note that is a Kalshi position's own record is not counted twice; a Kalshi note with no position behind it is dropped once the account has been read.
+- Today's fair value: `scan.py --review` and `scan_kalshi.py --review` (new) take rows on stdin and re-price them with no quote asked. NBA, NFL and NHL legs are re-read off Novig's catalog (one pull a league), Kalshi NBA and NFL legs off Kalshi's public books, and the joint rebuilt at the row's own correlation, exactly as a row's refresh does (`scan.py`'s `requote` now calls the shared `refair`).
+- Not re-read, and said so on the card: soccer and college slips, a game that has started, a closed line (the fair value they were last priced at, with its age); a note saved without its legs (the fair value it was bet at). A Kalshi position that no board, note or logged bet has the legs of has no correlation to price it with: listed, left out of the expected profit, and counted in the line under the totals.
+- A tab of its own on the main page, OPEN BETS (`?sport=openbets`; Max, 11-29: new tab?), shown with the NOVIG SCAN button, on a device that has the scanner's passcode. The scanner's "Open bets →" link opens that tab. The tab prices the bets again when it is shown after a minute or more away.
+- From now on the server keeps the row each Kalshi bet was bought on (`kalshi_bet_rows.json` beside the boards, 14 days), so a position still prices after its board is emptied by the next Fetch, with its fair value when bought. Positions bought before this are priced from a board row or a device note with the same legs.
+- `scan_kalshi.py --positions` now also returns the fees paid on a position.
+- Checked: both `--review` modes against live Novig and Kalshi lines; the route and page end to end on a local server with test notes. The Kalshi-account path was run against stand-in positions, not a real account (no key here).
+### Kalshi NBA combined-stat slips: his own spreads and correlations blended into the league's
+Max, 11-29, after checking Toumani Camara "2+ assists · 20+ PRA" against his own game log: we should probably add the player's own points, rebounds and assists instead of using the league average.
+
+- Before (`nest_r` in `.claude/skills/nba-sgp-fv/scan_kalshi.py`): the r between two combined stats came from the league's spread of points, rebounds and assists for a player with his averages, and the league's three correlations (0.19, 0.09, 0.14). Nothing of his own but the averages.
+- Now (`nest_devs`, `nest_own`, read from his `recent_games` in `nba_correlations.json`): his own spread of each stat and his own three correlations, measured as the league's are (each game against his average of his previous 15 at 20+ minutes), count for n / (n + 75) of each spread and n / (n + 200) of each correlation, the league's for the rest. Under 30 such games (rookies) the league's alone, as before. The 0.005 off each slip's chance is unchanged.
+- **Checked on four seasons** (`scripts/nba_nested_check.py`, a new last table; each game uses only his games before it; 34,600 player-games with 30+ of his own): with the league's r alone, players whose own r sits 0.02 or more under the league's hit both legs about 0.010 less often than priced on the assists, rebounds + assists and points + PRA pairings, and those over it 0.005 to 0.010 more often. Blended, those are within 0.005 on 10 of 15 pairings, and a group's mean miss goes 0.0070 to 0.0065 over all pairings. Four pairings do not improve (points with points + assists, assists with rebounds + assists, points + assists with PRA, points + rebounds with points + assists: 0.0002 to 0.0010 worse); they were left on the blend with the rest. His own numbers unblended did worse than the league's (0.0083), so the blend is not turned up.
+- **What it moves tonight**: Camara assists with PRA r +0.35 to +0.31 (his assists spread 1.42 against the league's 1.69; fair 2.83x to 2.88x at the legs on his row), Davion Mitchell +0.49 to +0.53, Franz Wagner +0.38 to +0.44. Ryan Conwell has no games in the file, so nothing.
+- `public/nba_scan.html`: the opened row reads "from his own 164 games and the league's for his averages (the league's alone +0.35)".
+- **Checked**: a `--dry` pass of the Kalshi NBA board (488 slips); the page's script parses. **Not checked**: the page in a browser, and a price asked of Kalshi.
+
+### Kalshi NBA rows: a refresh prices a leg off Novig when Kalshi's book has gone wide
+Max, 11-29, a screenshot: Ziaire Williams "5+ points · 10+ PRA" answering a refresh with "5+ points has no tight book on Kalshi right now: press Fetch". Then: use Novig's 6 line as a proxy for 5 points, and if still good, show it.
+
+- Before: a refresh (and the Bet button, which re-prices first) read every NBA leg off Kalshi's own book only, and stopped at the first leg wider than 5 cents. A pass already priced such a leg off Novig.
+- Now (`.claude/skills/nba-sgp-fv/scan_kalshi.py`, `novig_leg`, called from `reprice`): an NBA prop leg with no tight Kalshi book is priced by the pass's own rule (`pick_leg` on its one milestone). Novig's book on the same line where it is tight; else, for points, rebounds, assists and threes, Novig's next line up (below). The slip is then asked again and shown with its new EV as any refresh is. One Novig read for the stat, only when a leg needs it.
+- Unchanged: a combined stat (PRA and the like) is read off a book or not at all, as on a pass; the prop + game line board takes no other line, as on a pass; NFL legs and game lines still answer "press Fetch". With no Novig book either, the reason reads "… has no tight book on Kalshi right now, and Novig has none to price it from".
+
+### Kalshi NBA boards: a leg with no book of its own is priced as Novig's next line up, not shifted
+Max, 11-29: always go up and don't adjust or scale, right? Hard to shift.
+
+- Before (`shift_leg`, from 11-18): where neither milestone beside a player's main line had a tight book, the nearer one was shifted from Novig's main line with the Ladder's model, up or down (5+ points from Novig's 5.5: 59.8%).
+- Now, on a pass and on a refresh alike: the milestone takes the fair value of Novig's nearest tight line above it, as it is (5+ points priced as Novig's 6+: 52.9%). The higher line is no likelier than the milestone, so the leg is never priced longer than a book says. A milestone with no tight Novig line above it has no leg. The value is still held inside Kalshi's and Novig's own bid and ask on the milestone, as before. The row keeps its *, and the opened row says which line it came from.
+- What it costs, 11-29 about 7 AM CT, `--dry` both ways: Kalshi NBA Pairs 190 slips to 173 (47 with such a leg to 30), Pts + 3s 110 to 97 (26 to 13), 3-Leg 56 to 53 (12 to 9). The ones that go are the milestones above the main line (Jenkins 20+ points off Novig 17.5, White 15+ off 12.5): nothing above them to read. The ones that stay show about 4% to 6% less fair chance on average, so less EV.
+- `public/nba_scan.html`: the board's note, the * tooltip and the opened row's line say so on the Kalshi boards. The Ladder tab and the NFL boards are as they were: their legs are still modelled from the main line.
+- **Checked** on live books, `reprice` alone (no Kalshi key here): Williams 5+ points, Kalshi 49 / 68, Novig 51 / 55 on 5.5, priced 0.529 "Novig 5.5"; with his 2+ rebounds the row re-prices, fair +143 to +171. The screenshot's own slip still does not: 10+ PRA is 39 / 50 on Kalshi and 34 / 52 on Novig, so it stops on that leg with the new reason, and a Fetch drops the slip. The three boards run `--dry`; the page's script parses.
+- **Not checked**: the page in a browser, the refresh and Bet buttons, and a price asked of Kalshi after either change.
+
+### Kalshi Soccer: a probe board (the soccer tab's corner slips asked as Kalshi combos)
+Max, 11-29: should we look into other sports on Kalshi, like soccer and NHL? Then: yes, build the soccer probe.
+
+- **What Kalshi lists** (public reads, 11-29): soccer legs that can go in a combo are the 3-way winner, total goals, spread, both teams to score, team total, total corners and team corners; team corners for the EPL and La Liga only. Books 2c to 3.5c wide at the median on most. Of 8,000 open combos read, 3,663 have a soccer leg (the most of any sport), nearly all multi-game. NHL: skater goals, assists and points on two games, 7c to 9c wide on assists and points; 179 combos with an NHL leg, none same-game. NHL was left alone.
+- **The board** (`scan_kalshi.py --league soccer`, `soccer_candidates`; `kalshisoccer` in `server.js`; the Kalshi Soccer tab on the Kalshi page): per match with team-corners markets, favourite to win + his corners Under + the underdog's corners Over, alone and with Over 1.5 and Over 2.5; in a close game (underdog 26% or better) the mirror. "X wins" is 3-way; "6+ corners" is Over 5.5; a corners Under is No on that market. Kalshi posts one corners line a team, so no slip is moved a line.
+- **Fair value**: every leg is Pinnacle's no-vig price on the same line, and the joint is the soccer tab's (the pair r's by strength of favourite, times the shape's scale). A match is Pinnacle's by kickoff (within 90 minutes) and both names, with Pinnacle's price for each team to win within 10 cents of Kalshi's own book; `kalshi_check` reads every leg again before a price is asked, refreshed or bought, as on the college boards. A refresh keeps the fair value from the last Fetch.
+- Fetch only, not on the All tab, not in Auto-scan.
+- **Novig's price beside Kalshi's** (Max, 11-29: can we add Novig compare). Each leg carries Novig's outcome id for the same line (its match found by kickoff and both names against Pinnacle's; a team's corners by Novig's id for the team), so a row shows "NV 6.63x" under Kalshi's price as the other Kalshi boards do. Asked on a pass only where Kalshi is above fair (the 11-27 rule), and on every refresh. No fair value is read from Novig. Checked 11-29: all 21 slips have every leg on Novig; three real Novig quotes on Coventry v Ipswich came back 3% to 6% under fair (6.63x against a fair 6.82x); the page drawn again with them, made-up Kalshi answers.
+- **Checked** without a Kalshi key (`--dry`, 11-29): 12 matches with team corners, 11 found on Pinnacle, Pinnacle prices Kalshi's corner lines on 8, 21 slips; all 21 pass the leg check against Kalshi's books (Coventry U5.5 corners at 57% is No on "Coventry: 6+ corners", 55 to 60 cents). The tab opened in a phone-sized browser against a local server, with those slips and made-up Kalshi answers: rows, filters and the note draw, no script error.
+- **Drawn as the Kalshi NBA and NFL tabs are** (Max, 11-29: make this look like NFL and NBA; `KNBA` in `public/nba_scan.html`): one card a match, its header with the dollars in against one slip's QK $, every slip at fair or better under it with Kalshi's and Novig's price, the "Novig pays more" banner, a stake box and a Bet button; one filled Bet button a card; a card folds when its header is tapped. A match's slips share legs, so the card is held to one slip's QK $ as a player's is. As on those tabs, a slip under fair is not listed. Checked in a phone-sized browser on today's slips with real Novig prices and made-up Kalshi answers; no button was pressed.
+- **Not checked**: no price was asked of Kalshi (the key is on Railway), so whether it combines these legs, whether a maker answers, and what they pay are all unknown. That is what the first Fetch shows. Refresh and Bet were not pressed.
+
+### Kalshi CBB: a slip was priced against another game's lines
+Max, 11-29, two screenshots: the Kalshi CBB tab's "USF @ SLU · USF +6.5 · Over 165.5" at +361.4% (fair +228, Kalshi 15.14x), and the combo it opened on Kalshi, "West Florida at Florida St. · No, Florida St. wins by over 6.5 · Over 165.5". $196.60 was bought on it.
+
+- Cause: a Kalshi game was matched to Novig's by its two team codes run together, 0.6 alike or better. `UWFLFSU` is 0.62 like `USFSLU`, both games tipped within 45 minutes, and Florida St. was then taken for Saint Louis (FSU nearer SLU than USF). The real game, Kalshi's `SLUUSF`, is listed the other way round and was 0.5 alike, so it was not matched at all.
+- `.claude/skills/nba-sgp-fv/scan_kalshi.py`, `cbb_pairs`: a game is now matched team by team, either way round. One team is spelt the same on both sites (its code, or its name once "St." is written out) and the other is at least 0.4 alike; a game with two candidates as good as each other is left out.
+- **Checked** on the 11-29 board (45 Kalshi games, 46 on Novig): 43 matched, each read by eye and right, against 37 before with this one wrong; `SLUUSF` is now "USF @ SLU" and `UWFLFSU` matches nothing. The six new ones are games listed the other way round or with a name on Novig for a code on Kalshi (Merrimack @ COLG, Eastern Washington @ WYO, FGCU @ New Orleans, GRAM @ Southern Mississippi, UIW @ Grand Canyon, UTSA @ SIU Edwardsville). The scan ran end to end: 60 slips. **Left out**: West Florida @ FSU and WestGA @ UPST, on both sites but with no team spelt the same or the other too unlike (UWFL, "West Florida").
+- A second check that does not rest on the matcher (Max, 11-29: cash out is only $4, we can't have problems like this). `kalshi_check`: before a college slip (CBB, CFB) is asked, refreshed or bought, every leg is read off Kalshi again, and the slip is dropped (bought: refused) with the reason when a leg's fair value is more than 10 cents outside that market's own bid and ask. The 11-29 slip rebuilt fails it: "USF +6.5 is 56% on Novig, but Kalshi's own book on No: Florida St. wins by over 6.5 points is 1% to 15%". **Checked** live: none of the day's 62 CBB slips or 5 CFB slips is dropped. A leg with no order on either side passes unchecked.
+- A third, on the combo's own price (Max, 11-29: Kalshi's FV should have triggered this was wrong). `too_good`: a maker's answer is Kalshi's fair value for the slip, so one that pays more than twice our fair payout (EV over +100%, `TOO_GOOD`) is not shown, not refreshed and not bought, with the reason. On every Kalshi board, NBA and NFL too. It covers the legs with no order on their own book, which `kalshi_check` passes. **Checked**: the 11-29 slip (15.14x, +361%) is stopped and a +21% slip is not; the three call sites compile, none was run against a live quote (no key in the session).
+- `public/nba_scan.html`: an opened slip shows "The legs on Kalshi:" with Kalshi's own title for each leg (the spread's names the team). **Not checked** in a browser.
+- The bet saved under USF @ SLU on the tab is the West Florida one; it is not corrected in the saved bets.
 
 ### Polymarket US probe
 Max, 11-29: should we look at Polymarket and ProphetX. Polymarket US first: it lists NBA points, rebounds, assists, threes and PRA milestones, every one of them open to combos, and a combo is priced by a request for quote as on Kalshi. ProphetX has no public way to ask a parlay price, so nothing was built for it.

@@ -56,6 +56,13 @@
   .re { margin-left:6px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px; width:24px; height:24px;
         padding:0; font-size:13px; line-height:1; cursor:pointer; vertical-align:middle; }
   .re:hover { color:var(--txt); border-color:var(--muted); }
+  /* the Discord button on a slip: a small pill beside the refresh button */
+  .dc { flex:none; margin-left:6px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px; height:24px; padding:0 9px;
+        font:inherit; font-size:11.5px; line-height:22px; cursor:pointer; white-space:nowrap; }
+  .dc:hover { color:var(--txt); border-color:var(--muted); }
+  .dc.ok { color:var(--pos); border-color:var(--pos); }
+  .dc.bad { color:var(--neg); border-color:var(--neg); }
+  .slip .s2 .dc { margin-left:0; }
   a.nv { color:inherit; text-decoration:underline; text-decoration-color:var(--muted); text-underline-offset:3px; white-space:nowrap; }
   a.nv:hover { text-decoration-color:var(--txt); }
   .re.spin { animation:respin 0.9s linear infinite; opacity:.6; }
@@ -162,6 +169,16 @@
   .slip .kmsg { flex:1 1 100%; color:var(--txt); font-size:12.5px; }
   .slip .det { flex:1 1 100%; }
   @media (max-width:760px) { .slip .s1, .slip .s2 { flex-basis:100%; } .slip .slab { font-size:15px; } .slip .s1 .ev { font-size:17px; } }
+  /* A wide screen: a slip is one line (legs and EV, the numbers, then the bet), in columns that line up down the card. */
+  @media (min-width:1200px) {
+    .row.slip { gap:6px 22px; padding:8px 12px 8px 14px; }
+    .slip .s1 { flex:0 0 380px; }
+    .slip .s2 { flex:1 1 0; }
+    .slip .s3, .slip .s3.betform { flex:0 0 auto; min-width:330px; margin-top:0; flex-wrap:nowrap; }
+    .slip .s3 .sin { flex:none; overflow:visible; }
+    .slip .s3 .kb { min-width:98px; }
+    .slip .s3 .kmsg { flex:1 1 auto; }
+  }
   body.nobets .bet, body.nobets .betline, body.nobets .betform:not(.kbetrow) { display:none; }
   body.nobets .row.has { box-shadow:none; }
   body.nobets #hidebets { border-color:var(--accent); color:var(--accent); font-weight:600; }
@@ -244,6 +261,7 @@
     <button data-league="kalshinfltri" hidden title="NFL: three legs in one game (a player's own props, a quarterback's with his receiver's, or two props with a game line), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL 3-Leg</button>
     <button data-league="kalshicbb" hidden title="College basketball: a game's spread with its total, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi CBB</button>
     <button data-league="kalshicfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi CFB</button>
+    <button data-league="kalshisoccer" hidden title="Soccer (EPL and La Liga, where Kalshi lists team corners): the soccer tab's corner slips asked as Kalshi combos, every leg priced off Pinnacle. A probe. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
   </div>
   <div class="toggle" id="mode">
     <button data-mode="plays" class="on">Plays</button>
@@ -265,7 +283,8 @@
   <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
   <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
   <button type="button" id="hidebets" title="Hide or show your own bets on this page, for a screenshot.">Hide my bets</button>
-  <a class="back" id="corr" href="nba.html">Correlations →</a>
+  <a class="back" id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">Open bets →</a>
+  <a id="corr" href="nba.html" style="font-size:13px;white-space:nowrap">Correlations →</a>
 </div>
 <div class="bar"><i id="bar"></i></div>
 <form class="empty" id="lock" style="display:none">
@@ -276,7 +295,7 @@
 <div class="board">
   <div class="head">
     <div>Player</div><div>Legs</div><div class="num">Fair</div><div class="num" id="bookhead">Novig</div>
-    <div class="num">EV</div><div class="num">QK</div><div class="num" title="Quarter Kelly in dollars, at $200 a unit">QK $</div><div class="num">r</div><div class="num">Age</div>
+    <div class="num">EV</div><div class="num" title="Expected log bankroll growth at the QK $, in dollars: bankroll x (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll. The cards are ranked by it.">Growth</div><div class="num" title="Quarter Kelly in dollars, at $200 a unit: the stake">QK $</div><div class="num">r</div><div class="num">Age</div>
   </div>
   <div id="rows"></div>
 </div>
@@ -315,14 +334,15 @@ const PAIR_OPTS = {
   kalshinbaall: [],   // the four Kalshi NBA boards together
   kalshinflall: [],   // the three Kalshi NFL boards together
   kalshinba3: [],
-  kalshinba: [["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
-  kalshinbatri: [],
+  kalshinba: [["k:nest", "Combined stats"], ["k:dd", "Double-doubles"], ["k:mates", "Teammates"]],
+  kalshinbatri: [["k:dd", "Double-doubles"]],
   kalshinbaline: [["l:cover", "With the spread"], ["l:tt", "With his team's total"], ["l:opp_tt", "With the other team's total"], ["l:over", "With the game total"], ["l:h1cover", "With the 1H spread"], ["l:h1over", "With the 1H total"]],
   kalshinfl: [["mix", "Unders: any slip with a prop Under"], ["k:stack", "QB + his teammate"]],
   kalshinflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
     ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
   kalshinfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
   kalshicbb: [],
+  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"]],
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
 // Each league's correlations page, behind the Correlations link.
@@ -370,6 +390,8 @@ async function loadGames() {
   }
   el.innerHTML = html;
 }
+// Inside the site's tab frame the Open bets link opens the site's own Open bets tab, not the page in this frame.
+document.getElementById("openbets").onclick = e => { try { if (window.top !== window && typeof window.top.setSport === "function") { e.preventDefault(); window.top.setSport("openbets"); } } catch (_) {} };
 const OPEN = new Set();    // expanded rows, by key
 const BUSY = new Set();    // rows being priced again (their refresh button)
 // One slip again: the server re-reads its legs' books and asks Novig for a
@@ -393,6 +415,30 @@ async function requote(key) {
     }
   } catch (_) { NOTE = "Could not refresh that slip: no connection."; setTimeout(() => { NOTE = ""; render(); }, 6000); }
   BUSY.delete(key); render();
+}
+// The Discord button on a slip (Max, 11-30: a "push to Discord" button on Novig and Kalshi): that slip, as the
+// board has it now, is posted to the alerts' channel as one message. Nothing is priced again and nothing is
+// bet. The button says what happened for a few seconds; pressing it again posts again.
+const DCSAID = new Map();   // slip -> what its button says for now
+function dcBtn(c) {
+  if (c.ghost || c.stub) return "";
+  const said = DCSAID.get(rk(c));
+  return `<button type="button" class="dc${said === "sent ✓" ? " ok" : said && said !== "…" ? " bad" : ""}" data-dc="${esc(rk(c))}"` +
+    ` title="Post this slip to Discord: who and what, the price, the fair value and the EV. No stake.">${esc(said || "Discord")}</button>`;
+}
+async function pushDiscord(key) {
+  const c = S && S.rows.find(r => rk(r) === key);
+  if (!c || DCSAID.get(key) === "…") return;
+  DCSAID.set(key, "…"); render();
+  let said;
+  try {
+    const r = await fetch("/api/nba/novig-push", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
+                                                   body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key }) });
+    const j = await r.json().catch(() => ({}));
+    said = r.ok ? (j.dry ? "dry run: not posted" : "sent ✓") : String(j.error || r.status);
+  } catch (_) { said = "no connection"; }
+  DCSAID.set(key, said); render();
+  setTimeout(() => { if (DCSAID.get(key) === said) { DCSAID.delete(key); render(); } }, said === "sent ✓" ? 4000 : 8000);
 }
 // The ten best rows on screen again, one after another (the server prices
 // one slip at a time). Novig's quote on a slip can sit at two prices in turn,
@@ -457,7 +503,7 @@ const kalshiNote = () => { if ((KPAGE || LPAGE) && !KKEY) document.getElementByI
 // What the account already holds on Kalshi (GET /api/nba/kalshi-positions, read
 // once a minute and after a bet): a line on the row whose legs match. The strip
 // of every combo above the board is gone (Max, 11-25: bets show in their row only).
-let KPOS = [], KPOS_ERR = "";
+let KPOS = [], KPOS_ERR = "", KPOS_OK = false;   // KPOS_OK: the account has been read, and without an error
 const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 const rowLegKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" })));
 // A Ladder row is held on Kalshi through the markets its Kalshi look found (kalshi_legs, all Yes).
@@ -481,6 +527,7 @@ const KSTAT = { KXNBAPTS: "points", KXNBAREB: "rebounds", KXNBAAST: "assists", K
 // A held combo in words, from its legs' market tickers (KXNBAPTS-...-15 is 15+ points); Kalshi's own title when a leg is not a player prop.
 function kposLabel(h) {
   const parts = h.legs.map(L => { const t = String(L.id || "").split("-"), st = KSTAT[t[0]], n = t[t.length - 1];
+    if (t[0] === "KXNBA2D") return L.side === "no" ? "no double-double" : "double-double";   // a yes or no, with no milestone
     return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
   return parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || "");
 }
@@ -534,13 +581,13 @@ function nslip(c, on, last) {
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
   const nums = [c.stub ? (c.nox ? null : `${book} <span class="sx">${c.slip_x.toFixed(2)}x</span>`) : `${book} <span class="sx">${nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`,
-    c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
+    c.stub && !c.fair ? null : `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
     c.board ? esc(BOARD[c.board] || "") : null,
     c.stub ? "a saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
+    `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}</span></div>` +
-    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
     (inLine || tag || save ? `<div class="s3 kbetrow betform">${inLine}${tag}${save}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
@@ -549,7 +596,7 @@ async function kposLoad() {
   try {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; }
+    if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; }
     else if (!(KPAGE || LPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   if (S) render();
@@ -569,7 +616,10 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // other slips, on any of the four boards. His slips win and lose together, so one slip's QK $ is the
 // most the button puts on him; the first press takes the best slip, the rest offer what is left of theirs.
 // The Kalshi NFL boards the same (Max, 11-27: for NFL, group by players too).
-const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl");
+// Kalshi Soccer the same, a match in the player's place (Max, 11-29: make this look like NFL and NBA): a
+// match's slips share legs, so they are one card held to one slip's QK $.
+const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl") || LEAGUE === "kalshisoccer";
+const HIS = () => LEAGUE === "kalshisoccer" ? "the match’s" : "his";
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
   return S.rows.concat(GHOSTS).filter(o => o !== c && rk(o) !== rk(c) && o.book === "kalshi" && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
@@ -623,9 +673,9 @@ function kcard(head, slips, card) {
   const togo = first && on > 0 ? kbetStake(first) : 0, over = cap > 0 && on > cap * 1.02;
   const d = v => "$" + Math.round(v).toLocaleString();
   const p2 = on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
-    over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> his QK ${d(cap)}` :
+    over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> ${HIS()} QK ${d(cap)}` :
     togo > 0 ? `<span class="pin">${usd(on)}</span> in of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
-    cap > 0 ? `<span class="pin">${usd(on)}</span> in · his QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip of his is above fair now`;
+    cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
   // what is in on him that no line below shows
   const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
   const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b> on Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
@@ -662,15 +712,16 @@ function kslip(c, first, last) {
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>` : "";
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = c.novig_x ? `Novig <span class="sx${c.novig_x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${c.novig_x >= c.slip_x ? ": at least what Kalshi pays" : ""}">${nvOf(c, c.novig_x.toFixed(2) + "x")}</span>` :
-    c.stub || c.ghost ? null : `<span title="${c.kind === "nest" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
+    c.stub || c.ghost ? null : `<span title="${c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask"}">Novig —</span>`;
   const nums = [`Kalshi <span class="sx">${c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x")}</span>`, nv,
-    `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null,
+    `fair ${am(c.fair)}`, c.qk > 0 ? `QK $${Math.round(c.qk * UNIT).toLocaleString()}` : null, growTag(c),
     c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
+    c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${o.slip_x.toFixed(2)}x`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways to write it</span>` : null,
     c.ghost ? "not priced by the last Fetch" : age(c)].filter(Boolean).join(" · ");
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
+    `<div class="s1"><span class="slab">${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</span>` +
     `<span class="ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span></div>` +
-    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+    `<div class="s2"><span class="snum">${nums}</span>${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
     // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
     (c.novig_x > c.slip_x && !c.ghost ? `<div class="nvmore"><b>${nvOf(c, "NOVIG PAYS MORE")}</b><span>${c.novig_x.toFixed(2)}x there, ${c.slip_x.toFixed(2)}x here` +
@@ -734,7 +785,7 @@ const am = v => (v > 0 ? "+" : "−") + Math.abs(v);
 const pct = v => `${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(1)}%`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
-const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", rec:"REC", yds:"YDS", td:"TD",
+const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
                 att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD",
                 car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", blk:"BLK", pra:"PTS+REB+AST" };
 const UNIT = 200;   // dollars a unit, for the QK $ column. $200 on every tab (Max, 11-24; it was $100 from 11-19, the Novig tabs $500 before)
@@ -759,7 +810,7 @@ let HIDDEN = new Map();
 try { HIDDEN = new Map(Object.entries(JSON.parse(localStorage.getItem("nbaScanHidden") || "{}")).filter(([, t]) => t > Date.now())); } catch (_) {}
 const saveHidden = () => { try { localStorage.setItem("nbaScanHidden", JSON.stringify(Object.fromEntries(HIDDEN))); } catch (_) {} };
 let SWIPE = null, SWIPED = 0;   // the drag under way; when the last one ended (its click is not a row press)
-const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB" };
+const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer" };
 
 // My bets: what I have down, kept on the server (same list on every device).
 let BETS = [], BETS_AT = 0;
@@ -822,7 +873,12 @@ function stubRow(b) {
 const rowBy = k => (S && S.rows.find(r => rk(r) === k)) || GHOSTS.find(r => rk(r) === k);
 // A bet shows until about five hours after tip (a day after it was added when
 // the row had no start time).
-const liveBets = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now());
+// A note of a bet on a Kalshi board that the account holds no position for is not a bet (Max, 11-30: Doncic,
+// two slips "$100 in", "I have no open Luka bets": the maker never confirmed the accepted price). Once the
+// account has been read, such a note over five minutes old is not counted, as on the Open bets page.
+const noPos = b => KPOS_OK && KALSHI(b.board) && b.at < Date.now() - 5 * 60000 &&
+  !(b.row && Array.isArray(b.row.legs) && KPOS.some(h => h.legs.length && legKey(h.legs) === rowLegKey(b.row)));
+const liveBets = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now() && !noPos(b));
 const total = list => list.reduce((s, b) => s + b.stake, 0);
 // A row's own line for what I have down: on this slip (green, with a green
 // edge on the row), or, on a player's first row, on his other slips (grey).
@@ -884,12 +940,27 @@ const isOld = row => {
 // is /n/<outcome ids> on this server, which goes to novig.com, in a new tab.
 const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 const nvLink = (c, text) => {
+  // A Kalshi slip the scanner has asked for is a market of its own there (c.combo, its ticker): on a computer the
+  // link opens that combo, legs on it (Max, 11-30: why does the link not build a Kalshi play). On a phone it opens
+  // the game, as a row with no ticker does: the Kalshi app opens the combo's address on an empty combo builder.
+  if (c.book === "kalshi" && !PHONE && /^KXMVE[A-Z0-9-]+$/.test(c.combo || "")) return `<a class="nv" href="https://kalshi.com/combos?marketTicker=${esc(c.combo)}" target="_blank" rel="noopener" title="Open this combo on Kalshi, its legs on it">${text} ↗</a>`;
   if (c.book === "kalshi" && /^https:\/\/kalshi\.com\//.test(c.url || "")) return `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Kalshi (build the combo there)">${text} ↗</a>`;
   const ids = (c.legs || []).map(L => L.id);
   if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i))) return text;
   return PHONE ? `<a class="nv" data-app="1" href="novigapp://events/${ids.join(",")}">${text} ↗</a>`
     : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${text} ↗</a>`;
 };
+
+// Expected log bankroll growth of a row at its QK $, in dollars. The price is the one its EV and QK are at
+// (Kalshi's on a Ladder row that stands at Kalshi). A row with no usable price keeps 7/8 of QK $ x EV.
+function growth(c) {
+  const f = c.qk / 100, x = c.best === "kalshi" ? c.kalshi_x : c.slip_x, p = (1 + c.ev) / x, approx = c.qk * UNIT * c.ev * 0.875;
+  if (!(x > 1) || !(p > 0 && p < 1) || !(f > 0 && f < 1)) return approx;
+  return 100 * UNIT * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f));
+}
+
+// The same on a card's line of numbers, after its QK $ (Max, 11-30: the cards showed the stake, not what they are ranked by).
+const growTag = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">grows +$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()}</span>` : null;
 
 // A Ladder row's second price: what Kalshi pays for the same slip after its fee (the server's
 // kalshi_x; kalshi_why where it has none). Green when it is more than Novig's.
@@ -967,16 +1038,21 @@ function detail(c) {
     `<span class="lg">${L.text ? esc(L.text) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}`} <b>${am(L.fair)}</b>${L.from != null ? ` <small>from ${L.src ? esc(L.src) : L.from}</small>` : ""}${L.books ? ` <small>· ${esc(L.books)}</small>` : ""}</span>`).join("");
   const sg = v => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`;
   const tech = [
+    c.model && c.book === "kalshi" ? `r ${sg(c.r)} · a leg priced as Novig’s next line up, not shifted` :
     c.model ? `r ${sg(c.r)} · modelled from the main line${c.fix > 1 ? `, ×${c.fix.toFixed(2)} for fat tails` : ""}` :
-    c.r === null ? `unrelated legs ${c.unrelated_x.toFixed(2)}x, hits ×${c.lift.toFixed(2)} as often` : c.rs ? `pair r’s ${c.rs.map(sg).join(" / ")}` : c.legs.length === 3 ? `lowest pair r ${sg(c.r)}` : c.kind === "nest" ? `the two stats share a part: r ${sg(c.nest_r != null ? c.nest_r : c.r)} between them, from his averages; less 0.005 on the chance` : c.kind === "mate" && c.fit_r != null ? `r ${sg(c.r)}: league-wide for the two roles, fitted ${sg(c.fit_r)}, less one standard error · devig r ${sg(c.devig_r)}` : `r ${sg(c.r)} · devig r ${sg(c.devig_r)}`,
+    c.r === null ? `unrelated legs ${c.unrelated_x.toFixed(2)}x, hits ×${c.lift.toFixed(2)} as often` : c.kind === "dd" && c.dd_exact ? `${esc(c.dd_note || "priced as what it is")}${c.legs.length === 2 ? ` · that is r ${sg(c.r)} between the two legs · devig r ${sg(c.devig_r)}` : ""}` : c.rs ? `pair r’s ${c.rs.map(sg).join(" / ")}${c.dd_note ? ` · ${esc(c.dd_note)}` : ""}` : c.legs.length === 3 ? `lowest pair r ${sg(c.r)}` : c.kind === "dd" ? `the double-double’s own r with that leg ${sg(c.r)}, fitted at its line${c.dd_note ? ` · ${esc(c.dd_note)}` : ""} · devig r ${sg(c.devig_r)}` : c.kind === "nest" ? `the two stats share a part: r ${sg(c.nest_r != null ? c.nest_r : c.r)} between them, ${c.nest_games ? `from his own ${c.nest_games} games and the league’s for his averages (the league’s alone ${sg(c.nest_league_r)})` : "from his averages"}; less 0.005 on the chance` : c.kind === "mate" && c.fit_r != null ? `r ${sg(c.r)}: league-wide for the two roles, fitted ${sg(c.fit_r)}, less one standard error · devig r ${sg(c.devig_r)}` : `r ${sg(c.r)} · devig r ${sg(c.devig_r)}`,
     c.games != null ? (LEAGUE === "nbateam" ? (c.role ? `league-wide r for a player with that line${c.spread ? ` on a team ${c.spread < 0 ? "favoured by" : "getting"} ${Math.abs(c.spread)}` : " in an even game"} (${c.games.toLocaleString()} player-games)${c.fit_r ? `, fitted ${c.fit_r.toFixed(2)} less one standard error` : ""}` : `${c.games.toLocaleString()} games`) :
       c.games ? `${c.games} games${c.kind === "mate" ? " together" : ""}` : c.role ? "league-wide r for his position and ice time" : "position average r") : null,
+    c.dd_held ? esc(c.dd_held) : null,   // his double-double and his 10+ lines priced as the one event they are
+    c.also && c.also.length ? `the same bet was also asked as ${c.also.map(o => `“${esc(o.label)}” (${o.slip_x.toFixed(2)}x)`).join(", ")}: a leg that adds nothing does not change the bet, and this slip pays most` : null,
     `books ${c.legs.map(L => L.width == null ? "none" : (100 * L.width).toFixed(1)).join(" / ")}¢`,
     c.book === "dk" ? `DraftKings’ parlay price; its two legs multiplied would pay ${c.legs_x.toFixed(2)}x` :
-    c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
+    c.book === "kalshi" ? `Kalshi’s best answer: Yes at ${(c.quote * 100).toFixed(1)}¢ a contract (${c.raw_x.toFixed(2)}x) before its fee` + (c.kind === "nest" || c.kind === "dd" ? ` · Novig won’t combine these legs, so it is not asked` : c.novig_x ? ` · Novig pays ${c.novig_x.toFixed(2)}x for the same slip (${c.novig_ev >= 0 ? "+" : ""}${(100 * c.novig_ev).toFixed(1)}%)` : c.ev > 0 ? ` · Novig has no price for this slip` : ` · Novig not asked (the slip is not above fair): press ↻ to ask`) : `quote ${c.raw_x.toFixed(2)}x before fee`,
     c.qk > 0 ? `${c.qk.toFixed(2)}u` : null,
     c.forced ? "threes alone clear the points line" : null,
-  ].filter(Boolean).join(" · ") + (kalTech(c) ? `<div>${kalTech(c)}</div>` : "");
+  ].filter(Boolean).join(" · ") + (kalTech(c) ? `<div>${kalTech(c)}</div>` : "") +
+    // Kalshi's own words for each leg (scan_kalshi.kalshi_check): the team is named, so a slip put on another game shows
+    (c.legs.some(L => L.kalshi) ? `<div>The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "");
   const mine = liveBets().filter(b => b.key === c.key);
   // A Kalshi row's box places the bet (Max, 11-27: I type $100 and Save and it just saves it, doesn't bet it).
   // It was the "I bet this" note of the Novig rows, which buys nothing; what is held on Kalshi is read from
@@ -1045,7 +1121,10 @@ function render() {
   // slip of his on the four boards is one card, headed by the slip with the largest QK, cards largest QK first.
   // Ranked by what the slip is expected to make at its QK $ (Max, 11-27: QK or EV? whatever is best):
   // QK $ x EV. EV alone puts longshots with small stakes on top, QK alone large stakes at thin edges.
-  const worth = c => Math.max(0, c.qk) * UNIT * Math.max(0, c.ev);
+  // Now the expected log bankroll growth at that stake, in dollars (Max, 11-30): with f the QK as a share of
+  // the bankroll (a unit is 1% of it), x the price and p = (1 + EV) / x, bankroll x (p ln(1 + f(x - 1)) +
+  // (1 - p) ln(1 - f)). About 7/8 of QK $ x EV, a little less on a longshot.
+  const worth = c => c.qk > 0 && c.ev > 0 ? growth(c) : 0;
   const cardOf = c => NVP ? "n|" + plain(c.player || "") : KNBA() && !c.stub ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id;
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   const mainOf = g => g.find(c => c.main) ||
@@ -1056,7 +1135,25 @@ function render() {
     // A slip under fair is not listed on the card pages, All combos included (Max, 11-28: no need to show
     // negatives), unless there is money on it: All combos there means every slip at fair or better, under Min EV too.
     const money = c => (KNBA() && !c.stub && kbetOn(c) > 0) || (NVP && liveBets().some(b => b.key === c.key));
-    const shown = g.filter(c => (pass(c) && !((NVP || KNBA()) && c.ev < 0 && !c.ghost)) || money(c));
+    let shown = g.filter(c => (pass(c) && !((NVP || KNBA()) && c.ev < 0 && !c.ghost)) || money(c));
+    // One slip a bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points · 8+ assists ·
+    // double-double" are one bet, his double-double being 10+ assists already: "clearly the top play is
+    // better. Why show both"). The scanner marks slips that come to the same bet (c.same); of those the card
+    // lists the one that pays most, which carries the others (c.also) for its open row. A slip with money
+    // on it is always listed.
+    for (const c of g) delete c.also;
+    if (KNBA()) {
+      const bets = new Map();
+      for (const c of shown) if (c.same && !c.ghost && !c.stub) (bets.get(c.same) || bets.set(c.same, []).get(c.same)).push(c);
+      const gone = new Set();
+      for (const v of bets.values()) {
+        if (v.length < 2) continue;
+        const best = v.slice().sort((a, b) => b.slip_x - a.slip_x || a.legs.length - b.legs.length)[0];
+        best.also = v.filter(c => c !== best);
+        for (const c of best.also) if (!money(c)) gone.add(c);
+      }
+      shown = shown.filter(c => !gone.has(c));
+    }
     if (!shown.length) continue;
     // Plays: a Points + Threes row under Min EV does not head the card (it
     // would sort his Points + Rebounds play by a price that is not a play).
@@ -1167,14 +1264,14 @@ function render() {
       `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(c.player)}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
-      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(c.label)}${c.model ? `<span class="rough" title="A higher line: fair value is modelled from the main line, not read off a book.">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</div>` +
+      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${c.stub && !c.fair ? "—" : am(c.fair)}</div>` +
       `<div class="num${LPAGE ? " both" : ""}">${priceCell(c) || `<span class="lab">${c.book === "dk" ? "DK" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${c.stub ? (c.nox ? "—" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x")}${c.book === "kalshi" && c.novig_x ? `<small style="display:block;color:var(--muted)" title="What Novig's slip pays for the same legs">NV ${c.novig_x.toFixed(2)}x</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}${c.best ? `<small class="evbk" title="The EV, QK and QK $ on this row are at ${c.best === "kalshi" ? "Kalshi" : "Novig"}’s price, the better of the two">${c.best === "kalshi" ? "Kalshi" : "Novig"}</small>` : ""}</div>` +
-      `<div class="num qk"><span class="lab">QK</span>${c.qk > 0 ? c.qk.toFixed(2) + "u" : "—"}</div>` +
-      `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by it.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}</div>` +
+      `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 && !c.stub ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
+      `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
-      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`}</div>` +
+      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
       betLine(c, group) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     const firstKept = cards.findIndex(c => c.head.ghost);
     rowsEl.innerHTML = cards.map(({ head, others, g }, i) =>
@@ -1188,6 +1285,7 @@ function render() {
     });
     rowsEl.querySelectorAll(".pc[data-c]").forEach(el => el.onclick = () => shutToggle(el.dataset.c));
     rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); requote(b.dataset.re); });
+    rowsEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
     // The app link is opened from the top window: this page sits in a frame on the main page.
     rowsEl.querySelectorAll("a.nv[data-app]").forEach(a => a.onclick = e => {
       e.preventDefault(); e.stopPropagation();
@@ -1245,13 +1343,14 @@ function render() {
     (SOC() ? `Soccer (the top five leagues, the Champions League, MLS and Liga MX): favourite to win + favourite’s corners Under + underdog’s corners Over, with and without a goals Over; and, in a close game (the underdog at least 26% to win, about +285 or shorter), the mirror: underdog to win + favourite’s corners Over + underdog’s corners Under (a favourite who is behind piles up corners). Each three-leg slip is also asked with a corner leg moved one line, where Pinnacle prices that line. Fair value comes from how each pair of legs moves together, measured on 19,761 top-five-league matches by strength of favourite and applied to each leg’s own price, so it holds on any corner line (within 5% of the counted hit rate at every line tested); MLS and Liga MX use the same numbers, checked against 4,871 and 3,365 of their own matches. Every leg’s fair value is Pinnacle’s no-vig price on that line (open a row to see it beside Novig’s book); a match or a line Pinnacle doesn’t price is not asked. League averages, not this match’s teams: treat rows as leads. ` : "") +
     (LEAGUE === "cfb" ? `CFB: Novig lists no college player props, so these are slips across one game’s own lines: the underdog’s moneyline with the game Under (at the main line and at the Under nearest +230), those two with the underdog’s team total Over, the favourite’s spread with the Over, and the underdog’s spread with the Under; then, where Novig’s team-total and first-half books are tight, the underdog’s spread with his team total Under, the favourite’s team total Under with the game Under, both team totals Under, the favourite’s first-half spread with his spread, and the first-half Under with the game Under. Up to ten a game; underdogs longer than about +900 get no moneyline slips. Each leg’s fair value is Novig’s own book at that line. The correlation is modelled, not measured: the two teams’ scores are fitted to that game’s alt spreads and alt totals, and a favourite covering is tied to the Over by half of spread ÷ total (an assumption). Novig prices these lines close to that model, so most rows sit under fair after its parlay fee; treat anything above fair as a lead to check. ` : "") +
     (LEAGUE === "kalshicbb" ? `Kalshi CBB: a college game’s spread with its total, asked as Kalshi combos: the two pairings that go together in four seasons of box scores (the favourite covering with the Under and the underdog with the Over; the other way round on spreads of 20 or more). The underdog covering and the Under are No legs on Kalshi’s “wins by over” and “Over” markets. Fair values are Novig’s books on the same lines; a game Novig doesn’t list is left out. These pairings are close to unrelated (r 0.04 to 0.14), so a slip is above fair only where Kalshi’s makers price it under two unrelated legs by more than the fee. Price, fee and limits as on Kalshi NBA Pairs. ` : "") +
+    (LEAGUE === "kalshisoccer" ? `Kalshi Soccer (a probe): the soccer tab’s corner slips asked as Kalshi combos, for the EPL and La Liga, the two leagues Kalshi lists team corners for. Per match: favourite to win + his corners Under + the underdog’s corners Over, alone and with goals Over 1.5 and Over 2.5; in a close game (the underdog at least 26% to win) the mirror, underdog to win + the favourite’s corners Over + the underdog’s Under. A win is Kalshi’s 3-way “X wins” (a draw loses); “6+ corners” is Over 5.5, and a corners Under is No on that market. Kalshi posts one corners line a team, so no slip is moved a line. Every leg’s fair value is Pinnacle’s no-vig price on the same line, not Kalshi’s book or Novig’s; a match Pinnacle doesn’t list, or whose corners line it doesn’t price, is left out. The correlation is the soccer tab’s: measured on 19,761 top-five-league matches by strength of favourite. League averages, not match-specific. A row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch: press Fetch before betting. Price, fee and limits as on Kalshi NBA Pairs. ` : "") +
     (LEAGUE === "kalshicfb" ? `Kalshi CFB: the CFB tab’s slips asked as Kalshi combos, up to ten a game: the underdog’s moneyline with the game Under (at the main line and at the Under nearest +230), those two with the underdog’s team total Over, the favourite’s spread with the Over, the underdog’s spread with the Under, the underdog’s spread with his team total Under, the favourite’s team total Under with the game Under, both team totals Under, the favourite’s first-half spread with his spread, and the first-half Under with the game Under. A favourite’s spread, an Over and a moneyline are Yes legs; the underdog’s spread is No on the favourite’s “wins by over”, and an Under is No on the Over. Each leg sits on the line nearest even money that both Kalshi and Novig list, and its fair value is Novig’s own book on that line, not Kalshi’s; a game Novig has no tight books on, or whose teams can’t be matched to Kalshi’s, is left out. The correlation is the CFB tab’s: modelled, not measured, from the game’s alt spreads and alt totals on Novig, with a favourite covering tied to the Over by half of spread ÷ total (an assumption). A row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch: press Fetch before betting. Price, fee and limits as on Kalshi NBA Pairs. ` : "") +
     (LEAGUE === "kalshinfl" ? `Kalshi NFL Props: slips on one team’s players, asked as Kalshi combos. One player’s own props: receptions, receiving yards and a touchdown for receivers; a quarterback’s attempts, completions, passing yards and passing TDs; rushing yards, carries or rush + receiving yards with a touchdown, wherever his correlation is 0.25 or better. Then a quarterback’s passing leg with one of his own receivers’ (passing yards with receiving yards or a touchdown, passing TDs with a touchdown, completions with receptions), at the league-wide correlation for a receiver with his targets a game, each receiver’s two strongest. Every slip is asked as its Overs (Yes on each milestone: 60+ yards is Over 59.5) and as its Unders (No on the same two markets) at the same correlation; and a quarterback’s attempts or passing yards go against his back’s carries or rushing yards, asked as one Over with the other’s Under, both ways. A touchdown leg is the anytime one. Each leg is the Kalshi milestone beside Novig’s main line, priced off the tighter of Novig’s book and Kalshi’s own on that line, or the average of the two where they are about as tight (a row with a leg on a book wider than 4¢ is marked ~). A pass asks 200 slips: the next day of games first, strongest correlation first. Props with a game line are on Kalshi NFL Lines. Price, fee and limits as on Kalshi NBA Pairs. ` : "") +
     (LEAGUE === "kalshinflline" ? `Kalshi NFL Lines: a player’s prop with a game line, asked as Kalshi combos: his milestone (Yes) with the side of the line that goes with it, and his Under (No on the same milestone) with the other side. The lines: the game total, his team’s spread, moneyline and team total, and the first half’s total, spread and winner (a back’s carries go with his team covering or winning; a quarterback’s pass attempts with the other team). The other team covering and an Under are No legs on Kalshi’s “wins by over” and “over” markets; the other team winning is Yes on its own market. The correlation is league-wide for his position and targets or carries a game, and with a spread or a moneyline it is the one for his team’s side of today’s spread (favoured by 3.5 or more, an underdog by 3.5 or more, or between); asked at 0.30 or better: his two strongest over the total, spread and team total, and his best with each kind of line. Every leg is priced off the tighter of Novig’s book on the same line and Kalshi’s own; a first-half winner leg is Kalshi’s book alone (it loses on a tie at the half). A pass asks 200 slips: the next day of games first, strongest correlation first. Price, fee and limits as on Kalshi NBA Pairs. ` : "") +
     (LEAGUE === "kalshinfltri" ? `Kalshi NFL 3-Leg: three legs in one game, asked as Kalshi combos, every prop a Yes on the milestone beside the player’s main line (60+ yards is Over 59.5) and all three pulling the same way. Four shapes: three of one player’s own props (receptions, receiving yards and a touchdown; a quarterback’s completions, passing yards and passing TDs); two of his props with a game line; a quarterback’s passing leg, his receiver’s leg and a game line; and a quarterback with one receiver across three props. The game line is the total, the team’s spread, moneyline or team total, or the first half’s, on the side that goes with both props (each at 0.10 or better with it, one at 0.30); the other team covering and an Under are No legs. Fair value is the three-way joint from the three pair correlations (the player’s own for two of his props, league-wide ones for his position and volume across players and with a line; a quarterback + receiver + line slip is then cut 5%, as on the NFL tab). Each player leads his three best by lift over unrelated legs, at most two of a shape and one of each kind of line. No prop Unders. A pass asks 200 slips: the next day of games first, most lift first. Legs, price, fee and limits as on Kalshi NFL Props. ` : "") +
     (LEAGUE === "kalshinbatri" ? `Kalshi NBA 3-Leg: three legs on one high scorer, asked as Kalshi combos. For every player whose main points line is 19.5 or higher: his points with two of rebounds, assists and threes, each a Yes on the milestone beside his main line (25+ points is Over 24.5), where every pair of the three goes together (each correlation above 0.03); also asked with the points leg on the milestone the other side of his line. A threes leg that would force the points leg is not asked. Every leg has a fair value of 30% or better. Fair value is a three-way joint from the three pair correlations (open a row to see them), cut 4%: over three seasons the three legs hit together about that much less often than the pairs say. Points with threes is the strong pair (0.5 to 0.8); the others are 0.05 to 0.3, so most of a slip’s edge over three unrelated legs comes from one pair, and a three-leg fair value is rougher than a two-leg one. Legs are priced as on Kalshi NBA Pairs; price, fee and limits as on Kalshi NBA Pairs. Fetch only.` : "") +
     (LEAGUE === "kalshinbaline" ? `Kalshi NBA Lines: a player’s prop with a game line, asked as Kalshi combos. His milestone (25+ points is Over 24.5; points, rebounds, assists, threes, or points + rebounds + assists) with the side of a game line that goes with it, and his Under (No on the same milestone) with the other side. The lines: his team covering, his team’s total, the other team’s total, the game total, and the first half’s spread and total; the other team covering and an Under are No legs. The correlation is league-wide for a player with that line on a team with tonight’s spread, less one standard error, asked at 0.30 or better, each player’s two strongest pairings. Every leg sits within 13 points of 50% and is priced off the tighter of Novig’s book on the same line and Kalshi’s own. Fetch only.` : "") +
-    (LEAGUE === "kalshinba" || LEAGUE === "kalshinba3" ? (LEAGUE === "kalshinba3" ? `Kalshi Pts + 3s: one player’s Points + Threes, asked as Kalshi combos, for every player with open Kalshi props tonight; his other pairs and the teammates slips are on Kalshi NBA Pairs. Every leg is a Yes on a milestone (25+ points is Over 24.5).` : `Kalshi NBA Pairs: the NBA slips asked as Kalshi combos, other than Points + Threes (its own board, Kalshi Pts + 3s). Per player with open Kalshi props tonight: his pairs where the correlation is 0.25 or better (points + rebounds, points + assists, rebounds + assists, rebounds + threes, assists + threes), and each team’s two highest points lines together (priced at r -0.05: measured unrelated across the league, with a margin because one pair can differ), every leg a Yes on a milestone (25+ points is Over 24.5). Then combined stats, for every player (Novig refuses these slips; Kalshi takes them): his points, rebounds or assists with his points + rebounds + assists (and with points + rebounds, points + assists or rebounds + assists, and two combined stats together, whenever Kalshi lists those), both Yes. Each leg sits on the milestone beside his main line. The correlation is worked out from how much points, rebounds and assists each vary for a player with his averages and how they move together (a 24-point scorer’s points with his PRA: about 0.90; his rebounds with it: about 0.45), which gave the counted share of games within 0.004 for every pairing on four seasons; 0.005 is taken off each slip’s chance. Novig is not asked for its price on these. These have their own 600 slips a pass on top of the board’s 300, going round the players. Pick “Combined stats” in the filter to see them alone.`) + ` Every leg has a fair value of 30% or better, teammates slips included: a slip with a longer leg is not asked or shown. The price is the best answer Kalshi’s makers gave to a $100 request, after Kalshi’s fee (7% × price × (1 − price) a contract). Fair value: each leg is priced off the tighter of two books on its line, Novig’s or Kalshi’s own bid and ask, or the average of the two where they are about as tight as each other (a row with a leg on a book wider than 4¢ is marked ~). A leg sits on the milestone just under or just over his main line on Novig. Where neither has a tight book but Novig’s main line does, the nearer milestone’s fair value is shifted from that main line (the Ladder’s model) and held inside Kalshi’s and Novig’s own bid and ask on the milestone: the row is marked *, and the opened row says which line it came from. Each pair is also asked on the milestone on the other side of his main line (25+ and 20+ points with 2+ and 3+ threes: up to four slips a pair), after every pair’s first slip. Fetch only, at most 400 slips a pass on Kalshi Pts + 3s, 300 on Kalshi NBA and 200 on the other Kalshi boards, about 15 minutes at 300: every ask is a real auction on your Kalshi account, and Kalshi makes asking dearer for accounts that ask often and never accept. Nothing is ever accepted from here. ` : "") +
+    (LEAGUE === "kalshinba" || LEAGUE === "kalshinba3" ? (LEAGUE === "kalshinba3" ? `Kalshi Pts + 3s: one player’s Points + Threes, asked as Kalshi combos, for every player with open Kalshi props tonight; his other pairs and the teammates slips are on Kalshi NBA Pairs. Every leg is a Yes on a milestone (25+ points is Over 24.5).` : `Kalshi NBA Pairs: the NBA slips asked as Kalshi combos, other than Points + Threes (its own board, Kalshi Pts + 3s). Per player with open Kalshi props tonight: his pairs where the correlation is 0.25 or better (points + rebounds, points + assists, rebounds + assists, rebounds + threes, assists + threes), and each team’s two highest points lines together (priced at r -0.05: measured unrelated across the league, with a margin because one pair can differ), every leg a Yes on a milestone (25+ points is Over 24.5). Then combined stats, for every player (Novig refuses these slips; Kalshi takes them): his points, rebounds or assists with his points + rebounds + assists (and with points + rebounds, points + assists or rebounds + assists, and two combined stats together, whenever Kalshi lists those), both Yes. Each leg sits on the milestone beside his main line. The correlation is worked out from how much points, rebounds and assists each vary for a player with his averages and how they move together (a 24-point scorer’s points with his PRA: about 0.90; his rebounds with it: about 0.45), which gave the counted share of games within 0.004 for every pairing on four seasons; 0.005 is taken off each slip’s chance. Novig is not asked for its price on these. These have their own 600 slips a pass on top of the board’s 300, going round the players. Pick “Combined stats” in the filter to see them alone.`) + ` Every leg has a fair value of 30% or better, teammates slips included: a slip with a longer leg is not asked or shown. The price is the best answer Kalshi’s makers gave to a $100 request, after Kalshi’s fee (7% × price × (1 − price) a contract). Fair value: each leg is priced off the tighter of two books on its line, Novig’s or Kalshi’s own bid and ask, or the average of the two where they are about as tight as each other (a row with a leg on a book wider than 4¢ is marked ~). A leg sits on the milestone just under or just over his main line on Novig. Where neither has a tight book, the nearer milestone takes the fair value of Novig’s nearest tight line above it, as it is (5+ points priced as Novig’s 6+: never longer than that book says, and nothing is shifted or scaled), held inside Kalshi’s and Novig’s own bid and ask on the milestone: the row is marked *, and the opened row says which line it came from. A milestone with no tight Novig line above it has no slip. Each pair is also asked on the milestone on the other side of his main line (25+ and 20+ points with 2+ and 3+ threes: up to four slips a pair), after every pair’s first slip. Fetch only, at most 400 slips a pass on Kalshi Pts + 3s, 300 on Kalshi NBA and 200 on the other Kalshi boards, about 15 minutes at 300: every ask is a real auction on your Kalshi account, and Kalshi makes asking dearer for accounts that ask often and never accept. Nothing is ever accepted from here. ` : "") +
     (LEAGUE === "cbb" ? `CBB: Novig lists no college player props, so these are slips across one game’s own lines, up to six a game: the favourite’s spread with the Over; the underdog’s spread with the Under; the underdog’s spread with the underdog’s team total Under; the favourite’s team total Under with the game Under; both team totals Under; and the favourite’s first-half spread with his full-game spread. Each slip with a team total or first-half leg is asked again with one leg moved a line either way (Under 76 for Under 74), and a spread + total slip is when it prices within 8% of fair: Novig’s price does not follow the line the way the fair value does, so the line beside can be the better play. Novig’s own books on team totals and the first half are too wide to price from, so those legs take Pinnacle’s no-vig price on the same line (open a row to see it); the game’s spread and total are Novig’s own book. A game Pinnacle doesn’t list gets the first two slips only. The correlation for each kind of slip is measured on 17,319 games of the last three seasons against closing spreads and totals, by size of spread: an underdog covering with its own total Under is −0.60 (both hit in 14.4% of games), a team total Under with the game Under +0.83, both team totals Under +0.37 in a close game falling to +0.33 at a 20-point spread, +0.25 at 30 and +0.20 at 35 (the two scores move together less in a lopsided game), a first-half spread with the game’s spread +0.63, a spread with the total about zero (+0.12 at a 30-point spread). Team-total and first-half lines in that history are derived from the closing spread and total, not posted ones, so the Pinnacle leg is the softest input: check it before sizing a play. ` : "") +
     (LEAGUE === "nfl" ? `NFL: receptions, receiving yards and anytime touchdown for WRs, TEs and RBs; rushing yards, rushing + receiving yards and carries with anytime touchdown for RBs; pass attempts, completions, passing yards and passing touchdowns for QBs. Then a quarterback’s passing Over with one of his own receivers’ Over, and a player’s prop Over with a game line on the side that goes with it (a back’s carries with his team covering or winning; a quarterback’s pass attempts with the other team): the game total, his team’s spread, moneyline and team total, and the first half’s total, spread and moneyline. Each player gets his best prop with each kind of line, where the correlation is 0.25 or better. With the spread and the moneyline the correlation used is the one for his team’s side of today’s spread (underdog of 3.5 or more, favourite of 3.5 or more, or between): a quarterback’s attempts go against his team covering at −0.44 as a favourite and only −0.15 as an underdog, and a lead back’s carries go with it at +0.22 as a favourite and +0.54 otherwise. A prop moves with the moneyline much as it does with the spread; with first-half lines a back’s carries and yards hold up (0.43) and scoring props run about three quarters of the full game’s. First-half scores are ESPN’s, cut at stand-ins for the closing first-half lines (about half the total, 0.57 of the spread). Unders are asked too, at the same correlations: a player’s Under + Under on each of those pairs, a quarterback’s Under with his receiver’s Under, a quarterback’s pass attempts against his back’s carries and his passing yards against the back’s rushing yards (one Over, one Under, both ways; −0.29 and −0.15 for a lead back), and a prop’s Under with the line’s other side. Pick “Unders” in the filter to see them alone. Then two teammates, neither the quarterback, Over + Over at main lines: a team’s top three receivers pair by pair (receiving yards, receptions, touchdowns), its lead back with each of the top two receivers (rushing yards with receiving yards, and their touchdowns), and its top two backs (rushing yards, touchdowns). Ten seasons say those legs are close to unrelated, so each is priced at the league-wide correlation for the two roles less one standard error (between −0.18 and +0.14); Novig prices some pairs as if one player’s day cost the other’s, and those are the plays. Pick “Two teammates” in the filter to see them alone. Then three legs at main lines, all Overs, all pulling the same way. Three of a player’s own props (receptions, yards and a touchdown); two of his props with a game line; his quarterback’s passing Over, his own Over and a game line; or three props across him and his quarterback. The game line is the total, spread, moneyline or team total, or the first half’s total, spread or moneyline, on the side that goes with both props. Each player leads up to three three-leg slips: the ones that hit most often compared with unrelated legs, at most two of one shape and one of each kind of line. Fair value is a three-way joint from the three pair correlations (open a row to see them); the ones across two players or with a game line are league-wide for the role and each carries about ±0.05, so a three-leg fair value is rougher than a two-leg one, by roughly ±5%. ` : "") +
     (LEAGUE === "ladder" ? `NBA Ladder: higher lines only, for shooters whose Points and Threes move together (r 0.70 or better): his points lines above the main line (to main + 15) with threes at main to + 3, one-way lines included, where the slip’s fair value is between +500 and +800. The main-line slips are on the NBA tab and are not asked again here. Every row has a leg whose fair value is shifted from his main line with a count model, held under Novig’s own ask and under FanDuel’s one-way price on that line. Check a play against another book before sizing it. ` : "") +
@@ -1261,7 +1360,7 @@ function render() {
     (LEAGUE === "nhllines" ? `NHL Lines: a skater’s points at his main line with his team’s moneyline, the puck line (−1.5 or +1.5, whichever his team has), the game total and his team’s total, on the side that goes with his points, where the correlation is 0.25 or better. The correlation is league-wide for his position and ice time, not his own: a top forward’s point runs about 0.5 with his team’s total over, 0.38 with a win and 0.32 with the game over, measured on the raw result (won, won by two, over 5.5) across 1,600 games. Skaters need 40 games of 10+ minutes. Units are $200. Data: <a href="https://moneypuck.com" target="_blank" rel="noopener" style="color:inherit">MoneyPuck.com</a>, scores from ESPN. ` : "") +
     (LEAGUE === "nbateam" ? `NBA Team: slips with a game line in them. A player’s main-line Over (points, rebounds, assists, threes, or points + rebounds + assists) with his game’s spread on the side that goes with it, and his Under with the other side; players at 20+ minutes a game, each one’s three strongest pairings, where the correlation is 0.42 or better. The correlation is league-wide, not his own: for a player with that line on a team with tonight’s spread, from four seasons of box scores against closing lines, and the fair value uses it less one standard error (open a row for both numbers). It turns on who is favoured: a 20-to-25-point scorer’s Over goes with his team covering at +0.42 as an 8-point underdog, +0.19 in a pick’em and −0.08 as a 10-point favourite. A 25-point scorer on a favourite of 11 or more goes against his own team covering (about −0.26: starters sit the end of a blowout), so his Over is asked with the other team covering, and his Under with his own; that is not asked under 11 points, where the history shows nothing. Novig’s price for these barely moves with who is favoured, which is where the plays are: on 11-13, the underdog slips were above fair on 33 of 42 quotes (median +2.0%) and the big-favourite ones on 5 of 6 (median +5.3%). Tested on seasons the numbers were not fitted to, slips hit as often as the fit said, within 1% (the strongest group 3% less often, which the standard error covers). Then six slips across each game’s own lines (team totals with each other and with the game total, the underdog’s moneyline with the Under, the favourite’s first-half moneyline with his moneyline) at each one’s measured correlation on 4,115 games: Novig prices those right before its fee, so they sit about 5% under fair unless a quote is off. A team total priced off Pinnacle says so in the open row. Fair value: each leg is Novig’s own exchange book at that line, devigged worst case, joined at that correlation${S.data ? ` (data ${S.data})` : ""}. ` : "") +
     (LEAGUE === "nba" ? `NBA: two slips a player at his main lines, to keep the number of requests Novig’s pricers see down: Points + Threes, and Points + Rebounds where his correlation is 0.25 or better and each leg has a fair value of 30% or better (folded under his “more” chip, or heading his card in Plays when his Points + Threes is under Min EV). The big-stat players (Doncic, Curry, Wembanyama, Gilgeous-Alexander, Jerome, Tatum, Jokic, and anyone whose points line is 26.5 or higher) also get their three-leg slips asked at main lines: every three of points, rebounds, assists and threes, folded under the player’s “more” chip. Teammates: each team’s two highest points lines, Over + Over, as one slip under both names, priced at r -0.05 (over four seasons a team’s top two scorers both go Over as often as unrelated legs would; -0.05 is a margin, because one pair can differ from the league and the slip’s whole edge is that number; Novig often prices them lower still). ` : "") +
-    (SOC() || LEAGUE === "cfb" || LEAGUE === "cbb" || LEAGUE === "kalshicfb" || LEAGUE === "nbateam" ? `` : `Fair value: each leg is Novig’s own exchange book at that line, devigged worst case, joined with the player’s shrunk correlation${LEAGUE === "nfl" ? " (for a slip across two players or with a game line: the league-wide correlation for his role, position and targets or carries a game, from ten seasons of nflverse games against closing lines)" : ""}` +
+    (SOC() || LEAGUE === "cfb" || LEAGUE === "cbb" || LEAGUE === "kalshicfb" || LEAGUE === "kalshisoccer" || LEAGUE === "nbateam" ? `` : `Fair value: each leg is Novig’s own exchange book at that line, devigged worst case, joined with the player’s shrunk correlation${LEAGUE === "nfl" ? " (for a slip across two players or with a game line: the league-wide correlation for his role, position and targets or carries a game, from ten seasons of nflverse games against closing lines)" : ""}` +
     `${S.data ? ` (data ${S.data})` : ""}. `) + `Novig: the multiplier on its slip, its public quote after the parlay fee. ` +
     `Each slip is asked once a pass. Novig’s quote on a slip can be lower when the same slip was asked in the last minute or so, by this page or by the app: leave a row alone for about 90 seconds before building it in the app, and don’t tap its refresh first. ` +
     `Quotes last about 30 seconds and move between asks, so a row is a lead to re-check on the slip, and against sharp odds, before betting. ` +

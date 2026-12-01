@@ -11,7 +11,7 @@ const fetchStub = async (url, o) => {
   return { status: a.status, ok: a.status < 300, headers: { get: k => (a.headers || {})[k] || null }, json: async () => a.body || { id: 'm1' } };
 };
 const logs = [];
-const mk = env => A.create({ env: Object.assign({ ALERTS_ENABLED: '1', DISCORD_WEBHOOK_URL: 'https://discord.invalid/api/webhooks/1/SECRET' }, env), fetch: fetchStub, now: () => T, log: m => logs.push(m) });
+const mk = env => A.create({ env: Object.assign({ ALERTS_ENABLED: '1', ALERTS_AUTO: '1', DISCORD_WEBHOOK_URL: 'https://discord.invalid/api/webhooks/1/SECRET' }, env), fetch: fetchStub, now: () => T, log: m => logs.push(m) });
 const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, team: 'MEM', event: 'g1', label: '13+ PTS · 3+ 3PM', starts: T + 3600e3,
   legs: [{ id: '11111111-1111-1111-1111-111111111111', stat: 'pts', fair: -110 }, { id: '22222222-2222-2222-2222-222222222222', stat: 'tpm', fair: 140 }],
   fair: 250, fair_x: 3.5, slip_x: 3.75, ev: 0.071, qk: 0.6, at: T / 1000, expires: T + 28000 }, o);
@@ -35,17 +35,36 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   await a.flush();
   assert.strictEqual(posts.length, 1);
   const e = posts[0].embeds[0];
-  assert.strictEqual(e.title, 'Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');   // the heading: who and what, not just the name
-  assert.strictEqual(a.heading({ player: 'Emari Demercado', label: '22+ RUSH YDS · 1+ TD' }), 'Demercado: 22+ Rush, 1+ TD');
-  assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: '60+ YDS · 5+ REC' }), 'Shannon Jr.: 60+ Rec Yds, 5+ Rec');
-  assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Jokic 27+ PTS, Murray 22+ PTS');
-  assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'Stroud: 230+ Pass Yds, Collins 70+ Rec Yds');
+  assert.strictEqual(e.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');   // the heading: who and what, not just the name
+  assert.strictEqual(a.heading({ player: 'Emari Demercado', label: '22+ RUSH YDS · 1+ TD' }), 'Emari Demercado: 22+ Rush, 1+ TD');
+  assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: '60+ YDS · 5+ REC' }), 'Terrence Shannon Jr.: 60+ Rec Yds, 5+ Rec');
+  assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Nikola Jokic 27+ PTS, Jamal Murray 22+ PTS');
+  assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'C.J. Stroud: 230+ Pass Yds, Nico Collins 70+ Rec Yds');
+  assert.strictEqual(a.heading({ player: 'Luka Doncic + Austin Reaves', label: 'Doncic 35+ points · Reaves 20+ points' }), 'Luka Doncic 35+ points, Austin Reaves 20+ points');
+  assert.strictEqual(a.heading({ player: 'Nene', label: '10+ PTS · 8+ REB' }), 'Nene: 10+ PTS, 8+ REB');
   assert.strictEqual(a.heading({ player: 'TA&M @ TCU (NCAAB)', label: 'TA&M team total Under 80.5 · TCU team total Under 81.5' }), 'TA&M team total Under 80.5, TCU team total Under 81.5');
   const two = '11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
   assert.ok(e.description.includes(`[Open in the Novig app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [on a computer ↗](https://novig.com/events/${two})`));
   assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[on a computer ↗](https://app.example/n/11111111-'));
-  assert.strictEqual(e.fields.find(f => f.name.startsWith('Stake')).value, '$120 · 0.60u');   // 0.6u x $200
+  // the body: six lines, one emoji each, the stake in units on its own line (Max, 11-30). "Bet down to" is 10%
+  // under the price, but never a price that leaves under 5% at this fair value: 3.75 less 10% is 3.375, under
+  // fair (3.5), so it is 3.5 x 1.05 = 3.675, up to the cent.
+  assert.deepStrictEqual(e.description.split('\n').slice(0, 6), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)',
+    '⬇️ Bet down to 3.68x (+268)', '⚖️ Fair +250', '📈 EV +7.1%', '🎯 QK 0.60u']);
+  // the QK line stops at 1 unit and does not say so (Max, 11-30)
+  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.00u\n'));
+  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes('\n🎯 QK 0.99u\n'));
+  assert.ok(A.embed(A.settings({ ALERT_QK_CAP: '0' }), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.48u\n'));
+  assert.ok(!/max|cap/i.test(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description));
+  const far = o => A.embed(A.settings(o || {}), 'nba', row({ ev: 0.4286, slip_x: 5 })).description;
+  assert.ok(far().includes('⬇️ Bet down to 4.50x (+350)'));   // a slip well over fair: 10% under its price
+  assert.ok(far({ ALERT_BET_DOWN_DROP: '5' }).includes('⬇️ Bet down to 4.75x (+375)'));
+  assert.ok(!far({ ALERT_BET_DOWN_DROP: '0' }).includes('Bet down'));
+  assert.ok(!A.embed(A.settings({}), 'nba', row({ ev: 0.04, slip_x: 3.64 })).description.includes('Bet down'));   // already under it: no such line
+  assert.ok(A.embed(A.settings({ ALERT_BET_DOWN_EV: '3' }), 'nba', row({})).description.includes('⬇️ Bet down to 3.61x (+261)'));
+  assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));   // the stake in units, never dollars
+  assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n**['));   // no QK line on a slip under fair
   assert.strictEqual(a.consider('nba', row({ ev: 0.085 })), 'already sent');   // under 2 points: nothing
   // moved 2+ points: the message is edited where it stands, no new message
   calls = [];
@@ -116,6 +135,46 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   a = mk({ ALERTS_DRY_RUN: '1' }); assert.strictEqual(a.consider('nba', row({})), null); await a.flush();
   assert.strictEqual(posts.length, 0); assert.ok(logs.some(l => l.startsWith('[novig-alert dry] NBA | Cam Spencer')));
   assert.strictEqual(mk({ ALERTS_ENABLED: '' }).consider('nba', row({})), 'alerts off');
+  // nothing goes out by itself unless ALERTS_AUTO is on too (Max, 11-30: don't make them auto send anymore); the button still sends
+  a = mk({ ALERTS_AUTO: '' }); posts = [];
+  assert.strictEqual(a.consider('nba', row({ key: 'auto,off' })), 'automatic alerts off');
+  await a.flush();
+  assert.strictEqual(posts.length, 0);
+  assert.deepStrictEqual(await a.push('nba', row({ key: 'auto,off' }), 'MEM @ DAL'), { ok: true, dry: false });
+  assert.strictEqual(posts.length, 1);
+  assert.strictEqual(a.status().auto, false);
+  // the page's Discord button: one slip, whatever its EV, alerts on or off, sent again when pressed again
+  a = mk({ ALERTS_ENABLED: '' }); posts = [];
+  assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
+  assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
+  assert.strictEqual(posts.length, 2);
+  assert.strictEqual(posts[0].embeds[0].title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · -2.0%');
+  assert.strictEqual(a.verdict('nba', row({})), null);   // a push is not kept as an alert sent
+  // a Kalshi slip: names Kalshi, links to its game on Kalshi, the team where no game name is known
+  const kal = row({ book: 'kalshi', key: 'KXA,KXB', player: 'Trae Young', team: 'WSH', label: '15+ points · double-double', slip_x: 5.34, ev: 0.144, fair: 367, fair_x: 4.67,
+                    url: 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha', legs: [{ id: 'KXA' }, { id: 'KXB' }] });
+  await a.push('kalshinba', kal, '');
+  const k = posts[2].embeds[0];
+  assert.strictEqual(posts[2].username, 'Kalshi Scan');
+  assert.strictEqual(k.title, 'Trae Young: 15+ points, double-double · 5.34x · +14.4%');
+  assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
+  assert.deepStrictEqual(k.description.split('\n').slice(0, 6).map(l => l.split(' ')[0]), ['🏀', '💰', '⬇️', '⚖️', '📈', '🎯']);
+  assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
+  assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)'));
+  assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
+  // with the combo's own ticker on the row: the heading and the first link are the phone's (the game's page, which
+  // the app opens), the second the computer's (the built combo). A ticker that is not one is not used.
+  const kc = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }));
+  assert.strictEqual(kc.url, kal.url);
+  assert.strictEqual(kc.description.split('\n')[6],
+    `**[Open in the Kalshi app ↗](${kal.url})** · [built bet in a browser ↗](https://kalshi.com/combos?marketTicker=KXMVECROSSCATEGORY-S2026ABC-123DEF)`);
+  // with this app's address known, the built bet goes by it (/k/<ticker>), so a phone keeps it in its browser
+  assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }))
+    .description.includes('[built bet in a browser ↗](https://app.example/k/KXMVECROSSCATEGORY-S2026ABC-123DEF)'));
+  const kx = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' }));
+  assert.ok(kx.url === kal.url && !/Open|combos/.test(kx.description));
+  await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
+  assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
   console.log('novig alerts: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
