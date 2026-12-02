@@ -2588,7 +2588,7 @@ const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri'], 
                      // The Polymarket NBA tab (Max, 12-1: make it a board like the Kalshi tabs): its three boards, priced by
                      // scan_polymarket.py. Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot
                      // (one priced board at a time on the owner's keys); nvPoly tells them apart.
-                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynbastk'],
+                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri'],   // Steals + Blocks ('kalshipolynbastk') was here until 12-2 (Max: the same for Poly),
                      // And its NFL tab (Max, 12-1: add NFL and CBB to Polymarket): the Kalshi NFL tab's three boards.
                      // Polymarket CBB ('kalshipolycbb') is one board, with no group.
                      kalshipolynflall: ['kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri'] };
