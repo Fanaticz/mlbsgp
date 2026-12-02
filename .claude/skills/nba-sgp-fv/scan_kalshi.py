@@ -34,7 +34,7 @@ What it asks, per player with open Kalshi props on a game that has not started:
      (nest_own; Max, 11-29), the league's alone under 30 games of his. Their own allowance,
      --nest-max (600), on top of --max, going round the players. --no-nest leaves them out.
   D  Double-doubles (Max, 11-30: Novig's quote refuses them, Kalshi combines them), for every
-     player whose double-double (Kalshi's KXNBA2D market) has a fair value of --dd-min (15%) or
+     player whose double-double (Kalshi's KXNBA2D market) has a fair value of --dd-min (25%; 15% until 12-2) or
      better; the leg beside it is held to --leg-min, as every other leg on the board: the double-double with each of his other legs, both Yes. Points, rebounds,
      assists and threes on both milestones beside his main line; PRA, points + rebounds,
      points + assists and rebounds + assists on the one beside it. Up to 12 slips a player.
@@ -1196,6 +1196,27 @@ def dd_again(c, a=None):
         c["dd_note"] = note
 
 
+def pts_main(info, rows):
+    """His main points line: Novig's, or Kalshi's milestone nearest even money where Novig lists none."""
+    if "pts" not in info["stats"]:
+        return None
+    nvp = [r for r in rows.get("pts", []) if r.get("fo") is not None]
+    mids = [(abs((k["bid"] + k["ask"]) / 2 - 0.5), k["line"]) for k in info["stats"]["pts"] if 0 < k["bid"] < k["ask"] < 1]
+    return scan.main_line(nvp)["line"] if nvp else min(mids)[1] if mids else None
+
+
+def ten_plus(info, opts, rank):
+    """His chance of 10+ points, for --pts-floor: his own 10+ leg's fair value, else the middle of Kalshi's
+    10+ book, else by his main line (10+ is not listed for a high scorer). 0 with no points line at all."""
+    for o in opts.get("pts", []):
+        if o["line"] == 9.5:
+            return o["p"]
+    for k in info["stats"].get("pts", []):
+        if k["line"] == 9.5 and 0 < k["bid"] < k["ask"] < 1:
+            return (k["bid"] + k["ask"]) / 2
+    return 1.0 if rank is not None and rank >= 9.5 else 0.0
+
+
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -1221,13 +1242,20 @@ def candidates(a):
             who = p if stat in SERIES.values() else None   # a combined leg is read off a book or not taken: nothing shifts one from another line
             L = pick_leg(stat, kal, rows.get(stat, []), a, who)
             if L:
-                L2 = pick_leg(stat, kal, rows.get(stat, []), a, who, skip=(L["line"],))
+                # The second milestone is asked with --alts only (Max, 12-2: cut on big milestones too, stay around
+                # main lines; each slip is a new combo against Kalshi's 5,000 a week).
+                L2 = pick_leg(stat, kal, rows.get(stat, []), a, who, skip=(L["line"],)) if getattr(a, "alts", False) else None
                 opts[stat] = [L] + ([L2] if L2 else [])
                 for o in opts[stat]:
                     o["text"] = WORD[stat] if stat == "dd" else f"{int(o['line'] + 0.5)}+ {NEST_WORD.get(stat) or WORD[stat]}"
                     if stat == "dd":
                         o.pop("nv", None)   # Novig's quote refuses any slip with a double-double in it: its price is never asked
                 legs[stat] = L
+        # No slip on a player whose 10+ points is under --pts-floor (Max, 12-2: limit players without 10+ points,
+        # those are heavy bench players; Stewart, 10+ at about 40% on a main line near 8.5, stays).
+        rank = pts_main(info, rows)
+        if getattr(a, "pts_floor", 0) and ten_plus(info, opts, rank) < a.pts_floor - 1e-9:
+            continue
 
         # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
         # from (dd_rows), and what says two of his slips are one bet (same_bet).
@@ -1268,11 +1296,11 @@ def candidates(a):
         def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of, ddx=ddx):
             """His double-double with his other legs (D and D3 in the docstring)."""
             D = legs.get("dd")
-            # The double-double leg has its own floor, --dd-min (0.15), not the board's 30% (Max, 11-30). That
+            # The double-double leg has its own floor, --dd-min (0.25 since 12-2: raise the floor; 0.15 before), not the board's 30% (Max, 11-30). That
             # rule is for a leg stranded on a milestone well over his line; a double-double is one market
             # with no line to be stranded on, and the r's were checked on players down to one in 20 games.
             # The leg beside it keeps the 30%. server.js (nvLong) shows a row by the same two floors.
-            if not D or not ddx or D["p"] < getattr(a, "dd_min", 0.15) - 1e-9:
+            if not D or not ddx or D["p"] < getattr(a, "dd_min", 0.25) - 1e-9:
                 return []
             tens, ten_ids, pair, rfun, nmean = ddx["tens"], ddx["ten_ids"], ddx["pair"], ddx["rfun"], ddx["nmean"]
             more = {"dd_tens_raw": ddx["tens_raw"], "dd_mkt": ddx["mkt"], **({"dd_held": ddx["note"]} if ddx["note"] else {})}
@@ -1341,12 +1369,6 @@ def candidates(a):
                     c["same"] = f"{p['athlete_id']}|{sig}"
         if ddm:
             dds += dd_rows()
-        # His main points line: Novig's, or Kalshi's milestone nearest even money where Novig lists none.
-        rank = None
-        if "pts" in info["stats"]:
-            nvp = [r for r in rows.get("pts", []) if r.get("fo") is not None]
-            mids = [(abs((k["bid"] + k["ask"]) / 2 - 0.5), k["line"]) for k in info["stats"]["pts"] if 0 < k["bid"] < k["ask"] < 1]
-            rank = scan.main_line(nvp)["line"] if nvp else min(mids)[1] if mids else None
         if a.league == "nbatri":
             # Three legs on a high scorer, every pair of them going together (Max, 11-21: Wembanyama, Doncic).
             # The points leg is always one of the three: without it (rebounds, assists and threes) the legs are close to unrelated.
@@ -3142,9 +3164,13 @@ def main():
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
     ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri, nbastk: every leg of a slip has a fair value of at least this (teammates slips too)")
-    ap.add_argument("--max-fair", type=float, default=1000.0,
-                    help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +1000 since 12-1 (Max: remove long shots; "
-                         "5 of a night's 381 slips), no limit from --leg-min until then")
+    ap.add_argument("--max-fair", type=float, default=700.0,
+                    help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +700 since 12-2 (Max: cut down on +700 FVs), "
+                         "+1000 from 12-1 (remove long shots), no limit from --leg-min until then")
+    ap.add_argument("--pts-floor", type=float, default=0.30,
+                    help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
+    ap.add_argument("--alts", action="store_true",
+                    help="nba, nba3, nbatri: also ask each leg on the milestone the other side of his main line (every pair on up to four slips, as until 12-2)")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes, and for an NFL stack")
     # 0.15 and two a player since 12-1 (Max: cut down on combos; the board was the fifth of a pass and 35 of its 37 new combos
     # were refused, 429). At 0.10 and three it was 125 slips on the 12-1 slate, a fifth of the tab's 660; now about 45. A slip
@@ -3160,7 +3186,7 @@ def main():
                     help="nbaline: the game lines a prop is asked with (default: all six)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="nba: no combined-stat slips (points + PRA and the like)")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
-    ap.add_argument("--dd-min", type=float, default=0.15,
+    ap.add_argument("--dd-min", type=float, default=0.25,
                     help="nba, nbatri: a double-double leg has a fair value of at least this (the leg beside it keeps --leg-min)")
     ap.add_argument("--dd-max", type=int, default=200, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")

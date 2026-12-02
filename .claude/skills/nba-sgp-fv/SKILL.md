@@ -198,7 +198,7 @@ are scanned on Kalshi (see "On Kalshi" below) and priced here by hand.
 
 `scan_kalshi.py` asks them (the Kalshi NBA and Kalshi NBA 3-Leg tabs; the
 **Double-doubles** filter shows them alone). For every player whose
-double-double has a fair value of 15% or better (`--dd-min`; Max, 11-30,
+double-double has a fair value of 25% or better (`--dd-min`; 15% until 12-2; Max, 11-30,
 not the boards' 30%: that rule is for a leg stranded on a milestone well
 over his line, and a double-double has no line). The leg beside it keeps
 the 30% (`--leg-min`):

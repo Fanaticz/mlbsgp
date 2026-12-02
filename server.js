@@ -2583,7 +2583,7 @@ const kSet = (league, run) => { if (league === 'pxnba') NV_XRUN = run; else if (
 // priced one after another in the order listed, on the one Kalshi slot. NV_KQUEUE holds the ones still to
 // come, as { league, wide }. A pass that fails or times out moves on to the next; Stop ends the lot.
 // The Kalshi NFL tab is the same over its three boards (Max, 11-26: let's combine NFL too).
-const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinbastk'],   // 'kalshinbastk': Steals + Blocks (Max, 12-1)
+const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline'],   // Steals + Blocks ('kalshinbastk') was the fifth from 12-1 to 12-2 (Max: stop steals and blocks)
                      kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'],
                      // The Polymarket NBA tab (Max, 12-1: make it a board like the Kalshi tabs): its three boards, priced by
                      // scan_polymarket.py. Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot
@@ -3073,7 +3073,7 @@ nvNbaRefresh();
 // leg names) out?
 // Kalshi Pts + 3s, Kalshi NBA and Kalshi NBA 3-Leg show no slip with a leg under 30% (Max, 11-18; scan_kalshi.py
 // --leg-min stops asking them, this hides rows from older passes and rows a refresh moved under it).
-const nvLong = (league, row) => (league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri' || league === 'kalshinbastk') && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.15 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
+const nvLong = (league, row) => (league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri' || league === 'kalshinbastk') && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.25 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
 function nvOut(league, row) {
   const O = NV_OUT[NV_PY_LEAGUE(league)];
   if (O && O.league && String(row.player || '').split(' + ').some(n => O.league.out.has(nvKeyX(n)))) return true;   // the NBA's own report
