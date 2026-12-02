@@ -12,6 +12,12 @@ Max, 12-2: "Poly should just match Kalshi. Do same thing. And pull my bets as we
 - **Checked**: `--positions` and `--history` against a fake Polymarket covered a combo won, lost, sold and still open, with single markets left out. The local server was run with a stand-in for the account: the positions route, the ledger (won +27.24 on 12.76, lost −10.58, open, sold flagged) and Open bets listing the held combo were all correct. The tab was drawn in a browser with held Polymarket and Kalshi combos on the same player ($16.6 in across both), with no page errors.
 - **Not checked**: a real account read. Polymarket's activity fields are taken from its docs.
 
+### The ProphetX tab drawn as the other tabs
+Max, 12-2: "Make X match the other tabs".
+
+- The ProphetX page now uses the Novig and Polymarket tabs' cards: one card a player with what is in on him against his QK $ and the bar, each slip with its price, Novig's beside it, fair, size and EV, then **BET $N ↗** (opens ProphetX with the legs on the slip), **other $** and **I bet $N**.
+- A bet noted with **I bet** on the ProphetX page counts toward what is on that player on the Novig and Polymarket cards too, and is listed there as "ProphetX".
+
 ### A Bet button on the Polymarket tab
 Max, 12-2: "can poly and prophetx bet for me? like kalshi can", then "okay, go for polymarket".
 

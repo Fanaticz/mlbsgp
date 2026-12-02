@@ -854,24 +854,25 @@ function novLines(name, keys, pages) {
   const words = t => shortLegs(String(t || "").replace(OVER_RE, (m, side, n, w) => { const ab = (KWORD.find(k => k[0] === w.toLowerCase()) || [0, w.toUpperCase()])[1]; return /under/i.test(side) ? `U${n} ${ab}` : /\.5$/.test(n) ? `${Number(n) + 0.5}+ ${ab}` : `O${n} ${ab}`; }));
   const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${Number(x).toFixed(2)}x)` : ""}, ${book}: ${esc(words(label) || "a slip with no legs kept")}</div>`;
   const notes = liveBets().filter(b => pages(b) && plain(b.player).includes(name) && !keys.has(b.key));
-  return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : "Novig", b.label)).join("") +
+  return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : b.board === "pxnba" ? "ProphetX" : "Novig", b.label)).join("") +
     FBETS.filter(b => plain(b.player).includes(name)).map(b => line(b.stake, b.x, "Novig", b.label)).join("");
 }
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
-  return name.length < 5 ? 0 : total(liveBets().filter(b => pageOf(b.board) === "novig" && plain(b.player).includes(name))) + fileOn(name); };
+  return name.length < 5 ? 0 : total(liveBets().filter(b => (pageOf(b.board) === "novig" || b.board === "pxnba") && plain(b.player).includes(name))) + fileOn(name); };   // Novig's and ProphetX's noted bets
 // The Novig page drawn as the Kalshi tabs are (Max, 11-28: group Novig like we do Kalshi; take a fresh view of
 // the board): one card a name (a player, or a game on the team and college tabs) over every tab's slips, a
 // header with what is on that name on both books against one slip's QK $, then every slip of the name, none
 // folded. Novig can't be bet from here, so a slip's amount is a tag that opens Novig with the legs on the
 // slip ("BET $49 ↗"), and "I bet $49" beside it saves the bet on this device (the box takes another amount).
 const NVP = PAGE === "novig";
-const NC = () => NVP;   // the page drawn as these cards: Novig's (the Polymarket boards are drawn as Kalshi's since 12-2)
+const NC = () => NVP || XPAGE;   // the pages drawn as these cards: Novig's and ProphetX's (Max, 12-2: make ProphetX match the other tabs; the Polymarket boards are drawn as Kalshi's since 12-2)
+const NOTED = b => pageOf(b.board) === "novig" || POLY(b.board) || b.board === "pxnba";   // a bet noted with "I bet" on one of those pages
 function nameOn(c) {
   const name = plain(c.player || ""), none = { h: [], kal: 0, nov: 0, on: 0 };
   if (name.length < 5) return none;
-  const h = KPOS.filter(x => x.contracts > 0 && plain(x.title).includes(name)).sort((a, b) => b.cost - a.cost);
-  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => (pageOf(b.board) === "novig" || POLY(b.board)) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's and Polymarket's, and the tracker's picture's
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && plain(x.title).includes(name)).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
+  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => NOTED(b) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
   return { h, kal, nov, on: kal + nov };
 }
 // "Over" his QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his
@@ -890,8 +891,8 @@ function ncard(head, slips, card) {
     togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
     cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
   const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
-  const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b>${kposAt(x)}, Kalshi: ${esc(kposLabel(x))}</div>`).join("") +
-    (k.nov - listed > 0.5 ? novLines(plain(head.player || ""), new Set(slips.map(c => c.key)), b => pageOf(b.board) === "novig" || POLY(b.board)) : "");
+  const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b>${kposAt(x)}, ${x.bk || "Kalshi"}: ${esc(x.bk ? shortLegs(x.title) : kposLabel(x))}</div>`).join("") +
+    (k.nov - listed > 0.5 ? novLines(plain(head.player || ""), new Set(slips.map(c => c.key)), NOTED) : "");
   return pcOpen(card, over) +
     `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
@@ -1337,7 +1338,7 @@ function stubRow(b) {
   const p = fair === null ? null : fair > 0 ? 100 / (fair + 100) : -fair / (100 - fair);
   const x = b.x || (p ? 1 / p : 1);
   return { key: b.key, id: b.key, player: b.player, team: b.team, label: b.label, starts: b.starts, at: b.at / 1000, legs: [], stub: true, nox: !b.x,
-           fair: fair === null ? 0 : fair, slip_x: x, ev: p && b.x ? b.x * p - 1 : 0, qk: 0, r: null, book: POLY(b.board) ? "polymarket" : KALSHI(b.board) ? "kalshi" : undefined };
+           fair: fair === null ? 0 : fair, slip_x: x, ev: p && b.x ? b.x * p - 1 : 0, qk: 0, r: null, book: POLY(b.board) ? "polymarket" : b.board === "pxnba" ? "prophetx" : KALSHI(b.board) ? "kalshi" : undefined };
 }
 const rowBy = k => (S && S.rows.find(r => rk(r) === k)) || GHOSTS.find(r => rk(r) === k);
 // A bet shows until about five hours after tip (a day after it was added when
