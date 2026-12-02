@@ -8,7 +8,7 @@
 // push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
 // included), whatever its EV and whether or not alerts are on.
 // A message is its heading (who and what, the price, the EV) over six lines led by an emoji: the game
-// ("LAL @ NOP", on every board: gameName) and its start, the book's price, the price to bet down to, the fair value, the EV, the QK in units.
+// ("LAL @ NOP", on every board: gameName), its date and its start, the book's price, the price to bet down to, the fair value, the EV, the QK in units.
 // No dollars (Max, 11-30).
 //
 // Settings (all from the environment):
@@ -41,6 +41,7 @@
 //                         it was sent at: 10 (0: no such line)
 //   ALERT_BET_DOWN_EV     and never a price that leaves less than this EV%: 5
 //   ALERT_ROUGH           1 to alert on rows whose fair value is rough (a wide book)
+//   ALERT_TZ              the time zone a message's date of the game is in: America/New_York
 //   PUBLIC_URL            this app's address, for the slip link (else Railway's domain)
 //
 //   node novigAlerts.js --dry [boards.json]   what the saved boards would alert on now
@@ -54,6 +55,11 @@ const list = (v, d) => (String(v || '').trim() ? String(v).split(',').map(s => s
 const BOARD_NAME = { nba: 'NBA', ladder: 'NBA Ladder', nbateam: 'NBA Team', nfl: 'NFL', nflladder: 'NFL Ladder',
                      nhl: 'NHL', nhllines: 'NHL Lines', soccer: 'Soccer', cfb: 'CFB', cbb: 'CBB' };
 
+// A time zone Intl knows, else the East's (a US game's date is the same there as where it is played).
+function zone(v) {
+  const tz = String(v || '').trim() || 'America/New_York';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch (_) { return 'America/New_York'; }
+}
 function settings(env) {
   const sports = list(env.ALERT_SPORTS, ['nba', 'ladder', 'nbateam', 'nfl', 'nflladder', 'soccer', 'cfb', 'cbb']).filter(b => BOARD_NAME[b]);
   return {
@@ -73,6 +79,7 @@ function settings(env) {
     betDrop: Math.min(90, Math.max(0, num(env.ALERT_BET_DOWN_DROP, 10))),
     betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),
     rough: on(env.ALERT_ROUGH),
+    tz: zone(env.ALERT_TZ),
     base: String(env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : '')).trim().replace(/\/+$/, ''),
   };
 }
@@ -205,6 +212,10 @@ function embed(S, board, row, extra) {
   const url = kalshi ? kurl : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;
   const when = row.starts ? `<t:${Math.floor(row.starts / 1000)}:t>` : '';
+  // The date of the game in words, "Wed, Dec 2" (Max, 12-2: "Add date of game too", for the bot that grades the
+  // channel): the start's date in S.tz. Words, not a Discord time: a Discord time is the reader's own date, and
+  // in the message's text only a number.
+  const day = row.starts ? new Intl.DateTimeFormat('en-US', { timeZone: S.tz, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(row.starts)) : '';
   // An edited message: what it said when it was sent, and what moved since.
   const was = extra.was, moved = [];
   if (was) {
@@ -229,7 +240,7 @@ function embed(S, board, row, extra) {
   const drop = S.betDrop > 0 ? Math.max(up(row.slip_x * (1 - S.betDrop / 100)), floor) : 0;
   const down = drop > 1 && floor > 1 && row.slip_x > drop ? drop : 0;
   // The game, always (gameName): the caller's, else what the row itself says. The team alone only when neither does.
-  const where = [extra.game || gameName(row) || row.team, when].filter(Boolean).join(' · ');
+  const where = [extra.game || gameName(row) || row.team, day, when].filter(Boolean).join(' · ');
   return {
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
     url,

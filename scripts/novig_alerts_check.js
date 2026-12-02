@@ -50,7 +50,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   // the body: six lines, one emoji each, the stake in units on its own line (Max, 11-30). "Bet down to" is 10%
   // under the price, but never a price that leaves under 5% at this fair value: 3.75 less 10% is 3.375, under
   // fair (3.5), so it is 3.5 x 1.05 = 3.675, up to the cent.
-  assert.deepStrictEqual(e.description.split('\n').slice(0, 6), ['🏀 MEM @ DAL · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)',
+  assert.deepStrictEqual(e.description.split('\n').slice(0, 6), ['🏀 MEM @ DAL · Sat, Sep 8 · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>', '💰 Novig 3.75x (+275)',
     '⬇️ Bet down to 3.68x (+268)', '⚖️ Fair +250', '📈 EV +7.1%', '🎯 QK 0.60u']);
   // the QK line stops at 1 unit and does not say so (Max, 11-30)
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.00u\n'));
@@ -160,7 +160,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
   assert.deepStrictEqual(k.description.split('\n').slice(0, 6).map(l => l.split(' ')[0]), ['🏀', '💰', '⬇️', '⚖️', '📈', '🎯']);
   assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
-  assert.ok(k.description.includes('🏀 WSH · ') && k.description.includes('💰 Kalshi 5.34x (+434)'));
+  assert.ok(k.description.includes('🏀 WSH · Sat, Sep 8 · <t:') && k.description.includes('💰 Kalshi 5.34x (+434)'));
   assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
   // with the combo's own ticker on the row: the heading and the one link line are the combo's address (a computer
   // builds it, a phone's app opens its combo builder), whether or not this app's address is known. A ticker that
@@ -196,7 +196,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(G({ event: 'x', team: 'MEM', game: 'MEM @ DAL' }, NV), 'MEM @ DAL');
   assert.strictEqual(G({ player: 'Nikola Jokic + Jamal Murray', team: 'DEN', event: 'g1' }), '');
   assert.strictEqual(G(null), '');
-  const first = e => e.description.split('\n')[0].replace(/ · <t:\d+:t>$/, '');
+  const first = e => e.description.split('\n')[0].replace(/ · Sat, Sep 8 · <t:\d+:t>$/, '');
   const kg = Object.assign({}, kal, { team: 'WAS', event: '26NOV30WASCHA' });
   assert.strictEqual(first(A.embed(A.settings({}), 'kalshinba', kg)), '🏀 WAS @ CHA');                       // the row's own code, with no game handed in
   assert.strictEqual(first(A.embed(A.settings({}), 'kalshinba', kg, { game: 'WAS v CHA' })), '🏀 WAS v CHA');   // the caller's game first
@@ -204,7 +204,14 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(first(A.embed(A.settings({}), 'nba', row({}))), '🏀 MEM');   // nothing names the game: the team, as before
   posts = [];
   await a.push('kalshinba', kg, a.gameName(kg, NV));
-  assert.ok(posts[0].embeds[0].description.startsWith('🏀 WAS @ CHA · <t:'));
+  assert.ok(posts[0].embeds[0].description.startsWith('🏀 WAS @ CHA · Sat, Sep 8 · <t:'));
+  // the date of the game, in words (Max, 12-2): the start's date in the East, so a 10 PM Eastern tip is that
+  // day and not the next (it is 3 AM the next day in UTC). ALERT_TZ moves it; a zone that is not one is the East.
+  const tip = Date.UTC(2026, 11, 3, 3, 0), on = (env, starts) => A.embed(A.settings(env), 'nba', row({ starts })).description.split('\n')[0];
+  assert.strictEqual(on({}, tip), '🏀 MEM · Wed, Dec 2 · <t:' + tip / 1000 + ':t>');
+  assert.strictEqual(on({ ALERT_TZ: 'UTC' }, tip), '🏀 MEM · Thu, Dec 3 · <t:' + tip / 1000 + ':t>');
+  assert.strictEqual(on({ ALERT_TZ: 'Not/AZone' }, tip), '🏀 MEM · Wed, Dec 2 · <t:' + tip / 1000 + ':t>');
+  assert.strictEqual(on({}, 0), '🏀 MEM');
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
