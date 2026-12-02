@@ -2,6 +2,13 @@
 
 ## 2026-12-02 session
 
+### The NBA's injury report, read every quarter hour
+Max, 12-2, a screenshot of nba.com's injury report page (a report every fifteen minutes): "at 3:01, 3:16, 3:31, etc, can we go to this site and pull the latest injury report? jalen green was added at 2:30 but not in the app yet".
+
+- **Why he was missing**: the app asked for the half-hour reports only (2:30, 3:00; never 2:45 or 3:15), and only inside ESPN's ten-minute read, which runs while a board is open or Auto-scan is on. A report could be up to ten minutes old before it was read, longer if it was posted late.
+- **Now** (`nvNbaRefresh`, `nvNbaReport` in `server.js`): the report has a clock of its own, whether or not a board is open. A minute past each quarter hour (:01, :16, :31, :46 ET) the new report is asked for, and again every minute until the league has posted it. Only reports newer than the one held are asked for. Out or Doubtful hides a player and Questionable flags him, as before.
+- **Checked**: the reader run against the league's files at 3:41 PM ET: the 3:30 PM report read (84 out or doubtful, 13 questionable), Jalen Green "Questionable: Illness"; asked again, nothing newer and no file fetched. **Not checked**: on Railway; the clock over a real quarter-hour change.
+
 ### Bets saved from an export file; the Kalshi Bet button asks twice
 Max, 12-2, a screenshot of Pikkit's open bets: "I can export my bets. Can you make them save when I do? Make sure to not double count Kalshi." Then: "Sometimes I round on the bot. So make this the source of truth always", "Every time, I'll update my Pikkit from today's bets. So it'll have previously listed bets on it", and "make the bet button on Kalshi also need to confirm it. Same place. I accidentally have hit it while scrolling".
 
