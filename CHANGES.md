@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-02 session
+
+### Discord: every message names the game
+Max, 12-2: "On the discord pushes, can we include what game?? Grading bot is having a hard time"
+
+- **What it was**: a message's first line had the game only when the slip's event was in Novig's list of games. A Kalshi slip's event is Kalshi's own code, which is never in that list, so every Kalshi push read "🏀 LAL · 7:00 PM": the player's team and no opponent. A Kalshi slip on a game's own lines (a spread with a total) had no game or team on that line at all. A Novig push had the game unless the server had restarted and not read Novig's games since.
+- **Now** the first line is the game on every board, away at home: "🏀 LAL @ NOP · 7:00 PM" (`gameName` in `novigAlerts.js`). It is Novig's name for the event where there is one; a Kalshi slip's is read off Kalshi's game code ("26DEC02LALNOP", cut at the player's team); a slip on a game's lines uses the game it is already named for; and where none of those reads, Novig's one game with that team starting within three hours. The Discord button reads Novig's games first when it has none at hand (eight seconds at most). The team alone is left only when nothing names the game.
+- Nothing else on the message changed: the heading, the prices, the links, and the start as a Discord time (in the message's own text that is `<t:…:t>` with the start's Unix time in it, so a bot reading the text has the date as well as the hour).
+- The automatic alerts and the test message use the same line.
+- **Checked**: `node scripts/novig_alerts_check.js` (the codes of NBA and NFL games either way round, JAX for Kalshi's JAC, a college code, Polymarket's slug, Novig's list). Against this server on dry run with a made-up board of each kind and Novig's real games today: NBA Team "TOR @ SAS" (read from Novig after a restart), Kalshi NBA "LAL @ NOP", Kalshi NFL "KC @ LAR", Kalshi CBB "CAL @ UTAH". **Not checked**: a real message in the channel, and the grading bot reading one.
+
 ## 2026-12-01 session
 
 ### Open bets: a bet on a game under way is not priced off the live lines

@@ -2979,10 +2979,22 @@ const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.
 function nvAlert(league, wide, row) {
   if (!NV_CYCLE || wide || NV_OWN_SCRIPT[league]) return;
   try {
-    const g = (NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games || [];
-    const game = (g.find(x => x.id === (row.event || row.id)) || {}).name || '';
-    NV_ALERTS.consider(league, nvFlag(league, row), { out: nvLong(league, row) || nvOut(league, row), game });
+    NV_ALERTS.consider(league, nvFlag(league, row), { out: nvLong(league, row) || nvOut(league, row), game: nvGameName(league, row) });
   } catch (e) { console.warn('Novig alert: ' + e.message); }
+}
+// The game a row is on, for a message's first line ("LAL @ NOP"; novigAlerts.js gameName): from Novig's
+// games as last read, else from the row itself (a Kalshi or Polymarket row's own game code). '' when neither says.
+const nvGameName = (league, row) => NV_ALERTS.gameName(row, (NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games);
+// The same for the Discord button, which can wait: when nothing at hand names the game (the server has
+// just restarted and Novig's games have not been read since), they are read first, for eight seconds at most.
+async function nvGameNameNow(league, row) {
+  const had = nvGameName(league, row);
+  if (had) return had;
+  const games = await new Promise(done => {
+    const t = setTimeout(() => done(null), 8000);
+    nvGames(NV_PY_LEAGUE(league), g => { clearTimeout(t); done(g); });
+  });
+  return NV_ALERTS.gameName(row, games || []);
 }
 {
   const a = NV_ALERTS.status();
@@ -3002,8 +3014,7 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
     }
   }
   try {
-    const g = best ? ((NV_GAMES.get(NV_PY_LEAGUE(board)) || {}).games || []).find(x => x.id === (best.event || best.id)) : null;
-    res.json(await NV_ALERTS.test(board, best, g ? g.name : ''));
+    res.json(await NV_ALERTS.test(board, best, best ? await nvGameNameNow(board, best) : ''));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
@@ -4115,7 +4126,8 @@ app.post('/api/nba/novig-requote', (req, res) => {
 // POST /api/nba/novig-push { league, wide, key } — the Discord button on a slip (Max, 11-30: a "push to
 // Discord" button on Novig and Kalshi). The row as the board has it now goes to the alerts' channel as one
 // message, whatever its EV and whether or not alerts are on. Nothing is priced and nothing is bet. A Kalshi
-// or Ladder row needs the Kalshi passcode too, as everything else on those boards does.
+// or Ladder row needs the Kalshi passcode too, as everything else on those boards does. The message names
+// the row's game on every board (Max, 12-2: the bot that grades the channel could not tell which game).
 app.post('/api/nba/novig-push', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
@@ -4123,8 +4135,7 @@ app.post('/api/nba/novig-push', async (req, res) => {
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
   if (!row) return res.status(404).json({ error: 'not on the board now' });
   try {
-    const g = ((NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games || []).find(x => x.id === (row.event || row.id));
-    res.json(await NV_ALERTS.push(league, nvFlag(league, row), g ? g.name : ''));
+    res.json(await NV_ALERTS.push(league, nvFlag(league, row), await nvGameNameNow(league, row)));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 

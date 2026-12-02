@@ -8,7 +8,7 @@
 // push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
 // included), whatever its EV and whether or not alerts are on.
 // A message is its heading (who and what, the price, the EV) over six lines led by an emoji: the game
-// and its start, the book's price, the price to bet down to, the fair value, the EV, the QK in units.
+// ("LAL @ NOP", on every board: gameName) and its start, the book's price, the price to bet down to, the fair value, the EV, the QK in units.
 // No dollars (Max, 11-30).
 //
 // Settings (all from the environment):
@@ -126,6 +126,49 @@ function heading(row) {
   return legs.startsWith(names[0] + ' ') ? legs : `${names[0]}: ${legs}`;
 }
 
+// The game a slip is on, for the message's first line: "LAL @ NOP", away at home ("A v B" where the
+// site does not say who is at home). Max, 12-2: "can we include what game?? Grading bot is having a hard
+// time". Until then the line had the game only when the row's event was in Novig's list of games, which a
+// Kalshi or Polymarket row's never is (its event is that site's own code), so those messages named the
+// player's team alone, and a slip on a game's own lines named nothing. games: Novig's open games for the
+// league, [{ id, name, starts }], when the caller has them. In order:
+//   the row's own "game", if a pass ever puts one on it
+//   Novig's name for the row's event
+//   the row's "player" when that is the game (a slip on a game's lines: "TA&M @ TCU", "Arsenal v Chelsea")
+//   Kalshi's game code, "26DEC02LALNOP": the date, then the away team's code and the home team's run
+//     together, cut at the player's team (3 and 3 when his team is not in it and it is six letters)
+//   Polymarket's slug, "nba-den-phi-2026-12-02"
+//   Novig's one game with his team in its name that starts within three hours of the row
+// '' when none of them reads: the message then has the team, as before.
+const isGame = s => / v | @ /.test(String(s || ''));
+const KALSHI_CODE = { JAX: 'JAC', WSH: 'WAS' };   // the data's NFL code -> Kalshi's (scan_kalshi.NFL_TEAM, turned round)
+function gameName(row, games) {
+  row = row || {};
+  if (isGame(row.game)) return String(row.game).trim();
+  const list = (Array.isArray(games) ? games : []).filter(g => g && g.name);
+  const byId = list.find(g => g.id && (g.id === row.event || g.id === row.id));
+  if (byId) return byId.name;
+  if (isGame(row.player)) return String(row.player).trim();
+  const ev = String(row.event || ''), team = String(row.team || '').trim().toUpperCase();
+  const k = /^\d{2}[A-Z]{3}\d{2}([A-Z0-9&]{4,})$/.exec(ev);
+  if (k) {
+    const tail = k[1], other = c => (c === 'JAC' ? 'JAX' : c);
+    for (const code of [team, KALSHI_CODE[team]].filter(Boolean)) {
+      if (tail.length > code.length && tail.startsWith(code)) return `${team} @ ${other(tail.slice(code.length))}`;
+      if (tail.length > code.length && tail.endsWith(code)) return `${other(tail.slice(0, -code.length))} @ ${team}`;
+    }
+    if (tail.length === 6) return `${tail.slice(0, 3)} @ ${tail.slice(3)}`;
+  }
+  const p = /^[a-z0-9]+-([a-z0-9]+)-([a-z0-9]+)-\d{4}-\d{2}-\d{2}$/.exec(ev);
+  if (p) return `${p[1].toUpperCase()} @ ${p[2].toUpperCase()}`;
+  if (team && row.starts) {
+    const near = list.filter(g => Math.abs(g.starts - row.starts) < 3 * 3600e3 &&
+      String(g.name).split(/ @ | v /).some(t => t.trim().toUpperCase() === team));
+    if (near.length === 1) return near[0].name;
+  }
+  return '';
+}
+
 const american = x => (x >= 2 ? '+' + Math.round((x - 1) * 100) : String(Math.round(-100 / (x - 1))));
 const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 
@@ -185,7 +228,8 @@ function embed(S, board, row, extra) {
   const floor = row.fair_x > 1 ? up(row.fair_x * (1 + S.betDown / 100)) : 0;
   const drop = S.betDrop > 0 ? Math.max(up(row.slip_x * (1 - S.betDrop / 100)), floor) : 0;
   const down = drop > 1 && floor > 1 && row.slip_x > drop ? drop : 0;
-  const where = [extra.game || (/ v | @ /.test(String(row.player || '')) ? '' : row.team), when].filter(Boolean).join(' · ');
+  // The game, always (gameName): the caller's, else what the row itself says. The team alone only when neither does.
+  const where = [extra.game || gameName(row) || row.team, when].filter(Boolean).join(' · ');
   return {
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
     url,
@@ -377,10 +421,10 @@ function create(opts) {
 
   const status = () => ({ enabled: S.enabled, auto: S.auto, dry: S.dry, webhook: !!S.webhook, sports: S.sports, minEv: S.minEv,
                           minEvPts3: S.minEvPts3, oneType: S.oneType, update: S.update, perGame: S.perGame, sent, lastError });
-  return { S, consider, verdict, test, push, status, heading, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
+  return { S, consider, verdict, test, push, status, heading, gameName, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }
 
-module.exports = { create, settings, isPts3, gameOf, embed, BOARD_NAME };
+module.exports = { create, settings, isPts3, gameOf, gameName, embed, BOARD_NAME };
 
 // node novigAlerts.js --dry [boards.json]: the saved boards' rows that would
 // alert now, whatever their age (a saved quote has long expired). Posts nothing.

@@ -174,6 +174,37 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   }
   const kx = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' }));
   assert.ok(kx.url === kal.url && !/Open|combos/.test(kx.description));
+  // the game on every message (Max, 12-2: the grading bot could not tell which game). A Kalshi row names it
+  // by Kalshi's own code, the date and then the away and home teams run together, cut at the player's team.
+  const G = A.gameName, NV = [{ id: 'uuid-1', name: 'TOR @ SAS', starts: T + 3600e3 }, { id: 'uuid-2', name: 'MIA v WAS', starts: T + 90000e3 }];
+  assert.strictEqual(G({ event: '26DEC02LALNOP', team: 'LAL' }), 'LAL @ NOP');
+  assert.strictEqual(G({ event: '26DEC02LALNOP', team: 'NOP' }), 'LAL @ NOP');
+  assert.strictEqual(G({ event: '26DEC06HOUPIT', team: 'PIT' }), 'HOU @ PIT');
+  assert.strictEqual(G({ event: '26DEC06GBNO', team: 'GB' }), 'GB @ NO');
+  assert.strictEqual(G({ event: '26DEC06GBNO', team: 'NO' }), 'GB @ NO');
+  assert.strictEqual(G({ event: '26DEC14PITJAC', team: 'JAX' }), 'PIT @ JAX');   // the data's JAX is Kalshi's JAC
+  assert.strictEqual(G({ event: '26DEC14PITJAC', team: 'PIT' }), 'PIT @ JAX');
+  assert.strictEqual(G({ event: '26DEC14WASDAL', team: 'WSH' }), 'WSH @ DAL');
+  assert.strictEqual(G({ event: '26DEC02INDATL', team: '' }), 'IND @ ATL');      // no team on the row: six letters are 3 and 3
+  assert.strictEqual(G({ event: '26DEC02CALUTAH', team: 'CBB' }), '');           // a college code can't be cut without a team
+  assert.strictEqual(G({ event: '26DEC02CALUTAH', team: 'CBB', player: 'CAL @ UTAH' }), 'CAL @ UTAH');   // a slip on a game's lines: its "player" is the game
+  assert.strictEqual(G({ event: 'nba-den-phi-2026-12-02', team: 'PHI' }), 'DEN @ PHI');   // Polymarket's slug
+  assert.strictEqual(G({ event: 'uuid-1', team: 'NBA', player: 'Victor Wembanyama' }, NV), 'TOR @ SAS');   // Novig's own name for its event
+  assert.strictEqual(G({ id: 'uuid-2', team: 'NBA', player: 'MIA v WAS' }, NV), 'MIA v WAS');
+  assert.strictEqual(G({ event: 'x', team: 'SAS', starts: T + 3300e3 }, NV), 'TOR @ SAS');   // by his team and the start, where the code says nothing
+  assert.strictEqual(G({ event: 'x', team: 'SAS', starts: T + 90000e3 }, NV), '');
+  assert.strictEqual(G({ event: 'x', team: 'MEM', game: 'MEM @ DAL' }, NV), 'MEM @ DAL');
+  assert.strictEqual(G({ player: 'Nikola Jokic + Jamal Murray', team: 'DEN', event: 'g1' }), '');
+  assert.strictEqual(G(null), '');
+  const first = e => e.description.split('\n')[0].replace(/ · <t:\d+:t>$/, '');
+  const kg = Object.assign({}, kal, { team: 'WAS', event: '26NOV30WASCHA' });
+  assert.strictEqual(first(A.embed(A.settings({}), 'kalshinba', kg)), '🏀 WAS @ CHA');                       // the row's own code, with no game handed in
+  assert.strictEqual(first(A.embed(A.settings({}), 'kalshinba', kg, { game: 'WAS v CHA' })), '🏀 WAS v CHA');   // the caller's game first
+  assert.strictEqual(first(A.embed(A.settings({}), 'kalshicbb', Object.assign({}, kal, { player: 'TA&M @ TCU', team: 'CBB', label: 'TA&M wins by over 3.5 · Under 150.5' }))), '🏀 TA&M @ TCU');
+  assert.strictEqual(first(A.embed(A.settings({}), 'nba', row({}))), '🏀 MEM');   // nothing names the game: the team, as before
+  posts = [];
+  await a.push('kalshinba', kg, a.gameName(kg, NV));
+  assert.ok(posts[0].embeds[0].description.startsWith('🏀 WAS @ CHA · <t:'));
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
