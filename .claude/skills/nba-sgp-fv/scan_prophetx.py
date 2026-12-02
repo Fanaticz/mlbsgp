@@ -348,6 +348,10 @@ def main():
         got, why = ask(c, a.stake)
         if got:
             finish(c, got, a)
+            # Novig's price for the same legs, on the row (Max, 12-2: always show Novig, those scans are free): one
+            # keyless quote, where Novig lists every leg on the same line. Not a combined-stat slip: Novig won't combine those.
+            if c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
+                kal.novig_price(c)
             rows.append(c)
             emit(dict(c, type="row"))
         else:

@@ -2570,8 +2570,9 @@ let NV_KRUN = null;  // the same for a Kalshi board: its own slot, so it runs be
 // pass asks nothing of Kalshi since the same day, so the two run side by side. kRun / kSet: a board's slot of the two.
 let NV_PRUN = null;
 // And one for ProphetX NBA (Max, 12-2: why can't I run Novig and ProphetX at the same time): it was on Novig's slot, which
-// Auto-scan keeps busy, so its Fetch always read "Stop CBB and fetch". Its pass reads Novig's lines once at the start and
-// then asks only ProphetX, so it runs beside a Novig pass, Auto-scan's included, and neither stops the other.
+// Auto-scan keeps busy, so its Fetch always read "Stop CBB and fetch". Its pass reads Novig's lines once at the start, then
+// asks ProphetX for each slip and Novig for one keyless quote beside it, as a Kalshi or Polymarket pass does, so it runs
+// beside a Novig pass, Auto-scan's included, and neither stops the other.
 let NV_XRUN = null;
 const nvOwnSlot = league => String(league).startsWith('kalshi') || league === 'pxnba';   // a board off Novig's slot: kRun / kSet hold its pass
 // What Kalshi's rate limit cost the last Kalshi pass (scan_kalshi.py's "limits" events), for the page's status line.
@@ -2665,6 +2666,101 @@ const NV_LADDERS = ['ladder', 'nflladder'];
 // Boards that are not Kalshi's but sit behind the Kalshi passcode: the Ladder boards, and ProphetX NBA (Max, 12-2).
 const nvKGated = league => NV_LADDERS.includes(league) || league === 'pxnba';
 const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'pxnba', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
+// The four books (Max, 12-2: "add all 4 books under all scans. Basically every scan needs to be saved - and show
+// on the other tabs. So that I know I'm taking the highest book"). Every price a pass, a refresh or a "Fetch all
+// 4 books" gets is kept here by the slip it is for, whichever board asked, and goes out on every board's row of
+// the same slip as row.books: { novig, kalshi, polymarket, prophetx }, each { x, at } (what $1 pays there after
+// its fee, and when it was asked) or { why, at }. A slip is the same on two boards when its legs are (nvSigs):
+//   n:<Novig outcome ids>  every leg has Novig's id for it (a Novig row's own; "nv" on the other books' legs)
+//   p:<player>:<legs>      one NBA player's own props, by stat, line and side
+// A row can have both, and a price kept under either is its price. Kept until the game starts, on disk beside
+// the boards, so a Kalshi board emptied by its next Fetch still has its last prices on the other tabs.
+const NV_BOOKS4 = ['novig', 'kalshi', 'polymarket', 'prophetx'];
+const nvBook4 = league => (nvPoly(league) ? 'polymarket' : nvKalshi(league) ? 'kalshi' : league === 'pxnba' ? 'prophetx' : league === 'dknba' ? null : 'novig');
+const NV_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const NV_XPROPS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk']);
+const NV_XSAME_MS = 12 * 3600 * 1000;   // two books' start times for one game are within this (Kalshi's is worked out)
+// novig.norm in novig.py: "P.J. Washington" and "PJ Washington Jr." are one key.
+const nvNorm = name => { const k = String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '').replace(/[^a-z0-9 ]/g, ' ')
+  .split(/\s+/).filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(w)).join(''); return k === 'alexandresarr' ? 'alexsarr' : k; };
+const nvLegSide = L => L.side || (L.yes === false || L.sell ? 'under' : 'over');
+const NV_SIGS = new WeakMap();   // row -> its signatures (a row is replaced, not changed, when its legs change)
+function nvSigs(league, row) {
+  const book = nvBook4(league), legs = (row && row.legs) || [];
+  if (!book || !legs.length) return [];
+  if (NV_SIGS.has(row)) return NV_SIGS.get(row);
+  const out = [], ids = legs.map(L => (book === 'novig' ? L.id : L.nv));
+  if (ids.every(i => NV_UUID.test(i || ''))) out.push('n:' + ids.slice().sort().join(','));
+  const who = String(row.player || '');
+  if (NV_PY_LEAGUE(league) === 'nba' && who && !who.includes(' + ') && !['mates', 'mate', 'game'].includes(row.kind) &&
+      legs.every(L => NV_XPROPS.has(L.stat) && Number.isFinite(L.line))) {
+    out.push('p:' + nvNorm(who) + ':' + legs.map(L => `${L.stat}|${L.line}|${nvLegSide(L)}`).sort().join(','));
+  }
+  NV_SIGS.set(row, out);
+  return out;
+}
+const NV_XB = new Map();   // signature -> { book: { x | why, at, starts, league, key, ...what its link needs } }
+const NV_XB_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_books.json') : null;
+let NV_XB_DIRTY = false;
+function nvBookPut(sigs, book, e, soft) {
+  for (const s of sigs) {
+    const m = NV_XB.get(s) || {};
+    if (m[book] && m[book].at > e.at) continue;
+    if (soft && m[book] && m[book].x > 1) continue;   // a book that was not asked, or did not answer, keeps its last price
+    m[book] = e; NV_XB.set(s, m); NV_XB_DIRTY = true;
+  }
+}
+// A row a board has just priced: its own book's price, and any other book's it carries (a Kalshi, Polymarket or
+// ProphetX row's Novig price; a Ladder row's Kalshi price).
+function nvBookNote(league, row) {
+  const book = nvBook4(league);
+  if (!book || !row || !Array.isArray(row.legs)) return;
+  const sigs = nvSigs(league, row);
+  if (!sigs.length) return;
+  const at = Math.round((row.at || Date.now() / 1000) * 1000), base = { at, starts: row.starts || 0, league, key: row.key };
+  const nv = row.legs.map(L => (book === 'novig' ? L.id : L.nv));
+  const link = { novig: { ids: nv }, kalshi: { combo: row.combo, url: row.url }, polymarket: { url: row.url }, prophetx: { ids: row.legs.map(L => L.id) } };
+  if (row.slip_x > 1) nvBookPut(sigs, book, Object.assign({ x: row.slip_x }, base, link[book]));
+  if (book !== 'novig' && row.novig_x > 1) nvBookPut(sigs, 'novig', Object.assign({ x: row.novig_x }, base, nv.every(Boolean) ? { ids: nv } : {}));
+  if (book !== 'kalshi' && row.kalshi_x > 1) nvBookPut(sigs, 'kalshi', Object.assign({ x: row.kalshi_x }, base, { at: row.kalshi_at ? Math.round(row.kalshi_at * 1000) : at, url: row.kalshi_url }));
+}
+// What the other books last paid for this row's slip. all: the request carried the Kalshi passcode; without it
+// only Novig's is given (the Kalshi, Polymarket and ProphetX boards are behind that passcode).
+function nvBooksOf(league, row, all) {
+  const own = nvBook4(league), out = {};
+  for (const s of nvSigs(league, row)) {
+    const m = NV_XB.get(s);
+    if (!m) continue;
+    for (const b of NV_BOOKS4) {
+      const e = m[b];
+      if (!e || b === own || (b !== 'novig' && !all)) continue;
+      if (row.starts && e.starts && Math.abs(row.starts - e.starts) > NV_XSAME_MS) continue;   // another day's game
+      if (!out[b] || e.at > out[b].at) out[b] = e;
+    }
+  }
+  for (const b of Object.keys(out)) { const e = out[b]; out[b] = { x: e.x, why: e.why, at: e.at, ids: e.ids, combo: e.combo, url: e.url, from: e.league }; }
+  return out;
+}
+function nvBooksTrim() {
+  const now = Date.now();
+  for (const [s, m] of NV_XB) {
+    for (const b of Object.keys(m)) if ((m[b].starts && m[b].starts <= now) || m[b].at < now - 36 * 3600 * 1000) { delete m[b]; NV_XB_DIRTY = true; }
+    if (!Object.keys(m).length) NV_XB.delete(s);
+  }
+}
+try { for (const [s, m] of Object.entries(JSON.parse(require('fs').readFileSync(NV_XB_FILE, 'utf8')))) NV_XB.set(s, m); } catch (_) { /* none kept yet */ }
+for (const [k, B] of NV_BOARDS) for (const r of B.rows.values()) nvBookNote(k.split(':')[0], r);   // the boards as they were saved
+nvBooksTrim();
+setInterval(() => {
+  nvBooksTrim();
+  if (NV_XB_DIRTY && NV_XB_FILE) { NV_XB_DIRTY = false; nvWriteWhole(NV_XB_FILE, JSON.stringify(Object.fromEntries(NV_XB))); }
+}, 20 * 1000).unref();
+// A row as it goes to the page: the injury flag (nvFlag) and the other books' last prices.
+function nvServe(league, row, all) {
+  const f = nvFlag(league, row), b = nvBooksOf(league, row, all);
+  return Object.keys(b).length ? Object.assign({}, f, { books: b }) : f;
+}
+
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
 // page's game picker: [{ id, name, starts }]. One catalog read, kept 2 minutes.
 const NV_GAMES = new Map();   // python league -> { at, games }
@@ -2737,14 +2833,14 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     if (!live) return;
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
-    else if (e.type === 'row') { B.done++; B.seen.add(e.key); B.rows.set(e.key, e); nvAlert(league, wide, e); }
+    else if (e.type === 'row') { B.done++; B.seen.add(e.key); B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
     else if (e.type === 'miss') { B.done++; B.rows.delete(e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
     // A Ladder row's Kalshi price, after its Novig one (scan.py --kalshi): set on the row it belongs to.
-    else if (e.type === 'kalshi') { const r = B.rows.get(e.key); if (r && e.set) { for (const k of Object.keys(r)) if (k.startsWith('kalshi_')) delete r[k]; Object.assign(r, e.set); } }
+    else if (e.type === 'kalshi') { const r = B.rows.get(e.key); if (r && e.set) { for (const k of Object.keys(r)) if (k.startsWith('kalshi_')) delete r[k]; Object.assign(r, e.set); nvBookNote(league, r); } }
     else if (e.type === 'kalshi_off') { B.knote = String(e.why || '').slice(0, 300); }
     // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
-    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) Object.assign(r, e.set); }
+    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(league, r); } }
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
     else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
   };
@@ -2816,10 +2912,10 @@ function startKalshiGroup(name, wide) {
     else if (e.type === 'row') {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
       const row = Object.assign({}, e); delete row.board;
-      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvAlert(e.board, wide, row);
+      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(e.board, row); nvAlert(e.board, wide, row);
     }
     else if (e.type === 'miss') { B.done++; B.rows.delete(e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
-    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) Object.assign(r, e.set); }
+    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(e.board, r); } }
     else if (e.type === 'done') { B.seconds = e.seconds; }
   };
   proc.stdout.on('data', chunk => {
@@ -3161,8 +3257,8 @@ if (!NV_KALSHI_ON) console.log('[kalshi] boards off: ' + (NV_KALSHI_KEY ? 'KALSH
 const NV_GUESS = new Map(), NV_GUESS_MAX = 5, NV_GUESS_MS = 15 * 60 * 1000;   // 'scan:ip' -> { n, since, until }
 const nvSame = (a, b) => { const h = x => require('crypto').createHash('sha256').update(String(x)).digest(); return require('crypto').timingSafeEqual(h(a), h(b)); };
 // { ok: true } or { ok: false, code, body, slow } for the scanner's passcode ('scan') or the Kalshi one ('kalshi').
-function nvCheck(req, kind, quiet) {   // quiet: a wrong passcode is refused but not counted (a request that had no need of it)
-  const want = kind === 'kalshi' ? NV_KALSHI_KEY : NV_SCAN_KEY, got = String(req.get(kind === 'kalshi' ? 'X-Kalshi-Key' : 'X-Scan-Key') || '');
+function nvCheck(req, kind, quiet, header) {   // quiet: a wrong passcode is refused but not counted (a request that had no need of it)
+  const want = kind === 'kalshi' ? NV_KALSHI_KEY : NV_SCAN_KEY, got = String(req.get(header || (kind === 'kalshi' ? 'X-Kalshi-Key' : 'X-Scan-Key')) || '');
   const no = kind === 'kalshi' ? { code: 423, body: { error: 'locked' } } : { code: 403, body: { error: 'wrong passcode' } };
   if (kind === 'kalshi' && !NV_KALSHI_ON) return { ok: false, code: 423, body: { error: 'the Kalshi boards are off on the server (no KALSHI_TAB_KEY set)', off: true } };
   const k = kind + ':' + (req.ip || ''), now = Date.now(), g = NV_GUESS.get(k);
@@ -3195,6 +3291,12 @@ app.get('/api/nba/novig-scan', (req, res) => {
   const kNeeded = nvKalshi(league) || nvKGated(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
   const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok;
   if (nvKalshi(league) && !kalshiOk) return nvDeny(res, kc);
+  // The other books' prices on a row (row.books) are behind the Kalshi passcode, as their boards are. The Novig
+  // page holds it without opening those boards and sends it as X-Kalshi-Peek, for the prices alone: the All tab
+  // there keeps to the Novig boards. A wrong one is counted as any wrong Kalshi passcode is, and the answer says
+  // so (peek: false) for the page to stop sending it.
+  const peek = !kalshiOk && req.get('X-Kalshi-Peek') ? nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek').ok : null;
+  const booksAll = kalshiOk || peek === true;
   // The Ladder boards are behind the Kalshi passcode too (Max, 11-27: make it hidden behind the Kalshi PW).
   if (nvKGated(league) && !kalshiOk) return nvDeny(res, kc);
   // A Kalshi board looks at the Kalshi slot, a Polymarket board at Polymarket's, ProphetX NBA at its own, every other board at Novig's.
@@ -3231,7 +3333,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
         if (nvLong(league, r)) continue;
         if (nvOut(league, r)) { out++; continue; }
         priced++;
-        if (r.ev >= floor) rows.push(Object.assign({}, nvFlag(league, r), { board: league }));
+        if (r.ev >= floor) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,
@@ -3244,7 +3346,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
                         boards, rows, out, cycle: nvCycleState() });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
-                      boards, rows, out, cycle: nvCycleState() });
+                      boards, rows, out, cycle: nvCycleState(), ...(peek === null ? {} : { peek }) });
   }
   // events=id,id: only those games (the page's game picker).
   const events = String(req.query.events || '').split(',').filter(x => /^[0-9a-f-]{16,40}$/i.test(x)).slice(0, 40);
@@ -3255,12 +3357,12 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // read again: the pass this request has just started is running (the page drops its Fetch on "scanning")
   if (!group && req.query.league !== 'all') RUN = nvOwnSlot(league) ? kRun(league) : NV_RUN;
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
-  const shown = [...B.rows.values()].filter(r => !nvLong(league, r) && !nvOut(league, r)).map(r => nvFlag(league, r));
+  const shown = [...B.rows.values()].filter(r => !nvLong(league, r) && !nvOut(league, r)).map(r => nvServe(league, r, booksAll));
   res.json({
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
     started: B.started, finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done, players: B.players, data: B.data,
     seconds: B.seconds, error: B.error, books: B.books || null, events: B.events || [], before: B.before || 0, rows: shown,
-    out: B.rows.size - shown.length, cycle: nvCycleState(), why: B.why || {},
+    out: B.rows.size - shown.length, cycle: nvCycleState(), why: B.why || {}, ...(peek === null ? {} : { peek }),
     ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
     // A Ladder board: did its last pass ask Kalshi too, and why not if it could not.
     ...(ladder ? { kalshi: !!B.kalshi, knote: B.knote || null } : {}),
@@ -3369,6 +3471,7 @@ function nvRequote(league, wide, key, cb, kalshi) {
     if (!r || r.error || !r.key) return finish((r && r.error) || err.trim().split('\n').pop() || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
     r.type = 'row';
     if (B.rows.has(r.key)) { B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
+    nvBookNote(league, r);
     nvAlert(league, wide, r);
     finish(null, r);
   });
@@ -4128,7 +4231,69 @@ app.post('/api/nba/novig-requote', (req, res) => {
   // A Ladder row is behind the Kalshi passcode, and its refresh asks Kalshi too.
   const kalshi = NV_LADDERS.includes(league);
   if (kalshi && !nvKalshiAuth(req, res)) return;
-  nvRequote(league, wide, key, (why, row, code) => why ? res.status(code).json({ error: why }) : res.json({ row, now: Date.now() }), kalshi);
+  const all = nvCheck(req, 'kalshi', true).ok || nvCheck(req, 'kalshi', true, 'X-Kalshi-Peek').ok;   // (quiet: this request was let in above)
+  nvRequote(league, wide, key, (why, row, code) => why ? res.status(code).json({ error: why }) : res.json({ row: nvServe(league, row, all), now: Date.now() }), kalshi);
+});
+
+// POST /api/nba/books-fetch { league, wide, key } — the opened row's "Fetch all 4 books" (Max, 12-2: if I hit a
+// fetch button, it updates all 4). The slip is priced again on its own board, as its ↻ does (today's leg prices
+// and that book's new answer), then asked of the other books for the same legs (scan_books.py): Novig's keyless
+// quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. Each answer, or the reason there is
+// none, is kept with the slip (nvBookPut) and shows on every tab that lists it. Needs the Kalshi passcode: three
+// of the four are asked with the owner's keys. Nothing is bought. One slip at a time.
+const NV_BOOKS_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_books.py');
+let NV_BFETCH = false;
+app.post('/api/nba/books-fetch', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  if (!kc.ok) return nvDeny(res, kc);
+  const { league, wide, key } = req.body || {};
+  const book = NV_LEAGUES.concat('nba').includes(league) ? nvBook4(league) : null;
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row0 = B && B.rows.get(String(key));
+  if (!book || !row0) return res.status(404).json({ error: 'that slip is no longer on the board' });
+  if (row0.starts && row0.starts <= Date.now()) return res.status(409).json({ error: 'the game has started' });
+  if (NV_BFETCH) return res.status(429).json({ error: 'another slip\'s books are being fetched' });
+  NV_BFETCH = true;
+  const ladder = NV_LADDERS.includes(league);
+  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league);   // a board with no ↻ of its own (ProphetX): its book is asked with the others
+  const own = cb => (noOwn ? cb(null) : nvRequote(league, wide, key, why => cb(why || null), ladder));
+  own(ownWhy => {
+    const row = B.rows.get(String(key)) || row0;
+    // a Ladder row's ↻ has just asked Kalshi for it
+    const ask = NV_BOOKS4.filter(b => (b !== book || noOwn) && !(ladder && b === 'kalshi' && !ownWhy));
+    let out = '', err = '', done = false, timer = null, proc;
+    const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); res.status(code).json(body); };
+    try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+    catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
+    timer = setTimeout(() => { proc.kill(); finish(504, { error: 'the books did not answer' }); }, 100 * 1000);
+    proc.stdout.on('data', c => { out += c; });
+    proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
+    proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
+    proc.on('close', () => {
+      let r = null;
+      try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
+      if (!r || !r.books) return finish(502, { error: err.trim().split('\n').pop() || 'no answer' });
+      const sigs = nvSigs(league, row);
+      if (noOwn && r.books[book] && !(r.books[book].x > 1)) ownWhy = String(r.books[book].why || 'no price').slice(0, 200);
+      for (const b of NV_BOOKS4) {
+        const e = r.books[b];
+        if (!e) continue;
+        const at = Math.round((e.at || Date.now() / 1000) * 1000);
+        nvBookPut(sigs, b, Object.assign({ at, starts: row.starts || 0, league, key: row.key }, e.x > 1 ? { x: e.x, ids: e.ids, combo: e.combo, url: e.url } : { why: String(e.why || 'no price').slice(0, 200) }), !!e.soft);
+        if (b === book && e.x > 1 && row.j > 0 && row.j < 1) {   // its own book, on a board with no ↻: the row's price and EV at the fair value it has
+          const j = row.j, x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25;
+          Object.assign(row, { slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at: at / 1000 });
+          nvSaveBoards();
+        }
+      }
+      // a slip with no signature (a leg Novig has no id for, on a slip that is not one player's props) keeps nothing: the answer still shows now
+      const served = Object.assign({}, nvServe(league, row, true));
+      if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
+      finish(200, { row: served, own: ownWhy, asked: ask, now: Date.now() });
+    });
+    proc.stdin.on('error', () => {});
+    proc.stdin.end(JSON.stringify({ row, book, league: NV_PY_LEAGUE(league), ask }));
+  });
 });
 
 
