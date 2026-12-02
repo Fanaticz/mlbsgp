@@ -112,7 +112,7 @@ const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >=
 const pc = p => (100 * p).toFixed(1) + "%";
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
 const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
-const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA",
+const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA",
   kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinbastk:"NBA Stl + Blk", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer",
   kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynbastk:"NBA Stl + Blk", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB" };
 
@@ -304,7 +304,7 @@ function render() {
     const d = day(b.starts);
     if (d !== last) { html += `<div class="day">${esc(d)}</div>`; last = d; }
     const live = b.starts && b.starts <= Date.now();
-    const book = b.book === "kalshi" ? "Kalshi" : b.book === "dk" ? "DraftKings" : b.book === "polymarket" ? "Polymarket" : "Novig";
+    const book = b.book === "kalshi" ? "Kalshi" : b.book === "dk" ? "DraftKings" : b.book === "prophetx" ? "ProphetX" : b.book === "polymarket" ? "Polymarket" : "Novig";
     const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
     const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : ""),
       b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",

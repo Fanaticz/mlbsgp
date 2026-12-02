@@ -364,6 +364,7 @@
     <button data-league="soccer">Soccer</button>
     <button data-league="cfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total">CBB</button>
+    <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, asked as ProphetX parlays. The price is its public quote with a fee allowance taken off. Fetch only: Auto-scan leaves it out.">ProphetX NBA</button>
     <button data-league="kalshinbaall" hidden title="NBA: the five NBA boards in one list, best first. Fetch prices all five in one pass, player by player.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its four boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all four in one pass.">Polymarket NBA</button>
@@ -434,6 +435,7 @@ let GOT = 0;               // when it arrived (ms, this clock)
 let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("ladders") ? "ladder" : "nba";
 const PAIR_OPTS = {
   all: [],   // every board's plays together
+  pxnba: [["pts,tpm", "PTS + 3PM"], ["pts,reb", "PTS + REB"], ["pts,ast", "PTS + AST"], ["reb,ast", "REB + AST"], ["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
   nba: [],   // one slip a player now: main-line Points + Threes
   ladder: [],   // NBA shooters' higher lines
   nflladder: [["yds,td", "REC YDS + TD"], ["yds,rec", "REC YDS + REC"], ["ryds,td", "RUSH YDS + TD"], ["pyds,ptd", "PASS YDS + PASS TD"]],
@@ -549,7 +551,7 @@ async function requote(key) {
 // bet. The button says what happened for a few seconds; pressing it again posts again.
 const DCSAID = new Map();   // slip -> what its button says for now
 function dcBtn(c) {
-  if (c.ghost || c.stub || c.book === "polymarket") return "";   // a Polymarket slip is not posted: the post would name another book
+  if (c.ghost || c.stub || c.book === "polymarket" || c.book === "prophetx") return "";   // a Polymarket or ProphetX slip is not posted: the post would name another book
   const said = DCSAID.get(rk(c));
   return `<button type="button" class="dc${said === "sent ✓" ? " ok" : said && said !== "…" ? " bad" : ""}" data-dc="${esc(rk(c))}"` +
     ` title="Post this slip to Discord: who and what, the price, the fair value and the EV. No stake.">${esc(said || "Discord")}</button>`;
@@ -776,7 +778,7 @@ function slipCells(c, o) {
 }
 function nslip(c, on, last) {
   const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));
-  const typed = KSTAKE.get(rk(c)) || "", pm = c.book === "polymarket", book = c.book === "dk" ? "DraftKings" : pm ? "Polymarket" : "Novig";
+  const typed = KSTAKE.get(rk(c)) || "", pm = c.book === "polymarket", book = c.book === "dk" ? "DraftKings" : c.book === "prophetx" ? "ProphetX" : pm ? "Polymarket" : "Novig";
   // A Polymarket slip: Novig's price for the same legs beside its own, in amber where it pays at least as much.
   const px = (name, x, link, why) => x ? `${name} <span class="${x >= c.slip_x ? "nvb" : ""}" title="What ${name}'s slip pays for the same legs${x >= c.slip_x ? ": at least what Polymarket pays" : ""}">${link ? nvOf(c, x.toFixed(2) + "x") : x.toFixed(2) + "x"}</span>` :
     c.stub || c.ghost ? null : `<span title="${esc(why)}">${name} —</span>`;
@@ -791,7 +793,7 @@ function nslip(c, on, last) {
     ` title="The amount you bet on ${book}, if not the one on the button." />` +
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
-  const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
+  const re = c.ghost || c.book === "prophetx" ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
@@ -1044,7 +1046,7 @@ let HIDDEN = new Map();
 try { HIDDEN = new Map(Object.entries(JSON.parse(localStorage.getItem("nbaScanHidden") || "{}")).filter(([, t]) => t > Date.now())); } catch (_) {}
 const saveHidden = () => { try { localStorage.setItem("nbaScanHidden", JSON.stringify(Object.fromEntries(HIDDEN))); } catch (_) {} };
 let SWIPE = null, SWIPED = 0;   // the drag under way; when the last one ended (its click is not a row press)
-const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", kalshinbastk:"Kalshi NBA Stl + Blk", kalshipolynbastk:"Polymarket NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshipolynflall:"Polymarket NFL", kalshipolynfl:"Polymarket NFL Props", kalshipolynflline:"Polymarket NFL Lines", kalshipolynfltri:"Polymarket NFL 3-Leg", kalshipolycbb:"Polymarket CBB", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer" };
+const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", kalshinbastk:"Kalshi NBA Stl + Blk", kalshipolynbastk:"Polymarket NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshipolynflall:"Polymarket NFL", kalshipolynfl:"Polymarket NFL Props", kalshipolynflline:"Polymarket NFL Lines", kalshipolynfltri:"Polymarket NFL 3-Leg", kalshipolycbb:"Polymarket CBB", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer" };
 
 // My bets: what I have down, kept on the server (same list on every device).
 let BETS = [], BETS_AT = 0;
@@ -1224,6 +1226,8 @@ const nvLink = (c, text) => {
   if (c.book === "kalshi" && /^KXMVE[A-Z0-9-]+$/.test(c.combo || "")) return `<a class="nv" href="https://kalshi.com/combos?marketTicker=${esc(c.combo)}" target="_blank" rel="noopener" title="Open this combo on Kalshi (a phone opens the combo builder: add the legs there)">${text} ↗</a>`;
   if (c.book === "kalshi" && /^https:\/\/kalshi\.com\//.test(c.url || "")) return `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Kalshi (build the combo there)">${text} ↗</a>`;
   const ids = (c.legs || []).map(L => L.id);
+  // A ProphetX slip opens ProphetX with its legs on the slip (its own add-to-slip link; a phone opens the app).
+  if (c.book === "prophetx") return ids.length && ids.every(i => /^[0-9a-f]{32}$/.test(i)) ? `<a class="nv" href="${PHONE ? "https://prophetx.onelink.me/E5Yi/autofill?deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + ids.join(",") : "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.join(",") + "&partner_id=ProphetX"}" target="_blank" rel="noopener" title="Open ProphetX with these legs on the slip">${text} ↗</a>` : text;
   if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i))) return text;
   return PHONE ? `<a class="nv" data-app="1" href="novigapp://events/${ids.join(",")}">${text} ↗</a>`
     : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${text} ↗</a>`;
@@ -1546,12 +1550,12 @@ function render() {
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
       `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${c.stub && !c.fair ? "—" : am(c.fair)}</div>` +
-      `<div class="num${LPAGE ? " both" : ""}">${priceCell(c) || `<span class="lab">${c.book === "dk" ? "DK" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${c.stub ? (c.nox ? "—" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x")}${c.book === "kalshi" && c.novig_x ? `<small style="display:block;color:var(--muted)" title="What Novig's slip pays for the same legs">NV ${c.novig_x.toFixed(2)}x</small>` : ""}`}</div>` +
+      `<div class="num${LPAGE ? " both" : ""}">${priceCell(c) || `<span class="lab">${c.book === "dk" ? "DK" : c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${c.stub ? (c.nox ? "—" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x")}${c.book === "kalshi" && c.novig_x ? `<small style="display:block;color:var(--muted)" title="What Novig's slip pays for the same legs">NV ${c.novig_x.toFixed(2)}x</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}${c.best ? `<small class="evbk" title="The EV, QK and QK $ on this row are at ${c.best === "kalshi" ? "Kalshi" : "Novig"}’s price, the better of the two">${c.best === "kalshi" ? "Kalshi" : "Novig"}</small>` : ""}</div>` +
       `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 && !c.stub ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
-      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
+      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost || c.book === "prophetx" ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
       betLine(c, group) + kbetLine(c) + lbetLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     const firstKept = cards.findIndex(c => c.head.ghost);
     rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + cards.map(({ head, others, g }, i) =>

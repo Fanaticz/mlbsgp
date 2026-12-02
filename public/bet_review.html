@@ -74,7 +74,7 @@
 </form>
 <div class="wrap" id="wrap" style="display:none">
   <div class="bar">
-    <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="dk">DraftKings</option></select>
+    <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="dk">DraftKings</option><option value="prophetx">ProphetX</option></select>
     <select id="flg"><option value="">Every league</option></select>
     <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select>
     <button type="button" id="again">Read results</button>
@@ -112,7 +112,7 @@ const pct = v => (v === null || !Number.isFinite(v) ? "—" : (v >= 0 ? "+" : "�
 const cls = v => (v === null || !Number.isFinite(v) ? "dim" : v >= 0 ? "pos" : "neg");
 const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
 const LG = { nba:"NBA", nfl:"NFL", nhl:"NHL", cbb:"CBB", cfb:"CFB", soccer:"Soccer" };
-const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA",
+const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA",
   kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinbastk:"NBA Stl + Blk", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer",
   kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynbastk:"NBA Stl + Blk", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB" };
 const BOOK = { kalshi:"Kalshi", novig:"Novig", polymarket:"Polymarket", dk:"DraftKings" };

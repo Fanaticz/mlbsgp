@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""ProphetX NBA SGP scan: the scanner's NBA slips, priced as ProphetX parlays.
+
+  python3 scan_prophetx.py --dry      # the slips it would ask, no price asked
+  python3 scan_prophetx.py            # ask them and print the best
+  python3 scan_prophetx.py --json     # one JSON event per line (server.js: the ProphetX NBA board)
+
+It began with a slip (Max, 12-2: Pritchard Over 3.5 assists + Over 19.5 PRA at +187 on
+ProphetX; can we do ProphetX). What it asks, per player with ProphetX props on a game that
+has not started, every leg an Over:
+  1  Points + Threes (the player's shrunk correlation, as on the Novig board).
+  2  His other pairs where r is at least --min-r: points + rebounds, points + assists,
+     rebounds + assists, rebounds + threes, assists + threes.
+  N  Combined stats: a stat with a combined stat it is part of, and two combined stats
+     that share a part (scan_kalshi.NEST_PAIRS, 15 pairings; Novig won't combine these).
+     The r is scan_kalshi.nest_r, his own games blended in, and 0.005 comes off the
+     slip's chance, as on the Kalshi board. --no-nest leaves them out.
+  T  Teammates: each team's two highest points lines, as unrelated legs
+     (scan.nba_mate_candidates has the measurement).
+
+Lines: ProphetX lists a ladder of Over / Under lines a stat (assists 0.5 to 12.5). A leg
+sits on Novig's main line where ProphetX lists it and Novig's book there is inside
+--max-spread; else on ProphetX's own line nearest even money with offers on both sides.
+
+Fair value: a leg on Novig's line is Novig's exchange book, devigged worst case. A leg on
+ProphetX's own line is its best Over offer and best Under offer, devigged the same way;
+the row is marked rough (~) when those two are wider apart than --max-spread. The legs are
+joined with the same Gaussian copula as the Novig board.
+
+Lines are read with the Trading API (PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY:
+POST /auth/login, GET /mm/get_sport_events, GET /v4/mm/get_multiple_markets). Read only:
+the script has no call that places, confirms or cancels anything.
+
+Price: a parlay on ProphetX is a request for quote to its market makers. The price asked
+here is the one its website shows a visitor who is not logged in (POST
+www.prophetx.co/parlay/public/api/v1/user/request, no key). It answers with the makers'
+offers, each a price and the stake it is good for; a slip's price is --stake dollars
+filled from the best offer down. That price is before ProphetX's fee, which is taken out
+of the price once logged in; its docs put the gap at "1-5% of implied probability",
+more on longer prices, and publish no formula. --fee (0.03) is taken here: the price's
+implied chance is raised by that share. Set it from a slip seen both ways. This call is
+not in ProphetX's published API: it can change or be refused without notice.
+"""
+import argparse
+import calendar
+import json
+import math
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
+import novig  # noqa: E402
+import price  # noqa: E402  shrunk_r
+import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
+import scan_kalshi as kal  # noqa: E402  the combined-stat r (nest_r), nothing of Kalshi's is asked
+import sgp  # noqa: E402  joint, american, devig_worst, prob, load
+
+API = os.environ.get("PROPHETX_API") or "https://cash.api.prophetx.co/partner"   # PROPHETX_API: its sandbox, https://api.sandbox.prophetx.dev/partner
+QUOTE = "https://www.prophetx.co/parlay/public/api/v1/user/request"
+NBA = 132            # ProphetX's tournament id for NBA games
+OVER, UNDER = 12, 13  # its outcome ids on an Over / Under market
+SUB = {"player_total_points": "pts", "player_total_rebounds": "reb", "player_total_assists": "ast",
+       "player_total_three_pointers_made": "tpm", "player_total_points_rebounds_assists": "pra",
+       "player_total_points_rebounds": "pr", "player_total_points_assists": "pa", "player_total_rebounds_assists": "ra"}
+ENDS = (" Total Points, Rebounds & Assists", " Total Points & Rebounds", " Total Points & Assists", " Total Rebounds & Assists",
+        " Total Three Pointers Made", " Total Points", " Total Rebounds", " Total Assists")
+WORD = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "pra": "PRA", "pr": "PTS+REB", "pa": "PTS+AST", "ra": "REB+AST"}
+PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
+PACE_S = 1.0          # between two price requests
+DUST = -2000          # an offer at a longer price-on than this is a placeholder, not a book
+_SESSION = {}
+
+
+def _http(url, body=None, headers=None, timeout=30):
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
+                                 headers=dict({"Content-Type": "application/json", "Accept": "application/json"}, **(headers or {})))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode() or "null")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode() or "null")
+        except ValueError:
+            return e.code, None
+
+
+def get(path, **query):
+    """A read of the Trading API, logged in once a run with the access and secret key."""
+    if "token" not in _SESSION:
+        ak, sk = os.environ.get("PROPHETX_ACCESS_KEY"), os.environ.get("PROPHETX_SECRET_KEY")
+        if not ak or not sk:
+            raise SystemExit("ProphetX keys are not set (PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY).")
+        st, j = _http(API + "/auth/login", {"access_key": ak, "secret_key": sk})
+        tok = ((j or {}).get("data") or {}).get("access_token")
+        if not tok:
+            raise SystemExit(f"ProphetX refused the key ({st}).")
+        _SESSION["token"] = tok
+    st, j = _http(API + path + ("?" + urllib.parse.urlencode(query) if query else ""), headers={"Authorization": "Bearer " + _SESSION["token"]}, timeout=60)
+    if st != 200 or not isinstance(j, dict):
+        raise SystemExit(f"ProphetX's {path} answered {st}.")
+    return j.get("data")
+
+
+def _best(side):
+    """The best price a buyer can take on one side of a line (American), or None."""
+    ps = [s["price"] for s in side if s.get("price") is not None and s["price"] > DUST and (s.get("quantity") or 0) > 0]
+    return max(ps, key=lambda am: 1 / sgp.prob(am)) if ps else None
+
+
+def px_lines(before=None):
+    """{normalised player name: {"event", "game", "starts" (ms), "lines": {stat: [row sorted by line]}}}
+    from ProphetX's Over / Under prop markets on NBA games that have not started. A row:
+    {"line", "market", "over": strike id, "under": strike id, "po", "pu": the best offer's
+    implied chance on each side or None}."""
+    evs = {}
+    for e in (get("/mm/get_sport_events", tournament_id=NBA) or {}).get("sport_events") or []:
+        if e.get("status") != "not_started":
+            continue
+        try:
+            starts = calendar.timegm(time.strptime(e["scheduled"][:19], "%Y-%m-%dT%H:%M:%S")) * 1000
+        except (KeyError, ValueError):
+            continue
+        if not before or starts < before:
+            evs[str(e["event_id"])] = (e.get("name") or "", starts)
+    out = {}
+    if not evs:
+        return out
+    got = get("/v4/mm/get_multiple_markets", event_ids=",".join(evs)) or {}
+    for eid, ms in got.items():
+        if eid not in evs:
+            continue
+        for m in (ms.get("markets") if isinstance(ms, dict) else ms) or []:
+            stat = SUB.get(m.get("sub_type"))
+            end = next((x for x in ENDS if (m.get("name") or "").endswith(x)), None)
+            if not stat or not end or m.get("status") != "active":
+                continue
+            who = out.setdefault(novig.norm(m["name"][:-len(end)]), {"event": int(eid), "game": evs[eid][0], "starts": evs[eid][1], "lines": {}})
+            if who["event"] != int(eid):
+                continue   # a name on two games tonight: keep the first, as novig.one_event does
+            rows = who["lines"].setdefault(stat, [])
+            for s in m.get("market_strikes") or []:
+                by = {side[0].get("outcome_id"): side for side in s.get("selections") or [] if side}
+                if s.get("status") != "active" or OVER not in by or UNDER not in by:
+                    continue
+                bo, bu = _best(by[OVER]), _best(by[UNDER])
+                rows.append({"line": float(s["strike"]), "market": m["id"], "over": by[OVER][0]["strike_id"], "under": by[UNDER][0]["strike_id"],
+                             "po": sgp.prob(bo) if bo is not None else None, "pu": sgp.prob(bu) if bu is not None else None})
+            rows.sort(key=lambda r: r["line"])
+    return out
+
+
+def pick_leg(stat, rows, nv_rows, max_spread):
+    """The leg for this stat: on Novig's main line where ProphetX lists it, else on
+    ProphetX's own line nearest even money with offers both ways. None when neither."""
+    ok = [r for r in nv_rows if scan.usable(r, max_spread)]
+    if ok:
+        main = scan.main_line(ok)
+        row = next((r for r in rows if r["line"] == main["line"]), None)
+        if row:
+            return {"stat": stat, "side": "over", "line": row["line"], "p": main["fo"], "fair": sgp.american(main["fo"]), "width": main["spread"],
+                    "id": row["over"], "market": row["market"], "src": "novig", "nv": main["ids"].get("over")}
+    two = [r for r in rows if r["po"] and r["pu"] and r["po"] + r["pu"] > 1]
+    if not two:
+        return None
+    fair = lambda r: sgp.devig_worst(r["po"], r["pu"])[0]   # noqa: E731
+    row = min(two, key=lambda r: (abs(fair(r) - 0.5) + (r["po"] + r["pu"] - 1), r["line"]))
+    return {"stat": stat, "side": "over", "line": row["line"], "p": fair(row), "fair": sgp.american(fair(row)), "width": row["po"] + row["pu"] - 1,
+            "id": row["over"], "market": row["market"], "src": "prophetx"}
+
+
+def leg_text(L):
+    return f"{math.floor(L['line']) + 1}+ {WORD[L['stat']]}"
+
+
+def candidates(a):
+    d, by = sgp.load()
+    key = {novig.norm(n): p for n, p in by.items()}
+    board = px_lines(a.before)
+    markets = novig.fetch("NBA", scan.STATS + (() if a.no_nest else tuple(kal.NEST_SERIES.values())))
+    out, nested, teams = [], [], {}
+    for nm, info in board.items():
+        p = key.get(nm)
+        if not p:
+            continue
+        _, nv = novig.ladder(markets, p["name"])
+        legs = {}
+        for stat, rows in info["lines"].items():
+            L = pick_leg(stat, rows, nv.get(stat, []), a.max_spread)
+            if L and a.leg_min <= L["p"] <= 1 - a.leg_min:
+                legs[stat] = L
+
+        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, event=info["event"], p=p, info=info):
+            j = sgp.joint(r, la["p"], lb["p"])
+            c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
+                 "team": p.get("team_abbr") or "", "starts": info["starts"], "game": info["game"], "legs": [dict(la), dict(lb)],
+                 "label": label or f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
+                 "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "prophetx", "event": event,
+                 "rough": any(L["src"] == "prophetx" and L["width"] > a.max_spread + 1e-9 for L in (la, lb))}
+            if kind:
+                c["kind"] = kind
+            return c
+        if "pts" in legs and "tpm" in legs:
+            r = price.shrunk_r(d, by, p, "pts", "tpm")[0]
+            # k threes are 3k points: a threes Over that forces the points Over is one leg, not two
+            if r > 0 and 3 * (math.floor(legs["tpm"]["line"]) + 1) <= legs["pts"]["line"]:
+                out.append(dict(row_of(1, r, legs["pts"], legs["tpm"]), main=True))
+        for x, y in PAIRS:
+            if x in legs and y in legs:
+                r = price.shrunk_r(d, by, p, x, y)[0]
+                if r is not None and r >= a.min_r:
+                    out.append(row_of(2, r, legs[x], legs[y]))
+        mean = {k: p.get(k + "_mean") for k in ("pts", "reb", "ast")}
+        own = None if a.no_nest else kal.nest_own(kal.nest_devs(p.get("recent_games") or []))
+        for x, y in () if a.no_nest or not all(mean.values()) else kal.NEST_PAIRS:
+            if x not in legs or y not in legs:
+                continue
+            la, lb = legs[x], legs[y]
+            # the lines must leave both ways open (25+ points with 25+ PRA is one leg)
+            if set(kal.NEST_PARTS[x]) < set(kal.NEST_PARTS[y]) and lb["line"] <= la["line"]:
+                continue
+            r = kal.nest_r(x, y, mean, own)
+            j = sgp.joint(r, la["p"], lb["p"]) - kal.NEST_ERR
+            if j <= 0:
+                continue
+            c = row_of(2, r, la, lb, kind="nest")
+            c.update(j=j, nest_r=r, nest_games=own[0] if own else 0, devig_r=sgp.devig_r(j, la["p"], lb["p"]), nest=f"{x}+{y}")
+            nested.append(c)
+        if "pts" in legs and p.get("team_abbr"):
+            teams.setdefault((info["event"], p["team_abbr"]), []).append((p, legs["pts"], row_of))
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+    for ps in teams.values():
+        ps.sort(key=lambda x: -x[1]["line"])
+        if len(ps) >= 2 and ps[1][1]["line"] >= scan.NBA_MATE_MIN:
+            (pa, la, mk), (pb, lb, _) = ps[0], ps[1]
+            out.append(mk(2, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
+                          label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates"))
+    out.sort(key=lambda c: (c["tier"], c["starts"], -c["r"]))
+    nested.sort(key=lambda c: (c["starts"], c["player"]))
+    out = (out[:a.max] if a.max else out) + (nested[:a.nest_max] if a.nest_max else nested)
+    return out, d
+
+
+def ask(c, stake):
+    """ProphetX's public price for the slip: (decimal for `stake` dollars filled from the best
+    offer down, dollars the offers cover, the best offer's American price), or (None, why)."""
+    body = {"marketLines": [{"sportEventId": c["event"], "marketId": L["market"], "outcomeId": OVER if L["side"] == "over" else UNDER,
+                             "lineId": L["id"], "line": L["line"]} for L in c["legs"]], "stake": stake}
+    st, j = _http(QUOTE, body, timeout=20)
+    if st in (403, 429):
+        return None, "refused"
+    if st != 200 or not isinstance(j, dict):
+        return None, "ProphetX won't combine these legs" if st == 400 else f"no price ({st})"
+    offers = sorted((o for o in ((j.get("data") or {}).get("offers") or []) if o.get("odds") is not None and (o.get("stake") or 0) > 0),
+                    key=lambda o: -(1 / sgp.prob(o["odds"])))
+    if not offers:
+        return None, "no maker answered"
+    left, pays = stake, 0.0
+    for o in offers:
+        take = min(left, o["stake"])
+        pays += take / sgp.prob(o["odds"])
+        left -= take
+        if left <= 1e-9:
+            break
+    filled = stake - left
+    return (pays / filled, sum(o["stake"] for o in offers), offers[0]["odds"]), None
+
+
+def finish(c, got, a):
+    raw, room, top = got
+    q = min(0.999, (1 / raw) * (1 + a.fee))   # the price's implied chance with ProphetX's fee in it
+    dec = 1 / q
+    p = c["j"]
+    b = dec - 1
+    qk = max(0.0, (p * b - (1 - p)) / b) * a.kelly * 100
+    c.update(fair=sgp.american(p), fair_x=1 / p, quote=q, raw_x=raw, slip_x=dec, slip=sgp.american(q), top=top, room=room,
+             ev=p * dec - 1, qk=qk, wager=qk * a.unit, at=time.time())
+    return c
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
+    ap.add_argument("--dry", action="store_true", help="list the slips, ask ProphetX for no price")
+    ap.add_argument("--max", type=int, default=300, help="ask at most this many pair and teammate slips (0: all)")
+    ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
+    ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
+    ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes")
+    ap.add_argument("--leg-min", type=float, default=0.15, help="a leg's fair chance is held between this and 1 less this")
+    ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest book a leg's fair value is read from")
+    ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")
+    ap.add_argument("--fee", type=float, default=0.03, help="ProphetX's fee, as a share added to the price's implied chance")
+    ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
+    ap.add_argument("--unit", type=float, default=250.0)
+    ap.add_argument("--kelly", type=float, default=0.25)
+    ap.add_argument("--top", type=int, default=25)
+    ap.add_argument("--first", default=None, help="accepted for server.js; not used")
+    ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
+    a = ap.parse_args()
+    t0 = time.time()
+
+    def emit(e):
+        if a.json:
+            print(json.dumps(e), flush=True)
+    cands, d = candidates(a)
+    emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnba",
+          "data": d["generated_at"][:10], "at": t0})
+    if a.dry:
+        for c in cands:
+            print(f"{c['player'][:30]:30s} {c['label'][:26]:26s} r {c['r']:+.2f} fair {sgp.american(c['j']):+5d}  legs "
+                  + " / ".join(f"{L['p']:.2f} ({L['src']})" for L in c["legs"]) + ("  ~" if c["rough"] else ""))
+        print(f"{len(cands)} slips, {sum(1 for c in cands if c['rough'])} rough")
+        return
+    rows, refused = [], 0
+    for c in cands:
+        got, why = ask(c, a.stake)
+        if got:
+            finish(c, got, a)
+            rows.append(c)
+            emit(dict(c, type="row"))
+        else:
+            refused += why == "refused"
+            emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
+            if not rows and refused >= 4:
+                # Its own line on stderr: server.js shows the last one as the board's error.
+                raise SystemExit("ProphetX is refusing this server's price requests. The lines read fine; the public quote is not answering.")
+        time.sleep(PACE_S)
+    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
+    if not a.json:
+        rows.sort(key=lambda c: -c["ev"])
+        for c in rows[:a.top or None]:
+            print(f"{c['ev']:+6.1%}  {c['player'][:28]:28s} {c['label'][:26]:26s} fair {c['fair']:+5d}  PX {c['slip']:+5d} (raw {sgp.american(1 / c['raw_x']):+d}, "
+                  f"best {c['top']:+.0f}, ${c['room']:.0f})" + ("  ~" if c["rough"] else ""))
+        print(f"{len(rows)} of {len(cands)} priced in {time.time() - t0:.0f}s")
+
+
+if __name__ == "__main__":
+    main()

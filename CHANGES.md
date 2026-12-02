@@ -2,6 +2,15 @@
 
 ## 2026-12-02 session
 
+### ProphetX NBA: a board of its own
+Max, 12-2, of a Pritchard slip at +187 on ProphetX: "can we do prophetx?"
+
+- **A new tab, ProphetX NBA** (`pxnba`; `.claude/skills/nba-sgp-fv/scan_prophetx.py`), on the Novig page, Fetch only like the DK board. Per player, every leg an Over: Points + Threes, his other pairs at r 0.25 or better, the 15 combined-stat pairings the Kalshi board asks (a stat with PRA, points + rebounds and the like; `scan_kalshi.nest_r`), and each team's top two scorers.
+- **Lines** are read with ProphetX's Trading API (`PROPHETX_ACCESS_KEY` / `PROPHETX_SECRET_KEY` in Railway; read only). A leg sits on Novig's main line where ProphetX lists it and is priced off Novig's book; where Novig has none, on ProphetX's own line nearest even money, priced off its best Over and Under offers and marked rough (~) when those are wider than 4c apart.
+- **The price** is the one prophetx.co shows a visitor who is not logged in (`/parlay/public/api/v1/user/request`, no key): the makers' offers, filled for $100 from the best down. That is before ProphetX's fee, which it takes out of the price once logged in and publishes no formula for (its docs: "1-5% of implied probability"). The board raises the price's implied chance by 3% (`--fee`) to allow for it. **Not yet checked against a logged-in slip**: compare one and set `--fee` from it. The call is not in ProphetX's published API and can change or be refused.
+- A slip's price links to ProphetX with the legs on the slip (its add-to-slip link; a phone opens the app). No per-slip refresh and no Discord button on this board; Auto-scan and alerts leave it out.
+- `/api/px/relay` in `server.js` is a temporary read-only relay used to build this (ProphetX's event and market lists only, behind a passcode). To be removed.
+
 ### Discord: every message names the game
 Max, 12-2: "On the discord pushes, can we include what game?? Grading bot is having a hard time"
 
