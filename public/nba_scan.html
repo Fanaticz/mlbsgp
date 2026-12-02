@@ -628,8 +628,10 @@ function booksPanel(c) {
   const top = Object.values(got).reduce((m, e) => (e.x > 1 && e.x > m ? e.x : m), 0);
   const line = b => {
     const e = got[b];
-    if (!e) return `<div class="bkr"><span class="bn">${BK[b]}</span><b>—</b><span></span><small>not asked for these legs yet</small></div>`;
-    if (!(e.x > 1)) return `<div class="bkr"><span class="bn">${BK[b]}</span><b>—</b><span></span><small>${esc(e.why || "no price")} · ${ago(serverNow() - e.at)}</small></div>`;
+    // A book with no price for these legs is a dash and nothing more (Max, 12-2: no need to say "Kalshi doesn't have"):
+    // when it was last asked, if it was, and the reason only as the line's hover text.
+    if (!e) return `<div class="bkr" title="Not asked for these legs yet"><span class="bn">${BK[b]}</span><b>—</b><span></span><small></small></div>`;
+    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${BK[b]}</span><b>—</b><span></span><small>${ago(serverNow() - e.at)}</small></div>`;
     return `<div class="bkr${e.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${BK[b]}</span><b>${bookLink(c, b, e, e.x.toFixed(2) + "x")}</b><span>${p ? pct(p * e.x - 1) : ""}</span>` +
       `<small>${e.own ? "this slip" : ""}${e.own ? " · " : ""}${ago(serverNow() - e.at)}${e.x >= top - 1e-9 && Object.values(got).filter(o => o.x > 1).length > 1 ? " · best" : ""}</small></div>`;
   };
