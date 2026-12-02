@@ -924,8 +924,14 @@ function nslip(c, on, last) {
   const more = paysMore(c);
   const inn = mine.length ? (() => { const st = total(mine), pays = mine.reduce((t, b) => t + b.stake * (b.x || 0), 0), all = mine.every(b => b.x > 1);
     return `<b>$${Math.round(st).toLocaleString()}${all ? ` at ${(pays / st).toFixed(2)}x` : ""}</b>` + (all ? `<small>pays $${Math.round(pays).toLocaleString()}</small>` : ""); })() : "";
-  const tag = !qk ? "" : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
-    `<span class="ktag no" title="What is already on this name on Novig and Kalshi covers this slip's QK $">NO ROOM</span>`;
+  // A Polymarket slip above fair (Max, 12-2: go for Polymarket) buys on the press: the server accepts Polymarket's best
+  // answer for the QK $ left (or the stake typed in the box) if it still pays within 1% of the price shown.
+  const pmBtn = pm && !c.ghost && !c.stub && c.ev > 0 && c.slip_x > 1 ? (amt => `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-pm="1" data-x="${c.slip_x}" data-stake="${amt}"${amt > 0 ? "" : ` data-need="1"`}` +
+    ` title="Buys this combo on Polymarket now: the QK $ left on this name, or the stake typed in the box. Not placed if Polymarket's price is more than 1% worse than shown or the slip is no longer above fair.">` +
+    `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : amt > 0 ? `Bet $${amt.toLocaleString()}` : "Bet a typed $"} at ${c.slip_x.toFixed(2)}x</button>`) : null;
+  const pmMsg = pm && KMSG.get(rk(c)) ? `<span class="kmsg">${esc(KMSG.get(rk(c)))}</span>` : "";
+  const tag = pmBtn ? pmBtn(left) + pmMsg : !qk ? pmMsg : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
+    `<span class="ktag no" title="What is already on this name on Novig and Kalshi covers this slip's QK $">NO ROOM</span>` + pmMsg;
   const save = c.ghost || c.stub ? "" : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
     ` title="The amount you bet on ${book}, if not the one on the button." />` +
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
@@ -1124,27 +1130,28 @@ async function kalshiBet(b) {
   // stake box has the cursor, but a poll or a rescan can re-price the row underneath: the server's "no more
   // than 1% worse" was then measured from a price that was never on screen.
   const shownX = parseFloat(b.dataset.x), shownStake = parseFloat(b.dataset.stake);
-  const stake = typed > 0 ? typed : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
+  const pm = c.book === "polymarket", BKN = pm ? "Polymarket" : "Kalshi";
+  const stake = typed > 0 ? typed : pm ? shownStake : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
   if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, open the row and type a stake."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
   if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
   KBETTING = true; b.disabled = true; KMSG.set(id, `placing $${stake}…`); render();
   let msg = "";
   try {
-    const r = await fetch("/api/nba/kalshi-bet", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
+    const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
                                                     body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: shownX > 1 ? shownX : c.book === "kalshi" ? c.slip_x : c.kalshi_x }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.bet) {
       const t = j.bet;
       msg = t.side === "yes" ? `Bought: $${t.stake} at ${t.x.toFixed(2)}x` + (t.contracts ? ` (${t.contracts.toFixed(2)} contracts)` : "") +
-          (j.first ? `. That was the $2 test of the button and it landed on the Yes side: the next press bets the full amount.` : "")
-        : t.side === "no" ? "WRONG SIDE: this landed on the No side of the combo. Close it on Kalshi. The button is now off."
-        : `Accepted at ${t.x.toFixed(2)}x, but no position showed within 9 seconds: look at your Kalshi positions before betting again.`;
+          (j.first ? `. That was the $2 test of the button and it landed on the ${pm ? "bought" : "Yes"} side: the next press bets the full amount.` : "")
+        : t.side === "no" ? `WRONG SIDE: this landed on the ${pm ? "sold" : "No"} side of the combo. Close it on ${BKN}. The button is now off.`
+        : `Accepted at ${t.x.toFixed(2)}x, but no position showed in time: look at your ${BKN} positions before betting again.`;
       if (t.side !== "no") bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); }
     } else msg = r.status >= 500 && !/may or may not/.test(j.error || "")   // the server failed or was restarting: the bet's fate is not known
-      ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your Kalshi positions.` : j.error || `not placed (${r.status})`;
-  } catch (e) { msg = "No answer from the server. The bet may or may not have gone in: look at your Kalshi positions."; }
+      ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your ${BKN} positions.` : j.error || `not placed (${r.status})`;
+  } catch (e) { msg = `No answer from the server. The bet may or may not have gone in: look at your ${BKN} positions.`; }
   KBETTING = false; KMSG.set(id, msg); render();
   setTimeout(kposLoad, 2500);
 }
@@ -1764,7 +1771,12 @@ function render() {
     rowsEl.querySelectorAll("[data-ks]").forEach(i => i.oninput = () => { i.value ? KSTAKE.set(i.dataset.ks, i.value) : KSTAKE.delete(i.dataset.ks);
       const kb = i.dataset.rec != null && i.closest(".s3").querySelector(".kb"), v = parseFloat(i.value), rec = parseFloat(i.dataset.rec);
       const verb = kb && kb.dataset.verb || "Bet";
-      if (kb) kb.textContent = v > 0 ? `${verb} $${v.toLocaleString()}` : rec > 0 ? `${verb} $${rec.toLocaleString()}` : verb; });
+      if (kb) kb.textContent = v > 0 ? `${verb} $${v.toLocaleString()}` : rec > 0 ? `${verb} $${rec.toLocaleString()}` : verb;
+      const pb = i.closest(".s3").querySelector("[data-pm]");
+      if (pb && !pb.classList.contains("arm")) {
+        pb.textContent = (v > 0 ? `Bet $${v.toLocaleString()}` : rec > 0 ? `Bet $${rec.toLocaleString()}` : "Bet a typed $") + ` at ${parseFloat(pb.dataset.x).toFixed(2)}x`;
+        if (v > 0 || rec > 0) pb.removeAttribute("data-need"); else pb.dataset.need = "1";
+      } });
     // "I bet $49" on a Novig slip: saved on this device at the price shown, the box's amount or the tag's.
     rowsEl.querySelectorAll("[data-nadd]").forEach(b => b.onclick = () => {
       const k = b.dataset.nadd, c = rowBy(k), box = b.closest(".s3").querySelector(".stake");

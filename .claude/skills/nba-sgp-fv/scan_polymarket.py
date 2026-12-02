@@ -55,8 +55,13 @@ read the makers' answers (GET /v1/rfqs/quotes?rfqId=), close the request (DELETE
 /v1/rfqs/{id}). A maker answers with buyPrice, what a buyer pays a contract; the
 lowest is taken. The fee is the combo taker curve on top, a contract at price p:
   p x [THETA x (1 - p) + 0.06 x (1 - p)^4],  THETA 0.0695 for every trade sent by API
-(docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). Nothing here accepts
-a quote or places an order: the script has no call that trades.
+(docs.polymarket.us/fees; 0.11 to 0.0695 by volume in the app). A pass accepts nothing.
+
+--bet (the Polymarket tab's Bet button; Max, 12-2: go for Polymarket) is the one call that
+trades: place() re-prices the slip, asks again and accepts the lowest answer
+(PUT /v1/rfqs/{id}/quotes/{quote}/accept, SIDE_BUY) only if it still pays what the row
+showed, less 1%, and is above today's fair value. What was bought is read off the
+account's position in the combo (GET /v1/portfolio/positions).
 
 Limits (docs.polymarket.us/api-reference/rate-limits, combos/overview): creating
 combos and requests share 1 a second, reading quotes is 1 a second, and an account may
@@ -156,10 +161,12 @@ def _signer():
     return _KEY
 
 
-def call(method, path, body=None, query=None, signed=True):
+def call(method, path, body=None, query=None, signed=True, retry=True):
     """(status, parsed JSON or {}) for one call: signed ones to the trading API,
     the rest to the public gateway. 429 and dropped connections are retried;
-    401 / 403 on a signed call raise Refused."""
+    401 / 403 on a signed call raise Refused. retry=False (an acceptance): a
+    dropped connection is not sent again, since the first may have been taken;
+    it comes back as status 0. A 429 is still retried: it was not taken."""
     url = (HOST if signed else GATEWAY) + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
     for attempt in range(6):
@@ -202,7 +209,7 @@ def call(method, path, body=None, query=None, signed=True):
                 raise Refused(f"{e.code} {err.get('message') or err.get('error') or ''}".strip())
             return e.code, err
         except OSError:
-            if attempt == 5:
+            if attempt == 5 or not retry:
                 return 0, {"message": "unreachable"}
             time.sleep(2 + 2 * attempt)
     return 429, {"message": "too many requests"}
@@ -719,6 +726,204 @@ def requote(c, a, kboard):
     return tidy(c), None
 
 
+UNREAD = object()   # position(): the account could not be read. Not the same as holding nothing.
+
+
+def position(sym):
+    """(contracts held in the combo, cost basis in dollars), (0.0, 0.0) when the account holds none,
+    or (UNREAD, None) when Polymarket did not answer the read. A combo is held under its own symbol
+    (docs: combos-takers, "Settlement and Positions"); a bought combo is a positive netPosition."""
+    def one(p):
+        try:
+            n = p.get("netPositionDecimal")
+            n = float(n if n is not None else p.get("netPosition") or 0)
+            cost = float(((p.get("cost") or {}).get("value")) or 0)
+            return n, cost
+        except (TypeError, ValueError, AttributeError):
+            return UNREAD, None
+    cursor = None
+    for page in range(20):   # the market filter first; failing that, every page of the account's positions
+        q = {"market": sym} if page == 0 else {"limit": 100, **({"cursor": cursor} if cursor else {})}
+        try:
+            st, d = call("GET", "/v1/portfolio/positions", query=q)
+        except Refused:
+            return UNREAD, None
+        if st != 200 or not isinstance(d, dict):
+            return UNREAD, None
+        pos = d.get("positions") or {}
+        if isinstance(pos, dict) and sym in pos:
+            return one(pos[sym])
+        if isinstance(pos, list):   # in case the map is ever sent as a list
+            hit = next((p for p in pos if isinstance(p, dict) and sym in (p.get("symbol"), p.get("marketSlug"), (p.get("marketMetadata") or {}).get("slug"))), None)
+            if hit:
+                return one(hit)
+        if page == 0:
+            continue
+        cursor = d.get("nextCursor")
+        if d.get("eof", True) or not cursor:
+            return 0.0, 0.0
+    return UNREAD, None
+
+
+def _quote(rfq, qid):
+    """The one quote as Polymarket has it now, or None when it can't be read."""
+    try:
+        st, d = call("GET", "/v1/rfqs/quotes", query={"rfqId": rfq, "quoteId": qid, "limit": 10})
+    except Refused:
+        return None
+    if st != 200:
+        return None
+    return next((q for q in d.get("quotes") or [] if q.get("id") == qid), None)
+
+
+def place(c, a, stake, min_x, min_ev):
+    """Buy the slip on Polymarket: the page's Bet button (--bet). The only code here that trades.
+    The legs are re-priced as a refresh does (reprice), the combo is made (it exists already: the
+    pass made it, and making it again returns the same symbol), a request for quote is sent for
+    `stake` dollars, and the lowest buyPrice is accepted (PUT /v1/rfqs/{rfq}/quotes/{id}/accept,
+    acceptedSide SIDE_BUY) only if the slip still pays at least `min_x` after the fee and is at
+    least `min_ev` above today's fair value. The maker then has a last look (3 seconds), and the
+    paired orders go in a second later. Whether anything was bought is read off the account's
+    position in the combo, against what it held before: a positive change is the slip bought (side
+    "yes"); a negative one would be the other side ("no"), and the server turns the button off.
+    Returns ({"bet": {...}, "row": c}, None) or (None, why)."""
+    if K.started(c, a.league):
+        return None, "not bet: the game has started"
+    if a.league == "cbb":
+        # A college row's fair values are Novig's as read on the pass, and reprice keeps them: one read
+        # more than HELD_S ago is not bet on (as on the Kalshi college board).
+        try:
+            age = time.time() - float(c["fv_at"]) if c.get("fv_at") else None
+        except (TypeError, ValueError):
+            age = None
+        if age is not None and age > K.HELD_S:
+            return None, (f"not bet: this slip's fair values were read {age / 60:.0f} minutes ago: press ↻ for today's, then bet")
+    why = reprice(c, a)
+    if why:
+        return None, why
+    _pace("post", POST_S)
+    st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]})
+    combo = d.get("combo") or {}
+    sym = combo.get("id") or combo.get("symbol")
+    if st not in (200, 201) or not sym:
+        return None, f"not bet: the combo could not be made ({st} {d.get('message') or d.get('error') or ''})".strip()
+    if combo.get("state") not in (None, "INSTRUMENT_STATE_OPEN"):
+        return None, f"not bet: the combo is not open ({combo.get('state')})"
+    if c.get("combo") and c["combo"] != sym:
+        return None, "not bet: Polymarket's combo for these legs is not the one the row was priced on. Press ↻, then bet"
+    c["combo"] = sym
+    pos0, cost0 = position(sym)
+    if pos0 is UNREAD:
+        return None, ("not bet: your Polymarket position in this combo could not be read just now, and a bet is told "
+                      "from what is already held. Nothing was sent: press Bet again.")
+    pos = cost = None
+    unread = False
+
+    def grew():
+        nonlocal pos, cost, unread
+        got, spent = position(sym)
+        unread = got is UNREAD
+        if unread:
+            return False
+        pos, cost = got, spent
+        return abs(pos - pos0) > 1e-6
+
+    unsure = "The bet may or may not have gone in: no position shows yet. Look at your Polymarket positions before pressing Bet again."
+    # The request is sized so that the contracts and the fee on them come to about the stake: a cash request
+    # buys stake / price contracts and the fee is charged on top (docs: fees, combo taker curve).
+    q0 = c.get("quote") if 0 < (c.get("quote") or 0) < 1 else None
+    cash = stake * (q0 / (q0 + fee(q0))) if q0 else stake
+    _pace("post", POST_S)
+    st, d = call("POST", "/v1/rfqs", {"symbol": sym, "cashOrderQty": f"{cash:.4f}", "restRemainder": False})
+    rfq = d.get("rfqId")
+    if st not in (200, 201) or not rfq:
+        return None, f"not bet: the request for quote was refused ({st} {d.get('message') or d.get('error') or ''})".strip()
+    accepted, best, why = False, None, None
+    try:
+        for _ in range(max(2, a.polls)):
+            time.sleep(a.wait / max(2, a.polls))
+            _pace("read", READ_S)
+            st, d = call("GET", "/v1/rfqs/quotes", query={"rfqId": rfq, "limit": 100})
+            if st != 200:
+                continue
+            best = None   # the answers as they stand on this read: one withdrawn since the last is not accepted
+            for q in d.get("quotes") or []:
+                try:
+                    bp = float(q.get("buyPrice") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if q.get("status", "QUOTE_STATUS_ACTIVE") == "QUOTE_STATUS_ACTIVE" and 0 < bp < 1 and q.get("id") and (not best or bp < best[0]):
+                    best = (bp, q["id"], q.get("buyQtyDecimal"))
+            if not best:
+                why = "not bet: no maker answered"
+                continue
+            p, x = sgp.prob(sgp.american(c["j"])), slip_x(best[0])
+            if x < min_x - 1e-9:
+                why = f"not bet: Polymarket now pays {x:.2f}x for ${stake:g}, under the {min_x:.2f}x asked for"
+                continue
+            if p * x - 1 < min_ev - 1e-9:
+                why = f"not bet: at {x:.2f}x the slip is {p * x - 1:+.1%} against today's fair value"
+                continue
+            bad = K.too_good(p * x - 1, x)
+            if bad:
+                return None, bad.replace("Kalshi", "Polymarket")
+            # Sent once: an acceptance that timed out may have been taken, and a second would be a second bet.
+            try:
+                st, d = call("PUT", f"/v1/rfqs/{rfq}/quotes/{best[1]}/accept", {"acceptedSide": "SIDE_BUY"}, retry=False)
+            except Refused as e:
+                st, d = 0, {"message": f"refused: {e}"}
+            accepted = True   # from here the request is closed by Polymarket, or must be left for the read below
+            said = f"{st} {d.get('message') or d.get('error') or ''}".strip()
+            if st not in (200, 201, 204):
+                if 400 <= st < 500 and st not in (401, 403, 408, 429):
+                    # Polymarket's own no (the quote was replaced or withdrawn): nothing was bought. One look all the same.
+                    time.sleep(2)
+                    if not grew():
+                        if unread:
+                            return None, f"Polymarket refused the acceptance ({said}), and your position could not be read to be sure. " + unsure
+                        return None, f"not bet: Polymarket did not take the acceptance ({said}). Nothing was bought: press Bet again."
+                    break
+                for _ in range(4):   # no clear answer is not a no: the position says which
+                    time.sleep(1.5)
+                    if grew():
+                        break
+                else:
+                    return None, f"Polymarket did not confirm the acceptance ({said}). " + unsure
+            break
+    finally:
+        if not accepted:
+            try:
+                call("DELETE", f"/v1/rfqs/{rfq}")
+            except Refused:
+                pass
+    if not accepted:
+        return None, why or "not bet: no maker answered"
+    # Last look (3 s) and the paired orders a second after: the quote's status says what the maker did,
+    # the position says what was bought.
+    status, order = None, None
+    for _ in range(8):
+        time.sleep(1.5)
+        q = _quote(rfq, best[1])
+        if q:
+            status, order = q.get("status"), q.get("rfqCreatorOrderId") or order
+        if status == "QUOTE_STATUS_DELETED":
+            break
+        if grew() and status in ("QUOTE_STATUS_EXECUTED", None):
+            break
+    if pos is None or abs(pos - pos0) <= 1e-6:
+        if status == "QUOTE_STATUS_DELETED" and not grew() and not unread:
+            return None, (f"not bet: the maker turned down {slip_x(best[0]):.2f}x in its last look. Nothing was bought: press Bet again.")
+        if not grew():
+            return None, (f"The acceptance of {slip_x(best[0]):.2f}x was sent (Polymarket has the quote as {status or 'unread'}). " + unsure)
+    x = slip_x(best[0])
+    finish(c, best[0], a.unit, a.kelly)
+    tidy(c)
+    bet = {"combo": sym, "stake": stake, "x": x, "quote": best[0], "order": order, "status": status,
+           "contracts": abs(pos - pos0), "cost": round(cost - cost0, 4) if cost is not None and cost > cost0 else cost,
+           "side": "yes" if pos > pos0 else "no", "at": time.time()}
+    return {"bet": bet, "row": c}, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk (nbaall: all four); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
@@ -728,6 +933,8 @@ def main():
     ap.add_argument("--kalshi", action="store_true", help="also ask Kalshi for the same slip where it lists every leg on the same line (needs the Kalshi key)")
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js: the Polymarket boards)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
+    ap.add_argument("--bet", action="store_true",
+                    help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a board (0: all; default 120, 80 on the three-leg boards)")
     ap.add_argument("--leg-min", type=float, default=0.30)
     ap.add_argument("--max-fair", type=float, default=0.0)
@@ -775,6 +982,15 @@ def main():
     have_kalshi = bool(os.environ.get("KALSHI_KEY_ID", "").strip() and os.environ.get("KALSHI_PRIVATE_KEY", "").strip())
     if not a.dry:
         _signer()   # no key, or one that can't be read: say so before anything is fetched
+    if a.bet:
+        ask_ = json.load(sys.stdin)
+        a.league = sport
+        try:
+            got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)))
+        except Refused as e:
+            got, why = None, f"Polymarket refused the request: {e}"
+        print(json.dumps(got if got else {"error": why}))
+        return
     if a.requote:
         c = json.load(sys.stdin)
         a.league = sport
