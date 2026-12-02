@@ -2,6 +2,21 @@
 
 ## 2026-12-02 session
 
+### ProphetX and Novig fetch at the same time
+Max, 12-2, a screenshot of the Novig page (Auto on, the button reading "Stop CBB and fetch"): "Why can't I run Novig and ProphetX at the same time??"
+
+- **Why**: the server runs one pass at a time on each "slot". ProphetX NBA was put on Novig's slot when it was built as a board on the Novig page. Auto-scan keeps that slot busy nearly all the time, so a ProphetX Fetch had to stop Auto-scan's pass, and Auto-scan's next pass waited on ProphetX's 20 minutes.
+- **Now** ProphetX NBA has a slot of its own (`NV_XRUN`, `nvOwnSlot` in `server.js`), as the Kalshi and Polymarket boards have. Its pass reads Novig's lines once at the start and then asks only ProphetX, so it puts nothing more on Novig. A ProphetX Fetch runs beside a Novig pass, Auto-scan's included; its button reads Fetch or Stop, never "Stop CBB and fetch"; stopping one leaves the other running, and Auto-scan no longer waits for it.
+- DK NBA is still on Novig's slot.
+- **Checked**: local server, passes stood in for by a script that waits: with a CBB pass running the ProphetX tab reports nothing busy and its Fetch starts; both run; Stop on ProphetX leaves CBB running; "Stop CBB and fetch" on NBA Team leaves ProphetX running; the Kalshi tab sees neither. **Not checked**: on Railway, with ProphetX and Novig answering.
+
+### NBA Team: "Scan failed: KeyError: 'SAS'"
+Max, 12-2, the same screenshot: "what's this error".
+
+- **Cause**: Novig had games up for later days with no team-total markets yet (SAS @ DAL, SAS @ NYK and six more). Matching a game to Pinnacle's, the pass looked up each team's full name, which it reads off the team-total market, and the line that was meant to skip a team with none looked it up first (`[full[away]] * (away in full)` in `nba_team_candidates`, `scan.py`). The first such game stopped the whole pass, so the tab kept the rows of earlier passes (75 minutes old in the screenshot). It fails only while Pinnacle answers and such a game is listed.
+- **Now** a team with no team-total market is matched to Pinnacle's by its code alone, as was intended.
+- **Checked** on the live board, 12-2: the pass's list of slips built from Novig's and Pinnacle's lines without asking a price. Before: `KeyError: 'SAS'`. After: 100 slips over 11 games. **Not checked**: a full priced pass.
+
 ### ProphetX NBA: a board of its own
 Max, 12-2, of a Pritchard slip at +187 on ProphetX: "can we do prophetx?"
 

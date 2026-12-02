@@ -2052,8 +2052,10 @@ def nba_team_candidates(d, by, a):
         for m in ms:
             if m["marketType"] == "TEAM_TOTAL" and m["outcomes"][0].get("subjectId") in sub:
                 full[sub[m["outcomes"][0]["subjectId"]]] = m["description"].rsplit(" ", 2)[0]
-        pg = pinnacle.college_match(pin, [away] + [full[away]] * (away in full), [home] + [full[home]] * (home in full),
-                                    ms[0]["startsTs"] / 1000) if pin else None
+        # (a team with no team-total market on Novig has no full name here: its code alone. `[full[away]] * (away in full)`
+        # read full[away] first, and the whole pass stopped with KeyError 'SAS', 12-2.)
+        pg = pinnacle.college_match(pin, [away, full[away]] if away in full else [away],
+                                    [home, full[home]] if home in full else [home], ms[0]["startsTs"] / 1000) if pin else None
         legs = {}
         for m in ms:
             t, typ = two_way(m), m["marketType"]
