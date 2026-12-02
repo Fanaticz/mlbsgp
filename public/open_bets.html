@@ -87,8 +87,8 @@
   <div class="bar">
     <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
     <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="For the Kalshi bets now under fair (negative expected profit at today's lines) or moved against the bet since it was made (the fair value has fallen, or the slip pays more now than was taken): asks Kalshi's makers what they would pay now for each combo (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
-    <button type="button" id="impb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="A bet tracker's export file (Pikkit: Export bets, a .csv with every linked book's bets). Its bets are saved in the bet history and its open ones listed here. The file's dollars, price and result are the record: they replace the ones typed on an “I bet” note of the same bet. No Kalshi row is added: Kalshi's bets are read from the account, so none is counted twice. Reading the same file again adds nothing twice.">Import export file</button>
-    <input type="file" id="impf" accept=".csv,text/csv,text/comma-separated-values,text/plain" style="display:none" />
+    <button type="button" id="impb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="The picture your bet tracker exports (Pikkit's open bets: one long picture, or several screenshots at once), or its .csv file. Its bets are saved in the bet history and its open ones listed here. Its dollars and price are the record: they replace the ones typed on an “I bet” note. Sent again later, nothing is added twice, and a bet held on Kalshi is not added.">Import bets</button>
+    <input type="file" id="impf" accept="image/*,.csv,text/csv,text/comma-separated-values,text/plain" multiple style="display:none" />
     <span class="sub" id="kal"></span>
   </div>
   <div class="note" id="note"></div>
@@ -247,12 +247,63 @@ function cashOf(b) {
 // double count Kalshi"; then: "Sometimes I round on the bot. So make this the source of truth always").
 // POST /api/nba/bet-import { csv, tz } keeps the file's bets in the server's ledger (both passcodes, as the bet
 // history): what it did with the rows is said in a line that stays on the page, and the bets are priced again.
+// A picture cut into pieces the reader can read: each 2.4 times as tall as it is wide, the next beginning halfway
+// down the last, so a card sliced by one piece's edge is whole in the next (Max, 12-2: "My file is a picture",
+// and of Pikkit's long one, "It gets cut off").
+const isPic = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|heif|gif)$/i.test(f.name);
+async function picTiles(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("the picture could not be opened (" + file.name + ")")); i.src = url; });
+    const W = img.naturalWidth, H = img.naturalHeight;
+    if (!W || !H) throw new Error("the picture could not be opened (" + file.name + ")");
+    const w = Math.min(W, 900), k = w / W, h = Math.round(H * k), th = Math.round(2.4 * w), step = Math.round(1.2 * w), tiles = [];
+    for (let y = 0; ; y += step) {
+      if (tiles.length >= 16) throw new Error("the picture is too long to read in one go (" + file.name + ")");
+      const hh = Math.min(th, h - y), c = document.createElement("canvas");
+      c.width = w; c.height = hh;
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, w, hh);
+      g.drawImage(img, 0, y / k, W, hh / k, 0, 0, w, hh);
+      tiles.push({ mime: "image/jpeg", data: c.toDataURL("image/jpeg", 0.9).split(",")[1] });
+      if (y + th >= h) break;
+    }
+    return tiles;
+  } finally { URL.revokeObjectURL(url); }
+}
+// The picked files as the request's body: pictures (all of them, each in pieces), else the one export file's text.
+async function importBody(files) {
+  const pics = files.filter(isPic), tz = new Date().getTimezoneOffset();
+  if (pics.length) { const pictures = []; for (const f of pics) pictures.push(await picTiles(f)); return { pictures, tz }; }
+  const f = files[0];
+  if (/\.(xlsx?|numbers|pdf)$/i.test(f.name)) throw new Error("that is not a picture or a .csv file (" + f.name + ")");
+  return { csv: await f.text(), tz, name: f.name };
+}
 let IMP = "", IMPING = false;
-const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
+const BOOKS = { pikkit:"No book", kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
 const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
 function impShow() { $("impb").style.display = KEY && KKEY ? "" : "none"; if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
 function impSaid(j) {
   const n = (v, one, many) => `${v.toLocaleString()} ${v === 1 ? one : many}`;
+  if (j.picture) {
+    // A card names no book: a bet held on Kalshi (by legs, dollars and price) is left out, one that is an "I bet"
+    // note is that note at the picture's dollars, the rest are kept with no book.
+    const p = [n(j.rows || 0, "bet", "bets")];
+    if (j.saved) p.push(`<b>${j.saved.toLocaleString()} saved</b>`);
+    if (j.same) p.push(`${j.same.toLocaleString()} already kept`);
+    if (j.updated) p.push(`${j.updated.toLocaleString()} brought up to date`);
+    if (j.notes) p.push(`${n(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the picture's dollars` + (j.changed ? ` (${j.changed.toLocaleString()} changed)` : ""));
+    if (j.kalshiHad) p.push(`${n(j.kalshiHad, "Kalshi buy", "Kalshi buys")} already kept`);
+    if (j.kalshi) p.push(`${n(j.kalshi, "bet", "bets")} held on Kalshi left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
+    if (j.slips) p.push(`${n(j.slips, "bet", "bets")} found on a board, and priced below`);
+    if (j.settledNew) p.push(`${n(j.settledNew, "settled bet", "settled bets")} never seen open: left out`);
+    if (j.loose) p.push(`${n(j.loose, "“I bet” note", "“I bet” notes")} on the picture's games ${j.loose === 1 ? "is" : "are"} not in it (left as ${j.loose === 1 ? "it is" : "they are"})`);
+    if (j.cut) p.push(`<b class="neg">${n(j.cut, "bet", "bets")} cut off at the picture's edge</b>: send a picture that shows ${j.cut === 1 ? "it" : "them"} whole`);
+    if (j.ntwice) p.push(`<span class="neg">${n(j.ntwice, "bet", "bets")} read two ways</span> (kept as “${esc((j.twice[0] || [])[0] || "")}”, also read as “${esc((j.twice[0] || [])[1] || "")}”): check ${j.ntwice === 1 ? "it" : "them"}`);
+    if (j.nbad) { const b = (j.bad || [])[0]; p.push(`<span class="neg">${n(j.nbad, "card", "cards")} not read</span>` + (b ? ` (${esc(b.why)})` : "")); }
+    if (!j.kalshiRead) p.push(`<span class="neg">the Kalshi account could not be read</span>: a bet of the picture that is held on Kalshi, and was not bought with the Bet button, may have been saved`);
+    return `<b>Picture read ${clock(Date.now())}</b>: ${p.join(" · ")}.`;
+  }
   const parts = [n(j.rows || 0, "row", "rows")];
   if (j.saved) parts.push(`<b>${j.saved.toLocaleString()} saved</b>`);
   if (j.same) parts.push(`${j.same.toLocaleString()} already kept`);
@@ -268,18 +319,18 @@ function impSaid(j) {
 }
 $("impb").onclick = () => { if (!IMPING) $("impf").click(); };
 $("impf").onchange = async () => {
-  const f = $("impf").files[0];
-  if (!f || IMPING) return;
-  IMPING = true; $("impb").disabled = true; $("impb").textContent = "Reading the file…";
+  const files = [...$("impf").files];
+  if (!files.length || IMPING) return;
+  const pic = files.some(isPic);
+  IMPING = true; $("impb").disabled = true; $("impb").textContent = pic ? "Reading the picture… (up to a minute)" : "Reading the file…";
   try {
-    const csv = await f.text();
-    const r = await fetch("/api/nba/bet-import", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ csv, tz: new Date().getTimezoneOffset() }) });
+    const r = await fetch("/api/nba/bet-import", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify(await importBody(files)) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || (r.status === 423 ? "the Kalshi passcode was refused" : r.status === 413 ? "the file is too large" : `server answered ${r.status}`));
+    if (!r.ok) throw new Error(j.error || (r.status === 423 ? "the Kalshi passcode was refused" : r.status === 413 ? "too much to send at once" : `server answered ${r.status}`));
     IMP = impSaid(j);
-  } catch (e) { IMP = `<b class="neg">Export file not read</b>: ${esc(e.message)}.`; }
+  } catch (e) { IMP = `<b class="neg">${pic ? "Picture" : "Export file"} not read</b>: ${esc(e.message)}.`; }
   $("impf").value = "";   // the same file can be picked again
-  IMPING = false; $("impb").disabled = false; $("impb").textContent = "Import export file";
+  IMPING = false; $("impb").disabled = false; $("impb").textContent = "Import bets";
   if (D) render(); else impShow();
   load();   // the new bets, priced
 };
@@ -333,7 +384,7 @@ function render() {
   }
   if (IMP) parts.unshift(IMP);
   if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
-  parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here. The open bets of the last export file read are listed too (Import export file): where the file has a noted bet, the file's dollars and price are the ones shown.`);
+  parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here. The open bets of the last picture or export file read are listed too (Import bets): where it has a noted bet, its dollars and price are the ones shown.`);
   // The bets asked, each with its answer, in a table at the top: among fifty bets the lines on the bets
   // themselves are not found (Max, 12-1: "cash out didn't work", with four read and four held), and a line of
   // prose a bet is a wall of text. Nearest to a sale first: the bid against fair, as a share of fair. A row goes to its bet.

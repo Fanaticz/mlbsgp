@@ -2,6 +2,21 @@
 
 ## 2026-12-02 session
 
+### The bet import reads Pikkit's picture
+Max, 12-2, after the import above took only a .csv: "Weird. It gets cut off", then "My file is a picture, not a pdf". Pikkit's export of his open bets is one long picture of bet cards, and its last card is sliced through at the bottom.
+
+- **Import bets** (the same button, renamed, on the Bet history page and on Open bets; same `POST /api/nba/bet-import`, now `{ pictures }` as well as `{ csv }`): pick the picture, or several at once (a second screenshot of what the long one cut off). The .csv still works.
+- **How a picture is read**: the page cuts it into pieces 2.4 times as tall as wide, each beginning halfway down the last (`picTiles`), so a card sliced by one piece's edge is whole in the next. The server has each piece read by the model the sheet screenshots use (`nvPictureCards`, the prompt is `NV_PIC_PROMPT`; four pieces at a time, about a minute for a long picture) and lays the pieces' cards over each other so each is one bet (`readPicture` in `betExport.js`).
+- **Every card is read twice** (the overlap), so a card the two reads disagree on is said in the answer ("1 bet read two ways"), and kept as the first read.
+- **A cut-off card is not saved**, and the answer counts it ("1 bet cut off at the picture's edge").
+- **The same bets again add nothing**: a card has no id, so a bet is known by its game day, legs, dollars and price. Today's picture sent again later adds only the new bets. Two bets alike in all of those are two bets where one picture shows both.
+- **The picture is the record**: a bet that is an "I bet" note (the same player and legs on the same game; dollars within about 1.6x, or a price within 5%; the nearest where a slip was bet more than once) is that note, at the picture's dollars. A Novig note keeps its own price: the picture's is Novig's quote before its parlay fee.
+- **Kalshi is not counted twice**: a card does not name its book. A bet of the picture that is held on Kalshi is left out and counted: the account's open positions are read at the import, and matched by legs, dollars (within 8%) and price (within 5%), with the Bet button's buys. Where the account can't be read the answer says so. A combo that comes in later from Kalshi's history removes a no-book bet of the picture with its legs and dollars.
+- **A bet with no note and not on Kalshi** is kept with no book ("No book (picture)"), at the picture's price. If it is a Novig parlay that price is before the fee, so a win would be overstated by the fee: bets noted with "I bet" do not have this.
+- **A settled card** the ledger never saw open is left out and counted. Only the open list has been seen, and what a settled card prints where an open one has its dollars is not known.
+- **Checked**: local server, with the reader and the Kalshi account stood in for by scripts. Three overlapping pieces of eight bets: each bet once, the cut card counted, the misread one said; three notes take the picture's dollars (typed $280 becomes $281, the second fill $105 its own bet); the Bet button's Kalshi buy and a Kalshi position with a spread leg are not saved; the same picture again adds nothing; a second picture adds only its new bet; a note typed after the picture takes its bet. Max's real picture through both pages in a phone-sized browser: cut into 8 pieces of 768 by 1,843, sent, no script errors. The live server has the key the reader needs.
+- **Not checked**: the model reading a real piece (no key in the session): the first real import is the test, and its answer line gives the count to compare with Pikkit's. How Pikkit shows a Kalshi bet, a single bet, or a settled one in the picture.
+
 ### Bets saved from an export file; the Kalshi Bet button asks twice
 Max, 12-2, a screenshot of Pikkit's open bets: "I can export my bets. Can you make them save when I do? Make sure to not double count Kalshi." Then: "Sometimes I round on the bot. So make this the source of truth always", "Every time, I'll update my Pikkit from today's bets. So it'll have previously listed bets on it", and "make the bet button on Kalshi also need to confirm it. Same place. I accidentally have hit it while scrolling".
 

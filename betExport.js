@@ -286,4 +286,126 @@ function readExport(text, opts) {
   return { columns: rows[0], bets, bad };
 }
 
-module.exports = { parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf };
+// ---- A tracker's picture of bets ----
+// Max, 12-2: "My file is a picture, not a pdf". The tracker's export is a long picture of bet cards, not a file
+// of rows: the server has it read a piece at a time (server.js nvPictureCards), and what was read comes here as
+// pictures -> pieces, top to bottom -> cards { title, status, amount, odds, legs: [{ pick, what, game, when }],
+// cut, book, league }. A card has no id, no time it was made and (as far as the picture shows) no book, so a
+// bet is known by what it is: its game day, its legs, its dollars and its price.
+const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+// "+177" / "-120" / "EVEN" / "2.77x" -> the decimal price
+function oddsOf(v) {
+  const t = clean(v).replace(/[−–]/g, '-').replace(/,/g, '');
+  if (/^even$/i.test(t)) return 2;
+  let m = t.match(/^([+-])\s*(\d+(?:\.\d+)?)$/);
+  if (m) { const n = Number(m[2]); return n >= 100 ? Math.round((m[1] === '+' ? 1 + n / 100 : 1 + 100 / n) * 10000) / 10000 : null; }
+  m = t.match(/^(\d+(?:\.\d+)?)\s*x?$/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (/\./.test(m[1]) || /x$/i.test(t)) return n > 1 ? Math.round(n * 10000) / 10000 : null;
+  return n >= 100 ? 1 + n / 100 : null;
+}
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// "6:30 PM" / "Dec 3 · 7:00 PM" / "Tomorrow 7:00 PM" -> when the game starts (ms), by the device's clock
+// (tz: its minutes behind UTC). A time with no day is today's; in the small hours, last evening's.
+function startOf(when, tz, now) {
+  const t = clean(when), m = t.match(/(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12; if (/p/i.test(m[3])) h += 12;
+  const min = Number(m[2] || 0), off = (Number.isFinite(tz) ? tz : 0) * 60000, L = new Date(now - off);   // the device's wall clock, in the UTC fields
+  let y = L.getUTCFullYear(), mo = L.getUTCMonth(), d = L.getUTCDate();
+  const md = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/i), sl = t.match(/\b(\d{1,2})\/(\d{1,2})\b/);
+  if (md || sl) {
+    mo = md ? MONTHS.indexOf(md[1].toLowerCase()) : Number(sl[1]) - 1; d = md ? Number(md[2]) : Number(sl[2]);
+    // the year that puts the day nearest now
+    const near = [y - 1, y, y + 1].map(Y => Date.UTC(Y, mo, d, h, min)).sort((a, b) => Math.abs(a - L.getTime()) - Math.abs(b - L.getTime()))[0];
+    return near + off;
+  }
+  if (/tomorrow/i.test(t)) d += 1;
+  else if (/yesterday/i.test(t)) d -= 1;
+  else if (!/today|tonight/i.test(t) && L.getUTCHours() < 5 && h >= 10) d -= 1;
+  return Date.UTC(y, mo, d, h, min) + off;
+}
+function cardOf(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const title = clean(c.title), status = clean(c.status), amount = clean(c.amount), odds = clean(c.odds);
+  const stake = /^\$?[\d,]+(?:\.\d+)?$/.test(amount.replace(/\s/g, '')) ? moneyOf(amount) : null;
+  const x = oddsOf(odds);
+  const legs = (Array.isArray(c.legs) ? c.legs : []).map(L => {
+    L = L && typeof L === 'object' ? L : {};
+    const raw = (clean(L.pick) + ' ' + clean(L.what)).trim(), teams = clean(L.game).split(/\s+(?:-|–|—|@|at|vs\.?|v)\s+/i).map(clean).filter(Boolean);
+    return Object.assign(legOf(raw), { raw, away: teams[0] || '', home: teams[1] || '', when: clean(L.when) });
+  }).filter(L => L.raw);
+  const n = Number((title.match(/(\d+)\s*-?\s*(?:leg|pick)/i) || [])[1]) || 0;
+  const cut = /top/i.test(c.cut) ? 'top' : /bottom/i.test(c.cut) || (n && legs.length < n) || !legs.length ? 'bottom' : '';
+  let why = '';
+  if (!cut) why = !(stake > 0) ? 'no dollars bet (' + (amount || 'empty') + ')' : !(x > 1) ? 'no price (' + (odds || 'empty') + ')' : n && legs.length > n ? 'more legs than its title says' : '';
+  const games = [...new Set(legs.map(L => (L.away && L.home ? L.away + ' @ ' + L.home : '')).filter(Boolean))];
+  const key = [stake === null ? amount : stake.toFixed(2), flat(odds), legs.map(L => flat(L.raw)).sort().join(';'), games.map(flat).sort().join(';')].join('|');
+  return { title, status, amount, odds, stake, x, legs, games, cut, why, whole: !cut && !why, key, book: clean(c.book), league: clean(c.league) };
+}
+// The cards of one picture, each once. Pieces overlap by half, so a card is read in two of them: the next
+// piece's whole cards begin where the last one's end, and are laid over them at the shift that agrees most.
+function cardsOfPicture(tiles) {
+  const lists = (Array.isArray(tiles) ? tiles : []).map(t => (Array.isArray(t) ? t : []).map(cardOf));
+  const seq = [], bad = [], twice = [];
+  let prev = [], cut = 0;
+  lists.forEach((list, ti) => {
+    list.forEach((c, i) => {
+      if (c.whole) return;
+      const edge = c.cut === 'top' ? i === 0 : c.cut === 'bottom' ? i === list.length - 1 : false;
+      // cut off by the picture itself (its first or last piece), not by a piece the next one covers
+      if (edge && ((c.cut === 'top' && ti === 0) || (c.cut === 'bottom' && ti === lists.length - 1))) cut++;
+      else if (!edge) bad.push({ line: ti + 1, why: (c.why || 'a card read in part') + ': ' + [c.title, c.amount, c.odds].filter(Boolean).join(' ').slice(0, 80) });
+    });
+    const whole = list.filter(c => c.whole);
+    let best = { d: prev.length, hits: 0 };
+    for (let d = 0; d < prev.length; d++) {
+      let hits = 0;
+      for (let j = 0; d + j < prev.length && j < whole.length; j++) if (prev[d + j].key === whole[j].key) hits++;
+      if (hits > best.hits) best = { d, hits };
+    }
+    const over = Math.min(prev.length - best.d, whole.length);
+    for (let j = 0; j < over; j++) if (prev[best.d + j].key !== whole[j].key) twice.push({ a: prev[best.d + j], b: whole[j] });
+    let add = whole.slice(over);
+    // no shift agrees (a piece read badly): still no card twice, by what each is
+    if (!best.hits && prev.length) { const pool = prev.map(c => c.key); add = whole.filter(c => { const i = pool.indexOf(c.key); if (i >= 0) pool.splice(i, 1); return i < 0; }); }
+    seq.push(...add);
+    if (whole.length) prev = whole;
+  });
+  return { cards: seq, cut, bad, twice };
+}
+// The bets of the pictures. Two pictures may show the same bets (the list sent again, a second screen of it):
+// a bet is counted as many times as the picture that shows it most does.
+function readPicture(pictures, opts) {
+  const tz = opts && Number.isFinite(Number(opts.tz)) ? Number(opts.tz) : 0, now = (opts && opts.now) || Date.now();
+  const kinds = new Map(), bad = [], twice = [];
+  let cut = 0, cards = 0;
+  (Array.isArray(pictures) ? pictures : []).forEach((tiles, pi) => {
+    const got = cardsOfPicture(tiles), mine = new Map();
+    cut += got.cut; cards += got.cards.length;
+    got.bad.forEach(b => bad.push({ line: b.line, why: (pictures.length > 1 ? 'picture ' + (pi + 1) + ', ' : '') + 'piece ' + b.line + ': ' + b.why }));
+    got.twice.forEach(t => twice.push([t.a, t.b].map(c => [c.amount, c.odds, c.legs.map(L => L.raw).join(' / ')].join(' ').slice(0, 120))));
+    for (const c of got.cards) { const k = mine.get(c.key) || mine.set(c.key, { c, n: 0 }).get(c.key); k.n++; }
+    for (const [key, k] of mine) { const had = kinds.get(key); if (!had || k.n > had.n) kinds.set(key, k); }
+  });
+  const bets = [];
+  for (const [key, { c, n }] of kinds) {
+    const starts = c.legs.map(L => startOf(L.when, tz, now)).filter(Boolean).sort((a, b) => a - b)[0] || null;
+    const day = new Date((starts || now) - tz * 60000).toISOString().slice(0, 10);
+    const who = [...new Set(c.legs.map(L => L.player).filter(Boolean))], allProps = c.legs.every(L => L.player);
+    const label = c.legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
+    const st = c.status, res = /open|pending|live|progress|upcoming/i.test(st) ? undefined : /\b(lost|loss|lose)\b/i.test(st) ? 'lost' : /\b(won|win)\b/i.test(st) ? 'won' : /push|void|refund|cancel/i.test(st) ? 'void' : undefined;
+    const book = bookOf(c.book) || 'pikkit', hash = require('crypto').createHash('sha1').update(day + '|' + key).digest('hex').slice(0, 18);
+    for (let i = 1; i <= n; i++) {
+      bets.push({ xid: 'pk' + hash + '-' + i, book, bookName: c.book ? c.book.slice(0, 40) : 'Pikkit (book not shown)', type: c.title.slice(0, 30).toLowerCase(), at: starts ? Math.min(now, starts - 60000) : now, stake: Math.round(c.stake * 100) / 100, x: c.x,
+        res, pnl: !res ? undefined : res === 'won' ? Math.round(c.stake * (c.x - 1) * 100) / 100 : res === 'lost' ? -c.stake : 0, settled: res ? now : null, open: !res, starts,
+        player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: c.games.length === 1 ? c.games[0] : '',
+        legs: c.legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
+        lg: leagueOf(c.league, '') });
+    }
+  }
+  return { cards, bets: bets.sort((a, b) => (a.starts || 0) - (b.starts || 0)), cut, bad, twice };
+}
+
+module.exports = { parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture };
