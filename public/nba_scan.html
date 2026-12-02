@@ -835,9 +835,13 @@ const kposAt = h => h.cost > 0 && h.contracts > 0 ? ` (${(h.contracts / h.cost).
 const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 // One bankroll (Max, 11-28: same risk, it's all one bankroll): what is on a player counts against his QK $
 // whichever book it is on. Novig has no account to read, so its side is this device's "I bet this" notes.
+// With them, the open bets the tracker's picture brought in that are no note of this device (FBETS, sent with
+// the Kalshi positions; Max, 12-2: "Not adding all the bets together for a player").
+let FBETS = [];
+const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
-  return name.length < 5 ? 0 : total(liveBets().filter(b => pageOf(b.board) === "novig" && plain(b.player).includes(name))); };
+  return name.length < 5 ? 0 : total(liveBets().filter(b => pageOf(b.board) === "novig" && plain(b.player).includes(name))) + fileOn(name); };
 // The Novig page drawn as the Kalshi tabs are (Max, 11-28: group Novig like we do Kalshi; take a fresh view of
 // the board): one card a name (a player, or a game on the team and college tabs) over every tab's slips, a
 // header with what is on that name on both books against one slip's QK $, then every slip of the name, none
@@ -849,7 +853,7 @@ function nameOn(c) {
   const name = plain(c.player || ""), none = { h: [], kal: 0, nov: 0, on: 0 };
   if (name.length < 5) return none;
   const h = KPOS.filter(x => x.contracts > 0 && plain(x.title).includes(name)).sort((a, b) => b.cost - a.cost);
-  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => (pageOf(b.board) === "novig" || POLY(b.board)) && plain(b.player).includes(name)));   // the bets noted on this device: Novig's and Polymarket's
+  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => (pageOf(b.board) === "novig" || POLY(b.board)) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's and Polymarket's, and the tracker's picture's
   return { h, kal, nov, on: kal + nov };
 }
 // "Over" his QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his
@@ -926,7 +930,7 @@ async function kposLoad() {
   try {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
+    if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
     else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   if (S) render();

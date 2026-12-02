@@ -3675,7 +3675,13 @@ app.post('/api/nba/kalshi-cashouts', async (req, res) => {
 app.get('/api/nba/kalshi-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   if (!nvKalshiAuth(req, res)) return;
-  nvKposRead().then(() => res.json({ positions: NV_KPOS.list, error: NV_KPOS.error, at: NV_KPOS.at, now: Date.now() }));
+  // `file`: the open bets a tracker's picture or export file brought in that are no note of a device and not on
+  // Kalshi (Max, 12-2, a player's header short of his picture's Novig bets: "Not adding all the bets together
+  // for a player"). The page counts them on their player with the positions and its own notes.
+  const now = Date.now();
+  const file = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && !b.res && b.book !== 'kalshi' && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
+    .map(b => ({ player: b.player, stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }));
+  nvKposRead().then(() => res.json({ positions: NV_KPOS.list, error: NV_KPOS.error, at: NV_KPOS.at, now: Date.now(), file }));
 });
 
 // ---- Open bets (public/open_bets.html) --------------------------------------
