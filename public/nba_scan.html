@@ -605,6 +605,13 @@ function booksOf(c) {
 }
 const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);   // the slip's fair chance: a book's EV is fairP x its price - 1
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
+// ProphetX's add-to-slip link (Max, 12-2: ProphetX links don't work). prophetx.co's own code (its web bundle,
+// read 12-2) reads ?action=addtobetslip&line_ids=<market line ids>&partner_id=<code>, needs a partner_id, looks
+// each line up and puts it on the trade slip. The phone's link was prophetx.onelink.me/E5Yi/autofill?...: E5Yi
+// is ProphetX's referral template and "autofill" a short link it does not have. A phone now opens the same web
+// link (the app takes it where it claims prophetx.co; the site fills the slip where not).
+const pxUrl = ids => Array.isArray(ids) && ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(i || "")) ?
+  "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.map(encodeURIComponent).join(",") + "&partner_id=ProphetX" : "";
 // A book's price as a link to the slip there, where there is one: Novig and ProphetX open with the legs on the
 // slip, Kalshi opens the combo it made (or the game), Polymarket the game.
 function bookLink(c, b, e, text) {
@@ -618,10 +625,7 @@ function bookLink(c, b, e, text) {
   if (b === "kalshi") return /^KXMVE[A-Z0-9-]+$/.test(e.combo || "") ? a("https://kalshi.com/combos?marketTicker=" + e.combo, "Open this combo on Kalshi") :
     /^https:\/\/kalshi\.com\//.test(e.url || "") ? a(e.url, "Open this game on Kalshi") : text;
   if (b === "polymarket") return /^https:\/\/polymarket\.us\//.test(e.url || "") ? a(e.url, "Open this game on Polymarket (build the combo there)") : text;
-  if (b === "prophetx" && Array.isArray(e.ids) && e.ids.length && e.ids.every(i => /^[0-9a-f]{32}$/.test(i))) {
-    return a(PHONE ? "https://prophetx.onelink.me/E5Yi/autofill?deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + e.ids.join(",") :
-      "https://www.prophetx.co/?action=addtobetslip&line_ids=" + e.ids.join(",") + "&partner_id=ProphetX", "Open ProphetX with these legs on the slip");
-  }
+  if (b === "prophetx" && pxUrl(e.ids)) return a(pxUrl(e.ids), "Open ProphetX with these legs on the slip");
   return text;
 }
 // Novig's price under a Kalshi, Polymarket or ProphetX slip's own (Max, 12-2: always show Novig), in amber where it pays at least as much.
@@ -1497,7 +1501,7 @@ const nvLink = (c, text) => {
   if (c.book === "kalshi" && /^https:\/\/kalshi\.com\//.test(c.url || "")) return `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Kalshi (build the combo there)">${text} ↗</a>`;
   const ids = (c.legs || []).map(L => L.id);
   // A ProphetX slip opens ProphetX with its legs on the slip (its own add-to-slip link; a phone opens the app).
-  if (c.book === "prophetx") return ids.length && ids.every(i => /^[0-9a-f]{32}$/.test(i)) ? `<a class="nv" href="${PHONE ? "https://prophetx.onelink.me/E5Yi/autofill?deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + ids.join(",") : "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.join(",") + "&partner_id=ProphetX"}" target="_blank" rel="noopener" title="Open ProphetX with these legs on the slip">${text} ↗</a>` : text;
+  if (c.book === "prophetx") return pxUrl(ids) ? `<a class="nv" href="${esc(pxUrl(ids))}" target="_blank" rel="noopener" title="Open ProphetX with these legs on the slip">${text} ↗</a>` : text;
   if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i))) return text;
   return PHONE ? `<a class="nv" data-app="1" href="novigapp://events/${ids.join(",")}">${text} ↗</a>`
     : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${text} ↗</a>`;

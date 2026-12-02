@@ -2,6 +2,13 @@
 
 ## 2026-12-02 session
 
+### ProphetX links: the phone's link was a guess
+Max, 12-2: ProphetX links don't work.
+
+- **What it was**: on a phone a ProphetX slip's price and BET link went to `prophetx.onelink.me/E5Yi/autofill?deep_link_value=addtobetslip&...`. `E5Yi` is ProphetX's referral template (its referral links are `E5Yi/<code>`); `autofill` is no short link of theirs.
+- **Now** a phone and a computer both open `https://www.prophetx.co/?action=addtobetslip&line_ids=<ids>&partner_id=ProphetX` (`pxUrl` in `public/nba_scan.html`). Read 12-2 from prophetx.co's own script bundle: the site takes `action=addtobetslip`, `line_ids` (or `line_id`, `lineID`, `deep_link_sub2`), needs a `partner_id` (or `deep_link_sub1`), looks each line up at `/trade/public/api/v1/market-lines/<id>` and puts it on the trade slip, with "unavailable" when it can't find one. A leg id is no longer required to be 32 hex characters to be linked.
+- **Not checked**: tapping a link (ProphetX could not be reached from the session); whether the ids the board carries (the Trading API's `strike_id`) are the site's market line ids, though the board's price is asked with them; whether the phone app takes the link or leaves it to the browser.
+
 ### Fold all, Hide maxed, and ↻ on a player
 Max, 12-2: add fold all / open all button; and add "hide maxed out players" button; and a refresh player button.
 
