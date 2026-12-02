@@ -4167,7 +4167,7 @@ function nvExportAttach(b) {
   const slip = nvLedgerSlip(hit.row);
   if (!slip.row) return false;
   if (fair && fair.obs && !(b.p0 > 0)) { b.p0 = fair.obs.p; b.p0at = fair.obs.at; }
-  b.row = slip.row; b.board = hit.league; b.key = String(hit.row.key || ''); b.team = String(hit.row.team || '');
+  b.row = slip.row; b.board = hit.league; delete b.boardGuess; b.key = String(hit.row.key || ''); b.team = String(hit.row.team || '');
   b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : null; b.r = slip.r; b.rough = slip.rough;
   // (the legs stay the file's, without a fair chance: the row's are today's, not the bet's)
   return true;
@@ -4202,7 +4202,7 @@ function nvExportPrice() {
         const slip = nvLedgerSlip(row);
         if (!slip.row) return;
         delete b.noRow;
-        b.row = slip.row; b.board = 'nba'; b.key = String(row.key || ''); b.team = String(row.team || '');
+        b.row = slip.row; b.board = 'nba'; delete b.boardGuess; b.key = String(row.key || ''); b.team = String(row.team || '');
         if (Number(row.starts) > 0) b.starts = Number(row.starts);
         b.r = slip.r; b.rough = slip.rough; b.built = true;
         nvFairNote('nba', row);
@@ -4278,8 +4278,9 @@ function nvLedgerImport(text, tz) {
   // left as they are (the file may not be every bet), and said.
   for (const n of notes) { const sp = span[n.book]; if (n.via === 'note' && n.book !== 'kalshi' && sp && n.at > sp[0] && n.at < sp[1]) out.loose++; }
   for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) out.slips++;
+  if (nvExportBoards()) out.boards = true;
   out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
-  if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips) nvLedgerSave();
+  if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips || out.boards) nvLedgerSave();
   NV_REVIEW.at = 0;   // the Open bets page prices the new list, not the last minute's
   console.log('[ledger] export file read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date, ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read');
@@ -4477,8 +4478,9 @@ function nvLedgerPicture(read, kalshiRead) {
   // Typed notes for the picture's games that are no bet of it: left as they are (the picture may be cut off), and said.
   for (const n of notes) if (!used.has(n) && n.starts >= lo - 3600000 && n.starts <= hi + 3600000) out.loose++;
   for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) out.slips++;
+  if (nvExportBoards()) out.boards = true;
   out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
-  if (out.saved || out.updated || out.notes || out.slips) nvLedgerSave();
+  if (out.saved || out.updated || out.notes || out.slips || out.boards) nvLedgerSave();
   NV_REVIEW.at = 0;
   console.log('[ledger] picture read: ' + out.rows + ' cards, ' + out.saved + ' kept, ' + out.same + ' already kept, ' + out.updated + ' brought up to date, ' + out.notes + ' were notes (' + out.changed + ' given the picture\'s numbers), ' +
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' on Kalshi left out, ' + out.settledNew + ' settled and not seen open, ' + out.cut + ' cut off, ' + out.nbad + ' not read, ' + out.ntwice + ' read two ways');
@@ -4579,6 +4581,34 @@ function nvHistoryBoard(lg, legs) {
   return stats.includes('points') && stats.includes('threes') ? 'kalshinba3' : 'kalshinba';
 }
 for (const b of Object.values(NV_LEDGER)) if (b && b.via === 'history' && !b.board) b.board = nvHistoryBoard(b.lg, b.legs);   // the ones brought in before this
+// An export file's or a picture's bet that no note or scanner row claimed (Max, 12-2: "how can we make it put
+// everything in a category?"): its board worked out from its book, league and legs, as a Kalshi history bet's is
+// above. ProphetX and DK NBA slips are those boards'; an NBA slip with a team leg (spread, total, team total,
+// moneyline) is NBA Team's, one with steals or blocks NBA Stl + Blk's, one player's one stat at two lines a
+// Ladder's; NHL props are NHL's and its lines NHL Lines'. A league with no board of its own is filed under it.
+// `boardGuess` says the board was worked out, so a scanner row found later (nvExportAttach) still takes its place.
+const NV_TEAM_STATS = new Set(['spread', 'moneyline', 'total', 'team total', '']);
+function nvExportBoard(b) {
+  const lg = String(b.lg || 'other'), legs = Array.isArray(b.legs) ? b.legs : [];
+  if (lg === 'nba' && b.book === 'prophetx') return 'pxnba';
+  if (lg === 'nba' && b.book === 'dk') return 'dknba';
+  const props = legs.length > 0 && legs.every(L => L && L.who && !NV_TEAM_STATS.has(String(L.stat || '')));
+  const ladder = props && legs.length >= 2 && new Set(legs.map(L => L.who + '|' + L.stat)).size === 1;
+  if (lg === 'nba') return !props ? 'nbateam' : legs.some(L => ['stl', 'blk', 'stk'].includes(L.stat)) ? 'nbastk' : ladder ? 'ladder' : 'nba';
+  if (lg === 'nfl') return ladder ? 'nflladder' : 'nfl';
+  if (lg === 'nhl') return props ? 'nhl' : 'nhllines';
+  return lg;
+}
+function nvExportBoards() {
+  let n = 0;
+  for (const b of Object.values(NV_LEDGER)) {
+    if (!b || b.via !== 'export' || b.book === 'kalshi' || (b.board && !b.boardGuess)) continue;
+    const want = nvExportBoard(b);
+    if (want && want !== b.board) { b.board = want; b.boardGuess = true; n++; }
+  }
+  return n;
+}
+if (nvExportBoards()) nvLedgerSave();   // the ones brought in before this
 let NV_BACKFILLING = false;
 function nvLedgerBackfill() {
   if (NV_BACKFILLING || !NV_KALSHI_ON) return Promise.resolve({ error: NV_KALSHI_ON ? 'already reading' : 'the Kalshi boards are off' });
@@ -4778,6 +4808,7 @@ if (SCAN_DB.on) {
     if (!Object.keys(NV_LEDGER).length) {
       const list = await SCAN_DB.loadBets();
       for (const b of list) if (b && b.id && !NV_LEDGER[b.id]) NV_LEDGER[b.id] = b;
+      nvExportBoards();
       if (list.length) { console.log('[db] the ledger file was empty: ' + list.length + ' bets read back from the database'); nvLedgerSave(); }
     }
     SCAN_DB.syncBets(NV_LEDGER, nvBetSig);
