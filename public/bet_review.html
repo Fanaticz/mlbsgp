@@ -54,7 +54,8 @@
   .grade { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; }
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; }
-  .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
+  .tag { background:#4a5566; color:#e3e8ee; }
+  .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; } .tag.prophetx { background:#5b3a78; color:#ead6fb; }
   .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
   .empty { padding:40px 22px; text-align:center; color:var(--muted); }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
@@ -79,7 +80,10 @@
     <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select>
     <button type="button" id="again">Read results</button>
     <button type="button" class="ghost" id="hist" title="Every combo the Kalshi account has had settled, with its legs, dollars in and result. These were bought before bets were kept, so they have no fair value: they count in the results, not in the edges.">Bring in Kalshi's history</button>
+    <button type="button" id="imp" title="Pick the file your bet tracker exports (Pikkit: Export bets, a .csv). Every bet in it is kept here with the book's own dollars, price and result. The same file, or a later one, can be read again: nothing is added twice, and no Kalshi row is added (Kalshi's bets come from the account).">Import export file</button>
+    <input type="file" id="impfile" accept=".csv,text/csv,text/comma-separated-values,text/plain" style="display:none" />
   </div>
+  <div class="note" id="impnote" style="display:none"></div>
   <div class="note" id="warn"></div>
   <div class="tiles" id="tiles"></div>
   <div class="note" id="read"></div>
@@ -111,11 +115,11 @@ const sgn = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString(undef
 const pct = v => (v === null || !Number.isFinite(v) ? "—" : (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
 const cls = v => (v === null || !Number.isFinite(v) ? "dim" : v >= 0 ? "pos" : "neg");
 const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
-const LG = { nba:"NBA", nfl:"NFL", nhl:"NHL", cbb:"CBB", cfb:"CFB", soccer:"Soccer" };
+const LG = { nba:"NBA", nfl:"NFL", nhl:"NHL", cbb:"CBB", cfb:"CFB", soccer:"Soccer", mlb:"MLB", wnba:"WNBA", other:"Other" };
 const BOARD = { nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA",
   kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinbastk:"NBA Stl + Blk", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer",
   kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynbastk:"NBA Stl + Blk", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB" };
-const BOOK = { kalshi:"Kalshi", novig:"Novig", polymarket:"Polymarket", dk:"DraftKings" };
+const BOOK = { kalshi:"Kalshi", novig:"Novig", polymarket:"Polymarket", dk:"DraftKings", prophetx:"ProphetX", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock", hardrockbet:"Hard Rock", betrivers:"BetRivers", thescorebet:"theScore Bet", thescore:"theScore", underdog:"Underdog", prizepicks:"PrizePicks", sporttrade:"Sporttrade", other:"Other" };
 
 function lock(msg) { $("wrap").style.display = "none"; $("lock").style.display = ""; $("lockmsg").textContent = msg; $("pass").focus(); }
 $("lock").onsubmit = e => {
@@ -152,6 +156,10 @@ async function load(settle, hist) {
     $("wrap").style.display = "";
     $("status").textContent = `${j.bets.length} bet${j.bets.length === 1 ? "" : "s"} kept` + (j.history ? (j.history.error ? ` · Kalshi's history not read: ${j.history.error}` : ` · ${j.history.kept} combos from Kalshi's history`) : "");
     if (j.history && j.history.error) $("status").className = "sub err";
+    // (a book an export file brought in is in the list of books too)
+    const bks = [...new Set(["kalshi", "novig", "polymarket", "dk", "prophetx"].concat(j.bets.map(b => b.book)))].filter(Boolean), curb = $("fbook").value;
+    $("fbook").innerHTML = `<option value="">Every book</option>` + bks.map(k => `<option value="${esc(k)}">${esc(BOOK[k] || k)}</option>`).join("");
+    $("fbook").value = bks.includes(curb) ? curb : "";
     const lgs = [...new Set(j.bets.map(b => b.lg))].sort(), cur = $("flg").value;
     $("flg").innerHTML = `<option value="">Every league</option>` + lgs.map(l => `<option value="${esc(l)}">${esc(LG[l] || l)}</option>`).join("");
     $("flg").value = lgs.includes(cur) ? cur : "";
@@ -159,6 +167,43 @@ async function load(settle, hist) {
   } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not loaded: " + e.message; }
   BUSY = false; $("again").disabled = false;
 }
+// The export file of a bet tracker (Max, 12-2: "I can export my bets. Can you make them save when I do? Make
+// sure to not double count Kalshi", then "make this the source of truth always"). The file's text goes to
+// POST /api/nba/bet-import, which keeps its bets in the ledger and says what it did with each row: a bet already
+// kept is brought up to date, an "I bet" note takes the file's dollars, price and result, and a Kalshi row is
+// never added (the account is read for those).
+const n1 = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many || one + "s"}`;
+function importSaid(j) {
+  const p = [];
+  if (j.saved) p.push(`<b>${n1(j.saved, "bet")} saved</b>`);
+  if (j.updated) p.push(`${j.updated} brought up to date`);
+  if (j.same) p.push(`${j.same} already kept, unchanged`);
+  if (j.notes) p.push(`${n1(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the file's dollars and price` + (j.changed ? ` (${j.changed} differed from what was typed)` : ""));
+  if (j.kalshiHad) p.push(`${n1(j.kalshiHad, "Kalshi buy")} already kept from the Bet button`);
+  if (j.kalshi) p.push(`<b>${n1(j.kalshi, "Kalshi row")} left out</b> (${usd(j.kalshiIn || 0)}): Kalshi's bets are read from the account, so none is counted twice`);
+  if (j.slips) p.push(`${j.slips} matched to a slip on the boards`);
+  if (j.loose) p.push(`${n1(j.loose, "“I bet” note")} from the file's days ${j.loose === 1 ? "is" : "are"} not in the file: left as noted`);
+  if (j.nbad) p.push(`<span class="neg">${n1(j.nbad, "row")} not read</span>` + (j.bad && j.bad.length ? ` (${j.bad.slice(0, 3).map(b => "line " + b.line + ": " + esc(b.why)).join("; ")}${j.nbad > 3 ? "; …" : ""})` : ""));
+  const books = Object.entries(j.books || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(BOOK[k] || k)} ${n}`).join(", ");
+  return `<b>Export file read</b>: ${n1(j.rows, "row")}${books ? " (" + books + ")" : ""} · ` + (p.join(" · ") || "nothing in it to keep") + ".";
+}
+$("imp").onclick = () => { if (!KEY || !KKEY) return load(false); $("impfile").value = ""; $("impfile").click(); };
+$("impfile").onchange = async () => {
+  const f = $("impfile").files[0];
+  if (!f) return;
+  const say = (html, bad) => { $("impnote").style.display = ""; $("impnote").innerHTML = bad ? `<b class="neg">Export file not read</b>: ${esc(html)}.` : html; };
+  $("imp").disabled = true; $("imp").textContent = "Reading…";
+  try {
+    if (/\.(xlsx?|numbers|pdf)$/i.test(f.name)) throw new Error("that is not a .csv file (" + f.name + "): export the bets as CSV");
+    const csv = await f.text();
+    const r = await fetch("/api/nba/bet-import", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ csv, tz: new Date().getTimezoneOffset(), name: f.name }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    say(importSaid(j));
+    BUSY = false; await load(false);
+  } catch (e) { say(e.message, true); }
+  $("imp").disabled = false; $("imp").textContent = "Import export file";
+};
 $("again").onclick = () => load(true);
 $("hist").onclick = () => load(false, true);
 ["fbook", "flg", "fdays"].forEach(id => $(id).onchange = render);
@@ -204,7 +249,7 @@ const CUTS = [
   ["Book", b => BOOK[b.book] || b.book],
   ["League", b => LG[b.lg] || b.lg],
   // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
-  ["Board", b => b.via === "history" && !b.board ? "Kalshi's history, no board" : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  ["Board", b => b.via === "history" && !b.board ? "Kalshi's history, no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + ", from the export file" : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
   ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
@@ -271,16 +316,17 @@ function render() {
     html += `<div class="bet"><div class="who"><span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>${esc(b.player || b.label || b.ticker || "")}` +
       ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
       `<div class="lab">${esc(b.player ? b.label || shape(b) : shape(b))}</div><div></div>` +
-      `<div class="nums"><b>${usd(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` + (e !== null ? ` · fair ${am(b.p0)} when bet · edge <b class="${cls(e)}">${pct(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : ` · no fair value kept`) +
+      `<div class="nums"><b>${usd(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` + (e !== null ? ` · fair ${am(b.p0)} when bet · edge <b class="${cls(e)}">${pct(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from the export file: no fair value kept` : ` · no fair value kept`) +
+      (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are the export file's. The note said ${b.noted.stake > 0 ? usd(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">the export file's numbers${b.noted.stake !== b.stake ? ` (typed ${usd(b.noted.stake || 0)})` : ""}</span>` : "") +
       (c !== null ? ` · close ${am(b.close.p)}, edge <b class="${cls(c)}">${pct(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
       (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">not counted: over twice the fair payout</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
-      (b.graded === "box" ? ` · graded off the box score` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
+      (b.graded === "box" ? ` · graded off the box score` : b.graded === "export" ? ` · result from the export file` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
       ` · ${b.via === "history" ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
       (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
         (b.book === "kalshi" && !b.res ? `<span class="sub">Kalshi's own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;
   }
-  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, and every “I bet” note made on a device that holds the Kalshi passcode."}</div>`;
+  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, and every bet of an export file read with the button above."}</div>`;
   $("rows").querySelectorAll("[data-id]").forEach(el => el.onclick = () => grade(el.dataset.id, el.dataset.res));
 }
 async function grade(id, res) {

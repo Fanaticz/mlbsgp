@@ -62,6 +62,8 @@
   .why { grid-column:1 / -1; color:var(--accent); font-size:12px; }
   .why.warn { color:var(--neg); }
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
+  .tag { background:#4a5566; color:#e3e8ee; }
+  .tag.prophetx { background:#5a3f78; color:#e6d5fb; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
   .empty { padding:40px 22px; text-align:center; color:var(--muted); }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
@@ -85,6 +87,8 @@
   <div class="bar">
     <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
     <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="For the Kalshi bets now under fair (negative expected profit at today's lines) or moved against the bet since it was made (the fair value has fallen, or the slip pays more now than was taken): asks Kalshi's makers what they would pay now for each combo (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
+    <button type="button" id="impb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="A bet tracker's export file (Pikkit: Export bets, a .csv with every linked book's bets). Its bets are saved in the bet history and its open ones listed here. The file's dollars, price and result are the record: they replace the ones typed on an “I bet” note of the same bet. No Kalshi row is added: Kalshi's bets are read from the account, so none is counted twice. Reading the same file again adds nothing twice.">Import export file</button>
+    <input type="file" id="impf" accept=".csv,text/csv,text/comma-separated-values,text/plain" style="display:none" />
     <span class="sub" id="kal"></span>
   </div>
   <div class="note" id="note"></div>
@@ -147,6 +151,8 @@ async function load() {
     // down): the change from then to now is then the lines' alone. p0as keeps the fair value it was bet at.
     for (const b of j.bets || []) { b.p0as = b.p0; if (b.p0r > 0) b.p0 = b.p0r; }
     D = j;
+    // (the Kalshi passcode refused: the ledger would refuse the file too)
+    if (j.kalshi && j.kalshi.wrong) $("impb").style.display = "none";
     $("status").textContent = `priced ${clock(j.priced || j.now)}`;
     render();
   } catch (e) {
@@ -237,8 +243,49 @@ function cashOf(b) {
   return { row: { cash, worth, diff, call: "hold", c: "neg" }, html: `<div class="why" style="color:var(--muted)">Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).${moved}</div>`, take: 0 };
 }
 
+// An export file's bets (Max, 12-2: "I can export my bets. Can you make them save when I do? Make sure to not
+// double count Kalshi"; then: "Sometimes I round on the bot. So make this the source of truth always").
+// POST /api/nba/bet-import { csv, tz } keeps the file's bets in the server's ledger (both passcodes, as the bet
+// history): what it did with the rows is said in a line that stays on the page, and the bets are priced again.
+let IMP = "", IMPING = false;
+const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
+const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
+function impShow() { $("impb").style.display = KEY && KKEY ? "" : "none"; if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
+function impSaid(j) {
+  const n = (v, one, many) => `${v.toLocaleString()} ${v === 1 ? one : many}`;
+  const parts = [n(j.rows || 0, "row", "rows")];
+  if (j.saved) parts.push(`<b>${j.saved.toLocaleString()} saved</b>`);
+  if (j.same) parts.push(`${j.same.toLocaleString()} already kept`);
+  if (j.updated) parts.push(`${j.updated.toLocaleString()} brought up to date`);
+  if (j.notes) parts.push(`${n(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the file's dollars and price` + (j.changed ? ` (${j.changed.toLocaleString()} changed)` : ""));
+  if (j.kalshiHad) parts.push(`${n(j.kalshiHad, "Kalshi buy", "Kalshi buys")} already kept`);
+  if (j.kalshi) parts.push(`${n(j.kalshi, "Kalshi row", "Kalshi rows")} left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
+  if (j.open) parts.push(`${j.open.toLocaleString()} still open`);
+  if (j.slips) parts.push(`${n(j.slips, "bet", "bets")} found on a board, and priced below`);
+  if (j.loose) parts.push(`${n(j.loose, "“I bet” note", "“I bet” notes")} from the file's days ${j.loose === 1 ? "is" : "are"} not in it (left as ${j.loose === 1 ? "it is" : "they are"})`);
+  if (j.nbad) { const b = (j.bad || [])[0]; parts.push(`<span class="neg">${n(j.nbad, "row", "rows")} not read</span>` + (b ? ` (line ${b.line}: ${esc(b.why)})` : "")); }
+  return `<b>Export file read ${clock(Date.now())}</b>: ${parts.join(" · ")}.`;
+}
+$("impb").onclick = () => { if (!IMPING) $("impf").click(); };
+$("impf").onchange = async () => {
+  const f = $("impf").files[0];
+  if (!f || IMPING) return;
+  IMPING = true; $("impb").disabled = true; $("impb").textContent = "Reading the file…";
+  try {
+    const csv = await f.text();
+    const r = await fetch("/api/nba/bet-import", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ csv, tz: new Date().getTimezoneOffset() }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || (r.status === 423 ? "the Kalshi passcode was refused" : r.status === 413 ? "the file is too large" : `server answered ${r.status}`));
+    IMP = impSaid(j);
+  } catch (e) { IMP = `<b class="neg">Export file not read</b>: ${esc(e.message)}.`; }
+  $("impf").value = "";   // the same file can be picked again
+  IMPING = false; $("impb").disabled = false; $("impb").textContent = "Import export file";
+  if (D) render(); else impShow();
+  load();   // the new bets, priced
+};
+
 function render() {
-  $("lock").style.display = "none"; $("wrap").style.display = "";
+  $("lock").style.display = "none"; $("wrap").style.display = ""; impShow();
   const bets = D.bets.map(b => {
     const ok = b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip;
     return Object.assign({}, b, { ok, ev: ok ? b.p * b.pays - b.in : null, ev0: b.p0 > 0 && b.pays > 0 && !b.warn ? b.p0 * b.pays - b.in : null });
@@ -284,8 +331,9 @@ function render() {
       `<b>Cash-outs read ${clock(CASH.at)}</b>: ${take.length ? `<b class="pos">${take.length} worth taking</b>, ${usd(sum(take, c => c.take))} over what they are worth at today's fair values` : "none pays more than the bet is worth at today's fair value"}` + (got.some(c => c.even) ? `, ${got.filter(c => c.even).length} about even` : "") +
       ` (${got.length} Kalshi bet${got.length === 1 ? "" : "s"} asked: under fair, or moved against the bet since). A cash-out is a maker's price for the size you hold, good for a few seconds: sell it on Kalshi.`);
   }
+  if (IMP) parts.unshift(IMP);
   if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
-  parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here.`);
+  parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here. The open bets of the last export file read are listed too (Import export file): where the file has a noted bet, the file's dollars and price are the ones shown.`);
   // The bets asked, each with its answer, in a table at the top: among fifty bets the lines on the bets
   // themselves are not found (Max, 12-1: "cash out didn't work", with four read and four held), and a line of
   // prose a bet is a wall of text. Nearest to a sale first: the bid against fair, as a share of fair. A row goes to its bet.
@@ -304,9 +352,9 @@ function render() {
     const d = day(b.starts);
     if (d !== last) { html += `<div class="day">${esc(d)}</div>`; last = d; }
     const live = b.starts && b.starts <= Date.now();
-    const book = b.book === "kalshi" ? "Kalshi" : b.book === "dk" ? "DraftKings" : b.book === "prophetx" ? "ProphetX" : b.book === "polymarket" ? "Polymarket" : "Novig";
+    const book = bookName(b);
     const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
-    const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : ""),
+    const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : "") + (b.typed > 0 ? ` <span title="The “I bet” note said ${usd(b.typed)}. The export file has this bet, and its dollars and price are the record.">(typed ${usd(b.typed)}; the export file's dollars and price)</span>` : ""),
       b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",
       b.p0 > 0 ? `fair when bet ${am(b.p0)}` + (b.warn ? " (wrong)" : "") + (b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? ` <span title="The legs' fair prices when bet, joined at the correlation used today. The bet was made at a fair value of ${am(b.p0as)}, at the correlation of that day: the difference is the correlation's, not the lines'.">at today's r (${am(b.p0as)} at the r then)</span>` : "") : null,
       b.p !== null && b.p >= 0 ? `fair ${b.fresh ? "now" : b.closed ? "at close" : "last priced"} <b>${am(b.p)}</b> (${pc(b.p)})` : null,
@@ -320,7 +368,7 @@ function render() {
     const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && (b.legs || []).some(L => L.p > 0 && !L.read);
     const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
     html += `<div class="bet${b.ok ? "" : " off"}"${b.ticker ? ` id="${esc(bid(b))}"` : ""}>` +
-      `<div class="who"><span class="tag ${esc(b.book)}">${book.toUpperCase()}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : ""].filter(Boolean).join(" · "))}</small></div>` +
+      `<div class="who"><span class="tag ${esc(b.book)}">${esc(book.toUpperCase())}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : "", b.file ? "from the export file" : ""].filter(Boolean).join(" · "))}</small></div>` +
       `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
       `<div class="lab">${b.called ? `<span class="sub">The board called it “${esc(b.called)}”. Held on Kalshi:</span>` : b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
       `<div class="roi"></div>` + statsOf(b) +

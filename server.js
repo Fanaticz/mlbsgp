@@ -3794,6 +3794,7 @@ async function nvOpenBets(notes, kalshiOk) {
         legs0: !row && h.legs ? h.legs.map(L => { const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1]; if (t[0] === 'KXNBA2D') return L.side === 'no' ? 'no double-double' : 'double-double'; return st && /^\d+$/.test(n) ? (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st : String(L.id || ''); }) : null });
     }
   }
+  const fromFile = new Set();   // the export file's bets that are a note of this device
   for (const b of live) {
     if (taken.has(b)) continue;
     const onK = nvKalshi(String(b.board)) && !nvPoly(String(b.board));   // a Polymarket bet is a note on the device, not a Kalshi position
@@ -3805,10 +3806,33 @@ async function nvOpenBets(notes, kalshiOk) {
     const row = onNow || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
     // (the ledger is the owner's: read only with the Kalshi passcode, as it is kept)
     const led = kalshiOk && /^[a-z0-9]{6,40}$/.test(String(b.id || '')) ? NV_LEDGER['n:' + b.id] : null;
-    const stake = Number(b.stake), x = Number(b.x) > 1 ? Number(b.x) : null;
+    // The dollars and the price are the export file's where it has this bet (Max, 12-2: the typed ones are
+    // sometimes rounded): the note's ledger entry once the file was folded into it, or, for a note the ledger
+    // has not been sent yet, the file's bet with its legs (which is then not listed a second time, below).
+    let truth = led && led.xid ? led : null;
+    if (!truth && kalshiOk && !onK) {
+      const me = Object.assign({ book: nvBookOf(String(b.board || '')), at: Number(b.at), x: Number(b.x), stake: Number(b.stake), player: String(b.player || '') }, nvLedgerSlip(b.row));
+      truth = Object.values(NV_LEDGER).filter(o => o.via === 'export' && !o.res && !fromFile.has(o) && nvSameBet(me, o)).sort((p, q) => Math.abs(p.at - me.at) - Math.abs(q.at - me.at))[0] || null;
+      if (truth) fromFile.add(truth);
+    }
+    const stake = truth && truth.stake > 0 ? truth.stake : Number(b.stake), x = truth && truth.x > 1 ? truth.x : Number(b.x) > 1 ? Number(b.x) : null;
     items.push({ id: 'n:' + String(b.id || b.key), book: nvPoly(String(b.board || '')) ? 'polymarket' : onK ? 'kalshi' : row && row.book === 'dk' ? 'dk' : row && row.book === 'prophetx' ? 'prophetx' : 'novig', note: true, board: String(b.board || ''), row, live: !!onNow, was: led && Array.isArray(led.legs) ? nvLegsWhenBet([led]) : null, close: led ? nvCloseOf([led]) : null,
       player: String(b.player || ''), team: String(b.team || ''), label: String(b.label || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null,
-      in: stake, fees: 0, pays: x ? stake * x : null, no: false, p0: nvProbOf(Number(b.fair)), legs0: null });
+      in: stake, fees: 0, pays: x ? stake * x : null, no: false, p0: nvProbOf(Number(b.fair)), legs0: null, typed: truth && Number(b.stake) !== stake ? Number(b.stake) : null });
+  }
+  // The open bets an export file brought in (nvLedgerImport; the ledger is the owner's, so with the Kalshi passcode
+  // only). Open: no result in the file, and its game not five hours gone (a day and a half after it was made
+  // where no start is known: the next file gives its result). One that is a note of this device not yet in the
+  // ledger is the note's, above. Priced where a board has a row with its legs, the board's own copy first.
+  if (kalshiOk) {
+    for (const b of Object.values(NV_LEDGER)) {
+      if (!b || b.via !== 'export' || b.res || b.book === 'kalshi' || !(b.stake > 0) || fromFile.has(b)) continue;
+      if (!((b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)) continue;
+      const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
+      items.push({ id: 'x:' + b.xid, book: b.book, bookName: b.bookName || '', file: true, board: (seen && seen.league) || b.board || '', row, live: !!seen, was: null, close: nvCloseOf([b]),
+        player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
+        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: null, legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean) });
+    }
   }
   // one review per script and league
   // A bet whose game has started is not priced again (Max, 12-1, the page at 7:21 PM with the evening's games
@@ -3845,7 +3869,7 @@ async function nvOpenBets(notes, kalshiOk) {
     const named = row && Array.isArray(row.legs) && parts.length === row.legs.length && new Set(row.legs.map(nvLegText)).size < row.legs.length;
     const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : close && close.legs.get(String(L.id)) ? close.legs.get(String(L.id)) : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
-    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
+    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? 'from the export file, and no slip on the boards has these legs: no fair value to price it with' : it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'
           : 'the game has started: held at the fair value it was last priced at before the start, and not priced off the live lines')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
@@ -3853,7 +3877,7 @@ async function nvOpenBets(notes, kalshiOk) {
     // The scanner's own rule (scan_kalshi.too_good): a price over twice our fair payout says the fair value is wrong, not that the bet is that good.
     const tooGood = !it.no && p > 0 && it.pays > 0 && it.in > 0 && p * it.pays / it.in - 1 > 1
       ? `not counted: at this fair value the bet would be ${Math.round(100 * (p * it.pays / it.in - 1))}% above fair. A price over twice the fair payout means the fair value is wrong (a mismatched market or a stale line), as on the scanner` : null;
-    const out = { id: it.id, book: it.book, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
+    const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
       starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why ? why + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
       // The slip's price now, for CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what
@@ -3958,9 +3982,11 @@ function nvLedgerNote(b) {
     const r0 = b.row && typeof b.row === 'object' ? b.row : null;
     if (r0 && !had.legkey && had.book === 'kalshi' && nvRowLegKey(r0)) { had.legkey = nvRowLegKey(r0); changed = true; }
     if (r0 && !had.ticker && had.book === 'kalshi' && /^KXMVE[\w.-]{4,120}$/.test(String(r0.combo || ''))) { had.ticker = String(r0.combo); changed = true; }
-    if (had.stake !== stake || had.x !== (x > 1 ? x : null)) { had.stake = stake; had.x = x > 1 ? x : null; changed = true; }
+    // (a note an export file has since given the book's own dollars and price keeps those: had.xid)
+    if (!had.xid && (had.stake !== stake || had.x !== (x > 1 ? x : null))) { had.stake = stake; had.x = x > 1 ? x : null; changed = true; }
     return changed;
   }
+  // The note of a bet an export file already brought in is not there twice: see nvLedgerNoteOfExport, below.
   const board = String(b.board || '').slice(0, 40), row = b.row && typeof b.row === 'object' ? b.row : null;
   const fair = nvProbOf(Number(b.fair));
   // A note on a Kalshi board carries its combo's ticker, so Kalshi's settlement gives it its result and the
@@ -3970,7 +3996,165 @@ function nvLedgerNote(b) {
     key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
     starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row));
   if (ticker) delete NV_LEDGER['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
+  nvLedgerNoteOfExport(NV_LEDGER[id]);
   return true;
+}
+// ---- The bets of an export file ---------------------------------------------------------------------------
+// Max, 12-2, a screenshot of a bet tracker's open bets (Pikkit: every linked book in one list): "I can export
+// my bets. Can you make them save when I do? Make sure to not double count Kalshi". The tracker's export is one
+// CSV row a bet (betExport.js reads it). POST /api/nba/bet-import { csv, tz } keeps its bets in the ledger, so a
+// Novig, ProphetX or other book's bet is saved without an "I bet" note pressed for it, with the book's own
+// dollars, price and result. Sending the same file, or a later one, again adds nothing twice.
+// The file is the record (Max, 12-2: "Sometimes I round on the bot. So make this the source of truth always"):
+// where a bet of the file is one already kept from a typed note, the dollars, the price and the result are the
+// file's, at every read, and the note's own are kept aside (noted). What is not counted twice:
+//   the file    a bet is known by the file's own id for it (xid): read again, it is brought up to date (a
+//               result, once it has one) and not added.
+//   a note      a file's bet that is an "I bet" note already kept (the same book, the same legs, made within
+//               three hours of it; the nearest in time where a slip was bet more than once) is that note: the
+//               note keeps its fair value and its slip, and takes the file's dollars, price and result. A note
+//               that comes in after the file finds its bet the same way (nvLedgerNoteOfExport).
+//   Kalshi      a Kalshi row is never added. One that is a typed note already kept gives that note its numbers,
+//               as on any book; one that is a Bet button buy is known as it and changes nothing (the buy is
+//               kept as Kalshi filled it, fee and all). Any other is left out: the account itself is read for
+//               Kalshi (the open positions, the settlements, "Bring in Kalshi's history"), and the file has no
+//               ticker to tell its row from a combo that comes in that way.
+// A bet from the file has no fair value (none was kept when it was made): as with Kalshi's history, it counts
+// in the results and the dollars in, not in the edges. Where a board has a row with its legs (one NBA player's
+// own props: nvExportRow), the bet takes that row: its game's start, its correlation, and so a close and a
+// result off the box score, and today's fair value on the Open bets page.
+const BET_EXPORT = require('./betExport');
+const NV_STAT1 = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'tpm', PRA: 'pra', 'pts + reb': 'pr', 'pts + ast': 'pa', 'reb + ast': 'ra', steals: 'stl', blocks: 'blk', 'steals + blocks': 'stk', 'double-double': 'dd',
+  'rec yards': 'yds', 'pass yards': 'pyds', 'rush yards': 'ryds', 'rush + rec yards': 'rry', receptions: 'rec', TD: 'td', 'pass att': 'att', completions: 'cmp', 'pass TD': 'ptd', carries: 'car' };
+// What a kept bet is known by against another: who, and each leg's stat, line and side. '' where the legs can't say.
+function nvBetSig(b) {
+  const legs = b && Array.isArray(b.legs) ? b.legs : [];
+  if (!legs.length || !b.player || !legs.every(L => L && L.stat && (Number.isFinite(L.line) || L.stat === 'dd' || L.stat === 'double-double'))) return '';
+  return String(b.player).split(' + ').map(nvNorm).sort().join('+') + ':' + legs.map(L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; }).sort().join(',');
+}
+const NV_EXPORT_SAME_MS = 3 * 3600 * 1000;
+// Is a note (a, kept with its slip) the bet b of a file? The same book; then the same legs within three hours,
+// or, where either's legs can't be compared (a game line, a slip the file words its own way), made within five
+// minutes at the same price to 2%.
+function nvSameBet(a, b) {
+  if (!a || !b || a.book !== b.book) return false;
+  const sa = nvBetSig(a), sb = nvBetSig(b), dt = Math.abs(a.at - b.at);
+  if (sa && sb) return sa === sb && dt <= NV_EXPORT_SAME_MS;
+  return dt <= 5 * 60 * 1000 && a.x > 1 && b.x > 1 && Math.abs(a.x / b.x - 1) <= 0.02;
+}
+// A note takes the file's own numbers for its bet: the dollars, the price and the result are the book's.
+function nvExportOnto(note, e) {
+  let changed = false;
+  const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = true; } };
+  if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = true; }
+  // (a Novig parlay's price in the file is Novig's quote before its parlay fee: the note's own, the slip's
+  // multiplier as Novig showed it, is the price where the note has one)
+  const x = e.rawX && note.x > 1 ? note.x : e.x;
+  set('stake', e.stake); set('x', x); set('closeX', e.closeX);
+  if (e.res) { set('res', e.res); set('pnl', e.res === 'won' && e.rawX && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = true; } }
+  return changed;
+}
+function nvLedgerNoteOfExport(note) {
+  if (!note || note.xid) return;
+  const hit = Object.values(NV_LEDGER).filter(o => o.via === 'export' && nvSameBet(note, o)).sort((p, q) => Math.abs(p.at - note.at) - Math.abs(q.at - note.at))[0];
+  if (!hit) return;
+  nvExportOnto(note, hit);
+  delete NV_LEDGER[hit.id];
+}
+// The board row with a bet's legs, for a bet that came with none: one NBA player's own props, on a board of the
+// bet's own book, for a game that starts after the bet was made and inside three days of it.
+function nvExportRow(b) {
+  const sig = nvBetSig(b);
+  if (!sig || b.lg !== 'nba' || String(b.player).includes(' + ')) return null;
+  let best = null;
+  for (const [k, B] of NV_BOARDS) {
+    const league = k.split(':')[0];
+    if (nvBookOf(league) !== b.book || NV_PY_LEAGUE(league) !== 'nba') continue;
+    for (const row of B.rows.values()) {
+      const starts = Number(row.starts) || 0;
+      if (!Array.isArray(row.legs) || !row.legs.length || !(starts > b.at - 3600000) || starts - b.at > 3 * 86400000) continue;
+      if (['mates', 'mate', 'game'].includes(row.kind) || String(row.player || '').includes(' + ')) continue;
+      const rs = nvBetSig({ player: row.player, legs: row.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: nvLegSide(L) })) });
+      if (rs === sig && (!best || (row.at || 0) > (best.row.at || 0))) best = { league, row };
+    }
+  }
+  return best;
+}
+// A bet of the file that has no slip yet takes its board's row, where a board has one (at the import, and again
+// while it is open: the board may not have had the slip when the file was read).
+function nvExportAttach(b) {
+  if (!b || b.via !== 'export' || b.res || b.row || b.starts || b.at < Date.now() - 4 * 86400000) return false;
+  const hit = nvExportRow(b);
+  if (!hit) return false;
+  const slip = nvLedgerSlip(hit.row);
+  if (!slip.row) return false;
+  b.row = slip.row; b.board = hit.league; b.key = String(hit.row.key || ''); b.team = String(hit.row.team || '');
+  b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : null; b.r = slip.r; b.rough = slip.rough;
+  // (the legs stay the file's, without a fair chance: the row's are today's, not the bet's)
+  return true;
+}
+function nvLedgerImport(text, tz) {
+  const read = BET_EXPORT.readExport(text, { tz });
+  const out = { rows: read.bets.length + read.bad.length, saved: 0, updated: 0, same: 0, notes: 0, changed: 0, kalshi: 0, kalshiIn: 0, kalshiHad: 0, open: 0, slips: 0, loose: 0, bad: read.bad.slice(0, 20), nbad: read.bad.length, books: {} };
+  if (!read.bets.length) return out;
+  const byXid = new Map(Object.values(NV_LEDGER).filter(b => b.xid).map(b => [b.xid, b]));
+  // The bets already kept that a bet of the file may be: each is one bet of the file at most. A typed note on any
+  // book; on Kalshi, the Bet button's buys too (the account's own fills: known as the file's bet, and left as they are).
+  const notes = new Set(Object.values(NV_LEDGER).filter(b => !b.xid && (b.via === 'note' || (b.via === 'button' && b.book === 'kalshi'))));
+  const nearest = e => [...notes].filter(n => nvSameBet(n, e)).sort((p, q) => Math.abs(p.at - e.at) - Math.abs(q.at - e.at) || Math.abs(p.stake - e.stake) - Math.abs(q.stake - e.stake))[0];
+  const span = {};   // book -> the file's first and last bet on it
+  for (const e of read.bets.sort((a, b) => a.at - b.at)) {
+    // Novig's parlays: the tracker gives Novig's quote before its parlay fee, and works a win's profit out from
+    // that (.claude/skills/nba-sgp-fv: "+359 on Pikkit is 4.23x on the slip"). Kept at what the slip pays:
+    // the quote's chance raised by the fee (novig.py FEE_RULES "new": 0.038 x -log2 of the chance).
+    if (e.book === 'novig' && e.legs.length >= 2 && e.x > 1) {
+      const q = 1 / e.x;
+      e.rawX = e.x; e.x = Math.round(1 / (q * (1 + 0.038 * -Math.log2(q))) * 10000) / 10000;
+      if (e.res === 'won') e.pnl = Math.round(e.stake * (e.x - 1) * 100) / 100;
+    }
+    const sp = span[e.book] || (span[e.book] = [e.at, e.at]); sp[1] = e.at;
+    out.books[e.book] = (out.books[e.book] || 0) + 1;
+    if (e.open) out.open++;
+    const had = byXid.get(e.xid);
+    if (had) {
+      // The bet again. The file is the record (Max, 12-2: "Sometimes I round on the bot. So make this the source
+      // of truth always"): a bet of the file, or a note known as one, follows the file's numbers at every read.
+      let changed = false;
+      if (had.via === 'export') {
+        for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game']) if (e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { had[k] = e[k]; changed = true; }
+        if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; }
+        if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
+      } else if (had.via === 'note') changed = nvExportOnto(had, e);
+      out[changed ? 'updated' : 'same']++;
+      continue;
+    }
+    const note = nearest(e);
+    if (note) {
+      notes.delete(note); byXid.set(e.xid, note);
+      if (note.via === 'note') { const was = [note.stake, note.x]; nvExportOnto(note, e); out.notes++; if (was[0] !== note.stake || was[1] !== note.x) out.changed++; }
+      else { note.xid = e.xid; out.kalshiHad++; }
+      continue;
+    }
+    // A Kalshi bet the ledger does not have is not taken from the file: the account is read for those, and a
+    // combo that came in from both would be counted twice.
+    if (e.book === 'kalshi') { out.kalshi++; out.kalshiIn += e.stake; continue; }
+    const id = 'px:' + e.xid;
+    const b = NV_LEDGER[id] = { id, book: e.book, bookName: e.bookName || undefined, via: 'export', board: '', lg: e.lg, at: e.at, stake: e.stake, x: e.x, p0: null, xid: e.xid,
+      key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: null, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, closeX: e.closeX || undefined, rawX: e.rawX || undefined };
+    if (e.res) { b.res = e.res; b.pnl = e.pnl; b.settled = e.settled || Date.now(); b.graded = 'export'; }
+    byXid.set(e.xid, b);
+    out.saved++;
+  }
+  // Typed notes on the file's books, made between its first and last bet there, that are no bet of the file:
+  // left as they are (the file may not be every bet), and said.
+  for (const n of notes) { const sp = span[n.book]; if (n.via === 'note' && n.book !== 'kalshi' && sp && n.at > sp[0] && n.at < sp[1]) out.loose++; }
+  for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) out.slips++;
+  out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
+  if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips) nvLedgerSave();
+  NV_REVIEW.at = 0;   // the Open bets page prices the new list, not the last minute's
+  console.log('[ledger] export file read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date, ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
+    out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read');
+  return out;
 }
 // The fair value at the close: every kept bet whose game starts in the next quarter hour is priced again,
 // as the Open bets page prices (nvReviewer / nvReviewRun: the legs' books re-read, no quote asked), and
@@ -4180,7 +4364,13 @@ async function nvLedgerGrade() {
   return n;
 }
 if (NV_LEDGER_FILE) {
-  setInterval(() => { nvLedgerClose().catch(() => {}); }, 4 * 60 * 1000).unref();
+  setInterval(() => {
+    // (a bet of an export file that had no slip on a board when the file was read: looked for again while it is open)
+    let n = 0;
+    for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) n++;
+    if (n) nvLedgerSave();
+    nvLedgerClose().catch(() => {});
+  }, 4 * 60 * 1000).unref();
   const nvLedgerResults = () => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); };
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
   // ... and a minute after start: on a day of many deploys the half hour never came round, and no bet got its result (12-1).
@@ -4223,6 +4413,20 @@ app.post('/api/nba/bet-ledger', (req, res) => {
   }
   if (n) nvLedgerSave();
   res.json({ ok: true, changed: n, bets: Object.keys(NV_LEDGER).length });
+});
+// POST { csv, tz } an export file's text (tz: the device's minutes behind UTC, for a time written with no zone).
+// Both passcodes, as the ledger. Answers with what was done with its rows (nvLedgerImport).
+app.post('/api/nba/bet-import', (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  const csv = (req.body || {}).csv;
+  if (typeof csv !== 'string' || !csv.trim()) return res.status(400).json({ error: 'no file' });
+  if (csv.length > 20e6) return res.status(413).json({ error: 'the file is over 20 MB' });
+  if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
+  let out;
+  try { out = nvLedgerImport(csv, Number((req.body || {}).tz)); } catch (e) { console.log('[ledger] export file not read: ' + e.message); return res.status(400).json({ error: 'the file could not be read: ' + e.message }); }
+  if (!out.rows) return res.status(400).json({ error: 'no bet in the file' });
+  if (out.nbad === out.rows) return res.status(400).json({ error: (out.bad[0] || {}).why || 'no bet in the file could be read', bad: out.bad });
+  res.json(Object.assign({ ok: true, bets: Object.keys(NV_LEDGER).length, kept: NV_STATE_KEPT }, out));
 });
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;

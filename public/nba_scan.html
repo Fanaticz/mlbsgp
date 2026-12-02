@@ -182,6 +182,8 @@
     font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .slip .kb.go { background:var(--pos); border-color:var(--pos); color:#0f1419; }
   .slip .kb.main { font-size:12.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
+  /* A Bet button pressed once: armed, waiting for the second press in the same place (kalshiBet). */
+  button[data-kbet].arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; font-weight:700; }
   /* a Novig slip: what to bet as a tag that opens Novig with the legs on the slip */
   .slip .ktag { flex:none; border-radius:6px; padding:5px 10px; font-size:12.5px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
   .slip .ktag.go { background:var(--pos); color:#0f1419; }
@@ -1053,12 +1055,52 @@ function kslip(c, first, last) {
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 let KBETTING = false;
+// Two presses to buy (Max, 12-2: "make the bet button on Kalshi also need to confirm it. Same place. I
+// accidentally have hit it while scrolling"). The first press buys nothing: it arms the button where it is
+// (amber, "Confirm $120"), and a second press on the same button, 350 ms to 6 seconds later, buys. Sooner is a
+// double tap and later is a new first press. The button is let go after 6 seconds, when another Bet button is
+// pressed (that one is armed instead), when a stake is typed, and when the page moves: scrolled 24px or more,
+// or a finger dragged 12px or more (inside the site's frame it is the outer page that scrolls, and this one
+// hears only the finger). The rows are rebuilt by every render(), so which button is armed is kept here, by
+// its slip (and ":t" for the button that bets only a typed stake), and render() puts the look back (karmShow).
+let KARM = null, KTOUCH = null;   // { key, at, y, typed, timer }; where the finger went down
+const karmKey = b => b.dataset.kbet + (b.dataset.need ? ":t" : "");
+function karmText(label, typed) {
+  const t = String(label || "").trim();
+  if (!/^Bet\b/.test(t)) return "Confirm: " + t;
+  const rest = t.slice(3);
+  return !rest.trim() && typed > 0 ? "Confirm $" + typed.toLocaleString() : "Confirm" + rest;
+}
+function karmShow() {
+  document.querySelectorAll("button[data-kbet]").forEach(b => {
+    const on = !!KARM && karmKey(b) === KARM.key, is = b.classList.contains("arm");
+    if (on && !is) { b.dataset.label = b.textContent; b.textContent = karmText(b.textContent, KARM.typed); b.classList.add("arm"); }
+    else if (!on && is) { b.classList.remove("arm"); if (b.dataset.label != null) b.textContent = b.dataset.label; delete b.dataset.label; }
+  });
+}
+function karmOff() { if (!KARM) return; clearTimeout(KARM.timer); KARM = null; karmShow(); }
+function karmOn(b, typed) {
+  karmOff();
+  KARM = { key: karmKey(b), at: Date.now(), y: window.scrollY, typed: typed > 0 ? typed : 0, timer: setTimeout(karmOff, 6000) };
+  karmShow();
+}
+window.addEventListener("scroll", () => { if (KARM && Math.abs(window.scrollY - KARM.y) > 24) karmOff(); }, { passive: true });
+document.addEventListener("touchstart", e => { const t = e.touches && e.touches[0]; KTOUCH = t ? [t.clientX, t.clientY] : null; }, { passive: true });
+document.addEventListener("touchmove", e => { const t = e.touches && e.touches[0];
+  if (KARM && KTOUCH && t && (Math.abs(t.clientX - KTOUCH[0]) > 12 || Math.abs(t.clientY - KTOUCH[1]) > 12)) karmOff(); }, { passive: true });
+// (before the box's own handler, which writes the button's words: the armed button has its own back first)
+document.addEventListener("input", e => { if (e.target && e.target.classList && e.target.classList.contains("stake")) karmOff(); }, true);
 async function kalshiBet(b) {
   const id = b.dataset.kbet, c = S && S.rows.find(r => rk(r) === id), f = b.closest(".row") && b.closest(".row").querySelector(".det");
   if (!c || KBETTING) return;
   const typed = (f && f.querySelector(".stake") ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
   if (b.dataset.need && !(typed > 0)) { const box = (f || b.closest(".row")).querySelector(".stake"); if (box) box.focus(); return; }
+  // the first press arms, the second buys (above)
+  const since = KARM && KARM.key === karmKey(b) ? Date.now() - KARM.at : -1;
+  if (since >= 0 && since < 350) return;                  // a double tap: still armed, nothing bought
+  if (since < 0 || since > 6000) return karmOn(b, typed);
+  karmOff();
   KSTAKE.delete(id);
   // The price and stake sent are the ones on the button when it was pressed. The rows are not redrawn while a
   // stake box has the cursor, but a poll or a rescan can re-price the row underneath: the server's "no more
@@ -1699,6 +1741,7 @@ function render() {
     });
     rowsEl.querySelectorAll("[data-del]").forEach(b => b.onclick = () => bets({ del: b.dataset.del }));
     rowsEl.querySelectorAll("[data-kbet]").forEach(b => b.onclick = () => kalshiBet(b));
+    karmShow();   // the button pressed once is still armed on the rebuilt rows
     rowsEl.querySelectorAll("[data-ks]").forEach(i => i.oninput = () => { i.value ? KSTAKE.set(i.dataset.ks, i.value) : KSTAKE.delete(i.dataset.ks);
       const kb = i.dataset.rec != null && i.closest(".s3").querySelector(".kb"), v = parseFloat(i.value), rec = parseFloat(i.dataset.rec);
       const verb = kb && kb.dataset.verb || "Bet";
