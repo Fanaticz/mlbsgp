@@ -18,13 +18,13 @@ has not started, every leg an Over:
   T  Teammates: each team's two highest points lines, as unrelated legs
      (scan.nba_mate_candidates has the measurement).
 
-Lines: ProphetX lists a ladder of Over / Under lines a stat (assists 0.5 to 12.5). A leg
-sits on Novig's main line where ProphetX lists it and Novig's book there is inside
---max-spread; else on ProphetX's own line nearest even money with offers on both sides.
-
-Fair value: a leg on Novig's line is Novig's exchange book, devigged worst case. A leg on
-ProphetX's own line is its best Over offer and best Under offer, devigged the same way;
-the row is marked rough (~) when those two are wider apart than --max-spread. The legs are
+Lines and fair value: ProphetX lists a ladder of Over / Under lines a stat (assists 0.5 to
+12.5). Each of those lines is priced off Novig's and Kalshi's books on the same line, by
+the rule every NBA board uses (scan.two_books: the tighter book, devigged worst case; Max,
+12-2: use Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money.
+Where neither has a book on any of his lines, the leg is on ProphetX's own line nearest
+even money and priced off its best Over and Under offers, devigged the same way; the row
+is marked rough (~) when those two are wider apart than --max-spread. The legs are
 joined with the same Gaussian copula as the Novig board.
 
 Lines are read with the Trading API (PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY:
@@ -155,16 +155,22 @@ def px_lines(before=None):
     return out
 
 
-def pick_leg(stat, rows, nv_rows, max_spread):
-    """The leg for this stat: on Novig's main line where ProphetX lists it, else on
-    ProphetX's own line nearest even money with offers both ways. None when neither."""
-    ok = [r for r in nv_rows if scan.usable(r, max_spread)]
-    if ok:
-        main = scan.main_line(ok)
-        row = next((r for r in rows if r["line"] == main["line"]), None)
-        if row:
-            return {"stat": stat, "side": "over", "line": row["line"], "p": main["fo"], "fair": sgp.american(main["fo"]), "width": main["spread"],
-                    "id": row["over"], "market": row["market"], "src": "novig", "nv": main["ids"].get("over")}
+def pick_leg(stat, rows, nv_rows, kal_rows, max_spread):
+    """The leg for this stat. Each line ProphetX lists is priced off Novig's and Kalshi's
+    books on that same line (scan.two_books, the rule every NBA board uses; Max, 12-2: use
+    Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money. Where
+    neither has a book on any of its lines, on ProphetX's own line nearest even money with
+    offers both ways. None when there is nothing to price it from."""
+    nv, ks, best = {r["line"]: r for r in nv_rows}, {k["line"]: k for k in kal_rows}, None
+    for row in rows:
+        n, k = nv.get(row["line"]), ks.get(row["line"])
+        b = scan.two_books(n, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None)
+        if b and (best is None or abs(b[0] - 0.5) + b[2] < abs(best[1][0] - 0.5) + best[1][2]):
+            best = (row, b, n)
+    if best:
+        row, (fo, _, width, src), n = best
+        return {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
+                "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {})}
     two = [r for r in rows if r["po"] and r["pu"] and r["po"] + r["pu"] > 1]
     if not two:
         return None
@@ -183,6 +189,11 @@ def candidates(a):
     key = {novig.norm(n): p for n, p in by.items()}
     board = px_lines(a.before)
     markets = novig.fetch("NBA", scan.STATS + (() if a.no_nest else tuple(kal.NEST_SERIES.values())))
+    try:   # Kalshi's books on the same lines (public data, no key): a second book beside Novig's
+        kprops = kal.kalshi_props(a.before, dict(kal.SERIES, **({} if a.no_nest else kal.NEST_SERIES)))
+    except (SystemExit, Exception) as e:  # noqa: BLE001
+        print(f"Kalshi's books were not read ({e}): fair values are off Novig's and ProphetX's", file=sys.stderr)
+        kprops = {}
     out, nested, teams = [], [], {}
     for nm, info in board.items():
         p = key.get(nm)
@@ -191,7 +202,7 @@ def candidates(a):
         _, nv = novig.ladder(markets, p["name"])
         legs = {}
         for stat, rows in info["lines"].items():
-            L = pick_leg(stat, rows, nv.get(stat, []), a.max_spread)
+            L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread)
             if L and a.leg_min <= L["p"] <= 1 - a.leg_min:
                 legs[stat] = L
 
