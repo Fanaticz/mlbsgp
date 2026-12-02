@@ -3852,13 +3852,14 @@ async function nvOpenBets(notes, kalshiOk) {
   // where no start is known: the next file gives its result). One that is a note of this device not yet in the
   // ledger is the note's, above. Priced where a board has a row with its legs, the board's own copy first.
   if (kalshiOk) {
+    try { await nvExportPrice(); } catch (_) { /* listed without a price */ }   // a bet no board has a row of: built off Novig's book
     for (const b of Object.values(NV_LEDGER)) {
       if (!b || b.via !== 'export' || b.res || b.book === 'kalshi' || !(b.stake > 0) || fromFile.has(b)) continue;
       if (!((b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)) continue;
       const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
       items.push({ id: 'x:' + b.xid, book: b.book, bookName: b.bookName || '', file: true, pic: !!b.pic, board: (seen && seen.league) || b.board || '', row, live: !!seen, was: null, close: nvCloseOf([b]),
         player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
-        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean) });
+        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean) });
     }
   }
   // one review per script and league
@@ -3896,7 +3897,7 @@ async function nvOpenBets(notes, kalshiOk) {
     const named = row && Array.isArray(row.legs) && parts.length === row.legs.length && new Set(row.legs.map(nvLegText)).size < row.legs.length;
     const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : close && close.legs.get(String(L.id)) ? close.legs.get(String(L.id)) : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
-    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? 'from the tracker\'s ' + (it.pic ? 'picture' : 'export') + ', and no slip on the boards has these legs: no fair value to price it with' : it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
+    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? 'from the tracker\'s ' + (it.pic ? 'picture' : 'export') + ', and not priced: ' + (it.noRow || 'no slip on the boards has these legs') : it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'
           : 'the game has started: held at the fair value it was last priced at before the start, and not priced off the live lines')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
@@ -4168,6 +4169,56 @@ function nvExportAttach(b) {
   b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : null; b.r = slip.r; b.rough = slip.rough;
   // (the legs stay the file's, without a fair chance: the row's are today's, not the bet's)
   return true;
+}
+// A bet of the file that no board has a row of (Max, 12-2, of a picture's Simons 16+ points with 4+ threes:
+// "Current EV isn't being shown"; the boards ask a player's main lines and a band of higher ones, and he bet
+// another). Its row is built off Novig's own book (scan.py --price: the legs' fair values there, the pair's r
+// from the data, nothing quoted), and kept on the bet as a board's row is: priced again from then on as any
+// other, and built again every two minutes the page is read (a leg modelled from his main line is not one a
+// review reads again). Asked once every two minutes a bet at most, before its game starts. NBA, two of one
+// player's lines. Its fair value when bet stays unknown: nothing read it then.
+let NV_XPRICE_BUSY = null;
+function nvExportPrice() {
+  if (NV_XPRICE_BUSY) return NV_XPRICE_BUSY;
+  const now = Date.now();
+  const want = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && !b.res && (!b.row || b.built) && b.book !== 'kalshi' && b.lg === 'nba' && b.stake > 0 && nvBetSig(b) && !String(b.player).includes(' + ') &&
+    Array.isArray(b.legs) && b.legs.length === 2 && !(b.starts > 0 && b.starts <= now) && b.at > now - 4 * 86400000 && !(b.triedAt > now - 120000) && (b.built || !nvExportRow(b))).slice(0, 40);
+  if (!want.length) return Promise.resolve(0);
+  want.forEach(b => { b.triedAt = now; });
+  const ask = want.map(b => ({ player: b.player, legs: b.legs.map(L => ({ stat: NV_STAT1[L.stat] || L.stat, line: L.line, side: L.side === 'under' ? 'under' : 'over' })) }));
+  NV_XPRICE_BUSY = new Promise(done => {
+    let out = '', over = false, proc;
+    const end = list => {
+      if (over) return; over = true; clearTimeout(timer); NV_XPRICE_BUSY = null;
+      let n = 0;
+      want.forEach((b, i) => {
+        const row = Array.isArray(list) ? list[i] : null;
+        if (b.row && !(row && Array.isArray(row.legs) && row.j > 0 && row.j < 1)) return;   // built before, and not read now: as last built
+        if (!row || !Array.isArray(row.legs) || !(row.j > 0 && row.j < 1)) { b.noRow = row && row.why ? String(row.why).slice(0, 200) : 'Novig\'s lines could not be read just now'; return; }
+        // (the picture's own start time: that game, not his next)
+        if (b.starts > 0 && Number(row.starts) > 0 && Math.abs(Number(row.starts) - b.starts) > 3 * 3600000) { b.noRow = 'Novig\'s open lines for him are another game\'s'; return; }
+        const slip = nvLedgerSlip(row);
+        if (!slip.row) return;
+        delete b.noRow;
+        b.row = slip.row; b.board = 'nba'; b.key = String(row.key || ''); b.team = String(row.team || '');
+        if (Number(row.starts) > 0) b.starts = Number(row.starts);
+        b.r = slip.r; b.rough = slip.rough; b.built = true;
+        nvFairNote('nba', row);
+        n++;
+      });
+      if (n) nvLedgerSave();
+      done(n);
+    };
+    try { proc = require('child_process').spawn(PYTHON, [NV_SCAN_PY, '--price', '--league', 'nba'], { stdio: ['pipe', 'pipe', 'ignore'] }); }
+    catch (_) { return end(null); }
+    const timer = setTimeout(() => { proc.kill(); end(null); }, 60 * 1000);
+    proc.stdout.on('data', c => { out += c; });
+    proc.on('error', () => end(null));
+    proc.on('close', () => { let list = null; try { list = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ } end(Array.isArray(list) && list.length === want.length ? list : null); });
+    proc.stdin.on('error', () => {});
+    proc.stdin.end(JSON.stringify(ask));
+  });
+  return NV_XPRICE_BUSY;
 }
 function nvLedgerImport(text, tz) {
   const read = BET_EXPORT.readExport(text, { tz });

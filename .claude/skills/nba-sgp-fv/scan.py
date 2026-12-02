@@ -2783,6 +2783,80 @@ def review(rows, league, max_spread):
     return out
 
 
+def price_slips(slips, a):
+    """--price (the page's Open bets, for a bet no board has a row of): each slip on stdin, {"player",
+    "legs": [{"stat", "line", "side"}]}, as a row a pass would have built: two of one NBA player's points,
+    rebounds, assists and threes lines, the legs' fair values off Novig's book and the pair's r from the
+    data. Nothing is quoted. A leg is its own line's book where that is tight; an Over on a line whose book
+    is wide is modelled from his main line, held inside the line's own bid and ask (shifted, as the Ladder
+    board's legs are). One answer a slip, in order: the row, or {"why"}."""
+    try:
+        d, by = sgp.load()
+        markets = novig.fetch(stats=tuple(novig.TYPES))
+    except Exception as e:  # noqa: BLE001  Novig not read: every slip says so
+        return [{"why": f"Novig's lines could not be read: {e}"} for _ in slips]
+    key = {novig.norm(n): n for n in by}
+    out = []
+    for s in slips:
+        try:
+            p = by.get(key.get(novig.norm(str(s.get("player") or "")), ""))
+            want = s.get("legs") or []
+            if not p:
+                out.append({"why": "no correlation is kept for this player"})
+                continue
+            if len(want) != 2 or any(L.get("stat") not in STATS for L in want) or want[0]["stat"] == want[1]["stat"]:
+                out.append({"why": "priced here only for two of one player's points, rebounds, assists and threes lines"})
+                continue
+            nm, rows = novig.ladder(markets, p["name"])
+            if not nm:
+                out.append({"why": "Novig lists no open props for this player (the game has started, or he is out)"})
+                continue
+            kalshi_blend(nm, rows, a.max_spread)
+            main = {st: main_line(v) for st in STATS for v in [[r for r in rows.get(st, []) if usable(r, a.max_spread)]] if v}
+            want = sorted(want, key=lambda L: STATS.index(L["stat"]))
+            legs, why = [], None
+            for L in want:
+                st, side = L["stat"], -1 if L.get("side") == "under" else 1
+                row = next((r for r in rows.get(st, []) if abs(r["line"] - float(L["line"])) < 1e-9), None)
+                word = "over" if side > 0 else "under"
+                if not row or word not in row["ids"]:
+                    why = f"Novig lists no {LABEL[st]} line at {float(L['line']):g}"
+                elif usable(row, a.max_spread):
+                    legs.append(leg(st, row, side))
+                elif side > 0 and st in main:
+                    legs.append(shifted(p, st, row, main[st]))
+                else:
+                    why = f"Novig's book on his {LABEL[st]} line at {row['line']:g} is too wide to read a fair value from"
+                if why:
+                    break
+            if why:
+                out.append({"why": why})
+                continue
+            la, lb = legs
+            for L in legs:   # the page's words for a leg: "16+ points", "under 4.5 assists"
+                w = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes"}[L["stat"]]
+                L["text"] = f"{math.floor(L['line']) + 1}+ {w}" if L["side"] == "over" else f"under {L['line']:g} {w}"
+            r = price.shrunk_r(d, by, p, la["stat"], lb["stat"])[0]
+            same = la["side"] == lb["side"]
+            forced = (same and la["stat"] == "pts" and lb["stat"] == "tpm" and la["side"] == "over"
+                      and 3 * (math.floor(lb["line"]) + 1) > la["line"])
+            j = min(la["p"], lb["p"]) if forced else sgp.joint(r if same else -r, la["p"], lb["p"])
+            model = any(L.get("from") is not None for L in legs)
+            if model:   # never past what near-perfect dependence would give, as on the Ladder board
+                j = min(j, sgp.joint(0.97, la["p"], lb["p"]))
+            if not priceable(j):
+                out.append({"why": "its fair value could not be worked out from its legs' prices"})
+                continue
+            out.append({"key": f"{la['id']},{lb['id']}", "tier": 6 if model else 1, "player": p["name"], "id": p["athlete_id"],
+                        "team": p.get("team_abbr") or "", "starts": min((x["starts"] for v in rows.values() for x in v), default=None),
+                        "legs": legs, "label": f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": forced,
+                        "devig_r": None if model else sgp.devig_r(j, la["p"], lb["p"]), **({"model": True, "fix": 1.0} if model else {}),
+                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, "at": time.time(), "fv_at": time.time()})
+        except Exception as e:  # noqa: BLE001  one slip's trouble is its own
+            out.append({"why": f"could not be priced: {type(e).__name__} {e}"})
+    return out
+
+
 def requote(c, league, max_spread, unit, kelly):
     """One slip again (the page's refresh button; --requote): (the row with
     today's leg prices, a new Novig quote and EV, None), or (None, why).
@@ -3209,6 +3283,9 @@ def main():
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines instead of a table")
     ap.add_argument("--review", action="store_true",
                     help="re-price the rows given as a JSON list on stdin at today's leg prices, no quote asked; print the answers as JSON (the page's Open bets)")
+    ap.add_argument("--price", action="store_true",
+                    help="build the row of each slip given as a JSON list on stdin ({player, legs: [{stat, line, side}]}): "
+                         "NBA, two of one player's lines, no quote asked; print the rows as JSON (the page's Open bets)")
     ap.add_argument("--requote", action="store_true",
                     help="price one slip again: a board row (JSON) on stdin, the row with today's leg prices and "
                          "a new quote on stdout, or {\"error\": why}")
@@ -3239,6 +3316,10 @@ def main():
     if a.review:
         print(json.dumps(review(json.load(sys.stdin), a.league, a.max_spread) if a.league in REFAIR else
                          [{"key": c.get("key"), "why": "this board's fair values are not re-read off a book"} for c in json.load(sys.stdin)]))
+        return
+    if a.price:
+        slips = json.load(sys.stdin)
+        print(json.dumps(price_slips(slips, a) if a.league == "nba" else [{"why": "priced here for NBA only"} for _ in slips]))
         return
     if a.requote:
         row, why = requote(json.load(sys.stdin), a.league, a.max_spread,
