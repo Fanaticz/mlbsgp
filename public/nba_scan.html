@@ -930,7 +930,9 @@ async function kposLoad() {
   try {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
+    // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
+    // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
+    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
     else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   if (S) render();
