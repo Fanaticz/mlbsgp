@@ -280,7 +280,7 @@ async function importBody(files) {
   return { csv: await f.text(), tz, name: f.name };
 }
 let IMP = "", IMPING = false;
-const BOOKS = { pikkit:"No book", kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
+const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
 const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
 function impShow() { $("impb").style.display = KEY && KKEY ? "" : "none"; if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
 function impSaid(j) {
@@ -419,7 +419,7 @@ function render() {
     const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && (b.legs || []).some(L => L.p > 0 && !L.read);
     const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
     html += `<div class="bet${b.ok ? "" : " off"}"${b.ticker ? ` id="${esc(bid(b))}"` : ""}>` +
-      `<div class="who"><span class="tag ${esc(b.book)}">${esc(book.toUpperCase())}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : "", b.file ? "from the export file" : ""].filter(Boolean).join(" · "))}</small></div>` +
+      `<div class="who"><span class="tag ${esc(b.book)}">${esc(book.toUpperCase())}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : "", b.file ? (b.pic ? "from the picture" : "from the export file") : ""].filter(Boolean).join(" · "))}</small></div>` +
       `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
       `<div class="lab">${b.called ? `<span class="sub">The board called it “${esc(b.called)}”. Held on Kalshi:</span>` : b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
       `<div class="roi"></div>` + statsOf(b) +
