@@ -368,13 +368,16 @@ function render() {
   $("kal").textContent = k.off ? "Kalshi: switched off on the server." :
     !k.asked ? (k.wrong ? "Kalshi: this device's Kalshi passcode was refused, so the account was not read." : "Kalshi: the account is not read on this device (no Kalshi passcode here: enter it on the Kalshi tab). Kalshi bets below are this device's notes.") :
     k.error ? `Kalshi: the account could not be read (${k.error}).` : `Kalshi account read ${clock(k.at)}.`;
+  // The Polymarket account, read with the same passcode (Max, 12-2: "pull my bets as well")
+  const pm = D.poly || {};
+  if (k.asked && !k.off) $("kal").textContent += pm.error ? ` Polymarket: the account could not be read (${pm.error}).` : pm.read ? ` Polymarket account read ${clock(pm.at)}.` : "";
   const parts = [];
   if (off.length) parts.push(`<b>${off.length} bet${off.length === 1 ? " is" : "s are"} not in the expected profit</b> (${usd(sum(off, b => b.in))} at risk): no fair value could be worked out, as each says.`);
   if (begun.length) { const shut = begun.filter(b => b.closed).length;
     parts.push(`<b>${begun.length} bet${begun.length === 1 ? " is on a game" : "s are on games"} that ${begun.length === 1 ? "has" : "have"} started</b> (${usd(sum(begun, b => b.in))} at risk): held at ${begun.length === 1 ? "its" : "their"} fair value before the start` +
       (shut ? ` (${shut === begun.length ? (shut === 1 ? "the close" : "the close on each") : "the close on " + shut})` : "") + `, not priced off the live lines.`); }
   if (stale.length) parts.push(`<b>${stale.length} bet${stale.length === 1 ? " is" : "s are"} at an earlier fair value</b>, not today's: the lines could not be read again, as each says.`);
-  $("cashb").style.display = k.asked && !k.off && bets.some(b => b.ticker && !b.no) ? "" : "none";
+  $("cashb").style.display = k.asked && !k.off && bets.some(b => b.book === "kalshi" && b.ticker && !b.no) ? "" : "none";
   if (CASH) {
     const got = bets.map(cashOf).filter(Boolean), take = got.filter(c => c.take > 0);
     parts.unshift(CASH.error ? `<b class="neg">Cash-outs not read</b>: ${esc(CASH.error)}.` :

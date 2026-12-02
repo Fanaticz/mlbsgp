@@ -3621,7 +3621,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
   const finish = (code, body) => { if (done) return; done = true; NV_PBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
   try { proc = require('child_process').spawn(PYTHON, [PM_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); finish(504, { error: 'No answer in 75 seconds. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }, 75 * 1000);
+  timer = setTimeout(() => { proc.kill(); nvPposStale(); finish(504, { error: 'No answer in 75 seconds. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }, 75 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
@@ -3629,11 +3629,12 @@ app.post('/api/nba/poly-bet', (req, res) => {
     let r = null;
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (!r) { console.log('[poly-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }
-    if (r.error || !r.bet) { console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); return finish(409, { error: r.error || 'no answer' }); }
+    if (r.error || !r.bet) { console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvPposStale(); return finish(409, { error: r.error || 'no answer' }); }
     if (r.bet.side === 'yes') NV_PBET.ok = true;
     else if (r.bet.side === 'no') NV_PBET.off = 'the last bet landed on the wrong side of the combo (a negative position). Close it on Polymarket; the button stays off until this is fixed in the code.';
     nvPbetSave();
     console.log('[poly-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip }));
+    nvPposStale();   // the next read of the account is fresh
     nvLedgerPoly(r.bet, league, r.row || row);   // for the Bet history page: kept for good
     if (r.row && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: NV_PBET.off, now: Date.now() });
@@ -3641,6 +3642,38 @@ app.post('/api/nba/poly-bet', (req, res) => {
   proc.stdin.on('error', () => {});
   proc.stdin.end(JSON.stringify({ row, stake, min_x: x * 0.99, min_ev: 0 }));
 });
+// GET /api/nba/poly-positions — the Polymarket account's open combo positions (scan_polymarket.py --positions),
+// for the Polymarket tab's player cards and row lines as kalshi-positions is the Kalshi tab's (Max, 12-2: "Poly
+// should just match Kalshi ... And pull my bets as well"). Both passcodes. Read once a minute at most; a bet
+// clears the copy so the next read is fresh.
+let NV_PPOS = { at: 0, list: [], error: null, busy: null };
+let NV_PPOS_GEN = 0;
+const nvPposStale = () => { NV_PPOS_GEN++; NV_PPOS.at = 0; };
+const nvPolyKeyed = () => !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY);
+function nvPposRead() {
+  if (!nvPolyKeyed()) { NV_PPOS = { at: Date.now(), list: [], error: 'Polymarket key not set on the server', busy: null }; return Promise.resolve(); }
+  if (Date.now() - NV_PPOS.at < 60 * 1000) return Promise.resolve();
+  if (!NV_PPOS.busy) {
+    const gen = NV_PPOS_GEN;
+    NV_PPOS.busy = new Promise(done => {
+      require('child_process').execFile(PYTHON, [PM_PY, '--positions'], { timeout: 60 * 1000, maxBuffer: 8 << 20 }, (e, out, err) => {
+        let list = null;
+        try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
+        if (Array.isArray(list)) NV_PPOS = { at: gen === NV_PPOS_GEN ? Date.now() : 0, list, error: null, busy: null };
+        else NV_PPOS = { at: Date.now(), list: NV_PPOS.list, error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200), busy: null };
+        done();
+      });
+    });
+  }
+  return NV_PPOS.busy;
+}
+app.get('/api/nba/poly-positions', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  if (!nvKalshiAuth(req, res)) return;
+  nvPposRead().then(() => res.json({ positions: NV_PPOS.list, error: NV_PPOS.error, at: NV_PPOS.at, now: Date.now() }));
+});
+// The markets a Polymarket row is on, and the side of each (a sell leg is "no"), as a held combo's legs are keyed.
+const nvPolyLegKey = row => (row && row.book === 'polymarket' && Array.isArray(row.legs) && row.legs.length ? nvLegKey(row.legs.map(L => ({ id: L.id, side: L.sell ? 'no' : 'yes' }))) : '');
 // GET /api/nba/kalshi-positions — the account's open combo positions on
 // Kalshi (scan_kalshi.py --positions), for the Kalshi page's "On Kalshi"
 // strip and row lines. Both passcodes. Read once a minute at most; a bet
@@ -3876,12 +3909,39 @@ async function nvOpenBets(notes, kalshiOk) {
         legs0: !row && h.legs ? h.legs.map(L => { const t = String(L.id || '').split('-'), st = NV_KSTAT[t[0]], n = t[t.length - 1]; if (t[0] === 'KXNBA2D') return L.side === 'no' ? 'no double-double' : 'double-double'; return st && /^\d+$/.test(n) ? (L.side === 'no' ? 'under ' + n + ' ' : n + '+ ') + st : String(L.id || ''); }) : null });
     }
   }
+  // The Polymarket account's open combos (Max, 12-2: "Poly should just match Kalshi ... And pull my bets as well"),
+  // as Kalshi's above: each with the row it was bought on where one is known (a board's row on the same markets,
+  // the Bet button's ledger entry, a note's row), else Polymarket's words for its legs.
+  let poly = { read: false, error: null, at: 0 };
+  if (kalshiOk && nvPolyKeyed()) {
+    await nvPposRead();
+    poly = { read: !NV_PPOS.error, error: NV_PPOS.error, at: NV_PPOS.at };
+    for (const h of NV_PPOS.list) {
+      const hk = h.legs && h.legs.length ? nvLegKey(h.legs) : '';
+      const mine = live.filter(b => nvPoly(String(b.board)) && b.row && ((b.row.combo && b.row.combo === h.ticker) || (hk && nvPolyLegKey(b.row) === hk)));
+      mine.forEach(b => taken.add(b));
+      const seen = hk ? board.filter(x => nvPolyLegKey(x.row) === hk).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0] : null;
+      const kept = Object.values(NV_LEDGER).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && !b.res && b.combo === h.ticker);
+      const krow = (kept.find(b => b.row && Array.isArray(b.row.legs)) || {}).row || null;
+      const row = (seen && seen.row) || krow || (mine[0] && mine[0].row) || null;
+      const league = (seen && seen.league) || (kept[0] && kept[0].board) || (mine[0] && String(mine[0].board)) || '';
+      const was = kept.length ? kept.map(b => ({ stake: b.stake, p: b.p0 })) : mine.map(b => ({ stake: Number(b.stake), p: nvProbOf(Number(b.fair)) }));
+      const wsum = was.reduce((t, b) => t + (b.p ? b.stake : 0), 0), fees = Number(h.fees) > 0 ? Number(h.fees) : 0;
+      items.push({ id: 'p:' + h.ticker, book: 'polymarket', ticker: h.ticker, board: league, row, live: !!seen, was: kept.length ? nvLegsWhenBet(kept) : null, close: nvCloseOf(kept),
+        player: row ? row.player : (h.legs || []).map(L => L.player).filter(Boolean)[0] || '', team: row ? row.team || '' : '', label: row ? row.label : h.title || h.ticker, title: h.title || '',
+        starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || (kept.map(b => Number(b.starts)).find(v => v > 0) || null), in: h.cost + fees, fees, pays: Math.abs(h.contracts), no: h.contracts < 0,
+        p0: wsum > 0 ? was.reduce((t, b) => t + (b.p ? b.p * b.stake : 0), 0) / wsum : null, legs0: !row && h.legs ? h.legs.map(L => String(L.text || L.id)) : null });
+    }
+  }
   const fromFile = new Set();   // the export file's bets that are a note of this device
   for (const b of live) {
     if (taken.has(b)) continue;
     const onK = nvKalshi(String(b.board)) && !nvPoly(String(b.board));   // a Polymarket bet is a note on the device, not a Kalshi position
     // Kalshi's own list was read and holds no such position: the combo has settled or was sold. Kept only while the list may not have caught up.
     if (onK && kalshi.read && Number(b.at) < now - 5 * 60 * 1000) continue;
+    // The same for a Polymarket Bet button buy: the account is its record. A typed note on a Polymarket board is kept
+    // (it may be a bet built by hand on Polymarket that no row's markets match).
+    if (nvPoly(String(b.board)) && b.via === 'button' && poly.read && Number(b.at) < now - 5 * 60 * 1000) continue;
     // (a Kalshi or Ladder board's row only with the Kalshi passcode, as everywhere else: a note names any board and key it likes)
     const mayRead = kalshiOk || !(nvKalshi(String(b.board)) || nvKGated(String(b.board)));
     const onNow = mayRead && onBoard(String(b.board), String(b.key));
@@ -3939,7 +3999,7 @@ async function nvOpenBets(notes, kalshiOk) {
     const got = await nvReviewRun(g.py, g.lg, g.its.map(it => { const w = wasOf(it); return w ? Object.assign({}, it.row, { was: w }) : it.row; }));
     g.its.forEach((it, i) => { it.got = Array.isArray(got) ? got[i] : { why: got.error }; });
   }));
-  return { now, kalshi, bets: items.map(it => {
+  return { now, kalshi, poly, bets: items.map(it => {
     const row = it.row, got = it.got;
     const fresh = !it.begun && got && got.j >= 0 && got.j <= 1 && Array.isArray(got.legs);
     // (a started bet's close: only with the slip's row, whose legs it is read by)
@@ -3952,7 +4012,7 @@ async function nvOpenBets(notes, kalshiOk) {
     const named = row && Array.isArray(row.legs) && parts.length === row.legs.length && new Set(row.legs.map(nvLegText)).size < row.legs.length;
     const legs = row && Array.isArray(row.legs) ? row.legs.map((L, i) => ({ text: fresh && got.note && got.legs[i] && got.legs[i].kalshi ? String(got.legs[i].kalshi) : named ? parts[i] : nvLegText(L), p: fresh && got.legs[i] ? got.legs[i].p : close && close.legs.get(String(L.id)) ? close.legs.get(String(L.id)) : L.p, p0: it.was ? it.was.of(nvLegText(L), i, row.legs.length) : null, read: !!(fresh && got.legs[i] && got.legs[i].read) }))
       : (it.legs0 || []).map(t => ({ text: t, p: null, read: false }));
-    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? 'from the tracker\'s ' + (it.pic ? 'picture' : 'export') + ', and not priced: ' + (it.noRow || 'no slip on the boards has these legs') : it.book === 'kalshi' && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
+    const why = it.no ? 'on the No side of the combo: not priced here' : !row ? (it.file ? 'from the tracker\'s ' + (it.pic ? 'picture' : 'export') + ', and not priced: ' + (it.noRow || 'no slip on the boards has these legs') : (it.book === 'kalshi' || it.book === 'polymarket') && !it.note ? 'no slip on the boards has these legs, so there is no correlation to price it with' : 'saved without its legs, so it can\'t be priced again: shown at the fair value it was bet at')
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'
           : 'the game has started: held at the fair value it was last priced at before the start, and not priced off the live lines')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
@@ -4051,8 +4111,8 @@ function nvLedgerKalshi(bet, league, row) {
     starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row));
   nvLedgerSave();
 }
-// A Polymarket Bet button buy (POST /api/nba/poly-bet), as nvLedgerKalshi keeps Kalshi's. Polymarket's
-// settlements are not read here: its result comes from an export file or is set by hand.
+// A Polymarket Bet button buy (POST /api/nba/poly-bet), as nvLedgerKalshi keeps Kalshi's. Its result comes
+// from the account's settlements (nvPolySync), by the combo's symbol.
 function nvLedgerPoly(bet, league, row) {
   if (!bet || !bet.combo || bet.side === 'no' || !(bet.x > 1)) return;
   const at = Math.round((bet.at || Date.now() / 1000) * 1000), p0 = nvRowP(row);
@@ -4061,6 +4121,7 @@ function nvLedgerPoly(bet, league, row) {
     stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, combo: bet.combo, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
     starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row));
+  delete NV_LEDGER['ps:' + bet.combo];   // the account's history of the same combo: this entry is the bet, with its fair value
   nvLedgerSave();
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
@@ -4078,6 +4139,7 @@ function nvLedgerNote(b) {
     const r0 = b.row && typeof b.row === 'object' ? b.row : null;
     if (r0 && !had.legkey && had.book === 'kalshi' && nvRowLegKey(r0)) { had.legkey = nvRowLegKey(r0); changed = true; }
     if (r0 && !had.ticker && had.book === 'kalshi' && /^KXMVE[\w.-]{4,120}$/.test(String(r0.combo || ''))) { had.ticker = String(r0.combo); changed = true; }
+    if (r0 && !had.combo && had.book === 'polymarket' && /^(caoc|crossd)-[\w.-]{4,160}$/.test(String(r0.combo || ''))) { had.combo = String(r0.combo); changed = true; }
     // (a note an export file has since given the book's own dollars and price keeps those: had.xid)
     if (!had.xid && (had.stake !== stake || had.x !== (x > 1 ? x : null))) { had.stake = stake; had.x = x > 1 ? x : null; changed = true; }
     return changed;
@@ -4088,10 +4150,13 @@ function nvLedgerNote(b) {
   // A note on a Kalshi board carries its combo's ticker, so Kalshi's settlement gives it its result and the
   // account's history does not bring the same combo in a second time.
   const ticker = nvBookOf(board) === 'kalshi' && row && /^KXMVE[\w.-]{4,120}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
-  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, ticker, x: x > 1 ? x : null, p0: fair || nvRowP(row),
+  // (and one on a Polymarket board its combo's symbol, which the account's history settles it by: nvPolySync)
+  const combo = nvBookOf(board) === 'polymarket' && row && /^(caoc|crossd)-[\w.-]{4,160}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
+  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, ticker, combo, x: x > 1 ? x : null, p0: fair || nvRowP(row),
     key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
     starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row));
   if (ticker) delete NV_LEDGER['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
+  if (combo) delete NV_LEDGER['ps:' + combo];   // the same for Polymarket's
   nvLedgerNoteOfExport(NV_LEDGER[id]);
   return true;
 }
@@ -4298,7 +4363,8 @@ function nvLedgerImport(text, tz) {
   // book; on Kalshi, the Bet button's buys too (the account's own fills: known as the file's bet, and left as they are).
   // A Polymarket Bet button buy is one too, and takes the file's numbers and result as a note does (Polymarket's
   // settlements are not read here): nvPolyBtn.
-  const notes = new Set(Object.values(NV_LEDGER).filter(b => !b.xid && (b.via === 'note' || (b.via === 'button' && (b.book === 'kalshi' || b.book === 'polymarket')))));
+  // And a combo of the Polymarket account's history (ps:): known as the file's bet, and left as the account has it.
+  const notes = new Set(Object.values(NV_LEDGER).filter(b => !b.xid && (b.via === 'note' || (b.via === 'button' && (b.book === 'kalshi' || b.book === 'polymarket')) || (b.via === 'history' && b.book === 'polymarket'))));
   const nearest = e => [...notes].filter(n => nvSameBet(n, e)).sort((p, q) => Math.abs(p.at - e.at) - Math.abs(q.at - e.at) || Math.abs(p.stake - e.stake) - Math.abs(q.stake - e.stake))[0];
   const span = {};   // book -> the file's first and last bet on it
   for (const e of read.bets.sort((a, b) => a.at - b.at)) {
@@ -4688,6 +4754,70 @@ function nvLedgerBackfill() {
     });
   });
 }
+// The Polymarket account's bets (Max, 12-2: "Poly should just match Kalshi ... And pull my bets as well"):
+// every combo it has bought and what became of it (scan_polymarket.py --history: the account's trades and
+// settlements). A combo the ledger already has (the Bet button's buy, or an "I bet" note whose row carries the
+// combo) is that bet, given its result here; any other is kept as one entry of the account's history (ps:),
+// dollars in with the fee, contracts, and the result once it has settled. Read at most every ten minutes, the
+// last 30 days of activity; the Bet history page's "Bring in the history" reads all of it.
+let NV_PSYNC = { busy: false, at: 0 };
+function nvPolySync(full) {
+  if (NV_PSYNC.busy || !nvPolyKeyed() || (!full && Date.now() - NV_PSYNC.at < 10 * 60 * 1000)) return Promise.resolve({ error: NV_PSYNC.busy ? 'already reading' : !nvPolyKeyed() ? 'Polymarket key not set on the server' : null, skipped: true });
+  NV_PSYNC = { busy: true, at: Date.now() };
+  const args = [PM_PY, '--history'].concat(full ? [] : ['--since', String(Math.floor(Date.now() / 1000) - 30 * 86400)]);
+  return new Promise(done => {
+    require('child_process').execFile(PYTHON, args, { timeout: 180 * 1000, maxBuffer: 64 << 20 }, (e, out, err) => {
+      NV_PSYNC.busy = false;
+      let list = null;
+      try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
+      if (!Array.isArray(list)) { const why = String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200); console.log('[ledger] Polymarket history not read: ' + why); return done({ error: why }); }
+      let graded = 0, kept = 0, same = 0;
+      const res2 = h => (h.result === 'won' || h.result === 'lost' || h.result === 'void' ? h.result : null);
+      for (const h of list) {
+        if (!h || !/^(caoc|crossd)-/.test(String(h.ticker || ''))) continue;
+        const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => ({ text: String(L.text || L.id || '').slice(0, 80), stat: String(L.stat || ''), side: L.side === 'no' ? 'under' : 'over',
+          line: Number.isFinite(Number(L.line)) && L.line !== null ? Number(L.line) : null, p: null }));
+        const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '';
+        // the ledger's own bets on this combo: by its symbol, or (a note from before rows carried it) by its markets
+        const mine = Object.values(NV_LEDGER).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && (b.combo === h.ticker || (!b.combo && lk && b.row && nvPolyLegKey(b.row) === lk)));
+        const settled = res2(h), at = h.settled ? h.settled * 1000 : Date.now();
+        if (mine.length) {
+          if (NV_LEDGER['ps:' + h.ticker]) { delete NV_LEDGER['ps:' + h.ticker]; same++; }
+          for (const b of mine) {
+            if (!b.combo) b.combo = h.ticker;
+            if (b.res && b.graded !== 'box') continue;   // the file's result, or one set by hand, stands
+            if (!settled) { if (h.sold > 0 && h.sold >= h.contracts - 1e-6 && !b.gradeNote) b.gradeNote = 'sold on Polymarket before it settled: mark it by hand'; continue; }
+            b.res = settled;
+            b.pnl = settled === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : settled === 'lost' ? -b.stake : 0;
+            b.settled = at; b.graded = 'polymarket'; delete b.gradeNote; graded++;
+          }
+          continue;
+        }
+        if (!(h.contracts > 0)) continue;   // a settlement whose buy is older than the read: the bet is kept already, or was never seen
+        const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
+        if (!(stake > 0)) continue;
+        const who = [...new Set((h.legs || []).map(L => L.player).filter(Boolean))];
+        const lg = legs.some(L => ['pts', 'reb', 'ast', 'tpm', 'pra', 'stl', 'blk'].includes(L.stat)) ? 'nba' : legs.some(L => L.stat) ? 'nfl' : 'other';
+        const was = NV_LEDGER['ps:' + h.ticker];
+        const e = { id: 'ps:' + h.ticker, book: 'polymarket', via: 'history', board: '', lg, at: h.at ? h.at * 1000 : Date.now(),
+          stake, x: Math.round(h.contracts / stake * 10000) / 10000, p0: null, combo: h.ticker, contracts: h.contracts, key: '', player: who.join(' + '), team: '',
+          label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null };
+        if (settled) Object.assign(e, { res: settled, pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, settled: at, graded: 'polymarket' });
+        else if (h.sold > 0 && h.sold >= h.contracts - 1e-6) e.gradeNote = 'sold on Polymarket before it settled: mark it by hand';
+        if (was) { for (const k of ['xid', 'noted']) if (was[k] !== undefined) e[k] = was[k]; if (was.res && was.graded !== 'polymarket' && !e.res) Object.assign(e, { res: was.res, pnl: was.pnl, settled: was.settled, graded: was.graded }); }
+        else {
+          // A bet of a tracker's export that is this combo: the account is the record, the file's entry is folded into it.
+          const twin = Object.values(NV_LEDGER).filter(o => o.via === 'export' && o.book === 'polymarket' && nvSameBet(o, e)).sort((p, q) => Math.abs(p.at - e.at) - Math.abs(q.at - e.at))[0];
+          if (twin) { e.xid = twin.xid; delete NV_LEDGER[twin.id]; }
+        }
+        if (JSON.stringify(was) !== JSON.stringify(e)) { NV_LEDGER[e.id] = e; kept++; }
+      }
+      if (graded || kept || same) nvLedgerSave();
+      console.log('[ledger] Polymarket history read: ' + list.length + ' combos, ' + graded + ' bets given a result, ' + kept + ' kept from the account' + (same ? ', ' + same + ' were bets already kept' : ''));
+      done({ combos: list.length, graded, kept });
+    });
+  });
+}
 // A Novig or Polymarket NBA bet's result, off the box score (Max, 12-1: review the bets; Novig has no account
 // to read, so these were marked by hand). One player's own props only: points, rebounds, assists, threes,
 // their sums and the double-double. ESPN's scoreboard for the bet's day (Eastern) names the finished games;
@@ -4780,7 +4910,7 @@ if (NV_LEDGER_FILE) {
     if (n) nvLedgerSave();
     nvLedgerClose().catch(() => {});
   }, 4 * 60 * 1000).unref();
-  const nvLedgerResults = () => { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); };
+  const nvLedgerResults = () => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); };
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
   // ... and a minute after start: on a day of many deploys the half hour never came round, and no bet got its result (12-1).
   setTimeout(nvLedgerResults, 60 * 1000).unref();
@@ -4861,9 +4991,10 @@ app.get('/api/nba/db', async (req, res) => {
 });
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (req.query.settle === '1') { await nvLedgerSettle(true); await nvLedgerGrade().catch(() => {}); }
-  else { nvLedgerSettle(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
-  const history = req.query.history === '1' ? await nvLedgerBackfill() : undefined;   // the page's "Bring in Kalshi's history"
+  if (req.query.settle === '1') { await nvLedgerSettle(true); NV_PSYNC.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
+  else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
+  // the page's "Bring in Kalshi's history": and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well")
+  const history = req.query.history === '1' ? Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true) }) : undefined;
   // the page has no use for the rows kept to price a slip again
   res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });
 });

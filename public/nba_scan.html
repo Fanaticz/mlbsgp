@@ -796,16 +796,22 @@ async function ktier() {
 // once a minute and after a bet): a line on the row whose legs match. The strip
 // of every combo above the board is gone (Max, 11-25: bets show in their row only).
 let KPOS = [], KPOS_ERR = "", KPOS_OK = false;   // KPOS_OK: the account has been read, and without an error
+// The Polymarket account's open combos (GET /api/nba/poly-positions), read on the Kalshi and Polymarket tabs alike:
+// one bankroll, so what is on a player on either book counts against his QK $ on both.
+let PPOS = [], PPOS_OK = false;
 const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 const rowLegKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" })));
 // A Ladder row is held on Kalshi through the markets its Kalshi look found (kalshi_legs, all Yes).
-const held = c => (c.book === "kalshi" ? KPOS.filter(h => h.legs.length && legKey(h.legs) === rowLegKey(c)) :
+// A Polymarket row is held through its combo (the symbol the pass priced it on), or the same markets on the same sides.
+const polyRowKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.sell ? "no" : "yes" })));
+const held = c => (c.book === "polymarket" ? PPOS.filter(h => (c.combo && h.ticker === c.combo) || (h.legs.length && legKey(h.legs) === polyRowKey(c))) :
+  c.book === "kalshi" ? KPOS.filter(h => h.legs.length && legKey(h.legs) === rowLegKey(c)) :
   Array.isArray(c.kalshi_legs) && c.kalshi_legs.length ? KPOS.filter(h => h.legs.length && legKey(h.legs) === legKey(c.kalshi_legs.map(L => ({ id: L.id, side: "yes" })))) : []);
 function heldLine(c) {
   const h = held(c);
   if (!h.length) return "";
   const n = h.reduce((s, x) => s + x.contracts, 0), cost = h.reduce((s, x) => s + x.cost, 0);
-  return `<div class="betline">On Kalshi: <b>${usd(cost)}</b> in, pays <b>${usd(Math.abs(n))}</b>` +
+  return `<div class="betline">On ${c.book === "polymarket" ? "Polymarket" : "Kalshi"}: <b>${usd(cost)}</b> in, pays <b>${usd(Math.abs(n))}</b>` +
     (cost > 0 && n > 0 ? ` (${(n / cost).toFixed(2)}x before fees)` : "") + (n < 0 ? " · on the NO side" : "") + `</div>`;
 }
 // The Novig page shows them too (Max, 11-28: if I have bets on Kalshi, show on the Novig tab): a line on a
@@ -860,7 +866,7 @@ const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
 // folded. Novig can't be bet from here, so a slip's amount is a tag that opens Novig with the legs on the
 // slip ("BET $49 ↗"), and "I bet $49" beside it saves the bet on this device (the box takes another amount).
 const NVP = PAGE === "novig";
-const NC = () => NVP || POLY(LEAGUE);   // the pages drawn as these cards: Novig's, and the Polymarket boards
+const NC = () => NVP;   // the page drawn as these cards: Novig's (the Polymarket boards are drawn as Kalshi's since 12-2)
 function nameOn(c) {
   const name = plain(c.player || ""), none = { h: [], kal: 0, nov: 0, on: 0 };
   if (name.length < 5) return none;
@@ -953,6 +959,12 @@ async function kposLoad() {
     if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
     else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
+  if (KPAGE && KKEY) try {
+    const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const j = await r.json().catch(() => ({}));
+    // (Polymarket's cost leaves its fee out, as Kalshi's does: added, so what is in is every dollar that left the account)
+    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; }
+  } catch (_) { /* the next read will do */ }
   if (S) render();
 }
 setTimeout(kposLoad, 1500);
@@ -972,11 +984,13 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // The Kalshi NFL boards the same (Max, 11-27: for NFL, group by players too).
 // Kalshi Soccer the same, a match in the player's place (Max, 11-29: make this look like NFL and NBA): a
 // match's slips share legs, so they are one card held to one slip's QK $.
-const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl") || LEAGUE === "kalshisoccer";
+// The Polymarket boards too (Max, 12-2: "Poly should just match Kalshi. Do same thing."): player cards, the Bet button on
+// each slip, and what the Polymarket account holds (PPOS) where Kalshi's holdings are.
+const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl") || LEAGUE === "kalshisoccer" || (POLY(LEAGUE) && LEAGUE !== "kalshipolycbb");
 const HIS = () => LEAGUE === "kalshisoccer" ? "the match’s" : "his";
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
-  return S.rows.concat(GHOSTS).filter(o => o !== c && rk(o) !== rk(c) && o.book === "kalshi" && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
+  return S.rows.concat(GHOSTS).filter(o => o !== c && rk(o) !== rk(c) && o.book === (c.book === "polymarket" ? "polymarket" : "kalshi") && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
     .reduce((t, o) => t + kbetOn(o), 0) + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c); };
 const kbetStake = c => { const on = kbetOn(c) + kbetOther(c); return on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c); };
 const kbetText = c => kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
@@ -1032,7 +1046,7 @@ function kcard(head, slips, card) {
     cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
   // what is in on him that no line below shows
   const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
-  const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b>${kposAt(h)}, Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
+  const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b>${kposAt(h)}, ${h.bk || "Kalshi"}, not on the board: ${esc(shortLegs(h.title))}</div>`).join("") +
     (nov > 0 ? novLines(plain(head.player || ""), new Set(), b => pageOf(b.board) === "novig") : "") +
     (rest > 0.5 ? `<div class="prest"><b>${usd(rest)}</b> on slips not listed here (hidden, filtered out, or a slip with a teammate)</div>` : "");
   return pcOpen(card, over) +
@@ -1059,7 +1073,7 @@ function kslip(c, first, last) {
   const box = ph => `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${stake}" min="0" step="1" inputmode="decimal" placeholder="${ph}" value="${esc(typed)}"` +
     ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />`;
   const bet = cls => `<button type="button" class="kb${cls}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
-    ` title="Buys this combo on Kalshi now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
+    ` title="Buys this combo on ${c.book === "polymarket" ? "Polymarket" : "Kalshi"} now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>`;
   const btn = !can ? "" : stake > 0 ? bet(" main" + (first ? " go" : "")) + box("other $") :
     `<span class="ktag no" title="What is already on ${HIS() === "his" ? "him" : "the match"} covers this slip's QK $. Type a stake to add more.">NO ROOM</span>` + box("stake $") + bet("");
@@ -1067,8 +1081,8 @@ function kslip(c, first, last) {
   const nv = novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { book: "Kalshi", price: c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x"), other: nv, inn, re,
-      sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Kalshi (NBA |NFL )?/, "")) : null,
+    slipCells(c, { book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x"), other: nv, inn, re,
+      sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${o.slip_x.toFixed(2)}x`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
         c.ghost ? "not priced by the last Fetch" : age(c)] }) +
     (btn ? `<div class="s3 kbetrow betform">${btn}</div>` : "") +
@@ -1131,7 +1145,7 @@ async function kalshiBet(b) {
   // than 1% worse" was then measured from a price that was never on screen.
   const shownX = parseFloat(b.dataset.x), shownStake = parseFloat(b.dataset.stake);
   const pm = c.book === "polymarket", BKN = pm ? "Polymarket" : "Kalshi";
-  const stake = typed > 0 ? typed : pm ? shownStake : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
+  const stake = typed > 0 ? typed : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
   if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, open the row and type a stake."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
   if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
@@ -1331,8 +1345,9 @@ const rowBy = k => (S && S.rows.find(r => rk(r) === k)) || GHOSTS.find(r => rk(r
 // A note of a bet on a Kalshi board that the account holds no position for is not a bet (Max, 11-30: Doncic,
 // two slips "$100 in", "I have no open Luka bets": the maker never confirmed the accepted price). Once the
 // account has been read, such a note over five minutes old is not counted, as on the Open bets page.
-const noPos = b => KPOS_OK && KALSHI(b.board) && !POLY(b.board) && b.at < Date.now() - 5 * 60000 &&
-  !(b.row && Array.isArray(b.row.legs) && KPOS.some(h => h.legs.length && legKey(h.legs) === rowLegKey(b.row)));
+const noPos = b => (KPOS_OK && KALSHI(b.board) && !POLY(b.board) && b.at < Date.now() - 5 * 60000 &&
+  !(b.row && Array.isArray(b.row.legs) && KPOS.some(h => h.legs.length && legKey(h.legs) === rowLegKey(b.row)))) ||
+  (PPOS_OK && POLY(b.board) && b.via === "button" && b.at < Date.now() - 5 * 60000 && !(b.row && Array.isArray(b.row.legs) && held(Object.assign({}, b.row, { book: "polymarket" })).length));
 const liveBets = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now() && !noPos(b));
 const total = list => list.reduce((s, b) => s + b.stake, 0);
 // A row's own line for what I have down: on this slip (green, with a green
@@ -1340,7 +1355,7 @@ const total = list => list.reduce((s, b) => s + b.stake, 0);
 // A Kalshi row above fair carries its Bet button on the row, open or not: one press buys it.
 function kbetLine(c) {
   const msg = KMSG.get(rk(c)) || "";
-  if (c.book !== "kalshi" || c.ghost || !(c.ev > 0 || msg)) return "";
+  if ((c.book !== "kalshi" && c.book !== "polymarket") || c.ghost || !(c.ev > 0 || msg)) return "";
   return `<div class="betform kbetrow" style="grid-column:1 / -1">` + (c.ev > 0 ? `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${kbetStake(c)}"` +
     ` title="Buys this combo on Kalshi now: the row's QK $ less what is already on this slip, or the stake typed in the opened row. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     kbetText(c) + ` at ${c.slip_x.toFixed(2)}x</button>` : "") + `<span class="kmsg">${esc(msg)}</span></div>`;
@@ -1538,7 +1553,11 @@ function render() {
     GHOSTS.push(adapt(Object.assign({}, b.row && b.row.legs ? b.row : stubRow(b), { ghost: true }, ALL() ? { board: b.board } : {})));
   }
   const onBoard = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "kalshi" && (o.legs || []).length).map(rowLegKey));
-  KOFF = KPOS.filter(h => h.contracts > 0 && h.legs.length && !onBoard.has(legKey(h.legs)));
+  const onPoly = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "polymarket" && (o.legs || []).length).map(polyRowKey));
+  const pmOn = new Set(S.rows.concat(GHOSTS).map(o => o.combo).filter(Boolean));
+  // Each book's holdings no row on the board is: on the Polymarket tab every Kalshi combo, and the other way round.
+  KOFF = KPOS.filter(h => h.contracts > 0 && h.legs.length && !onBoard.has(legKey(h.legs)))
+    .concat(PPOS.filter(h => h.contracts > 0 && !pmOn.has(h.ticker) && !(h.legs.length && onPoly.has(legKey(h.legs)))));
   document.body.classList.toggle("kn", KNBA() || NC());
   document.body.classList.toggle("ncp", NC());
   const open = S.rows.concat(GHOSTS).filter(c => !c.starts || c.starts > nowMs);
@@ -1812,7 +1831,7 @@ function render() {
     `Polymarket CBB: a college game’s spread with its total, asked as Polymarket US combos: the two pairings that go together in four seasons of box scores (the favourite covering with the Under and the underdog with the Over; the other way round on spreads of 20 or more). Polymarket lists one market a spread and one a total: the other team covering and the Under are the other side of it, a leg the combo sells. Fair values are Novig’s books on the same lines; a game Novig doesn’t list, or whose teams can’t be matched across the two sites, is left out, and each leg is checked against Polymarket’s own book before a price is asked. The games starting in the next 36 hours, the soonest 60. ` :
     `Polymarket NBA: the Kalshi NBA slips asked as Polymarket US combos, on three boards (Pts + 3s; the other pairs, teammates and combined stats; three legs on a high scorer). Every leg is a Yes on a milestone (25+ points is Over 24.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as the Kalshi boards price theirs. Polymarket lists points, rebounds, assists, threes and points + rebounds + assists, a game at a time in the hours before its tip, so early in the day the list is short. `) +
     `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Novig for the same legs: each slip shows both prices, with an amber line where Novig pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). A board asks at most 120 slips a Fetch (80 on a 3-Leg board), against Polymarket’s 3,000 new combos a week; a slip asked before is not a new one. ` +
-    `Nothing is bought from this page: a slip’s green tag opens the game on Polymarket, where you build the combo, and <b>I bet</b> notes the bet on this device so the ${PSPORT === "cbb" ? "game" : "player"}’s card counts it. Press ↻ on a slip to price it again${PSPORT === "nfl" ? " (a leg priced off Novig keeps its fair value from the Fetch, held inside Polymarket’s bid and ask)" : PSPORT === "cbb" ? " (its legs keep Novig’s fair values from the Fetch)" : ""}. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
+    `<b>Bet</b> on a slip buys it on Polymarket (two presses: the first arms it): the ${PSPORT === "cbb" ? "game" : "player"}’s QK $ less what is already on ${PSPORT === "cbb" ? "it" : "him"} on Polymarket and Kalshi, or the stake typed beside it. It is not placed if Polymarket’s price is more than 1% worse than shown or the slip is no longer above fair. What your Polymarket account holds shows on the slip and in the card’s total, read once a minute. Press ↻ on a slip to price it again${PSPORT === "nfl" ? " (a leg priced off Novig keeps its fair value from the Fetch, held inside Polymarket’s bid and ask)" : PSPORT === "cbb" ? " (its legs keep Novig’s fair values from the Fetch)" : ""}. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
     GROUP() ?
     `Kalshi ${GROUP().sport}: the ${GROUP().n} ${GROUP().sport} boards in one list, slips at Min EV or better, best first, for games that haven’t started. <b>Fetch</b> prices all ${GROUP().n} in one pass (${GROUP().boards.map(b => BOARD[b]).join(", ")}), player by player: every slip of a player on every board is asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far each board is, and <b>Stop</b> ends the pass. Fetch empties the list first: it then holds only what this Fetch has priced, filling in board by board as Kalshi answers (a slip you have bet keeps a dimmed row until its board reaches it). A run you stop leaves the boards it didn’t reach empty. All ${GROUP().n} is as many new combos as fetching each board in turn, against Kalshi’s 5,000 a week${LEAGUE === "kalshinflall" ? " (up to 200 a board, 600 a Fetch, next day of games first)" : ""}. ` +
     `Each row carries its board; pick that board in the dropdown beside the name filter for how its fair value is made, for the slips under Min EV, and to fetch that board alone. A 3-Leg fair value is rougher than a two-leg one, and ${LEAGUE === "kalshinflall" ? "a slip across two players or with a game line" : "an NBA Lines row"} uses a league-wide correlation, not the player’s own. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet. Press ↻ on a row to price it again now; a row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch.` :

@@ -2,13 +2,23 @@
 
 ## 2026-12-02 session
 
+### The Polymarket tab matches Kalshi's, and the Polymarket account is read
+Max, 12-2: "Poly should just match Kalshi. Do same thing. And pull my bets as well."
+
+- **The tab**: the Polymarket boards are drawn as Kalshi's are. There are player cards, and each slip has the Bet button. What is on a player counts against his QK $ across both books, since they share one bankroll. The slip names its book.
+- **Holdings** (`scan_polymarket.py --positions`; `GET /api/nba/poly-positions`, both passcodes, a 60 s cache): the account's open combos with contracts, cost and fees, and each leg in words. A slip shows "On Polymarket: $X in, pays $Y" where the account holds its combo, either the same symbol or the same markets on the same sides. Holdings that no slip on the board matches are listed under the card, for Kalshi and Polymarket alike. A Polymarket button note that the account no longer holds is dropped after 5 minutes.
+- **Open bets**: the account's open combos are listed beside Kalshi's (book polymarket). Each takes its slip from the board, the ledger or a note when one matches, so it can be priced. The status line says whether the Polymarket account was read.
+- **Ledger** (`scan_polymarket.py --history`, `nvPolySync`): the account's trades and settlements on combos are read every 10 minutes for the last 30 days. **Bring in Kalshi and Polymarket history** on the bet review page reads all of it. Each combo becomes a Polymarket history entry (`ps:`) with its stake (cost plus fee), its price, its legs and its result. A won combo is paid the contracts and a lost one nothing; anything else is void. A button bet or a note on the same combo is settled instead of being added again, and a Pikkit export row of it is folded into it. A combo sold before it settled is marked to be settled by hand.
+- **Checked**: `--positions` and `--history` against a fake Polymarket covered a combo won, lost, sold and still open, with single markets left out. The local server was run with a stand-in for the account: the positions route, the ledger (won +27.24 on 12.76, lost −10.58, open, sold flagged) and Open bets listing the held combo were all correct. The tab was drawn in a browser with held Polymarket and Kalshi combos on the same player ($16.6 in across both), with no page errors.
+- **Not checked**: a real account read. Polymarket's activity fields are taken from its docs.
+
 ### A Bet button on the Polymarket tab
 Max, 12-2: "can poly and prophetx bet for me? like kalshi can", then "okay, go for polymarket".
 
 - **The button**: a Polymarket slip above fair has a green **Bet $N at X.XXx** button where its BET tag was. N is the QK $ left on that name, or the stake typed in the box beside it. It arms on the first press and buys on the second, like Kalshi's.
 - **What it does** (`scan_polymarket.py --bet`, `place()`; `POST /api/nba/poly-bet`): re-prices the legs as ↻ does, makes the combo again (the same symbol as the pass's), sends a request for quote sized so the contracts and the fee come to the stake, and accepts the lowest answer (`PUT /v1/rfqs/{id}/quotes/{quote}/accept`, `SIDE_BUY`). It accepts only if the slip still pays within 1% of the price on the button and is above today's fair value. The acceptance is sent once and never retried. The maker then has 3 seconds of last look. What was bought is read off the account's position in the combo, against what it held before.
 - **Safety**: the first bet is $2 whatever is asked, until one is seen to land on the bought side (`poly_bet_state.json`). A bet that lands on the other side turns the button off. `POLY_BET_MAX` on the server caps one bet if set. Both passcodes are needed; one bet at a time.
-- **Records**: a button bet goes into the ledger as a Polymarket button entry (`pb:`). When it later appears in a Pikkit export it is matched to that entry and takes the file's numbers and result, so it is not counted twice. Polymarket's own settlements are not read.
+- **Records**: a button bet goes into the ledger as a Polymarket button entry (`pb:`). When it later appears in a Pikkit export it is matched to that entry and takes the file's numbers and result, so it is not counted twice. (Since the entry above, the account's own settlements are read too.)
 - **Key**: the same `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`. Polymarket's retail keys have no scopes, so no new code or key is needed from Polymarket.
 - **Checked**: `place()` against a fake Polymarket: bought; the maker declining in last look; the price moved; the acceptance timing out; the acceptance refused; the position unreadable. In each case the acceptance is sent at most once. The button drawn on the Polymarket tab in a browser, no page errors.
 - **Not checked**: a real bet. The first press on the live site is the $2 test.

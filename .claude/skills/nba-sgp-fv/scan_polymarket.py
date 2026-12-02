@@ -924,6 +924,168 @@ def place(c, a, stake, min_x, min_ev):
     return {"bet": bet, "row": c}, None
 
 
+COMBO_PREFIX = ("caoc-", "crossd-")   # a combo's symbol (docs: combos overview: "treat the combo symbol as opaque")
+STAT_WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "pts + reb + ast", "stl": "steals", "blk": "blocks",
+             "rec": "receptions", "yds": "receiving yards", "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards",
+             "ptd": "passing TDs", "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards"}
+_MKT, _COMBO = {}, {}
+
+
+def leg_of(slug, sell):
+    """One leg of a held combo in the board's words: {"id", "side" ("yes", or "no" for a sell leg), "text",
+    "player", "stat", "line"}. A player prop reads "25+ points" / "under 25 points" (Kalshi's milestone words,
+    which the page shortens); anything else is the market's own question."""
+    if slug not in _MKT:
+        _MKT[slug] = market(slug) or {}
+    m, side = _MKT[slug], "no" if sell else "yes"
+    md = m.get("metadata") or {}
+    stat = dict(TYPES, **STOCK_TYPES, **NFL_TYPES).get(m.get("sportsMarketType"))
+    try:
+        line = float(m["line"]) - 0.5 if stat else None
+    except (KeyError, TypeError, ValueError):
+        line = None
+    if stat and line is not None and md.get("playerName"):
+        n = int(round(line + 0.5))
+        text = f"{md['playerName']} " + (f"under {n} {STAT_WORD[stat]}" if sell else f"{n}+ {STAT_WORD[stat]}")
+        return {"id": slug, "side": side, "text": text, "player": md["playerName"], "stat": stat, "line": line}
+    q = m.get("question") or m.get("title") or slug
+    return {"id": slug, "side": side, "text": ("not: " if sell else "") + str(q), "player": "", "stat": "", "line": None}
+
+
+def combo_legs(sym):
+    """The held combo's legs (GET /v1/combos?symbol=), each as leg_of words it; [] when it can't be read."""
+    if sym not in _COMBO:
+        try:
+            st, d = call("GET", "/v1/combos", query={"symbol": sym})
+        except Refused:
+            st, d = 0, {}
+        cs = d.get("combos") if st == 200 else None
+        c = next((c for c in cs or [] if c.get("id") == sym), (cs or [None])[0])
+        _COMBO[sym] = [leg_of(L["symbol"], L.get("side") == "SIDE_SELL") for L in (c or {}).get("legs") or [] if L.get("symbol")]
+    return _COMBO[sym]
+
+
+def _title(legs, sym):
+    return " · ".join(L["text"] for L in legs) or sym
+
+
+def positions():
+    """The account's open combo positions (--positions; the Polymarket tab's row lines and player cards, as
+    scan_kalshi.positions is the Kalshi tab's): [{"ticker" (the combo's symbol), "contracts" (negative on the
+    sold side), "cost" (dollars in), "fees", "title", "legs": [{"id", "side", "text", "player", ...}]}].
+    Read only. "fees" is the combo taker curve on the average price (Polymarket's cost basis leaves it out)."""
+    held, cursor = [], None
+    for _ in range(50):
+        q = {"limit": 100}
+        if cursor:
+            q["cursor"] = cursor
+        st, d = call("GET", "/v1/portfolio/positions", query=q)
+        if st != 200 or not isinstance(d, dict):
+            raise SystemExit(f"Polymarket's positions could not be read: {st} {(d.get('message') or '') if isinstance(d, dict) else ''}".strip())
+        for sym, p in (d.get("positions") or {}).items():
+            if not str(sym).startswith(COMBO_PREFIX) or p.get("expired"):
+                continue
+            try:
+                n = float(p.get("netPositionDecimal") if p.get("netPositionDecimal") is not None else p.get("netPosition") or 0)
+                cost = abs(float(((p.get("cost") or {}).get("value")) or 0))
+            except (TypeError, ValueError):
+                continue
+            if abs(n) < 1e-9:
+                continue
+            px = cost / abs(n) if n else 0
+            held.append({"ticker": sym, "contracts": n, "cost": round(cost, 4), "fees": round(abs(n) * fee(px), 4) if 0 < px < 1 else 0.0})
+        cursor = d.get("nextCursor")
+        if d.get("eof", True) or not cursor:
+            break
+    for h in held:
+        h["legs"] = combo_legs(h["ticker"])
+        h["title"] = _title(h["legs"], h["ticker"])
+    return held
+
+
+def history(since=None):
+    """Every combo the account has bought, from its activity (--history; GET /v1/portfolio/activities, every
+    page): [{"ticker", "contracts" (bought), "cost" (dollars, before the fee), "fees" (the taker curve on each
+    fill), "sold" (contracts sold back), "proceeds", "at" (epoch s of the first fill), "result" ("won", "lost",
+    "void", or None while it has not settled), "revenue" (dollars it paid on settling), "settled" (epoch s),
+    "legs", "title"}]. A fill that realises a profit or loss is a sale (a buy realises nothing). since: epoch
+    seconds; activity before it is not read (newest first, so the read stops there). Read only."""
+    def ts(s):
+        try:
+            return calendar.timegm(time.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S"))
+        except (TypeError, ValueError):
+            return None
+
+    def money(o):
+        try:
+            return float((o or {}).get("value"))
+        except (TypeError, ValueError):
+            return None
+
+    def dec(p, k):
+        try:
+            v = p.get(k + "Decimal")
+            return float(v if v is not None else p.get(k) or 0)
+        except (TypeError, ValueError, AttributeError):
+            return 0.0
+    out, cursor = {}, None
+    for _ in range(200):
+        q = {"limit": 100}
+        if cursor:
+            q["cursor"] = cursor
+        st, d = call("GET", "/v1/portfolio/activities", query=q)
+        if st != 200 or not isinstance(d, dict):   # half a list would read as "nothing else was bought"
+            raise SystemExit(f"Polymarket's activity could not be read: {st} {(d.get('message') or '') if isinstance(d, dict) else ''}".strip())
+        acts, old = d.get("activities") or [], False
+        for a in acts:
+            kind = a.get("type")
+            if kind == "ACTIVITY_TYPE_TRADE":
+                t = a.get("trade") or {}
+                sym = t.get("marketSlug") or ""
+                at = ts(t.get("createTime"))
+                if since and at and at < since:
+                    old = True
+                    continue
+                if not sym.startswith(COMBO_PREFIX) or t.get("state") in ("TRADE_STATE_BUSTED", "TRADE_STATE_REJECTED"):
+                    continue
+                px, qty, pnl = money(t.get("price")), dec(t, "qty"), money(t.get("realizedPnl"))
+                if not px or not qty:
+                    continue
+                h = out.setdefault(sym, {"ticker": sym, "contracts": 0.0, "cost": 0.0, "fees": 0.0, "sold": 0.0, "proceeds": 0.0,
+                                         "at": at, "result": None, "revenue": None, "settled": None})
+                if pnl:
+                    h["sold"] += qty
+                    h["proceeds"] += px * qty
+                else:
+                    h["contracts"] += qty
+                    h["cost"] += px * qty
+                    h["fees"] += qty * fee(px) if 0 < px < 1 else 0
+                if at and (not h["at"] or at < h["at"]):
+                    h["at"] = at
+            elif kind == "ACTIVITY_TYPE_POSITION_RESOLUTION":
+                r = a.get("positionResolution") or {}
+                sym = r.get("marketSlug") or ""
+                if not sym.startswith(COMBO_PREFIX):
+                    continue
+                b4, aft = r.get("beforePosition") or {}, r.get("afterPosition") or {}
+                n, cost = dec(b4, "netPosition"), abs(money(b4.get("cost")) or 0)
+                gain = (money(aft.get("realized")) or 0) - (money(b4.get("realized")) or 0)
+                h = out.setdefault(sym, {"ticker": sym, "contracts": 0.0, "cost": 0.0, "fees": 0.0, "sold": 0.0, "proceeds": 0.0,
+                                         "at": ts(r.get("updateTime")), "result": None, "revenue": None, "settled": None})
+                paid = max(0.0, cost + gain)   # what the contracts held paid on settling
+                h.update(revenue=round(paid, 4), settled=ts(r.get("updateTime")),
+                         result="won" if n > 0 and paid >= 0.99 * n else "lost" if paid <= 0.01 * max(n, 1) else "void")
+        cursor = d.get("nextCursor")
+        if old or d.get("eof", True) or not cursor or not acts:
+            break
+    for h in out.values():
+        h["legs"] = combo_legs(h["ticker"])
+        h["title"] = _title(h["legs"], h["ticker"])
+        for k in ("cost", "fees", "proceeds"):
+            h[k] = round(h[k], 4)
+    return [h for h in out.values() if h["contracts"] > 0 or h["result"]]   # a settlement alone: a bet bought before `since`
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk (nbaall: all four); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
@@ -933,6 +1095,9 @@ def main():
     ap.add_argument("--kalshi", action="store_true", help="also ask Kalshi for the same slip where it lists every leg on the same line (needs the Kalshi key)")
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js: the Polymarket boards)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
+    ap.add_argument("--positions", action="store_true", help="the account's open combo positions, as JSON (read only)")
+    ap.add_argument("--history", action="store_true", help="every combo the account bought, with its result, as JSON (read only)")
+    ap.add_argument("--since", type=float, default=None, help="--history: epoch seconds; activity before it is not read")
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a board (0: all; default 120, 80 on the three-leg boards)")
@@ -982,6 +1147,12 @@ def main():
     have_kalshi = bool(os.environ.get("KALSHI_KEY_ID", "").strip() and os.environ.get("KALSHI_PRIVATE_KEY", "").strip())
     if not a.dry:
         _signer()   # no key, or one that can't be read: say so before anything is fetched
+    if a.positions or a.history:
+        try:
+            print(json.dumps(positions() if a.positions else history(a.since)))
+        except Refused as e:
+            raise SystemExit(f"Polymarket refused the key: {e}")
+        return
     if a.bet:
         ask_ = json.load(sys.stdin)
         a.league = sport
