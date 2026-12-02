@@ -2657,6 +2657,8 @@ const nvKalshi = league => String(league).startsWith('kalshi');
 // Kalshi asks are signed with the owner's key, so the Ladder boards answer only to a request that
 // carries the Kalshi passcode as well as the scanner's (423 without it, as the Kalshi boards).
 const NV_LADDERS = ['ladder', 'nflladder'];
+// Boards that are not Kalshi's but sit behind the Kalshi passcode: the Ladder boards, and ProphetX NBA (Max, 12-2).
+const nvKGated = league => NV_LADDERS.includes(league) || league === 'pxnba';
 const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'pxnba', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
 // page's game picker: [{ id, name, starts }]. One catalog read, kept 2 minutes.
@@ -3185,11 +3187,11 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // On a plain Novig board the Kalshi passcode opens nothing, so a wrong one there is not counted as a guess:
   // a device holding an old Kalshi passcode was locked out by its own polls. Everywhere it does open
   // something (a Kalshi, Ladder or group board, the All tab) a wrong one counts, as before.
-  const kNeeded = nvKalshi(league) || NV_LADDERS.includes(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
+  const kNeeded = nvKalshi(league) || nvKGated(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
   const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok;
   if (nvKalshi(league) && !kalshiOk) return nvDeny(res, kc);
   // The Ladder boards are behind the Kalshi passcode too (Max, 11-27: make it hidden behind the Kalshi PW).
-  if (NV_LADDERS.includes(league) && !kalshiOk) return nvDeny(res, kc);
+  if (nvKGated(league) && !kalshiOk) return nvDeny(res, kc);
   // A Kalshi board looks at the Kalshi slot, every other board at Novig's.
   // league=kalshinbaall or kalshinflall: the Kalshi NBA or NFL tab, its boards as one list with one Fetch.
   const group = Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league) ? NV_KGROUPS[req.query.league] : null;
@@ -3690,7 +3692,7 @@ async function nvOpenBets(notes, kalshiOk) {
     // Kalshi's own list was read and holds no such position: the combo has settled or was sold. Kept only while the list may not have caught up.
     if (onK && kalshi.read && Number(b.at) < now - 5 * 60 * 1000) continue;
     // (a Kalshi or Ladder board's row only with the Kalshi passcode, as everywhere else: a note names any board and key it likes)
-    const mayRead = kalshiOk || !(nvKalshi(String(b.board)) || NV_LADDERS.includes(String(b.board)));
+    const mayRead = kalshiOk || !(nvKalshi(String(b.board)) || nvKGated(String(b.board)));
     const onNow = mayRead && onBoard(String(b.board), String(b.key));
     const row = onNow || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
     // (the ledger is the owner's: read only with the Kalshi passcode, as it is kept)
@@ -4134,7 +4136,7 @@ app.post('/api/nba/novig-requote', (req, res) => {
 app.post('/api/nba/novig-push', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
-  if ((nvKalshi(league) || NV_LADDERS.includes(league)) && !nvKalshiAuth(req, res)) return;
+  if ((nvKalshi(league) || nvKGated(league)) && !nvKalshiAuth(req, res)) return;
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
   if (!row) return res.status(404).json({ error: 'not on the board now' });
   try {

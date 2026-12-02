@@ -786,7 +786,7 @@ h1 em{color:var(--ac);font-style:normal;}
   <iframe id="polyScanFrame" title="Polymarket SGP Scanner" data-src="nba_scan.html?kalshi=1&poly=1"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1216"></iframe>
 </div>
-<!-- ProphetX tab (?sport=pxscan): the scanner page with the ProphetX NBA board (Max, 12-2). Behind the Novig scanner's passcode. -->
+<!-- ProphetX tab (?sport=pxscan): the scanner page with the ProphetX NBA board (Max, 12-2). Behind the Kalshi passcode, as the Polymarket and Ladder tabs are. -->
 <div id="page-pxscan" class="page" style="padding:0">
   <iframe id="pxScanFrame" title="ProphetX SGP Scanner" data-src="nba_scan.html?px=1"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
@@ -3836,7 +3836,7 @@ function applyPF(){
   var obtn = document.getElementById('sportBtnOpenBets');
   var sync = function(){ if(btn) btn.style.display = (has() || document.body.classList.contains('sport-nbascan')) ? '' : 'none';
     if(obtn) obtn.style.display = (has() || document.body.classList.contains('sport-openbets')) ? '' : 'none';
-    var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (has() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Novig scanner's passcode */
+    var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (khas() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Kalshi passcode, as Polymarket (Max, 12-2) */
     if(pbtn) pbtn.style.display = (khas() || document.body.classList.contains('sport-polyscan')) ? '' : 'none';
     if(lbtn) lbtn.style.display = (khas() || document.body.classList.contains('sport-ladderscan')) ? '' : 'none';
     if(kbtn) kbtn.style.display = (khas() || document.body.classList.contains('sport-kalshiscan')) ? '' : 'none'; };

@@ -608,11 +608,11 @@ const KPAGE = new URLSearchParams(location.search).has("kalshi");
 // look up Novig and Kalshi). Its Fetch asks Novig as before and then Kalshi for the same slip.
 // The page is behind the Kalshi passcode, as the Kalshi page is (Max, 11-27).
 const LPAGE = !KPAGE && new URLSearchParams(location.search).has("ladders");
-// The ProphetX board has a page of its own (?px; Max, 12-2: "i dont see ProphetX on the site"), behind the Novig scanner's passcode.
+// The ProphetX board has a page of its own (?px; Max, 12-2: "i dont see ProphetX on the site"), behind the Kalshi passcode as the Ladder page is (Max, 12-2).
 const XPAGE = !KPAGE && !LPAGE && new URLSearchParams(location.search).has("px");
 const KKEYLS = "nbaScanKalshiKey";
 let KKEY = "";
-try { KKEY = KPAGE || LPAGE ? localStorage.getItem(KKEYLS) || "" : ""; } catch (_) {}
+try { KKEY = KPAGE || LPAGE || XPAGE ? localStorage.getItem(KKEYLS) || "" : ""; } catch (_) {}
 const KALSHI = l => String(l).startsWith("kalshi");
 // The Polymarket boards (Max, 12-1: make it a board like the Kalshi tabs): the Kalshi page opened with &poly,
 // behind the same passcode. Their names start "kalshipoly": the server keeps them with the Kalshi boards.
@@ -630,7 +630,7 @@ function kalshiAsk() {
   KWHY = "";
   if (v) { KKEY = v; try { localStorage.setItem(KKEYLS, v); } catch (_) {} }
   kalshiNote();
-  if (LPAGE) poll();
+  if (LPAGE || XPAGE) poll();
 }
 function kalshiLock() {   // the server refused it: forget it and ask once more
   KKEY = "";
@@ -644,7 +644,7 @@ let KWHY = "";
 // which was still hidden behind the scanner's passcode form when that passcode had just been taken (the form
 // sat on "Checking…"): the board is shown and the form put away, once the scanner's passcode is held.
 const kalshiNote = () => {
-  if (!(KPAGE || LPAGE) || KKEY) return;
+  if (!(KPAGE || LPAGE || XPAGE) || KKEY) return;
   const off = KWHY.startsWith("The Kalshi boards are switched off");   // no passcode opens them
   const html = `<div class="empty">${KWHY ? esc(KWHY) : "Locked."}` + (off ? "" :
     `<div><button type="button" id="kask" style="margin-top:10px;background:var(--accent);border:0;border-radius:8px;padding:10px 16px;font-weight:600;font-size:14px;cursor:pointer">Enter Kalshi passcode</button></div>`) + `</div>`;
@@ -652,7 +652,7 @@ const kalshiNote = () => {
   if (!b || b.dataset.why !== KWHY) document.getElementById("rows").innerHTML = html;   // (not drawn again under a tap: every poll comes here)
   const nb = document.getElementById("kask");
   if (nb) nb.dataset.why = KWHY;
-  if (nb) nb.onclick = () => { kalshiAsk(); if (KKEY && !LPAGE) poll(); };   // (kalshiAsk polls on the Ladder page itself)
+  if (nb) nb.onclick = () => { kalshiAsk(); if (KKEY && !LPAGE && !XPAGE) poll(); };   // (kalshiAsk polls on the Ladder page itself)
   if (KEY) { document.getElementById("lock").style.display = "none"; document.querySelector(".board").style.display = ""; }
 };
 // The Kalshi key's API tier (Max, 12-1: still slow): a pass goes as fast as the key's write tokens allow, 100 a
@@ -696,7 +696,7 @@ function heldLine(c) {
 // player's row saying what Kalshi holds on him. Only on a device that has the Kalshi passcode from the Kalshi
 // page; the Novig page never asks for it, and sends it with nothing but this read (KPKEY, not KKEY).
 let KPKEY = "";
-try { KPKEY = KPAGE || LPAGE ? "" : localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+try { KPKEY = KPAGE || LPAGE || XPAGE ? "" : localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 const KSTAT = { KXNBAPTS: "points", KXNBAREB: "rebounds", KXNBAAST: "assists", KXNBA3PT: "threes", KXNBAPRA: "PRA", KXNBAPR: "pts + reb", KXNBAPA: "pts + ast", KXNBARA: "reb + ast",
   KXNFLREC: "receptions", KXNFLRECYDS: "rec yards", KXNFLTD: "TD", KXNFLPASSATT: "pass att", KXNFLPASSCOMP: "completions", KXNFLPASSYDS: "pass yards", KXNFLPASSTDS: "pass TD",
   KXNFLRSHATT: "carries", KXNFLRSHYDS: "rush yards", KXNFLRRYDS: "rush + rec yards" };
@@ -803,12 +803,12 @@ function nslip(c, on, last) {
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 async function kposLoad() {
-  if (!KEY || !(KPAGE || LPAGE ? KKEY : KPKEY)) return;
+  if (!KEY || !(KPAGE || LPAGE || XPAGE ? KKEY : KPKEY)) return;
   try {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { KPOS = Array.isArray(j.positions) ? j.positions : []; KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; }
-    else if (!(KPAGE || LPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
+    else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   if (S) render();
 }
@@ -1095,7 +1095,7 @@ function ledger(body) {
   // (refused on the Novig page: the Kalshi passcode kept here is not the server's, and is not sent again
   // until the page is reloaded, as with the positions read: a wrong one counts against the connection)
   fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) })
-    .then(r => { if (r.status === 423 && !(KPAGE || LPAGE)) KPKEY = ""; }).catch(() => {});
+    .then(r => { if (r.status === 423 && !(KPAGE || LPAGE || XPAGE)) KPKEY = ""; }).catch(() => {});
 }
 function ledgerNotes() {
   const notes = BETS.filter(b => b.via !== "button");
@@ -1667,7 +1667,7 @@ function render() {
 
 async function poll() {
   if (!shown()) return;
-  if ((KPAGE || LPAGE) && KEY && !KKEY) return kalshiNote();
+  if ((KPAGE || LPAGE || XPAGE) && KEY && !KKEY) return kalshiNote();
   if (!KEY) {   // keep a "Wrong passcode" message up until the next try
     if (document.getElementById("lock").style.display === "none") lock("Private. Enter the passcode.");
     return;
@@ -1764,6 +1764,9 @@ if (XPAGE) {
   document.title = "ProphetX SGP Scanner";
   document.querySelector("h1").textContent = "ProphetX SGP scanner";
   document.getElementById("auto").hidden = true;   // Fetch only
+  // Behind the Kalshi passcode, as the Ladder and Polymarket pages are (Max, 12-2).
+  if (!KKEY) kalshiAsk();
+  document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
 }
 if (KPAGE) {
   document.title = PPAGE ? "Polymarket SGP Scanner" : "Kalshi SGP Scanner";
