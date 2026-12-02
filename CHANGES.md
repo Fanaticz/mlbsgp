@@ -21,6 +21,7 @@ Max, 12-2, of the Pairs board at 706 slips against Kalshi's 5,000 new combos a w
 - **One milestone a leg**: each leg sits on the milestone nearest his main line only. The milestone on the other side (every pair on up to four slips, since 11-18) is asked with `--alts` only.
 - **Longest fair value +700** (`--max-fair`, was +1000), every NBA and NFL board.
 - **Double-double floor 25%** (`--dd-min`, was 15%); the page hides older rows under it (`nvLong`).
+- **Lines is off the Kalshi NBA tab too** (Max, later on 12-2: "remove lines from kalshi. those are always blah. i can take them on novig for the same thing most of the time"): three boards, about 700 slips a pass. The Kalshi NFL Lines board is as it was.
 - **Steals + Blocks is off the Kalshi NBA tab**: four boards, not five. The Novig and Polymarket Stl + Blk boards are as they were.
 - **Tonight's slate, slips a pass built before and after** (`--dry`): Pts + 3s 198 to 105, Pairs 716 to 488, 3-Leg 187 to 103, Lines 140 as before; with Stl + Blk gone (70), about 1,310 to 836.
 - **Not done**: no count of the week's new combos and no nightly budget; the combined-stat slips (up to 600 a pass) are still most of the Pairs board.

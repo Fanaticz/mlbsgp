@@ -381,7 +381,7 @@
     <button data-league="cfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total">CBB</button>
     <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, asked as ProphetX parlays. The price is its public quote with a fee allowance taken off. Fetch only: Auto-scan leaves it out.">ProphetX NBA</button>
-    <button data-league="kalshinbaall" hidden title="NBA: the four NBA boards in one list, best first. Fetch prices all four in one pass, player by player.">Kalshi NBA</button>
+    <button data-league="kalshinbaall" hidden title="NBA: the three NBA boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its four boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all four in one pass.">Polymarket NBA</button>
     <button data-league="kalshipolynflall" hidden title="NFL on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NFL</button>
@@ -473,7 +473,7 @@ const PAIR_OPTS = {
   soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"]],
   cfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   cbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
-  kalshinbaall: [],   // the four Kalshi NBA boards together
+  kalshinbaall: [],   // the three Kalshi NBA boards together
   kalshinflall: [],   // the three Kalshi NFL boards together
   kalshinba3: [],
   kalshipolynbaall: [],   // the four Polymarket NBA boards together
@@ -1196,7 +1196,7 @@ const SOC = () => LEAGUE === "soccer";
 // The Kalshi NBA and NFL tabs: each sport's boards as one list (the server's NV_KGROUPS), drawn as the
 // All tab is. The boards have no tab of their own: the tab's dropdown picks one (pick: its name there).
 const KGROUPS = {
-  kalshinbaall: { sport: "NBA", n: "four", boards: ["kalshinba3", "kalshinba", "kalshinbatri", "kalshinbaline"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg", "Lines"] },
+  kalshinbaall: { sport: "NBA", n: "three", boards: ["kalshinba3", "kalshinba", "kalshinbatri"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg"] },
   kalshinflall: { sport: "NFL", n: "three", boards: ["kalshinfl", "kalshinflline", "kalshinfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
   kalshipolynbaall: { sport: "NBA", n: "four", boards: ["kalshipolynba3", "kalshipolynba", "kalshipolynbatri", "kalshipolynbastk"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg", "Stl + Blk"] },
   kalshipolynflall: { sport: "NFL", n: "three", boards: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
