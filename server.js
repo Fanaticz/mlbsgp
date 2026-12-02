@@ -2994,20 +2994,12 @@ async function nvOutRefresh() {
       }
       NV_OUT[lg].names = names; NV_OUT[lg].last = last; NV_OUT[lg].maybe = maybe;
     } catch (e) { console.warn(`Novig scan: could not read ESPN's ${lg.toUpperCase()} injury report: ${e.message}`); }
-    if (lg === 'nba') {
-      try { NV_OUT.nba.league = await nvNbaReport(); NV_OUT.nba.leagueAt = Date.now(); }
-      catch (e) {
-        console.warn(`Novig scan: could not read the NBA's injury report: ${e.message}`);
-        // A report that can't be read again is yesterday's after six hours: its Outs were for a game that has been played.
-        if (NV_OUT.nba.league && Date.now() - (NV_OUT.nba.leagueAt || 0) > 6 * 3600000) NV_OUT.nba.league = null;
-      }
-    }
   }
   NV_OUT_BUSY = false;
 }
 // The NBA's own injury report (Max, 11-27: Dean Wade, downgraded to questionable at noon, headed the
 // board at +31% ninety minutes later with no tag; ESPN's report and Rotowire's page still had no line
-// on him). The league posts it as a PDF every half hour (ak-static.cms.nba.com/referee/injury/
+// on him). The league posts it as a PDF (ak-static.cms.nba.com/referee/injury/
 // Injury-Report_2026-11-27_02_30PM.pdf, Eastern time), and it is where the news accounts read a
 // downgrade from. Read beside ESPN's: Out or Doubtful hides a player, Questionable flags him.
 // Its text has no spaces ("Wade,DeanQuestionable", "Philadelphia76ersBrown,JaylenOut"), so players
@@ -3033,21 +3025,48 @@ function nvNbaReportParse(text, stamp) {
   }
   return { out, maybe, stamp };
 }
-async function nvNbaReport() {
-  // the newest report: this half hour's, or the one before it, back three hours
-  for (let back = 0; back < 7; back++) {
-    const t = new Date(Math.floor(Date.now() / 1800000) * 1800000 - back * 1800000);
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true }).formatToParts(t).map(x => [x.type, x.value]));
+// The league posts one every fifteen minutes (Max, 12-2: Jalen Green went on the 2:30 report and
+// the app, reading on the half hour inside ESPN's ten minutes, still had no line on him). So the
+// report has a clock of its own: a minute past each quarter hour (:01, :16, :31, :46) the new one
+// is asked for, and again every minute until it is posted. Only reports newer than the one held
+// are asked for.
+const NV_NBA_SLOT_MS = 15 * 60 * 1000;
+async function nvNbaReport(newerThan) {
+  // the newest report: this quarter hour's, or the ones before it, back three hours
+  for (let back = 0; back < 12; back++) {
+    const slot = Math.floor(Date.now() / NV_NBA_SLOT_MS) * NV_NBA_SLOT_MS - back * NV_NBA_SLOT_MS;
+    if (slot <= (newerThan || 0)) return null;   // nothing newer than the one held
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true }).formatToParts(new Date(slot)).map(x => [x.type, x.value]));
     const url = `https://ak-static.cms.nba.com/referee/injury/Injury-Report_${p.year}-${p.month}-${p.day}_${p.hour}_${p.minute}${p.dayPeriod.toUpperCase()}.pdf`;
     const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
     if (!r.ok) continue;   // not posted yet (403 until it is)
     const data = await require('pdf-parse')(Buffer.from(await r.arrayBuffer()));
     const got = nvNbaReportParse(data.text, `${Number(p.hour)}:${p.minute} ${p.dayPeriod.toUpperCase()}`);
     if (got.out.size + got.maybe.size === 0) throw new Error('no player line read in ' + url);
+    got.slot = slot;
     return got;
   }
   throw new Error('no report posted in the last three hours');
 }
+let NV_NBA_BUSY = false, NV_NBA_TRIED = 0, NV_NBA_WAIT_MS = 60000;
+async function nvNbaRefresh() {
+  const now = Date.now(), slot = Math.floor(now / NV_NBA_SLOT_MS) * NV_NBA_SLOT_MS, held = NV_OUT.nba.league;
+  if (NV_NBA_BUSY || now - NV_NBA_TRIED < NV_NBA_WAIT_MS) return;
+  if (held && (held.slot >= slot || now - slot < 60000)) return;   // this quarter hour's is held, or it is not a minute old yet
+  NV_NBA_BUSY = true; NV_NBA_TRIED = now; NV_NBA_WAIT_MS = 60000;
+  try {
+    const got = await nvNbaReport(held ? held.slot : 0);
+    if (got) { NV_OUT.nba.league = got; NV_OUT.nba.leagueAt = Date.now(); }
+  } catch (e) {
+    console.warn(`Novig scan: could not read the NBA's injury report: ${e.message}`);
+    if (!held) NV_NBA_WAIT_MS = NV_NBA_SLOT_MS;   // none in three hours (the off-season): asked again next quarter hour
+  }
+  // A report that can't be read again is yesterday's after six hours: its Outs were for a game that has been played.
+  if (NV_OUT.nba.league && Date.now() - (NV_OUT.nba.leagueAt || 0) > 6 * 3600000) NV_OUT.nba.league = null;
+  NV_NBA_BUSY = false;
+}
+setInterval(nvNbaRefresh, 15000).unref();
+nvNbaRefresh();
 // Is this row's player (either one of a two-player slip, or a quarterback a
 // leg names) out?
 // Kalshi Pts + 3s, Kalshi NBA and Kalshi NBA 3-Leg show no slip with a leg under 30% (Max, 11-18; scan_kalshi.py
