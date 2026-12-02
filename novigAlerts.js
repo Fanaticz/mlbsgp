@@ -7,9 +7,9 @@
 // Alerts only: nothing here, or anywhere in the app, places a Novig bet.
 // push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
 // included), whatever its EV and whether or not alerts are on.
-// A message is its heading (who and what, the price, the EV) over six lines led by an emoji: the game
-// ("LAL @ NOP", on every board: gameName), its date and its start, the book's price, the price to bet down to, the fair value, the EV, the QK in units.
-// No dollars (Max, 11-30).
+// A message is its heading (who and what, the price, the EV) over six lines led by an emoji, in the order
+// Max gave 12-2 (the book's price, the EV, the QK in units, the price to bet down to, the fair value, then the
+// game, "LAL @ NOP" on every board (gameName), with its date and its start). No dollars (Max, 11-30).
 //
 // Settings (all from the environment):
 //   DISCORD_WEBHOOK_URL   the channel's webhook. Never logged or sent to the page.
@@ -181,8 +181,8 @@ const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 
 // The Discord message for a row. extra: { game, test, was }.
 // Six lines, each led by one emoji (Max, 11-30: remove the suggested $, make it like 4 emojis, make it
-// simpler): the game and its start, the book's price, how far down it is still a bet, the fair value,
-// the EV, the quarter-Kelly stake in units. No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
+// simpler): the book's price, the EV, the quarter-Kelly stake in units, how far down it is still a bet, the
+// fair value, the game with its date and start (that order: Max, 12-2). No dollars: what a unit is worth is his business, not the channel's. The heading still says who and what, with the price and EV, since it is the
 // line a phone's notification shows. A Kalshi slip (a row with book "kalshi", or a Kalshi board) names
 // Kalshi; its heading and the line under the rest open the combo's own address (the game's page for a row
 // with no combo ticker, which has no line).
@@ -246,16 +246,19 @@ function embed(S, board, row, extra) {
     url,
     color: extra.test || extra.gone ? 0x8a8f98 : row.ev >= 0.10 ? 0x2ecc71 : 0xf1c40f,
     description: [
-      where ? `${SPORT(board)} ${where}` : '',
+      // The order (Max, 12-2, of a message in the channel: "reorder this. Kalshi price, EV %, QK, bet down to,
+      // fair, game"): what the bet is worth first, the game and its date last. Until then the game led and
+      // the EV and QK closed.
       `💰 ${book} ${row.slip_x.toFixed(2)}x (${american(row.slip_x)})`,
-      down ? `⬇️ Bet down to ${down.toFixed(2)}x (${american(down)})` : '',
-      `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`,
       `📈 EV ${pct(row.ev)}`,
       // The quarter-Kelly stake in units on a line of its own, never in dollars (Max, 11-30: show QK as
       // well, but don't show $; then: make the QK on a separate line). A slip at or under fair has none.
       // Never more than S.qkCap units (Max, 11-30: stop at 1 unit, and don't say it is a cap): a slip whose
       // quarter Kelly is 1.48u reads "QK 1.00u", like any other.
       row.qk > 0 ? `🎯 QK ${(S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk).toFixed(2)}u` : '',
+      down ? `⬇️ Bet down to ${down.toFixed(2)}x (${american(down)})` : '',
+      `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`,
+      where ? `${SPORT(board)} ${where}` : '',
       // A Kalshi slip with its combo's ticker: one line, the heading's link again (it is easy to miss on the
       // heading). Without one there is no line (Max, 11-30: remove "Open the game on Kalshi", just make the
       // heading the link): the heading is the game's page.
