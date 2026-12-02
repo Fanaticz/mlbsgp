@@ -2,6 +2,18 @@
 
 ## 2026-12-02 session
 
+### A database for every scan and every bet
+Max, 12-2: "I think saving every scan into database and matching those up against bets and winners will help. More data we have. Etc. I want everyone to survive a rebuild. Make a database with all my bets. Host in railway. I'm going to do an export from Pikkit for all old nba combos. Want those added to database."
+
+- **Where**: a Postgres service ("Postgres") in the same Railway project as the site, on a volume of its own; the site reaches it through `DATABASE_URL`. `scanDb.js` is all of it. With no `DATABASE_URL` (a local run) nothing is written and the server runs as before.
+- **Every scan** (`nvDbNote`, from `nvBookNote`): each row a pass or a refresh prices, on every board and book, leaves a reading: when, the board, the fair chance, the price, and Novig's and Kalshi's price where the row carries them. Readings sit under their slip, one slip a game day (`slips`, `scans`). One player's own NBA props are known by their legs (`nvBetSig`, the same on every book and what a bet is known by); any other slip by its board's key. The same reading twice in a row is kept once. Until now `novig_fair.json` kept a slip's last 40 readings and dropped them five hours after the game.
+- **Winners**: every scanned NBA slip of one player's box-score stats gets won / lost (void where he did not play) off ESPN's box scores once its game is over, bet or not (`nvDbGrade`, each half hour; the same grader the ledger's bets use, now `nvBoxRes`). The view `scan_ev` is a reading a line with the EV it showed and the slip's result.
+- **Every bet** (`bets`): the ledger is copied there a few seconds after each change, the changed bets only, a removed bet removed. `bet_ledger.json` is still the working copy; where it is empty at start (a rebuild that lost the volume) the ledger is read back from the database.
+- **Pikkit's file of old bets** needs nothing new: Import bets takes the .csv, keeps settled bets with their results, and they go to the database with the rest. Kalshi rows of a file are still left out (the account's own history is read for those).
+- `GET /api/nba/db` (both passcodes): how many bets, slips (won, lost) and readings the database holds.
+- **Checked**: a local Postgres 16. A Novig NBA pass on the local server: 63 slips and 63 readings kept, each with its price. Readings twice over kept once; a bet changed and a bet removed followed; a ledger file deleted, the bets read back at start; a slip graded shows its result on every reading in `scan_ev`.
+- **Not checked**: the box-score grading of scanned slips on a finished game (no game was over); a Kalshi pass (no key here). Not graded: teammates, game-line, NFL, college and soccer slips (their readings are kept, with no result).
+
 ### Fewer Kalshi slips a pass
 Max, 12-2, of the Pairs board at 706 slips against Kalshi's 5,000 new combos a week: "I think we need to limit our scans. Maybe limit players without 10+ points. Those are heavy bench players", then "For double double, raise floor as well. Cut down on +700 FVs. Stop steals and blocks", then "Cut on big milestones too. Stay around mainlines".
 

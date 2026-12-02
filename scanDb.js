@@ -1,0 +1,145 @@
+'use strict';
+// The database (Max, 12-2: "saving every scan into database and matching those up against bets and winners will
+// help ... I want everyone to survive a rebuild. Make a database with all my bets. Host in railway").
+// Postgres on Railway, reached through DATABASE_URL. Without that variable (a local run, a test) every call
+// here does nothing and the server runs as before.
+//   bets   every bet of the ledger (bet_ledger.json stays the working copy; this is the copy a rebuild can't lose,
+//          and what the ledger is read back from where the file is gone)
+//   slips  every slip a scan has priced, once a game: its legs, and whether it won (graded off the box scores)
+//   scans  every reading of a slip: when, on which board, its fair chance and what each book paid
+// scan_ev (a view) is the three together: one line a reading, with the slip's result and the EV it showed.
+let Pool = null;
+try { ({ Pool } = require('pg')); } catch (_) { /* not installed: no database */ }
+const URL = process.env.DATABASE_URL || '';
+const on = !!(Pool && URL);
+const pool = on ? new Pool({ connectionString: URL, max: 4, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000 }) : null;
+if (pool) pool.on('error', e => console.log('[db] ' + e.message));
+const say = (what, e) => console.log('[db] ' + what + ': ' + (e && e.message));
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS bets (
+  id text PRIMARY KEY, book text, via text, lg text, player text, label text, sig text,
+  at timestamptz, starts timestamptz, stake double precision, x double precision, p0 double precision,
+  res text, pnl double precision, data jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS bets_sig ON bets (sig);
+CREATE TABLE IF NOT EXISTS slips (
+  id bigserial PRIMARY KEY, sig text NOT NULL, day text NOT NULL, lg text, player text, team text, label text,
+  kind text, legs jsonb, starts timestamptz, row jsonb, res text, graded timestamptz, note text,
+  first_seen timestamptz NOT NULL DEFAULT now(), UNIQUE (sig, day));
+CREATE INDEX IF NOT EXISTS slips_open ON slips (lg, starts) WHERE res IS NULL;
+CREATE TABLE IF NOT EXISTS scans (
+  id bigserial PRIMARY KEY, slip bigint NOT NULL REFERENCES slips(id) ON DELETE CASCADE, at timestamptz NOT NULL,
+  board text NOT NULL, book text NOT NULL, p real, x real, r real, novig_x real, kalshi_x real,
+  UNIQUE (slip, board, at));
+CREATE OR REPLACE VIEW scan_ev AS
+  SELECT c.id, c.at, c.board, c.book, s.lg, s.day, s.player, s.team, s.label, s.kind, s.sig, s.starts, s.legs,
+         c.p, c.x, c.r, c.novig_x, c.kalshi_x, c.p * c.x - 1 AS ev, s.res
+    FROM scans c JOIN slips s ON s.id = c.slip;
+`;
+let ready = null;
+function init() {
+  if (!on) return Promise.resolve(false);
+  return ready || (ready = pool.query(SCHEMA).then(() => { console.log('[db] ready'); return true; }).catch(e => { say('not ready', e); ready = null; return false; }));
+}
+
+// ---- scans ----
+const SLIP_ID = new Map();   // sig|day -> the slip's id
+const LAST = new Map();      // sig|day|board -> the last reading kept, as text: the same again is not kept
+let QUEUE = [], FLUSHING = false;
+// n: { sig, day, lg, player, team, label, kind, legs, starts (ms), row, at (ms), board, book, p, x, r, novig_x, kalshi_x }
+function scan(n) {
+  if (!on || !n || !n.sig || !n.day) return;
+  const k = n.sig + '|' + n.day, same = [Math.round(n.p * 500), n.x, n.novig_x, n.kalshi_x].join('|');
+  if (LAST.get(k + '|' + n.board) === same) return;
+  if (LAST.size > 200000) LAST.clear();
+  LAST.set(k + '|' + n.board, same);
+  if (QUEUE.length < 50000) QUEUE.push(n);
+}
+async function flush() {
+  if (!on || FLUSHING || !QUEUE.length || !(await init())) return;
+  FLUSHING = true;
+  const batch = QUEUE.splice(0, 2000);
+  try {
+    const fresh = new Map();
+    for (const n of batch) { const k = n.sig + '|' + n.day; if (!SLIP_ID.has(k) && !fresh.has(k)) fresh.set(k, { sig: n.sig, day: n.day, lg: n.lg, player: n.player, team: n.team, label: n.label, kind: n.kind, legs: n.legs, starts: n.starts || 0, row: n.row }); }
+    if (fresh.size) {
+      const r = await pool.query(`INSERT INTO slips (sig, day, lg, player, team, label, kind, legs, starts, row)
+        SELECT s.sig, s.day, s.lg, s.player, s.team, s.label, s.kind, s.legs, to_timestamp(NULLIF(s.starts, 0) / 1000.0), s.row
+          FROM jsonb_to_recordset($1::jsonb) AS s(sig text, day text, lg text, player text, team text, label text, kind text, legs jsonb, starts double precision, row jsonb)
+        ON CONFLICT (sig, day) DO UPDATE SET starts = COALESCE(EXCLUDED.starts, slips.starts), row = COALESCE(EXCLUDED.row, slips.row)
+        RETURNING id, sig, day`, [JSON.stringify([...fresh.values()])]);
+      if (SLIP_ID.size > 200000) SLIP_ID.clear();
+      for (const s of r.rows) SLIP_ID.set(s.sig + '|' + s.day, s.id);
+    }
+    const rows = batch.map(n => ({ slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null })).filter(c => c.slip);
+    if (rows.length) await pool.query(`INSERT INTO scans (slip, at, board, book, p, x, r, novig_x, kalshi_x)
+      SELECT c.slip, to_timestamp(c.at / 1000.0), c.board, c.book, c.p, c.x, c.r, c.novig_x, c.kalshi_x
+        FROM jsonb_to_recordset($1::jsonb) AS c(slip bigint, at double precision, board text, book text, p real, x real, r real, novig_x real, kalshi_x real)
+      ON CONFLICT (slip, board, at) DO NOTHING`, [JSON.stringify(rows)]);
+  } catch (e) { say('scans not kept (' + batch.length + ')', e); }
+  FLUSHING = false;
+}
+if (on) setInterval(() => { flush(); }, 5000).unref();
+
+// The slips with no result yet whose game is over: [{ id, player, legs, starts }]
+async function ungraded(lg) {
+  if (!(await init())) return [];
+  const r = await pool.query(`SELECT id, player, legs, extract(epoch FROM starts) * 1000 AS starts FROM slips
+    WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '10 days' AND position(' + ' in player) = 0 LIMIT 20000`, [lg]);
+  return r.rows.map(s => ({ id: s.id, player: s.player, legs: s.legs || [], starts: Number(s.starts) }));
+}
+async function grade(list) {   // [{ id, res, note }]
+  if (!list.length || !(await init())) return;
+  await pool.query(`UPDATE slips s SET res = g.res, note = g.note, graded = now()
+    FROM jsonb_to_recordset($1::jsonb) AS g(id bigint, res text, note text) WHERE s.id = g.id`, [JSON.stringify(list)]);
+}
+
+// ---- bets ----
+const SENT = new Map();   // id -> the bet as last sent, as text
+let SYNC = null;
+function syncBets(ledger, sigOf) {
+  if (!on || SYNC) return;
+  SYNC = setTimeout(async () => {
+    SYNC = null;
+    if (!(await init())) return;
+    const up = [], seen = new Set();
+    for (const b of Object.values(ledger)) {
+      if (!b || !b.id) continue;
+      seen.add(b.id);
+      const t = JSON.stringify(b);
+      if (SENT.get(b.id) !== t) up.push({ id: b.id, sig: sigOf(b) || null, data: b, t });
+    }
+    const gone = [...SENT.keys()].filter(id => !seen.has(id));
+    try {
+      for (let i = 0; i < up.length; i += 500) {
+        const part = up.slice(i, i + 500);
+        await pool.query(`INSERT INTO bets (id, book, via, lg, player, label, sig, at, starts, stake, x, p0, res, pnl, data, updated)
+          SELECT b.id, d->>'book', d->>'via', d->>'lg', d->>'player', d->>'label', b.sig,
+                 to_timestamp((d->>'at')::double precision / 1000), to_timestamp(NULLIF((d->>'starts')::double precision, 0) / 1000),
+                 (d->>'stake')::double precision, (d->>'x')::double precision, (d->>'p0')::double precision, d->>'res', (d->>'pnl')::double precision, d, now()
+            FROM (SELECT j.id, j.sig, j.data AS d FROM jsonb_to_recordset($1::jsonb) AS j(id text, sig text, data jsonb)) b
+          ON CONFLICT (id) DO UPDATE SET book = EXCLUDED.book, via = EXCLUDED.via, lg = EXCLUDED.lg, player = EXCLUDED.player, label = EXCLUDED.label, sig = EXCLUDED.sig,
+            at = EXCLUDED.at, starts = EXCLUDED.starts, stake = EXCLUDED.stake, x = EXCLUDED.x, p0 = EXCLUDED.p0, res = EXCLUDED.res, pnl = EXCLUDED.pnl, data = EXCLUDED.data, updated = now()`,
+          [JSON.stringify(part.map(u => ({ id: u.id, sig: u.sig, data: u.data })))]);
+        for (const u of part) SENT.set(u.id, u.t);
+      }
+      if (gone.length) { await pool.query('DELETE FROM bets WHERE id = ANY($1)', [gone]); for (const id of gone) SENT.delete(id); }
+      if (up.length || gone.length) console.log('[db] bets: ' + up.length + ' kept' + (gone.length ? ', ' + gone.length + ' removed' : ''));
+    } catch (e) { say('bets not kept', e); }
+  }, 3000);
+  if (SYNC.unref) SYNC.unref();
+}
+async function loadBets() {
+  if (!(await init())) return [];
+  try { return (await pool.query('SELECT data FROM bets')).rows.map(r => r.data); } catch (e) { say('bets not read', e); return []; }
+}
+async function stats() {
+  if (!(await init())) return { on: false };
+  const q = async s => (await pool.query(s)).rows[0];
+  const [b, s, c] = await Promise.all([
+    q(`SELECT count(*)::int AS n, count(res)::int AS settled, min(at) AS first, max(at) AS last FROM bets`),
+    q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE res = 'won')::int AS won, count(*) FILTER (WHERE res = 'lost')::int AS lost FROM slips`),
+    q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
+  return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
+}
+module.exports = { on, init, scan, flush, ungraded, grade, syncBets, loadBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
