@@ -432,7 +432,7 @@ let S = null;              // last response
 let NOW = false;           // Fetch was pressed: ask for a pass on the next poll
 let STOP = false;          // Stop was pressed: end the running pass on the next poll
 let GOT = 0;               // when it arrived (ms, this clock)
-let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("ladders") ? "ladder" : "nba";
+let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("ladders") ? "ladder" : new URLSearchParams(location.search).has("px") ? "pxnba" : "nba";
 const PAIR_OPTS = {
   all: [],   // every board's plays together
   pxnba: [["pts,tpm", "PTS + 3PM"], ["pts,reb", "PTS + REB"], ["pts,ast", "PTS + AST"], ["reb,ast", "REB + AST"], ["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
@@ -608,6 +608,8 @@ const KPAGE = new URLSearchParams(location.search).has("kalshi");
 // look up Novig and Kalshi). Its Fetch asks Novig as before and then Kalshi for the same slip.
 // The page is behind the Kalshi passcode, as the Kalshi page is (Max, 11-27).
 const LPAGE = !KPAGE && new URLSearchParams(location.search).has("ladders");
+// The ProphetX board has a page of its own (?px; Max, 12-2: "i dont see ProphetX on the site"), behind the Novig scanner's passcode.
+const XPAGE = !KPAGE && !LPAGE && new URLSearchParams(location.search).has("px");
 const KKEYLS = "nbaScanKalshiKey";
 let KKEY = "";
 try { KKEY = KPAGE || LPAGE ? localStorage.getItem(KKEYLS) || "" : ""; } catch (_) {}
@@ -621,8 +623,8 @@ const PPAGE = KPAGE && new URLSearchParams(location.search).has("poly");
 const VEN = () => POLY(LEAGUE) ? "Polymarket" : "Kalshi";
 const LADDER = l => l === "ladder" || l === "nflladder";
 // Which of the three pages a board's tab is on.
-const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : LPAGE ? "ladders" : "novig";
-const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : LADDER(l) ? "ladders" : "novig";
+const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : LPAGE ? "ladders" : XPAGE ? "px" : "novig";
+const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : LADDER(l) ? "ladders" : l === "pxnba" ? "px" : "novig";
 function kalshiAsk() {
   const v = (prompt("Kalshi scanner passcode") || "").trim();
   KWHY = "";
@@ -986,7 +988,7 @@ function lock(msg) {
   document.querySelector(".controls").style.display = "none";
   document.getElementById("status").textContent = "";
 }
-const LS = PPAGE ? "nbaPolyScan" : KPAGE ? "nbaKalshiScan" : LPAGE ? "nbaLadderScan" : "nbaNovigScan";
+const LS = XPAGE ? "nbaPxScan" : PPAGE ? "nbaPolyScan" : KPAGE ? "nbaKalshiScan" : LPAGE ? "nbaLadderScan" : "nbaNovigScan";
 try {
   const v = JSON.parse(localStorage.getItem(LS) || "{}");
   if (v.mode === "all") MODE = "all";
@@ -1757,6 +1759,11 @@ if (LPAGE) {
   document.getElementById("auto").hidden = true;   // the Ladder boards are Fetch only
   if (!KKEY) kalshiAsk();
   document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
+}
+if (XPAGE) {
+  document.title = "ProphetX SGP Scanner";
+  document.querySelector("h1").textContent = "ProphetX SGP scanner";
+  document.getElementById("auto").hidden = true;   // Fetch only
 }
 if (KPAGE) {
   document.title = PPAGE ? "Polymarket SGP Scanner" : "Kalshi SGP Scanner";
