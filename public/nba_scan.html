@@ -1198,7 +1198,7 @@ const SOC = () => LEAGUE === "soccer";
 const KGROUPS = {
   kalshinbaall: { sport: "NBA", n: "three", boards: ["kalshinba3", "kalshinba", "kalshinbatri"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg"] },
   kalshinflall: { sport: "NFL", n: "three", boards: ["kalshinfl", "kalshinflline", "kalshinfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
-  kalshipolynbaall: { sport: "NBA", n: "three", boards: ["kalshipolynba3", "kalshipolynba", "kalshipolynbatri"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg"] },
+  kalshipolynbaall: { sport: "NBA", n: "two", boards: ["kalshipolynba3", "kalshipolynba"], pick: ["Pts + 3s", "Pairs + teammates"] },
   kalshipolynflall: { sport: "NFL", n: "three", boards: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
 };
 const gname = k => `${POLY(k) ? "Polymarket" : "Kalshi"} ${KGROUPS[k].sport}`;
