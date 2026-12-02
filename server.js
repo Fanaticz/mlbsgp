@@ -4139,6 +4139,37 @@ app.post('/api/nba/novig-push', async (req, res) => {
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
+// ProphetX relay (temporary, 12-2): the read-only event and market lists of ProphetX's Trading API, asked with
+// PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, for building the ProphetX board. GET only; four paths; behind a
+// passcode kept off the repo (its SHA-256 is below). No balance, order or parlay call is reachable from here.
+const PX_BASE = 'https://cash.api.prophetx.co/partner';
+const PX_RELAY_HASH = '19ba7dfa0e336e452d759906f516c1838f20adc5f95cda538dcf1fcfef22d225';
+const PX_PATHS = /^\/(mm\/get_tournaments|mm\/get_sport_events|v4\/mm\/get_markets|v4\/mm\/get_multiple_markets)$/;
+let PX_SESSION = null;   // { token, until }
+async function pxToken() {
+  if (PX_SESSION && Date.now() < PX_SESSION.until) return PX_SESSION.token;
+  const r = await fetch(PX_BASE + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_key: process.env.PROPHETX_ACCESS_KEY, secret_key: process.env.PROPHETX_SECRET_KEY }) });
+  const j = await r.json().catch(() => ({}));
+  const token = j && j.data && j.data.access_token;
+  if (!token) throw new Error('ProphetX login failed (' + r.status + '): ' + JSON.stringify(j).slice(0, 200));
+  PX_SESSION = { token, until: Date.now() + 8 * 60 * 1000 };
+  return token;
+}
+app.get('/api/px/relay', async (req, res) => {
+  const given = require('crypto').createHash('sha256').update(String(req.get('x-px-relay') || '')).digest('hex');
+  if (given !== PX_RELAY_HASH) return res.status(404).end();
+  const p = String(req.query.path || '');
+  if (!PX_PATHS.test(p)) return res.status(400).json({ error: 'path not allowed' });
+  if (!process.env.PROPHETX_ACCESS_KEY || !process.env.PROPHETX_SECRET_KEY) return res.status(503).json({ error: 'ProphetX keys not set' });
+  try {
+    const q = new URLSearchParams(); for (const [k, v] of Object.entries(req.query)) if (k !== 'path') q.set(k, String(v));
+    const r = await fetch(PX_BASE + p + (String(q) ? '?' + q : ''), { headers: { Authorization: 'Bearer ' + await pxToken() } });
+    if (r.status === 401) PX_SESSION = null;
+    res.status(r.status).type('application/json').send(await r.text());
+  } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
+});
+
 app.get('/healthz', (_req, res) => res.send('ok'));
 
 app.listen(PORT, '0.0.0.0', () => console.log('Listening on 0.0.0.0:' + PORT));
