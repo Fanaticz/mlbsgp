@@ -2,6 +2,18 @@
 
 ## 2026-12-02 session
 
+### A Bet button on the Polymarket tab
+Max, 12-2: "can poly and prophetx bet for me? like kalshi can", then "okay, go for polymarket".
+
+- **The button**: a Polymarket slip above fair has a green **Bet $N at X.XXx** button where its BET tag was. N is the QK $ left on that name, or the stake typed in the box beside it. It arms on the first press and buys on the second, like Kalshi's.
+- **What it does** (`scan_polymarket.py --bet`, `place()`; `POST /api/nba/poly-bet`): re-prices the legs as ↻ does, makes the combo again (the same symbol as the pass's), sends a request for quote sized so the contracts and the fee come to the stake, and accepts the lowest answer (`PUT /v1/rfqs/{id}/quotes/{quote}/accept`, `SIDE_BUY`). It accepts only if the slip still pays within 1% of the price on the button and is above today's fair value. The acceptance is sent once and never retried. The maker then has 3 seconds of last look. What was bought is read off the account's position in the combo, against what it held before.
+- **Safety**: the first bet is $2 whatever is asked, until one is seen to land on the bought side (`poly_bet_state.json`). A bet that lands on the other side turns the button off. `POLY_BET_MAX` on the server caps one bet if set. Both passcodes are needed; one bet at a time.
+- **Records**: a button bet goes into the ledger as a Polymarket button entry (`pb:`). When it later appears in a Pikkit export it is matched to that entry and takes the file's numbers and result, so it is not counted twice. Polymarket's own settlements are not read.
+- **Key**: the same `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`. Polymarket's retail keys have no scopes, so no new code or key is needed from Polymarket.
+- **Checked**: `place()` against a fake Polymarket: bought; the maker declining in last look; the price moved; the acceptance timing out; the acceptance refused; the position unreadable. In each case the acceptance is sent at most once. The button drawn on the Polymarket tab in a browser, no page errors.
+- **Not checked**: a real bet. The first press on the live site is the $2 test.
+- **ProphetX**: not done. Its API only lets market makers quote parlays; a bettor's parlay can be placed only through its website.
+
 ### A database for every scan and every bet
 Max, 12-2: "I think saving every scan into database and matching those up against bets and winners will help. More data we have. Etc. I want everyone to survive a rebuild. Make a database with all my bets. Host in railway. I'm going to do an export from Pikkit for all old nba combos. Want those added to database."
 
