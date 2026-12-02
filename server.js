@@ -2702,6 +2702,7 @@ function nvSigs(league, row) {
 const NV_XB = new Map();   // signature -> { book: { x | why, at, starts, league, key, ...what its link needs } }
 const NV_XB_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_books.json') : null;
 let NV_XB_DIRTY = false;
+let NV_FAIR_ON = false;   // nvFairNote is ready (it is set up below the ledger, whose helpers it uses)
 function nvBookPut(sigs, book, e, soft) {
   for (const s of sigs) {
     const m = NV_XB.get(s) || {};
@@ -2715,6 +2716,7 @@ function nvBookPut(sigs, book, e, soft) {
 function nvBookNote(league, row) {
   const book = nvBook4(league);
   if (!book || !row || !Array.isArray(row.legs)) return;
+  if (NV_FAIR_ON) nvFairNote(league, row);
   const sigs = nvSigs(league, row);
   if (!sigs.length) return;
   const at = Math.round((row.at || Date.now() / 1000) * 1000), base = { at, starts: row.starts || 0, league, key: row.key };
@@ -3856,7 +3858,7 @@ async function nvOpenBets(notes, kalshiOk) {
       const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
       items.push({ id: 'x:' + b.xid, book: b.book, bookName: b.bookName || '', file: true, pic: !!b.pic, board: (seen && seen.league) || b.board || '', row, live: !!seen, was: null, close: nvCloseOf([b]),
         player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
-        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: null, legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean) });
+        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean) });
     }
   }
   // one review per script and league
@@ -4110,14 +4112,58 @@ function nvExportRow(b) {
   }
   return best;
 }
+// ---- Every scan's fair value, kept by the slip ----
+// Max, 12-2, of a picture's bets that read "no fair value saved": "aren't we saving every scan? So it should know
+// old EV when I bet it and new EV?" Until now a board kept only its current rows (a pass replaces them), and
+// NV_XB only each book's last price. Now every row a pass or a refresh prices for one NBA player's own props
+// leaves its fair chance and its price here, by the slip (nvBetSig), until the game is five hours old: the last
+// 40 readings a slip, and the row itself as last priced (to price the slip again). On disk as novig_fair.json.
+// A bet that comes with no fair value (a tracker's picture or file) takes the reading whose price is nearest
+// the bet's own: that is when it was bet, as near as can be told.
+const NV_FV = new Map();   // slip -> { starts, league, row, obs: [{ at, book, x, p }] }
+const NV_FV_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_fair.json') : null;
+let NV_FV_DIRTY = false;
+function nvFairNote(league, row) {
+  if (!row || !Array.isArray(row.legs) || !row.legs.length || NV_PY_LEAGUE(league) !== 'nba' || !row.player || String(row.player).includes(' + ') || ['mates', 'mate', 'game'].includes(row.kind)) return;
+  const sig = nvBetSig({ player: row.player, legs: row.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: nvLegSide(L) })) }), p = nvRowP(row);
+  if (!sig || !(p > 0 && p < 1)) return;
+  const starts = Number(row.starts) || 0, book = nvBookOf(league), at = Math.round((row.at || Date.now() / 1000) * 1000), x = row.slip_x > 1 ? row.slip_x : null;
+  let e = NV_FV.get(sig);
+  if (!e || (starts && e.starts && Math.abs(starts - e.starts) > 3 * 3600000)) { if (e && starts < e.starts) return; e = { starts, league, row: null, obs: [] }; NV_FV.set(sig, e); }
+  const last = e.obs.filter(o => o.book === book).pop();
+  if (last && (at <= last.at || (last.x === x && Math.abs(last.p - p) < 0.002))) { if (last && at > last.at) last.to = at; }
+  else { e.obs.push({ at, book, x, p: Math.round(p * 10000) / 10000 }); if (e.obs.length > 40) e.obs.shift(); NV_FV_DIRTY = true; }
+  // the row to price the slip again with: Novig's own where there is one, else the latest
+  if (!e.row || book === 'novig' || nvBookOf(e.league) !== 'novig') { try { const t = JSON.stringify(row); if (t.length < 20000) { e.row = JSON.parse(t); e.league = league; e.starts = starts || e.starts; NV_FV_DIRTY = true; } } catch (_) { /* kept without it */ } }
+}
+// The reading a bet was made at: its own book's (any book's where it has none), from before the bet was seen,
+// the one priced nearest the bet.
+function nvFairOf(b) {
+  const e = NV_FV.get(nvBetSig(b));
+  if (!e || (b.starts > 0 && e.starts > 0 && Math.abs(b.starts - e.starts) > 3 * 3600000)) return null;
+  const upTo = (b.at || Date.now()) + 5 * 60000;
+  let obs = e.obs.filter(o => o.at <= upTo);
+  if (obs.some(o => o.book === b.book)) obs = obs.filter(o => o.book === b.book);
+  const best = obs.sort((p, q) => (b.x > 1 ? nvNear(p.x, b.x) - nvNear(q.x, b.x) : 0) || q.at - p.at)[0] || null;
+  return { e, obs: best };
+}
+try { for (const [k, e] of Object.entries(JSON.parse(require('fs').readFileSync(NV_FV_FILE, 'utf8')))) NV_FV.set(k, e); } catch (_) { /* none kept yet */ }
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, e] of NV_FV) { const last = e.obs[e.obs.length - 1]; if ((e.starts && e.starts + 5 * 3600000 < now) || !last || last.at < now - 4 * 86400000) { NV_FV.delete(k); NV_FV_DIRTY = true; } }
+  if (NV_FV_DIRTY && NV_FV_FILE) { NV_FV_DIRTY = false; nvWriteWhole(NV_FV_FILE, JSON.stringify(Object.fromEntries(NV_FV))); }
+}, 60 * 1000).unref();
 // A bet of the file that has no slip yet takes its board's row, where a board has one (at the import, and again
 // while it is open: the board may not have had the slip when the file was read).
 function nvExportAttach(b) {
   if (!b || b.via !== 'export' || b.res || b.row || (b.starts && !b.pic) || b.at < Date.now() - 4 * 86400000) return false;
-  const hit = nvExportRow(b);
+  // the board's row now; else the slip as a scan last priced it. Its fair value when bet: the scans' reading (nvFairOf).
+  const fair = nvFairOf(b);
+  const hit = nvExportRow(b) || (fair && fair.e.row ? { league: fair.e.league, row: fair.e.row } : null);
   if (!hit) return false;
   const slip = nvLedgerSlip(hit.row);
   if (!slip.row) return false;
+  if (fair && fair.obs && !(b.p0 > 0)) { b.p0 = fair.obs.p; b.p0at = fair.obs.at; }
   b.row = slip.row; b.board = hit.league; b.key = String(hit.row.key || ''); b.team = String(hit.row.team || '');
   b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : null; b.r = slip.r; b.rough = slip.rough;
   // (the legs stay the file's, without a fair chance: the row's are today's, not the bet's)
@@ -4315,6 +4361,8 @@ function nvPicToNovig() {
   if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' bets of a picture kept with no book are Novig\'s now'); }
 }
 nvPicToNovig();
+NV_FAIR_ON = true;
+for (const [k, B] of NV_BOARDS) for (const r of B.rows.values()) nvFairNote(k.split(':')[0], r);   // the boards as they were saved
 function nvLedgerPicture(read, kalshiRead) {
   const now = Date.now();
   const out = { picture: true, rows: read.cards, saved: 0, updated: 0, same: 0, notes: 0, changed: 0, kalshi: 0, kalshiIn: 0, kalshiHad: 0, open: 0, slips: 0, loose: 0, settledNew: 0, cut: read.cut,

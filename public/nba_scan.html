@@ -839,6 +839,15 @@ const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").to
 // the Kalshi positions; Max, 12-2: "Not adding all the bets together for a player").
 let FBETS = [];
 const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
+// What is on a name off Kalshi, a line a bet (Max, 12-2, "$642 on Novig slips not listed here": "Why can't we
+// list slips here???"): this device's notes on slips the card does not show (keys: the slips it does), and the
+// tracker's picture's bets. Each with its dollars, its price and its legs.
+function novLines(name, keys, pages) {
+  const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${Number(x).toFixed(2)}x)` : ""}, ${book}: ${esc(label || "a slip with no legs kept")}</div>`;
+  const notes = liveBets().filter(b => pages(b) && plain(b.player).includes(name) && !keys.has(b.key));
+  return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : "Novig", b.label)).join("") +
+    FBETS.filter(b => plain(b.player).includes(name)).map(b => line(b.stake, b.x, "Novig", b.label)).join("");
+}
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
   return name.length < 5 ? 0 : total(liveBets().filter(b => pageOf(b.board) === "novig" && plain(b.player).includes(name))) + fileOn(name); };
@@ -873,7 +882,7 @@ function ncard(head, slips, card) {
     cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
   const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
   const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b>${kposAt(x)}, Kalshi: ${esc(kposLabel(x))}</div>`).join("") +
-    (k.nov - listed > 0.5 ? `<div class="prest"><b>${usd(k.nov - listed)}</b> on ${POLY(LEAGUE) ? "Novig or Polymarket" : "Novig"} slips not listed here</div>` : "");
+    (k.nov - listed > 0.5 ? novLines(plain(head.player || ""), new Set(slips.map(c => c.key)), b => pageOf(b.board) === "novig" || POLY(b.board)) : "");
   return pcOpen(card, over) +
     `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
@@ -1015,7 +1024,7 @@ function kcard(head, slips, card) {
   // what is in on him that no line below shows
   const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
   const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b>${kposAt(h)}, Kalshi, not on the board: ${esc(h.title)}</div>`).join("") +
-    (nov > 0 ? `<div class="prest"><b>${usd(nov)}</b> on Novig (the bets you saved on the Novig page)</div>` : "") +
+    (nov > 0 ? novLines(plain(head.player || ""), new Set(), b => pageOf(b.board) === "novig") : "") +
     (rest > 0.5 ? `<div class="prest"><b>${usd(rest)}</b> on slips not listed here (hidden, filtered out, or a slip with a teammate)</div>` : "");
   return pcOpen(card, over) +
     `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
