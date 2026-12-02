@@ -843,7 +843,10 @@ const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
 // list slips here???"): this device's notes on slips the card does not show (keys: the slips it does), and the
 // tracker's picture's bets. Each with its dollars, its price and its legs.
 function novLines(name, keys, pages) {
-  const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${Number(x).toFixed(2)}x)` : ""}, ${book}: ${esc(label || "a slip with no legs kept")}</div>`;
+  // (one wording for every line, the board's own: "over 2.5 threes · over 16.5 points" reads "3+ 3PM · 17+ PTS",
+  // as a note's "17+ PTS" does; Max, 12-2: "Make these consistent")
+  const words = t => shortLegs(String(t || "").replace(OVER_RE, (m, side, n, w) => { const ab = (KWORD.find(k => k[0] === w.toLowerCase()) || [0, w.toUpperCase()])[1]; return /under/i.test(side) ? `U${n} ${ab}` : /\.5$/.test(n) ? `${Number(n) + 0.5}+ ${ab}` : `O${n} ${ab}`; }));
+  const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${Number(x).toFixed(2)}x)` : ""}, ${book}: ${esc(words(label) || "a slip with no legs kept")}</div>`;
   const notes = liveBets().filter(b => pages(b) && plain(b.player).includes(name) && !keys.has(b.key));
   return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : "Novig", b.label)).join("") +
     FBETS.filter(b => plain(b.player).includes(name)).map(b => line(b.stake, b.x, "Novig", b.label)).join("");
@@ -1183,6 +1186,7 @@ const KWORD = [["pts + reb + ast", "PRA"], ["rush + rec yards", "RUSH+REC YDS"],
   ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"], ["carries", "CAR"],
   ["rebounds", "REB"], ["assists", "AST"], ["points", "PTS"], ["threes", "3PM"], ["steals", "STL"], ["blocks", "BLK"]];
 const KWORD_RE = new RegExp("\\b(under )?(\\d+)(\\+?) (" + KWORD.map(w => w[0].replace(/\+/g, "\\+")).join("|") + ")(?![A-Za-z])", "g");
+const OVER_RE = new RegExp("\\b(over|under) (\\d+(?:\\.\\d+)?) (" + KWORD.map(w => w[0].replace(/\+/g, "\\+")).concat(["PRA"]).join("|") + ")(?![A-Za-z])", "gi");
 const shortLegs = s => String(s == null ? "" : s)
   .replace(KWORD_RE, (m, under, n, plus, w) => { const ab = KWORD.find(k => k[0] === w)[1]; return under ? `U${n - 0.5} ${ab}` : plus ? `${n}+ ${ab}` : m; })
   .replace(/\b(no )?double-double\b/g, (m, no) => no ? "No double-double" : "Double-double")
