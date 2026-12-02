@@ -2,6 +2,14 @@
 
 ## 2026-12-02 session
 
+### Fold all, Hide maxed, and ↻ on a player
+Max, 12-2: add fold all / open all button; and add "hide maxed out players" button; and a refresh player button.
+
+- **Fold all / Open all** (`#foldall` in `public/nba_scan.html`), on the Kalshi NBA and NFL tabs and every Novig tab: folds every card on screen, or opens them all when all are folded. Kept for the day as a single fold is.
+- **Hide maxed** (`#hidemax`, `cardMaxed`): hides the cards with money in and no slip with room left under its QK $ (QK $ on, over it, or no slip above fair now). The button counts them ("Hide maxed (3)", "3 maxed hidden · show") and is only there when there is one to hide. Kept on this device.
+- **↻ on a card's header** (`pcRe`, `requoteCard`): prices every slip of that player again, one after another, as Rescan top 10 does, with "2/5" beside it while it runs; pressed again, it stops. Not on a kept bet the last Fetch did not price. Off while another ↻ or Rescan top 10 runs.
+- **Checked**: made-up Kalshi rows and a $500 bet in a phone-sized browser: Fold all folded the four cards and became Open all; Hide maxed hid the one card over its QK $ and showed it again; ↻ on a header sent the slip's requote and did not fold the card. **Not checked**: the live board, a Novig tab with real rows.
+
 ### Card headers show the best EV
 Max, 12-2, a screenshot of the Kalshi tab with every card folded: when everything is collapsed, hard to tell how high EV is.
 

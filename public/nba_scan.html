@@ -121,6 +121,8 @@
   .betform .x { padding:1px 7px; color:var(--muted); margin-left:2px; }
   #top10 { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #top10.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #foldall, #hidemax { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  #hidemax.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #hidebets { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
   .betline { grid-column:1 / -1; padding-top:5px; font-size:12.5px; color:var(--pos); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .betline b { font-variant-numeric:tabular-nums; }
@@ -134,12 +136,16 @@
   .pc { cursor:pointer; }
   .pc.shut { border-bottom:1px solid var(--line); border-radius:10px; }
   .pc .pchev { flex:none; margin-left:auto; padding-left:10px; color:var(--muted); font-size:14px; }
+  .pc .ptail { flex:none; margin-left:auto; padding-left:8px; display:flex; align-items:center; gap:6px; align-self:center; }
+  .pc .ptail .pev, .pc .ptail .pchev { margin-left:0; padding-left:0; }
+  .pc .ptail .re { margin-left:0; }
+  .pc .ptail .prn { color:var(--muted); font-size:11px; }
+  .pc .ptail .re:disabled { opacity:.35; cursor:default; }
   .pc .pfold { margin-top:6px; font-size:12.5px; color:var(--muted); }
   /* The card's best EV, at the right of the name (Max, 12-2: when everything is collapsed, hard to tell how high
      EV is): bright green at 10% and up, green from Min EV, grey under it, red under fair. Outlined and with
      its age when that slip was not priced by the last Fetch or the pass now running. */
   .pc .pev { flex:none; margin-left:auto; padding:2px 8px; border-radius:999px; font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums; border:1px solid transparent; white-space:nowrap; }
-  .pc .pev + .pchev { margin-left:0; padding-left:6px; }
   .pc .pev.hi { background:var(--pos); color:#0b1a10; }
   .pc .pev.ok { background:rgba(76,201,99,.18); color:var(--pos); }
   .pc .pev.lo { background:rgba(174,184,197,.14); color:var(--muted); }
@@ -303,9 +309,9 @@
     #game { display:none !important; }
     .brk { display:block; flex:0 0 100%; height:0; margin:-3px 0; }
     .b1, #minevl, #auto, #now, #top10 { order:1; }
-    .b2, #unhide, #hidebets, #ktier { order:2; }
+    .b2, #unhide, #hidebets, #ktier, #foldall, #hidemax { order:2; }
     #minevl, #auto, #now, #top10 { flex:0 1 auto; }
-    .toggle button, label.muted, #auto, #top10, #unhide, #hidebets, #ktier { font-size:12px !important; }
+    .toggle button, label.muted, #auto, #top10, #unhide, #hidebets, #ktier, #foldall, #hidemax { font-size:12px !important; }
     #league { flex:1 1 100%; overflow-x:auto; scrollbar-width:none; }
     #league::-webkit-scrollbar { display:none; }
     #league button { flex:1 0 auto; padding:6px 7px; white-space:nowrap; }
@@ -316,7 +322,7 @@
     input::placeholder { font-size:12px; }
     #minev { width:46px; }
     #now { padding:6px 12px !important; font-size:12px !important; }
-    #auto, #top10, #unhide, #hidebets { padding:5px 9px; }
+    #auto, #top10, #unhide, #hidebets, #foldall, #hidemax { padding:5px 9px; }
     .board { padding:0 5px 24px; }
     .head { display:none; }
     /* a player's card */
@@ -431,6 +437,8 @@
   <button type="button" id="now" title="Run one pass. Nothing is asked of Novig until you press this: each pass sends every combo to its pricers as a live auction. While a pass runs, this button stops it." style="background:var(--accent);border:0;color:#1a1a1a;font-weight:600;border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap">Fetch</button>
   <button type="button" id="auto" title="Auto-scan: the server prices every board (NBA, NBA Team, NFL, CBB, soccer) one after another, over and over, with this page open or closed. Each board's next day of games only; the NFL and soccer through Sunday and CFB through Saturday. It runs until you press this again; with it off the server prices nothing by itself. Each pass sends every combo to Novig's pricers.">Auto-scan</button>
   <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
+  <button type="button" id="foldall" hidden title="Fold every card on this tab to its header, or open them all again.">Fold all</button>
+  <button type="button" id="hidemax" hidden title="Hide the cards with nothing left to bet: money in and no slip with room under its QK $ (QK $ on, over it, or no slip above fair now).">Hide maxed</button>
   <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
   <button type="button" id="hidebets" title="Hide or show your own bets on this page, for a screenshot.">Hide my bets</button>
   <a class="back" id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">Open bets →</a>
@@ -716,7 +724,7 @@ function topBtn() {
 async function requoteTop() {
   if (TOPRUN) { TOPRUN.stop = true; return; }
   const keys = TOP.slice(0, 10), tab = LEAGUE;
-  if (!keys.length || BUSY.size) return;
+  if (!keys.length || BUSY.size || PRUN) return;
   const run = TOPRUN = { i: 0, n: keys.length, stop: false };
   for (; run.i < keys.length && !run.stop && tab === LEAGUE; run.i++) {
     topBtn();
@@ -1063,9 +1071,45 @@ const pcFold = (card, slips) => {
   const c = pcBest(slips), n = `${slips.length} slip${slips.length === 1 ? "" : "s"} folded`;
   return `<div class="pfold">${c ? `${n} · ${pcStale(c) ? "was" : "best"}: ${esc(pcLegs(c))}` : n} · tap to open</div>`;
 };
-const pcChev = (card, slips) => (slips ? pcEv(slips) : "") + `<span class="pchev">${isShut(card) ? "▸" : "▾"}</span>`;
+// Refresh the player (Max, 12-2): ↻ on the header prices every slip on the card again, one after another, as
+// Rescan top 10 does; pressed again while it runs, it stops. Not a kept bet the last Fetch did not price.
+const pcKeys = slips => slips.filter(c => !c.ghost && !c.stub && c.book !== "prophetx" && S && S.rows.some(r => rk(r) === rk(c))).map(rk);
+function pcRe(card, slips) {
+  const keys = pcKeys(slips), mine = PRUN && PRUN.card === card;
+  if (!keys.length) return "";
+  return (mine ? `<small class="prn">${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}</small>` : "") +
+    `<button type="button" class="re prf${mine ? " spin" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
+    ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} again: today’s leg prices and a new quote for each`}">↻</button>`;
+}
+const pcChev = (card, slips) => `<span class="ptail">${slips ? pcEv(slips) + pcRe(card, slips) : ""}<span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
+let PRUN = null;   // { card, i, n, stop }: a card's slips being priced again
+async function requoteCard(card, keys) {
+  if (PRUN) { PRUN.stop = true; return; }
+  if (TOPRUN || BUSY.size || !keys.length) return;
+  const run = PRUN = { card, i: 0, n: keys.length, stop: false }, tab = LEAGUE;
+  for (; run.i < keys.length && !run.stop && tab === LEAGUE; run.i++) await requote(keys[run.i]);
+  PRUN = null; render();
+}
 // The header when nothing on the card has a price now: say so, not that nothing is above fair.
 const pcUnpriced = slips => slips.length > 0 && slips.every(c => c.ghost || c.stub);
+// Maxed out (Max, 12-2: "hide maxed out players"): money in on the name and no slip on the card with room
+// left under its QK $, as the card's header works it out: QK $ on, over it, or no slip above fair now.
+function cardMaxed(head, slips) {
+  if (NC()) { const k = nameOn(head); return k.on > 0 && !slips.some(c => nqk(c) - k.on >= 1); }
+  const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
+  return !first && kbetOn(head) + kbetOther(head) > 0;
+}
+let HIDEMAX = false;
+try { HIDEMAX = localStorage.getItem("nbaScanHideMax") === "1"; } catch (_) {}
+let CARDKEYS = [];
+function toolCards(maxed) {
+  const fa = document.getElementById("foldall"), hm = document.getElementById("hidemax"), on = NC() || KNBA();
+  fa.hidden = !on || !CARDKEYS.length;
+  fa.textContent = CARDKEYS.some(k => !isShut(k)) ? "Fold all" : "Open all";
+  hm.hidden = !on || (!maxed && !HIDEMAX);
+  hm.classList.toggle("on", HIDEMAX);
+  hm.textContent = HIDEMAX ? `${maxed} maxed hidden · show` : `Hide maxed${maxed ? ` (${maxed})` : ""}`;
+}
 function kcard(head, slips, card) {
   const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
   const ref = first || head, on = kbetOn(ref) + kbetOther(ref);
@@ -1748,6 +1792,7 @@ function render() {
   if (typing) {
     /* rows stay as they are */
   } else if (!cards.length) {
+    CARDKEYS = []; toolCards(0);
     const best = all[0];
     rowsEl.innerHTML = `<div class="empty">${
       q ? "No combo for that name." :
@@ -1787,8 +1832,14 @@ function render() {
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
       `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost || c.book === "prophetx" ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
       betLine(c, group) + kbetLine(c) + lbetLine(c) + paysMore(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
-    const firstKept = cards.findIndex(c => c.head.ghost);
-    rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + cards.map(({ head, others, g }, i) =>
+    // Cards: fold all / open all, and maxed-out names hidden (Max, 12-2).
+    const isCard = h => NC() || (KNBA() && !h.stub);
+    let maxed = 0;
+    const drawn = cards.filter(({ head, others }) => !(isCard(head) && cardMaxed(head, [head].concat(others)) && ++maxed && HIDEMAX));
+    CARDKEYS = drawn.filter(c => isCard(c.head)).map(c => cardOf(c.head));
+    toolCards(maxed);
+    const firstKept = drawn.findIndex(c => c.head.ghost);
+    rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + drawn.map(({ head, others, g }, i) =>
       (i === firstKept ? `<div class="kept">Your bets · not priced by the last Fetch (numbers from when each was last priced)</div>` : "") +
       (NC() ? ncard(head, [head].concat(others), cardOf(head)) : KNBA() && !head.stub ? kcard(head, [head].concat(others), cardOf(head)) : one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : ""))).join("");
     rowsEl.querySelectorAll(".more").forEach(b => b.onclick = e => {
@@ -1799,6 +1850,7 @@ function render() {
     });
     rowsEl.querySelectorAll(".pc[data-c]").forEach(el => el.onclick = () => shutToggle(el.dataset.c));
     rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); requote(b.dataset.re); });
+    rowsEl.querySelectorAll("[data-rp]").forEach(b => b.onclick = e => { e.stopPropagation(); requoteCard(b.dataset.rp, JSON.parse(b.dataset.keys)); });
     rowsEl.querySelectorAll("[data-bf]").forEach(b => b.onclick = e => { e.stopPropagation(); booksFetch(b.dataset.bf); });
     rowsEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
     // The app link is opened from the top window: this page sits in a frame on the main page.
@@ -2071,6 +2123,17 @@ document.getElementById("ktier").onclick = e => { e.preventDefault(); ktier(); }
 document.getElementById("unhide").onclick = () => { HIDDEN.clear(); saveHidden(); render(); };
 // A phone (Max, 12-1: too much going on up top; move Hide my bets): the button sits under the list.
 if (matchMedia("(max-width:760px)").matches) ["hidebets", "ktier"].forEach(id => document.getElementById("tools").appendChild(document.getElementById(id)));
+document.getElementById("foldall").onclick = () => {
+  const open = CARDKEYS.some(k => !isShut(k));
+  for (const k of CARDKEYS) open ? SHUT.set(shutKey(k), Date.now()) : SHUT.delete(shutKey(k));
+  try { localStorage.setItem(SHUTLS, JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {}
+  render();
+};
+document.getElementById("hidemax").onclick = () => {
+  HIDEMAX = !HIDEMAX;
+  try { localStorage.setItem("nbaScanHideMax", HIDEMAX ? "1" : "0"); } catch (_) {}
+  render();
+};
 document.getElementById("hidebets").onclick = () => {
   HIDEBETS = !HIDEBETS;
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
