@@ -135,6 +135,18 @@
   .pc.shut { border-bottom:1px solid var(--line); border-radius:10px; }
   .pc .pchev { flex:none; margin-left:auto; padding-left:10px; color:var(--muted); font-size:14px; }
   .pc .pfold { margin-top:6px; font-size:12.5px; color:var(--muted); }
+  /* The card's best EV, at the right of the name (Max, 12-2: when everything is collapsed, hard to tell how high
+     EV is): bright green at 10% and up, green from Min EV, grey under it, red under fair. Outlined and with
+     its age when that slip was not priced by the last Fetch or the pass now running. */
+  .pc .pev { flex:none; margin-left:auto; padding:2px 8px; border-radius:999px; font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums; border:1px solid transparent; white-space:nowrap; }
+  .pc .pev + .pchev { margin-left:0; padding-left:6px; }
+  .pc .pev.hi { background:var(--pos); color:#0b1a10; }
+  .pc .pev.ok { background:rgba(76,201,99,.18); color:var(--pos); }
+  .pc .pev.lo { background:rgba(174,184,197,.14); color:var(--muted); }
+  .pc .pev.neg { background:rgba(255,107,97,.16); color:var(--neg); }
+  .pc .pev.stale { background:transparent; border-color:currentColor; opacity:.75; font-weight:600; }
+  .pc .pev.stale.hi { color:var(--pos); }
+  .pc .pev small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
   .pc .p1 { display:flex; align-items:baseline; min-width:0; font-size:16px; }
   .pc .p1 b { font-weight:700; flex:none; }
   .pc .p1 small { color:var(--muted); font-size:12px; margin-left:8px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -318,6 +330,8 @@
     .pc .pbar { height:3px; margin-top:5px; }
     .pc .prest, .pc .pfold { margin-top:3px; font-size:10.5px; }
     .pc .pchev { font-size:11px; }
+    .pc .pev { font-size:12px; padding:1px 7px; }
+    .pc .pev small { font-size:9.5px; }
     .kept { padding:10px 10px 4px; font-size:10px; }
     /* a slip */
     .row.slip, .shead { grid-template-columns:minmax(0,1fr) 54px 40px 46px 56px; column-gap:6px; padding:6px 9px 7px 10px; --sact:92px; }
@@ -889,12 +903,12 @@ function ncard(head, slips, card) {
   const p2 = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
     over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
     togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
-    cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
+    cap > 0 ? `${pin} · QK ${d(cap)} is on` : pcUnpriced(slips) ? `${pin} · not priced by the last Fetch` : `${pin} · no slip here is above fair now`;
   const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
   const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b>${kposAt(x)}, ${x.bk || "Kalshi"}: ${esc(x.bk ? shortLegs(x.title) : kposLabel(x))}</div>`).join("") +
     (k.nov - listed > 0.5 ? novLines(plain(head.player || ""), new Set(slips.map(c => c.key)), NOTED) : "");
   return pcOpen(card, over) +
-    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
+    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
     (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + more + pcFold(card, slips) + `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join(""));
@@ -1033,8 +1047,25 @@ function shutToggle(card) {
   render();
 }
 const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(card) ? " shut" : ""}" data-c="${esc(card)}" title="Tap to fold or open this card">`;
-const pcFold = (card, slips) => isShut(card) ? `<div class="pfold">${slips.length} slip${slips.length === 1 ? "" : "s"} folded · best ${pct(Math.max(...slips.map(c => c.ev)))} · tap to open</div>` : "";
-const pcChev = card => `<span class="pchev">${isShut(card) ? "▸" : "▾"}</span>`;
+// The card's best slip by EV (a saved bet with no price left out), and whether its numbers are old: not
+// priced by the last Fetch, or from before the pass now running.
+const pcBest = slips => slips.filter(c => Number.isFinite(c.ev) && !(c.stub && (c.nox || !c.fair))).reduce((a, c) => !a || c.ev > a.ev ? c : a, null);
+const pcStale = c => !!(c && (c.ghost || c.stub || isOld(c)));
+const pcLegs = c => c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : String(c.label || "");
+function pcEv(slips) {
+  const c = pcBest(slips);
+  if (!c) return "";
+  const v = 100 * c.ev, cls = v < 0 ? "neg" : v >= 10 ? "hi" : v >= MINEV ? "ok" : "lo", old = pcStale(c);
+  return `<span class="pev ${cls}${old ? " stale" : ""}" title="${esc((old ? "Best EV when last priced, " + age(c) + " ago: " : "Best EV on the card: ") + pcLegs(c))}">${pct(c.ev)}${old && c.at ? `<small>${age(c)}</small>` : ""}</span>`;
+}
+const pcFold = (card, slips) => {
+  if (!isShut(card)) return "";
+  const c = pcBest(slips), n = `${slips.length} slip${slips.length === 1 ? "" : "s"} folded`;
+  return `<div class="pfold">${c ? `${n} · ${pcStale(c) ? "was" : "best"}: ${esc(pcLegs(c))}` : n} · tap to open</div>`;
+};
+const pcChev = (card, slips) => (slips ? pcEv(slips) : "") + `<span class="pchev">${isShut(card) ? "▸" : "▾"}</span>`;
+// The header when nothing on the card has a price now: say so, not that nothing is above fair.
+const pcUnpriced = slips => slips.length > 0 && slips.every(c => c.ghost || c.stub);
 function kcard(head, slips, card) {
   const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
   const ref = first || head, on = kbetOn(ref) + kbetOther(ref);
@@ -1044,14 +1075,14 @@ function kcard(head, slips, card) {
   const p2 = on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
     over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> ${HIS()} QK ${d(cap)}` :
     togo > 0 ? `<span class="pin">${usd(on)}</span> in of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
-    cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
+    cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : pcUnpriced(slips) ? `<span class="pin">${usd(on)}</span> in · not priced by the last Fetch` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
   // what is in on him that no line below shows
   const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
   const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b>${kposAt(h)}, ${h.bk || "Kalshi"}, not on the board: ${esc(shortLegs(h.title))}</div>`).join("") +
     (nov > 0 ? novLines(plain(head.player || ""), new Set(), b => pageOf(b.board) === "novig") : "") +
     (rest > 0.5 ? `<div class="prest"><b>${usd(rest)}</b> on slips not listed here (hidden, filtered out, or a slip with a teammate)</div>` : "");
   return pcOpen(card, over) +
-    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcChev(card)}</div>` +
+    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
     (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + more + pcFold(card, slips) + `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join(""));

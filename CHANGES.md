@@ -2,6 +2,15 @@
 
 ## 2026-12-02 session
 
+### Card headers show the best EV
+Max, 12-2, a screenshot of the Kalshi tab with every card folded: when everything is collapsed, hard to tell how high EV is.
+
+- Every player card on the Kalshi NBA and NFL tabs and on every Novig tab has its best slip's EV as a pill at the right of the name (`pcEv` in `public/nba_scan.html`), folded or open: solid green at +10% and up, green from Min EV, grey under Min EV, red under fair.
+- When that slip was not priced by the last Fetch (a kept bet), or is from before the pass now running, the pill is outlined and shows how old it is ("+25.8% 2h").
+- Folded, the line under the header names the best slip's legs ("2 slips folded · best: 4+ 3PM · 15+ PTS"), "was:" when its numbers are old.
+- A card whose slips all went unpriced by the last Fetch now says "$450 in · not priced by the last Fetch", not "no slip of his is above fair now".
+- **Checked**: made-up cards in a phone-sized browser, folded and open, at +25.8% (old), +12.4%, +4.5%, +0.7%, −3.0% with Min EV 3, on both pages; no script error. **Not checked**: the live board.
+
 ### The Polymarket tab matches Kalshi's, and the Polymarket account is read
 Max, 12-2: "Poly should just match Kalshi. Do same thing. And pull my bets as well."
 
