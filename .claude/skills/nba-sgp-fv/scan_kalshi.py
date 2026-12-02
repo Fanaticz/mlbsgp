@@ -2629,6 +2629,14 @@ def started(c, league=None):
         return False
 
 
+def under_way(c):
+    """Is the row's game past its start ("starts", epoch ms)? A row with none is not held back."""
+    try:
+        return bool(c.get("starts")) and float(c["starts"]) <= time.time() * 1000
+    except (TypeError, ValueError):
+        return False
+
+
 def place(c, a, stake, min_x, min_ev):
     """Buy the slip on Kalshi: the page's Bet button (--bet). The only code
     here that trades. The legs are re-priced, a request for quote is sent for
@@ -2836,14 +2844,23 @@ def review(rows, a):
     Nothing is asked of the makers and nothing bought: the legs are read off
     Kalshi's public books and the joint rebuilt as a refresh would (reprice).
     One answer a row, in order: {"key", "j", "legs": [{"p", "read"}], "at"}, or
-    {"key", "why"} where it can't be priced now. A college or soccer row is
+    {"key", "why"} where it can't be priced now: a leg closed, or the game has
+    started (under_way: Kalshi's books stay open in-game). A college or soccer row is
     checked against Kalshi's book on the markets held (outside_fair): "held"
     where its fair values stood, "note" where a leg was not that market's."""
     out, memo = [], {}
     for c in rows:
         read = []
         try:
-            why, note = outside_fair(c, read) if a.league in OUTSIDE else (reprice(c, a, read, memo), None)
+            if under_way(c):
+                # Kalshi keeps a game's markets open while it is played, many with a tight book: read then, the
+                # legs are in-game prices (the score so far), not a line (Max, 12-1: the Open bets page at 7:21 PM
+                # with the evening's games on: Isaiah Stewart 10+ points was 38 to 40 cents in the second quarter).
+                # No grace past the start as a bet or refresh has (started): a start a few minutes early only
+                # stops the reading a few minutes early.
+                why, note = "the game has started: not priced again", None
+            else:
+                why, note = outside_fair(c, read) if a.league in OUTSIDE else (reprice(c, a, read, memo), None)
         except Exception as e:  # noqa: BLE001  a saved row missing a field, or a book not read
             why, note = f"could not be priced again: {type(e).__name__} {e}", None
         # held: a college or soccer row's fair values were checked against Kalshi's book, not read again off their own

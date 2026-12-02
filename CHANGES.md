@@ -2,6 +2,15 @@
 
 ## 2026-12-01 session
 
+### Open bets: a bet on a game under way is not priced off the live lines
+Max, 12-1, 7:21 PM with the evening's games on, the page at +$489 expected against +$1,219 when bet, 13 bets "not in the expected profit", 18 "at an earlier fair value", one "not its market's": "Really bad..."
+
+- **What it was**: Kalshi keeps a game's markets open while it is played, many with a tight book, and the page's review (`scan_kalshi.py --review`) read them as it reads a line. A started bet's "fair value now" was the score so far. A player off to a good start put his bet over twice its fair payout, which the page reads as a wrong fair value and leaves out ("not counted"); one off to a slow start showed as EV lost; a college bet whose live price had left its fair value was called the wrong market. The Bet button and ↻ have always refused a started game; the review did not ask.
+- **Now** a bet whose game has started is not priced again (`nvOpenBets` in `server.js` does not send it; `review` in `scan_kalshi.py` refuses it too, `under_way`). It is held at its **closing fair value**: the one the ledger reads in the last quarter hour before the start (`nvLedgerClose`, the "at the close" of Bet history), by stake where a slip was bought more than once, each leg's with it. Where no close was read (a college or soccer board, a bet not in the ledger) it is held as last priced before the start.
+- **The page** (`public/open_bets.html`): the box reads "EV at close" and the line "fair at close"; the note says "18 bets are on games that have started ($… at risk): held at their fair value before the start, not priced off the live lines", apart from the bets whose lines could not be read; the first tile splits its total into the bets still to start and the ones started.
+- Novig bets were not affected: Novig's review reads only its pre-game catalog.
+- **Checked** against this server with a made-up account of three Kalshi bets and Kalshi's real public books at 8 PM Central: a bet on Bam Adebayo (ATL @ MIA, second quarter, 10+ points at 82 to 83 cents) was "138% above fair, not counted" before and is held at its close after; a bet on a game not started is priced as before. The page at a phone's width. **Not checked against the real account**: this session cannot read it, so whether all 13 uncounted bets were this is not known. Any still uncounted after this say why on their own card.
+
 ### A card's line for a bet held on Kalshi gives the price it was taken at
 Max, 12-1, a screenshot of Jarrett Allen's card on the Novig page ("$176.44 on Kalshi: 15+ PTS · 10+ REB"): "For bets taken, say $200 (3.24x), Kalshi: 15+. Etc"
 
