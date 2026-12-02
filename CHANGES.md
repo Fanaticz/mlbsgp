@@ -2,6 +2,12 @@
 
 ## 2026-12-02 session
 
+### The ProphetX tab drawn as the other tabs
+Max, 12-2: "Make X match the other tabs".
+
+- The ProphetX page now uses the Novig and Polymarket tabs' cards: one card a player with what is in on him against his QK $ and the bar, each slip with its price, Novig's beside it, fair, size and EV, then **BET $N ↗** (opens ProphetX with the legs on the slip), **other $** and **I bet $N**.
+- A bet noted with **I bet** on the ProphetX page counts toward what is on that player on the Novig and Polymarket cards too, and is listed there as "ProphetX".
+
 ### A Bet button on the Polymarket tab
 Max, 12-2: "can poly and prophetx bet for me? like kalshi can", then "okay, go for polymarket".
 
