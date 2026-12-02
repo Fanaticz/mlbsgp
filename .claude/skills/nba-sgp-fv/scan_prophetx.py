@@ -35,7 +35,8 @@ Price: a parlay on ProphetX is a request for quote to its market makers. The pri
 here is the one its website shows a visitor who is not logged in (POST
 www.prophetx.co/parlay/public/api/v1/user/request, no key). It answers with the makers'
 offers, each a price and the stake it is good for; a slip's price is --stake dollars
-filled from the best offer down. That price is before ProphetX's fee, which is taken out
+filled from the best offer down. Each slip is asked twice, a second and a half apart,
+and the better answer kept (ask): the first ask often returns before every maker has. That price is before ProphetX's fee, which is taken out
 of the price once logged in; its docs put the gap at "1-5% of implied probability",
 more on longer prices, and publish no formula. --fee (0.03) is taken here: the price's
 implied chance is raised by that share. Set it from a slip seen both ways. This call is
@@ -72,7 +73,8 @@ ENDS = (" Total Points, Rebounds & Assists", " Total Points & Rebounds", " Total
         " Total Three Pointers Made", " Total Points", " Total Rebounds", " Total Assists")
 WORD = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "pra": "PRA", "pr": "PTS+REB", "pa": "PTS+AST", "ra": "REB+AST"}
 PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
-PACE_S = 1.0          # between two price requests
+PACE_S = 0.3          # between two slips
+AGAIN_S = 1.5         # between a slip's two asks (ask)
 DUST = -2000          # an offer at a longer price-on than this is a placeholder, not a book
 _SESSION = {}
 
@@ -259,27 +261,41 @@ def candidates(a):
 
 def ask(c, stake):
     """ProphetX's public price for the slip: (decimal for `stake` dollars filled from the best
-    offer down, dollars the offers cover, the best offer's American price), or (None, why)."""
+    offer down, dollars the offers cover, the best offer's American price), or (None, why).
+    Asked twice, AGAIN_S apart, and the better answer kept: the first ask of a slip is sent
+    to the makers and returns after about a second with whoever has answered, and the next
+    returns what they all sent (12-2, 12 slips asked four times each: 7 paid more on the
+    second ask, +116 to +136 and -143 to +103 among them; 2 more on the third). An offer
+    listed twice in one answer is counted once."""
     body = {"marketLines": [{"sportEventId": c["event"], "marketId": L["market"], "outcomeId": OVER if L["side"] == "over" else UNDER,
                              "lineId": L["id"], "line": L["line"]} for L in c["legs"]], "stake": stake}
-    st, j = _http(QUOTE, body, timeout=20)
-    if st in (403, 429):
-        return None, "refused"
-    if st != 200 or not isinstance(j, dict):
-        return None, "ProphetX won't combine these legs" if st == 400 else f"no price ({st})"
-    offers = sorted((o for o in ((j.get("data") or {}).get("offers") or []) if o.get("odds") is not None and (o.get("stake") or 0) > 0),
-                    key=lambda o: -(1 / sgp.prob(o["odds"])))
-    if not offers:
-        return None, "no maker answered"
-    left, pays = stake, 0.0
-    for o in offers:
-        take = min(left, o["stake"])
-        pays += take / sgp.prob(o["odds"])
-        left -= take
-        if left <= 1e-9:
+    best, why = None, "no maker answered"
+    for n in range(2):
+        if n:
+            time.sleep(AGAIN_S)
+        st, j = _http(QUOTE, body, timeout=20)
+        if st in (403, 429):
+            why = "refused"
             break
-    filled = stake - left
-    return (pays / filled, sum(o["stake"] for o in offers), offers[0]["odds"]), None
+        if st != 200 or not isinstance(j, dict):
+            why = "ProphetX won't combine these legs" if st == 400 else f"no price ({st})"
+            break
+        offers = sorted({(o["odds"], o["stake"]) for o in ((j.get("data") or {}).get("offers") or []) if o.get("odds") is not None and (o.get("stake") or 0) > 0},
+                        key=lambda o: -(1 / sgp.prob(o[0])))
+        if not offers:
+            continue
+        left, pays = stake, 0.0
+        for odds, size in offers:
+            take = min(left, size)
+            pays += take / sgp.prob(odds)
+            left -= take
+            if left <= 1e-9:
+                break
+        # dollars the offers don't cover are counted as paying nothing more than the stake back, so a $10 offer alone is no price for $100
+        got = ((pays + left) / stake, sum(size for _, size in offers), offers[0][0])
+        if best is None or got[0] > best[0]:
+            best = got
+    return (best, None) if best else (None, why)
 
 
 def finish(c, got, a):
