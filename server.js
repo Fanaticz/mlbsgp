@@ -6129,9 +6129,10 @@ async function nvPkLinesRun() {
   try {
     while (NV_PKL_Q.length && NV_PIKKIT) {
       const name = NV_PKL_Q.shift(), k = nvNorm(name);
+      NV_PKL_URG.delete(k);
       let r;
       try { r = await nvPkLinesRead(name); }
-      catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) NV_PKL_Q.length = 0; }
+      catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) { NV_PKL_Q.length = 0; NV_PKL_URG.clear(); } }
       const had = NV_PKL.get(k);
       // a read that failed keeps the last good one for its time (an old read is still shown as no price past NV_PKL_OLD)
       NV_PKL.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now() }));
@@ -6146,10 +6147,20 @@ async function nvPkLinesRun() {
   } finally { NV_PKL_RUN = false; }
   if (NV_PKL.size > 2000) { const cut = Date.now() - 3 * 3600 * 1000; for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
 }
-function nvPkLinesAsk(name) {
+// A player a price is waiting on goes ahead of the read-ahead (Max, 12-3, Kelce · Mahomes 23+ completions after a
+// redeploy: the read-ahead had ~70 players in line, a Fetch's ask for Mahomes went to the back, its 8 seconds ran out
+// and the leg was priced with Pinnacle's own feed alone). Those asked urgently are read first, in the order asked.
+const NV_PKL_URG = new Set();   // nvNorm(name) of the queued players a price waits on
+function nvPkLinesAsk(name, urgent) {
   const k = nvNorm(name), e = NV_PKL.get(k);
   if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 60000)) return false;   // a failed read is tried again after a minute
-  if (!NV_PKL_Q.some(n => nvNorm(n) === k)) NV_PKL_Q.push(name);
+  const at = NV_PKL_Q.findIndex(n => nvNorm(n) === k);
+  if (urgent && !NV_PKL_URG.has(k)) {
+    if (at >= 0) NV_PKL_Q.splice(at, 1);
+    let i = 0; while (i < NV_PKL_Q.length && NV_PKL_URG.has(nvNorm(NV_PKL_Q[i]))) i++;
+    NV_PKL_Q.splice(i, 0, name);
+    NV_PKL_URG.add(k);
+  } else if (at < 0) NV_PKL_Q.push(name);
   nvPkLinesRun();
   return true;
 }
@@ -6205,7 +6216,7 @@ app.get('/api/internal/pikkit-lines', async (req, res) => {
   if (!k) return res.status(400).json({ error: 'no name' });
   const wait = Math.max(0, Math.min(15000, Number(req.query.wait) || 0));
   const had = NV_PKL.get(k), usable = had && had.lines && Date.now() - had.at <= NV_PKL_OLD;
-  if (nvPkLinesAsk(name) && wait && !usable) {   // (a read up to NV_PKL_OLD old is used now, read again behind it)
+  if (nvPkLinesAsk(name, wait > 0 && !usable) && wait && !usable) {   // (a read up to NV_PKL_OLD old is used now, read again behind it)
     await new Promise(ok => { const t = setTimeout(ok, wait); NV_PKL_WAIT.set(k, (NV_PKL_WAIT.get(k) || []).concat(() => { clearTimeout(t); ok(); })); });
   }
   const e = NV_PKL.get(k);

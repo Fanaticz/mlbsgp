@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- A Fetch's Pikkit read goes first (Max, 12-3, Kelce · Mahomes 23+ completions · 4+ receptions: "same thing. missing odds again"). The SGP prices came in (BetMGM 2.95x, theScore 2.598x, Fanatics 2.45x at 22:32), but the Mahomes leg's chip still had Pinnacle's own feed alone: after the redeploy the read-ahead had ~70 players in line, the Fetch's ask for Mahomes went to the back, its 8 seconds ran out and the leg was priced without Pikkit's books. A player a price waits on (`/api/internal/pikkit-lines` with a wait, a Fetch or a pass) now goes ahead of the read-ahead, those asked in the order asked.
+
 - The legs' book fair values for a teammate's leg (Max, 12-3: "yes. fix that. why would we not"). The scanners already ask Pikkit's books for a teammate's leg under his full name (the QB's own Novig markets, "Patrick Mahomes"); Mahomes's had none because every Pikkit read of him answered 500 (fixed above). What was left: the lines asked of Pikkit for a player (`nvPkWantLines`) counted "Mahomes 22+ CMP" on Travis Kelce's slip as Kelce's line, so Mahomes's books were never asked for 21.5 unless it was one of his two most even lines. A leg that starts with another player's last name is now his, where his own slips' game starts within 15 minutes of it, and the read-ahead queues him. Checked on stand-in boards: Mahomes asks 21.5 and 22.5 completions, Kelce no longer asks completions, another game's "Mahomes 30+ CMP" is left out.
 
 - More of the scanner pages made alike (Max, 12-3: "more inconsistencies. review everything and look for stuff like this"):
