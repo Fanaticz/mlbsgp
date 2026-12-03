@@ -471,8 +471,12 @@ function readPikkit(rows, opts) {
     const games = [...new Set(legs.map(L => L.game).filter(Boolean))];
     const starts = picks.map(pikkitStart).filter(Boolean);
     const lgId = picks.map(p => p && p.linking_context && p.linking_context.league).find(Boolean);
+    // A same-game parlay (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want them"):
+    // Pikkit's own flag where it gives one, else two legs or more all on one event (or one game by the teams).
+    const evs = [...new Set(picks.map(p => p && p.linking_context && p.linking_context.event).filter(Boolean))];
+    const sgp = picks.length >= 2 && (r.is_sgp === true || (r.is_sgp !== false && (evs.length === 1 && evs.length > 0 || (!evs.length && games.length === 1))));
     const label = legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
-    bets.push({ xid: book + '-' + id, src: 'pikkit', book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
+    bets.push({ xid: book + '-' + id, src: 'pikkit', sgp, book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
       stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
       player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
       legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
@@ -483,4 +487,4 @@ function readPikkit(rows, opts) {
   return { bets, bad };
 }
 
-module.exports = { parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture, readPikkit };
+module.exports = { PIKKIT_LEAGUES, parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture, readPikkit };

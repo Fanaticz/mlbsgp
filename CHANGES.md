@@ -2,6 +2,38 @@
 
 ## 2026-12-03 session
 
+- Bet history: the "Bring in Kalshi and Polymarket history" button is gone. Opening the page reads that history on its own (at most hourly, in the background; the page reloads once it is in). "Read results" is now "Refresh". Also closed the button bar's missing </div>.
+
+- Novig wins now keep Pikkit's profit (what Novig paid) instead of recalculating it from the quote less the fee, which counted the fee twice (tool showed $15.7k vs Pikkit $29.6k). A won parlay's price is taken from that profit. Notes take Pikkit's profit too. Next Pikkit sync re-reads every bet (lgv 4).
+
+### Only NBA, NFL, CBB and soccer from Pikkit and Kalshi's history
+Max, 12-3 (By league after the same-game cut: CFB 16, MLB 7, WNBA 1, Other 3 left): "lets just keep NFL, soccer, nba and cbb". `NV_KEEP_LG`: a Pikkit bet, or a combo of Kalshi's history, in any other league is another tool's and is not kept; the ones kept are let go at each sync (ledger and database). "I bet" notes and Bet button buys stay whatever their league. Kalshi's soccer series (EPL, UCL, MLS, La Liga, Serie A, Bundesliga, Ligue 1...) are now named soccer (`nvKLeague`), not "other".
+
+### Same-game parlays only, from Pikkit and Kalshi's history
+Max, 12-3: "this also seems like a lot of CFB bets. all of the tools bets should be SGPs. if they aren't, i dont want them".
+- **Pikkit**: a Novig bet is kept only if it is a same-game parlay: Pikkit's `is_sgp`, else two legs or more all on one event (`readPikkit` `sgp`). Singles and parlays across games are not kept, and the ones kept before are let go (ledger and database); every Pikkit bet is read once more for it (`lgv` 3).
+- **Kalshi's history** ("Bring in Kalshi and Polymarket history"): a combo is kept only if its legs are two or more on one event (the middle of each market ID); the ones kept before are let go at the next read.
+- "I bet" notes and Bet button buys are the tool's own and are left as they are.
+
+### Novig notes matched to Pikkit by game and price
+Max, 12-3 (Bet history: Novig CBB team-total notes, "no result yet"): "all of these have settled. they were yesterday". A note whose legs can't be compared leg by leg (team totals, game lines) was matched to Pikkit's bet only if both were made within five minutes at the same price to 2%; Pikkit records a bet when it syncs Novig, later than that, so each stayed two bets: the note with no result and Pikkit's copy. Now (`nvSameBet`) the same game (starts within three hours), made within six hours, the price within 3% before or after Novig's parlay fee; two like bets on one game go to the nearest dollars first (`nvSameOrder`). Each sync also matches the notes still apart from Pikkit's kept copies (the note takes Pikkit's dollars and result, the copy is let go, in the database too). Checked locally with two Belmont @ WKU bets, $100 and $50.
+
+### Pikkit: Novig NHL left out; leagues named
+Max, 12-3: "remove novig NHL. those aren't this tool. they are something else. what are most of the CFB and other????"
+- **NHL**: the sync no longer keeps Novig's NHL bets, and lets go the ones it kept (ledger and database).
+- **Other**: a bet's league comes from Pikkit's league ID, named by asking Pikkit for one bet of it. Six bets were asked a sync, so on the full history most leagues stayed unnamed and fell in "Other". Now one bet is asked for each book or league not yet named (up to 60 a sync), the sport where Pikkit gives no league, and every bet is read once more so the kept ones take their league (`lgv` 2).
+- **History** (Pikkit panel on My bets) shows each book's bets by league as Pikkit names them, so what CFB and Other hold can be seen.
+Checked locally against a stub with an NHL and an NCAAF bet; not against Pikkit itself.
+
+### Every book's quote kept, with its size (the liquidity behind a leg's fair value)
+Max, 12-3: "Shouldn't we consider liquidity on that tight line as well". A leg's fair value weighs its books by width only (and Kalshi's top size as a 500-contract switch); Novig's size at the bid and ask was never read. To weigh Novig, Kalshi and Polymarket by what was actually behind each price, every quote a board pass reads is now kept in a new `quotes` table: book, player, stat, line, the Over's (Yes's) bid and ask, the size at each (Novig's `qty`; Kalshi's `yes_bid_size`/`yes_ask_size`; Polymarket's shares at the best price without the dust), volume, open interest, market id and time. A market's quote is written only when its bid, ask or the size at either changed. The Python side is `quotelog.py` (fed by `novig.quote`, every GET of Kalshi's markets, and Polymarket's `book`), on only when the server runs a pass (`NV_QUOTES=1`). Slips' legs now also keep their book id, source and width. Nothing here changes a price: it is what the blend's weights get fitted from (each book alone, and blends of them, against the legs' results and closing fair values).
+
+### Open bets: which way each bet's EV is moving
+Max, 12-3 (a screenshot of the cards): "It's hard to tell what's going up or down in ev% which I think is the most important." Each card now leads with EV% now and a chip for the move since the bet in points (▲2.2 green, ▼12.5 red), with "+10.7% when bet · +$64 expected" under it. The summary adds a "Since bet" line (dollars, the move in points, and EV% then → now over the bets with a fair value kept), and a Sort toggle puts the biggest EV moves first (remembered on the device).
+
+### Names: My bets, and the Novig and Kalshi tabs
+Max, 12-3: "Open bets should be named something different. And remove 'scan' from the Novig and Kalshi tabs." The Open bets tab, page title and heading, and the links to it (the scanner's, Bet history's back link) now read **My bets**; the tabs read **NOVIG** and **KALSHI** (Ladder scan unchanged). Labels only: the page's address (open_bets.html), the `?sport=` names and the element ids are as they were.
+
 ### Novig "I bet": one press, no dollars
 Max, 12-3: "Maybe a 'I bet' button on Novig and then it does a match? ... We can remove $$ bet now from Novig." A Novig slip's I bet is one button with no amount box: it notes the slip now (the time, the price, the fair value, the board row that the close is priced from), with the QK $ as a stand-in. The Pikkit sync matches it by its legs (`nvSameBet`: same player and legs within three hours) and gives it Pikkit's dollars and result; the note keeps its own time and fair value. Pressed again on a noted slip it does nothing (✓); × in the opened row takes it off. ProphetX and Polymarket keep their boxes.
 

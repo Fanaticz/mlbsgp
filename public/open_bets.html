@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<title>Open bets</title>
+<title>My bets</title>
 <style>
   /* The scanner page's palette (nba_scan.html). */
   :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8;
@@ -70,6 +70,14 @@
   .bet .mo { font-size:14px; flex:1; white-space:nowrap; }
   .bet .ev { font-size:15px; font-weight:650; white-space:nowrap; }
   .bet .ev small { font-size:12px; font-weight:500; }
+  /* EV when bet → EV now, and the move between them (Max, 12-3: "hard to tell what's going up or down in ev%"). */
+  .bet .was { color:var(--muted); font-size:12px; text-align:right; padding-right:18px; margin-top:1px; font-variant-numeric:tabular-nums; }
+  .mv { display:inline-block; font-size:11.5px; font-weight:700; border-radius:5px; padding:1px 5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .mv.up { background:rgba(76,201,99,.18); color:var(--pos); } .mv.dn { background:rgba(255,107,97,.18); color:var(--neg); } .mv.eq { background:rgba(174,184,197,.14); color:var(--muted); }
+  .bet .mo small { color:var(--muted); font-size:12px; }
+  .sortbar { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--muted); margin:14px 0 -6px; }
+  .sortbar button { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; font-size:12px; padding:3px 10px; border-radius:14px; }
+  .sortbar button.on { border-color:var(--accent); color:var(--txt); }
   .bet .chev { color:var(--muted); font-size:16px; transition:transform .15s; width:10px; text-align:center; }
   .bet.open .chev { transform:rotate(90deg); }
   .bet .badge { font-size:10.5px; font-weight:700; border-radius:4px; padding:1px 5px; white-space:nowrap; }
@@ -111,7 +119,7 @@
 <header>
   <div class="links"><a id="back" href="nba_scan.html">← Scanner</a><a href="bet_review.html" title="Every bet kept, with its edge when bet, at the close, and its result">Bet history →</a></div>
   <div class="top">
-    <h1>Open bets</h1>
+    <h1>My bets</h1>
     <span id="upd"></span>
     <button type="button" id="again" title="Read the accounts and Pikkit again, and price every open bet at today's lines"><span>⟳</span></button>
   </div>
@@ -139,7 +147,13 @@
 //   expected profit of a bet = today's fair chance × what it pays − what is in
 // The top says what is at risk, what the lot is expected to make, and what it pays if all hit; the bets below
 // are grouped Upcoming / Live / Can't price, each a card with its stake, payout and one EV, tapped open for the rest.
-const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", BETSLS = "nbaScanMyBets", SECLS = "openBetsShut";
+const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", BETSLS = "nbaScanMyBets", SECLS = "openBetsShut", SORTLS = "openBetsSort";
+let SORT = "time";   // "time": soonest first; "move": the biggest change in EV% since the bet first
+try { SORT = localStorage.getItem(SORTLS) === "move" ? "move" : "time"; } catch (_) {}
+// The change in a bet's EV since it was made, in points of EV% (null where no fair value was kept with the bet).
+const mvOf = b => (b.ok && b.ev0 !== null && b.in > 0 ? 100 * (b.ev - b.ev0) / b.in : null);
+const chip = v => v === null ? "" : Math.abs(v) < 0.05 ? `<span class="mv eq" title="EV% unchanged since the bet">0.0</span>` :
+  `<span class="mv ${v > 0 ? "up" : "dn"}" title="EV% ${v > 0 ? "up" : "down"} ${Math.abs(v).toFixed(1)} points since the bet">${v > 0 ? "▲" : "▼"}${Math.abs(v).toFixed(1)}</span>`;
 let KEY = "", KKEY = "", D = null, BUSY = false, ERR = "", OPEN = new Set();
 let SHUT = { off: true };
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; SHUT = Object.assign(SHUT, JSON.parse(localStorage.getItem(SECLS) || "{}")); } catch (_) {}
@@ -305,6 +319,8 @@ function render() {
   $("sum").innerHTML = bets.length ?
     `<div class="big">${d(risk)} <small>at risk · ${bets.length} bet${bets.length === 1 ? "" : "s"}</small></div>` +
     `<div class="row">Expected <b class="${ok.length ? cls(ev) : ""}">${ok.length ? sd(ev) : "—"}</b>${ok.length && okRisk > 0 ? ` <span class="${cls(ev)}">(${pct1(ev / okRisk)})</span>` : ""}</div>` +
+    (() => { const both = ok.filter(b => b.ev0 !== null), mv = sum(both, b => b.ev - b.ev0), inn = sum(both, b => b.in);
+      return both.length ? `<div class="row">Since bet <b class="${cls(mv)}">${sd(mv)}</b> ${chip(inn > 0 ? 100 * mv / inn : null)} <span class="mut" style="font-size:13px">${pct1(sum(both, b => b.ev0) / (inn || 1))} → ${pct1(sum(both, b => b.ev) / (inn || 1))}</span></div>` : ""; })() +
     `<div class="row">Pays <b>${d(pays)}</b> <span class="mut">if all hit</span></div>` +
     (off.length && ok.length ? `<div class="foot">Expected is on the ${ok.length} priced bets (${d(okRisk)}); ${off.length} can't be priced.</div>` : "")
     : `<div class="row mut">No open bets.</div>`;
@@ -341,14 +357,16 @@ function render() {
 
   // The three groups, soonest first within each.
   const byStart = (a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.player || a.title).localeCompare(String(b.player || b.title));
+  const byMove = (a, b) => { const x = mvOf(a), y = mvOf(b); return (y === null ? -1 : Math.abs(y)) - (x === null ? -1 : Math.abs(x)) || byStart(a, b); };
   const group = (id, title, list, total) => {
     if (!list.length) return "";
     const shut = !!SHUT[id];
     return `<div class="sec${shut ? " shut" : ""}" data-sec="${id}"><span class="t"><i>▾</i> ${title} (${list.length})</span>` +
       `<span class="v">${total === null ? `<small>${d(sum(list, b => b.in))} at risk</small>` : `<span class="${cls(total)}">${sd(total)}</span>`}</span></div>` +
-      (shut ? "" : list.sort(byStart).map(card).join(""));
+      (shut ? "" : list.sort(SORT === "move" && id !== "off" ? byMove : byStart).map(card).join(""));
   };
-  $("rows").innerHTML = group("up", "Upcoming", up, sum(up, b => b.ev)) + group("live", "Live", live, sum(live, b => b.ev)) + group("off", "Can't price", off, null);
+  $("rows").innerHTML = (ok.some(b => b.ev0 !== null) ? `<div class="sortbar">Sort <button type="button" data-sort="time" class="${SORT === "time" ? "on" : ""}">Game time</button><button type="button" data-sort="move" class="${SORT === "move" ? "on" : ""}">Biggest EV moves</button></div>` : "") +
+    group("up", "Upcoming", up, sum(up, b => b.ev)) + group("live", "Live", live, sum(live, b => b.ev)) + group("off", "Can't price", off, null);
 }
 // A card: book, who, when; the legs; stake → payout and the one EV. Opened: EV when bet, CLV, fair odds, legs, notes.
 function card(b) {
@@ -358,12 +376,15 @@ function card(b) {
   const meta = [b.called ? "" : b.team, b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
   const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
   const badge = cash && cash.take > 0 ? `<span class="badge cash">CASH OUT</span>` : b.warn ? `<span class="badge bad">⚠</span>` : "";
-  const right = b.ok ? `<span class="ev ${cls(b.ev)}">${sd(b.ev)} <small>(${pct1(evPct)})</small></span>` : `<span class="ev mut">—</span>`;
+  // EV% when bet → EV% now, and the move in points: what is going up or down at a glance.
+  const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
+  const right = b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
+  const under = b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
     `<div class="h"><span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span><span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
     (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
     (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
-    `<div class="ln"><span class="mo">${d(b.in)} → ${b.pays > 0 ? d(b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` +
+    `<div class="ln"><span class="mo">${d(b.in)} → ${b.pays > 0 ? d(b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` + under +
     `<div class="more">${open ? more(b, cash) : ""}</div></div>`;
 }
 function more(b, cash) {
@@ -371,8 +392,8 @@ function more(b, cash) {
   const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null, clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000;
   const fairWord = b.fresh ? "now" : b.closed ? "at close" : "last";
   const stats = `<div class="stats">` +
-    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "no fair value saved" : sgn(b.ev0), then === null ? "" : cls(then),
-      b.p0r > 0 ? "At the bet's fair chance when it was made: its legs' fair prices of that day, joined at today's correlation" : "At the fair chance the bet was bought at") +
+    cell("EV " + fairWord, b.ok ? sgn(b.ev) : "—", then === null ? "none when bet" : `was ${sgn(b.ev0)}`, b.ok ? cls(b.ev) : "",
+      (b.closed ? "At the fair chance read just before the start" : "At today's fair chance") + "; under it, the same at the fair chance when the bet was made" + (b.p0r > 0 ? " (its legs' prices of that day, joined at today's correlation)" : "")) +
     cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
       clv === null ? "No price for this slip now: it is on no board, and no cash-out was read for it." : `What $1 paid when bet (${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${clv.now.toFixed(2)}x) − 1`) +
     cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? am(b.p) : "—", b.p0 > 0 ? `${am(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
@@ -398,6 +419,8 @@ function more(b, cash) {
 }
 // Taps: a card opens and shuts (not when the tap is inside its opened part), a section header folds, a cash-out row goes to its bet.
 $("rows").addEventListener("click", e => {
+  const so = e.target.closest("[data-sort]");
+  if (so) { SORT = so.dataset.sort; try { localStorage.setItem(SORTLS, SORT); } catch (_) {} render(); return; }
   const sec = e.target.closest(".sec");
   if (sec) { const id = sec.dataset.sec; SHUT[id] = !SHUT[id]; try { localStorage.setItem(SECLS, JSON.stringify(SHUT)); } catch (_) {} render(); return; }
   const c = e.target.closest(".bet");
@@ -539,7 +562,9 @@ async function pkHist() {
     const r = await fetch("/api/nba/pikkit-history", { cache: "no-store", headers: pkHead() });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${esc(k)}: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})`).join("<br>");
+    // each book's bets by league, most first (a parlay across leagues counts under each)
+    const lgOf = k => Object.entries((j.byLeague || {})[k] || {}).sort((a, b) => b[1] - a[1]).map(([l, n]) => `${esc(l)} ${n.toLocaleString()}`).join(" · ");
+    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<b>${esc(k)}</b>: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})` + (v.staked ? `<div style="font-size:12px;margin:1px 0 0 10px">Pikkit's profit ${sgn(v.profit || 0)} on ${usd(v.staked)} bet · same-game parlays ${(v.sgp || 0).toLocaleString()}, ${sgn(v.sgpProfit || 0)}</div>` : "") + (lgOf(k) ? `<div style="font-size:12px;margin:1px 0 4px 10px">${lgOf(k)}</div>` : "")).join("");
     const months = Object.entries(j.byMonth || {}).sort().map(([m, n]) => `${m}: ${n}`).join(" · ");
     PKOUT = `<b>Pikkit has ${j.count.toLocaleString()} bets</b>${j.capped ? " (stopped at 10,000: there are more)" : ""}, the oldest made ${day(j.oldest)}.<br>${books}` +
       (j.ledgerNovig ? `<br>This server's oldest Novig bet: ${day(j.ledgerNovigOldest)} (${j.ledgerNovig.toLocaleString()} kept).` : "") +

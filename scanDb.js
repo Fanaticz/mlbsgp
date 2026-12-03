@@ -37,6 +37,14 @@ ALTER TABLE slips ADD COLUMN IF NOT EXISTS got jsonb;
 -- legs_p: each leg's fair chance at the reading, in the slip's legs' order (12-3: a leg's fair value checked by its own result)
 ALTER TABLE scans ADD COLUMN IF NOT EXISTS legs_p real[];
 CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
+-- quotes: every book's quote on every line a scan reads, kept when it changed (12-3: "Shouldn't we consider liquidity
+-- on that tight line as well"): the Over's (Yes's) bid and ask, the size at each, volume and open interest. What the
+-- books are weighed against each other by, checked against the legs' results and closing fair values.
+CREATE TABLE IF NOT EXISTS quotes (
+  id bigserial PRIMARY KEY, at timestamptz NOT NULL, book text NOT NULL, lg text, player text, stat text, line real,
+  bid real, ask real, bid_qty real, ask_qty real, volume real, oi real, market text NOT NULL);
+CREATE INDEX IF NOT EXISTS quotes_line ON quotes (lg, player, stat, line, at);
+CREATE INDEX IF NOT EXISTS quotes_market ON quotes (market, at);
 CREATE OR REPLACE VIEW scan_ev AS
   SELECT c.id, c.at, c.board, c.book, s.lg, s.day, s.player, s.team, s.label, s.kind, s.sig, s.starts, s.legs,
          c.p, c.x, c.r, c.novig_x, c.kalshi_x, c.p * c.x - 1 AS ev, s.res, s.got
@@ -86,6 +94,37 @@ async function flush() {
   FLUSHING = false;
 }
 if (on) setInterval(() => { flush(); }, 5000).unref();
+
+// ---- quotes ----
+// rows: the quote log's [book, player, stat, line, bid, ask, bid_qty, ask_qty, volume, oi, market, at (s)] (quotelog.py).
+// A market's quote is kept only when its bid, ask or the size at either changed since the last one kept.
+const QLAST = new Map();   // book|market -> the last quote kept, as text
+let QQUEUE = [], QFLUSHING = false;
+function quotes(lg, rows) {
+  if (!on || !Array.isArray(rows)) return;
+  for (const q of rows) {
+    if (!Array.isArray(q) || q.length < 12 || !q[10]) continue;
+    const k = q[0] + '|' + q[10], same = [q[4], q[5], q[6], q[7]].join('|');
+    if (QLAST.get(k) === same) continue;
+    if (QLAST.size > 300000) QLAST.clear();
+    QLAST.set(k, same);
+    if (QQUEUE.length < 100000) QQUEUE.push({ at: Number(q[11]) || Date.now() / 1000, book: String(q[0]), lg: String(lg || ''), player: String(q[1] || ''), stat: String(q[2] || ''),
+      line: q[3], bid: q[4], ask: q[5], bid_qty: q[6], ask_qty: q[7], volume: q[8], oi: q[9], market: String(q[10]) });
+  }
+}
+async function flushQuotes() {
+  if (!on || QFLUSHING || !QQUEUE.length || !(await init())) return;
+  QFLUSHING = true;
+  const batch = QQUEUE.splice(0, 5000);
+  try {
+    await pool.query(`INSERT INTO quotes (at, book, lg, player, stat, line, bid, ask, bid_qty, ask_qty, volume, oi, market)
+      SELECT to_timestamp(q.at), q.book, q.lg, q.player, q.stat, q.line, q.bid, q.ask, q.bid_qty, q.ask_qty, q.volume, q.oi, q.market
+        FROM jsonb_to_recordset($1::jsonb) AS q(at double precision, book text, lg text, player text, stat text, line real, bid real, ask real,
+                                                bid_qty real, ask_qty real, volume real, oi real, market text)`, [JSON.stringify(batch)]);
+  } catch (e) { say('quotes not kept (' + batch.length + ')', e); }
+  QFLUSHING = false;
+}
+if (on) setInterval(() => { flushQuotes(); }, 5000).unref();
 
 // The slips with no result yet whose game is over: [{ id, player, legs, starts }]
 // (two players' slips too, 12-3: each leg is put to its player by the label)
@@ -184,4 +223,4 @@ async function stats() {
     q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
   return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

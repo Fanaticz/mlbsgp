@@ -66,7 +66,7 @@
 <header>
   <h1>Bet history</h1>
   <span class="sub" id="status"></span>
-  <a class="back" href="open_bets.html">← Open bets</a>
+  <a class="back" href="open_bets.html">← My bets</a>
 </header>
 <form class="empty" id="lock" style="display:none">
   <div id="lockmsg">Private. Enter the passcode.</div>
@@ -78,8 +78,8 @@
     <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="dk">DraftKings</option><option value="prophetx">ProphetX</option></select>
     <select id="flg"><option value="">Every league</option></select>
     <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select>
-    <button type="button" id="again">Read results</button>
-    <button type="button" class="ghost" id="hist" title="Every combo the Kalshi account has had settled, and every combo the Polymarket account has bought, with its legs, dollars in and result. Those bought before bets were kept have no fair value: they count in the results, not in the edges.">Bring in Kalshi and Polymarket history</button>
+    <button type="button" id="again" title="Reads Kalshi's and Polymarket's results now. Kalshi's and Polymarket's history is read on its own, hourly, while this page is opened.">Refresh</button>
+  </div>
   <div class="note" id="warn"></div>
   <div class="tiles" id="tiles"></div>
   <div class="note" id="read"></div>
@@ -127,7 +127,8 @@ $("lock").onsubmit = e => {
   $("lock").style.display = "none";
   load(false);
 };
-async function load(settle, hist) {
+let HISTT = 0;
+async function load(settle) {
   if (BUSY) return;
   if (!KEY) return lock("Private. Enter the passcode.");
   if (!KKEY) return lock("The bet history is behind the Kalshi passcode too. Enter it.");
@@ -140,9 +141,9 @@ async function load(settle, hist) {
       const notes = (JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]") || []).filter(b => b && b.via !== "button");
       if (notes.length) await fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ notes }) });
     } catch (_) { /* the bets already kept are shown all the same */ }
-  } $("status").textContent = hist ? "reading every settled combo off Kalshi (a minute or so)…" : settle ? "reading Kalshi's settlements…" : "loading…";
+  } $("status").textContent = settle ? "reading Kalshi's settlements…" : "loading…";
   try {
-    const r = await fetch("/api/nba/bet-ledger" + (hist ? "?history=1" : settle ? "?settle=1" : ""), { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const r = await fetch("/api/nba/bet-ledger" + (settle ? "?settle=1" : ""), { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
     const j = await r.json().catch(() => ({}));
     if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; return lock("Wrong passcode."); }
     if (r.status === 423) { KKEY = ""; try { localStorage.removeItem(KKEYLS); } catch (_) {} BUSY = false; return lock(j.off ? "The Kalshi boards are off on the server, and the bet history with them." : "Enter the Kalshi passcode."); }
@@ -151,8 +152,9 @@ async function load(settle, hist) {
     D = j;
     $("wrap").style.display = "";
     const ph = j.history && j.history.poly;
-    $("status").textContent = `${j.bets.length} bet${j.bets.length === 1 ? "" : "s"} kept` + (j.history ? (j.history.error ? ` · Kalshi's history not read: ${j.history.error}` : ` · ${j.history.kept} combos from Kalshi's history`) : "") +
-      (ph ? (ph.error ? ` · Polymarket's history not read: ${ph.error}` : ` · Polymarket: ${ph.combos} combos read, ${ph.kept} new or changed, ${ph.graded} bets given a result`) : "");
+    $("status").textContent = `${j.bets.length} bet${j.bets.length === 1 ? "" : "s"} kept` + (j.history ? (j.history.error ? ` · Kalshi's history not read: ${j.history.error}` : j.history.kept !== undefined ? ` · ${j.history.kept} combos from Kalshi's history` : "") +
+        (ph && ph.error ? ` · Polymarket's history not read: ${ph.error}` : "") +
+        (j.history.busy ? " · reading Kalshi's and Polymarket's history…" : j.history.at ? ` · history read ${new Date(j.history.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "") : " · reading Kalshi's and Polymarket's history…");
     if (j.history && j.history.error) $("status").className = "sub err";
     // (a book an export file brought in is in the list of books too)
     const bks = [...new Set(["kalshi", "novig", "polymarket", "dk", "prophetx"].concat(j.bets.map(b => b.book)))].filter(Boolean), curb = $("fbook").value;
@@ -162,11 +164,12 @@ async function load(settle, hist) {
     $("flg").innerHTML = `<option value="">Every league</option>` + lgs.map(l => `<option value="${esc(l)}">${esc(LG[l] || l)}</option>`).join("");
     $("flg").value = lgs.includes(cur) ? cur : "";
     render();
+    // (the history being read on the server: the page loads again once it is in)
+    clearTimeout(HISTT); if (!j.history || j.history.busy) HISTT = setTimeout(() => load(false), 30000);
   } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not loaded: " + e.message; }
   BUSY = false; $("again").disabled = false;
 }
 $("again").onclick = () => load(true);
-$("hist").onclick = () => load(false, true);
 ["fbook", "flg", "fdays"].forEach(id => $(id).onchange = render);
 $("onlyopen").onclick = () => { ONLYOPEN = !ONLYOPEN; $("onlyopen").classList.toggle("on", ONLYOPEN); render(); };
 
