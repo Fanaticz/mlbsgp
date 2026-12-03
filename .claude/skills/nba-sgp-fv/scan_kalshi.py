@@ -12,6 +12,7 @@
   python3 scan_kalshi.py --league nfl       # NFL: a player's own pairs and QB + teammate stacks, Overs and Unders (nfl_candidates)
   python3 scan_kalshi.py --league nflline   # NFL: a player's prop with a game line (nflline_candidates)
   python3 scan_kalshi.py --league nfltri    # NFL: three legs, props alone or two with a game line (the Kalshi NFL 3-Leg board)
+  python3 scan_kalshi.py --league nhl       # NHL: two linemates' goal / assist / points legs (nhl_candidates)
   python3 scan_kalshi.py --league cfb       # college football: the Novig CFB board's slips (cfb_candidates)
   python3 scan_kalshi.py --league soccer    # soccer: the Novig soccer board's corner slips, legs priced off Pinnacle (soccer_candidates)
 
@@ -1939,6 +1940,134 @@ def cfb_candidates(a):
     return (out[:a.max] if a.max else out), {"generated_at": time.strftime("%Y-%m-%d", time.gmtime())}
 
 
+NHL_SERIES = {"KXNHLGOAL": "g", "KXNHLAST": "ast", "KXNHLPTS": "pts"}   # Kalshi's NHL skater props: 1+, 2+, 3+
+NHL_WORD = {"g": "goal", "ast": "assist", "pts": "point"}
+# (skater A's leg, teammate B's leg) as (stat, line): the slips of nhl_teammate_correlations.json Kalshi can make.
+# A goal with his linemate's assist or point, both 1+ points, and for the high scorers 2+ points (Max, 12-3:
+# also assist and goals & points and points for high points players, like McDavid & Leon, maybe Bouchard):
+# a 2+ points leg is asked only where Kalshi lists it and its fair value is --lo or better, which only the
+# high scorers' is. Assists + assists runs 0.05 to 0.10, under the cut.
+NHL_KINDS = ((("g", 0.5), ("ast", 0.5)), (("g", 0.5), ("pts", 0.5)), (("pts", 0.5), ("pts", 0.5)),
+             (("g", 0.5), ("pts", 1.5)), (("pts", 1.5), ("pts", 0.5)), (("pts", 1.5), ("pts", 1.5)))
+
+
+def nhl_kalshi_teams(game, codes):
+    """The two team codes in Kalshi's game code (26DEC03NJOTT -> NJ, OTT), the split every skater's
+    code (NJNHISCHIER13, OTTBTKACHUK7) starts with one side of. None when no split fits them all."""
+    teams = re.sub(r"^\d{2}[A-Z]{3}\d{2}", "", game)
+    fits = [(teams[:k], teams[k:]) for k in range(2, len(teams) - 1)
+            if all(c.startswith(teams[:k]) or c.startswith(teams[k:]) for c in codes)]
+    return fits[0] if len(fits) == 1 else None
+
+
+def nhl_together(pair, a):
+    """(they play together, why not). Two forwards or two defencemen: --line-share or more of the lighter
+    one's 5-on-5 minutes this season on one line or pair (MoneyPuck's lines, in the teammates file).
+    A forward with a defenceman are never on one 5-on-5 unit in that data: their own r decides (the
+    power play is where McDavid and Bouchard play together). A file with no line shares (MoneyPuck
+    unread): the r's alone, as for a forward with a defenceman."""
+    line = pair.get("line")
+    if line is None:
+        return True, None
+    return line[1] >= a.line_share, f"{line[1]:.0%} of 5-on-5 together"
+
+
+def nhl_candidates(a):
+    """NHL (--league nhl; Max, 12-3: keep NHL pairs low, only guys that play together and have a
+    correlation): two teammates' legs as Kalshi combos, Yes + Yes (NHL_KINDS). Asked only for a pair
+    that plays together (nhl_together: the same line or defence pair for --line-share of their 5-on-5
+    minutes; we can get most things from MoneyPuck) with --mate-games or more games together this season
+    and last (nhl_teammate_correlations.json, 15 at the least), and only a slip whose own r on their
+    games is --nhl-own or better and whose shrunk r is --mate-r or better. A pair's --per-pair slips
+    with the most lift over unrelated legs, each skater in at most --per, at most --max a pass.
+    12-3's look: Evangelista 1+ assist with Hischier 1+ goal at 9.22x on Robinhood (Kalshi's combo), fair
+    7.7x at their r of 0.23: Kalshi's makers price teammates near unrelated. Each leg is the tighter of
+    Novig's book on that line and Kalshi's own (pick_leg)."""
+    import sharp
+    sharp.ON = False   # the sportsbooks' blend reads NBA and NFL lines only: an NHL "points" is not the NBA's
+    M = json.load(open(scan.NHL_MATES))
+    names = {}
+    for k, sk in M["skaters"].items():
+        names.setdefault(novig.norm(sk["name"]), []).append(k)
+    board = kalshi_props(a.before, NHL_SERIES)
+    try:
+        markets = novig.fetch("NHL", tuple(NHL_SERIES.values()))
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi's own books still price the legs
+        print(f"Novig's NHL book was not read ({e}): legs off Kalshi's books alone", file=sys.stderr)
+        markets = []
+    games = {}   # Kalshi's game code -> [(data key, his Kalshi code, {(stat, line): leg}, starts)]
+    for nm, info in board.items():
+        keys = names.get(scan.NHL_ALIAS.get(nm, nm)) or []
+        if len(keys) != 1:   # not in the data (no teammate with 15 games beside him), or two skaters of that name
+            continue
+        code = next(k["ticker"].split("-")[2] for v in info["stats"].values() for k in v)
+        rows = novig_game(novig.ladder(markets, info["name"])[1], info) if markets else {}
+        legs = {}
+        for stat, kal in info["stats"].items():
+            for line in (0.5, 1.5):
+                k = [k for k in kal if k["line"] == line]
+                L = pick_leg(stat, k, rows.get(stat, []), a) if k and (stat == "pts" or line == 0.5) else None
+                if L and line > 1 and L["p"] < a.nhl_two:
+                    continue   # 2+ points: the high scorers only
+                if L:
+                    L.update(yes=True, text=f"{int(line + 0.5)}+ {NHL_WORD[stat]}{'s' if line > 1 else ''}")
+                    legs[stat, line] = L
+        if legs:
+            games.setdefault(info["game"], []).append((keys[0], code, legs, info["starts"]))
+    out, SEEN_NHL = [], {"pairs": 0, "apart": 0, "weak": 0}
+    for game, sk in games.items():
+        sides = nhl_kalshi_teams(game, [x[1] for x in sk])
+        for i, (ka, ca, la_, starts) in enumerate(sk):
+            for kb, cb, lb_, _ in sk[i + 1:]:
+                if not sides or ca.startswith(sides[0]) != cb.startswith(sides[0]):
+                    continue   # not teammates tonight (or the game's teams could not be read)
+                pair = M["pairs"].get(f"{ka}>{kb}")
+                if not pair or pair["n"] < a.mate_games:
+                    continue
+                SEEN_NHL["pairs"] += 1
+                ok, why = nhl_together(pair, a)
+                if not ok:
+                    SEEN_NHL["apart"] += 1
+                    continue
+                mine = []
+                for (pa, Ma), (pb, Mb) in (((ka, la_), (kb, lb_)), ((kb, lb_), (ka, la_))):
+                    pr = M["pairs"].get(f"{pa}>{pb}") or {}
+                    for (x, lx), (y, ly) in NHL_KINDS:
+                        if (x, lx) not in Ma or (y, ly) not in Mb or (x == y and lx == ly and pa == kb):
+                            continue   # points + points at the same lines: once a pair
+                        got = (pr.get(f"{x}_{y}") or {}).get(f"{lx}|{ly}")
+                        if not got or got[0] < a.mate_r or got[1] < a.nhl_own:
+                            continue
+                        L1, L2 = Ma[x, lx], Mb[y, ly]
+                        j = sgp.joint(got[0], L1["p"], L2["p"])
+                        mine.append((j / (L1["p"] * L2["p"]), pa, pb, L1, L2, got[0], got[1], j))
+                if not mine:
+                    SEEN_NHL["weak"] += 1
+                for lift, pa, pb, L1, L2, r, own, j in sorted(mine, key=lambda m: -m[0])[:a.per_pair]:
+                    A, B = M["skaters"][pa]["name"], M["skaters"][pb]["name"]
+                    last = lambda nm_: nm_.split()[-1]   # noqa: E731
+                    out.append({"key": f"{L1['id']},{L2['id']}", "tier": 1, "player": f"{A} + {B}", "id": f"{pa}+{pb}",
+                                "team": M["skaters"][pa]["team"], "starts": starts, "legs": [dict(L1), dict(L2)],
+                                "label": f"{last(A)} {L1['text']} · {last(B)} {L2['text']}", "r": r, "own_r": own,
+                                "games": pair["n"], "together": why, "j": j, "forced": False,
+                                "devig_r": sgp.devig_r(j, L1["p"], L2["p"]), "book": "kalshi", "event": game, "kind": "mates",
+                                "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})
+    if a.nhl_max_fair:   # long shots: the r's least sure there, and a scan spent on them
+        out = [c for c in out if c["j"] >= 100 / (a.nhl_max_fair + 100) - 1e-9]
+    # each skater in at most --per slips, the most lift first
+    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    seen, kept = {}, []
+    for c in out:
+        who = c["id"].split("+")
+        if all(seen.get(w, 0) < a.per for w in who):
+            kept.append(c)
+            for w in who:
+                seen[w] = seen.get(w, 0) + 1
+    print(f"NHL: {SEEN_NHL['pairs']} teammate pairs with Kalshi legs tonight, {SEEN_NHL['apart']} not on one line, "
+          f"{SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
+    return (kept[:a.max] if a.max else kept), M
+
+
 LINE_SERIES = {"KXNBASPREAD": "cover", "KXNBATOTAL": "tot", "KXNBATEAMTOTAL": "tt", "KXNBA1HSPREAD": "h1cover",
                "KXNBA1HTOTAL": "h1tot"}
 LINE_NOVIG = {"SPREAD": "cover", "TOTAL": "tot", "TEAM_TOTAL": "tt", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1tot"}
@@ -2609,7 +2738,7 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     alone = (alone, offer - bid, "kalshi", None, 1 - alone)
     stat = L.get("stat")
     import sharp
-    lg = NOVIG_LEAGUE.get(sharp.league_of(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
+    lg = "NHL" if a.league == "nhl" else NOVIG_LEAGUE.get(sharp.league_of(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
     if not lg or stat not in novig.ALL_TYPES or L.get("line") is None or a.league in OUTSIDE:
         return alone
     name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()   # the leg's own player, as kalshi_props reads him
@@ -3262,7 +3391,7 @@ def settled_legs(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nfl", "nflline", "nfltri", "cbb", "cfb", "soccer") + tuple(GROUPS))
+    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nfl", "nflline", "nfltri", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
@@ -3298,6 +3427,15 @@ def main():
     # were refused, 429). At 0.10 and three it was 125 slips on the 12-1 slate, a fifth of the tab's 660; now about 45. A slip
     # under 0.15 has about 6% of lift over unrelated legs, less than a maker's margin and the fee.
     ap.add_argument("--stock-r", type=float, default=0.15, help="nbastk: smallest r for a steals / blocks slip")
+    ap.add_argument("--mate-r", type=float, default=0.20, help="nhl: smallest shrunk r for two teammates' slip")
+    ap.add_argument("--nhl-own", type=float, default=0.25,
+                    help="nhl: smallest r the pair's own games give for the slip, before it is shrunk (they play together)")
+    ap.add_argument("--mate-games", type=int, default=15, help="nhl: games together, this season and last, a pair needs (15 at the least: the data's floor)")
+    ap.add_argument("--line-share", type=float, default=0.50,
+                    help="nhl: two forwards' (or two defencemen's) share of the lighter one's 5-on-5 minutes on one line or pair, this season (MoneyPuck)")
+    ap.add_argument("--per-pair", type=int, default=2, help="nhl: slips asked a pair of teammates, the most lift first")
+    ap.add_argument("--nhl-two", type=float, default=0.25, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
+    ap.add_argument("--nhl-max-fair", type=float, default=1000.0, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
     ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
     ap.add_argument("--tri-r", type=float, default=0.03, help="nbatri: each of the three pair r's is at least this")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
@@ -3323,26 +3461,31 @@ def main():
                     help="slips asked at once on a pass (1: one at a time, as before 11-27; 4, then 8 until 12-1). A slip is mostly the wait for the makers, "
                          "and on the Advanced tier (300 tokens a second, an RFQ and its withdrawal 10 each) the key's budget is far above 20 slips in flight")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
-    ap.add_argument("--unit", type=float, default=250.0, help="dollars in one unit on the Kalshi boards (Max, 12-1: 1u = $250; $200 from 11-24, $100 from 11-16)")
+    ap.add_argument("--unit", type=float, default=None, help="dollars in one unit on the Kalshi boards (Max, 12-1: 1u = $250; $200 from 11-24, $100 from 11-16). NHL: $500")
     ap.add_argument("--kelly", type=float, default=0.25)
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
     a = ap.parse_args()
     raw_per, raw_max = a.per, a.max
+    if a.unit is None:
+        a.unit = 500.0 if a.league == "nhl" else 250.0   # NHL stakes at $500 a unit, as on the Novig NHL board
+    if a.league == "nhl":
+        import sharp
+        sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only (refresh and Bet too)
 
     def board_args(league):
         """The options as one board reads them: its own --per and --max where none was given."""
         import copy
         b = copy.copy(a)
         b.league = league
-        b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 2
-        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400}.get(league, 200)
+        b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
+        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60}.get(league, 200)
         return b
 
     def build(b):
         lg = b.league
-        return (nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
+        return (nhl_candidates(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
                 else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
@@ -3465,7 +3608,7 @@ def main():
             boards.append(("kalshi" + lg, cs))
         cands += cs
     # Each row links to its game's page on Kalshi, where the combo is built (no link fills the slip in).
-    game = "kxncaambgame" if a.league == "cbb" else "kxncaafgame" if a.league == "cfb" else "kxnflgame" if a.league.startswith("nfl") else "kxnbagame"
+    game = "kxncaambgame" if a.league == "cbb" else "kxncaafgame" if a.league == "cfb" else "kxnflgame" if a.league.startswith("nfl") else "kxnhlgame" if a.league == "nhl" else "kxnbagame"
     if a.league.startswith(("nba", "nfl")):
         # One player at once (Max, 11-27: so I know which of his SGPs is best): his slips are asked together,
         # players in the order of their first slip, so his prices are seconds apart, not a pass apart.

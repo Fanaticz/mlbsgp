@@ -2638,7 +2638,7 @@ try {
   }
 } catch (_) { /* no saved boards yet */ }
 
-const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
+const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', kalshinhl: 'nhl', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.
 const NV_DK_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_dk.py');
 // Every board but 'nba' (the default). 'nbateam' is the NBA Team board:
@@ -2659,7 +2659,7 @@ const NV_KALSHI_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'sc
 // POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY. A pass buys nothing; the Bet button on a Polymarket row does (POST /api/nba/poly-bet, scan_polymarket.py --bet).
 const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
 const nvPoly = league => String(league).startsWith('kalshipoly');
-const NV_OWN_SCRIPT = { kalshipolynbastk: PM_PY, kalshinbastk: NV_KALSHI_PY, kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, kalshipolynfl: PM_PY, kalshipolynflline: PM_PY, kalshipolynfltri: PM_PY, kalshipolycbb: PM_PY, dknba: NV_DK_PY, pxnba: NV_PX_PY, pxnfl: NV_PX_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY };
+const NV_OWN_SCRIPT = { kalshipolynbastk: PM_PY, kalshinbastk: NV_KALSHI_PY, kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, kalshipolynfl: PM_PY, kalshipolynflline: PM_PY, kalshipolynfltri: PM_PY, kalshipolycbb: PM_PY, dknba: NV_DK_PY, pxnba: NV_PX_PY, pxnfl: NV_PX_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY, kalshinhl: NV_KALSHI_PY };
 const nvKalshi = league => String(league).startsWith('kalshi');
 // The Ladder boards (Max, 11-27: their own tab, off the Novig one; and look up Novig and Kalshi,
 // to see a slip taken on Novig isn't better on Kalshi). A pass on one asks Novig as before, then
@@ -2669,7 +2669,7 @@ const nvKalshi = league => String(league).startsWith('kalshi');
 const NV_LADDERS = ['ladder', 'nflladder'];
 // Boards that are not Kalshi's but sit behind the Kalshi passcode: the Ladder boards, and ProphetX NBA (Max, 12-2) and NFL.
 const nvKGated = league => NV_LADDERS.includes(league) || nvPx(league);
-const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'pxnba', 'pxnfl', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
+const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'pxnba', 'pxnfl', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshinhl', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
 // The four books (Max, 12-2: "add all 4 books under all scans. Basically every scan needs to be saved - and show
 // on the other tabs. So that I know I'm taking the highest book"). Every price a pass, a refresh or a "Fetch all
 // 4 books" gets is kept here by the slip it is for, whichever board asked, and goes out on every board's row of
@@ -3846,7 +3846,7 @@ function nvReviewer(board, row) {
   const lg = NV_PY_LEAGUE(board);
   // (a college or soccer row is not read again off its own book, but is held to Kalshi's book on the markets the bet is on)
   if (nvPoly(board) || row.book === 'polymarket') return null;   // a Polymarket row's legs are not Kalshi markets
-  if (row.book === 'kalshi' || nvKalshi(board)) return ['nba', 'nfl', 'cbb', 'cfb', 'soccer'].includes(lg) ? { py: NV_KALSHI_PY, lg } : null;
+  if (row.book === 'kalshi' || nvKalshi(board)) return ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer'].includes(lg) ? { py: NV_KALSHI_PY, lg } : null;
   if (NV_OWN_SCRIPT[board]) return null;
   return ['nba', 'nfl', 'nhl'].includes(lg) ? { py: NV_SCAN_PY, lg } : null;
 }
@@ -3871,7 +3871,8 @@ function nvReviewRun(py, lg, rows) {
 }
 const NV_KSTAT = { KXNBAPTS: 'points', KXNBAREB: 'rebounds', KXNBAAST: 'assists', KXNBA3PT: 'threes', KXNBAPRA: 'PRA', KXNBAPR: 'pts + reb', KXNBAPA: 'pts + ast', KXNBARA: 'reb + ast',
   KXNFLREC: 'receptions', KXNFLRECYDS: 'rec yards', KXNFLTD: 'TD', KXNFLPASSATT: 'pass att', KXNFLPASSCOMP: 'completions', KXNFLPASSYDS: 'pass yards', KXNFLPASSTDS: 'pass TD',
-  KXNFLRSHATT: 'carries', KXNFLRSHYDS: 'rush yards', KXNFLRRYDS: 'rush + rec yards' };
+  KXNFLRSHATT: 'carries', KXNFLRSHYDS: 'rush yards', KXNFLRRYDS: 'rush + rec yards',
+  KXNHLGOAL: 'goals', KXNHLAST: 'assists', KXNHLPTS: 'points' };
 const nvLegText = L => String(L.text || (L.stat && L.line != null ? `${L.side === 'under' ? 'under' : 'over'} ${L.line} ${L.stat}` : '') || '');
 // Each leg's fair chance when the bet was made (Max, 12-1: save the FV of each line so we can track which ones
 // move). The ledger keeps every bet's slip as it was bought, each leg with its fair chance (nvLedgerSlip); a
@@ -4689,7 +4690,7 @@ const nvKLeague = id => (/^KXNBA/.test(id) ? 'nba' : /^KXNFL/.test(id) ? 'nfl' :
 // same rows as the bets kept since, on the Bet history page's By board.
 function nvHistoryBoard(lg, legs) {
   if (!Array.isArray(legs) || !legs.length) return '';
-  if (lg === 'cbb' || lg === 'cfb') return 'kalshi' + lg;
+  if (lg === 'cbb' || lg === 'cfb' || lg === 'nhl') return 'kalshi' + lg;   // NHL: the Kalshi NHL board's teammates
   if (lg !== 'nba' && lg !== 'nfl') return '';
   const props = new Set(Object.values(NV_KSTAT).concat('double-double')), stats = legs.map(L => String(L.stat || ''));
   if (stats.some(t => !props.has(t))) return lg === 'nba' ? 'kalshinbaline' : 'kalshinflline';
@@ -4756,7 +4757,7 @@ function nvLedgerBackfill() {
         });
         const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
         const lg_ = legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other';
-        if (!NV_KEEP_LG.has(lg_)) { if (NV_LEDGER['ks:' + h.ticker]) { delete NV_LEDGER['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }   // (the leagues the tool bets: NV_KEEP_LG)
+        if (!NV_KEEP_KLG.has(lg_)) { if (NV_LEDGER['ks:' + h.ticker]) { delete NV_LEDGER['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }   // (the leagues the tool bets: NV_KEEP_KLG: Kalshi's NHL too)
         NV_LEDGER['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
           stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
@@ -5211,8 +5212,10 @@ function nvPikkitFold() {
 // The leagues the tool bets (Max, 12-3: "lets just keep NFL, soccer, nba and cbb"): Pikkit's bets and Kalshi's
 // history in any other league are another tool's, and not kept. Notes and Bet button buys are the tool's own.
 const NV_KEEP_LG = new Set(['nba', 'nfl', 'cbb', 'soccer']);
+// Kalshi's history keeps the NHL too (Max, 12-3: the Kalshi NHL board, linemates' combos): those are this tool's.
+const NV_KEEP_KLG = new Set([...NV_KEEP_LG, 'nhl']);
 function nvPikkitDrop(nhl) {
-  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_LG.has(b.lg)).map(b => b.id).concat(Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
+  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete NV_LEDGER[id];
   if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer, and bets that are not same-game parlays'); }
   return ids.length;

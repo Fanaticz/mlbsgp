@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+- New board: Kalshi NHL (Kalshi page, Fetch only). Two teammates' legs as Kalshi combos, Yes + Yes: a goal with his linemate's 1+ assist or 1+ point, both 1+ points, and 2+ points where a skater's 2+ is 25%+ (the high scorers: McDavid with Draisaitl, Bouchard). Only pairs that play together: two forwards or two D on one line or pair for 50%+ of the lighter one's 5-on-5 minutes this season (MoneyPuck lines.csv), or an F + D (no shared 5-on-5 unit: the power play) on r alone; 15+ games together; the slip's own r +0.25+ and shrunk r +0.20+. Two slips a pair, three a skater, 60 a pass, none past +1000; 1u = $500. Legs priced off the tighter of Novig's book and Kalshi's. Why: Evangelista 1+ assist + Hischier 1+ goal paid 9.22x on Kalshi's combo against a fair ~7.7x; Novig's own price for it was under fair. Kalshi NHL bets from the account's history are kept in the ledger (other NHL bets still are not).
+- NHL teammate data: pairs with 15-39 games together now get their own r (shrunk toward the position average as before; the averages are still fitted on 40+ game pairs only, unchanged), 5,902 -> 11,192 pairs. Each same-position pair also carries "line": its 5-on-5 minutes together this season and that as a share (MoneyPuck lines.csv, read on every refresh). The Novig NHL board's teammate slips use the new pairs' r too.
+
 - My bets: the same once-only change of the stand-in Novig notes to $0 flags, so opening My bets first does it too (it had still counted a $207 "I bet" that was never placed: $1,283 at risk against Pikkit's $1,076.88).
 
 - Boards: once on each device, the Novig notes the old "I bet" saved with the QK $ as a stand-in become $0 flags. A bet that was placed gets Pikkit's dollars and price at its sync; one that wasn't counts nowhere: not on the board, in My bets or in Bet history (the server drops a flagged note's box-score result).

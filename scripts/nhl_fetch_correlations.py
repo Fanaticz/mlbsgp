@@ -701,6 +701,11 @@ MATE_OWN = {"pts_pts", "g_pts", "g_ast", "ast_ast"}     # kinds where pairs real
 MATE_MARGIN = (0.10, 0.90)
 MATE_TAU = (0.02, 0.15)
 MATE_BINS = 3
+# Pairs with this many games together (and under MIN_GAMES) also get their own r (Max, 12-3: Evangelista,
+# traded to NJ, had 25 games on Hischier's line and no r, so the scanner never asked them). Their r is
+# shrunk toward the positions' average as any pair's is, by its own noise, so 15 games move it little;
+# the averages (the priors) are still fitted on pairs with MIN_GAMES together only.
+MATE_MIN_GAMES = 15
 
 
 def _interp(knots: list, x: float) -> float:
@@ -712,6 +717,42 @@ def _interp(knots: list, x: float) -> float:
     return knots[-1][1]
 
 
+MP_LINES = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/lines.csv"
+
+
+def moneypuck_lines(season: int) -> dict:
+    """Who skates together (Max, 12-3: only guys that play together; we can get most things from
+    MoneyPuck): MoneyPuck's 5-on-5 ice time for every forward line and defence pair this season
+    (lines.csv; its lineId is the skaters' NHL ids, 7 digits each). {(id, id): shared seconds} for
+    every two skaters on one line or pair, and {id: his 5-on-5 seconds}, summed over his lines. A
+    forward and a defenceman are on separate units here, so they have no shared time. {} and {} when
+    the file can't be read: the teammates file then carries no line shares, as before."""
+    try:
+        r = requests.get(MP_LINES.format(season=season), timeout=120,
+                         headers={"User-Agent": "mlbsgp-nhl-correlations (personal, non-commercial)"})
+        r.raise_for_status()
+        rows = list(csv.DictReader(io.StringIO(r.text)))
+    except Exception as e:  # noqa: BLE001
+        print(f"MoneyPuck lines {season} not read ({e}): no line shares this run", file=sys.stderr)
+        return {}, {}
+    shared, own = {}, {}
+    for row in rows:
+        if row.get("situation") != "5on5":
+            continue
+        lid, secs = row.get("lineId") or "", float(row.get("icetime") or 0)
+        ids = [lid[i:i + 7] for i in range(0, len(lid), 7)]
+        if len(lid) % 7 or len(ids) < 2:
+            continue
+        for x in ids:
+            own[x] = own.get(x, 0.0) + secs
+        for x in ids:
+            for y in ids:
+                if x != y:
+                    shared[x, y] = shared.get((x, y), 0.0) + secs
+    print(f"MoneyPuck lines {season}: {len(rows)} lines and pairs, {len(own)} skaters", file=sys.stderr)
+    return shared, own
+
+
 def build_teammates(logs: dict, this_season: int) -> dict:
     """Two teammates' legs in the same game: skater A's points, goal or shots
     with skater B's points or shots. Same r as build(): the copula correlation
@@ -720,7 +761,8 @@ def build_teammates(logs: dict, this_season: int) -> dict:
     that season. Shrunk toward the average for the two positions at the
     pair's ice time (the lower of the two averages: first-line skaters share
     more of the same goals), since box scores don't say who skates together.
-    Pairs on the same team today with 40+ shared games get their own r."""
+    Pairs on the same team today with MATE_MIN_GAMES+ shared games get their own r; the
+    position averages are fitted on pairs with MIN_GAMES+ only."""
     by_game: dict = {}
     for key, p in logs["players"].items():
         for g in p["games"]:
@@ -740,7 +782,7 @@ def build_teammates(logs: dict, this_season: int) -> dict:
 
     est: dict = {}   # (kind, lines, groups) -> [(pair, p1, p2, r, neff, cov)]
     for (ka, kb), v in shared.items():
-        if len(v) < MIN_GAMES:
+        if len(v) < MATE_MIN_GAMES:
             continue
         w = np.array([SEASON_WEIGHT.get(this_season - season_of(ga[D]), 0.5) for ga, _ in v])
         yrs = np.array([season_of(ga[D]) for ga, _ in v])
@@ -777,15 +819,19 @@ def build_teammates(logs: dict, this_season: int) -> dict:
         for e, r in zip(pool, rs):
             e[3] = float(r)
         pool.sort(key=lambda e: e[5])
+        fit = [e for e in pool if e[6] >= MIN_GAMES]   # the averages: pairs with MIN_GAMES together only
+        if len(fit) < 3 * POOL_MIN:
+            continue
         knots = []
         for i in range(MATE_BINS):
-            b = pool[i * len(pool) // MATE_BINS:(i + 1) * len(pool) // MATE_BINS]
+            b = fit[i * len(fit) // MATE_BINS:(i + 1) * len(fit) // MATE_BINS]
             knots.append((round(b[len(b) // 2][5], 2), round(statistics.mean(e[3] for e in b), 4)))
         v = [noise(e[1], e[2], _interp(knots, e[5]), e[4]) for e in pool]
-        spread = statistics.mean((e[3] - _interp(knots, e[5])) ** 2 for e in pool)
-        tau2 = min(max(spread - statistics.mean(v), MATE_TAU[0] ** 2), MATE_TAU[1] ** 2)
+        spread = statistics.mean((e[3] - _interp(knots, e[5])) ** 2 for e in fit)
+        noise_fit = statistics.mean(x for e, x in zip(pool, v) if e[6] >= MIN_GAMES)   # the true spread: from the same pairs
+        tau2 = min(max(spread - noise_fit, MATE_TAU[0] ** 2), MATE_TAU[1] ** 2)
         priors.setdefault(grps, {}).setdefault(kind, {})[lines] = {
-            "knots": knots, "tau": round(math.sqrt(tau2), 4), "pool_n": len(pool)}
+            "knots": knots, "tau": round(math.sqrt(tau2), 4), "pool_n": len(fit)}
         if kind not in MATE_OWN:
             continue
         for e, nz in zip(pool, v):
@@ -797,17 +843,29 @@ def build_teammates(logs: dict, this_season: int) -> dict:
             # [shrunk r, own r, weight on own, hit rate leg 1, hit rate leg 2]
             pairs.setdefault(f"{ka}>{kb}", {"n": e[6], "toi": round(e[5], 1)}).setdefault(kind, {})[lines] = [
                 round(wt * e[3] + (1 - wt) * m, 4), round(e[3], 3), round(wt, 3), round(e[1], 3), round(e[2], 3)]
+    # Who skates together this season: 5-on-5 minutes on one line or pair (MoneyPuck), and that as a
+    # share of the lighter of the two's 5-on-5 minutes. "line": [shared minutes, share].
+    shared, own5 = moneypuck_lines(this_season)
+    for pk, e in pairs.items():
+        ka, kb = pk.split(">")
+        x, y = P[ka].get("mp_id"), P[kb].get("mp_id")
+        if own5 and x in own5 and y in own5 and P[ka]["grp"] == P[kb]["grp"]:
+            t = shared.get((x, y), 0.0)
+            e["line"] = [round(t / 60, 1), round(t / min(own5[x], own5[y]), 3)]
     names = {k: {"name": P[k].get("espn_name") or P[k]["name"], "team": now[k], "grp": P[k]["grp"], "pos": P[k]["pos"]}
              for pk in pairs for k in pk.split(">")}
     return {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
         "credit": "Data: MoneyPuck.com",
-        "scope": f"two skaters on the same team today, {MIN_GAMES}+ games together of {MIN_TOI // 60}+ minutes each",
+        "scope": f"two skaters on the same team today, {MATE_MIN_GAMES}+ games together of {MIN_TOI // 60}+ minutes each "
+                 f"(the position averages from pairs with {MIN_GAMES}+)",
         "kinds": {"pts_pts": "A's points with B's points", "g_pts": "A's goal with B's points",
                   "g_ast": "A's goal with B's assists", "ast_ast": "A's assists with B's",
                   "sog_ast": "A's shots on goal with B's assists",
                   "sog_pts": "A's shots on goal with B's points", "sog_sog": "A's shots on goal with B's"},
         "pair_values": "[shrunk r, own r, weight on own, hit rate leg 1, hit rate leg 2]; key 'A>B', lines 'A's|B's'",
+        "line": "a pair's 'line': [5-on-5 minutes together this season on one line or defence pair, that as a share of the "
+                "lighter skater's 5-on-5 minutes] (MoneyPuck lines.csv); none for a forward with a defenceman",
         "priors": {"by": "the two positions (A's then B's), then the lower of the two skaters' average ice time "
                          "(minutes): knots are (ice time, r)", "values": priors},
         "skaters": names, "n_pairs": len(pairs), "pairs": pairs,
