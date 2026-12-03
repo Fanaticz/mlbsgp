@@ -718,7 +718,7 @@ function pkPanel(c) {
     const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${pkAm(o.x)}${o.adj ? "*" : ""}`).join(" · ") : "";
     const fv = b.fv > 1 ? `<b title="${esc(`Its prices on every combination: ${sides}. Hold ${(b.hold * 100).toFixed(1)}%. Fair value with the hold taken out evenly: ${pkAm(b.fv)} (${b.fv.toFixed(2)}x); by the power devig: ${pkAm(b.fvPow)} (${b.fvPow.toFixed(2)}x).`)}">${pkAm(b.fv)}</b>` : `<b title="${esc(b.fvWhy || "")}${sides ? esc(" · " + sides) : ""}">—</b>`;
     // (Max, 12-3: three books "prices 3 of the 4 combinations": on a phone there is no hover, so the four are written out)
-    const more = b.fv > 1 ? `hold ${(b.hold * 100).toFixed(1)}%${x ? ` · ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at its FV` : ""}<br>${esc(sides)}` : esc(b.fvWhy || "") + (sides ? `<br>${esc(sides)}` : "");
+    const more = b.fv > 1 ? `${b.hold > 0.3 ? `<span class="adj" title="A dear market: with this much hold, how it is taken out matters (power devig ${pkAm(b.fvPow)})">high hold · </span>` : ""}hold ${(b.hold * 100).toFixed(1)}%${x ? ` · ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at its FV` : ""}<br>${esc(sides)}` : esc(b.fvWhy || "") + (sides ? `<br>${esc(sides)}` : "");
     return `<div class="bkr pkr"><span class="bn">${esc(b.book)}</span><b title="${b.x.toFixed(2)}x">${pkAm(b.x)}</b>${fv}<small>${b.adj ? `<span class="adj" title="Pikkit marks this price as adjusted">adjusted · </span>` : ""}${more}</small></div>`;
   }).join("");
   const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
