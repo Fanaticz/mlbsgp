@@ -181,7 +181,19 @@ const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarke
 const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
 
 function notes() {
-  try { const l = JSON.parse(localStorage.getItem(BETSLS) || "[]"); return Array.isArray(l) ? l : []; } catch (_) { return []; }
+  try {
+    const l = JSON.parse(localStorage.getItem(BETSLS) || "[]");
+    if (!Array.isArray(l)) return [];
+    // Once, as the boards do (nba_scan.html): a Novig note "I bet" saved with the QK $ as a stand-in is a flag with
+    // no dollars (Max, 12-3: My bets $1,283 at risk against Pikkit's $1,076.88, the $207 one never bet). Pikkit's
+    // sync gives a placed one its dollars.
+    if (!localStorage.getItem("nvFlagged1")) {
+      const novig = b => !/^(kalshi|ladder$|nflladder$|px(nba|nfl)$)/.test(String(b.board || ""));
+      l.forEach(b => { if (b && novig(b) && b.via !== "button" && b.stake > 0) { b.stake = 0; b.flag = true; } });
+      localStorage.setItem(BETSLS, JSON.stringify(l)); localStorage.setItem("nvFlagged1", "1");
+    }
+    return l;
+  } catch (_) { return []; }
 }
 function lock(msg) {
   $("wrap").style.display = "none"; $("lock").style.display = ""; $("lockmsg").textContent = msg; $("pass").focus();

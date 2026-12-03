@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- My bets: the same once-only change of the stand-in Novig notes to $0 flags, so opening My bets first does it too (it had still counted a $207 "I bet" that was never placed: $1,283 at risk against Pikkit's $1,076.88).
+
 - Boards: once on each device, the Novig notes the old "I bet" saved with the QK $ as a stand-in become $0 flags. A bet that was placed gets Pikkit's dollars and price at its sync; one that wasn't counts nowhere: not on the board, in My bets or in Bet history (the server drops a flagged note's box-score result).
 
 - Boards: Novig's "I bet" is now a flag with no dollars. Before, it saved the QK $ as a stand-in, so a $207 bet showed that was never placed. Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price. Until then the slip shows "✓ flagged · $ from Pikkit" and counts $0 toward the player's QK. Press I bet ✓ again to take the flag off. A note Pikkit has synced shows Pikkit's dollars and price on the boards (kalshi-positions `synced`). Flags with no dollars yet are left out of My bets and Bet history. The typed "I bet this: $ at x / Save" row in an opened slip is gone (Novig, Polymarket and the other non-Kalshi rows); the Kalshi rows keep their Bet on Kalshi box.
