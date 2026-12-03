@@ -380,29 +380,41 @@ def nfl_candidates(a):
     return out, d
 
 
-def pick_leg(stat, rows, nv_rows, kal_rows, max_spread):
+def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None):
     """The leg for this stat. Each line ProphetX lists is priced off Novig's and Kalshi's
     books on that same line (scan.two_books, the rule every NBA board uses; Max, 12-2: use
     Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money. Where
     neither has a book on any of its lines, on ProphetX's own line nearest even money with
-    offers both ways. None when there is nothing to price it from."""
+    offers both ways. None when there is nothing to price it from.
+    The leg carries the sportsbooks' note on its line (L["sharp"]: their price blended in, or their nearest lines
+    shown; Max, 12-3, Hield's 14+ points with no books on the ProphetX row, the same line with them on Kalshi's).
+    name: the player, for the books where Novig has no row on the line, and for ProphetX's own line."""
     nv, ks, best = {r["line"]: r for r in nv_rows}, {k["line"]: k for k in kal_rows}, None
     for row in rows:
         n, k = nv.get(row["line"]), ks.get(row["line"])
-        b = scan.two_books(n, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None)
+        b = scan.two_books(n, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None,
+                           who=(name, stat, row["line"]) if name else None)
+        note = scan.LAST["note"]
         if b and (best is None or abs(b[0] - 0.5) + b[2] < abs(best[1][0] - 0.5) + best[1][2]):
-            best = (row, b, n)
+            best = (row, b, n, note)
     if best:
-        row, (fo, _, width, src), n = best
+        row, (fo, _, width, src), n, note = best
         return {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
-                "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {})}
+                "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
+                **({"sharp": note} if note else {})}
     two = [r for r in rows if r["po"] and r["pu"] and r["po"] + r["pu"] > 1]
     if not two:
         return None
     fair = lambda r: sgp.devig_worst(r["po"], r["pu"])[0]   # noqa: E731
     row = min(two, key=lambda r: (abs(fair(r) - 0.5) + (r["po"] + r["pu"] - 1), r["line"]))
-    return {"stat": stat, "side": "over", "line": row["line"], "p": fair(row), "fair": sgp.american(fair(row)), "width": row["po"] + row["pu"] - 1,
-            "id": row["over"], "market": row["market"], "src": "prophetx"}
+    po, note = fair(row), None
+    if name:   # the books on ProphetX's own line, as two_books blends them; their nearest lines only shown
+        import sharp
+        pb, _, note = sharp.blend(po, sgp.devig_worst(row["po"], row["pu"])[1], name, stat, row["line"])
+        if note and not note.get("near"):
+            po = pb
+    return {"stat": stat, "side": "over", "line": row["line"], "p": po, "fair": sgp.american(po), "width": row["po"] + row["pu"] - 1,
+            "id": row["over"], "market": row["market"], "src": "prophetx", **({"sharp": note} if note else {})}
 
 
 def leg_text(L):
@@ -427,7 +439,7 @@ def candidates(a):
         _, nv = novig.ladder(markets, p["name"])
         legs = {}
         for stat, rows in info["lines"].items():
-            L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread)
+            L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread, p["name"])
             if L and a.leg_min <= L["p"] <= 1 - a.leg_min:
                 legs[stat] = L
 

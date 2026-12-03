@@ -314,7 +314,8 @@ def poly_props(before=None, series=None, sizes=True, league="nba", stocks=False)
                                                "starts": starts, "game": slug, "stats": {}}
             # bid 0 / ask 1 where a side is empty: no book to scan.two_books, as an unquoted Kalshi market reads
             who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["slug"], "event": slug,
-                                                      "bid": bid or 0.0, "ask": ask or 1.0, "size": None})
+                                                      "bid": bid or 0.0, "ask": ask or 1.0, "size": None,
+                                                      "who": (name, stat, line)})   # for the sportsbooks' price on it, as Kalshi's (scan.two_books)
     if sizes:
         # the listing's quote may be dust: each tight market's book, read BOOK_WORKERS at a time and kept for the
         # run (12-3: one at a time, a full slate's ~2,700 books took minutes, read twice with the Steals + Blocks
