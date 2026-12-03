@@ -562,7 +562,9 @@ async function pkHist() {
     const r = await fetch("/api/nba/pikkit-history", { cache: "no-store", headers: pkHead() });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${esc(k)}: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})`).join("<br>");
+    // each book's bets by league, most first (a parlay across leagues counts under each)
+    const lgOf = k => Object.entries((j.byLeague || {})[k] || {}).sort((a, b) => b[1] - a[1]).map(([l, n]) => `${esc(l)} ${n.toLocaleString()}`).join(" · ");
+    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<b>${esc(k)}</b>: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})` + (lgOf(k) ? `<div style="font-size:12px;margin:1px 0 4px 10px">${lgOf(k)}</div>` : "")).join("");
     const months = Object.entries(j.byMonth || {}).sort().map(([m, n]) => `${m}: ${n}`).join(" · ");
     PKOUT = `<b>Pikkit has ${j.count.toLocaleString()} bets</b>${j.capped ? " (stopped at 10,000: there are more)" : ""}, the oldest made ${day(j.oldest)}.<br>${books}` +
       (j.ledgerNovig ? `<br>This server's oldest Novig bet: ${day(j.ledgerNovigOldest)} (${j.ledgerNovig.toLocaleString()} kept).` : "") +

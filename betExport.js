@@ -483,4 +483,4 @@ function readPikkit(rows, opts) {
   return { bets, bad };
 }
 
-module.exports = { parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture, readPikkit };
+module.exports = { PIKKIT_LEAGUES, parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture, readPikkit };

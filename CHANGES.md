@@ -2,6 +2,13 @@
 
 ## 2026-12-03 session
 
+### Pikkit: Novig NHL left out; leagues named
+Max, 12-3: "remove novig NHL. those aren't this tool. they are something else. what are most of the CFB and other????"
+- **NHL**: the sync no longer keeps Novig's NHL bets, and lets go the ones it kept (ledger and database).
+- **Other**: a bet's league comes from Pikkit's league ID, named by asking Pikkit for one bet of it. Six bets were asked a sync, so on the full history most leagues stayed unnamed and fell in "Other". Now one bet is asked for each book or league not yet named (up to 60 a sync), the sport where Pikkit gives no league, and every bet is read once more so the kept ones take their league (`lgv` 2).
+- **History** (Pikkit panel on My bets) shows each book's bets by league as Pikkit names them, so what CFB and Other hold can be seen.
+Checked locally against a stub with an NHL and an NCAAF bet; not against Pikkit itself.
+
 ### Open bets: which way each bet's EV is moving
 Max, 12-3 (a screenshot of the cards): "It's hard to tell what's going up or down in ev% which I think is the most important." Each card now leads with EV% now and a chip for the move since the bet in points (▲2.2 green, ▼12.5 red), with "+10.7% when bet · +$64 expected" under it. The summary adds a "Since bet" line (dollars, the move in points, and EV% then → now over the bets with a fair value kept), and a Sort toggle puts the biggest EV moves first (remembered on the device).
 

@@ -4997,11 +4997,16 @@ async function nvPikkitPages(sid, filter, until, most) {
 }
 async function nvPikkitName(sid, rows) {
   const books = NV_PIKKIT.books || (NV_PIKKIT.books = {}), leagues = NV_PIKKIT.leagues || (NV_PIKKIT.leagues = {});
+  // One bet asked for each book or league not yet named (Max, 12-3: "what are most of the CFB and other????":
+  // asking six bets a sync left most of the history's leagues unnamed, so "Other"), at most 60 a sync.
   let asked = 0;
+  const tried = new Set();
   for (const r of rows) {
-    if (asked >= 6) break;
+    if (asked >= 60) break;
     const lgs = (r.picks || []).map(p => p && p.linking_context && p.linking_context.league).filter(Boolean);
-    if (books[r.institution_id] && lgs.every(l => leagues[l])) continue;
+    const want = [r.institution_id].filter(i => i && !books[i]).concat(lgs.filter(l => !leagues[l])).filter(k => !tried.has(k));
+    if (!want.length) continue;
+    want.forEach(k => tried.add(k));
     asked++;
     const d = await nvPikkitGet('/bet/' + encodeURIComponent(r._id), { tz: 'America/New_York', region_code: '' }, sid).catch(() => null);
     const data = d && d.status === 200 && d.data && typeof d.data === 'object' ? d.data : null;
@@ -5009,7 +5014,7 @@ async function nvPikkitName(sid, rows) {
     const inst = (data.bet_details || []).find(x => x && x.value === 'institution');
     if (inst && inst.display_name && r.institution_id) books[r.institution_id] = String(inst.display_name).slice(0, 40);
     for (const ev of (data.bet_info && data.bet_info.events) || []) {
-      const lg = ev && ev.event_info && ev.event_info.league;
+      const lg = ev && ev.event_info && (ev.event_info.league || ev.event_info.sport);
       for (const p of (ev && ev.picks) || []) { const id = p && p.linking_context && p.linking_context.league; if (id && lg) leagues[id] = String(lg).slice(0, 30); }
     }
   }
@@ -5055,8 +5060,8 @@ function nvPikkitFold() {
 // Novig"): every bet a picture or an export file brought in that is not Pikkit's (nvPikkitFold has put a twin's
 // board row and fair value on Pikkit's copy first) is let go, from the ledger and the database. "I bet" notes,
 // the Bet button's buys and the accounts' bets are not imports, and stay.
-function nvPikkitDrop() {
-  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig')).map(b => b.id);   // (and a bet of another book an earlier sync kept from Pikkit)
+function nvPikkitDrop(nhl) {
+  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || b.lg === 'nhl' || (nhl && nhl.has(b.xid)))).map(b => b.id);   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete NV_LEDGER[id];
   if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' imported bets let go (pictures and export files): Novig is read from Pikkit'); }
   return ids.length;
@@ -5070,6 +5075,8 @@ async function nvPikkitSync() {
   const openRows = open ? await nvPikkitPages(sid, open, 0, 25) : [];
   // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
   // imports held, now Pikkit's, to 10,000; after it, the last week)
+  // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
+  if (NV_PIKKIT.backfilled && (NV_PIKKIT.lgv || 0) < 2) NV_PIKKIT.backfilled = 0;
   const full = !NV_PIKKIT.backfilled;
   const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
@@ -5080,14 +5087,15 @@ async function nvPikkitSync() {
   // (a bet of a book never named is left for the next sync: kept with no book, it could not be told from Kalshi's)
   // Novig's bets only (Max, 12-3: "API for Kalshi and poly. Pikkit for Novig"): Kalshi's and Polymarket's are read
   // from the accounts, and no other book is kept.
-  const novig = read.bets.filter(b => b.book === 'novig');
+  // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
+  const novig = read.bets.filter(b => b.book === 'novig' && b.lg !== 'nhl');
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
-  out.dropped = nvPikkitDrop();
+  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => b.book === 'novig' && b.lg === 'nhl').map(b => b.xid)));
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) NV_PIKKIT.backfilled = now;
+  if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 2; }
   out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]) === 'novig').length;
-  out.elsewhere = read.bets.length - novig.length; out.full = full;
+  out.elsewhere = read.bets.filter(b => b.book !== 'novig').length; out.full = full;
   delete out.kalshi; delete out.kalshiIn;
   NV_PIKKIT.synced = now; NV_PIKKIT.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
@@ -5142,7 +5150,7 @@ app.get('/api/nba/pikkit-history', async (req, res) => {
   catch (e) { return res.status(e.code === 401 ? 401 : 502).json({ error: e.message }); }
   await nvPikkitName(sid, rows).catch(() => {});
   const books = NV_PIKKIT.books || {}, at = r => /^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : null;
-  const byBook = {}, byMonth = {};
+  const byBook = {}, byMonth = {}, byLeague = {}, lgs = NV_PIKKIT.leagues || {};
   let oldest = null, newest = null;
   for (const r of rows) {
     const t = at(r); if (!t) continue;
@@ -5150,10 +5158,13 @@ app.get('/api/nba/pikkit-history', async (req, res) => {
     const b = books[r.institution_id] || r.institution_id || '?', k = byBook[b] || (byBook[b] = { n: 0, oldest: t, newest: t, open: 0 });
     k.n++; k.oldest = Math.min(k.oldest, t); k.newest = Math.max(k.newest, t); if (String(r.status).toUpperCase() === 'PLACED') k.open++;
     const m = new Date(t).toISOString().slice(0, 7); byMonth[m] = (byMonth[m] || 0) + 1;
+    // each book's bets by league (a parlay across leagues under each), the league as Pikkit names it
+    const ls = [...new Set((r.picks || []).map(p => p && p.linking_context && p.linking_context.league).filter(Boolean).map(l => lgs[l] || BET_EXPORT.PIKKIT_LEAGUES[l] || 'unnamed'))];
+    const bl = byLeague[b] || (byLeague[b] = {}); for (const l of ls.length ? ls : ['none']) bl[l] = (bl[l] || 0) + 1;
   }
   // the ledger's oldest Novig bet, beside it: what Pikkit would have to reach
   const led = Object.values(NV_LEDGER).filter(b => b && b.book === 'novig' && b.at > 0).map(b => b.at);
-  res.json({ count: rows.length, capped: rows.length >= 500 * NV_PIKKIT_PAGE, oldest, newest, byBook, byMonth, ledgerNovigOldest: led.length ? Math.min(...led) : null, ledgerNovig: led.length, took: Date.now() - t0 });
+  res.json({ count: rows.length, capped: rows.length >= 500 * NV_PIKKIT_PAGE, oldest, newest, byBook, byMonth, byLeague, ledgerNovigOldest: led.length ? Math.min(...led) : null, ledgerNovig: led.length, took: Date.now() - t0 });
 });
 app.get('/api/nba/pikkit-probe', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
