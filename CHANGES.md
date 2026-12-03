@@ -2,6 +2,7 @@
 
 ## 2026-12-03 session
 
+- Sportsbooks via Pikkit, fewer words (Max, 12-3: "what does adjusted mean? just say No U/U, instead of all the words"): a book with no FV says only why: "No U/U" (the combinations it doesn't price), "Adj O/O, U/O" (the ones Pikkit adjusted: it marks a price adjusted where the book priced a leg other than asked, e.g. another line; a starred price), "Hold 55%". A price Pikkit adjusted is starred, the word dropped. A book with an FV: "hold 19% · +5.5% here" (hover: the worst-case way and the slip's price against it).
 - Sportsbooks via Pikkit, tighter on a computer (Max, 12-3: "make it tighter on PC, no need to wrap explanations"): each book one line, the four prices after the note (cut with … where the row runs out); under 700px wide they go under it as before. Checked at 1600 and 390 px.
 - Pikkit FVs are the worst case (Max, 12-3: "Can we always do worst case"): a book's hold is taken out four ways (multiplicative, additive, power, Shin) and its FV is the longest of the four for our combination, so a slip is never better against a book than its least kind reading. The row says which way it was ("worst case (multiplicative)"); hover: all four. FanDuel's Higbee 4+ REC · 30+ YDS (+130 / +502 / +970 / +101): 2.74x / 2.59x / 2.66x / 2.65x, FV +174.
 - Pikkit FVs: a book's FV is refused only past a 50% hold (was 35%; Max, 12-3: theScore's 4+ REC · 30+ YDS at +120 / +389 / +513 / -115 is a real 36%). Past 30% it is marked "high hold" (hover: the power devig beside it).

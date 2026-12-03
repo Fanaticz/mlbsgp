@@ -5601,7 +5601,7 @@ async function nvPkPrice(league, row) {
     const es = asked.map(a => a && a.find(o => o.book === b.book)), xs = es.map(e => (e && e.x > 1 ? e.x : null));
     out.sides = xs.map((x, c) => Object.assign({ s: name(combos[c]), x }, es[c] && es[c].adj ? { adj: true } : {}));
     if (!(b.x > 1)) return out;
-    if (xs.some(x => !x)) { out.fvWhy = 'prices ' + xs.filter(Boolean).length + ' of the ' + xs.length + ' combinations'; return out; }
+    if (xs.some(x => !x)) { out.fvWhy = 'No ' + out.sides.filter(o => !o.x).map(o => o.s).join(', '); return out; }   // (Max, 12-3: "just say No U/U")
     // (Max, 12-3: Fanatics 6+ CAR · 1+ TD at +520 read as FV +837 with a 51% hold: "I doubt they had no TD"). A
     // combination Pikkit marks adjusted was priced on other legs than asked; a hold past 50% means one of the prices
     // is not what it says. Either way the book gets no FV, its prices still shown.
@@ -5609,9 +5609,9 @@ async function nvPkPrice(league, row) {
     const fv = nvPkFv(xs);
     out.hold = fv.hold;
     const adj = out.sides.filter(o => o.adj).map(o => o.s);
-    if (adj.length) { out.fvWhy = 'Pikkit adjusted ' + adj.join(', ') + ' (priced on other legs)'; return out; }
+    if (adj.length) { out.fvWhy = 'Adj ' + adj.join(', '); return out; }
     // (Max, 12-3: theScore 4+ REC · 30+ YDS at +120 / +389 / +513 / -115, hold 36%: real, its SGPs are dear. Past 50% a price is off.)
-    if (fv.hold > 0.5 || fv.hold < -0.02) { out.fvWhy = 'hold ' + (fv.hold * 100).toFixed(0) + '%: a combination\'s price is off'; out.holdOff = fv.hold; return out; }
+    if (fv.hold > 0.5 || fv.hold < -0.02) { out.fvWhy = 'Hold ' + (fv.hold * 100).toFixed(0) + '%'; out.holdOff = fv.hold; return out; }
     Object.assign(out, fv);
     return out;
   }).sort((a, b) => (b.x || 0) - (a.x || 0));
