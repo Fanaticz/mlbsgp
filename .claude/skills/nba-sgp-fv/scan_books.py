@@ -179,7 +179,9 @@ def on_polymarket(row, own, gen, find):
 def on_prophetx(row, own, gen, find):
     import scan_prophetx as X
     if own == "prophetx":
-        c = {"event": row["event"], "legs": [{"id": L["id"], "market": L["market"], "side": side_of(L), "line": L["line"]} for L in row["legs"]]}
+        # (an NFL row's leg carries its outcome and the line its quote names: a scorer's Yes / No, a spread's own side)
+        c = {"event": row["event"], "legs": [dict({"id": L["id"], "market": L["market"], "side": side_of(L), "line": L["line"]},
+                                                  **{k: L[k] for k in ("outcome", "qline") if L.get(k) is not None}) for L in row["legs"]]}
     else:
         gen = need(gen, "prophetx")
         if not (os.environ.get("PROPHETX_ACCESS_KEY") and os.environ.get("PROPHETX_SECRET_KEY")):

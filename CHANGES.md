@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-03 session
+
+### ProphetX NFL
+Max, 12-3: can you add nfl to prophetX.
+
+- **ProphetX NFL** is a second tab on the ProphetX page (`pxnfl`, beside ProphetX NBA), behind the Kalshi passcode and Fetch only, on the ProphetX scan slot (an NFL and an NBA ProphetX pass don't run at once; a Novig, Kalshi or Polymarket pass runs beside either).
+- **The slips** are the Kalshi NFL boards' own, all three in one pass (`scan_prophetx.py --league nfl`, `nfl_candidates`): a player's pairs and his Unders, a QB with his receiver, a prop with a game line (spread, total, moneyline, team total, 1H spread, 1H total), and three legs. As the Polymarket NFL board does, ProphetX's markets are put in the shape scan_kalshi reads Kalshi's in (`px_nfl_props`, `px_nfl_games`) and its slip builders are run on them. At most 150 / 150 / 100 slips a kind; 381 on today's slate.
+- **Lines** come from prophetx.co's public market data (`/trade/public/api/v1/tournaments/31/events`, `/v2/events/<id>/markets`): no key. Each leg sits on ProphetX's line beside Novig's main line, priced off the tighter of Novig's book there and ProphetX's own best offers both ways (within 5c). A No leg (an Under, no touchdown, the other team covering) is ProphetX's own other side, with its own line id.
+- **Price**: the same public quote and 3% fee allowance as ProphetX NBA, with Novig's price for the same legs beside it.
+- **Checked** (12-3, live): the board built 381 slips on 58 players; quotes came back for props, Unders, game-line and three-leg slips; a local server ran the pass and the ProphetX page showed both tabs and the NFL cards with Novig's price, no script error. **Not checked**: the deployed server; a full pass to the end (about 6 seconds a slip, ~40 minutes); BET links on NFL legs (the line ids are the ones prophetx.co's own slip uses).
+
 ## 2026-12-02 session
 
 ### ProphetX links: the phone's link was a guess
