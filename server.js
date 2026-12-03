@@ -5535,24 +5535,59 @@ async function nvPkPrice(league, row) {
     const e = await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
     if (e.status === 200) pool.push(...nvPkOutcomes(e.data, players[0]));
   }
-  const ids = [], miss = [];
+  const find = k => (k ? pool.find(o => nvPkKey(o.L, o.L.who, nfl) === k) : null);
+  const flip = k => (/\|over$/.test(k) ? k.replace(/\|over$/, '|under') : /\|under$/.test(k) ? k.replace(/\|under$/, '|over') : '');
+  const ids = [], opp = [], miss = [];
   row.legs.forEach((L, i) => {
-    const o = want[i] && pool.find(o => nvPkKey(o.L, o.L.who, nfl) === want[i]);
-    if (o) ids.push(o.id); else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)));
+    const o = find(want[i]), q = find(flip(want[i] || ''));
+    if (o) { ids.push(o.id); opp.push(q ? q.id : null); } else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)));
   });
   if (miss.length) return { why: 'Pikkit has no market for ' + miss.join(', '), seen: pool.slice(0, 40).map(o => o.words) };
-  const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: NV_PIKKIT.region || '' }, sid);
-  if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
-  const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
-  if (bs.status !== 200 || !opts) return { why: 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''), ids };
-  const books = opts.map(o => {
-    const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
-    if (o.suspended) return { book, why: 'suspended' };
-    if (o.sgp_error) return { book, why: o.sgp_error === 'INVALID_COMBINATION' ? 'won\'t combine these legs' : String(o.sgp_error).toLowerCase().replace(/_/g, ' ') };
-    if (o.sgp_support === false) return { book, why: 'no SGPs' };
-    return x > 1 ? Object.assign({ book, x: Math.round(x * 1000) / 1000 }, o.adjustments ? { adj: true } : {}) : { book, why: 'no price' };
+  // The slip as asked, then (Max, 12-3: "pull all 4 sides of the SGPs and then calc FV") every other combination of
+  // its legs' sides, where each leg has its other side on Pikkit: 4 for two legs, 8 for three. Each book's prices for
+  // all of them are its whole market on these legs; its hold taken out, what is left of our combination is its fair
+  // value (nvPkFv). The combinations are asked one after another, half a second apart.
+  const combos = [ids.map(() => 0)];
+  const sides = row.legs.length <= 3 && opp.every(Boolean);
+  if (sides) for (let m = 1; m < (1 << ids.length); m++) combos.push(ids.map((_, i) => (m >> i) & 1));
+  const asked = [];
+  for (let c = 0; c < combos.length; c++) {
+    if (c) await new Promise(ok => setTimeout(ok, 500));
+    const legIds = combos[c].map((f, i) => (f ? opp[i] : ids[i]));
+    const bs = await nvPikkitPost('/betslip', { outcomes: legIds.map(id => ({ outcome_id: id, selected: true })), region_code: NV_PIKKIT.region || '' }, sid);
+    if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
+    const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
+    if (bs.status !== 200 || !opts) { if (!c) return { why: 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''), ids }; asked.push(null); continue; }
+    asked.push(opts.map(o => {
+      const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
+      if (o.suspended) return { book, why: 'suspended' };
+      if (o.sgp_error) return { book, why: o.sgp_error === 'INVALID_COMBINATION' ? 'won\'t combine these legs' : String(o.sgp_error).toLowerCase().replace(/_/g, ' ') };
+      if (o.sgp_support === false) return { book, why: 'no SGPs' };
+      return x > 1 ? Object.assign({ book, x: Math.round(x * 1000) / 1000 }, o.adjustments ? { adj: true } : {}) : { book, why: 'no price' };
+    }));
+  }
+  const name = (cmb) => cmb.map((f, i) => { const L = row.legs[i], sd = nvLegSide(L) === 'under' ? 'under' : 'over'; return (f ? (sd === 'over' ? 'U' : 'O') : (sd === 'over' ? 'O' : 'U')); }).join('/');
+  const books = asked[0].map(b => {
+    const out = Object.assign({}, b);
+    if (!sides) { out.fvWhy = row.legs.length > 3 ? 'over 3 legs: the other sides not asked' : 'a leg has no other side on Pikkit'; return out; }
+    const xs = asked.map(a => { const e = a && a.find(o => o.book === b.book); return e && e.x > 1 ? e.x : null; });
+    out.sides = xs.map((x, c) => ({ s: name(combos[c]), x }));
+    if (!(b.x > 1)) return out;
+    if (xs.some(x => !x)) { out.fvWhy = 'prices ' + xs.filter(Boolean).length + ' of the ' + xs.length + ' combinations'; return out; }
+    Object.assign(out, nvPkFv(xs));
+    return out;
   }).sort((a, b) => (b.x || 0) - (a.x || 0));
-  return { books, ids };
+  return { books, ids, combos: combos.map(name) };
+}
+// A book's fair value on our combination (its first price) from its prices on every combination of the legs' sides
+// (together they cover every outcome once): the implied chances 1/x sum to 1 + the hold. Multiplicative: each chance
+// over the sum. Power: each chance to the power k that makes them sum to 1 (takes more of the hold from long shots).
+function nvPkFv(xs) {
+  const p = xs.map(x => 1 / x), sum = p.reduce((a, b) => a + b, 0);
+  let lo = 1, hi = 10;
+  for (let i = 0; i < 60; i++) { const k = (lo + hi) / 2; p.reduce((a, q) => a + Math.pow(q, k), 0) > 1 ? lo = k : hi = k; }
+  const k = (lo + hi) / 2, mult = p[0] / sum, pow = Math.pow(p[0], k);
+  return { hold: Math.round((sum - 1) * 10000) / 10000, fv: Math.round(10000 / mult) / 10000, fvPow: Math.round(10000 / pow) / 10000 };
 }
 // POST /api/nba/pikkit-sgp { league, wide, key }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
 app.post('/api/nba/pikkit-sgp', async (req, res) => {

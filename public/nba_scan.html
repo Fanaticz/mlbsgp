@@ -676,7 +676,7 @@ function pkLine(c) {
   if (!got.length) return `<div class="pkl" title="${esc(e.books.map(b => b.book + ": " + (b.why || "no price")).join("; "))}">Sportsbooks (Pikkit): none price these legs together</div>`;
   const all = got.map(b => `${b.book} ${b.x.toFixed(2)}x` + (p ? ` (${pct(p * b.x - 1)})` : "")).join("; ");
   return `<div class="pkl" title="Each linked sportsbook's SGP price for these legs on Pikkit, asked ${ago(serverNow() - e.at)}: ${esc(all)}. In brackets: the EV at this row's fair value.">Sportsbooks (Pikkit): ` +
-    got.slice(0, 4).map((b, i) => `<span class="${p && p * b.x - 1 > 0 ? "pkp" : ""}">${esc(b.book)} <b>${b.x.toFixed(2)}x</b>${p ? ` <small>${pct(p * b.x - 1)}</small>` : ""}</span>`).join(" · ") +
+    got.slice(0, 4).map((b, i) => `<span class="${p && p * b.x - 1 > 0 ? "pkp" : ""}">${esc(b.book)} <b>${b.x.toFixed(2)}x</b>${p ? ` <small>${pct(p * b.x - 1)}</small>` : ""}${b.fv > 1 ? ` <small title="${esc(b.book)}'s own fair value on these legs: its four sides' prices, hold out">FV ${b.fv.toFixed(2)}x</small>` : ""}</span>`).join(" · ") +
     (got.length > 4 ? ` · +${got.length - 4} more` : "") + ` <small>· ${ago(serverNow() - e.at)}</small></div>`;
 }
 // The opened row: all four books' last price for these legs, best first in green, and the button that asks all
@@ -708,11 +708,21 @@ function pkPanel(c) {
   const k = rk(c), e = c.pikkit, p = fairP(c), busy = PKBUSY.has(k);
   const got = e && Array.isArray(e.books) ? e.books : [], top = got.reduce((m, b) => (b.x > m ? b.x : m), 0);
   const rows = got.map(b => b.x > 1
-    ? `<div class="bkr${b.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${esc(b.book)}</span><b>${b.x.toFixed(2)}x</b><span>${p ? pct(p * b.x - 1) : ""}</span><small>${b.adj ? `<span class="adj" title="Pikkit marks this price as adjusted">adjusted · </span>` : ""}${ago(serverNow() - e.at)}</small></div>`
+    ? `<div class="bkr${b.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${esc(b.book)}</span><b>${b.x.toFixed(2)}x</b><span>${p ? pct(p * b.x - 1) : ""}</span><small>${b.adj ? `<span class="adj" title="Pikkit marks this price as adjusted">adjusted · </span>` : ""}${pkFvTxt(c, b)}${ago(serverNow() - e.at)}</small></div>`
     : `<div class="bkr" title="${esc(b.why || "no price")}"><span class="bn">${esc(b.book)}</span><b>—</b><span></span><small>${esc(b.why || "")}</small></div>`).join("");
   const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
   return `<div class="bkh pk">Sportsbooks · SGP prices via Pikkit</div>${rows}${why}` +
-    `<div class="bkf"><button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP. A few seconds. Nothing is bet.">${busy ? "Asking Pikkit…" : e ? "Ask Pikkit again" : "Ask Pikkit"}</button><span>${esc(PKMSG.get(k) || "")}</span></div>`;
+    `<div class="bkf"><button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP, and for every other combination of the legs' sides (4 for two legs), to work out each book's own fair value. A few seconds. Nothing is bet.">${busy ? "Asking Pikkit…" : e ? "Ask Pikkit again" : "Ask Pikkit"}</button><span>${esc(PKMSG.get(k) || "")}</span></div>`;
+}
+// A book's own fair value on this slip (Max, 12-3: "pull all 4 sides of the SGPs and then calc FV"): its prices on
+// every combination of the legs' sides, its hold taken out (multiplicative; the power devig beside it on hover),
+// beside this row's own fair value; and what this slip's price is worth at the book's fair value.
+function pkFvTxt(c, b) {
+  const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? o.x.toFixed(2) + "x" : "—"}`).join(" · ") : "";
+  if (!(b.fv > 1)) return b.fvWhy ? `<span title="${esc(sides)}">no FV: ${esc(b.fvWhy)} · </span>` : "";
+  const ours = fairP(c) ? 1 / fairP(c) : null, x = c.slip_x > 1 ? c.slip_x : null;
+  return `<span title="${esc(`Its prices on every combination: ${sides}. Hold ${(b.hold * 100).toFixed(1)}%. Fair value with the hold taken out evenly: ${b.fv.toFixed(2)}x; by the power devig: ${b.fvPow.toFixed(2)}x.` + (ours ? ` This row's fair value: ${ours.toFixed(2)}x.` : ""))}">` +
+    `FV <b>${b.fv.toFixed(2)}x</b>${ours ? ` vs ours ${ours.toFixed(2)}x` : ""} · hold ${(b.hold * 100).toFixed(1)}%${x ? ` · this slip ${pct(x / b.fv - 1)} at its FV` : ""} · </span>`;
 }
 async function pkFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
