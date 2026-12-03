@@ -325,7 +325,9 @@
   .tabl .hot { color:var(--neg); }
   /* The All tab gathers every board: no pass of its own, no pair or game filter. */
   /* (Its kind filter shows when the tab has kinds to pick: a Kalshi or Polymarket group's are its boards' together.) */
-  body.all #game, body.all #now { display:none !important; }
+  body.all #now { display:none !important; }
+  /* No game picker on any tab (Max, 12-3: "I don't care about a game choice. will never use"): Fetch prices the whole board. */
+  #game { display:none !important; }
   /* The Kalshi NBA tab gathers the four NBA boards the same way, and its Fetch prices all four. */
   body.all.grp #now { display:inline-block !important; }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
@@ -471,7 +473,7 @@
   <i class="brk b2"></i>
   <label class="muted" id="widel" title="Also price legs on Novig books up to 8¢ wide (10¢ for the second threes milestone). Their fair values are rough: marked ~.">
     <input type="checkbox" id="wide" /> Wide books</label>
-  <select id="game" title="Fetch one game or one slate instead of the whole board" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;max-width:230px">
+  <select id="game" hidden title="Fetch one game or one slate instead of the whole board" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;max-width:230px">
     <option value="">All games</option>
   </select>
   <button type="button" id="now" title="Run one pass. Nothing is asked of Novig until you press this: each pass sends every combo to its pricers as a live auction. While a pass runs, this button stops it." style="background:var(--accent);border:0;color:#1a1a1a;font-weight:600;border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap">Fetch</button>
@@ -588,6 +590,7 @@ function pairOpts() {
 async function loadGames() {
   const el = document.getElementById("game"), league = LEAGUE;
   el.innerHTML = `<option value="">All games</option>`;
+  return;   // the picker is off on every tab (Max, 12-3): nothing to load
   if (!KEY || ALL()) return;
   let games = [];
   try {

@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- No game picker ("All games") on any tab (Max, 12-3: "I don't care about a game choice. will never use"): it was on single boards only. Fetch prices the whole board everywhere.
+
 - The four scanner pages' toolbars match (Max, 12-3: "why does Novig have an All pairs drop down? and a plays/all combos thing? but no other book does ... COME. ON."). Tabs are named alike: NBA, NFL, NBA Lines, CBB... on every page, the page's title naming the venue (they read "Kalshi NBA", "Polymarket NFL", "ProphetX NBA"; the full name is in the tooltip). The kind filter ("All pairs") is on the Kalshi and Polymarket NBA and NFL tabs too, with their boards' kinds together and Three legs; it shows on any tab that has kinds to pick (Novig NBA has none). Plays / All combos is gone: on these pages All combos only meant Min EV 0, so Min EV does it everywhere. The Auto-scan button is on every page (it is one Auto-scan on the server; the line under the header says whether it prices the tab). Still different, and why: the game picker shows on a single board, not on a tab of several (Kalshi NFL's three boards are priced in one pass with no game choice), and only Novig has an All tab.
 
 - Compare: a Hide my bets button (Max, 12-3), the scanner tabs' switch: it hides each player's money line, and is the same setting on this device as theirs.
