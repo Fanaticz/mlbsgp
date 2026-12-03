@@ -3782,7 +3782,11 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   const now = Date.now();
   const file = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && !b.res && b.book !== 'kalshi' && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
     .map(b => ({ player: b.player, stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }));
-  nvKposRead().then(() => res.json({ positions: NV_KPOS.list, error: NV_KPOS.error, at: NV_KPOS.at, now: Date.now(), file }));
+  // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
+  // by the note's id: a flagged "I bet" holds $0 on the device until then.
+  const synced = {};
+  for (const b of Object.values(NV_LEDGER)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null };
+  nvKposRead().then(() => res.json({ positions: NV_KPOS.list, error: NV_KPOS.error, at: NV_KPOS.at, now: Date.now(), file, synced }));
 });
 
 // ---- Open bets (public/open_bets.html) --------------------------------------
@@ -3981,6 +3985,7 @@ async function nvOpenBets(notes, kalshiOk) {
       if (truth) fromFile.add(truth);
     }
     const stake = truth && truth.stake > 0 ? truth.stake : Number(b.stake), x = truth && truth.x > 1 ? truth.x : Number(b.x) > 1 ? Number(b.x) : null;
+    if (!(stake > 0)) continue;   // a flagged "I bet" the book's record has not given its dollars yet: listed once it has
     items.push({ id: 'n:' + String(b.id || b.key), book: nvPoly(String(b.board || '')) ? 'polymarket' : onK ? 'kalshi' : row && row.book === 'dk' ? 'dk' : row && row.book === 'prophetx' ? 'prophetx' : 'novig', note: true, board: String(b.board || ''), row, live: !!onNow, was: led && Array.isArray(led.legs) ? nvLegsWhenBet([led]) : null, close: led ? nvCloseOf([led]) : null,
       player: String(b.player || ''), team: String(b.team || ''), label: String(b.label || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null,
       in: stake, fees: 0, pays: x ? stake * x : null, no: false, p0: nvProbOf(Number(b.fair)), legs0: null, typed: truth && Number(b.stake) !== stake ? Number(b.stake) : null, got: (truth && truth.got) || (led && led.got) || null });
@@ -4178,7 +4183,11 @@ function nvLedgerPoly(bet, league, row) {
 function nvLedgerNote(b) {
   if (!b || typeof b !== 'object' || !/^[a-z0-9]{6,40}$/.test(String(b.id || '')) || b.via === 'button') return false;
   const stake = Number(b.stake), x = Number(b.x), at = Number(b.at), id = 'n:' + b.id;
-  if (!(stake > 0 && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
+  // flag: "I bet" pressed with no dollars (Max, 12-3: "that doesn't mean I did for $200. I don't want that saved.
+  // More just flagged so it can sync later"): the slip, its price and fair value at that moment, and $0 until the
+  // Pikkit sync finds the bet by its legs and gives it Pikkit's dollars and price (nvExportOnto).
+  const flag = b.flag === true && stake === 0;
+  if (!((stake > 0 || flag) && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
   const had = NV_LEDGER[id];
   // a Bet button note from before the notes said so: the same bet, to the minute, is already in from the button
   // (on any board: a Ladder row's Kalshi buy is a button entry too)
@@ -4202,7 +4211,7 @@ function nvLedgerNote(b) {
   const ticker = nvBookOf(board) === 'kalshi' && row && /^KXMVE[\w.-]{4,120}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
   // (and one on a Polymarket board its combo's symbol, which the account's history settles it by: nvPolySync)
   const combo = nvBookOf(board) === 'polymarket' && row && /^(caoc|crossd)-[\w.-]{4,160}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
-  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, ticker, combo, x: x > 1 ? x : null, p0: fair || nvRowP(row),
+  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, flag: flag || undefined, ticker, combo, x: x > 1 ? x : null, p0: fair || nvRowP(row),
     key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
     starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
   if (ticker) delete NV_LEDGER['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
@@ -5038,7 +5047,7 @@ app.get('/api/nba/bet-ledger', async (req, res) => {
   nvLedgerHistory(false);
   const history = NV_HIST.last ? Object.assign({ at: NV_HIST.at, busy: !!NV_HIST.busy }, NV_HIST.last) : NV_HIST.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
 //      { del: id } a note removed on the page, while it has no result,

@@ -878,6 +878,9 @@ const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").to
 // With them, the open bets the tracker's picture brought in that are no note of this device (FBETS, sent with
 // the Kalshi positions; Max, 12-2: "Not adding all the bets together for a player").
 let FBETS = [];
+// A note's dollars and price as the book's own record has them (the server's Pikkit sync, by the note's id): a
+// flagged "I bet" holds $0 here until then (Max, 12-3: "that doesn't mean I did for $200 ... just flagged").
+let SYNCED = {};
 const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
 // What is on a name off Kalshi, a line a bet (Max, 12-2, "$642 on Novig slips not listed here": "Why can't we
 // list slips here???"): this device's notes on slips the card does not show (keys: the slips it does), and the
@@ -887,7 +890,7 @@ function novLines(name, keys, pages) {
   // as a note's "17+ PTS" does; Max, 12-2: "Make these consistent")
   const words = t => shortLegs(String(t || "").replace(OVER_RE, (m, side, n, w) => { const ab = (KWORD.find(k => k[0] === w.toLowerCase()) || [0, w.toUpperCase()])[1]; return /under/i.test(side) ? `U${n} ${ab}` : /\.5$/.test(n) ? `${Number(n) + 0.5}+ ${ab}` : `O${n} ${ab}`; }));
   const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${Number(x).toFixed(2)}x)` : ""}, ${book}: ${esc(words(label) || "a slip with no legs kept")}</div>`;
-  const notes = liveBets().filter(b => pages(b) && plain(b.player).includes(name) && !keys.has(b.key));
+  const notes = liveBets().filter(b => b.stake > 0 && pages(b) && plain(b.player).includes(name) && !keys.has(b.key));   // (a flag with no dollars yet is not listed)
   return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : PX(b.board) ? "ProphetX" : "Novig", b.label)).join("") +
     FBETS.filter(b => plain(b.player).includes(name)).map(b => line(b.stake, b.x, "Novig", b.label)).join("");
 }
@@ -972,7 +975,7 @@ function nslip(c, on, last) {
   // A Polymarket or ProphetX slip: Novig's price for the same legs beside its own, in amber where it pays at least as much.
   const beside = ownBook(c) === "novig" || !ownBook(c) ? [] : [novigBeside(c, c.kind === "nest" ? "Novig won't combine these legs" : c.book === "prophetx" ? "Novig has no price for these legs yet: open the slip and fetch all 4 books" : "Novig has no price for this slip")];
   const more = paysMore(c);
-  const inn = mine.length ? (() => { const st = total(mine), pays = mine.reduce((t, b) => t + b.stake * (b.x || 0), 0), all = mine.every(b => b.x > 1);
+  const inn = mine.length && !(total(mine) > 0) ? `<b>✓ flagged</b><small>$ from Pikkit</small>` : mine.length ? (() => { const st = total(mine), pays = mine.reduce((t, b) => t + b.stake * (b.x || 0), 0), all = mine.every(b => b.x > 1);
     return `<b>$${Math.round(st).toLocaleString()}${all ? ` at ${(pays / st).toFixed(2)}x` : ""}</b>` + (all ? `<small>pays $${Math.round(pays).toLocaleString()}</small>` : ""); })() : "";
   // A Polymarket slip above fair (Max, 12-2: go for Polymarket) buys on the press: the server accepts Polymarket's best
   // answer for the QK $ left (or the stake typed in the box) if it still pays within 1% of the price shown.
@@ -986,9 +989,10 @@ function nslip(c, on, last) {
   // Novig (Max, 12-3: "an I bet button on Novig and then it does a match ... we can remove $$ bet now from Novig"):
   // one press notes the slip at this moment (the time, the price and the fair value shown) with no dollars typed.
   // The Pikkit sync then finds the bet by its legs (nvSameBet) and gives the note Pikkit's dollars; until then it
-  // holds the QK $ as a stand-in.
+  // holds $0 (Max, 12-3: "that doesn't mean I did for $200. I don't want that saved. More just flagged"). A second
+  // press takes the flag off.
   const nvOnly = book === "Novig";
-  const save = c.ghost || c.stub ? "" : nvOnly ? `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-rec="${left > 0 ? left : Math.max(1, Math.round(qk))}" data-verb="I bet" title="Notes this bet now: the time, the price and the fair value shown (it places nothing). The dollars come from Pikkit at the next sync, which finds the bet by its legs.${mine.length ? " Noted already: take it off with the × in the opened row." : ""}">${mine.length ? "I bet ✓" : "I bet"}</button>` : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
+  const save = c.ghost || c.stub ? "" : nvOnly ? `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="${mine.length ? "Flagged as bet: Pikkit's sync gives it its dollars and price. Press again to take the flag off." : "Flags this slip as bet now: the time, the price and the fair value shown, no dollars (it places nothing). Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price."}">${mine.length ? "I bet ✓" : "I bet"}</button>` : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
     ` title="The amount you bet on ${book}, if not the one on the button." />` +
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
@@ -1006,7 +1010,7 @@ async function kposLoad() {
     const j = await r.json().catch(() => ({}));
     // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
     // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
-    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
+    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
     else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   if (KPAGE && KKEY) try {
@@ -1369,9 +1373,9 @@ function bets(body) {
   if (body && body.del) list = list.filter(b => b.id !== String(body.del));
   if (body && body.add) {
     const a = body.add, stake = Math.round(Number(a.stake) * 100) / 100, x = Number(a.x);
-    if (stake > 0 && a.player) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(),
+    if ((stake > 0 || a.flag) && a.player) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(),
       key: String(a.key || ""), board: String(a.board || ""), player: String(a.player), team: String(a.team || ""), label: String(a.label || ""),
-      stake, x: x > 1 ? x : null, fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
+      stake: stake > 0 ? stake : 0, flag: a.flag && !(stake > 0) ? true : undefined, x: x > 1 ? x : null, fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
       row: a.row ? Object.assign({}, a.row, { board: undefined, ghost: undefined }) : null });
   }
   // A bet leaves the list three days after its game (or after it was added).
@@ -1457,7 +1461,8 @@ const rowBy = k => (S && S.rows.find(r => rk(r) === k)) || GHOSTS.find(r => rk(r
 const noPos = b => (KPOS_OK && KALSHI(b.board) && !POLY(b.board) && b.at < Date.now() - 5 * 60000 &&
   !(b.row && Array.isArray(b.row.legs) && KPOS.some(h => h.legs.length && legKey(h.legs) === rowLegKey(b.row)))) ||
   (PPOS_OK && POLY(b.board) && b.via === "button" && b.at < Date.now() - 5 * 60000 && !(b.row && Array.isArray(b.row.legs) && held(Object.assign({}, b.row, { book: "polymarket" })).length));
-const liveBets = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now() && !noPos(b));
+const liveBets = () => BETS.filter(b => (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now() && !noPos(b))
+  .map(b => (SYNCED[b.id] && SYNCED[b.id].stake > 0 ? Object.assign({}, b, { stake: SYNCED[b.id].stake, x: SYNCED[b.id].x || b.x, synced: true }) : b));
 const total = list => list.reduce((s, b) => s + b.stake, 0);
 // A row's own line for what I have down: on this slip (green, with a green
 // edge on the row), or, on a player's first row, on his other slips (grey).
@@ -1632,11 +1637,8 @@ function detail(c) {
     mine.map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${b.x.toFixed(2)}x` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell anything on Kalshi.">×</button></span>`).join("") +
     `<span>Stake: $</span><input type="number" class="stake" data-ks="${esc(rk(c))}" min="0" step="1" placeholder="stake" value="${esc(KSTAKE.get(rk(c)) || "")}" />` +
     `<button type="button" class="kbet" data-need="1" data-x="${c.slip_x}" data-kbet="${esc(rk(c))}" title="Buys this combo on Kalshi now for the stake typed. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">Bet on Kalshi at ${c.slip_x.toFixed(2)}x</button></div>` :
-    `<div class="betform">` +
-    mine.map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${b.x.toFixed(2)}x` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this bet">×</button></span>`).join("") +
-    `<span>${mine.length ? "Add" : "I bet this"}: $</span><input type="number" class="stake" min="0" step="1" placeholder="stake" />` +
-    `<span>at</span><input type="number" class="px" min="1" step="0.01" value="${(c.best === "kalshi" ? c.kalshi_x : c.slip_x).toFixed(2)}" /><span>x</span>` +
-    `<button type="button" data-add="${esc(rk(c))}">Save</button></div>`;
+    "";   // no typed "I bet this: $ at x" here (Max, 12-3: "I don't need the bottom 'I bet this' anymore"): Novig's
+          // I bet flags the slip and Pikkit's sync gives the dollars; Polymarket's Bet button keeps its own buys
   // Kalshi rows: one press buys the slip, the row's QK $ unless a stake is typed in the box above; the server refuses a price more than 1% worse.
   const kbet = "";   // the Bet button is on the row itself (kbetLine); a stake typed here is what it bets
   return `<div class="det"><div class="lgs">${legs}</div>${tech}${booksPanel(c)}${form}${kbet}</div>`;
@@ -1916,10 +1918,16 @@ function render() {
     // "I bet $49" on a Novig slip: saved on this device at the price shown, the box's amount or the tag's.
     rowsEl.querySelectorAll("[data-nadd]").forEach(b => b.onclick = () => {
       const k = b.dataset.nadd, c = rowBy(k), box = b.closest(".s3").querySelector(".stake");
-      // (Novig's has no box: its stand-in dollars are on the button, and Pikkit's replace them)
-      const stake = box ? parseFloat(KSTAKE.get(k)) || parseFloat(box.dataset.rec) : parseFloat(b.dataset.rec);
-      if (!c || !(stake > 0)) return box && box.focus();
-      if (!box && liveBets().some(x => x.key === c.key)) return;   // noted already: one press is one note
+      // (Novig's has no box: one press flags the slip with no dollars, Pikkit's come at its sync; a second takes the flag off)
+      if (!c) return;
+      if (!box) {
+        document.activeElement.blur();   // (the pressed button sits in a .betform: a focused one holds the rows still)
+        const had = liveBets().filter(x => x.key === c.key);
+        if (had.length) { had.forEach(x => bets({ del: x.id })); return; }
+        return bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: 0, flag: true, x: c.slip_x, fair: c.fair, starts: c.starts, row: c } });
+      }
+      const stake = parseFloat(KSTAKE.get(k)) || parseFloat(box.dataset.rec);
+      if (!(stake > 0)) return box.focus();
       KSTAKE.delete(k); document.activeElement.blur();
       bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake, x: c.slip_x, fair: c.fair, starts: c.starts, row: c } });
     });
