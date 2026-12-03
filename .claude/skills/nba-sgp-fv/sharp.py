@@ -237,7 +237,8 @@ def blend(fo, fu, name, stat, line, league=None):
         got = {}
     got = {b: q for b, q in got.items() if b in W and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1}
     if not got:
-        return fo, fu, None
+        near = nearest(name, stat, line, league) if fo is not None else {}
+        return fo, fu, ({"warn": False, "near": near} if near else None)
     w = sum(W[b] for b in got)
     fair = {b: sgp.devig_worst(q[0], q[1]) for b, q in got.items()}
     bo, bu = sum(W[b] * fair[b][0] for b in got) / w, sum(W[b] * fair[b][1] for b in got) / w
@@ -248,8 +249,36 @@ def blend(fo, fu, name, stat, line, league=None):
         no = (W_EXCH * fo + w * bo) / (W_EXCH + w)
         nu = None if fu is None else (W_EXCH * fu + w * bu) / (W_EXCH + w)
     note = {"ex": round(fo, 4), "bk": round(bo, 4), "bu": round(bu, 4), "warn": bool(warn),   # bk / bu: the books' fair Over / Under
-            "books": {b: [sgp.american(q[0]), sgp.american(q[1])] for b, q in got.items()}}
+            "books": {b: [sgp.american(q[0]), sgp.american(q[1])] for b, q in got.items()},
+            # each book's own fair Over / Under (vig out), for the page: every leg's chip and the slip's per-book FV
+            "fv": {b: [round(f[0], 4), round(f[1], 4)] for b, f in fair.items()}}
     return no, nu, note
+
+
+NEAR = 3.0   # how far from the leg's line a book's line is still shown beside it (nearest)
+
+
+def nearest(name, stat, line, league=None):
+    """{book: {"line", "fv": [Over, Under]}}: each book's line nearest the leg's, within NEAR, where none
+    is on the leg's own (Max, 12-3: Peterson 20+ points with Pinnacle on 17.5 and FanDuel on 18.5). Shown
+    on the page beside the leg, with its line; never blended in: another line is another price."""
+    league = league or league_of(stat)
+    if not ON or not league or line is None:
+        return {}
+    try:
+        stats = load(league, novig.norm(name)).get(novig.norm(name)) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {}
+    for ln, bk in (stats.get(stat) or {}).items():
+        d = abs(float(ln) - float(line))
+        if d == 0 or d > NEAR:
+            continue
+        for b, q in bk.items():
+            if b in W and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1 and (b not in out or d < abs(out[b]["line"] - float(line))):
+                f = sgp.devig_worst(q[0], q[1])
+                out[b] = {"line": float(ln), "fv": [round(f[0], 4), round(f[1], 4)]}
+    return out
 
 
 def main():

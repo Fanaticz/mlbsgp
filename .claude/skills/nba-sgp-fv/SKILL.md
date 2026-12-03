@@ -106,6 +106,11 @@ its refresh.
   Kalshi's, so one slip had two fair values (the Olave swing). Both now go through
   `two_books`. Checked 12-3 on 60 NFL slips: a refresh moved a slip's chance by up to 2.5%
   before, 0.2% after.
+- **Shown on the page (Max, 12-3):** every leg chip has each book's own fair value on the leg's
+  side, vig out ("Pin +116 · FD +112"); where no book posts the leg's own number, each book's
+  nearest line within 3 with its fair ("Pin o17.5 −115 · FD o18.5 +105": shown, never blended).
+  The opened row of a two-leg slip shows "Sportsbooks' FV: Pin +128 (+6.8% at 2.44x) · FD +125"
+  wherever a book has every leg's own line: its legs joined at the r that gives the row's own fair.
 - `python3 sharp.py "Buddy Hield"` prints what the books post; `SHARP_BLEND=0` turns the
   blend off.
 - First slate, old against new (dry runs, 12-3): NFL 45% of legs had a book line, 15 flagged,
