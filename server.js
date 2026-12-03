@@ -5369,7 +5369,7 @@ app.post('/api/nba/pikkit-connect', async (req, res) => {
   let v;
   try { v = await nvPikkitGet('/login/validate', null, sid); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
   if (v.status !== 200) return res.status(400).json({ error: 'Pikkit refused the session (' + v.status + '): log in again on app.pikkit.com and tap Connect Pikkit again', status: v.status });
-  NV_PIKKIT = { sid, at: Date.now(), books: (NV_PIKKIT && NV_PIKKIT.books) || {}, leagues: (NV_PIKKIT && NV_PIKKIT.leagues) || {} };
+  NV_PIKKIT = { sid, at: Date.now(), books: (NV_PIKKIT && NV_PIKKIT.books) || {}, leagues: (NV_PIKKIT && NV_PIKKIT.leagues) || {}, logos: (NV_PIKKIT && NV_PIKKIT.logos) || {} };
   nvPikkitSave();
   console.log('[pikkit] connected');
   const d = v.data && typeof v.data === 'object' ? v.data : {};
@@ -5845,6 +5845,7 @@ async function nvPkLinesRead(name) {
           const S = lines[w.st] || (lines[w.st] = {}), L = S[w.ln] || (S[w.ln] = {}), pair = L[bk.key] || (L[bk.key] = [null, null]);
           pair[side === 'o' ? 0 : 1] = Math.round(10000 / x) / 10000;
           names[bk.key] = bk.label;
+          if (o.institution_id != null) nvPkLogoSaw(bk.key, o.institution_id);
         }
       });
     }
@@ -5881,6 +5882,44 @@ function nvPkLinesAsk(name) {
   nvPkLinesRun();
   return true;
 }
+// Each book's logo (Max, 12-3: "(Pinny, FD, Fanatics) - make these the logos"): Pikkit's own, the app's
+// https://d31zyv2gw1yfmz.cloudfront.net/institutions/{institution_id}.png. A book's institution_id is what its prices
+// on Pikkit's bet slip carry (kept in the session file, NV_PIKKIT.logos), else the synced bets' names for them
+// (NV_PIKKIT.books: id -> name). GET /api/book-logo/:key (fd, dk, pin...) fetches it once, keeps it beside the
+// boards' file, and serves it; a book with no id known yet is a 404 (the page shows its name).
+const NV_LOGO_CDN = 'https://d31zyv2gw1yfmz.cloudfront.net/institutions/';
+const NV_LOGO_DIR = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'book_logos') : null;
+const NV_LOGOS = new Map();   // key -> Buffer
+function nvPkLogoSaw(key, id) {
+  id = String(id);
+  if (!NV_PIKKIT || !/^[A-Za-z0-9_-]{1,40}$/.test(id)) return;
+  const L = NV_PIKKIT.logos || (NV_PIKKIT.logos = {});
+  if (L[key] !== id) { L[key] = id; nvPikkitSave(); }
+}
+function nvPkLogoId(key) {
+  if (!NV_PIKKIT) return null;
+  if (NV_PIKKIT.logos && NV_PIKKIT.logos[key]) return NV_PIKKIT.logos[key];
+  for (const [id, name] of Object.entries(NV_PIKKIT.books || {})) { const b = nvPkBook(name); if (b && b.key === key && /^[A-Za-z0-9_-]{1,40}$/.test(id)) return id; }
+  return null;
+}
+app.get('/api/book-logo/:key', async (req, res) => {
+  const key = String(req.params.key || '').replace(/\.png$/, '');
+  if (!/^[a-z0-9]{1,16}$/.test(key)) return res.status(400).end();
+  const send = buf => res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }).send(buf);
+  if (NV_LOGOS.has(key)) return send(NV_LOGOS.get(key));
+  const file = NV_LOGO_DIR ? path.join(NV_LOGO_DIR, key + '.png') : null;
+  try { const buf = require('fs').readFileSync(file); NV_LOGOS.set(key, buf); return send(buf); } catch (_) { /* not kept yet */ }
+  const id = nvPkLogoId(key);
+  if (!id) return res.status(404).set('Cache-Control', 'no-store').end();
+  try {
+    const r = await fetch(NV_LOGO_CDN + encodeURIComponent(id) + '.png', { signal: AbortSignal.timeout(10000) });
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (r.status !== 200 || !/^image\//.test(r.headers.get('content-type') || '') || buf.length > 200000) return res.status(404).set('Cache-Control', 'no-store').end();
+    NV_LOGOS.set(key, buf);
+    if (file) { try { require('fs').mkdirSync(NV_LOGO_DIR, { recursive: true }); require('fs').writeFileSync(file, buf); } catch (_) { /* kept in memory */ } }
+    send(buf);
+  } catch (_) { res.status(404).set('Cache-Control', 'no-store').end(); }
+});
 const NV_SHARP_KEY = require('crypto').randomBytes(24).toString('hex');
 process.env.SHARP_PK_KEY = NV_SHARP_KEY;   // the scans' processes are started with this server's env
 process.env.SHARP_PK_URL = 'http://127.0.0.1:' + PORT;
