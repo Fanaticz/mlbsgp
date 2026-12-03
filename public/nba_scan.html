@@ -189,6 +189,7 @@
   .slip .evb { display:inline-block; border-radius:6px; padding:2px 8px; font-size:14.5px; font-weight:700; }
   .slip .evb.pos { background:var(--pos); color:#0f1419; }
   .slip .evb.neg { border:1px solid var(--neg); color:var(--neg); font-weight:500; }
+  .slip .evb.was { border:1px solid var(--line); color:var(--muted); font-weight:500; }
   .slip .cin b { color:var(--pos); }
   .slip .nvmore { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px;
     background:rgba(247,177,60,.12); color:var(--txt); font-size:12.5px; font-variant-numeric:tabular-nums; }
@@ -205,7 +206,7 @@
   /* a Novig slip: what to bet as a tag that opens Novig with the legs on the slip */
   .slip .ktag { flex:none; border-radius:6px; padding:5px 10px; font-size:12.5px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
   .slip .ktag.go { background:var(--pos); color:#0f1419; }
-  .slip .ktag.no { border:1px solid var(--accent); color:var(--accent); }
+  .slip .ktag.no { border:none; padding-left:0; color:var(--muted); font-weight:600; font-size:11.5px; }
   .slip .ktag a.nv { text-decoration:none; color:inherit; }
   .pc .prest small { margin-left:6px; }
   .slip .kmsg { color:var(--txt); font-size:12.5px; }
@@ -260,7 +261,7 @@
     .slip .nvmore { grid-area:4 / 1 / auto / -1; margin-top:7px; }
     .slip .kmsg { grid-area:5 / 1 / auto / -1; margin-top:5px; }
     .slip .det { grid-area:6 / 1 / auto / -1; }
-    .slip .s3 .ktag, .slip .s3 .kb.main { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
+    .slip .s3 .ktag.go, .slip .s3 .kb.main { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
     /* Kalshi's Bet places the bet on one tap (Novig's only opens Novig): not as wide a thing to brush past */
     .slip .s3 .kb.main { max-width:150px; }
   }
@@ -351,7 +352,7 @@
     .slip .s3, .slip .s3.betform { gap:6px; margin-top:5px; }
     .slip .sact { margin-top:5px; gap:5px; }
     .slip .s3 .ktag, .slip .s3 .kb.main { padding:6px 8px; font-size:11.5px; border-radius:7px; }
-    .slip .s3 .ktag.no { padding:5px 8px; }
+    .slip .s3 .ktag.no { padding:5px 8px 5px 0; border-radius:0; }
     .slip .kb { padding:5px 9px; font-size:11.5px; border-radius:7px; }
     .slip .s3 .stake { width:62px; height:27px; padding:0 6px; border-radius:7px; }
     .slip .sact .re { width:27px; height:27px; font-size:13px; margin-left:0; }
@@ -643,7 +644,10 @@ function novigBeside(c, none) {
 function paysMore(c) {
   if (c.ghost || c.stub || !(c.slip_x > 1)) return "";
   const p = fairP(c), own = ownBook(c);
-  const best = Object.entries(booksOf(c)).filter(([b, e]) => !e.own && e.x > c.slip_x + 0.005 && !(LPAGE && b === "kalshi")).sort((x, y) => y[1].x - x[1].x)[0];
+  // Only a gap worth moving for (Max, 12-3: "very busy", 3.92x there from 2 h ago against 3.90x here): at least 2%
+  // more, asked in the last 30 minutes. Smaller or older gaps stay in the opened row's four-book panel.
+  const now = serverNow();
+  const best = Object.entries(booksOf(c)).filter(([b, e]) => !e.own && e.x >= c.slip_x * 1.02 && now - e.at <= 1800000 && !(LPAGE && b === "kalshi")).sort((x, y) => y[1].x - x[1].x)[0];
   if (!best) return "";
   const [b, e] = best, old = Math.abs(e.at - (c.at || 0) * 1000) > 90000;
   return `<div class="nvmore"><b>${bookLink(c, b, e, BK[b].toUpperCase() + " PAYS MORE")}</b><span>${e.x.toFixed(2)}x there${old ? ` (${ago(serverNow() - e.at)})` : ""}, ${c.slip_x.toFixed(2)}x here` +
@@ -946,10 +950,10 @@ function slipCells(c, o) {
   // has ↻ and Discord on the line of buttons under the numbers.
   return `<div class="cbet"><span class="slab">${esc(c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : c.label)}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
     `<div class="sact">${o.re || ""}</div>` +
-    `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
+    `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ghost ? "was" : c.ev >= 0 ? "pos" : "neg"}"${c.ghost ? ` title="EV when last priced: the last Fetch did not price this slip"` : ""}>${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
     `<div class="c cfair" data-l="Fair"><b>${c.stub && !c.fair ? "—" : am(c.fair)}</b></div>` +
-    `<div class="c csz" data-l="Bet size" title="Quarter Kelly at $${UNIT} a unit"><b>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${c.qk > 0 ? `<small>${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
+    `<div class="c csz" data-l="Bet size" title="Quarter Kelly at $${UNIT} a unit"><b>${c.qk > 0 && !c.ghost ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${c.qk > 0 && !c.ghost ? `<small>${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
     `<div class="c cin${o.inn ? "" : " none"}" data-l="In">${o.inn || ""}</div></div>`;
 }
 function nslip(c, on, last) {
@@ -1069,8 +1073,14 @@ function shutToggle(card) {
 const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(card) ? " shut" : ""}" data-c="${esc(card)}" title="Tap to fold or open this card">`;
 // The card's best slip by EV (a saved bet with no price left out), and whether its numbers are old: not
 // priced by the last Fetch, or from before the pass now running.
-const pcBest = slips => slips.filter(c => Number.isFinite(c.ev) && !(c.stub && (c.nox || !c.fair))).reduce((a, c) => !a || c.ev > a.ev ? c : a, null);
+// A slip priced now wins over any old one (Max, 12-3: the header showed +23% from a kept slip the last Fetch did
+// not price, over the card's live +19.6%): an old slip's EV stands in the header only when nothing on the card
+// is priced now.
 const pcStale = c => !!(c && (c.ghost || c.stub || isOld(c)));
+const pcBest = slips => {
+  const ok = slips.filter(c => Number.isFinite(c.ev) && !(c.stub && (c.nox || !c.fair))), top = a => a.reduce((m, c) => !m || c.ev > m.ev ? c : m, null);
+  return top(ok.filter(c => !pcStale(c))) || top(ok);
+};
 const pcLegs = c => c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : String(c.label || "");
 function pcEv(slips) {
   const c = pcBest(slips);
