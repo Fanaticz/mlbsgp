@@ -6,7 +6,7 @@
   python3 scan_polymarket.py --check    # is the key accepted? (reads the RFQ user id, asks nothing)
   python3 scan_polymarket.py            # ask them and print the best, with Novig's price beside each
   python3 scan_polymarket.py --kalshi   # and Kalshi's price for the same slip (needs the Kalshi key too)
-  python3 scan_polymarket.py --league nba3 | nba | nbatri | nbaall   # Points + Threes alone, the other pairs, three legs, all four
+  python3 scan_polymarket.py --league nba3 | nba | nbatri | nbaall   # Points + Threes alone, the other pairs, three legs, the first two (the page's tab)
   python3 scan_polymarket.py --league nbastk                          # steals or blocks with another of his stats (the Steals + Blocks board)
   python3 scan_polymarket.py --league nfl | nflline | nfltri | nflall  # NFL: props and stacks, a prop + a game line, three legs, all three
   python3 scan_polymarket.py --league cbb                             # college basketball: a game's spread with its total
@@ -122,11 +122,11 @@ READ_S = 1.05         # between two reads of quotes
 REFUSED_AFTER = 3     # this many 401 / 403 answers with no price at all: stop
 SEEN = {}
 # The boards (server.js: the Polymarket NBA tab): Points + Threes alone, the other pairs with teammates and
-# combined stats, three legs on the high scorers. --league nbaall prices all three in one pass.
+# combined stats, three legs on the high scorers. --league nbaall prices Points + Threes and the pairs in one pass (3-Leg and Steals + Blocks off the tab since 12-2).
 # NFL: one team's props and stacks, a prop with a game line, three legs (the Kalshi NFL boards); --league nflall
 # prices all three. CBB: a game's spread with its total.
 BOARDS = ("nba3", "nba", "nbatri", "nbastk", "nfl", "nflline", "nfltri", "cbb")
-GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbastk"), "nflall": ("nfl", "nflline", "nfltri")}
+GROUPS = {"nbaall": ("nba3", "nba"), "nflall": ("nfl", "nflline", "nfltri")}
 MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbastk": 80, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
 
@@ -1097,7 +1097,7 @@ def history(since=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk (nbaall: all four); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
+    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk (nbaall: nba3 + nba, the tab's two); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask for no price (no key needed)")
     ap.add_argument("--list", action="store_true", help="what is listed and how tight its books are (no key needed)")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
