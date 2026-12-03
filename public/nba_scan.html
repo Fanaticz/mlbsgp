@@ -453,8 +453,6 @@
     <button data-league="kalshinba3" hidden title="NBA: one player's Points + Threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi Pts + 3s</button>
     <button data-league="kalshinba" hidden title="NBA: a player's other pairs and each team's top two scorers, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Pairs</button>
     <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (points with two of rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
-    <button data-league="kalshinbaline" hidden title="NBA: a player's prop with a game line (spread, totals, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Lines</button>
-    <button data-league="kalshinbastk" hidden title="NBA: a player's steals, blocks or steals + blocks with his points, rebounds, assists or threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Stl + Blk</button>
     <button data-league="kalshinfl" hidden title="NFL: one player's own props, and a quarterback's with his teammate's, Overs and Unders, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL</button>
     <button data-league="kalshinflline" hidden title="NFL: a player's prop with a game line (total, spread, moneyline, team total, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL Lines</button>
     <button data-league="kalshinfltri" hidden title="NFL: three legs in one game (a player's own props, a quarterback's with his receiver's, or two props with a game line), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL 3-Leg</button>
@@ -1180,7 +1178,9 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // match's slips share legs, so they are one card held to one slip's QK $.
 // The Polymarket boards too (Max, 12-2: "Poly should just match Kalshi. Do same thing."): player cards, the Bet button on
 // each slip, and what the Polymarket account holds (PPOS) where Kalshi's holdings are.
-const KNBA = () => String(LEAGUE).startsWith("kalshinba") || String(LEAGUE).startsWith("kalshinfl") || LEAGUE === "kalshisoccer" || (POLY(LEAGUE) && LEAGUE !== "kalshipolycbb");
+// Every Kalshi and Polymarket tab since 12-3 (Max: "review everything and look for stuff like this"): CBB, CFB, NHL and
+// Polymarket CBB were still drawn as the old list of rows, the other tabs as cards. A game takes a player's place, as on Kalshi Soccer.
+const KNBA = () => KALSHI(LEAGUE);
 const HIS = () => LEAGUE === "kalshisoccer" ? "the match’s" : "his";
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
@@ -1459,8 +1459,9 @@ try {
   const v = JSON.parse(localStorage.getItem(LS) || "{}");
   // Plays / All combos is gone (Max, 12-3: only Novig had it): every tab lists down to Min EV. Set it under 0 for more.
   // NHL and NHL Lines are hidden (11-13): ~800 test slips, none above fair.
+  // Kalshi NBA Lines and Kalshi NBA Stl + Blk have no tab since 12-3 (Max: "I won't use those scans").
   // "cfb": Novig's CFB tab is off (Max, 11-27), so a page last left on it opens on the first tab
-  if (PAIR_OPTS[v.league] && !v.league.startsWith("nhl") && v.league !== "cfb" && pageOf(v.league) === PAGE) LEAGUE = v.league;
+  if (PAIR_OPTS[v.league] && !v.league.startsWith("nhl") && v.league !== "cfb" && v.league !== "kalshinbaline" && v.league !== "kalshinbastk" && pageOf(v.league) === PAGE) LEAGUE = v.league;
   WIDE = !!v.wide;
   if (Number.isFinite(v.minev)) MINEV = v.minev;
 } catch (_) {}
@@ -1515,7 +1516,7 @@ let HIDDEN = new Map();
 try { HIDDEN = new Map(Object.entries(JSON.parse(localStorage.getItem("nbaScanHidden") || "{}")).filter(([, t]) => t > Date.now())); } catch (_) {}
 const saveHidden = () => { try { localStorage.setItem("nbaScanHidden", JSON.stringify(Object.fromEntries(HIDDEN))); } catch (_) {} };
 let SWIPE = null, SWIPED = 0;   // the drag under way; when the last one ended (its click is not a row press)
-const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", kalshinbastk:"Kalshi NBA Stl + Blk", kalshipolynbastk:"Polymarket NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", pxnfl:"ProphetX NFL", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshipolynflall:"Polymarket NFL", kalshipolynfl:"Polymarket NFL Props", kalshipolynflline:"Polymarket NFL Lines", kalshipolynfltri:"Polymarket NFL 3-Leg", kalshipolycbb:"Polymarket CBB", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer", kalshinhl:"Kalshi NHL" };
+const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", kalshinbastk:"Kalshi NBA Stl + Blk", kalshipolynbastk:"Polymarket NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", pxnfl:"ProphetX NFL", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshipolynflall:"Polymarket NFL", kalshipolynfl:"Polymarket NFL Props", kalshipolynflline:"Polymarket NFL Lines", kalshipolynfltri:"Polymarket NFL 3-Leg", kalshipolycbb:"Polymarket CBB", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer", kalshinhl:"Kalshi NHL" };
 
 // My bets: what I have down, kept on the server (same list on every device).
 let BETS = [], BETS_AT = 0;
@@ -1956,39 +1957,34 @@ function render() {
   //   4. what is running elsewhere, and a Kalshi pass's pace
   // "Nothing listed yet": the book has not opened the next games' props. Said plainly, not as a failed scan.
   const idle = !!S.error && S.error.startsWith("Nothing listed yet");
-  st.classList.toggle("err", !ALL() && !!S.error && !S.scanning && !idle);
+  st.classList.remove("err");   // a failed pass is the board's red "failed", as on a tab of several boards
   const n = `<b>${plays.length}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better of ${ALL() ? S.boards.reduce((t, b) => t + b.priced, 0) : all.filter(c => !c.ghost).length} priced`;
   const busyName = S.busy ? BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy) : "";
   const counts = n + (ALL() ? ` on ${GROUP() ? `the ${GROUP().n} ${GROUP().sport} boards` : "all boards"}` : "") +
     (started && !ALL() ? ` · ${started} hidden, game started` : "") + (S.out ? ` · ${S.out} hidden, player out` : "");
   let fresh = "", noPass = false;
-  if (ALL()) {
-    // Where each board's last pass stands, in the order they'd be worth a look.
-    const at = b => b.scanning ? (b.total ? `scanning ${b.done} / ${b.total}` : "reading lines") :
+  // Each board's pass, said the same way on a tab of one board as on a tab of several (Max, 12-3: "Props 8 min ago"
+  // on Kalshi NFL, "Stopped at 92 / 140 combos (24 h ago); rows it didn't reach…" on Kalshi NBA Lines): its name,
+  // then scanning X / Y, next, failed, no props listed yet, or its age (over 20 minutes in the warning colour),
+  // and "stopped at X / Y" when its last pass was stopped.
+  const at = b => {
+    const end = Math.max(b.finished || 0, b.stopped || 0), age = nowMs - end;
+    return b.scanning ? (b.total ? `scanning ${b.done} / ${b.total}` : "reading lines") :
       b.queued ? "next" :
       // the book has not opened the next games' props: nothing is broken, so not a red "failed" (Max, 11-27)
       b.error && b.error.startsWith("Nothing listed yet") ? `<span title="${esc(b.error)}">no props listed yet</span>` :
       b.error ? `<span style="color:var(--neg)" title="${esc(b.error)}">failed</span>` :
-      // a board over 20 minutes old: its age in the warning colour, as a single board's "prices are old"
-      Math.max(b.finished, b.stopped) ? (nowMs - Math.max(b.finished, b.stopped) > 20 * 60000 ? `<span style="color:var(--accent)" title="Prices are old: Fetch before betting">${ago(nowMs - Math.max(b.finished, b.stopped))}</span>` : ago(nowMs - Math.max(b.finished, b.stopped))) : "";
-    const named = b => GROUP() ? String(BOARD[b.league] || "").replace(/^(Kalshi|Polymarket) ((NBA|NFL) )?/, "") : BOARD[b.league];
-    const shown = S.boards.filter(b => at(b));
-    fresh = shown.length ? shown.map(b => `${named(b)} <b>${at(b)}</b>`).join(" · ") :
-      S.scanning || S.busy ? "" : `Press Fetch to price ${GROUP() ? `all ${GROUP().n} boards` : "the boards"}.`;
-    noPass = !shown.length;
-  } else if (S.scanning) {
-    fresh = S.total ? `Scanning <b>${S.done} / ${S.total}</b> combos on ${S.players} players` : "Reading the lines…";
-  } else if (S.error) {
-    fresh = esc(idle ? S.error : `Scan failed: ${S.error}`);
-  } else if (S.stopped) {
-    fresh = `Stopped at ${S.done} / ${S.total} combos (<b>${ago(nowMs - S.stopped)}</b>); rows it didn’t reach keep their earlier prices`;
-  } else if (S.finished) {
-    const since = nowMs - S.finished;
-    fresh = `Saved from ${clock(Date.now() - since)} (<b>${ago(since)}</b>) · ${S.total} combos` +
-      (since > 20 * 60000 ? ` · <span style="color:var(--accent)">prices are old: Fetch before betting</span>` : "");
-  } else {
-    fresh = S.busy ? "" : "Press Fetch to scan."; noPass = true;
-  }
+      !end ? "" :
+      (age > 20 * 60000 ? `<span style="color:var(--accent)" title="Prices are old: Fetch before betting">${ago(age)}</span>` : ago(age)) +
+      ((b.stopped || 0) > (b.finished || 0) && b.total ? ` <span style="font-weight:400">(stopped at ${b.done} / ${b.total})</span>` : "");
+  };
+  const named = l => String(BOARD[l] || l).replace(/^(Kalshi|Polymarket|ProphetX) /, "").replace(GROUP() ? /^(NBA|NFL) / : /^$/, "");
+  const boards = ALL() ? S.boards.map(b => Object.assign({}, b, { name: named(b.league) })) :
+    [{ name: named(LEAGUE), scanning: S.scanning, total: S.total, done: S.done, error: S.error, finished: S.finished, stopped: S.stopped }];
+  const shown = boards.filter(b => at(b));
+  fresh = shown.length ? shown.map(b => `${b.name} <b>${at(b)}</b>`).join(" · ") :
+    S.scanning || S.busy ? "" : `Press Fetch to price ${GROUP() ? `all ${GROUP().n} boards` : ALL() ? "the boards" : "this board"}.`;
+  noPass = !shown.length;
   const limits = S.tab ? tabLine(noPass) : "";
   const running = S.busy ? `A ${busyName} pass is running. Wait for it, or stop it and fetch ${ALL() ? "these" : "this board"}.` : "";
   st.innerHTML = [counts, fresh, limits && `<span class="tabl">${limits}</span>`, running].filter(Boolean).map(t => `<div>${t}</div>`).join("");
@@ -2003,8 +1999,11 @@ function render() {
   }
   // Slips the pass asked and got no price for, by the reason given: a board of misses is not an empty slate.
   const whys = !ALL() && S.why ? Object.entries(S.why).sort((a, b) => b[1] - a[1]) : [];
+  // One short line (Max, 12-3: Kalshi's 429 text ran off the screen): each reason cut to its first words, the whole of it on hover.
+  const cut = t => (t = String(t).replace(/\s+/g, " ").trim()).length > 40 ? t.slice(0, 38).replace(/[\s:,(]+\S*$/, "") + "…" : t;
   if (whys.length && !S.error) st.appendChild(Object.assign(document.createElement("div"),
-    { textContent: `No price for ${whys.reduce((t, w) => t + w[1], 0)} of ${S.done} asked: ` + whys.slice(0, 3).map(w => `${w[1]} × ${w[0]}`).join(" · ") }));
+    { textContent: `No price for ${whys.reduce((t, w) => t + w[1], 0)} of ${S.done} asked: ` + whys.slice(0, 3).map(w => `${w[1]} × ${cut(w[0])}`).join(" · "),
+      title: whys.map(w => `${w[1]} × ${w[0]}`).join("\n"), style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }));
   if (S.events && S.events.length && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
     { textContent: `Last pass: ${S.events.length === 1 ? "one game" : S.events.length + " games"} only. Other games’ rows are from earlier passes (see Age).` }));
   else if (S.before && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),

@@ -2,6 +2,13 @@
 
 ## 2026-12-03 session
 
+- More of the scanner pages made alike (Max, 12-3: "more inconsistencies. review everything and look for stuff like this"):
+  - A board's pass is said the same way on a tab of one board as on a tab of several: its name, then its age (over 20 minutes in the warning colour), scanning X / Y, next, failed or no props listed yet, and "(stopped at X / Y)" when its last pass was stopped. It was "Stopped at 92 / 140 combos (24 h ago); rows it didn't reach keep their earlier prices" on a single board and "Props 8 min ago" on a group. A failed pass is the board's red "failed" with the error on hover, not the whole header in red.
+  - "No price for N of M asked" is one line: each reason cut to its first words, all of it on hover (Kalshi's 429 text ran off the screen).
+  - Kalshi CBB, CFB, NHL and Polymarket CBB are drawn as cards like every other tab (a game in the player's place, as on Kalshi Soccer); they were the old list of rows.
+  - Novig's soccer board was named "soccer" in the header; now "Soccer".
+- Kalshi NBA Lines and Kalshi NBA Stl + Blk tabs removed (Max, 12-3: "I won't use those scans"). A page last left on one opens on the first tab. The server's boards are left as they are.
+
 - No game picker ("All games") on any tab (Max, 12-3: "I don't care about a game choice. will never use"): it was on single boards only. Fetch prices the whole board everywhere.
 
 - The four scanner pages' toolbars match (Max, 12-3: "why does Novig have an All pairs drop down? and a plays/all combos thing? but no other book does ... COME. ON."). Tabs are named alike: NBA, NFL, NBA Lines, CBB... on every page, the page's title naming the venue (they read "Kalshi NBA", "Polymarket NFL", "ProphetX NBA"; the full name is in the tooltip). The kind filter ("All pairs") is on the Kalshi and Polymarket NBA and NFL tabs too, with their boards' kinds together and Three legs; it shows on any tab that has kinds to pick (Novig NBA has none). Plays / All combos is gone: on these pages All combos only meant Min EV 0, so Min EV does it everywhere. The Auto-scan button is on every page (it is one Auto-scan on the server; the line under the header says whether it prices the tab). Still different, and why: the game picker shows on a single board, not on a tab of several (Kalshi NFL's three boards are priced in one pass with no game choice), and only Novig has an All tab.
