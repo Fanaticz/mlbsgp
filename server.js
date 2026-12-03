@@ -4581,7 +4581,7 @@ function nvLedgerSettle(force) {
 // these (the scanner's was not kept), so they count in the results and not in the edges, and their time
 // is when they settled, not when they were bought. A combo the ledger already has from the Bet button is left.
 const NV_KLINE = { KXNBASPREAD: 'spread', KXNBATEAMTOTAL: 'team total', KXNBATOTAL: 'total', KXNBAGAME: 'moneyline', KXNBA2D: 'double-double', KXNFLSPREAD: 'spread', KXNFLTEAMTOTAL: 'team total', KXNFLTOTAL: 'total', KXNFLGAME: 'moneyline' };
-const nvKLeague = id => (/^KXNBA/.test(id) ? 'nba' : /^KXNFL/.test(id) ? 'nfl' : /^KX(NCAAMB|NCAAB|CBB)/.test(id) ? 'cbb' : /^KX(NCAAF|CFB)/.test(id) ? 'cfb' : /^KXNHL/.test(id) ? 'nhl' : 'other');
+const nvKLeague = id => (/^KXNBA/.test(id) ? 'nba' : /^KXNFL/.test(id) ? 'nfl' : /^KX(NCAAMB|NCAAB|CBB)/.test(id) ? 'cbb' : /^KX(NCAAF|CFB)/.test(id) ? 'cfb' : /^KXNHL/.test(id) ? 'nhl' : /^KX(EPL|UCL|UEL|UECL|MLS|LALIGA|SERIEA|BUNDESLIGA|LIGUE1|EFL|SOCCER)/.test(id) ? 'soccer' : 'other');
 // The board a combo of Kalshi's history would have been bet from (Max, 12-1: why is $49k under "Kalshi" with no
 // grouping), worked out from its legs: the league by the markets' series, then a game line among the legs
 // (Lines), three legs (3-Leg), points with threes (Pts + 3s), else the pairs board. So the history sits in the
@@ -4655,6 +4655,7 @@ function nvLedgerBackfill() {
         });
         const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
         const lg_ = legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other';
+        if (!NV_KEEP_LG.has(lg_)) { if (NV_LEDGER['ks:' + h.ticker]) { delete NV_LEDGER['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }   // (the leagues the tool bets: NV_KEEP_LG)
         NV_LEDGER['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
           stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
@@ -5084,10 +5085,13 @@ function nvPikkitFold() {
 // Novig"): every bet a picture or an export file brought in that is not Pikkit's (nvPikkitFold has put a twin's
 // board row and fair value on Pikkit's copy first) is let go, from the ledger and the database. "I bet" notes,
 // the Bet button's buys and the accounts' bets are not imports, and stay.
+// The leagues the tool bets (Max, 12-3: "lets just keep NFL, soccer, nba and cbb"): Pikkit's bets and Kalshi's
+// history in any other league are another tool's, and not kept. Notes and Bet button buys are the tool's own.
+const NV_KEEP_LG = new Set(['nba', 'nfl', 'cbb', 'soccer']);
 function nvPikkitDrop(nhl) {
-  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || b.lg === 'nhl' || (nhl && nhl.has(b.xid)))).map(b => b.id);   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
+  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_LG.has(b.lg)).map(b => b.id).concat(Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete NV_LEDGER[id];
-  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, Novig NHL, and Novig bets that are not same-game parlays'); }
+  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer, and bets that are not same-game parlays'); }
   return ids.length;
 }
 async function nvPikkitSync() {
@@ -5114,7 +5118,7 @@ async function nvPikkitSync() {
   // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
   // And same-game parlays only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
   // them"): a single, or a parlay across games, is not kept.
-  const novig = read.bets.filter(b => b.book === 'novig' && b.lg !== 'nhl' && b.sgp);
+  const novig = read.bets.filter(b => b.book === 'novig' && NV_KEEP_LG.has(b.lg) && b.sgp);
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no

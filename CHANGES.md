@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Only NBA, NFL, CBB and soccer from Pikkit and Kalshi's history
+Max, 12-3 (By league after the same-game cut: CFB 16, MLB 7, WNBA 1, Other 3 left): "lets just keep NFL, soccer, nba and cbb". `NV_KEEP_LG`: a Pikkit bet, or a combo of Kalshi's history, in any other league is another tool's and is not kept; the ones kept are let go at each sync (ledger and database). "I bet" notes and Bet button buys stay whatever their league. Kalshi's soccer series (EPL, UCL, MLS, La Liga, Serie A, Bundesliga, Ligue 1...) are now named soccer (`nvKLeague`), not "other".
+
 ### Same-game parlays only, from Pikkit and Kalshi's history
 Max, 12-3: "this also seems like a lot of CFB bets. all of the tools bets should be SGPs. if they aren't, i dont want them".
 - **Pikkit**: a Novig bet is kept only if it is a same-game parlay: Pikkit's `is_sgp`, else two legs or more all on one event (`readPikkit` `sgp`). Singles and parlays across games are not kept, and the ones kept before are let go (ledger and database); every Pikkit bet is read once more for it (`lgv` 3).
