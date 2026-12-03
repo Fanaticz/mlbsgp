@@ -85,6 +85,8 @@ PACE_S = 0.3          # between two slips
 AGAIN_S = 1.5         # between a slip's two asks (ask)
 DUST = -2000          # an offer at a longer price-on than this is a placeholder, not a book
 _SESSION = {}
+WAIT_429 = (5, 15, 30)  # seconds waited on a 429 before the same slip is asked again
+_LAST = {}              # the last refused quote's status and the start of its answer, for the board's error
 
 # NFL (Max, 12-3: add NFL to ProphetX). Read off prophetx.co's public market data (no key): the props the
 # Kalshi and Polymarket NFL boards read, and the game lines. A row is put in the shape scan_kalshi reads
@@ -495,8 +497,13 @@ def ask(c, stake):
     for n in range(2):
         if n:
             time.sleep(AGAIN_S)
-        st, j = _http(QUOTE, body, timeout=20)
+        for wait in WAIT_429 + (None,):
+            st, j = _http(QUOTE, body, timeout=20)
+            if st != 429 or wait is None:
+                break
+            time.sleep(wait)
         if st in (403, 429):
+            _LAST.update(st=st, body=str(j)[:120] if j is not None else "not JSON")
             why = "refused"
             break
         if st != 200 or not isinstance(j, dict):
@@ -596,7 +603,9 @@ def main():
             emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
             if not rows and refused >= 4:
                 # Its own line on stderr: server.js shows the last one as the board's error.
-                raise SystemExit("ProphetX is refusing this server's price requests. The lines read fine; the public quote is not answering.")
+                raise SystemExit(f"ProphetX is refusing this server's price requests ({_LAST.get('st')}: {_LAST.get('body')}). "
+                                 + ("It is rate-limiting: wait a few minutes and Fetch again." if _LAST.get("st") == 429 else
+                                    "The lines read fine; the public quote is turning this server away."))
         time.sleep(PACE_S)
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
     if not a.json:
