@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Boards: once on each device, the Novig notes the old "I bet" saved with the QK $ as a stand-in become $0 flags. A bet that was placed gets Pikkit's dollars and price at its sync; one that wasn't counts nowhere: not on the board, in My bets or in Bet history (the server drops a flagged note's box-score result).
+
 - Boards: Novig's "I bet" is now a flag with no dollars. Before, it saved the QK $ as a stand-in, so a $207 bet showed that was never placed. Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price. Until then the slip shows "✓ flagged · $ from Pikkit" and counts $0 toward the player's QK. Press I bet ✓ again to take the flag off. A note Pikkit has synced shows Pikkit's dollars and price on the boards (kalshi-positions `synced`). Flags with no dollars yet are left out of My bets and Bet history. The typed "I bet this: $ at x / Save" row in an opened slip is gone (Novig, Polymarket and the other non-Kalshi rows); the Kalshi rows keep their Bet on Kalshi box.
 
 - My bets: "EV when bet" for every kind of open bet. An open bet with no fair value when bet (a Pikkit bet of any league or kind: NFL, game lines, two-player slips, NBA) is looked up in the scans' saved readings every 4 minutes, up to 15 tries, instead of only after its game. The reading taken is the last one before the bet on its own book, else on any book. The window is the 6 hours before the bet, so bets made days before kickoff count too. NFL slips matched by their legs must also agree on the game lines' teams (KC moneyline is not LAR's).

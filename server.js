@@ -4201,6 +4201,7 @@ function nvLedgerNote(b) {
     if (r0 && !had.combo && had.book === 'polymarket' && /^(caoc|crossd)-[\w.-]{4,160}$/.test(String(r0.combo || ''))) { had.combo = String(r0.combo); changed = true; }
     // (a note an export file has since given the book's own dollars and price keeps those: had.xid)
     if (!had.xid && (had.stake !== stake || had.x !== (x > 1 ? x : null))) { had.stake = stake; had.x = x > 1 ? x : null; changed = true; }
+    if (!had.xid && flag && !had.flag) { had.flag = true; delete had.res; delete had.pnl; changed = true; }   // a note made a flag on the device: $0 until the book's record gives its dollars
     return changed;
   }
   // The note of a bet an export file already brought in is not there twice: see nvLedgerNoteOfExport, below.

@@ -1370,6 +1370,15 @@ function bets(body) {
   if (!Array.isArray(list)) {
     try { list = (JSON.parse(localStorage.getItem("nbaScanBets") || "{}").bets) || []; } catch (_) { list = []; }
   }
+  // Once (Max, 12-3: "Will that bet I added get removed somehow"): the Novig notes "I bet" saved with the QK $ as a
+  // stand-in become flags with no dollars. A bet he did place gets Pikkit's dollars and price at its sync; one he didn't
+  // holds $0 and is counted nowhere.
+  try {
+    if (!localStorage.getItem("nvFlagged1")) {
+      list.forEach(b => { if (b && pageOf(String(b.board || "")) === "novig" && b.via !== "button" && b.stake > 0) { b.stake = 0; b.flag = true; } });
+      localStorage.setItem("nvFlagged1", "1");
+    }
+  } catch (_) { /* as it was */ }
   if (body && body.del) list = list.filter(b => b.id !== String(body.del));
   if (body && body.add) {
     const a = body.add, stake = Math.round(Number(a.stake) * 100) / 100, x = Number(a.x);
