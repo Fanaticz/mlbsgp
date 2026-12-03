@@ -271,10 +271,10 @@ function drawTop() {
   if (!D) s.push(no("Kalshi", "not read yet"));
   else if (k.off) s.push(no("Kalshi", "switched off on the server"));
   else if (!k.asked) { s.push(k.wrong ? bad("Kalshi", "this device's Kalshi passcode was refused") : no("Kalshi", "no Kalshi passcode on this device (enter it on the Kalshi tab)")); if (k.wrong) errs.push("Kalshi: this device's Kalshi passcode was refused."); }
-  else if (k.error) { s.push(bad("Kalshi", k.error)); errs.push(`Kalshi not read: ${k.error}.`); }
+  else if (k.error) { s.push(bad("Kalshi", k.error)); errs.push(`Kalshi not read: ${String(k.error).replace(/\.$/, "")}.`); }
   else s.push(ok("Kalshi", `account read ${clock(k.at)}`));
   if (D && k.asked && !k.off) {
-    if (pm.error) { s.push(bad("Polymarket", pm.error)); errs.push(`Polymarket not read: ${pm.error}.`); }
+    if (pm.error) { s.push(bad("Polymarket", pm.error)); errs.push(`Polymarket not read: ${String(pm.error).replace(/\.$/, "")}.`); }
     else if (pm.read) s.push(ok("Polymarket", `account read ${clock(pm.at)}`));
     else s.push(no("Polymarket", "not read"));
   }

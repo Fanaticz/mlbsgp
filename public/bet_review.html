@@ -80,10 +80,6 @@
     <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select>
     <button type="button" id="again">Read results</button>
     <button type="button" class="ghost" id="hist" title="Every combo the Kalshi account has had settled, and every combo the Polymarket account has bought, with its legs, dollars in and result. Those bought before bets were kept have no fair value: they count in the results, not in the edges.">Bring in Kalshi and Polymarket history</button>
-    <button type="button" id="imp" title="Pick the picture your bet tracker exports (Pikkit's open bets: one long picture, or several screenshots at once), or its .csv file. Every bet in it is kept here at the book's own dollars and price. Today's bets can be sent again later: nothing is added twice, and a bet held on Kalshi is not added (Kalshi's bets come from the account).">Import bets</button>
-    <input type="file" id="impfile" accept="image/*,.csv,text/csv,text/comma-separated-values,text/plain" multiple style="display:none" />
-  </div>
-  <div class="note" id="impnote" style="display:none"></div>
   <div class="note" id="warn"></div>
   <div class="tiles" id="tiles"></div>
   <div class="note" id="read"></div>
@@ -169,94 +165,6 @@ async function load(settle, hist) {
   } catch (e) { $("status").className = "sub err"; $("status").textContent = "Not loaded: " + e.message; }
   BUSY = false; $("again").disabled = false;
 }
-// The export file of a bet tracker (Max, 12-2: "I can export my bets. Can you make them save when I do? Make
-// sure to not double count Kalshi", then "make this the source of truth always"). The file's text goes to
-// POST /api/nba/bet-import, which keeps its bets in the ledger and says what it did with each row: a bet already
-// kept is brought up to date, an "I bet" note takes the file's dollars, price and result, and a Kalshi row is
-// never added (the account is read for those).
-// A picture cut into pieces the reader can read: each 2.4 times as tall as it is wide, the next beginning halfway
-// down the last, so a card sliced by one piece's edge is whole in the next (Max, 12-2: "My file is a picture",
-// and of Pikkit's long one, "It gets cut off").
-const isPic = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|heif|gif)$/i.test(f.name);
-async function picTiles(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("the picture could not be opened (" + file.name + ")")); i.src = url; });
-    const W = img.naturalWidth, H = img.naturalHeight;
-    if (!W || !H) throw new Error("the picture could not be opened (" + file.name + ")");
-    const w = Math.min(W, 900), k = w / W, h = Math.round(H * k), th = Math.round(2.4 * w), step = Math.round(1.2 * w), tiles = [];
-    for (let y = 0; ; y += step) {
-      if (tiles.length >= 16) throw new Error("the picture is too long to read in one go (" + file.name + ")");
-      const hh = Math.min(th, h - y), c = document.createElement("canvas");
-      c.width = w; c.height = hh;
-      const g = c.getContext("2d");
-      g.fillStyle = "#fff"; g.fillRect(0, 0, w, hh);
-      g.drawImage(img, 0, y / k, W, hh / k, 0, 0, w, hh);
-      tiles.push({ mime: "image/jpeg", data: c.toDataURL("image/jpeg", 0.9).split(",")[1] });
-      if (y + th >= h) break;
-    }
-    return tiles;
-  } finally { URL.revokeObjectURL(url); }
-}
-// The picked files as the request's body: pictures (all of them, each in pieces), else the one export file's text.
-async function importBody(files) {
-  const pics = files.filter(isPic), tz = new Date().getTimezoneOffset();
-  if (pics.length) { const pictures = []; for (const f of pics) pictures.push(await picTiles(f)); return { pictures, tz }; }
-  const f = files[0];
-  if (/\.(xlsx?|numbers|pdf)$/i.test(f.name)) throw new Error("that is not a picture or a .csv file (" + f.name + ")");
-  return { csv: await f.text(), tz, name: f.name };
-}
-const n1 = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many || one + "s"}`;
-function importSaid(j) {
-  if (j.picture) return pictureSaid(j);
-  const p = [];
-  if (j.saved) p.push(`<b>${n1(j.saved, "bet")} saved</b>`);
-  if (j.updated) p.push(`${j.updated} brought up to date`);
-  if (j.same) p.push(`${j.same} already kept, unchanged`);
-  if (j.notes) p.push(`${n1(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the file's dollars and price` + (j.changed ? ` (${j.changed} differed from what was typed)` : ""));
-  if (j.kalshiHad) p.push(`${n1(j.kalshiHad, "Kalshi buy")} already kept from the Bet button`);
-  if (j.kalshi) p.push(`<b>${n1(j.kalshi, "Kalshi row")} left out</b> (${usd(j.kalshiIn || 0)}): Kalshi's bets are read from the account, so none is counted twice`);
-  if (j.slips) p.push(`${j.slips} matched to a slip on the boards`);
-  if (j.loose) p.push(`${n1(j.loose, "“I bet” note")} from the file's days ${j.loose === 1 ? "is" : "are"} not in the file: left as noted`);
-  if (j.nbad) p.push(`<span class="neg">${n1(j.nbad, "row")} not read</span>` + (j.bad && j.bad.length ? ` (${j.bad.slice(0, 3).map(b => "line " + b.line + ": " + esc(b.why)).join("; ")}${j.nbad > 3 ? "; …" : ""})` : ""));
-  const books = Object.entries(j.books || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(BOOK[k] || k)} ${n}`).join(", ");
-  return `<b>Export file read</b>: ${n1(j.rows, "row")}${books ? " (" + books + ")" : ""} · ` + (p.join(" · ") || "nothing in it to keep") + ".";
-}
-// The same of a picture's cards. A card names no book: a bet that is held on Kalshi (by legs, dollars and price)
-// is left out, one that is an "I bet" note is that note at the picture's dollars, the rest are kept with no book.
-function pictureSaid(j) {
-  const p = [];
-  if (j.saved) p.push(`<b>${n1(j.saved, "bet")} saved</b>`);
-  if (j.same) p.push(`${j.same} already kept`);
-  if (j.updated) p.push(`${j.updated} brought up to date`);
-  if (j.notes) p.push(`${n1(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the picture's dollars` + (j.changed ? ` (${j.changed} differed from what was typed)` : ""));
-  if (j.kalshiHad) p.push(`${n1(j.kalshiHad, "Kalshi buy")} already kept from the Bet button`);
-  if (j.kalshi) p.push(`<b>${n1(j.kalshi, "bet")} held on Kalshi left out</b> (${usd(j.kalshiIn || 0)}): Kalshi's bets are read from the account, so none is counted twice`);
-  if (j.slips) p.push(`${j.slips} matched to a slip on the boards`);
-  if (j.settledNew) p.push(`${n1(j.settledNew, "settled bet")} never seen open: left out`);
-  if (j.loose) p.push(`${n1(j.loose, "“I bet” note")} on the picture's games ${j.loose === 1 ? "is" : "are"} not in it: left as noted`);
-  if (j.cut) p.push(`<b class="neg">${n1(j.cut, "bet")} cut off at the picture's edge</b>: send a picture that shows ${j.cut === 1 ? "it" : "them"} whole`);
-  if (j.ntwice) p.push(`<span class="neg">${n1(j.ntwice, "bet")} read two ways</span> (kept as “${esc((j.twice[0] || [])[0] || "")}”, also read as “${esc((j.twice[0] || [])[1] || "")}”): check ${j.ntwice === 1 ? "it" : "them"}`);
-  if (j.nbad) p.push(`<span class="neg">${n1(j.nbad, "card")} not read</span>` + (j.bad && j.bad.length ? ` (${j.bad.slice(0, 3).map(b => esc(b.why)).join("; ")}${j.nbad > 3 ? "; …" : ""})` : ""));
-  if (!j.kalshiRead) p.push(`<span class="neg">the Kalshi account could not be read</span>: a bet of the picture that is held on Kalshi, and was not bought with the Bet button, may have been saved`);
-  return `<b>Picture read</b>: ${n1(j.rows, "bet")} · ` + (p.join(" · ") || "nothing in it to keep") + ".";
-}
-$("imp").onclick = () => { if (!KEY || !KKEY) return load(false); $("impfile").value = ""; $("impfile").click(); };
-$("impfile").onchange = async () => {
-  const files = [...$("impfile").files];
-  if (!files.length) return;
-  const pic = files.some(isPic);
-  const say = (html, bad) => { $("impnote").style.display = ""; $("impnote").innerHTML = bad ? `<b class="neg">${pic ? "Picture" : "Export file"} not read</b>: ${esc(html)}.` : html; };
-  $("imp").disabled = true; $("imp").textContent = pic ? "Reading the picture… (up to a minute)" : "Reading…";
-  try {
-    const r = await fetch("/api/nba/bet-import", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify(await importBody(files)) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    say(importSaid(j));
-    BUSY = false; await load(false);
-  } catch (e) { say(e.message, true); }
-  $("imp").disabled = false; $("imp").textContent = "Import bets";
-};
 $("again").onclick = () => load(true);
 $("hist").onclick = () => load(false, true);
 ["fbook", "flg", "fdays"].forEach(id => $(id).onchange = render);
@@ -302,7 +210,7 @@ const CUTS = [
   ["Book", b => BOOK[b.book] || b.book],
   ["League", b => LG[b.lg] || b.lg],
   // (a combo of Kalshi's history sits with its board's bets, worked out from its legs on the server; one that fits no board is named as history)
-  ["Board", b => b.via === "history" && !b.board ? "Kalshi's history, no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
+  ["Board", b => b.via === "history" && !b.board ? "Kalshi's history, no board" : b.via === "export" && !b.board ? (BOOK[b.book] || b.book) + (b.src === "pikkit" ? ", from Pikkit" : b.pic ? ", from the tracker's picture" : ", from the export file") : (BOOK[b.book] || b.book) + " " + (BOARD[b.board] || b.board)],
   ["Legs", b => shape(b)],
   ["Edge when bet", b => ev0(b) === null ? "9 no fair value kept" : band(ev0(b), [0.03, 0.06, 0.10, 0.20], ["1 under 3%", "2 3 to 6%", "3 6 to 10%", "4 10 to 20%", "5 20% and up"]), true],
   ["Price", b => !(b.x > 1) ? "9 no price kept" : band(b.x, [2, 3, 5, 8], ["1 under 2x", "2 2x to 3x", "3 3x to 5x", "4 5x to 8x", "5 8x and up"]), true],
@@ -369,17 +277,17 @@ function render() {
     html += `<div class="bet"><div class="who"><span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>${esc(b.player || b.label || b.ticker || "")}` +
       ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
       `<div class="lab">${esc(b.player ? b.label || shape(b) : shape(b))}</div><div></div>` +
-      `<div class="nums"><b>${usd(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` + (e !== null ? ` · fair ${am(b.p0)} when bet · edge <b class="${cls(e)}">${pct(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from the export file: no fair value kept` : ` · no fair value kept`) +
-      (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are the export file's. The note said ${b.noted.stake > 0 ? usd(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">the export file's numbers${b.noted.stake !== b.stake ? ` (typed ${usd(b.noted.stake || 0)})` : ""}</span>` : "") +
+      `<div class="nums"><b>${usd(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` + (e !== null ? ` · fair ${am(b.p0)} when bet · edge <b class="${cls(e)}">${pct(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : ` · no fair value kept`) +
+      (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? usd(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">${b.src === "pikkit" ? "Pikkit's" : "the export file's"} numbers${b.noted.stake !== b.stake ? ` (typed ${usd(b.noted.stake || 0)})` : ""}</span>` : "") +
       (c !== null ? ` · close ${am(b.close.p)}, edge <b class="${cls(c)}">${pct(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
       (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">not counted: over twice the fair payout</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
-      (b.graded === "box" ? ` · graded off the box score` : b.graded === "export" ? ` · result from the export file` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
+      (b.graded === "box" ? ` · graded off the box score` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
       ` · ${b.via === "history" ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
       (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
         ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<span class="sub">${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;
   }
-  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, and every bet of an export file read with the button above."}</div>`;
+  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit (connect it on Open bets)."}</div>`;
   $("rows").querySelectorAll("[data-id]").forEach(el => el.onclick = () => grade(el.dataset.id, el.dataset.res));
 }
 async function grade(id, res) {

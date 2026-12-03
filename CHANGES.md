@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Imports gone from Bet history too
+Max, 12-3: "Yes remove import from bet history too". The Import bets button and its picture and file reading are off Bet history, and the server's `POST /api/nba/bet-import` is retired with the picture reader behind it (`nvPictureCards`, `nvLedgerPicture`, the old picture-to-Novig migration). `nvLedgerImport` stays: the Pikkit sync keeps its bets with it. Bet history labels Pikkit's bets "from Pikkit", not "from the export file".
+
 ### Open bets, redone
 Max, 12-3: "We also completely need to redo open bets. Is confusing ... Everything feels taped together." Chosen: "Where I stand" and "Stake, payout, one EV".
 
