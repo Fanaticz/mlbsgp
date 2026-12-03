@@ -5689,32 +5689,114 @@ function nvPkShape(x) {
   try { return one(x, 0).slice(0, 900); } catch (_) { return '?'; }
 }
 // The player Pikkit knows by this name: his _id from its search.
+// Max, 12-3, Mahomes 34+ PASS ATT · 22+ CMP: "Still missing Pikkit odds". Every read of him since 20:00 answered
+// "Pikkit had no odds for Patrick Mahomes (500)" while Kelce's and Walker's read fine. Pikkit lists him as "Patrick
+// Mahomes II"; nvNorm drops the "II", so more than one of its search's hits has his name, and the first one found
+// (an id whose odds Pikkit can't serve) was kept for the day. Now every hit with his name is kept, the search by his
+// last name adds its own, and each is asked in turn until one has odds; the one that does is kept.
+async function nvPkSearchIds(sid, q, k, ids) {   // k: the name's nvNorm, or a test of a hit's name
+  const fits = typeof k === 'function' ? k : nm => nvNorm(nm) === k;
+  const s = await nvPikkitGet('/search', { q: String(q).slice(0, 60) }, sid);
+  if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+  const walk = (x, d) => {
+    if (!x || typeof x !== 'object' || d > 8) return;
+    if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
+    const nm = x.name || x.full_name || x.display_name || x.title;
+    if (x._id && nm && fits(String(nm)) && !x.home_team && !x.event_info && !ids.some(c => c.id === String(x._id))) ids.push({ id: String(x._id), nm: String(nm).slice(0, 40), exact: String(nm).trim() === String(q).trim() });
+    Object.values(x).forEach(v => walk(v, d + 1));
+  };
+  walk(s.data, 0);
+  return s.status;
+}
 async function nvPkPlayer(sid, name) {
   const k = nvNorm(name), hit = NV_PK_PLAYER.get(k);
   if (hit && Date.now() - hit.at < 5 * 60000) return hit;
-  // the player's id is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
+  const oddsOf = async id => {
+    let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
+    // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
+    if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
+    return o;
+  };
+  // the id that answered is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
   const known = NV_PK_PID.get(k);
-  let id = known && Date.now() - known.at < 12 * 3600 * 1000 ? known.id : null;
-  if (!id) {
-    const s = await nvPikkitGet('/search', { q: String(name).slice(0, 60) }, sid);
-    if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
-    const walk = (x, d) => {
-      if (id || !x || typeof x !== 'object' || d > 8) return;
-      if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
-      const nm = x.name || x.full_name || x.display_name || x.title;
-      if (x._id && nm && nvNorm(nm) === k && !x.home_team && !x.event_info) { id = String(x._id); return; }
-      Object.values(x).forEach(v => walk(v, d + 1));
-    };
-    walk(s.data, 0);
-    if (id) NV_PK_PID.set(k, { at: Date.now(), id });
+  if (known && Date.now() - known.at < 12 * 3600 * 1000) {
+    const o = await oddsOf(known.id);
+    if (o.status === 200) { const out = { at: Date.now(), id: known.id, odds: o.data, why: null }; NV_PK_PLAYER.set(k, out); return out; }
+    NV_PK_PID.delete(k);   // it stopped answering: search again
   }
-  if (!id) return { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name };
-  let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
-  // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
-  if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
-  const out = { at: Date.now(), id, odds: o.status === 200 ? o.data : null, why: o.status === 200 ? null : 'Pikkit had no odds for ' + name + ' (' + o.status + ')' };
+  const ids = [], tried = [];
+  const tryAll = async () => {
+    ids.sort((x, y) => (y.exact ? 1 : 0) - (x.exact ? 1 : 0));
+    for (const c of ids) {
+      if (c.done || tried.length >= 6) continue;
+      c.done = true;
+      const o = await oddsOf(c.id);
+      if (o.status === 200) {
+        NV_PK_PID.set(k, { at: Date.now(), id: c.id });
+        if (tried.length) console.log('[pikkit] ' + name + ': odds under "' + c.nm + '" (' + c.id + '), after ' + tried.join(', '));
+        return { at: Date.now(), id: c.id, odds: o.data, why: null };
+      }
+      tried.push('"' + c.nm + '" ' + c.id + ' ' + o.status);
+    }
+    return null;
+  };
+  await nvPkSearchIds(sid, name, k, ids);
+  let got = await tryAll();
+  // none of the full name's hits answered (or there were none): his last name's hits too
+  const last = String(name).trim().split(/\s+/).filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).pop() || '';
+  if (!got && last && nvNorm(last) !== k) { await nvPkSearchIds(sid, last, k, ids); got = await tryAll(); }
+  if (got) { NV_PK_PLAYER.set(k, got); return got; }
+  if (!ids.length) { const out = { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name }; NV_PK_PLAYER.set(k, out); return out; }
+  const out = { at: Date.now(), id: ids[0].id, odds: null, why: 'Pikkit had no odds for ' + name + ' (' + (tried.length === 1 ? tried[0].replace(/.* /, '') : tried.length + ' players of that name: ' + tried.join('; ')) + ')' };
   NV_PK_PLAYER.set(k, out);
   return out;
+}
+// A teammate's leg on a player's slip (Max, 12-3: "Travis Kelce · Mahomes 22+ CMP · 4+ REC" read "Pikkit has no market
+// for Mahomes 22+ CMP": only the slip's own player's markets were read, and the board's leg names the passer by his last
+// name alone). His full name: the leg's own (who), else a player of that last name on the boards' slips of the same
+// league whose game starts with this one, else Pikkit's search by the last name. Each is read (nvPkPlayer) and the
+// first whose Pikkit odds are for this slip's game (its event_id) is taken; with no event to check, the first with odds.
+const NV_PK_MATE = new Map();   // `${event or starts}:${last}` -> { at, name }
+async function nvPkMate(sid, league, row, last, hint, event) {
+  const ck = (event || row.starts || row.key || '') + ':' + last, kept = NV_PK_MATE.get(ck);
+  const ok = async name => {
+    const pl = await nvPkPlayer(sid, name);
+    if (!pl.id || !pl.odds) return null;
+    const ev = nvPkFind(pl.odds, 'event_id');
+    return !event || ev == null || String(ev) === String(event) ? { name, odds: pl.odds } : null;
+  };
+  if (kept && Date.now() - kept.at < 6 * 3600 * 1000) { const m = await ok(kept.name); if (m) return m; NV_PK_MATE.delete(ck); }
+  const names = [], add = n => { n = String(n || '').trim(); if (n && /\s/.test(n) && nvLastName(n) === last && !names.some(x => nvNorm(x) === nvNorm(n))) names.push(n); };
+  add(hint);
+  let lg = ''; try { lg = NV_PY_LEAGUE(league); } catch (_) { /* no league */ }
+  const st = Number(row.starts) || 0;
+  for (const [bk, B] of NV_BOARDS) {
+    let blg = ''; try { blg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { continue; }
+    if (blg !== lg) continue;
+    for (const r of (B.rows || new Map()).values()) {
+      if (!r || (st && r.starts && Math.abs(Number(r.starts) - st) > 15 * 60000)) continue;
+      for (const n of String(r.player || '').split(' + ')) add(n);
+      for (const L of r.legs || []) if (L && L.who) add(L.who);
+    }
+  }
+  const tried = new Set();
+  const tryNames = async () => {
+    for (const n of names) {
+      if (tried.has(nvNorm(n)) || tried.size >= 6) continue;
+      tried.add(nvNorm(n));
+      const m = await ok(n);
+      if (m) { NV_PK_MATE.set(ck, { at: Date.now(), name: n }); return m; }
+    }
+    return null;
+  };
+  let m = await tryNames();
+  if (m) return m;
+  const hits = [];
+  await nvPkSearchIds(sid, last.charAt(0).toUpperCase() + last.slice(1), nm => /\s/.test(nm.trim()) && nvLastName(nm) === last, hits);
+  hits.forEach(h => add(h.nm));
+  m = await tryNames();
+  if (m) console.log('[pikkit-sgp] ' + row.player + '\'s leg of "' + last + '" read as ' + m.name + '\'s');
+  return m;
 }
 function nvPkFind(x, key, d) {
   if (!x || typeof x !== 'object' || (d || 0) > 10) return undefined;
@@ -5738,6 +5820,18 @@ async function nvPkPrice(league, row) {
     event = event || nvPkFind(pl.odds, 'event_id') || null;
   }
   const want = row.legs.map(L => nvPkKey(L, players.length === 1 ? players[0] : (L.who || players[0]), nfl));
+  // a teammate's leg ("Mahomes 22+ CMP" on Kelce's slip): his own markets (nvPkMate)
+  const have = new Set(players.map(nvLastName)), mates = new Map(), mateMiss = new Set();
+  row.legs.forEach((L, i) => {
+    const w = want[i] ? want[i].split('|')[0] : '';
+    if (!w || /^(h1)?(cover|win|tt|total)$/.test(w) || have.has(w)) return;
+    const hint = L.who && /\s/.test(String(L.who).trim()) ? String(L.who).trim() : '';
+    if (!mates.has(w) || (!mates.get(w) && hint)) mates.set(w, hint);
+  });
+  for (const [last, hint] of mates) {
+    const m = await nvPkMate(sid, league, row, last, hint, event).catch(e => { if (e.code === 401) throw e; return null; });
+    if (m) { pool.push(...nvPkOutcomes(m.odds, m.name, true)); have.add(last); } else mateMiss.add(last);
+  }
   // a game line (a spread, a moneyline, a total) is in the game's markets, not the player's
   if (want.some((k, i) => k && !pool.some(o => nvPkKey(o.L, o.L.who, nfl) === k)) && event) {
     const e = await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
@@ -5748,7 +5842,8 @@ async function nvPkPrice(league, row) {
   const ids = [], opp = [], miss = [];
   row.legs.forEach((L, i) => {
     const o = find(want[i]), q = find(flip(want[i] || ''));
-    if (o) { ids.push(o.id); opp.push(q ? q.id : null); } else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)));
+    const w = want[i] ? want[i].split('|')[0] : '';
+    if (o) { ids.push(o.id); opp.push(q ? q.id : null); } else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)) + (mateMiss.has(w) ? ' (no player named ' + w.charAt(0).toUpperCase() + w.slice(1) + ' in this game read from Pikkit)' : ''));
   });
   if (miss.length) return { why: 'Pikkit has no market for ' + miss.join(', ') + (pool.length ? '' : ' (no markets read from its answer)'), seen: pool.length ? pool.slice(0, 60).map(o => o.words + ' => ' + nvPkKey(o.L, o.L.who, nfl)) : [nvPkShape(rawOdds)] };
   // The slip as asked, then (Max, 12-3: "pull all 4 sides of the SGPs and then calc FV") every other combination of

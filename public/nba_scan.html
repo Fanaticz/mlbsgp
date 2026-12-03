@@ -1850,11 +1850,14 @@ function render() {
   // slate once tonight's last game is under way).
   const nowMs = S.now + (Date.now() - GOT);
   const started = S.rows.filter(c => c.starts && c.starts <= nowMs).length;
+  // A row last priced over an hour ago falls off the board completely (Max, 12-03: dimmed
+  // 7 h old plays still sat on the board). One with a bet on it comes back as a kept bet row below.
+  const live = S.rows.filter(c => !(c.at && nowMs / 1000 - c.at > 3600));
   GHOSTS = [];
   for (const b of liveBets()) {
     if (pageOf(b.board) !== PAGE || !(GROUP() ? GROUP().boards.includes(b.board) : ALL() || b.board === LEAGUE)) continue;
     const k = ALL() ? b.board + "|" + b.key : b.key;
-    if (S.rows.some(r => rk(r) === k) || GHOSTS.some(r => rk(r) === k)) continue;
+    if (live.some(r => rk(r) === k) || GHOSTS.some(r => rk(r) === k)) continue;
     GHOSTS.push(adapt(Object.assign({}, b.row && b.row.legs ? b.row : stubRow(b), { ghost: true }, ALL() ? { board: b.board } : {})));
   }
   const onBoard = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "kalshi" && (o.legs || []).length).map(rowLegKey));
@@ -1865,7 +1868,7 @@ function render() {
     .concat(PPOS.filter(h => h.contracts > 0 && !pmOn.has(h.ticker) && !(h.legs.length && onPoly.has(legKey(h.legs)))));
   document.body.classList.toggle("kn", KNBA() || NC());
   document.body.classList.toggle("ncp", NC());
-  const open = S.rows.concat(GHOSTS).filter(c => !c.starts || c.starts > nowMs);
+  const open = live.concat(GHOSTS).filter(c => !c.starts || c.starts > nowMs);
   const all = open.filter(c => !HIDDEN.has(c.key)).sort((a, b) => b.ev - a.ev);
   const gone = open.length - all.length, un = document.getElementById("unhide");
   un.style.display = gone ? "" : "none";
@@ -1961,7 +1964,8 @@ function render() {
   const n = `<b>${plays.length}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better of ${ALL() ? S.boards.reduce((t, b) => t + b.priced, 0) : all.filter(c => !c.ghost).length} priced`;
   const busyName = S.busy ? BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy) : "";
   const counts = n + (ALL() ? ` on ${GROUP() ? `the ${GROUP().n} ${GROUP().sport} boards` : "all boards"}` : "") +
-    (started && !ALL() ? ` · ${started} hidden, game started` : "") + (S.out ? ` · ${S.out} hidden, player out` : "");
+    (started && !ALL() ? ` · ${started} hidden, game started` : "") + (S.out ? ` · ${S.out} hidden, player out` : "") +
+    (S.rows.length - live.length ? ` · ${S.rows.length - live.length} dropped, over 1 h old` : "");
   let fresh = "", noPass = false;
   // Each board's pass, said the same way on a tab of one board as on a tab of several (Max, 12-3: "Props 8 min ago"
   // on Kalshi NFL, "Stopped at 92 / 140 combos (24 h ago); rows it didn't reach…" on Kalshi NBA Lines): its name,
