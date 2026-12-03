@@ -5058,6 +5058,88 @@ app.post('/api/nba/bet-ledger', (req, res) => {
 // POST { csv, tz } an export file's text (tz: the device's minutes behind UTC, for a time written with no zone),
 // or { pictures: [[{ data, mime }]], tz } the tracker's pictures, each cut by the page into pieces from the top
 // (base64). Both passcodes, as the ledger. Answers with what was done with the bets (nvLedgerImport, nvLedgerPicture).
+// ---- Pikkit (Max, 12-3: "See if you can sync from Pikkit") ----
+// Pikkit's own web app (app.pikkit.com, a Pro feature) reads every synced book's bets from a private API:
+// https://prod-website.pikkit.app, each request carrying the login's session ID as its Authorization header
+// (no "Bearer"). Logging in (phone number, a texted code, a Cloudflare check) is for a person in a browser,
+// so the server never logs in: the session ID the browser was given (cookie "session_id", kept 400 days)
+// is handed over once (the "Connect Pikkit" bookmark on app.pikkit.com sends it to the Open bets page, which
+// posts it here with both passcodes) and kept in a file beside the ledger, never in the ledger or the database.
+// Routes read (from app.pikkit.com's own code, 12-3): GET /login/validate; GET /user/bets/filters (the filter
+// whose display_value says "bet status" has an option "open"); GET /user/bets { offset, limit: 20,
+// [filter _id]: option _id }; GET /bet/{id} { tz, region_code }.
+// This first step only connects and shows what the open bets look like (GET /api/nba/pikkit-probe), so the
+// import can be fitted to them: nothing here writes to the ledger yet.
+const NV_PIKKIT_API = 'https://prod-website.pikkit.app';
+const NV_PIKKIT_FILE = NV_LEDGER_FILE ? path.join(path.dirname(NV_LEDGER_FILE), 'pikkit_session.json') : null;
+let NV_PIKKIT = null;   // { sid, at }
+try { if (NV_PIKKIT_FILE) { const j = JSON.parse(fs.readFileSync(NV_PIKKIT_FILE, 'utf8')); if (j && typeof j.sid === 'string') NV_PIKKIT = j; } } catch (_) { /* not connected */ }
+function nvPikkitSave() {
+  if (!NV_PIKKIT_FILE) return;
+  try { if (NV_PIKKIT) fs.writeFileSync(NV_PIKKIT_FILE, JSON.stringify(NV_PIKKIT), { mode: 0o600 }); else fs.rmSync(NV_PIKKIT_FILE, { force: true }); }
+  catch (e) { console.log('[pikkit] session not saved: ' + e.message); }
+}
+// One GET of Pikkit's API: { status, data } (data: the JSON, else the text's first 500 characters).
+async function nvPikkitGet(route, params, sid) {
+  const q = params ? '?' + new URLSearchParams(params).toString() : '';
+  const r = await fetch(NV_PIKKIT_API + route + q, { headers: { Authorization: sid, Accept: 'application/json', Origin: 'https://app.pikkit.com', Referer: 'https://app.pikkit.com/' }, signal: AbortSignal.timeout(20000) });
+  const text = await r.text();
+  let data; try { data = JSON.parse(text); } catch (_) { data = text.slice(0, 500); }
+  return { status: r.status, data };
+}
+// The open-bets filter of /user/bets/filters: { [filter _id]: option _id }, or null.
+function nvPikkitOpenFilter(filters) {
+  const list = Array.isArray(filters) ? filters : filters && (Array.isArray(filters.filters) ? filters.filters : Array.isArray(filters.data) ? filters.data : null);
+  if (!list) return null;
+  const f = list.find(x => x && x._id && /bet\s*status/i.test(String(x.display_value || '')));
+  const o = f && Array.isArray(f.options) && f.options.find(x => x && x._id && String(x.display_value || '').trim().toLowerCase() === 'open');
+  return o ? { [f._id]: o._id } : null;
+}
+const NV_PIKKIT_SID = /^[A-Za-z0-9._~+\/=:-]{16,512}$/;
+app.post('/api/nba/pikkit-connect', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (!NV_PIKKIT_FILE) return res.status(503).json({ error: 'the server has nowhere to keep the session' });
+  const sid = String((req.body || {}).session || '').trim();
+  if (!NV_PIKKIT_SID.test(sid)) return res.status(400).json({ error: 'that is not a Pikkit session ID' });
+  let v;
+  try { v = await nvPikkitGet('/login/validate', null, sid); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
+  if (v.status !== 200) return res.status(400).json({ error: 'Pikkit refused the session (' + v.status + '): log in again on app.pikkit.com and tap Connect Pikkit again', status: v.status });
+  NV_PIKKIT = { sid, at: Date.now() };
+  nvPikkitSave();
+  console.log('[pikkit] connected');
+  const d = v.data && typeof v.data === 'object' ? v.data : {};
+  res.json({ ok: true, pro: d.isWebsiteEligible !== false, at: NV_PIKKIT.at });
+});
+app.delete('/api/nba/pikkit-connect', (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  NV_PIKKIT = null; nvPikkitSave();
+  console.log('[pikkit] disconnected');
+  res.json({ ok: true });
+});
+// Connected or not, and since when (the session ID itself is never sent back).
+app.get('/api/nba/pikkit-connect', (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null });
+});
+// One page of the open bets, as Pikkit sends them, and the first one's detail: to see their shape.
+app.get('/api/nba/pikkit-probe', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = NV_PIKKIT.sid, out = { at: Date.now() };
+  try {
+    const f = await nvPikkitGet('/user/bets/filters', null, sid);
+    out.filtersStatus = f.status;
+    if (f.status === 401 || f.status === 403) return res.status(401).json(Object.assign(out, { error: 'Pikkit refused the session (' + f.status + '): connect again' }));
+    const open = f.status === 200 ? nvPikkitOpenFilter(f.data) : null;
+    out.openFilter = open;
+    if (!open) out.filters = f.data;   // to see why the open filter was not found
+    const b = await nvPikkitGet('/user/bets', Object.assign({ offset: 0, limit: 20 }, open || {}), sid);
+    out.betsStatus = b.status; out.bets = b.data;
+    const first = Array.isArray(b.data) ? b.data[0] : null, id = first && (first._id || first.id || first.bet_id);
+    if (id) { const d = await nvPikkitGet('/bet/' + encodeURIComponent(id), { tz: 'America/New_York', region_code: '' }, sid); out.firstStatus = d.status; out.first = d.data; }
+  } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
+  res.json(out);
+});
 app.post('/api/nba/bet-import', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   const body = req.body || {}, csv = body.csv;

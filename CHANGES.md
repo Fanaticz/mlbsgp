@@ -2,6 +2,14 @@
 
 ## 2026-12-03 session
 
+### Pikkit sync, step 1: connect and test
+Max, 12-3: see if you can sync from Pikkit (Novig's API has no route for the parlays placed in the app; Pikkit reads them).
+
+- **Pikkit's API**: app.pikkit.com (Pro) reads bets from `https://prod-website.pikkit.app` with the login's session ID as the `Authorization` header: `/login/validate`, `/user/bets/filters` (the "bet status" filter's "open" option), `/user/bets` (20 a page), `/bet/{id}`. Logging in takes a texted code and a Cloudflare check, so the server never logs in: it is handed the browser's session ID (cookie `session_id`, kept 400 days).
+- **Connect**: Open bets → **Pikkit** → Copy bookmark. The bookmark, tapped on app.pikkit.com while logged in, comes back to the Open bets page with the session ID in the address fragment; the page posts it (both passcodes) to `POST /api/nba/pikkit-connect`, which checks it with Pikkit and keeps it in `pikkit_session.json` beside the ledger (not in the ledger or the database). The ID can also be pasted. `DELETE` disconnects.
+- **Test**: `GET /api/nba/pikkit-probe` returns one page of open bets as Pikkit sends them, and the first bet's detail, shown on the page with a Copy button. Nothing is written to the ledger yet: the import is fitted to that shape next.
+- **Checked** (local): the routes refuse without both passcodes, refuse a malformed ID, and pass a made-up one to Pikkit, which refused it; the bookmark's return takes the ID out of the address and shows Pikkit's answer; no script error on a phone viewport. **Not checked**: a real session (no login here).
+
 ### ProphetX NFL
 Max, 12-3: can you add nfl to prophetX.
 

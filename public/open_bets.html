@@ -88,9 +88,11 @@
     <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
     <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="For the Kalshi bets now under fair (negative expected profit at today's lines) or moved against the bet since it was made (the fair value has fallen, or the slip pays more now than was taken): asks Kalshi's makers what they would pay now for each combo (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
     <button type="button" id="impb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="The picture your bet tracker exports (Pikkit's open bets: one long picture, or several screenshots at once), or its .csv file. Its bets are saved in the bet history and its open ones listed here. Its dollars and price are the record: they replace the ones typed on an “I bet” note. Sent again later, nothing is added twice, and a bet held on Kalshi is not added.">Import bets</button>
+    <button type="button" id="pkb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="Read your open bets from Pikkit, every book it syncs. Connect once from app.pikkit.com with the bookmark this opens.">Pikkit</button>
     <input type="file" id="impf" accept="image/*,.csv,text/csv,text/comma-separated-values,text/plain" multiple style="display:none" />
     <span class="sub" id="kal"></span>
   </div>
+  <div class="note" id="pk" style="display:none"></div>
   <div class="note" id="note"></div>
   <div id="rows"></div>
 </div>
@@ -282,7 +284,7 @@ async function importBody(files) {
 let IMP = "", IMPING = false;
 const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
 const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
-function impShow() { $("impb").style.display = KEY && KKEY ? "" : "none"; if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
+function impShow() { $("impb").style.display = $("pkb").style.display = KEY && KKEY ? "" : "none"; pkHash(); if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
 function impSaid(j) {
   const n = (v, one, many) => `${v.toLocaleString()} ${v === 1 ? one : many}`;
   if (j.picture) {
@@ -443,6 +445,74 @@ if (FRAMED) {
     if (on && !was && D && Date.now() - (D.priced || 0) > 60 * 1000) load();
     was = on; }, 2000);
 }
+// Pikkit (Max, 12-3: "See if you can sync from Pikkit"). The server reads Pikkit's API with the session of a
+// login on app.pikkit.com (server.js, /api/nba/pikkit-*). The bookmark below, tapped on app.pikkit.com while
+// logged in, comes back to this page with the session ID after "#pikkit=" (a fragment: never sent in a request
+// or kept in a log); the page posts it with both passcodes and takes it out of the address. For now the panel
+// connects and shows one page of the open bets as Pikkit sends them, so the import can be fitted to them.
+const PKSS = "pikkitSession";
+const pkHead = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" });
+const pkMark = () => "javascript:(()=>{const m=document.cookie.match(/(?:^|; )session_id=([^;]*)/);if(!/pikkit\\.com$/.test(location.hostname)||!m||!m[1]){alert('Open app.pikkit.com, log in, then tap this bookmark again.');return;}location.href=" +
+  JSON.stringify(location.origin + "/open_bets.html#pikkit=") + "+encodeURIComponent(decodeURIComponent(m[1]));})()";
+let PK = null, PKOUT = "", PKBUSY = false;
+function pkHash() {
+  const m = location.hash.match(/[#&]pikkit=([^&]+)/);
+  if (m) { try { sessionStorage.setItem(PKSS, decodeURIComponent(m[1])); } catch (_) {} history.replaceState(null, "", location.pathname + location.search); }
+  let sid = ""; try { sid = sessionStorage.getItem(PKSS) || ""; } catch (_) {}
+  if (sid && KEY && KKEY && !PKBUSY) { try { sessionStorage.removeItem(PKSS); } catch (_) {} pkConnect(sid); }
+}
+async function pkConnect(sid) {
+  PKBUSY = true; PKOUT = "Connecting Pikkit…"; pkOpen();
+  try {
+    const r = await fetch("/api/nba/pikkit-connect", { method: "POST", cache: "no-store", headers: pkHead(), body: JSON.stringify({ session: sid }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    PK = { connected: true, at: j.at };
+    PKOUT = `<b class="pos">Pikkit connected.</b> Press Test to see your open bets as Pikkit sends them.`;
+  } catch (e) { PKOUT = `<b class="neg">Pikkit not connected</b>: ${esc(e.message)}.`; }
+  PKBUSY = false; pkDraw();
+}
+async function pkStatus() {
+  try { const r = await fetch("/api/nba/pikkit-connect", { cache: "no-store", headers: pkHead() }); PK = r.ok ? await r.json() : null; } catch (_) { PK = null; }
+  pkDraw();
+}
+function pkOpen() { $("pk").style.display = ""; $("wrap").style.display = ""; pkDraw(); if (!PK) pkStatus(); }
+function pkDraw() {
+  const on = PK && PK.connected;
+  $("pk").innerHTML = `<b>Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` : "not connected") : "…"}
+    <div style="margin-top:8px">${on ? `<button type="button" id="pktest">Test</button> <button type="button" id="pkoff" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Disconnect</button>` : ""}</div>
+    <details style="margin-top:8px"${on ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
+      <ol style="margin:6px 0 0 18px;padding:0">
+        <li>Copy the bookmark: <button type="button" id="pkcopy">Copy bookmark</button></li>
+        <li>Make a bookmark of any page, then edit it: name it “Connect Pikkit” and paste what was copied as its address.</li>
+        <li>Open <a href="https://app.pikkit.com" target="_blank" rel="noopener">app.pikkit.com</a>, log in, and tap the bookmark. It comes back here, connected.</li>
+      </ol>
+      <div style="margin-top:6px">Or paste the session ID (the <code>session_id</code> cookie of app.pikkit.com): <input id="pksid" style="width:220px" autocomplete="off" /> <button type="button" id="pkgo">Connect</button></div>
+    </details>
+    ${PKOUT ? `<div style="margin-top:8px">${PKOUT}</div>` : ""}`;
+  const on2 = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on2("pkcopy", async () => { try { await navigator.clipboard.writeText(pkMark()); $("pkcopy").textContent = "Copied"; } catch (_) { prompt("Copy this:", pkMark()); } });
+  on2("pkgo", () => { const v = $("pksid").value.trim(); if (v) pkConnect(v); });
+  on2("pkoff", async () => { await fetch("/api/nba/pikkit-connect", { method: "DELETE", headers: pkHead() }).catch(() => {}); PKOUT = "Disconnected."; pkStatus(); });
+  on2("pktest", pkTest);
+  on2("pkcopyout", async () => { try { await navigator.clipboard.writeText($("pkraw").textContent); $("pkcopyout").textContent = "Copied"; } catch (_) {} });
+}
+async function pkTest() {
+  if (PKBUSY) return;
+  PKBUSY = true; PKOUT = "Reading Pikkit…"; pkDraw();
+  try {
+    const r = await fetch("/api/nba/pikkit-probe", { cache: "no-store", headers: pkHead() });
+    const j = await r.json().catch(() => ({}));
+    const n = Array.isArray(j.bets) ? j.bets.length : null;
+    PKOUT = (r.ok ? `<b class="pos">Read ${clock(j.at || Date.now())}</b>: ${n === null ? "Pikkit answered, but not with a list" : `${n} open bet${n === 1 ? "" : "s"} on the first page`}${j.openFilter ? "" : " (the Open filter was not found: all bets shown)"}.` :
+      `<b class="neg">Not read</b>: ${esc(j.error || `server answered ${r.status}`)}.`) +
+      ` Copy this and send it to Claude: <button type="button" id="pkcopyout">Copy</button>` +
+      `<pre id="pkraw" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;margin-top:6px">${esc(JSON.stringify(j, null, 1))}</pre>`;
+  } catch (e) { PKOUT = `<b class="neg">Not read</b>: ${esc(e.message)}.`; }
+  PKBUSY = false; pkDraw();
+}
+$("pkb").onclick = () => { if ($("pk").style.display === "none") pkOpen(); else $("pk").style.display = "none"; };
+pkHash();
 load();
 // Priced again when the page comes back on screen after a while (the server answers the same question inside a minute from memory).
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && Date.now() - (D.priced || 0) > 5 * 60 * 1000) load(); });
