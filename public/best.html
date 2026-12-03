@@ -216,7 +216,7 @@ function pkPanel(c) {
     return `<div class="r${b.x >= top - 1e-9 ? " top" : ""}"${sides ? ` title="${esc(sides)}"` : ""}><span title="${esc(b.book)}">${bookMark(b.book)}</span>` +
       `<b title="${b.x.toFixed(2)}x${p ? " · " + pct(p * b.x - 1) + " at this slip's fair value" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b><b>${b.fv > 1 ? pkAm(b.fv) : "—"}</b>${hold}<small>${note}</small></div>`;
   }).join("");
-  return `<div class="pk"><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at) + " ago" : ""}</div>` +
+  return `<div class="pk"><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + (ago(serverNow() - e.at) === "now" ? "now" : ago(serverNow() - e.at) + " ago") : ""}</div>` +
     (got.length ? `<div class="r hd"><span>Book</span><span>SGP</span><span>FV</span><span>Hold</span><span></span></div>` + rows :
       `<div class="r"><small style="grid-column:1/-1">${e ? esc(e.why || "No sportsbook prices these legs together") : "Not asked yet: press Fetch Pikkit"}</small></div>`) + `</div>`;
 }
