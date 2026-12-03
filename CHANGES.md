@@ -2,6 +2,12 @@
 
 ## 2026-12-03 session
 
+### Same-game parlays only, from Pikkit and Kalshi's history
+Max, 12-3: "this also seems like a lot of CFB bets. all of the tools bets should be SGPs. if they aren't, i dont want them".
+- **Pikkit**: a Novig bet is kept only if it is a same-game parlay: Pikkit's `is_sgp`, else two legs or more all on one event (`readPikkit` `sgp`). Singles and parlays across games are not kept, and the ones kept before are let go (ledger and database); every Pikkit bet is read once more for it (`lgv` 3).
+- **Kalshi's history** ("Bring in Kalshi and Polymarket history"): a combo is kept only if its legs are two or more on one event (the middle of each market ID); the ones kept before are let go at the next read.
+- "I bet" notes and Bet button buys are the tool's own and are left as they are.
+
 ### Novig notes matched to Pikkit by game and price
 Max, 12-3 (Bet history: Novig CBB team-total notes, "no result yet"): "all of these have settled. they were yesterday". A note whose legs can't be compared leg by leg (team totals, game lines) was matched to Pikkit's bet only if both were made within five minutes at the same price to 2%; Pikkit records a bet when it syncs Novig, later than that, so each stayed two bets: the note with no result and Pikkit's copy. Now (`nvSameBet`) the same game (starts within three hours), made within six hours, the price within 3% before or after Novig's parlay fee; two like bets on one game go to the nearest dollars first (`nvSameOrder`). Each sync also matches the notes still apart from Pikkit's kept copies (the note takes Pikkit's dollars and result, the copy is let go, in the database too). Checked locally with two Belmont @ WKU bets, $100 and $50.
 

@@ -4639,8 +4639,13 @@ function nvLedgerBackfill() {
       const have = new Set(Object.values(NV_LEDGER).filter(b => b.ticker && b.via !== 'history').map(b => b.ticker));
       const haveLegs = new Set(Object.values(NV_LEDGER).filter(b => b.legkey && b.via !== 'history' && b.book === 'kalshi').map(b => b.legkey));   // kept with no ticker: known by its markets
       let n = 0;
+      const notSgp = [];
       for (const h of list) {
         if (!h || !/^KXMVE/.test(String(h.ticker || '')) || have.has(h.ticker) || !(h.yes > 0) || h.no > 0) continue;
+        // Same-game combos only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
+        // them"): every leg on one event (the market ID's middle part: KXNFLRECYDS-25DEC04KCLAR-...), two or more.
+        const evs = new Set((Array.isArray(h.legs) ? h.legs : []).map(L => String(L.id || '').split('-')[1] || '?'));
+        if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (NV_LEDGER['ks:' + h.ticker]) { delete NV_LEDGER['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }
         if (Array.isArray(h.legs) && h.legs.length && haveLegs.has(nvLegKey(h.legs))) { delete NV_LEDGER['ks:' + h.ticker]; continue; }   // combos held on the Yes side only
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
         if (!(stake > 0)) continue;
@@ -4660,7 +4665,8 @@ function nvLedgerBackfill() {
         for (const o of Object.values(NV_LEDGER)) if (o.via === 'export' && o.pic && Math.abs(o.at - at) < 4 * 86400000 && nvNear(o.stake, stake) <= 0.08 && o.legs.map(nvLegPart).sort().join(',') === parts) { delete NV_LEDGER[o.id]; break; }
         n++;
       }
-      if (n) nvLedgerSave();
+      if (notSgp.length) { SCAN_DB.dropBets(notSgp); NV_REVIEW.at = 0; console.log('[ledger] ' + notSgp.length + ' Kalshi history combos let go: not one game'); }
+      if (n || notSgp.length) nvLedgerSave();
       console.log('[ledger] Kalshi history read: ' + list.length + ' settled markets, ' + n + ' combos kept');
       done({ settled: list.length, kept: n });
     });
@@ -5081,7 +5087,7 @@ function nvPikkitFold() {
 function nvPikkitDrop(nhl) {
   const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || b.lg === 'nhl' || (nhl && nhl.has(b.xid)))).map(b => b.id);   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete NV_LEDGER[id];
-  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' imported bets let go (pictures and export files): Novig is read from Pikkit'); }
+  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, Novig NHL, and Novig bets that are not same-game parlays'); }
   return ids.length;
 }
 async function nvPikkitSync() {
@@ -5094,7 +5100,7 @@ async function nvPikkitSync() {
   // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
   // imports held, now Pikkit's, to 10,000; after it, the last week)
   // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
-  if (NV_PIKKIT.backfilled && (NV_PIKKIT.lgv || 0) < 2) NV_PIKKIT.backfilled = 0;
+  if (NV_PIKKIT.backfilled && (NV_PIKKIT.lgv || 0) < 3) NV_PIKKIT.backfilled = 0;
   const full = !NV_PIKKIT.backfilled;
   const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
@@ -5106,7 +5112,9 @@ async function nvPikkitSync() {
   // Novig's bets only (Max, 12-3: "API for Kalshi and poly. Pikkit for Novig"): Kalshi's and Polymarket's are read
   // from the accounts, and no other book is kept.
   // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
-  const novig = read.bets.filter(b => b.book === 'novig' && b.lg !== 'nhl');
+  // And same-game parlays only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
+  // them"): a single, or a parlay across games, is not kept.
+  const novig = read.bets.filter(b => b.book === 'novig' && b.lg !== 'nhl' && b.sgp);
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
@@ -5115,9 +5123,10 @@ async function nvPikkitSync() {
   for (const n of Object.values(NV_LEDGER).filter(b => b && b.via === 'note' && b.book === 'novig' && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
   if (gone.length) { SCAN_DB.dropBets(gone); NV_REVIEW.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
   out.matched = gone.length;
-  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => b.book === 'novig' && b.lg === 'nhl').map(b => b.xid)));
+  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => b.book === 'novig' && (b.lg === 'nhl' || !b.sgp)).map(b => b.xid)));
+  out.notSgp = read.bets.filter(b => b.book === 'novig' && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 2; }
+  if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 3; }
   out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]) === 'novig').length;
   out.elsewhere = read.bets.filter(b => b.book !== 'novig').length; out.full = full;
   delete out.kalshi; delete out.kalshiIn;
