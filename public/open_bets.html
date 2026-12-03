@@ -304,13 +304,16 @@ function drawTop() {
   else if (D && !BUSY) { $("upd").className = ""; $("upd").textContent = "updated " + clock(D.priced || D.now); }
   return errs;
 }
+const pnlOf = b => (b.done === "won" ? (b.pays || 0) - b.in : -b.in);
 function render() {
   $("lock").style.display = "none"; $("wrap").style.display = "";
   const errs = drawTop();
-  const bets = D.bets.map(b => {
+  const all = D.bets.map(b => {
     const ok = b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip;
     return Object.assign({}, b, { ok, ev: ok ? b.p * b.pays - b.in : null, ev0: b.p0 > 0 && b.pays > 0 && !b.warn ? b.p0 * b.pays - b.in : null });
   });
+  // A finished game's bets the box score has settled while the book has not yet: their own group, out of the totals.
+  const fin = all.filter(b => b.done), bets = all.filter(b => !b.done);
   const sum = (l, f) => l.reduce((t, b) => t + f(b), 0);
   const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok);
   const up = ok.filter(b => !b.begun), live = ok.filter(b => b.begun);
@@ -324,6 +327,7 @@ function render() {
     `<div class="row">Pays <b>${d(pays)}</b> <span class="mut">if all hit</span></div>` +
     (off.length && ok.length ? `<div class="foot">Expected is on the ${ok.length} priced bets (${d(okRisk)}); ${off.length} can't be priced.</div>` : "")
     : `<div class="row mut">No open bets.</div>`;
+  if (fin.length) $("sum").innerHTML += `<div class="foot">${fin.length} finished bet${fin.length === 1 ? "" : "s"} not in these totals: ${(() => { const w = fin.filter(b => b.done === "won").length; return `${w}–${fin.length - w}, ${sd(sum(fin, pnlOf))} by the box scores`; })()}, waiting on the book to settle.</div>`;
 
   // Things to know: errors first, then what the last sync found.
   const fixed = bets.filter(b => b.warn);
@@ -363,23 +367,24 @@ function render() {
     const shut = !!SHUT[id];
     return `<div class="sec${shut ? " shut" : ""}" data-sec="${id}"><span class="t"><i>▾</i> ${title} (${list.length})</span>` +
       `<span class="v">${total === null ? `<small>${d(sum(list, b => b.in))} at risk</small>` : `<span class="${cls(total)}">${sd(total)}</span>`}</span></div>` +
-      (shut ? "" : list.sort(SORT === "move" && id !== "off" ? byMove : byStart).map(card).join(""));
+      (shut ? "" : list.sort(SORT === "move" && id !== "off" && id !== "fin" ? byMove : byStart).map(card).join(""));
   };
   $("rows").innerHTML = (ok.some(b => b.ev0 !== null) ? `<div class="sortbar">Sort <button type="button" data-sort="time" class="${SORT === "time" ? "on" : ""}">Game time</button><button type="button" data-sort="move" class="${SORT === "move" ? "on" : ""}">Biggest EV moves</button></div>` : "") +
-    group("up", "Upcoming", up, sum(up, b => b.ev)) + group("live", "Live", live, sum(live, b => b.ev)) + group("off", "Can't price", off, null);
+    group("up", "Upcoming", up, sum(up, b => b.ev)) + group("live", "Live", live, sum(live, b => b.ev)) + group("off", "Can't price", off, null) +
+    group("fin", "Finished · waiting on the book", fin, sum(fin, pnlOf));
 }
 // A card: book, who, when; the legs; stake → payout and the one EV. Opened: EV when bet, CLV, fair odds, legs, notes.
 function card(b) {
   const key = keyOf(b), open = OPEN.has(key), cash = cashOf(b);
   const name = b.called ? "Not the board's game" : b.player || b.title || b.label || "Bet";
   const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? b.label : "";
-  const meta = [b.called ? "" : b.team, b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
+  const meta = [b.called ? "" : b.team, b.done ? "final" : b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
   const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
   const badge = cash && cash.take > 0 ? `<span class="badge cash">CASH OUT</span>` : b.warn ? `<span class="badge bad">⚠</span>` : "";
   // EV% when bet → EV% now, and the move in points: what is going up or down at a glance.
   const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
-  const right = b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
-  const under = b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
+  const right = b.done ? `<span class="ev ${b.done === "won" ? "pos" : "neg"}">${b.done === "won" ? "Won" : "Lost"} ${sd(pnlOf(b))}</span>` : b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
+  const under = b.done ? `<div class="was">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
     `<div class="h"><span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span><span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
     (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
@@ -433,7 +438,7 @@ $("co").addEventListener("click", e => {
   const tr = e.target.closest("tr[data-go]");
   if (!tr) return;
   const k = tr.dataset.go, b = D.bets.find(x => keyOf(x) === k);
-  if (b) SHUT[!(b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip) ? "off" : b.begun ? "live" : "up"] = false;
+  if (b) SHUT[b.done ? "fin" : !(b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip) ? "off" : b.begun ? "live" : "up"] = false;
   OPEN.add(k); render();
   const el = [...document.querySelectorAll(".bet")].find(x => x.dataset.k === k);
   if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });

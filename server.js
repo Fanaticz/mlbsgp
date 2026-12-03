@@ -3966,7 +3966,7 @@ async function nvOpenBets(notes, kalshiOk) {
     const stake = truth && truth.stake > 0 ? truth.stake : Number(b.stake), x = truth && truth.x > 1 ? truth.x : Number(b.x) > 1 ? Number(b.x) : null;
     items.push({ id: 'n:' + String(b.id || b.key), book: nvPoly(String(b.board || '')) ? 'polymarket' : onK ? 'kalshi' : row && row.book === 'dk' ? 'dk' : row && row.book === 'prophetx' ? 'prophetx' : 'novig', note: true, board: String(b.board || ''), row, live: !!onNow, was: led && Array.isArray(led.legs) ? nvLegsWhenBet([led]) : null, close: led ? nvCloseOf([led]) : null,
       player: String(b.player || ''), team: String(b.team || ''), label: String(b.label || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null,
-      in: stake, fees: 0, pays: x ? stake * x : null, no: false, p0: nvProbOf(Number(b.fair)), legs0: null, typed: truth && Number(b.stake) !== stake ? Number(b.stake) : null });
+      in: stake, fees: 0, pays: x ? stake * x : null, no: false, p0: nvProbOf(Number(b.fair)), legs0: null, typed: truth && Number(b.stake) !== stake ? Number(b.stake) : null, got: (truth && truth.got) || (led && led.got) || null });
   }
   // The open bets an export file brought in (nvLedgerImport; the ledger is the owner's, so with the Kalshi passcode
   // only). Open: no result in the file, and its game not five hours gone (a day and a half after it was made
@@ -3980,7 +3980,7 @@ async function nvOpenBets(notes, kalshiOk) {
       const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
       items.push({ id: 'x:' + b.xid, book: b.book, bookName: b.bookName || '', file: true, pic: !!b.pic, pk: b.src === 'pikkit', board: (seen && seen.league) || b.board || '', row, live: !!seen, was: null, close: nvCloseOf([b]),
         player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
-        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean) });
+        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
     }
   }
   // one review per script and league
@@ -4029,6 +4029,9 @@ async function nvOpenBets(notes, kalshiOk) {
     const out = { id: it.id, book: it.book, bookName: it.bookName || undefined, file: !!it.file, pic: !!it.pic || undefined, pk: !!it.pk || undefined, typed: it.typed || undefined, note: !!it.note, board: it.board, ticker: it.ticker || null, player: it.player, team: it.team, label: it.label, title: it.title || '',
       starts: it.starts, in: it.in, fees: it.fees, pays: it.pays, p0: it.p0, p: it.no ? null : p, fresh: !!fresh, begun: !!it.begun, closed: !!close, at: fresh ? got.at * 1000 : close ? close.at : row && row.at ? row.at * 1000 : null, why: tooGood ? (why ? why + '. ' : '') + tooGood[0].toUpperCase() + tooGood.slice(1) : why, legs,
       warn: !!(tooGood || (fresh && got.note)), skip: !!tooGood,
+      // A game that is over, its legs' numbers read off the box score while the book has not settled the bet yet
+      // (Max, 12-3: "A lot are settled"): 'won' or 'lost' as the box score has it, and the legs' numbers.
+      done: it.begun && Array.isArray(it.got) ? BOX.resOf(it.got) || undefined : undefined, got: it.begun && Array.isArray(it.got) ? it.got : undefined,
       // The slip's price now, for CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what
       // the book last answered for these legs, on a board's own row (a pass asks it; the row a bet carries holds the
       // price it was bought at), with when. No quote is asked here.
@@ -4047,6 +4050,7 @@ let NV_REVIEW = { key: '', at: 0, body: null, busy: null };
 app.post('/api/nba/open-bets', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const kc = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
+  if (kc.ok) nvLedgerGrade().catch(() => {});   // a finished game's bets read off the box score (shown at the next load)
   const notes = (req.body || {}).bets;
   const key = require('crypto').createHash('sha256').update(JSON.stringify([kc.ok, notes || null])).digest('hex');
   const send = () => res.json(Object.assign({}, NV_REVIEW.body, { kalshi: Object.assign({}, NV_REVIEW.body.kalshi, { asked: kc.ok, off: !NV_KALSHI_ON, wrong: !kc.ok && !!req.get('X-Kalshi-Key') && NV_KALSHI_ON }), priced: NV_REVIEW.at }));
@@ -4751,7 +4755,7 @@ let NV_GRADING = false;
 async function nvLedgerGrade() {
   if (NV_GRADING) return;
   const now = Date.now();
-  const open = Object.values(NV_LEDGER).filter(b => !b.got && BOX.SPORT[b.lg] && b.starts && b.starts + 4 * 3600000 < now && b.starts > now - 10 * 86400000 && BOX.gradable(b.legs));
+  const open = Object.values(NV_LEDGER).filter(b => !b.got && BOX.SPORT[b.lg] && b.starts && b.starts + 2 * 3600000 < now && b.starts > now - 10 * 86400000 && BOX.gradable(b.legs));
   if (!open.length) return;
   NV_GRADING = true;
   let n = 0;
@@ -4761,7 +4765,7 @@ async function nvLedgerGrade() {
       try { g = await BOX.got(b.lg, { player: b.player, label: b.label, legs: b.legs, starts: b.starts }); } catch (e) { console.log('[ledger] box scores not read: ' + e.message); break; }
       if (g.got) { b.got = g.got; n++; }   // (not final yet, or nothing of it found: nothing)
     }
-    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' bet(s) given their legs\' box-score numbers'); }
+    if (n) { nvLedgerSave(); NV_REVIEW.at = 0; console.log('[ledger] ' + n + ' bet(s) given their legs\' box-score numbers'); }
   } catch (e) { console.log('[ledger] box scores stopped: ' + e.message); }
   NV_GRADING = false;
   return n;
