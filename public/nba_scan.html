@@ -75,7 +75,8 @@
   .dc.bad { color:var(--neg); border-color:var(--neg); }
   a.nv { color:inherit; text-decoration:underline; text-decoration-color:var(--muted); text-underline-offset:3px; white-space:nowrap; }
   a.nv:hover { text-decoration-color:var(--txt); }
-  a.nv:has(.axx) { white-space:normal; } a.nv .axx { display:inline-block; width:100%; text-decoration:none; }   /* the multiplier under the odds, not underlined */
+  a.nv:has(.axx) { white-space:normal; } .slip a.nv small.axx, a.nv small.axx { display:inline-block; width:100%; text-decoration:none; }
+  .nvx { display:inline-block; vertical-align:top; }   /* Novig's price beside a slip: its multiplier under its own odds, not under the mark */   /* the multiplier under the odds, not underlined */
   .re.spin { animation:respin 0.9s linear infinite; opacity:.6; }
   @keyframes respin { to { transform:rotate(360deg); } }
   .more { flex:none; margin-left:8px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px;
@@ -683,7 +684,7 @@ function bookLink(c, b, e, text) {
 // Novig's price under a Kalshi, Polymarket or ProphetX slip's own (Max, 12-2: always show Novig), in amber where it pays at least as much.
 function novigBeside(c, none) {
   const e = booksOf(c).novig, here = BK[ownBook(c)];
-  if (e && e.x > 1) return `${bookMark("novig")} <span class="${e.x >= c.slip_x ? "nvb" : ""}" title="What Novig's slip pays for the same legs${e.x >= c.slip_x ? ": at least what " + here + " pays" : ""}${Math.abs(e.at - (c.at || 0) * 1000) > 90000 ? ", asked " + ago(serverNow() - e.at) : ""}">${bookLink(c, "novig", e, ax(e.x))}</span>`;
+  if (e && e.x > 1) return `${bookMark("novig")} <span class="nvx${e.x >= c.slip_x ? " nvb" : ""}" title="What Novig's slip pays for the same legs${e.x >= c.slip_x ? ": at least what " + here + " pays" : ""}${Math.abs(e.at - (c.at || 0) * 1000) > 90000 ? ", asked " + ago(serverNow() - e.at) : ""}">${bookLink(c, "novig", e, axc(e.x))}</span>`;
   return c.stub || c.ghost ? null : `<span title="${esc(e && e.why ? e.why : none)}">${bookMark("novig")} —</span>`;
 }
 // Another book pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear; 12-2: any
