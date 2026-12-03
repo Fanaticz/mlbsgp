@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Novig "I bet": one press, no dollars
+Max, 12-3: "Maybe a 'I bet' button on Novig and then it does a match? ... We can remove $$ bet now from Novig." A Novig slip's I bet is one button with no amount box: it notes the slip now (the time, the price, the fair value, the board row that the close is priced from), with the QK $ as a stand-in. The Pikkit sync matches it by its legs (`nvSameBet`: same player and legs within three hours) and gives it Pikkit's dollars and result; the note keeps its own time and fair value. Pressed again on a noted slip it does nothing (✓); × in the opened row takes it off. ProphetX and Polymarket keep their boxes.
+
 ### Imports gone from Bet history too
 Max, 12-3: "Yes remove import from bet history too". The Import bets button and its picture and file reading are off Bet history, and the server's `POST /api/nba/bet-import` is retired with the picture reader behind it (`nvPictureCards`, `nvLedgerPicture`, the old picture-to-Novig migration). `nvLedgerImport` stays: the Pikkit sync keeps its bets with it. Bet history labels Pikkit's bets "from Pikkit", not "from the export file".
 

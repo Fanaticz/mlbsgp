@@ -968,7 +968,12 @@ function nslip(c, on, last) {
   const pmMsg = pm && KMSG.get(rk(c)) ? `<span class="kmsg">${esc(KMSG.get(rk(c)))}</span>` : "";
   const tag = pmBtn ? pmBtn(left) + pmMsg : !qk ? pmMsg : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
     `<span class="ktag no" title="What is already on this name on Novig and Kalshi covers this slip's QK $">NO ROOM</span>` + pmMsg;
-  const save = c.ghost || c.stub ? "" : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
+  // Novig (Max, 12-3: "an I bet button on Novig and then it does a match ... we can remove $$ bet now from Novig"):
+  // one press notes the slip at this moment (the time, the price and the fair value shown) with no dollars typed.
+  // The Pikkit sync then finds the bet by its legs (nvSameBet) and gives the note Pikkit's dollars; until then it
+  // holds the QK $ as a stand-in.
+  const nvOnly = book === "Novig";
+  const save = c.ghost || c.stub ? "" : nvOnly ? `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-rec="${left > 0 ? left : Math.max(1, Math.round(qk))}" data-verb="I bet" title="Notes this bet now: the time, the price and the fair value shown (it places nothing). The dollars come from Pikkit at the next sync, which finds the bet by its legs.${mine.length ? " Noted already: take it off with the × in the opened row." : ""}">${mine.length ? "I bet ✓" : "I bet"}</button>` : `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${left}" min="0" step="1" inputmode="decimal" placeholder="${left > 0 ? "other $" : "stake $"}" value="${esc(typed)}"` +
     ` title="The amount you bet on ${book}, if not the one on the button." />` +
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
@@ -1890,8 +1895,10 @@ function render() {
     // "I bet $49" on a Novig slip: saved on this device at the price shown, the box's amount or the tag's.
     rowsEl.querySelectorAll("[data-nadd]").forEach(b => b.onclick = () => {
       const k = b.dataset.nadd, c = rowBy(k), box = b.closest(".s3").querySelector(".stake");
-      const stake = parseFloat(KSTAKE.get(k)) || parseFloat(box.dataset.rec);
-      if (!c || !(stake > 0)) return box.focus();
+      // (Novig's has no box: its stand-in dollars are on the button, and Pikkit's replace them)
+      const stake = box ? parseFloat(KSTAKE.get(k)) || parseFloat(box.dataset.rec) : parseFloat(b.dataset.rec);
+      if (!c || !(stake > 0)) return box && box.focus();
+      if (!box && liveBets().some(x => x.key === c.key)) return;   // noted already: one press is one note
       KSTAKE.delete(k); document.activeElement.blur();
       bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake, x: c.slip_x, fair: c.fair, starts: c.starts, row: c } });
     });
