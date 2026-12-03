@@ -2548,6 +2548,34 @@ def _combo_file():
     return os.path.join(d, "kalshi_combos.json")
 
 
+# Every combo made on the account, by its ticker, kept 8 days (Max, 12-3: show "Combo creations (7d) N / 5,000"
+# on the Kalshi and Polymarket tabs). kalshi_created.json / polymarket_created.json beside the boards; the server
+# counts the last 7 days. A ticker already in it is not counted again (making an existing combo returns its ticker).
+def note_created(book, ticker):
+    if not ticker:
+        return
+    f = os.path.join(os.path.dirname(_combo_file()), f"{book}_created.json")
+    try:
+        with open(f) as h:
+            seen = json.load(h)
+        if not isinstance(seen, dict):
+            seen = {}
+    except (OSError, ValueError):
+        seen = {}
+    if ticker in seen:
+        return
+    now = time.time()
+    seen = {k: v for k, v in seen.items() if isinstance(v, (int, float)) and now - v < 8 * 86400}
+    seen[ticker] = now
+    try:
+        tmp = f + f".{os.getpid()}"
+        with open(tmp, "w") as h:
+            json.dump(seen, h)
+        os.replace(tmp, f)
+    except OSError:
+        pass
+
+
 def combos():
     global _COMBOS
     if _COMBOS is None:
@@ -2595,6 +2623,7 @@ def ask(c, a, fresh=False):
     elif ticker:
         combos()[ck] = [ticker, time.time()]
         CREATED["made"] += 1
+        note_created("kalshi", ticker)
         CREATED["row"] = 0
     elif st == 429:
         CREATED["refused"] += 1
@@ -2945,6 +2974,7 @@ def place(c, a, stake, min_x, min_ev):
             break
     if not ticker:
         return None, f"the combo could not be created: {d.get('code') or d.get('message') or st}"
+    note_created("kalshi", ticker)
     # Makers answer for the size asked, and the board's price was asked at --stake ($100): a larger
     # stake is often quoted lower and nothing was bought (Max, 11-27: Burrow, $134 at 3.21x, "now pays
     # 2.81x"). When the full stake's answer misses the price, the board's own size is asked once more,

@@ -535,6 +535,7 @@ def ask(c, a):
         return None, f"the combo was not created: {st} {d.get('message') or d.get('error') or ''}".strip()
     if combo.get("state") not in (None, "INSTRUMENT_STATE_OPEN"):
         return None, f"the combo is not open ({combo.get('state')})"
+    K.note_created("polymarket", sym)
     c["combo"] = sym
     _pace("post", POST_S)
     st, d = call("POST", "/v1/rfqs", {"symbol": sym, "cashOrderQty": f"{a.stake:.4f}", "restRemainder": False})
@@ -863,6 +864,7 @@ def place(c, a, stake, min_x, min_ev):
         return None, f"not bet: the combo is not open ({combo.get('state')})"
     if c.get("combo") and c["combo"] != sym:
         return None, "not bet: Polymarket's combo for these legs is not the one the row was priced on. Press ↻, then bet"
+    K.note_created("polymarket", sym)
     c["combo"] = sym
     pos0, cost0 = position(sym)
     if pos0 is UNREAD:
