@@ -54,6 +54,7 @@
   .px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
   .px b { display:block; font-size:15px; font-weight:600; color:var(--txt); }
   .px b a { color:inherit; }
+  .px .axx { display:block; font-size:11px; font-weight:400; color:var(--muted); line-height:1.2; }
   .px small { display:block; font-size:11.5px; color:var(--muted); }
   .px.top { border-color:var(--pos); background:rgba(62,207,110,.1); }
   .px.top b, .px.top small { color:var(--pos); }
@@ -144,6 +145,10 @@ const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sp
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
+// A slip price as American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x".
+// In a price cell: the multiplier on a small line under the American odds, to fit the column.
+const axc = x => { const t = ax(x).split(" · "); return t.length > 1 ? `${t[0]}<small class="axx">${t[1]}</small>` : t[0]; };
+const ax = x => { x = Number(x); if (!(x > 1)) return (x || 0).toFixed(2) + "x"; const q = 1 / x; return am(q >= 0.5 ? -100 * q / (1 - q) : 100 * (1 - q) / q) + " · " + x.toFixed(2) + "x"; };
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 90 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -177,8 +182,8 @@ function cell(c, b, top) {
   const e = c.books && c.books[b], p = fairP(c);
   if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small></small></div>`;
   const old = serverNow() - e.at > 30 * 60000;
-  return `<div class="px${top && e.x >= top - 1e-9 ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${e.x.toFixed(2)}x, asked ${ago(serverNow() - e.at)} ago">` +
-    `<b>${link(c, b, e, e.x.toFixed(2) + "x")}</b><small>${p ? pct(p * e.x - 1) : ""}${old ? " · " + ago(serverNow() - e.at) : ""}</small></div>`;
+  return `<div class="px${top && e.x >= top - 1e-9 ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${ax(e.x)}, asked ${ago(serverNow() - e.at)} ago">` +
+    `<b>${link(c, b, e, axc(e.x))}</b><small>${p ? pct(p * e.x - 1) : ""}${old ? " · " + ago(serverNow() - e.at) : ""}</small></div>`;
 }
 function legsOf(c) {
   return (c.legs || []).map(L => `<span class="lg">${esc(L.text || `${L.stat} ${L.side === "under" ? "u" : "o"}${L.line}`)} <b>${am(L.fair)}</b></span>`).join("");
@@ -191,10 +196,10 @@ function slipRow(c) {
   if (best && best.ev > 0) {
     if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
       const armed = ARM && ARM.k === k;
-      act = `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" title="Buys this slip on ${BK[best.b]} now for $${size} (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${size}` : `Bet $${size} on ${BK[best.b]}`} at ${best.x.toFixed(2)}x</button>`;
+      act = `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" title="Buys this slip on ${BK[best.b]} now for $${size} (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${size}` : `Bet $${size} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
     } else {
       const h = hrefOf(c, best.b, best);
-      act = h ? `<a class="ab" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${best.x.toFixed(2)}x · $${size}</a>` : "";
+      act = h ? `<a class="ab" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : "";
     }
   }
   const busy = BUSY.has(k);
@@ -297,7 +302,7 @@ async function bet(k) {
     const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
       body: JSON.stringify({ league: best.board, wide: false, key: best.key, stake, x: best.x }) });
     const j = await r.json().catch(() => ({}));
-    MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${Number(j.bet.x).toFixed(2)}x`) :
+    MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${ax(j.bet.x)}`) :
       r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
   } catch (_) { MSG.set(k, `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
   BETTING = false;

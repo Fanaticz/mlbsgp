@@ -412,7 +412,7 @@ function more(b, cash) {
     cell("EV " + fairWord, b.ok ? sgn(b.ev) : "—", then === null ? "none when bet" : `was ${sgn(b.ev0)}`, b.ok ? cls(b.ev) : "",
       (b.closed ? "At the fair chance read just before the start" : "At today's fair chance") + "; under it, the same at the fair chance when the bet was made" + (b.p0r > 0 ? " (its legs' prices of that day, joined at today's correlation)" : "")) +
     cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
-      clv === null ? "No price for this slip now: it is on no board, and no cash-out was read for it." : `What $1 paid when bet (${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${clv.now.toFixed(2)}x) − 1`) +
+      clv === null ? "No price for this slip now: it is on no board, and no cash-out was read for it." : `What $1 paid when bet (${am(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${am(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`) +
     cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? am(b.p) : "—", b.p0 > 0 ? `${am(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
       b.closed ? "The fair chance read in the last minutes before the game started" : "The slip's fair price at today's lines") + `</div>`;
   // Each leg at its fair price when bet → now, coloured where it has moved half a point or more.
