@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- scan_books.py (Fetch all 4 books): NFL player props are looked up by name on every book (Novig, Kalshi, Polymarket, ProphetX), on one or two players of a game: a leg whose text starts with a last name ("Mahomes 22+ CMP") is that player's, the rest the row's player's. Checked live on Kenneth Walker (Mahomes 22+ CMP · 3+ REC): Novig, Polymarket and ProphetX found both legs; Kalshi rightly has no 22+ (only 18+/23+/28+). ProphetX's NFL lookup needs no key.
+
 - Fetch all 4 books: a book that a board of its own lists the same slip on (same player, legs' stat/line/side) is asked by that board's row, with its own markets. Before, a book other than the row's was found only for one player's NBA props, so a Novig NFL row showed Kalshi/Polymarket "—" even for a slip bought on Polymarket (Kenneth Walker, Mahomes 22+ CMP · 3+ REC). Slip signature moved to nvSlipSig (shared with My bets).
 
 - Kalshi NFL lines board: each game line keeps Novig's outcome ids even when Novig's book on it is too wide (or one-sided) to price the leg off. A slip with such a leg (Goff 3+ pass TDs + DET team total Over 31.5: Novig's 31.5 book is 7c wide) had no Novig id for it, so neither the board nor Fetch all 4 books could ask Novig (it quotes 3.12x).

@@ -18,9 +18,12 @@ A slip is the same bet on another book only when every leg is there on the same 
 side. The legs are found:
   - on the row's own book, as the row has them;
   - on Novig, by the Novig outcome ids the row already carries (each leg's "nv"), for any kind of slip;
-  - otherwise by the player's name, and only for one player's own NBA props (points, rebounds, assists,
-    threes, the combined stats, steals, blocks). A slip with a game line in it, two players, or another
-    league is not looked up on a book that did not price it: that book's answer says so.
+  - otherwise by the players' names: one player's own NBA props (points, rebounds, assists, threes, the
+    combined stats, steals, blocks), or NFL player props (receptions, yards, touchdowns, passing and
+    rushing) on one or two players of a game, a leg that starts with a last name ("Mahomes 22+
+    completions") being that player's and the rest the row's player's (12-3: a Novig NFL stack's Kalshi,
+    Polymarket and ProphetX were never asked). A slip with a game line in it, or another league, is not
+    looked up on a book that did not price it: that book's answer says so.
 A book lists one game a player (the soonest); where that is not the row's game the book is not asked.
 A book whose key is not on the server is not asked either.
 """
@@ -40,6 +43,9 @@ import novig  # noqa: E402
 BOOKS = ("novig", "kalshi", "polymarket", "prophetx")
 NAME = {"novig": "Novig", "kalshi": "Kalshi", "polymarket": "Polymarket", "prophetx": "ProphetX"}
 PROPS = ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "stl", "blk", "stk")   # one player's NBA props, by every script's own code
+NFL_PROPS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry")   # NFL player props, the same
+WORD_NFL = {"rec": "receptions", "yds": "receiving yards", "td": "touchdowns", "att": "pass attempts", "cmp": "completions",
+            "pyds": "passing yards", "ptd": "passing TDs", "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards"}
 WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "PRA", "pr": "points + rebounds",
         "pa": "points + assists", "ra": "rebounds + assists", "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 SAME_GAME_MS = 12 * 3600 * 1000   # the books' start times for one game are within this (Kalshi's is worked out)
@@ -62,22 +68,63 @@ def side_of(L):
 
 def words(L):
     s, line = L.get("stat"), L.get("line")
-    if s in WORD and isinstance(line, (int, float)):
-        return f"{math.floor(line) + 1}+ {WORD[s]}" if side_of(L) == "over" else f"under {line:g} {WORD[s]}"
+    w = WORD.get(s) or WORD_NFL.get(s)
+    if w and isinstance(line, (int, float)):
+        return f"{math.floor(line) + 1}+ {w}" if side_of(L) == "over" else f"under {line:g} {w}"
     return L.get("text") or "a leg"
 
 
-def generic(row, league):
-    """[(stat, line, side)] for one player's own NBA props, or None: the slip can't be looked up by name."""
-    who = str(row.get("player") or "")
-    if league != "nba" or not who or " + " in who or row.get("kind") in ("mates", "mate", "game"):
+def leg_owner(L):
+    """The last name a leg's text starts with ("Mahomes 22+ completions" -> "Mahomes"), or None: the row's player's."""
+    t = str(L.get("text") or "").strip()
+    w = t.split(" ", 1)[0] if " " in t else ""
+    if not w or not w[0].isalpha() or not w[0].isupper() or w.lower() in ("under", "over", "anytime", "no", "yes"):
         return None
+    return w
+
+
+def generic(row, league):
+    """[(who, stat, line, side)] for one player's own NBA props, or NFL props on one or two players (who None:
+    the row's player; else the last name the leg names), or None: the slip can't be looked up by name."""
+    who = str(row.get("player") or "")
+    if league not in ("nba", "nfl") or not who or " + " in who or row.get("kind") in ("mates", "mate", "game"):
+        return None
+    ok = PROPS if league == "nba" else NFL_PROPS
     out = []
     for L in row.get("legs") or []:
-        if L.get("stat") not in PROPS or not isinstance(L.get("line"), (int, float)):
+        if L.get("stat") not in ok or not isinstance(L.get("line"), (int, float)):
             return None
-        out.append((L["stat"], float(L["line"]), side_of(L)))
+        out.append((leg_owner(L) if league == "nfl" else None, L["stat"], float(L["line"]), side_of(L)))
     return out or None
+
+
+def find_who(props, row, w, book):
+    """The player a leg is on, in a book's props ({norm name: {"name", "game", "stats", ...}}): the row's
+    player where w is None, else the one player of his game whose last name is w."""
+    me = props.get(novig.norm(row["player"]))
+    if w is None:
+        if not me:
+            raise No(f"{NAME[book]} has no props up for {row['player']}")
+        return me
+    k = novig.norm(w)
+    hits = [v for v in props.values() if novig.norm(v["name"].split()[-1] if v["name"].split()[-1].lower().strip(".") not in ("jr", "sr", "ii", "iii", "iv") else v["name"].split()[-2]) == k
+            and (not me or v.get("game") == me.get("game"))]
+    if len(hits) != 1:
+        raise No(f"{NAME[book]} has no props up for {w}" if not hits else f"{NAME[book]}: more than one {w} in the game")
+    return hits[0]
+
+
+def lookup(gen, row, props, book):
+    """[(the book's prop row for the leg, side, the row's leg)] for every leg, or raises No."""
+    out = []
+    for (w, s, line, sd), L in zip(gen, row["legs"]):
+        who = find_who(props, row, w, book)
+        same_game(row, who.get("starts"), book)
+        k = next((k for k in who["stats"].get(s, []) if k["line"] == line), None)
+        if not k:
+            raise No(f"{NAME[book]} does not list {(w + ' ') if w else ''}{words(L)}")
+        out.append((k, sd, L))
+    return out
 
 
 def same_game(row, starts, book):
@@ -87,7 +134,7 @@ def same_game(row, starts, book):
 
 def need(gen, book):
     if gen is None:
-        raise No(f"not looked up on {NAME[book]}: only one player's own NBA props are")
+        raise No(f"not looked up on {NAME[book]}: only NBA and NFL player props are")
     return gen
 
 
@@ -95,15 +142,23 @@ def on_novig(row, own, gen, find):
     ids = [L.get("id") if own == "novig" else L.get("nv") for L in row["legs"]]
     if not all(ids):
         gen = need(gen, "novig")
-        markets = novig.fetch("NBA", tuple({s for s, _, _ in gen}))
-        _, rows = novig.ladder(markets, row["player"])
-        if not rows:
-            raise No("Novig has no props up for him")
+        nfl = any(s in NFL_PROPS for _, s, _, _ in gen)
+        markets = novig.fetch("NFL" if nfl else "NBA", tuple({s for _, s, _, _ in gen}))
         ids = []
-        for (s, line, sd), L in zip(gen, row["legs"]):
+        for (w, s, line, sd), L in zip(gen, row["legs"]):
+            name = row["player"]
+            if w:
+                names = {novig.player_name(m) for m in markets}
+                hit = [n for n in names if novig.norm(n.split()[-1]) == novig.norm(w)]
+                if len(hit) != 1:
+                    raise No(f"Novig has no props up for {w}" if not hit else f"Novig: more than one {w}")
+                name = hit[0]
+            _, rows = novig.ladder(markets, name)
+            if not rows:
+                raise No(f"Novig has no props up for {w or 'him'}")
             r = next((r for r in rows.get(s, []) if r["line"] == line and r["ids"].get(sd)), None)
             if not r:
-                raise No(f"Novig does not list {words(L)}")
+                raise No(f"Novig does not list {(w + ' ') if w else ''}{words(L)}")
             same_game(row, r.get("starts"), "novig")
             ids.append(r["ids"][sd])
     if find:
@@ -120,19 +175,12 @@ def on_kalshi(row, own, gen, find):
         legs = [{"id": L["id"], "event": L["event"], "yes": L.get("yes", True)} for L in row["legs"]]
     else:
         gen = need(gen, "kalshi")
-        series = {k: v for k, v in dict(K.SERIES, **K.NEST_SERIES, **K.STOCK_SERIES).items() if v in {s for s, _, _ in gen}}
-        if len(series) < len({s for s, _, _ in gen}):
+        want = {s for _, s, _, _ in gen}
+        nfl = bool(want & set(NFL_PROPS))
+        series = {k: v for k, v in (K.NFL_SERIES if nfl else dict(K.SERIES, **K.NEST_SERIES, **K.STOCK_SERIES)).items() if v in want}
+        if len(set(series.values())) < len(want):
             raise No("Kalshi has no market for one of these stats")
-        who = K.kalshi_props(None, series).get(novig.norm(row["player"]))
-        if not who:
-            raise No("Kalshi has no props up for him")
-        same_game(row, who["starts"], "kalshi")
-        legs = []
-        for (s, line, sd), L in zip(gen, row["legs"]):
-            k = next((k for k in who["stats"].get(s, []) if k["line"] == line), None)
-            if not k:
-                raise No(f"Kalshi does not list {words(L)}")
-            legs.append({"id": k["ticker"], "event": k["event"], "yes": sd == "over"})
+        legs = [{"id": k["ticker"], "event": k["event"], "yes": sd == "over"} for k, sd, _ in lookup(gen, row, K.kalshi_props(None, series), "kalshi")]
     if find:
         return {"ids": [L["id"] for L in legs]}
     if not (os.environ.get("KALSHI_KEY_ID", "").strip() and os.environ.get("KALSHI_PRIVATE_KEY", "").strip()):
@@ -156,16 +204,9 @@ def on_polymarket(row, own, gen, find):
         legs, url = [{"id": L["id"], "sell": bool(L.get("sell"))} for L in row["legs"]], row.get("url")
     else:
         gen = need(gen, "polymarket")
-        who = P.poly_props(sizes=False, stocks=True).get(novig.norm(row["player"]))
-        if not who:
-            raise No("Polymarket has no props up for him")
-        same_game(row, who["starts"], "polymarket")
-        legs = []
-        for (s, line, sd), L in zip(gen, row["legs"]):
-            k = next((k for k in who["stats"].get(s, []) if k["line"] == line), None)
-            if not k:
-                raise No(f"Polymarket does not list {words(L)}")
-            legs.append({"id": k["ticker"], "sell": sd != "over"})
+        nfl = any(s in NFL_PROPS for _, s, _, _ in gen)
+        props = P.poly_props(sizes=False, league="nfl") if nfl else P.poly_props(sizes=False, stocks=True)
+        legs = [{"id": k["ticker"], "sell": sd != "over"} for k, sd, _ in lookup(gen, row, props, "polymarket")]
     if find:
         return {"ids": [L["id"] for L in legs]}
     if not (os.environ.get("POLYMARKET_KEY_ID", "").strip() and os.environ.get("POLYMARKET_SECRET_KEY", "").strip()):
@@ -184,19 +225,24 @@ def on_prophetx(row, own, gen, find):
                                                   **{k: L[k] for k in ("outcome", "qline") if L.get(k) is not None}) for L in row["legs"]]}
     else:
         gen = need(gen, "prophetx")
-        if not (os.environ.get("PROPHETX_ACCESS_KEY") and os.environ.get("PROPHETX_SECRET_KEY")):
-            raise Unasked("ProphetX's key is not on the server")
-        who = X.px_lines().get(novig.norm(row["player"]))
-        if not who:
-            raise No("ProphetX has no props up for him")
-        same_game(row, who["starts"], "prophetx")
-        legs = []
-        for (s, line, sd), L in zip(gen, row["legs"]):
-            r = next((r for r in who["lines"].get(s, []) if r["line"] == line), None)
-            if not r:
-                raise No(f"ProphetX does not list {words(L)}")
-            legs.append({"id": r[sd], "market": r["market"], "side": sd, "line": line})
-        c = {"event": who["event"], "legs": legs}
+        if any(s in NFL_PROPS for _, s, _, _ in gen):   # (its NFL markets are read with no key)
+            got = lookup(gen, row, X.px_nfl_props(), "prophetx")
+            legs = [X.px_leg({"id": k["ticker"], "yes": sd == "over", "side": sd, "line": k["line"]}) for k, sd, _ in got]
+            c = {"event": got[0][0]["event"], "legs": legs}
+        else:
+            if not (os.environ.get("PROPHETX_ACCESS_KEY") and os.environ.get("PROPHETX_SECRET_KEY")):
+                raise Unasked("ProphetX's key is not on the server")
+            who = X.px_lines().get(novig.norm(row["player"]))
+            if not who:
+                raise No("ProphetX has no props up for him")
+            same_game(row, who["starts"], "prophetx")
+            legs = []
+            for (_, s, line, sd), L in zip(gen, row["legs"]):
+                r = next((r for r in who["lines"].get(s, []) if r["line"] == line), None)
+                if not r:
+                    raise No(f"ProphetX does not list {words(L)}")
+                legs.append({"id": r[sd], "market": r["market"], "side": sd, "line": line})
+            c = {"event": who["event"], "legs": legs}
     ids = [L["id"] for L in c["legs"]]
     if find:
         return {"ids": ids}
