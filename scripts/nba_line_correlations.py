@@ -62,8 +62,8 @@ from _write import write_json  # noqa: E402  keeps the old file when only the da
 GAMES = os.path.join(ROOT, "public", "data", "nba_game_lines.json")
 BOXES = os.path.join(ROOT, "public", "data", "nba_game_boxes.json")
 OUT = os.path.join(ROOT, "public", "data", "nba_line_correlations.json")
-SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
-SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary"
+SITE = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/summary"
 CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events"
 BUCKETS = [(0, 4), (4, 8), (8, 12), (12, 99)]   # by the closing spread, points
 # ESPN's abbreviations for the 30 clubs. Rows in the games file carry no team

@@ -96,7 +96,7 @@ def fetch_americas(first, last):
         by_day = {}
         for y in range(first, last + 1):
             try:
-                d = get_json(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{espn}/scoreboard?dates={y}&limit=1000")
+                d = get_json(f"https://site.web.api.espn.com/apis/site/v2/sports/soccer/{espn}/scoreboard?dates={y}&limit=1000")
             except Exception as e:
                 print(f"{lg} {y}: {e}", file=sys.stderr)
                 continue
@@ -140,7 +140,7 @@ def fetch_americas(first, last):
         def corners(w):
             e = w[3]
             try:
-                s = get_json(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{espn}/summary?event={e['id']}")
+                s = get_json(f"https://site.web.api.espn.com/apis/site/v2/sports/soccer/{espn}/summary?event={e['id']}")
                 by = {t["team"]["displayName"]: {x["name"]: x["displayValue"] for x in t.get("statistics", [])} for t in s["boxscore"]["teams"]}
                 h, a = by[e["home"]], by[e["away"]]
                 if int(h.get("totalShots") or 0) + int(a.get("totalShots") or 0) == 0:

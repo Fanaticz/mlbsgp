@@ -53,7 +53,7 @@ from _write import write_json  # noqa: E402  keeps the old file when only its "b
 GAMES = os.path.join(ROOT, "public", "data", "nba_dunk_games.json")
 OUT = os.path.join(ROOT, "public", "data", "nba_first_dunk.json")
 FIXTURE = os.path.join(HERE, "fixtures", "first_dunk_case.json")
-SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={}"
+SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={}"
 
 CURVE_MIN = 24        # minutes of the game with a per-minute on-floor curve
 GAME_MIN = 48
