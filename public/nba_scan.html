@@ -980,8 +980,9 @@ function nslip(c, on, last) {
     ` title="Buys this combo on Polymarket now: the QK $ left on this name, or the stake typed in the box. Not placed if Polymarket's price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : amt > 0 ? `Bet $${amt.toLocaleString()}` : "Bet a typed $"} at ${c.slip_x.toFixed(2)}x</button>`) : null;
   const pmMsg = pm && KMSG.get(rk(c)) ? `<span class="kmsg">${esc(KMSG.get(rk(c)))}</span>` : "";
-  const tag = pmBtn ? pmBtn(left) + pmMsg : !qk ? pmMsg : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
-    pmMsg;
+  // No green "BET $272 ↗" tag on a book this page can't bet (Max, 12-3: "I can't bet through Novig"): the price
+  // already opens the book with the legs on the slip, and the size column says the room left ("$272 left").
+  const tag = pmBtn ? pmBtn(left) + pmMsg : pmMsg;
   // Novig (Max, 12-3: "an I bet button on Novig and then it does a match ... we can remove $$ bet now from Novig"):
   // one press notes the slip at this moment (the time, the price and the fair value shown) with no dollars typed.
   // The Pikkit sync then finds the bet by its legs (nvSameBet) and gives the note Pikkit's dollars; until then it
