@@ -41,7 +41,8 @@
 
   .board { padding:0 12px 24px; }
   .row, .head { display:grid; align-items:center; gap:0 12px; padding:9px 10px;
-    grid-template-columns:minmax(190px,1.5fr) minmax(170px,1.3fr) repeat(6, minmax(58px,.5fr)) 46px; }
+    grid-template-columns:minmax(190px,1.5fr) minmax(170px,1.3fr) repeat(6, minmax(58px,.5fr)) 132px; }
+  /* the last column holds the age, ↻ and Discord: at 46px the Discord button ran off the screen (Max, 12-3) */
   .head { position:sticky; top:53px; background:var(--panel); color:var(--muted); font-weight:600; font-size:11px;
     text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); z-index:4; }
   .head .num, .row .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
