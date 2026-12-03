@@ -216,7 +216,6 @@
   .slip .kb.go { background:var(--pos); border-color:var(--pos); color:#0f1419; }
   .slip .kb.main { font-size:12.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
   .pkl { font-size:12px; color:var(--muted); margin:4px 0 0; padding:0 2px; } .pkl b { color:var(--txt); } .pkl .pkp b { color:var(--pos); }
-  .bookfv { font-size:12.5px; color:var(--muted); margin:6px 0 2px; } .bookfv b { color:var(--txt); }
   .lg small.near { opacity:.75; }
   .slip .kb.stayre { color:var(--neg); border-color:var(--neg); white-space:nowrap; }   /* where Bet was, on a slip that fell under fair (STAY) */
   /* A Bet button pressed once: armed, waiting for the second press in the same place (kalshiBet). */
@@ -1324,45 +1323,6 @@ function sharpText(L) {
   }
   return "";
 }
-// The slip at each book's legs (Max, 12-3): where a book has a line on every leg's own number, the slip's chance at
-// that book's fair values, joined at the correlation that gives this row's own chance from its own legs. Two legs only.
-function invPhi(p) {   // Acklam's inverse normal
-  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924],
-    b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857],
-    c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878],
-    d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742], lo = 0.02425;
-  if (p < lo) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
-  if (p > 1 - lo) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
-  const q = p - 0.5, r = q * q;
-  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
-}
-function copula(r, pa, pb) {   // P(both) under a Gaussian copula: pa pb + (1/2pi) of the integral over [0, asin r] (Drezner)
-  const h = invPhi(pa), k = invPhi(pb), t1 = Math.asin(Math.max(-0.9999, Math.min(0.9999, r))), n = 64;
-  let sum = 0;
-  for (let j = 0; j <= n; j++) {
-    const t = t1 * j / n, w = j === 0 || j === n ? 1 : j % 2 ? 4 : 2, cs = Math.cos(t);
-    sum += w * Math.exp(-(h * h + k * k - 2 * h * k * Math.sin(t)) / (2 * cs * cs));
-  }
-  return pa * pb + sum * (t1 / n / 3) / (2 * Math.PI);
-}
-function rowR(c, pa, pb) {   // the r that gives the row's chance from its own legs
-  let lo = -0.99, hi = 0.99;
-  for (let j = 0; j < 40; j++) { const m = (lo + hi) / 2; copula(m, pa, pb) < c.j ? lo = m : hi = m; }
-  return (lo + hi) / 2;
-}
-function bookFv(c) {
-  if (!(c.j > 0 && c.j < 1) || !c.legs || c.legs.length !== 2) return "";
-  const p = c.legs.map(L => L.p);
-  if (!p.every(x => x > 0 && x < 1)) return "";
-  const r = rowR(c, p[0], p[1]), x = c.slip_x > 1 ? c.slip_x : null;
-  const out = Object.keys(SHARPBK).map(b => {
-    const q = c.legs.map(L => L.sharp && L.sharp.fv && L.sharp.fv[b] ? L.sharp.fv[b][legSide(L)] : null);
-    if (!q.every(v => v > 0 && v < 1)) return null;
-    const j = copula(r, q[0], q[1]);
-    return `${SHARPBK[b]} <b>${amTxt(amOf(j))}</b>${x ? ` <small>(${pct(j * x - 1)} at ${x.toFixed(2)}x)</small>` : ""}`;
-  }).filter(Boolean);
-  return out.length ? `<div class="bookfv" title="Not a sportsbook's SGP price. Our fair value for the slip rebuilt from each sportsbook's single-leg prices (Pinnacle's and FanDuel's own two-way lines on each leg, vig out), joined at the same correlation (r ${(r >= 0 ? "+" : "−") + Math.abs(r).toFixed(2)}) as this row's fair value. A check on the exchange-based leg prices. Shown where the book has a line on every leg's own number.">FV from book legs (r ${(r >= 0 ? "+" : "−") + Math.abs(r).toFixed(2)}): ${out.join(" · ")}</div>` : "";
-}
 const sharpWarn = c => (c.legs || []).some(L => L.sharp && L.sharp.warn) ? `<span class="rough" title="The sportsbooks and the exchanges are over 3 points apart on a leg: it is priced at the lower of the two. Open the row to see both.">⚠</span>` : "";
 let KBETTING = false;
 // A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh
@@ -1824,7 +1784,7 @@ function detail(c) {
   // sportsbooks' leg prices, the prediction markets, the sportsbooks via Pikkit, then Fetch PM and Fetch Pikkit.
   // The bet itself is on the row; a note of a bet with dollars can be taken off here with its ×.
   const form = mine.some(b => b.stake > 0) ? `<div class="betform">` + mine.filter(b => b.stake > 0).map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${b.x.toFixed(2)}x` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell or cancel anything.">×</button></span>`).join("") + `</div>` : "";
-  return `<div class="det"><div class="lgs">${legs}</div>${bookFv(c)}${tech}${booksPanel(c)}${form}</div>`;
+  return `<div class="det"><div class="lgs">${legs}</div>${tech}${booksPanel(c)}${form}</div>`;
 }
 
 function render() {
