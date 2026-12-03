@@ -108,6 +108,12 @@
   .bks .bkr.pkr { grid-template-columns:92px 64px 64px 1fr; }
   .bks .pkseen { font-size:11.5px; color:var(--muted); margin:2px 0 4px; } .bks .pkseen pre { max-height:220px; overflow:auto; white-space:pre-wrap; font-size:11px; user-select:text; }
   .bks .pkcopy { margin:4px 0; background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  /* Pikkit rows (Max, 12-3: "make it tighter on PC, no need to wrap explanations"): one line each on a wide
+     screen, the four prices after the note; on a phone the prices go under it. */
+  .bks .bkr.pkr { padding:1px 0; }
+  .bks .bkr.pkr small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .bks .pksd::before { content:" · "; }
+  @media (max-width:700px) { .bks .bkr.pkr small { white-space:normal; } .bks .pksd { display:block; } .bks .pksd::before { content:""; } }
   .bks .pkhd { font-size:11px; text-transform:uppercase; letter-spacing:.04em; padding-bottom:0; }
   /* My bets: the strip above the board, the badges on rows and the form in an
      open row. body.nobets hides all of it (for a screenshot). */
@@ -719,7 +725,7 @@ function pkPanel(c) {
     const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${pkAm(o.x)}${o.adj ? "*" : ""}`).join(" · ") : "";
     const fv = b.fv > 1 ? `<b title="${esc(`Its prices on every combination: ${sides}. Hold ${(b.hold * 100).toFixed(1)}%. Worst case of four ways to take it out: ${pkAm(b.fv)} (${b.fv.toFixed(2)}x)` + (b.fvs ? `. Multiplicative ${pkAm(b.fvs.mult)}, additive ${pkAm(b.fvs.add)}, power ${pkAm(b.fvs.pow)}, Shin ${pkAm(b.fvs.shin)}.` : "."))}">${pkAm(b.fv)}</b>` : `<b title="${esc(b.fvWhy || "")}${sides ? esc(" · " + sides) : ""}">—</b>`;
     // (Max, 12-3: three books "prices 3 of the 4 combinations": on a phone there is no hover, so the four are written out)
-    const more = b.fv > 1 ? `${b.hold > 0.3 ? `<span class="adj" title="A dear market: with this much hold, the four ways of taking it out differ more">high hold · </span>` : ""}worst case (${PKFVBY[b.fvBy] || ""}) · hold ${(b.hold * 100).toFixed(1)}%${x ? ` · ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at its FV` : ""}<br>${esc(sides)}` : esc(b.fvWhy || "") + (sides ? `<br>${esc(sides)}` : "");
+    const more = b.fv > 1 ? `${b.hold > 0.3 ? `<span class="adj" title="A dear market: with this much hold, the four ways of taking it out differ more">high hold · </span>` : ""}worst case (${PKFVBY[b.fvBy] || ""}) · hold ${(b.hold * 100).toFixed(1)}%${x ? ` · ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at its FV` : ""}<span class="pksd">${esc(sides)}</span>` : esc(b.fvWhy || "") + (sides ? `<span class="pksd">${esc(sides)}</span>` : "");
     return `<div class="bkr pkr"><span class="bn">${esc(b.book)}</span><b title="${b.x.toFixed(2)}x">${pkAm(b.x)}</b>${fv}<small>${b.adj ? `<span class="adj" title="Pikkit marks this price as adjusted">adjusted · </span>` : ""}${more}</small></div>`;
   }).join("");
   const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
