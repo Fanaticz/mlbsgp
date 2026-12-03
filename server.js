@@ -5585,7 +5585,7 @@ async function nvPkPrice(league, row) {
     if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
     const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
     if (bs.status !== 200 || !opts) { if (!c) return { why: 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''), ids }; asked.push(null); continue; }
-    if (!c) raw = nvPkRaw(bs.data);
+    if (!c) raw = nvPkRaw(bs.data); else if (raw) raw.push('combination ' + (c + 1) + ' (' + legIds.join(',') + '): ' + opts.map(o => String(o.institution_name || '?') + ' ' + JSON.stringify(o.odds) + (o.adjustments ? ' adj ' + JSON.stringify(o.adjustments).slice(0, 160) : '') + (o.sgp_error ? ' ' + o.sgp_error : '')).join(' | '));
     asked.push(opts.map(o => {
       const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
       if (o.suspended) return { book, why: 'suspended' };
@@ -5594,15 +5594,22 @@ async function nvPkPrice(league, row) {
       return x > 1 ? Object.assign({ book, x: Math.round(x * 1000) / 1000 }, o.adjustments ? { adj: true } : {}) : { book, why: 'no price' };
     }));
   }
-  const name = (cmb) => cmb.map((f, i) => { const L = row.legs[i], sd = nvLegSide(L) === 'under' ? 'under' : 'over'; return (f ? (sd === 'over' ? 'U' : 'O') : (sd === 'over' ? 'O' : 'U')); }).join('/');
+  const name = (cmb) => cmb.map((f, i) => { const L = row.legs[i], sd = nvLegSide(L) === 'under' ? 'under' : 'over'; const yn = /^(td|dd|TD|double-double)$/.test(String(L.stat || '')), o = f ? (sd === 'over' ? 'U' : 'O') : (sd === 'over' ? 'O' : 'U'); return yn ? (o === 'O' ? 'Y' : 'N') : o; }).join('/');
   const books = asked[0].map(b => {
     const out = Object.assign({}, b);
     if (!sides) { out.fvWhy = row.legs.length > 3 ? 'over 3 legs: the other sides not asked' : 'a leg has no other side on Pikkit'; return out; }
-    const xs = asked.map(a => { const e = a && a.find(o => o.book === b.book); return e && e.x > 1 ? e.x : null; });
-    out.sides = xs.map((x, c) => ({ s: name(combos[c]), x }));
+    const es = asked.map(a => a && a.find(o => o.book === b.book)), xs = es.map(e => (e && e.x > 1 ? e.x : null));
+    out.sides = xs.map((x, c) => Object.assign({ s: name(combos[c]), x }, es[c] && es[c].adj ? { adj: true } : {}));
     if (!(b.x > 1)) return out;
     if (xs.some(x => !x)) { out.fvWhy = 'prices ' + xs.filter(Boolean).length + ' of the ' + xs.length + ' combinations'; return out; }
-    Object.assign(out, nvPkFv(xs));
+    // (Max, 12-3: Fanatics 6+ CAR · 1+ TD at +520 read as FV +837 with a 51% hold: "I doubt they had no TD"). A
+    // combination Pikkit marks adjusted was priced on other legs than asked; a hold past 35% means one of the prices
+    // is not what it says. Either way the book gets no FV, its prices still shown.
+    const adj = out.sides.filter(o => o.adj).map(o => o.s);
+    if (adj.length) { out.fvWhy = 'Pikkit adjusted ' + adj.join(', ') + ' (priced on other legs)'; return out; }
+    const fv = nvPkFv(xs);
+    if (fv.hold > 0.35 || fv.hold < -0.02) { out.fvWhy = 'hold ' + (fv.hold * 100).toFixed(0) + '%: a combination\'s price is off'; out.holdOff = fv.hold; return out; }
+    Object.assign(out, fv);
     return out;
   }).sort((a, b) => (b.x || 0) - (a.x || 0));
   const cand = row.legs.map((L, i) => 'leg ' + (i + 1) + ' (' + want[i] + ') picks on Pikkit: ' + pool.filter(o => nvPkKey(o.L, o.L.who, nfl) === want[i] || nvPkKey(o.L, o.L.who, nfl) === flip(want[i] || '')).map(o => o.id + (o.id === ids[i] ? '*' : '') + ' ' + (o.L.side || '') + ' ' + o.odds + (o.brand ? ' book ' + o.brand : '')).join(' | '));
