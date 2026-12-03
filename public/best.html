@@ -60,7 +60,9 @@
   .px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
   .px b { display:block; font-size:15px; font-weight:600; color:var(--txt); }
   .px b a { color:inherit; }
-  .px .axx { display:block; font-size:11px; font-weight:400; color:var(--muted); line-height:1.2; }
+  /* on a PC the multiplier in brackets beside the price, "+182 (2.82x)"; on a phone on a small line under it (Max, 12-3) */
+  .px b { white-space:nowrap; }
+  .px .axx { display:inline; font-size:12px; font-weight:400; color:var(--muted); }
   .px small { display:block; font-size:11.5px; color:var(--muted); }
   .px.top { border-color:var(--pos); background:rgba(62,207,110,.1); }
   .px.top b, .px.top small { color:var(--pos); }
@@ -111,6 +113,9 @@
     .shead { display:none; }
     .grid { grid-template-columns:minmax(0,1fr) 74px 58px 62px 20px; }
     .grid > .px { display:none; }
+    .px b { white-space:normal; }
+    .px .axx { display:block; font-size:11px; line-height:1.2; }
+    .px .axx .pp, .px .bev { display:none; }
     .grid > .px.top { display:block; order:0; }
     .px.top b::before { content:none; }
     .books4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:8px; }
@@ -218,7 +223,7 @@ const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
 // A slip price as American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x".
 // In a price cell: the multiplier on a small line under the American odds, to fit the column.
-const axc = x => { const t = ax(x).split(" · "); return t.length > 1 ? `${t[0]}<small class="axx">${t[1]}</small>` : t[0]; };
+const axc = x => { const t = ax(x).split(" · "); return t.length > 1 ? `${t[0]}<small class="axx"><span class="pp"> (</span>${t[1]}<span class="pp">)</span></small>` : t[0]; };
 const ax = x => { x = Number(x); if (!(x > 1)) return (x || 0).toFixed(2) + "x"; const q = 1 / x; return am(q >= 0.5 ? -100 * q / (1 - q) : 100 * (1 - q) / q) + " · " + x.toFixed(2) + "x"; };
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 90 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
@@ -252,12 +257,12 @@ const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href
 function cell(c, b, top) {
   const e = c.books && c.books[b], p = fairP(c);
   if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small></small></div>`;
-  // The best price is its price alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m
-  // doesn't belong there either"): its EV is the Best EV column's. The others keep their EV under the price. How long
+  // On a phone the best price is its price alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m
+  // doesn't belong there either"): its EV is the Best EV column's. On a PC every box has its EV (Max, 12-3: "on PC, its fine to show the EV % for each book under"). The others keep their EV under the price. How long
   // ago a price was asked is on hover; one over 30 minutes old is dimmed.
   const old = serverNow() - e.at > 30 * 60000, best = top && e.x >= top - 1e-9;
   return `<div class="px${best ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${ax(e.x)}${p ? ", " + pct(p * e.x - 1) + " EV" : ""}, asked ${ago(serverNow() - e.at)} ago">` +
-    `<b>${link(c, b, e, axc(e.x))}</b>${!best && p ? `<small>${pct(p * e.x - 1)}</small>` : ""}</div>`;
+    `<b>${link(c, b, e, axc(e.x))}</b>${p ? `<small${best ? ' class="bev"' : ""}>${pct(p * e.x - 1)}</small>` : ""}</div>`;
 }
 function legsOf(c) {
   // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
