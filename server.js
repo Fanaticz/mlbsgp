@@ -5627,7 +5627,9 @@ async function nvPkPlayer(sid, name) {
     if (id) NV_PK_PID.set(k, { at: Date.now(), id });
   }
   if (!id) return { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name };
-  const o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
+  let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
+  // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
+  if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
   const out = { at: Date.now(), id, odds: o.status === 200 ? o.data : null, why: o.status === 200 ? null : 'Pikkit had no odds for ' + name + ' (' + o.status + ')' };
   NV_PK_PLAYER.set(k, out);
   return out;
@@ -5907,7 +5909,7 @@ async function nvPkLinesRun() {
 }
 function nvPkLinesAsk(name) {
   const k = nvNorm(name), e = NV_PKL.get(k);
-  if (e && Date.now() - (e.tried || e.at) < NV_PKL_TTL) return false;
+  if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 60000)) return false;   // a failed read is tried again after a minute
   if (!NV_PKL_Q.some(n => nvNorm(n) === k)) NV_PKL_Q.push(name);
   nvPkLinesRun();
   return true;
