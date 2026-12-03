@@ -4862,13 +4862,19 @@ async function nvLedgerFill() {
   if (!SCAN_DB.on || NV_FILLING) return;
   const now = Date.now();
   // (fill 2: the legs' fair values with them, and a bet matched by its legs where no sig of a scan's is its own)
-  const want = Object.values(NV_LEDGER).filter(b => b && b.starts && b.starts + 3600000 < now && b.starts > now - 5 * 86400000 && b.fill !== 2 && b.at);
+  // An open bet with no fair value when bet (a Pikkit bet of any kind: NFL, a game line, two players; Max, 12-3:
+  // "Yes. All sorts") is looked up too, for that alone, every few minutes for its first hour or until one is found:
+  // its close waits for its game.
+  const isDone = b => b.starts + 3600000 < now;
+  const want = Object.values(NV_LEDGER).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
+    ? b.fill !== 2
+    : !b.res && !(b.p0 > 0) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
   if (!want.length) return;
   NV_FILLING = true;
   try {
     const sigsOf = b => [nvBetSig(b), b.key && b.board ? nvBookOf(b.board) + ':' + b.board + ':' + b.key : ''].filter(Boolean);
     const sigs = [...new Set(want.flatMap(sigsOf))];
-    const from = Math.min(...want.map(b => Math.min(b.at, b.starts))) - 6 * 3600000, to = Math.max(...want.map(b => b.starts));
+    const from = Math.min(...want.map(b => Math.min(b.at, b.starts))) - 6 * 3600000, to = Math.max(...want.map(b => isDone(b) ? b.starts : Math.min(b.starts, b.at + 5 * 60000)));
     const all = sigs.length ? await SCAN_DB.readings(sigs, from, to) : [];
     const bySig = new Map(), bySlip = new Map();
     for (const o of all) { (bySig.get(o.sig) || bySig.set(o.sig, []).get(o.sig)).push(o); }
@@ -4881,7 +4887,9 @@ async function nvLedgerFill() {
       const slips = await SCAN_DB.slipsOn(days, lgs);
       for (const b of lost) {
         const d = nvEtDay(b.starts), mine = nvNamesOf(b);
-        const same = slips.filter(s => s.day === d && s.lg === b.lg && nvLegOrder(b.legs, s.legs));
+        // (an NFL slip: by its game lines' teams too, which the legs' match leaves out: KC moneyline is not LAR's)
+        const nfl = b.lg === 'nfl' ? nvNflSig(b) : '';
+        const same = slips.filter(s => s.day === d && s.lg === b.lg && nvLegOrder(b.legs, s.legs) && (!nfl || !nvNflSig(s) || nvNflSig(s) === nfl));
         // a slip naming players: every one of them is the bet's; a slip of game lines only: taken only where it is the one such slip with these legs
         let hits = same.filter(s => { const theirs = nvNamesOf(s); return theirs.size > 0 && [...theirs].every(n => mine.has(n)); });
         if (!hits.length) { const games = same.filter(s => nvNamesOf(s).size === 0); hits = new Set(games.map(s => s.sig)).size === 1 ? games : []; }
@@ -4893,11 +4901,12 @@ async function nvLedgerFill() {
     let n = 0, got = 0;
     for (const b of want) {
       const obs = [...sigsOf(b).flatMap(k => bySig.get(k) || []), ...(slipOf.get(b.id) || []).flatMap(id => bySlip.get(id) || [])]
-        .filter(o => o.p > 0 && o.p < 1 && Math.abs(o.at - b.starts) < 12 * 3600000);
+        .filter(o => o.p > 0 && o.p < 1 && (Math.abs(o.at - b.starts) < 12 * 3600000 || (o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)));   // (an NFL bet is made days before)
       const mine = list => (list.some(o => o.book === b.book) ? list.filter(o => o.book === b.book) : list);
       // a reading's legs' fair values in the bet's legs' order (the slip's legs, where the reading came by the slip)
       const legsP = o => { if (!Array.isArray(o.legs_p)) return null; const sl = slipLegs.get(o.slip); const ord = sl ? nvLegOrder(b.legs, sl) : b.legs.map((_, i) => i); return ord ? ord.map(j => (o.legs_p[j] > 0 ? o.legs_p[j] : null)) : null; };
-      const pre = mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
+      const done = isDone(b);
+      const pre = done && mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
       if (pre) {
         b.closeScan = { p: pre.p, x: pre.x || null, at: pre.at, board: pre.board, legs: legsP(pre) || undefined };
         if (!b.close || b.close.src === 'scan') b.close = { p: pre.p, at: pre.at, x: pre.x || null, src: 'scan', legs: legsP(pre) || undefined };
@@ -4910,6 +4919,7 @@ async function nvLedgerFill() {
         if (lp && Array.isArray(b.legs)) b.legs.forEach((L, i) => { if (!(L.p > 0) && lp[i]) { L.p = lp[i]; L.psrc = 'scan'; } });
         if (!b.r && Number.isFinite(at0.r)) b.r = at0.r;
       }
+      if (!done) { b.p0try = now; b.p0tries = (b.p0tries || 0) + 1; if (at0) got++; n++; continue; }
       if (obs.length) got++;
       b.fill = 2; b.filled = obs.length ? now : 'none';
       n++;
@@ -4925,6 +4935,7 @@ if (NV_LEDGER_FILE) {
     for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) n++;
     if (n) nvLedgerSave();
     nvLedgerClose().catch(() => {});
+    nvLedgerFill().catch(() => {});   // (an open bet's fair value when bet, from the scans' readings)
   }, 4 * 60 * 1000).unref();
   const nvLedgerResults = () => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerTrim(); };
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
