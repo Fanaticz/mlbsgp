@@ -324,7 +324,8 @@
   .tabl b { color:var(--txt); font-weight:600; }
   .tabl .hot { color:var(--neg); }
   /* The All tab gathers every board: no pass of its own, no pair or game filter. */
-  body.all #mode, body.all #game, body.all #now, body.all #pair { display:none !important; }
+  /* (Its kind filter shows when the tab has kinds to pick: a Kalshi or Polymarket group's are its boards' together.) */
+  body.all #game, body.all #now { display:none !important; }
   /* The Kalshi NBA tab gathers the four NBA boards the same way, and its Fetch prices all four. */
   body.all.grp #now { display:inline-block !important; }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
@@ -357,8 +358,6 @@
     #league { flex:1 1 100%; overflow-x:auto; scrollbar-width:none; }
     #league::-webkit-scrollbar { display:none; }
     #league button { flex:1 0 auto; padding:6px 7px; white-space:nowrap; }
-    #mode { flex:none; }
-    #mode button { padding:6px 10px; }
     input[type=search] { flex:1 1 40%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:29px; padding:0 8px; }
     input::placeholder { font-size:12px; }
@@ -463,10 +462,6 @@
     <button data-league="kalshisoccer" hidden title="Soccer (EPL and La Liga, where Kalshi lists team corners): the soccer tab's corner slips asked as Kalshi combos, every leg priced off Pinnacle. A probe. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
   </div>
   <i class="brk b0"></i>
-  <div class="toggle" id="mode">
-    <button data-mode="plays" class="on">Plays</button>
-    <button data-mode="all">All combos</button>
-  </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <select id="pair" title="Show one kind of combo" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px">
   </select>
@@ -568,7 +563,16 @@ const PAIR_OPTS = {
   kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"]],
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
-PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;   // ProphetX NFL: the Kalshi NFL boards' slips, the same filters
+PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;
+// A Kalshi or Polymarket group tab: its boards' kinds together, plus three legs (Max, 12-3: "why does Novig
+// have an All pairs drop down ... but no other book does"). The filter works on the rows, whichever board.
+for (const [g, bs] of Object.entries({ kalshinbaall: ["kalshinba3", "kalshinba", "kalshinbatri"], kalshinflall: ["kalshinfl", "kalshinflline", "kalshinfltri"],
+                                       kalshipolynbaall: ["kalshipolynba3", "kalshipolynba"], kalshipolynflall: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"] })) {
+  const seen = new Set(), opts = [];
+  for (const o of bs.flatMap(b => PAIR_OPTS[b] || [])) if (!seen.has(o[0])) { seen.add(o[0]); opts.push(o); }
+  if (bs.some(b => /tri$/.test(b))) opts.push(["n3", "Three legs"]);
+  PAIR_OPTS[g] = opts;
+}   // ProphetX NFL: the Kalshi NFL boards' slips, the same filters
 // Each league's correlations page, behind the Correlations link.
 const CORR = { nfl: "nfl.html", pxnfl: "nfl.html", nflladder: "nfl.html", nhl: "nhl.html", nhllines: "nhl.html" };
 function pairOpts() {
@@ -1450,7 +1454,7 @@ function lock(msg) {
 const LS = XPAGE ? "nbaPxScan" : PPAGE ? "nbaPolyScan" : KPAGE ? "nbaKalshiScan" : LPAGE ? "nbaLadderScan" : "nbaNovigScan";
 try {
   const v = JSON.parse(localStorage.getItem(LS) || "{}");
-  if (v.mode === "all") MODE = "all";
+  // Plays / All combos is gone (Max, 12-3: only Novig had it): every tab lists down to Min EV. Set it under 0 for more.
   // NHL and NHL Lines are hidden (11-13): ~800 test slips, none above fair.
   // "cfb": Novig's CFB tab is off (Max, 11-27), so a page last left on it opens on the first tab
   if (PAIR_OPTS[v.league] && !v.league.startsWith("nhl") && v.league !== "cfb" && pageOf(v.league) === PAGE) LEAGUE = v.league;
@@ -2266,14 +2270,6 @@ async function poll() {
   }
 }
 
-document.querySelectorAll("#mode button").forEach(b => {
-  b.classList.toggle("on", b.dataset.mode === MODE);
-  b.onclick = () => {
-    MODE = b.dataset.mode; save();
-    document.querySelectorAll("#mode button").forEach(o => o.classList.toggle("on", o === b));
-    render();
-  };
-});
 document.getElementById("search").oninput = render;
 // Auto-scan's sports: the server's while it is on, else this device's last pick (every sport the first time).
 const ASPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", soccer: "Soccer" };
@@ -2322,14 +2318,12 @@ document.querySelectorAll("#league button").forEach(b => { if (pageOf(b.dataset.
 if (LPAGE) {
   document.title = "Ladder SGP Scanner";
   document.querySelector("h1").textContent = "Ladder SGP scanner";
-  document.getElementById("auto").hidden = true;   // the Ladder boards are Fetch only
   if (!KKEY) kalshiAsk();
   document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
 }
 if (XPAGE) {
   document.title = "ProphetX SGP Scanner";
   document.querySelector("h1").textContent = "ProphetX SGP scanner";
-  document.getElementById("auto").hidden = true;   // Fetch only
   // Behind the Kalshi passcode, as the Ladder and Polymarket pages are (Max, 12-2).
   if (!KKEY) kalshiAsk();
   document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
@@ -2337,10 +2331,15 @@ if (XPAGE) {
 if (KPAGE) {
   document.title = PPAGE ? "Polymarket SGP Scanner" : "Kalshi SGP Scanner";
   document.querySelector("h1").textContent = PPAGE ? "Polymarket SGP scanner" : "Kalshi SGP scanner";
-  document.getElementById("auto").hidden = true;
   if (!KKEY) kalshiAsk();
   document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
 }
+// Every page's tabs are named alike (Max, 12-3: "why is it called All / NBA / NBA Team on Novig but other books
+// say Kalshi NBA / Kalshi NFL"): the sport and board alone, the page's title naming the venue. The full name
+// stays in the tooltip and everywhere else (the status line, a row's board on My bets).
+document.querySelectorAll("#league button").forEach(b => { const t = b.textContent.replace(/^(Kalshi|Polymarket|ProphetX) /, ""); if (t !== b.textContent) { b.title = b.textContent + (b.title ? ": " + b.title : ""); b.textContent = t; } });
+// The Auto-scan button is on every page (it was the Novig page's alone): it is the one Auto-scan on the server,
+// and the line under the header says whether it prices this tab.
 if (LPAGE) document.getElementById("now").title = "Run one pass: every slip is sent to Novig's pricers as a live auction, and each one Novig prices is then asked of Kalshi as the same combo (a request for quote; nothing is bought). While a pass runs, this button stops it.";
 bookHead();
 const go = league => {

@@ -31,6 +31,7 @@
   input[type=search] { width:170px; }
   input[type=number] { width:62px; margin-left:4px; }
   label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+  .btn.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #fetch { background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:600; }
   #fetch.stop { background:none; color:var(--accent); }
@@ -152,6 +153,7 @@
   <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
   <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
+  <button type="button" class="btn" id="hidebets" title="Hide or show your own bets on this page (each player's money line), for a screenshot. The same switch as the scanner tabs'.">Hide my bets</button>
   <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. Rows fill in as each book answers.">Fetch all 4</button>
 </div>
 <form class="lock" id="lock" style="display:none">
@@ -261,7 +263,11 @@ function onName(n) {
 }
 const sizeOf = c => { const b = c._best || priced(c)[0]; return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
 // the card's line, in the main tab's words (nba_scan.html ncard)
+// Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
+let HIDEBETS = false;
+try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 function moneyLine(n, cs) {
+  if (HIDEBETS) return "";
   const k = onName(n), d = v => "$" + Math.round(v).toLocaleString();
   const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
   const togo = first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0, over = cap > 0 && k.on > cap * 1.15;
@@ -400,6 +406,7 @@ function render() {
   }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}</span>` + rsLine();
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
+  const hb = document.getElementById("hidebets"); hb.textContent = HIDEBETS ? "Bets hidden · show" : "Hide my bets"; hb.classList.toggle("on", HIDEBETS);
   const running = S.status.some(s => s.scanning);
   const f = document.getElementById("fetch");
   f.textContent = running ? "Stop" : "Fetch all 4"; f.classList.toggle("stop", running);
@@ -551,6 +558,11 @@ function note(k) {
   noteBet({ key, board, player: c.player, team: c.team, label: c.label, stake, x: best.x, fair: c.fair, starts: c.starts, row: c });
   STK.delete(k); MSG.set(k, `Noted: $${stake} on ${BK[best.b]} at ${ax(best.x)}`); render();
 }
+document.getElementById("hidebets").onclick = () => {
+  HIDEBETS = !HIDEBETS;
+  try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
+  render();
+};
 document.getElementById("foldall").onclick = () => {
   const fold = CARDS.some(n => !isShut(n));
   for (const n of CARDS) fold ? SHUT.set(shutKey(n), Date.now()) : SHUT.delete(shutKey(n));
