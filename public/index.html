@@ -285,13 +285,13 @@ h1 em{color:var(--ac);font-style:normal;}
   <button class="sport-btn" id="sportBtnNba" type="button" onclick="setSport('nba')" aria-pressed="false"><span class="sport-dot"></span>NBA</button>
   <button class="sport-btn" id="sportBtnTennis" type="button" onclick="setSport('tennis')" aria-pressed="false"><span class="sport-dot"></span>TENNIS</button>
   -->
-  <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG SCAN</button>
+  <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG</button>
   <!-- Novig, then Kalshi, then Polymarket, then Ladder (Max, 12-1). -->
-  <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI SCAN</button>
+  <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
   <button class="sport-btn" id="sportBtnPolyScan" style="display:none" type="button" onclick="setSport('polyscan')" aria-pressed="false"><span class="sport-dot"></span>POLYMARKET</button>
   <button class="sport-btn" id="sportBtnPxScan" style="display:none" type="button" onclick="setSport('pxscan')" aria-pressed="false"><span class="sport-dot"></span>PROPHETX</button>
   <button class="sport-btn" id="sportBtnLadderScan" style="display:none" type="button" onclick="setSport('ladderscan')" aria-pressed="false"><span class="sport-dot"></span>LADDER SCAN</button>
-  <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span>OPEN BETS</button>
+  <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span>MY BETS</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
   <!-- NBA QTRS tab hidden for now (not in use). The page and JS are kept and
        ?sport=nbaqtr still opens it. Uncomment to re-enable. -->
@@ -799,7 +799,7 @@ h1 em{color:var(--ac);font-style:normal;}
 <!-- Open bets tab (?sport=openbets): every open bet at today's lines and the expected profit
      (public/open_bets.html, priced by /api/nba/open-bets). Shown with the Novig scanner's button. -->
 <div id="page-openbets" class="page" style="padding:0">
-  <iframe id="openBetsFrame" title="Open bets" data-src="open_bets.html"
+  <iframe id="openBetsFrame" title="My bets" data-src="open_bets.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
 </div>
 <div id="page-nfl" class="page" style="padding:0">

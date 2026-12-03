@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Names: My bets, and the Novig and Kalshi tabs
+Max, 12-3: "Open bets should be named something different. And remove 'scan' from the Novig and Kalshi tabs." The Open bets tab, page title and heading, and the links to it (the scanner's, Bet history's back link) now read **My bets**; the tabs read **NOVIG** and **KALSHI** (Ladder scan unchanged). Labels only: the page's address (open_bets.html), the `?sport=` names and the element ids are as they were.
+
 ### Novig "I bet": one press, no dollars
 Max, 12-3: "Maybe a 'I bet' button on Novig and then it does a match? ... We can remove $$ bet now from Novig." A Novig slip's I bet is one button with no amount box: it notes the slip now (the time, the price, the fair value, the board row that the close is priced from), with the QK $ as a stand-in. The Pikkit sync matches it by its legs (`nvSameBet`: same player and legs within three hours) and gives it Pikkit's dollars and result; the note keeps its own time and fair value. Pressed again on a noted slip it does nothing (✓); × in the opened row takes it off. ProphetX and Polymarket keep their boxes.
 
