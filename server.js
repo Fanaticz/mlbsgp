@@ -5314,6 +5314,12 @@ app.post('/api/nba/books-fetch', (req, res) => {
       if (!bk || bk === book || !ask.includes(bk)) continue;
       for (const x of Bx.rows.values()) if (Array.isArray(x.legs) && x.legs.length && !(x.starts && x.starts <= Date.now()) && nvSlipSig(x) === sig && (!alt[bk] || (x.at || 0) > (alt[bk].row.at || 0))) alt[bk] = { league: lg, row: x };
     }
+    // (a board lists only its last scan's slips: else the row an open bet on that book was made on, its markets the same)
+    if (sig) for (const b of Object.values(NV_LEDGER)) {
+      const bk = b && b.book, x = b && b.row;
+      if (!bk || bk === book || alt[bk] || !ask.includes(bk) || b.res || !x || !Array.isArray(x.legs) || !x.legs.length || x.book !== bk || (x.starts && x.starts <= Date.now()) || nvSlipSig(x) !== sig) continue;
+      alt[bk] = { league: String(b.board || ''), row: x };
+    }
     let done = false, timer = null;
     const procs = [];
     const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); res.status(code).json(body); };
