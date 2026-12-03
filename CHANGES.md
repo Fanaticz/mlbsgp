@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- The books' lines from Pikkit include the slips' own lines (Max, 12-3, Henderson's 15+ points showing only the books' 14+ and 13+): a player's read asked Pikkit only for each stat's two most even lines, so a slip on an alt line had no book price on its own line, only the nearest ones (shown, not blended in). Now every line the boards' slips have for him (up to 4 a stat, the nearest the main line first) is asked too, where Pikkit lists both sides of it; the read takes a few more slips for it. A line Pikkit has only one side of still falls back to the nearest lines.
+
 - Compare: an opened slip's legs with no text of their own read as the slip says them, "14+ PTS" for Over 13.5 points ("≤13 PTS" under) instead of "pts o13.5" (Max, 12-3, a Buddy Hield screenshot).
 
 - A leg's sportsbooks' nearest lines read as the slip says them (Max, 12-3: "instead of showing 20.5, show 21+"): Over 20.5 is "21+", Under 20.5 is "≤20"; a whole-number line stays o20 / u20. On hover too. Compare tab and the scanner tabs (utils/legbooks.js).

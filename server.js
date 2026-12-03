@@ -5824,6 +5824,22 @@ function nvPkBook(name) {
   return hit ? { key: hit[1], label: hit[2] } : { key: n.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || null, label: n.split(/\s+/)[0].slice(0, 14) };
 }
 const nvPkGap = async () => { const w = NV_PKL_LAST + NV_PKL_GAP - Date.now(); if (w > 0) await new Promise(ok => setTimeout(ok, w)); NV_PKL_LAST = Date.now(); };
+// The lines the boards' slips have for a player, by stat ({ pts: Set(14.5, 19.5) }): asked of Pikkit beside the most even
+// ones, so a slip on an alt line gets the books' price on its own line (Max, 12-3: Henderson's 15+ points showed only
+// the books' 14+ and 13+, Pikkit's two most even lines).
+const NV_PKL_WANT = 4;   // a stat's slip lines asked at most, the nearest the most even first
+function nvPkWantLines(name) {
+  const me = nvNorm(name), out = {};
+  for (const B of NV_BOARDS.values()) {
+    if (!B || !B.rows) continue;
+    for (const r of B.rows.values()) for (const L of (r && Array.isArray(r.legs) ? r.legs : [])) {
+      if (!L || L.line == null || nvNorm(L.who || r.player) !== me) continue;
+      const st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
+      if (NV_PKL_STATS.has(st) && Number.isFinite(ln)) (out[st] || (out[st] = new Set())).add(ln);
+    }
+  }
+  return out;
+}
 async function nvPkLinesRead(name) {
   const sid = NV_PIKKIT.sid;
   await nvPkGap();
@@ -5837,18 +5853,23 @@ async function nvPkLinesRead(name) {
     const S = by[st] || (by[st] = {}), e = S[ln] || (S[ln] = {});
     e[nvLegSide(p.L) === 'under' ? 'u' : 'o'] = p;
   }
-  const picked = [];   // per stat, its lines to ask, the most even first
+  const picked = [], wants = nvPkWantLines(name);   // per stat, its lines to ask: the most even first, then the slips' own
   for (const [st, ls] of Object.entries(by)) {
     const two = Object.entries(ls).filter(([, e]) => e.o && e.u).map(([ln, e]) => {
       const a = nvPkOdds(e.o.odds), b = nvPkOdds(e.u.odds);
       return { st, ln: Number(ln), e, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 };
     }).sort((x, y) => x.gap - y.gap || x.ln - y.ln);
-    if (two.length) picked.push(two.slice(0, NV_PKL_LINES));
+    if (!two.length) continue;
+    const ask = two.slice(0, NV_PKL_LINES), mid = ask[0].ln;
+    // the slips' own lines where Pikkit has both sides, the nearest the main line first
+    const own = wants[st] ? two.filter(x => wants[st].has(x.ln) && !ask.includes(x)).sort((x, y) => Math.abs(x.ln - mid) - Math.abs(y.ln - mid)).slice(0, NV_PKL_WANT) : [];
+    picked.push(ask.concat(own));
   }
   if (!picked.length) return { why: 'Pikkit has no two-way line on ' + name, lines: {} };
   const lines = {}, names = {}, seen = { slips: 0, straight: 0, opts: 0, exch: 0, moved: 0, off: 0, noOdds: 0, noName: 0, status: [] };
   const region = NV_PK_REGION || NV_PIKKIT.region || '';
-  for (let j = 0; j < NV_PKL_LINES; j++) {
+  const deep = Math.max(...picked.map(x => x.length));
+  for (let j = 0; j < deep; j++) {
     for (const side of ['o', 'u']) {
       const want = picked.map(s => s[j]).filter(Boolean).map(x => ({ id: x.e[side].id, st: x.st, ln: x.ln }));
       if (!want.length) continue;
