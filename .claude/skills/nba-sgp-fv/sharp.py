@@ -26,6 +26,7 @@ GAP (3 points of chance) apart, each side takes the lower of the two and the leg
 A leg is matched on the player's name, the stat and the exact line. Read once a league and
 kept CACHE_S on disk (a refresh is a process of its own). SHARP_BLEND=0 turns it all off.
 """
+import concurrent.futures
 import json
 import os
 import re
@@ -68,6 +69,9 @@ LEAGUE_OF = {s: lg for lg, m in FD_STATS.items() for s in m.values()}
 LEAGUE_OF.update({s: lg for lg, m in PIN_STATS.items() for s in m.values()})
 ERRORS = {}    # book -> why its last read failed
 _MEM = {}      # league -> {name: {stat: {line: {book: [q over, q under]}}}}, this process's read
+_ONE, _NAMES = {}, {}   # (league, name) -> the same, read for one row's refresh; league -> the names asked for so far
+ASKED = 4      # more names than this in one process is a pass (load)
+OLD_S = 900    # a read older than this is not a price; a refresh reads again only past it
 
 
 def league_of(stat):
@@ -106,11 +110,16 @@ def _pin(league):
 def _fd_game(league, event_id):
     """{name: {stat: {line: [q over, q under]}}} of one FanDuel game's two-way lines."""
     out, stats = {}, FD_STATS[league]
-    for tab in FD_TABS[league]:
+
+    def tab_markets(tab):
         try:
-            markets = books._fd_get(f"event-page?_ak={books.FD_KEY}&eventId={event_id}&tab={tab}")["attachments"].get("markets", {})
+            return books._fd_get(f"event-page?_ak={books.FD_KEY}&eventId={event_id}&tab={tab}")["attachments"].get("markets", {})
         except Exception:  # noqa: BLE001  a tab a game does not have
-            continue
+            return {}
+    # the game's tabs at once: one after another they took 12 seconds, and a Bet press waits on this
+    with concurrent.futures.ThreadPoolExecutor(len(FD_TABS[league])) as pool:
+        pages = list(pool.map(tab_markets, FD_TABS[league]))
+    for markets in pages:
         for m in markets.values():
             hit = re.fullmatch(r"PLAYER_[A-Z]+_(.+?)(?:_(?:LOW|MEDIUM|HIGH))?", m.get("marketType") or "")
             stat = stats.get(hit.group(1)) if hit else None
@@ -128,7 +137,6 @@ def _fd_game(league, event_id):
                     got[s.lower()] = (novig.norm(name), line, q)
             if len(got) == 2 and got["over"][:2] == got["under"][:2]:
                 out.setdefault(got["over"][0], {}).setdefault(stat, {})[str(got["over"][1])] = [got["over"][2], got["under"][2]]
-        time.sleep(0.15)
     return out
 
 
@@ -156,8 +164,17 @@ def load(league, name=None):
         return {}
     if league in _MEM:
         return _MEM[league]
+    if name:
+        # A refresh asks for a row's two or three players; a pass asks for everyone. More than ASKED names in
+        # one process is a pass: every game is read once and kept (_MEM). One player's answer is kept too.
+        if (league, name) in _ONE:
+            return _ONE[(league, name)]
+        _NAMES.setdefault(league, set()).add(name)
+        if len(_NAMES[league]) > ASKED:
+            name = None
     c, now, dirty = _disk(), time.time(), False
-    fresh = lambda k: k in c and now - c[k]["at"] <= CACHE_S   # noqa: E731
+    # A refresh takes a read up to OLD_S old as it is (a Bet press should not wait on FanDuel); a pass reads again after CACHE_S.
+    fresh = lambda k: k in c and now - c[k]["at"] <= (OLD_S if name else CACHE_S)   # noqa: E731
     k = f"{league}:pin"
     if not fresh(k):
         try:
@@ -187,7 +204,7 @@ def load(league, name=None):
     out = {}
     for k, v in c.items():
         lg, book = k.split(":")[:2]
-        if lg != league or "players" not in v or now - v["at"] > 3 * CACHE_S:   # an old read is not a price
+        if lg != league or "players" not in v or now - v["at"] > OLD_S:   # an old read is not a price
             continue
         for nm, stats in v["players"].items():
             for stat, lines in stats.items():
@@ -195,6 +212,8 @@ def load(league, name=None):
                     out.setdefault(nm, {}).setdefault(stat, {}).setdefault(line, {})[book] = pair
     if not name:
         _MEM[league] = out
+    else:
+        _ONE[(league, name)] = out
     return out
 
 
