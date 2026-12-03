@@ -5624,6 +5624,7 @@ const NV_PKSGP = new Map();   // `${league}:${key}` -> { at, starts, books, why,
 const NV_PK_PLAYER = new Map();   // nvNorm(name) -> { at, id, odds }
 const NV_PK_PID = new Map();   // nvNorm(name) -> { at, id }: his Pikkit id, from its search
 let NV_PK_BUSY = false;
+const NV_PK_TRIES = Math.max(1, Math.min(8, Number(process.env.PIKKIT_SGP_TRIES) || 4));   // asks of one combination, a second apart
 const nvPkOdds = v => {   // a book's price as decimal: Pikkit sends decimal (its bets' odds) or American, as a number or text
   if (v && typeof v === 'object') v = v.decimal != null ? v.decimal : v.value != null ? v.value : v.american;
   const s = String(v == null ? '' : v).trim(), n = Number(s.replace(/^\+/, ''));
@@ -5759,21 +5760,43 @@ async function nvPkPrice(league, row) {
   if (sides) for (let m = 1; m < (1 << ids.length); m++) combos.push(ids.map((_, i) => (m >> i) & 1));
   const asked = [];
   let raw = null;
+  // Pikkit's bet slip fills in each book's SGP price as the book answers it (Max, 12-3: Jarrett Allen 16+ PTS · 10+ REB
+  // priced at Fanatics alone here, while Pikkit's own app had Novig +280, BetMGM +195, theScore +179; the logs show
+  // the same slip asked twice a minute apart getting different books). So a combination is asked again, a second
+  // apart, while a book that could still answer has no price yet: the first combination up to NV_PK_TRIES times, the
+  // others until every book that priced the first has priced them too. A book's latest answer with a price is kept.
+  const read = o => {
+    const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
+    if (o.suspended) return { book, why: 'suspended', done: true };
+    if (o.sgp_error) return { book, why: o.sgp_error === 'INVALID_COMBINATION' ? 'won\'t combine these legs' : String(o.sgp_error).toLowerCase().replace(/_/g, ' '), done: true };
+    if (o.sgp_support === false) return { book, why: 'no SGPs', done: true };
+    return x > 1 ? Object.assign({ book, x: Math.round(x * 1000) / 1000, done: true }, o.adjustments ? { adj: true } : {}) : { book, why: 'no price' };
+  };
+  let firstPriced = null;
   for (let c = 0; c < combos.length; c++) {
-    if (c) await new Promise(ok => setTimeout(ok, 500));
     const legIds = combos[c].map((f, i) => (f ? opp[i] : ids[i]));
-    const bs = await nvPikkitPost('/betslip', { outcomes: legIds.map(id => ({ outcome_id: id, selected: true })), region_code: NV_PIKKIT.region || '' }, sid);
-    if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
-    const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
-    if (bs.status !== 200 || !opts) { if (!c) return { why: 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''), ids }; asked.push(null); continue; }
-    if (!c) raw = nvPkRaw(bs.data); else if (raw) raw.push('combination ' + (c + 1) + ' (' + legIds.join(',') + '): ' + opts.map(o => String(o.institution_name || '?') + ' ' + JSON.stringify(o.odds) + (o.adjustments ? ' adj ' + JSON.stringify(o.adjustments).slice(0, 160) : '') + (o.sgp_error ? ' ' + o.sgp_error : '')).join(' | '));
-    asked.push(opts.map(o => {
-      const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
-      if (o.suspended) return { book, why: 'suspended' };
-      if (o.sgp_error) return { book, why: o.sgp_error === 'INVALID_COMBINATION' ? 'won\'t combine these legs' : String(o.sgp_error).toLowerCase().replace(/_/g, ' ') };
-      if (o.sgp_support === false) return { book, why: 'no SGPs' };
-      return x > 1 ? Object.assign({ book, x: Math.round(x * 1000) / 1000 }, o.adjustments ? { adj: true } : {}) : { book, why: 'no price' };
-    }));
+    const got = new Map();   // book -> its best answer so far
+    let tries = 0, ok = false, bad = '';
+    for (; tries < (c ? NV_PK_TRIES - 1 : NV_PK_TRIES); tries++) {
+      await new Promise(r => setTimeout(r, c || tries ? (tries ? 1000 : 500) : 0));
+      const bs = await nvPikkitPost('/betslip', { outcomes: legIds.map(id => ({ outcome_id: id, selected: true })), region_code: NV_PIKKIT.region || '' }, sid);
+      if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
+      const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
+      if (bs.status !== 200 || !opts) { bad = 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''); continue; }
+      ok = true;
+      if (!c && !raw) raw = nvPkRaw(bs.data);
+      if (raw) raw.push('combination ' + (c + 1) + ' ask ' + (tries + 1) + ' (' + legIds.join(',') + '): ' + opts.map(o => String(o.institution_name || '?') + ' ' + JSON.stringify(o.odds) + (o.adjustments ? ' adj ' + JSON.stringify(o.adjustments).slice(0, 160) : '') + (o.sgp_error ? ' ' + o.sgp_error : '')).join(' | '));
+      for (const o of opts) { const e = read(o), had = got.get(e.book); if (!had || e.x > 1 || (!(had.x > 1) && e.done)) got.set(e.book, e); }
+      const all = [...got.values()];
+      // the first combination: done once every book has a price or a reason (a book that never answers, DraftKings
+      // here, takes every ask); the others: once every book that priced the first has priced this one
+      const waiting = c ? (firstPriced || []).filter(b => !(got.get(b) && got.get(b).done)) : all.filter(e => !e.done);
+      if (!waiting.length) break;
+    }
+    if (!ok) { if (!c) return { why: bad || 'Pikkit\'s bet slip gave no answer', ids }; asked.push(null); continue; }
+    const list = [...got.values()].map(e => { const o = Object.assign({}, e); delete o.done; return o; });
+    if (!c) firstPriced = list.filter(e => e.x > 1).map(e => e.book);
+    asked.push(list);
   }
   const name = (cmb) => cmb.map((f, i) => { const L = row.legs[i], sd = nvLegSide(L) === 'under' ? 'under' : 'over'; const yn = /^(td|dd|TD|double-double)$/.test(String(L.stat || '')), o = f ? (sd === 'over' ? 'U' : 'O') : (sd === 'over' ? 'O' : 'U'); return yn ? (o === 'O' ? 'Y' : 'N') : o; }).join('/');
   const books = asked[0].map(b => {
