@@ -123,7 +123,8 @@
     input[type=number] { font-size:16px; width:46px; }
     .board { padding:0 5px 24px; }
     .shead { display:none; }
-    .grid { grid-template-columns:minmax(0,1fr) 74px 58px 62px 20px; }
+    /* bet | fair | best price | EV | bet size | chevron (Max, 12-3: "Missing FV. make font smaller so doesn't look too crowded") */
+    .grid { grid-template-columns:minmax(0,1fr) 44px 60px 50px 46px 10px; gap:0 6px; }
     .grid > .px { display:none; }
     .px b { white-space:normal; }
     .px .axx { display:block; font-size:11px; line-height:1.2; }
@@ -134,8 +135,26 @@
     .books4 .px { display:block; }
     .books4 > div { text-align:center; }
     .books4 .logo { display:block; margin:0 auto 4px; }   /* each book's logo centred over its price */
-    .grid > .c.fair { display:none; }
-    .slab { font-size:13.5px; }
+    .slab { font-size:12.5px; line-height:1.3; }
+    .csub { font-size:10.5px; }
+    .slip { padding:7px 8px; }
+    .px { padding:2px 1px; border-radius:7px; }
+    .px b, .c b { font-size:13px; }
+    .px small, .c small { font-size:10px; }
+    .evb { font-size:12px; padding:1px 5px; }
+    .c .logo { width:13px; height:13px; }
+    .pc { padding:8px 10px; gap:6px; }
+    .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
+    .pc .rs { font-size:11px; padding:1px 6px; }
+    .p2, .p2 .prest { font-size:11.5px; }
+    .det { font-size:11.5px; }
+    .lg { font-size:11.5px; padding:2px 7px; }
+    .books4 .logo { width:15px; height:15px; }
+    .acts { gap:6px; }
+    .acts button, .acts a.ab { font-size:11.5px; padding:5px 9px; }
+    .acts input.stk { width:66px; font-size:16px; padding:4px 7px; }
+    .pk { padding:6px 8px 8px; }
+    .pk .h { font-size:10px; }
   }
 </style>
 </head>
