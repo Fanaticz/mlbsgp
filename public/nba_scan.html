@@ -103,6 +103,8 @@
   .bks .bkf { margin-top:7px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
   .bks .bkf button { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
   .bks .bkf button[disabled] { opacity:.55; cursor:default; }
+  .bks .bkh.pk { margin-top:9px; }
+  .bks .bkr .adj { color:var(--accent); }
   /* My bets: the strip above the board, the badges on rows and the form in an
      open row. body.nobets hides all of it (for a screenshot). */
   /* A chip is never wider than the screen: a long slip's text is cut short, not the page pushed sideways. */
@@ -203,6 +205,7 @@
     font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .slip .kb.go { background:var(--pos); border-color:var(--pos); color:#0f1419; }
   .slip .kb.main { font-size:12.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
+  .pkl { font-size:12px; color:var(--muted); margin:4px 0 0; padding:0 2px; } .pkl b { color:var(--txt); } .pkl .pkp b { color:var(--pos); }
   .bookfv { font-size:12.5px; color:var(--muted); margin:6px 0 2px; } .bookfv b { color:var(--txt); }
   .lg small.near { opacity:.75; }
   .slip .kb.stayre { color:var(--neg); border-color:var(--neg); white-space:nowrap; }   /* where Bet was, on a slip that fell under fair (STAY) */
@@ -663,6 +666,19 @@ function paysMore(c) {
   return `<div class="nvmore"><b>${bookLink(c, b, e, BK[b].toUpperCase() + " PAYS MORE")}</b><span>${e.x.toFixed(2)}x there${old ? ` (${ago(serverNow() - e.at)})` : ""}, ${c.slip_x.toFixed(2)}x here` +
     (p ? ` · ${pct(p * e.x - 1)} at ${BK[b]}` : "") + `</span></div>`;
 }
+// Every slip's sportsbook prices, for a sanity check (Max, 12-3: "i want all of the potential SGPs priced against
+// all books"): a line under the slip with the books Pikkit priced it at, best first, and the EV of each at this
+// row's fair value. The server's sweep asks Pikkit for every slip on the boards (nvPkSweep).
+function pkLine(c) {
+  const e = c.pikkit;
+  if (c.ghost || !e || !Array.isArray(e.books)) return "";
+  const p = fairP(c), got = e.books.filter(b => b.x > 1);
+  if (!got.length) return `<div class="pkl" title="${esc(e.books.map(b => b.book + ": " + (b.why || "no price")).join("; "))}">Sportsbooks (Pikkit): none price these legs together</div>`;
+  const all = got.map(b => `${b.book} ${b.x.toFixed(2)}x` + (p ? ` (${pct(p * b.x - 1)})` : "")).join("; ");
+  return `<div class="pkl" title="Each linked sportsbook's SGP price for these legs on Pikkit, asked ${ago(serverNow() - e.at)}: ${esc(all)}. In brackets: the EV at this row's fair value.">Sportsbooks (Pikkit): ` +
+    got.slice(0, 4).map((b, i) => `<span class="${p && p * b.x - 1 > 0 ? "pkp" : ""}">${esc(b.book)} <b>${b.x.toFixed(2)}x</b>${p ? ` <small>${pct(p * b.x - 1)}</small>` : ""}</span>`).join(" · ") +
+    (got.length > 4 ? ` · +${got.length - 4} more` : "") + ` <small>· ${ago(serverNow() - e.at)}</small></div>`;
+}
 // The opened row: all four books' last price for these legs, best first in green, and the button that asks all
 // four again. Shown on a device that holds the Kalshi passcode (three of the four are behind it).
 function booksPanel(c) {
@@ -680,8 +696,37 @@ function booksPanel(c) {
       `<small>${e.own ? "this slip" : ""}${e.own ? " · " : ""}${ago(serverNow() - e.at)}${e.x >= top - 1e-9 && Object.values(got).filter(o => o.x > 1).length > 1 ? " · best" : ""}</small></div>`;
   };
   const busy = BFETCH.has(k), msg = BMSG.get(k) || "";
-  return `<div class="bks"><div class="bkh">All four books · the same legs · last pull</div>${Object.keys(BK).map(line).join("")}` +
+  return `<div class="bks"><div class="bkh">All four books · the same legs · last pull</div>${Object.keys(BK).map(line).join("")}` + pkPanel(c) +
     (c.ghost ? "" : `<div class="bkf"><button type="button" data-bf="${esc(k)}"${busy || BFETCH.size ? " disabled" : ""} title="Prices this slip again here, then asks the other three books for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. About 10 seconds. Nothing is bought.">${busy ? "Fetching all 4 books…" : "Fetch all 4 books"}</button><span>${esc(msg)}</span></div>`) + `</div>`;
+}
+// The sportsbooks' own SGP prices for the same legs, through Pikkit Pro's bet slip (Max, 12-3: "lets add it
+// here"): each linked book's price, best first in green with the EV at this slip's fair value, or why it has none.
+// Asked by "Fetch all 4 books" and by its own button; the server keeps the last answer per slip (row.pikkit).
+const PKBUSY = new Set(), PKMSG = new Map();
+function pkPanel(c) {
+  if (c.ghost) return "";
+  const k = rk(c), e = c.pikkit, p = fairP(c), busy = PKBUSY.has(k);
+  const got = e && Array.isArray(e.books) ? e.books : [], top = got.reduce((m, b) => (b.x > m ? b.x : m), 0);
+  const rows = got.map(b => b.x > 1
+    ? `<div class="bkr${b.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${esc(b.book)}</span><b>${b.x.toFixed(2)}x</b><span>${p ? pct(p * b.x - 1) : ""}</span><small>${b.adj ? `<span class="adj" title="Pikkit marks this price as adjusted">adjusted · </span>` : ""}${ago(serverNow() - e.at)}</small></div>`
+    : `<div class="bkr" title="${esc(b.why || "no price")}"><span class="bn">${esc(b.book)}</span><b>—</b><span></span><small>${esc(b.why || "")}</small></div>`).join("");
+  const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
+  return `<div class="bkh pk">Sportsbooks · SGP prices via Pikkit</div>${rows}${why}` +
+    `<div class="bkf"><button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP. A few seconds. Nothing is bet.">${busy ? "Asking Pikkit…" : e ? "Ask Pikkit again" : "Ask Pikkit"}</button><span>${esc(PKMSG.get(k) || "")}</span></div>`;
+}
+async function pkFetch(key) {
+  const c = S && S.rows.find(r => rk(r) === key);
+  if (!c || PKBUSY.has(key)) return;
+  PKBUSY.add(key); PKMSG.delete(key); render();
+  const tab = LEAGUE;
+  try {
+    const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
+                                                   body: JSON.stringify({ league: c.board || tab, wide: WIDE, key: c.key }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.pikkit && S && tab === LEAGUE) { const x = S.rows.find(r => rk(r) === key); if (x) x.pikkit = j.pikkit; if (j.seen) console.log("Pikkit's markets for this player:", j.seen); }
+    else if (!r.ok) { PKMSG.set(key, String(j.error || r.status)); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
+  } catch (_) { PKMSG.set(key, "no connection"); }
+  PKBUSY.delete(key); render();
 }
 // ProphetX's ↻ (Max, 12-3: no refresh button): the board has no requote of its own, so it runs the slip's
 // "Fetch all 4 books", which asks ProphetX for the slip's price again (and the other three books beside it).
@@ -690,6 +735,7 @@ async function booksFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BFETCH.size || !c) return;
   BFETCH.add(key); BMSG.delete(key); render();
+  pkFetch(key);   // the sportsbooks through Pikkit, alongside
   const tab = LEAGUE, wide = WIDE;
   const say = t => { BMSG.set(key, t); setTimeout(() => { if (BMSG.get(key) === t) { BMSG.delete(key); render(); } }, 15000); };
   try {
@@ -1216,7 +1262,7 @@ function kslip(c, first, last) {
     (btn ? `<div class="s3 kbetrow betform">${btn}</div>` : "") +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
     // banner on the slip with both prices and the EV at Novig's. The slip's own EV, QK $ and Bet button stay Kalshi's.
-    paysMore(c) +
+    paysMore(c) + pkLine(c) +
     (msg ? `<div class="kmsg">${esc(msg)}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
@@ -1978,7 +2024,7 @@ function render() {
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
       `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : c.book === "prophetx" ? pxRe(c) : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
-      betLine(c, group) + kbetLine(c) + lbetLine(c) + paysMore(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
+      betLine(c, group) + kbetLine(c) + lbetLine(c) + paysMore(c) + pkLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     // Cards: fold all / open all, and maxed-out names hidden (Max, 12-2).
     const isCard = h => NC() || (KNBA() && !h.stub);
     let maxed = 0;
@@ -1999,6 +2045,7 @@ function render() {
     rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.re); if (c) stay(c); requote(b.dataset.re); });
     rowsEl.querySelectorAll("[data-rp]").forEach(b => b.onclick = e => { e.stopPropagation(); requoteCard(b.dataset.rp, JSON.parse(b.dataset.keys)); });
     rowsEl.querySelectorAll("[data-bf]").forEach(b => b.onclick = e => { e.stopPropagation(); booksFetch(b.dataset.bf); });
+    rowsEl.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); pkFetch(b.dataset.pk); });
     rowsEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
     // The app link is opened from the top window: this page sits in a frame on the main page.
     rowsEl.querySelectorAll("a.nv[data-app]").forEach(a => a.onclick = e => {

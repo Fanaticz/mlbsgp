@@ -2769,8 +2769,8 @@ setInterval(() => {
 }, 20 * 1000).unref();
 // A row as it goes to the page: the injury flag (nvFlag) and the other books' last prices.
 function nvServe(league, row, all) {
-  const f = nvFlag(league, row), b = nvBooksOf(league, row, all);
-  return Object.keys(b).length ? Object.assign({}, f, { books: b }) : f;
+  const f = nvFlag(league, row), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
+  return Object.keys(b).length || pk ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}) : f;
 }
 
 // GET /api/nba/novig-games?league= — the league's open pregame games for the
@@ -5438,6 +5438,193 @@ app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
   } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
   res.json(out);
 });
+// ---- The sportsbooks' own SGP prices, through Pikkit (Max, 12-3, the opened row's four-book panel: "lets add it
+// here"). A board slip's legs are found among Pikkit's markets and priced on Pikkit Pro's bet slip, which answers
+// each linked book's SGP price for them (DraftKings, FanDuel and the like) or why it has none. The legs: the slip's
+// player by Pikkit's search (GET /search { q }), his markets (GET /player/odds/{id}), and his game's (GET
+// /event/odds/{id}) for a game line; each Pikkit outcome is read by its words (betExport.legOf, as Pikkit's bets
+// are) and matched to a leg by the same key the boards and Pikkit's bets are matched by (nvNflLegKey; one player's
+// NBA props by stat, line and side). Nothing is bet. Kept per slip until its game starts (NV_PKSGP), served on the
+// row as `pikkit` { at, books: [{ book, x } | { book, why }], why }.
+const NV_PKSGP = new Map();   // `${league}:${key}` -> { at, starts, books, why, legs }
+const NV_PK_PLAYER = new Map();   // nvNorm(name) -> { at, id, odds }
+let NV_PK_BUSY = false;
+const nvPkOdds = v => {   // a book's price as decimal: Pikkit sends decimal (its bets' odds) or American, as a number or text
+  if (v && typeof v === 'object') v = v.decimal != null ? v.decimal : v.value != null ? v.value : v.american;
+  const s = String(v == null ? '' : v).trim(), n = Number(s.replace(/^\+/, ''));
+  if (!s || !Number.isFinite(n)) return null;
+  if (/^[+-]/.test(s) || Math.abs(n) >= 100) return n >= 100 ? 1 + n / 100 : n <= -100 ? 1 + 100 / -n : null;
+  return n > 1 ? n : null;
+};
+// One leg's key, a board's or a Pikkit outcome's: an NFL leg by nvNflLegKey, any other by the player's last name, the stat, line and side.
+function nvPkKey(L, player, nfl) {
+  if (nfl) return nvNflLegKey(L, player);
+  const st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
+  if (!st) return '';
+  if (st === 'dd') return nvLastName(L.who || player) + '|dd|' + nvLegSide(L);
+  return Number.isFinite(ln) ? nvLastName(L.who || player) + '|' + st + '|' + ln + '|' + (nvLegSide(L) === 'under' ? 'under' : 'over') : '';
+}
+// Every outcome in a Pikkit answer, with the words around it read as a leg: [{ id, L, words }].
+function nvPkOutcomes(data, player, mine) {   // mine: a player's own markets (every outcome his)
+  const out = [], seen = new Set();
+  const str = x => (x != null && typeof x !== 'object' ? String(x) : '');
+  const walk = (x, ctx, depth) => {
+    if (!x || typeof x !== 'object' || depth > 16 || out.length > 3000) return;
+    if (Array.isArray(x)) { for (const y of x) walk(y, ctx, depth + 1); return; }
+    const mk = str(x.market_name) || str(x.market) || str(x.header) || str(x.title) || (x.outcome_id == null ? str(x.name) || str(x.display_value) : '');
+    const c = mk ? ctx.concat(mk) : ctx;
+    const id = x.outcome_id != null ? x.outcome_id : null;
+    if (id != null && !seen.has(String(id))) {
+      seen.add(String(id));
+      const own = ['pick_name', 'name', 'display_value', 'label', 'outcome_name', 'title', 'side', 'line', 'value', 'handicap', 'point'].map(k => str(x[k])).filter(Boolean);
+      const words = [...new Set(own.concat(c.slice(-2)))].join(' ');
+      const no = /^\s*no\b/i.test(words) || /\bno\s*$/i.test(own[0] || '');
+      const L = BET_EXPORT.legOf(words.replace(/\b(yes|no)\b/gi, ' ').replace(/\bTDs\b/g, 'TD').replace(/\bRush\s+Att\.?(?=\s|$)/gi, 'Rush Attempts').replace(/\bPass\s+Comp\.?(?=\s|$)/gi, 'Pass Completions'));
+      if (L.stat === 'TD' && L.line == null) { L.line = 0.5; L.side = no ? 'under' : 'over'; }
+      if (L.stat === 'dd' && no) L.side = 'under';
+      L.who = mine ? player : L.player || L.team || player;
+      out.push({ id: String(id), L, words: words.slice(0, 120) });
+    }
+    for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v, c, depth + 1);
+  };
+  walk(data, [], 0);
+  return out;
+}
+// The player Pikkit knows by this name: his _id from its search.
+async function nvPkPlayer(sid, name) {
+  const k = nvNorm(name), hit = NV_PK_PLAYER.get(k);
+  if (hit && Date.now() - hit.at < 5 * 60000) return hit;
+  const s = await nvPikkitGet('/search', { q: String(name).slice(0, 60) }, sid);
+  if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+  let id = null;
+  const walk = (x, d) => {
+    if (id || !x || typeof x !== 'object' || d > 8) return;
+    if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
+    const nm = x.name || x.full_name || x.display_name || x.title;
+    if (x._id && nm && nvNorm(nm) === k && !x.home_team && !x.event_info) { id = String(x._id); return; }
+    Object.values(x).forEach(v => walk(v, d + 1));
+  };
+  walk(s.data, 0);
+  if (!id) return { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name };
+  const o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
+  const out = { at: Date.now(), id, odds: o.status === 200 ? o.data : null, why: o.status === 200 ? null : 'Pikkit had no odds for ' + name + ' (' + o.status + ')' };
+  NV_PK_PLAYER.set(k, out);
+  return out;
+}
+function nvPkFind(x, key, d) {
+  if (!x || typeof x !== 'object' || (d || 0) > 10) return undefined;
+  if (!Array.isArray(x) && x[key] != null && typeof x[key] !== 'object') return x[key];
+  for (const v of Object.values(x)) { const f = nvPkFind(v, key, (d || 0) + 1); if (f !== undefined) return f; }
+  return undefined;
+}
+async function nvPkPrice(league, row) {
+  const sid = NV_PIKKIT.sid, nfl = NV_PY_LEAGUE(league) === 'nfl', players = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
+  if (!players.length) return { why: 'a slip with no player: not looked up on Pikkit' };
+  if (!NV_PIKKIT.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { NV_PIKKIT.region = String(nvPkFind(v.data, 'region_code') || ''); nvPikkitSave(); } }
+  const pool = [];
+  let event = null;
+  for (const p of players) {
+    const pl = await nvPkPlayer(sid, p);
+    if (!pl.id || !pl.odds) return { why: pl.why || 'Pikkit has nothing for ' + p };
+    pool.push(...nvPkOutcomes(pl.odds, p, true));
+    event = event || nvPkFind(pl.odds, 'event_id') || null;
+  }
+  const want = row.legs.map(L => nvPkKey(L, players.length === 1 ? players[0] : (L.who || players[0]), nfl));
+  // a game line (a spread, a moneyline, a total) is in the game's markets, not the player's
+  if (want.some((k, i) => k && !pool.some(o => nvPkKey(o.L, o.L.who, nfl) === k)) && event) {
+    const e = await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
+    if (e.status === 200) pool.push(...nvPkOutcomes(e.data, players[0]));
+  }
+  const ids = [], miss = [];
+  row.legs.forEach((L, i) => {
+    const o = want[i] && pool.find(o => nvPkKey(o.L, o.L.who, nfl) === want[i]);
+    if (o) ids.push(o.id); else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)));
+  });
+  if (miss.length) return { why: 'Pikkit has no market for ' + miss.join(', '), seen: pool.slice(0, 40).map(o => o.words) };
+  const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: NV_PIKKIT.region || '' }, sid);
+  if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
+  const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
+  if (bs.status !== 200 || !opts) return { why: 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''), ids };
+  const books = opts.map(o => {
+    const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
+    if (o.suspended) return { book, why: 'suspended' };
+    if (o.sgp_error) return { book, why: o.sgp_error === 'INVALID_COMBINATION' ? 'won\'t combine these legs' : String(o.sgp_error).toLowerCase().replace(/_/g, ' ') };
+    if (o.sgp_support === false) return { book, why: 'no SGPs' };
+    return x > 1 ? Object.assign({ book, x: Math.round(x * 1000) / 1000 }, o.adjustments ? { adj: true } : {}) : { book, why: 'no price' };
+  }).sort((a, b) => (b.x || 0) - (a.x || 0));
+  return { books, ids };
+}
+// POST /api/nba/pikkit-sgp { league, wide, key }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
+app.post('/api/nba/pikkit-sgp', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  if (!kc.ok) return nvDeny(res, kc);
+  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected (My bets, Novig (Pikkit))' });
+  const { league, wide, key } = req.body || {};
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
+  if (!row || !Array.isArray(row.legs) || !row.legs.length) return res.status(404).json({ error: 'that slip is no longer on the board' });
+  if (NV_PK_BUSY) return res.status(429).json({ error: 'Pikkit is pricing another slip' });
+  NV_PK_BUSY = true;
+  let r;
+  try { r = await nvPkPrice(league, row); }
+  catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; }
+  finally { NV_PK_BUSY = false; }
+  const e = { at: Date.now(), starts: row.starts || 0, books: r.books || null, why: r.why || null };
+  NV_PKSGP.set(league + ':' + row.key, e);
+  console.log('[pikkit-sgp] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ': ' + (r.books ? r.books.map(b => b.book + ' ' + (b.x ? b.x + 'x' : b.why)).join(' | ') : r.why));
+  res.json(Object.assign({ pikkit: e }, r.seen ? { seen: r.seen } : {}));
+});
+function nvPkOf(league, row) {
+  const e = NV_PKSGP.get(league + ':' + row.key);
+  if (!e) return null;
+  if ((e.starts && e.starts <= Date.now()) || e.at < Date.now() - 36 * 3600 * 1000) { NV_PKSGP.delete(league + ':' + row.key); return null; }
+  return e;
+}
+// Every slip on the boards, priced at the sportsbooks through Pikkit (Max, 12-3: "i want all of the potential SGPs
+// priced against all books, for a sanity check"). Every 10 minutes, each board's shown slips whose games have not
+// started and whose Pikkit price is over 15 minutes old, one at a time with a pause between (Pikkit's own API, the
+// owner's session: kept gentle), soonest game first, at most 150 a sweep. The same legs on several boards are asked
+// once. A player's markets are read once per 5 minutes (NV_PK_PLAYER), so a sweep is about one bet-slip request a slip.
+const NV_PK_EVERY = 10 * 60000, NV_PK_FRESH = 15 * 60000, NV_PK_GAP = 1500, NV_PK_MOST = 150;
+let NV_PK_SWEEP = null;
+async function nvPkSweep() {
+  if (!NV_PIKKIT || NV_PK_SWEEP) return;
+  const now = Date.now(), groups = new Map();
+  for (const [k, B] of NV_BOARDS) {
+    const lg = k.split(':')[0];
+    if (!NV_LEAGUES.concat('nba').includes(lg) || !B || !B.rows) continue;
+    for (const r of B.rows.values()) {
+      if (!r || !r.player || !Array.isArray(r.legs) || !r.legs.length || (r.starts && r.starts <= now) || nvLong(lg, r) || nvOut(lg, r)) continue;
+      const e = nvPkOf(lg, r);
+      if (e && now - e.at < NV_PK_FRESH) continue;
+      const sig = nvSlipSig(r) || lg + ':' + r.key, g = groups.get(sig) || { starts: r.starts || Infinity, list: [] };
+      g.list.push({ lg, r }); groups.set(sig, g);
+    }
+  }
+  const todo = [...groups.values()].sort((a, b) => a.starts - b.starts).slice(0, NV_PK_MOST);
+  if (!todo.length) return;
+  NV_PK_SWEEP = (async () => {
+    let priced = 0, none = 0;
+    for (const g of todo) {
+      if (!NV_PIKKIT) break;
+      while (NV_PK_BUSY) await new Promise(ok => setTimeout(ok, 500));
+      const { lg, r } = g.list[0];
+      if (r.starts && r.starts <= Date.now()) continue;
+      NV_PK_BUSY = true;
+      let out;
+      try { out = await nvPkPrice(lg, r); }
+      catch (e) { out = { why: e.message, stop: e.code === 401 }; }
+      finally { NV_PK_BUSY = false; }
+      const e = { at: Date.now(), starts: r.starts || 0, books: out.books || null, why: out.why || null };
+      for (const x of g.list) NV_PKSGP.set(x.lg + ':' + x.r.key, e);
+      if (out.books && out.books.some(b => b.x > 1)) priced++; else none++;
+      if (out.stop || /refused the session/.test(out.why || '')) { console.log('[pikkit-sgp] sweep stopped: ' + out.why); break; }
+      await new Promise(ok => setTimeout(ok, NV_PK_GAP));
+    }
+    console.log('[pikkit-sgp] sweep: ' + todo.length + ' slips, ' + priced + ' priced by a book, ' + none + ' not');
+  })().catch(e => console.log('[pikkit-sgp] sweep failed: ' + e.message)).finally(() => { NV_PK_SWEEP = null; });
+}
+setTimeout(() => { nvPkSweep(); setInterval(nvPkSweep, NV_PK_EVERY); }, 90 * 1000);
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
