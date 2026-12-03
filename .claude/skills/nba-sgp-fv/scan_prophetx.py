@@ -90,7 +90,7 @@ WAIT_429 = (5, 15, 30)  # seconds waited on a 429 before the same slip is asked 
 _LAST = {}              # the last refused quote's status and the start of its answer, for the board's error
 # Slips asked at once (Max, 12-3: "PX scans really slow"). One at a time a slip took ~4-5 s (two asks 1.5 s apart, the
 # Novig quote, the pace), so 415 slips were half an hour. PX_WORKERS sets it; a 429 to any of them pauses them all (_HOLD).
-WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 5)))
+WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 8)))
 _HOLD = [0.0]           # no quote is sent before this time (a 429 sets it for every worker)
 _LOCK = threading.Lock()
 _NV_LOCK, _NV_AT = threading.Lock(), [0.0]   # Novig's keyless quote: a 10 burst, then 1 a second, across all workers
