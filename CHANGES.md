@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Compare: an opened slip's legs with no text of their own read as the slip says them, "14+ PTS" for Over 13.5 points ("≤13 PTS" under) instead of "pts o13.5" (Max, 12-3, a Buddy Hield screenshot).
+
 - A leg's sportsbooks' nearest lines read as the slip says them (Max, 12-3: "instead of showing 20.5, show 21+"): Over 20.5 is "21+", Under 20.5 is "≤20"; a whole-number line stays o20 / u20. On hover too. Compare tab and the scanner tabs (utils/legbooks.js).
 
 - Compare on a PC: a price reads "+182 (2.82x)" on one line, and every book's box has its EV under it, the best one's too (Max, 12-3: "on PC, its fine to show the EV % for each book under. also. lets do +182 (2.82x) instead of putting it under"). A phone is unchanged: the multiplier on a small line under the price, and the best box its price alone.

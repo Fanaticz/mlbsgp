@@ -266,7 +266,10 @@ function cell(c, b, top) {
 }
 function legsOf(c) {
   // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
-  return (c.legs || []).map(L => `<span class="lg">${esc(L.text || `${L.stat} ${L.side === "under" ? "u" : "o"}${L.line}`)} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
+  // a leg with no text of its own as the slip says it (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
+  const legTxt = L => { const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
+    return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "≤" + (ln - 0.5) : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
+  return (c.legs || []).map(L => `<span class="lg">${esc(L.text || legTxt(L))} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
 }
 function slipRow(c) {
   const all = priced(c), best = all[0], top = best ? best.x : 0, p = fairP(c), k = rk(c), open = OPEN.has(k);
