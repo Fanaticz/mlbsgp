@@ -36,6 +36,14 @@
   .muted { color:var(--muted); }
   .back { margin-left:auto; font-size:13px; white-space:nowrap; }
   .brk { display:none; }
+  /* One toolbar on every tab (Max, 12-3: "everything is a different size"): the tabs and the links on the first
+     line, every other control on the second, in the same order, so nothing wraps to a different place from tab
+     to tab. (A phone has its own order below.) */
+  @media (min-width:761px) {
+    .controls > * { order:2; }
+    #league, #openbets, #corr, #ktier { order:0; }
+    .controls > .b0 { display:block; order:1; flex:0 0 100%; height:0; margin:-5px 0; }
+  }
   .bar { height:2px; background:var(--line); }
   .bar i { display:block; height:2px; width:0; background:var(--accent); transition:width .4s; }
 
@@ -438,6 +446,7 @@
     <button data-league="kalshinhl" hidden title="NHL: two linemates' legs (a goal with his linemate's assist or point, both 1+ points, 2+ points for the high scorers), asked as Kalshi combos. Only pairs on one line or defence pair (MoneyPuck) whose own games show the correlation. Fetch only: Auto-scan leaves it out.">Kalshi NHL</button>
     <button data-league="kalshisoccer" hidden title="Soccer (EPL and La Liga, where Kalshi lists team corners): the soccer tab's corner slips asked as Kalshi combos, every leg priced off Pinnacle. A probe. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
   </div>
+  <i class="brk b0"></i>
   <div class="toggle" id="mode">
     <button data-mode="plays" class="on">Plays</button>
     <button data-mode="all">All combos</button>
