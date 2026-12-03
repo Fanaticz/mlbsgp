@@ -514,10 +514,21 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         bids = [x for x, _ in books if x is not None and 0 < x < 1]
         # The lowest ask is a ceiling and the highest bid a floor; outside both, the book's own fair value (scan.inside).
         po = scan.inside(po, max(bids) if bids else None, min(asks) if asks else None)
+        # the sportsbooks on the milestone, as two_books blends them (Max, 12-3, Tyson's 10+ points and 3+ assists with
+        # no books beside them: a leg read off another line never asked them). Their price on this line is blended in;
+        # their nearest lines are only shown.
+        note = None
+        if k.get("who"):
+            import sharp
+            pb, _, note = sharp.blend(po, None, *k["who"])
+            if note and not note.get("near"):
+                po = pb
         if not a.lo <= po <= a.hi:
             continue
         L = {"stat": stat, "side": "over", "line": k["line"], "p": po, "fair": sgp.american(po), "width": src["spread"],
              "id": k["ticker"], "event": k["event"], "src": f"Novig {src['line']:g}", "from": src["line"]}
+        if note:
+            L["sharp"] = note
         if k["line"] in nv and nv[k["line"]]["ids"].get("over"):
             L["nv"] = nv[k["line"]]["ids"]["over"]
         return L

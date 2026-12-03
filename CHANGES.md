@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Kalshi boards: a leg read off another Novig line (shift_leg: neither milestone beside the main line had a tight book) now asks the sportsbooks too (Max, 12-3, Tyson's 10+ points and 3+ assists with no books beside them; Pikkit had read him, 7 books). The books' price on the milestone itself is blended in as everywhere (the 3-point rule included); where they post only nearby lines, those are shown beside the leg, not blended. A refreshed leg (↻, Fetch PM) goes through the same path.
+
 - The books' lines from Pikkit include the slips' own lines (Max, 12-3, Henderson's 15+ points showing only the books' 14+ and 13+): a player's read asked Pikkit only for each stat's two most even lines, so a slip on an alt line had no book price on its own line, only the nearest ones (shown, not blended in). Now every line the boards' slips have for him (up to 4 a stat, the nearest the main line first) is asked too, where Pikkit lists both sides of it; the read takes a few more slips for it. A line Pikkit has only one side of still falls back to the nearest lines.
 
 - Compare: an opened slip's legs with no text of their own read as the slip says them, "14+ PTS" for Over 13.5 points ("≤13 PTS" under) instead of "pts o13.5" (Max, 12-3, a Buddy Hield screenshot).
