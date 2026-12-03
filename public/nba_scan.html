@@ -1224,7 +1224,11 @@ const SHARPBK = { pin: "Pin", fd: "FD" };
 function sharpText(L) {
   const s = L.sharp; if (!s || !s.books) return "";
   const i = L.side === "under" || L.yes === false ? 1 : 0, a = v => (v > 0 ? "+" : "−") + Math.abs(v);
-  const t = Object.keys(SHARPBK).filter(b => s.books[b]).map(b => `${SHARPBK[b]} ${a(s.books[b][i])}`).join(" · ");
+  const posted = Object.keys(SHARPBK).filter(b => s.books[b]).map(b => `${SHARPBK[b]} ${a(s.books[b][i])}`).join(", ");
+  // The books' fair value first, vig out (Max, 12-3: "+118 · Pin +101 · FD −100" read as a gap that was +118 against +116);
+  // what they posted after it. A row from before the note carried the Under's fair shows the posted prices alone.
+  const q = i ? (s.bu != null ? s.bu : null) : s.bk, am2 = q > 0 && q < 1 ? a(q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : "";
+  const t = posted && am2 ? `books ${am2} (posted ${posted})` : posted;
   return t ? ` <small title="The sportsbooks' two-way price on this line, as posted (vig in). The leg's fair value is a blend of the exchanges' books and these${s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : ""}.">· ${t}${s.warn ? " ⚠" : ""}</small>` : "";
 }
 const sharpWarn = c => (c.legs || []).some(L => L.sharp && L.sharp.warn) ? `<span class="rough" title="The sportsbooks and the exchanges are over 3 points apart on a leg: it is priced at the lower of the two. Open the row to see both.">⚠</span>` : "";

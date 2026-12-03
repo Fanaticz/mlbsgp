@@ -247,7 +247,7 @@ def blend(fo, fu, name, stat, line, league=None):
     else:
         no = (W_EXCH * fo + w * bo) / (W_EXCH + w)
         nu = None if fu is None else (W_EXCH * fu + w * bu) / (W_EXCH + w)
-    note = {"ex": round(fo, 4), "bk": round(bo, 4), "warn": bool(warn),
+    note = {"ex": round(fo, 4), "bk": round(bo, 4), "bu": round(bu, 4), "warn": bool(warn),   # bk / bu: the books' fair Over / Under
             "books": {b: [sgp.american(q[0]), sgp.american(q[1])] for b, q in got.items()}}
     return no, nu, note
 
