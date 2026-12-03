@@ -5689,30 +5689,64 @@ function nvPkShape(x) {
   try { return one(x, 0).slice(0, 900); } catch (_) { return '?'; }
 }
 // The player Pikkit knows by this name: his _id from its search.
+// Max, 12-3, Mahomes 34+ PASS ATT · 22+ CMP: "Still missing Pikkit odds". Every read of him since 20:00 answered
+// "Pikkit had no odds for Patrick Mahomes (500)" while Kelce's and Walker's read fine. Pikkit lists him as "Patrick
+// Mahomes II"; nvNorm drops the "II", so more than one of its search's hits has his name, and the first one found
+// (an id whose odds Pikkit can't serve) was kept for the day. Now every hit with his name is kept, the search by his
+// last name adds its own, and each is asked in turn until one has odds; the one that does is kept.
+async function nvPkSearchIds(sid, q, k, ids) {
+  const s = await nvPikkitGet('/search', { q: String(q).slice(0, 60) }, sid);
+  if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+  const walk = (x, d) => {
+    if (!x || typeof x !== 'object' || d > 8) return;
+    if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
+    const nm = x.name || x.full_name || x.display_name || x.title;
+    if (x._id && nm && nvNorm(nm) === k && !x.home_team && !x.event_info && !ids.some(c => c.id === String(x._id))) ids.push({ id: String(x._id), nm: String(nm).slice(0, 40), exact: String(nm).trim() === String(q).trim() });
+    Object.values(x).forEach(v => walk(v, d + 1));
+  };
+  walk(s.data, 0);
+  return s.status;
+}
 async function nvPkPlayer(sid, name) {
   const k = nvNorm(name), hit = NV_PK_PLAYER.get(k);
   if (hit && Date.now() - hit.at < 5 * 60000) return hit;
-  // the player's id is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
+  const oddsOf = async id => {
+    let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
+    // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
+    if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
+    return o;
+  };
+  // the id that answered is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
   const known = NV_PK_PID.get(k);
-  let id = known && Date.now() - known.at < 12 * 3600 * 1000 ? known.id : null;
-  if (!id) {
-    const s = await nvPikkitGet('/search', { q: String(name).slice(0, 60) }, sid);
-    if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
-    const walk = (x, d) => {
-      if (id || !x || typeof x !== 'object' || d > 8) return;
-      if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
-      const nm = x.name || x.full_name || x.display_name || x.title;
-      if (x._id && nm && nvNorm(nm) === k && !x.home_team && !x.event_info) { id = String(x._id); return; }
-      Object.values(x).forEach(v => walk(v, d + 1));
-    };
-    walk(s.data, 0);
-    if (id) NV_PK_PID.set(k, { at: Date.now(), id });
+  if (known && Date.now() - known.at < 12 * 3600 * 1000) {
+    const o = await oddsOf(known.id);
+    if (o.status === 200) { const out = { at: Date.now(), id: known.id, odds: o.data, why: null }; NV_PK_PLAYER.set(k, out); return out; }
+    NV_PK_PID.delete(k);   // it stopped answering: search again
   }
-  if (!id) return { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name };
-  let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
-  // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
-  if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
-  const out = { at: Date.now(), id, odds: o.status === 200 ? o.data : null, why: o.status === 200 ? null : 'Pikkit had no odds for ' + name + ' (' + o.status + ')' };
+  const ids = [], tried = [];
+  const tryAll = async () => {
+    ids.sort((x, y) => (y.exact ? 1 : 0) - (x.exact ? 1 : 0));
+    for (const c of ids) {
+      if (c.done || tried.length >= 6) continue;
+      c.done = true;
+      const o = await oddsOf(c.id);
+      if (o.status === 200) {
+        NV_PK_PID.set(k, { at: Date.now(), id: c.id });
+        if (tried.length) console.log('[pikkit] ' + name + ': odds under "' + c.nm + '" (' + c.id + '), after ' + tried.join(', '));
+        return { at: Date.now(), id: c.id, odds: o.data, why: null };
+      }
+      tried.push('"' + c.nm + '" ' + c.id + ' ' + o.status);
+    }
+    return null;
+  };
+  await nvPkSearchIds(sid, name, k, ids);
+  let got = await tryAll();
+  // none of the full name's hits answered (or there were none): his last name's hits too
+  const last = String(name).trim().split(/\s+/).filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).pop() || '';
+  if (!got && last && nvNorm(last) !== k) { await nvPkSearchIds(sid, last, k, ids); got = await tryAll(); }
+  if (got) { NV_PK_PLAYER.set(k, got); return got; }
+  if (!ids.length) { const out = { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name }; NV_PK_PLAYER.set(k, out); return out; }
+  const out = { at: Date.now(), id: ids[0].id, odds: null, why: 'Pikkit had no odds for ' + name + ' (' + (tried.length === 1 ? tried[0].replace(/.* /, '') : tried.length + ' players of that name: ' + tried.join('; ')) + ')' };
   NV_PK_PLAYER.set(k, out);
   return out;
 }
