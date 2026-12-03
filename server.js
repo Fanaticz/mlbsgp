@@ -5542,7 +5542,7 @@ function nvPkFind(x, key, d) {
 async function nvPkPrice(league, row) {
   const sid = NV_PIKKIT.sid, nfl = NV_PY_LEAGUE(league) === 'nfl', players = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
   if (!players.length) return { why: 'a slip with no player: not looked up on Pikkit' };
-  if (!NV_PIKKIT.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { NV_PIKKIT.region = String(nvPkFind(v.data, 'region_code') || ''); nvPikkitSave(); } }
+  if (!NV_PIKKIT.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { const d = v.data || {}; NV_PIKKIT.region = String(d.region_code || nvPkFind(d, 'region_code') || ''); NV_PIKKIT.regionFrom = 'login: region_code ' + JSON.stringify(d.region_code === undefined ? 'missing' : d.region_code) + ', keys ' + Object.keys(d).slice(0, 30).join(' '); nvPikkitSave(); } }
   const pool = [];
   let event = null, rawOdds = null;
   for (const p of players) {
@@ -5603,7 +5603,7 @@ async function nvPkPrice(league, row) {
     return out;
   }).sort((a, b) => (b.x || 0) - (a.x || 0));
   const cand = row.legs.map((L, i) => 'leg ' + (i + 1) + ' (' + want[i] + ') picks on Pikkit: ' + pool.filter(o => nvPkKey(o.L, o.L.who, nfl) === want[i] || nvPkKey(o.L, o.L.who, nfl) === flip(want[i] || '')).map(o => o.id + (o.id === ids[i] ? '*' : '') + ' ' + (o.L.side || '') + ' ' + o.odds + (o.brand ? ' book ' + o.brand : '')).join(' | '));
-  return { books, ids, combos: combos.map(name), seen: cand.concat(raw || []) };
+  return { books, ids, combos: combos.map(name), seen: ['state sent to Pikkit: ' + JSON.stringify(NV_PIKKIT.region || '') + (NV_PIKKIT.regionFrom ? ' (' + NV_PIKKIT.regionFrom + ')' : '')].concat(cand, raw || []) };
 }
 // Pikkit's bet slip answer, kept with a slip to look at (Max, 12-3: only Fanatics priced Sam Merrill's slip, every
 // other book "no price"): its shape, then each book's parlay option and each leg's straight options as sent.
