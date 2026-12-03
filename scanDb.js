@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS scans (
 -- got: each leg's own number off the box score (12-3: a leg's hit or miss, apart from the slip's, is what checks a
 -- leg's fair value and the correlation between them), and the player's minutes: [{ v, hit, min }] in the legs' order.
 ALTER TABLE slips ADD COLUMN IF NOT EXISTS got jsonb;
+-- legs_p: each leg's fair chance at the reading, in the slip's legs' order (12-3: a leg's fair value checked by its own result)
+ALTER TABLE scans ADD COLUMN IF NOT EXISTS legs_p real[];
 CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
 CREATE OR REPLACE VIEW scan_ev AS
   SELECT c.id, c.at, c.board, c.book, s.lg, s.day, s.player, s.team, s.label, s.kind, s.sig, s.starts, s.legs,
@@ -75,10 +77,10 @@ async function flush() {
       if (SLIP_ID.size > 200000) SLIP_ID.clear();
       for (const s of r.rows) SLIP_ID.set(s.sig + '|' + s.day, s.id);
     }
-    const rows = batch.map(n => ({ slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null })).filter(c => c.slip);
-    if (rows.length) await pool.query(`INSERT INTO scans (slip, at, board, book, p, x, r, novig_x, kalshi_x)
-      SELECT c.slip, to_timestamp(c.at / 1000.0), c.board, c.book, c.p, c.x, c.r, c.novig_x, c.kalshi_x
-        FROM jsonb_to_recordset($1::jsonb) AS c(slip bigint, at double precision, board text, book text, p real, x real, r real, novig_x real, kalshi_x real)
+    const rows = batch.map(n => ({ slip: SLIP_ID.get(n.sig + '|' + n.day), at: n.at, board: n.board, book: n.book, p: n.p, x: n.x || null, r: Number.isFinite(n.r) ? n.r : null, novig_x: n.novig_x || null, kalshi_x: n.kalshi_x || null, legs_p: Array.isArray(n.legs_p) ? n.legs_p : null })).filter(c => c.slip);
+    if (rows.length) await pool.query(`INSERT INTO scans (slip, at, board, book, p, x, r, novig_x, kalshi_x, legs_p)
+      SELECT c.slip, to_timestamp(c.at / 1000.0), c.board, c.book, c.p, c.x, c.r, c.novig_x, c.kalshi_x, CASE WHEN jsonb_typeof(c.legs_p) = 'array' THEN ARRAY(SELECT (jsonb_array_elements_text(c.legs_p))::real) END
+        FROM jsonb_to_recordset($1::jsonb) AS c(slip bigint, at double precision, board text, book text, p real, x real, r real, novig_x real, kalshi_x real, legs_p jsonb)
       ON CONFLICT (slip, board, at) DO NOTHING`, [JSON.stringify(rows)]);
   } catch (e) { say('scans not kept (' + batch.length + ')', e); }
   FLUSHING = false;
@@ -103,11 +105,28 @@ async function grade(list) {   // [{ id, res, note, got }]
 async function readings(sigs, from, to) {
   if (!sigs.length || !(await init())) return [];
   try {
-    const r = await pool.query(`SELECT s.sig, extract(epoch FROM c.at) * 1000 AS at, c.board, c.book, c.p, c.x, c.r
+    const r = await pool.query(`SELECT s.sig, c.slip, extract(epoch FROM c.at) * 1000 AS at, c.board, c.book, c.p, c.x, c.r, c.legs_p
       FROM slips s JOIN scans c ON c.slip = s.id
       WHERE s.sig = ANY($1) AND c.at >= to_timestamp($2 / 1000.0) AND c.at <= to_timestamp($3 / 1000.0) ORDER BY c.at`, [sigs, from, to]);
-    return r.rows.map(o => ({ sig: o.sig, at: Number(o.at), board: o.board, book: o.book, p: o.p, x: o.x, r: o.r }));
+    return r.rows.map(o => ({ sig: o.sig, slip: Number(o.slip), at: Number(o.at), board: o.board, book: o.book, p: o.p, x: o.x, r: o.r, legs_p: o.legs_p || null }));
   } catch (e) { say('readings not read', e); return []; }
+}
+// The same, of some slips by their ids (a bet matched to a slip by its legs: server.js nvLedgerFill).
+async function readingsOf(ids, from, to) {
+  if (!ids.length || !(await init())) return [];
+  try {
+    const r = await pool.query(`SELECT c.slip, extract(epoch FROM c.at) * 1000 AS at, c.board, c.book, c.p, c.x, c.r, c.legs_p FROM scans c
+      WHERE c.slip = ANY($1) AND c.at >= to_timestamp($2 / 1000.0) AND c.at <= to_timestamp($3 / 1000.0) ORDER BY c.at`, [ids, from, to]);
+    return r.rows.map(o => ({ slip: Number(o.slip), at: Number(o.at), board: o.board, book: o.book, p: o.p, x: o.x, r: o.r, legs_p: o.legs_p || null }));
+  } catch (e) { say('readings not read', e); return []; }
+}
+// A day's slips of some leagues: what a bet with no sig of a scan's is matched against by its legs and players.
+async function slipsOn(days, lgs) {
+  if (!days.length || !(await init())) return [];
+  try {
+    const r = await pool.query(`SELECT id, sig, day, lg, player, label, legs FROM slips WHERE day = ANY($1) AND lg = ANY($2)`, [days, lgs]);
+    return r.rows.map(o => ({ id: Number(o.id), sig: o.sig, day: o.day, lg: o.lg, player: o.player || '', label: o.label || '', legs: o.legs || [] }));
+  } catch (e) { say('slips not read', e); return []; }
 }
 
 // ---- bets ----
@@ -158,4 +177,4 @@ async function stats() {
     q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
   return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, ungraded, grade, readings, syncBets, loadBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

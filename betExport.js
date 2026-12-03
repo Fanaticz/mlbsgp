@@ -432,6 +432,20 @@ function pikkitStart(p) {
   const ms = t ? Date.parse(t.value) : NaN;
   return Number.isFinite(ms) ? ms : null;
 }
+// A pick's own result as Pikkit shows it once its game is over (the same pick_context the bet tracker grades by,
+// Fanaticz/bet-tracker-bot: "14 · DAL 101 - 99 MEM · FINAL 12/2", its leading number the leg's settled value):
+// { v, hit, ctx } where the context says FINAL, else null. hit: over/under by the number; any other leg (a spread,
+// a moneyline, a yes/no) by the pick's own status where Pikkit gives one, else null.
+function pikkitLegGot(p, L) {
+  const parts = Array.isArray(p && p.pick_context) ? p.pick_context : [];
+  const ctx = parts.map(c => (c && c.type === 'string' && c.value ? String(c.value).replace(/\u00a0/g, ' ') : c && c.type === 'image' ? ' ' : '')).join('').replace(/ {2,}/g, ' ').trim();
+  if (!/\bFINAL\b/i.test(ctx)) return null;
+  const m = ctx.match(/^(-?\d+(?:\.\d+)?)\s*·/), v = m ? Number(m[1]) : null;
+  const st = String((p && (p.result || p.status || p.outcome_status)) || '').toUpperCase();
+  let hit = /^(WON|WIN|HIT)$/.test(st) ? true : /^(LOST|LOSS|LOSE|MISS)$/.test(st) ? false : null;
+  if (hit === null && v !== null && Number.isFinite(Number(L.line)) && (L.side === 'over' || L.side === 'under')) hit = v === Number(L.line) ? null : L.side === 'over' ? v > Number(L.line) : v < Number(L.line);
+  return { v, hit, ctx: ctx.slice(0, 120) };
+}
 function readPikkit(rows, opts) {
   const books = (opts && opts.books) || {}, leagues = (opts && opts.leagues) || {};
   const bets = [], bad = [], seen = new Set();
@@ -447,6 +461,7 @@ function readPikkit(rows, opts) {
     const bookName = clean(books[r.institution_id] || ''), book = bookOf(bookName) || 'other';
     const picks = Array.isArray(r.picks) ? r.picks : [];
     const legs = picks.slice(0, 12).map(p => legOf(pikkitWords(p)));
+    const legGot = picks.slice(0, 12).map((p, i) => pikkitLegGot(p, legs[i]));
     const who = [...new Set(legs.map(L => L.player).filter(Boolean))];
     const allProps = legs.length > 0 && legs.every(L => L.player);
     let x = Number(r.odds) > 1 ? Math.round(Number(r.odds) * 10000) / 10000 : null;
@@ -462,6 +477,7 @@ function readPikkit(rows, opts) {
       player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
       legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, closeX: null,
+      got: legGot.some(Boolean) ? legGot : undefined,
       ev: Number.isFinite(Number(r.ev)) && r.ev !== null ? Number(r.ev) : null, tags: Array.isArray(r.user_tags) && r.user_tags.length ? r.user_tags.join(', ').slice(0, 80) : undefined });
   }
   return { bets, bad };
