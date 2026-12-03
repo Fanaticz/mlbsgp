@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Novig notes matched to Pikkit by game and price
+Max, 12-3 (Bet history: Novig CBB team-total notes, "no result yet"): "all of these have settled. they were yesterday". A note whose legs can't be compared leg by leg (team totals, game lines) was matched to Pikkit's bet only if both were made within five minutes at the same price to 2%; Pikkit records a bet when it syncs Novig, later than that, so each stayed two bets: the note with no result and Pikkit's copy. Now (`nvSameBet`) the same game (starts within three hours), made within six hours, the price within 3% before or after Novig's parlay fee; two like bets on one game go to the nearest dollars first (`nvSameOrder`). Each sync also matches the notes still apart from Pikkit's kept copies (the note takes Pikkit's dollars and result, the copy is let go, in the database too). Checked locally with two Belmont @ WKU bets, $100 and $50.
+
 ### Pikkit: Novig NHL left out; leagues named
 Max, 12-3: "remove novig NHL. those aren't this tool. they are something else. what are most of the CFB and other????"
 - **NHL**: the sync no longer keeps Novig's NHL bets, and lets go the ones it kept (ledger and database).

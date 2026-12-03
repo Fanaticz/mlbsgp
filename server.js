@@ -4225,8 +4225,23 @@ function nvSameBet(a, b) {
   if (!a || !b || a.book !== b.book) return false;
   const sa = nvBetSig(a), sb = nvBetSig(b), dt = Math.abs(a.at - b.at);
   if (sa && sb) return sa === sb && dt <= NV_EXPORT_SAME_MS;
-  return dt <= 5 * 60 * 1000 && a.x > 1 && b.x > 1 && Math.abs(a.x / b.x - 1) <= 0.02;
+  // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
+  // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
+  // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
+  // to 3% (a Novig parlay's quote before or after its fee). With no start on either, made within half an hour.
+  const near = (u, v) => u > 1 && v > 1 && Math.abs(u / v - 1) <= 0.03;
+  const px = near(a.x, b.x) || near(a.x, b.rawX) || near(a.rawX, b.x);
+  if (!px) return false;
+  if (a.starts > 0 && b.starts > 0) return Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 6 * 3600 * 1000;
+  return dt <= 30 * 60 * 1000;
 }
+// Of the bets a note may be, the nearest: by legs, the nearest in time; by game and price alone (two like bets
+// on one game: Belmont @ WKU, $100 and $50), the nearest dollars first.
+const nvSameOrder = (n, e) => (p, q) => {
+  const bySig = nvBetSig(n || p) && nvBetSig(e || q);
+  const dt = Math.abs((n || p).at - (e || p).at) - Math.abs((n || q).at - (e || q).at), ds = Math.abs((n || p).stake - (e || p).stake) - Math.abs((n || q).stake - (e || q).stake);
+  return bySig ? dt || ds : ds || dt;
+};
 // A note takes the file's own numbers for its bet: the dollars, the price and the result are the book's.
 // Pikkit's legs' numbers put in a kept bet's legs' order (the note's or the Kalshi buy's legs may be worded and
 // ordered their own way): each by its line and side. Fits only where every leg is found once; e.got is then reordered.
@@ -4252,12 +4267,13 @@ function nvExportOnto(note, e) {
 }
 function nvLedgerNoteOfExport(note) {
   if (!note || note.xid) return;
-  let hit = Object.values(NV_LEDGER).filter(o => o.via === 'export' && nvSameBet(note, o)).sort((p, q) => Math.abs(p.at - note.at) - Math.abs(q.at - note.at))[0];
+  let hit = Object.values(NV_LEDGER).filter(o => o.via === 'export' && nvSameBet(note, o)).sort(nvSameOrder(note, null))[0];
   // a picture's bet (Novig's: the picture names no book): the same legs on the same game, at dollars or a price near the note's
   if (!hit && note.book === 'novig') hit = Object.values(NV_LEDGER).filter(o => o.via === 'export' && o.pic && !o.res && nvPicNote(note, o) !== null).sort((p, q) => nvPicNote(note, p) - nvPicNote(note, q))[0];
   if (!hit) return;
   nvExportOnto(note, hit);
   delete NV_LEDGER[hit.id];
+  return hit.id;
 }
 // The board row with a bet's legs, for a bet that came with none: one NBA player's own props, on a board of the
 // bet's own book, for a game that starts after the bet was made and inside three days of it.
@@ -4401,7 +4417,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   // settlements are not read here): nvPolyBtn.
   // And a combo of the Polymarket account's history (ps:): known as the file's bet, and left as the account has it.
   const notes = new Set(Object.values(NV_LEDGER).filter(b => !b.xid && (b.via === 'note' || (b.via === 'button' && (b.book === 'kalshi' || b.book === 'polymarket')) || (b.via === 'history' && b.book === 'polymarket'))));
-  const nearest = e => [...notes].filter(n => nvSameBet(n, e)).sort((p, q) => Math.abs(p.at - e.at) - Math.abs(q.at - e.at) || Math.abs(p.stake - e.stake) - Math.abs(q.stake - e.stake))[0];
+  const nearest = e => [...notes].filter(n => nvSameBet(n, e)).sort(nvSameOrder(null, e))[0];
   const span = {};   // book -> the file's first and last bet on it
   for (const e of read.bets.sort((a, b) => a.at - b.at)) {
     // Novig's parlays: the tracker gives Novig's quote before its parlay fee, and works a win's profit out from
@@ -5093,6 +5109,12 @@ async function nvPikkitSync() {
   const novig = read.bets.filter(b => b.book === 'novig' && b.lg !== 'nhl');
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
+  // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
+  // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
+  const gone = [];
+  for (const n of Object.values(NV_LEDGER).filter(b => b && b.via === 'note' && b.book === 'novig' && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
+  if (gone.length) { SCAN_DB.dropBets(gone); NV_REVIEW.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
+  out.matched = gone.length;
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => b.book === 'novig' && b.lg === 'nhl').map(b => b.xid)));
   if (out.folded || out.dropped) nvLedgerSave();
   if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 2; }
