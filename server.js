@@ -4954,11 +4954,12 @@ function nvBoxGot(player, label, legs, boxes) {
 }
 const nvBoxLegs = legs => Array.isArray(legs) && legs.length > 0 && legs.every(L => L && ((NV_BOX_STATS[L.stat] && Number.isFinite(L.line)) || L.stat === 'dd' || L.stat === 'double-double'));
 const nvEtDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)).replace(/-/g, '');
+// Each NBA bet's legs' own numbers off the box score (got), for the review of the legs' fair values. No result is
+// set here (Max, 12-3: "We don't need a grader ... everything is via api now"): the books' accounts give those.
 async function nvLedgerGrade() {
   if (NV_GRADING) return;
   const now = Date.now();
-  // every NBA bet of box-score legs gets each leg's number (got), Kalshi's too; a result only where no account gives one
-  const open = Object.values(NV_LEDGER).filter(b => (!b.res || !b.got) && b.lg === 'nba' && b.starts && b.starts + 4 * 3600000 < now && b.starts > now - 10 * 86400000 &&
+  const open = Object.values(NV_LEDGER).filter(b => !b.got && b.lg === 'nba' && b.starts && b.starts + 4 * 3600000 < now && b.starts > now - 10 * 86400000 &&
     b.player && nvBoxLegs(b.legs));
   if (!open.length) return;
   NV_GRADING = true;
@@ -4971,20 +4972,11 @@ async function nvLedgerGrade() {
       try { boxes = await nvBoxDay(d); } catch (e) { console.log('[ledger] box scores of ' + d + ' not read: ' + e.message); continue; }
       for (const b of bets) {
         const g = nvBoxGot(b.player, b.label, b.legs, boxes);
-        if (g.wait) continue;                                           // his game is not final yet, or ESPN spells him another way
-        if (g.res === 'void') { const t = 'a player did not play: mark it by hand (Novig voids the leg)'; if (!b.res && b.gradeNote !== t) { b.gradeNote = t; n++; } continue; }
-        if (!b.got) { b.got = g.got; n++; }
-        if (b.res || (b.book === 'kalshi' && b.ticker) || (b.book === 'polymarket' && b.combo)) continue;   // the account settles these
-        const got = g.res;
-        if (!got) continue;                                             // a stat ESPN did not give, or a push on a whole-number line: by hand
-        const won = got === 'won';
-        if (won && !(b.x > 1)) continue;
-        b.res = won ? 'won' : 'lost'; b.pnl = won ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : -b.stake;
-        b.settled = now; b.graded = 'box'; delete b.gradeNote; n++;
+        if (g.got) { b.got = g.got; n++; }   // (not final yet, or a player who did not play: nothing)
       }
     }
-    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' NBA bet(s) given their box-score lines or results'); }
-  } catch (e) { console.log('[ledger] box-score grading stopped: ' + e.message); }
+    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' NBA bet(s) given their legs\' box-score numbers'); }
+  } catch (e) { console.log('[ledger] box scores stopped: ' + e.message); }
   NV_GRADING = false;
   return n;
 }
