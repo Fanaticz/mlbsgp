@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<title>Best Price</title>
-<!-- The Best price board (Max, 12-3): every book's slips for one sport in one list, a column a book (Novig, Kalshi,
+<title>Compare</title>
+<!-- The Compare board (Max, 12-3; named "Best price" at first): every book's slips for one sport in one list, a column a book (Novig, Kalshi,
      Polymarket, ProphetX) with the best price highlighted, its EV under each price, and one Fetch that runs all four
      books' passes at once. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
 <style>
@@ -44,6 +44,9 @@
   .pc { margin-top:12px; background:var(--panel); border-radius:10px 10px 0 0; padding:10px 12px; display:flex; align-items:baseline; gap:8px; cursor:pointer; }
   .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; }
   .pc .best { margin-left:auto; font-weight:700; color:var(--pos); }
+  .pc .chv { color:var(--muted); font-size:14px; margin-left:10px; }
+  .pc.shut { border-radius:10px; }
+  
   .slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
   .slip:last-child { border-radius:0 0 10px 10px; }
   .slab { font-size:15px; font-weight:600; display:block; }
@@ -98,7 +101,7 @@
 </head>
 <body>
 <header>
-  <h1>Best price</h1>
+  <h1>Compare</h1>
   <div class="sub" id="status">Starting…</div>
 </header>
 <div class="controls" id="controls" style="display:none">
@@ -108,6 +111,7 @@
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
+  <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
   <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. Rows fill in as each book answers.">Fetch all 4</button>
 </div>
 <form class="lock" id="lock" style="display:none">
@@ -131,6 +135,11 @@ const BOOKS = Object.keys(BK);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
 let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (v.sport === "nfl") SPORT = "nfl"; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
+let SHUT = new Map();
+try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut") || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
+const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
+const shutSave = () => { try { localStorage.setItem("compareShut", JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {} };
+let CARDS = [];
 const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV })); } catch (_) {} };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
@@ -222,7 +231,12 @@ function render() {
   const el = document.getElementById("rows");
   if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
   el.innerHTML = `<div class="shead grid"><div>Bet</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Fair</div><div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
-    list.map(({ n, cs }) => `<div class="pc"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span></div>` + cs.map(slipRow).join("")).join("");
+    list.map(({ n, cs }) => { const shut = isShut(n);
+      return `<div class="pc${shut ? " shut" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span><span class="chv">${shut ? "▸" : "▾"}</span></div>` +
+        (shut ? "" : cs.map(slipRow).join("")); }).join("");
+  CARDS = list.map(x => x.n);
+  const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
+  el.querySelectorAll(".pc").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
   el.querySelectorAll(".slip").forEach(r => r.onclick = e => { if (e.target.closest("a,button,input")) return; const k = r.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); });
   el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
   el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
@@ -289,6 +303,11 @@ async function bet(k) {
   BETTING = false;
   await poll();
 }
+document.getElementById("foldall").onclick = () => {
+  const fold = CARDS.some(n => !isShut(n));
+  for (const n of CARDS) fold ? SHUT.set(shutKey(n), Date.now()) : SHUT.delete(shutKey(n));
+  shutSave(); render();
+};
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.scanning) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
   SPORT = b.dataset.sport; save(); S = null; document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));

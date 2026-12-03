@@ -285,8 +285,8 @@ h1 em{color:var(--ac);font-style:normal;}
   <button class="sport-btn" id="sportBtnNba" type="button" onclick="setSport('nba')" aria-pressed="false"><span class="sport-dot"></span>NBA</button>
   <button class="sport-btn" id="sportBtnTennis" type="button" onclick="setSport('tennis')" aria-pressed="false"><span class="sport-dot"></span>TENNIS</button>
   -->
-  <!-- Best price (Max, 12-3): every book's slips in one list, the best price highlighted. First, ahead of the four books. -->
-  <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span>BEST PRICE</button>
+  <!-- Compare (Max, 12-3): every book's slips in one list, the best price highlighted. First, ahead of the four books. -->
+  <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span>COMPARE</button>
   <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG</button>
   <!-- Novig, then Kalshi, then Polymarket, then Ladder (Max, 12-1). -->
   <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
@@ -790,7 +790,7 @@ h1 em{color:var(--ac);font-style:normal;}
 </div>
 <!-- ProphetX tab (?sport=pxscan): the scanner page with the ProphetX NBA board (Max, 12-2). Behind the Kalshi passcode, as the Polymarket and Ladder tabs are. -->
 <div id="page-bestscan" class="page" style="padding:0">
-  <iframe id="bestScanFrame" title="Best Price" data-src="best.html"
+  <iframe id="bestScanFrame" title="Compare" data-src="best.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#1b212a"></iframe>
 </div>
 <div id="page-pxscan" class="page" style="padding:0">
@@ -3850,7 +3850,7 @@ function applyPF(){
   var obtn = document.getElementById('sportBtnOpenBets');
   var sync = function(){ if(btn) btn.style.display = (has() || document.body.classList.contains('sport-nbascan')) ? '' : 'none';
     if(obtn) obtn.style.display = (has() || document.body.classList.contains('sport-openbets')) ? '' : 'none';
-    var bbtn = document.getElementById('sportBtnBestScan'); if(bbtn) bbtn.style.display = (khas() || document.body.classList.contains('sport-bestscan')) ? '' : 'none';   /* Best price: with the Kalshi passcode */
+    var bbtn = document.getElementById('sportBtnBestScan'); if(bbtn) bbtn.style.display = (khas() || document.body.classList.contains('sport-bestscan')) ? '' : 'none';   /* Compare: with the Kalshi passcode */
     var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (khas() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Kalshi passcode, as Polymarket (Max, 12-2) */
     if(pbtn) pbtn.style.display = (khas() || document.body.classList.contains('sport-polyscan')) ? '' : 'none';
     if(lbtn) lbtn.style.display = (khas() || document.body.classList.contains('sport-ladderscan')) ? '' : 'none';
