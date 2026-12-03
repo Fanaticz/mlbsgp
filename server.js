@@ -3574,7 +3574,14 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     // The script's own "not bet: ..." is a refusal (409), said in the log: it was a 502, which is also what
     // Railway answers when the server is down, and left no trace. No JSON at all is the script failing (502).
     if (!r) { console.log('[kalshi-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }
-    if (r.error || !r.bet) { console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvKposStale(); return finish(409, { error: r.error || 'no answer' }); }
+    if (r.error || !r.bet) {
+      console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvKposStale();
+      // The press read the legs again (Max, 12-3: the row stayed at +9.7% with BET $115 under "not bet: ... -0.5%"):
+      // that row goes on the board and back to the page, so the row shows what the refusal says.
+      const fresh = !ladder && r.row && r.row.key != null && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
+      if (fresh) { fresh.type = 'row'; B.rows.set(String(fresh.key), fresh); nvSaveBoards(); }
+      return finish(409, fresh ? { error: r.error || 'no answer', row: fresh, now: Date.now() } : { error: r.error || 'no answer' });
+    }
     if (r.bet.side === 'yes') NV_KBET.ok = true;
     else if (r.bet.side === 'no') NV_KBET.off = 'the last bet landed on the No side of the combo. Close that position on Kalshi; the button stays off until this is fixed in the code.';
     nvKbetSave();
@@ -3640,7 +3647,14 @@ app.post('/api/nba/poly-bet', (req, res) => {
     let r = null;
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (!r) { console.log('[poly-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }
-    if (r.error || !r.bet) { console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvPposStale(); return finish(409, { error: r.error || 'no answer' }); }
+    if (r.error || !r.bet) {
+      console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvPposStale();
+      // The press read the legs again (Max, 12-3: the row stayed at +9.7% with BET $115 under "not bet: ... -0.5%"):
+      // that row goes on the board and back to the page, so the row shows what the refusal says.
+      const fresh = r.row && r.row.key != null && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
+      if (fresh) { fresh.type = 'row'; B.rows.set(String(fresh.key), fresh); nvSaveBoards(); }
+      return finish(409, fresh ? { error: r.error || 'no answer', row: fresh, now: Date.now() } : { error: r.error || 'no answer' });
+    }
     if (r.bet.side === 'yes') NV_PBET.ok = true;
     else if (r.bet.side === 'no') NV_PBET.off = 'the last bet landed on the wrong side of the combo (a negative position). Close it on Polymarket; the button stays off until this is fixed in the code.';
     nvPbetSave();

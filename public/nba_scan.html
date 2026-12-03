@@ -202,6 +202,7 @@
     font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .slip .kb.go { background:var(--pos); border-color:var(--pos); color:#0f1419; }
   .slip .kb.main { font-size:12.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
+  .slip .kb.stayre { color:var(--neg); border-color:var(--neg); white-space:nowrap; }   /* where Bet was, on a slip that fell under fair (STAY) */
   /* A Bet button pressed once: armed, waiting for the second press in the same place (kalshiBet). */
   button[data-kbet].arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; font-weight:700; }
   /* a Novig slip: what to bet as a tag that opens Novig with the legs on the slip */
@@ -1194,7 +1195,10 @@ function kslip(c, first, last) {
   const bet = cls => `<button type="button" class="kb${cls}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
     ` title="Buys this combo on ${c.book === "polymarket" ? "Polymarket" : "Kalshi"} now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>`;
-  const btn = !can ? "" : stake > 0 ? bet(" main" + (first ? " go" : "")) + box("other $") :
+  const busy = BUSY.has(rk(c)), hold = !can && !c.ghost && !c.stub && stayed(c);
+  const btn = hold ? `<button type="button" class="kb main stayre" data-re="${esc(rk(c))}" title="No longer above fair. Press to price it again; the Bet button comes back here if it is."${busy ? " disabled" : ""}>` +
+      `${busy ? "Pricing…" : `${pct(c.ev)} · refresh`}</button><input type="number" class="stake" disabled placeholder="other $" />` :
+    !can ? "" : stake > 0 ? bet(" main" + (first ? " go" : "")) + box("other $") :
     box("stake $") + bet("");
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
@@ -1212,6 +1216,16 @@ function kslip(c, first, last) {
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 let KBETTING = false;
+// A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh
+// button. Don't move it up or down yet. So it doesn't jump and I can't find my spot"). STAY keeps, by slip,
+// what the row and its card were ranked by before the press; the board sorts it by that, lists it under Min EV
+// too, and where the Bet button was, a slip no longer above fair has a "Below fair · refresh" button in the same
+// place. Let go by Fetch, Rescan, a change of tab, or after 15 minutes.
+const STAY = new Map();   // rk -> { worth, ev, at }
+const STAY_MS = 15 * 60 * 1000;
+function stay(c) { const k = rk(c); if (!STAY.has(k)) STAY.set(k, { worth: c.qk > 0 && c.ev > 0 ? growth(c) : 0, ev: c.ev, at: Date.now() }); }
+const stayed = c => { const v = STAY.get(rk(c)); if (v && Date.now() - v.at > STAY_MS) { STAY.delete(rk(c)); return null; } return v || null; };
+const unstay = () => STAY.clear();
 // Two presses to buy (Max, 12-2: "make the bet button on Kalshi also need to confirm it. Same place. I
 // accidentally have hit it while scrolling"). The first press buys nothing: it arms the button where it is
 // (amber, "Confirm $120"), and a second press on the same button, 350 ms to 6 seconds later, buys. Sooner is a
@@ -1268,6 +1282,7 @@ async function kalshiBet(b) {
   if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, open the row and type a stake."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
   if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
+  stay(c);
   KBETTING = true; b.disabled = true; KMSG.set(id, `placing $${stake}…`); render();
   let msg = "";
   try {
@@ -1282,8 +1297,12 @@ async function kalshiBet(b) {
         : `Accepted at ${t.x.toFixed(2)}x, but no position showed in time: look at your ${BKN} positions before betting again.`;
       if (t.side !== "no") bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); }
-    } else msg = r.status >= 500 && !/may or may not/.test(j.error || "")   // the server failed or was restarting: the bet's fate is not known
+    } else {
+      // A refusal after the legs were read again carries the row as the press found it: shown at once, where it was.
+      if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) { S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); GOT = Date.now(); if (j.now) S.now = j.now; } }
+      msg = r.status >= 500 && !/may or may not/.test(j.error || "")   // the server failed or was restarting: the bet's fate is not known
       ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your ${BKN} positions.` : j.error || `not placed (${r.status})`;
+    }
   } catch (e) { msg = `No answer from the server. The bet may or may not have gone in: look at your ${BKN} positions.`; }
   KBETTING = false; KMSG.set(id, msg); render();
   setTimeout(kposLoad, 2500);
@@ -1718,6 +1737,10 @@ function render() {
   // the bankroll (a unit is 1% of it), x the price and p = (1 + EV) / x, bankroll x (p ln(1 + f(x - 1)) +
   // (1 - p) ln(1 - f)). About 7/8 of QK $ x EV, a little less on a longshot.
   const worth = c => c.qk > 0 && c.ev > 0 ? growth(c) : 0;
+  // A slip held in place (STAY) ranks as it did when pressed, and its card by the best of that and its head.
+  const rankW = c => (stayed(c) ? stayed(c).worth : worth(c)), rankE = c => (stayed(c) ? stayed(c).ev : c.ev);
+  const cardW = d => Math.max(rankW(d.head), ...d.others.filter(stayed).map(rankW));
+  const cardE = d => Math.max(rankE(d.head), ...d.others.filter(stayed).map(rankE));
   const cardOf = c => NC() ? "n|" + plain(c.player || "") : KNBA() && !c.stub ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id;
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
   const mainOf = g => g.find(c => c.main) ||
@@ -1730,7 +1753,7 @@ function render() {
     // A Min EV set under zero lists them down to it (Max, 12-01: Min EV -10 on All combos, "278 at -10% or
     // better" over one card: "why is just one play showing").
     const money = c => (KNBA() && !c.stub && kbetOn(c) > 0) || (NC() && liveBets().some(b => b.key === c.key));
-    let shown = g.filter(c => (pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV) && !c.ghost)) || money(c));
+    let shown = g.filter(c => (pass(c) && !((NC() || KNBA()) && c.ev * 100 < Math.min(0, MINEV) && !c.ghost)) || money(c) || stayed(c));
     // One slip a bet (Max, 11-30: Young's "15+ points · double-double" and "15+ points · 8+ assists ·
     // double-double" are one bet, his double-double being 10+ assists already: "clearly the top play is
     // better. Why show both"). The scanner marks slips that come to the same bet (c.same); of those the card
@@ -1756,7 +1779,7 @@ function render() {
     // tier 1), so the card is headed by its best row, not the one nearest 50%.
     const m = !ALL() && !pair && !(KALSHI(LEAGUE) && LEAGUE !== "kalshinba" && LEAGUE !== "kalshinba3") && mainOf(g);
     // A kept bet row (the board has no such row now) heads a card only when the card has no priced row.
-    const byQk = (a, b) => !!a.ghost - !!b.ghost || worth(b) - worth(a) || b.ev - a.ev;
+    const byQk = (a, b) => !!a.ghost - !!b.ghost || rankW(b) - rankW(a) || rankE(b) - rankE(a);
     // Every tab (Max, 11-27: rank all tabs like that). A Novig NBA card is still headed by his main-line row.
     shown.sort(byQk);
     const head = KNBA() || NC() ? shown[0] : (m && shown.includes(m) && m) || shown[0];
@@ -1764,7 +1787,7 @@ function render() {
   }
   // Kept bet rows go under the priced ones, below a line of their own (Max, 11-27: after a Fetch
   // his bets from 13 hours before sat among the new plays, ranked by their old EV).
-  cards.sort((a, b) => !!a.head.ghost - !!b.head.ghost || worth(b.head) - worth(a.head) || b.head.ev - a.head.ev);
+  cards.sort((a, b) => !!a.head.ghost - !!b.head.ghost || cardW(b) - cardW(a) || cardE(b) - cardE(a));
   if (!TOPRUN) TOP = cards.filter(c => !c.head.ghost).map(c => rk(c.head));
 
   // Status line.
@@ -1899,7 +1922,7 @@ function render() {
       render();
     });
     rowsEl.querySelectorAll(".pc[data-c]").forEach(el => el.onclick = () => shutToggle(el.dataset.c));
-    rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); requote(b.dataset.re); });
+    rowsEl.querySelectorAll("[data-re]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.re); if (c) stay(c); requote(b.dataset.re); });
     rowsEl.querySelectorAll("[data-rp]").forEach(b => b.onclick = e => { e.stopPropagation(); requoteCard(b.dataset.rp, JSON.parse(b.dataset.keys)); });
     rowsEl.querySelectorAll("[data-bf]").forEach(b => b.onclick = e => { e.stopPropagation(); booksFetch(b.dataset.bf); });
     rowsEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
@@ -2091,6 +2114,7 @@ document.getElementById("auto").onclick = async () => {
   poll();
 };
 document.getElementById("now").onclick = () => {
+  unstay();
   if (S && S.scanning) STOP = true;
   else if (S && S.busy) STOP = NOW = true;
   else NOW = true;
@@ -2128,7 +2152,7 @@ const go = league => {
   // A Fetch the server did not take (pressed inside a minute of the board's last pass) is not carried to
   // the next board: it used to start a pass on whichever tab was opened next.
   NOW = STOP = false;
-  LEAGUE = league; save(); OPEN.clear(); pairOpts(); loadGames(); bookHead();
+  LEAGUE = league; save(); OPEN.clear(); unstay(); pairOpts(); loadGames(); bookHead();
   allClass(); S = null;
   document.querySelectorAll("#league button").forEach(o => o.classList.toggle("on", o.dataset.league === tabOf(LEAGUE)));
   document.getElementById("rows").innerHTML = "";
@@ -2139,7 +2163,7 @@ document.querySelectorAll("#league button").forEach(b => {
   b.onclick = () => go(b.dataset.league);
 });
 document.getElementById("pair").onchange = render;
-document.getElementById("top10").onclick = requoteTop;
+document.getElementById("top10").onclick = () => { unstay(); requoteTop(); };
 topBtn();   // a phone's shorter name for it
 document.getElementById("ktier").onclick = e => { e.preventDefault(); ktier(); };
 // Swipe a row right to hide it. The drag starts on the row itself, not on

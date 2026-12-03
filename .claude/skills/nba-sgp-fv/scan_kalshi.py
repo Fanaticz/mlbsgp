@@ -2704,6 +2704,17 @@ def under_way(c):
         return False
 
 
+def refused_row(c, why, a):
+    """A Bet press that bought nothing: {"error": why}, and with it the row as the press found it when its legs
+    were read again (Max, 12-3: the row kept showing +9.7% and BET $115 under "not bet: ... -0.5%"). The price
+    is the maker's answer the press turned down, else the row's own; the server puts the row on the board."""
+    seen, fresh = c.pop("_seen", None), c.pop("_repriced", False)
+    q = seen if seen is not None else c.get("quote")
+    if not fresh or c.get("hold") or not (0 < (q or 0) < 1) or not (0 < (c.get("j") or 0) < 1):
+        return {"error": why}
+    return {"error": why, "row": finish(c, q, a.unit, a.kelly)}
+
+
 def place(c, a, stake, min_x, min_ev):
     """Buy the slip on Kalshi: the page's Bet button (--bet). The only code
     here that trades. The legs are re-priced, a request for quote is sent for
@@ -2732,6 +2743,7 @@ def place(c, a, stake, min_x, min_ev):
     why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
         return None, why
+    c["_repriced"] = True   # the legs are today's: a refusal from here sends the row back (--bet), so the page shows why
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
     ticker = None
     for coll in COLLECTIONS:
@@ -2800,9 +2812,11 @@ def place(c, a, stake, min_x, min_ev):
             x, p = slip_x(yes), sgp.prob(sgp.american(c["j"]))
             if x < min_x - 1e-9:
                 why = why or f"not bet: Kalshi now pays {x:.2f}x for ${stake:g}, under the {min_x:.2f}x asked for"
+                c["_seen"] = yes
                 continue
             if p * x - 1 < min_ev - 1e-9:
                 why = why or f"not bet: at {x:.2f}x the slip is {p * x - 1:+.1%} against today's fair value"
+                c["_seen"] = yes
                 continue
             if too_good(p * x - 1, x):
                 why = too_good(p * x - 1, x)
@@ -3370,7 +3384,7 @@ def main():
             got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)))
         except Refused as e:
             got, why = None, f"Kalshi refused the request: {e}"
-        print(json.dumps(got if got else {"error": why}))
+        print(json.dumps(got if got else refused_row(ask_["row"], why, a)))
         return
     if not a.dry:
         _signer()   # no key, or one that can't be read: say so before anything is fetched

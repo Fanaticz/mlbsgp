@@ -851,6 +851,7 @@ def place(c, a, stake, min_x, min_ev):
     why = reprice(c, a)
     if why:
         return None, why
+    c["_repriced"] = True   # a refusal from here sends the row back (--bet): K.refused_row
     _pace("post", POST_S)
     st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]})
     combo = d.get("combo") or {}
@@ -910,9 +911,11 @@ def place(c, a, stake, min_x, min_ev):
             p, x = sgp.prob(sgp.american(c["j"])), slip_x(best[0])
             if x < min_x - 1e-9:
                 why = f"not bet: Polymarket now pays {x:.2f}x for ${stake:g}, under the {min_x:.2f}x asked for"
+                c["_seen"] = best[0]
                 continue
             if p * x - 1 < min_ev - 1e-9:
                 why = f"not bet: at {x:.2f}x the slip is {p * x - 1:+.1%} against today's fair value"
+                c["_seen"] = best[0]
                 continue
             bad = K.too_good(p * x - 1, x)
             if bad:
@@ -1210,7 +1213,15 @@ def main():
             got, why = place(ask_["row"], a, float(ask_["stake"]), float(ask_["min_x"]), float(ask_.get("min_ev", 0)))
         except Refused as e:
             got, why = None, f"Polymarket refused the request: {e}"
-        print(json.dumps(got if got else {"error": why}))
+        if not got:
+            # the row as the press found it (scan_kalshi.refused_row): the turned-down answer, else the row's own price
+            c = ask_["row"]
+            seen, fresh = c.pop("_seen", None), c.pop("_repriced", False)
+            q = seen if seen is not None else c.get("quote")
+            got = {"error": why}
+            if fresh and 0 < (q or 0) < 1 and 0 < (c.get("j") or 0) < 1:
+                got["row"] = finish(c, q, a.unit, a.kelly)
+        print(json.dumps(got))
         return
     if a.requote:
         c = json.load(sys.stdin)
