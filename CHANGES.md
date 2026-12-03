@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Kalshi NFL lines board: each game line keeps Novig's outcome ids even when Novig's book on it is too wide (or one-sided) to price the leg off. A slip with such a leg (Goff 3+ pass TDs + DET team total Over 31.5: Novig's 31.5 book is 7c wide) had no Novig id for it, so neither the board nor Fetch all 4 books could ask Novig (it quotes 3.12x).
+
 - My bets: a bet whose own board was not scanned again (a Polymarket board is fetched by hand) takes the fair value of the same slip (same player, legs' stat/line/side) from whichever board read it last, when that is 10+ min newer: the Novig board on Auto-scan had Kenneth Walker at +180 while the Polymarket board's copy was +194 from 2h before. The card says which board and when. CLV still uses the bet's own board's price.
 
 - My bets: a Polymarket position finds its board row now also by the legs of the row it was bought on, and by that row's key on its board, not only by the legs Polymarket reports. When none matched it fell back to the bought-on copy (Kenneth Walker: +194 from 2h ago on My bets vs +180 on the board).

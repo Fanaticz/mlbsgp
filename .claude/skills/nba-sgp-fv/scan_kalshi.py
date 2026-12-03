@@ -688,8 +688,30 @@ def nfl_games(a):
         if len(sub) != 2:
             continue
         book = nv.setdefault(frozenset(sub.values()), {"starts": ms[0]["startsTs"]})
+        ids = book.setdefault("ids", {})
         for m in ms:
             kind, t = NFL_LINE_NOVIG[m["marketType"]], scan.two_way(m)
+            # Novig's ids for the line, kept even where its book is too wide (or one-sided) to price the leg off:
+            # the slip's Novig quote needs every leg's id (12-3: Goff 3+ pass TDs + DET team total Over 31.5,
+            # 3.12x on Novig, shown as Novig "—" for want of the team total's id)
+            o = m.get("outcomes") or []
+            try:
+                strike = float(m.get("strike"))
+            except (TypeError, ValueError):
+                strike = None
+            if len(o) == 2 and all(x.get("outcomeId") for x in o):
+                if kind.endswith("cover"):
+                    for i, x in enumerate(o):
+                        mm = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", str(x.get("name") or ""))
+                        if mm:
+                            ids[(kind, mm.group(1), float(mm.group(2)))] = (o[i]["outcomeId"], o[1 - i]["outcomeId"])
+                elif kind == "win":
+                    for x in o:
+                        ids[(kind, x.get("name"), 0.0)] = (x["outcomeId"], None)
+                elif strike is not None:
+                    tm = sub.get(o[0].get("subjectId")) if kind == "tt" else None
+                    if kind != "tt" or tm:
+                        ids[(kind, tm, strike)] = (o[0]["outcomeId"], o[1]["outcomeId"])
             if not t or t["spread"] > a.max_spread + 1e-9:
                 continue
             if kind.endswith("cover"):
@@ -718,11 +740,12 @@ def nfl_games(a):
                 if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
                     books.append((r["ask"] - r["bid"], sgp.devig_worst(r["ask"], 1 - r["bid"])[0], "kalshi"))
                 if not books:
+                    r["nv"] = book.get("ids", {}).get((kind, r.get("team"), r["line"]))
                     continue
                 width, pr, src = min(books)
                 if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
                     width, pr, src = max(books)[0], (books[0][1] + books[1][1]) / 2, "both"
-                r.update(p=pr, width=width, src=src, nv=n and (n[2], n[3]))
+                r.update(p=pr, width=width, src=src, nv=(n and (n[2], n[3])) or book.get("ids", {}).get((kind, r.get("team"), r["line"])))
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:
