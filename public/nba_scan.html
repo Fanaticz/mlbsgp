@@ -149,7 +149,7 @@
   #top10.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #foldall, #hidemax { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #hidemax.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  #hidebets { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
+  #hidebets, #clearall { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
   .betline { grid-column:1 / -1; padding-top:5px; font-size:12.5px; color:var(--pos); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .betline b { font-variant-numeric:tabular-nums; }
   .betline.also { color:var(--muted); white-space:normal; }
@@ -478,6 +478,7 @@
   <button type="button" id="auto" title="Auto-scan: the server prices the boards of the sports picked beside this button (NBA, NBA Team, NFL, CBB, soccer on Novig; with the Kalshi passcode on this device, the Kalshi and Polymarket NBA, NFL and CBB tabs too, each on its own slot and each with ten minutes' rest between passes, held near the week's combo limit) one after another, over and over, with this page open or closed. Each board's next day of games only; the NFL and soccer through Sunday and CFB through Saturday. It runs until you press this again; with it off the server prices nothing by itself. Each pass sends every combo to Novig's pricers.">Auto-scan</button>
   <span id="asports" title="The sports Auto-scan prices: each one's Novig boards, and with the Kalshi passcode on this device its Kalshi and Polymarket tabs too. Tap to take one in or out."></span>
   <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
+  <button type="button" id="clearall" title="Removes every priced slip on this tab, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
   <button type="button" id="foldall" hidden title="Fold every card on this tab to its header, or open them all again.">Fold all</button>
   <button type="button" id="hidemax" hidden title="Hide the cards with nothing left to bet: money in and no slip with room under its QK $ (QK $ on, over it, or no slip above fair now).">Hide maxed</button>
   <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
@@ -2416,6 +2417,18 @@ document.getElementById("hidemax").onclick = () => {
   HIDEMAX = !HIDEMAX;
   try { localStorage.setItem("nbaScanHideMax", HIDEMAX ? "1" : "0"); } catch (_) {}
   render();
+};
+// Clear all (Max, 12-3): the tab's priced slips are emptied on the server; bets come back as their own rows.
+document.getElementById("clearall").onclick = async () => {
+  const name = document.querySelector("h1").textContent.replace(/ SGP scanner$/, "") + " " + (BOARD[LEAGUE] || LEAGUE).replace(/^(Kalshi|Polymarket|ProphetX) /, "");
+  if (!confirm(`Clear every priced slip on ${name}? Your bets stay.`)) return;
+  try {
+    const r = await fetch("/api/nba/clear-rows", { method: "POST", headers: { "Content-Type": "application/json", "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }, body: JSON.stringify({ league: LEAGUE, wide: WIDE }) });
+    const j = await r.json().catch(() => ({}));
+    NOTE = r.ok ? `Cleared ${j.cleared} slip${j.cleared === 1 ? "" : "s"}.` : `Could not clear: ${j.error || r.status}.`;
+  } catch (_) { NOTE = "Could not clear: no connection."; }
+  setTimeout(() => { NOTE = ""; if (S) render(); }, 6000);
+  poll();
 };
 document.getElementById("hidebets").onclick = () => {
   HIDEBETS = !HIDEBETS;
