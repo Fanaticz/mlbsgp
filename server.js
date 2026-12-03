@@ -5464,31 +5464,52 @@ function nvPkKey(L, player, nfl) {
   if (st === 'dd') return nvLastName(L.who || player) + '|dd|' + nvLegSide(L);
   return Number.isFinite(ln) ? nvLastName(L.who || player) + '|' + st + '|' + ln + '|' + (nvLegSide(L) === 'under' ? 'under' : 'over') : '';
 }
-// Every outcome in a Pikkit answer, with the words around it read as a leg: [{ id, L, words }].
-function nvPkOutcomes(data, player, mine) {   // mine: a player's own markets (every outcome his)
+// Every outcome in a Pikkit answer, read as a leg: [{ id, L, words }]. Pikkit's odds (app.pikkit.com's code, and
+// Max's first press, 12-3: "Pikkit has no market for pts 9.5, tpm 1.5" when this looked for outcome_id) are a list of
+// markets { _id, name ("player_points"), display_name ("Points"), display_type, outcomes }; a "binary_single"
+// market's outcomes are the picks, a "binary_multi" one's are rows { _id, value (the line), outcomes: [picks] }. A pick
+// is { _id (what the bet slip takes), name: over | under | yes | no | home | away, value (its line), odds,
+// short_display_name }. Its words: its side, its line and its market's name ("over 9.5 Points"), read by legOf.
+const NV_PK_SIDES = new Set(['over', 'under', 'yes', 'no', 'home', 'away']);
+function nvPkOutcomes(data, player, mine) {   // mine: a player's own markets (every pick his)
   const out = [], seen = new Set();
-  const str = x => (x != null && typeof x !== 'object' ? String(x) : '');
-  const walk = (x, ctx, depth) => {
-    if (!x || typeof x !== 'object' || depth > 16 || out.length > 3000) return;
-    if (Array.isArray(x)) { for (const y of x) walk(y, ctx, depth + 1); return; }
-    const mk = str(x.market_name) || str(x.market) || str(x.header) || str(x.title) || (x.outcome_id == null ? str(x.name) || str(x.display_value) : '');
-    const c = mk ? ctx.concat(mk) : ctx;
-    const id = x.outcome_id != null ? x.outcome_id : null;
-    if (id != null && !seen.has(String(id))) {
-      seen.add(String(id));
-      const own = ['pick_name', 'name', 'display_value', 'label', 'outcome_name', 'title', 'side', 'line', 'value', 'handicap', 'point'].map(k => str(x[k])).filter(Boolean);
-      const words = [...new Set(own.concat(c.slice(-2)))].join(' ');
-      const no = /^\s*no\b/i.test(words) || /\bno\s*$/i.test(own[0] || '');
-      const L = BET_EXPORT.legOf(words.replace(/\b(yes|no)\b/gi, ' ').replace(/\bTDs\b/g, 'TD').replace(/\bRush\s+Att\.?(?=\s|$)/gi, 'Rush Attempts').replace(/\bPass\s+Comp\.?(?=\s|$)/gi, 'Pass Completions'));
-      if (L.stat === 'TD' && L.line == null) { L.line = 0.5; L.side = no ? 'under' : 'over'; }
-      if (L.stat === 'dd' && no) L.side = 'under';
-      L.who = mine ? player : L.player || L.team || player;
-      out.push({ id: String(id), L, words: words.slice(0, 120) });
-    }
-    for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v, c, depth + 1);
+  const pick = (o, mkt, rowVal) => {
+    if (!o || typeof o !== 'object' || o._id == null || seen.has(String(o._id))) return;
+    const side = String(o.name || '').toLowerCase();
+    if (!NV_PK_SIDES.has(side)) return;
+    seen.add(String(o._id));
+    const v = o.value != null && Number.isFinite(Number(o.value)) ? Number(o.value) : rowVal != null && Number.isFinite(Number(rowVal)) ? Number(rowVal) : null;
+    const mname = String(mkt.display_name || '').trim() || String(mkt.name || '').replace(/^player_/, '').replace(/_/g, ' ');
+    let words;
+    if (side === 'over' || side === 'under') words = side + ' ' + (v != null ? v : '') + ' ' + mname;
+    else if (side === 'home' || side === 'away') words = String(o.short_display_name || '') + ' ' + mname;
+    else words = (v != null ? (side === 'yes' ? 'over ' : 'under ') + v + ' ' : '') + mname;
+    words = words.replace(/\s+/g, ' ').trim();
+    const L = BET_EXPORT.legOf(words.replace(/\bTDs\b/g, 'TD').replace(/\bRush\s+Att\.?(?=\s|$)/gi, 'Rush Attempts').replace(/\bPass\s+Comp\.?(?=\s|$)/gi, 'Pass Completions'));
+    if (!L.stat) { const L2 = BET_EXPORT.legOf(words.replace(mname, String(mkt.name || '').replace(/_/g, ' '))); if (L2.stat) Object.assign(L, L2); }
+    if ((side === 'yes' || side === 'no') && v == null) { L.side = side === 'yes' ? 'over' : 'under'; if (L.stat === 'TD') L.line = 0.5; }
+    L.who = mine ? player : L.player || L.team || player;
+    out.push({ id: String(o._id), L, words: (words + (o.odds != null ? ' ' + o.odds : '')).slice(0, 100) });
   };
-  walk(data, [], 0);
+  const walk = (x, depth) => {
+    if (!x || typeof x !== 'object' || depth > 12 || out.length > 4000) return;
+    if (Array.isArray(x)) { for (const y of x) walk(y, depth + 1); return; }
+    if (Array.isArray(x.outcomes) && (x.display_name || x.name) && !NV_PK_SIDES.has(String(x.name || '').toLowerCase())) {
+      for (const o of x.outcomes) {
+        if (o && Array.isArray(o.outcomes)) o.outcomes.forEach(q => pick(q, x, o.value));
+        else pick(o, x, null);
+      }
+      return;
+    }
+    for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v, depth + 1);
+  };
+  walk(data, 0);
   return out;
+}
+// What a Pikkit answer looks like, in a line (for a slip whose legs found nothing): its keys and its first item's, two deep.
+function nvPkShape(x) {
+  const one = (v, d) => Array.isArray(v) ? '[' + v.length + (v.length ? ': ' + one(v[0], d + 1) : '') + ']' : v && typeof v === 'object' ? (d > 2 ? '{…}' : '{' + Object.keys(v).slice(0, 14).map(k => k + (v[k] && typeof v[k] === 'object' ? ':' + one(v[k], d + 1) : '=' + String(v[k]).slice(0, 24))).join(', ') + '}') : String(v).slice(0, 40);
+  try { return one(x, 0).slice(0, 900); } catch (_) { return '?'; }
 }
 // The player Pikkit knows by this name: his _id from its search.
 async function nvPkPlayer(sid, name) {
@@ -5522,10 +5543,11 @@ async function nvPkPrice(league, row) {
   if (!players.length) return { why: 'a slip with no player: not looked up on Pikkit' };
   if (!NV_PIKKIT.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { NV_PIKKIT.region = String(nvPkFind(v.data, 'region_code') || ''); nvPikkitSave(); } }
   const pool = [];
-  let event = null;
+  let event = null, rawOdds = null;
   for (const p of players) {
     const pl = await nvPkPlayer(sid, p);
     if (!pl.id || !pl.odds) return { why: pl.why || 'Pikkit has nothing for ' + p };
+    rawOdds = rawOdds || pl.odds;
     pool.push(...nvPkOutcomes(pl.odds, p, true));
     event = event || nvPkFind(pl.odds, 'event_id') || null;
   }
@@ -5542,7 +5564,7 @@ async function nvPkPrice(league, row) {
     const o = find(want[i]), q = find(flip(want[i] || ''));
     if (o) { ids.push(o.id); opp.push(q ? q.id : null); } else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)));
   });
-  if (miss.length) return { why: 'Pikkit has no market for ' + miss.join(', '), seen: pool.slice(0, 40).map(o => o.words) };
+  if (miss.length) return { why: 'Pikkit has no market for ' + miss.join(', ') + (pool.length ? '' : ' (no markets read from its answer)'), seen: pool.length ? pool.slice(0, 60).map(o => o.words + ' => ' + nvPkKey(o.L, o.L.who, nfl)) : [nvPkShape(rawOdds)] };
   // The slip as asked, then (Max, 12-3: "pull all 4 sides of the SGPs and then calc FV") every other combination of
   // its legs' sides, where each leg has its other side on Pikkit: 4 for two legs, 8 for three. Each book's prices for
   // all of them are its whole market on these legs; its hold taken out, what is left of our combination is its fair
@@ -5604,7 +5626,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   try { r = await nvPkPrice(league, row); }
   catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; }
   finally { NV_PK_BUSY = false; }
-  const e = { at: Date.now(), starts: row.starts || 0, books: r.books || null, why: r.why || null };
+  const e = Object.assign({ at: Date.now(), starts: row.starts || 0, books: r.books || null, why: r.why || null }, r.seen ? { seen: r.seen } : {});
   NV_PKSGP.set(league + ':' + row.key, e);
   console.log('[pikkit-sgp] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ': ' + (r.books ? r.books.map(b => b.book + ' ' + (b.x ? b.x + 'x' : b.why)).join(' | ') : r.why));
   res.json(Object.assign({ pikkit: e }, r.seen ? { seen: r.seen } : {}));
