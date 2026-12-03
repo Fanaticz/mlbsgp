@@ -764,7 +764,7 @@ function fetchRow(c, pm) {
   const k = rk(c), bb = BFETCH.has(k), pb = PKBUSY.has(k), msg = [pm ? BMSG.get(k) : "", PKMSG.get(k)].filter(Boolean).join(" · ");
   return `<div class="bkf">` +
     (pm ? `<button type="button" data-bf="${esc(k)}"${bb || BFETCH.size ? " disabled" : ""} title="Prices this slip again here, then asks the other prediction markets for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. About 10 seconds. Nothing is bought.">${bb ? "Fetching PM…" : "Fetch PM"}</button>` : "") +
-    `<button type="button" data-pk="${esc(k)}"${pb ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP, and for every other combination of the legs' sides (4 for two legs), to work out each book's hold and its own fair value. A few seconds. Nothing is bet.">${pb ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
+    `<button type="button" data-pk="${esc(k)}"${pb ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit's bet slip what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides (4 for two legs), for each book's hold and its own fair value. About 10 seconds. Nothing is bet.">${pb ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     `<span>${esc(msg)}</span></div>`;
 }
 async function pkFetch(key) {
@@ -776,7 +776,14 @@ async function pkFetch(key) {
     const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
                                                    body: JSON.stringify({ league: c.board || tab, wide: WIDE, key: c.key }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.pikkit && S && tab === LEAGUE) { const x = S.rows.find(r => rk(r) === key); if (x) x.pikkit = j.pikkit; if (j.seen) console.log("Pikkit's markets for this player:", j.seen); }
+    if (r.ok && j.pikkit && S && tab === LEAGUE) {
+      // the slip priced again beside it (its legs with every book Pikkit has), then Pikkit's sportsbooks on it
+      const i = S.rows.findIndex(r => rk(r) === key);
+      if (i >= 0 && j.row) { S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row); S.now = j.now; GOT = Date.now(); }
+      const x = S.rows.find(r => rk(r) === key); if (x) x.pikkit = j.pikkit;
+      if (j.legsWhy) { PKMSG.set(key, "Legs not priced again: " + j.legsWhy); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
+      if (j.seen) console.log("Pikkit's markets for this player:", j.seen);
+    }
     else if (!r.ok) { PKMSG.set(key, String(j.error || r.status)); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
   } catch (_) { PKMSG.set(key, "no connection"); }
   PKBUSY.delete(key); render();

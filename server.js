@@ -5763,14 +5763,20 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!row || !Array.isArray(row.legs) || !row.legs.length) return res.status(404).json({ error: 'that slip is no longer on the board' });
   if (NV_PK_BUSY) return res.status(429).json({ error: 'Pikkit is pricing another slip' });
   NV_PK_BUSY = true;
-  let r;
-  try { r = await nvPkPrice(league, row); }
-  catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; }
+  // The legs priced again too, beside it (Max, 12-3: "why does fetch PM reprice the FVs? i think pikkit button should do
+  // that"): the slip's ↻ on its own board, whose legs now carry every book Pikkit has (sharp.py). A board with no ↻ of
+  // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
+  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league);
+  const legs = noOwn ? Promise.resolve('this board prices its slips on a Fetch only')
+    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), NV_LADDERS.includes(league)));
+  let r, legsWhy;
+  try { [r, legsWhy] = await Promise.all([nvPkPrice(league, row).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })), legs]); }
   finally { NV_PK_BUSY = false; }
   const e = Object.assign({ at: Date.now(), starts: row.starts || 0, books: r.books || null, why: r.why || null }, r.seen ? { seen: r.seen } : {});
   NV_PKSGP.set(league + ':' + row.key, e);
   console.log('[pikkit-sgp] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ': ' + (r.books ? r.books.map(b => b.book + ' ' + (b.x ? b.x + 'x' : b.why)).join(' | ') : r.why));
-  res.json(Object.assign({ pikkit: e }, r.seen ? { seen: r.seen } : {}));
+  const now = B.rows.get(String(key));
+  res.json(Object.assign({ pikkit: e, now: Date.now() }, now ? { row: nvServe(league, now, true) } : {}, legsWhy ? { legsWhy } : {}, r.seen ? { seen: r.seen } : {}));
 });
 function nvPkOf(league, row) {
   const e = NV_PKSGP.get(league + ':' + row.key);

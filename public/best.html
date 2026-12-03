@@ -242,7 +242,7 @@ function slipRow(c) {
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
     `<div class="books4">${BOOKS.map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
-    `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Asks Pikkit what each of your linked sportsbooks pays for these legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. A few seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
+    `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? "" : " · no price"}</small></div>` +
@@ -333,7 +333,8 @@ async function fetchPk(k) {
   try {
     const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.pikkit) c.pikkit = j.pikkit; else PKMSG.set(k, String(j.error || r.status));
+    if (r.ok && j.pikkit) { c.pikkit = j.pikkit; if (j.legsWhy) PKMSG.set(k, "Legs not priced again: " + j.legsWhy); }   // (the legs priced again come in with the poll below)
+    else PKMSG.set(k, String(j.error || r.status));
   } catch (_) { PKMSG.set(k, "no connection"); }
   PKBUSY.delete(k);
   await poll();
