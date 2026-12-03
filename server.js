@@ -3491,7 +3491,7 @@ app.get('/api/nba/best', (req, res) => {
              done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
              finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
   });
-  res.json({ now, sport, wide, rows, out, status, started });
+  res.json({ now, sport, wide, rows, out, status, started, rescan: nvRescanState() });
 });
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
 const NV_ALL_BOARDS = ['nba', 'nbateam', 'nfl', 'soccer', 'cbb', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
@@ -5985,16 +5985,14 @@ app.post('/api/nba/novig-requote', (req, res) => {
 // of the four are asked with the owner's keys. Nothing is bought. One slip at a time.
 const NV_BOOKS_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_books.py');
 let NV_BFETCH = false;
-app.post('/api/nba/books-fetch', (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
-  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
-  if (!kc.ok) return nvDeny(res, kc);
-  const { league, wide, key } = req.body || {};
+// One slip's Fetch PM: priced again on its own board, then the other three books asked (reply(code, body)). The
+// opened row's button, and the Compare tab's rescans (nvRescan).
+function nvBooksFetch(league, wide, key, reply) {
   const book = NV_LEAGUES.concat('nba').includes(league) ? nvBook4(league) : null;
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row0 = B && B.rows.get(String(key));
-  if (!book || !row0) return res.status(404).json({ error: 'that slip is no longer on the board' });
-  if (row0.starts && row0.starts <= Date.now()) return res.status(409).json({ error: 'the game has started' });
-  if (NV_BFETCH) return res.status(429).json({ error: 'another slip\'s books are being fetched' });
+  if (!book || !row0) return reply(404, { error: 'that slip is no longer on the board' });
+  if (row0.starts && row0.starts <= Date.now()) return reply(409, { error: 'the game has started' });
+  if (NV_BFETCH) return reply(429, { error: 'another slip\'s books are being fetched' });
   NV_BFETCH = true;
   const ladder = NV_LADDERS.includes(league);
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league);   // a board with no ↻ of its own (ProphetX): its book is asked with the others
@@ -6020,7 +6018,7 @@ app.post('/api/nba/books-fetch', (req, res) => {
     }
     let done = false, timer = null;
     const procs = [];
-    const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); res.status(code).json(body); };
+    const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); reply(code, body); };
     const run = input => new Promise(ok => {
       let out = '', err = '', proc;
       try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'] }); }
@@ -6067,6 +6065,68 @@ app.post('/api/nba/books-fetch', (req, res) => {
       finish(200, { row: served, own: ownWhy, asked: ask, now: Date.now() });
     });
   });
+}
+app.post('/api/nba/books-fetch', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  if (!kc.ok) return nvDeny(res, kc);
+  const { league, wide, key } = req.body || {};
+  nvBooksFetch(league, wide, key, (code, out) => res.status(code).json(out));
+});
+
+// The Compare tab's rescans (Max, 12-3: "Add a rescan top 10 button. And a rescan player button"): slips queued here and
+// fetched one after another as Fetch PM does each (nvBooksFetch), so a run goes on with the phone locked. A second rescan
+// while one runs is added to its end; slips already queued are not asked twice. /api/nba/best shows its progress.
+let NV_RESCAN = null;   // { label, items: [{ league, key, who }], i, ok, fail, why: [], started, done, cur }
+const NV_RESCAN_MAX = 40;
+function nvRescanState() {
+  const R = NV_RESCAN;
+  if (!R || (R.done && Date.now() - R.done > 10 * 60000)) return null;
+  return { label: R.label, total: R.items.length, i: R.i, ok: R.ok, fail: R.fail, why: R.why.slice(-3), started: R.started, done: R.done || null,
+           cur: R.cur ? R.cur.league + '|' + R.cur.key : null, cwho: R.cur ? R.cur.who : null,
+           queued: R.done ? [] : R.items.slice(R.i + (R.cur ? 1 : 0)).map(it => it.league + '|' + it.key) };
+}
+function nvRescanNext() {
+  const R = NV_RESCAN;
+  if (!R || R.done) return;
+  if (R.stop || R.i >= R.items.length) { R.done = Date.now(); R.cur = null; console.log(`[rescan] ${R.label}: ${R.ok} fetched, ${R.fail} not${R.stop ? ' (stopped)' : ''}`); return; }
+  if (NV_BFETCH) { R.cur = null; return setTimeout(nvRescanNext, 2000); }   // an opened slip's Fetch PM goes first
+  const it = R.items[R.i];
+  R.cur = it;
+  nvBooksFetch(it.league, false, it.key, (code, out) => {
+    if (code === 200) R.ok++;
+    else { R.fail++; R.why.push(`${it.who || it.key}: ${(out && out.error) || 'error ' + code}`); }
+    R.i++; R.cur = null;
+    setTimeout(nvRescanNext, 300);
+  });
+}
+// POST /api/nba/rescan { items: [{ league, key, who }], label } queues slips; { stop: true } ends the run after the slip
+// being fetched. The same passcodes as Fetch PM.
+app.post('/api/nba/rescan', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  if (!kc.ok) return nvDeny(res, kc);
+  const b = req.body || {};
+  if (b.stop) { if (NV_RESCAN && !NV_RESCAN.done) NV_RESCAN.stop = true; return res.json({ rescan: nvRescanState() }); }
+  const okLeague = NV_LEAGUES.concat('nba');
+  const items = (Array.isArray(b.items) ? b.items : []).map(it => ({ league: String((it && it.league) || ''), key: String((it && it.key) || '').slice(0, 300),
+    who: String((it && it.who) || '').slice(0, 60) })).filter(it => okLeague.includes(it.league) && it.key);
+  if (!items.length) return res.status(400).json({ error: 'no slips to rescan' });
+  const label = String(b.label || 'rescan').slice(0, 60);
+  const R = NV_RESCAN && !NV_RESCAN.done ? NV_RESCAN : null;
+  if (R) {
+    const have = new Set(R.items.slice(R.i).map(it => it.league + '|' + it.key));
+    const more = items.filter(it => !have.has(it.league + '|' + it.key)).slice(0, Math.max(0, NV_RESCAN_MAX - (R.items.length - R.i)));
+    R.items.push(...more);
+    if (more.length) R.label = R.label === label ? label : R.label + ' + ' + label;
+    return res.json({ rescan: nvRescanState(), added: more.length });
+  }
+  const seen = new Set();
+  NV_RESCAN = { label, items: items.filter(it => { const k = it.league + '|' + it.key; return seen.has(k) ? false : seen.add(k); }).slice(0, NV_RESCAN_MAX),
+                i: 0, ok: 0, fail: 0, why: [], started: Date.now(), done: 0, cur: null };
+  console.log(`[rescan] ${label}: ${NV_RESCAN.items.length} slips`);
+  nvRescanNext();
+  res.json({ rescan: nvRescanState(), added: NV_RESCAN.items.length });
 });
 
 

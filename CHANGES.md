@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Compare: **Rescan top 10** in the toolbar and **Rescan** on each player's card (Max, 12-3: "Add a rescan top 10 button. And a rescan player button"). Top 10 takes the 10 slips with the best EV in the list as filtered; a player's takes his slips listed. Each slip is fetched as its Fetch PM does (priced again on its own board, then the other prediction markets asked), one after another on the server (`POST /api/nba/rescan`, Fetch PM's passcodes), so a run goes on with the phone locked; about 15 seconds a slip, at most 40 queued. A second rescan while one runs is added to its end. Progress is on the status line ("Top 10 4/10 · Buddy Hield"), and each slip waiting says "queued" or "rescanning…" under its name; the toolbar button turns into Stop rescan, which ends the run after the slip being fetched. Fetch PM's body is now `nvBooksFetch()`, shared by the button and the queue; an opened slip's own Fetch PM goes first.
+
 - Compare: the best price's age is under the slip's name, beside its r ("r +0.38 · 88m ago"; amber past 30 minutes), after it left the price box (Max, 12-3: "Where is the 88m now?? I think helpful but just not where it was").
 
 - Compare, tidier price boxes (Max, 12-3, a phone screenshot: "Center the 4 logos. I don't like the 4 things in the green box. The % is repeatable. 88m doesn't belong there either"). The best price's box is its price alone (American, the multiplier under it): its EV is the Best EV column's. The other books keep their EV under the price. How long ago a price was asked is on hover only; a price over 30 minutes old is dimmed. In the opened slip on a phone each book's logo is centred over its price.

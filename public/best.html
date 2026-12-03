@@ -34,6 +34,12 @@
   .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #fetch { background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:600; }
   #fetch.stop { background:none; color:var(--accent); }
+  #rescan.stop { color:var(--accent); border-color:var(--accent); }
+  /* a player's Rescan, in his card's header (Max, 12-3) */
+  .pc .rs { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:2px 8px; font-size:11.5px; cursor:pointer; margin-left:8px; align-self:center; white-space:nowrap; flex-shrink:0; }
+  .pc .rs.on { color:var(--accent); border-color:var(--accent); cursor:default; }
+  .csub .rsq { color:var(--accent); }
+  .sub .rsl b { color:var(--accent); }
   .board { padding:0 12px 24px; }
   /* bet | four books | fair | best EV | bet size | (actions) */
   .grid { display:grid; grid-template-columns:minmax(220px,2fr) repeat(4, minmax(78px,.75fr)) 64px 78px 84px 30px; gap:0 10px; align-items:center; }
@@ -129,6 +135,7 @@
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
+  <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
   <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. Rows fill in as each book answers.">Fetch all 4</button>
 </div>
 <form class="lock" id="lock" style="display:none">
@@ -178,7 +185,33 @@ let SHUT = new Map();
 try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut") || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
 const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
 const shutSave = () => { try { localStorage.setItem("compareShut", JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {} };
-let CARDS = [];
+let CARDS = [], TOP = [], RSCARDS = new Map();
+// The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
+const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
+const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
+function rsLine() {
+  const R = S && S.rescan;
+  if (!R) return "";
+  const why = R.why && R.why.length ? ` title="${esc(R.why.join("\n"))}"` : "";
+  if (R.done) return `<span class="rsl"${why}>${esc(R.label)}: ${R.ok} rescanned${R.fail ? `, ${R.fail} not` : ""} · ${ago(serverNow() - R.done)} ago</span>`;
+  return `<span class="rsl"${why}><b>${esc(R.label)} ${Math.min(R.i + 1, R.total)}/${R.total}</b>${R.cwho ? " · " + esc(R.cwho) : ""}${R.fail ? ` · ${R.fail} not` : ""}</span>`;
+}
+function rsBtn(n, cs) {
+  RSCARDS.set(n, cs);
+  const left = cs.filter(c => rsWhere(rk(c))).length;
+  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="Prices all of ${esc(n)}'s slips listed here again, each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
+}
+async function rescan(cs, label) {
+  const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "" }));
+  if (!items.length) return;
+  try {
+    const r = await fetch("/api/nba/rescan", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ items, label }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) document.getElementById("status").insertAdjacentHTML("beforeend", `<span class="err">${esc(j.error || "rescan not started (" + r.status + ")")}</span>`);
+    else if (S) { S.rescan = j.rescan; render(); }
+  } catch (_) {}
+  poll();
+}
 const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV })); } catch (_) {} };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
@@ -251,7 +284,7 @@ function slipRow(c) {
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}</small></div>` +
+    `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small></div>` +
     BOOKS.map(b => cell(c, b, top)).join("") +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
@@ -265,7 +298,9 @@ function render() {
     const b = s.book, run = s.scanning;
     const t = run ? `<b>${s.done}/${s.total || "…"}</b>` : s.busy ? `busy (another board)` : s.error ? `<span class="err" title="${esc(s.error)}">error</span>` : s.finished ? `${ago(serverNow() - s.finished)} ago` : "not fetched";
     return `<span class="st${run ? " run" : ""}">${logo(b)} ${t}</span>`;
-  }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}</span>`;
+  }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}</span>` + rsLine();
+  const rb = document.getElementById("rescan"), rsOn = rsRunning();
+  rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
   const running = S.status.some(s => s.scanning);
   const f = document.getElementById("fetch");
   f.textContent = running ? "Stop" : "Fetch all 4"; f.classList.toggle("stop", running);
@@ -276,16 +311,18 @@ function render() {
   const cards = new Map();
   for (const c of rows) { const n = c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
   const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort((a, b) => b._best.ev - a._best.ev) })).sort((a, b) => b.cs[0]._best.ev - a.cs[0]._best.ev);
+  TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
   const el = document.getElementById("rows");
   if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
   el.innerHTML = `<div class="shead grid"><div>Bet</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Fair</div><div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
     list.map(({ n, cs }) => { const shut = isShut(n);
-      return `<div class="pc${shut ? " shut" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span><span class="chv">${shut ? "▸" : "▾"}</span></div>` +
+      return `<div class="pc${shut ? " shut" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
   el.querySelectorAll(".pc").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
   el.querySelectorAll(".slip").forEach(r => r.onclick = e => { if (e.target.closest("a,button,input")) return; const k = r.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); });
+  el.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(cs, b.dataset.rs); });
   el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
   el.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });
   el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
@@ -306,7 +343,7 @@ async function poll(extra) {
       render();
     }
   } catch (_) { document.getElementById("status").textContent = "No connection: trying again."; }
-  TIMER = setTimeout(poll, S && S.status.some(s => s.scanning) ? 4000 : 20000);
+  TIMER = setTimeout(poll, S && (S.status.some(s => s.scanning) || rsRunning()) ? 4000 : 20000);
 }
 function lock(msg) {
   document.getElementById("lock").style.display = ""; document.getElementById("controls").style.display = "none";
@@ -369,6 +406,13 @@ document.getElementById("foldall").onclick = () => {
   const fold = CARDS.some(n => !isShut(n));
   for (const n of CARDS) fold ? SHUT.set(shutKey(n), Date.now()) : SHUT.delete(shutKey(n));
   shutSave(); render();
+};
+document.getElementById("rescan").onclick = async () => {
+  if (rsRunning()) {
+    try { await fetch("/api/nba/rescan", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ stop: true }) }); } catch (_) {}
+    return poll();
+  }
+  rescan(TOP, "Top 10");
 };
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.scanning) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
