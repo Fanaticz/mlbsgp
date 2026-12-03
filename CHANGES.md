@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Compare: the best price's age is under the slip's name, beside its r ("r +0.38 · 88m ago"; amber past 30 minutes), after it left the price box (Max, 12-3: "Where is the 88m now?? I think helpful but just not where it was").
+
 - Compare, tidier price boxes (Max, 12-3, a phone screenshot: "Center the 4 logos. I don't like the 4 things in the green box. The % is repeatable. 88m doesn't belong there either"). The best price's box is its price alone (American, the multiplier under it): its EV is the Best EV column's. The other books keep their EV under the price. How long ago a price was asked is on hover only; a price over 30 minutes old is dimmed. In the opened slip on a phone each book's logo is centred over its price.
 
 - Fetch Pikkit prices the slip's legs again too (Max, 12-3: "why does fetch PM reprice the FVs? i think pikkit button should do that"). Beside Pikkit's SGP prices it runs the slip's ↻ on its own board, so each leg's fair value is taken again with every sportsbook's line on Pikkit; the row comes back with both (scanner tabs and Compare). A board with no ↻ of its own (ProphetX) or another slip being refreshed leaves the legs as they were, and the button says so. Fetch PM still prices the slip on its own board first, as before: its four prices are compared at a fair value of now.
