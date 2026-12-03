@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- My bets: NFL bets synced from Pikkit are now priced off the NFL boards (any book's, its own first) when a board has the same slip; before, only NBA bets were looked up, so every Pikkit NFL bet read "no slip on the boards has these legs". NFL slips are matched by each prop leg's player last name, stat, line and side, and each game line by its kind, team and number (KC -1.5, KC moneyline, 1H, team total, total), so Pikkit's wording ("KC -1.5 · Spread", "over 6.5 carries") lines up with the boards' ("KC -1.5", "7+ carries"). Pikkit NFL bets with a game line now keep the player's name. An "I bet" note and Pikkit's copy of the same slip are one bet when made within 12 hours on the same game (Pikkit records a bet when it syncs the book), not only within 3 hours.
+
 - Fetch all 4 books: NFL game lines (spread, total, team total, moneyline, 1H spread/total/moneyline) are now looked up by team and line on Novig, Kalshi, Polymarket and ProphetX, so a stack like Mahomes 34+ att · 23+ cmp · LAR 1H ML is asked on every book instead of skipped. Where a game's team plays more than one listed game, the one with both teams (else nearest the row's start) is used. Polymarket's game lines are read without an order-book read per market for this (over 100s down to 2s).
 
 - scan_books.py (Fetch all 4 books): NFL player props are looked up by name on every book (Novig, Kalshi, Polymarket, ProphetX), on one or two players of a game: a leg whose text starts with a last name ("Mahomes 22+ CMP") is that player's, the rest the row's player's. Checked live on Kenneth Walker (Mahomes 22+ CMP · 3+ REC): Novig, Polymarket and ProphetX found both legs; Kalshi rightly has no 22+ (only 18+/23+/28+). ProphetX's NFL lookup needs no key.

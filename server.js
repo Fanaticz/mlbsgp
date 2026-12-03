@@ -3976,7 +3976,7 @@ async function nvOpenBets(notes, kalshiOk) {
     // has not been sent yet, the file's bet with its legs (which is then not listed a second time, below).
     let truth = led && led.xid ? led : null;
     if (!truth && kalshiOk && !onK) {
-      const me = Object.assign({ book: nvBookOf(String(b.board || '')), at: Number(b.at), x: Number(b.x), stake: Number(b.stake), player: String(b.player || '') }, nvLedgerSlip(b.row));
+      const me = Object.assign({ book: nvBookOf(String(b.board || '')), at: Number(b.at), x: Number(b.x), stake: Number(b.stake), player: String(b.player || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(b.row));
       truth = Object.values(NV_LEDGER).filter(o => o.via === 'export' && !o.res && !fromFile.has(o) && nvSameBet(me, o)).sort((p, q) => Math.abs(p.at - me.at) - Math.abs(q.at - me.at))[0] || null;
       if (truth) fromFile.add(truth);
     }
@@ -4237,8 +4237,53 @@ function nvLedgerNote(b) {
 const BET_EXPORT = require('./betExport');
 const NV_STAT1 = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'tpm', PRA: 'pra', 'pts + reb': 'pr', 'pts + ast': 'pa', 'reb + ast': 'ra', steals: 'stl', blocks: 'blk', 'steals + blocks': 'stk', 'double-double': 'dd',
   'rec yards': 'yds', 'pass yards': 'pyds', 'rush yards': 'ryds', 'rush + rec yards': 'rry', receptions: 'rec', TD: 'td', 'pass att': 'att', completions: 'cmp', 'pass TD': 'ptd', carries: 'car' };
+// An NFL slip, known the same way whoever wrote it (Max, 12-3: Pikkit's "KC -1.5 · Spread · over 6.5 carries" and
+// "over 0.5 TD · over 19.5 rush yards" sat unpriced beside the boards' own rows of them): each prop leg by its
+// player's last name (the leg's own, as "Williams 4+ REC", else the slip's player), stat, line and side; each game
+// line by its kind, team and number (a spread's signed: "KC -1.5"; "1H" ones apart). '' where a leg can't be read.
+const NV_NFL_PROPS = new Set(['rec', 'yds', 'td', 'att', 'cmp', 'pyds', 'ptd', 'car', 'ryds', 'rry']);
+const NV_NFL_TEAM = { LA: 'LAR', JAC: 'JAX', WAS: 'WSH', ARZ: 'ARI', NWE: 'NE', GNB: 'GB', KAN: 'KC', SFO: 'SF', TAM: 'TB', NOR: 'NO', LVR: 'LV', SDG: 'LAC' };
+const nvNflTeam = t => { const c = String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); return NV_NFL_TEAM[c] || c; };
+const nvLastName = n => { const w = String(n || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '').split(/[^a-z0-9]+/).filter(x => x && !/^(jr|sr|ii|iii|iv|v)$/.test(x)); return w.length ? w[w.length - 1] : ''; };
+function nvNflLegKey(L, player) {
+  const st = NV_STAT1[L.stat] || String(L.stat || ''), t = String(L.text || '').trim(), num = v => (Number.isFinite(Number(v)) ? String(Number(v)) : '');
+  const side = nvLegSide(L) === 'under' ? 'under' : 'over', h1 = /\b(1h|1st half|first half)\b/i.test(t) || /^h1/.test(st) ? 'h1' : '';
+  let m;
+  if (NV_NFL_PROPS.has(st)) {
+    if (!Number.isFinite(Number(L.line))) return '';
+    // the leg's own player: Pikkit's (who), else a board leg's text that starts with his last name
+    const own = L.who ? nvLastName(L.who) : (m = t.match(/^([A-Z][A-Za-z.'-]+)\s/)) && !/^(over|under|anytime|no|yes)$/i.test(m[1]) ? nvLastName(m[1]) : '';
+    const who = own || nvLastName(player);
+    return who ? `${who}|${st}|${num(L.line)}|${side}` : '';
+  }
+  if (st === 'cover' || st === 'h1cover' || st === 'spread') {
+    if ((m = t.match(/^\s*([A-Za-z]{2,4})\s+([+-]\d+(?:\.\d+)?)/))) return `${h1}cover|${nvNflTeam(m[1])}|${num(m[2])}`;
+    return L.who && Number.isFinite(Number(L.line)) ? `${h1}cover|${nvNflTeam(L.who)}|${num(L.line)}` : '';
+  }
+  if (st === 'win' || st === 'h1win' || st === 'moneyline') {
+    const team = (m = t.match(/^\s*([A-Za-z]{2,4})\b/)) ? m[1] : L.who;
+    return team ? `${h1}win|${nvNflTeam(team)}` : '';
+  }
+  if (st === 'tt' || st === 'team total') {
+    const team = (m = t.match(/^\s*([A-Za-z]{2,4})\s+team total/i)) ? m[1] : L.who, ln = (m = t.match(/\b(?:over|under)\s+(\d+(?:\.\d+)?)/i)) ? m[1] : L.line;
+    return team && num(ln) ? `${h1}tt|${nvNflTeam(team)}|${num(ln)}|${side}` : '';
+  }
+  if (st === 'over' || st === 'h1over' || st === 'total') {
+    const ln = (m = t.match(/\b(?:over|under)\s+(\d+(?:\.\d+)?)/i)) ? m[1] : L.line, sd = m ? (/^o/i.test(m[0]) ? 'over' : 'under') : side;
+    return num(ln) ? `${h1}total|${num(ln)}|${sd}` : '';
+  }
+  return '';
+}
+function nvNflSig(b) {
+  const legs = b && Array.isArray(b.legs) ? b.legs : [];
+  if (!legs.length || !legs.some(L => L && NV_NFL_PROPS.has(NV_STAT1[L.stat] || L.stat))) return '';
+  const keys = legs.map(L => (L ? nvNflLegKey(L, b.player) : ''));
+  return keys.every(Boolean) ? 'nfl:' + keys.sort().join(',') : '';
+}
 // What a kept bet is known by against another: who, and each leg's stat, line and side. '' where the legs can't say.
 function nvBetSig(b) {
+  const nfl = nvNflSig(b);
+  if (nfl) return nfl;
   const legs = b && Array.isArray(b.legs) ? b.legs : [];
   if (!legs.length || !b.player || !legs.every(L => L && L.stat && (Number.isFinite(L.line) || L.stat === 'dd' || L.stat === 'double-double'))) return '';
   return String(b.player).split(' + ').map(nvNorm).sort().join('+') + ':' + legs.map(L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; }).sort().join(',');
@@ -4250,7 +4295,7 @@ const NV_EXPORT_SAME_MS = 3 * 3600 * 1000;
 function nvSameBet(a, b) {
   if (!a || !b || a.book !== b.book) return false;
   const sa = nvBetSig(a), sb = nvBetSig(b), dt = Math.abs(a.at - b.at);
-  if (sa && sb) return sa === sb && dt <= NV_EXPORT_SAME_MS;
+  if (sa && sb) return sa === sb && (dt <= NV_EXPORT_SAME_MS || (a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 12 * 3600 * 1000));
   // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
   // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
   // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
@@ -4304,19 +4349,20 @@ function nvLedgerNoteOfExport(note) {
 // The board row with a bet's legs, for a bet that came with none: one NBA player's own props, on a board of the
 // bet's own book, for a game that starts after the bet was made and inside three days of it.
 function nvExportRow(b) {
-  const sig = nvBetSig(b);
-  if (!sig || b.lg !== 'nba' || String(b.player).includes(' + ')) return null;
+  const sig = nvBetSig(b), nfl = sig.startsWith('nfl:');
+  if (!sig || (b.lg !== 'nba' && !nfl) || (!nfl && String(b.player).includes(' + '))) return null;
   let best = null;
   for (const [k, B] of NV_BOARDS) {
     const league = k.split(':')[0];
-    // (a picture's bet: any book's board has its legs and its game; its own book's board first, below)
-    if ((!b.pic && nvBookOf(league) !== b.book) || NV_PY_LEAGUE(league) !== 'nba') continue;
+    // (a picture's bet: any book's board has its legs and its game; its own book's board first, below. An NFL
+    // bet: any book's NFL board, its own first: the slip's fair value is the same whoever lists it)
+    if ((!b.pic && !nfl && nvBookOf(league) !== b.book) || NV_PY_LEAGUE(league) !== (nfl ? 'nfl' : 'nba')) continue;
     for (const row of B.rows.values()) {
       const starts = Number(row.starts) || 0;
       if (!Array.isArray(row.legs) || !row.legs.length || !(starts > b.at - 3600000) || starts - b.at > 3 * 86400000) continue;
       if (b.starts > 0 && Math.abs(starts - b.starts) > 3 * 3600000) continue;   // the picture's own start time: that game, not the next
-      if (['mates', 'mate', 'game'].includes(row.kind) || String(row.player || '').includes(' + ')) continue;
-      const rs = nvBetSig({ player: row.player, legs: row.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: nvLegSide(L) })) });
+      if (!nfl && (['mates', 'mate', 'game'].includes(row.kind) || String(row.player || '').includes(' + '))) continue;
+      const rs = nvBetSig({ player: row.player, legs: row.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: nvLegSide(L), text: nfl ? nvLegText(L) : undefined })) });
       const own = nvBookOf(league) === b.book;
       if (rs === sig && (!best || (own && !best.own) || (own === best.own && (row.at || 0) > (best.row.at || 0)))) best = { league, row, own };
     }

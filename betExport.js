@@ -279,7 +279,8 @@ function readExport(text, opts) {
     const label = legs.length ? legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ') : info.replace(/\s+/g, ' ');
     bets.push({ xid, book, bookName: bookName.slice(0, 40), type: get('type').slice(0, 30).toLowerCase(), at, stake: Math.round(stake * 100) / 100, x: x || null,
       res: res || undefined, pnl, settled, open: !res,
-      player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
+      // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
+      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
       legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
       lg: leagueOf(get('league'), get('sport')), closeX: decimalOf(get('close'), decimal), ev: moneyOf(get('ev')), tags: get('tags').trim().slice(0, 80) || undefined });
   });
@@ -400,7 +401,8 @@ function readPicture(pictures, opts) {
     for (let i = 1; i <= n; i++) {
       bets.push({ xid: 'pk' + hash + '-' + i, book, bookName: c.book ? c.book.slice(0, 40) : 'Pikkit (book not shown)', type: c.title.slice(0, 30).toLowerCase(), at: starts ? Math.min(now, starts - 60000) : now, stake: Math.round(c.stake * 100) / 100, x: c.x,
         res, pnl: !res ? undefined : res === 'won' ? Math.round(c.stake * (c.x - 1) * 100) / 100 : res === 'lost' ? -c.stake : 0, settled: res ? now : null, open: !res, starts,
-        player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: c.games.length === 1 ? c.games[0] : '',
+        // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
+      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: c.games.length === 1 ? c.games[0] : '',
         legs: c.legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
         lg: leagueOf(c.league, '') });
     }
@@ -478,7 +480,8 @@ function readPikkit(rows, opts) {
     const label = legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
     bets.push({ xid: book + '-' + id, src: 'pikkit', sgp, book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
       stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
-      player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
+      // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
+      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
       legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, closeX: null,
       got: legGot.some(Boolean) ? legGot : undefined,
