@@ -315,11 +315,18 @@ def poly_props(before=None, series=None, sizes=True, league="nba", stocks=False)
             who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["slug"], "event": slug,
                                                       "bid": bid or 0.0, "ask": ask or 1.0, "size": None})
     if sizes:
-        for who in out.values():
-            for ks in who["stats"].values():
-                for k in ks:
-                    if 0 < k["bid"] < k["ask"] < 1 and k["ask"] - k["bid"] <= SEEN.get("spread", scan.KALSHI["spread"]) + 1e-9:
-                        k["bid"], k["ask"], k["size"] = book(k["ticker"])   # the listing's quote may be dust
+        # the listing's quote may be dust: each tight market's book, read BOOK_WORKERS at a time and kept for the
+        # run (12-3: one at a time, a full slate's ~2,700 books took minutes, read twice with the Steals + Blocks
+        # board, and the page sat on "reading lines")
+        want = [k for who in out.values() for ks in who["stats"].values() for k in ks
+                if 0 < k["bid"] < k["ask"] < 1 and k["ask"] - k["bid"] <= SEEN.get("spread", scan.KALSHI["spread"]) + 1e-9]
+        todo = list({k["ticker"] for k in want} - set(_BOOKS))
+        if todo:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(BOOK_WORKERS) as ex:
+                _BOOKS.update(zip(todo, ex.map(book, todo)))
+        for k in want:
+            k["bid"], k["ask"], k["size"] = _BOOKS[k["ticker"]]
     SEEN[league] = len(out)
     return out
 
@@ -406,6 +413,8 @@ def cbb_rows(a):
 
 
 DUST = 10.0   # an order under this many shares is not a quote (book)
+BOOK_WORKERS = 16   # poly_props: books read at once (public gateway; 16 drew no 429 on 600 reads, 12-3)
+_BOOKS = {}   # poly_props: slug -> book(slug), one read a run
 
 
 def book(slug, strict=False):
