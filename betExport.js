@@ -408,4 +408,63 @@ function readPicture(pictures, opts) {
   return { cards, bets: bets.sort((a, b) => (a.starts || 0) - (b.starts || 0)), cut, bad, twice };
 }
 
-module.exports = { parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture };
+// ---- Pikkit's own API ----
+// Max, 12-3: "See if you can sync from Pikkit". The rows of Pikkit's /user/bets (server.js nvPikkitSync), read
+// into bets shaped as readExport's, so the ledger keeps them by the export file's rules (nvLedgerImport). Seen
+// 12-3 in a real answer: { _id (24 hex: a Mongo id, its first 8 the time Pikkit made it, in seconds), type
+// ('parlay' | 'straight'), institution_id (the book), odds (decimal; a Novig parlay's before its parlay fee, as
+// the export file's), is_sgp, status ('PLACED' while open), amount, profit (null while open), picks: [{
+// pick_name ("Over 14.5 · Terrence Shannon Points", "KC -1.5 · Spread", "Yes · Walker Kessler Double Double",
+// "Over 0.5 · Rashee Rice TDs", "Over 19.5 · Jared McCain PRA (Points + Rebounds + Assists)"), pick_context
+// (the teams, away first, as strings beside their logos; the start as { type: 'time' } before it starts, the
+// score and clock after), linking_context { league, event, player, team, market, outcome } }] }.
+//   readPikkit(rows, { books: { institution_id: name }, leagues: { league id: name } }) -> { bets, bad }
+const PIKKIT_LEAGUES = { '5fc19b4e542917b3cedce72d': 'nba', '5fc19b66542917b3cedce72f': 'nfl' };
+// A pick's words as legOf reads a line of the export file: the stat in the words it knows, and the game on the end.
+function pikkitWords(p) {
+  const name = clean(p && p.pick_name).replace(/\s*\([^()]*\)/g, '').replace(/\bTDs\b/g, 'TD').replace(/\bPass\s+Comp\.?(?=\s|$)/gi, 'Pass Completions').replace(/\bRush\s+Att\.?(?=\s|$)/gi, 'Rush Attempts');
+  const ctx = Array.isArray(p && p.pick_context) ? p.pick_context : [];
+  const teams = ctx.filter(c => c && c.type === 'string' && /^[A-Z][A-Z0-9]{1,3}$/.test(clean(c.value))).map(c => clean(c.value));
+  return teams.length >= 2 ? name + ' ' + teams[0] + ' @ ' + teams[1] : name;
+}
+function pikkitStart(p) {
+  const t = (Array.isArray(p && p.pick_context) ? p.pick_context : []).find(c => c && c.type === 'time');
+  const ms = t ? Date.parse(t.value) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+function readPikkit(rows, opts) {
+  const books = (opts && opts.books) || {}, leagues = (opts && opts.leagues) || {};
+  const bets = [], bad = [], seen = new Set();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const id = String((r && r._id) || '');
+    if (!/^[0-9a-f]{24}$/.test(id)) { bad.push({ line: 0, why: 'a bet with no id' }); continue; }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const stake = Number(r.amount), profit = r.profit === null || r.profit === undefined ? null : Number(r.profit);
+    if (!(stake > 0)) { bad.push({ line: 0, why: 'no dollars bet (' + id + ')' }); continue; }
+    const res = resultOf(r.status, profit);
+    if (res === null) { bad.push({ line: 0, why: 'a status this does not know: ' + clean(r.status).slice(0, 40) }); continue; }
+    const bookName = clean(books[r.institution_id] || ''), book = bookOf(bookName) || 'other';
+    const picks = Array.isArray(r.picks) ? r.picks : [];
+    const legs = picks.slice(0, 12).map(p => legOf(pikkitWords(p)));
+    const who = [...new Set(legs.map(L => L.player).filter(Boolean))];
+    const allProps = legs.length > 0 && legs.every(L => L.player);
+    let x = Number(r.odds) > 1 ? Math.round(Number(r.odds) * 10000) / 10000 : null;
+    if (!x && res === 'won' && profit > 0) x = Math.round((1 + profit / stake) * 10000) / 10000;
+    const pnl = !res ? undefined : profit !== null && Number.isFinite(profit) ? Math.round(profit * 100) / 100 : res === 'won' ? (x ? Math.round((stake * x - stake) * 100) / 100 : null) : res === 'lost' ? -stake : 0;
+    if (res === 'won' && pnl === null) { bad.push({ line: 0, why: 'won, with no profit and no price to pay it at (' + id + ')' }); continue; }
+    const games = [...new Set(legs.map(L => L.game).filter(Boolean))];
+    const starts = picks.map(pikkitStart).filter(Boolean);
+    const lgId = picks.map(p => p && p.linking_context && p.linking_context.league).find(Boolean);
+    const label = legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
+    bets.push({ xid: book + '-' + id, src: 'pikkit', book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
+      stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
+      player: allProps ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
+      legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
+      lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, closeX: null,
+      ev: Number.isFinite(Number(r.ev)) && r.ev !== null ? Number(r.ev) : null, tags: Array.isArray(r.user_tags) && r.user_tags.length ? r.user_tags.join(', ').slice(0, 80) : undefined });
+  }
+  return { bets, bad };
+}
+
+module.exports = { parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture, readPikkit };

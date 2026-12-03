@@ -2,6 +2,14 @@
 
 ## 2026-12-03 session
 
+### Pikkit sync, step 2: bets kept
+Max, 12-3, with Pikkit's real answer (20 open bets: Novig and Kalshi SGPs, NFL and NBA, one straight).
+
+- **Sync** (`POST /api/nba/pikkit-sync`, both passcodes, at most once a minute): every page of the "open" filter (`bet_statuses=PLACED`) and the last week of bets of any status (for the ones that settled), read by `betExport.readPikkit` into the export file's bet shape and kept by its rules (`nvLedgerImport`, which now takes bets already read): a bet once by Pikkit's id (`<book>-<_id>`), an "I bet" note takes Pikkit's dollars and price, Novig parlays at what the slip pays after the parlay fee, Kalshi bets left out (the account is read for those), a settled one with its result.
+- **Read from each bet**: the book and league by Pikkit's ids, named once from a bet's detail (`/bet/{id}`: the "institution" line, the events' league) and kept with the session; the time made from the id (a Mongo id: its first 8 hex digits are seconds); the start from the legs' context; each leg's words ("Over 14.5 · Terrence Shannon Points") with the game's teams on the end, read by the export file's own `legOf` (TDs, Pass Comp., Rush Att. and the PRA parenthesis put in words it knows).
+- **The page** syncs as it opens and on Price again, prices again when anything came in, and says what the sync did in the import's line ("Pikkit synced"). Bets from Pikkit say so. The Pikkit panel has Sync now.
+- **Checked** (local, Pikkit's answers stubbed from the real one): connect, sync (3 kept, the Kalshi one left out, a settled loss kept with its result, names learned from the detail), a second sync inside a minute skipped, the bets listed on the page "from Pikkit", no script error. **Not checked**: the deployed server against Pikkit itself; a sync that finds a typed "I bet" note.
+
 ### The bet review: what each bet keeps, and every leg graded
 Max, 12-3: "What else do you need saved in database to do this type of analysis. And improve model", "calcing the FV of the legs to calc the FV of the SGP is more important then CLV". A read of the database found 1,800 of 2,300 bets with no fair value when bet, 110 with a close, no scanned slip graded, and no leg's own result anywhere.
 

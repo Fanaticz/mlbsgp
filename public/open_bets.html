@@ -136,8 +136,9 @@ $("lock").onsubmit = e => {
   $("lock").style.display = "none";
   load();
 };
+let AGAIN = false;   // asked for while a pricing was under way (a Pikkit sync that brought bets in): run once more after it
 async function load() {
-  if (BUSY) return;
+  if (BUSY) { AGAIN = true; return; }
   if (!KEY) return lock("Private. Enter the passcode.");
   BUSY = true; $("again").disabled = true; $("status").className = "sub"; $("status").textContent = "pricing at today's lines…";
   try {
@@ -161,8 +162,9 @@ async function load() {
     $("status").className = "sub err"; $("status").textContent = "Not priced: " + e.message;
   }
   BUSY = false; $("again").disabled = false;
+  if (AGAIN) { AGAIN = false; load(); }
 }
-$("again").onclick = load;
+$("again").onclick = async () => { if (PK && PK.connected) await pkSync(true); load(); };
 // Cash-outs (Max, 12-1: read cash-outs on Kalshi against the new fair values, where lines have moved against
 // us and we should cash out). POST /api/nba/kalshi-cashouts asks the makers for a price on each combo held
 // and sells nothing. A bet's two numbers:
@@ -306,18 +308,19 @@ function impSaid(j) {
     if (!j.kalshiRead) p.push(`<span class="neg">the Kalshi account could not be read</span>: a bet of the picture that is held on Kalshi, and was not bought with the Bet button, may have been saved`);
     return `<b>Picture read ${clock(Date.now())}</b>: ${p.join(" · ")}.`;
   }
-  const parts = [n(j.rows || 0, "row", "rows")];
+  const parts = [j.pikkit ? n(j.rows || 0, "bet", "bets") + ` (${(j.openRead || 0).toLocaleString()} open)` : n(j.rows || 0, "row", "rows")];
   if (j.saved) parts.push(`<b>${j.saved.toLocaleString()} saved</b>`);
   if (j.same) parts.push(`${j.same.toLocaleString()} already kept`);
   if (j.updated) parts.push(`${j.updated.toLocaleString()} brought up to date`);
   if (j.notes) parts.push(`${n(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the file's dollars and price` + (j.changed ? ` (${j.changed.toLocaleString()} changed)` : ""));
   if (j.kalshiHad) parts.push(`${n(j.kalshiHad, "Kalshi buy", "Kalshi buys")} already kept`);
-  if (j.kalshi) parts.push(`${n(j.kalshi, "Kalshi row", "Kalshi rows")} left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
-  if (j.open) parts.push(`${j.open.toLocaleString()} still open`);
+  if (j.unnamed) parts.push(`${n(j.unnamed, "bet", "bets")} on a book Pikkit did not name: left for the next sync`);
+  if (j.kalshi) parts.push(`${n(j.kalshi, j.pikkit ? "Kalshi bet" : "Kalshi row", j.pikkit ? "Kalshi bets" : "Kalshi rows")} left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
+  if (j.open && !j.pikkit) parts.push(`${j.open.toLocaleString()} still open`);
   if (j.slips) parts.push(`${n(j.slips, "bet", "bets")} found on a board, and priced below`);
   if (j.loose) parts.push(`${n(j.loose, "“I bet” note", "“I bet” notes")} from the file's days ${j.loose === 1 ? "is" : "are"} not in it (left as ${j.loose === 1 ? "it is" : "they are"})`);
   if (j.nbad) { const b = (j.bad || [])[0]; parts.push(`<span class="neg">${n(j.nbad, "row", "rows")} not read</span>` + (b ? ` (line ${b.line}: ${esc(b.why)})` : "")); }
-  return `<b>Export file read ${clock(Date.now())}</b>: ${parts.join(" · ")}.`;
+  return `<b>${j.pikkit ? "Pikkit synced" : "Export file read"} ${clock(Date.now())}</b>: ${parts.join(" · ")}.`;
 }
 $("impb").onclick = () => { if (!IMPING) $("impf").click(); };
 $("impf").onchange = async () => {
@@ -424,7 +427,7 @@ function render() {
     const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && (b.legs || []).some(L => L.p > 0 && !L.read);
     const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
     html += `<div class="bet${b.ok ? "" : " off"}"${b.ticker ? ` id="${esc(bid(b))}"` : ""}>` +
-      `<div class="who"><span class="tag ${esc(b.book)}">${esc(book.toUpperCase())}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : "", b.file ? (b.pic ? "from the picture" : "from the export file") : ""].filter(Boolean).join(" · "))}</small></div>` +
+      `<div class="who"><span class="tag ${esc(b.book)}">${esc(book.toUpperCase())}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : "", b.file ? (b.pic ? "from the picture" : b.pk ? "from Pikkit" : "from the export file") : ""].filter(Boolean).join(" · "))}</small></div>` +
       `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
       `<div class="lab">${b.called ? `<span class="sub">The board called it “${esc(b.called)}”. Held on Kalshi:</span>` : b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
       `<div class="roi"></div>` + statsOf(b) +
@@ -448,8 +451,8 @@ if (FRAMED) {
 // Pikkit (Max, 12-3: "See if you can sync from Pikkit"). The server reads Pikkit's API with the session of a
 // login on app.pikkit.com (server.js, /api/nba/pikkit-*). The bookmark below, tapped on app.pikkit.com while
 // logged in, comes back to this page with the session ID after "#pikkit=" (a fragment: never sent in a request
-// or kept in a log); the page posts it with both passcodes and takes it out of the address. For now the panel
-// connects and shows one page of the open bets as Pikkit sends them, so the import can be fitted to them.
+// or kept in a log); the page posts it with both passcodes and takes it out of the address. Once connected,
+// Pikkit's bets are synced as the page opens and on Price again (pkSync); Test shows Pikkit's raw answer.
 const PKSS = "pikkitSession";
 const pkHead = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" });
 const pkMark = () => "javascript:(()=>{const m=document.cookie.match(/(?:^|; )session_id=([^;]*)/);if(!/pikkit\\.com$/.test(location.hostname)||!m||!m[1]){alert('Open app.pikkit.com, log in, then tap this bookmark again.');return;}location.href=" +
@@ -468,9 +471,31 @@ async function pkConnect(sid) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
     PK = { connected: true, at: j.at };
-    PKOUT = `<b class="pos">Pikkit connected.</b> Press Test to see your open bets as Pikkit sends them.`;
+    PKOUT = `<b class="pos">Pikkit connected.</b>`;
   } catch (e) { PKOUT = `<b class="neg">Pikkit not connected</b>: ${esc(e.message)}.`; }
   PKBUSY = false; pkDraw();
+  if (PK && PK.connected) { await pkSync(true); load(); }
+}
+// The bets of Pikkit kept in the ledger (POST /api/nba/pikkit-sync: at most once a minute on the server), said
+// in the line the export file's import uses. true when it brought anything new.
+async function pkSync(say) {
+  if (PKBUSY || !KEY || !KKEY) return false;
+  PKBUSY = true;
+  let got = false;
+  try {
+    const r = await fetch("/api/nba/pikkit-sync", { method: "POST", cache: "no-store", headers: pkHead(), body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409) PK = { connected: false };
+    else if (!r.ok) { IMP = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: true }); }
+    else {
+      PK = Object.assign({}, PK, { synced: j.synced || Date.now() });
+      if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); if (say || got) IMP = impSaid(j); }
+    }
+  } catch (e) { IMP = `<b class="neg">Pikkit not synced</b>: ${esc(e.message)}.`; }
+  PKBUSY = false;
+  if ($("pk").style.display !== "none") pkDraw();
+  if (D) render(); else impShow();
+  return got;
 }
 async function pkStatus() {
   try { const r = await fetch("/api/nba/pikkit-connect", { cache: "no-store", headers: pkHead() }); PK = r.ok ? await r.json() : null; } catch (_) { PK = null; }
@@ -479,8 +504,8 @@ async function pkStatus() {
 function pkOpen() { $("pk").style.display = ""; $("wrap").style.display = ""; pkDraw(); if (!PK) pkStatus(); }
 function pkDraw() {
   const on = PK && PK.connected;
-  $("pk").innerHTML = `<b>Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` : "not connected") : "…"}
-    <div style="margin-top:8px">${on ? `<button type="button" id="pktest">Test</button> <button type="button" id="pkoff" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Disconnect</button>` : ""}</div>
+  $("pk").innerHTML = `<b>Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">but refused at the last sync: connect again</b>` : "") : "not connected") : "…"}
+    <div style="margin-top:8px">${on ? `<button type="button" id="pksync">Sync now</button> <button type="button" id="pktest" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Test</button> <button type="button" id="pkoff" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Disconnect</button>` : ""}</div>
     <details style="margin-top:8px"${on ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
       <ol style="margin:6px 0 0 18px;padding:0">
         <li>Copy the bookmark: <button type="button" id="pkcopy">Copy bookmark</button></li>
@@ -495,6 +520,7 @@ function pkDraw() {
   on2("pkgo", () => { const v = $("pksid").value.trim(); if (v) pkConnect(v); });
   on2("pkoff", async () => { await fetch("/api/nba/pikkit-connect", { method: "DELETE", headers: pkHead() }).catch(() => {}); PKOUT = "Disconnected."; pkStatus(); });
   on2("pktest", pkTest);
+  on2("pksync", async () => { await pkSync(true); load(); });
   on2("pkcopyout", async () => { try { await navigator.clipboard.writeText($("pkraw").textContent); $("pkcopyout").textContent = "Copied"; } catch (_) {} });
 }
 async function pkTest() {
@@ -514,6 +540,8 @@ async function pkTest() {
 $("pkb").onclick = () => { if ($("pk").style.display === "none") pkOpen(); else $("pk").style.display = "none"; };
 pkHash();
 load();
+// Pikkit connected: its bets brought up to date as the page opens, and the list priced again if any came in.
+if (KEY && KKEY) pkStatus().then(async () => { if (PK && PK.connected && await pkSync(false)) load(); });
 // Priced again when the page comes back on screen after a while (the server answers the same question inside a minute from memory).
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && Date.now() - (D.priced || 0) > 5 * 60 * 1000) load(); });
 </script>
