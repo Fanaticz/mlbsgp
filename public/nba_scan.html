@@ -825,7 +825,7 @@ async function booksFetch(key) {
 // bet. The button says what happened for a few seconds; pressing it again posts again.
 const DCSAID = new Map();   // slip -> what its button says for now
 function dcBtn(c) {
-  if (c.ghost || c.stub || c.book === "polymarket" || c.book === "prophetx") return "";   // a Polymarket or ProphetX slip is not posted: the post would name another book
+  if (c.ghost || c.stub) return "";   // every book's slip since 12-3: the post names the slip's own book (Polymarket's and ProphetX's were left out)
   const said = DCSAID.get(rk(c));
   return `<button type="button" class="dc${said === "sent ✓" ? " ok" : said && said !== "…" ? " bad" : ""}" data-dc="${esc(rk(c))}"` +
     ` title="Post this slip to Discord: who and what, the price, the fair value and the EV. No stake.">${esc(said || "Discord")}</button>`;
