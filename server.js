@@ -3885,6 +3885,14 @@ async function nvOpenBets(notes, kalshiOk) {
   // every board's rows, to find a bet's slip as the boards have it now
   const board = [];
   for (const [k, B] of NV_BOARDS) { const [league, wide] = k.split(':'); for (const row of B.rows.values()) board.push({ league, wide, row }); }
+  // The same slip on any board (the same player, and each leg's stat, line and side), the newest copy: a board not
+  // scanned for a while (a Polymarket board is fetched by hand) holds a fair value the boards on Auto-scan have
+  // moved on from (Max, 12-3: My bets at +194 off the Polymarket board two hours old, the Novig board at +180).
+  const legSig = L => { const st = NV_STAT1[L.stat] || L.stat, ln = Number(L.line); return st + '|' + (Number.isFinite(ln) ? ln : '') + '|' + (L.side === 'under' || L.yes === false ? 'under' : 'over'); };
+  const slipSig = row => (row && row.player && Array.isArray(row.legs) && row.legs.length && row.legs.every(L => L && L.stat && (Number.isFinite(Number(L.line)) || L.stat === 'dd'))
+    ? nvNorm(String(row.player)) + ':' + row.legs.map(legSig).sort().join(',') : '');
+  const newestOf = new Map();
+  for (const x of board) { const k = slipSig(x.row), had = k && newestOf.get(k); if (k && (x.row.fair_x > 1 || (x.row.j > 0 && x.row.j < 1)) && (!had || (x.row.at || 0) > (had.row.at || 0))) newestOf.set(k, x); }
   const onBoard = (league, key) => { const hit = board.filter(x => x.league === league && x.row.key === key).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0]; return hit ? hit.row : null; };
   // A note is open until about five hours after its game starts (a day after it was saved where it has no start), as on the scanner page.
   const live = (Array.isArray(notes) ? notes : []).filter(b => b && typeof b === 'object' && Number(b.stake) > 0 &&
@@ -4012,8 +4020,12 @@ async function nvOpenBets(notes, kalshiOk) {
     g.its.forEach((it, i) => { it.got = Array.isArray(got) ? got[i] : { why: got.error }; });
   }));
   return { now, kalshi, poly, bets: items.map(it => {
-    const row = it.row, got = it.got;
+    const got = it.got;
     const fresh = !it.begun && got && got.j >= 0 && got.j <= 1 && Array.isArray(got.legs);
+    // not priced again: the newest copy of the same slip on any board, where it is ten minutes newer than this one's
+    const nb = !fresh && !it.begun && it.row ? newestOf.get(slipSig(it.row)) : null;
+    const newer = nb && nb.row !== it.row && (nb.row.at || 0) > (it.row.at || 0) + 600 ? nb : null;
+    const row = newer ? Object.assign({}, newer.row, { legs: it.row.legs.map(L => Object.assign({}, L, { p: ((newer.row.legs || []).find(M => legSig(M) === legSig(L)) || {}).p || L.p })) }) : it.row;
     // (a started bet's close: only with the slip's row, whose legs it is read by)
     const close = it.begun && row && !it.no ? it.close : null;
     // today's fair value, the close of a bet whose game has started, or the row's as it was last priced
@@ -4028,6 +4040,7 @@ async function nvOpenBets(notes, kalshiOk) {
       : it.begun ? (close ? 'the game has started: held at its closing fair value (read ' + Math.max(0, Math.round((it.starts - close.at) / 60000)) + ' min before the start), and not priced off the live lines'
           : 'the game has started: held at the fair value it was last priced at before the start, and not priced off the live lines')
       : fresh ? (got.note ? String(got.note) : got.held ? 'this board\'s fair values are not read again off their own book: last priced ' + nvAgo(row.at * 1000) + ', and checked just now against Kalshi\'s book on the markets held' : null)
+      : newer ? 'the fair value of the same slip on the ' + (/^kalshipoly/.test(newer.league) ? 'Polymarket' : /^kalshi|^ladder/.test(newer.league) ? 'Kalshi' : /^px/.test(newer.league) ? 'ProphetX' : /^dk/.test(newer.league) ? 'DraftKings' : 'Novig') + ' board, read ' + nvAgo((newer.row.at || 0) * 1000) + ' (this bet\'s own board was last scanned ' + nvAgo((it.row.at || 0) * 1000) + ')'
       : got ? String(got.why || 'not priced') : 'this board\'s fair values are not re-read: shown as last priced';
     // The scanner's own rule (scan_kalshi.too_good): a price over twice our fair payout says the fair value is wrong, not that the bet is that good.
     const tooGood = !it.no && p > 0 && it.pays > 0 && it.in > 0 && p * it.pays / it.in - 1 > 1
@@ -4045,7 +4058,7 @@ async function nvOpenBets(notes, kalshiOk) {
       // right to show EV that went down): the legs' fair chances when bet, joined at the r today's fair value is
       // built with. p0 stays the fair value the bet was made at.
       p0r: fresh && got.j0 > 0 && got.j0 < 1 && !it.no ? got.j0 : null,
-      x_now: it.live && !it.no && row && row.slip_x > 1 ? row.slip_x : null, x_at: it.live && row && row.at ? row.at * 1000 : null,
+      x_now: it.live && !it.no && it.row && it.row.slip_x > 1 ? it.row.slip_x : null, x_at: it.live && it.row && it.row.at ? it.row.at * 1000 : null,
       // the board's name for a bet it put on the wrong market: the card names the bet as Kalshi does, and says what the board called it
       called: fresh && got.note ? [it.player, it.label].filter(Boolean).join(' · ') : null,
       r: row && typeof row.r === 'number' ? row.r : null, rough: !!(row && (row.rough || row.model)) };

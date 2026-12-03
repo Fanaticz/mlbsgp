@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- My bets: a bet whose own board was not scanned again (a Polymarket board is fetched by hand) takes the fair value of the same slip (same player, legs' stat/line/side) from whichever board read it last, when that is 10+ min newer: the Novig board on Auto-scan had Kenneth Walker at +180 while the Polymarket board's copy was +194 from 2h before. The card says which board and when. CLV still uses the bet's own board's price.
+
 - My bets: a Polymarket position finds its board row now also by the legs of the row it was bought on, and by that row's key on its board, not only by the legs Polymarket reports. When none matched it fell back to the bought-on copy (Kenneth Walker: +194 from 2h ago on My bets vs +180 on the board).
 
 - My bets: a bet whose game is final and whose legs the box score settles goes to a new "Finished · waiting on the book" group (Won/Lost by the box score), out of at-risk and expected, until Novig/Polymarket settle it. Box-score reads now start 2h after the start (was 4h; only final games are read) and also run when My bets loads.
