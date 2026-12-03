@@ -1784,10 +1784,10 @@ function autoLine() {
 // A Kalshi or Polymarket tab's header (Max, 12-3): "Combo creations (7d) 4131 / 5,000 · Last scan 1m ago · auto-scan in 8:35".
 // The countdown ticks every second (tabTick) from the server's figure and when it arrived.
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
-function tabLine() {
+function tabLine(noPass) {
   const t = S.tab, now = S.now + (Date.now() - GOT), out = [];
   if (t.created != null) out.push(`Combo creations (7d) <b class="${t.created >= t.cap * 0.9 ? "hot" : ""}">${t.created.toLocaleString()}</b> / ${t.cap.toLocaleString()}`);
-  out.push(`Last scan <b>${t.last ? ago(now - t.last) : "never"}</b>`);
+  if (noPass) out.push(`Last scan <b>${t.last ? ago(now - t.last) : "never"}</b>`);
   if (t.auto) out.push(t.auto.held ? `auto-scan <b>held</b> (near the week’s limit)` : S.scanning || t.auto.in <= 0 ? `auto-scan <b>${S.scanning ? "running" : "now"}</b>` :
     `auto-scan in <b id="tabin">${mmss(t.auto.in - (Date.now() - GOT))}</b>`);
   else out.push(`auto-scan <b>off</b> for this tab`);
@@ -1937,11 +1937,19 @@ function render() {
   cards.sort((a, b) => !!a.head.ghost - !!b.head.ghost || cardW(b) - cardW(a) || cardE(b) - cardE(a));
   if (!TOPRUN) TOP = cards.filter(c => !c.head.ghost).map(c => rk(c.head));
 
-  // Status line.
+  // Status line. One layout on every tab (Max, 12-3: "why are these all different?"), a line each, in this order:
+  //   1. counts: the plays at Min EV of those priced, and what is hidden
+  //   2. freshness: how old each board's prices are, or how far its pass is (with the stale warning whenever it applies)
+  //   3. the venue's limits: Kalshi's and Polymarket's combo creations and auto-scan (Novig and ProphetX have none)
+  //   4. what is running elsewhere, and a Kalshi pass's pace
   // "Nothing listed yet": the book has not opened the next games' props. Said plainly, not as a failed scan.
   const idle = !!S.error && S.error.startsWith("Nothing listed yet");
-  st.classList.toggle("err", !!S.error && !S.scanning && !idle);
+  st.classList.toggle("err", !ALL() && !!S.error && !S.scanning && !idle);
   const n = `<b>${plays.length}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better of ${ALL() ? S.boards.reduce((t, b) => t + b.priced, 0) : all.filter(c => !c.ghost).length} priced`;
+  const busyName = S.busy ? BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy) : "";
+  const counts = n + (ALL() ? ` on ${GROUP() ? `the ${GROUP().n} ${GROUP().sport} boards` : "all boards"}` : "") +
+    (started && !ALL() ? ` · ${started} hidden, game started` : "") + (S.out ? ` · ${S.out} hidden, player out` : "");
+  let fresh = "", noPass = false;
   if (ALL()) {
     // Where each board's last pass stands, in the order they'd be worth a look.
     const at = b => b.scanning ? (b.total ? `scanning ${b.done} / ${b.total}` : "reading lines") :
@@ -1949,37 +1957,29 @@ function render() {
       // the book has not opened the next games' props: nothing is broken, so not a red "failed" (Max, 11-27)
       b.error && b.error.startsWith("Nothing listed yet") ? `<span title="${esc(b.error)}">no props listed yet</span>` :
       b.error ? `<span style="color:var(--neg)" title="${esc(b.error)}">failed</span>` :
-      Math.max(b.finished, b.stopped) ? ago(nowMs - Math.max(b.finished, b.stopped)) : "";
-    st.classList.remove("err");
-    st.innerHTML = `${n} on ${GROUP() ? `the ${GROUP().n} ${GROUP().sport} boards` : "all boards"}${S.out ? ` · ${S.out} hidden, player out` : ""}<div>` + S.boards.filter(b => at(b)).map(b => `${GROUP() ? String(BOARD[b.league] || "").replace(/^(Kalshi|Polymarket) ((NBA|NFL) )?/, "") : BOARD[b.league]} <b>${at(b)}</b>`).join(" · ") + `</div>` +
-      (GROUP() && S.busy ? `<div>A ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} pass is running. Wait for it, or stop it and fetch these.</div>` : "") +
-      (GROUP() && !S.scanning && !S.busy && !S.boards.some(b => at(b)) ? `<div>Press Fetch to price all ${GROUP().n} boards.</div>` : "");
+      // a board over 20 minutes old: its age in the warning colour, as a single board's "prices are old"
+      Math.max(b.finished, b.stopped) ? (nowMs - Math.max(b.finished, b.stopped) > 20 * 60000 ? `<span style="color:var(--accent)" title="Prices are old: Fetch before betting">${ago(nowMs - Math.max(b.finished, b.stopped))}</span>` : ago(nowMs - Math.max(b.finished, b.stopped))) : "";
+    const named = b => GROUP() ? String(BOARD[b.league] || "").replace(/^(Kalshi|Polymarket) ((NBA|NFL) )?/, "") : BOARD[b.league];
+    const shown = S.boards.filter(b => at(b));
+    fresh = shown.length ? shown.map(b => `${named(b)} <b>${at(b)}</b>`).join(" · ") :
+      S.scanning || S.busy ? "" : `Press Fetch to price ${GROUP() ? `all ${GROUP().n} boards` : "the boards"}.`;
+    noPass = !shown.length;
   } else if (S.scanning) {
-    st.innerHTML = S.total ? `Scanning ${S.done} / ${S.total} combos on ${S.players} players · ${n}` : "Reading Novig’s lines…";
+    fresh = S.total ? `Scanning <b>${S.done} / ${S.total}</b> combos on ${S.players} players` : "Reading the lines…";
   } else if (S.error) {
-    st.textContent = idle ? S.error : `Scan failed: ${S.error}`;
+    fresh = esc(idle ? S.error : `Scan failed: ${S.error}`);
   } else if (S.stopped) {
-    st.innerHTML = `Stopped at ${S.done} / ${S.total} combos (${ago(S.now + (Date.now() - GOT) - S.stopped)}); rows it didn’t reach keep their earlier prices · ${n}` +
-      (S.busy ? ` · a ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} pass is running` : "");
+    fresh = `Stopped at ${S.done} / ${S.total} combos (<b>${ago(nowMs - S.stopped)}</b>); rows it didn’t reach keep their earlier prices`;
   } else if (S.finished) {
-    const since = S.now + (Date.now() - GOT) - S.finished;
-    st.innerHTML = `Saved from ${clock(Date.now() - since)} (${ago(since)}) · ${S.total} combos · ${n}` +
-      (started ? ` · ${started} hidden, game started` : "") + (S.out ? ` · ${S.out} hidden, player out` : "") +
-      (S.busy ? ` · a ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} pass is running` : since > 20 * 60000 ? " · prices are old: Fetch before betting" : "");
+    const since = nowMs - S.finished;
+    fresh = `Saved from ${clock(Date.now() - since)} (<b>${ago(since)}</b>) · ${S.total} combos` +
+      (since > 20 * 60000 ? ` · <span style="color:var(--accent)">prices are old: Fetch before betting</span>` : "");
   } else {
-    st.textContent = S.busy ? `A ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} pass is running. Wait for it, or stop it and fetch this board.` : "Press Fetch to scan.";
+    fresh = S.busy ? "" : "Press Fetch to scan."; noPass = true;
   }
-  // Slips the pass asked and got no price for, by the reason given: a board of misses is not an empty slate.
-  const whys = !ALL() && S.why ? Object.entries(S.why).sort((a, b) => b[1] - a[1]) : [];
-  if (whys.length && !S.error) st.appendChild(Object.assign(document.createElement("div"),
-    { textContent: `No price for ${whys.reduce((t, w) => t + w[1], 0)} of ${S.done} asked: ` + whys.slice(0, 3).map(w => `${w[1]} × ${w[0]}`).join(" · ") }));
-  if (S.events && S.events.length && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
-    { textContent: `Last pass: ${S.events.length === 1 ? "one game" : S.events.length + " games"} only. Other games’ rows are from earlier passes (see Age).` }));
-  else if (S.before && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
-    { textContent: `Last pass: games through ${new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL and soccer through Sunday, CFB through Saturday). Later days’ rows are from earlier passes (see Age).` }));
-  if (S.tab) st.insertBefore(Object.assign(document.createElement("div"), { innerHTML: tabLine(), className: "tabl" }), st.firstChild);
-  if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: /^Auto-scan doesn/.test(autoLine()) ? "color:var(--muted)" : "color:var(--pos)" }));
-  if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
+  const limits = S.tab ? tabLine(noPass) : "";
+  const running = S.busy ? `A ${busyName} pass is running. Wait for it, or stop it and fetch ${ALL() ? "these" : "this board"}.` : "";
+  st.innerHTML = [counts, fresh, limits && `<span class="tabl">${limits}</span>`, running].filter(Boolean).map(t => `<div>${t}</div>`).join("");
   // A Kalshi pass: what Kalshi's rate limit is costing it (Max, 12-1: still slow). Said only once the pass has been held back.
   const kl = S.klimit;
   if (kl && kl.per && KALSHI(LEAGUE) && (S.scanning || (S.boards || []).some(b => b.scanning) || Date.now() / 1000 - kl.at < 1800)) {
@@ -1989,6 +1989,16 @@ function render() {
       textContent: `Pace: ${kl.workers} slips at once, ${tot.toFixed(1)}s a slip (build the combo ${p.combo.toFixed(1)}s · request ${p.rfq.toFixed(1)}s · wait for makers ${p.makers.toFixed(1)}s · withdraw ${p.withdraw.toFixed(1)}s). ` +
         `Kalshi’s limit: ${kl.refill || "?"} tokens a second, a request costs ${kl.rfq_cost || "?"}; ${kl.hits ? `${kl.hits} refusals (${by}), ` : "no refusals, "}${Math.round(kl.waited)}s waited in all. ${mm(kl.seconds)} in.` }));
   }
+  // Slips the pass asked and got no price for, by the reason given: a board of misses is not an empty slate.
+  const whys = !ALL() && S.why ? Object.entries(S.why).sort((a, b) => b[1] - a[1]) : [];
+  if (whys.length && !S.error) st.appendChild(Object.assign(document.createElement("div"),
+    { textContent: `No price for ${whys.reduce((t, w) => t + w[1], 0)} of ${S.done} asked: ` + whys.slice(0, 3).map(w => `${w[1]} × ${w[0]}`).join(" · ") }));
+  if (S.events && S.events.length && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
+    { textContent: `Last pass: ${S.events.length === 1 ? "one game" : S.events.length + " games"} only. Other games’ rows are from earlier passes (see Age).` }));
+  else if (S.before && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
+    { textContent: `Last pass: games through ${new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL and soccer through Sunday, CFB through Saturday). Later days’ rows are from earlier passes (see Age).` }));
+  if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: /^Auto-scan doesn/.test(autoLine()) ? "color:var(--muted)" : "color:var(--pos)" }));
+  if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
   // Ladder boards: is Kalshi being asked for the same slips, and how many pay more there.
   if (LADDER(LEAGUE) && !S.error) {
     const more = all.filter(c => !c.ghost && kalBetter(c)).length, got = all.filter(c => !c.ghost && c.kalshi_x).length;

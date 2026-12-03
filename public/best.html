@@ -69,6 +69,7 @@
   .px.top b, .px.top small { color:var(--pos); }
   .px.none b { color:var(--muted); font-weight:400; }
   .px.old { opacity:.6; }
+  .oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line, #333); color:var(--accent); font-size:12px; }
   .csub .stale { color:var(--accent); }   /* the best price over 30 minutes old (Max, 12-3: the age under the slip's name, not in the price box) */
   .c { text-align:right; font-variant-numeric:tabular-nums; }
   .c b { display:block; font-size:15px; font-weight:600; }
@@ -408,16 +409,22 @@ function render() {
     .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q)));
   const cards = new Map();
   for (const c of rows) { const n = c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
-  const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort((a, b) => b._best.ev - a._best.ev) })).sort((a, b) => b.cs[0]._best.ev - a.cs[0]._best.ev);
+  // A slip whose best price is over 30 minutes old goes below every fresh one, and a card headed by one below
+  // every fresh card (Max, 12-3: an NFL pass running, and 7-hour-old prices at the top). The pass that reaches
+  // it brings it back up. A divider marks where the old ones start.
+  const OLD = 30 * 60000, isOld = c => serverNow() - c._best.at > OLD;
+  const byFresh = (a, b) => isOld(a) - isOld(b) || b._best.ev - a._best.ev;
+  const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort(byFresh) })).sort((a, b) => byFresh(a.cs[0], b.cs[0]));
   TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
   if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
   el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
-    list.map(({ n, cs }) => { const shut = isShut(n);
+    list.map(({ n, cs }, i) => { const shut = isShut(n);
+      const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
-      return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
