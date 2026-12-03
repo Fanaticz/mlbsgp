@@ -145,6 +145,13 @@ function syncBets(ledger, sigOf) {
   }, 3000);
   if (SYNC.unref) SYNC.unref();
 }
+// Bets let go for good (server.js nvPikkitDrop: the imports retired): out of the table whether or not this
+// process sent them (syncBets removes only those it sent since it started).
+async function dropBets(ids) {
+  if (!ids || !ids.length || !(await init())) return 0;
+  try { const r = await pool.query('DELETE FROM bets WHERE id = ANY($1)', [ids]); for (const id of ids) SENT.delete(id); return r.rowCount || 0; }
+  catch (e) { say('bets not removed', e); return 0; }
+}
 async function loadBets() {
   if (!(await init())) return [];
   try { return (await pool.query('SELECT data FROM bets')).rows.map(r => r.data); } catch (e) { say('bets not read', e); return []; }
@@ -158,4 +165,4 @@ async function stats() {
     q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
   return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, ungraded, grade, readings, syncBets, loadBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, ungraded, grade, readings, syncBets, loadBets, dropBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

@@ -5220,6 +5220,53 @@ async function nvPikkitName(sid, rows) {
     }
   }
 }
+// The same bet brought in twice (Max, 12-3, the Open bets page after the first sync: 78 open bets, a picture's
+// among them): a bet of an earlier picture or export file has its own id, so Pikkit's copy of it is kept beside
+// it. Pikkit's is the record: the other's board row and fair value are put on it, and the other is let go. The
+// same bet: the same book, the same legs (nvBetSig), else the same words, the dollars to $1 or 2%, the same
+// game (starts within three hours, else made within a day and a half), the price to 3% before or after Novig's
+// parlay fee. One to one, the nearest dollars first: two like bets of a night are two bets.
+function nvPikkitTwin(pk, old) {
+  if (!pk || !old || pk.book !== old.book || old.src === 'pikkit' || old.via !== 'export') return null;
+  const sp = nvBetSig(pk), so = nvBetSig(old);
+  if (sp || so ? sp !== so : String(pk.label || '').toLowerCase() !== String(old.label || '').toLowerCase() || !pk.label) return null;
+  const ds = Math.abs(pk.stake - old.stake);
+  if (!(ds <= Math.max(1, 0.02 * pk.stake))) return null;
+  if (pk.starts > 0 && old.starts > 0 ? Math.abs(pk.starts - old.starts) > 3 * 3600000 : Math.abs(pk.at - (old.seen || old.at)) > 36 * 3600000) return null;
+  const q = pk.rawX || pk.x, ox = old.rawX || old.x;
+  if (q > 1 && ox > 1 && Math.min(nvNear(ox, q), nvNear(old.x, pk.x), (pk.legs || []).length >= 2 ? nvNear(ox, nvNovigPaid(q)) : Infinity) > 0.03) return null;
+  return ds;
+}
+function nvPikkitFold() {
+  const all = Object.values(NV_LEDGER).filter(b => b && b.via === 'export');
+  const pks = all.filter(b => b.src === 'pikkit'), olds = all.filter(b => b.src !== 'pikkit');
+  if (!pks.length || !olds.length) return 0;
+  const pairs = [];
+  for (const pk of pks) for (const o of olds) { const d = nvPikkitTwin(pk, o); if (d !== null) pairs.push({ pk, o, d }); }
+  pairs.sort((a, b) => a.d - b.d);
+  const usedP = new Set(), usedO = new Set();
+  let n = 0;
+  for (const { pk, o } of pairs) {
+    if (usedP.has(pk) || usedO.has(o)) continue;
+    usedP.add(pk); usedO.add(o);
+    for (const k of ['row', 'board', 'key', 'team', 'p0', 'fair', 'built', 'r', 'rough', 'legkey', 'noRow']) if ((pk[k] === undefined || pk[k] === null || pk[k] === '') && o[k] !== undefined && o[k] !== null && o[k] !== '') pk[k] = o[k];
+    if (!pk.res && o.res && !(pk.starts > Date.now())) { pk.res = o.res; pk.pnl = o.pnl; pk.settled = o.settled; pk.graded = o.graded; }
+    delete NV_LEDGER[o.id];
+    n++;
+  }
+  if (n) { NV_REVIEW.at = 0; console.log('[pikkit] ' + n + ' bet' + (n === 1 ? '' : 's') + ' of an earlier picture or file folded into Pikkit\'s'); }
+  return n;
+}
+// The imports retired (Max, 12-3: "We can delete out all import bets", then "API for Kalshi and poly. Pikkit for
+// Novig"): every bet a picture or an export file brought in that is not Pikkit's (nvPikkitFold has put a twin's
+// board row and fair value on Pikkit's copy first) is let go, from the ledger and the database. "I bet" notes,
+// the Bet button's buys and the accounts' bets are not imports, and stay.
+function nvPikkitDrop() {
+  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig')).map(b => b.id);   // (and a bet of another book an earlier sync kept from Pikkit)
+  for (const id of ids) delete NV_LEDGER[id];
+  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' imported bets let go (pictures and export files): Novig is read from Pikkit'); }
+  return ids.length;
+}
 async function nvPikkitSync() {
   if (!NV_PIKKIT) { const e = new Error('Pikkit is not connected'); e.code = 409; throw e; }
   const sid = NV_PIKKIT.sid, now = Date.now();
@@ -5227,16 +5274,27 @@ async function nvPikkitSync() {
   if (f.status === 401 || f.status === 403) { const e = new Error('Pikkit refused the session (' + f.status + '): connect again'); e.code = 401; throw e; }
   const open = f.status === 200 ? nvPikkitOpenFilter(f.data) : null;
   const openRows = open ? await nvPikkitPages(sid, open, 0, 25) : [];
-  const recent = await nvPikkitPages(sid, null, now - NV_PIKKIT_WEEK, open ? 10 : 25);
+  // (the first sync after the imports were retired reads every bet Pikkit has, to 2,000: the Novig history the
+  // imports held, now Pikkit's; after it, the last week)
+  const full = !NV_PIKKIT.backfilled;
+  const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 100 : open ? 10 : 25);
   const byId = new Map();
   for (const r of [...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
   const rows = [...byId.values()];
   await nvPikkitName(sid, rows);
   const read = BET_EXPORT.readPikkit(rows, { books: NV_PIKKIT.books, leagues: NV_PIKKIT.leagues });
   // (a bet of a book never named is left for the next sync: kept with no book, it could not be told from Kalshi's)
-  const named = read.bets.filter(b => b.book !== 'other');
-  const out = nvLedgerImport('', 0, { bets: named, bad: read.bad });
-  out.pikkit = true; out.openRead = openRows.length; out.unnamed = read.bets.length - named.length;
+  // Novig's bets only (Max, 12-3: "API for Kalshi and poly. Pikkit for Novig"): Kalshi's and Polymarket's are read
+  // from the accounts, and no other book is kept.
+  const novig = read.bets.filter(b => b.book === 'novig');
+  const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
+  out.folded = nvPikkitFold();
+  out.dropped = nvPikkitDrop();
+  if (out.folded || out.dropped) nvLedgerSave();
+  if (full) NV_PIKKIT.backfilled = now;
+  out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]) === 'novig').length;
+  out.elsewhere = read.bets.length - novig.length; out.full = full;
+  delete out.kalshi; delete out.kalshiIn;
   NV_PIKKIT.synced = now; NV_PIKKIT.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
   return out;

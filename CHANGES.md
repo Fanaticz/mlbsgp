@@ -2,6 +2,14 @@
 
 ## 2026-12-03 session
 
+### Pikkit for Novig only; imports retired
+Max, 12-3, the page after the first sync (78 open bets, a picture's bet among them): "We can delete out all import bets", then "API for Kalshi and poly. Pikkit for Novig".
+
+- **Novig only from Pikkit**: the sync keeps Novig's bets and leaves every other book's (Kalshi and Polymarket are read from the accounts).
+- **Imports retired**: each sync lets go every bet a picture or an export file brought in (and any non-Novig bet an earlier sync kept), from the ledger and the database (`scanDb.dropBets`, so a rebuild can't read them back). A picture's or file's twin of a Pikkit bet (same book, legs, dollars, game, price before or after the fee) first gives Pikkit's copy its board row and fair value (`nvPikkitFold`). "I bet" notes, Bet button buys and the accounts' bets stay. Import bets is hidden once Pikkit is connected.
+- **History**: the first sync after this reads all of Pikkit's bets (to 2,000), so the Novig history the imports held comes back from Pikkit; later syncs read the last week.
+- **Checked** (local, stubbed Pikkit, a ledger of a picture twin, another picture bet, a settled CSV bet, a Polymarket bet from Pikkit and a note): the twin folded (its board key kept), the three imports let go, the note kept, the Kalshi bet left out, the full history read once.
+
 ### Pikkit sync, step 2: bets kept
 Max, 12-3, with Pikkit's real answer (20 open bets: Novig and Kalshi SGPs, NFL and NBA, one straight).
 

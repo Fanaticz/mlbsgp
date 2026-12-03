@@ -286,7 +286,7 @@ async function importBody(files) {
 let IMP = "", IMPING = false;
 const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
 const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
-function impShow() { $("impb").style.display = $("pkb").style.display = KEY && KKEY ? "" : "none"; pkHash(); if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
+function impShow() { $("pkb").style.display = KEY && KKEY ? "" : "none"; $("impb").style.display = KEY && KKEY && !(PK && PK.connected) ? "" : "none"; pkHash(); if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
 function impSaid(j) {
   const n = (v, one, many) => `${v.toLocaleString()} ${v === 1 ? one : many}`;
   if (j.picture) {
@@ -308,12 +308,16 @@ function impSaid(j) {
     if (!j.kalshiRead) p.push(`<span class="neg">the Kalshi account could not be read</span>: a bet of the picture that is held on Kalshi, and was not bought with the Bet button, may have been saved`);
     return `<b>Picture read ${clock(Date.now())}</b>: ${p.join(" · ")}.`;
   }
-  const parts = [j.pikkit ? n(j.rows || 0, "bet", "bets") + ` (${(j.openRead || 0).toLocaleString()} open)` : n(j.rows || 0, "row", "rows")];
+  const parts = [j.pikkit ? n(j.rows || 0, "Novig bet", "Novig bets") + ` (${(j.openRead || 0).toLocaleString()} open)` : n(j.rows || 0, "row", "rows")];
   if (j.saved) parts.push(`<b>${j.saved.toLocaleString()} saved</b>`);
   if (j.same) parts.push(`${j.same.toLocaleString()} already kept`);
   if (j.updated) parts.push(`${j.updated.toLocaleString()} brought up to date`);
   if (j.notes) parts.push(`${n(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the file's dollars and price` + (j.changed ? ` (${j.changed.toLocaleString()} changed)` : ""));
   if (j.kalshiHad) parts.push(`${n(j.kalshiHad, "Kalshi buy", "Kalshi buys")} already kept`);
+  if (j.dropped) parts.push(`<b>${n(j.dropped, "imported bet", "imported bets")} removed</b> (pictures and export files): Novig is read from Pikkit now`);
+  if (j.full) parts.push(`all of Pikkit's history read`);
+  if (j.elsewhere) parts.push(`${n(j.elsewhere, "bet", "bets")} on Kalshi or other books left out (Kalshi and Polymarket are read from the accounts)`);
+  if (j.folded) parts.push(`${n(j.folded, "bet", "bets")} of an earlier picture or export file found to be Pikkit's and counted once`);
   if (j.unnamed) parts.push(`${n(j.unnamed, "bet", "bets")} on a book Pikkit did not name: left for the next sync`);
   if (j.kalshi) parts.push(`${n(j.kalshi, j.pikkit ? "Kalshi bet" : "Kalshi row", j.pikkit ? "Kalshi bets" : "Kalshi rows")} left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
   if (j.open && !j.pikkit) parts.push(`${j.open.toLocaleString()} still open`);
@@ -392,7 +396,8 @@ function render() {
   }
   if (IMP) parts.unshift(IMP);
   if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
-  parts.push(`Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here. The open bets of the last picture or export file read are listed too (Import bets): where it has a noted bet, its dollars and price are the ones shown.`);
+  parts.push(PK && PK.connected ? `Novig bets are read from Pikkit as this page opens, Kalshi's and Polymarket's from the accounts. Where Pikkit has a bet noted with “I bet” on this device, Pikkit's dollars and price are the ones shown.` :
+    `Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here. The open bets of the last picture or export file read are listed too (Import bets): where it has a noted bet, its dollars and price are the ones shown.`);
   // The bets asked, each with its answer, in a table at the top: among fifty bets the lines on the bets
   // themselves are not found (Max, 12-1: "cash out didn't work", with four read and four held), and a line of
   // prose a bet is a wall of text. Nearest to a sale first: the bid against fair, as a share of fair. A row goes to its bet.
