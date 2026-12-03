@@ -76,6 +76,15 @@
   .acts button.arm { background:var(--accent); border-color:var(--accent); color:#1a1a1a; }
   .acts button[disabled] { opacity:.55; cursor:default; }
   .books4 { display:none; }
+  /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
+  .pk { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:7px 10px 9px; max-width:760px; }
+  .pk .h { font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
+  .pk .r { display:grid; grid-template-columns:40px 64px 64px 56px 1fr; gap:0 8px; align-items:baseline; padding:2px 0; }
+  .pk .r.hd { font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .pk .r b { color:var(--txt); font-variant-numeric:tabular-nums; }
+  .pk .r.top b { color:var(--pos); }
+  .pk .r small { font-size:11px; }
+  .pk .adj { color:var(--accent); }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
   form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
   .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
@@ -124,6 +133,7 @@
 </form>
 <div class="board" id="rows"></div>
 <div class="foot" id="foot"></div>
+<script src="utils/booklogos.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -136,6 +146,26 @@ const BOOKS = Object.keys(BK);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
 let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (v.sport === "nfl") SPORT = "nfl"; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
+// Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
+const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
+const pkAm = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
+const PKBUSY = new Set(), PKMSG = new Map();
+function pkPanel(c) {
+  const e = c.pikkit, x = c._best ? c._best.x : null, p = fairP(c);
+  const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
+  const top = Math.max(0, ...got.map(b => b.x || 0));
+  const rows = got.map(b => {
+    const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? pkAm(o.x) : "—"}${o.adj ? "*" : ""}`).join(" · ") : "";
+    const hold = `<span>${b.hold != null ? (b.hold * 100).toFixed(1) + "%" : "—"}</span>`;
+    if (!(b.x > 1)) return `<div class="r" title="${esc(b.why || "no price")}"><span title="${esc(b.book)}">${bookMark(b.book)}</span><b>—</b><b>—</b>${hold}<small>${esc(b.why || "no price")}</small></div>`;
+    const note = b.fv > 1 ? (x ? `${pct(x / b.fv - 1)} at the best price here` : "") : `<span title="${esc((b.fvWhy || "No fair value") + (sides ? ". " + sides : ""))}">N/A</span>`;
+    return `<div class="r${b.x >= top - 1e-9 ? " top" : ""}"${sides ? ` title="${esc(sides)}"` : ""}><span title="${esc(b.book)}">${bookMark(b.book)}</span>` +
+      `<b title="${b.x.toFixed(2)}x${p ? " · " + pct(p * b.x - 1) + " at this slip's fair value" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b><b>${b.fv > 1 ? pkAm(b.fv) : "—"}</b>${hold}<small>${note}</small></div>`;
+  }).join("");
+  return `<div class="pk"><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at) + " ago" : ""}</div>` +
+    (got.length ? `<div class="r hd"><span>Book</span><span>SGP</span><span>FV</span><span>Hold</span><span></span></div>` + rows :
+      `<div class="r"><small style="grid-column:1/-1">${e ? esc(e.why || "No sportsbook prices these legs together") : "Not asked yet: press Fetch Pikkit"}</small></div>`) + `</div>`;
+}
 let SHUT = new Map();
 try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut") || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
 const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
@@ -206,7 +236,8 @@ function slipRow(c) {
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
     `<div class="books4">${BOOKS.map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
-    `<span>${esc(MSG.get(k) || "")}</span></div></div>` : "";
+    `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Asks Pikkit what each of your linked sportsbooks pays for these legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. A few seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
+    `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? "" : " · no price"}</small></div>` +
     BOOKS.map(b => cell(c, b, top)).join("") +
@@ -244,6 +275,7 @@ function render() {
   el.querySelectorAll(".pc").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
   el.querySelectorAll(".slip").forEach(r => r.onclick = e => { if (e.target.closest("a,button,input")) return; const k = r.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); });
   el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
+  el.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });
   el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
 }
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
@@ -286,6 +318,18 @@ async function fetchPm(k) {
     if (!r.ok) MSG.set(k, j.error || `not fetched (${r.status})`);
   } catch (_) { MSG.set(k, "no connection"); }
   BUSY.delete(k);
+  await poll();
+}
+async function fetchPk(k) {
+  const c = S && S.rows.find(r => rk(r) === k);
+  if (!c || PKBUSY.has(k)) return;
+  PKBUSY.add(k); PKMSG.delete(k); render();
+  try {
+    const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.pikkit) c.pikkit = j.pikkit; else PKMSG.set(k, String(j.error || r.status));
+  } catch (_) { PKMSG.set(k, "no connection"); }
+  PKBUSY.delete(k);
   await poll();
 }
 // Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.

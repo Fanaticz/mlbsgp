@@ -1,0 +1,19 @@
+// The books' logos (Max, 12-3: "can we start using logos instead of words? ... make all of these logos as well.
+// Fanatics, Score, etc"): their site icons in public/logos/. bookLogo(name) is an <img> for a book's name as the
+// scanner or Pikkit writes it ("theScore Bet", "Draftkings", "Hard Rock Bet"), or "" for a book with no logo here.
+(function () {
+  var LOGOS = [
+    [/^novig/, "novig", "Novig"], [/^kalshi/, "kalshi", "Kalshi"], [/^poly/, "polymarket", "Polymarket"], [/^prophet/, "prophetx", "ProphetX"],
+    [/fanatics/, "fanatics", "Fanatics"], [/score/, "thescore", "theScore Bet"], [/mgm/, "betmgm", "BetMGM"], [/fan ?duel/, "fanduel", "FanDuel"],
+    [/draft ?kings|^dk$/, "draftkings", "DraftKings"], [/caesars|william ?hill/, "caesars", "Caesars"], [/espn/, "espnbet", "ESPN BET"],
+    [/rivers|sugar ?house/, "betrivers", "BetRivers"], [/hard ?rock/, "hardrock", "Hard Rock Bet"], [/365/, "bet365", "bet365"],
+    [/fliff/, "fliff", "Fliff"], [/parx/, "betparx", "betPARX"], [/bally/, "ballybet", "Bally Bet"]
+  ];
+  function find(name) { var n = String(name || "").toLowerCase().trim(); for (var i = 0; i < LOGOS.length; i++) if (LOGOS[i][0].test(n)) return LOGOS[i]; return null; }
+  window.bookLogo = function (name, cls) {
+    var l = find(name);
+    return l ? '<img class="logo' + (cls ? " " + cls : "") + '" src="logos/' + l[1] + '.png" alt="' + l[2] + '" title="' + l[2] + '" />' : "";
+  };
+  // The logo, or the name itself where there is none.
+  window.bookMark = function (name, cls) { return window.bookLogo(name, cls) || String(name || "").replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
+})();
