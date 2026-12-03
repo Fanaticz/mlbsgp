@@ -676,12 +676,14 @@ function paysMore(c) {
 function pkLine(c) {
   const e = c.pikkit;
   if (c.ghost || !e || !Array.isArray(e.books)) return "";
-  const got = e.books.filter(b => b.x > 1);
+  const got = e.books.filter(b => b.x > 1 && pkSportsbook(b));
   if (!got.length) return `<div class="pkl" title="${esc(e.books.map(b => b.book + ": " + (b.why || "no price")).join("; "))}">Sportsbooks (Pikkit): none price these legs together</div>`;
   return `<div class="pkl" title="Each linked sportsbook's SGP price for these legs on Pikkit, and its own fair value where it prices every combination of the legs' sides (its hold out). Asked ${ago(serverNow() - e.at)}.">Sportsbooks (Pikkit): ` +
     got.slice(0, 5).map(b => `${esc(b.book)} <b>${pkAm(b.x)}</b>${b.fv > 1 ? ` <small>FV ${pkAm(b.fv)}</small>` : ""}`).join(" · ") +
     (got.length > 5 ? ` · +${got.length - 5} more` : "") + ` <small>· ${ago(serverNow() - e.at)}</small></div>`;
 }
+// Pikkit's list without the four books the panel already shows (Max, 12-3: "We don't need to show Novig twice")
+const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
 const pkAm = x => (x > 1 ? amTxt(amOf(1 / x)) : "—");   // a decimal price as American odds
 // The opened row: all four books' last price for these legs, best first in green, and the button that asks all
 // four again. Shown on a device that holds the Kalshi passcode (three of the four are behind it).
@@ -710,7 +712,7 @@ const PKBUSY = new Set(), PKMSG = new Map();
 function pkPanel(c) {
   if (c.ghost) return "";
   const k = rk(c), e = c.pikkit, busy = PKBUSY.has(k), x = c.slip_x > 1 ? c.slip_x : null;
-  const got = e && Array.isArray(e.books) ? e.books : [];
+  const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
   const rows = got.map(b => {
     if (!(b.x > 1)) return `<div class="bkr pkr" title="${esc(b.why || "no price")}"><span class="bn">${esc(b.book)}</span><b>—</b><b></b><small>${esc(b.why || "")}</small></div>`;
     const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${pkAm(o.x)}`).join(" · ") : "";
