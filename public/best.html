@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Best Price</title>
+<!-- The Best price board (Max, 12-3): every book's slips for one sport in one list, a column a book (Novig, Kalshi,
+     Polymarket, ProphetX) with the best price highlighted, its EV under each price, and one Fetch that runs all four
+     books' passes at once. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
+<style>
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
+    --accent:#f7b13c; --pos:#3ecf6e; --neg:#ef5b5b; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
+  h1 { margin:0; font-size:18px; }
+  .sub { color:var(--muted); font-size:12.5px; display:flex; flex-wrap:wrap; gap:2px 16px; align-items:center; }
+  .sub b { color:var(--txt); font-weight:600; }
+  .sub .err { color:var(--neg); }
+  .st { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+  .st.run b { color:var(--pos); }
+  .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; flex:none; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:center; padding:10px 22px; border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  .toggle { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .toggle button { background:transparent; color:var(--muted); border:0; padding:7px 13px; font-size:13px; cursor:pointer; }
+  .toggle button.on { background:var(--accent); color:#1a1a1a; font-weight:600; }
+  input[type=search], input[type=number], input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; }
+  input[type=search] { width:170px; }
+  input[type=number] { width:62px; margin-left:4px; }
+  label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+  .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  #fetch { background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:600; }
+  #fetch.stop { background:none; color:var(--accent); }
+  .board { padding:0 12px 24px; }
+  /* bet | four books | fair | best EV | bet size | (actions) */
+  .grid { display:grid; grid-template-columns:minmax(220px,2fr) repeat(4, minmax(78px,.75fr)) 64px 78px 84px 30px; gap:0 10px; align-items:center; }
+  .shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
+    letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
+  .shead .bk { text-align:center; }
+  .shead .bk .logo { width:20px; height:20px; }
+  .pc { margin-top:12px; background:var(--panel); border-radius:10px 10px 0 0; padding:10px 12px; display:flex; align-items:baseline; gap:8px; cursor:pointer; }
+  .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; }
+  .pc .best { margin-left:auto; font-weight:700; color:var(--pos); }
+  .slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
+  .slip:last-child { border-radius:0 0 10px 10px; }
+  .slab { font-size:15px; font-weight:600; display:block; }
+  .csub { color:var(--muted); font-size:12px; display:block; }
+  .px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
+  .px b { display:block; font-size:15px; font-weight:600; color:var(--txt); }
+  .px b a { color:inherit; }
+  .px small { display:block; font-size:11.5px; color:var(--muted); }
+  .px.top { border-color:var(--pos); background:rgba(62,207,110,.1); }
+  .px.top b, .px.top small { color:var(--pos); }
+  .px.none b { color:var(--muted); font-weight:400; }
+  .px.old small { opacity:.7; }
+  .c { text-align:right; font-variant-numeric:tabular-nums; }
+  .c b { display:block; font-size:15px; font-weight:600; }
+  .c small { display:block; color:var(--muted); font-size:11.5px; }
+  .evb { display:inline-block; border-radius:6px; padding:2px 8px; font-size:14.5px; font-weight:700; }
+  .evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
+  .chev { color:var(--muted); text-align:center; cursor:pointer; }
+  .det { grid-column:1 / -1; margin-top:9px; font-size:12.5px; color:var(--muted); }
+  .lgs { display:flex; flex-wrap:wrap; gap:6px; }
+  .lg { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:13px; white-space:nowrap; }
+  .lg b { color:var(--txt); }
+  .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
+  .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
+  .acts button.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
+  .acts button.arm { background:var(--accent); border-color:var(--accent); color:#1a1a1a; }
+  .acts button[disabled] { opacity:.55; cursor:default; }
+  .books4 { display:none; }
+  .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
+  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+  .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
+
+  /* A phone: one line a slip, the best book's price; open it for all four. */
+  @media (max-width:760px) {
+    body { font-size:12.5px; }
+    header { padding:7px 10px 5px; } h1 { display:none; }
+    .controls { position:static; padding:6px 8px; gap:6px; }
+    input[type=search] { flex:1 1 40%; width:auto; min-width:0; font-size:16px; }
+    input[type=number] { font-size:16px; width:46px; }
+    .board { padding:0 5px 24px; }
+    .shead { display:none; }
+    .grid { grid-template-columns:minmax(0,1fr) 74px 58px 62px 20px; }
+    .grid > .px { display:none; }
+    .grid > .px.top { display:block; order:0; }
+    .px.top b::before { content:none; }
+    .books4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:8px; }
+    .books4 .px { display:block; }
+    .grid > .c.fair { display:none; }
+    .slab { font-size:13.5px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Best price</h1>
+  <div class="sub" id="status">Starting…</div>
+</header>
+<div class="controls" id="controls" style="display:none">
+  <div class="toggle" id="sport">
+    <button data-sport="nba" class="on">NBA</button>
+    <button data-sport="nfl">NFL</button>
+  </div>
+  <input type="search" id="search" placeholder="Filter by name…" />
+  <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
+  <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. Rows fill in as each book answers.">Fetch all 4</button>
+</div>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit" class="btn">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<div class="board" id="rows"></div>
+<div class="foot" id="foot"></div>
+<script>
+// Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const UNIT = 250;   // dollars a unit, as on the scanner tabs
+const KELLY = 0.25 * 100;   // quarter Kelly, in units (scan.py: kelly fraction x 100)
+const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
+const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
+const BOOKS = Object.keys(BK);
+const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
+let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
+try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (v.sport === "nfl") SPORT = "nfl"; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
+const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV })); } catch (_) {} };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
+const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
+const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
+const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 90 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
+const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const tip = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : "";
+const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);
+const qkAt = (p, x) => (p && x > 1 ? Math.max(0, (p * (x - 1) - (1 - p)) / (x - 1)) * KELLY : 0);
+const rk = c => c.board + "|" + c.key;
+// Each book's price for the slip, best first; its EV at this slip's fair value.
+function priced(c) {
+  const p = fairP(c);
+  return BOOKS.map(b => { const e = c.books && c.books[b]; return e && e.x > 1 ? Object.assign({ b, ev: p ? p * e.x - 1 : null }, e) : null; })
+    .filter(Boolean).sort((a, b) => b.x - a.x);
+}
+// A book's price as a link to the slip there: Novig and ProphetX open with the legs on the slip, Kalshi its combo, Polymarket the game.
+const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(i || ""))) ? "" :
+  PHONE ? "https://app.prophetx.co/E5Yi/?pid=ProphetX&deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + ids.map(encodeURIComponent).join(",") :
+  "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.map(encodeURIComponent).join(",") + "&partner_id=ProphetX";
+function hrefOf(c, b, e) {
+  if (b === "novig") {
+    const ids = Array.isArray(e.ids) && e.ids.length ? e.ids : (c.legs || []).map(L => L.nv || L.id);
+    if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i || ""))) return "";
+    return PHONE ? "novigapp://events/" + ids.join(",") : "/n/" + ids.join(",");
+  }
+  if (b === "kalshi") return /^KXMVE[A-Z0-9-]+$/.test(e.combo || "") ? "https://kalshi.com/combos?marketTicker=" + e.combo : /^https:\/\/kalshi\.com\//.test(e.url || "") ? e.url : "";
+  if (b === "polymarket") return /^https:\/\/polymarket\.us\//.test(e.url || "") ? e.url : "";
+  if (b === "prophetx") return pxUrl(e.ids);
+  return "";
+}
+const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`} title="Open on ${BK[b]}">${text}</a>` : text; };
+function cell(c, b, top) {
+  const e = c.books && c.books[b], p = fairP(c);
+  if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small></small></div>`;
+  const old = serverNow() - e.at > 30 * 60000;
+  return `<div class="px${top && e.x >= top - 1e-9 ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${e.x.toFixed(2)}x, asked ${ago(serverNow() - e.at)} ago">` +
+    `<b>${link(c, b, e, e.x.toFixed(2) + "x")}</b><small>${p ? pct(p * e.x - 1) : ""}${old ? " · " + ago(serverNow() - e.at) : ""}</small></div>`;
+}
+function legsOf(c) {
+  return (c.legs || []).map(L => `<span class="lg">${esc(L.text || `${L.stat} ${L.side === "under" ? "u" : "o"}${L.line}`)} <b>${am(L.fair)}</b></span>`).join("");
+}
+function slipRow(c) {
+  const all = priced(c), best = all[0], top = best ? best.x : 0, p = fairP(c), k = rk(c), open = OPEN.has(k);
+  const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT);
+  // the bet: Kalshi and Polymarket buy from here (two presses), Novig and ProphetX open with the legs on the slip
+  let act = "";
+  if (best && best.ev > 0) {
+    if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
+      const armed = ARM && ARM.k === k;
+      act = `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" title="Buys this slip on ${BK[best.b]} now for $${size} (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${size}` : `Bet $${size} on ${BK[best.b]}`} at ${best.x.toFixed(2)}x</button>`;
+    } else {
+      const h = hrefOf(c, best.b, best);
+      act = h ? `<a class="ab" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${best.x.toFixed(2)}x · $${size}</a>` : "";
+    }
+  }
+  const busy = BUSY.has(k);
+  const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
+    `<div class="books4">${BOOKS.map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
+    `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
+    `<span>${esc(MSG.get(k) || "")}</span></div></div>` : "";
+  return `<div class="slip grid" data-k="${esc(k)}">` +
+    `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? "" : " · no price"}</small></div>` +
+    BOOKS.map(b => cell(c, b, top)).join("") +
+    `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
+    `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
+    `<div class="c"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${qk > 0 ? `<small>${qk.toFixed(2)}u</small>` : ""}</div>` +
+    `<div class="chev">${open ? "▾" : "▸"}</div>` + det + `</div>`;
+}
+function render() {
+  if (!S) return;
+  const st = document.getElementById("status");
+  st.innerHTML = S.status.map(s => {
+    const b = s.book, run = s.scanning;
+    const t = run ? `<b>${s.done}/${s.total || "…"}</b>` : s.busy ? `busy (another board)` : s.error ? `<span class="err" title="${esc(s.error)}">error</span>` : s.finished ? `${ago(serverNow() - s.finished)} ago` : "not fetched";
+    return `<span class="st${run ? " run" : ""}">${logo(b)} ${t}</span>`;
+  }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}</span>`;
+  const running = S.status.some(s => s.scanning);
+  const f = document.getElementById("fetch");
+  f.textContent = running ? "Stop" : "Fetch all 4"; f.classList.toggle("stop", running);
+  // one card a player, his best slip's EV on it; cards by their best EV
+  const q = Q.toLowerCase();
+  const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
+    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q)));
+  const cards = new Map();
+  for (const c of rows) { const n = c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
+  const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort((a, b) => b._best.ev - a._best.ev) })).sort((a, b) => b.cs[0]._best.ev - a.cs[0]._best.ev);
+  const el = document.getElementById("rows");
+  if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
+  el.innerHTML = `<div class="shead grid"><div>Bet</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Fair</div><div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
+    list.map(({ n, cs }) => `<div class="pc"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span></div>` + cs.map(slipRow).join("")).join("");
+  el.querySelectorAll(".slip").forEach(r => r.onclick = e => { if (e.target.closest("a,button,input")) return; const k = r.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); });
+  el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
+  el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
+}
+const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
+let TIMER = null;
+async function poll(extra) {
+  clearTimeout(TIMER);
+  if (!KEY || !KKEY) return lock("");
+  try {
+    const r = await fetch(`/api/nba/best?sport=${SPORT}${extra || ""}`, { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (!r.ok) { document.getElementById("status").textContent = j.error || `error ${r.status}`; }
+    else if (j.sport === SPORT) {
+      S = j; GOT = Date.now();
+      document.getElementById("lock").style.display = "none"; document.getElementById("controls").style.display = "";
+      render();
+    }
+  } catch (_) { document.getElementById("status").textContent = "No connection: trying again."; }
+  TIMER = setTimeout(poll, S && S.status.some(s => s.scanning) ? 4000 : 20000);
+}
+function lock(msg) {
+  document.getElementById("lock").style.display = ""; document.getElementById("controls").style.display = "none";
+  document.getElementById("rows").innerHTML = ""; document.getElementById("status").textContent = "";
+  document.getElementById("lockmsg").textContent = msg || "";
+}
+document.getElementById("lock").onsubmit = e => {
+  e.preventDefault();
+  const a = document.getElementById("k1").value.trim(), b = document.getElementById("k2").value.trim();
+  if (a) KEY = a; if (b) KKEY = b;
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  poll();
+};
+async function fetchPm(k) {
+  const c = S && S.rows.find(r => rk(r) === k);
+  if (!c || BUSY.has(k)) return;
+  BUSY.add(k); MSG.delete(k); render();
+  try {
+    const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) MSG.set(k, j.error || `not fetched (${r.status})`);
+  } catch (_) { MSG.set(k, "no connection"); }
+  BUSY.delete(k);
+  await poll();
+}
+// Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.
+async function bet(k) {
+  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
+  if (!best || BETTING) return;
+  if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }
+  if (Date.now() - ARM.at < 350) return;
+  ARM = null;
+  const stake = Math.round(qkAt(fairP(c), best.x) * UNIT), pm = best.b === "polymarket";
+  if (!(stake > 0)) return;
+  BETTING = true; MSG.set(k, `placing $${stake}…`); render();
+  try {
+    const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
+      body: JSON.stringify({ league: best.board, wide: false, key: best.key, stake, x: best.x }) });
+    const j = await r.json().catch(() => ({}));
+    MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${Number(j.bet.x).toFixed(2)}x`) :
+      r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
+  } catch (_) { MSG.set(k, `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
+  BETTING = false;
+  await poll();
+}
+document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.scanning) ? "&stop=1" : "&now=1");
+document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
+  SPORT = b.dataset.sport; save(); S = null; document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
+  document.getElementById("rows").innerHTML = ""; poll(); }; });
+document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
+const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
+document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +
+  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks all four. <b>Fetch all 4</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (a book whose slot is busy with another board is skipped; its line says so). ` +
+  `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab.`;
+poll();
+</script>
+</body>
+</html>
