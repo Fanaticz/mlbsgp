@@ -5629,14 +5629,26 @@ function nvPkRaw(d) {
   return out.slice(0, 80);
 }
 // A book's fair value on our combination (its first price) from its prices on every combination of the legs' sides
-// (together they cover every outcome once): the implied chances 1/x sum to 1 + the hold. Multiplicative: each chance
-// over the sum. Power: each chance to the power k that makes them sum to 1 (takes more of the hold from long shots).
+// (together they cover every outcome once): the implied chances q = 1/x sum to S = 1 + the hold. Taken out four ways
+// (Max, 12-3: "Can we always do worst case"): multiplicative q/S; additive q - (S-1)/n; power q^k with k making them
+// sum to 1; Shin. The FV is the worst case: the lowest chance of the four for our combination (the longest price), so
+// a slip is never better against a book than its least kind reading. Each method's FV is kept too.
 function nvPkFv(xs) {
-  const p = xs.map(x => 1 / x), sum = p.reduce((a, b) => a + b, 0);
-  let lo = 1, hi = 10;
-  for (let i = 0; i < 60; i++) { const k = (lo + hi) / 2; p.reduce((a, q) => a + Math.pow(q, k), 0) > 1 ? lo = k : hi = k; }
-  const k = (lo + hi) / 2, mult = p[0] / sum, pow = Math.pow(p[0], k);
-  return { hold: Math.round((sum - 1) * 10000) / 10000, fv: Math.round(10000 / mult) / 10000, fvPow: Math.round(10000 / pow) / 10000 };
+  const q = xs.map(x => 1 / x), S = q.reduce((a, b) => a + b, 0), n = q.length;
+  const mult = q[0] / S, add = q[0] - (S - 1) / n;
+  let lo = 0.2, hi = 10;
+  for (let i = 0; i < 80; i++) { const k = (lo + hi) / 2; q.reduce((a, v) => a + Math.pow(v, k), 0) > 1 ? lo = k : hi = k; }
+  const pow = Math.pow(q[0], (lo + hi) / 2);
+  // Shin: p_i = (sqrt(z^2 + 4(1-z) q_i^2 / S) - z) / (2(1-z)), z making them sum to 1
+  const shinP = z => q.map(v => (Math.sqrt(z * z + 4 * (1 - z) * v * v / S) - z) / (2 * (1 - z)));
+  let zl = 0, zh = 0.99;
+  for (let i = 0; i < 80; i++) { const z = (zl + zh) / 2; shinP(z).reduce((a, b) => a + b, 0) > 1 ? zl = z : zh = z; }
+  const shin = S > 1 ? shinP((zl + zh) / 2)[0] : mult;
+  const r = p => (p > 0 && p < 1 ? Math.round(10000 / p) / 10000 : null);
+  const m = { mult: r(mult), add: r(add), pow: r(pow), shin: r(shin) };
+  const ok = Object.entries(m).filter(([, v]) => v > 1);
+  const [worst, fv] = ok.reduce((w, e) => (e[1] > w[1] ? e : w), ['mult', m.mult]);
+  return { hold: Math.round((S - 1) * 10000) / 10000, fv, fvBy: worst, fvs: m, fvPow: m.pow };
 }
 // POST /api/nba/pikkit-sgp { league, wide, key }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
 app.post('/api/nba/pikkit-sgp', async (req, res) => {
