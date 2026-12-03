@@ -1754,6 +1754,11 @@ const kalTech = c => {
 function autoLine() {
   const c = S.cycle;
   if (!c || !c.on) return "";
+  // Auto-scan prices only its own boards (the server's NV_CYCLE_BOARDS: Novig's NBA, NBA Team, NFL, CBB and soccer).
+  // Any other tab (Kalshi, Polymarket, ProphetX, the Ladders, the rest of Novig's) is priced only by Fetch (Max, 12-3:
+  // "px isnt actually an autoscan, right? update that if not true. every tab").
+  const mine = LEAGUE === "all" ? c.boards : (GROUP() ? GROUP().boards : [LEAGUE]).filter(b => c.boards.includes(b));
+  if (!mine.length) return `Auto-scan doesn’t price this tab (it runs only ${c.boards.map(b => BOARD[b]).join(", ")}): press Fetch to price it`;
   const run = S.scanning ? LEAGUE : S.busy;
   return `Auto-scan is on, each board’s next day of games, the NFL and soccer through Sunday (${c.boards.map(b => BOARD[b]).join(" → ")})` +
     (run ? "" : ` · resting (no board more often than every ten minutes) · next: ${BOARD[c.next]}${c.wait > 20000 ? ` in ${c.wait < 90000 ? "about a minute" : Math.round(c.wait / 60000) + " min"}` : " now"}`) + (c.wide !== WIDE ? ` · on ${c.wide ? "wide" : "tight"} books: ${c.wide ? "tick" : "untick"} Wide books to see its rows` : "");
@@ -1941,7 +1946,7 @@ function render() {
     { textContent: `Last pass: ${S.events.length === 1 ? "one game" : S.events.length + " games"} only. Other games’ rows are from earlier passes (see Age).` }));
   else if (S.before && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
     { textContent: `Last pass: games through ${new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL and soccer through Sunday, CFB through Saturday). Later days’ rows are from earlier passes (see Age).` }));
-  if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: "color:var(--pos)" }));
+  if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: /^Auto-scan doesn/.test(autoLine()) ? "color:var(--muted)" : "color:var(--pos)" }));
   if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
   // A Kalshi pass: what Kalshi's rate limit is costing it (Max, 12-1: still slow). Said only once the pass has been held back.
   const kl = S.klimit;
@@ -2146,7 +2151,9 @@ function render() {
     `Each slip is asked once a pass. Novig’s quote on a slip can be lower when the same slip was asked in the last minute or so, by this page or by the app: leave a row alone for about 90 seconds before building it in the app, and don’t tap its refresh first. ` +
     `Quotes last about 30 seconds and move between asks, so a row is a lead to re-check on the slip, and against sharp odds, before betting. ` +
     `NFL and NBA players ESPN lists as out, on injured reserve, suspended or doubtful are left off (the count is in the line at the top), and a player listed questionable or day-to-day (ESPN's GTD) carries a GTD tag: Novig can keep their props open for hours. ` +
-    `Nothing is asked of Novig until you press Fetch or switch Auto-scan on; the last pass for each league stays here until the next one.`;
+    (S && S.cycle && Array.isArray(S.cycle.boards) && !S.cycle.boards.includes(LEAGUE) && LEAGUE !== "all" && !GROUP()
+      ? `Nothing is asked until you press Fetch: Auto-scan doesn’t run this board. The last pass stays here until the next one.`
+      : `Nothing is asked of Novig until you press Fetch or switch Auto-scan on; the last pass for each league stays here until the next one.`);
 }
 
 async function poll() {
