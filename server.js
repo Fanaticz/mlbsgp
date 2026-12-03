@@ -6244,8 +6244,19 @@ app.post('/api/nba/novig-push', async (req, res) => {
   if ((nvKalshi(league) || nvKGated(league)) && !nvKalshiAuth(req, res)) return;
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
   if (!row) return res.status(404).json({ error: 'not on the board now' });
+  // book: another of the four's price for the same slip (the Compare tab's best; Max, 12-3: "needs to pick the right
+  // book and odds"): its last price, with what its link needs, and the EV and quarter Kelly at that price
+  let post = nvFlag(league, row);
+  const bk = (req.body || {}).book;
+  if (bk && NV_BOOKS4.includes(bk) && bk !== nvBook4(league)) {
+    const e = nvBooksOf(league, row, true)[bk], p = row.j > 0 && row.j < 1 ? row.j : row.fair_x > 1 ? 1 / row.fair_x : null;
+    if (!e || !(e.x > 1) || !p) return res.status(409).json({ error: `no ${bk} price for this slip to post` });
+    const ids = Array.isArray(e.ids) && e.ids.length === (row.legs || []).length ? e.ids : null;
+    post = Object.assign({}, post, { book: bk, slip_x: e.x, ev: p * e.x - 1, qk: Math.max(0, (p * (e.x - 1) - (1 - p)) / (e.x - 1)) * 25,
+      combo: e.combo, url: e.url, at: e.at / 1000, legs: ids ? row.legs.map((L, i) => Object.assign({}, L, { id: ids[i] })) : row.legs });
+  }
   try {
-    res.json(await NV_ALERTS.push(league, nvFlag(league, row), await nvGameNameNow(league, row)));
+    res.json(await NV_ALERTS.push(league, post, await nvGameNameNow(league, row)));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 

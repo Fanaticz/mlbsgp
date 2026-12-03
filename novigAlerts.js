@@ -187,12 +187,27 @@ const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 // Kalshi; its heading and the line under the rest open the combo's own address (the game's page for a row
 // with no combo ticker, which has no line).
 const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
-const isKalshi = (board, row) => (row && row.book === 'kalshi') || String(board || '').startsWith('kalshi');
+const isKalshi = (board, row) => bookOf(board, row) === 'kalshi';
+// The slip's book, any of the four (Max, 12-3: the Discord button on every tab and on Compare, "needs to pick the right
+// book and odds"): the row's own book, else its board's. A Polymarket board's name starts "kalshipoly": it was posted
+// as Kalshi, so its button was hidden.
+const BOOK_NAME = { novig: 'Novig', kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX' };
+function bookOf(board, row) {
+  if (row && BOOK_NAME[row.book]) return row.book;
+  const b = String(board || '');
+  return b.startsWith('kalshipoly') ? 'polymarket' : b.startsWith('kalshi') ? 'kalshi' : /^px/.test(b) ? 'prophetx' : 'novig';
+}
 function embed(S, board, row, extra) {
   extra = extra || {};
-  const kalshi = isKalshi(board, row), book = kalshi ? 'Kalshi' : 'Novig';
+  const bk = bookOf(board, row), kalshi = bk === 'kalshi', book = BOOK_NAME[bk];
   const ids = (row.legs || []).map(L => L.id);
-  const okIds = !kalshi && ids.length && ids.every(i => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(i)));
+  const okIds = bk === 'novig' && ids.length && ids.every(i => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(i)));
+  // Polymarket: the game's page. ProphetX: its bet slip with the legs on it, the app's link (a phone) and the site's (a computer).
+  const purl = /^https:\/\/polymarket\.us\//.test(String(row.url || '')) ? row.url : 'https://polymarket.us';
+  const pxOk = bk === 'prophetx' && ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(String(i)));
+  const pxIds = pxOk ? ids.map(encodeURIComponent).join(',') : '';
+  const pxApp = pxOk ? `https://app.prophetx.co/E5Yi/?pid=ProphetX&deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=${pxIds}` : 'https://www.prophetx.co';
+  const pxWeb = pxOk ? `https://www.prophetx.co/?action=addtobetslip&line_ids=${pxIds}&partner_id=ProphetX` : 'https://www.prophetx.co';
   // Two links for a Novig slip. The phone's (the title, and the first link): Novig's own
   // universal-link address, which iOS hands straight to the app with the legs
   // on the slip and no "Open this page in Novig?" question (Max, 11-19: works).
@@ -209,7 +224,7 @@ function embed(S, board, row, extra) {
   // kept) has the game's page.
   const kcombo = /^KXMVE[A-Z0-9-]+$/.test(String(row.combo || '')) ? `https://kalshi.com/combos?marketTicker=${row.combo}` : '';
   const kurl = kcombo || (/^https:\/\/kalshi\.com\//.test(String(row.url || '')) ? row.url : 'https://kalshi.com');
-  const url = kalshi ? kurl : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
+  const url = kalshi ? kurl : bk === 'polymarket' ? purl : bk === 'prophetx' ? pxApp : okIds ? `https://novig.onelink.me/JHQQ/events/${tail}` : 'https://novig.com';
   const web = S.base ? `${S.base}/n/${tail}` : `https://novig.com/events/${tail}`;
   const when = row.starts ? `<t:${Math.floor(row.starts / 1000)}:t>` : '';
   // The date of the game in words, "Wed, Dec 2" (Max, 12-2: "Add date of game too", for the bot that grades the
@@ -264,13 +279,15 @@ function embed(S, board, row, extra) {
       // heading the link): the heading is the game's page.
       // A Novig slip's heading is the phone's link, which is a dead page on a computer, so its line carries
       // the computer's link beside it.
-      kalshi ? (kcombo ? `**[Open the combo on Kalshi ↗](${kcombo})**` : '') : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      kalshi ? (kcombo ? `**[Open the combo on Kalshi ↗](${kcombo})**` : '') :
+      bk === 'polymarket' ? `**[Open the game on Polymarket ↗](${purl})**` :
+      bk === 'prophetx' ? (pxOk ? `**[Open in the ProphetX app ↗](${pxApp})** · [on a computer ↗](${pxWeb})` : `**[Open ProphetX ↗](${pxWeb})**`) : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
       ...notes].filter(Boolean).join('\n').slice(0, 1000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
   };
 }
 
-const line = (board, row, game) => `${BOARD_NAME[board] || board} | ${row.player} | ${row.label}${game ? ' | ' + game : ''} | ${isKalshi(board, row) ? 'Kalshi' : 'Novig'} ${row.slip_x.toFixed(2)}x | fair ${row.fair > 0 ? '+' : ''}${row.fair} | EV ${pct(row.ev)} | QK ${(row.qk || 0).toFixed(2)}u`;
+const line = (board, row, game) => `${BOARD_NAME[board] || board} | ${row.player} | ${row.label}${game ? ' | ' + game : ''} | ${BOOK_NAME[bookOf(board, row)]} ${row.slip_x.toFixed(2)}x | fair ${row.fair > 0 ? '+' : ''}${row.fair} | EV ${pct(row.ev)} | QK ${(row.qk || 0).toFixed(2)}u`;
 
 // opts: { env, dir (where the sent list is kept), log, fetch, now }
 function create(opts) {
@@ -392,7 +409,7 @@ function create(opts) {
     M.games[game] = { n: ((M.games[game] || {}).n || 0) + 1, at: now(), starts: row.starts || 0 };
     save();
     if (S.dry) { sent++; log('[novig-alert dry] ' + line(board, row, o.game)); return null; }
-    const body = { username: 'Novig Scan', embeds: [embed(S, board, row, { game: o.game })], allowed_mentions: { parse: [] } };
+    const body = { username: BOOK_NAME[bookOf(board, row)] + ' Scan', embeds: [embed(S, board, row, { game: o.game })], allowed_mentions: { parse: [] } };
     chain = chain.catch(() => {}).then(() => post(body, row.expires)).then(id => { if (M.slips[key] === mark) { mark.id = id; save(); } sent++; lastError = null; log('[novig-alert] sent ' + line(board, row, o.game)); })
       .catch(e => {
         lastError = e.message;
@@ -425,7 +442,7 @@ function create(opts) {
     if (!row || !(row.slip_x > 1) || !Number.isFinite(row.ev)) throw new Error('that slip has no price to send');
     if (S.dry) { log('[novig-alert dry] PUSHED ' + line(board, row, game)); return { ok: true, dry: true }; }
     // (the chain itself never stays rejected: a failed push used to make the next automatic alert be skipped)
-    const posted = chain.catch(() => {}).then(() => post({ username: isKalshi(board, row) ? 'Kalshi Scan' : 'Novig Scan',
+    const posted = chain.catch(() => {}).then(() => post({ username: BOOK_NAME[bookOf(board, row)] + ' Scan',
       embeds: [embed(S, board, row, { game })], allowed_mentions: { parse: [] } }));
     chain = posted.catch(() => {});
     await posted;
