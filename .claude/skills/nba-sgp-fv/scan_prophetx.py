@@ -401,7 +401,7 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None):
         row, (fo, _, width, src), n, note = best
         return {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
                 "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
-                **({"sharp": note} if note else {})}
+                **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
     two = [r for r in rows if r["po"] and r["pu"] and r["po"] + r["pu"] > 1]
     if not two:
         return None
@@ -414,7 +414,7 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None):
         if note and not note.get("near"):
             po = pb
     return {"stat": stat, "side": "over", "line": row["line"], "p": po, "fair": sgp.american(po), "width": row["po"] + row["pu"] - 1,
-            "id": row["over"], "market": row["market"], "src": "prophetx", **({"sharp": note} if note else {})}
+            "id": row["over"], "market": row["market"], "src": "prophetx", **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
 
 
 def leg_text(L):
@@ -494,6 +494,58 @@ def candidates(a):
     return out, d
 
 
+def requote(a):
+    """One slip priced again, as every other board's --requote does (Max, 12-3: "dont treat any board different than
+    the other"): the row on stdin, the row on stdout (its key kept), or {"error"}. NBA: each leg on its own line, priced
+    as a pass prices it (pick_leg: Novig's and Kalshi's books on the line, or ProphetX's own, and the sportsbooks), the
+    slip's chance at the r it was priced with, then ProphetX's price for it. NFL: the slip as a pass would list it now
+    (nfl_candidates), found by its key, then ProphetX's price."""
+    c = json.load(sys.stdin)
+    out = lambda e: print(json.dumps(e))   # noqa: E731
+    before = (c.get("starts") or 0) + 60000 or None
+    if a.league != "nba":
+        a.before = before
+        cands, _ = nfl_candidates(a)
+        n = next((x for x in cands if x["key"] == c["key"]), None) or next((x for x in cands if x["player"] == c["player"] and x["label"] == c["label"]), None)
+        if not n:
+            return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
+        c = dict(n, key=c["key"])
+    else:
+        names = [L.get("pl") or (c["player"] if " + " not in str(c.get("player", "")) else None) for L in c["legs"]]
+        if not all(names):
+            return out({"error": "this slip was priced before its legs named their players: Fetch the board once"})
+        board = px_lines(before)
+        markets = novig.fetch("NBA", scan.STATS + tuple(kal.NEST_SERIES.values()))
+        try:
+            kprops = kal.kalshi_props(before, dict(kal.SERIES, **kal.NEST_SERIES))
+        except (SystemExit, Exception):  # noqa: BLE001  Kalshi's books are a second book, not needed
+            kprops = {}
+        legs = []
+        for L, name in zip(c["legs"], names):
+            nm = novig.norm(name)
+            rows = [r for r in ((board.get(nm) or {}).get("lines") or {}).get(L["stat"], []) if r["line"] == L["line"]]
+            if not rows:
+                return out({"error": f"ProphetX no longer lists {name} {leg_text(L)}"})
+            _, nv = novig.ladder(markets, name)
+            n = pick_leg(L["stat"], rows, nv.get(L["stat"], []), ((kprops.get(nm) or {}).get("stats") or {}).get(L["stat"], []), a.max_spread, name)
+            if not n:
+                return out({"error": f"nothing prices {name} {leg_text(L)} now"})
+            legs.append(n)
+        la, lb = legs
+        j = sgp.joint(c["r"], la["p"], lb["p"]) - (kal.NEST_ERR if c.get("kind") == "nest" else 0)
+        if j <= 0:
+            return out({"error": "the slip's chance is no longer above zero at its r"})
+        c.update(legs=legs, j=j, devig_r=sgp.devig_r(j, la["p"], lb["p"]),
+                 rough=any(L["src"] == "prophetx" and L["width"] > a.max_spread + 1e-9 for L in legs))
+    got, why = ask(c, a.stake)
+    if not got:
+        return out({"error": f"ProphetX: {why}"})
+    finish(c, got, a)
+    if c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
+        kal.novig_price(c)
+    out(c)
+
+
 def ask(c, stake):
     """ProphetX's public price for the slip: (decimal for `stake` dollars filled from the best
     offer down, dollars the offers cover, the best offer's American price), or (None, why).
@@ -554,6 +606,7 @@ def finish(c, got, a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
+    ap.add_argument("--requote", action="store_true", help="price the one row on stdin again (server.js: a row's Fetch, Fetch PM, Fetch Pikkit, Rescan)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask ProphetX for no price")
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall") + NFL_KINDS,
                     help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those")
@@ -585,6 +638,8 @@ def main():
     nfl = a.league != "nba"
     if not nfl and a.max is None:
         a.max = 300
+    if a.requote:
+        return requote(a)
     cands, d = nfl_candidates(a) if nfl else candidates(a)
     if nfl and not cands and a.json and not a.dry:
         raise SystemExit("Nothing listed yet: ProphetX has no open NFL player props on a game that has not started. Fetch again later."

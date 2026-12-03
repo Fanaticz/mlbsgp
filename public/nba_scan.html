@@ -799,7 +799,6 @@ async function pkFetch(key) {
 }
 // ProphetX's ↻ (Max, 12-3: no refresh button): the board has no requote of its own, so it runs the slip's
 // "Fetch all 4 books", which asks ProphetX for the slip's price again (and the other three books beside it).
-const pxRe = c => `<button type="button" class="re${BFETCH.has(rk(c)) ? " spin" : ""}" data-bf="${esc(rk(c))}" title="Price this slip again on ProphetX (and Novig, Kalshi and Polymarket beside it). About 10 seconds."${BFETCH.size ? " disabled" : ""}>↻</button>`;
 async function booksFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BFETCH.size || !c) return;
@@ -1123,7 +1122,8 @@ function nslip(c, on, last) {
     ` title="The amount you bet on ${book}, if not the one on the button." />` +
     `<button type="button" class="kb" data-nadd="${esc(rk(c))}" data-verb="I bet" title="Saves the bet on this device at the price shown (it places nothing): the amount in the box, or with the box empty the amount on the green tag. Take it off again with the × in the opened row.">` +
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
-  const re = c.ghost ? "" : c.book === "prophetx" ? pxRe(c) : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
+  // ProphetX's ↻ is every board's since 12-3 (Max: "dont treat any board different than the other"): the slip priced again on its own board
+  const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { room: qk ? left : NaN, book, price: c.stub ? (c.nox ? "" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x)), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
@@ -2052,7 +2052,7 @@ function render() {
       `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 && !c.stub ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
-      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : c.book === "prophetx" ? pxRe(c) : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new Novig quote${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
+      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${c.book === "prophetx" ? "ProphetX price" : "Novig quote"}${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
       betLine(c, group) + kbetLine(c) + lbetLine(c) + paysMore(c) + pkLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     // Cards: fold all / open all, and maxed-out names hidden (Max, 12-2).
     const isCard = h => NC() || (KNBA() && !h.stub);

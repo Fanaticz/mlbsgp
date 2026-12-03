@@ -3652,19 +3652,19 @@ let NV_REQUOTE = false;
 function nvRequote(league, wide, key, cb, kalshi) {
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
   if (!row) return cb('that slip is no longer on the board', null, 404);
-  const onKalshi = nvKalshi(league);
-  if (NV_OWN_SCRIPT[league] && !onKalshi) return cb('one slip can\'t be re-priced on this board: press Fetch', null, 400);
+  const onKalshi = nvKalshi(league), onPx = nvPx(league);   // ProphetX too since 12-3 (Max: "dont treat any board different than the other")
+  if (NV_OWN_SCRIPT[league] && !onKalshi && !onPx) return cb('one slip can\'t be re-priced on this board: press Fetch', null, 400);
   if (NV_REQUOTE) return cb('another slip is being refreshed', null, 429);
   NV_REQUOTE = true;
   const lg = NV_PY_LEAGUE(league);
-  const args = [nvPoly(league) ? PM_PY : onKalshi ? NV_KALSHI_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
+  const args = [nvPoly(league) ? PM_PY : onKalshi ? NV_KALSHI_PY : onPx ? NV_PX_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
     .concat(kalshi && NV_LADDERS.includes(league) ? ['--kalshi'] : []);
   let out = '', err = '', done = false, timer = null;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
   let proc;
   try { proc = require('child_process').spawn(PYTHON, args, { stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (e) { return finish('could not start: ' + e.message, null, 502); }
-  timer = setTimeout(() => { proc.kill(); finish((nvPoly(league) ? 'Polymarket' : onKalshi ? 'Kalshi' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
+  timer = setTimeout(() => { proc.kill(); finish((nvPoly(league) ? 'Polymarket' : onKalshi ? 'Kalshi' : onPx ? 'ProphetX' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish('could not start: ' + e.message, null, 502));
@@ -5847,7 +5847,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   // The legs priced again too, beside it (Max, 12-3: "why does fetch PM reprice the FVs? i think pikkit button should do
   // that"): the slip's ↻ on its own board, whose legs now carry every book Pikkit has (sharp.py). A board with no ↻ of
   // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
-  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league);
+  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);
   const legs = noOwn ? Promise.resolve('this board prices its slips on a Fetch only')
     : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), NV_LADDERS.includes(league)));
   let r, legsWhy;
@@ -6097,7 +6097,7 @@ function nvBooksFetch(league, wide, key, reply) {
   if (NV_BFETCH) return reply(429, { error: 'another slip\'s books are being fetched' });
   NV_BFETCH = true;
   const ladder = NV_LADDERS.includes(league);
-  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league);   // a board with no ↻ of its own (ProphetX): its book is asked with the others
+  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);   // a board with no ↻ of its own (DK's, off every tab): its book is asked with the others
   const own = cb => (noOwn ? cb(null) : nvRequote(league, wide, key, why => cb(why || null), ladder));
   own(ownWhy => {
     const row = B.rows.get(String(key)) || row0;
