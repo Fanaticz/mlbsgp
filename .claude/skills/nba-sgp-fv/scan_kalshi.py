@@ -107,6 +107,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import novig  # noqa: E402
+import quotelog  # noqa: E402  every quote read, for the server to keep
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
@@ -268,7 +269,28 @@ def _signer():
     return _KEY
 
 
+def _kq(m):
+    """A Kalshi market read, into the quote log (quotelog): its Yes bid and ask, the contracts at each, volume
+    and open interest. The player is the market's Yes title before its colon; the stat its series."""
+    try:
+        bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+    except (KeyError, TypeError, ValueError):
+        return
+    f = lambda k: m.get(k + "_fp", m.get(k))   # noqa: E731
+    quotelog.note("kalshi", (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip(), str(m.get("ticker", "")).split("-")[0],
+                  m.get("floor_strike"), bid, ask, f("yes_bid_size"), f("yes_ask_size"), f("volume"), f("open_interest"), m.get("ticker"))
+
+
 def call(method, path, body=None, query=None, signed=True, retry=True):
+    """_call, every market a GET of Kalshi's markets reads kept in the quote log (quotelog)."""
+    st, d = _call(method, path, body, query, signed, retry)
+    if quotelog.ON and method == "GET" and st == 200 and path.startswith("/markets") and isinstance(d, dict):
+        for m in d.get("markets") or ([d["market"]] if isinstance(d.get("market"), dict) else []):
+            _kq(m)
+    return st, d
+
+
+def _call(method, path, body=None, query=None, signed=True, retry=True):
     """(status, parsed JSON or {}) for one Kalshi call. 429 and dropped
     connections are retried; 401 / 403 on a signed call raise Refused.
     retry=False (the acceptance of a quote, place): a dropped or timed-out
