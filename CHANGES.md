@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Novig wins now keep Pikkit's profit (what Novig paid) instead of recalculating it from the quote less the fee, which counted the fee twice (tool showed $15.7k vs Pikkit $29.6k). A won parlay's price is taken from that profit. Notes take Pikkit's profit too. Next Pikkit sync re-reads every bet (lgv 4).
+
 ### Only NBA, NFL, CBB and soccer from Pikkit and Kalshi's history
 Max, 12-3 (By league after the same-game cut: CFB 16, MLB 7, WNBA 1, Other 3 left): "lets just keep NFL, soccer, nba and cbb". `NV_KEEP_LG`: a Pikkit bet, or a combo of Kalshi's history, in any other league is another tool's and is not kept; the ones kept are let go at each sync (ledger and database). "I bet" notes and Bet button buys stay whatever their league. Kalshi's soccer series (EPL, UCL, MLS, La Liga, Serie A, Bundesliga, Ligue 1...) are now named soccer (`nvKLeague`), not "other".
 

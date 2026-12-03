@@ -4262,7 +4262,7 @@ function nvExportOnto(note, e) {
   const x = e.rawX && note.x > 1 ? note.x : e.x;
   set('stake', e.stake); set('x', x); set('closeX', e.closeX);
   if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = true; }
-  if (e.res) { set('res', e.res); set('pnl', e.res === 'won' && e.rawX && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = true; } }
+  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = true; } }
   return changed;
 }
 function nvLedgerNoteOfExport(note) {
@@ -4426,7 +4426,12 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     if (e.book === 'novig' && e.legs.length >= 2 && e.x > 1) {
       const q = 1 / e.x;
       e.rawX = e.x; e.x = Math.round(1 / (q * (1 + 0.038 * -Math.log2(q))) * 10000) / 10000;
-      if (e.res === 'won') e.pnl = Math.round(e.stake * (e.x - 1) * 100) / 100;
+      // A win's profit is Pikkit's, as Novig paid it (Max, 12-3: Pikkit's +$29.6k sits by Novig's own $28k; worked
+      // out again from the quote less the fee it came to $15.7k): the price paid follows from it.
+      if (e.res === 'won') {
+        if (Number.isFinite(e.pnl) && e.pnl > 0 && e.stake > 0) e.x = Math.round((1 + e.pnl / e.stake) * 10000) / 10000;
+        else e.pnl = Math.round(e.stake * (e.x - 1) * 100) / 100;
+      }
     }
     const sp = span[e.book] || (span[e.book] = [e.at, e.at]); sp[1] = e.at;
     out.books[e.book] = (out.books[e.book] || 0) + 1;
@@ -5104,7 +5109,7 @@ async function nvPikkitSync() {
   // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
   // imports held, now Pikkit's, to 10,000; after it, the last week)
   // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
-  if (NV_PIKKIT.backfilled && (NV_PIKKIT.lgv || 0) < 3) NV_PIKKIT.backfilled = 0;
+  if (NV_PIKKIT.backfilled && (NV_PIKKIT.lgv || 0) < 4) NV_PIKKIT.backfilled = 0;
   const full = !NV_PIKKIT.backfilled;
   const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
@@ -5130,7 +5135,7 @@ async function nvPikkitSync() {
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => b.book === 'novig' && (b.lg === 'nhl' || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => b.book === 'novig' && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 3; }
+  if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 4; }
   out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]) === 'novig').length;
   out.elsewhere = read.bets.filter(b => b.book !== 'novig').length; out.full = full;
   delete out.kalshi; delete out.kalshiIn;
