@@ -5446,6 +5446,7 @@ app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
 // are) and matched to a leg by the same key the boards and Pikkit's bets are matched by (nvNflLegKey; one player's
 // NBA props by stat, line and side). Nothing is bet. Kept per slip until its game starts (NV_PKSGP), served on the
 // row as `pikkit` { at, books: [{ book, x } | { book, why }], why }.
+const NV_PK_REGION = String(process.env.PIKKIT_REGION || 'KS').trim().toUpperCase();   // the state the books are priced in
 const NV_PKSGP = new Map();   // `${league}:${key}` -> { at, starts, books, why, legs }
 const NV_PK_PLAYER = new Map();   // nvNorm(name) -> { at, id, odds }
 let NV_PK_BUSY = false;
@@ -5542,6 +5543,8 @@ function nvPkFind(x, key, d) {
 async function nvPkPrice(league, row) {
   const sid = NV_PIKKIT.sid, nfl = NV_PY_LEAGUE(league) === 'nfl', players = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
   if (!players.length) return { why: 'a slip with no player: not looked up on Pikkit' };
+  // Max, 12-3: "pick kansas for the state" (PIKKIT_REGION to change it); the login's own region only without one
+  if (NV_PK_REGION) { NV_PIKKIT.region = NV_PK_REGION; NV_PIKKIT.regionFrom = 'set here: Kansas'; }
   if (!NV_PIKKIT.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { const d = v.data || {}; NV_PIKKIT.region = String(d.region_code || nvPkFind(d, 'region_code') || ''); NV_PIKKIT.regionFrom = 'login: region_code ' + JSON.stringify(d.region_code === undefined ? 'missing' : d.region_code) + ', keys ' + Object.keys(d).slice(0, 30).join(' '); nvPikkitSave(); } }
   const pool = [];
   let event = null, rawOdds = null;
