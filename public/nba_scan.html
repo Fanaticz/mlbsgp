@@ -313,6 +313,14 @@
     font-weight:600; color:var(--accent); white-space:nowrap; letter-spacing:.02em; }
   #auto { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
   #auto.on { border-color:var(--pos); color:var(--pos); font-weight:600; }
+  /* Auto-scan's sports, beside its button (Max, 12-3) */
+  #asports { display:inline-flex; gap:2px; }
+  #asports button { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:4px 7px; font-size:11px; cursor:pointer; }
+  #asports button.on { border-color:var(--pos); color:var(--pos); }
+  /* A Kalshi or Polymarket tab's header line: the week's new combos, last scan, next auto-scan */
+  .tabl { color:var(--muted); }
+  .tabl b { color:var(--txt); font-weight:600; }
+  .tabl .hot { color:var(--neg); }
   /* The All tab gathers every board: no pass of its own, no pair or game filter. */
   body.all #mode, body.all #game, body.all #now, body.all #pair { display:none !important; }
   /* The Kalshi NBA tab gathers the four NBA boards the same way, and its Fetch prices all four. */
@@ -470,7 +478,8 @@
     <option value="">All games</option>
   </select>
   <button type="button" id="now" title="Run one pass. Nothing is asked of Novig until you press this: each pass sends every combo to its pricers as a live auction. While a pass runs, this button stops it." style="background:var(--accent);border:0;color:#1a1a1a;font-weight:600;border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap">Fetch</button>
-  <button type="button" id="auto" title="Auto-scan: the server prices every board (NBA, NBA Team, NFL, CBB, soccer) one after another, over and over, with this page open or closed. Each board's next day of games only; the NFL and soccer through Sunday and CFB through Saturday. It runs until you press this again; with it off the server prices nothing by itself. Each pass sends every combo to Novig's pricers.">Auto-scan</button>
+  <button type="button" id="auto" title="Auto-scan: the server prices the boards of the sports picked beside this button (NBA, NBA Team, NFL, CBB, soccer on Novig; with the Kalshi passcode on this device, the Kalshi and Polymarket NBA, NFL and CBB tabs too, each on its own slot and each with ten minutes' rest between passes, held near the week's combo limit) one after another, over and over, with this page open or closed. Each board's next day of games only; the NFL and soccer through Sunday and CFB through Saturday. It runs until you press this again; with it off the server prices nothing by itself. Each pass sends every combo to Novig's pricers.">Auto-scan</button>
+  <span id="asports" title="The sports Auto-scan prices: each one's Novig boards, and with the Kalshi passcode on this device its Kalshi and Polymarket tabs too. Tap to take one in or out."></span>
   <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
   <button type="button" id="foldall" hidden title="Fold every card on this tab to its header, or open them all again.">Fold all</button>
   <button type="button" id="hidemax" hidden title="Hide the cards with nothing left to bet: money in and no slip with room under its QK $ (QK $ on, over it, or no slip above fair now).">Hide maxed</button>
@@ -1761,12 +1770,28 @@ function autoLine() {
   // Auto-scan prices only its own boards (the server's NV_CYCLE_BOARDS: Novig's NBA, NBA Team, NFL, CBB and soccer).
   // Any other tab (Kalshi, Polymarket, ProphetX, the Ladders, the rest of Novig's) is priced only by Fetch (Max, 12-3:
   // "px isnt actually an autoscan, right? update that if not true. every tab").
+  if ((c.tabs || []).includes(LEAGUE)) return S.tab && S.tab.auto && S.tab.auto.held ?
+    `Auto-scan is holding this tab: the week’s new combos are near ${VEN()}’s ${S.tab.cap.toLocaleString()}. Fetch still prices it.` :
+    `Auto-scan prices this tab: the whole tab, then a rest of ten minutes, over and over`;
   const mine = LEAGUE === "all" ? c.boards : (GROUP() ? GROUP().boards : [LEAGUE]).filter(b => c.boards.includes(b));
   if (!mine.length) return `Auto-scan doesn’t price this tab (it runs only ${c.boards.map(b => BOARD[b]).join(", ")}): press Fetch to price it`;
   const run = S.scanning ? LEAGUE : S.busy;
   return `Auto-scan is on, each board’s next day of games, the NFL and soccer through Sunday (${c.boards.map(b => BOARD[b]).join(" → ")})` +
     (run ? "" : ` · resting (no board more often than every ten minutes) · next: ${BOARD[c.next]}${c.wait > 20000 ? ` in ${c.wait < 90000 ? "about a minute" : Math.round(c.wait / 60000) + " min"}` : " now"}`) + (c.wide !== WIDE ? ` · on ${c.wide ? "wide" : "tight"} books: ${c.wide ? "tick" : "untick"} Wide books to see its rows` : "");
 }
+// A Kalshi or Polymarket tab's header (Max, 12-3): "Combo creations (7d) 4131 / 5,000 · Last scan 1m ago · auto-scan in 8:35".
+// The countdown ticks every second (tabTick) from the server's figure and when it arrived.
+const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+function tabLine() {
+  const t = S.tab, now = S.now + (Date.now() - GOT), out = [];
+  if (t.created != null) out.push(`Combo creations (7d) <b class="${t.created >= t.cap * 0.9 ? "hot" : ""}">${t.created.toLocaleString()}</b> / ${t.cap.toLocaleString()}`);
+  out.push(`Last scan <b>${t.last ? ago(now - t.last) : "never"}</b>`);
+  if (t.auto) out.push(t.auto.held ? `auto-scan <b>held</b> (near the week’s limit)` : S.scanning || t.auto.in <= 0 ? `auto-scan <b>${S.scanning ? "running" : "now"}</b>` :
+    `auto-scan in <b id="tabin">${mmss(t.auto.in - (Date.now() - GOT))}</b>`);
+  else out.push(`auto-scan <b>off</b> for this tab`);
+  return out.join(" · ");
+}
+setInterval(() => { const e = document.getElementById("tabin"); if (e && S && S.tab && S.tab.auto) e.textContent = mmss(S.tab.auto.in - (Date.now() - GOT)); }, 1000);
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
 function tip(ms) {
@@ -1950,6 +1975,7 @@ function render() {
     { textContent: `Last pass: ${S.events.length === 1 ? "one game" : S.events.length + " games"} only. Other games’ rows are from earlier passes (see Age).` }));
   else if (S.before && (S.scanning || S.finished || S.stopped)) st.appendChild(Object.assign(document.createElement("div"),
     { textContent: `Last pass: games through ${new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL and soccer through Sunday, CFB through Saturday). Later days’ rows are from earlier passes (see Age).` }));
+  if (S.tab) st.insertBefore(Object.assign(document.createElement("div"), { innerHTML: tabLine(), className: "tabl" }), st.firstChild);
   if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: /^Auto-scan doesn/.test(autoLine()) ? "color:var(--muted)" : "color:var(--pos)" }));
   if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
   // A Kalshi pass: what Kalshi's rate limit is costing it (Max, 12-1: still slow). Said only once the pass has been held back.
@@ -1981,6 +2007,7 @@ function render() {
   const auto = document.getElementById("auto"), on = !!(S.cycle && S.cycle.on);
   auto.classList.toggle("on", on);
   auto.textContent = matchMedia("(max-width:760px)").matches ? (on ? "Auto on" : "Auto") : on ? "Auto-scan on · stop" : "Auto-scan";
+  asports();
 
   if (typing) {
     /* rows stay as they are */
@@ -2155,7 +2182,7 @@ function render() {
     `Each slip is asked once a pass. Novig’s quote on a slip can be lower when the same slip was asked in the last minute or so, by this page or by the app: leave a row alone for about 90 seconds before building it in the app, and don’t tap its refresh first. ` +
     `Quotes last about 30 seconds and move between asks, so a row is a lead to re-check on the slip, and against sharp odds, before betting. ` +
     `NFL and NBA players ESPN lists as out, on injured reserve, suspended or doubtful are left off (the count is in the line at the top), and a player listed questionable or day-to-day (ESPN's GTD) carries a GTD tag: Novig can keep their props open for hours. ` +
-    (S && S.cycle && Array.isArray(S.cycle.boards) && !S.cycle.boards.includes(LEAGUE) && LEAGUE !== "all" && !GROUP()
+    (S && S.cycle && Array.isArray(S.cycle.boards) && !S.cycle.boards.includes(LEAGUE) && !(S.cycle.tabs || []).includes(LEAGUE) && LEAGUE !== "all" && !GROUP()
       ? `Nothing is asked until you press Fetch: Auto-scan doesn’t run this board. The last pass stays here until the next one.`
       : `Nothing is asked of Novig until you press Fetch or switch Auto-scan on; the last pass for each league stays here until the next one.`);
 }
@@ -2231,13 +2258,38 @@ document.querySelectorAll("#mode button").forEach(b => {
   };
 });
 document.getElementById("search").oninput = render;
+// Auto-scan's sports: the server's while it is on, else this device's last pick (every sport the first time).
+const ASPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", soccer: "Soccer" };
+let APICK = null;
+try { APICK = JSON.parse(localStorage.getItem("nvAutoSports") || "null"); } catch (_) {}
+const autoSports = () => (S && S.cycle && S.cycle.on && S.cycle.sports) || APICK || Object.keys(ASPORT);
+async function autoSet(on, sports) {
+  APICK = sports; try { localStorage.setItem("nvAutoSports", JSON.stringify(sports)); } catch (_) {}
+  const kk = KKEY || KPKEY;   // with the Kalshi passcode, Auto-scan runs the picked sports' Kalshi and Polymarket tabs too
+  try {
+    await fetch("/api/nba/novig-cycle", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "Content-Type": "application/json" }, kk ? { "X-Kalshi-Key": kk } : {}),
+      body: JSON.stringify({ on, wide: WIDE, sports, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+  } catch (_) { /* the next poll shows where it stands */ }
+  poll();
+}
+function asports() {
+  const el = document.getElementById("asports"), pick = autoSports();
+  const html = Object.entries(ASPORT).map(([k, v]) => `<button type="button" data-sp="${k}" class="${pick.includes(k) ? "on" : ""}">${v}</button>`).join("");
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+document.getElementById("asports").onclick = e => {
+  const b = e.target.closest("[data-sp]");
+  if (!b) return;
+  const pick = autoSports(), sp = b.dataset.sp;
+  const next = pick.includes(sp) ? pick.filter(x => x !== sp) : Object.keys(ASPORT).filter(x => x === sp || pick.includes(x));
+  if (S && S.cycle && S.cycle.on) { if (next.length) autoSet(true, next); }   // the last sport stays: switch Auto-scan off with its button
+  else { APICK = next; try { localStorage.setItem("nvAutoSports", JSON.stringify(next)); } catch (_) {} asports(); }
+};
 document.getElementById("auto").onclick = async () => {
   if (!S || !S.cycle) return;
   const on = !S.cycle.on;
-  try {
-    await fetch("/api/nba/novig-cycle", { method: "POST", headers: { "X-Scan-Key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ on, wide: WIDE, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
-  } catch (_) { /* the next poll shows where it stands */ }
-  poll();
+  if (on && !autoSports().length) return;
+  autoSet(on, autoSports());
 };
 document.getElementById("now").onclick = () => {
   unstay();

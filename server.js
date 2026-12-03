@@ -2900,7 +2900,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
 // asked player by player, so a player's slips on all its boards are priced seconds apart. Each event
 // names its board and is filed under that board, which is read and bet on as before. It holds the one
 // Kalshi slot; run.keys are the boards it is pricing.
-function startKalshiGroup(name, wide) {
+function startKalshiGroup(name, wide, auto) {
   if (kRun(name)) return;
   const leagues = NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`;
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
@@ -2955,7 +2955,7 @@ function startKalshiGroup(name, wide) {
   };
   proc.on('error', e => end('scan could not start: ' + e.message));
   proc.on('close', () => end(''));
-  kSet(name, { proc, key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: false, stop: () => { end('', true); proc.kill(); } });
+  kSet(name, { proc, key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: !!auto, stop: () => { end('', true); proc.kill(); } });
 }
 
 // Players who are out: ESPN's injury report for the NFL and the NBA, read
@@ -3175,7 +3175,39 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // Novig's CFB board is off (Max, 11-27: turn off CFB until I tell you, they aren't very good): out of Auto-scan
 // and the All tab, and its tab is hidden on the page. To bring it back: 'cfb' after 'cbb' here, in NV_ALL_BOARDS
 // below, and the CFB button's `hidden` in nba_scan.html. The Kalshi CFB board is not touched.
-const NV_CYCLE_BOARDS = ['nba', 'nbateam', 'nfl', 'cbb', 'soccer'];   // NFL Ladder 11-18, out again 11-19 (Max: Fetch only, like NBA Ladder), to leave the time to the NFL's Sunday
+const NV_CYCLE_BOARDS = ['nba', 'nbateam', 'nfl', 'cbb', 'soccer'];
+// Auto-scan's sports (Max, 12-3: "turn on auto scan for everything ... whatever i turn on via the main tab. NBA vs
+// NFL"): the chips beside the Auto-scan button pick them, and each picked sport's Novig boards, Kalshi tab and
+// Polymarket tab are priced over and over. Kalshi and Polymarket are run only when the request that switched it
+// on carried the Kalshi passcode, each on its own slot beside Novig's.
+const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'soccer'];
+const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', soccer: 'soccer' };
+const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb' },
+                           polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb' } };
+// The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no pass on a book once the
+// last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
+const NV_COMBO_CAP = { kalshi: 5000, polymarket: 3000 }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };
+const nvCycleBoards = () => NV_CYCLE_BOARDS.filter(b => !NV_CYCLE || !NV_CYCLE.sports || NV_CYCLE.sports.includes(NV_CYCLE_SPORT[b]));
+// The boards of a Kalshi or Polymarket tab (a group's boards, or the one board).
+const nvTabBoards = name => NV_KGROUPS[name] || [name];
+// New combos made on the account in the last 7 days, read from the scripts' ledgers (note_created in scan_kalshi.py)
+// and, for Kalshi, the combos it keeps for reuse (kalshi_combos.json, ticker and when made), read at most every 30 s.
+let NV_CREATED = { at: 0, kalshi: null, polymarket: null };
+function nvCreated() {
+  const now = Date.now();
+  if (now - NV_CREATED.at < 30000 || !NV_SCAN_FILE) return NV_CREATED;
+  const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE), cut = now / 1000 - 7 * 86400;
+  const read = f => { try { return JSON.parse(fsx.readFileSync(path.join(dir, f), 'utf8')) || {}; } catch (_) { return {}; } };
+  const count = book => {
+    const seen = new Set();
+    for (const [t, at] of Object.entries(read(book + '_created.json'))) if (Number(at) > cut) seen.add(t);
+    if (book === 'kalshi') for (const v of Object.values(read('kalshi_combos.json'))) if (Array.isArray(v) && Number(v[1]) > cut) seen.add(v[0]);
+    return seen.size;
+  };
+  NV_CREATED = { at: now, kalshi: count('kalshi'), polymarket: count('polymarket') };
+  return NV_CREATED;
+}
+const nvBook = name => (nvPoly(name) ? 'polymarket' : 'kalshi');   // NFL Ladder 11-18, out again 11-19 (Max: Fetch only, like NBA Ladder), to leave the time to the NFL's Sunday
 const NV_CYCLE_THROUGH = { nfl: 0, cfb: 6, soccer: 0 };   // board -> the weekday its window runs through (0 = Sunday)
 const NV_CYCLE_REACH_DAYS = { soccer: 3 }, NV_CYCLE_REACH = 4;   // soccer: a midweek match day is priced alone
 // Boards priced in full only from the day before a game (Max, 11-20: Novig's
@@ -3215,7 +3247,8 @@ function nvSaveCycle() {
 try {
   const c = JSON.parse(require('fs').readFileSync(NV_CYCLE_FILE, 'utf8'));
   if (c && Number(c.since) > 0) {
-    NV_CYCLE = { since: Number(c.since), wide: !!c.wide, tz: nvTz(c.tz || NV_TZ), i: 0 };
+    NV_CYCLE = { since: Number(c.since), wide: !!c.wide, tz: nvTz(c.tz || NV_TZ), i: 0,
+                 sports: Array.isArray(c.sports) ? c.sports.filter(x => NV_CYCLE_SPORTS.includes(x)) : NV_CYCLE_SPORTS.slice(), markets: !!c.markets };
     console.log('Novig auto-scan: still on from before the restart');
   }
 } catch (_) { /* it was off */ }
@@ -3228,8 +3261,9 @@ const nvCyc = () => NV_CYCLE;
 function nvCycleTick(first) {
   const C = nvCyc();
   if (!C) return;
-  const boards = NV_CYCLE_BOARDS;
+  const boards = nvCycleBoards();
   nvOutRefresh();   // the injury report, kept current while auto-scan runs
+  nvCycleMarkets();
   const now = Date.now();
   if (NV_RUN || NV_CYCLE_ASK || (!first && now - NV_LAST_END < NV_CYCLE_GAP_MS)) return;
   for (let n = 0; n < boards.length; n++) {
@@ -3252,21 +3286,55 @@ function nvCycleTick(first) {
   }
 }
 setInterval(nvCycleTick, 15000).unref();
+// When a Kalshi or Polymarket tab is next due under Auto-scan (ms from now; 0: now or running), its last pass's
+// end, and why it is held (the week's combos).
+function nvTabDue(name, wide) {
+  let last = 0, ended = 0;
+  for (const l of nvTabBoards(name)) { const B = NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {}; last = Math.max(last, B.started || 0, B.finished || 0, B.stopped || 0); ended = Math.max(ended, B.finished || 0, B.stopped || 0); }
+  return { last: ended, due: last + NV_CYCLE_REST_MS - Date.now() };
+}
+// A Kalshi or Polymarket tab's header line: the account's new combos this week against its allowance, when the tab
+// was last priced, and when Auto-scan prices it next (auto: null when Auto-scan doesn't run it).
+function nvTabState(name, wide) {
+  const book = nvBook(name), d = nvTabDue(name, wide), on = nvCycleTabs(book).includes(name) && !!NV_CYCLE && NV_CYCLE.wide === !!wide;
+  return { book, created: nvCreated()[book], cap: NV_COMBO_CAP[book], last: d.last,
+           auto: on ? { in: kRun(name) ? 0 : Math.max(0, d.due), held: nvCycleHeld(book) } : null };
+}
+const nvCycleHeld = book => { const n = nvCreated()[book]; return n != null && n >= NV_COMBO_CAP[book] - NV_CYCLE_ROOM[book]; };
+// The tabs Auto-scan runs on Kalshi and on Polymarket, in the order of its sports.
+const nvCycleTabs = book => (NV_CYCLE && NV_CYCLE.markets ? NV_CYCLE.sports.map(sp => NV_CYCLE_MARKETS[book][sp]).filter(Boolean) : []);
+// Kalshi and Polymarket under Auto-scan: on each slot, when nothing runs there, the tab of the picked sports that has
+// rested longest past its ten minutes. Its pass is the one Fetch starts (the whole tab), marked auto so switching
+// Auto-scan off stops it.
+function nvCycleMarkets() {
+  const C = NV_CYCLE;
+  if (!C || !C.markets) return;
+  for (const book of ['kalshi', 'polymarket']) {
+    const tabs = nvCycleTabs(book);
+    if (!tabs.length || kRun(tabs[0]) || nvCycleHeld(book)) continue;
+    if (book === 'kalshi' && NV_KQUEUE.length) continue;
+    const pick = tabs.map(t => ({ t, d: nvTabDue(t, C.wide).due })).filter(x => x.d <= 0).sort((a, b) => a.d - b.d)[0];
+    if (!pick) continue;
+    if (NV_KGROUPS[pick.t]) startKalshiGroup(pick.t, C.wide, true);
+    else startNovigScan(pick.t, C.wide, [], true);
+  }
+}
 // next: the board the cycle will price next and how long until then (ms; 0
 // while a pass runs). Between rounds every board can be inside its ten
 // minutes' rest, and the page said "next: NBA" with nothing to show it was waiting.
 function nvCycleState() {
-  if (!NV_CYCLE) return { on: false, boards: NV_CYCLE_BOARDS };
-  const now = Date.now();
-  let next = NV_CYCLE_BOARDS[NV_CYCLE.i], wait = Infinity;
-  for (let n = 0; n < NV_CYCLE_BOARDS.length; n++) {
-    const league = NV_CYCLE_BOARDS[(NV_CYCLE.i + n) % NV_CYCLE_BOARDS.length];
+  if (!NV_CYCLE) return { on: false, boards: NV_CYCLE_BOARDS, sports: NV_CYCLE_SPORTS, all: NV_CYCLE_SPORTS };
+  const now = Date.now(), CB = nvCycleBoards();
+  let next = CB[NV_CYCLE.i % (CB.length || 1)], wait = Infinity;
+  for (let n = 0; n < CB.length; n++) {
+    const league = CB[(NV_CYCLE.i + n) % CB.length];
     const B = NV_BOARDS.get(`${league}:${NV_CYCLE.wide ? 1 : 0}`) || {};
     const due = Math.max(Math.max(B.started || 0, B.finished || 0, B.stopped || 0, B.idle || 0) + NV_CYCLE_REST_MS, NV_LAST_END + NV_CYCLE_GAP_MS) - now;
     if (due < wait - 1000) { wait = due; next = league; }
     if (due <= 0) break;   // the tick takes the first board that is due, in order
   }
-  return { on: true, wide: NV_CYCLE.wide, tz: NV_CYCLE.tz, boards: NV_CYCLE_BOARDS, next, wait: NV_RUN ? 0 : Math.max(0, wait), since: NV_CYCLE.since };
+  return { on: true, wide: NV_CYCLE.wide, tz: NV_CYCLE.tz, boards: CB, next, wait: NV_RUN ? 0 : Math.max(0, wait), since: NV_CYCLE.since,
+           sports: NV_CYCLE.sports, all: NV_CYCLE_SPORTS, markets: NV_CYCLE.markets, tabs: nvCycleTabs('kalshi').concat(nvCycleTabs('polymarket')) };
 }
 
 // GET /api/nba/novig-scan?league=nba|ladder|nbateam|nfl|nflladder|nhl|nhllines|soccer|cfb|cbb[&wide=1][&now=1][&stop=1][&events=id,id] — that
@@ -3375,7 +3443,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     }
     if (group) {
       const mine = boards.some(b => b.scanning || b.queued);
-      return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
+      return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, tab: nvTabState(req.query.league, wide), busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
                         boards, rows, out, cycle: nvCycleState() });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
@@ -3397,6 +3465,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     seconds: B.seconds, error: B.error, books: B.books || null, events: B.events || [], before: B.before || 0, rows: shown,
     out: B.rows.size - shown.length, cycle: nvCycleState(), why: B.why || {}, ...(peek === null ? {} : { peek }),
     ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
+    ...(nvKalshi(league) ? { tab: nvTabState(league, wide) } : {}),
     // A Ladder board: did its last pass ask Kalshi too, and why not if it could not.
     ...(ladder ? { kalshi: !!B.kalshi, knote: B.knote || null } : {}),
   });
@@ -3539,9 +3608,17 @@ app.get('/k/:ticker', (req, res) => {
 // started is stopped too; one started with Fetch runs on.
 app.post('/api/nba/novig-cycle', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  const { on, wide, tz } = req.body || {};
+  const { on, wide, tz, sports } = req.body || {};
+  // sports: the chips beside the button (absent: every sport, or the ones already picked). Kalshi and Polymarket
+  // are run too when this request carries the Kalshi passcode; a request without it leaves them as they were.
+  const picked = Array.isArray(sports) ? NV_CYCLE_SPORTS.filter(x => sports.includes(x)) : null;
+  const kOk = nvCheck(req, 'kalshi', true).ok;
   if (on) {
-    if (!NV_CYCLE || NV_CYCLE.wide !== !!wide) NV_CYCLE = { since: Date.now(), wide: !!wide, i: 0 };
+    if (!NV_CYCLE || NV_CYCLE.wide !== !!wide) NV_CYCLE = { since: Date.now(), wide: !!wide, i: 0, sports: NV_CYCLE ? NV_CYCLE.sports : NV_CYCLE_SPORTS.slice(), markets: NV_CYCLE ? NV_CYCLE.markets : false };
+    if (picked) NV_CYCLE.sports = picked;
+    if (kOk) NV_CYCLE.markets = true;
+    // a sport taken off: its Kalshi or Polymarket pass that Auto-scan started stops
+    for (const R of [NV_KRUN, NV_PRUN]) if (R && R.auto && !nvCycleTabs(nvBook(R.key.split(':')[0])).includes(R.key.split(':')[0])) R.stop();
     NV_CYCLE.tz = nvTz(tz || NV_TZ);
     nvSaveCycle();
     nvCycleTick(true);
@@ -3549,6 +3626,7 @@ app.post('/api/nba/novig-cycle', (req, res) => {
     NV_CYCLE = null;
     nvSaveCycle();
     if (NV_RUN && NV_RUN.auto) NV_RUN.stop();
+    for (const R of [NV_KRUN, NV_PRUN]) if (R && R.auto) R.stop();
   }
   res.json({ cycle: nvCycleState() });
 });
