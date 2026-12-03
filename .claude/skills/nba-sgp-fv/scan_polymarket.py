@@ -643,9 +643,10 @@ def reprice(c, a):
         p = key.get(novig.norm(name))
         rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
         nv = next((r for r in rows if r["line"] == L["line"]), None)
-        b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size)
+        b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]))
         if b and L.get("from") is None:
             L.update(p=b[0], fair=sgp.american(b[0]), width=b[2], src=b[3].replace("kalshi", "polymarket"))
+            scan.noted(L)   # the sportsbooks' price on the line, as on the pass
         else:
             q = min(max(L["p"], bid), ask_)
             L.update(p=q, fair=sgp.american(q))

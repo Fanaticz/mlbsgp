@@ -412,7 +412,8 @@ def kalshi_props(before=None, series=SERIES):
                 who = games.setdefault((novig.norm(name), parts[1]), {"name": name, "team": parts[2][:3], "starts": starts,
                                                                       "game": parts[1], "stats": {}})
                 who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["ticker"], "event": m["event_ticker"],
-                                                          "bid": bid, "ask": ask, "size": size})
+                                                          "bid": bid, "ask": ask, "size": size,
+                                                          "who": (name, stat, line)})   # for the sportsbooks' price on it (scan.two_books)
             cursor = d.get("cursor")
             if not cursor or not d.get("markets"):
                 break
@@ -433,13 +434,14 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     skip: lines not to take, for the player's second leg on the stat (the
     milestone on the other side of his main line)."""
     nv = {r["line"]: r for r in nv_rows}   # wide ones too: two_books holds a thin Kalshi book inside them
-    priced = []
+    priced, notes = [], {}
     for k in kal:
-        b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"))   # the Novig boards' rule too
+        b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"))   # the Novig boards' rule too
         if b:
-            fo, _, width, src = b
+            fo, fu, width, src = b
             if a.lo <= fo <= a.hi:
                 priced.append((k, fo, width, src))
+                notes[k["line"]] = (scan.LAST["note"], fu)
     if not priced and not p:
         return None
     # His main line is read off every Novig line with a price, tight or not.
@@ -461,10 +463,23 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     k, fo, width, src = min(priced, key=lambda x: (abs(x[0]["line"] - main) if main is not None else 0, abs(x[1] - 0.5)))
     L = {"stat": stat, "side": "over", "line": k["line"], "p": fo, "fair": sgp.american(fo), "width": width,
          "id": k["ticker"], "event": k["event"], "src": src}
+    note, fu = notes.get(k["line"]) or (None, None)
+    if note:
+        L["sharp"] = note   # the sportsbooks' two-way price on the line, blended in (sharp.blend)
+        if note["warn"] and fu is not None:
+            # books and exchanges over 3 points apart: each side has the lower of the two, so the Under (a No
+            # leg) is not 1 - the Over. no_p reads this.
+            L["no"] = min(fu, 1 - fo)
     same = next((r for r in nv_rows if r["line"] == k["line"] and r["ids"].get("over")), None)
     if same:   # Novig's Over on this same line, for its price on the same slip (novig_price)
         L["nv"] = same["ids"]["over"]
     return L
+
+
+def no_p(L):
+    """The chance of a leg's other side (a No on its market): 1 - the Over, or the lower chance pick_leg
+    kept for it where the sportsbooks and the exchanges were far apart on the line (L["no"])."""
+    return L["no"] if L.get("no") is not None else 1 - L["p"]
 
 
 def shift_leg(stat, kal, nv_rows, a, p, main, near):
@@ -546,7 +561,7 @@ def nfl_legs(a):
                 continue
             n = int(L["line"] + 0.5)
             L.update(yes=True, text="anytime touchdown" if stat == "td" else f"{n}+ {WORD[stat]}")
-            U = dict(L, side="under", yes=False, p=1 - L["p"], fair=sgp.american(1 - L["p"]),
+            U = dict(L, side="under", yes=False, p=no_p(L), fair=sgp.american(no_p(L)),
                      text="no touchdown" if stat == "td" else f"under {n} {WORD[stat]}")
             U.pop("nv", None)
             same = next((r for r in rows.get(stat, []) if r["line"] == L["line"]), None)
@@ -1058,7 +1073,7 @@ def dd_tens(p, info, rows, a):
     for s in price.DD_PARTS:
         k = next((k for k in info["stats"].get(s, []) if k["line"] == 9.5), None)
         nv = next((r for r in rows.get(s, []) if r["line"] == 9.5), None)
-        b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size")) if k else None
+        b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who")) if k else None
         if b:
             parts[s], how[s] = b[0], "book"
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
@@ -2060,7 +2075,7 @@ def nbaline_candidates(a):
             n = int(la["line"] + 0.5)
             la.update(yes=True, text=f"{n}+ {WORD[stat]}")
             same = next((r for r in rows.get(stat, []) if r["line"] == la["line"]), None)
-            lu = dict(la, side="under", yes=False, p=1 - la["p"], fair=sgp.american(1 - la["p"]), text=f"under {n} {WORD[stat]}")
+            lu = dict(la, side="under", yes=False, p=no_p(la), fair=sgp.american(no_p(la)), text=f"under {n} {WORD[stat]}")
             lu.pop("nv", None)
             if same and same["ids"].get("under"):
                 lu["nv"] = same["ids"]["under"]
@@ -2560,19 +2575,64 @@ def novig_leg(c, i, L, m, a, memo):
         size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
     except (KeyError, TypeError, ValueError):
         size = None
-    k = {"line": L["line"], "ticker": L["id"], "event": L["event"], "size": size,
+    k = {"line": L["line"], "ticker": L["id"], "event": L["event"], "size": size, "who": (name, stat, L["line"]),
          "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
     who = memo["by"].get(novig.norm(name)) if stat in SERIES.values() and a.league != "nbaline" else None
     n = pick_leg(stat, [k], rows.get(stat, []), a, who)
     if not n:
         return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
-    p = n["p"] if L.get("yes", True) else 1 - n["p"]
+    p = n["p"] if L.get("yes", True) else no_p(n)
     L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"], read_at=time.time())
     L.pop("from", None)
+    L.pop("sharp", None)
+    if n.get("sharp"):
+        L["sharp"] = n["sharp"]
     if n.get("from") is not None:
         L["from"] = n["from"]
         c["model"] = True
     return None
+
+
+NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # sharp.league_of(stat) -> Novig's league
+
+
+def both_books(c, i, L, m, bid, offer, a, memo):
+    """A refreshed leg with a tight Kalshi book, priced as a pass prices it: (chance of the Over, width,
+    src, the sportsbooks' note). Max, 12-3: Rattler 2+ passing TDs + Olave's touchdown read +9.7% on the
+    pass and -0.5% on its refresh with Kalshi's price unchanged. The pass had priced each leg off the
+    tighter of Novig's book and Kalshi's (pick_leg), the refresh and the Bet button off Kalshi's alone,
+    (returned fifth: the chance of the leg's other side, for a No leg)
+    so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
+    (read once a stat, kept in memo), Kalshi's as it is now, and the sportsbooks' two-way price
+    (sharp.blend). A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
+    alone = sgp.devig_worst(offer, 1 - bid)[0]
+    alone = (alone, offer - bid, "kalshi", None, 1 - alone)
+    stat = L.get("stat")
+    import sharp
+    lg = NOVIG_LEAGUE.get(sharp.league_of(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
+    if not lg or stat not in novig.ALL_TYPES or L.get("line") is None or a.league in OUTSIDE:
+        return alone
+    name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()   # the leg's own player, as kalshi_props reads him
+    if not name:
+        return alone
+    try:
+        if (lg, stat) not in memo:
+            memo[(lg, stat)] = novig.fetch(lg, (stat,))
+        rows = novig_game(novig.ladder(memo[(lg, stat)], name)[1], c)   # his game on Novig must be this row's
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Kalshi's book and the sportsbooks
+        print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
+        rows = {}
+    nv = next((r for r in rows.get(stat, []) if r["line"] == L["line"]), None)
+    try:
+        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+    except (KeyError, TypeError, ValueError):
+        size = None
+    b = scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]))
+    if not b:
+        return alone
+    note = scan.LAST["note"]
+    # (chance, width, src, note, the other side's chance: the lower of the two where books and exchanges are far apart)
+    return b[0], b[2], b[3], note, min(b[1], 1 - b[0]) if note and note["warn"] else 1 - b[0]
 
 
 def reprice(c, a, read=None, memo=None):
@@ -2636,9 +2696,12 @@ def reprice(c, a, read=None, memo=None):
             continue
         if read is not None:
             read.append(i)
-        p = sgp.devig_worst(offer, 1 - bid)[0]
-        p = p if L.get("yes", True) else 1 - p   # a No leg: the other side of the same book
-        L.update(p=p, fair=sgp.american(p), width=offer - bid, src="kalshi", read_at=time.time())
+        p, width, src, note, no = both_books(c, i, L, book[L["id"]], bid, offer, a, memo)
+        p = p if L.get("yes", True) else no   # a No leg: the other side of the same book
+        L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
+        L.pop("sharp", None)
+        if note:
+            L["sharp"] = note
     new = [L["p"] for L in c["legs"]]
     # A double-double row, and a plain row with a 10+ leg held to his double-double, are always rebuilt:
     # the double-double's market and the 10+ lines are read again too.

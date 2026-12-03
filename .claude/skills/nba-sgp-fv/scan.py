@@ -643,6 +643,8 @@ def shifted(p, stat, row, main):
            "width": main["spread"], "id": row["ids"]["over"], "from": None if row is main else main["line"]}
     if row is main and row.get("kal"):
         out["kal"] = row["kal"]
+    if row is main and row.get("sharp"):
+        out["sharp"] = row["sharp"]
     if book_text:
         out["books"] = book_text   # shown in the open row: "FD +600"
     return out
@@ -677,7 +679,11 @@ def beside(rows, main):
 KALSHI = {"spread": 0.05, "size": 500, "props": None, "series": None}   # series: the Kalshi series read (None: scan_kalshi.SERIES)
 
 
-def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None):
+DEPTH = 500.0   # what is bid on a book's thinner side for it to count in full (two_books); under it, in proportion
+LAST = {"note": None}   # the sportsbooks' note on the line two_books priced last (sharp.blend), for the leg built from it
+
+
+def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None):
     """One line's fair value from the two exchanges' books on it: (Over, Under,
     width, "novig" | "kalshi" | "both"), or None when neither has a book tight
     enough. The tighter book, each side devigged worst case; where the two are
@@ -693,10 +699,19 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None):
     and 87,000 traded on Novig; the slate's median 23 contracts against
     3,700). A thin Kalshi book still prices a line Novig has no tight book on,
     held inside Novig's bid and ask on that line where it has them. nv may be
-    a Novig row of any width: it is a book only inside max_spread."""
+    a Novig row of any width: it is a book only inside max_spread.
+
+    By depth, and then the sportsbooks (Max, 12-3: "should we consider liquidity at every level",
+    and the blend): two books that both count are averaged by weight, each book's weight being what
+    is bid on its thinner side (to DEPTH, 500) over its width, in place of "the tighter one". The
+    result is then blended with the sportsbooks' two-way price on the line (sharp.blend), once:
+    Novig's row carries its own book as xo / xu and the line as "who"; `who`, (player, stat, line),
+    names it where there is no Novig row. LAST["note"] is that blend's note, or None."""
+    LAST["note"] = None
+    who = (nv or {}).get("who") or who
     books = []
     if nv is not None and usable(nv, max_spread):
-        books.append((nv["spread"], nv["fo"], nv["fu"], "novig"))
+        books.append((nv["spread"], nv.get("xo", nv["fo"]), nv.get("xu", nv["fu"]), "novig"))
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
     if kbid is not None and kask is not None and 0 < kbid < kask < 1 and kask - kbid <= ks + 1e-9:
         books.append((kask - kbid,) + tuple(sgp.devig_worst(kask, 1 - kbid)) + ("kalshi",))
@@ -705,8 +720,16 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None):
     thin = ksize is None or ksize < KALSHI["size"]
     if len(books) == 2 and thin:
         books = books[:1]
-    if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-        return (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, max(books)[0], "both"
+    if len(books) == 2:
+        # each book by what is bid on its thinner side (to DEPTH) over its width; Novig's size not known: in full
+        nq = nv.get("qty")
+        wn = (1.0 if nq is None else min(nq, DEPTH) / DEPTH) / max(books[0][0], 0.005)
+        wk = min(ksize, DEPTH) / DEPTH / max(books[1][0], 0.005)
+        if wn + wk > 0:
+            fo, fu = (wn * books[0][1] + wk * books[1][1]) / (wn + wk), (wn * books[0][2] + wk * books[1][2]) / (wn + wk)
+            share = wk / (wn + wk)
+            width, src = (max(books)[0], "both") if 0.2 <= share <= 0.8 else (books[0][0], "novig") if share < 0.2 else (books[1][0], "kalshi")
+            return sharpened(fo, fu, width, src, who)
     width, fo, fu, src = min(books)
     if src == "kalshi" and thin and nv is not None:
         # A thin Kalshi book pricing the line alone is held inside Novig's own
@@ -719,7 +742,24 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None):
             fo, fu = min(fo, ask), max(fu, 1 - ask)
         if bid is not None and 0 < bid < 1:
             fo, fu = max(fo, bid), min(fu, 1 - bid)
+    return sharpened(fo, fu, width, src, who)
+
+
+def sharpened(fo, fu, width, src, who):
+    """two_books' answer, blended with the sportsbooks' price on the line where `who` names it."""
+    if who:
+        import sharp
+        fo, fu, LAST["note"] = sharp.blend(fo, fu, *who)
     return fo, fu, width, src
+
+
+def noted(L):
+    """The leg, carrying the sportsbooks' note on the line two_books priced last (the page shows it)."""
+    if LAST["note"]:
+        L["sharp"] = LAST["note"]
+    else:
+        L.pop("sharp", None)
+    return L
 
 
 def kalshi_blend(nm, rows, max_spread):
@@ -743,6 +783,9 @@ def kalshi_blend(nm, rows, max_spread):
             b = two_books(r, k["bid"], k["ask"], max_spread, ksize=k.get("size"))
             if b and b[3] != "novig":
                 r.update(fo=b[0], fu=b[1], spread=b[2], src=b[3], kal=k["ticker"])
+                r.pop("sharp", None)
+                if LAST["note"]:
+                    r["sharp"] = LAST["note"]
 
 
 # The Ladder boards' second price (Max, 11-27: when we do ladders, look up Novig and Kalshi;
@@ -820,7 +863,7 @@ def leg(stat, row, side):
     p = row["fo"] if side > 0 else row["fu"]
     return {"stat": stat, "side": "over" if side > 0 else "under", "line": row["line"], "p": p,
             "fair": sgp.american(p), "width": row["spread"], "id": row["ids"]["over" if side > 0 else "under"],
-            **({"kal": row["kal"]} if row.get("kal") else {})}
+            **({"kal": row["kal"]} if row.get("kal") else {}), **({"sharp": row["sharp"]} if row.get("sharp") else {})}
 
 
 def leg_text(L):
@@ -2669,6 +2712,7 @@ def refair(c, league, max_spread, where=None, read=None):
     old = [L["p"] for L in c["legs"]]
     for n, L in enumerate(c["legs"]):
         m, i = where[L["id"]]
+        note = None
         t = two_way(m) if L.get("from") is None and not L.get("src") else None
         if t and L.get("kal"):   # a line Kalshi lists too: both books again, by the same rule (two_books)
             import scan_kalshi
@@ -2685,11 +2729,19 @@ def refair(c, league, max_spread, where=None, read=None):
             o = m["outcomes"]
             nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1],
                   "bid": float(o[0]["bid"]["price"]), "ask": 1 - float(o[1]["bid"]["price"])}
-            b = two_books(nv, kb, ka, max_spread, ksize=kz) if st == 200 else None
+            b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"])) if st == 200 else None
             if b:
-                t = dict(t, p=(b[0], b[1]), spread=b[2])
+                t, note = dict(t, p=(b[0], b[1]), spread=b[2]), LAST["note"]
+        elif t and L.get("stat") in novig.ALL_TYPES and t["spread"] <= novig.SHARP_SPREAD:
+            # Novig's book alone: with the sportsbooks' price on the line, as its ladder row had on the pass (novig.sharpen)
+            import sharp
+            fo, fu, note = sharp.blend(t["p"][0], t["p"][1], novig.player_name(m), L["stat"], t["strike"])
+            t = dict(t, p=(fo, fu))
         if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:
             L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
+            L.pop("sharp", None)
+            if note:
+                L["sharp"] = note
             if read is not None:
                 read.append(n)
     new = [L["p"] for L in c["legs"]]

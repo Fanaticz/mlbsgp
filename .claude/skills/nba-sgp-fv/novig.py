@@ -123,6 +123,10 @@ def quote(m):
            "ids": {k: o["outcomeId"] for k, o in side.items()},
            "bid": float(bo["price"]) if bo else None,
            "ask": 1 - float(bu["price"]) if bu else None}
+    try:   # what is bid on the thinner side, for scan.two_books to weigh this book by
+        row["qty"] = min(float(bo["qty"]), float(bu["qty"]))
+    except (KeyError, TypeError, ValueError):
+        row["qty"] = None
     quotelog.note("novig", player_name(m), row["stat"], row["line"], row["bid"], row["ask"],
                   bo.get("qty") if bo else None, bu.get("qty") if bu else None, m.get("volume"), m.get("openInterest"), m["marketId"])
     if row["bid"] is not None and row["ask"] is not None:
@@ -285,7 +289,28 @@ def ladder(markets, player):
             rows.setdefault(STAT[m["marketType"]], []).append(quote(m))
     for v in rows.values():
         v.sort(key=lambda r: r["line"])
+    sharpen(hits[0], rows)
     return hits[0], rows
+
+
+SHARP_SPREAD = 0.08   # a Novig book wider than this is not blended with the sportsbooks (it prices no leg)
+
+
+def sharpen(name, rows):
+    """Each row's fair values blended with the sportsbooks' two-way price on the same line (sharp.blend;
+    Max, 12-3: Hield Over 3.5 rebounds at +126 off Novig's book with the books at +135). The book's own
+    stay on the row as xo / xu, for scan.two_books to weigh beside Kalshi's before the blend; "who" names
+    the line and "sharp" is the blend's note, for the page."""
+    import sharp   # here, not at the top: sharp reads names with this module
+    for stat, v in rows.items():
+        for r in v:
+            r["who"] = (name, stat, r["line"])
+            if r.get("fo") is None or r["spread"] > SHARP_SPREAD:
+                continue
+            r["xo"], r["xu"] = r["fo"], r["fu"]
+            fo, fu, note = sharp.blend(r["fo"], r["fu"], name, stat, r["line"])
+            if note:
+                r.update(fo=fo, fu=fu, sharp=note)
 
 
 def tight(row, max_spread=MAX_SPREAD):

@@ -78,6 +78,39 @@ each book's implied % divided by (1 + that book's margin on the main two-way,
 about 6.5–7.7% on props). Alts usually carry more margin than that, so the
 check runs slightly high.
 
+## Sportsbooks beside the exchanges (`sharp.py`, 12-3)
+
+A leg's fair value is no longer the exchanges' alone. Max, 12-3: Hield Over 3.5 rebounds read
++126 off Novig's book with the sharp screen at +135 (the slip showed +11.8% where +8.8% was
+nearer), and Rattler 2+ passing TDs + Olave's touchdown showed +9.7% on a Fetch and -0.5% on
+its refresh.
+
+- **The books:** Pinnacle (guest API) and FanDuel (public site API), **two-way lines only**
+  (Max: "Don't do FD one way. Just two way"): NBA points, rebounds, assists, threes and the
+  combined stats; NFL yards, receptions, attempts, completions, passing TDs, and Pinnacle's
+  Over / Under 0.5 touchdowns. Matched on the player, the stat and the exact line. DraftKings
+  is not read (refused from the server since 11-27).
+- **The blend (`sharp.blend`):** exchanges 0.60, Pinnacle 0.25, FanDuel 0.15, each book devigged
+  worst case; a book with no line leaves its share to the rest. Books and exchanges more than
+  3 points of chance apart: each side takes the lower of the two and the leg is flagged (⚠ on
+  the row; the opened row shows each book's posted price). No book line: the exchanges', as before.
+- **Where:** Novig's ladder rows are blended as they are read (`novig.sharpen`; the book's own
+  values stay on the row as `xo` / `xu`), and `scan.two_books` blends once after weighing
+  Novig's book and Kalshi's, so every board and `price.py ... novig` get it. A line only
+  Polymarket or ProphetX lists (no Novig row) is not blended on a pass.
+- **By depth (`scan.two_books`):** two books that both count are averaged by what is bid on
+  the thinner side (to 500) over the width, in place of "the tighter one". Top of book only:
+  the books are not walked to a fill size yet.
+- **A refresh is priced as a Fetch is (`scan_kalshi.both_books`):** the Kalshi ↻ and Bet button
+  used to price a leg off Kalshi's book alone while a Fetch used the tighter of Novig's and
+  Kalshi's, so one slip had two fair values (the Olave swing). Both now go through
+  `two_books`. Checked 12-3 on 60 NFL slips: a refresh moved a slip's chance by up to 2.5%
+  before, 0.2% after.
+- `python3 sharp.py "Buddy Hield"` prints what the books post; `SHARP_BLEND=0` turns the
+  blend off.
+- First slate, old against new (dry runs, 12-3): NFL 45% of legs had a book line, 15 flagged,
+  141 of 185 slips within 1%; NBA 32% of legs, 13 flagged, 103 of 113 within 1%.
+
 ## Novig
 
 `novig.py` reads Novig's public catalog (`GET /v3/public/catalog/markets`,
