@@ -5342,6 +5342,8 @@ app.post('/api/nba/books-fetch', (req, res) => {
       if (!first.r && !Object.keys(alt).length) return finish(502, { error: first.err });
       const r = { books: Object.assign({}, ...outs.map(o => (o.r && o.r.books) || {})) };
       for (const b of rest) if (!r.books[b] && first.err) r.books[b] = { why: first.err.slice(0, 200), at: Date.now() / 1000, soft: true };
+      console.log('[books] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ' (sig ' + (sig || 'none') + '): ' +
+        ask.map(b => b + (alt[b] ? ' via ' + alt[b].league : '') + ' = ' + (r.books[b] ? (r.books[b].x > 1 ? r.books[b].x.toFixed(2) + 'x' : String(r.books[b].why || 'no price')) : 'no answer')).join(' | '));
       const sigs = nvSigs(league, row);
       if (noOwn && r.books[book] && !(r.books[book].x > 1)) ownWhy = String(r.books[book].why || 'no price').slice(0, 200);
       for (const b of NV_BOOKS4) {
