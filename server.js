@@ -3523,6 +3523,9 @@ app.get('/api/nba/best', (req, res) => {
   const kc = nvCheck(req, 'kalshi');
   if (!kc.ok) return nvDeny(res, kc);
   const sport = NV_BEST[req.query.sport] ? req.query.sport : 'nba', sp = NV_BEST[sport], wide = req.query.wide === '1', now = Date.now();
+  // the injury report, read again here too (Max, 12-3: "Injuries isn't coming in": Harden questionable, no GTD on Compare,
+  // which never asked for ESPN's list, so it was whatever another tab or Auto-scan last read)
+  nvOutRefresh();
   // each book's pass: the run in its slot, if it is one of this sport's
   const runs = { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),
                  kalshi: () => (kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => NV_KGROUPS[sp.kalshi].includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),

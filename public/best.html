@@ -53,6 +53,7 @@
   .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; }
   .pc .best { margin-left:auto; font-weight:700; color:var(--pos); }
   .pc .chv { color:var(--muted); font-size:14px; margin-left:10px; }
+  .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
   .pc.shut { border-radius:10px; }
   
   .slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
@@ -287,6 +288,8 @@ const sizeOf = c => { const b = c._best || priced(c)[0]; return b && b.ev > 0 ? 
 // Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
 let HIDEBETS = false;
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
+// questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
+const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 function moneyLine(n, cs) {
   if (HIDEBETS) return "";
   const k = onName(n), d = v => "$" + Math.round(v).toLocaleString();
@@ -452,7 +455,7 @@ function render() {
     list.map(({ n, cs }, i) => { const shut = isShut(n);
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
-      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
