@@ -5924,6 +5924,25 @@ app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
   try { res.json(Object.assign({ name, region: NV_PK_REGION || NV_PIKKIT.region || '' }, await nvPkLinesRead(name))); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
+// Kept read ahead (Max, 12-3, Buzelis's legs still on Pinny and FD after the change: priced by a pass before it, and
+// his board not scanned since): every 10 minutes, every player on a board whose game hasn't started is put in line,
+// those read in the last 5 minutes passed over. A pass or a Fetch then finds him read and doesn't wait.
+function nvPkLinesWarm() {
+  if (!NV_PIKKIT) return;
+  const now = Date.now(), names = new Set();
+  for (const [bk, B] of NV_BOARDS) {
+    let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
+    if (lg !== 'nba' && lg !== 'nfl') continue;   // the books are read on NBA and NFL players' lines only (sharp.py)
+    for (const r of (B.rows || new Map()).values()) {
+    if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
+    for (const n of String(r.player || '').split(' + ')) if (n.trim()) names.add(n.trim());
+    for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) names.add(String(L.who).trim());
+  } }
+  let n = 0;
+  for (const name of names) if (nvPkLinesAsk(name)) n++;
+  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + names.size + ' on the boards');
+}
+setTimeout(() => { nvPkLinesWarm(); setInterval(nvPkLinesWarm, 10 * 60000); }, 60000);
 const NV_SHARP_KEY = require('crypto').randomBytes(24).toString('hex');
 process.env.SHARP_PK_KEY = NV_SHARP_KEY;   // the scans' processes are started with this server's env
 process.env.SHARP_PK_URL = 'http://127.0.0.1:' + PORT;
