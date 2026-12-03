@@ -5489,7 +5489,8 @@ function nvPkOutcomes(data, player, mine) {   // mine: a player's own markets (e
     if (!L.stat) { const L2 = BET_EXPORT.legOf(words.replace(mname, String(mkt.name || '').replace(/_/g, ' '))); if (L2.stat) Object.assign(L, L2); }
     if ((side === 'yes' || side === 'no') && v == null) { L.side = side === 'yes' ? 'over' : 'under'; if (L.stat === 'TD') L.line = 0.5; }
     L.who = mine ? player : L.player || L.team || player;
-    out.push({ id: String(o._id), L, words: (words + (o.odds != null ? ' ' + o.odds : '')).slice(0, 100) });
+    const brand = o.display_info && (o.display_info.brand_id || o.display_info.brand) || o.brand_id || o.institution_id || null;
+    out.push({ id: String(o._id), L, brand: brand != null ? String(brand).slice(0, 40) : null, odds: o.odds, words: (words + (o.odds != null ? ' ' + o.odds : '')).slice(0, 100) });
   };
   const walk = (x, depth) => {
     if (!x || typeof x !== 'object' || depth > 12 || out.length > 4000) return;
@@ -5573,6 +5574,7 @@ async function nvPkPrice(league, row) {
   const sides = row.legs.length <= 3 && opp.every(Boolean);
   if (sides) for (let m = 1; m < (1 << ids.length); m++) combos.push(ids.map((_, i) => (m >> i) & 1));
   const asked = [];
+  let raw = null;
   for (let c = 0; c < combos.length; c++) {
     if (c) await new Promise(ok => setTimeout(ok, 500));
     const legIds = combos[c].map((f, i) => (f ? opp[i] : ids[i]));
@@ -5580,6 +5582,7 @@ async function nvPkPrice(league, row) {
     if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
     const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
     if (bs.status !== 200 || !opts) { if (!c) return { why: 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''), ids }; asked.push(null); continue; }
+    if (!c) raw = nvPkRaw(bs.data);
     asked.push(opts.map(o => {
       const book = String(o.institution_name || o.name || o.institution_id || '?').slice(0, 30), x = nvPkOdds(o.odds);
       if (o.suspended) return { book, why: 'suspended' };
@@ -5599,7 +5602,20 @@ async function nvPkPrice(league, row) {
     Object.assign(out, nvPkFv(xs));
     return out;
   }).sort((a, b) => (b.x || 0) - (a.x || 0));
-  return { books, ids, combos: combos.map(name) };
+  const cand = row.legs.map((L, i) => 'leg ' + (i + 1) + ' (' + want[i] + ') picks on Pikkit: ' + pool.filter(o => nvPkKey(o.L, o.L.who, nfl) === want[i] || nvPkKey(o.L, o.L.who, nfl) === flip(want[i] || '')).map(o => o.id + (o.id === ids[i] ? '*' : '') + ' ' + (o.L.side || '') + ' ' + o.odds + (o.brand ? ' book ' + o.brand : '')).join(' | '));
+  return { books, ids, combos: combos.map(name), seen: cand.concat(raw || []) };
+}
+// Pikkit's bet slip answer, kept with a slip to look at (Max, 12-3: only Fanatics priced Sam Merrill's slip, every
+// other book "no price"): its shape, then each book's parlay option and each leg's straight options as sent.
+function nvPkRaw(d) {
+  const j = v => { try { return JSON.stringify(v).slice(0, 400); } catch (_) { return '?'; } };
+  const out = ['shape: ' + nvPkShape(d)];
+  const opts = d && d.parlay && Array.isArray(d.parlay.options) ? d.parlay.options : [];
+  out.push('parlay (' + opts.length + ' options): ' + j(Object.assign({}, d && d.parlay, { options: undefined })));
+  for (const o of opts) out.push('  ' + j(o));
+  const st = d && Array.isArray(d.straight) ? d.straight : [];
+  st.forEach((L, i) => { out.push('leg ' + (i + 1) + ': ' + j(Object.assign({}, L, { options: undefined }))); (Array.isArray(L.options) ? L.options : []).slice(0, 14).forEach(o => out.push('  ' + j(o))); });
+  return out.slice(0, 80);
 }
 // A book's fair value on our combination (its first price) from its prices on every combination of the legs' sides
 // (together they cover every outcome once): the implied chances 1/x sum to 1 + the hold. Multiplicative: each chance

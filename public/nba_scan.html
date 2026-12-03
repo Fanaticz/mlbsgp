@@ -717,10 +717,10 @@ function pkPanel(c) {
     const more = b.fv > 1 ? `hold ${(b.hold * 100).toFixed(1)}%${x ? ` · ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at its FV` : ""}` : esc(b.fvWhy || "");
     return `<div class="bkr pkr"><span class="bn">${esc(b.book)}</span><b title="${b.x.toFixed(2)}x">${pkAm(b.x)}</b>${fv}<small>${b.adj ? `<span class="adj" title="Pikkit marks this price as adjusted">adjusted · </span>` : ""}${more}</small></div>`;
   }).join("");
-  const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` +
-    (Array.isArray(e.seen) && e.seen.length ? `<details class="pkseen"><summary>What Pikkit had (send to Claude)</summary><pre>${esc(e.seen.join("\n"))}</pre></details>` : "") : "";
+  const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
+  const seen = e && Array.isArray(e.seen) && e.seen.length ? `<details class="pkseen"><summary>What Pikkit sent (send to Claude)</summary><pre>${esc(e.seen.join("\n"))}</pre></details>` : "";
   return `<div class="bkh pk">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at) : ""}</div>` +
-    (got.length ? `<div class="bkr pkr pkhd"><span>Book</span><span>SGP</span><span>FV</span><span></span></div>` : "") + rows + why +
+    (got.length ? `<div class="bkr pkr pkhd"><span>Book</span><span>SGP</span><span>FV</span><span></span></div>` : "") + rows + why + seen +
     `<div class="bkf"><button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP, and for every other combination of the legs' sides (4 for two legs), to work out each book's own fair value. A few seconds. Nothing is bet.">${busy ? "Asking Pikkit…" : e ? "Ask Pikkit again" : "Ask Pikkit"}</button><span>${esc(PKMSG.get(k) || "")}</span></div>`;
 }
 async function pkFetch(key) {
