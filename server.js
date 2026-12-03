@@ -4093,6 +4093,24 @@ function nvLedgerSave() {
 }
 const nvBookOf = board => (nvPoly(board) ? 'polymarket' : nvKalshi(board) ? 'kalshi' : board === 'dknba' ? 'dk' : nvPx(board) ? 'prophetx' : 'novig');
 const nvRowP = row => (!row ? null : row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : nvProbOf(Number(row.fair)));
+// What a bet is reviewed by the day after (Max, 12-3: "What else do you need saved in database to do this type of
+// analysis"), kept as it was when bought, off the row bet: the game (so a night's bets on one game are seen as one
+// risk), when the slip's legs were last read off a book (fvAt: a fair value read long before the bet is the first
+// suspect where a board's edge is gone by the close), the price the board showed, and what its correlation was
+// built from (the r the books' own prices imply, a three-leg slip's pair r's, the nest's r's, the model).
+function nvBetCtx(row) {
+  if (!row || typeof row !== 'object') return {};
+  const num = v => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  const game = row.event || row.game || (Array.isArray(row.legs) && row.legs[0] && row.legs[0].event) || undefined;
+  const fv = num(row.fv_at) || num(row.at);
+  const rIn = {};
+  for (const k of ['devig_r', 'fit_r', 'nest_r', 'nest_league_r', 'dd_r', 'tri_fix', 'model']) if (row[k] !== undefined && row[k] !== null && typeof row[k] !== 'object') rIn[k] = row[k];
+  if (Array.isArray(row.rs) && row.rs.length <= 6) rIn.rs = row.rs;
+  // (a Kalshi event names a stat's markets on a game, KXNBAPTS-26DEC02DENPHI: the game is what is after the series)
+  const g = game ? String(game).replace(/^KX[A-Z0-9]+-(?=\d\d[A-Z]{3}\d\d)/, '') : '';
+  return { game: g ? g.slice(0, 120) : undefined, fvAt: fv ? Math.round(fv * (fv < 1e11 ? 1000 : 1)) : undefined,
+    shownX: num(row.slip_x) > 1 ? num(row.slip_x) : undefined, rIn: Object.keys(rIn).length ? rIn : undefined };
+}
 // The slip as the ledger keeps it: what the review needs to group bets by, and the row itself to price it again.
 function nvLedgerSlip(row) {
   if (!row || typeof row !== 'object') return { legs: [], r: null, row: null };
@@ -4112,7 +4130,7 @@ function nvLedgerKalshi(bet, league, row) {
   NV_LEDGER['kb:' + bet.ticker + ':' + at] = Object.assign({ id: 'kb:' + bet.ticker + ':' + at, book: 'kalshi', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
     stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, ticker: bet.ticker, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
-    starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row));
+    starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
   nvLedgerSave();
 }
 // A Polymarket Bet button buy (POST /api/nba/poly-bet), as nvLedgerKalshi keeps Kalshi's. Its result comes
@@ -4124,7 +4142,7 @@ function nvLedgerPoly(bet, league, row) {
   NV_LEDGER['pb:' + bet.combo + ':' + at] = Object.assign({ id: 'pb:' + bet.combo + ':' + at, book: 'polymarket', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
     stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, combo: bet.combo, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
-    starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row));
+    starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
   delete NV_LEDGER['ps:' + bet.combo];   // the account's history of the same combo: this entry is the bet, with its fair value
   nvLedgerSave();
 }
@@ -4158,7 +4176,7 @@ function nvLedgerNote(b) {
   const combo = nvBookOf(board) === 'polymarket' && row && /^(caoc|crossd)-[\w.-]{4,160}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
   NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, ticker, combo, x: x > 1 ? x : null, p0: fair || nvRowP(row),
     key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
-    starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row));
+    starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
   if (ticker) delete NV_LEDGER['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
   if (combo) delete NV_LEDGER['ps:' + combo];   // the same for Polymarket's
   nvLedgerNoteOfExport(NV_LEDGER[id]);
@@ -4304,6 +4322,7 @@ function nvExportAttach(b) {
   if (fair && fair.obs && !(b.p0 > 0)) { b.p0 = fair.obs.p; b.p0at = fair.obs.at; }
   b.row = slip.row; b.board = hit.league; delete b.boardGuess; b.key = String(hit.row.key || ''); b.team = String(hit.row.team || '');
   b.starts = Number(hit.row.starts) > 0 ? Number(hit.row.starts) : null; b.r = slip.r; b.rough = slip.rough;
+  { const g = nvBetCtx(hit.row).game; if (g) b.game = g; }   // (the game only: the rest of the row is today's, not the bet's)
   // (the legs stay the file's, without a fair chance: the row's are today's, not the bet's)
   return true;
 }
@@ -4649,8 +4668,18 @@ async function nvLedgerClose() {
       g.its.forEach((b, i) => {
         const v = got[i];
         // (held: the board's fair values are not read again, the answer is the bet's own number back: not a close)
-        if (!v || !(v.j > 0 && v.j < 1) || !Array.isArray(v.legs) || v.note || v.held || b.starts <= Date.now()) return;
-        b.close = { p: v.j, at: Date.now(), legs: v.legs.map(L => (L && L.p > 0 && L.p < 1 ? L.p : null)) };
+        if (b.starts <= Date.now()) return;
+        if (!v || !(v.j > 0 && v.j < 1) || !Array.isArray(v.legs) || v.note || v.held) {
+          // Not read again (12-3: Isaiah Joe's two 25+ PRA slips and every Kalshi NFL note had no close, and nothing
+          // said why): the reason is kept, and the close is then the scans' last reading before the start (nvLedgerFill).
+          b.closeMiss = { why: String((v && (v.why || v.note)) || (v && v.held ? 'held: the fair values are not read again off their own book' : 'no answer')).slice(0, 200), at: Date.now() };
+          return;
+        }
+        b.close = { p: v.j, at: Date.now(), legs: v.legs.map(L => (L && L.p > 0 && L.p < 1 ? L.p : null)), src: 'review' };
+        // the book's price for the slip at the close, where its board has the slip now (the last price a pass or a refresh asked)
+        const on = NV_BOARDS.get(`${b.board}:0`) || NV_BOARDS.get(`${b.board}:1`), now = on && b.key ? on.rows.get(String(b.key)) : null;
+        if (now && now.slip_x > 1) { b.close.x = now.slip_x; b.close.xAt = now.at ? Math.round(now.at * 1000) : null; }
+        delete b.closeMiss;
       });
     }
     nvLedgerSave();
@@ -4889,28 +4918,48 @@ async function nvBoxDay(ymd) {   // the finished games of one Eastern day, each 
   }
   return out;
 }
-// Did a slip of one player's own legs win, by his line of a finished game? null: a stat ESPN did not give, or a
-// push on a whole-number line.
-function nvBoxRes(legs, line) {
-  const sum = L => NV_BOX_STATS[L.stat].reduce((t, k) => t + line[k], 0);
-  const hit = legs.map(L => {
+// Each leg's own number off the box score, and whether it hit (Max, 12-3: "calcing the FV of the legs to calc the FV
+// of the SGP is more important than CLV"): a leg's fair value is checked by how often legs priced like it hit, and the
+// correlation by how often both hit against what the legs' fair values alone would give. A slip of two players puts
+// each leg to its player by the label ("Miller 18+ PTS · White 17+ PTS"); the player's minutes go with it.
+//   { wait }           a player's game is not final yet, or ESPN spells him another way
+//   { res: 'void' }    a player did not play
+//   { res, got }       res 'won' / 'lost', or null where a leg pushed or ESPN did not give its stat (got is still kept)
+function nvBoxGot(player, label, legs, boxes) {
+  const names = String(player || '').split(' + ').map(n => n.trim()).filter(Boolean);
+  if (!names.length || !nvBoxLegs(legs)) return { wait: true, why: 'not a box-score slip' };
+  const lines = names.map(n => boxes.map(m => m.get(nvBoxName(n))).find(Boolean));
+  if (lines.some(l => !l)) return { wait: true };
+  if (lines.some(l => !l.played)) return { res: 'void', why: 'did not play' };
+  let who = legs.map(() => 0);
+  if (names.length > 1) {
+    const parts = String(label || '').split(' · '), last = n => nvBoxName(n.split(' ').filter(w => !/^(jr|sr|ii|iii|iv)\.?$/i.test(w)).pop());
+    if (parts.length !== legs.length) return { wait: true, why: 'the label does not name each leg' };
+    who = parts.map(t => { const k = names.map((n, j) => (nvBoxName(t).includes(last(n)) ? j : -1)).filter(j => j >= 0); return k.length === 1 ? k[0] : -1; });
+    if (who.includes(-1)) return { wait: true, why: 'a leg could not be put to its player' };
+  }
+  const got = legs.map((L, i) => {
+    const line = lines[who[i]], min = Number.isFinite(line.MIN) ? line.MIN : null;
     if (L.stat === 'dd' || L.stat === 'double-double') {
       const tens = ['PTS', 'REB', 'AST', 'STL', 'BLK'].filter(k => line[k] >= 10).length;
-      return L.side === 'under' ? tens < 2 : tens >= 2;
+      return { v: tens, hit: L.side === 'under' ? tens < 2 : tens >= 2, min };
     }
-    const v = sum(L);
-    return Number.isFinite(v) ? (L.side === 'under' ? v < L.line : v > L.line) : null;
+    const v = NV_BOX_STATS[L.stat].reduce((t, k) => t + line[k], 0);
+    if (!Number.isFinite(v)) return { v: null, hit: null, min };
+    const push = Number.isInteger(L.line) && v === L.line;
+    return { v, hit: push ? null : L.side === 'under' ? v < L.line : v > L.line, min, push: push || undefined };
   });
-  if (hit.includes(null) || hit.some((h, i) => !h && Number.isInteger(legs[i].line) && NV_BOX_STATS[legs[i].stat] && sum(legs[i]) === legs[i].line)) return null;
-  return hit.every(Boolean) ? 'won' : 'lost';
+  const res = got.some(g => g.hit === false) ? 'lost' : got.every(g => g.hit === true) ? 'won' : null;
+  return { res, got };
 }
 const nvBoxLegs = legs => Array.isArray(legs) && legs.length > 0 && legs.every(L => L && ((NV_BOX_STATS[L.stat] && Number.isFinite(L.line)) || L.stat === 'dd' || L.stat === 'double-double'));
 const nvEtDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)).replace(/-/g, '');
 async function nvLedgerGrade() {
   if (NV_GRADING) return;
   const now = Date.now();
-  const open = Object.values(NV_LEDGER).filter(b => !b.res && b.lg === 'nba' && !(b.book === 'kalshi' && b.ticker) && b.starts && b.starts + 4 * 3600000 < now && b.starts > now - 10 * 86400000 &&
-    b.player && !b.player.includes(' + ') && nvBoxLegs(b.legs));
+  // every NBA bet of box-score legs gets each leg's number (got), Kalshi's too; a result only where no account gives one
+  const open = Object.values(NV_LEDGER).filter(b => (!b.res || !b.got) && b.lg === 'nba' && b.starts && b.starts + 4 * 3600000 < now && b.starts > now - 10 * 86400000 &&
+    b.player && nvBoxLegs(b.legs));
   if (!open.length) return;
   NV_GRADING = true;
   let n = 0;
@@ -4921,10 +4970,12 @@ async function nvLedgerGrade() {
       let boxes;
       try { boxes = await nvBoxDay(d); } catch (e) { console.log('[ledger] box scores of ' + d + ' not read: ' + e.message); continue; }
       for (const b of bets) {
-        const me = nvBoxName(b.player), line = boxes.map(m => m.get(me)).find(Boolean);
-        if (!line) continue;                                            // his game is not final yet, or ESPN spells him another way
-        if (!line.played) { b.gradeNote = 'he did not play: mark it by hand (Novig voids the leg)'; continue; }
-        const got = nvBoxRes(b.legs, line);
+        const g = nvBoxGot(b.player, b.label, b.legs, boxes);
+        if (g.wait) continue;                                           // his game is not final yet, or ESPN spells him another way
+        if (g.res === 'void') { const t = 'a player did not play: mark it by hand (Novig voids the leg)'; if (!b.res && b.gradeNote !== t) { b.gradeNote = t; n++; } continue; }
+        if (!b.got) { b.got = g.got; n++; }
+        if (b.res || (b.book === 'kalshi' && b.ticker) || (b.book === 'polymarket' && b.combo)) continue;   // the account settles these
+        const got = g.res;
         if (!got) continue;                                             // a stat ESPN did not give, or a push on a whole-number line: by hand
         const won = got === 'won';
         if (won && !(b.x > 1)) continue;
@@ -4932,10 +4983,52 @@ async function nvLedgerGrade() {
         b.settled = now; b.graded = 'box'; delete b.gradeNote; n++;
       }
     }
-    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' NBA bet(s) graded off the box scores'); }
+    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' NBA bet(s) given their box-score lines or results'); }
   } catch (e) { console.log('[ledger] box-score grading stopped: ' + e.message); }
   NV_GRADING = false;
   return n;
+}
+// The scans' readings put on the bets (12-3: 1,800 of 2,300 bets had no fair value when bet, and 110 a close). Once
+// a bet's game has started, its slip's readings in the database (by the legs, nvBetSig, or by its board's key, as
+// nvDbNote keeps them) give it:
+//   closeScan  the last reading before the start, its own book's where there is one: the fair value and the book's
+//              price then. The same measure on every board; and the close (src 'scan') where the review gave none.
+//   p0         where none was kept (an export's bet, Kalshi's history): the reading nearest before the bet, on its
+//              own book where there is one, within six hours (p0src 'scan').
+// Read once a bet, an hour into its game; a bet whose slip no scan priced is marked so and not asked again.
+let NV_FILLING = false;
+async function nvLedgerFill() {
+  if (!SCAN_DB.on || NV_FILLING) return;
+  const now = Date.now();
+  const want = Object.values(NV_LEDGER).filter(b => b && b.starts && b.starts + 3600000 < now && b.starts > now - 5 * 86400000 && !b.filled && b.at);
+  if (!want.length) return;
+  NV_FILLING = true;
+  try {
+    const sigsOf = b => [nvBetSig(b), b.key && b.board ? nvBookOf(b.board) + ':' + b.board + ':' + b.key : ''].filter(Boolean);
+    const sigs = [...new Set(want.flatMap(sigsOf))];
+    const from = Math.min(...want.map(b => Math.min(b.at, b.starts))) - 6 * 3600000, to = Math.max(...want.map(b => b.starts));
+    const all = sigs.length ? await SCAN_DB.readings(sigs, from, to) : [];
+    const bySig = new Map();
+    for (const o of all) (bySig.get(o.sig) || bySig.set(o.sig, []).get(o.sig)).push(o);
+    let n = 0;
+    for (const b of want) {
+      const obs = sigsOf(b).flatMap(k => bySig.get(k) || []).filter(o => o.p > 0 && o.p < 1 && Math.abs(o.at - b.starts) < 12 * 3600000);
+      const mine = list => (list.some(o => o.book === b.book) ? list.filter(o => o.book === b.book) : list);
+      const pre = mine(obs.filter(o => o.at <= b.starts)).sort((p, q) => q.at - p.at)[0];
+      if (pre) {
+        b.closeScan = { p: pre.p, x: pre.x || null, at: pre.at, board: pre.board };
+        if (!b.close) b.close = { p: pre.p, at: pre.at, x: pre.x || null, src: 'scan' };
+      }
+      if (!(b.p0 > 0)) {
+        const at0 = mine(obs.filter(o => o.at <= b.at + 5 * 60000 && o.at >= b.at - 6 * 3600000)).sort((p, q) => q.at - p.at)[0];
+        if (at0) { b.p0 = at0.p; b.p0at = at0.at; b.p0src = 'scan'; }
+      }
+      b.filled = obs.length ? now : 'none';
+      n++;
+    }
+    if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' bet(s) given the scans\' readings (' + want.filter(b => b.closeScan).length + ' with a close)'); }
+  } catch (e) { console.log('[ledger] the scans\' readings not read: ' + e.message); }
+  NV_FILLING = false;
 }
 if (NV_LEDGER_FILE) {
   setInterval(() => {
@@ -4945,7 +5038,7 @@ if (NV_LEDGER_FILE) {
     if (n) nvLedgerSave();
     nvLedgerClose().catch(() => {});
   }, 4 * 60 * 1000).unref();
-  const nvLedgerResults = () => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerTrim(); };
+  const nvLedgerResults = () => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerTrim(); };
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
   // ... and a minute after start: on a day of many deploys the half hour never came round, and no bet got its result (12-1).
   setTimeout(nvLedgerResults, 60 * 1000).unref();
@@ -4986,18 +5079,18 @@ async function nvDbGrade() {
   if (!SCAN_DB.on || NV_DB_GRADING) return;
   NV_DB_GRADING = true;
   try {
-    const open = (await SCAN_DB.ungraded('nba')).filter(s => s.player && nvBoxLegs(s.legs));
+    const open = (await SCAN_DB.ungraded('nba')).filter(s => s.player && nvBoxLegs(s.legs) && !['game', 'team'].includes(s.kind));
     const days = new Map(), done = [];
     for (const s of open) { const d = nvEtDay(s.starts); if (!days.has(d)) days.set(d, []); days.get(d).push(s); }
     for (const [d, slips] of days) {
       let boxes;
       try { boxes = await nvBoxDay(d); } catch (e) { console.log('[db] box scores of ' + d + ' not read: ' + e.message); continue; }
       for (const s of slips) {
-        const line = boxes.map(m => m.get(nvBoxName(s.player))).find(Boolean);
-        if (!line) continue;   // his game is not final yet, or ESPN spells him another way
-        if (!line.played) { done.push({ id: s.id, res: 'void', note: 'he did not play' }); continue; }
-        const got = nvBoxRes(s.legs, line);
-        if (got) done.push({ id: s.id, res: got, note: null });
+        const g = nvBoxGot(s.player, s.label, s.legs, boxes);
+        if (g.wait) continue;   // the game is not final yet, or ESPN spells a player another way
+        if (g.res === 'void') { done.push({ id: s.id, res: 'void', note: 'a player did not play', got: null }); continue; }
+        // a push or a stat ESPN did not give: no result ('push', so it is not read again), the legs' numbers kept
+        done.push({ id: s.id, res: g.res || 'push', note: g.res ? null : 'a leg pushed or had no stat', got: g.got });
       }
     }
     for (let i = 0; i < done.length; i += 2000) await SCAN_DB.grade(done.slice(i, i + 2000));

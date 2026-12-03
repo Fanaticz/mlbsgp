@@ -2,6 +2,15 @@
 
 ## 2026-12-03 session
 
+### The bet review: what each bet keeps, and every leg graded
+Max, 12-3: "What else do you need saved in database to do this type of analysis. And improve model", "calcing the FV of the legs to calc the FV of the SGP is more important then CLV". A read of the database found 1,800 of 2,300 bets with no fair value when bet, 110 with a close, no scanned slip graded, and no leg's own result anywhere.
+
+- **Each leg's number** (`got`: `[{ v, hit, min, push? }]` in the legs' order): every NBA bet of box-score legs gets it once the game is final, Kalshi's and Polymarket's too (their result still comes from the account), and two-player slips, each leg put to its player by the label. Two-player Novig slips are now graded off the box score instead of by hand. The scanned slips (`slips.got`, new column) get the same, two-player slips included; a slip with a push is marked `push` with its legs' numbers. This is what checks a leg's fair value (do legs priced at 45% hit 45%?) apart from the correlation (does the pair hit as often as its r said, given its legs?).
+- **At bet time** (`nvBetCtx`, Bet button, Polymarket button and "I bet" notes): `game` (the row's event; a Kalshi stat event cut to the game, `26DEC02DENPHI`), `fvAt` (when the legs were last read off a book: the fair value's age at the bet), `shownX` (the price the board showed), `rIn` (devig_r, fit_r, the nest's r's, the three-leg pair r's, the model). An export's bet takes the game when it is matched to a row.
+- **The close**: a review that can't price a bet again (Isaiah Joe's 25+ PRA slips, the Kalshi NFL notes) now keeps why (`closeMiss`) instead of nothing, and a close keeps the board's price for the slip then (`close.x`).
+- **The scans' readings put on the bets** (`nvLedgerFill`, with the results every half hour): an hour into a game, each bet's slip is looked up in the database's readings (by its legs, or its board's key) and gets `closeScan` (the last reading before the start: fair value and the book's price, the same measure on every board), the close where the review gave none (`src: 'scan'`), and a fair value when bet where none was kept (the reading nearest before the bet, within six hours: `p0src: 'scan'`). Only from the readings on: the database's readings began 12-2.
+- **Checked** (local): the leg grader against ESPN's final box scores of 12-2 (Miller + White: 12 and 25 points, lost; Spencer 7 reb, 5 ast, won; Joe 15 pts, 16 PRA, lost on the PRA leg); a game not final waits; the game cut off a Kalshi event. **Not checked**: the database writes and the fill against Postgres (no database here): they run on the next deploy.
+
 ### Pikkit sync, step 1: connect and test
 Max, 12-3: see if you can sync from Pikkit (Novig's API has no route for the parlays placed in the app; Pikkit reads them).
 

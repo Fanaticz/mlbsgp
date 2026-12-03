@@ -31,9 +31,13 @@ CREATE TABLE IF NOT EXISTS scans (
   id bigserial PRIMARY KEY, slip bigint NOT NULL REFERENCES slips(id) ON DELETE CASCADE, at timestamptz NOT NULL,
   board text NOT NULL, book text NOT NULL, p real, x real, r real, novig_x real, kalshi_x real,
   UNIQUE (slip, board, at));
+-- got: each leg's own number off the box score (12-3: a leg's hit or miss, apart from the slip's, is what checks a
+-- leg's fair value and the correlation between them), and the player's minutes: [{ v, hit, min }] in the legs' order.
+ALTER TABLE slips ADD COLUMN IF NOT EXISTS got jsonb;
+CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
 CREATE OR REPLACE VIEW scan_ev AS
   SELECT c.id, c.at, c.board, c.book, s.lg, s.day, s.player, s.team, s.label, s.kind, s.sig, s.starts, s.legs,
-         c.p, c.x, c.r, c.novig_x, c.kalshi_x, c.p * c.x - 1 AS ev, s.res
+         c.p, c.x, c.r, c.novig_x, c.kalshi_x, c.p * c.x - 1 AS ev, s.res, s.got
     FROM scans c JOIN slips s ON s.id = c.slip;
 `;
 let ready = null;
@@ -82,16 +86,28 @@ async function flush() {
 if (on) setInterval(() => { flush(); }, 5000).unref();
 
 // The slips with no result yet whose game is over: [{ id, player, legs, starts }]
+// (two players' slips too, 12-3: each leg is put to its player by the label)
 async function ungraded(lg) {
   if (!(await init())) return [];
-  const r = await pool.query(`SELECT id, player, legs, extract(epoch FROM starts) * 1000 AS starts FROM slips
-    WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '10 days' AND position(' + ' in player) = 0 LIMIT 20000`, [lg]);
-  return r.rows.map(s => ({ id: s.id, player: s.player, legs: s.legs || [], starts: Number(s.starts) }));
+  const r = await pool.query(`SELECT id, player, label, kind, legs, extract(epoch FROM starts) * 1000 AS starts FROM slips
+    WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '10 days' LIMIT 20000`, [lg]);
+  return r.rows.map(s => ({ id: s.id, player: s.player, label: s.label || '', kind: s.kind || '', legs: s.legs || [], starts: Number(s.starts) }));
 }
-async function grade(list) {   // [{ id, res, note }]
+async function grade(list) {   // [{ id, res, note, got }]
   if (!list.length || !(await init())) return;
-  await pool.query(`UPDATE slips s SET res = g.res, note = g.note, graded = now()
-    FROM jsonb_to_recordset($1::jsonb) AS g(id bigint, res text, note text) WHERE s.id = g.id`, [JSON.stringify(list)]);
+  await pool.query(`UPDATE slips s SET res = g.res, note = g.note, got = g.got, graded = now()
+    FROM jsonb_to_recordset($1::jsonb) AS g(id bigint, res text, note text, got jsonb) WHERE s.id = g.id`, [JSON.stringify(list)]);
+}
+// The readings of some slips (by sig) between two times, oldest first: [{ sig, at (ms), board, book, p, x, r }].
+// What a bet with no fair value kept is given its fair value when bet and its close by (server.js: nvLedgerFill).
+async function readings(sigs, from, to) {
+  if (!sigs.length || !(await init())) return [];
+  try {
+    const r = await pool.query(`SELECT s.sig, extract(epoch FROM c.at) * 1000 AS at, c.board, c.book, c.p, c.x, c.r
+      FROM slips s JOIN scans c ON c.slip = s.id
+      WHERE s.sig = ANY($1) AND c.at >= to_timestamp($2 / 1000.0) AND c.at <= to_timestamp($3 / 1000.0) ORDER BY c.at`, [sigs, from, to]);
+    return r.rows.map(o => ({ sig: o.sig, at: Number(o.at), board: o.board, book: o.book, p: o.p, x: o.x, r: o.r }));
+  } catch (e) { say('readings not read', e); return []; }
 }
 
 // ---- bets ----
@@ -142,4 +158,4 @@ async function stats() {
     q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
   return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, ungraded, grade, syncBets, loadBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, ungraded, grade, readings, syncBets, loadBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
