@@ -5449,6 +5449,7 @@ app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
 const NV_PK_REGION = String(process.env.PIKKIT_REGION || 'KS').trim().toUpperCase();   // the state the books are priced in
 const NV_PKSGP = new Map();   // `${league}:${key}` -> { at, starts, books, why, legs }
 const NV_PK_PLAYER = new Map();   // nvNorm(name) -> { at, id, odds }
+const NV_PK_PID = new Map();   // nvNorm(name) -> { at, id }: his Pikkit id, from its search
 let NV_PK_BUSY = false;
 const nvPkOdds = v => {   // a book's price as decimal: Pikkit sends decimal (its bets' odds) or American, as a number or text
   if (v && typeof v === 'object') v = v.decimal != null ? v.decimal : v.value != null ? v.value : v.american;
@@ -5517,17 +5518,22 @@ function nvPkShape(x) {
 async function nvPkPlayer(sid, name) {
   const k = nvNorm(name), hit = NV_PK_PLAYER.get(k);
   if (hit && Date.now() - hit.at < 5 * 60000) return hit;
-  const s = await nvPikkitGet('/search', { q: String(name).slice(0, 60) }, sid);
-  if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
-  let id = null;
-  const walk = (x, d) => {
-    if (id || !x || typeof x !== 'object' || d > 8) return;
-    if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
-    const nm = x.name || x.full_name || x.display_name || x.title;
-    if (x._id && nm && nvNorm(nm) === k && !x.home_team && !x.event_info) { id = String(x._id); return; }
-    Object.values(x).forEach(v => walk(v, d + 1));
-  };
-  walk(s.data, 0);
+  // the player's id is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
+  const known = NV_PK_PID.get(k);
+  let id = known && Date.now() - known.at < 12 * 3600 * 1000 ? known.id : null;
+  if (!id) {
+    const s = await nvPikkitGet('/search', { q: String(name).slice(0, 60) }, sid);
+    if (s.status === 401 || s.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+    const walk = (x, d) => {
+      if (id || !x || typeof x !== 'object' || d > 8) return;
+      if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
+      const nm = x.name || x.full_name || x.display_name || x.title;
+      if (x._id && nm && nvNorm(nm) === k && !x.home_team && !x.event_info) { id = String(x._id); return; }
+      Object.values(x).forEach(v => walk(v, d + 1));
+    };
+    walk(s.data, 0);
+    if (id) NV_PK_PID.set(k, { at: Date.now(), id });
+  }
   if (!id) return { at: Date.now(), id: null, why: 'Pikkit\'s search has no player named ' + name };
   const o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
   const out = { at: Date.now(), id, odds: o.status === 200 ? o.data : null, why: o.status === 200 ? null : 'Pikkit had no odds for ' + name + ' (' + o.status + ')' };
@@ -5678,6 +5684,134 @@ function nvPkOf(league, row) {
   if ((e.starts && e.starts <= Date.now()) || e.at < Date.now() - 36 * 3600 * 1000) { NV_PKSGP.delete(league + ':' + row.key); return null; }
   return e;
 }
+// ---- Every sportsbook's two-way price on a player's lines, through Pikkit (Max, 12-3: "We could probably pull all
+// books lines via Pikkit instead of just fd and pinny. And just do average FV. Say which books."). A leg's fair value
+// was blended with Pinnacle's and FanDuel's own feeds only (sharp.py); Pikkit's bet slip prices one pick at every
+// linked book (its "Place Bet" screen): POST /betslip answers `straight`, one entry a pick, its `options` each
+// book's { institution_name, odds, suspended, adjustments } (adjustments: the book has the pick on another line, the
+// app's orange dot; not this line's price, left out). So for a player: his picks (GET /player/odds/{id}, read as legs
+// by nvPkOutcomes), the most even line of each stat and the next one (PIKKIT_SHARP_LINES), every Over in one slip and
+// every Under in another (no slip holds both sides of a line). A book with both sides of a line is a two-way price;
+// sharp.py takes each book's vig out and averages them. Novig, Kalshi, Polymarket and ProphetX are the exchanges'
+// side of the blend already and are left out here.
+// sharp.py (a scan's process) asks GET /api/internal/pikkit-lines?name=&wait= with the boot's key; an answer older
+// than NV_PKL_TTL is read again in the background, one player at a time, NV_PKL_GAP apart. A pass does not wait (its
+// players come in on the next pass); a row's refresh waits a few seconds.
+const NV_PKL = new Map();   // nvNorm(name) -> { at, lines: { stat: { line: { book: [q over, q under] } } }, names: { book: label }, why }
+const NV_PKL_Q = [], NV_PKL_WAIT = new Map();   // names to read; nvNorm(name) -> [resolve]
+let NV_PKL_RUN = false, NV_PKL_LAST = 0;
+const NV_PKL_TTL = 5 * 60000, NV_PKL_OLD = 15 * 60000, NV_PKL_GAP = 300;
+const NV_PKL_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_SHARP_LINES) || 2));
+const NV_PKL_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'rry']);
+const NV_PK_EXCH = /novig|kalshi|polymarket|prophet/i;
+// a book's short key and the name the page shows ("FD, Pinny, DK")
+const NV_PK_BOOKS = [[/fanduel/i, 'fd', 'FD'], [/draft\s*kings/i, 'dk', 'DK'], [/pinnacle/i, 'pin', 'Pinny'], [/mgm/i, 'mgm', 'MGM'],
+  [/caesars/i, 'czr', 'CZR'], [/fanatics/i, 'fan', 'Fanatics'], [/espn|thescore|score\s*bet/i, 'espn', 'ESPN'], [/bet\s*365/i, '365', '365'],
+  [/hard\s*rock/i, 'hr', 'Hard Rock'], [/rivers/i, 'br', 'BetRivers'], [/circa/i, 'circa', 'Circa'], [/bally/i, 'bally', 'Bally'],
+  [/parx/i, 'parx', 'BetParx'], [/sporttrade/i, 'st', 'Sporttrade'], [/fliff/i, 'fliff', 'Fliff'], [/bovada/i, 'bov', 'Bovada'], [/betonline/i, 'bol', 'BetOnline']];
+function nvPkBook(name) {
+  const n = String(name || '').trim();
+  if (!n || NV_PK_EXCH.test(n)) return null;
+  const hit = NV_PK_BOOKS.find(([re]) => re.test(n));
+  return hit ? { key: hit[1], label: hit[2] } : { key: n.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || null, label: n.split(/\s+/)[0].slice(0, 14) };
+}
+const nvPkGap = async () => { const w = NV_PKL_LAST + NV_PKL_GAP - Date.now(); if (w > 0) await new Promise(ok => setTimeout(ok, w)); NV_PKL_LAST = Date.now(); };
+async function nvPkLinesRead(name) {
+  const sid = NV_PIKKIT.sid;
+  await nvPkGap();
+  const pl = await nvPkPlayer(sid, name);
+  if (!pl.id || !pl.odds) return { why: pl.why || 'Pikkit has nothing for ' + name };
+  // his picks by stat and line: { o, u } (the side's pick), and how even Pikkit's own two prices are
+  const by = {};
+  for (const p of nvPkOutcomes(pl.odds, name, true)) {
+    const st = NV_STAT1[p.L.stat] || String(p.L.stat || ''), ln = Number(p.L.line);
+    if (!NV_PKL_STATS.has(st) || p.L.line == null || !Number.isFinite(ln)) continue;
+    const S = by[st] || (by[st] = {}), e = S[ln] || (S[ln] = {});
+    e[nvLegSide(p.L) === 'under' ? 'u' : 'o'] = p;
+  }
+  const picked = [];   // per stat, its lines to ask, the most even first
+  for (const [st, ls] of Object.entries(by)) {
+    const two = Object.entries(ls).filter(([, e]) => e.o && e.u).map(([ln, e]) => {
+      const a = nvPkOdds(e.o.odds), b = nvPkOdds(e.u.odds);
+      return { st, ln: Number(ln), e, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 };
+    }).sort((x, y) => x.gap - y.gap || x.ln - y.ln);
+    if (two.length) picked.push(two.slice(0, NV_PKL_LINES));
+  }
+  if (!picked.length) return { why: 'Pikkit has no two-way line on ' + name, lines: {} };
+  const lines = {}, names = {};
+  const region = NV_PK_REGION || NV_PIKKIT.region || '';
+  for (let j = 0; j < NV_PKL_LINES; j++) {
+    for (const side of ['o', 'u']) {
+      const want = picked.map(s => s[j]).filter(Boolean).map(x => ({ id: x.e[side].id, st: x.st, ln: x.ln }));
+      if (!want.length) continue;
+      const ids = want.map(w => w.id).sort((a, b) => a.localeCompare(b));   // as the app sends them
+      await nvPkGap();
+      const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
+      if (bs.status === 401 || bs.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+      const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
+      straight.forEach((s, i) => {
+        const own = s && [s.outcome_id, s.parent_outcome_id, s.outcome && s.outcome._id, s.temp_data && s.temp_data.outcome_id].find(v => v != null && ids.includes(String(v)));
+        const w = want.find(x => x.id === String(own != null ? own : ids[i]));
+        if (!w || !Array.isArray(s.options)) return;
+        for (const o of s.options) {
+          const bk = nvPkBook(o.institution_name || o.name), x = nvPkOdds(o.odds);
+          const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
+          if (!bk || !bk.key || o.suspended || moved || !(x > 1)) continue;
+          const S = lines[w.st] || (lines[w.st] = {}), L = S[w.ln] || (S[w.ln] = {}), pair = L[bk.key] || (L[bk.key] = [null, null]);
+          pair[side === 'o' ? 0 : 1] = Math.round(10000 / x) / 10000;
+          names[bk.key] = bk.label;
+        }
+      });
+    }
+  }
+  // a book with only one side of a line is no two-way price
+  for (const st of Object.keys(lines)) for (const ln of Object.keys(lines[st])) {
+    for (const b of Object.keys(lines[st][ln])) if (!(lines[st][ln][b][0] > 0 && lines[st][ln][b][1] > 0)) delete lines[st][ln][b];
+    if (!Object.keys(lines[st][ln]).length) delete lines[st][ln];
+  }
+  return { lines, names };
+}
+async function nvPkLinesRun() {
+  if (NV_PKL_RUN) return;
+  NV_PKL_RUN = true;
+  try {
+    while (NV_PKL_Q.length && NV_PIKKIT) {
+      const name = NV_PKL_Q.shift(), k = nvNorm(name);
+      let r;
+      try { r = await nvPkLinesRead(name); }
+      catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) NV_PKL_Q.length = 0; }
+      const had = NV_PKL.get(k);
+      // a read that failed keeps the last good one for its time (an old read is still shown as no price past NV_PKL_OLD)
+      NV_PKL.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now() }));
+      (NV_PKL_WAIT.get(k) || []).forEach(ok => ok());
+      NV_PKL_WAIT.delete(k);
+    }
+  } finally { NV_PKL_RUN = false; }
+  if (NV_PKL.size > 2000) { const cut = Date.now() - 3 * 3600 * 1000; for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
+}
+function nvPkLinesAsk(name) {
+  const k = nvNorm(name), e = NV_PKL.get(k);
+  if (e && Date.now() - (e.tried || e.at) < NV_PKL_TTL) return false;
+  if (!NV_PKL_Q.some(n => nvNorm(n) === k)) NV_PKL_Q.push(name);
+  nvPkLinesRun();
+  return true;
+}
+const NV_SHARP_KEY = require('crypto').randomBytes(24).toString('hex');
+process.env.SHARP_PK_KEY = NV_SHARP_KEY;   // the scans' processes are started with this server's env
+process.env.SHARP_PK_URL = 'http://127.0.0.1:' + PORT;
+app.get('/api/internal/pikkit-lines', async (req, res) => {
+  if (!nvSame(String(req.get('x-sharp-key') || ''), NV_SHARP_KEY)) return res.status(403).json({ error: 'not for outside use' });
+  if (!NV_PIKKIT) return res.json({ off: true });
+  const name = String(req.query.name || '').trim().slice(0, 80), k = nvNorm(name);
+  if (!k) return res.status(400).json({ error: 'no name' });
+  const wait = Math.max(0, Math.min(15000, Number(req.query.wait) || 0));
+  if (nvPkLinesAsk(name) && wait) {
+    await new Promise(ok => { const t = setTimeout(ok, wait); NV_PKL_WAIT.set(k, (NV_PKL_WAIT.get(k) || []).concat(() => { clearTimeout(t); ok(); })); });
+  }
+  const e = NV_PKL.get(k);
+  if (!e || !e.lines || Date.now() - e.at > NV_PKL_OLD) return res.json({ pending: !e || NV_PKL_Q.some(n => nvNorm(n) === k), why: e ? e.why || null : null });
+  res.json({ at: e.at, lines: e.lines, names: e.names || {}, why: e.why || null });
+});
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};

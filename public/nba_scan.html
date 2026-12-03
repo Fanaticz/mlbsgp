@@ -1306,31 +1306,38 @@ function kslip(c, first, last) {
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 // The sportsbooks beside the exchanges (Max, 12-3: Hield Over 3.5 rebounds at +126 off Novig's book with the
-// books at +135): a leg's fair value is blended with Pinnacle's and FanDuel's two-way price on the same line
-// (sharp.py), and the leg carries what they posted (L.sharp: { ex, bk, warn, books: { pin: [over, under], fd } }).
-// The opened row shows each book's price on the leg's side; a slip with a leg where books and exchanges are over
-// 3 points apart is marked ⚠ and that leg is priced at the lower of the two.
-const SHARPBK = { pin: "Pin", fd: "FD" };
-// Each book's own fair value on the leg (Max, 12-3: "why dont we show piny and FD FVs? those are nice to look at
-// on every slip"): vig out, on the leg's side (L.sharp.fv). A book with no line on the leg's own number shows its
-// nearest line within 3, with that line (L.sharp.near): shown, never blended in.
+// books at +135): a leg's fair value is blended with the sportsbooks' two-way price on the same line (sharp.py),
+// and the leg carries what they posted (L.sharp: { ex, bk, bu, warn, books: { fd: [over, under], ... }, fv, nm }).
+// Every book Pikkit links (Max, 12-3: "pull all books lines via Pikkit instead of just fd and pinny. And just do
+// average FV. Say which books. (FD, Pinny, DK)"): the books' FV is the average of each one's, vig out, and the leg
+// says which books it is ("books −128 (FD, Pinny, DK)"); hover: each book's FV and posted price. A slip with a leg
+// where books and exchanges are over 3 points apart is marked ⚠ and that leg is priced at the lower of the two.
+const SHARPBK = { pin: "Pinny", fd: "FD" };   // a row from before the books were named (L.sharp.nm)
+// A book with no line on the leg's own number shows its nearest line within 3, with that line (L.sharp.near):
+// shown, never blended in.
 const amOf = q => q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null;
 const amTxt = v => v == null ? "" : (v > 0 ? "+" : "−") + Math.abs(v);
 const legSide = L => (L.side === "under" || L.yes === false ? 1 : 0);
 function sharpText(L) {
   const s = L.sharp; if (!s) return "";
-  const i = legSide(L), bks = Object.keys(SHARPBK);
+  const i = legSide(L), nm = b => (s.nm && s.nm[b]) || SHARPBK[b] || b;
+  // Pinny and FD first, then the rest as they came
+  const order = o => Object.keys(o || {}).sort((a, b) => (a === "pin" ? -2 : a === "fd" ? -1 : 0) - (b === "pin" ? -2 : b === "fd" ? -1 : 0));
   if (s.fv || s.books) {
-    // each book's fair; a row from before the note carried them shows the books' blend and the posted prices
-    const t = s.fv ? bks.filter(b => s.fv[b]).map(b => `${SHARPBK[b]} ${amTxt(amOf(s.fv[b][i]))}`).join(" · ")
-      : `books ${amTxt(amOf(i ? s.bu : s.bk))}`;
-    const posted = s.books ? bks.filter(b => s.books[b]).map(b => `${SHARPBK[b]} ${amTxt(s.books[b][i])}`).join(", ") : "";
-    return t ? ` <small title="Each sportsbook's fair value on this line, vig out${posted ? " (posted: " + posted + ")" : ""}. The leg's fair value is a blend of the exchanges' books and these${s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : ""}.">· ${t}${s.warn ? " ⚠" : ""}</small>` : "";
+    const bks = order(s.fv || s.books), avg = i ? s.bu : s.bk;
+    const each = s.fv ? bks.filter(b => s.fv[b]).map(b => `${nm(b)} ${amTxt(amOf(s.fv[b][i]))}` + (s.books && s.books[b] ? ` (posted ${amTxt(s.books[b][i])})` : "")).join(", ") : "";
+    const t = avg > 0 && avg < 1 ? `books ${amTxt(amOf(avg))} (${bks.map(nm).join(", ")})` : "";
+    return t ? ` <small title="${esc("The sportsbooks' fair value on this line: the average of each book's own, vig out" + (each ? ". " + each : "") + ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".")}">· ${esc(t)}${s.warn ? " ⚠" : ""}</small>` : "";
   }
   if (s.near) {
-    // the leg's line is L.line (Over x.5 is "x+1+"); the book's is shown as o / u that line
-    const t = bks.filter(b => s.near[b]).map(b => `${SHARPBK[b]} ${i ? "u" : "o"}${s.near[b].line} ${amTxt(amOf(s.near[b].fv[i]))}`).join(" · ");
-    return t ? ` <small class="near" title="No sportsbook posts this leg's own line: each book's nearest line, its fair value vig out. Another line is another price, so it is shown only, not blended in.">· ${t}</small>` : "";
+    // the leg's line is L.line (Over x.5 is "x+1+"); the books' nearest lines, each line's books averaged: o / u that line
+    const by = {};
+    for (const b of order(s.near)) { const n = s.near[b]; (by[n.line] = by[n.line] || []).push(b); }
+    const ls = Object.keys(by).sort((a, b) => Math.abs(a - L.line) - Math.abs(b - L.line) || a - b).slice(0, 2);
+    const t = ls.map(ln => { const bs = by[ln], q = bs.reduce((a, b) => a + s.near[b].fv[i], 0) / bs.length;
+      return `${i ? "u" : "o"}${ln} ${amTxt(amOf(q))} (${bs.map(nm).join(", ")})`; }).join(" · ");
+    const each = order(s.near).map(b => `${nm(b)} ${i ? "u" : "o"}${s.near[b].line} ${amTxt(amOf(s.near[b].fv[i]))}`).join(", ");
+    return t ? ` <small class="near" title="${esc("No sportsbook posts this leg's own line: the books' nearest lines, each line's books averaged, vig out (" + each + "). Another line is another price, so it is shown only, not blended in.")}">· ${esc(t)}</small>` : "";
   }
   return "";
 }

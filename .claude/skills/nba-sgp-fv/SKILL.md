@@ -85,15 +85,25 @@ A leg's fair value is no longer the exchanges' alone. Max, 12-3: Hield Over 3.5 
 nearer), and Rattler 2+ passing TDs + Olave's touchdown showed +9.7% on a Fetch and -0.5% on
 its refresh.
 
-- **The books:** Pinnacle (guest API) and FanDuel (public site API), **two-way lines only**
-  (Max: "Don't do FD one way. Just two way"): NBA points, rebounds, assists, threes and the
-  combined stats; NFL yards, receptions, attempts, completions, passing TDs, and Pinnacle's
-  Over / Under 0.5 touchdowns. Matched on the player, the stat and the exact line. DraftKings
-  is not read (refused from the server since 11-27).
-- **The blend (`sharp.blend`):** exchanges 0.60, Pinnacle 0.25, FanDuel 0.15, each book devigged
-  worst case; a book with no line leaves its share to the rest. Books and exchanges more than
-  3 points of chance apart: each side takes the lower of the two and the leg is flagged (⚠ on
-  the row; the opened row shows each book's posted price). No book line: the exchanges', as before.
+- **The books, through Pikkit (Max, 12-3: "pull all books lines via Pikkit instead of just fd
+  and pinny. And just do average FV. Say which books"):** every book Pikkit links (FanDuel,
+  DraftKings, Pinnacle, BetMGM, Caesars, Fanatics...). The server reads each player's picks and
+  Pikkit's bet slip answers each book's price on a pick (`straight[i].options`); the most even
+  line of each stat and the next (`PIKKIT_SHARP_LINES`, 2), every Over in one slip and every
+  Under in another, a player read again every 5 minutes, one at a time, 0.3 s apart
+  (`server.js` `nvPkLinesRead`). A price Pikkit marks adjusted (the book has the pick on
+  another line: the app's orange dot) is left out, so is a book with one side only. Not
+  Novig, Kalshi, Polymarket or ProphetX (the exchanges' side already). `sharp.py` asks
+  `GET /api/internal/pikkit-lines` with the key the server started it with; a pass does not
+  wait for a player not read yet (he is in on the next pass), a row's refresh waits up to 6 s.
+  Pinnacle's guest API and FanDuel's site API are still read and fill in where Pikkit has no
+  price from that book (or Pikkit is not connected). **Two-way lines only** (Max: "Don't do FD
+  one way. Just two way"). Matched on the player, the stat and the exact line.
+- **The blend (`sharp.blend`):** each book devigged worst case; the books' FV is the plain
+  average of the books', every book alike, and has 0.40 beside the exchanges' 0.60 (0.20 when
+  one book posts the line). Books and exchanges more than 3 points of chance apart: each side
+  takes the lower of the two and the leg is flagged (⚠ on the row). No book line: the
+  exchanges', as before.
 - **Where:** Novig's ladder rows are blended as they are read (`novig.sharpen`; the book's own
   values stay on the row as `xo` / `xu`), and `scan.two_books` blends once after weighing
   Novig's book and Kalshi's, so every board and `price.py ... novig` get it. A line only
@@ -106,11 +116,11 @@ its refresh.
   Kalshi's, so one slip had two fair values (the Olave swing). Both now go through
   `two_books`. Checked 12-3 on 60 NFL slips: a refresh moved a slip's chance by up to 2.5%
   before, 0.2% after.
-- **Shown on the page (Max, 12-3):** every leg chip has each book's own fair value on the leg's
-  side, vig out ("Pin +116 · FD +112"); where no book posts the leg's own number, each book's
-  nearest line within 3 with its fair ("Pin o17.5 −115 · FD o18.5 +105": shown, never blended).
-  The opened row of a two-leg slip shows "Sportsbooks' FV: Pin +128 (+6.8% at 2.44x) · FD +125"
-  wherever a book has every leg's own line: its legs joined at the r that gives the row's own fair.
+- **Shown on the page (Max, 12-3):** every leg chip has the books' average fair value on the
+  leg's side, vig out, and which books it is: "books −122 (Pinny, FD, Fanatics)" (hover: each
+  book's FV and posted price). Where no book posts the leg's own number, the nearest lines
+  within 3, each line's books averaged: "o7.5 +139 (FD, DK) · o6.5 −124 (Pinny, Fanatics)"
+  (shown, never blended).
 - `python3 sharp.py "Buddy Hield"` prints what the books post; `SHARP_BLEND=0` turns the
   blend off.
 - First slate, old against new (dry runs, 12-3): NFL 45% of legs had a book line, 15 flagged,

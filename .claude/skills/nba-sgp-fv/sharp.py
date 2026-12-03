@@ -11,17 +11,28 @@ rebounds read +126 off Novig's book with the sharp screen at +135, and the slip 
 priced again at -0.5%.
 
 The books read, two-way lines only (Max: "Don't do FD one way. Just two way"):
+  Pikkit     every book linked there (Max, 12-3: "pull all books lines via Pikkit instead of
+             just fd and pinny. And just do average FV. Say which books"): the server reads
+             each player's picks and Pikkit's bet slip answers every book's price on each
+             (server.js, nvPkLinesRead): FanDuel, DraftKings, Pinnacle, BetMGM, Caesars,
+             Fanatics... the most even line of each stat and the next. Not Novig, Kalshi,
+             Polymarket or ProphetX: the exchanges' side already. Asked of the server with
+             the key it started this process with (SHARP_PK_URL, SHARP_PK_KEY); a pass does
+             not wait for a player not read yet (he comes in on the next pass), a row's
+             refresh waits up to PK_WAIT.
   Pinnacle   its guest API, two calls a league: NBA points, rebounds, assists, threes, PRA;
              NFL yards, receptions, attempts, completions, passing TDs and Over / Under 0.5
-             touchdowns (a two-way anytime touchdown).
-  FanDuel    its public site API: each player's Over / Under main line a stat.
+             touchdowns (a two-way anytime touchdown). Used where Pikkit has no Pinnacle price.
+  FanDuel    its public site API: each player's Over / Under main line a stat. Used where
+             Pikkit has no FanDuel price.
 A book's pair is devigged worst case (sgp.devig_worst), as every book here is.
 
-The blend (blend): the exchanges' fair value keeps W_EXCH (0.60), Pinnacle has 0.25 and
-FanDuel 0.15; a book with no line on the leg leaves its share to the rest (FanDuel alone:
-exchanges 0.80, FanDuel 0.20). Where the books' own blend and the exchanges' are more than
-GAP (3 points of chance) apart, each side takes the lower of the two and the leg is flagged
+The blend (blend): the books' fair value is the plain average of each book's own (every
+book alike); it has W_BOOKS (0.40) beside the exchanges' 0.60, or W_ONE (0.20) when one
+book posts the line. Where the books' average and the exchanges' are more than GAP (3
+points of chance) apart, each side takes the lower of the two and the leg is flagged
 (note["warn"]): the page shows it. A leg with no book line is the exchanges' as it was.
+The note names the books (note["nm"]), for the page: "books -128 (FD, Pinny, DK)".
 
 A leg is matched on the player's name, the stat and the exact line. Read once a league and
 kept CACHE_S on disk (a refresh is a process of its own). SHARP_BLEND=0 turns it all off.
@@ -33,6 +44,8 @@ import re
 import sys
 import tempfile
 import time
+import urllib.parse
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -43,11 +56,15 @@ import pinnacle  # noqa: E402  get
 import sgp  # noqa: E402  devig_worst, american
 
 ON = os.environ.get("SHARP_BLEND", "1") != "0"
-W_EXCH, W = 0.60, {"pin": 0.25, "fd": 0.15}
+W_EXCH, W_BOOKS, W_ONE = 0.60, 0.40, 0.20
+EXCH = {"novig", "kalshi", "polymarket", "prophetx"}   # the exchanges' side of the blend, never a book here
 GAP = 0.03
 CACHE_S = 300
 CACHE = os.path.join(tempfile.gettempdir(), "nba_sgp_sharp.json")
-NAME = {"pin": "Pinnacle", "fd": "FanDuel"}
+NAME = {"pin": "Pinny", "fd": "FD"}   # (and every book Pikkit names: _PK_NAMES)
+PK_URL, PK_KEY = os.environ.get("SHARP_PK_URL"), os.environ.get("SHARP_PK_KEY")
+PK_WAIT = 6000   # ms a row's refresh waits on Pikkit for a player it hasn't read
+_PKM, _PK_NAMES = {}, {}   # norm(name) -> (when asked, {stat: {line: {book: [q over, q under]}}} or None); book -> its name
 PIN_LEAGUE = {"nba": 487, "nfl": 889}
 PIN_STATS = {"nba": {"Points": "pts", "Rebounds": "reb", "Assists": "ast", "Threes Made": "tpm", "3 Point FG": "tpm",
                      "Pts & Rebs & Asts": "pra", "Pts+Rebs+Asts": "pra"},
@@ -217,13 +234,56 @@ def load(league, name=None):
     return out
 
 
+def pikkit(name, league):
+    """{stat: {line: {book: [q over, q under]}}} of every book Pikkit has on the player, from the server
+    (it reads Pikkit; this process only asks it). {} where it has none yet, or Pikkit is not connected."""
+    if not ON or not PK_URL or not PK_KEY or not name:
+        return {}
+    nm = novig.norm(name)
+    hit = _PKM.get(nm)
+    if hit and time.time() - hit[0] < (120 if hit[1] else 30):
+        return hit[1] or {}
+    # a row's refresh (a few names in this process) waits for him; a pass (the server starts it with NV_QUOTES=1) does not
+    wait = 0 if os.environ.get("NV_QUOTES") == "1" or league in _MEM or len(_NAMES.get(league, ())) > ASKED else PK_WAIT
+    got = None
+    try:
+        q = urllib.parse.urlencode({"name": name, "wait": wait})
+        req = urllib.request.Request(f"{PK_URL}/api/internal/pikkit-lines?{q}", headers={"X-Sharp-Key": PK_KEY})
+        with urllib.request.urlopen(req, timeout=wait / 1000 + 4) as r:
+            j = json.load(r)
+        if j.get("lines") is not None:
+            got = {st: {str(float(ln)): {b: q for b, q in bk.items() if b not in EXCH} for ln, bk in ls.items()}
+                   for st, ls in j["lines"].items()}
+            _PK_NAMES.update(j.get("names") or {})
+    except Exception as e:  # noqa: BLE001  the server being busy must not stop a price
+        ERRORS["pikkit"] = f"{type(e).__name__}: {e}"[:160]
+    _PKM[nm] = (time.time(), got)
+    return got or {}
+
+
+def _all(name, stat, league):
+    """{line: {book: [q over, q under]}} for his stat: Pikkit's books, with Pinnacle's and FanDuel's own
+    feeds where Pikkit has no price from them."""
+    nm = novig.norm(name)
+    own = (load(league, nm).get(nm) or {}).get(stat, {})
+    pk = pikkit(name, league).get(stat, {})
+    out = {ln: dict(bk) for ln, bk in pk.items()}
+    for ln, bk in own.items():
+        for b, q in bk.items():
+            out.setdefault(ln, {}).setdefault(b, q)
+    return out
+
+
+def book_name(b):
+    return _PK_NAMES.get(b) or NAME.get(b) or b
+
+
 def lines(name, stat, line, league=None):
     """{book: [q over, q under]} the books post on this exact line, or {}."""
     league = league or league_of(stat)
     if not ON or not league or line is None:
         return {}
-    nm = novig.norm(name)
-    return (load(league, nm).get(nm) or {}).get(stat, {}).get(str(float(line)), {})
+    return _all(name, stat, league).get(str(float(line)), {})
 
 
 def blend(fo, fu, name, stat, line, league=None):
@@ -235,13 +295,14 @@ def blend(fo, fu, name, stat, line, league=None):
     except Exception as e:  # noqa: BLE001  never between a leg and its price
         print(f"sharp: {type(e).__name__}: {e}", file=sys.stderr)
         got = {}
-    got = {b: q for b, q in got.items() if b in W and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1}
+    got = {b: q for b, q in got.items() if b not in EXCH and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1}
     if not got:
         near = nearest(name, stat, line, league) if fo is not None else {}
-        return fo, fu, ({"warn": False, "near": near} if near else None)
-    w = sum(W[b] for b in got)
+        return fo, fu, ({"warn": False, "near": near, "nm": {b: book_name(b) for b in near}} if near else None)
+    # every book alike: the books' fair value is the average of each one's own (Max, 12-3: "just do average FV")
+    w = W_BOOKS if len(got) > 1 else W_ONE
     fair = {b: sgp.devig_worst(q[0], q[1]) for b, q in got.items()}
-    bo, bu = sum(W[b] * fair[b][0] for b in got) / w, sum(W[b] * fair[b][1] for b in got) / w
+    bo, bu = sum(f[0] for f in fair.values()) / len(fair), sum(f[1] for f in fair.values()) / len(fair)
     warn = abs(fo - bo) > GAP or (fu is not None and abs(fu - bu) > GAP)
     if warn:
         no, nu = min(fo, bo), None if fu is None else min(fu, bu)
@@ -251,7 +312,8 @@ def blend(fo, fu, name, stat, line, league=None):
     note = {"ex": round(fo, 4), "bk": round(bo, 4), "bu": round(bu, 4), "warn": bool(warn),   # bk / bu: the books' fair Over / Under
             "books": {b: [sgp.american(q[0]), sgp.american(q[1])] for b, q in got.items()},
             # each book's own fair Over / Under (vig out), for the page: every leg's chip and the slip's per-book FV
-            "fv": {b: [round(f[0], 4), round(f[1], 4)] for b, f in fair.items()}}
+            "fv": {b: [round(f[0], 4), round(f[1], 4)] for b, f in fair.items()},
+            "nm": {b: book_name(b) for b in fair}}   # the books' names, for the page: "(FD, Pinny, DK)"
     return no, nu, note
 
 
@@ -266,16 +328,16 @@ def nearest(name, stat, line, league=None):
     if not ON or not league or line is None:
         return {}
     try:
-        stats = load(league, novig.norm(name)).get(novig.norm(name)) or {}
+        ls = _all(name, stat, league)
     except Exception:  # noqa: BLE001
         return {}
     out = {}
-    for ln, bk in (stats.get(stat) or {}).items():
+    for ln, bk in ls.items():
         d = abs(float(ln) - float(line))
         if d == 0 or d > NEAR:
             continue
         for b, q in bk.items():
-            if b in W and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1 and (b not in out or d < abs(out[b]["line"] - float(line))):
+            if b not in EXCH and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1 and (b not in out or d < abs(out[b]["line"] - float(line))):
                 f = sgp.devig_worst(q[0], q[1])
                 out[b] = {"line": float(ln), "fv": [round(f[0], 4), round(f[1], 4)]}
     return out
@@ -295,11 +357,11 @@ def main():
                 for line, bk in sorted(ls.items(), key=lambda x: float(x[0])):
                     if len(sys.argv) > 3 and float(line) != float(sys.argv[3]):
                         continue
-                    text = " · ".join(f"{NAME[b]} {sgp.american(q[0]):+d} / {sgp.american(q[1]):+d}" for b, q in sorted(bk.items()))
+                    text = " · ".join(f"{book_name(b)} {sgp.american(q[0]):+d} / {sgp.american(q[1]):+d}" for b, q in sorted(bk.items()))
                     fo, _, note = blend(0.5, 0.5, nm, stat, float(line), league)
                     print(f"{nm} {stat} {line}: {text}  ->  books' fair Over {sgp.american(note['bk']):+d}")
     for b, e in ERRORS.items():
-        print(f"{NAME[b]} failed: {e}")
+        print(f"{book_name(b)} failed: {e}")
 
 
 if __name__ == "__main__":
