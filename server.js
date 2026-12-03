@@ -2682,6 +2682,11 @@ const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 
 const NV_BOOKS4 = ['novig', 'kalshi', 'polymarket', 'prophetx'];
 const nvBook4 = league => (nvPoly(league) ? 'polymarket' : nvKalshi(league) ? 'kalshi' : nvPx(league) ? 'prophetx' : league === 'dknba' ? null : 'novig');
 const NV_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// A board row's slip as any board words it: the player, and each leg's stat, line and side. '' where a leg has no
+// stat and line to say it by. The same slip on two books' boards has the same one.
+const nvLegSig = L => { const st = NV_STAT1[L.stat] || L.stat, ln = Number(L.line); return st + '|' + (Number.isFinite(ln) ? ln : '') + '|' + (L.side === 'under' || L.yes === false ? 'under' : 'over'); };
+const nvSlipSig = row => (row && row.player && Array.isArray(row.legs) && row.legs.length && row.legs.every(L => L && L.stat && (Number.isFinite(Number(L.line)) || L.stat === 'dd'))
+  ? nvNorm(String(row.player)) + ':' + row.legs.map(nvLegSig).sort().join(',') : '');
 const NV_XPROPS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk']);
 const NV_XSAME_MS = 12 * 3600 * 1000;   // two books' start times for one game are within this (Kalshi's is worked out)
 // novig.norm in novig.py: "P.J. Washington" and "PJ Washington Jr." are one key.
@@ -3888,9 +3893,7 @@ async function nvOpenBets(notes, kalshiOk) {
   // The same slip on any board (the same player, and each leg's stat, line and side), the newest copy: a board not
   // scanned for a while (a Polymarket board is fetched by hand) holds a fair value the boards on Auto-scan have
   // moved on from (Max, 12-3: My bets at +194 off the Polymarket board two hours old, the Novig board at +180).
-  const legSig = L => { const st = NV_STAT1[L.stat] || L.stat, ln = Number(L.line); return st + '|' + (Number.isFinite(ln) ? ln : '') + '|' + (L.side === 'under' || L.yes === false ? 'under' : 'over'); };
-  const slipSig = row => (row && row.player && Array.isArray(row.legs) && row.legs.length && row.legs.every(L => L && L.stat && (Number.isFinite(Number(L.line)) || L.stat === 'dd'))
-    ? nvNorm(String(row.player)) + ':' + row.legs.map(legSig).sort().join(',') : '');
+  const legSig = nvLegSig, slipSig = nvSlipSig;
   const newestOf = new Map();
   for (const x of board) { const k = slipSig(x.row), had = k && newestOf.get(k); if (k && (x.row.fair_x > 1 || (x.row.j > 0 && x.row.j < 1)) && (!had || (x.row.at || 0) > (had.row.at || 0))) newestOf.set(k, x); }
   const onBoard = (league, key) => { const hit = board.filter(x => x.league === league && x.row.key === key).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0]; return hit ? hit.row : null; };
@@ -5302,18 +5305,43 @@ app.post('/api/nba/books-fetch', (req, res) => {
     const row = B.rows.get(String(key)) || row0;
     // a Ladder row's ↻ has just asked Kalshi for it
     const ask = NV_BOOKS4.filter(b => (b !== book || noOwn) && !(ladder && b === 'kalshi' && !ownWhy));
-    let out = '', err = '', done = false, timer = null, proc;
-    const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); res.status(code).json(body); };
-    try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'] }); }
-    catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-    timer = setTimeout(() => { proc.kill(); finish(504, { error: 'the books did not answer' }); }, 100 * 1000);
-    proc.stdout.on('data', c => { out += c; });
-    proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-    proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
-    proc.on('close', () => {
-      let r = null;
-      try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-      if (!r || !r.books) return finish(502, { error: err.trim().split('\n').pop() || 'no answer' });
+    // The same slip on another book's board (Max, 12-3: a Novig NFL row's Kalshi and Polymarket "—", the slip
+    // bought on Polymarket at 3.66x): that board's row carries the book's own markets, and the book is asked by
+    // them. The others by the row's own legs (scan_books: Novig's ids, else one player's NBA props by name).
+    const sig = nvSlipSig(row), alt = {};
+    if (sig) for (const [k, Bx] of NV_BOARDS) {
+      const lg = k.split(':')[0], bk = NV_LEAGUES.concat('nba').includes(lg) ? nvBook4(lg) : null;
+      if (!bk || bk === book || !ask.includes(bk)) continue;
+      for (const x of Bx.rows.values()) if (Array.isArray(x.legs) && x.legs.length && !(x.starts && x.starts <= Date.now()) && nvSlipSig(x) === sig && (!alt[bk] || (x.at || 0) > (alt[bk].row.at || 0))) alt[bk] = { league: lg, row: x };
+    }
+    let done = false, timer = null;
+    const procs = [];
+    const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); res.status(code).json(body); };
+    const run = input => new Promise(ok => {
+      let out = '', err = '', proc;
+      try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+      catch (e) { return ok({ err: 'could not start: ' + e.message }); }
+      procs.push(proc);
+      proc.stdout.on('data', c => { out += c; });
+      proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
+      proc.on('error', e => ok({ err: 'could not start: ' + e.message }));
+      proc.on('close', () => { let r = null; try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ } ok(r && r.books ? { r } : { err: err.trim().split('\n').pop() || 'no answer' }); });
+      proc.stdin.on('error', () => {});
+      proc.stdin.end(JSON.stringify(input));
+    });
+    timer = setTimeout(() => finish(504, { error: 'the books did not answer' }), 100 * 1000);
+    const rest = ask.filter(b => !alt[b]);
+    Promise.all([rest.length ? run({ row, book, league: NV_PY_LEAGUE(league), ask: rest }) : Promise.resolve({ r: { books: {} } })]
+      .concat(Object.entries(alt).map(([b, a]) => run({ row: a.row, book: b, league: NV_PY_LEAGUE(a.league), ask: [b] }).then(o => {
+        // (asked on its own board's row: what it said, or why not, is this book's answer)
+        if (o.r && o.r.books && o.r.books[b] && o.r.books[b].x > 1) o.r.books[b].via = a.league;
+        return o;
+      })))).then(outs => {
+      if (done) return;
+      const first = outs[0];
+      if (!first.r && !Object.keys(alt).length) return finish(502, { error: first.err });
+      const r = { books: Object.assign({}, ...outs.map(o => (o.r && o.r.books) || {})) };
+      for (const b of rest) if (!r.books[b] && first.err) r.books[b] = { why: first.err.slice(0, 200), at: Date.now() / 1000, soft: true };
       const sigs = nvSigs(league, row);
       if (noOwn && r.books[book] && !(r.books[book].x > 1)) ownWhy = String(r.books[book].why || 'no price').slice(0, 200);
       for (const b of NV_BOOKS4) {
@@ -5332,8 +5360,6 @@ app.post('/api/nba/books-fetch', (req, res) => {
       if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
       finish(200, { row: served, own: ownWhy, asked: ask, now: Date.now() });
     });
-    proc.stdin.on('error', () => {});
-    proc.stdin.end(JSON.stringify({ row, book, league: NV_PY_LEAGUE(league), ask }));
   });
 });
 

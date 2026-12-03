@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Fetch all 4 books: a book that a board of its own lists the same slip on (same player, legs' stat/line/side) is asked by that board's row, with its own markets. Before, a book other than the row's was found only for one player's NBA props, so a Novig NFL row showed Kalshi/Polymarket "—" even for a slip bought on Polymarket (Kenneth Walker, Mahomes 22+ CMP · 3+ REC). Slip signature moved to nvSlipSig (shared with My bets).
+
 - Kalshi NFL lines board: each game line keeps Novig's outcome ids even when Novig's book on it is too wide (or one-sided) to price the leg off. A slip with such a leg (Goff 3+ pass TDs + DET team total Over 31.5: Novig's 31.5 book is 7c wide) had no Novig id for it, so neither the board nor Fetch all 4 books could ask Novig (it quotes 3.12x).
 
 - My bets: a bet whose own board was not scanned again (a Polymarket board is fetched by hand) takes the fair value of the same slip (same player, legs' stat/line/side) from whichever board read it last, when that is 10+ min newer: the Novig board on Auto-scan had Kenneth Walker at +180 while the Polymarket board's copy was +194 from 2h before. The card says which board and when. CLV still uses the bet's own board's price.
