@@ -6027,12 +6027,25 @@ const nvPkGap = async () => { const w = NV_PKL_LAST + NV_PKL_GAP - Date.now(); i
 // ones, so a slip on an alt line gets the books' price on its own line (Max, 12-3: Henderson's 15+ points showed only
 // the books' 14+ and 13+, Pikkit's two most even lines).
 const NV_PKL_WANT = 4;   // a stat's slip lines asked at most, the nearest the most even first
+// A leg's own player when it is a teammate's named by his last name alone (Max, 12-3: "Mahomes 22+ CMP" on Travis
+// Kelce's slip was counted as Kelce's line, so Mahomes's books were never asked for 21.5): that last name, else ''.
+function nvPkMateLast(L, r) {
+  if (!L || L.who) return '';
+  const m = String(L.text || '').trim().match(/^([A-Z][A-Za-z.'-]+)\s/);
+  if (!m || /^(over|under|anytime|no|yes|u\d.*)$/i.test(m[1])) return '';
+  const last = nvLastName(m[1]);
+  return last && !String(r.player || '').split(' + ').some(n => nvLastName(n) === last) ? last : '';
+}
 function nvPkWantLines(name) {
-  const me = nvNorm(name), out = {};
+  const me = nvNorm(name), myLast = nvLastName(name), out = {}, mine = [];
+  // his own slips' start times: a teammate's leg naming his last name is his where its slip's game is his
+  for (const B of NV_BOARDS.values()) if (B && B.rows) for (const r of B.rows.values()) if (r && r.starts && String(r.player || '').split(' + ').some(n => nvNorm(n) === me)) mine.push(Number(r.starts));
   for (const B of NV_BOARDS.values()) {
     if (!B || !B.rows) continue;
     for (const r of B.rows.values()) for (const L of (r && Array.isArray(r.legs) ? r.legs : [])) {
-      if (!L || L.line == null || nvNorm(L.who || r.player) !== me) continue;
+      if (!L || L.line == null) continue;
+      const mate = nvPkMateLast(L, r);
+      if (mate ? !(mate === myLast && r.starts && mine.some(t => Math.abs(t - Number(r.starts)) <= 15 * 60000)) : nvNorm(L.who || r.player) !== me) continue;
       const st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
       if (NV_PKL_STATS.has(st) && Number.isFinite(ln)) (out[st] || (out[st] = new Set())).add(ln);
     }
@@ -6164,6 +6177,19 @@ function nvPkLinesWarm() {
     for (const n of String(r.player || '').split(' + ')) if (n.trim()) names.add(n.trim());
     for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) names.add(String(L.who).trim());
   } }
+  // a teammate named by his last name alone on another's slip ("Mahomes 22+ CMP" on Kelce's) is read too: the player
+  // of that last name on the same league's slips whose game starts within 15 minutes of it
+  const seen = [], mates = [];
+  for (const [bk, B] of NV_BOARDS) {
+    let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
+    if (lg !== 'nba' && lg !== 'nfl') continue;
+    for (const r of (B.rows || new Map()).values()) {
+      if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
+      for (const n of String(r.player || '').split(' + ')) if (n.trim()) seen.push({ lg, at: Number(r.starts) || 0, n: n.trim() });
+      for (const L of r.legs || []) { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, at: Number(r.starts) || 0, last }); }
+    }
+  }
+  for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) names.add(x.n);
   let n = 0;
   for (const name of names) if (nvPkLinesAsk(name)) n++;
   if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + names.size + ' on the boards');

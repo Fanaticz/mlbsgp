@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- The legs' book fair values for a teammate's leg (Max, 12-3: "yes. fix that. why would we not"). The scanners already ask Pikkit's books for a teammate's leg under his full name (the QB's own Novig markets, "Patrick Mahomes"); Mahomes's had none because every Pikkit read of him answered 500 (fixed above). What was left: the lines asked of Pikkit for a player (`nvPkWantLines`) counted "Mahomes 22+ CMP" on Travis Kelce's slip as Kelce's line, so Mahomes's books were never asked for 21.5 unless it was one of his two most even lines. A leg that starts with another player's last name is now his, where his own slips' game starts within 15 minutes of it, and the read-ahead queues him. Checked on stand-in boards: Mahomes asks 21.5 and 22.5 completions, Kelce no longer asks completions, another game's "Mahomes 30+ CMP" is left out.
+
 - More of the scanner pages made alike (Max, 12-3: "more inconsistencies. review everything and look for stuff like this"):
   - A board's pass is said the same way on a tab of one board as on a tab of several: its name, then its age (over 20 minutes in the warning colour), scanning X / Y, next, failed or no props listed yet, and "(stopped at X / Y)" when its last pass was stopped. It was "Stopped at 92 / 140 combos (24 h ago); rows it didn't reach keep their earlier prices" on a single board and "Props 8 min ago" on a group. A failed pass is the board's red "failed" with the error on hover, not the whole header in red.
   - "No price for N of M asked" is one line: each reason cut to its first words, all of it on hover (Kalshi's 429 text ran off the screen).
