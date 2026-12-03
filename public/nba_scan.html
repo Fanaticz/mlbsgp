@@ -229,8 +229,8 @@
   .pkl { font-size:12px; color:var(--muted); margin:4px 0 0; padding:0 2px; } .pkl b { color:var(--txt); } .pkl .pkp b { color:var(--pos); }
   .lg small.near { opacity:.75; }
   /* the books behind a leg's fair value, as their logos (Pikkit's); a book with no logo shows its name */
-  .lg .bks { white-space:nowrap; }
-  .lg img.bk { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }
+  .lg .lgbk { white-space:nowrap; }
+  .lg img.lgbki { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }   /* (utils/legbooks.js) */
   .slip .kb.stayre { color:var(--neg); border-color:var(--neg); white-space:nowrap; }   /* where Bet was, on a slip that fell under fair (STAY) */
   /* A Bet button pressed once: armed, waiting for the second press in the same place (kalshiBet). */
   button[data-kbet].arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; font-weight:700; }
@@ -497,6 +497,7 @@
 <div class="foot" id="foot"></div>
 
 <script src="utils/booklogos.js"></script>
+<script src="utils/legbooks.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
 // .claude/skills/nba-sgp-fv/scan.py (one pass at a time) and returns what it
@@ -1317,47 +1318,10 @@ function kslip(c, first, last) {
     (msg ? `<div class="kmsg">${esc(msg)}</div>` : "") +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
-// The sportsbooks beside the exchanges (Max, 12-3: Hield Over 3.5 rebounds at +126 off Novig's book with the
-// books at +135): a leg's fair value is blended with the sportsbooks' two-way price on the same line (sharp.py),
-// and the leg carries what they posted (L.sharp: { ex, bk, bu, warn, books: { fd: [over, under], ... }, fv, nm }).
-// Every book Pikkit links (Max, 12-3: "pull all books lines via Pikkit instead of just fd and pinny. And just do
-// average FV. Say which books. (FD, Pinny, DK)"): the books' FV is the average of each one's, vig out, and the leg
-// says which books it is ("books −128 (FD, Pinny, DK)"); hover: each book's FV and posted price. A slip with a leg
-// where books and exchanges are over 3 points apart is marked ⚠ and that leg is priced at the lower of the two.
-const SHARPBK = { pin: "Pinny", fd: "FD" };   // a row from before the books were named (L.sharp.nm)
-// A book with no line on the leg's own number shows its nearest line within 3, with that line (L.sharp.near):
-// shown, never blended in.
+// A leg's sportsbooks' fair value and which books, as logos: utils/legbooks.js (shared with the Compare tab).
+const sharpText = L => legBooks(L);
 const amOf = q => q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null;
 const amTxt = v => v == null ? "" : (v > 0 ? "+" : "−") + Math.abs(v);
-const legSide = L => (L.side === "under" || L.yes === false ? 1 : 0);
-function sharpText(L) {
-  const s = L.sharp; if (!s) return "";
-  const i = legSide(L), nm = b => (s.nm && s.nm[b]) || SHARPBK[b] || b;
-  // the books as logos (Max, 12-3: "(Pinny, FD, Fanatics) - make these the logos"); one that doesn't load is its name (below)
-  const logos = bs => `<span class="bks">${bs.map(b => /^[a-z0-9]{1,16}$/.test(b) ? `<img class="bk" src="/api/book-logo/${b}" alt="${esc(nm(b))}" />` : " " + esc(nm(b))).join("")}</span>`;
-  // Pinny and FD first, then the rest as they came
-  const order = o => Object.keys(o || {}).sort((a, b) => (a === "pin" ? -2 : a === "fd" ? -1 : 0) - (b === "pin" ? -2 : b === "fd" ? -1 : 0));
-  if (s.fv || s.books) {
-    const bks = order(s.fv || s.books), avg = i ? s.bu : s.bk;
-    const each = s.fv ? bks.filter(b => s.fv[b]).map(b => `${nm(b)} ${amTxt(amOf(s.fv[b][i]))}` + (s.books && s.books[b] ? ` (posted ${amTxt(s.books[b][i])})` : "")).join(", ") : "";
-    const t = avg > 0 && avg < 1 ? `books ${esc(amTxt(amOf(avg)))} ${logos(bks)}` : "";
-    return t ? ` <small title="${esc("The sportsbooks' fair value on this line: the average of each book's own, vig out (" + bks.map(nm).join(", ") + ")" + (each ? ". " + each : "") + ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".")}">· ${t}${s.warn ? " ⚠" : ""}</small>` : "";
-  }
-  if (s.near) {
-    // the leg's line is L.line (Over x.5 is "x+1+"); the books' nearest lines, each line's books averaged: o / u that line
-    const by = {};
-    for (const b of order(s.near)) { const n = s.near[b]; (by[n.line] = by[n.line] || []).push(b); }
-    const ls = Object.keys(by).sort((a, b) => Math.abs(a - L.line) - Math.abs(b - L.line) || a - b).slice(0, 2);
-    const t = ls.map(ln => { const bs = by[ln], q = bs.reduce((a, b) => a + s.near[b].fv[i], 0) / bs.length;
-      return `${i ? "u" : "o"}${esc(ln)} ${esc(amTxt(amOf(q)))} ${logos(bs)}`; }).join(" · ");
-    const each = order(s.near).map(b => `${nm(b)} ${i ? "u" : "o"}${s.near[b].line} ${amTxt(amOf(s.near[b].fv[i]))}`).join(", ");
-    return t ? ` <small class="near" title="${esc("No sportsbook posts this leg's own line: the books' nearest lines, each line's books averaged, vig out (" + each + "). Another line is another price, so it is shown only, not blended in.")}">· ${t}</small>` : "";
-  }
-  return "";
-}
-// A book's logo that doesn't load (no Pikkit id known for it yet) becomes its name.
-document.addEventListener("error", e => { const im = e.target;
-  if (im && im.tagName === "IMG" && im.classList.contains("bk")) im.replaceWith(document.createTextNode(" " + im.alt)); }, true);
 const sharpWarn = c => (c.legs || []).some(L => L.sharp && L.sharp.warn) ? `<span class="rough" title="The sportsbooks and the exchanges are over 3 points apart on a leg: it is priced at the lower of the two. Open the row to see both.">⚠</span>` : "";
 let KBETTING = false;
 // A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh

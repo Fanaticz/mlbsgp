@@ -70,6 +70,10 @@
   .lgs { display:flex; flex-wrap:wrap; gap:6px; }
   .lg { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:13px; white-space:nowrap; }
   .lg b { color:var(--txt); }
+  /* a leg's sportsbooks' fair value and which books, as logos (utils/legbooks.js) */
+  .lg small.lgsh { font-size:11px; color:var(--muted); } .lg small.near { opacity:.75; }
+  .lg .lgbk { white-space:nowrap; }
+  .lg img.lgbki { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }
   .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
   .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
   .acts button.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
@@ -134,6 +138,7 @@
 <div class="board" id="rows"></div>
 <div class="foot" id="foot"></div>
 <script src="utils/booklogos.js"></script>
+<script src="utils/legbooks.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -216,7 +221,8 @@ function cell(c, b, top) {
     `<b>${link(c, b, e, axc(e.x))}</b><small>${p ? pct(p * e.x - 1) : ""}${old ? " · " + ago(serverNow() - e.at) : ""}</small></div>`;
 }
 function legsOf(c) {
-  return (c.legs || []).map(L => `<span class="lg">${esc(L.text || `${L.stat} ${L.side === "under" ? "u" : "o"}${L.line}`)} <b>${am(L.fair)}</b></span>`).join("");
+  // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
+  return (c.legs || []).map(L => `<span class="lg">${esc(L.text || `${L.stat} ${L.side === "under" ? "u" : "o"}${L.line}`)} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
 }
 function slipRow(c) {
   const all = priced(c), best = all[0], top = best ? best.x : 0, p = fairP(c), k = rk(c), open = OPEN.has(k);
