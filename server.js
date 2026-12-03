@@ -3926,9 +3926,15 @@ async function nvOpenBets(notes, kalshiOk) {
       const hk = h.legs && h.legs.length ? nvLegKey(h.legs) : '';
       const mine = live.filter(b => nvPoly(String(b.board)) && b.row && ((b.row.combo && b.row.combo === h.ticker) || (hk && nvPolyLegKey(b.row) === hk)));
       mine.forEach(b => taken.add(b));
-      const seen = hk ? board.filter(x => nvPolyLegKey(x.row) === hk).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0] : null;
       const kept = Object.values(NV_LEDGER).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && !b.res && b.combo === h.ticker);
       const krow = (kept.find(b => b.row && Array.isArray(b.row.legs)) || {}).row || null;
+      // The board's row now: by the legs Polymarket says the combo holds, else by the legs of the row it was bought
+      // on, else by that row's key on its board (Max, 12-3: My bets at the fair value of two hours before, the
+      // board at a newer one: "Why different FVs"). The newest copy.
+      const newest = f => board.filter(f).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0] || null;
+      const kk = nvPolyLegKey(krow), kb = kept[0] && kept[0].board;
+      const seen = (hk && newest(x => nvPolyLegKey(x.row) === hk)) || (kk && kk !== hk && newest(x => nvPolyLegKey(x.row) === kk)) ||
+        (krow && krow.key && kb ? newest(x => x.league === kb && x.row.key === krow.key) : null);
       const row = (seen && seen.row) || krow || (mine[0] && mine[0].row) || null;
       const league = (seen && seen.league) || (kept[0] && kept[0].board) || (mine[0] && String(mine[0].board)) || '';
       const was = kept.length ? kept.map(b => ({ stake: b.stake, p: b.p0 })) : mine.map(b => ({ stake: Number(b.stake), p: nvProbOf(Number(b.fair)) }));

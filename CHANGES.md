@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- My bets: a Polymarket position finds its board row now also by the legs of the row it was bought on, and by that row's key on its board, not only by the legs Polymarket reports. When none matched it fell back to the bought-on copy (Kenneth Walker: +194 from 2h ago on My bets vs +180 on the board).
+
 - My bets: a bet whose game is final and whose legs the box score settles goes to a new "Finished · waiting on the book" group (Won/Lost by the box score), out of at-risk and expected, until Novig/Polymarket settle it. Box-score reads now start 2h after the start (was 4h; only final games are read) and also run when My bets loads.
 
 - Bet history: the "Bring in Kalshi and Polymarket history" button is gone. Opening the page reads that history on its own (at most hourly, in the background; the page reloads once it is in). "Read results" is now "Refresh". Also closed the button bar's missing </div>.
