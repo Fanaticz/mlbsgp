@@ -666,9 +666,9 @@ function paysMore(c) {
   return `<div class="nvmore"><b>${bookLink(c, b, e, BK[b].toUpperCase() + " PAYS MORE")}</b><span>${e.x.toFixed(2)}x there${old ? ` (${ago(serverNow() - e.at)})` : ""}, ${c.slip_x.toFixed(2)}x here` +
     (p ? ` · ${pct(p * e.x - 1)} at ${BK[b]}` : "") + `</span></div>`;
 }
-// Every slip's sportsbook prices, for a sanity check (Max, 12-3: "i want all of the potential SGPs priced against
-// all books"): a line under the slip with the books Pikkit priced it at, best first, and the EV of each at this
-// row's fair value. The server's sweep asks Pikkit for every slip on the boards (nvPkSweep).
+// A slip's sportsbook prices, for a sanity check (Max, 12-3: "i want all of the potential SGPs priced against all
+// books", then "idk about a sweep, i rather fetch them"): once fetched (Ask Pikkit, Fetch all 4 books), a line under
+// the slip with the books Pikkit priced it at, best first, and the EV of each at this row's fair value.
 function pkLine(c) {
   const e = c.pikkit;
   if (c.ghost || !e || !Array.isArray(e.books)) return "";

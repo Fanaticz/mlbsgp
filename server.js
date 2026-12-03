@@ -5580,51 +5580,6 @@ function nvPkOf(league, row) {
   if ((e.starts && e.starts <= Date.now()) || e.at < Date.now() - 36 * 3600 * 1000) { NV_PKSGP.delete(league + ':' + row.key); return null; }
   return e;
 }
-// Every slip on the boards, priced at the sportsbooks through Pikkit (Max, 12-3: "i want all of the potential SGPs
-// priced against all books, for a sanity check"). Every 10 minutes, each board's shown slips whose games have not
-// started and whose Pikkit price is over 15 minutes old, one at a time with a pause between (Pikkit's own API, the
-// owner's session: kept gentle), soonest game first, at most 150 a sweep. The same legs on several boards are asked
-// once. A player's markets are read once per 5 minutes (NV_PK_PLAYER), so a sweep is about one bet-slip request a slip.
-const NV_PK_EVERY = 10 * 60000, NV_PK_FRESH = 15 * 60000, NV_PK_GAP = 1500, NV_PK_MOST = 150;
-let NV_PK_SWEEP = null;
-async function nvPkSweep() {
-  if (!NV_PIKKIT || NV_PK_SWEEP) return;
-  const now = Date.now(), groups = new Map();
-  for (const [k, B] of NV_BOARDS) {
-    const lg = k.split(':')[0];
-    if (!NV_LEAGUES.concat('nba').includes(lg) || !B || !B.rows) continue;
-    for (const r of B.rows.values()) {
-      if (!r || !r.player || !Array.isArray(r.legs) || !r.legs.length || (r.starts && r.starts <= now) || nvLong(lg, r) || nvOut(lg, r)) continue;
-      const e = nvPkOf(lg, r);
-      if (e && now - e.at < NV_PK_FRESH) continue;
-      const sig = nvSlipSig(r) || lg + ':' + r.key, g = groups.get(sig) || { starts: r.starts || Infinity, list: [] };
-      g.list.push({ lg, r }); groups.set(sig, g);
-    }
-  }
-  const todo = [...groups.values()].sort((a, b) => a.starts - b.starts).slice(0, NV_PK_MOST);
-  if (!todo.length) return;
-  NV_PK_SWEEP = (async () => {
-    let priced = 0, none = 0;
-    for (const g of todo) {
-      if (!NV_PIKKIT) break;
-      while (NV_PK_BUSY) await new Promise(ok => setTimeout(ok, 500));
-      const { lg, r } = g.list[0];
-      if (r.starts && r.starts <= Date.now()) continue;
-      NV_PK_BUSY = true;
-      let out;
-      try { out = await nvPkPrice(lg, r); }
-      catch (e) { out = { why: e.message, stop: e.code === 401 }; }
-      finally { NV_PK_BUSY = false; }
-      const e = { at: Date.now(), starts: r.starts || 0, books: out.books || null, why: out.why || null };
-      for (const x of g.list) NV_PKSGP.set(x.lg + ':' + x.r.key, e);
-      if (out.books && out.books.some(b => b.x > 1)) priced++; else none++;
-      if (out.stop || /refused the session/.test(out.why || '')) { console.log('[pikkit-sgp] sweep stopped: ' + out.why); break; }
-      await new Promise(ok => setTimeout(ok, NV_PK_GAP));
-    }
-    console.log('[pikkit-sgp] sweep: ' + todo.length + ' slips, ' + priced + ' priced by a book, ' + none + ' not');
-  })().catch(e => console.log('[pikkit-sgp] sweep failed: ' + e.message)).finally(() => { NV_PK_SWEEP = null; });
-}
-setTimeout(() => { nvPkSweep(); setInterval(nvPkSweep, NV_PK_EVERY); }, 90 * 1000);
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
