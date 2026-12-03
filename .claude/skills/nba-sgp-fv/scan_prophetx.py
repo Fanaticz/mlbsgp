@@ -56,6 +56,7 @@ import json
 import math
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -87,6 +88,21 @@ DUST = -2000          # an offer at a longer price-on than this is a placeholder
 _SESSION = {}
 WAIT_429 = (5, 15, 30)  # seconds waited on a 429 before the same slip is asked again
 _LAST = {}              # the last refused quote's status and the start of its answer, for the board's error
+# Slips asked at once (Max, 12-3: "PX scans really slow"). One at a time a slip took ~4-5 s (two asks 1.5 s apart, the
+# Novig quote, the pace), so 415 slips were half an hour. PX_WORKERS sets it; a 429 to any of them pauses them all (_HOLD).
+WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 5)))
+_HOLD = [0.0]           # no quote is sent before this time (a 429 sets it for every worker)
+_LOCK = threading.Lock()
+_NV_LOCK, _NV_AT = threading.Lock(), [0.0]   # Novig's keyless quote: a 10 burst, then 1 a second, across all workers
+
+
+def _novig_price(c):
+    with _NV_LOCK:
+        wait = _NV_AT[0] + 1.0 - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _NV_AT[0] = time.time()
+    return kal.novig_price(c)
 
 # NFL (Max, 12-3: add NFL to ProphetX). Read off prophetx.co's public market data (no key): the props the
 # Kalshi and Polymarket NFL boards read, and the game lines. A row is put in the shape scan_kalshi reads
@@ -562,10 +578,14 @@ def ask(c, stake):
         if n:
             time.sleep(AGAIN_S)
         for wait in WAIT_429 + (None,):
+            hold = _HOLD[0] - time.time()
+            if hold > 0:
+                time.sleep(hold)
             st, j = _http(QUOTE, body, timeout=20)
             if st != 429 or wait is None:
                 break
-            time.sleep(wait)
+            with _LOCK:
+                _HOLD[0] = max(_HOLD[0], time.time() + wait)
         if st in (403, 429):
             _LAST.update(st=st, body=str(j)[:120] if j is not None else "not JSON")
             why = "refused"
@@ -654,26 +674,37 @@ def main():
                   + " / ".join(f"{L['p']:.2f} ({L['src']})" for L in c["legs"]) + ("  ~" if c["rough"] else ""))
         print(f"{len(cands)} slips, {sum(1 for c in cands if c['rough'])} rough")
         return
-    rows, refused = [], 0
-    for c in cands:
+    rows, refused, stop = [], [0], threading.Event()
+
+    def one(c):
+        if stop.is_set():
+            return
         got, why = ask(c, a.stake)
         if got:
             finish(c, got, a)
             # Novig's price for the same legs, on the row (Max, 12-2: always show Novig, those scans are free): one
             # keyless quote, where Novig lists every leg on the same line. Not a combined-stat slip: Novig won't combine those.
             if c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
-                kal.novig_price(c)
-            rows.append(c)
-            emit(dict(c, type="row"))
+                _novig_price(c)
+            with _LOCK:
+                rows.append(c)
+                emit(dict(c, type="row"))
         else:
-            refused += why == "refused"
-            emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
-            if not rows and refused >= 4:
-                # Its own line on stderr: server.js shows the last one as the board's error.
-                raise SystemExit(f"ProphetX is refusing this server's price requests ({_LAST.get('st')}: {_LAST.get('body')}). "
-                                 + ("It is rate-limiting: wait a few minutes and Fetch again." if _LAST.get("st") == 429 else
-                                    "The lines read fine; the public quote is turning this server away."))
+            with _LOCK:
+                refused[0] += why == "refused"
+                emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
+                if not rows and refused[0] >= 4:
+                    stop.set()
         time.sleep(PACE_S)
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        list(pool.map(one, cands))
+    if stop.is_set():
+        # Its own line on stderr: server.js shows the last one as the board's error.
+        raise SystemExit(f"ProphetX is refusing this server's price requests ({_LAST.get('st')}: {_LAST.get('body')}). "
+                         + ("It is rate-limiting: wait a few minutes and Fetch again." if _LAST.get("st") == 429 else
+                            "The lines read fine; the public quote is turning this server away."))
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
