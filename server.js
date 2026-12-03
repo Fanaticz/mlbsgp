@@ -5352,6 +5352,92 @@ app.get('/api/nba/pikkit-probe', async (req, res) => {
   } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
   res.json(out);
 });
+// ---- Pikkit SGP prices (Max, 12-3: a Discord screenshot, "Have you connected your Pikkit so it can see SGP
+// odds"; "i have pro"). Pikkit Pro's bet slip prices a same-game parlay at each book (from app.pikkit.com's own
+// code, 12-3): POST /betslip { outcomes: [{ outcome_id, selected: true }], region_code } answers { is_sgp,
+// parlay: { options: [{ institution_name, odds, sgp_support, sgp_error ("INVALID_COMBINATION"), suspended,
+// adjustments }] }, straight, outcomes }. The legs' outcome_ids come from a game's markets (GET /event/{id},
+// GET /event/odds/{id}) or a player's (GET /player/odds/{id}); games from GET /events/search { q, league } and
+// players from GET /search { q }. Not used by the boards yet: this probe shows Pikkit's answers raw, to learn their
+// shape. GET /api/nba/pikkit-sgp-probe
+//   ?q=Brunson           searches Pikkit (games and players), then opens the first game it finds and prices two
+//                        of its legs from different markets as an SGP
+//   ?event=<id>          opens that game (its markets and the outcome_ids found in them), and prices two legs
+//   ?outcomes=<id>,<id>  prices exactly those legs
+//   &region=NJ           the region to price in (else the one Pikkit's login gives); &raw=1 the whole answers
+async function nvPikkitPost(route, body, sid) {
+  const r = await fetch(NV_PIKKIT_API + route, { method: 'POST', headers: { Authorization: sid, Accept: 'application/json', 'Content-Type': 'application/json', Origin: 'https://app.pikkit.com', Referer: 'https://app.pikkit.com/' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+  const text = await r.text();
+  let data; try { data = JSON.parse(text); } catch (_) { data = text.slice(0, 500); }
+  return { status: r.status, data };
+}
+// Every object in an answer that carries an outcome_id, with the names around it (market, player, label, odds).
+function nvPikkitOutcomes(data, most) {
+  const out = [], seen = new Set();
+  const walk = (x, ctx, depth) => {
+    if (!x || typeof x !== 'object' || depth > 14 || out.length >= most) return;
+    if (Array.isArray(x)) { for (const y of x) walk(y, ctx, depth + 1); return; }
+    const c = Object.assign({}, ctx);
+    for (const k of ['market_name', 'market', 'name', 'title', 'display_value', 'player_name', 'header']) if (typeof x[k] === 'string' && x[k]) c[k] = x[k];
+    const id = x.outcome_id != null ? x.outcome_id : x.parent_outcome_id;
+    if (id != null && !seen.has(String(id))) {
+      seen.add(String(id));
+      const o = { outcome_id: String(id) };
+      for (const k of ['market_name', 'market', 'player_name', 'header', 'title', 'name', 'display_value', 'label', 'line', 'value', 'odds', 'american_odds', 'side']) if (x[k] != null && typeof x[k] !== 'object') o[k] = x[k]; else if (c[k] != null && o[k] == null) o['ctx_' + k] = c[k];
+      out.push(o);
+    }
+    for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v, c, depth + 1);
+  };
+  walk(data, {}, 0);
+  return out;
+}
+function nvPikkitFind(x, key, depth) {
+  if (!x || typeof x !== 'object' || (depth || 0) > 8) return undefined;
+  if (!Array.isArray(x) && x[key] != null && typeof x[key] !== 'object') return x[key];
+  for (const v of Object.values(x)) { const f = nvPikkitFind(v, key, (depth || 0) + 1); if (f !== undefined) return f; }
+  return undefined;
+}
+const nvPikkitCut = (d, raw) => raw ? d : (typeof d === 'string' ? d : JSON.stringify(d).length > 6000 ? JSON.stringify(d).slice(0, 6000) + ' …(cut: &raw=1 for all)' : d);
+app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = NV_PIKKIT.sid, raw = req.query.raw === '1', out = { at: Date.now(), steps: [] };
+  const step = (name, r) => { out.steps.push({ name, status: r.status, data: nvPikkitCut(r.data, raw) }); return r; };
+  try {
+    const v = await nvPikkitGet('/login/validate', null, sid);
+    if (v.status === 401 || v.status === 403) return res.status(401).json({ error: 'Pikkit refused the session (' + v.status + '): connect again' });
+    const region = String(req.query.region || nvPikkitFind(v.data, 'region_code') || '');
+    out.region = region; out.pro = v.data && typeof v.data === 'object' ? v.data.isWebsiteEligible : undefined;
+    let event = req.query.event ? String(req.query.event) : null;
+    let ids = req.query.outcomes ? String(req.query.outcomes).split(',').map(s => s.trim()).filter(Boolean) : null;
+    if (!ids && !event && req.query.q) {
+      const q = String(req.query.q).slice(0, 80);
+      const ev = step('events/search', await nvPikkitGet('/events/search', { q }, sid));
+      step('search', await nvPikkitGet('/search', { q }, sid));
+      const list = Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results);
+      const first = Array.isArray(list) ? list.find(e => e && e._id) : null;
+      if (first) event = String(first._id); else event = nvPikkitFind(ev.data, '_id') || null;
+    }
+    if (!ids && event) {
+      out.event = event;
+      const e1 = step('event', await nvPikkitGet('/event/' + encodeURIComponent(event), null, sid));
+      const e2 = step('event/odds', await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid));
+      const found = nvPikkitOutcomes(e1.data, 400).concat(nvPikkitOutcomes(e2.data, 400));
+      out.outcomes = found.slice(0, 120); out.outcomesFound = found.length;
+      // two legs from different markets
+      const mk = o => o.market_name || o.ctx_market_name || o.market || o.ctx_market || o.header || o.ctx_header || o.ctx_title || '';
+      const a = found[0], b = a && found.find(o => o.outcome_id !== a.outcome_id && mk(o) !== mk(a));
+      if (a && b) ids = [a.outcome_id, b.outcome_id];
+    }
+    if (ids && ids.length) {
+      out.priced = ids;
+      const bs = step('betslip', await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid));
+      const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
+      if (opts) out.sgp = { is_sgp: bs.data.is_sgp, books: opts.map(o => ({ book: o.institution_name || o.name || o.institution_id, odds: o.odds, sgp_support: o.sgp_support, sgp_error: o.sgp_error, suspended: o.suspended, adjustments: o.adjustments })) };
+    } else if (!event) out.hint = 'give ?q=<player or team>, ?event=<Pikkit event id> or ?outcomes=<id>,<id>';
+  } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
+  res.json(out);
+});
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};

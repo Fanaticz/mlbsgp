@@ -537,7 +537,7 @@ function pkDraw() {
   const on = PK && PK.connected;
   if (!KKEY) { $("pk").innerHTML = `<b>Novig (Pikkit)</b>: needs both passcodes on this device. Enter the Kalshi passcode on the Kalshi tab, then come back.`; return; }
   $("pk").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1"><b>Novig, from Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">but refused at the last sync: connect again</b>` : "") : "not connected") : "…"}</span><a href="#" id="pkx">close</a></div>
-    ${on ? `<div style="margin-top:8px"><button type="button" class="ghost" id="pkhist">History</button> <button type="button" class="ghost" id="pktest">Test</button> <button type="button" class="ghost" id="pkoff">Disconnect</button></div>` : ""}
+    ${on ? `<div style="margin-top:8px"><button type="button" class="ghost" id="pkhist">History</button> <button type="button" class="ghost" id="pktest">Test</button> <button type="button" class="ghost" id="pksgp">SGP test</button> <button type="button" class="ghost" id="pkoff">Disconnect</button></div>` : ""}
     <details style="margin-top:8px"${on && !PK.refused ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
       <ol style="margin:6px 0 0 18px;padding:0">
         <li>Copy the bookmark: <button type="button" class="ghost" id="pkcopy" style="padding:4px 10px">Copy bookmark</button></li>
@@ -553,6 +553,7 @@ function pkDraw() {
   on2("pkgo", () => { const v = $("pksid").value.trim(); if (v) pkConnect(v); });
   on2("pkoff", async () => { await fetch("/api/nba/pikkit-connect", { method: "DELETE", headers: pkHead() }).catch(() => {}); PKOUT = "Disconnected."; pkStatus(); });
   on2("pktest", pkTest);
+  on2("pksgp", pkSgp);
   on2("pkhist", pkHist);
   on2("pkcopyout", async () => { try { await navigator.clipboard.writeText($("pkraw").textContent); $("pkcopyout").textContent = "Copied"; } catch (_) {} });
 }
@@ -564,6 +565,24 @@ async function pkTest() {
     const j = await r.json().catch(() => ({}));
     const n = Array.isArray(j.bets) ? j.bets.length : null;
     PKOUT = (r.ok ? `<b class="pos">Read ${clock(j.at || Date.now())}</b>: ${n === null ? "Pikkit answered, but not with a list" : `${n} open bet${n === 1 ? "" : "s"} on the first page`}${j.openFilter ? "" : " (the Open filter was not found: all bets shown)"}.` :
+      `<b class="neg">Not read</b>: ${esc(j.error || `server answered ${r.status}`)}.`) +
+      ` Copy this and send it to Claude: <button type="button" class="ghost" id="pkcopyout" style="padding:4px 10px">Copy</button>` +
+      `<pre id="pkraw" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;margin-top:6px">${esc(JSON.stringify(j, null, 1))}</pre>`;
+  } catch (e) { PKOUT = `<b class="neg">Not read</b>: ${esc(e.message)}.`; }
+  PKBUSY = false; pkDraw();
+}
+// Pikkit Pro's SGP prices (Max, 12-3): a player or team searched, its first game opened, two of its legs priced
+// as an SGP at each book (GET /api/nba/pikkit-sgp-probe). Raw, to learn Pikkit's answers' shape.
+async function pkSgp() {
+  if (PKBUSY) return;
+  const q = prompt("Player or team to try (a game today):", "");
+  if (!q) return;
+  PKBUSY = true; PKOUT = "Asking Pikkit for SGP prices…"; pkDraw();
+  try {
+    const r = await fetch("/api/nba/pikkit-sgp-probe?q=" + encodeURIComponent(q), { cache: "no-store", headers: pkHead() });
+    const j = await r.json().catch(() => ({}));
+    const books = j.sgp && Array.isArray(j.sgp.books) ? j.sgp.books : null;
+    PKOUT = (r.ok ? `<b class="pos">Read ${clock(j.at || Date.now())}</b>: ` + (books ? `${books.length} book${books.length === 1 ? "" : "s"} priced the SGP (` + books.map(b => `${esc(b.book)} ${esc(b.sgp_error || b.odds)}`).join(" · ") + ")" : j.event ? `game ${esc(j.event)} opened, ${j.outcomesFound || 0} legs found, no SGP price` : "no game found") + "." :
       `<b class="neg">Not read</b>: ${esc(j.error || `server answered ${r.status}`)}.`) +
       ` Copy this and send it to Claude: <button type="button" class="ghost" id="pkcopyout" style="padding:4px 10px">Copy</button>` +
       `<pre id="pkraw" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;margin-top:6px">${esc(JSON.stringify(j, null, 1))}</pre>`;
