@@ -5192,8 +5192,13 @@ app.get('/api/nba/pikkit-history', async (req, res) => {
   for (const r of rows) {
     const t = at(r); if (!t) continue;
     oldest = oldest === null ? t : Math.min(oldest, t); newest = newest === null ? t : Math.max(newest, t);
-    const b = books[r.institution_id] || r.institution_id || '?', k = byBook[b] || (byBook[b] = { n: 0, oldest: t, newest: t, open: 0 });
+    const b = books[r.institution_id] || r.institution_id || '?', k = byBook[b] || (byBook[b] = { n: 0, oldest: t, newest: t, open: 0, profit: 0, staked: 0, sgp: 0, sgpProfit: 0 });
     k.n++; k.oldest = Math.min(k.oldest, t); k.newest = Math.max(k.newest, t); if (String(r.status).toUpperCase() === 'PLACED') k.open++;
+    // Pikkit's own profit on the settled ones (Max, 12-3: "my novig profit is $28k on novig app"), all and the
+    // same-game parlays alone (what is kept here)
+    const pf = Number(r.profit), sg = Array.isArray(r.picks) && r.picks.length >= 2 && r.is_sgp !== false && (r.is_sgp === true || new Set(r.picks.map(p => p && p.linking_context && p.linking_context.event).filter(Boolean)).size === 1);
+    if (Number.isFinite(pf) && String(r.status).toUpperCase() !== 'PLACED') { k.profit += pf; if (sg) k.sgpProfit += pf; }
+    if (Number(r.amount) > 0) k.staked += Number(r.amount); if (sg) k.sgp++;
     const m = new Date(t).toISOString().slice(0, 7); byMonth[m] = (byMonth[m] || 0) + 1;
     // each book's bets by league (a parlay across leagues under each), the league as Pikkit names it
     const ls = [...new Set((r.picks || []).map(p => p && p.linking_context && p.linking_context.league).filter(Boolean).map(l => lgs[l] || BET_EXPORT.PIKKIT_LEAGUES[l] || 'unnamed'))];
