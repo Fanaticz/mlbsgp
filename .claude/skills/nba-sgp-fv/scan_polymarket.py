@@ -350,12 +350,25 @@ def _long(m, teams):
     return t["id"], next(i for i in teams if i != t["id"])
 
 
-def nfl_line_rows(a):
+def nfl_line_rows(a, ids_only=False):
     """Polymarket's NFL game lines in the shape of scan_kalshi.nfl_game_rows: {the game's slug: {"starts",
     kind: [row]}}. Polymarket lists one market a spread, "KC +3.5" or "KC -3.5", and one for the winner:
     Kalshi's row is "team wins by over line" and "team wins", so "KC +3.5" is the row "LAR wins by over 3.5"
-    with Yes on the market's short side, and the winner market is a row for each team (_row, inv)."""
-    games = {}
+    with Yes on the market's short side, and the winner market is a row for each team (_row, inv).
+    ids_only: the listing's bid and ask, no order book read (a caller that only wants the markets' ids:
+    the book reads are one a market, over a minute for a week's games)."""
+    global _NOBOOK
+    _NOBOOK, games = ids_only, {}
+    try:
+        return _nfl_line_rows(a, games)
+    finally:
+        _NOBOOK = False
+
+
+_NOBOOK = False
+
+
+def _nfl_line_rows(a, games):
     for starts, slug, e in events("nfl", a.before):
         teams = {t.get("id"): _code("nfl", t) for t in e.get("teams") or []}
         g = games.setdefault(slug, {"starts": starts})
@@ -474,7 +487,7 @@ def quote(m, spread):
     if m.get("slug"):
         _META[m["slug"]] = m
     bid, ask = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
-    if 0 < bid < ask < 1 and ask - bid <= spread + 1e-9:
+    if 0 < bid < ask < 1 and ask - bid <= spread + 1e-9 and not _NOBOOK:
         return book(m["slug"])
     return bid, ask, None
 
