@@ -4185,7 +4185,7 @@ function nvLedgerNote(b) {
 // ---- The bets of an export file ---------------------------------------------------------------------------
 // Max, 12-2, a screenshot of a bet tracker's open bets (Pikkit: every linked book in one list): "I can export
 // my bets. Can you make them save when I do? Make sure to not double count Kalshi". The tracker's export is one
-// CSV row a bet (betExport.js reads it). POST /api/nba/bet-import { csv, tz } keeps its bets in the ledger, so a
+// CSV row a bet (betExport.js reads it). nvLedgerImport kept its bets in the ledger (now fed by the Pikkit sync; the import route is retired), so a
 // Novig, ProphetX or other book's bet is saved without an "I bet" note pressed for it, with the book's own
 // dollars, price and result. Sending the same file, or a later one, again adds nothing twice.
 // The file is the record (Max, 12-2: "Sometimes I round on the bot. So make this the source of truth always"):
@@ -4458,67 +4458,6 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read');
   return out;
 }
-// ---- The tracker's picture ----
-// Max, 12-2: "My file is a picture, not a pdf" (and of the long one: "Weird. It gets cut off"). Pikkit's export
-// of open bets is a long picture of bet cards. The page cuts it into pieces that overlap by half and sends them
-// (POST /api/nba/bet-import { pictures: [[{ data, mime }]], tz }); each piece is read by the same model the
-// sheet screenshots are (nvPictureCards), the cards are made into bets (betExport.readPicture: each card once,
-// a bet known by its game day, legs, dollars and price, so the same bets sent again later are the same bets),
-// and the bets are kept by the file's rules (nvLedgerPicture): the picture's dollars and price over a typed
-// note's, and no Kalshi bet added.
-// A card does not say its book, and the tracker has two (Max, 12-2: "I only am ever going to import Kalshi and
-// Novig. So if not on Kalshi, it's Novig"). So a bet of the picture is, in this order of nearness: a bet held on
-// Kalshi (the account's open positions and the Bet button's buys, by legs, dollars and price: left out), a Novig
-// "I bet" note with its legs on its game (the note takes the picture's dollars), or a new Novig bet. A Novig
-// parlay's price on a card is Novig's quote before its parlay fee: kept at what it pays (nvNovigPaid), as a file's.
-const NV_AI_URL = String(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '') + '/v1/messages';
-const NV_PIC_MODEL = process.env.BET_PICTURE_MODEL || 'claude-opus-4-8';
-const NV_PIC_PROMPT = `This image is one piece of a long picture exported from a bet tracker app (Pikkit): a list of bet cards, one under another. The piece may begin or end partway through a card.
-
-A card has: a title at its upper left ("2-Leg Parlay", "3-Leg Parlay", or for a single bet its own name); a small grey status under the title ("2 open", "1 won · 1 open", "Won", "Lost"); a dollar amount at its upper right; the odds under the amount ("+177", "-120"); then one rounded box per leg. A leg box has a first line with the pick, a dot, and what it is on ("Over 17.5 · Brandon Miller Points", "NOP +9.5 · Spread", "Under 73.5 · Team Total - ND"), and a grey second line with the game and when it starts ("CHA - BOS · 6:30 PM": away team, home team, then the time, sometimes with a date). A single bet may have no leg box: then its title is its pick, and it is one leg.
-
-Return ONLY a JSON object, no prose and no code fence:
-{"cards":[{"title":"","status":"","amount":"","odds":"","legs":[{"pick":"","what":"","game":"","when":""}],"cut":"","book":"","league":""}]}
-
-One entry for every card any part of which is in the image, in order from the top:
-- "title", "status": as printed ("" if not in the image).
-- "amount": the dollar amount as printed, with any sign ("$500.00").
-- "odds": as printed, with its sign ("+177").
-- "legs": one per leg box that is in the image. "pick" is the text before the dot ("Over 17.5", "NOP +9.5"); "what" is the text after it ("Brandon Miller Points", "Spread"); "game" is the two teams as printed, away first, joined by " - " ("CHA - BOS"); "when" is everything after the teams as printed ("6:30 PM", "Dec 3 · 7:00 PM").
-- "cut": "" when the whole card is in the image (its title, amount, odds and every one of its leg boxes: a "3-Leg Parlay" has three); "top" when the image begins partway through the card (its title row is missing); "bottom" when the image ends before the card does (a leg box is missing or sliced through).
-- "book": the sportsbook's name, only if the card shows it in words or in a badge you recognise for certain; otherwise "".
-- "league": "nba", "ncaab", "nfl", "ncaaf", "nhl", "mlb", "wnba", "soccer" or "" if the teams do not make it plain.
-
-Copy every number and name exactly as printed. Never fill in what the image does not show. If there is no bet card in the image, return {"cards":[]}.`;
-async function nvPictureTile(img, apiKey) {
-  const body = JSON.stringify({ model: NV_PIC_MODEL, max_tokens: 8000, messages: [{ role: 'user', content: [
-    { type: 'image', source: { type: 'base64', media_type: /^image\/(png|jpeg|webp|gif)$/.test(img.mime) ? img.mime : 'image/jpeg', data: img.data } },
-    { type: 'text', text: NV_PIC_PROMPT }] }] });
-  for (let go = 0; ; go++) {
-    const r = await fetch(NV_AI_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body, signal: AbortSignal.timeout(150 * 1000) });
-    const j = await r.json().catch(() => ({}));
-    // (busy or over the rate: once more, after a moment)
-    if ((r.status === 429 || r.status >= 500) && go < 2) { await new Promise(done => setTimeout(done, 2500 * (go + 1))); continue; }
-    if (j.error || !r.ok) throw new Error((j.error && j.error.message) || 'the reader answered ' + r.status);
-    if (j.stop_reason === 'max_tokens') throw new Error('too many bets in one piece of the picture to read');
-    if (j.stop_reason === 'refusal') throw new Error('the reader would not read the picture');
-    const txt = (Array.isArray(j.content) ? j.content : []).filter(b => b && b.type === 'text').map(b => b.text).join('');
-    const m = txt.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('the reader gave no list of bets');
-    let got;
-    try { got = JSON.parse(m[0]); } catch (_) { got = JSON.parse(sanitizeModelJson(m[0])); }
-    return Array.isArray(got.cards) ? got.cards : [];
-  }
-}
-// pictures -> pieces -> the cards read off each (four pieces at a time)
-async function nvPictureCards(pictures, apiKey) {
-  const jobs = [], out = pictures.map(t => t.map(() => []));
-  pictures.forEach((tiles, pi) => tiles.forEach((img, ti) => jobs.push({ pi, ti, img })));
-  let next = 0;
-  const run = async () => { while (next < jobs.length) { const job = jobs[next++]; out[job.pi][job.ti] = await nvPictureTile(job.img, apiKey); } };
-  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, run));
-  return out;
-}
 const nvNovigPaid = x => { const q = 1 / x; return Math.round(1 / (q * (1 + 0.038 * -Math.log2(q))) * 10000) / 10000; };   // a Novig parlay's quote, after its parlay fee (as nvLedgerImport)
 const nvLegPart = L => { const st = NV_STAT1[L.stat] || L.stat; return `${st}|${st !== 'dd' && Number.isFinite(L.line) ? L.line : ''}|${L.side === 'under' ? 'under' : 'over'}`; };
 const nvNear = (a, b) => (a > 0 && b > 0 ? Math.abs(Math.log(a / b)) : Infinity);
@@ -4533,131 +4472,8 @@ function nvPicNote(n, e) {
   const ds = nvNear(n.stake, e.stake), dx = Math.min(nvNear(n.x, q), q > 1 && e.legs.length >= 2 ? nvNear(n.x, nvNovigPaid(q)) : Infinity);
   return ds <= 0.5 || dx <= 0.05 ? ds + Math.min(dx, 1) : null;
 }
-// What is held on Kalshi, for nvLedgerPicture: the account's open positions (legs off the tickers, null where a
-// ticker does not say: a game line), and the kept Kalshi bets without a result (the Bet button's buys, a note
-// on a Kalshi board), which name the player too. `ins`: the dollars a card may show for it (in all, before
-// fees, one buy of several).
-function nvKalshiHeld(now) {
-  const held = new Map();
-  for (const h of (NV_KPOS.list || [])) {
-    if (!h || !(h.contracts > 0) || !(h.cost > 0)) continue;
-    const fees = Number(h.fees) > 0 ? Number(h.fees) : 0, legs = Array.isArray(h.legs) ? h.legs : [];
-    held.set(h.ticker, { ticker: h.ticker, legkey: legs.length ? nvLegKey(legs) : '', sig: '', ins: [h.cost + fees, h.cost], all: h.cost + fees, x: h.contracts / (h.cost + fees),
-      parts: legs.map(L => { const t = String(L.id || '').split('-'), n = t[t.length - 1], side = L.side === 'no' ? 'under' : 'over'; if (t[0] === 'KXNBA2D') return 'dd||' + side; const st = NV_KSTAT[t[0]]; return st && /^\d+$/.test(n) ? `${NV_STAT1[st] || st}|${Number(n) - 0.5}|${side}` : null; }) });
-  }
-  const byLegs = new Map([...held.values()].filter(h => h.legkey).map(h => [h.legkey, h]));
-  for (const b of Object.values(NV_LEDGER)) {
-    if (b.book !== 'kalshi' || b.via === 'history' || b.res || !Array.isArray(b.legs) || !b.legs.length || !(b.stake > 0)) continue;
-    if (!(b.starts > 0 ? b.starts > now - 12 * 3600000 : b.at > now - 36 * 3600000)) continue;
-    let h = (b.ticker && held.get(b.ticker)) || (b.legkey && byLegs.get(b.legkey));
-    if (!h) { h = { ticker: b.ticker || b.id, sig: '', ins: [], all: 0, pays: 0, parts: b.legs.map(nvLegPart), kept: true }; held.set(h.ticker, h); if (b.legkey) byLegs.set(b.legkey, h); }
-    h.sig = h.sig || nvBetSig(b); h.ins.push(b.stake); h.had = true;   // (had: the ledger has it already)
-    if (h.kept) { h.all += b.stake; h.pays += b.stake * (b.x > 1 ? b.x : 0); h.x = h.all > 0 ? h.pays / h.all : null; if (!h.ins.includes(h.all)) h.ins.push(h.all); }
-  }
-  for (const h of held.values()) h.left = h.all * 1.08;
-  return [...held.values()];
-}
-// How far a picture's bet is from a Kalshi holding, null where it is not it. Every leg the same (and the same
-// player, where the holding names one): its dollars within 8% of the holding's, or its price within 5% and no
-// more dollars than are held (a tracker that lists each buy). Legs the ticker does not name: both, and tighter.
-function nvPicKalshi(e, h) {
-  const mine = e.legs.map(nvLegPart);
-  if (!h.parts.length || h.parts.length !== mine.length || !(e.stake <= h.left)) return null;
-  let known = 0;
-  for (const p of h.parts) { if (p === null) continue; const i = mine.indexOf(p); if (i < 0) return null; mine.splice(i, 1); known++; }
-  const se = nvBetSig(e);
-  if (h.sig && se && h.sig !== se) return null;
-  const ds = Math.min(...h.ins.map(v => nvNear(e.stake, v))), dx = nvNear(e.x, h.x);
-  const all = known === h.parts.length;
-  if (all ? !(ds <= 0.08 || dx <= 0.05) : !(known > 0 || h.sig ? ds <= 0.08 && dx <= 0.06 : ds <= 0.03 && dx <= 0.03)) return null;
-  return ds + Math.min(dx, 1);
-}
-// A card's bet as Novig's: a parlay's price is the quote before the parlay fee (rawX), and it pays the quote after it.
-const nvPicNovig = e => (e.legs.length >= 2 && e.x > 1 ? Object.assign({}, e, { rawX: e.x, x: nvNovigPaid(e.x) }) : e);
-// The bets a picture brought in before it was known that what is not Kalshi's is Novig's (kept with no book, at
-// the card's price): Novig's, at what the parlay pays. Once, when the ledger is loaded.
-function nvPicToNovig() {
-  let n = 0;
-  for (const b of Object.values(NV_LEDGER)) {
-    if (!b || b.via !== 'export' || !b.pic || b.book !== 'pikkit') continue;
-    b.book = 'novig'; delete b.bookName;
-    if (Array.isArray(b.legs) && b.legs.length >= 2 && b.x > 1 && !b.rawX) { b.rawX = b.x; b.x = nvNovigPaid(b.x); if (b.res === 'won') b.pnl = Math.round(b.stake * (b.x - 1) * 100) / 100; }
-    n++;
-  }
-  if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' bets of a picture kept with no book are Novig\'s now'); }
-}
-nvPicToNovig();
 NV_FAIR_ON = true;
 for (const [k, B] of NV_BOARDS) for (const r of B.rows.values()) nvFairNote(k.split(':')[0], r);   // the boards as they were saved
-function nvLedgerPicture(read, kalshiRead) {
-  const now = Date.now();
-  const out = { picture: true, rows: read.cards, saved: 0, updated: 0, same: 0, notes: 0, changed: 0, kalshi: 0, kalshiIn: 0, kalshiHad: 0, open: 0, slips: 0, loose: 0, settledNew: 0, cut: read.cut,
-    twice: read.twice.slice(0, 5), ntwice: read.twice.length, bad: read.bad.slice(0, 20), nbad: read.bad.length, kalshiRead: !!kalshiRead, books: {} };
-  if (!read.bets.length) return out;
-  const byXid = new Map(Object.values(NV_LEDGER).filter(b => b.xid).map(b => [b.xid, b]));
-  const fresh = [];
-  for (const e of read.bets) {
-    e.seen = now;
-    if (!e.res) out.open++;
-    const had = byXid.get(e.xid);
-    if (!had) { fresh.push(e); continue; }
-    // The bet again (the same day's picture sent once more): its dollars and price are what made it this bet, so
-    // only a result can be new.
-    let changed = false;
-    if (had.via === 'export') { if (e.res && (had.res !== e.res || had.graded !== 'export')) { had.res = e.res; had.pnl = e.res === 'won' ? Math.round(had.stake * (had.x - 1) * 100) / 100 : e.res === 'lost' ? -had.stake : 0; had.settled = now; had.graded = 'export'; delete had.gradeNote; changed = true; } }
-    else if (had.via === 'note') changed = nvExportOnto(had, nvPicNovig(e));
-    out[changed ? 'updated' : 'same']++;
-  }
-  // The new ones, each against what it may already be: nearest pairs first, a note for one bet only.
-  const holds = nvKalshiHeld(now);
-  const notes = Object.values(NV_LEDGER).filter(b => !b.xid && b.via === 'note' && b.book === 'novig' && !b.res);
-  const pairs = [];
-  for (const e of fresh) {
-    if (e.book !== 'pikkit' && e.book !== 'kalshi') continue;   // a card that names another book is that book's
-    for (const h of holds) { const d = nvPicKalshi(e, h); if (d !== null) pairs.push({ e, h, d }); }
-  }
-  for (const e of fresh) { if (e.res || e.book === 'kalshi') continue; for (const n of notes) { if (e.book !== 'pikkit' && e.book !== n.book) continue; const d = nvPicNote(n, e); if (d !== null) pairs.push({ e, n, d }); } }
-  const done = new Set(), used = new Set();
-  for (const p of pairs.sort((a, b) => a.d - b.d)) {
-    if (done.has(p.e)) continue;
-    if (p.h) {
-      if (!(p.e.stake <= p.h.left)) continue;
-      p.h.left -= p.e.stake; done.add(p.e);
-      if (p.h.had) out.kalshiHad++; else { out.kalshi++; out.kalshiIn += p.e.stake; }
-      continue;
-    }
-    if (used.has(p.n)) continue;
-    used.add(p.n); done.add(p.e); byXid.set(p.e.xid, p.n);
-    const was = [p.n.stake, p.n.x];
-    nvExportOnto(p.n, nvPicNovig(p.e));
-    out.notes++; if (was[0] !== p.n.stake || was[1] !== p.n.x) out.changed++;
-  }
-  let lo = Infinity, hi = -Infinity;
-  for (const e of read.bets) if (e.starts) { lo = Math.min(lo, e.starts); hi = Math.max(hi, e.starts); }
-  for (const e of fresh) {
-    if (done.has(e)) continue;
-    if (e.book === 'kalshi') { out.kalshi++; out.kalshiIn += e.stake; continue; }
-    // A settled card the ledger never saw open: left out. Only the open list's cards have been seen, and what a
-    // settled card prints where an open one has its dollars is not known: a wrong guess is a bet counted twice.
-    if (e.res) { out.settledNew++; continue; }
-    // Not on Kalshi, so Novig's (a card that names another book is that book's).
-    const id = 'px:' + e.xid, nv = e.book === 'pikkit' ? nvPicNovig(e) : e, book = e.book === 'pikkit' ? 'novig' : e.book;
-    NV_LEDGER[id] = { id, book, bookName: book === 'novig' ? undefined : e.bookName || undefined, via: 'export', pic: true, board: '', lg: e.lg, at: e.at, stake: e.stake, x: nv.x, p0: null, xid: e.xid,
-      key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: e.starts || null, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, rawX: nv.rawX || undefined };
-    out.books[book] = (out.books[book] || 0) + 1;
-    out.saved++;
-  }
-  // Typed notes for the picture's games that are no bet of it: left as they are (the picture may be cut off), and said.
-  for (const n of notes) if (!used.has(n) && n.starts >= lo - 3600000 && n.starts <= hi + 3600000) out.loose++;
-  for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) out.slips++;
-  if (nvExportBoards()) out.boards = true;
-  out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
-  if (out.saved || out.updated || out.notes || out.slips || out.boards) nvLedgerSave();
-  NV_REVIEW.at = 0;
-  console.log('[ledger] picture read: ' + out.rows + ' cards, ' + out.saved + ' kept, ' + out.same + ' already kept, ' + out.updated + ' brought up to date, ' + out.notes + ' were notes (' + out.changed + ' given the picture\'s numbers), ' +
-    out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' on Kalshi left out, ' + out.settledNew + ' settled and not seen open, ' + out.cut + ' cut off, ' + out.nbad + ' not read, ' + out.ntwice + ' read two ways');
-  return out;
-}
 // The fair value at the close: every kept bet whose game starts in the next quarter hour is priced again,
 // as the Open bets page prices (nvReviewer / nvReviewRun: the legs' books re-read, no quote asked), and
 // the last answer before the start stands. A board whose fair values can't be re-read gets no close.
@@ -5121,9 +4937,6 @@ app.post('/api/nba/bet-ledger', (req, res) => {
   if (n) nvLedgerSave();
   res.json({ ok: true, changed: n, bets: Object.keys(NV_LEDGER).length });
 });
-// POST { csv, tz } an export file's text (tz: the device's minutes behind UTC, for a time written with no zone),
-// or { pictures: [[{ data, mime }]], tz } the tracker's pictures, each cut by the page into pieces from the top
-// (base64). Both passcodes, as the ledger. Answers with what was done with the bets (nvLedgerImport, nvLedgerPicture).
 // ---- Pikkit (Max, 12-3: "See if you can sync from Pikkit") ----
 // Pikkit's own web app (app.pikkit.com, a Pro feature) reads every synced book's bets from a private API:
 // https://prod-website.pikkit.app, each request carrying the login's session ID as its Authorization header
@@ -5201,6 +5014,53 @@ async function nvPikkitName(sid, rows) {
     }
   }
 }
+// The same bet brought in twice (Max, 12-3, the Open bets page after the first sync: 78 open bets, a picture's
+// among them): a bet of an earlier picture or export file has its own id, so Pikkit's copy of it is kept beside
+// it. Pikkit's is the record: the other's board row and fair value are put on it, and the other is let go. The
+// same bet: the same book, the same legs (nvBetSig), else the same words, the dollars to $1 or 2%, the same
+// game (starts within three hours, else made within a day and a half), the price to 3% before or after Novig's
+// parlay fee. One to one, the nearest dollars first: two like bets of a night are two bets.
+function nvPikkitTwin(pk, old) {
+  if (!pk || !old || pk.book !== old.book || old.src === 'pikkit' || old.via !== 'export') return null;
+  const sp = nvBetSig(pk), so = nvBetSig(old);
+  if (sp || so ? sp !== so : String(pk.label || '').toLowerCase() !== String(old.label || '').toLowerCase() || !pk.label) return null;
+  const ds = Math.abs(pk.stake - old.stake);
+  if (!(ds <= Math.max(1, 0.02 * pk.stake))) return null;
+  if (pk.starts > 0 && old.starts > 0 ? Math.abs(pk.starts - old.starts) > 3 * 3600000 : Math.abs(pk.at - (old.seen || old.at)) > 36 * 3600000) return null;
+  const q = pk.rawX || pk.x, ox = old.rawX || old.x;
+  if (q > 1 && ox > 1 && Math.min(nvNear(ox, q), nvNear(old.x, pk.x), (pk.legs || []).length >= 2 ? nvNear(ox, nvNovigPaid(q)) : Infinity) > 0.03) return null;
+  return ds;
+}
+function nvPikkitFold() {
+  const all = Object.values(NV_LEDGER).filter(b => b && b.via === 'export');
+  const pks = all.filter(b => b.src === 'pikkit'), olds = all.filter(b => b.src !== 'pikkit');
+  if (!pks.length || !olds.length) return 0;
+  const pairs = [];
+  for (const pk of pks) for (const o of olds) { const d = nvPikkitTwin(pk, o); if (d !== null) pairs.push({ pk, o, d }); }
+  pairs.sort((a, b) => a.d - b.d);
+  const usedP = new Set(), usedO = new Set();
+  let n = 0;
+  for (const { pk, o } of pairs) {
+    if (usedP.has(pk) || usedO.has(o)) continue;
+    usedP.add(pk); usedO.add(o);
+    for (const k of ['row', 'board', 'key', 'team', 'p0', 'fair', 'built', 'r', 'rough', 'legkey', 'noRow']) if ((pk[k] === undefined || pk[k] === null || pk[k] === '') && o[k] !== undefined && o[k] !== null && o[k] !== '') pk[k] = o[k];
+    if (!pk.res && o.res && !(pk.starts > Date.now())) { pk.res = o.res; pk.pnl = o.pnl; pk.settled = o.settled; pk.graded = o.graded; }
+    delete NV_LEDGER[o.id];
+    n++;
+  }
+  if (n) { NV_REVIEW.at = 0; console.log('[pikkit] ' + n + ' bet' + (n === 1 ? '' : 's') + ' of an earlier picture or file folded into Pikkit\'s'); }
+  return n;
+}
+// The imports retired (Max, 12-3: "We can delete out all import bets", then "API for Kalshi and poly. Pikkit for
+// Novig"): every bet a picture or an export file brought in that is not Pikkit's (nvPikkitFold has put a twin's
+// board row and fair value on Pikkit's copy first) is let go, from the ledger and the database. "I bet" notes,
+// the Bet button's buys and the accounts' bets are not imports, and stay.
+function nvPikkitDrop() {
+  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig')).map(b => b.id);   // (and a bet of another book an earlier sync kept from Pikkit)
+  for (const id of ids) delete NV_LEDGER[id];
+  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' imported bets let go (pictures and export files): Novig is read from Pikkit'); }
+  return ids.length;
+}
 async function nvPikkitSync() {
   if (!NV_PIKKIT) { const e = new Error('Pikkit is not connected'); e.code = 409; throw e; }
   const sid = NV_PIKKIT.sid, now = Date.now();
@@ -5208,16 +5068,27 @@ async function nvPikkitSync() {
   if (f.status === 401 || f.status === 403) { const e = new Error('Pikkit refused the session (' + f.status + '): connect again'); e.code = 401; throw e; }
   const open = f.status === 200 ? nvPikkitOpenFilter(f.data) : null;
   const openRows = open ? await nvPikkitPages(sid, open, 0, 25) : [];
-  const recent = await nvPikkitPages(sid, null, now - NV_PIKKIT_WEEK, open ? 10 : 25);
+  // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
+  // imports held, now Pikkit's, to 10,000; after it, the last week)
+  const full = !NV_PIKKIT.backfilled;
+  const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
   for (const r of [...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
   const rows = [...byId.values()];
   await nvPikkitName(sid, rows);
   const read = BET_EXPORT.readPikkit(rows, { books: NV_PIKKIT.books, leagues: NV_PIKKIT.leagues });
   // (a bet of a book never named is left for the next sync: kept with no book, it could not be told from Kalshi's)
-  const named = read.bets.filter(b => b.book !== 'other');
-  const out = nvLedgerImport('', 0, { bets: named, bad: read.bad });
-  out.pikkit = true; out.openRead = openRows.length; out.unnamed = read.bets.length - named.length;
+  // Novig's bets only (Max, 12-3: "API for Kalshi and poly. Pikkit for Novig"): Kalshi's and Polymarket's are read
+  // from the accounts, and no other book is kept.
+  const novig = read.bets.filter(b => b.book === 'novig');
+  const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
+  out.folded = nvPikkitFold();
+  out.dropped = nvPikkitDrop();
+  if (out.folded || out.dropped) nvLedgerSave();
+  if (full) NV_PIKKIT.backfilled = now;
+  out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]) === 'novig').length;
+  out.elsewhere = read.bets.length - novig.length; out.full = full;
+  delete out.kalshi; delete out.kalshiIn;
   NV_PIKKIT.synced = now; NV_PIKKIT.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
   return out;
@@ -5260,6 +5131,30 @@ app.get('/api/nba/pikkit-connect', (req, res) => {
   res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null });
 });
 // One page of the open bets, as Pikkit sends them, and the first one's detail: to see their shape.
+// How far back Pikkit's bets go (Max, 12-3: "Can you find the cutoff. How far does Pikkit api go"): every page
+// of /user/bets, newest first, to the end (10,000 at most): how many, the oldest and newest, by book and by month.
+app.get('/api/nba/pikkit-history', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = NV_PIKKIT.sid, t0 = Date.now();
+  let rows;
+  try { rows = await nvPikkitPages(sid, null, 0, 500); }
+  catch (e) { return res.status(e.code === 401 ? 401 : 502).json({ error: e.message }); }
+  await nvPikkitName(sid, rows).catch(() => {});
+  const books = NV_PIKKIT.books || {}, at = r => /^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : null;
+  const byBook = {}, byMonth = {};
+  let oldest = null, newest = null;
+  for (const r of rows) {
+    const t = at(r); if (!t) continue;
+    oldest = oldest === null ? t : Math.min(oldest, t); newest = newest === null ? t : Math.max(newest, t);
+    const b = books[r.institution_id] || r.institution_id || '?', k = byBook[b] || (byBook[b] = { n: 0, oldest: t, newest: t, open: 0 });
+    k.n++; k.oldest = Math.min(k.oldest, t); k.newest = Math.max(k.newest, t); if (String(r.status).toUpperCase() === 'PLACED') k.open++;
+    const m = new Date(t).toISOString().slice(0, 7); byMonth[m] = (byMonth[m] || 0) + 1;
+  }
+  // the ledger's oldest Novig bet, beside it: what Pikkit would have to reach
+  const led = Object.values(NV_LEDGER).filter(b => b && b.book === 'novig' && b.at > 0).map(b => b.at);
+  res.json({ count: rows.length, capped: rows.length >= 500 * NV_PIKKIT_PAGE, oldest, newest, byBook, byMonth, ledgerNovigOldest: led.length ? Math.min(...led) : null, ledgerNovig: led.length, took: Date.now() - t0 });
+});
 app.get('/api/nba/pikkit-probe', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
@@ -5277,34 +5172,6 @@ app.get('/api/nba/pikkit-probe', async (req, res) => {
     if (id) { const d = await nvPikkitGet('/bet/' + encodeURIComponent(id), { tz: 'America/New_York', region_code: '' }, sid); out.firstStatus = d.status; out.first = d.data; }
   } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
   res.json(out);
-});
-app.post('/api/nba/bet-import', async (req, res) => {
-  if (!nvLedgerAuth(req, res)) return;
-  const body = req.body || {}, csv = body.csv;
-  if (Array.isArray(body.pictures)) {
-    const pictures = body.pictures.filter(Array.isArray).map(t => t.filter(i => i && typeof i.data === 'string' && i.data.length > 100).map(i => ({ data: i.data, mime: String(i.mime || 'image/jpeg') }))).filter(t => t.length);
-    const pieces = pictures.reduce((n, t) => n + t.length, 0);
-    if (!pieces) return res.status(400).json({ error: 'no picture' });
-    if (pictures.length > 8 || pieces > 40) return res.status(413).json({ error: 'too many pictures at once (8 at most)' });
-    if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) return res.status(503).json({ error: 'the server has no key to read pictures with (ANTHROPIC_API_KEY)' });
-    let out;
-    try {
-      const [cards] = await Promise.all([nvPictureCards(pictures, apiKey), NV_KALSHI_ON ? nvKposRead() : null]);
-      out = nvLedgerPicture(BET_EXPORT.readPicture(cards, { tz: Number(body.tz) }), NV_KALSHI_ON && !NV_KPOS.error);
-    } catch (e) { console.log('[ledger] picture not read: ' + e.message); return res.status(502).json({ error: 'the picture could not be read: ' + e.message }); }
-    if (!out.rows && !out.cut && !out.nbad) return res.status(400).json({ error: 'no bet in the picture' });
-    return res.json(Object.assign({ ok: true, bets: Object.keys(NV_LEDGER).length, kept: NV_STATE_KEPT }, out));
-  }
-  if (typeof csv !== 'string' || !csv.trim()) return res.status(400).json({ error: 'no file' });
-  if (csv.length > 20e6) return res.status(413).json({ error: 'the file is over 20 MB' });
-  if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
-  let out;
-  try { out = nvLedgerImport(csv, Number(body.tz)); } catch (e) { console.log('[ledger] export file not read: ' + e.message); return res.status(400).json({ error: 'the file could not be read: ' + e.message }); }
-  if (!out.rows) return res.status(400).json({ error: 'no bet in the file' });
-  if (out.nbad === out.rows) return res.status(400).json({ error: (out.bad[0] || {}).why || 'no bet in the file could be read', bad: out.bad });
-  res.json(Object.assign({ ok: true, bets: Object.keys(NV_LEDGER).length, kept: NV_STATE_KEPT }, out));
 });
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;

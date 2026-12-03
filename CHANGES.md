@@ -2,6 +2,33 @@
 
 ## 2026-12-03 session
 
+### Novig "I bet": one press, no dollars
+Max, 12-3: "Maybe a 'I bet' button on Novig and then it does a match? ... We can remove $$ bet now from Novig." A Novig slip's I bet is one button with no amount box: it notes the slip now (the time, the price, the fair value, the board row that the close is priced from), with the QK $ as a stand-in. The Pikkit sync matches it by its legs (`nvSameBet`: same player and legs within three hours) and gives it Pikkit's dollars and result; the note keeps its own time and fair value. Pressed again on a noted slip it does nothing (✓); × in the opened row takes it off. ProphetX and Polymarket keep their boxes.
+
+### Imports gone from Bet history too
+Max, 12-3: "Yes remove import from bet history too". The Import bets button and its picture and file reading are off Bet history, and the server's `POST /api/nba/bet-import` is retired with the picture reader behind it (`nvPictureCards`, `nvLedgerPicture`, the old picture-to-Novig migration). `nvLedgerImport` stays: the Pikkit sync keeps its bets with it. Bet history labels Pikkit's bets "from Pikkit", not "from the export file".
+
+### Open bets, redone
+Max, 12-3: "We also completely need to redo open bets. Is confusing ... Everything feels taped together." Chosen: "Where I stand" and "Stake, payout, one EV".
+
+- **Everything reads itself**: the page opens priced, Pikkit synced alongside (Novig), the Kalshi and Polymarket accounts read by the server; again on the one ⟳ Refresh, on coming back to the page, and every five minutes on screen. Price again, Import bets and the Pikkit button are gone.
+- **Sources line** under the title: Kalshi ✓ · Polymarket ✓ · Novig (Pikkit) ✓ (✗ with the reason above the bets). Tapping Novig (Pikkit) opens its panel: connect, History, Test, Disconnect.
+- **Top**: at risk and the number of bets, expected profit now (and as a share of the priced stake), what it pays if all hit.
+- **Bets grouped** Upcoming / Live / Can't price (folded by default; each fold remembered), each with its expected total. A card shows book, who, when, legs, `$500 → $1,419` and `+$54 (+10.9%)`; tapped open it shows EV when bet, CLV, the fair price then and now, each leg's move, and the notes.
+- **Kalshi cash-outs**: a quiet line when bets are under fair or have moved against you, with Check cash-outs; the answers in a table that opens each bet, and CASH OUT on its card.
+Checked locally at phone width against stubbed answers.
+
+### Pikkit: how far back its bets go
+Max, 12-3: "Can you find the cutoff. How far does Pikkit api go". The Pikkit panel's **History** reads every page of Pikkit's bets (`GET /api/nba/pikkit-history`, to 10,000) and says how many there are, the oldest and newest, by book (with how many are open) and by month, beside this server's oldest Novig bet. The one-time full read of the sync now goes to 10,000 bets (was 2,000). Checked locally against stubbed answers; not against Pikkit itself.
+
+### Pikkit for Novig only; imports retired
+Max, 12-3, the page after the first sync (78 open bets, a picture's bet among them): "We can delete out all import bets", then "API for Kalshi and poly. Pikkit for Novig".
+
+- **Novig only from Pikkit**: the sync keeps Novig's bets and leaves every other book's (Kalshi and Polymarket are read from the accounts).
+- **Imports retired**: each sync lets go every bet a picture or an export file brought in (and any non-Novig bet an earlier sync kept), from the ledger and the database (`scanDb.dropBets`, so a rebuild can't read them back). A picture's or file's twin of a Pikkit bet (same book, legs, dollars, game, price before or after the fee) first gives Pikkit's copy its board row and fair value (`nvPikkitFold`). "I bet" notes, Bet button buys and the accounts' bets stay. Import bets is hidden once Pikkit is connected.
+- **History**: the first sync after this reads all of Pikkit's bets (to 2,000), so the Novig history the imports held comes back from Pikkit; later syncs read the last week.
+- **Checked** (local, stubbed Pikkit, a ledger of a picture twin, another picture bet, a settled CSV bet, a Polymarket bet from Pikkit and a note): the twin folded (its board key kept), the three imports let go, the note kept, the Kalshi bet left out, the full history read once.
+
 ### Pikkit sync, step 2: bets kept
 Max, 12-3, with Pikkit's real answer (20 open bets: Novig and Kalshi SGPs, NFL and NBA, one straight).
 
