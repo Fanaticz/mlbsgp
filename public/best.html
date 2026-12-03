@@ -59,7 +59,7 @@
   .px.top { border-color:var(--pos); background:rgba(62,207,110,.1); }
   .px.top b, .px.top small { color:var(--pos); }
   .px.none b { color:var(--muted); font-weight:400; }
-  .px.old small { opacity:.7; }
+  .px.old { opacity:.6; }
   .c { text-align:right; font-variant-numeric:tabular-nums; }
   .c b { display:block; font-size:15px; font-weight:600; }
   .c small { display:block; color:var(--muted); font-size:11.5px; }
@@ -108,6 +108,8 @@
     .px.top b::before { content:none; }
     .books4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:8px; }
     .books4 .px { display:block; }
+    .books4 > div { text-align:center; }
+    .books4 .logo { display:block; margin:0 auto 4px; }   /* each book's logo centred over its price */
     .grid > .c.fair { display:none; }
     .slab { font-size:13.5px; }
   }
@@ -216,9 +218,12 @@ const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href
 function cell(c, b, top) {
   const e = c.books && c.books[b], p = fairP(c);
   if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small></small></div>`;
-  const old = serverNow() - e.at > 30 * 60000;
-  return `<div class="px${top && e.x >= top - 1e-9 ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${ax(e.x)}, asked ${ago(serverNow() - e.at)} ago">` +
-    `<b>${link(c, b, e, axc(e.x))}</b><small>${p ? pct(p * e.x - 1) : ""}${old ? " · " + ago(serverNow() - e.at) : ""}</small></div>`;
+  // The best price is its price alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m
+  // doesn't belong there either"): its EV is the Best EV column's. The others keep their EV under the price. How long
+  // ago a price was asked is on hover; one over 30 minutes old is dimmed.
+  const old = serverNow() - e.at > 30 * 60000, best = top && e.x >= top - 1e-9;
+  return `<div class="px${best ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${ax(e.x)}${p ? ", " + pct(p * e.x - 1) + " EV" : ""}, asked ${ago(serverNow() - e.at)} ago">` +
+    `<b>${link(c, b, e, axc(e.x))}</b>${!best && p ? `<small>${pct(p * e.x - 1)}</small>` : ""}</div>`;
 }
 function legsOf(c) {
   // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
