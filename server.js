@@ -4471,7 +4471,21 @@ const NV_STAT1 = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'tpm'
 // line by its kind, team and number (a spread's signed: "KC -1.5"; "1H" ones apart). '' where a leg can't be read.
 const NV_NFL_PROPS = new Set(['rec', 'yds', 'td', 'att', 'cmp', 'pyds', 'ptd', 'car', 'ryds', 'rry']);
 const NV_NFL_TEAM = { LA: 'LAR', JAC: 'JAX', WAS: 'WSH', ARZ: 'ARI', NWE: 'NE', GNB: 'GB', KAN: 'KC', SFO: 'SF', TAM: 'TB', NOR: 'NO', LVR: 'LV', SDG: 'LAC' };
-const nvNflTeam = t => { const c = String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); return NV_NFL_TEAM[c] || c; };
+// A team by its code, its nickname or its full name (Max, 12-3, Daniels · TEN moneyline: "this should be an easy SGP to
+// price via pikkit. no Ten ML is wild"): Pikkit words a game's picks by team name ("Titans", "Tennessee Titans"), the
+// boards by code ("TEN"), so a code alone never met them.
+const NV_NFL_NICK = { ARI: 'cardinals', ATL: 'falcons', BAL: 'ravens', BUF: 'bills', CAR: 'panthers', CHI: 'bears', CIN: 'bengals', CLE: 'browns',
+  DAL: 'cowboys', DEN: 'broncos', DET: 'lions', GB: 'packers', HOU: 'texans', IND: 'colts', JAX: 'jaguars', KC: 'chiefs', LV: 'raiders',
+  LAC: 'chargers', LAR: 'rams', MIA: 'dolphins', MIN: 'vikings', NE: 'patriots', NO: 'saints', NYG: 'giants', NYJ: 'jets', PHI: 'eagles',
+  PIT: 'steelers', SF: '49ers', SEA: 'seahawks', TB: 'buccaneers', TEN: 'titans', WSH: 'commanders' };
+const NV_NFL_BYNICK = Object.fromEntries(Object.entries(NV_NFL_NICK).map(([c, n]) => [n, c]).concat([['niners', 'SF'], ['bucs', 'TB'], ['jags', 'JAX'], ['pats', 'NE'], ['commies', 'WSH']]));
+const nvNflTeam = t => {
+  const raw = String(t || '').trim(), c = raw.toUpperCase().replace(/[^A-Z]/g, '');
+  if (NV_NFL_TEAM[c]) return NV_NFL_TEAM[c];
+  if (NV_NFL_NICK[c]) return c;
+  const w = raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean), nick = w.map(x => NV_NFL_BYNICK[x]).find(Boolean);
+  return nick || c;
+};
 const nvLastName = n => { const w = String(n || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '').split(/[^a-z0-9]+/).filter(x => x && !/^(jr|sr|ii|iii|iv|v)$/.test(x)); return w.length ? w[w.length - 1] : ''; };
 function nvNflLegKey(L, player) {
   const st = NV_STAT1[L.stat] || String(L.stat || ''), t = String(L.text || '').trim(), num = v => (Number.isFinite(Number(v)) ? String(Number(v)) : '');
@@ -4485,15 +4499,15 @@ function nvNflLegKey(L, player) {
     return who ? `${who}|${st}|${num(L.line)}|${side}` : '';
   }
   if (st === 'cover' || st === 'h1cover' || st === 'spread') {
-    if ((m = t.match(/^\s*([A-Za-z]{2,4})\s+([+-]\d+(?:\.\d+)?)/))) return `${h1}cover|${nvNflTeam(m[1])}|${num(m[2])}`;
+    if ((m = t.match(/^\s*([A-Z]{2,4})\s+([+-]\d+(?:\.\d+)?)/))) return `${h1}cover|${nvNflTeam(m[1])}|${num(m[2])}`;
     return L.who && Number.isFinite(Number(L.line)) ? `${h1}cover|${nvNflTeam(L.who)}|${num(L.line)}` : '';
   }
   if (st === 'win' || st === 'h1win' || st === 'moneyline') {
-    const team = (m = t.match(/^\s*([A-Za-z]{2,4})\b/)) ? m[1] : L.who;
+    const team = (m = t.match(/^\s*([A-Z]{2,4})\b/)) && NV_NFL_NICK[nvNflTeam(m[1])] ? m[1] : L.who || (m && m[1]);
     return team ? `${h1}win|${nvNflTeam(team)}` : '';
   }
   if (st === 'tt' || st === 'team total') {
-    const team = (m = t.match(/^\s*([A-Za-z]{2,4})\s+team total/i)) ? m[1] : L.who, ln = (m = t.match(/\b(?:over|under)\s+(\d+(?:\.\d+)?)/i)) ? m[1] : L.line;
+    const team = (m = t.match(/^\s*([A-Z]{2,4})\s+team total/i)) ? m[1] : L.who, ln = (m = t.match(/\b(?:over|under)\s+(\d+(?:\.\d+)?)/i)) ? m[1] : L.line;
     return team && num(ln) ? `${h1}tt|${nvNflTeam(team)}|${num(ln)}|${side}` : '';
   }
   if (st === 'over' || st === 'h1over' || st === 'total') {
@@ -5690,8 +5704,8 @@ function nvPkOutcomes(data, player, mine) {   // mine: a player's own markets (e
     const v = o.value != null && Number.isFinite(Number(o.value)) ? Number(o.value) : rowVal != null && Number.isFinite(Number(rowVal)) ? Number(rowVal) : null;
     const mname = String(mkt.display_name || '').trim() || String(mkt.name || '').replace(/^player_/, '').replace(/_/g, ' ');
     let words;
-    if (side === 'over' || side === 'under') words = side + ' ' + (v != null ? v : '') + ' ' + mname;
-    else if (side === 'home' || side === 'away') words = String(o.short_display_name || '') + ' ' + mname;
+    if (side === 'over' || side === 'under') words = (/team/i.test(mname) && o.short_display_name ? o.short_display_name + ' ' : '') + side + ' ' + (v != null ? v : '') + ' ' + mname;
+    else if (side === 'home' || side === 'away') words = String(o.short_display_name || '') + ' ' + (v != null && /spread|handicap|line/i.test(mname) ? (v > 0 ? '+' : '') + v + ' ' : '') + mname;   // a spread's pick with its number: "Titans +3.5 Spread"
     else words = (v != null ? (side === 'yes' ? 'over ' : 'under ') + v + ' ' : '') + mname;
     words = words.replace(/\s+/g, ' ').trim();
     const L = BET_EXPORT.legOf(words.replace(/\bTDs\b/g, 'TD').replace(/\bRush\s+Att\.?(?=\s|$)/gi, 'Rush Attempts').replace(/\bPass\s+Comp\.?(?=\s|$)/gi, 'Pass Completions'));
@@ -5866,9 +5880,31 @@ async function nvPkPrice(league, row) {
     if (m) { pool.push(...nvPkOutcomes(m.odds, m.name, true)); have.add(last); } else mateMiss.add(last);
   }
   // a game line (a spread, a moneyline, a total) is in the game's markets, not the player's
-  if (want.some((k, i) => k && !pool.some(o => nvPkKey(o.L, o.L.who, nfl) === k)) && event) {
-    const e = await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
-    if (e.status === 200) pool.push(...nvPkOutcomes(e.data, players[0]));
+  const gameNote = [];
+  if (want.some((k, i) => k && !pool.some(o => nvPkKey(o.L, o.L.who, nfl) === k))) {
+    // the game: the player's odds' event_id, else Pikkit's game search by a team on the slip (Max, 12-3, Daniels · TEN
+    // moneyline: "this should be an easy SGP to price via pikkit")
+    if (!event) {
+      const teams = [...new Set(want.map(k => (k.match(/^(?:h1)?(?:cover|win|tt)\|([A-Z]+)/) || [])[1]).concat([row.team]).filter(Boolean).map(nvNflTeam))];
+      for (const t of teams) {
+        if (event) break;
+        const q = NV_NFL_NICK[t] ? NV_NFL_NICK[t] : t;
+        const ev = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
+        const list = ev && ev.status === 200 ? (Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results)) : null;
+        const st = Number(row.starts) || 0, when = e => { for (const k of ['start_time', 'starts_at', 'commence_time', 'start', 'date', 'scheduled', 'game_time']) { const v = e && e[k]; const ms = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); if (Number.isFinite(ms)) return ms; } return null; };
+        const hits = Array.isArray(list) ? list.filter(e => e && e._id) : [];
+        const pick = hits.find(e => st && when(e) && Math.abs(when(e) - st) < 6 * 3600 * 1000) || (hits.length === 1 ? hits[0] : null);
+        gameNote.push('game search "' + q + '": ' + (ev ? ev.status : 'no answer') + ', ' + hits.length + ' games' + (pick ? ', took ' + pick._id : ''));
+        if (pick) event = String(pick._id);
+      }
+    }
+    if (event) {
+      const e = await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
+      const got = e.status === 200 ? nvPkOutcomes(e.data, players[0]) : [];
+      pool.push(...got);
+      gameNote.push('game ' + event + ' odds: ' + e.status + ', ' + got.length + ' picks' + (got.length ? '' : ' (' + nvPkShape(e.data).slice(0, 300) + ')'));
+      gameNote.push(...got.filter(o => !(o.L.stat && NV_NFL_PROPS.has(NV_STAT1[o.L.stat] || o.L.stat))).slice(0, 40).map(o => o.words + ' => ' + nvPkKey(o.L, o.L.who, nfl)));
+    } else gameNote.push('no game found: the player\'s odds have no event_id');
   }
   const find = k => (k ? pool.find(o => nvPkKey(o.L, o.L.who, nfl) === k) : null);
   const flip = k => (/\|over$/.test(k) ? k.replace(/\|over$/, '|under') : /\|under$/.test(k) ? k.replace(/\|under$/, '|over') : '');
@@ -5878,7 +5914,11 @@ async function nvPkPrice(league, row) {
     const w = want[i] ? want[i].split('|')[0] : '';
     if (o) { ids.push(o.id); opp.push(q ? q.id : null); } else miss.push(String(L.text || L.label || (L.stat + ' ' + L.line)) + (mateMiss.has(w) ? ' (no player named ' + w.charAt(0).toUpperCase() + w.slice(1) + ' in this game read from Pikkit)' : ''));
   });
-  if (miss.length) return { why: 'Pikkit has no market for ' + miss.join(', ') + (pool.length ? '' : ' (no markets read from its answer)'), seen: pool.length ? pool.slice(0, 60).map(o => o.words + ' => ' + nvPkKey(o.L, o.L.who, nfl)) : [nvPkShape(rawOdds)] };
+  if (miss.length) {
+    // what the game's answer held, in the log (a game line that is never found: its picks as read, and the keys wanted)
+    if (gameNote.length) console.log('[pikkit-sgp] ' + row.player + ' · ' + miss.join(', ') + ': wanted ' + want.filter(Boolean).join(' ; ') + ' | ' + gameNote.join(' | ').slice(0, 3000));
+    return { why: 'Pikkit has no market for ' + miss.join(', ') + (pool.length ? '' : ' (no markets read from its answer)'), seen: gameNote.concat(pool.length ? pool.slice(0, 60).map(o => o.words + ' => ' + nvPkKey(o.L, o.L.who, nfl)) : [nvPkShape(rawOdds)]) };
+  }
   // The slip as asked, then (Max, 12-3: "pull all 4 sides of the SGPs and then calc FV") every other combination of
   // its legs' sides, where each leg has its other side on Pikkit: 4 for two legs, 8 for three. Each book's prices for
   // all of them are its whole market on these legs; its hold taken out, what is left of our combination is its fair
