@@ -5382,10 +5382,13 @@ function nvPikkitFold() {
 // The leagues the tool bets (Max, 12-3: "lets just keep NFL, soccer, nba and cbb"): Pikkit's bets and Kalshi's
 // history in any other league are another tool's, and not kept. Notes and Bet button buys are the tool's own.
 const NV_KEEP_LG = new Set(['nba', 'nfl', 'cbb', 'soccer']);
+// The books Pikkit's sync keeps: Novig's, and ProphetX's (Max, 12-3: "we'll prob need prophetx to pull from pikkit. same as
+// novig"): neither has an account the server reads, as Kalshi and Polymarket have.
+const NV_PK_SYNC = new Set(['novig', 'prophetx']);
 // Kalshi's history keeps the NHL too (Max, 12-3: the Kalshi NHL board, linemates' combos): those are this tool's.
 const NV_KEEP_KLG = new Set([...NV_KEEP_LG, 'nhl']);
 function nvPikkitDrop(nhl) {
-  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || b.book !== 'novig' || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
+  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete NV_LEDGER[id];
   if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer, and bets that are not same-game parlays'); }
   return ids.length;
@@ -5414,21 +5417,21 @@ async function nvPikkitSync() {
   // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
   // And same-game parlays only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
   // them"): a single, or a parlay across games, is not kept.
-  const novig = read.bets.filter(b => b.book === 'novig' && NV_KEEP_LG.has(b.lg) && b.sgp);
+  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && NV_KEEP_LG.has(b.lg) && b.sgp);   // and ProphetX's (NV_PK_SYNC)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
   const gone = [];
-  for (const n of Object.values(NV_LEDGER).filter(b => b && b.via === 'note' && b.book === 'novig' && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
+  for (const n of Object.values(NV_LEDGER).filter(b => b && b.via === 'note' && NV_PK_SYNC.has(b.book) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
   if (gone.length) { SCAN_DB.dropBets(gone); NV_REVIEW.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
   out.matched = gone.length;
-  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => b.book === 'novig' && (b.lg === 'nhl' || !b.sgp)).map(b => b.xid)));
-  out.notSgp = read.bets.filter(b => b.book === 'novig' && !b.sgp).length;
+  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (b.lg === 'nhl' || !b.sgp)).map(b => b.xid)));
+  out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
   if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 4; }
-  out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]) === 'novig').length;
-  out.elsewhere = read.bets.filter(b => b.book !== 'novig').length; out.full = full;
+  out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]))).length;
+  out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full;
   delete out.kalshi; delete out.kalshiIn;
   NV_PIKKIT.synced = now; NV_PIKKIT.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();

@@ -88,6 +88,15 @@
   .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
   .acts button.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
   .acts button.arm { background:var(--accent); border-color:var(--accent); color:#1a1a1a; }
+  /* the stake box beside a bet (Max, 12-3: "type bet amount into a box and bet on kalshi") */
+  .acts input.stk { width:78px; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:6px 8px; font-size:13px; }
+  .acts button.note { border-color:var(--line); color:var(--muted); }
+  /* what is on the player, as the main tab's card says it (Max, 12-3: "this info back on this tab. very useful") */
+  .pc.has2 { border-radius:10px 10px 0 0; }
+  .p2 { background:var(--panel); padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; }
+  .p2.shut { border-radius:0 0 10px 10px; }
+  .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--neg); }
+  .p2 .prest { display:block; font-size:12px; }
   .acts button[disabled] { opacity:.55; cursor:default; }
   .books4 { display:none; }
   /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
@@ -192,6 +201,79 @@ try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut
 const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
 const shutSave = () => { try { localStorage.setItem("compareShut", JSON.stringify(Object.fromEntries(SHUT))); } catch (_) {} };
 let CARDS = [], TOP = [], RSCARDS = new Map();
+// What is on a player, counted as the main tab counts it (Max, 12-3: "make sure my bet amounts from all books end up on
+// the main tab", and the main tab's "Nothing in yet · QK $162" here too): the Kalshi and Polymarket accounts' positions,
+// this device's notes of Novig and ProphetX bets (the main tab's list, nbaScanMyBets), and the tracker's imported
+// bets. A bet made here is noted in that list as the main tab's own buttons note theirs, so the main tab shows it.
+let KPOS = [], PPOS = [], PPOS_OK = false, FBETS = [], SYNCED = {};
+const STK = new Map();   // a slip's typed stake, kept across redraws
+const BETSLS = "nbaScanMyBets";
+const isKal = l => String(l || "").startsWith("kalshi"), isPoly = l => String(l || "").startsWith("kalshipoly");
+const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+const usd = v => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+function myBets() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
+  return (Array.isArray(list) ? list : []).filter(b => b && (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now())
+    .map(b => (SYNCED[b.id] && SYNCED[b.id].stake > 0 ? Object.assign({}, b, { stake: SYNCED[b.id].stake, x: SYNCED[b.id].x || b.x }) : b));
+}
+// a bet noted in the main tab's list, in its shape (nba_scan.html bets())
+function noteBet(a) {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
+  if (!Array.isArray(list)) list = [];
+  list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), key: String(a.key || ""), board: String(a.board || ""),
+    player: String(a.player || ""), team: String(a.team || ""), label: String(a.label || ""), stake: Math.round(a.stake * 100) / 100, x: a.x > 1 ? a.x : null,
+    fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
+    row: a.row ? Object.assign({}, a.row, { board: undefined, ghost: undefined, _best: undefined, pikkit: undefined }) : null });
+  try { localStorage.setItem(BETSLS, JSON.stringify(list)); } catch (_) {}
+}
+async function posLoad() {
+  if (!KEY || !KKEY) return;
+  try {
+    const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
+      FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; }
+  } catch (_) {}
+  try {
+    const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; }
+  } catch (_) {}
+  render();
+}
+setInterval(posLoad, 60 * 1000);
+window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
+function onName(n) {
+  const name = plain(n || "");
+  if (name.length < 5) return { on: 0, lines: [] };
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && plain(x.title).includes(name));
+  // the notes of Novig, ProphetX and Polymarket bets (a Kalshi bet is its position; a Polymarket Bet button's note is
+  // its position too once the account has been read)
+  const notes = myBets().filter(b => b.stake > 0 && plain(b.player).includes(name) && (!isKal(b.board) || isPoly(b.board)) && !(isPoly(b.board) && b.via === "button" && PPOS_OK));
+  const file = FBETS.filter(b => plain(b.player).includes(name));
+  const bkOf = b => (isPoly(b.board) ? "Polymarket" : /^px/.test(b.board || "") ? "ProphetX" : "Novig");
+  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title])
+    .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label]));
+  return { on: lines.reduce((t, l) => t + l[0], 0), lines };
+}
+const sizeOf = c => { const b = c._best || priced(c)[0]; return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
+// the card's line, in the main tab's words (nba_scan.html ncard)
+function moneyLine(n, cs) {
+  const k = onName(n), d = v => "$" + Math.round(v).toLocaleString();
+  const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
+  const togo = first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0, over = cap > 0 && k.on > cap * 1.15;
+  const pin = `<span class="pin">${usd(k.on)}</span> in`;
+  const t = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
+    over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
+    togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` : cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
+  const rest = k.lines.map(([v, x, bk, label]) => `<span class="prest" title="${esc(label)}"><b>${usd(v)}</b>${x > 1 ? ` (${ax(x).split(" · ")[1] || ""})` : ""}, ${bk}: ${esc(label || "")}</span>`).join("");
+  return t ? `<div class="p2${isShut(n) ? " shut" : ""}" data-n="${esc(n)}">${t}${rest}</div>` : "";
+}
+// a slip's stake: the typed one, else its QK $ less what is already on the player
+const roomOf = c => Math.max(0, sizeOf(c) - Math.round(onName(c.player).on));
+const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : roomOf(c));
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
 const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
@@ -277,13 +359,19 @@ function slipRow(c) {
   const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT);
   // the bet: Kalshi and Polymarket buy from here (two presses), Novig and ProphetX open with the legs on the slip
   let act = "";
-  if (best && best.ev > 0) {
+  if (best && best.ev > 0 && open) {
+    // the stake box (Max, 12-3: "type bet amount into a box and bet on kalshi. vs just taking"): empty, the slip's QK $ less
+    // what is already on the player, as the main tab's Bet button
+    const room = roomOf(c), stake = stakeOf(c, k);
+    const box = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">`;
     if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
       const armed = ARM && ARM.k === k;
-      act = `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" title="Buys this slip on ${BK[best.b]} now for $${size} (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${size}` : `Bet $${size} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
     } else {
       const h = hrefOf(c, best.b, best);
-      act = h ? `<a class="ab" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : "";
+      // Novig and ProphetX are bet in their own app: "I bet" notes the stake in the main tab's list, so it counts on the player there and here
+      act = (h ? `<a class="ab" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : "") +
+        box + `<button type="button" class="note" data-note="${esc(k)}" title="Notes that you bet the stake in the box on ${BK[best.b]} at ${ax(best.x)}: it counts on the player here and on the main tab. Nothing is bet from here.">I bet $${stake}</button>`;
     }
   }
   const busy = BUSY.has(k);
@@ -322,19 +410,32 @@ function render() {
   const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort((a, b) => b._best.ev - a._best.ev) })).sort((a, b) => b.cs[0]._best.ev - a.cs[0]._best.ev);
   TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
   const el = document.getElementById("rows");
+  // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
+  const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
   if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
   el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
     list.map(({ n, cs }) => { const shut = isShut(n);
-      return `<div class="pc${shut ? " shut" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>` +
+      const m2 = moneyLine(n, cs);
+      return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
-  el.querySelectorAll(".pc").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
+  el.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
   el.querySelectorAll(".slip").forEach(r => r.onclick = e => { if (e.target.closest("a,button,input")) return; const k = r.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); });
   el.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(cs, b.dataset.rs); });
   el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
   el.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });
   el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
+  el.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
+  el.querySelectorAll("[data-stk]").forEach(i => {
+    i.onclick = e => e.stopPropagation();
+    i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
+      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts");
+      const bb = row && row.querySelector("[data-bet]"), nb = row && row.querySelector("[data-note]");
+      if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;
+      if (nb) nb.textContent = `I bet $${st}`; };
+  });
+  if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
 }
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let TIMER = null;
@@ -398,18 +499,31 @@ async function bet(k) {
   if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }
   if (Date.now() - ARM.at < 350) return;
   ARM = null;
-  const stake = Math.round(qkAt(fairP(c), best.x) * UNIT), pm = best.b === "polymarket";
-  if (!(stake > 0)) return;
+  const stake = stakeOf(c, k), pm = best.b === "polymarket";
+  if (!(stake >= 1)) { MSG.set(k, `The QK $ is already on ${c.player || "this player"}. To add more, type a stake in the box.`); render(); return; }
   BETTING = true; MSG.set(k, `placing $${stake}…`); render();
   try {
     const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
       body: JSON.stringify({ league: best.board, wide: false, key: best.key, stake, x: best.x }) });
     const j = await r.json().catch(() => ({}));
+    // noted in the main tab's list as its own Bet button notes one (the slip's row kept with it)
+    if (r.ok && j.bet && j.bet.side !== "no") { STK.delete(k); noteBet({ key: best.key, board: best.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
     MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${ax(j.bet.x)}`) :
       r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
   } catch (_) { MSG.set(k, `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
   BETTING = false;
   await poll();
+  setTimeout(posLoad, 2500);
+}
+// "I bet" on a Novig or ProphetX best: the stake in the box, noted for the main tab and this card
+function note(k) {
+  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
+  if (!best) return;
+  const stake = stakeOf(c, k);
+  if (!(stake >= 1)) { MSG.set(k, "Type the stake you bet in the box."); render(); return; }
+  const e = c.books && c.books[best.b], board = (e && e.board) || c.board, key = (e && e.key) || c.key;
+  noteBet({ key, board, player: c.player, team: c.team, label: c.label, stake, x: best.x, fair: c.fair, starts: c.starts, row: c });
+  STK.delete(k); MSG.set(k, `Noted: $${stake} on ${BK[best.b]} at ${ax(best.x)}`); render();
 }
 document.getElementById("foldall").onclick = () => {
   const fold = CARDS.some(n => !isShut(n));
@@ -433,6 +547,7 @@ document.getElementById("foot").innerHTML = `Every book’s slips for one sport 
   `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks all four. <b>Fetch all 4</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (a book whose slot is busy with another board is skipped; its line says so). ` +
   `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab.`;
 poll();
+setTimeout(posLoad, 1500);
 </script>
 </body>
 </html>

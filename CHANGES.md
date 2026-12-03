@@ -2,6 +2,11 @@
 
 ## 2026-12-03 session
 
+- Compare: a stake box beside the Kalshi / Polymarket Bet button (Max, 12-3: "type bet amount into a box and bet on kalshi. vs just taking"); empty, the slip's QK $ less what is already on the player, as the main tab's button. A bet made here is noted in the main tab's list (nbaScanMyBets) as the main tab's own Bet button notes one. A Novig or ProphetX best gets the box and an "I bet $X" button: it notes the stake there, so it counts on the player here and on the main tab, and goes to the ledger with the main tab's notes.
+- Compare: each player's card has the main tab's money line back under its header (Max, 12-3: "this info back on this tab. very useful"): "Nothing in yet · QK $162", "$120 in of QK $162 · $42 to go", "… over", with each bet on him under it. Counted as the main tab counts it: the Kalshi and Polymarket accounts, this device's notes, and Pikkit's bets.
+- Main tab: the Polymarket account's positions are read on every tab, not only the Kalshi one, so a Polymarket bet counts on the player on the Novig tab too (Max, 12-3: "make sure my bet amounts from all books end up on the main tab"). A Polymarket Bet button's note is no longer counted beside its own position once the account has been read.
+- Pikkit's sync keeps ProphetX's bets as it keeps Novig's (Max, 12-3: "we'll prob need prophetx to pull from pikkit. same as novig"): same-game parlays in NBA, NFL, CBB and soccer, matched to "I bet" notes the same way, counted on the player on the main tab and Compare, labelled ProphetX.
+
 - Compare on a PC: Fair is the first column after the bet, and the four books' columns are no wider than a price needs (96–118px), the bet's name taking the rest (Max, 12-3: "make these columns a little tighter for the 4 books and put fair as the first column"). A phone is unchanged (no Fair column there).
 
 - Kalshi boards: a leg read off another Novig line (shift_leg: neither milestone beside the main line had a tight book) now asks the sportsbooks too (Max, 12-3, Tyson's 10+ points and 3+ assists with no books beside them; Pikkit had read him, 7 books). The books' price on the milestone itself is blended in as everywhere (the 3-point rule included); where they post only nearby lines, those are shown beside the leg, not blended. A refreshed leg (↻, Fetch PM) goes through the same path.
