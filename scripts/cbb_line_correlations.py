@@ -46,7 +46,7 @@ from _write import write_json  # noqa: E402  keeps the old file when only the da
 
 GAMES = os.path.join(ROOT, "public", "data", "cbb_game_lines.json")
 OUT = os.path.join(ROOT, "public", "data", "cbb_line_correlations.json")
-SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+SITE = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
 CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/mens-college-basketball/events"
 BUCKETS = [(0, 6), (6, 12), (12, 20), (20, 99)]   # by the closing spread, points
 CUTS = (-4, -2, 0, 2, 4)   # each leg's line and the lines this many points off it

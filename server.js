@@ -2464,7 +2464,7 @@ app.get('/api/nba/scoreboard', async (req, res) => {
   const hit = NBA_SB_CACHE.get(dates);
   if (hit && Date.now() - hit.ts < 60 * 1000) return res.json(hit.body);
   try {
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${dates}`);
+    const r = await fetch(`https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${dates}`);
     if (!r.ok) return res.status(502).json({ error: `ESPN answered ${r.status}` });
     const body = await r.json();
     if (NBA_SB_CACHE.size > 20) NBA_SB_CACHE.clear();
@@ -2482,7 +2482,7 @@ let NBA_INJ_CACHE = null;
 app.get('/api/nba/injuries', async (_req, res) => {
   if (NBA_INJ_CACHE && Date.now() - NBA_INJ_CACHE.ts < 5 * 60 * 1000) return res.json(NBA_INJ_CACHE.body);
   try {
-    const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries');
+    const r = await fetch('https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/injuries');
     if (!r.ok) return res.status(502).json({ error: `ESPN answered ${r.status}` });
     const j = await r.json();
     const players = {};
@@ -2969,7 +2969,7 @@ async function nvOutRefresh() {
     if (Date.now() - NV_OUT[lg].at < NV_OUT_EVERY_MS) continue;
     NV_OUT[lg].at = Date.now();   // a failed read waits its ten minutes too; the last good list stays
     try {
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${sport}/injuries`, { signal: AbortSignal.timeout(30000) });
+      const r = await fetch(`https://site.web.api.espn.com/apis/site/v2/sports/${sport}/injuries`, { signal: AbortSignal.timeout(30000) });
       if (!r.ok) throw new Error('ESPN answered ' + r.status);
       const names = new Map(), last = new Map(), maybe = new Map();
       // ESPN's NBA report has no Doubtful or Questionable status: both are
@@ -4897,12 +4897,12 @@ const NV_BOXES = new Map();   // ESPN event id -> { name -> { PTS, REB, AST, '3P
 let NV_GRADING = false;
 async function nvBoxDay(ymd) {   // the finished games of one Eastern day, each as its players' lines
   const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('ESPN answered ' + r.status); return r.json(); };
-  const sb = await get(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${ymd}`);
+  const sb = await get(`https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${ymd}`);
   const out = [];
   for (const ev of sb.events || []) {
     if (!(ev.status && ev.status.type && ev.status.type.completed)) continue;
     if (!NV_BOXES.has(ev.id)) {
-      const sm = await get(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${ev.id}`);
+      const sm = await get(`https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${ev.id}`);
       const players = new Map();
       for (const team of (sm.boxscore && sm.boxscore.players) || []) for (const grp of team.statistics || []) {
         const labels = grp.labels || grp.names || [];

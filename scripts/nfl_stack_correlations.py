@@ -147,7 +147,7 @@ BANDED = ("win", "h1win")   # no closing number to cut at: fitted within bands o
 # side of the closing spread (points his team is favoured by).
 SIDED = ("cover", "win", "h1cover", "h1win")
 SIDES = {"dog": lambda sp: sp <= -3.5, "even": lambda sp: -3.5 < sp < 3.5, "fav": lambda sp: sp >= 3.5}
-ESPN = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+ESPN = "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
 
 
 def fetch(path: str, cache: str | None) -> str:

@@ -95,7 +95,7 @@ LOGS = os.path.join(DATA, "nhl_game_logs.json")
 OUT = os.path.join(DATA, "nhl_correlations.json")
 
 MONEYPUCK = "https://peter-tanner.com/moneypuck/downloads/seasonPlayersSummary/skaters/{season}.zip"
-ESPN = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl"
+ESPN = "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl"
 ET = ZoneInfo("America/New_York")
 
 # One code per team, whichever source it came from.

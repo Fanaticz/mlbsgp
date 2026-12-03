@@ -12,7 +12,7 @@ and its games are added to (or replace, by game id) the ones already in the
 file, so a day ESPN fails to answer for never drops a game.
 
 Data source (no key required):
-  https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=YYYYMMDD
+  https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=YYYYMMDD
 
 Usage:
   python3 scripts/nba_fetch_quarters.py                  # last season and this one
@@ -33,7 +33,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
 
-SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+SCOREBOARD = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
 OUT = os.path.join(os.path.dirname(__file__), "..", "public", "data", "nba_quarters.json")
 
 
