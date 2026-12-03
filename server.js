@@ -3401,7 +3401,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     ...(ladder ? { kalshi: !!B.kalshi, knote: B.knote || null } : {}),
   });
 });
-// The Best price board (Max, 12-3: "an aggregate board where all of them feed to ... 4 columns, highlights the best
+// The Compare board (Max, 12-3: "an aggregate board where all of them feed to ... 4 columns, highlights the best
 // ... a button that starts the scan for all of them"). One sport's slips from every book's boards: Novig's, Kalshi's,
 // Polymarket's and ProphetX's. A slip on several boards (the same legs: nvSigs) is one line, with each book's last
 // price for it, from its own board's row or from the price kept for those legs (NV_XB: a Fetch PM, another board's
