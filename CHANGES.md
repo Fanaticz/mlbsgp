@@ -2,6 +2,16 @@
 
 ## 2026-12-03 session
 
+### Open bets, redone
+Max, 12-3: "We also completely need to redo open bets. Is confusing ... Everything feels taped together." Chosen: "Where I stand" and "Stake, payout, one EV".
+
+- **Everything reads itself**: the page opens priced, Pikkit synced alongside (Novig), the Kalshi and Polymarket accounts read by the server; again on the one ⟳ Refresh, on coming back to the page, and every five minutes on screen. Price again, Import bets and the Pikkit button are gone.
+- **Sources line** under the title: Kalshi ✓ · Polymarket ✓ · Novig (Pikkit) ✓ (✗ with the reason above the bets). Tapping Novig (Pikkit) opens its panel: connect, History, Test, Disconnect.
+- **Top**: at risk and the number of bets, expected profit now (and as a share of the priced stake), what it pays if all hit.
+- **Bets grouped** Upcoming / Live / Can't price (folded by default; each fold remembered), each with its expected total. A card shows book, who, when, legs, `$500 → $1,419` and `+$54 (+10.9%)`; tapped open it shows EV when bet, CLV, the fair price then and now, each leg's move, and the notes.
+- **Kalshi cash-outs**: a quiet line when bets are under fair or have moved against you, with Check cash-outs; the answers in a table that opens each bet, and CASH OUT on its card.
+Checked locally at phone width against stubbed answers.
+
 ### Pikkit: how far back its bets go
 Max, 12-3: "Can you find the cutoff. How far does Pikkit api go". The Pikkit panel's **History** reads every page of Pikkit's bets (`GET /api/nba/pikkit-history`, to 10,000) and says how many there are, the oldest and newest, by book (with how many are open) and by month, beside this server's oldest Novig bet. The one-time full read of the sync now goes to 10,000 bets (was 2,000). Checked locally against stubbed answers; not against Pikkit itself.
 

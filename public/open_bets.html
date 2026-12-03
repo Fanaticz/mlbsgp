@@ -12,70 +12,110 @@
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt);
     font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
-  h1 { margin:0; font-size:18px; }
-  .sub { color:var(--muted); font-size:12.5px; }
-  .sub.err { color:var(--neg); }
   a { color:var(--accent); text-decoration:none; }
-  .back { margin-left:auto; font-size:13px; white-space:nowrap; }
-  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 16px; font-size:13px; cursor:pointer; }
+  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 16px; font-size:13px; cursor:pointer; font-family:inherit; }
   button:disabled { opacity:.5; cursor:default; }
-  .wrap { padding:0 22px 30px; max-width:1100px; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 14px; }
-  .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
-  .tile .k { color:var(--muted); font-size:12px; }
-  .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
-  .tile .n { color:var(--muted); font-size:12px; margin-top:1px; }
-  .tile.main { border-color:var(--accent); }
-  .pos { color:var(--pos); } .neg { color:var(--neg); }
-  .bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:0 0 12px; }
-  .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
-  .note b { color:var(--txt); font-weight:600; }
-  /* The cash-outs read: a row a bet. */
-  .cash { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; font-variant-numeric:tabular-nums; color:var(--txt); }
-  .cash th { color:var(--muted); font-size:10.5px; font-weight:500; text-transform:uppercase; letter-spacing:.03em; text-align:right; padding:0 0 4px 10px; white-space:nowrap; }
-  .cash th:first-child, .cash td:first-child { text-align:left; padding-left:0; }
-  .cash td { text-align:right; padding:6px 0 6px 10px; border-top:1px solid var(--line); vertical-align:top; white-space:nowrap; }
-  .cash td:first-child { white-space:normal; overflow-wrap:anywhere; }
-  .cash td.l { text-align:left; white-space:normal; color:var(--muted); }
-  .cash small { display:block; color:var(--muted); font-size:11.5px; font-weight:400; }
-  .cash tr { cursor:pointer; }
-  .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
-  .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px;
-    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; }
-  .bet.off { opacity:.75; }
-  .who { font-weight:600; overflow-wrap:anywhere; }
-  .who small { color:var(--muted); font-weight:400; margin-left:6px; }
-  .ev { font-size:17px; font-weight:650; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .lab { overflow-wrap:anywhere; }
-  .roi { color:var(--muted); font-size:12px; text-align:right; white-space:nowrap; }
-  /* A bet's three numbers side by side: EV now, EV when bet, CLV. */
-  .stats { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:6px 0 2px; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); font-weight:500; }
+  .wrap { padding:0 16px 30px; max-width:760px; margin:0 auto; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .mut { color:var(--muted); }
+
+  /* Header: title, when it was last updated, the one Refresh. */
+  header { padding:12px 16px 4px; max-width:760px; margin:0 auto; }
+  .links { display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px; }
+  .top { display:flex; align-items:center; gap:10px; }
+  h1 { margin:0; font-size:20px; flex:1; }
+  #upd { color:var(--muted); font-size:12.5px; white-space:nowrap; }
+  #upd.err { color:var(--neg); white-space:normal; text-align:right; }
+  #again { background:transparent; border:1px solid var(--line); color:var(--txt); width:36px; height:36px; padding:0; font-size:18px; line-height:1; border-radius:50%; flex:none; }
+  #again.spin span { display:inline-block; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  /* Where the bets come from, one word each. */
+  .src { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+  .src span { white-space:nowrap; }
+  .src .ok { color:var(--pos); } .src .bad { color:var(--neg); }
+  .src button { background:none; border:0; padding:0; color:var(--muted); font:inherit; font-weight:400; cursor:pointer; }
+  .src button u { text-decoration:none; border-bottom:1px dotted currentColor; }
+
+  /* Where I stand. */
+  .sum { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0 10px; }
+  .sum .big { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .sum .big small { font-size:15px; font-weight:500; color:var(--muted); }
+  .sum .row { font-size:16px; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .sum .row b { font-weight:650; }
+  .sum .foot { color:var(--muted); font-size:12px; margin-top:6px; }
+  .msg { font-size:12.5px; color:var(--muted); margin:0 0 10px; }
+  .msg div { margin-bottom:4px; }
+  .msg b { color:var(--txt); font-weight:600; }
+  .msg b.neg { color:var(--neg); } .msg b.pos { color:var(--pos); }
+  .pk { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; font-size:13px; color:var(--muted); }
+  .pk b { color:var(--txt); }
+  .pk input { background:var(--row); border:1px solid var(--line); color:var(--txt); border-radius:6px; padding:6px 8px; font-size:14px; }
+
+  /* Sections: Upcoming, Live, Can't price. */
+  .sec { display:flex; align-items:baseline; gap:8px; margin:18px 0 8px; cursor:pointer; user-select:none; -webkit-user-select:none; }
+  .sec .t { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; flex:1; }
+  .sec .t i { font-style:normal; display:inline-block; width:12px; transition:transform .15s; }
+  .sec.shut .t i { transform:rotate(-90deg); }
+  .sec .v { font-size:13.5px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .sec .v small { color:var(--muted); font-weight:400; font-size:12.5px; }
+
+  /* A bet: compact, tap to open. */
+  .bet { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer; }
+  .bet.warn { border-color:var(--neg); }
+  .bet .h { display:flex; align-items:baseline; gap:6px; min-width:0; }
+  .bet .who { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .bet .when { color:var(--muted); font-size:12px; white-space:nowrap; margin-left:auto; padding-left:6px; }
+  .bet .lab { color:var(--muted); font-size:12.5px; margin-top:1px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+  .bet .ln { display:flex; align-items:baseline; gap:8px; margin-top:5px; font-variant-numeric:tabular-nums; }
+  .bet .mo { font-size:14px; flex:1; white-space:nowrap; }
+  .bet .ev { font-size:15px; font-weight:650; white-space:nowrap; }
+  .bet .ev small { font-size:12px; font-weight:500; }
+  .bet .chev { color:var(--muted); font-size:16px; transition:transform .15s; width:10px; text-align:center; }
+  .bet.open .chev { transform:rotate(90deg); }
+  .bet .badge { font-size:10.5px; font-weight:700; border-radius:4px; padding:1px 5px; white-space:nowrap; }
+  .badge.cash { background:#1f5b2e; color:#b9f3c5; } .badge.bad { background:#5b1f1f; color:#ffc9c4; }
+  .bet .more { display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); cursor:default; }
+  .bet.open .more { display:block; }
+  .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
   .stat { background:var(--row); border:1px solid var(--line); border-radius:8px; padding:5px 8px; min-width:0; }
   .stat .k { color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
   .stat .v { font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.25; }
   .stat .n { color:var(--muted); font-size:11.5px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .nums { grid-column:1 / -1; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
-  .nums b { color:var(--txt); font-weight:600; }
-  .legs { grid-column:1 / -1; color:var(--muted); font-size:12px; }
-  .legs .leg { display:inline-block; } .legs b { font-weight:500; color:var(--txt); } .legs b.pos { color:var(--pos); } .legs b.neg { color:var(--neg); }
-  .why { grid-column:1 / -1; color:var(--accent); font-size:12px; }
-  .why.warn { color:var(--neg); }
-  .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
-  .tag { background:#4a5566; color:#e3e8ee; }
+  .more .legs { font-size:12.5px; margin-bottom:6px; }
+  .more .legs div { margin-bottom:2px; }
+  .more .legs b { font-weight:600; } .more .legs b.pos { color:var(--pos); } .more .legs b.neg { color:var(--neg); }
+  .more .nums { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:6px; }
+  .more .why { color:var(--muted); font-size:12px; margin-top:4px; }
+  .more .why.warn { color:var(--neg); }
+  .more .cash { font-size:12.5px; margin-top:6px; }
+  .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; background:#4a5566; color:#e3e8ee; flex:none; position:relative; top:-1px; }
   .tag.prophetx { background:#5a3f78; color:#e6d5fb; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
-  .empty { padding:40px 22px; text-align:center; color:var(--muted); }
+  /* The cash-outs read: a row a bet. */
+  table.co { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; margin:-4px 0 12px; }
+  table.co th { color:var(--muted); font-size:10.5px; font-weight:500; text-transform:uppercase; letter-spacing:.03em; text-align:right; padding:0 0 4px 10px; white-space:nowrap; }
+  table.co th:first-child, table.co td:first-child { text-align:left; padding-left:0; }
+  table.co td { text-align:right; padding:6px 0 6px 10px; border-top:1px solid var(--line); vertical-align:top; white-space:nowrap; }
+  table.co td:first-child { white-space:normal; overflow-wrap:anywhere; }
+  table.co td.l { text-align:left; white-space:normal; color:var(--muted); }
+  table.co small { display:block; color:var(--muted); font-size:11.5px; }
+  table.co tr { cursor:pointer; }
+  .cobar { display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--muted); margin:0 0 10px; }
+  .cobar button { padding:6px 12px; white-space:nowrap; }
+  .empty { padding:40px 16px; text-align:center; color:var(--muted); }
+  .note { color:var(--muted); font-size:11.5px; margin-top:22px; }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
-  @media (max-width:560px) { header, .wrap { padding-left:12px; padding-right:12px; } .tile .v { font-size:19px; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Open bets</h1>
-  <span class="sub" id="status"></span>
-  <a class="back" href="bet_review.html" title="Every bet kept, with its edge when bet, at the close, and its result">Bet history →</a>
-  <a id="back" href="nba_scan.html" style="font-size:13px;white-space:nowrap">← Scanner</a>
+  <div class="links"><a id="back" href="nba_scan.html">← Scanner</a><a href="bet_review.html" title="Every bet kept, with its edge when bet, at the close, and its result">Bet history →</a></div>
+  <div class="top">
+    <h1>Open bets</h1>
+    <span id="upd"></span>
+    <button type="button" id="again" title="Read the accounts and Pikkit again, and price every open bet at today's lines"><span>⟳</span></button>
+  </div>
+  <div class="src" id="src"></div>
 </header>
 <form class="empty" id="lock" style="display:none">
   <div id="lockmsg">Private. Enter the passcode.</div>
@@ -83,44 +123,48 @@
   <button type="submit" style="margin-left:6px">Open</button>
 </form>
 <div class="wrap" id="wrap" style="display:none">
-  <div class="tiles" id="tiles"></div>
-  <div class="bar">
-    <button type="button" id="again" title="Price every open bet again at today's lines. Nothing is asked of Novig's or Kalshi's pricers: the legs' books are read and each slip's fair value rebuilt at its own correlation. At most once a minute.">Price again</button>
-    <button type="button" id="cashb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="For the Kalshi bets now under fair (negative expected profit at today's lines) or moved against the bet since it was made (the fair value has fallen, or the slip pays more now than was taken): asks Kalshi's makers what they would pay now for each combo (a request for quote sized to your contracts, read and withdrawn). Nothing is sold. Each bet then shows the cash-out against what it is worth at today's fair value.">Read cash-outs</button>
-    <button type="button" id="impb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="The picture your bet tracker exports (Pikkit's open bets: one long picture, or several screenshots at once), or its .csv file. Its bets are saved in the bet history and its open ones listed here. Its dollars and price are the record: they replace the ones typed on an “I bet” note. Sent again later, nothing is added twice, and a bet held on Kalshi is not added.">Import bets</button>
-    <button type="button" id="pkb" style="display:none;background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500" title="Read your open bets from Pikkit, every book it syncs. Connect once from app.pikkit.com with the bookmark this opens.">Pikkit</button>
-    <input type="file" id="impf" accept="image/*,.csv,text/csv,text/comma-separated-values,text/plain" multiple style="display:none" />
-    <span class="sub" id="kal"></span>
-  </div>
-  <div class="note" id="pk" style="display:none"></div>
-  <div class="note" id="note"></div>
+  <div class="pk" id="pk" style="display:none"></div>
+  <div class="sum" id="sum"></div>
+  <div class="msg" id="msg"></div>
+  <div id="co"></div>
   <div id="rows"></div>
+  <div class="note">Expected profit = today's fair chance × what the bet pays − the stake. A bet on a game under way is held at its fair value from just before the start (its close), not priced off the live lines. Tap a bet for its fair value when bet, CLV and legs.</div>
 </div>
 
 <script>
-// Every open bet at today's fair value, and what the lot is expected to make
-// (Max, 11-29). POST /api/nba/open-bets does the pricing: this page sends it
-// the "I bet" notes the scanner keeps on this device (Novig has no account to
-// read) and, where this device has the Kalshi passcode, the server adds the
-// account's open Kalshi combos.
-//   expected profit of a bet = today's fair chance x what it pays - what is in
-// The price a slip would get now plays no part: only the legs' lines today and
-// the slip's correlation, against the price that was taken.
-const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", BETSLS = "nbaScanMyBets";
-let KEY = "", KKEY = "", D = null, BUSY = false;
-try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+// Where every open bet stands (Max, 12-3: "completely redo open bets ... everything feels taped together").
+// Everything is read as the page opens and on the one Refresh: the Kalshi and Polymarket accounts (by the
+// server, with this device's Kalshi passcode), Novig's bets from Pikkit (POST /api/nba/pikkit-sync), and every
+// bet priced at today's lines (POST /api/nba/open-bets, which is also sent this device's "I bet" notes).
+//   expected profit of a bet = today's fair chance × what it pays − what is in
+// The top says what is at risk, what the lot is expected to make, and what it pays if all hit; the bets below
+// are grouped Upcoming / Live / Can't price, each a card with its stake, payout and one EV, tapped open for the rest.
+const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey", BETSLS = "nbaScanMyBets", SECLS = "openBetsShut";
+let KEY = "", KKEY = "", D = null, BUSY = false, ERR = "", OPEN = new Set();
+let SHUT = { off: true };
+try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; SHUT = Object.assign(SHUT, JSON.parse(localStorage.getItem(SECLS) || "{}")); } catch (_) {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const usd = v => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sgn = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Dollars as the eye reads them: whole from $100 up, cents under.
+const d = v => { const a = Math.abs(v); return (v < 0 ? "−$" : "$") + (a >= 100 ? Math.round(a).toLocaleString() : a.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })); };
+const sd = v => (v >= 0 ? "+" : "−") + d(Math.abs(v));
 const cls = v => (v >= 0 ? "pos" : "neg");
 const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
 const pc = p => (100 * p).toFixed(1) + "%";
+const pct1 = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
 const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const short = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 90 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+// A start time: the clock today, "Tmrw" and the weekday this week, else the date.
+const when = ms => { if (!ms) return ""; const t = new Date(ms), days = Math.round((new Date(ms).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  return days === 0 ? clock(ms) : days === 1 ? "Tmrw " + clock(ms) : days > 1 && days < 7 ? t.toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : t.toLocaleDateString([], { month: "short", day: "numeric" }); };
 const BOARD = { mlb:"MLB", wnba:"WNBA", ufc:"UFC", tennis:"Tennis", other:"Other", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", pxnfl:"ProphetX NFL",
   kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbaline:"NBA Lines", kalshinbastk:"NBA Stl + Blk", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer",
   kalshipolynba3:"NBA Pts + 3s", kalshipolynba:"NBA Pairs", kalshipolynbatri:"NBA 3-Leg", kalshipolynbastk:"NBA Stl + Blk", kalshipolynfl:"NFL Props", kalshipolynflline:"NFL Lines", kalshipolynfltri:"NFL 3-Leg", kalshipolycbb:"CBB" };
+const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
+const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
 
 function notes() {
   try { const l = JSON.parse(localStorage.getItem(BETSLS) || "[]"); return Array.isArray(l) ? l : []; } catch (_) { return []; }
@@ -134,78 +178,65 @@ $("lock").onsubmit = e => {
   if (!KEY) return;
   try { localStorage.setItem(KEYLS, KEY); } catch (_) {}
   $("lock").style.display = "none";
-  load();
+  refresh();
 };
+function busy(on) { $("again").disabled = on; $("again").className = on ? "spin" : ""; if (on) { $("upd").className = ""; $("upd").textContent = "updating…"; } }
 let AGAIN = false;   // asked for while a pricing was under way (a Pikkit sync that brought bets in): run once more after it
 async function load() {
   if (BUSY) { AGAIN = true; return; }
   if (!KEY) return lock("Private. Enter the passcode.");
-  BUSY = true; $("again").disabled = true; $("status").className = "sub"; $("status").textContent = "pricing at today's lines…";
+  BUSY = true; busy(true);
   try {
     const headers = { "X-Scan-Key": KEY, "Content-Type": "application/json" };
     if (KKEY) headers["X-Kalshi-Key"] = KKEY;
     const r = await fetch("/api/nba/open-bets", { method: "POST", cache: "no-store", headers, body: JSON.stringify({ bets: notes() }) });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; return lock("Wrong passcode."); }
-    if (r.status === 503) { BUSY = false; return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
+    if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; busy(false); return lock("Wrong passcode."); }
+    if (r.status === 503) { BUSY = false; busy(false); return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
     // A bet's fair value when bet is the one today's correlation gives its legs' prices of that day, where the
-    // server could work it out (p0r; Max, 12-1: we changed the correlation on this, not right to show EV that went
-    // down): the change from then to now is then the lines' alone. p0as keeps the fair value it was bet at.
+    // server could work it out (p0r; Max, 12-1): the change from then to now is then the lines' alone. p0as
+    // keeps the fair value it was bet at.
     for (const b of j.bets || []) { b.p0as = b.p0; if (b.p0r > 0) b.p0 = b.p0r; }
-    D = j;
-    // (the Kalshi passcode refused: the ledger would refuse the file too)
-    if (j.kalshi && j.kalshi.wrong) $("impb").style.display = "none";
-    $("status").textContent = `priced ${clock(j.priced || j.now)}`;
-    render();
-  } catch (e) {
-    $("status").className = "sub err"; $("status").textContent = "Not priced: " + e.message;
-  }
-  BUSY = false; $("again").disabled = false;
+    D = j; ERR = "";
+  } catch (e) { ERR = e.message; }
+  BUSY = false; busy(false);
+  if (D) render(); else { $("wrap").style.display = ""; drawTop(); }
   if (AGAIN) { AGAIN = false; load(); }
 }
-$("again").onclick = async () => { if (PK && PK.connected) await pkSync(true); load(); };
-// Cash-outs (Max, 12-1: read cash-outs on Kalshi against the new fair values, where lines have moved against
-// us and we should cash out). POST /api/nba/kalshi-cashouts asks the makers for a price on each combo held
-// and sells nothing. A bet's two numbers:
+// The one Refresh: Pikkit first (it brings Novig's bets into the ledger; at most once a minute on the server),
+// then every bet priced, the accounts read with it.
+async function refresh() { if (PK && PK.connected) await pkSync(); load(); }
+$("again").onclick = refresh;
+
+// ---- Cash-outs (Kalshi) ---------------------------------------------------------------------------------
+// POST /api/nba/kalshi-cashouts asks the makers for a price on each combo held and sells nothing. A bet's two numbers:
 //   cash out now = contracts × (the best Yes bid − the taker fee on the sale)
 //   worth        = contracts × today's fair chance (each contract pays $1 if the slip hits)
-// When the cash-out is the larger, selling beats holding at today's lines: the makers are paying more than
-// the slip is worth. That is said only where today's fair value was really read: not for a game under way
-// or a board whose lines are not read again, where the fair value is an old one and a maker knows more.
+// When the cash-out is the larger, selling beats holding at today's lines. Said only where today's fair value
+// was really read: not for a game under way or a board whose lines are not read again.
 let CASH = null, CASHING = false;
-$("cashb").onclick = async () => {
+async function readCash() {
   if (CASHING) return;
-  // Only the bets under fair or with negative CLV are asked (Max, 12-1: just do cashouts on negative EV plays;
-  // then: quote the negative CLV ones too). The rest are ones to keep, and get no request for a quote.
   const tickers = under().map(b => b.ticker);
   if (!tickers.length) { CASH = { cash: {}, none: true, at: Date.now() }; render(); return; }
-  CASHING = true; $("cashb").disabled = true; $("cashb").textContent = "Asking the makers…";
+  CASHING = true; render();
   try {
     const r = await fetch("/api/nba/kalshi-cashouts", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ tickers }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
     CASH = j;
+    CASHING = false;
     await load();   // the fair values the cash-outs are set against, read at the same time
-  } catch (e) { CASH = { cash: {}, error: e.message, at: Date.now() }; render(); }
-  CASHING = false; $("cashb").disabled = false; $("cashb").textContent = "Read cash-outs";
-};
-// The Kalshi bets asked: those now worth less than what is in them at the fair value shown (negative EV as the
-// page counts it), and those that have moved against the bet since it was made (Max, 12-1: quote the negative
-// CLV ones too): the fair chance has fallen, or the slip now pays more than was taken (CLV under zero as the
-// bet's box shows it), to a tenth of a percent.
+  } catch (e) { CASH = { cash: {}, error: e.message, at: Date.now() }; CASHING = false; render(); }
+}
+// The Kalshi bets asked (Max, 12-1): those under fair at today's lines, and those that have moved against the
+// bet since it was made (fair chance fallen, or CLV under zero), to a tenth of a percent.
 const under = () => (D ? D.bets : []).filter(b => b.book === "kalshi" && b.ticker && b.p !== null && b.p >= 0 && b.pays > 0 && !b.skip &&
   (b.p * b.pays - b.in < 0 || (b.p0 > 0 && !b.warn && b.p / b.p0 - 1 <= -0.0005) || (clvOf(b) && clvOf(b).v <= -0.0005)));
-// A bet's three numbers (Max, 12-1: show EV% now and EV% then more clearly, and CLV%):
-//   EV now       today's fair chance × what the bet pays ÷ dollars in − 1
-//   EV when bet  the same at the fair chance it was bought at
-//   CLV          the price taken against the slip's price now (Max, 12-1: CLV is what the price is now, not
-//                what the fair value is now): what $1 paid when bet ÷ what $1 pays on the same slip now − 1.
-//                Above zero the bet was bought at a better price than the book gives now. The price now is
-//                the book's last answer for the slip on its board (a pass asks it), or, where cash-outs were
-//                read, the makers' cheapest Yes in those answers. No fair value is in it.
-const pct1 = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
-const short = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 90 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+// CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what $1 paid when bet ÷ what
+// $1 pays on the same slip now − 1. The price now is the book's last answer for the slip on its board, or the
+// makers' cheapest Yes where cash-outs were read.
 function priceNow(b) {
   const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
   return b.no ? null : c && c.x > 1 ? { x: c.x, at: CASH.at } : b.x_now > 1 ? { x: b.x_now, at: b.x_at } : null;
@@ -214,251 +245,196 @@ function clvOf(b) {
   const n = priceNow(b), x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
   return n && x > 1 ? { v: x / n.x - 1, x, now: n.x, at: n.at } : null;
 }
-function statsOf(b) {
-  const cell = (k, v, n, c, tip) => `<div class="stat" title="${esc(tip)}"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
-  const now = b.ok && b.in > 0 ? b.ev / b.in : null, then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
-  const clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000;
-  return `<div class="stats">` +
-    cell(b.fresh ? "EV now" : b.closed ? "EV at close" : "EV last priced", now === null ? "—" : pct1(now), now === null ? "not priced" : sgn(b.ev), now === null ? "" : cls(now),
-      b.closed ? "The fair chance read in the last minutes before the game started × what the bet pays − what is in, as a share of what is in. A game under way is not priced again: its live prices are the score so far, not a line."
-        : "Today's fair chance × what the bet pays − what is in, as a share of what is in") +
-    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "no fair value saved" : sgn(b.ev0), then === null ? "" : cls(then), b.p0r > 0 ? "The same at the bet's fair chance when it was made: its legs' fair prices of that day, joined at the correlation used today, so a change in the correlation is not shown as a change in the bet" : "The same at the fair chance the bet was bought at") +
-    cell("CLV" + (old ? ` · ${short(clv.at)} ago` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
-      clv === null ? "Closing line value: the price taken against the slip's price now. No price for this slip now: it is on no board (a pass has not priced it), and no cash-out was read for it."
-        : `Closing line value so far: what $1 paid when bet (${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${clv.now.toFixed(2)}x${clv.at ? ", the book's answer " + ago(clv.at) : ""}) − 1. Above zero the bet was bought at a better price than the book gives now.`) +
-    `</div>`;
-}
-const bid = b => "bet-" + String(b.ticker).replace(/[^A-Za-z0-9_-]/g, "_");
-// A Kalshi bet's cash-out line, and whether to take it.
+const keyOf = b => String(b.id || b.ticker || [b.book, b.player, b.label, b.in].join("|"));
 function cashOf(b) {
   const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
   if (!c || b.no || !(b.pays > 0)) return null;
-  if (!(c.net > 0)) return { html: `<div class="why">Cash out: ${esc(c.why || "no bid")}.</div>`, take: 0, row: { call: "no bid", why: c.why || "no bid" } };
+  if (!(c.net > 0)) return { html: `Cash out: ${esc(c.why || "no bid")}.`, take: 0, row: { call: "no bid", why: c.why || "no bid" } };
   const cash = b.pays * c.net, live = b.starts && b.starts <= Date.now(), sure = b.ok && b.fresh && !live;
   const worth = b.ok ? b.p * b.pays : null, diff = worth === null ? null : cash - worth;
-  const moved = b.p0 > 0 && b.ok ? (b.p < b.p0 - 0.005 ? ` The line has moved against it (fair ${am(b.p0)} when bet, ${am(b.p)} now).` : b.p > b.p0 + 0.005 ? ` The line has moved its way (fair ${am(b.p0)} when bet, ${am(b.p)} now).` : "") : "";
   const head = `Cash out now <b>${usd(cash)}</b> (${sgn(cash - b.in)} on the ${usd(b.in)} in; makers bid ${(100 * c.bid).toFixed(1)}¢ a contract, ${(100 * c.net).toFixed(1)}¢ after the fee)`;
-  if (worth === null) return { html: `<div class="why">${head}. No fair value to set it against.</div>`, take: 0, row: { cash, call: "no fair value" } };
+  if (worth === null) return { html: `${head}. No fair value to set it against.`, take: 0, row: { cash, call: "no fair value" } };
   const versus = ` · worth <b>${usd(worth)}</b> at ${sure ? "today's" : "the last"} fair value`;
-  if (!sure) return { row: { cash, worth, diff, call: live ? "started" : "old fair value" }, html: `<div class="why">${head}${versus}: ${live ? "the game is under way, so that fair value is from before it started and says nothing of the score" : "that fair value was not read again today"}. Not a call either way.${moved}</div>`, take: 0 };
-  if (diff > 0) return { row: { cash, worth, diff, call: "CASH OUT", c: "pos" }, html: `<div class="why" style="color:var(--pos)"><b>CASH OUT</b>: ${head}${versus}. Selling beats holding by <b>${usd(diff)}</b> (${(100 * diff / worth).toFixed(1)}% over fair).${moved}</div>`, take: diff };
-  // Inside 2% of fair there is nothing in it either way on expectation: selling only takes the risk off.
-  if (-diff <= 0.02 * worth) return { row: { cash, worth, diff, call: "even" }, html: `<div class="why" style="color:var(--txt)"><b>About even</b>: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (${(100 * -diff / worth).toFixed(1)}% under fair) and takes the risk off.${moved}</div>`, take: 0, even: 1 };
-  return { row: { cash, worth, diff, call: "hold", c: "neg" }, html: `<div class="why" style="color:var(--muted)">Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).${moved}</div>`, take: 0 };
+  if (!sure) return { row: { cash, worth, diff, call: live ? "started" : "old fair value" }, html: `${head}${versus}: ${live ? "the game is under way, so that fair value is from before it started" : "that fair value was not read again today"}. Not a call either way.`, take: 0 };
+  if (diff > 0) return { row: { cash, worth, diff, call: "CASH OUT", c: "pos" }, html: `<b class="pos">CASH OUT</b>: ${head}${versus}. Selling beats holding by <b>${usd(diff)}</b> (${(100 * diff / worth).toFixed(1)}% over fair). Sell it on Kalshi.`, take: diff };
+  if (-diff <= 0.02 * worth) return { row: { cash, worth, diff, call: "even" }, html: `<b>About even</b>: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> and takes the risk off.`, take: 0, even: 1 };
+  return { row: { cash, worth, diff, call: "hold", c: "neg" }, html: `Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).`, take: 0 };
 }
 
-// An export file's bets (Max, 12-2: "I can export my bets. Can you make them save when I do? Make sure to not
-// double count Kalshi"; then: "Sometimes I round on the bot. So make this the source of truth always").
-// POST /api/nba/bet-import { csv, tz } keeps the file's bets in the server's ledger (both passcodes, as the bet
-// history): what it did with the rows is said in a line that stays on the page, and the bets are priced again.
-// A picture cut into pieces the reader can read: each 2.4 times as tall as it is wide, the next beginning halfway
-// down the last, so a card sliced by one piece's edge is whole in the next (Max, 12-2: "My file is a picture",
-// and of Pikkit's long one, "It gets cut off").
-const isPic = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|heif|gif)$/i.test(f.name);
-async function picTiles(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("the picture could not be opened (" + file.name + ")")); i.src = url; });
-    const W = img.naturalWidth, H = img.naturalHeight;
-    if (!W || !H) throw new Error("the picture could not be opened (" + file.name + ")");
-    const w = Math.min(W, 900), k = w / W, h = Math.round(H * k), th = Math.round(2.4 * w), step = Math.round(1.2 * w), tiles = [];
-    for (let y = 0; ; y += step) {
-      if (tiles.length >= 16) throw new Error("the picture is too long to read in one go (" + file.name + ")");
-      const hh = Math.min(th, h - y), c = document.createElement("canvas");
-      c.width = w; c.height = hh;
-      const g = c.getContext("2d");
-      g.fillStyle = "#fff"; g.fillRect(0, 0, w, hh);
-      g.drawImage(img, 0, y / k, W, hh / k, 0, 0, w, hh);
-      tiles.push({ mime: "image/jpeg", data: c.toDataURL("image/jpeg", 0.9).split(",")[1] });
-      if (y + th >= h) break;
-    }
-    return tiles;
-  } finally { URL.revokeObjectURL(url); }
-}
-// The picked files as the request's body: pictures (all of them, each in pieces), else the one export file's text.
-async function importBody(files) {
-  const pics = files.filter(isPic), tz = new Date().getTimezoneOffset();
-  if (pics.length) { const pictures = []; for (const f of pics) pictures.push(await picTiles(f)); return { pictures, tz }; }
-  const f = files[0];
-  if (/\.(xlsx?|numbers|pdf)$/i.test(f.name)) throw new Error("that is not a picture or a .csv file (" + f.name + ")");
-  return { csv: await f.text(), tz, name: f.name };
-}
-let IMP = "", IMPING = false;
-const BOOKS = { kalshi:"Kalshi", dk:"DraftKings", prophetx:"ProphetX", polymarket:"Polymarket", novig:"Novig", fanduel:"FanDuel", betmgm:"BetMGM", caesars:"Caesars", espnbet:"ESPN BET", fanatics:"Fanatics", bet365:"bet365", hardrock:"Hard Rock" };
-const bookName = b => b.bookName || BOOKS[b.book] || (b.book ? String(b.book).charAt(0).toUpperCase() + String(b.book).slice(1) : "Novig");
-function impShow() { $("pkb").style.display = KEY && KKEY ? "" : "none"; $("impb").style.display = KEY && KKEY && !(PK && PK.connected) ? "" : "none"; pkHash(); if (IMP && !D) { $("wrap").style.display = ""; $("note").innerHTML = IMP; } }
-function impSaid(j) {
-  const n = (v, one, many) => `${v.toLocaleString()} ${v === 1 ? one : many}`;
-  if (j.picture) {
-    // A card names no book: a bet held on Kalshi (by legs, dollars and price) is left out, one that is an "I bet"
-    // note is that note at the picture's dollars, the rest are kept with no book.
-    const p = [n(j.rows || 0, "bet", "bets")];
-    if (j.saved) p.push(`<b>${j.saved.toLocaleString()} saved</b>`);
-    if (j.same) p.push(`${j.same.toLocaleString()} already kept`);
-    if (j.updated) p.push(`${j.updated.toLocaleString()} brought up to date`);
-    if (j.notes) p.push(`${n(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the picture's dollars` + (j.changed ? ` (${j.changed.toLocaleString()} changed)` : ""));
-    if (j.kalshiHad) p.push(`${n(j.kalshiHad, "Kalshi buy", "Kalshi buys")} already kept`);
-    if (j.kalshi) p.push(`${n(j.kalshi, "bet", "bets")} held on Kalshi left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
-    if (j.slips) p.push(`${n(j.slips, "bet", "bets")} found on a board, and priced below`);
-    if (j.settledNew) p.push(`${n(j.settledNew, "settled bet", "settled bets")} never seen open: left out`);
-    if (j.loose) p.push(`${n(j.loose, "“I bet” note", "“I bet” notes")} on the picture's games ${j.loose === 1 ? "is" : "are"} not in it (left as ${j.loose === 1 ? "it is" : "they are"})`);
-    if (j.cut) p.push(`<b class="neg">${n(j.cut, "bet", "bets")} cut off at the picture's edge</b>: send a picture that shows ${j.cut === 1 ? "it" : "them"} whole`);
-    if (j.ntwice) p.push(`<span class="neg">${n(j.ntwice, "bet", "bets")} read two ways</span> (kept as “${esc((j.twice[0] || [])[0] || "")}”, also read as “${esc((j.twice[0] || [])[1] || "")}”): check ${j.ntwice === 1 ? "it" : "them"}`);
-    if (j.nbad) { const b = (j.bad || [])[0]; p.push(`<span class="neg">${n(j.nbad, "card", "cards")} not read</span>` + (b ? ` (${esc(b.why)})` : "")); }
-    if (!j.kalshiRead) p.push(`<span class="neg">the Kalshi account could not be read</span>: a bet of the picture that is held on Kalshi, and was not bought with the Bet button, may have been saved`);
-    return `<b>Picture read ${clock(Date.now())}</b>: ${p.join(" · ")}.`;
+// ---- The page -------------------------------------------------------------------------------------------
+// The sources line: one word each, ✓ when read, ✗ with the reason in the messages below.
+function drawTop() {
+  const k = (D && D.kalshi) || {}, pm = (D && D.poly) || {}, s = [], errs = [];
+  const ok = (name, tip) => `<span class="ok" title="${esc(tip)}">${name} ✓</span>`;
+  const bad = (name, tip) => `<span class="bad" title="${esc(tip)}">${name} ✗</span>`;
+  const no = (name, tip) => `<span title="${esc(tip)}">${name} –</span>`;
+  if (!D) s.push(no("Kalshi", "not read yet"));
+  else if (k.off) s.push(no("Kalshi", "switched off on the server"));
+  else if (!k.asked) { s.push(k.wrong ? bad("Kalshi", "this device's Kalshi passcode was refused") : no("Kalshi", "no Kalshi passcode on this device (enter it on the Kalshi tab)")); if (k.wrong) errs.push("Kalshi: this device's Kalshi passcode was refused."); }
+  else if (k.error) { s.push(bad("Kalshi", k.error)); errs.push(`Kalshi not read: ${k.error}.`); }
+  else s.push(ok("Kalshi", `account read ${clock(k.at)}`));
+  if (D && k.asked && !k.off) {
+    if (pm.error) { s.push(bad("Polymarket", pm.error)); errs.push(`Polymarket not read: ${pm.error}.`); }
+    else if (pm.read) s.push(ok("Polymarket", `account read ${clock(pm.at)}`));
+    else s.push(no("Polymarket", "not read"));
   }
-  const parts = [j.pikkit ? n(j.rows || 0, "Novig bet", "Novig bets") + ` (${(j.openRead || 0).toLocaleString()} open)` : n(j.rows || 0, "row", "rows")];
-  if (j.saved) parts.push(`<b>${j.saved.toLocaleString()} saved</b>`);
-  if (j.same) parts.push(`${j.same.toLocaleString()} already kept`);
-  if (j.updated) parts.push(`${j.updated.toLocaleString()} brought up to date`);
-  if (j.notes) parts.push(`${n(j.notes, "was an “I bet” note", "were “I bet” notes")}, now at the file's dollars and price` + (j.changed ? ` (${j.changed.toLocaleString()} changed)` : ""));
-  if (j.kalshiHad) parts.push(`${n(j.kalshiHad, "Kalshi buy", "Kalshi buys")} already kept`);
-  if (j.dropped) parts.push(`<b>${n(j.dropped, "imported bet", "imported bets")} removed</b> (pictures and export files): Novig is read from Pikkit now`);
-  if (j.full) parts.push(`all of Pikkit's history read`);
-  if (j.elsewhere) parts.push(`${n(j.elsewhere, "bet", "bets")} on Kalshi or other books left out (Kalshi and Polymarket are read from the accounts)`);
-  if (j.folded) parts.push(`${n(j.folded, "bet", "bets")} of an earlier picture or export file found to be Pikkit's and counted once`);
-  if (j.unnamed) parts.push(`${n(j.unnamed, "bet", "bets")} on a book Pikkit did not name: left for the next sync`);
-  if (j.kalshi) parts.push(`${n(j.kalshi, j.pikkit ? "Kalshi bet" : "Kalshi row", j.pikkit ? "Kalshi bets" : "Kalshi rows")} left out` + (j.kalshiIn > 0 ? ` (${usd(j.kalshiIn)})` : "") + `: Kalshi's bets are read from the account, so none is counted twice`);
-  if (j.open && !j.pikkit) parts.push(`${j.open.toLocaleString()} still open`);
-  if (j.slips) parts.push(`${n(j.slips, "bet", "bets")} found on a board, and priced below`);
-  if (j.loose) parts.push(`${n(j.loose, "“I bet” note", "“I bet” notes")} from the file's days ${j.loose === 1 ? "is" : "are"} not in it (left as ${j.loose === 1 ? "it is" : "they are"})`);
-  if (j.nbad) { const b = (j.bad || [])[0]; parts.push(`<span class="neg">${n(j.nbad, "row", "rows")} not read</span>` + (b ? ` (line ${b.line}: ${esc(b.why)})` : "")); }
-  return `<b>${j.pikkit ? "Pikkit synced" : "Export file read"} ${clock(Date.now())}</b>: ${parts.join(" · ")}.`;
+  // Novig, from Pikkit: the word opens Pikkit's panel (connect, history, test).
+  const on = PK && PK.connected, good = on && !PK.refused;
+  const pkTip = !KKEY ? "needs the Kalshi passcode on this device" : !PK ? "…" : on ? (PK.refused ? "Pikkit refused the session: connect again" : `connected${PK.synced ? ", synced " + ago(PK.synced) : ""}`) : "not connected: tap to connect";
+  const pkMark = !KKEY ? "–" : !PK ? "…" : good ? "✓" : on ? "✗" : "· connect";
+  s.push(`<span><button type="button" id="pkb" title="${esc(pkTip)}"${good ? ' style="color:var(--pos)"' : on ? ' style="color:var(--neg)"' : ""}><u>Novig (Pikkit)</u> ${pkMark}</button></span>`);
+  if (on && PK.refused) errs.push("Pikkit refused the session at the last sync: tap Novig (Pikkit) and connect again.");
+  $("src").innerHTML = s.join("");
+  $("pkb").onclick = () => { if ($("pk").style.display === "none") pkOpen(); else $("pk").style.display = "none"; };
+  if (ERR) { $("upd").className = "err"; $("upd").textContent = "not updated: " + ERR; }
+  else if (D && !BUSY) { $("upd").className = ""; $("upd").textContent = "updated " + clock(D.priced || D.now); }
+  return errs;
 }
-$("impb").onclick = () => { if (!IMPING) $("impf").click(); };
-$("impf").onchange = async () => {
-  const files = [...$("impf").files];
-  if (!files.length || IMPING) return;
-  const pic = files.some(isPic);
-  IMPING = true; $("impb").disabled = true; $("impb").textContent = pic ? "Reading the picture… (up to a minute)" : "Reading the file…";
-  try {
-    const r = await fetch("/api/nba/bet-import", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify(await importBody(files)) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || (r.status === 423 ? "the Kalshi passcode was refused" : r.status === 413 ? "too much to send at once" : `server answered ${r.status}`));
-    IMP = impSaid(j);
-  } catch (e) { IMP = `<b class="neg">${pic ? "Picture" : "Export file"} not read</b>: ${esc(e.message)}.`; }
-  $("impf").value = "";   // the same file can be picked again
-  IMPING = false; $("impb").disabled = false; $("impb").textContent = "Import bets";
-  if (D) render(); else impShow();
-  load();   // the new bets, priced
-};
-
 function render() {
-  $("lock").style.display = "none"; $("wrap").style.display = ""; impShow();
+  $("lock").style.display = "none"; $("wrap").style.display = "";
+  const errs = drawTop();
   const bets = D.bets.map(b => {
     const ok = b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip;
     return Object.assign({}, b, { ok, ev: ok ? b.p * b.pays - b.in : null, ev0: b.p0 > 0 && b.pays > 0 && !b.warn ? b.p0 * b.pays - b.in : null });
   });
-  const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok);
   const sum = (l, f) => l.reduce((t, b) => t + f(b), 0);
-  const risk = sum(bets, b => b.in), ev = sum(ok, b => b.ev), pays = sum(bets, b => b.pays || 0);
-  const both = ok.filter(b => b.ev0 !== null), ev0 = sum(both, b => b.ev0), move = sum(both, b => b.ev - b.ev0);
-  const okRisk = sum(ok, b => b.in);
-  // CLV of the lot: each bet's price taken against its slip's price now, weighted by the dollars in, over the bets that have a price now.
-  const priced = bets.filter(b => clvOf(b)), clvAll = priced.length ? sum(priced, b => b.in * clvOf(b).v) / (sum(priced, b => b.in) || 1) : null;
-  // A bet wins or it loses, so one evening's result is far from the expected one: the spread of the total, the bets taken as unrelated.
-  const sd = Math.sqrt(sum(ok, b => b.p * (1 - b.p) * b.pays * b.pays));
-  // A bet whose game has started is held at its fair value before the start (its close, where one was read) and
-  // is not priced again: named apart from the bets whose lines could not be read.
-  const begun = ok.filter(b => b.begun), open = ok.filter(b => !b.begun);
-  const stale = open.filter(b => !b.fresh);
+  const ok = bets.filter(b => b.ok), off = bets.filter(b => !b.ok);
+  const up = ok.filter(b => !b.begun), live = ok.filter(b => b.begun);
+  const risk = sum(bets, b => b.in), ev = sum(ok, b => b.ev), okRisk = sum(ok, b => b.in), pays = sum(bets, b => b.pays || 0);
+
+  $("sum").innerHTML = bets.length ?
+    `<div class="big">${d(risk)} <small>at risk · ${bets.length} bet${bets.length === 1 ? "" : "s"}</small></div>` +
+    `<div class="row">Expected <b class="${ok.length ? cls(ev) : ""}">${ok.length ? sd(ev) : "—"}</b>${ok.length && okRisk > 0 ? ` <span class="${cls(ev)}">(${pct1(ev / okRisk)})</span>` : ""}</div>` +
+    `<div class="row">Pays <b>${d(pays)}</b> <span class="mut">if all hit</span></div>` +
+    (off.length && ok.length ? `<div class="foot">Expected is on the ${ok.length} priced bets (${d(okRisk)}); ${off.length} can't be priced.</div>` : "")
+    : `<div class="row mut">No open bets.</div>`;
+
+  // Things to know: errors first, then what the last sync found.
   const fixed = bets.filter(b => b.warn);
-  $("tiles").innerHTML =
-    `<div class="tile main"><div class="k">Expected profit at today's lines</div><div class="v ${cls(ev)}">${ok.length ? sgn(ev) : "—"}</div>` +
-      `<div class="n">${ok.length ? `${okRisk > 0 ? (ev >= 0 ? "+" : "−") + Math.abs(100 * ev / okRisk).toFixed(1) + "% of " + usd(okRisk) : ""} · ${ok.length} bet${ok.length === 1 ? "" : "s"}` : "no bet priced"}` +
-        (begun.length && open.length ? `<br><span title="Bets whose game has not started, at today's lines">${sgn(sum(open, b => b.ev))} on ${open.length} still to start</span> · <span title="Bets whose game is under way, each at its fair value before the start">${sgn(sum(begun, b => b.ev))} on ${begun.length} started</span>` : "") + `</div></div>` +
-    `<div class="tile"><div class="k">Expected when the bets were made</div><div class="v ${both.length ? cls(ev0) : ""}">${both.length ? sgn(ev0) : "—"}</div>` +
-      `<div class="n">${both.length ? `${pct1(ev0 / (sum(both, b => b.in) || 1))} then · fair values since: <span class="${cls(move)}">${sgn(move)}</span>` + (both.length < ok.length ? ` · ${both.length} of ${ok.length} bets` : "") : "no fair value saved with the bets"}` +
-      `<br>CLV ${clvAll === null ? "—: no slip has a price now" : `<span class="${cls(clvAll)}" title="Price taken against the slip's price now, by the dollars in">${pct1(clvAll)}</span> · price now on ${priced.length} of ${bets.length}`}</div></div>` +
-    `<div class="tile"><div class="k">At risk</div><div class="v">${usd(risk)}</div><div class="n">${bets.length} open bet${bets.length === 1 ? "" : "s"}</div></div>` +
-    `<div class="tile"><div class="k">Pays if every bet hits</div><div class="v">${usd(pays)}</div><div class="n">${ok.length > 1 ? `one result is about ±${usd(sd)} around the expected` : "&nbsp;"}</div></div>`;
-  const k = D.kalshi || {};
-  $("kal").textContent = k.off ? "Kalshi: switched off on the server." :
-    !k.asked ? (k.wrong ? "Kalshi: this device's Kalshi passcode was refused, so the account was not read." : "Kalshi: the account is not read on this device (no Kalshi passcode here: enter it on the Kalshi tab). Kalshi bets below are this device's notes.") :
-    k.error ? `Kalshi: the account could not be read (${k.error}).` : `Kalshi account read ${clock(k.at)}.`;
-  // The Polymarket account, read with the same passcode (Max, 12-2: "pull my bets as well")
-  const pm = D.poly || {};
-  if (k.asked && !k.off) $("kal").textContent += pm.error ? ` Polymarket: the account could not be read (${pm.error}).` : pm.read ? ` Polymarket account read ${clock(pm.at)}.` : "";
-  const parts = [];
-  if (off.length) parts.push(`<b>${off.length} bet${off.length === 1 ? " is" : "s are"} not in the expected profit</b> (${usd(sum(off, b => b.in))} at risk): no fair value could be worked out, as each says.`);
-  if (begun.length) { const shut = begun.filter(b => b.closed).length;
-    parts.push(`<b>${begun.length} bet${begun.length === 1 ? " is on a game" : "s are on games"} that ${begun.length === 1 ? "has" : "have"} started</b> (${usd(sum(begun, b => b.in))} at risk): held at ${begun.length === 1 ? "its" : "their"} fair value before the start` +
-      (shut ? ` (${shut === begun.length ? (shut === 1 ? "the close" : "the close on each") : "the close on " + shut})` : "") + `, not priced off the live lines.`); }
-  if (stale.length) parts.push(`<b>${stale.length} bet${stale.length === 1 ? " is" : "s are"} at an earlier fair value</b>, not today's: the lines could not be read again, as each says.`);
-  $("cashb").style.display = k.asked && !k.off && bets.some(b => b.book === "kalshi" && b.ticker && !b.no) ? "" : "none";
-  if (CASH) {
-    const got = bets.map(cashOf).filter(Boolean), take = got.filter(c => c.take > 0);
-    parts.unshift(CASH.error ? `<b class="neg">Cash-outs not read</b>: ${esc(CASH.error)}.` :
-      CASH.none ? `<b>No cash-out asked</b>: no Kalshi bet is under fair at today's lines or has moved against the bet.` :
-      `<b>Cash-outs read ${clock(CASH.at)}</b>: ${take.length ? `<b class="pos">${take.length} worth taking</b>, ${usd(sum(take, c => c.take))} over what they are worth at today's fair values` : "none pays more than the bet is worth at today's fair value"}` + (got.some(c => c.even) ? `, ${got.filter(c => c.even).length} about even` : "") +
-      ` (${got.length} Kalshi bet${got.length === 1 ? "" : "s"} asked: under fair, or moved against the bet since). A cash-out is a maker's price for the size you hold, good for a few seconds: sell it on Kalshi.`);
+  const m = errs.map(e => `<div><b class="neg">${esc(e)}</b></div>`);
+  if (MSG) m.push(`<div>${MSG}</div>`);
+  if (fixed.length) m.push(`<div><b class="neg">${fixed.length} bet${fixed.length === 1 ? " has" : "s have"} a fair value that was not its market's</b> (marked ⚠: tap for the reason).</div>`);
+  $("msg").innerHTML = m.join("");
+  $("msg").style.display = m.length ? "" : "none";
+
+  // Kalshi cash-outs: a quiet line when there are bets worth asking about; the answers in a table that goes to each bet.
+  const ask = under(), k = D.kalshi || {};
+  let co = "";
+  if (k.asked && !k.off && (ask.length || CASH)) {
+    const got = CASH && !CASH.error ? bets.map(b => ({ b, c: cashOf(b) })).filter(x => x.c) : [];
+    const take = got.filter(x => x.c.take > 0);
+    const said = !CASH ? `${ask.length} Kalshi bet${ask.length === 1 ? " is" : "s are"} under fair or moved against you.` :
+      CASH.error ? `<b class="neg">Cash-outs not read</b>: ${esc(CASH.error)}.` :
+      CASH.none ? `No Kalshi bet is under fair or has moved against you.` :
+      `Cash-outs read ${clock(CASH.at)}: ${take.length ? `<b class="pos">${take.length} worth taking</b> (${usd(sum(take, x => x.c.take))} over fair)` : "none beats holding"}.`;
+    co = `<div class="cobar"><span style="flex:1">${said}</span>${ask.length ? `<button type="button" class="ghost" id="cashb"${CASHING ? " disabled" : ""}>${CASHING ? "Asking…" : CASH ? "Read again" : "Check cash-outs"}</button>` : ""}</div>`;
+    const share = c => c.row.worth > 0 ? c.row.diff / c.row.worth : -Infinity;
+    got.sort((x, y) => share(y.c) - share(x.c));
+    if (got.length) co += `<table class="co"><thead><tr><th>Bet</th><th>Cash out</th><th>Worth</th><th>Bid vs fair</th></tr></thead><tbody>` + got.map(({ b, c }) => { const r = c.row;
+      return `<tr data-go="${esc(keyOf(b))}"><td><b>${esc(b.player || b.title || b.label || "Kalshi bet")}</b>${b.player && b.label ? `<small>${esc(b.label)}</small>` : ""}</td>` +
+        (r.cash === undefined ? `<td colspan="3" class="l">${esc(r.why)}</td>` :
+          `<td>${d(r.cash)}</td><td>${r.worth === undefined ? "—" : d(r.worth)}</td>` +
+          `<td class="${r.c || ""}">${r.worth > 0 ? `<b>${pct1(r.diff / r.worth)}</b>` : ""}<small>${esc(r.call)}</small></td>`) + `</tr>`; }).join("") + `</tbody></table>`;
   }
-  if (IMP) parts.unshift(IMP);
-  if (fixed.length) parts.unshift(`<b class="neg">${fixed.length} bet${fixed.length === 1 ? "" : "s"} had a fair value that was not its market's</b>: see the red line on each.`);
-  parts.push(PK && PK.connected ? `Novig bets are read from Pikkit as this page opens, Kalshi's and Polymarket's from the accounts. Where Pikkit has a bet noted with “I bet” on this device, Pikkit's dollars and price are the ones shown.` :
-    `Novig bets are the “I bet” notes saved on this device; a bet noted on another device is not here. The open bets of the last picture or export file read are listed too (Import bets): where it has a noted bet, its dollars and price are the ones shown.`);
-  // The bets asked, each with its answer, in a table at the top: among fifty bets the lines on the bets
-  // themselves are not found (Max, 12-1: "cash out didn't work", with four read and four held), and a line of
-  // prose a bet is a wall of text. Nearest to a sale first: the bid against fair, as a share of fair. A row goes to its bet.
-  const share = c => c.row.worth > 0 ? c.row.diff / c.row.worth : -Infinity;
-  const asked = CASH && !CASH.error ? bets.map(b => ({ b, c: cashOf(b) })).filter(x => x.c).sort((x, y) => share(y.c) - share(x.c)) : [];
-  const d0 = v => "$" + Math.round(v).toLocaleString();
-  $("note").innerHTML = parts.join(" ") + (asked.length ? `<table class="cash"><thead><tr><th>Bet</th><th>Cash out</th><th>Worth</th><th>Bid vs fair</th></tr></thead><tbody>` + asked.map(({ b, c }) => { const r = c.row;
-    return `<tr onclick="location.hash='${esc(bid(b))}'"><td><b>${esc(b.player || b.title || b.label || "Kalshi bet")}</b>${b.player && b.label ? `<small>${esc(b.label)}</small>` : ""}</td>` +
-      (r.cash === undefined ? `<td colspan="3" class="l">${esc(r.why)}</td>` :
-        `<td>${d0(r.cash)}</td><td>${r.worth === undefined ? "—" : d0(r.worth)}</td>` +
-        `<td class="${r.c || ""}">${r.worth > 0 ? `<b>${pct1(r.diff / r.worth)}</b>` : ""}<small>${esc(r.call)}</small></td>`) + `</tr>`; }).join("") + `</tbody></table>` : "");
-  const day = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "No start time";
-  bets.sort((a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.player).localeCompare(String(b.player)) || (b.ev || 0) - (a.ev || 0));
-  let html = "", last = null;
-  for (const b of bets) {
-    const d = day(b.starts);
-    if (d !== last) { html += `<div class="day">${esc(d)}</div>`; last = d; }
-    const live = b.starts && b.starts <= Date.now();
-    const book = bookName(b);
-    const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
-    const nums = [`<b>${usd(b.in)}</b> in` + (b.fees > 0 ? ` (${usd(b.fees)} of it fees)` : "") + (b.typed > 0 ? ` <span title="The “I bet” note said ${usd(b.typed)}. The export file has this bet, and its dollars and price are the record.">(typed ${usd(b.typed)}; the export file's dollars and price)</span>` : ""),
-      b.pays > 0 ? `pays <b>${usd(b.pays)}</b>` + (x ? ` (${x.toFixed(2)}x)` : "") : "no price saved",
-      b.p0 > 0 ? `fair when bet ${am(b.p0)}` + (b.warn ? " (wrong)" : "") + (b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? ` <span title="The legs' fair prices when bet, joined at the correlation used today. The bet was made at a fair value of ${am(b.p0as)}, at the correlation of that day: the difference is the correlation's, not the lines'.">at today's r (${am(b.p0as)} at the r then)</span>` : "") : null,
-      b.p !== null && b.p >= 0 ? `fair ${b.fresh ? "now" : b.closed ? "at close" : "last priced"} <b>${am(b.p)}</b> (${pc(b.p)})` : null,
-      b.r !== null && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null].filter(Boolean).join(" · ");
-    // Each leg at its fair price when bet and now, in American odds (Max, 12-1: don't say 52.1%, say +102)
-    // Each leg at its fair chance when bet and now (Max, 12-1: save the FV of each line so we can track which
-    // ones move): coloured where it has moved half a point or more, its way or against it.
-    const legOf = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, d = had && has ? L.p - L.p0 : 0;
-      return `<span class="leg">${esc(L.text)}` + (has ? ` ${had ? `<span title="Fair price when bet (${pc(L.p0)})">${am(L.p0)}</span> → ` : ""}<b class="${Math.abs(d) >= 0.005 ? cls(d) : ""}" title="${had ? `Fair price ${b.fresh ? "now" : b.closed ? "at close" : "last priced"} (${pc(L.p)}): ${d >= 0 ? "+" : "−"}${Math.abs(100 * d).toFixed(1)} points since the bet` : "Fair chance " + (b.fresh ? "now" : b.closed ? "at close" : "last priced") + ": none was saved with the bet"}">${am(L.p)}</b>` + (b.fresh && !L.read ? "*" : "") : had ? ` ${am(L.p0)} when bet` : "") + `</span>`; };
-    const legs = (b.legs || []).filter(L => L.text).map(legOf).join(b.called ? "<br>" : " · ");
-    const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && (b.legs || []).some(L => L.p > 0 && !L.read);
-    const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
-    html += `<div class="bet${b.ok ? "" : " off"}"${b.ticker ? ` id="${esc(bid(b))}"` : ""}>` +
-      `<div class="who"><span class="tag ${esc(b.book)}">${esc(book.toUpperCase())}</span>${esc(b.called ? "Not the board's game" : b.player || b.title || b.label)}<small>${esc([b.called ? "" : b.team, BOARD[b.board] !== b.team ? BOARD[b.board] || "" : "", b.starts && !b.called ? clock(b.starts) : "", live && !b.called ? "started" : "", b.note && b.book === "kalshi" ? "this device's note" : "", b.file ? (b.pic ? "from the picture" : b.pk ? "from Pikkit" : "from the export file") : ""].filter(Boolean).join(" · "))}</small></div>` +
-      `<div class="ev ${b.ok ? cls(b.ev) : ""}" title="Today's fair chance × what the bet pays − what is in">${b.ok ? sgn(b.ev) : "—"}</div>` +
-      `<div class="lab">${b.called ? `<span class="sub">The board called it “${esc(b.called)}”. Held on Kalshi:</span>` : b.player ? esc(b.label) : ""}${b.rough ? ` <span class="sub" title="A leg's fair value is rough: a wide book, or modelled from another line.">~</span>` : ""}</div>` +
-      `<div class="roi"></div>` + statsOf(b) +
-      `<div class="nums">${nums}</div>` +
-      (legs ? `<div class="legs">${legs}${kept ? ` <span title="This leg has no book of its own to read (a higher line modelled from the main one, or held inside Kalshi's bid and ask): it kept its fair value.">(* not re-read)</span>` : ""}</div>` : "") +
-      (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") + ((cashOf(b) || {}).html || "") + `</div>`;
-  }
-  $("rows").innerHTML = html;
+  $("co").innerHTML = co;
+  if ($("cashb")) $("cashb").onclick = readCash;
+
+  // The three groups, soonest first within each.
+  const byStart = (a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.player || a.title).localeCompare(String(b.player || b.title));
+  const group = (id, title, list, total) => {
+    if (!list.length) return "";
+    const shut = !!SHUT[id];
+    return `<div class="sec${shut ? " shut" : ""}" data-sec="${id}"><span class="t"><i>▾</i> ${title} (${list.length})</span>` +
+      `<span class="v">${total === null ? `<small>${d(sum(list, b => b.in))} at risk</small>` : `<span class="${cls(total)}">${sd(total)}</span>`}</span></div>` +
+      (shut ? "" : list.sort(byStart).map(card).join(""));
+  };
+  $("rows").innerHTML = group("up", "Upcoming", up, sum(up, b => b.ev)) + group("live", "Live", live, sum(live, b => b.ev)) + group("off", "Can't price", off, null);
 }
+// A card: book, who, when; the legs; stake → payout and the one EV. Opened: EV when bet, CLV, fair odds, legs, notes.
+function card(b) {
+  const key = keyOf(b), open = OPEN.has(key), cash = cashOf(b);
+  const name = b.called ? "Not the board's game" : b.player || b.title || b.label || "Bet";
+  const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? b.label : "";
+  const meta = [b.called ? "" : b.team, b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
+  const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
+  const badge = cash && cash.take > 0 ? `<span class="badge cash">CASH OUT</span>` : b.warn ? `<span class="badge bad">⚠</span>` : "";
+  const right = b.ok ? `<span class="ev ${cls(b.ev)}">${sd(b.ev)} <small>(${pct1(evPct)})</small></span>` : `<span class="ev mut">—</span>`;
+  return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
+    `<div class="h"><span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span><span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
+    (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
+    (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
+    `<div class="ln"><span class="mo">${d(b.in)} → ${b.pays > 0 ? d(b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` +
+    `<div class="more">${open ? more(b, cash) : ""}</div></div>`;
+}
+function more(b, cash) {
+  const cell = (k, v, n, c, tip) => `<div class="stat" title="${esc(tip)}"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
+  const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null, clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000;
+  const fairWord = b.fresh ? "now" : b.closed ? "at close" : "last";
+  const stats = `<div class="stats">` +
+    cell("EV when bet", then === null ? "—" : pct1(then), then === null ? "no fair value saved" : sgn(b.ev0), then === null ? "" : cls(then),
+      b.p0r > 0 ? "At the bet's fair chance when it was made: its legs' fair prices of that day, joined at today's correlation" : "At the fair chance the bet was bought at") +
+    cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
+      clv === null ? "No price for this slip now: it is on no board, and no cash-out was read for it." : `What $1 paid when bet (${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${clv.now.toFixed(2)}x) − 1`) +
+    cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? am(b.p) : "—", b.p0 > 0 ? `${am(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
+      b.closed ? "The fair chance read in the last minutes before the game started" : "The slip's fair price at today's lines") + `</div>`;
+  // Each leg at its fair price when bet → now, coloured where it has moved half a point or more.
+  const legOf = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, dd = had && has ? L.p - L.p0 : 0;
+    return `<div>${esc(L.text)}` + (has ? ` <span class="mut">${had ? am(L.p0) + " →" : ""}</span> <b class="${Math.abs(dd) >= 0.005 ? cls(dd) : ""}">${am(L.p)}</b>` + (b.fresh && !L.read ? "*" : "") : had ? ` <span class="mut">${am(L.p0)} when bet</span>` : "") + `</div>`; };
+  const legs = (b.legs || []).filter(L => L.text);
+  const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && legs.some(L => L.p > 0 && !L.read);
+  const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
+  const nums = [x ? `bet at ${am(1 / x)} (${x.toFixed(2)}x)` : null, b.fees > 0 ? `${usd(b.fees)} of it fees` : null, b.typed > 0 ? `typed ${usd(b.typed)} on the note` : null,
+    b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? `fair ${am(b.p0as)} at the correlation of the day` : null,
+    b.r !== null && b.r !== undefined && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null,
+    BOARD[b.board] && BOARD[b.board] !== b.team ? BOARD[b.board] : null,
+    b.pk ? "from Pikkit" : b.note && b.book === "kalshi" ? "this device's note" : b.file ? "from an import" : null,
+    b.starts ? new Date(b.starts).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : null].filter(Boolean).join(" · ");
+  const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
+  return stats +
+    (legs.length ? `<div class="legs">${legs.map(legOf).join("")}${kept ? `<div class="mut">* no book of its own to read: kept its fair value</div>` : ""}</div>` : "") +
+    `<div class="nums">${esc(nums)}</div>` +
+    (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") +
+    (cash ? `<div class="cash">${cash.html}</div>` : "");
+}
+// Taps: a card opens and shuts (not when the tap is inside its opened part), a section header folds, a cash-out row goes to its bet.
+$("rows").addEventListener("click", e => {
+  const sec = e.target.closest(".sec");
+  if (sec) { const id = sec.dataset.sec; SHUT[id] = !SHUT[id]; try { localStorage.setItem(SECLS, JSON.stringify(SHUT)); } catch (_) {} render(); return; }
+  const c = e.target.closest(".bet");
+  if (!c || e.target.closest(".more")) return;
+  const k = c.dataset.k;
+  if (OPEN.has(k)) OPEN.delete(k); else OPEN.add(k);
+  render();
+});
+$("co").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-go]");
+  if (!tr) return;
+  const k = tr.dataset.go, b = D.bets.find(x => keyOf(x) === k);
+  if (b) SHUT[!(b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip) ? "off" : b.begun ? "live" : "up"] = false;
+  OPEN.add(k); render();
+  const el = [...document.querySelectorAll(".bet")].find(x => x.dataset.k === k);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
 // As a tab of the main page (in its frame) the tab bar is the way back, and the frame stays loaded while
-// another tab is up: the bets are priced again when this tab is shown after a minute or more away.
+// another tab is up: everything is read again when this tab is shown after a minute or more away.
 let FRAMED = false;
 try { FRAMED = window.top !== window && !!window.frameElement; } catch (_) {}
 if (FRAMED) {
-  document.getElementById("back").style.display = "none";
+  document.getElementById("back").style.visibility = "hidden";
   let was = true;
   setInterval(() => { const on = window.frameElement.offsetParent !== null;
-    if (on && !was && D && Date.now() - (D.priced || 0) > 60 * 1000) load();
+    if (on && !was && D && !BUSY && Date.now() - (D.priced || 0) > 60 * 1000) refresh();
     was = on; }, 2000);
 }
-// Pikkit (Max, 12-3: "See if you can sync from Pikkit"). The server reads Pikkit's API with the session of a
-// login on app.pikkit.com (server.js, /api/nba/pikkit-*). The bookmark below, tapped on app.pikkit.com while
-// logged in, comes back to this page with the session ID after "#pikkit=" (a fragment: never sent in a request
-// or kept in a log); the page posts it with both passcodes and takes it out of the address. Once connected,
-// Pikkit's bets are synced as the page opens and on Price again (pkSync); Test shows Pikkit's raw answer.
+
+// ---- Pikkit (Novig's bets) ------------------------------------------------------------------------------
+// The server reads Pikkit's API with the session of a login on app.pikkit.com (server.js, /api/nba/pikkit-*).
+// The bookmark below, tapped on app.pikkit.com while logged in, comes back to this page with the session ID
+// after "#pikkit=" (a fragment: never sent in a request or kept in a log); the page posts it with both
+// passcodes and takes it out of the address. Once connected, Pikkit is synced as the page opens and on Refresh.
 const PKSS = "pikkitSession";
+let MSG = "";   // what the last sync found worth saying (new bets, a failure)
 const pkHead = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" });
 const pkMark = () => "javascript:(()=>{const m=document.cookie.match(/(?:^|; )session_id=([^;]*)/);if(!/pikkit\\.com$/.test(location.hostname)||!m||!m[1]){alert('Open app.pikkit.com, log in, then tap this bookmark again.');return;}location.href=" +
   JSON.stringify(location.origin + "/open_bets.html#pikkit=") + "+encodeURIComponent(decodeURIComponent(m[1]));})()";
@@ -479,11 +455,20 @@ async function pkConnect(sid) {
     PKOUT = `<b class="pos">Pikkit connected.</b>`;
   } catch (e) { PKOUT = `<b class="neg">Pikkit not connected</b>: ${esc(e.message)}.`; }
   PKBUSY = false; pkDraw();
-  if (PK && PK.connected) { await pkSync(true); load(); }
+  if (PK && PK.connected) refresh();
 }
-// The bets of Pikkit kept in the ledger (POST /api/nba/pikkit-sync: at most once a minute on the server), said
-// in the line the export file's import uses. true when it brought anything new.
-async function pkSync(say) {
+// What a sync did, in a few words: only what is worth a line.
+function pkSaid(j) {
+  const n = (v, one, many) => `${v.toLocaleString()} ${v === 1 ? one : many}`, p = [];
+  if (j.saved) p.push(`<b>${n(j.saved, "new Novig bet", "new Novig bets")}</b>`);
+  if (j.updated) p.push(`${n(j.updated, "bet", "bets")} brought up to date`);
+  if (j.dropped) p.push(`${n(j.dropped, "old imported bet", "old imported bets")} removed`);
+  if (j.unnamed) p.push(`${n(j.unnamed, "bet", "bets")} on a book Pikkit did not name, left for the next sync`);
+  if (j.nbad) { const b = (j.bad || [])[0]; p.push(`<span class="neg">${n(j.nbad, "bet", "bets")} not read</span>` + (b ? ` (${esc(b.why)})` : "")); }
+  return p.length ? `Pikkit ${clock(Date.now())}: ${p.join(" · ")}.` : "";
+}
+// The bets of Pikkit kept in the ledger (POST /api/nba/pikkit-sync: at most once a minute on the server). true when it brought anything new.
+async function pkSync() {
   if (PKBUSY || !KEY || !KKEY) return false;
   PKBUSY = true;
   let got = false;
@@ -491,42 +476,44 @@ async function pkSync(say) {
     const r = await fetch("/api/nba/pikkit-sync", { method: "POST", cache: "no-store", headers: pkHead(), body: "{}" });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409) PK = { connected: false };
-    else if (!r.ok) { IMP = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: true }); }
+    else if (!r.ok) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: true }); }
     else {
-      PK = Object.assign({}, PK, { synced: j.synced || Date.now() });
-      if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); if (say || got) IMP = impSaid(j); }
+      PK = Object.assign({}, PK, { synced: j.synced || Date.now(), refused: false });
+      if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j); }
     }
-  } catch (e) { IMP = `<b class="neg">Pikkit not synced</b>: ${esc(e.message)}.`; }
+  } catch (e) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(e.message)}.`; }
   PKBUSY = false;
   if ($("pk").style.display !== "none") pkDraw();
-  if (D) render(); else impShow();
+  if (D) render(); else drawTop();
   return got;
 }
 async function pkStatus() {
   try { const r = await fetch("/api/nba/pikkit-connect", { cache: "no-store", headers: pkHead() }); PK = r.ok ? await r.json() : null; } catch (_) { PK = null; }
-  pkDraw();
+  if ($("pk").style.display !== "none") pkDraw();
+  if (D) render(); else drawTop();
 }
 function pkOpen() { $("pk").style.display = ""; $("wrap").style.display = ""; pkDraw(); if (!PK) pkStatus(); }
 function pkDraw() {
   const on = PK && PK.connected;
-  $("pk").innerHTML = `<b>Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">but refused at the last sync: connect again</b>` : "") : "not connected") : "…"}
-    <div style="margin-top:8px">${on ? `<button type="button" id="pksync">Sync now</button> <button type="button" id="pkhist" style="background:transparent;border:1px solid var(--line);color:var(--txt)">History</button> <button type="button" id="pktest" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Test</button> <button type="button" id="pkoff" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Disconnect</button>` : ""}</div>
-    <details style="margin-top:8px"${on ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
+  if (!KKEY) { $("pk").innerHTML = `<b>Novig (Pikkit)</b>: needs both passcodes on this device. Enter the Kalshi passcode on the Kalshi tab, then come back.`; return; }
+  $("pk").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1"><b>Novig, from Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">but refused at the last sync: connect again</b>` : "") : "not connected") : "…"}</span><a href="#" id="pkx">close</a></div>
+    ${on ? `<div style="margin-top:8px"><button type="button" class="ghost" id="pkhist">History</button> <button type="button" class="ghost" id="pktest">Test</button> <button type="button" class="ghost" id="pkoff">Disconnect</button></div>` : ""}
+    <details style="margin-top:8px"${on && !PK.refused ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
       <ol style="margin:6px 0 0 18px;padding:0">
-        <li>Copy the bookmark: <button type="button" id="pkcopy">Copy bookmark</button></li>
+        <li>Copy the bookmark: <button type="button" class="ghost" id="pkcopy" style="padding:4px 10px">Copy bookmark</button></li>
         <li>Make a bookmark of any page, then edit it: name it “Connect Pikkit” and paste what was copied as its address.</li>
         <li>Open <a href="https://app.pikkit.com" target="_blank" rel="noopener">app.pikkit.com</a>, log in, and tap the bookmark. It comes back here, connected.</li>
       </ol>
-      <div style="margin-top:6px">Or paste the session ID (the <code>session_id</code> cookie of app.pikkit.com): <input id="pksid" style="width:220px" autocomplete="off" /> <button type="button" id="pkgo">Connect</button></div>
+      <div style="margin-top:6px">Or paste the session ID (the <code>session_id</code> cookie of app.pikkit.com): <input id="pksid" style="width:200px" autocomplete="off" /> <button type="button" id="pkgo" style="padding:6px 12px">Connect</button></div>
     </details>
     ${PKOUT ? `<div style="margin-top:8px">${PKOUT}</div>` : ""}`;
   const on2 = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on2("pkx", e => { e.preventDefault(); $("pk").style.display = "none"; });
   on2("pkcopy", async () => { try { await navigator.clipboard.writeText(pkMark()); $("pkcopy").textContent = "Copied"; } catch (_) { prompt("Copy this:", pkMark()); } });
   on2("pkgo", () => { const v = $("pksid").value.trim(); if (v) pkConnect(v); });
   on2("pkoff", async () => { await fetch("/api/nba/pikkit-connect", { method: "DELETE", headers: pkHead() }).catch(() => {}); PKOUT = "Disconnected."; pkStatus(); });
   on2("pktest", pkTest);
   on2("pkhist", pkHist);
-  on2("pksync", async () => { await pkSync(true); load(); });
   on2("pkcopyout", async () => { try { await navigator.clipboard.writeText($("pkraw").textContent); $("pkcopyout").textContent = "Copied"; } catch (_) {} });
 }
 async function pkTest() {
@@ -538,7 +525,7 @@ async function pkTest() {
     const n = Array.isArray(j.bets) ? j.bets.length : null;
     PKOUT = (r.ok ? `<b class="pos">Read ${clock(j.at || Date.now())}</b>: ${n === null ? "Pikkit answered, but not with a list" : `${n} open bet${n === 1 ? "" : "s"} on the first page`}${j.openFilter ? "" : " (the Open filter was not found: all bets shown)"}.` :
       `<b class="neg">Not read</b>: ${esc(j.error || `server answered ${r.status}`)}.`) +
-      ` Copy this and send it to Claude: <button type="button" id="pkcopyout">Copy</button>` +
+      ` Copy this and send it to Claude: <button type="button" class="ghost" id="pkcopyout" style="padding:4px 10px">Copy</button>` +
       `<pre id="pkraw" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;margin-top:6px">${esc(JSON.stringify(j, null, 1))}</pre>`;
   } catch (e) { PKOUT = `<b class="neg">Not read</b>: ${esc(e.message)}.`; }
   PKBUSY = false; pkDraw();
@@ -556,17 +543,21 @@ async function pkHist() {
     const months = Object.entries(j.byMonth || {}).sort().map(([m, n]) => `${m}: ${n}`).join(" · ");
     PKOUT = `<b>Pikkit has ${j.count.toLocaleString()} bets</b>${j.capped ? " (stopped at 10,000: there are more)" : ""}, the oldest made ${day(j.oldest)}.<br>${books}` +
       (j.ledgerNovig ? `<br>This server's oldest Novig bet: ${day(j.ledgerNovigOldest)} (${j.ledgerNovig.toLocaleString()} kept).` : "") +
-      `<div style="margin-top:6px;font-size:12px;color:var(--muted)">By month: ${months || "—"}</div>`;
+      `<div style="margin-top:6px;font-size:12px">By month: ${months || "—"}</div>`;
   } catch (e) { PKOUT = `<b class="neg">Not read</b>: ${esc(e.message)}.`; }
   PKBUSY = false; pkDraw();
 }
-$("pkb").onclick = () => { if ($("pk").style.display === "none") pkOpen(); else $("pk").style.display = "none"; };
+
+// ---- On open ----------------------------------------------------------------------------------------------
+// Priced straight away (the ledger already has Novig's bets from the last sync); Pikkit synced alongside, and
+// the list priced again if it brought anything in. Then kept up to date: on coming back to the page after
+// five minutes, and every five minutes while it is on screen.
 pkHash();
 load();
-// Pikkit connected: its bets brought up to date as the page opens, and the list priced again if any came in.
-if (KEY && KKEY) pkStatus().then(async () => { if (PK && PK.connected && await pkSync(false)) load(); });
-// Priced again when the page comes back on screen after a while (the server answers the same question inside a minute from memory).
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && Date.now() - (D.priced || 0) > 5 * 60 * 1000) load(); });
+if (KEY && KKEY) pkStatus().then(async () => { if (PK && PK.connected && await pkSync()) load(); });
+const stale = () => D && !BUSY && Date.now() - (D.priced || 0) > 5 * 60 * 1000;
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && stale()) refresh(); });
+setInterval(() => { if (document.visibilityState === "visible" && (!FRAMED || window.frameElement.offsetParent !== null) && stale()) refresh(); }, 60 * 1000);
 </script>
 </body>
 </html>
