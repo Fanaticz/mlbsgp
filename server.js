@@ -4937,12 +4937,23 @@ app.get('/api/nba/db', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   try { res.json(await SCAN_DB.stats()); } catch (e) { res.status(502).json({ error: 'the database did not answer: ' + e.message }); }
 });
+let NV_HIST = { at: 0, busy: null, last: null };
+function nvLedgerHistory(force) {
+  if (NV_HIST.busy) return NV_HIST.busy;
+  if (!force && Date.now() - NV_HIST.at < 3600 * 1000) return Promise.resolve(NV_HIST.last);
+  NV_HIST.busy = (async () => Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true) }))()
+    .catch(e => ({ error: e.message }))
+    .then(h => { NV_HIST = { at: Date.now(), busy: null, last: h }; NV_REVIEW.at = 0; return h; });
+  return NV_HIST.busy;
+}
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   if (req.query.settle === '1') { await nvLedgerSettle(true); NV_PSYNC.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
   else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
-  // the page's "Bring in Kalshi's history": and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well")
-  const history = req.query.history === '1' ? Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true) }) : undefined;
+  // Kalshi's history, and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well"): read on
+  // its own, at most hourly, when the page is opened (Max, 12-3: "Why do I need a bring in poly history button")
+  nvLedgerHistory(false);
+  const history = NV_HIST.last ? Object.assign({ at: NV_HIST.at, busy: !!NV_HIST.busy }, NV_HIST.last) : NV_HIST.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
   res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });
 });

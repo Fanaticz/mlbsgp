@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Bet history: the "Bring in Kalshi and Polymarket history" button is gone. Opening the page reads that history on its own (at most hourly, in the background; the page reloads once it is in). "Read results" is now "Refresh". Also closed the button bar's missing </div>.
+
 - Novig wins now keep Pikkit's profit (what Novig paid) instead of recalculating it from the quote less the fee, which counted the fee twice (tool showed $15.7k vs Pikkit $29.6k). A won parlay's price is taken from that profit. Notes take Pikkit's profit too. Next Pikkit sync re-reads every bet (lgv 4).
 
 ### Only NBA, NFL, CBB and soccer from Pikkit and Kalshi's history
