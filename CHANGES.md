@@ -2,6 +2,8 @@
 
 ## 2026-12-03 session
 
+- Compare on a PC: Fair is the first column after the bet, and the four books' columns are no wider than a price needs (96–118px), the bet's name taking the rest (Max, 12-3: "make these columns a little tighter for the 4 books and put fair as the first column"). A phone is unchanged (no Fair column there).
+
 - Kalshi boards: a leg read off another Novig line (shift_leg: neither milestone beside the main line had a tight book) now asks the sportsbooks too (Max, 12-3, Tyson's 10+ points and 3+ assists with no books beside them; Pikkit had read him, 7 books). The books' price on the milestone itself is blended in as everywhere (the 3-point rule included); where they post only nearby lines, those are shown beside the leg, not blended. A refreshed leg (↻, Fetch PM) goes through the same path.
 
 - Auto-scan covers Kalshi and Polymarket, by sport (Max, 12-3: "turn on auto scan for everything ... whatever i turn on via the main tab. NBA vs NFL"). Chips beside the Auto-scan button pick its sports (NBA, NFL, CBB, Soccer; kept on the device, the server's pick while it is on): each picked sport's Novig boards are cycled as before, and when the button is pressed with the Kalshi passcode on the device, that sport's Kalshi and Polymarket tabs too (NBA, NFL groups; CBB's one board), each on its own slot beside Novig's, the whole tab a pass and then ten minutes' rest. Auto-scan starts no Kalshi pass once the last 7 days' new combos reach 4,700 of Kalshi's 5,000, nor a Polymarket one at 2,800 of its 3,000; Fetch still runs. Switching off, or taking a sport out, stops the passes Auto-scan started.

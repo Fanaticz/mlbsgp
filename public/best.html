@@ -41,8 +41,9 @@
   .csub .rsq { color:var(--accent); }
   .sub .rsl b { color:var(--accent); }
   .board { padding:0 12px 24px; }
-  /* bet | four books | fair | best EV | bet size | (actions) */
-  .grid { display:grid; grid-template-columns:minmax(220px,2fr) repeat(4, minmax(78px,.75fr)) 64px 78px 84px 30px; gap:0 10px; align-items:center; }
+  /* bet | fair | four books | best EV | bet size | (actions). The books' columns no wider than a price needs (Max, 12-3:
+     "make these columns a little tighter for the 4 books and put fair as the first column"); the bet takes the rest. */
+  .grid { display:grid; grid-template-columns:minmax(220px,1fr) 64px repeat(4, minmax(96px,118px)) 78px 84px 30px; gap:0 10px; align-items:center; }
   .shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
     letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
   .shead .bk { text-align:center; }
@@ -293,8 +294,8 @@ function slipRow(c) {
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small></div>` +
-    BOOKS.map(b => cell(c, b, top)).join("") +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
+    BOOKS.map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
     `<div class="c"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${qk > 0 ? `<small>${qk.toFixed(2)}u</small>` : ""}</div>` +
     `<div class="chev">${open ? "▾" : "▸"}</div>` + det + `</div>`;
@@ -322,7 +323,7 @@ function render() {
   TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
   const el = document.getElementById("rows");
   if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
-  el.innerHTML = `<div class="shead grid"><div>Bet</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Fair</div><div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
+  el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
     list.map(({ n, cs }) => { const shut = isShut(n);
       return `<div class="pc${shut ? " shut" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b><small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
