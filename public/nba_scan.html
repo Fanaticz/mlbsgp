@@ -189,6 +189,8 @@
   .slip .evb { display:inline-block; border-radius:6px; padding:2px 8px; font-size:14.5px; font-weight:700; }
   .slip .evb.pos { background:var(--pos); color:#0f1419; }
   .slip .evb.neg { border:1px solid var(--neg); color:var(--neg); font-weight:500; }
+  .slip .csz small.full { color:var(--muted); font-style:italic; }
+  .slip .evb.was { border:1px solid var(--line); color:var(--muted); font-weight:500; }
   .slip .cin b { color:var(--pos); }
   .slip .nvmore { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px;
     background:rgba(247,177,60,.12); color:var(--txt); font-size:12.5px; font-variant-numeric:tabular-nums; }
@@ -205,7 +207,7 @@
   /* a Novig slip: what to bet as a tag that opens Novig with the legs on the slip */
   .slip .ktag { flex:none; border-radius:6px; padding:5px 10px; font-size:12.5px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
   .slip .ktag.go { background:var(--pos); color:#0f1419; }
-  .slip .ktag.no { border:1px solid var(--accent); color:var(--accent); }
+  .slip .ktag.no { border:none; padding-left:0; color:var(--muted); font-weight:600; font-size:11.5px; }
   .slip .ktag a.nv { text-decoration:none; color:inherit; }
   .pc .prest small { margin-left:6px; }
   .slip .kmsg { color:var(--txt); font-size:12.5px; }
@@ -260,7 +262,7 @@
     .slip .nvmore { grid-area:4 / 1 / auto / -1; margin-top:7px; }
     .slip .kmsg { grid-area:5 / 1 / auto / -1; margin-top:5px; }
     .slip .det { grid-area:6 / 1 / auto / -1; }
-    .slip .s3 .ktag, .slip .s3 .kb.main { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
+    .slip .s3 .ktag.go, .slip .s3 .kb.main { flex:1 1 auto; max-width:280px; text-align:center; padding:8px 10px; border-radius:8px; }
     /* Kalshi's Bet places the bet on one tap (Novig's only opens Novig): not as wide a thing to brush past */
     .slip .s3 .kb.main { max-width:150px; }
   }
@@ -351,7 +353,7 @@
     .slip .s3, .slip .s3.betform { gap:6px; margin-top:5px; }
     .slip .sact { margin-top:5px; gap:5px; }
     .slip .s3 .ktag, .slip .s3 .kb.main { padding:6px 8px; font-size:11.5px; border-radius:7px; }
-    .slip .s3 .ktag.no { padding:5px 8px; }
+    .slip .s3 .ktag.no { padding:5px 8px 5px 0; border-radius:0; }
     .slip .kb { padding:5px 9px; font-size:11.5px; border-radius:7px; }
     .slip .s3 .stake { width:62px; height:27px; padding:0 6px; border-radius:7px; }
     .slip .sact .re { width:27px; height:27px; font-size:13px; margin-left:0; }
@@ -442,7 +444,7 @@
   <button type="button" id="hidemax" hidden title="Hide the cards with nothing left to bet: money in and no slip with room under its QK $ (QK $ on, over it, or no slip above fair now).">Hide maxed</button>
   <button type="button" id="unhide" style="display:none" title="Bring back the rows you swiped away."></button>
   <button type="button" id="hidebets" title="Hide or show your own bets on this page, for a screenshot.">Hide my bets</button>
-  <a class="back" id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">Open bets →</a>
+  <a class="back" id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">My bets →</a>
   <a id="corr" href="nba.html" style="font-size:13px;white-space:nowrap">Correlations →</a>
   <a id="ktier" href="#" hidden style="font-size:13px;white-space:nowrap" title="This Kalshi key's API tier: how many requests for quote a second a pass can make. Basic can be raised to Advanced here.">Kalshi API tier</a>
 </div>
@@ -643,7 +645,10 @@ function novigBeside(c, none) {
 function paysMore(c) {
   if (c.ghost || c.stub || !(c.slip_x > 1)) return "";
   const p = fairP(c), own = ownBook(c);
-  const best = Object.entries(booksOf(c)).filter(([b, e]) => !e.own && e.x > c.slip_x + 0.005 && !(LPAGE && b === "kalshi")).sort((x, y) => y[1].x - x[1].x)[0];
+  // Only a gap worth moving for (Max, 12-3: "very busy", 3.92x there from 2 h ago against 3.90x here): at least 2%
+  // more, asked in the last 30 minutes. Smaller or older gaps stay in the opened row's four-book panel.
+  const now = serverNow();
+  const best = Object.entries(booksOf(c)).filter(([b, e]) => !e.own && e.x >= c.slip_x * 1.02 && now - e.at <= 1800000 && !(LPAGE && b === "kalshi")).sort((x, y) => y[1].x - x[1].x)[0];
   if (!best) return "";
   const [b, e] = best, old = Math.abs(e.at - (c.at || 0) * 1000) > 90000;
   return `<div class="nvmore"><b>${bookLink(c, b, e, BK[b].toUpperCase() + " PAYS MORE")}</b><span>${e.x.toFixed(2)}x there${old ? ` (${ago(serverNow() - e.at)})` : ""}, ${c.slip_x.toFixed(2)}x here` +
@@ -933,6 +938,15 @@ function ncard(head, slips, card) {
 // under it, fair, EV as a badge over the growth, the bet size in dollars over units, and what is in over what
 // it pays. Each number's name is in the page's one header row (SHEAD), or over the number on a narrow screen.
 const SHEAD = () => `<div class="shead"><div>Bet</div><div>Price</div><div>Fair</div><div>EV</div><div title="Quarter Kelly at $${UNIT} a unit"><span class="wd">Bet </span>size</div><div>In</div><div></div><div></div></div>`;
+// Under the bet size (Max, 12-3: "I don't love the no room", #1): the room left on the name in place of the
+// amber NO ROOM tag. "full" in grey with none left, "$52 left" with some but less than the size, the units
+// otherwise. The card's header still says how far in or over the name is.
+function sizeSub(c, room) {
+  const qk = Math.round(c.qk * UNIT);
+  if (Number.isFinite(room) && room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
+  if (Number.isFinite(room) && room < qk) return `<small title="This slip's QK $ less what is already on this name">$${Math.round(room).toLocaleString()} left</small>`;
+  return `<small>${+c.qk.toFixed(2)}u</small>`;
+}
 function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
     (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
@@ -946,10 +960,10 @@ function slipCells(c, o) {
   // has ↻ and Discord on the line of buttons under the numbers.
   return `<div class="cbet"><span class="slab">${esc(c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : c.label)}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
     `<div class="sact">${o.re || ""}</div>` +
-    `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
+    `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ghost ? "was" : c.ev >= 0 ? "pos" : "neg"}"${c.ghost ? ` title="EV when last priced: the last Fetch did not price this slip"` : ""}>${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
     `<div class="c cfair" data-l="Fair"><b>${c.stub && !c.fair ? "—" : am(c.fair)}</b></div>` +
-    `<div class="c csz" data-l="Bet size" title="Quarter Kelly at $${UNIT} a unit"><b>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${c.qk > 0 ? `<small>${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
+    `<div class="c csz" data-l="Bet size" title="Quarter Kelly at $${UNIT} a unit"><b>${c.qk > 0 && !c.ghost ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}</b>${c.qk > 0 && !c.ghost ? sizeSub(c, o.room) : ""}</div>` +
     `<div class="c cin${o.inn ? "" : " none"}" data-l="In">${o.inn || ""}</div></div>`;
 }
 function nslip(c, on, last) {
@@ -967,7 +981,7 @@ function nslip(c, on, last) {
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : amt > 0 ? `Bet $${amt.toLocaleString()}` : "Bet a typed $"} at ${c.slip_x.toFixed(2)}x</button>`) : null;
   const pmMsg = pm && KMSG.get(rk(c)) ? `<span class="kmsg">${esc(KMSG.get(rk(c)))}</span>` : "";
   const tag = pmBtn ? pmBtn(left) + pmMsg : !qk ? pmMsg : left > 0 ? `<span class="ktag go" title="This slip's QK $ less what is already on this name on Novig and Kalshi. ${pm ? "Opens the game on Polymarket: build the combo there." : `Opens ${book} with the legs on the slip.`}">${nvLink(c, `BET $${left.toLocaleString()}`)}</span>` :
-    `<span class="ktag no" title="What is already on this name on Novig and Kalshi covers this slip's QK $">NO ROOM</span>` + pmMsg;
+    pmMsg;
   // Novig (Max, 12-3: "an I bet button on Novig and then it does a match ... we can remove $$ bet now from Novig"):
   // one press notes the slip at this moment (the time, the price and the fair value shown) with no dollars typed.
   // The Pikkit sync then finds the bet by its legs (nvSameBet) and gives the note Pikkit's dollars; until then it
@@ -979,7 +993,7 @@ function nslip(c, on, last) {
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
   const re = c.ghost || c.book === "prophetx" ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
+    slipCells(c, { room: qk ? left : NaN, book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
     (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
@@ -1069,8 +1083,14 @@ function shutToggle(card) {
 const pcOpen = (card, over) => `<div class="pc${over ? " over" : ""}${isShut(card) ? " shut" : ""}" data-c="${esc(card)}" title="Tap to fold or open this card">`;
 // The card's best slip by EV (a saved bet with no price left out), and whether its numbers are old: not
 // priced by the last Fetch, or from before the pass now running.
-const pcBest = slips => slips.filter(c => Number.isFinite(c.ev) && !(c.stub && (c.nox || !c.fair))).reduce((a, c) => !a || c.ev > a.ev ? c : a, null);
+// A slip priced now wins over any old one (Max, 12-3: the header showed +23% from a kept slip the last Fetch did
+// not price, over the card's live +19.6%): an old slip's EV stands in the header only when nothing on the card
+// is priced now.
 const pcStale = c => !!(c && (c.ghost || c.stub || isOld(c)));
+const pcBest = slips => {
+  const ok = slips.filter(c => Number.isFinite(c.ev) && !(c.stub && (c.nox || !c.fair))), top = a => a.reduce((m, c) => !m || c.ev > m.ev ? c : m, null);
+  return top(ok.filter(c => !pcStale(c))) || top(ok);
+};
 const pcLegs = c => c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : String(c.label || "");
 function pcEv(slips) {
   const c = pcBest(slips);
@@ -1157,19 +1177,19 @@ function kslip(c, first, last) {
   // A slip with no room left says so in the box and bets only a typed stake.
   const typed = KSTAKE.get(rk(c)) || "", can = !c.ghost && c.ev > 0;
   // The buttons as a Novig slip has them (Max, 12-1: consistency across tabs): the bet first and wide, then the
-  // box. With no room left the amber NO ROOM tag is in the bet's place and a small Bet takes the typed stake.
+  // box. With no room left (the size column says "full") the box and a small Bet take a typed stake.
   const box = ph => `<input type="number" class="stake" data-ks="${esc(rk(c))}" data-rec="${stake}" min="0" step="1" inputmode="decimal" placeholder="${ph}" value="${esc(typed)}"` +
     ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />`;
   const bet = cls => `<button type="button" class="kb${cls}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
     ` title="Buys this combo on ${c.book === "polymarket" ? "Polymarket" : "Kalshi"} now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>`;
   const btn = !can ? "" : stake > 0 ? bet(" main" + (first ? " go" : "")) + box("other $") :
-    `<span class="ktag no" title="What is already on ${HIS() === "his" ? "him" : "the match"} covers this slip's QK $. Type a stake to add more.">NO ROOM</span>` + box("stake $") + bet("");
+    box("stake $") + bet("");
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x"), other: nv, inn, re,
+    slipCells(c, { room: can ? stake : NaN, book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? c.slip_x.toFixed(2) + "x" : nvLink(c, c.slip_x.toFixed(2) + "x"), other: nv, inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${o.slip_x.toFixed(2)}x`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
         c.ghost ? "not priced by the last Fetch" : age(c)] }) +
