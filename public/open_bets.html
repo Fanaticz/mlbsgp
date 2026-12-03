@@ -510,7 +510,7 @@ function pkOpen() { $("pk").style.display = ""; $("wrap").style.display = ""; pk
 function pkDraw() {
   const on = PK && PK.connected;
   $("pk").innerHTML = `<b>Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">but refused at the last sync: connect again</b>` : "") : "not connected") : "…"}
-    <div style="margin-top:8px">${on ? `<button type="button" id="pksync">Sync now</button> <button type="button" id="pktest" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Test</button> <button type="button" id="pkoff" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Disconnect</button>` : ""}</div>
+    <div style="margin-top:8px">${on ? `<button type="button" id="pksync">Sync now</button> <button type="button" id="pkhist" style="background:transparent;border:1px solid var(--line);color:var(--txt)">History</button> <button type="button" id="pktest" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Test</button> <button type="button" id="pkoff" style="background:transparent;border:1px solid var(--line);color:var(--txt)">Disconnect</button>` : ""}</div>
     <details style="margin-top:8px"${on ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
       <ol style="margin:6px 0 0 18px;padding:0">
         <li>Copy the bookmark: <button type="button" id="pkcopy">Copy bookmark</button></li>
@@ -525,6 +525,7 @@ function pkDraw() {
   on2("pkgo", () => { const v = $("pksid").value.trim(); if (v) pkConnect(v); });
   on2("pkoff", async () => { await fetch("/api/nba/pikkit-connect", { method: "DELETE", headers: pkHead() }).catch(() => {}); PKOUT = "Disconnected."; pkStatus(); });
   on2("pktest", pkTest);
+  on2("pkhist", pkHist);
   on2("pksync", async () => { await pkSync(true); load(); });
   on2("pkcopyout", async () => { try { await navigator.clipboard.writeText($("pkraw").textContent); $("pkcopyout").textContent = "Copied"; } catch (_) {} });
 }
@@ -539,6 +540,23 @@ async function pkTest() {
       `<b class="neg">Not read</b>: ${esc(j.error || `server answered ${r.status}`)}.`) +
       ` Copy this and send it to Claude: <button type="button" id="pkcopyout">Copy</button>` +
       `<pre id="pkraw" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;margin-top:6px">${esc(JSON.stringify(j, null, 1))}</pre>`;
+  } catch (e) { PKOUT = `<b class="neg">Not read</b>: ${esc(e.message)}.`; }
+  PKBUSY = false; pkDraw();
+}
+// How far back Pikkit's bets go: every page read (can take a minute), counted by book and by month.
+async function pkHist() {
+  if (PKBUSY) return;
+  PKBUSY = true; PKOUT = "Reading all of Pikkit's bets… (up to a minute)"; pkDraw();
+  const day = ms => ms ? new Date(ms).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : "—";
+  try {
+    const r = await fetch("/api/nba/pikkit-history", { cache: "no-store", headers: pkHead() });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
+    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${esc(k)}: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})`).join("<br>");
+    const months = Object.entries(j.byMonth || {}).sort().map(([m, n]) => `${m}: ${n}`).join(" · ");
+    PKOUT = `<b>Pikkit has ${j.count.toLocaleString()} bets</b>${j.capped ? " (stopped at 10,000: there are more)" : ""}, the oldest made ${day(j.oldest)}.<br>${books}` +
+      (j.ledgerNovig ? `<br>This server's oldest Novig bet: ${day(j.ledgerNovigOldest)} (${j.ledgerNovig.toLocaleString()} kept).` : "") +
+      `<div style="margin-top:6px;font-size:12px;color:var(--muted)">By month: ${months || "—"}</div>`;
   } catch (e) { PKOUT = `<b class="neg">Not read</b>: ${esc(e.message)}.`; }
   PKBUSY = false; pkDraw();
 }

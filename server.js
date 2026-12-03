@@ -5274,10 +5274,10 @@ async function nvPikkitSync() {
   if (f.status === 401 || f.status === 403) { const e = new Error('Pikkit refused the session (' + f.status + '): connect again'); e.code = 401; throw e; }
   const open = f.status === 200 ? nvPikkitOpenFilter(f.data) : null;
   const openRows = open ? await nvPikkitPages(sid, open, 0, 25) : [];
-  // (the first sync after the imports were retired reads every bet Pikkit has, to 2,000: the Novig history the
-  // imports held, now Pikkit's; after it, the last week)
+  // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
+  // imports held, now Pikkit's, to 10,000; after it, the last week)
   const full = !NV_PIKKIT.backfilled;
-  const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 100 : open ? 10 : 25);
+  const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
   for (const r of [...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
   const rows = [...byId.values()];
@@ -5337,6 +5337,30 @@ app.get('/api/nba/pikkit-connect', (req, res) => {
   res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null });
 });
 // One page of the open bets, as Pikkit sends them, and the first one's detail: to see their shape.
+// How far back Pikkit's bets go (Max, 12-3: "Can you find the cutoff. How far does Pikkit api go"): every page
+// of /user/bets, newest first, to the end (10,000 at most): how many, the oldest and newest, by book and by month.
+app.get('/api/nba/pikkit-history', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = NV_PIKKIT.sid, t0 = Date.now();
+  let rows;
+  try { rows = await nvPikkitPages(sid, null, 0, 500); }
+  catch (e) { return res.status(e.code === 401 ? 401 : 502).json({ error: e.message }); }
+  await nvPikkitName(sid, rows).catch(() => {});
+  const books = NV_PIKKIT.books || {}, at = r => /^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : null;
+  const byBook = {}, byMonth = {};
+  let oldest = null, newest = null;
+  for (const r of rows) {
+    const t = at(r); if (!t) continue;
+    oldest = oldest === null ? t : Math.min(oldest, t); newest = newest === null ? t : Math.max(newest, t);
+    const b = books[r.institution_id] || r.institution_id || '?', k = byBook[b] || (byBook[b] = { n: 0, oldest: t, newest: t, open: 0 });
+    k.n++; k.oldest = Math.min(k.oldest, t); k.newest = Math.max(k.newest, t); if (String(r.status).toUpperCase() === 'PLACED') k.open++;
+    const m = new Date(t).toISOString().slice(0, 7); byMonth[m] = (byMonth[m] || 0) + 1;
+  }
+  // the ledger's oldest Novig bet, beside it: what Pikkit would have to reach
+  const led = Object.values(NV_LEDGER).filter(b => b && b.book === 'novig' && b.at > 0).map(b => b.at);
+  res.json({ count: rows.length, capped: rows.length >= 500 * NV_PIKKIT_PAGE, oldest, newest, byBook, byMonth, ledgerNovigOldest: led.length ? Math.min(...led) : null, ledgerNovig: led.length, took: Date.now() - t0 });
+});
 app.get('/api/nba/pikkit-probe', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });

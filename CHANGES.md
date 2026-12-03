@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Pikkit: how far back its bets go
+Max, 12-3: "Can you find the cutoff. How far does Pikkit api go". The Pikkit panel's **History** reads every page of Pikkit's bets (`GET /api/nba/pikkit-history`, to 10,000) and says how many there are, the oldest and newest, by book (with how many are open) and by month, beside this server's oldest Novig bet. The one-time full read of the sync now goes to 10,000 bets (was 2,000). Checked locally against stubbed answers; not against Pikkit itself.
+
 ### Pikkit for Novig only; imports retired
 Max, 12-3, the page after the first sync (78 open bets, a picture's bet among them): "We can delete out all import bets", then "API for Kalshi and poly. Pikkit for Novig".
 
