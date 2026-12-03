@@ -75,6 +75,7 @@
   .dc.bad { color:var(--neg); border-color:var(--neg); }
   a.nv { color:inherit; text-decoration:underline; text-decoration-color:var(--muted); text-underline-offset:3px; white-space:nowrap; }
   a.nv:hover { text-decoration-color:var(--txt); }
+  a.nv:has(.axx) { white-space:normal; } a.nv .axx { display:inline-block; width:100%; text-decoration:none; }   /* the multiplier under the odds, not underlined */
   .re.spin { animation:respin 0.9s linear infinite; opacity:.6; }
   @keyframes respin { to { transform:rotate(360deg); } }
   .more { flex:none; margin-left:8px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px;
@@ -667,7 +668,7 @@ const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9
 // slip, Kalshi opens the combo it made (or the game), Polymarket the game.
 function bookLink(c, b, e, text) {
   if (e.own) return nvLink(c, text);
-  const a = (href, tip, app) => `<a class="nv"${app ? ` data-app="1"` : ` target="_blank" rel="noopener"`} href="${esc(href)}" title="${tip}">${text} ↗</a>`;
+  const a = (href, tip, app) => `<a class="nv"${app ? ` data-app="1"` : ` target="_blank" rel="noopener"`} href="${esc(href)}" title="${tip}">${arr(text)}</a>`;
   if (b === "novig") {
     const ids = Array.isArray(e.ids) && e.ids.length ? e.ids : (c.legs || []).map(L => L.nv);
     if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i || ""))) return text;
@@ -720,6 +721,8 @@ const pkAm = x => (x > 1 ? amTxt(amOf(1 / x)) : "—");   // a decimal price as 
 // A slip price as American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x". The x stays so it
 // can be matched against the Novig slip, which shows multipliers.
 // The same in a price cell: the multiplier on a small line under the American odds, to fit the column.
+// A link's ↗ beside the American odds, not on a third line under the multiplier.
+const arr = t => (String(t).includes('<small class="axx">') ? String(t).replace('<small class="axx">', '&nbsp;↗<small class="axx">') : t + " ↗");
 const axc = x => (x > 1 ? `${pkAm(x)}<small class="axx">${Number(x).toFixed(2)}x</small>` : `${(Number(x) || 0).toFixed(2)}x`);
 const ax = x => (x > 1 ? `${pkAm(x)} · ${Number(x).toFixed(2)}x` : `${(Number(x) || 0).toFixed(2)}x`);
 // The opened row: all four books' last price for these legs, best first in green, and the button that asks all
@@ -1688,20 +1691,20 @@ const isOld = row => {
 const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 const nvLink = (c, text) => {
   // A Polymarket slip opens its game's page there: Polymarket has no link that builds a combo.
-  if (c.book === "polymarket") return /^https:\/\/polymarket\.us\//.test(c.url || "") ? `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Polymarket (build the combo there)">${text} ↗</a>` : text;
+  if (c.book === "polymarket") return /^https:\/\/polymarket\.us\//.test(c.url || "") ? `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Polymarket (build the combo there)">${arr(text)}</a>` : text;
   // A Kalshi slip the scanner has asked for is a market of its own there (c.combo, its ticker), and the link is
   // its address. A computer's browser opens the combo with its legs on it (Max, 11-30: why does the link not build
   // a Kalshi play). A phone's Kalshi app opens the same address on its combo builder, empty, for the legs to be
   // added there (Max, 12-1: keep the combo builder, then people can build; the game's page was the phone's link
   // for a day). A row with no ticker opens the game.
-  if (c.book === "kalshi" && /^KXMVE[A-Z0-9-]+$/.test(c.combo || "")) return `<a class="nv" href="https://kalshi.com/combos?marketTicker=${esc(c.combo)}" target="_blank" rel="noopener" title="Open this combo on Kalshi (a phone opens the combo builder: add the legs there)">${text} ↗</a>`;
-  if (c.book === "kalshi" && /^https:\/\/kalshi\.com\//.test(c.url || "")) return `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Kalshi (build the combo there)">${text} ↗</a>`;
+  if (c.book === "kalshi" && /^KXMVE[A-Z0-9-]+$/.test(c.combo || "")) return `<a class="nv" href="https://kalshi.com/combos?marketTicker=${esc(c.combo)}" target="_blank" rel="noopener" title="Open this combo on Kalshi (a phone opens the combo builder: add the legs there)">${arr(text)}</a>`;
+  if (c.book === "kalshi" && /^https:\/\/kalshi\.com\//.test(c.url || "")) return `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Kalshi (build the combo there)">${arr(text)}</a>`;
   const ids = (c.legs || []).map(L => L.id);
   // A ProphetX slip opens ProphetX with its legs on the slip (its own add-to-slip link; a phone opens the app).
-  if (c.book === "prophetx") return pxUrl(ids) ? `<a class="nv" href="${esc(pxUrl(ids))}" target="_blank" rel="noopener" title="Open ProphetX with these legs on the slip">${text} ↗</a>` : text;
+  if (c.book === "prophetx") return pxUrl(ids) ? `<a class="nv" href="${esc(pxUrl(ids))}" target="_blank" rel="noopener" title="Open ProphetX with these legs on the slip">${arr(text)}</a>` : text;
   if (!ids.length || !ids.every(i => /^[0-9a-f-]{36}$/i.test(i))) return text;
-  return PHONE ? `<a class="nv" data-app="1" href="novigapp://events/${ids.join(",")}">${text} ↗</a>`
-    : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${text} ↗</a>`;
+  return PHONE ? `<a class="nv" data-app="1" href="novigapp://events/${ids.join(",")}">${arr(text)}</a>`
+    : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${arr(text)}</a>`;
 };
 
 // Expected log bankroll growth of a row at its QK $, in dollars. The price is the one its EV and QK are at
