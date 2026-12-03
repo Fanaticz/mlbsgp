@@ -106,6 +106,8 @@
   .bks .bkr { display:grid; grid-template-columns:92px 74px 62px 1fr; gap:0 8px; align-items:baseline; padding:3px 0; color:var(--muted); }
   .bks .bkr b { color:var(--txt); font-variant-numeric:tabular-nums; }
   .bks .bkr .bn { color:var(--txt); }
+  .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; }
+  .pkl .logo { width:14px; height:14px; vertical-align:-2px; }
   .bks .bkr.top b, .bks .bkr.top .bn { color:var(--pos); }
   .bks .bkr small { font-size:11px; overflow-wrap:anywhere; }
   .bks .bkf { margin-top:7px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
@@ -493,6 +495,7 @@
 <div class="tools" id="tools"></div>
 <div class="foot" id="foot"></div>
 
+<script src="utils/booklogos.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
 // .claude/skills/nba-sgp-fv/scan.py (one pass at a time) and returns what it
@@ -668,8 +671,8 @@ function bookLink(c, b, e, text) {
 // Novig's price under a Kalshi, Polymarket or ProphetX slip's own (Max, 12-2: always show Novig), in amber where it pays at least as much.
 function novigBeside(c, none) {
   const e = booksOf(c).novig, here = BK[ownBook(c)];
-  if (e && e.x > 1) return `Novig <span class="${e.x >= c.slip_x ? "nvb" : ""}" title="What Novig's slip pays for the same legs${e.x >= c.slip_x ? ": at least what " + here + " pays" : ""}${Math.abs(e.at - (c.at || 0) * 1000) > 90000 ? ", asked " + ago(serverNow() - e.at) : ""}">${bookLink(c, "novig", e, e.x.toFixed(2) + "x")}</span>`;
-  return c.stub || c.ghost ? null : `<span title="${esc(e && e.why ? e.why : none)}">Novig —</span>`;
+  if (e && e.x > 1) return `${bookMark("novig")} <span class="${e.x >= c.slip_x ? "nvb" : ""}" title="What Novig's slip pays for the same legs${e.x >= c.slip_x ? ": at least what " + here + " pays" : ""}${Math.abs(e.at - (c.at || 0) * 1000) > 90000 ? ", asked " + ago(serverNow() - e.at) : ""}">${bookLink(c, "novig", e, e.x.toFixed(2) + "x")}</span>`;
+  return c.stub || c.ghost ? null : `<span title="${esc(e && e.why ? e.why : none)}">${bookMark("novig")} —</span>`;
 }
 // Another book pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear; 12-2: any
 // of the four): an amber banner on the slip with both prices, the EV there, and how old that price is when it is
@@ -696,7 +699,7 @@ function pkLine(c) {
   const got = e.books.filter(b => b.x > 1 && pkSportsbook(b));
   if (!got.length) return `<div class="pkl" title="${esc(e.books.map(b => b.book + ": " + (b.why || "no price")).join("; "))}">Sportsbooks (Pikkit): none price these legs together</div>`;
   return `<div class="pkl" title="Each linked sportsbook's SGP price for these legs on Pikkit, and its own fair value where it prices every combination of the legs' sides (its hold out). Asked ${ago(serverNow() - e.at)}.">Sportsbooks (Pikkit): ` +
-    got.slice(0, 5).map(b => `${esc(b.book)} <b>${pkAm(b.x)}</b>${b.fv > 1 ? ` <small>FV ${pkAm(b.fv)}</small>` : ""}`).join(" · ") +
+    got.slice(0, 5).map(b => `${bookMark(b.book)} <b>${pkAm(b.x)}</b>${b.fv > 1 ? ` <small>FV ${pkAm(b.fv)}</small>` : ""}`).join(" · ") +
     (got.length > 5 ? ` · +${got.length - 5} more` : "") + ` <small>· ${ago(serverNow() - e.at)}</small></div>`;
 }
 // Pikkit's list without the four books the panel already shows (Max, 12-3: "We don't need to show Novig twice")
@@ -714,9 +717,9 @@ function booksPanel(c) {
     const e = got[b];
     // A book with no price for these legs is a dash and nothing more (Max, 12-2: no need to say "Kalshi doesn't have"):
     // when it was last asked, if it was, and the reason only as the line's hover text.
-    if (!e) return `<div class="bkr" title="Not asked for these legs yet"><span class="bn">${BK[b]}</span><b>—</b><span></span><small></small></div>`;
-    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${BK[b]}</span><b>—</b><span></span><small>${ago(serverNow() - e.at)}</small></div>`;
-    return `<div class="bkr${e.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${BK[b]}</span><b>${bookLink(c, b, e, e.x.toFixed(2) + "x")}</b><span>${p ? pct(p * e.x - 1) : ""}</span>` +
+    if (!e) return `<div class="bkr" title="Not asked for these legs yet"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small></small></div>`;
+    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small>${ago(serverNow() - e.at)}</small></div>`;
+    return `<div class="bkr${e.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${bookMark(b)}</span><b>${bookLink(c, b, e, e.x.toFixed(2) + "x")}</b><span>${p ? pct(p * e.x - 1) : ""}</span>` +
       `<small>${e.own ? "this slip" : ""}${e.own ? " · " : ""}${ago(serverNow() - e.at)}${e.x >= top - 1e-9 && Object.values(got).filter(o => o.x > 1).length > 1 ? " · best" : ""}</small></div>`;
   };
   return `<div class="bks">` + (own ? `<div class="bkh">Prediction markets · the same legs · last pull</div>${Object.keys(BK).map(line).join("")}` : "") +
@@ -733,13 +736,13 @@ function pkPanel(c) {
   const hold = b => `<span title="The book's hold on these legs: its prices on every combination of the legs' sides, less 100%">${b.hold != null ? (b.hold * 100).toFixed(1) + "%" : "—"}</span>`;
   const rows = got.map(b => {
     const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? pkAm(o.x) : "—"}${o.adj ? "*" : ""}`).join(" · ") : "";
-    if (!(b.x > 1)) return `<div class="bkr pkr" title="${esc(b.why || "no price")}"><span class="bn">${esc(b.book)}</span><b>—</b><b>—</b>${hold(b)}<small>${esc(b.why || "no price")}</small></div>`;
+    if (!(b.x > 1)) return `<div class="bkr pkr" title="${esc(b.why || "no price")}"><span class="bn" title="${esc(b.book)}">${bookMark(b.book)}</span><b>—</b><b>—</b>${hold(b)}<small>${esc(b.why || "no price")}</small></div>`;
     const fv = b.fv > 1 ? `<b title="${esc(`Its prices on every combination: ${sides}. Worst case of four ways to take the hold out: ${pkAm(b.fv)} (${b.fv.toFixed(2)}x)` + (b.fvs ? `. Multiplicative ${pkAm(b.fvs.mult)}, additive ${pkAm(b.fvs.add)}, power ${pkAm(b.fvs.pow)}, Shin ${pkAm(b.fvs.shin)}.` : "."))}">${pkAm(b.fv)}</b>` : `<b title="${esc(b.fvWhy || "")}">—</b>`;
     // (Max, 12-3: three books "prices 3 of the 4 combinations": on a phone there is no hover, so the four are written out)
     const note = b.fv > 1 ? `${b.hold > 0.3 ? `<span class="adj" title="A dear market: with this much hold, the four ways of taking it out differ more">high · </span>` : ""}<span title="Worst case: ${PKFVBY[b.fvBy] || ""}${x ? `. ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at this book's FV` : ""}">${x ? `${pct(x / b.fv - 1)} here` : PKFVBY[b.fvBy] || ""}</span>` :
       // no FV (a combination missing or adjusted): N/A, the why and its prices only on hover (Max, 12-3: "i dont need this ... just put N/A")
       `<span title="${esc((b.fvWhy || "No fair value") + (sides ? ". " + sides : ""))}">N/A</span>`;
-    return `<div class="bkr pkr"${sides ? ` title="${esc(sides)}"` : ""}><span class="bn">${esc(b.book)}</span><b title="${b.x.toFixed(2)}x${b.adj ? ": adjusted by Pikkit, priced on a leg other than asked" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b>${fv}${hold(b)}<small>${note}</small></div>`;
+    return `<div class="bkr pkr"${sides ? ` title="${esc(sides)}"` : ""}><span class="bn" title="${esc(b.book)}">${bookMark(b.book)}</span><b title="${b.x.toFixed(2)}x${b.adj ? ": adjusted by Pikkit, priced on a leg other than asked" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b>${fv}${hold(b)}<small>${note}</small></div>`;
   }).join("");
   const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
   const none = !e ? `<div class="bkr"><small style="grid-column:1/-1">Not asked yet: press Fetch Pikkit</small></div>` : "";
