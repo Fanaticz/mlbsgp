@@ -168,6 +168,7 @@
 <div class="foot" id="foot"></div>
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
+<script src="utils/legtext.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -276,7 +277,7 @@ function moneyLine(n, cs) {
   const t = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
     over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
     togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` : cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
-  const rest = k.lines.map(([v, x, bk, label]) => `<span class="prest" title="${esc(label)}"><b>${usd(v)}</b>${x > 1 ? ` (${ax(x).split(" · ")[1] || ""})` : ""}, ${bk}: ${esc(label || "")}</span>`).join("");
+  const rest = k.lines.map(([v, x, bk, label]) => `<span class="prest" title="${esc(legText(label))}"><b>${usd(v)}</b>${x > 1 ? ` (${ax(x).split(" · ")[1] || ""})` : ""}, ${bk}: ${esc(legText(label || ""))}</span>`).join("");
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}" data-n="${esc(n)}">${t}${rest}</div>` : "";
 }
 // a slip's stake: the typed one, else its QK $ less what is already on the player
@@ -359,8 +360,8 @@ function legsOf(c) {
   // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
   // a leg with no text of its own as the slip says it (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
   const legTxt = L => { const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
-    return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "≤" + (ln - 0.5) : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
-  return (c.legs || []).map(L => `<span class="lg">${esc(L.text || legTxt(L))} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
+    return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
+  return [...(c.legs || [])].sort((a, b) => legRank(a.text || "") - legRank(b.text || "")).map(L => `<span class="lg">${esc(L.text ? legText(L.text) : legTxt(L))} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
 }
 function slipRow(c) {
   const all = priced(c), best = all[0], top = best ? best.x : 0, p = fairP(c), k = rk(c), open = OPEN.has(k);
@@ -390,7 +391,7 @@ function slipRow(c) {
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(c.label)}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small></div>` +
+    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small></div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     BOOKS.map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
@@ -414,7 +415,7 @@ function render() {
   // one card a player, his best slip's EV on it; cards by their best EV
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
-    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q)));
+    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
   const cards = new Map();
   for (const c of rows) { const n = c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
   // A slip whose best price is over 30 minutes old goes below every fresh one, and a card headed by one below

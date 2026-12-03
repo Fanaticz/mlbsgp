@@ -1,0 +1,61 @@
+// One wording for every slip, leg and bet line, whichever board or book wrote it (Max, 12-3, Compare's Stafford rows:
+// "U20.5 CMP · U214.5 PASS YDS", "under 21 completions · under 225 passing yards", "215+ passing yards · 21+
+// completions · 32+ pass attempts", "32+ PASS ATT · KC -1.5": "make all of this consistent"). Novig's short style:
+//   an Over     21+ CMP          (Kalshi's "21+ completions", a bet's "over 20.5 completions")
+//   an Under    U20.5 CMP        (Kalshi's "under 21 completions", a bet's "under 20.5 completions")
+//   a TD        1+ TD / U0.5 TD  ("anytime touchdown" / "no touchdown")
+//   a total     Over 44.5 1H     (Novig's "KC @ LAR 1H Over 44.5", Kalshi's "Over 44.5 1H")
+// Only what is shown: a row's own label, which bets and Kalshi's holdings are matched by, stays as the scanner wrote it.
+// legText(s) is the text shown for s (a label "a · b", or one leg's text); needs nothing else on the page.
+(function () {
+  // longer names first, so "pts + reb + ast" is not read as "pts + reb"
+  var WORD = [["pts + reb + ast", "PRA"], ["rush + rec yards", "RUSH+REC YDS"], ["steals + blocks", "STL+BLK"], ["receiving yards", "YDS"],
+    ["passing yards", "PASS YDS"], ["rushing yards", "RUSH YDS"], ["pass attempts", "PASS ATT"], ["passing TDs", "PASS TD"], ["passing TD", "PASS TD"],
+    ["pass yards", "PASS YDS"], ["rec yards", "YDS"], ["rush yards", "RUSH YDS"], ["pass att", "PASS ATT"], ["pass TD", "PASS TD"],
+    ["completions", "CMP"], ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"],
+    ["carries", "CAR"], ["rebounds", "REB"], ["assists", "AST"], ["points", "PTS"], ["threes", "3PM"], ["steals", "STL"], ["blocks", "BLK"],
+    ["PRA", "PRA"], ["TD", "TD"]];
+  var AB = {}; WORD.forEach(function (w) { AB[w[0].toLowerCase()] = w[1]; });
+  var ALT = WORD.map(function (w) { return w[0].replace(/\+/g, "\\+"); }).join("|");
+  // Kalshi's milestones: "21+ completions" (over 20.5), "under 21 completions" (under 20.5)
+  var MILE = new RegExp("\\b(under )?(\\d+)(\\+?) (" + ALT + ")(?![A-Za-z])", "gi");
+  // a bet's or Pikkit's: "over 20.5 completions", "under 3.5 receptions", "over 0.5 TD"
+  var OU = new RegExp("\\b(over|under) (\\d+(?:\\.\\d+)?) (" + ALT + ")(?![A-Za-z])", "gi");
+  var ab = function (w) { return AB[String(w).toLowerCase()] || String(w).toUpperCase(); };
+  var num = function (n) { return String(Math.round(n * 10) / 10); };
+  function part(t) {
+    t = String(t).trim()
+      // a game's total: Novig's "KC @ LAR 1H Over 44.5" reads as Kalshi's "Over 44.5 1H"
+      .replace(/^[A-Z]{2,4} @ [A-Z]{2,4}( 1H)? (Over|Under) (\d+(?:\.\d+)?)$/, function (m, h, s, n) { return s + " " + n + (h || ""); })
+      .replace(/^(over|under) (\d+(?:\.\d+)?)( 1H)?$/i, function (m, s, n, h) { return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() + " " + n + (h || ""); })
+      .replace(/\bPTS\+REB\+AST\b/g, "PRA")
+      .replace(/\banytime touchdown\b/gi, "1+ TD").replace(/\bno touchdown\b/gi, "U0.5 TD")
+      .replace(/\b(no )?double-double\b/gi, function (m, no) { return no ? "No double-double" : "Double-double"; })
+      .replace(OU, function (m, s, n, w) {
+        var x = Number(n), under = /under/i.test(s);
+        if (x % 1 === 0.5) return under ? "U" + num(x) + " " + ab(w) : num(x + 0.5) + "+ " + ab(w);
+        return under ? m : "O" + num(x) + " " + ab(w);   // (a whole number under: Kalshi's milestone, read below)
+      })
+      .replace(MILE, function (m, under, n, plus, w) { return under ? "U" + num(Number(n) - 0.5) + " " + ab(w) : plus ? n + "+ " + ab(w) : m; });
+    return t;
+  }
+  // One order for a slip's legs (the same legs came "32+ PASS ATT · 21+ CMP" from one book and "21+ CMP · 32+ PASS ATT"
+  // from another): a teammate's leg ("Mahomes 23+ CMP" on Kelce's slip) first, then the player's own by stat, then
+  // the game's lines. Legs of the same rank keep their order.
+  var ORDER = ["PASS ATT", "CMP", "PASS YDS", "PASS TD", "CAR", "RUSH YDS", "RUSH+REC YDS", "REC", "YDS", "TD",
+    "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
+  function rank(t) {
+    if (/moneyline|\bML\b|^(Over|Under) \d|team total|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;   // a game line
+    var mate = /^[A-Z][a-z'.-]+ /.test(t) && !/^(Over|Under|Double|No|Yes) /.test(t) ? 0 : 100;
+    var st = t.replace(/^[A-Z][a-z'.-]+ (?=\S*\d)/, "").replace(/^(U?\d+(?:\.\d+)?\+?|O\d+(?:\.\d+)?) /, "");
+    var i = ORDER.indexOf(st);
+    return mate + (i < 0 ? 50 : i);
+  }
+  window.legRank = function (t) { return rank(part(t)); };
+  window.legText = function (s) {
+    if (s == null) return "";
+    var ps = String(s).split(" · ").map(part);
+    return ps.map(function (t, i) { return [rank(t), i, t]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
+      .map(function (x) { return x[2]; }).join(" · ");
+  };
+})();

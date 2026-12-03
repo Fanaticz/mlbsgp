@@ -505,6 +505,7 @@
 
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
+<script src="utils/legtext.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
 // .claude/skills/nba-sgp-fv/scan.py (one pass at a time) and returns what it
@@ -1023,7 +1024,7 @@ const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
 function novLines(name, keys, pages) {
   // (one wording for every line, the board's own: "over 2.5 threes · over 16.5 points" reads "3+ 3PM · 17+ PTS",
   // as a note's "17+ PTS" does; Max, 12-2: "Make these consistent")
-  const words = t => shortLegs(String(t || "").replace(OVER_RE, (m, side, n, w) => { const ab = (KWORD.find(k => k[0] === w.toLowerCase()) || [0, w.toUpperCase()])[1]; return /under/i.test(side) ? `U${n} ${ab}` : /\.5$/.test(n) ? `${Number(n) + 0.5}+ ${ab}` : `O${n} ${ab}`; }));
+  const words = t => shortLegs(t);
   const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${ax(Number(x))})` : ""}, ${book}: ${esc(words(label) || "a slip with no legs kept")}</div>`;
   const notes = liveBets().filter(b => b.stake > 0 && pages(b) && plain(b.player).includes(name) && !keys.has(b.key));   // (a flag with no dollars yet is not listed)
   return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : PX(b.board) ? "ProphetX" : "Novig", b.label)).join("") +
@@ -1097,7 +1098,7 @@ function slipCells(c, o) {
   const rTag = rs.length ? `<span class="rused" title="${rs.length > 1 ? "The correlation of each pair of legs" : "The correlation of the two legs"} the fair value was built with">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>` : null;
   // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
   // has ↻ and Discord on the line of buttons under the numbers.
-  return `<div class="cbet"><span class="slab">${esc(c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : c.label)}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
+  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
     `<div class="sact">${o.re || ""}</div>` +
     `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ghost ? "was" : c.ev >= 0 ? "pos" : "neg"}"${c.ghost ? ` title="EV when last priced: the last Fetch did not price this slip"` : ""}>${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
@@ -1237,7 +1238,7 @@ const pcBest = slips => {
   const ok = slips.filter(c => Number.isFinite(c.ev) && !(c.stub && (c.nox || !c.fair))), top = a => a.reduce((m, c) => !m || c.ev > m.ev ? c : m, null);
   return top(ok.filter(c => !pcStale(c))) || top(ok);
 };
-const pcLegs = c => c.book === "kalshi" || c.book === "polymarket" ? shortLegs(c.label) : String(c.label || "");
+const pcLegs = c => shortLegs(c.label);
 function pcEv(slips) {
   const c = pcBest(slips);
   if (!c) return "";
@@ -1340,7 +1341,7 @@ function kslip(c, first, last) {
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { room: can ? stake : NaN, book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? axc(c.slip_x) : nvLink(c, axc(c.slip_x)), other: nv, inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
-        c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${o.label} at ${ax(o.slip_x)}`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
+        c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${shortLegs(o.label)} at ${ax(o.slip_x)}`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
         c.ghost ? "not priced by the last Fetch" : age(c)] }) +
     (btn ? `<div class="s3 kbetrow betform">${btn}</div>` : "") +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber
@@ -1475,21 +1476,8 @@ const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute
 const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
                 att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD",
                 car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
-// A Kalshi or Polymarket slip's legs in the Novig tab's short words (Max, 12-1: use the shorter Novig style on
-// Kalshi too): "15+ points · under 5 assists" reads "15+ PTS · U4.5 AST". Only what is shown: the row's own
-// label, which bets and Kalshi's holdings are matched by, is as the scanner wrote it. Longer names first, so
-// "pts + reb + ast" is not read as "pts + reb". Game lines ("Over 228.5", "VT team total Under 72.5") are the
-// same words on both already.
-const KWORD = [["pts + reb + ast", "PRA"], ["rush + rec yards", "RUSH+REC YDS"], ["steals + blocks", "STL+BLK"], ["receiving yards", "YDS"],
-  ["passing yards", "PASS YDS"], ["rushing yards", "RUSH YDS"], ["pass attempts", "PASS ATT"], ["passing TDs", "PASS TD"], ["completions", "CMP"],
-  ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"], ["carries", "CAR"],
-  ["rebounds", "REB"], ["assists", "AST"], ["points", "PTS"], ["threes", "3PM"], ["steals", "STL"], ["blocks", "BLK"]];
-const KWORD_RE = new RegExp("\\b(under )?(\\d+)(\\+?) (" + KWORD.map(w => w[0].replace(/\+/g, "\\+")).join("|") + ")(?![A-Za-z])", "g");
-const OVER_RE = new RegExp("\\b(over|under) (\\d+(?:\\.\\d+)?) (" + KWORD.map(w => w[0].replace(/\+/g, "\\+")).concat(["PRA"]).join("|") + ")(?![A-Za-z])", "gi");
-const shortLegs = s => String(s == null ? "" : s)
-  .replace(KWORD_RE, (m, under, n, plus, w) => { const ab = KWORD.find(k => k[0] === w)[1]; return under ? `U${n - 0.5} ${ab}` : plus ? `${n}+ ${ab}` : m; })
-  .replace(/\b(no )?double-double\b/g, (m, no) => no ? "No double-double" : "Double-double")
-  .replace(/\banytime touchdown\b/g, "1+ TD").replace(/\bno touchdown\b/g, "U0.5 TD");
+// (every slip, leg and bet line in one wording and one order, whichever book wrote it: utils/legtext.js)
+const shortLegs = s => window.legText(s);
 const UNIT = 250;   // dollars a unit, for the QK $ column. $250 on every tab (Max, 12-1; it was $200 from 11-24, $100 from 11-19, the Novig tabs $500 before)
 const SOC = () => LEAGUE === "soccer";
 // The Kalshi NBA and NFL tabs: each sport's boards as one list (the server's NV_KGROUPS), drawn as the
@@ -1657,7 +1645,7 @@ function alsoLine(c, group) {
   if (KNBA() && !c.stub) return "";   // his card's header and slip lines say it (kcard)
   const on = (group || []).filter(o => o !== c).map(o => [o, kbetOn(o)]).filter(x => x[1] > 0);
   if (!on.length) return "";
-  return `<div class="betline also">Already on ${esc(c.player.split(" ").slice(-1)[0])}: ` + on.map(([o, v]) => `<b>${usd(v)}</b> on ${esc(o.label)}`).join("; ") + `</div>`;
+  return `<div class="betline also">Already on ${esc(c.player.split(" ").slice(-1)[0])}: ` + on.map(([o, v]) => `<b>${usd(v)}</b> on ${esc(shortLegs(o.label))}`).join("; ") + `</div>`;
 }
 function betLine(c, group) {
   const onK = heldLine(c);
@@ -1823,8 +1811,8 @@ function detail(c) {
     return `<div class="det"><div class="tech">Saved before rows were kept with bets: this is the bet as you saved it. Its legs and today’s price come back when a pass prices the slip.</div><div class="betform">` +
       liveBets().filter(b => b.key === c.key).map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${ax(b.x)}` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this bet">×</button></span>`).join("") + `</div></div>`;
   }
-  const legs = c.legs.map(L =>
-    `<span class="lg">${L.text ? esc(L.text) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}`} <b>${am(L.fair)}</b>${L.from != null ? ` <small>from ${L.src ? esc(L.src) : L.from}</small>` : ""}${L.books ? ` <small>· ${esc(L.books)}</small>` : ""}${sharpText(L)}</span>`).join("");
+  const legs = [...c.legs].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L =>
+    `<span class="lg">${L.text ? esc(shortLegs(L.text)) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}`} <b>${am(L.fair)}</b>${L.from != null ? ` <small>from ${L.src ? esc(L.src) : L.from}</small>` : ""}${L.books ? ` <small>· ${esc(L.books)}</small>` : ""}${sharpText(L)}</span>`).join("");
   // No account of how the slip was priced (Max, 12-1: I don't need an explanation of the bet): the legs with
   // their fair odds, and Kalshi's own words for each leg (the team is named, so a slip put on another game shows).
   const tech = c.legs.some(L => L.kalshi) ? `<div class="tech">The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "";
@@ -2060,7 +2048,7 @@ function render() {
         LEAGUE === "nbateam" ? `No open game has a tight spread book and a player whose prop goes with it strongly enough right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
         SOC() ? "No open match has both teams’ corners on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
         `Nothing to price right now: no player has two Novig books tight enough.${S.wide ? "" : ` They tighten ${LEAGUE.startsWith("nfl") ? "toward the weekend" : LEAGUE.startsWith("nhl") ? "toward puck drop" : "through the day"}; tick <b>Wide books</b> for rough numbers.`}`) :
-      `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(best.label)} at ${pct(best.ev)}. ${
+      `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(shortLegs(best.label))} at ${pct(best.ev)}. ${
         // The card pages list no slip under fair, All combos included, unless Min EV is under zero: "All combos
         // shows the rest" sent you to a list just as empty when every slip was under fair.
         (NC() || KNBA()) && best.ev < 0 ? `Every slip is under fair, and those are listed only down to a <b>Min EV</b> below 0: set it to ${Math.floor(best.ev * 100)} or lower.` : "<b>All combos</b> shows the rest."}`
@@ -2071,7 +2059,7 @@ function render() {
       `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(c.player)}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
-      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(c.label)}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${sharpWarn(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
+      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(shortLegs(c.label))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${sharpWarn(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${c.stub && !c.fair ? "—" : am(c.fair)}</div>` +
       `<div class="num${LPAGE ? " both" : ""}">${priceCell(c) || `<span class="lab">${c.book === "dk" ? "DK" : c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${c.stub ? (c.nox ? "—" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, axc(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}${c.best ? `<small class="evbk" title="The EV, QK and QK $ on this row are at ${c.best === "kalshi" ? "Kalshi" : "Novig"}’s price, the better of the two">${c.best === "kalshi" ? "Kalshi" : "Novig"}</small>` : ""}</div>` +
