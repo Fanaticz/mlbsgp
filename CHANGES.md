@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Open bets: which way each bet's EV is moving
+Max, 12-3 (a screenshot of the cards): "It's hard to tell what's going up or down in ev% which I think is the most important." Each card now leads with EV% now and a chip for the move since the bet in points (▲2.2 green, ▼12.5 red), with "+10.7% when bet · +$64 expected" under it. The summary adds a "Since bet" line (dollars, the move in points, and EV% then → now over the bets with a fair value kept), and a Sort toggle puts the biggest EV moves first (remembered on the device).
+
 ### Novig "I bet": one press, no dollars
 Max, 12-3: "Maybe a 'I bet' button on Novig and then it does a match? ... We can remove $$ bet now from Novig." A Novig slip's I bet is one button with no amount box: it notes the slip now (the time, the price, the fair value, the board row that the close is priced from), with the QK $ as a stand-in. The Pikkit sync matches it by its legs (`nvSameBet`: same player and legs within three hours) and gives it Pikkit's dollars and result; the note keeps its own time and fair value. Pressed again on a noted slip it does nothing (✓); × in the opened row takes it off. ProphetX and Polymarket keep their boxes.
 
