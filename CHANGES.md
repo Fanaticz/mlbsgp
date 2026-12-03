@@ -2,6 +2,9 @@
 
 ## 2026-12-03 session
 
+### Every book's quote kept, with its size (the liquidity behind a leg's fair value)
+Max, 12-3: "Shouldn't we consider liquidity on that tight line as well". A leg's fair value weighs its books by width only (and Kalshi's top size as a 500-contract switch); Novig's size at the bid and ask was never read. To weigh Novig, Kalshi and Polymarket by what was actually behind each price, every quote a board pass reads is now kept in a new `quotes` table: book, player, stat, line, the Over's (Yes's) bid and ask, the size at each (Novig's `qty`; Kalshi's `yes_bid_size`/`yes_ask_size`; Polymarket's shares at the best price without the dust), volume, open interest, market id and time. A market's quote is written only when its bid, ask or the size at either changed. The Python side is `quotelog.py` (fed by `novig.quote`, every GET of Kalshi's markets, and Polymarket's `book`), on only when the server runs a pass (`NV_QUOTES=1`). Slips' legs now also keep their book id, source and width. Nothing here changes a price: it is what the blend's weights get fitted from (each book alone, and blends of them, against the legs' results and closing fair values).
+
 ### Names: My bets, and the Novig and Kalshi tabs
 Max, 12-3: "Open bets should be named something different. And remove 'scan' from the Novig and Kalshi tabs." The Open bets tab, page title and heading, and the links to it (the scanner's, Bet history's back link) now read **My bets**; the tabs read **NOVIG** and **KALSHI** (Ladder scan unchanged). Labels only: the page's address (open_bets.html), the `?sport=` names and the element ids are as they were.
 

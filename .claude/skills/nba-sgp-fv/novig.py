@@ -33,6 +33,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  devig_worst
+import quotelog  # noqa: E402  every quote read, for the server to keep
 
 HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
 TYPES = {"pts": "POINTS", "reb": "REBOUNDS", "ast": "ASSISTS", "tpm": "THREE_POINTERS_MADE"}
@@ -122,6 +123,8 @@ def quote(m):
            "ids": {k: o["outcomeId"] for k, o in side.items()},
            "bid": float(bo["price"]) if bo else None,
            "ask": 1 - float(bu["price"]) if bu else None}
+    quotelog.note("novig", player_name(m), row["stat"], row["line"], row["bid"], row["ask"],
+                  bo.get("qty") if bo else None, bu.get("qty") if bu else None, m.get("volume"), m.get("openInterest"), m["marketId"])
     if row["bid"] is not None and row["ask"] is not None:
         row["mid"] = (row["bid"] + row["ask"]) / 2
         row["spread"] = row["ask"] - row["bid"]

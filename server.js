@@ -2823,7 +2823,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   try {
     // The DK board prices with the cookie pasted in the main app (Soccer tab,
     // "DK cookie"), as the app's own DK pricing does.
-    const env = league === 'dknba' && DK_RUNTIME_COOKIES ? Object.assign({}, process.env, { DK_COOKIES: DK_RUNTIME_COOKIES }) : process.env;
+    const env = Object.assign({}, process.env, { NV_QUOTES: '1' }, league === 'dknba' && DK_RUNTIME_COOKIES ? { DK_COOKIES: DK_RUNTIME_COOKIES } : {});
     proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
   } catch (e) {
     B.error = 'scan could not start: ' + e.message;
@@ -2849,6 +2849,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
     else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(league, r); } }
     else if (e.type === 'limits') { if (onKalshi && !nvPoly(league)) NV_KLIMIT = e; }
+    else if (e.type === 'quotes') SCAN_DB.quotes(NV_PY_LEAGUE(league), e.rows);
     else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
   };
   proc.stdout.on('data', chunk => {
@@ -2900,7 +2901,7 @@ function startKalshiGroup(name, wide) {
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
   let proc;
   try {
-    proc = require('child_process').spawn(PYTHON, nvPoly(name) ? [PM_PY, '--json', '--league', name.slice(6)] : [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    proc = require('child_process').spawn(PYTHON, nvPoly(name) ? [PM_PY, '--json', '--league', name.slice(6)] : [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { NV_QUOTES: '1' }) });
   } catch (e) {
     for (const B of Bs.values()) B.error = 'scan could not start: ' + e.message;
     return;
@@ -2913,6 +2914,7 @@ function startKalshiGroup(name, wide) {
   const timer = setTimeout(() => { const R = kRun(name); if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
   const onEvent = e => {
     if (!live) return;
+    if (e.type === 'quotes') { SCAN_DB.quotes(name.slice(6), e.rows); return; }
     const B = Bs.get(e.board);
     if (!B) { if (e.type === 'limits' && !nvPoly(name)) NV_KLIMIT = e; if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); } return; }
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = null; }
@@ -4851,7 +4853,7 @@ function nvDbNote(league, row) {
   const p = nvRowP(row);
   if (!(p > 0 && p < 1)) return;
   const lg = NV_PY_LEAGUE(league), book = nvBookOf(league), starts = Number(row.starts) || 0, at = Math.round((row.at || Date.now() / 1000) * 1000);
-  const legs = row.legs.map(L => ({ stat: L.stat, line: Number.isFinite(Number(L.line)) && L.line !== null && L.line !== '' ? Number(L.line) : null, side: nvLegSide(L), p: L.p, text: nvLegText(L) }));
+  const legs = row.legs.map(L => ({ stat: L.stat, line: Number.isFinite(Number(L.line)) && L.line !== null && L.line !== '' ? Number(L.line) : null, side: nvLegSide(L), p: L.p, text: nvLegText(L), id: typeof L.id === 'string' ? L.id : undefined, src: typeof L.src === 'string' ? L.src : undefined, w: Number.isFinite(L.width) ? Math.round(L.width * 10000) / 10000 : undefined }));
   const own = lg === 'nba' && row.player && !String(row.player).includes(' + ') && !['mates', 'mate', 'game'].includes(row.kind);
   const sig = (own && nvBetSig({ player: row.player, legs })) || (row.key ? book + ':' + league + ':' + row.key : '');
   if (!sig) return;

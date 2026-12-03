@@ -90,6 +90,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import quotelog  # noqa: E402  every quote read, for the server to keep
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
 from scan_kalshi import novig, scan, sgp  # noqa: E402
 
@@ -437,7 +438,32 @@ def book(slug, strict=False):
         real = [x for x in real if x[1] >= DUST and 0 < x[0] < 1]
         return best(real) if real else None
     b, o = side(md.get("bids"), max), side(md.get("offers"), min)
+    if quotelog.ON:
+        _pq(slug, b, o, md)
     return (b[0] if b else 0.0, o[0] if o else 1.0, min(b[1], o[1]) if b and o else None)
+
+
+_META = {}   # slug -> the market as listed (quote), for the quote log's player, stat and line
+
+
+def _pq(slug, b, o, md):
+    """A Polymarket book read, into the quote log (quotelog): best bid and ask without the dust, and the shares
+    at each of those prices (all the orders there, not the one)."""
+    def at(rows, px):
+        try:
+            return round(sum(float(x["qty"]) for x in rows or [] if abs(float(x["px"]["value"]) - px) < 1e-9), 2)
+        except (ValueError, KeyError, TypeError):
+            return None
+    m = _META.get(slug) or _MKT.get(slug) or {}
+    md_ = m.get("metadata") or {}
+    stat = dict(TYPES, **STOCK_TYPES, **NFL_TYPES).get(m.get("sportsMarketType")) or m.get("sportsMarketType") or ""
+    try:
+        line = float(m["line"]) - 0.5 if stat in dict(TYPES, **STOCK_TYPES, **NFL_TYPES).values() else float(m["line"])
+    except (KeyError, TypeError, ValueError):
+        line = None
+    quotelog.note("polymarket", md_.get("playerName") or m.get("question") or "", stat, line,
+                  b[0] if b else None, o[0] if o else None, at(md.get("bids"), b[0]) if b else None,
+                  at(md.get("offers"), o[0]) if o else None, m.get("volume"), m.get("openInterest"), slug)
 
 
 def quote(m, spread):
@@ -445,6 +471,8 @@ def quote(m, spread):
     spread or a side is empty (no leg is priced off those, and the real orders are no tighter), else
     its order book's without the dust (book). The listing's count the dust, so they are not the bounds
     to hold a fair value inside or to check one against: firm() for that."""
+    if m.get("slug"):
+        _META[m["slug"]] = m
     bid, ask = _px(m.get("bestBidQuote")) or 0.0, _px(m.get("bestAskQuote")) or 1.0
     if 0 < bid < ask < 1 and ask - bid <= spread + 1e-9:
         return book(m["slug"])
