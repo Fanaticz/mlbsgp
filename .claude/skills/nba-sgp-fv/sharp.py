@@ -63,7 +63,8 @@ CACHE_S = 300
 CACHE = os.path.join(tempfile.gettempdir(), "nba_sgp_sharp.json")
 NAME = {"pin": "Pinny", "fd": "FD"}   # (and every book Pikkit names: _PK_NAMES)
 PK_URL, PK_KEY = os.environ.get("SHARP_PK_URL"), os.environ.get("SHARP_PK_KEY")
-PK_WAIT = 6000   # ms a row's refresh waits on Pikkit for a player it hasn't read
+PK_WAIT = 8000   # ms a price waits on Pikkit for a player it hasn't read (once a player)
+PK_SLOW = {"n": 0}   # answers that came back unread: past 3 in a process, it stops waiting (Pikkit slow or down)
 _PKM, _PK_NAMES = {}, {}   # norm(name) -> (when asked, {stat: {line: {book: [q over, q under]}}} or None); book -> its name
 PIN_LEAGUE = {"nba": 487, "nfl": 889}
 PIN_STATS = {"nba": {"Points": "pts", "Rebounds": "reb", "Assists": "ast", "Threes Made": "tpm", "3 Point FG": "tpm",
@@ -243,14 +244,18 @@ def pikkit(name, league):
     hit = _PKM.get(nm)
     if hit and time.time() - hit[0] < (120 if hit[1] else 30):
         return hit[1] or {}
-    # a row's refresh (a few names in this process) waits for him; a pass (the server starts it with NV_QUOTES=1) does not
-    wait = 0 if os.environ.get("NV_QUOTES") == "1" or league in _MEM or len(_NAMES.get(league, ())) > ASKED else PK_WAIT
+    # A price waits for him, a pass's too (Max, 12-3, Buzelis's legs with Pinny and FD only: a pass that didn't wait
+    # priced every player before Pikkit had read him, and a Kalshi tab is only priced on a Fetch). Once a player:
+    # asked again (another line of his), he is not waited on; nor anyone once Pikkit has been slow 3 times.
+    wait = 0 if hit or PK_SLOW["n"] >= 3 else PK_WAIT
     got = None
     try:
         q = urllib.parse.urlencode({"name": name, "wait": wait})
         req = urllib.request.Request(f"{PK_URL}/api/internal/pikkit-lines?{q}", headers={"X-Sharp-Key": PK_KEY})
         with urllib.request.urlopen(req, timeout=wait / 1000 + 4) as r:
             j = json.load(r)
+        if j.get("pending") and wait:
+            PK_SLOW["n"] += 1
         if j.get("lines") is not None:
             got = {st: {str(float(ln)): {b: q for b, q in bk.items() if b not in EXCH} for ln, bk in ls.items()}
                    for st, ls in j["lines"].items()}

@@ -5793,6 +5793,14 @@ const NV_PKL = new Map();   // nvNorm(name) -> { at, lines: { stat: { line: { bo
 const NV_PKL_Q = [], NV_PKL_WAIT = new Map();   // names to read; nvNorm(name) -> [resolve]
 let NV_PKL_RUN = false, NV_PKL_LAST = 0;
 const NV_PKL_TTL = 5 * 60000, NV_PKL_OLD = 15 * 60000, NV_PKL_GAP = 300;
+// kept beside the boards, so a redeploy (several an hour) doesn't wipe them
+const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
+try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, v); } catch (_) { /* none kept yet */ }
+let NV_PKL_SAVE = null;
+function nvPkLinesSave() {
+  if (!NV_PKL_FILE || NV_PKL_SAVE) return;
+  NV_PKL_SAVE = setTimeout(() => { NV_PKL_SAVE = null; const cut = Date.now() - NV_PKL_OLD; nvWriteWhole(NV_PKL_FILE, JSON.stringify(Object.fromEntries([...NV_PKL].filter(([, v]) => (v.tried || v.at) > cut)))); }, 5000);
+}
 const NV_PKL_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_SHARP_LINES) || 2));
 const NV_PKL_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'rry']);
 const NV_PK_EXCH = /novig|kalshi|polymarket|prophet/i;
@@ -5830,7 +5838,7 @@ async function nvPkLinesRead(name) {
     if (two.length) picked.push(two.slice(0, NV_PKL_LINES));
   }
   if (!picked.length) return { why: 'Pikkit has no two-way line on ' + name, lines: {} };
-  const lines = {}, names = {};
+  const lines = {}, names = {}, seen = { slips: 0, straight: 0, opts: 0, exch: 0, moved: 0, off: 0, noOdds: 0, noName: 0, status: [] };
   const region = NV_PK_REGION || NV_PIKKIT.region || '';
   for (let j = 0; j < NV_PKL_LINES; j++) {
     for (const side of ['o', 'u']) {
@@ -5841,14 +5849,22 @@ async function nvPkLinesRead(name) {
       const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
       if (bs.status === 401 || bs.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
       const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
+      seen.slips++; seen.straight += straight.length; if (bs.status !== 200) seen.status.push(bs.status);
+      if (!seen.shape && straight.length) seen.shape = nvPkShape(straight[0]).slice(0, 300);
       straight.forEach((s, i) => {
         const own = s && [s.outcome_id, s.parent_outcome_id, s.outcome && s.outcome._id, s.temp_data && s.temp_data.outcome_id].find(v => v != null && ids.includes(String(v)));
         const w = want.find(x => x.id === String(own != null ? own : ids[i]));
         if (!w || !Array.isArray(s.options)) return;
         for (const o of s.options) {
-          const bk = nvPkBook(o.institution_name || o.name), x = nvPkOdds(o.odds);
+          const nmx = o.institution_name || o.name || (NV_PIKKIT.books || {})[o.institution_id];
+          const bk = nvPkBook(nmx), x = nvPkOdds(o.odds);
           const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
-          if (!bk || !bk.key || o.suspended || moved || !(x > 1)) continue;
+          seen.opts++;
+          if (!nmx) { seen.noName++; continue; }
+          if (!bk || !bk.key) { seen.exch++; continue; }
+          if (moved) { seen.moved++; continue; }
+          if (o.suspended) { seen.off++; continue; }
+          if (!(x > 1)) { seen.noOdds++; continue; }
           const S = lines[w.st] || (lines[w.st] = {}), L = S[w.ln] || (S[w.ln] = {}), pair = L[bk.key] || (L[bk.key] = [null, null]);
           pair[side === 'o' ? 0 : 1] = Math.round(10000 / x) / 10000;
           names[bk.key] = bk.label;
@@ -5861,7 +5877,10 @@ async function nvPkLinesRead(name) {
     for (const b of Object.keys(lines[st][ln])) if (!(lines[st][ln][b][0] > 0 && lines[st][ln][b][1] > 0)) delete lines[st][ln][b];
     if (!Object.keys(lines[st][ln]).length) delete lines[st][ln];
   }
-  return { lines, names };
+  const note = Object.values(picked).length + ' stats, ' + seen.slips + ' slips' + (seen.status.length ? ' (answered ' + seen.status.join(',') + ')' : '') + ', ' + seen.straight + ' picks priced, ' + seen.opts + ' book prices: ' +
+    ['exch', 'moved', 'off', 'noOdds', 'noName'].filter(k => seen[k]).map(k => seen[k] + ' ' + { exch: 'exchanges', moved: 'other line', off: 'suspended', noOdds: 'no odds', noName: 'no book name' }[k]).join(', ') +
+    (seen.opts ? '' : seen.shape ? ' · a pick as sent: ' + seen.shape : '');
+  return { lines, names, note };
 }
 async function nvPkLinesRun() {
   if (NV_PKL_RUN) return;
@@ -5875,6 +5894,11 @@ async function nvPkLinesRun() {
       const had = NV_PKL.get(k);
       // a read that failed keeps the last good one for its time (an old read is still shown as no price past NV_PKL_OLD)
       NV_PKL.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now() }));
+      // one line a player (Max, 12-3: "why just FD and pinny????"): which books came back, or why none
+      const bks = new Set(); let n = 0;
+      for (const ls of Object.values(r.lines || {})) for (const bk of Object.values(ls)) { n++; Object.keys(bk).forEach(b => bks.add((r.names || {})[b] || b)); }
+      console.log('[pikkit-lines] ' + name + ': ' + (n ? n + ' lines, ' + [...bks].join(' ') : 'no book prices' + (r.why ? ' (' + r.why + ')' : '')) + (r.note ? ' · ' + r.note : ''));
+      nvPkLinesSave();
       (NV_PKL_WAIT.get(k) || []).forEach(ok => ok());
       NV_PKL_WAIT.delete(k);
     }
@@ -5888,6 +5912,16 @@ function nvPkLinesAsk(name) {
   nvPkLinesRun();
   return true;
 }
+// GET /api/nba/pikkit-lines-probe?name=Matas Buzelis: reads the player from Pikkit now and shows what each book posted
+// on his lines, the note of what was read (picks, slips, the books left out and why), or why there is nothing.
+app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
+  if (!nvLedgerAuth(req, res)) return;
+  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const name = String(req.query.name || '').trim().slice(0, 80);
+  if (!name) return res.status(400).json({ error: 'give ?name=' });
+  try { res.json(Object.assign({ name, region: NV_PK_REGION || NV_PIKKIT.region || '' }, await nvPkLinesRead(name))); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
 const NV_SHARP_KEY = require('crypto').randomBytes(24).toString('hex');
 process.env.SHARP_PK_KEY = NV_SHARP_KEY;   // the scans' processes are started with this server's env
 process.env.SHARP_PK_URL = 'http://127.0.0.1:' + PORT;
@@ -5897,7 +5931,8 @@ app.get('/api/internal/pikkit-lines', async (req, res) => {
   const name = String(req.query.name || '').trim().slice(0, 80), k = nvNorm(name);
   if (!k) return res.status(400).json({ error: 'no name' });
   const wait = Math.max(0, Math.min(15000, Number(req.query.wait) || 0));
-  if (nvPkLinesAsk(name) && wait) {
+  const had = NV_PKL.get(k), usable = had && had.lines && Date.now() - had.at <= NV_PKL_OLD;
+  if (nvPkLinesAsk(name) && wait && !usable) {   // (a read up to NV_PKL_OLD old is used now, read again behind it)
     await new Promise(ok => { const t = setTimeout(ok, wait); NV_PKL_WAIT.set(k, (NV_PKL_WAIT.get(k) || []).concat(() => { clearTimeout(t); ok(); })); });
   }
   const e = NV_PKL.get(k);
