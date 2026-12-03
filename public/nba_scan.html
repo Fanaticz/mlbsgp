@@ -105,7 +105,7 @@
   .bks .bkf button[disabled] { opacity:.55; cursor:default; }
   .bks .bkh.pk { margin-top:9px; }
   .bks .bkr .adj { color:var(--accent); }
-  .bks .bkr.pkr { grid-template-columns:92px 64px 64px 1fr; }
+  .bks .bkr.pkr { grid-template-columns:92px 64px 64px 52px 1fr; }
   .bks .pkseen { font-size:11.5px; color:var(--muted); margin:2px 0 4px; } .bks .pkseen pre { max-height:220px; overflow:auto; white-space:pre-wrap; font-size:11px; user-select:text; }
   .bks .pkcopy { margin:4px 0; background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:4px 10px; font-size:12px; cursor:pointer; }
   /* Pikkit rows (Max, 12-3: "make it tighter on PC, no need to wrap explanations"): one line each on a wide
@@ -677,7 +677,7 @@ function paysMore(c) {
     (p ? ` · ${pct(p * e.x - 1)} at ${BK[b]}` : "") + `</span></div>`;
 }
 // A slip's sportsbook prices, for a sanity check (Max, 12-3: "i want all of the potential SGPs priced against all
-// books", then "idk about a sweep, i rather fetch them"): once fetched (Ask Pikkit, Fetch all 4 books), a line under
+// books", then "idk about a sweep, i rather fetch them"): once fetched (Fetch Pikkit), a line under
 // the slip with the books Pikkit priced it at, best first, and the EV of each at this row's fair value.
 function pkLine(c) {
   const e = c.pikkit;
@@ -696,7 +696,7 @@ const pkAm = x => (x > 1 ? amTxt(amOf(1 / x)) : "—");   // a decimal price as 
 // four again. Shown on a device that holds the Kalshi passcode (three of the four are behind it).
 function booksPanel(c) {
   const own = ownBook(c);
-  if (!own || c.stub || !allBooks()) return "";
+  if (c.stub || !allBooks()) return "";
   const got = booksOf(c), p = fairP(c), k = rk(c);
   const top = Object.values(got).reduce((m, e) => (e.x > 1 && e.x > m ? e.x : m), 0);
   const line = b => {
@@ -708,9 +708,8 @@ function booksPanel(c) {
     return `<div class="bkr${e.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${BK[b]}</span><b>${bookLink(c, b, e, e.x.toFixed(2) + "x")}</b><span>${p ? pct(p * e.x - 1) : ""}</span>` +
       `<small>${e.own ? "this slip" : ""}${e.own ? " · " : ""}${ago(serverNow() - e.at)}${e.x >= top - 1e-9 && Object.values(got).filter(o => o.x > 1).length > 1 ? " · best" : ""}</small></div>`;
   };
-  const busy = BFETCH.has(k), msg = BMSG.get(k) || "";
-  return `<div class="bks"><div class="bkh">All four books · the same legs · last pull</div>${Object.keys(BK).map(line).join("")}` + pkPanel(c) +
-    (c.ghost ? "" : `<div class="bkf"><button type="button" data-bf="${esc(k)}"${busy || BFETCH.size ? " disabled" : ""} title="Prices this slip again here, then asks the other three books for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. About 10 seconds. Nothing is bought.">${busy ? "Fetching all 4 books…" : "Fetch all 4 books"}</button><span>${esc(msg)}</span></div>`) + `</div>`;
+  return `<div class="bks">` + (own ? `<div class="bkh">Prediction markets · the same legs · last pull</div>${Object.keys(BK).map(line).join("")}` : "") +
+    pkPanel(c) + fetchRow(c, !!own) + `</div>`;
 }
 // The sportsbooks' own SGP prices for the same legs, through Pikkit Pro's bet slip (Max, 12-3: "lets add it
 // here"): each linked book's price, best first in green with the EV at this slip's fair value, or why it has none.
@@ -720,19 +719,30 @@ function pkPanel(c) {
   if (c.ghost) return "";
   const k = rk(c), e = c.pikkit, busy = PKBUSY.has(k), x = c.slip_x > 1 ? c.slip_x : null;
   const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
+  const hold = b => `<span title="The book's hold on these legs: its prices on every combination of the legs' sides, less 100%">${b.hold != null ? (b.hold * 100).toFixed(1) + "%" : "—"}</span>`;
   const rows = got.map(b => {
-    if (!(b.x > 1)) return `<div class="bkr pkr" title="${esc(b.why || "no price")}"><span class="bn">${esc(b.book)}</span><b>—</b><b></b><small>${esc(b.why || "")}</small></div>`;
-    const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${pkAm(o.x)}${o.adj ? "*" : ""}`).join(" · ") : "";
-    const fv = b.fv > 1 ? `<b title="${esc(`Its prices on every combination: ${sides}. Hold ${(b.hold * 100).toFixed(1)}%. Worst case of four ways to take it out: ${pkAm(b.fv)} (${b.fv.toFixed(2)}x)` + (b.fvs ? `. Multiplicative ${pkAm(b.fvs.mult)}, additive ${pkAm(b.fvs.add)}, power ${pkAm(b.fvs.pow)}, Shin ${pkAm(b.fvs.shin)}.` : "."))}">${pkAm(b.fv)}</b>` : `<b title="${esc(b.fvWhy || "")}${sides ? esc(" · " + sides) : ""}">—</b>`;
+    const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? pkAm(o.x) : "—"}${o.adj ? "*" : ""}`).join(" · ") : "";
+    if (!(b.x > 1)) return `<div class="bkr pkr" title="${esc(b.why || "no price")}"><span class="bn">${esc(b.book)}</span><b>—</b><b>—</b>${hold(b)}<small>${esc(b.why || "no price")}</small></div>`;
+    const fv = b.fv > 1 ? `<b title="${esc(`Its prices on every combination: ${sides}. Worst case of four ways to take the hold out: ${pkAm(b.fv)} (${b.fv.toFixed(2)}x)` + (b.fvs ? `. Multiplicative ${pkAm(b.fvs.mult)}, additive ${pkAm(b.fvs.add)}, power ${pkAm(b.fvs.pow)}, Shin ${pkAm(b.fvs.shin)}.` : "."))}">${pkAm(b.fv)}</b>` : `<b title="${esc(b.fvWhy || "")}">—</b>`;
     // (Max, 12-3: three books "prices 3 of the 4 combinations": on a phone there is no hover, so the four are written out)
-    const more = b.fv > 1 ? `${b.hold > 0.3 ? `<span class="adj" title="A dear market: with this much hold, the four ways of taking it out differ more">high · </span>` : ""}<span title="Worst case: ${PKFVBY[b.fvBy] || ""}. ${x ? `${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at this book's FV` : ""}">hold ${(b.hold * 100).toFixed(0)}%${x ? ` · ${pct(x / b.fv - 1)} here` : ""}</span><span class="pksd">${esc(sides)}</span>` : esc(b.fvWhy || "") + (sides ? `<span class="pksd">${esc(sides)}</span>` : "");
-    return `<div class="bkr pkr"><span class="bn">${esc(b.book)}</span><b title="${b.x.toFixed(2)}x${b.adj ? ": adjusted by Pikkit, priced on a leg other than asked" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b>${fv}<small>${more}</small></div>`;
+    const note = b.fv > 1 ? `${b.hold > 0.3 ? `<span class="adj" title="A dear market: with this much hold, the four ways of taking it out differ more">high · </span>` : ""}<span title="Worst case: ${PKFVBY[b.fvBy] || ""}${x ? `. ${x.toFixed(2)}x here is ${pct(x / b.fv - 1)} at this book's FV` : ""}">${x ? `${pct(x / b.fv - 1)} here` : PKFVBY[b.fvBy] || ""}</span>` : esc(b.fvWhy || "");
+    return `<div class="bkr pkr"><span class="bn">${esc(b.book)}</span><b title="${b.x.toFixed(2)}x${b.adj ? ": adjusted by Pikkit, priced on a leg other than asked" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b>${fv}${hold(b)}<small>${note}${sides ? `<span class="pksd">${esc(sides)}</span>` : ""}</small></div>`;
   }).join("");
   const why = e && e.why ? `<div class="bkr"><small style="grid-column:1/-1">${esc(e.why)} · ${ago(serverNow() - e.at)}</small></div>` : "";
+  const none = !e ? `<div class="bkr"><small style="grid-column:1/-1">Not asked yet: press Fetch Pikkit</small></div>` : "";
   const seen = e && Array.isArray(e.seen) && e.seen.length ? `<details class="pkseen"><summary>What Pikkit sent (send to Claude)</summary><button type="button" class="pkcopy" data-pkcopy="${esc(k)}">Copy</button><pre>${esc(e.seen.join("\n"))}</pre></details>` : "";
   return `<div class="bkh pk">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at) : ""}</div>` +
-    (got.length ? `<div class="bkr pkr pkhd"><span>Book</span><span>SGP</span><span>FV</span><span></span></div>` : "") + rows + why + seen +
-    `<div class="bkf"><button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP, and for every other combination of the legs' sides (4 for two legs), to work out each book's own fair value. A few seconds. Nothing is bet.">${busy ? "Asking Pikkit…" : e ? "Ask Pikkit again" : "Ask Pikkit"}</button><span>${esc(PKMSG.get(k) || "")}</span></div>`;
+    (got.length ? `<div class="bkr pkr pkhd"><span>Book</span><span>SGP</span><span>FV</span><span>Hold</span><span></span></div>` : "") + rows + why + none + seen;
+}
+// The opened row's two buttons, side by side on every tab: the prediction markets (Novig, Kalshi, Polymarket,
+// ProphetX) and the sportsbooks through Pikkit (Max, 12-3: "make the 2 buttons next to each other").
+function fetchRow(c, pm) {
+  if (c.ghost) return "";
+  const k = rk(c), bb = BFETCH.has(k), pb = PKBUSY.has(k), msg = [pm ? BMSG.get(k) : "", PKMSG.get(k)].filter(Boolean).join(" · ");
+  return `<div class="bkf">` +
+    (pm ? `<button type="button" data-bf="${esc(k)}"${bb || BFETCH.size ? " disabled" : ""} title="Prices this slip again here, then asks the other prediction markets for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. About 10 seconds. Nothing is bought.">${bb ? "Fetching PM…" : "Fetch PM"}</button>` : "") +
+    `<button type="button" data-pk="${esc(k)}"${pb ? " disabled" : ""} title="Finds these legs on Pikkit and asks its bet slip what each of your linked sportsbooks pays for them as an SGP, and for every other combination of the legs' sides (4 for two legs), to work out each book's hold and its own fair value. A few seconds. Nothing is bet.">${pb ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
+    `<span>${esc(msg)}</span></div>`;
 }
 async function pkFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
@@ -755,7 +765,6 @@ async function booksFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BFETCH.size || !c) return;
   BFETCH.add(key); BMSG.delete(key); render();
-  pkFetch(key);   // the sportsbooks through Pikkit, alongside
   const tab = LEAGUE, wide = WIDE;
   const say = t => { BMSG.set(key, t); setTimeout(() => { if (BMSG.get(key) === t) { BMSG.delete(key); render(); } }, 15000); };
   try {
@@ -1051,7 +1060,7 @@ function nslip(c, on, last) {
   const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));
   const typed = KSTAKE.get(rk(c)) || "", pm = c.book === "polymarket", book = c.book === "dk" ? "DraftKings" : c.book === "prophetx" ? "ProphetX" : pm ? "Polymarket" : "Novig";
   // A Polymarket or ProphetX slip: Novig's price for the same legs beside its own, in amber where it pays at least as much.
-  const beside = ownBook(c) === "novig" || !ownBook(c) ? [] : [novigBeside(c, c.kind === "nest" ? "Novig won't combine these legs" : c.book === "prophetx" ? "Novig has no price for these legs yet: open the slip and fetch all 4 books" : "Novig has no price for this slip")];
+  const beside = ownBook(c) === "novig" || !ownBook(c) ? [] : [novigBeside(c, c.kind === "nest" ? "Novig won't combine these legs" : c.book === "prophetx" ? "Novig has no price for these legs yet: open the slip and press Fetch PM" : "Novig has no price for this slip")];
   const more = paysMore(c);
   const inn = mine.length && !(total(mine) > 0) ? `<b>✓ flagged</b><small>$ from Pikkit</small>` : mine.length ? (() => { const st = total(mine), pays = mine.reduce((t, b) => t + b.stake * (b.x || 0), 0), all = mine.every(b => b.x > 1);
     return `<b>$${Math.round(st).toLocaleString()}${all ? ` at ${(pays / st).toFixed(2)}x` : ""}</b>` + (all ? `<small>pays $${Math.round(pays).toLocaleString()}</small>` : ""); })() : "";
@@ -1078,7 +1087,7 @@ function nslip(c, on, last) {
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { room: qk ? left : NaN, book, price: c.stub ? (c.nox ? "" : c.slip_x.toFixed(2) + "x") : nvLink(c, c.slip_x.toFixed(2) + "x"), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
-    (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more +
+    (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more + pkLine(c) +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 async function kposLoad() {
@@ -1352,7 +1361,7 @@ function bookFv(c) {
     const j = copula(r, q[0], q[1]);
     return `${SHARPBK[b]} <b>${amTxt(amOf(j))}</b>${x ? ` <small>(${pct(j * x - 1)} at ${x.toFixed(2)}x)</small>` : ""}`;
   }).filter(Boolean);
-  return out.length ? `<div class="bookfv" title="The slip at each sportsbook's own fair values on its legs (vig out), joined at the same correlation as this row's fair value. Shown where the book has a line on every leg's own number.">Sportsbooks' FV: ${out.join(" · ")}</div>` : "";
+  return out.length ? `<div class="bookfv" title="Not a sportsbook's SGP price. Our fair value for the slip rebuilt from each sportsbook's single-leg prices (Pinnacle's and FanDuel's own two-way lines on each leg, vig out), joined at the same correlation (r ${(r >= 0 ? "+" : "−") + Math.abs(r).toFixed(2)}) as this row's fair value. A check on the exchange-based leg prices. Shown where the book has a line on every leg's own number.">FV from book legs (r ${(r >= 0 ? "+" : "−") + Math.abs(r).toFixed(2)}): ${out.join(" · ")}</div>` : "";
 }
 const sharpWarn = c => (c.legs || []).some(L => L.sharp && L.sharp.warn) ? `<span class="rough" title="The sportsbooks and the exchanges are over 3 points apart on a leg: it is priced at the lower of the two. Open the row to see both.">⚠</span>` : "";
 let KBETTING = false;
@@ -1402,7 +1411,7 @@ document.addEventListener("touchmove", e => { const t = e.touches && e.touches[0
 // (before the box's own handler, which writes the button's words: the armed button has its own back first)
 document.addEventListener("input", e => { if (e.target && e.target.classList && e.target.classList.contains("stake")) karmOff(); }, true);
 async function kalshiBet(b) {
-  const id = b.dataset.kbet, c = S && S.rows.find(r => rk(r) === id), f = b.closest(".row") && b.closest(".row").querySelector(".det");
+  const id = b.dataset.kbet, c = S && S.rows.find(r => rk(r) === id), f = b.closest(".betform");   // the stake box sits beside its button
   if (!c || KBETTING) return;
   const typed = (f && f.querySelector(".stake") ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
@@ -1419,7 +1428,7 @@ async function kalshiBet(b) {
   const shownX = parseFloat(b.dataset.x), shownStake = parseFloat(b.dataset.stake);
   const pm = c.book === "polymarket", BKN = pm ? "Polymarket" : "Kalshi";
   const stake = typed > 0 ? typed : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
-  if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, open the row and type a stake."); render(); return; }
+  if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, type a stake beside the button."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
   if (f && f.querySelector(".stake")) { f.querySelector(".stake").value = ""; f.querySelector(".stake").closest(".betform").dataset.saved = "1"; }
   stay(c);
@@ -1645,8 +1654,11 @@ function kbetLine(c) {
   const msg = KMSG.get(rk(c)) || "";
   if ((c.book !== "kalshi" && c.book !== "polymarket") || c.ghost || !(c.ev > 0 || msg)) return "";
   return `<div class="betform kbetrow" style="grid-column:1 / -1">` + (c.ev > 0 ? `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${kbetStake(c)}"` +
-    ` title="Buys this combo on Kalshi now: the row's QK $ less what is already on this slip, or the stake typed in the opened row. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
-    kbetText(c) + ` at ${c.slip_x.toFixed(2)}x</button>` : "") + `<span class="kmsg">${esc(msg)}</span></div>`;
+    ` title="Buys this combo on Kalshi now: the row's QK $ less what is already on this slip, or the stake typed beside it. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
+    kbetText(c) + ` at ${c.slip_x.toFixed(2)}x</button>` : "") +
+    // (the box was in the opened row; it is on the row now, as on the card pages, so the opened row is the same on every tab)
+    (c.ev > 0 ? `<input type="number" class="stake" data-ks="${esc(rk(c))}" min="0" step="1" inputmode="decimal" placeholder="other $" value="${esc(KSTAKE.get(rk(c)) || "")}" title="Type a stake to bet that amount instead" />` : "") +
+    `<span class="kmsg">${esc(msg)}</span></div>`;
 }
 // group: every row of his card. A row with nothing on it says what is on his other slips (Max, 11-25: a
 // row under a bet of his looked like nothing was down on him), in grey so it can't pass for this row's bet.
@@ -1760,8 +1772,9 @@ function lbetLine(c) {
   const other = c.best === "kalshi" ? `Novig pays ${c.slip_x.toFixed(2)}x (${pct(c.nv_ev)})` :
     c.kalshi_x ? `Kalshi pays ${c.kalshi_x.toFixed(2)}x (${pct(c.kalshi_ev)})` : c.kalshi_why ? kwhy(c) : "";
   const btn = !(c.ev > 0) ? "" : c.best === "kalshi" ?
-    `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.kalshi_x}" data-stake="${kbetStake(c)}" title="Buys this combo on Kalshi now: the row's QK $ at Kalshi's price less what is already on this slip, or the stake typed in the opened row. Not placed if Kalshi's price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old.">` +
-      kbetText(c) + ` at ${c.kalshi_x.toFixed(2)}x on Kalshi</button>` :
+    `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.kalshi_x}" data-stake="${kbetStake(c)}" title="Buys this combo on Kalshi now: the row's QK $ at Kalshi's price less what is already on this slip, or the stake typed beside it. Not placed if Kalshi's price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old.">` +
+      kbetText(c) + ` at ${c.kalshi_x.toFixed(2)}x on Kalshi</button>` +
+      `<input type="number" class="stake" data-ks="${esc(rk(c))}" min="0" step="1" inputmode="decimal" placeholder="other $" value="${esc(KSTAKE.get(rk(c)) || "")}" title="Type a stake to bet that amount instead" />` :
     nvLink(c, `Open on Novig at ${c.slip_x.toFixed(2)}x`).replace('class="nv"', 'class="nv nbtn"');
   return `<div class="betform kbetrow" style="grid-column:1 / -1">${btn}<span class="kother">${esc(other)}</span><span class="kmsg">${esc(msg)}</span></div>`;
 }
@@ -1807,15 +1820,11 @@ function detail(c) {
   // A Kalshi row's box places the bet (Max, 11-27: I type $100 and Save and it just saves it, doesn't bet it).
   // It was the "I bet this" note of the Novig rows, which buys nothing; what is held on Kalshi is read from
   // the account, so a Kalshi row needs no note. The typed stake is kept in KSTAKE so a redraw doesn't empty the box.
-  const form = c.book === "kalshi" && !c.ghost ? `<div class="betform">` +
-    mine.map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${b.x.toFixed(2)}x` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell anything on Kalshi.">×</button></span>`).join("") +
-    `<span>Stake: $</span><input type="number" class="stake" data-ks="${esc(rk(c))}" min="0" step="1" placeholder="stake" value="${esc(KSTAKE.get(rk(c)) || "")}" />` +
-    `<button type="button" class="kbet" data-need="1" data-x="${c.slip_x}" data-kbet="${esc(rk(c))}" title="Buys this combo on Kalshi now for the stake typed. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">Bet on Kalshi at ${c.slip_x.toFixed(2)}x</button></div>` :
-    "";   // no typed "I bet this: $ at x" here (Max, 12-3: "I don't need the bottom 'I bet this' anymore"): Novig's
-          // I bet flags the slip and Pikkit's sync gives the dollars; Polymarket's Bet button keeps its own buys
-  // Kalshi rows: one press buys the slip, the row's QK $ unless a stake is typed in the box above; the server refuses a price more than 1% worse.
-  const kbet = "";   // the Bet button is on the row itself (kbetLine); a stake typed here is what it bets
-  return `<div class="det"><div class="lgs">${legs}</div>${bookFv(c)}${tech}${booksPanel(c)}${form}${kbet}</div>`;
+  // The same on every tab (Max, 12-3: "make a template and make them all match"): the legs, the slip at the
+  // sportsbooks' leg prices, the prediction markets, the sportsbooks via Pikkit, then Fetch PM and Fetch Pikkit.
+  // The bet itself is on the row; a note of a bet with dollars can be taken off here with its ×.
+  const form = mine.some(b => b.stake > 0) ? `<div class="betform">` + mine.filter(b => b.stake > 0).map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${b.x.toFixed(2)}x` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell or cancel anything.">×</button></span>`).join("") + `</div>` : "";
+  return `<div class="det"><div class="lgs">${legs}</div>${bookFv(c)}${tech}${booksPanel(c)}${form}</div>`;
 }
 
 function render() {
@@ -2163,7 +2172,7 @@ function render() {
     (LEAGUE === "pxnfl" ? `ProphetX NFL: the Kalshi NFL boards’ slips, read off ProphetX’s NFL markets and asked as ProphetX parlays in one pass: a player’s own pairs (Overs, and his Unders at the same r), a quarterback with one of his receivers, a prop with the game line that goes with it (spread, total, moneyline, team total, first-half spread and total), and three legs. Each leg sits on ProphetX’s line beside Novig’s main line and is priced off the tighter of Novig’s book there and ProphetX’s own best offers both ways; a slip with a leg on a book wider than Novig’s limit is marked rough. ProphetX’s price is its public quote for $100 with 3% added to its implied chance for the fee. ` : ``) +
     (LEAGUE === "nfl" ? `NFL: receptions, receiving yards and anytime touchdown for WRs, TEs and RBs; rushing yards, rushing + receiving yards and carries with anytime touchdown for RBs; pass attempts, completions, passing yards and passing touchdowns for QBs. Then a quarterback’s passing Over with one of his own receivers’ Over, and a player’s prop Over with a game line on the side that goes with it (a back’s carries with his team covering or winning; a quarterback’s pass attempts with the other team): the game total, his team’s spread, moneyline and team total, and the first half’s total, spread and moneyline. Each player gets his best prop with each kind of line, where the correlation is 0.25 or better. With the spread and the moneyline the correlation used is the one for his team’s side of today’s spread (underdog of 3.5 or more, favourite of 3.5 or more, or between): a quarterback’s attempts go against his team covering at −0.44 as a favourite and only −0.15 as an underdog, and a lead back’s carries go with it at +0.22 as a favourite and +0.54 otherwise. A prop moves with the moneyline much as it does with the spread; with first-half lines a back’s carries and yards hold up (0.43) and scoring props run about three quarters of the full game’s. First-half scores are ESPN’s, cut at stand-ins for the closing first-half lines (about half the total, 0.57 of the spread). Unders are asked too, at the same correlations: a player’s Under + Under on each of those pairs, a quarterback’s Under with his receiver’s Under, a quarterback’s pass attempts against his back’s carries and his passing yards against the back’s rushing yards (one Over, one Under, both ways; −0.29 and −0.15 for a lead back), and a prop’s Under with the line’s other side. Pick “Unders” in the filter to see them alone. Then two teammates, neither the quarterback, Over + Over at main lines: a team’s top three receivers pair by pair (receiving yards, receptions, touchdowns), its lead back with each of the top two receivers (rushing yards with receiving yards, and their touchdowns), and its top two backs (rushing yards, touchdowns). Ten seasons say those legs are close to unrelated, so each is priced at the league-wide correlation for the two roles less one standard error (between −0.18 and +0.14); Novig prices some pairs as if one player’s day cost the other’s, and those are the plays. Pick “Two teammates” in the filter to see them alone. Then three legs at main lines, all Overs, all pulling the same way. Three of a player’s own props (receptions, yards and a touchdown); two of his props with a game line; his quarterback’s passing Over, his own Over and a game line; or three props across him and his quarterback. The game line is the total, spread, moneyline or team total, or the first half’s total, spread or moneyline, on the side that goes with both props. Each player leads up to three three-leg slips: the ones that hit most often compared with unrelated legs, at most two of one shape and one of each kind of line. Fair value is a three-way joint from the three pair correlations (open a row to see them); the ones across two players or with a game line are league-wide for the role and each carries about ±0.05, so a three-leg fair value is rougher than a two-leg one, by roughly ±5%. ` : "") +
     (LEAGUE === "ladder" ? `NBA Ladder: higher lines only, for shooters whose Points and Threes move together (r 0.70 or better): his points lines above the main line (to main + 15) with threes at main to + 3, one-way lines included, where the slip’s fair value is between +500 and +800. The main-line slips are on the NBA tab and are not asked again here. Every row has a leg whose fair value is shifted from his main line with a count model, held under Novig’s own ask and under FanDuel’s one-way price on that line. Check a play against another book before sizing it. ` : "") +
-    `` + (LADDER(LEAGUE) ? `<b>Two books:</b> each slip Novig prices is then asked of Kalshi as the same combo (a request for quote for $100, nothing bought), the best first, up to 150 a pass, where Kalshi lists every leg on the same line (its milestones are 5 points or 10 yards apart, so many ladder lines have no Kalshi market: the row shows KAL — and its line says which leg is missing). The price column shows both, NV and KAL, each after its own fee, the better one in green. The row stands at the better one: its EV (the book is named under it), QK and QK $, its place in the list, Plays and Min EV. A row above fair carries one button. Where Kalshi pays more: <b>Bet $… on Kalshi</b>, which buys the combo there for the row’s QK $ (or a stake typed in the opened row), refused if Kalshi’s price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old (press ↻ first). Where Novig pays more, or Kalshi has no price: <b>Open on Novig</b>, which opens Novig with the legs on the slip; the bet is placed there. The fair value is the same for both books (the Novig scanner’s). Press ↻ to ask both again. This tab is behind the Kalshi passcode. The Kalshi asks count toward Kalshi’s 5,000 new combos a week. ` : "") + `` +
+    `` + (LADDER(LEAGUE) ? `<b>Two books:</b> each slip Novig prices is then asked of Kalshi as the same combo (a request for quote for $100, nothing bought), the best first, up to 150 a pass, where Kalshi lists every leg on the same line (its milestones are 5 points or 10 yards apart, so many ladder lines have no Kalshi market: the row shows KAL — and its line says which leg is missing). The price column shows both, NV and KAL, each after its own fee, the better one in green. The row stands at the better one: its EV (the book is named under it), QK and QK $, its place in the list, Plays and Min EV. A row above fair carries one button. Where Kalshi pays more: <b>Bet $… on Kalshi</b>, which buys the combo there for the row’s QK $ (or a stake typed beside it), refused if Kalshi’s price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old (press ↻ first). Where Novig pays more, or Kalshi has no price: <b>Open on Novig</b>, which opens Novig with the legs on the slip; the bet is placed there. The fair value is the same for both books (the Novig scanner’s). Press ↻ to ask both again. This tab is behind the Kalshi passcode. The Kalshi asks count toward Kalshi’s 5,000 new combos a week. ` : "") + `` +
     (LEAGUE === "nflladder" ? `NFL Ladder: each player’s yards lines above his main line (receiving, rushing, passing; one-way lines included), with his anytime touchdown, receptions or passing touchdowns at its own main line, where the slip’s fair value is between +500 and +800. Rows marked * have a yards leg shifted from the main line (Novig’s when it has a tight one, else FanDuel’s) with a curve fitted to FanDuel’s own ladder, held under Novig’s ask and under FanDuel’s one-way price on that line. ` : "") +
     (LEAGUE === "nhl" ? `NHL: a skater’s goals with his shots on goal, each at its main line as “N+ · Yes” legs (1+ goal goes with 2+ shots, since a goal is a shot). Goals with assists and assists with shots are not asked: those legs are close to unrelated. Novig refuses any slip with a skater’s points and another of his stats, and lists no blocked shots. Then teammates: one skater’s points with a teammate’s points, or his goal with a teammate’s assist or points, in the same game, where their correlation is 0.20 or better, up to three slips led by one skater. It comes from the games the two both played for the same team (40 needed, else the average for their positions and ice time): about 0.15 for any two teammates, 0.3 to 0.4 for linemates. A skater’s shots with a teammate’s points is about zero (0.05 for linemates), so those slips are not asked. Points with game lines are on the NHL Lines tab. Skaters need 40 games of 10+ minutes. The correlation is fitted to the two legs’ hit-or-miss record at those exact lines and shrunk toward the skater’s position: goals with shots runs 0.3 to 0.6. Units are $250. Data: <a href="https://moneypuck.com" target="_blank" rel="noopener" style="color:inherit">MoneyPuck.com</a>, new games from ESPN box scores. ` : "") +
     (LEAGUE === "nhllines" ? `NHL Lines: a skater’s points at his main line with his team’s moneyline, the puck line (−1.5 or +1.5, whichever his team has), the game total and his team’s total, on the side that goes with his points, where the correlation is 0.25 or better. The correlation is league-wide for his position and ice time, not his own: a top forward’s point runs about 0.5 with his team’s total over, 0.38 with a win and 0.32 with the game over, measured on the raw result (won, won by two, over 5.5) across 1,600 games. Skaters need 40 games of 10+ minutes. Units are $250. Data: <a href="https://moneypuck.com" target="_blank" rel="noopener" style="color:inherit">MoneyPuck.com</a>, scores from ESPN. ` : "") +
