@@ -3482,6 +3482,39 @@ const NV_BEST = {
   nfl: { novig: ['nfl'], kalshi: 'kalshinflall', polymarket: 'kalshipolynflall', prophetx: 'pxnfl' },
 };
 const nvBestBoards = sp => sp.novig.concat(NV_KGROUPS[sp.kalshi], NV_KGROUPS[sp.polymarket], [sp.prophetx]);
+// Clear all (Max, 12-3: "can we add a 'clear all bets' button that removes all fetched bets"): empties the priced slips
+// of Compare's sport (all four books' boards) or of one scanner tab (its board, or a group's boards). A board whose
+// pass is running keeps what this pass has priced. Bets are not touched: they are kept on the device and in the
+// accounts, and a slip with money on it comes back as its bet's row.
+app.post('/api/nba/clear-rows', (req, res) => {
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const b = req.body || {}, wide = b.wide ? 1 : 0;
+  let leagues;
+  if (b.sport) {
+    if (!NV_BEST[b.sport]) return res.status(400).json({ error: 'unknown sport' });
+    leagues = nvBestBoards(NV_BEST[b.sport]);
+  } else {
+    const l = String(b.league || '');
+    leagues = l === 'all' ? NV_ALL_BOARDS.filter(x => !nvKalshi(x)) : Object.prototype.hasOwnProperty.call(NV_KGROUPS, l) ? NV_KGROUPS[l] : l === 'nba' || NV_LEAGUES.includes(l) ? [l] : null;
+    if (!leagues) return res.status(400).json({ error: 'unknown board' });
+  }
+  if (leagues.some(l => nvKalshi(l) || nvKGated(l))) { const kc = nvCheck(req, 'kalshi'); if (!kc.ok) return nvDeny(res, kc); }
+  let cleared = 0;
+  for (const l of leagues) {
+    const k = `${l}:${wide}`, B = NV_BOARDS.get(k);
+    if (!B || !B.rows) continue;
+    const R = nvOwnSlot(l) ? kRun(l) : NV_RUN, live = !!R && (R.key === k || (R.keys || []).includes(k));
+    for (const [key, r] of [...B.rows]) {
+      if (live && B.started && r.at * 1000 >= B.started) continue;   // priced by the pass running now
+      B.rows.delete(key); cleared++;
+    }
+    if (!live) B.why = {};
+  }
+  nvSaveBoards();
+  res.json({ cleared });
+});
 app.get('/api/nba/best', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
