@@ -5644,7 +5644,9 @@ function nvPolySync(full) {
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
         if (!(stake > 0)) continue;
         const who = [...new Set((h.legs || []).map(L => L.player).filter(Boolean))];
-        const lg = legs.some(L => ['pts', 'reb', 'ast', 'tpm', 'pra', 'stl', 'blk'].includes(L.stat)) ? 'nba' : legs.some(L => L.stat) ? 'nfl' : 'other';
+        // NHL by its markets' slugs (aec-nhl-bos-tor-...): the script has no NHL stat words, so its legs carry none
+        const nhl = (h.legs || []).some(L => /(^|-)nhl-/.test(String(L.id || '')));
+        const lg = nhl ? 'nhl' : legs.some(L => ['pts', 'reb', 'ast', 'tpm', 'pra', 'stl', 'blk'].includes(L.stat)) ? 'nba' : legs.some(L => L.stat) ? 'nfl' : 'other';
         const was = nvLb().ledger['ps:' + h.ticker];
         const e = { id: 'ps:' + h.ticker, book: 'polymarket', via: 'history', board: '', lg, at: h.at ? h.at * 1000 : Date.now(),
           stake, x: Math.round(h.contracts / stake * 10000) / 10000, p0: null, combo: h.ticker, contracts: h.contracts, key: '', player: who.join(' + '), team: '',
@@ -6208,10 +6210,13 @@ const NV_KEEP_LG = new Set(['nba', 'nfl', 'cbb', 'soccer']);
 const NV_PK_SYNC = new Set(['novig', 'prophetx']);
 // Kalshi's history keeps the NHL too (Max, 12-3: the Kalshi NHL board, linemates' combos): those are this tool's.
 const NV_KEEP_KLG = new Set([...NV_KEEP_LG, 'nhl']);
+// And every book's NHL but Novig's (Max, 12-4: "add NHL back to results tab. From all books but Novig. So poly, px, and
+// Kalshi"): ProphetX's from Pikkit, Kalshi's and Polymarket's from the accounts. Novig's NHL stays another tool's.
+const nvKeepLg = book => (book === 'novig' ? NV_KEEP_LG : NV_KEEP_KLG);
 function nvPikkitDrop(nhl) {
-  const ids = Object.values(nvLb().ledger).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
+  const ids = Object.values(nvLb().ledger).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !nvKeepLg(b.book).has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete nvLb().ledger[id];
-  if (ids.length) { nvLb().review.at = 0; nvDbDrop(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer, and bets that are not same-game parlays'); }
+  if (ids.length) { nvLb().review.at = 0; nvDbDrop(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer (NHL kept but for Novig), and bets that are not same-game parlays'); }
   return ids.length;
 }
 async function nvPikkitSync() {
@@ -6224,7 +6229,8 @@ async function nvPikkitSync() {
   // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
   // imports held, now Pikkit's, to 10,000; after it, the last week)
   // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
-  if (nvLb().pikkit.backfilled && (nvLb().pikkit.lgv || 0) < 4) nvLb().pikkit.backfilled = 0;
+  // (and once more when ProphetX's NHL came back, 12-4: the ones let go before are read again)
+  if (nvLb().pikkit.backfilled && (nvLb().pikkit.lgv || 0) < 5) nvLb().pikkit.backfilled = 0;
   const full = !nvLb().pikkit.backfilled;
   const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
@@ -6238,7 +6244,7 @@ async function nvPikkitSync() {
   // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
   // And same-game parlays only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
   // them"): a single, or a parlay across games, is not kept.
-  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && NV_KEEP_LG.has(b.lg) && b.sgp);   // and ProphetX's (NV_PK_SYNC)
+  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && nvKeepLg(b.book).has(b.lg) && b.sgp);   // and ProphetX's (NV_PK_SYNC)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
@@ -6247,10 +6253,10 @@ async function nvPikkitSync() {
   for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && NV_PK_SYNC.has(b.book) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
   if (gone.length) { nvDbDrop(gone); nvLb().review.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
   out.matched = gone.length;
-  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (b.lg === 'nhl' || !b.sgp)).map(b => b.xid)));
+  out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) { nvLb().pikkit.backfilled = now; nvLb().pikkit.lgv = 4; }
+  if (full) { nvLb().pikkit.backfilled = now; nvLb().pikkit.lgv = 5; }
   out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
   out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full;
   delete out.kalshi; delete out.kalshiIn;
