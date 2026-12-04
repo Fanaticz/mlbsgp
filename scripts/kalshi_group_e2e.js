@@ -177,7 +177,16 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     r = await call('GET', '/api/nba/novig-scan?league=kalshicbb', OWNER);
     ok(r.s === 200 && r.j.rows.length === 6 && r.j.seconds >= 1, 'the Kalshi CBB tab holds the six');
     r = await call('GET', '/api/nba/best?sport=nhl', OWNER);
-    ok(r.s === 200 && r.j.sport === 'nhl' && JSON.stringify(r.j.books) === '["novig","kalshi"]' && r.j.status.length === 2, 'Compare NHL: Novig and Kalshi');
+    ok(r.s === 200 && r.j.sport === 'nhl' && JSON.stringify(r.j.books) === '["novig","kalshi","prophetx"]' && r.j.status.length === 3, 'Compare NHL: Novig, Kalshi and ProphetX');
+    sv = await scanner(OWNER);
+    ok(sv.j.books.find(b => b.book === 'prophetx').all.includes('nhl') && sv.j.books.find(b => b.book === 'prophetx').sports.find(x => x.sport === 'nhl').tab === 'pxnhl', 'Scanner tab: NHL is an Auto-scan sport on ProphetX (ProphetX NHL)');
+    fs.writeFileSync(LOG, '');
+    r = await call('GET', '/api/nba/novig-scan?league=pxnhl&now=1', OWNER);
+    await until(async () => !(await call('GET', '/api/nba/novig-scan?league=pxnhl', OWNER)).j.scanning);
+    const pxRun = runs().find(x => x.script === 'scan_prophetx.py' && x.args.includes('--json'));
+    ok(pxRun && pxRun.args[pxRun.args.indexOf('--league') + 1] === 'nhl', 'ProphetX NHL\'s Fetch runs scan_prophetx.py --league nhl');
+    r = await call('GET', '/api/nba/best?sport=nhl', OWNER);
+    ok(r.j.rows.some(x => x.board === 'pxnhl' && x.books.prophetx && x.books.prophetx.x > 1), 'its rows reach Compare NHL under ProphetX');
     // NHL in Auto-scan (12-4; before the tab's own Fetch below: a board just priced rests ten minutes): a sport Novig and Kalshi offer; Kalshi NHL's Auto-scan pass is split across the keys
     sv = await scanner(OWNER);
     ok(sv.j.books.find(b => b.book === 'novig').all.includes('nhl') && sv.j.books.find(b => b.book === 'kalshi').all.includes('nhl') &&

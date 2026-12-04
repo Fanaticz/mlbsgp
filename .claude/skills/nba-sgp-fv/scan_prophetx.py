@@ -5,6 +5,7 @@
   python3 scan_prophetx.py            # ask them and print the best
   python3 scan_prophetx.py --json     # one JSON event per line (server.js: the ProphetX NBA board)
   python3 scan_prophetx.py --league nfl [--dry]   # NFL (the ProphetX NFL board): see "NFL" at the end
+  python3 scan_prophetx.py --league nhl [--dry]   # NHL (the ProphetX NHL board): see "NHL" below
 
 NFL (Max, 12-3: add nfl to prophetX): the Kalshi NFL boards' slips (scan_kalshi.nfl_candidates,
 nflline_candidates, nfltri_candidates) built on ProphetX's markets in place of Kalshi's, as
@@ -12,6 +13,11 @@ scan_polymarket.py does for Polymarket: px_nfl_props and px_nfl_games put prophe
 market data (no key) in the shape those read. A leg's fair value is the tighter of Novig's book
 on its line and ProphetX's own best offers both ways; a No leg is ProphetX's other side of the
 same line. --league nflline or nfltri asks one kind.
+
+NHL (Max, 12-4: "Add nhl to prophetx too"): the Kalshi NHL board's slips (scan_kalshi.nhl_candidates: two
+linemates' goal, assist and point legs, Yes + Yes) built on ProphetX's NHL markets the same way: px_nhl_props
+puts its goal scorer (Yes / No), assists and points markets in the shape kalshi_props gives. ProphetX's props
+don't name a skater's team: it is the teammates file's (the pairs are 15+ games together, this season and last).
 
 It began with a slip (Max, 12-2: Pritchard Over 3.5 assists + Over 19.5 PRA at +187 on
 ProphetX; can we do ProphetX). What it asks, per player with ProphetX props on a game that
@@ -225,19 +231,21 @@ def _tick(eid, mid, yes, no, ly=0.0, ln=0.0):
     return yes["lineID"]
 
 
-def px_nfl(before=None):
-    """ProphetX's NFL games that have not started, each with its markets: [(starts ms, event id, {code: team id}, markets)]."""
-    if "games" in _NFL:
-        return _NFL["games"]
+def px_nfl(before=None, tid=NFL, ahead_s=NFL_AHEAD_S, cache=None):
+    """ProphetX's NFL games that have not started, each with its markets: [(starts ms, event id, {code: team id}, markets)].
+    tid, ahead_s, cache: another league's (px_nhl)."""
+    cache = _NFL if cache is None else cache
+    if "games" in cache:
+        return cache["games"]
     now, out, nxt = time.time() * 1000, [], None
     for _ in range(20):
-        j = _pget(f"/v1/tournaments/{NFL}/events", **({"next": nxt} if nxt else {}))
+        j = _pget(f"/v1/tournaments/{tid}/events", **({"next": nxt} if nxt else {}))
         for e in j.get("data") or []:
             try:
                 starts = calendar.timegm(time.strptime(e["scheduled"][:19], "%Y-%m-%dT%H:%M:%S")) * 1000
             except (KeyError, ValueError):
                 continue
-            if e.get("status") != "not_started" or starts <= now or starts > now + NFL_AHEAD_S * 1000 or (before and starts >= before):
+            if e.get("status") != "not_started" or starts <= now or starts > now + ahead_s * 1000 or (before and starts >= before):
                 continue
             teams = {c["id"]: c.get("abbreviation") or "" for c in e.get("competitors") or []}
             names = {c.get("name") or "": c.get("abbreviation") or "" for c in e.get("competitors") or []}
@@ -252,8 +260,101 @@ def px_nfl(before=None):
             print(f"ProphetX's markets on {g[1]} were not read ({e})", file=sys.stderr)
             g[4] = []
     out.sort(key=lambda g: g[0])
-    _NFL["games"] = out
+    cache["games"] = out
     return out
+
+
+# NHL (Max, 12-4). Read off prophetx.co's public market data (no key), as the NFL is.
+NHL = 234            # ProphetX's tournament id for NHL games
+NHL_AHEAD_S = 36 * 3600   # games starting within this are read
+NHL_SUB = {"player_to_score_a_goal": ("g", " To Score A Goal"), "player_total_assists": ("ast", " Total Assists"),
+           "player_total_points": ("pts", " Total Points")}
+_NHLD = {}           # one read of ProphetX's NHL markets a run
+
+
+def px_nhl(before=None):
+    return px_nfl(before, NHL, NHL_AHEAD_S, _NHLD)
+
+
+def px_nhl_props(before=None, series=None):
+    """ProphetX's NHL skater goal, assist and point markets on games that have not started, in the shape of
+    scan_kalshi.kalshi_props for scan_kalshi.nhl_candidates: {normalised name: {"name", "team", "starts", "game",
+    "stats": {"g" | "ast" | "pts": [{"line", "ticker", "event", "bid", "ask", "size"}]}}}. A goal is its Yes at 0.5.
+    A row's "ticker" is "<its Yes line id>-<event id>-<team>|<name>": nhl_candidates reads the skater's code off its
+    third part, and px_nhl_teams the team off that code. Only skaters in the teammates file (their team is its).
+    series: accepted for scan_kalshi.nhl_candidates, not used."""
+    if "props" not in _NHLD:
+        M = json.load(open(scan.NHL_MATES))
+        team = {}
+        for sk in M["skaters"].values():
+            k = novig.norm(sk["name"])
+            team[k] = sk["team"] if team.get(k, sk["team"]) == sk["team"] else None   # two skaters of one name on two teams: neither
+        inv = {v: k for k, v in scan.NHL_ALIAS.items()}
+        out = {}
+        for starts, eid, _, _, ms in px_nhl(before):
+            for m in ms:
+                sub = NHL_SUB.get(m.get("subType"))
+                if not sub or m.get("status") != "active" or not (m.get("name") or "").endswith(sub[1]):
+                    continue
+                stat, name = sub[0], m["name"][:-len(sub[1])].strip()
+                nm = novig.norm(name)
+                t = team.get(scan.NHL_ALIAS.get(nm, nm)) or team.get(inv.get(nm, nm))
+                if not t:
+                    continue
+                who = out.get(nm)
+                if who and who["game"] != str(eid) and who["starts"] <= starts:
+                    continue   # one game a skater, the soonest
+                if not who or who["game"] != str(eid):
+                    who = out[nm] = {"name": name, "team": t, "starts": starts, "game": str(eid), "stats": {}}
+                rows, code = who["stats"].setdefault(stat, []), f"{t}|{nm}"
+                if stat == "g":
+                    oc = {o["id"]: o for o in m.get("outcomes") or []}
+                    if YES in oc and NO in oc:
+                        bid, ask = _two(m.get("selections"), YES, NO)
+                        rows.append({"line": 0.5, "ticker": _ntick(eid, m["id"], oc[YES], oc[NO], code), "event": str(eid), "bid": bid, "ask": ask, "size": None})
+                    continue
+                for ml in m.get("marketLines") or []:
+                    oc = {o["id"]: o for o in ml.get("outcomes") or []}
+                    if OVER not in oc or UNDER not in oc:
+                        continue
+                    ln = float(oc[OVER]["line"])
+                    bid, ask = _two(ml.get("selections"), OVER, UNDER)
+                    rows.append({"line": ln, "ticker": _ntick(eid, m["id"], oc[OVER], oc[UNDER], code, ln, ln), "event": str(eid),
+                                 "bid": bid, "ask": ask, "size": None})
+        for who in out.values():
+            for rows in who["stats"].values():
+                rows.sort(key=lambda r: r["line"])
+        _NHLD["props"] = out
+    return json.loads(json.dumps(_NHLD["props"]))
+
+
+def _ntick(eid, mid, yes, no, code, ly=0.0, ln=0.0):
+    """An NHL row's ticker (px_nhl_props), with TICK keyed by it as _tick keys an NFL row's."""
+    t = f"{yes['lineID']}-{eid}-{code}"
+    TICK[t] = {"yes": yes["lineID"], "no": no["lineID"], "market": mid, "event": eid, "oy": yes["id"], "on": no["id"], "ly": ly, "ln": ln}
+    return t
+
+
+def px_nhl_teams(game, codes):
+    """The two sides of a game, as scan_kalshi.nhl_kalshi_teams gives them, off the skaters' codes ("TEAM|name"):
+    every code starts with one of the two. None when the skaters listed are on more than two teams."""
+    teams = sorted({c.split("|", 1)[0] + "|" for c in codes})
+    return None if len(teams) > 2 else (teams[0], teams[1] if len(teams) > 1 else "\x00")
+
+
+def nhl_candidates(a):
+    """The Kalshi NHL board's slips (scan_kalshi.nhl_candidates) read off ProphetX's NHL markets in place of
+    Kalshi's: each leg priced off the tighter of Novig's book on the same line and ProphetX's own. ([slip], the data)."""
+    import argparse as ap_
+    kal.kalshi_props, kal.nhl_kalshi_teams = px_nhl_props, px_nhl_teams
+    b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
+                      nhl_two=0.25, line_share=0.50, mate_games=15, mate_r=0.20, nhl_own=0.25, per_pair=2, per=3,
+                      max=a.max if a.max is not None else 60, nhl_max_fair=1000.0)
+    cs, d = kal.nhl_candidates(b)
+    for c in cs:
+        c["legs"] = [px_leg(L) for L in c["legs"]]
+        c.update(key=",".join(L["id"] for L in c["legs"]), book="prophetx", event=int(c["event"]), game=str(c["event"]))
+    return cs, d
 
 
 def px_nfl_props(before=None, series=None):
@@ -515,7 +616,7 @@ def requote(a):
     before = (c.get("starts") or 0) + 60000 or None
     if a.league != "nba":
         a.before = before
-        cands, _ = nfl_candidates(a)
+        cands, _ = nhl_candidates(a) if a.league == "nhl" else nfl_candidates(a)
         n = next((x for x in cands if x["key"] == c["key"]), None) or next((x for x in cands if x["player"] == c["player"] and x["label"] == c["label"]), None)
         if not n:
             return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
@@ -585,7 +686,8 @@ def ask(c, stake):
             why = "refused"
             break
         if st != 200 or not isinstance(j, dict):
-            why = "ProphetX won't combine these legs" if st == 400 else f"no price ({st})"
+            why = ("ProphetX won't combine these legs" if st == 400 else
+                   "no maker answered" if st == 412 and (j or {}).get("error") == "no_offers_found" else f"no price ({st})")
             break
         offers = sorted({(o["odds"], o["stake"]) for o in ((j.get("data") or {}).get("offers") or []) if o.get("odds") is not None and (o.get("stake") or 0) > 0},
                         key=lambda o: -(1 / sgp.prob(o[0])))
@@ -622,8 +724,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--requote", action="store_true", help="price the one row on stdin again (server.js: a row's Fetch, Fetch PM, Fetch Pikkit, Rescan)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask ProphetX for no price")
-    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall") + NFL_KINDS,
-                    help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those")
+    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl") + NFL_KINDS,
+                    help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all; NBA 300, NFL 150 / 150 / 100 a kind)")
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
@@ -649,22 +751,30 @@ def main():
     def emit(e):
         if a.json:
             print(json.dumps(e), flush=True)
-    nfl = a.league != "nba"
-    if not nfl and a.max is None:
+    nfl, nhl = a.league not in ("nba", "nhl"), a.league == "nhl"
+    if not nfl and not nhl and a.max is None:
         a.max = 300
     if a.requote:
         return requote(a)
-    cands, d = nfl_candidates(a) if nfl else candidates(a)
+    if nhl:
+        import sharp
+        sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only
+    cands, d = nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else candidates(a)
+    if nhl and not cands and a.json and not a.dry:
+        raise SystemExit("Nothing listed yet: ProphetX has no open NHL skater props on a game in the next 36 hours. Fetch again later."
+                         if not _NHLD.get("props") else
+                         f"No slip to ask: ProphetX lists goal, assist or point markets on {len(_NHLD['props'])} NHL skaters in the data, "
+                         "and no two linemates make a slip with a tight book on each leg.")
     if nfl and not cands and a.json and not a.dry:
         raise SystemExit("Nothing listed yet: ProphetX has no open NFL player props on a game that has not started. Fetch again later."
                          if not _NFL.get("props") else
                          f"No slip to ask: ProphetX lists props on {len(_NFL['props'])} NFL players in games that have not started, "
                          "and none makes a slip with a tight book on each leg.")
-    emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnfl" if nfl else "pxnba",
+    emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnfl" if nfl else "pxnhl" if nhl else "pxnba",
           "data": d["generated_at"][:10], "at": t0})
     if a.dry:
         for c in cands:
-            print(f"{c['player'][:30]:30s} {c['label'][:60 if nfl else 26]:{60 if nfl else 26}s} r {c['r']:+.2f} fair {sgp.american(c['j']):+5d}  legs "
+            print(f"{c['player'][:30]:30s} {c['label'][:60 if nfl or nhl else 26]:{60 if nfl or nhl else 26}s} r {c['r']:+.2f} fair {sgp.american(c['j']):+5d}  legs "
                   + " / ".join(f"{L['p']:.2f} ({L['src']})" for L in c["legs"]) + ("  ~" if c["rough"] else ""))
         print(f"{len(cands)} slips, {sum(1 for c in cands if c['rough'])} rough")
         return

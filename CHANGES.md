@@ -7,6 +7,7 @@
   - The ⚠️ for a game on a later day shows on CBB and NHL too.
 - **Kalshi CBB, Kalshi NHL, Polymarket CBB (and every other one-board Kalshi or Polymarket tab) are now split between the group's pooled keys**, as the NBA and NFL tabs already were: from Compare's Fetch, Auto-scan, and the tab's own Fetch (not a Fetch of picked games). With no members it runs on the one key, as before.
 - **NHL in Auto-scan** (Max: "Add auto scan"): a sport chip on the Scanner tab for Novig (the NHL props and teammates board) and Kalshi (Kalshi NHL). Off until picked there. NHL Lines stays Fetch only.
+- **ProphetX NHL** (Max: "Add nhl to prophetx too"): a new board, `pxnhl` (ProphetX tab, Compare's NHL column, an Auto-scan sport on ProphetX). It is the Kalshi NHL board's linemate slips (goal, assist and point legs) read off ProphetX's public NHL markets (`scan_prophetx.py --league nhl`), the way ProphetX NFL reuses the Kalshi NFL slips. A skater's team is the teammates file's (ProphetX's props don't name it). On 12-4 ProphetX's makers had no offers on NHL prop parlays a day out ("no maker answered"); expect slips nearer puck drop.
 - **$250 a unit everywhere** (Max: "Make everything a $250 unit"): the Novig NHL and Kalshi NHL boards were $500 (`scan.py`, `scan_kalshi.py`).
 - Check: `node scripts/kalshi_group_e2e.js` (new: Compare CBB and NHL, and the one-board split, NHL in Auto-scan).
 
