@@ -190,7 +190,16 @@ EXPIRES = {}  # "id,id,..." -> when the last quote for those legs expires (ms, t
 # "raise our Novig burst to what they say"): a file beside the boards, under a lock, holding the tokens left and
 # when. 10 to start, 1 back a second; a quote takes one, or waits its turn. A 429 empties it for everyone (for
 # Retry-After). It was one pace a script (5 to start, then 1 every 1.1 s), so two at once went over and drew 429s.
-NV_BURST, NV_RATE = 10, 1.0
+# NOVIG_QUOTE_BURST / NOVIG_QUOTE_RATE (quotes a second) change it without a deploy of the code, should Novig grant more.
+def _num(name, dflt):
+    try:
+        v = float(os.environ.get(name) or dflt)
+        return v if v > 0 else dflt
+    except ValueError:
+        return dflt
+
+
+NV_BURST, NV_RATE = _num("NOVIG_QUOTE_BURST", 10), _num("NOVIG_QUOTE_RATE", 1.0)
 _GATE = {"lock": None, "mem": {"t": NV_BURST, "at": 0.0}}
 
 
