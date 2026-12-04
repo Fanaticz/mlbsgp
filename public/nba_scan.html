@@ -159,28 +159,26 @@
   /* Kalshi NBA and NFL tabs: one card a player. A header (who, what is in on him against his QK $, what is
      left to bet), then every slip of his as a short block: legs and EV, its numbers, what is in and its Bet button. */
   body.kn .head { display:none; }
-  .pc { padding:12px 10px 9px 12px; margin-top:10px; border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; background:var(--panel); }
+  /* A player's card's header as Compare draws it (Max, 12-4: "Make all the tabs look like the main one", "Main is combined"):
+     name, team and time; the best EV in green; a Rescan button; the arrow; then what is in on him. No bar, no folded line. */
+  .pc { padding:10px 12px; margin-top:12px; border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; background:var(--panel); }
   .pc { cursor:pointer; }
   .pc.shut { border-bottom:1px solid var(--line); border-radius:10px; }
   .pc .pchev { flex:none; margin-left:auto; padding-left:10px; color:var(--muted); font-size:14px; }
-  .pc .ptail { display:grid; grid-template-columns:5.2em 3.4em 0.9em; align-items:center; column-gap:6px; }
+  .pc .ptail { display:grid; grid-template-columns:4.6em 6.2em 1em; align-items:center; column-gap:8px; }
   .pc .ptail .pslot { display:flex; justify-content:flex-end; align-items:center; gap:4px; min-width:0; }   /* (a wider EV, an old one's age, runs left, not right) */
   .pc .ptail .pchev { text-align:right; }
   .pc .ptail .pev, .pc .ptail .pchev { margin-left:0; padding-left:0; }
-  .pc .ptail .re { margin-left:0; }
-  .pc .ptail .prn { color:var(--muted); font-size:11px; }
-  .pc .ptail .re:disabled { opacity:.35; cursor:default; }
-  .pc .pfold { margin-top:6px; font-size:12.5px; color:var(--muted); }
+  .pc .ptail .prf { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:2px 6px; font-size:11.5px; cursor:pointer; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pc .ptail .prf.on { color:var(--accent); border-color:var(--accent); }
+  .pc .ptail .prf:disabled { opacity:.35; cursor:default; }
   /* The card's best EV, at the right of the name (Max, 12-2: when everything is collapsed, hard to tell how high
      EV is): bright green at 10% and up, green from Min EV, grey under it, red under fair. Outlined and with
      its age when that slip was not priced by the last Fetch or the pass now running. */
-  .pc .pev { flex:none; margin-left:auto; padding:2px 8px; border-radius:999px; font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums; border:1px solid transparent; white-space:nowrap; }
-  .pc .pev.hi { background:var(--pos); color:#0b1a10; }
-  .pc .pev.ok { background:rgba(76,201,99,.18); color:var(--pos); }
-  .pc .pev.lo { background:rgba(174,184,197,.14); color:var(--muted); }
-  .pc .pev.neg { background:rgba(255,107,97,.16); color:var(--neg); }
-  .pc .pev.stale { background:transparent; border-color:currentColor; opacity:.75; font-weight:600; }
-  .pc .pev.stale.hi { color:var(--pos); }
+  .pc .pev { font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--pos); }   /* as Compare's: green text */
+  .pc .pev.lo { color:var(--muted); }
+  .pc .pev.neg { color:var(--neg); }
+  .pc .pev.stale { opacity:.6; font-weight:600; }
   .pc .pev small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
   /* A card's header in fixed columns (Max, 12-4, of Compare: "The names and dates get weird", "Not lined up", then "So same
      everywhere"): who, then the EV, ↻ and the arrow at the same widths on every card. A long name wraps in its column,
@@ -190,17 +188,12 @@
   .pc .p1 b { font-weight:700; }
   .pc .p1 small { color:var(--muted); font-size:12px; white-space:nowrap; }
   .pc .p1 .tag.q { margin:0; align-self:center; }
-  .pc .p2 { margin-top:5px; font-size:13.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  .pc .p2 b { color:var(--txt); font-weight:600; }
-  .pc .p2 .pin { color:var(--pos); font-size:16px; font-weight:700; }
+  .pc .p2 { margin-top:5px; font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .pc .p2 b { font-weight:600; }
+  .pc .p2 .pin { color:var(--txt); font-weight:600; }
   .pc .p2 .pgo { color:var(--pos); }
-  .pc .p2 .pov { color:var(--accent); }
-  .pc .pbar { height:4px; border-radius:2px; background:var(--line); margin-top:7px; overflow:hidden; }
-  .pc .pbar i { display:block; height:4px; background:var(--pos); }
-  .pc.over .pbar i { background:var(--accent); }
-  .pc .prest { margin-top:5px; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .pc .prest b { color:var(--pos); font-variant-numeric:tabular-nums; }
-  body.nobets .pc .p2, body.nobets .pc .pbar, body.nobets .pc .prest, body.nobets .slip .sin, body.nobets .slip .kmine { display:none; }
+  .pc .p2 .pov { color:var(--neg); }
+  body.nobets .pc .p2, body.nobets .slip .sin, body.nobets .slip .kmine { display:none; }
   /* A slip is a line of columns under one row of column names (.shead), on every screen (Max, 12-1: easier
      columns, fewer words; then, the same day: only seeing 2 bets at once is bad; still so zoomed in). A wide
      screen has the buttons in the line too. A narrower one has five columns (the bet, price, fair, bet size,
@@ -250,7 +243,6 @@
   .slip .ktag.go { background:var(--pos); color:#0f1419; }
   .slip .ktag.no { border:none; padding-left:0; color:var(--muted); font-weight:600; font-size:11.5px; }
   .slip .ktag a.nv { text-decoration:none; color:inherit; }
-  .pc .prest small { margin-left:6px; }
   .slip .kmsg { color:var(--txt); font-size:12.5px; }
   body.nobets .slip .cin > * { visibility:hidden; }
   .shead { display:grid; position:sticky; top:0; z-index:2; background:var(--bg); border:1px solid transparent; border-bottom-color:var(--line);
@@ -375,15 +367,12 @@
     .board { padding:0 5px 24px; }
     .head { display:none; }
     /* a player's card */
-    .pc { padding:7px 9px 7px 10px; margin-top:6px; border-radius:8px 8px 0 0; }
-    .pc.shut { border-radius:8px; }
+    .pc { padding:8px 10px; margin-top:12px; border-radius:10px 10px 0 0; }
+    .pc.shut { border-radius:10px; }
     .row.slip.last { border-radius:0 0 8px 8px; }
-    .pc .p1 { font-size:13.5px; }
+    .pc .p1 { font-size:14px; } .pc .pev { font-size:13px; } .pc .ptail { grid-template-columns:4.2em 5.6em 0.8em; column-gap:6px; } .pc .ptail .prf { font-size:11px; padding:1px 4px; }
     .pc .p1 small { font-size:11px; } .pc .p1 .pwho { column-gap:6px; }
-    .pc .p2 { margin-top:1px; font-size:11.5px; }
-    .pc .p2 .pin { font-size:13px; }
-    .pc .pbar { height:3px; margin-top:5px; }
-    .pc .prest, .pc .pfold { margin-top:3px; font-size:10.5px; }
+    .pc .p2 { margin-top:5px; font-size:11.5px; }
     .pc .pchev { font-size:11px; }
     .pc .pev { font-size:12px; padding:1px 7px; }
     .pc .pev small { font-size:9.5px; }
@@ -1100,7 +1089,7 @@ function ncard(head, slips, card) {
   return pcOpen(card, over) +
     `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small></span>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
-    (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + pcFold(card, slips) + `</div>` +
+    `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join(""));
 }
 // A slip's columns, the same on every card page (Max, 12-1: redesign the columns to be easier, like Vulture's
@@ -1275,20 +1264,15 @@ function pcEv(slips) {
   const v = 100 * c.ev, cls = v < 0 ? "neg" : v >= 10 ? "hi" : v >= MINEV ? "ok" : "lo", old = pcStale(c);
   return `<span class="pev ${cls}${old ? " stale" : ""}" title="${esc((old ? "Best EV when last priced, " + age(c) + " ago: " : "Best EV on the card: ") + pcLegs(c))}">${pct(c.ev)}${old && c.at ? `<small>${age(c)}</small>` : ""}</span>`;
 }
-const pcFold = (card, slips) => {
-  if (!isShut(card)) return "";
-  const c = pcBest(slips), n = `${slips.length} slip${slips.length === 1 ? "" : "s"} folded`;
-  return `<div class="pfold">${c ? `${n} · ${pcStale(c) ? "was" : "best"}: ${esc(pcLegs(c))}` : n} · tap to open</div>`;
-};
 // Refresh the player (Max, 12-2): ↻ on the header prices every slip on the card again, one after another, as
 // Rescan top 10 does; pressed again while it runs, it stops. Not a kept bet the last Fetch did not price.
 const pcKeys = slips => slips.filter(c => !c.ghost && !c.stub && c.book !== "prophetx" && S && S.rows.some(r => rk(r) === rk(c))).map(rk);
 function pcRe(card, slips) {
   const keys = pcKeys(slips), mine = PRUN && PRUN.card === card;
   if (!keys.length) return "";
-  return (mine ? `<small class="prn">${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}</small>` : "") +
-    `<button type="button" class="re prf${mine ? " spin" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
-    ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} again: today’s leg prices and a new quote for each`}">↻</button>`;
+  // Compare's Rescan button (Max, 12-4: "Make all the tabs look like the main one", "Main is combined"): "2/5…" in amber while it runs
+  return `<button type="button" class="prf${mine ? " on" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
+    ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} again: today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
 }
 // (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
 const pcChev = (card, slips) => `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, slips) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
@@ -1335,7 +1319,7 @@ function kcard(head, slips, card) {
   return pcOpen(card, over) +
     `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small></span>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
-    (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + pcFold(card, slips) + `</div>` +
+    `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join(""));
 }
 // A Kalshi slip's legs on Novig (Max, 11-28: and then link to Novig): each leg carries Novig's id for the same
