@@ -162,6 +162,45 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: false });
     await idle();
 
+    // ---- 3c. Compare's CBB and NHL (12-4): only the books that have the sport; a one-board Kalshi tab split across the keys ----
+    fs.writeFileSync(LOG, '');
+    r = await call('GET', '/api/nba/best?sport=cbb&now=1', OWNER);
+    ok(r.s === 200 && r.j.sport === 'cbb' && JSON.stringify(r.j.books) === '["novig","kalshi","polymarket"]' && r.j.status.length === 3, 'Compare CBB: Novig, Kalshi and Polymarket (no ProphetX)');
+    ok(['novig', 'kalshi', 'polymarket'].every(b => r.j.started.includes(b)) && !r.j.started.includes('prophetx'), 'Compare CBB Fetch starts the three: ' + r.j.started.join(', '));
+    await idle();
+    const cbbParts = runs().filter(x => x.args.includes('--json') && x.args[x.args.indexOf('--league') + 1] === 'cbb' && x.script === 'scan_kalshi.py');
+    ok(cbbParts.length === 3 && new Set(cbbParts.map(x => x.account)).size === 3 && cbbParts.every(x => x.args.includes('--shard')), 'Kalshi CBB (one board) split across the three pooled keys: ' + cbbParts.length);
+    r = await call('GET', '/api/nba/best?sport=cbb', OWNER);
+    const cbbRows = r.j.rows.filter(x => x.board === 'kalshicbb');
+    ok(cbbRows.length === 6 && cbbRows.every(x => x.books.kalshi && x.books.kalshi.x > 1), 'every part\'s Kalshi CBB rows reach Compare (6), filed under kalshicbb');
+    ok(r.j.status.find(s => s.book === 'kalshi').finished > 0 && !r.j.status.find(s => s.book === 'kalshi').error, 'Kalshi CBB\'s pass is done, with no error');
+    r = await call('GET', '/api/nba/novig-scan?league=kalshicbb', OWNER);
+    ok(r.s === 200 && r.j.rows.length === 6 && r.j.seconds >= 1, 'the Kalshi CBB tab holds the six');
+    r = await call('GET', '/api/nba/best?sport=nhl', OWNER);
+    ok(r.s === 200 && r.j.sport === 'nhl' && JSON.stringify(r.j.books) === '["novig","kalshi"]' && r.j.status.length === 2, 'Compare NHL: Novig and Kalshi');
+    // NHL in Auto-scan (12-4; before the tab's own Fetch below: a board just priced rests ten minutes): a sport Novig and Kalshi offer; Kalshi NHL's Auto-scan pass is split across the keys
+    sv = await scanner(OWNER);
+    ok(sv.j.books.find(b => b.book === 'novig').all.includes('nhl') && sv.j.books.find(b => b.book === 'kalshi').all.includes('nhl') &&
+       !sv.j.books.find(b => b.book === 'polymarket').all.includes('nhl'), 'Scanner tab: NHL is an Auto-scan sport on Novig and Kalshi');
+    fs.writeFileSync(LOG, '');
+    r = await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: true, sports: ['nhl'] });
+    ok(r.s === 200, 'the owner switches Kalshi\'s Auto-scan on (NHL)');
+    kb = await until(async () => { const x = (await scanner(OWNER)).j.books.find(b => b.book === 'kalshi'); return x.running && x.running.league === 'kalshinhl' ? x : null; }, 20000);
+    ok(kb && kb.running.auto, 'Auto-scan runs Kalshi NHL');
+    await until(async () => runs().filter(x => x.args.includes('--json')).length >= 3, 10000);
+    const autoNhl = runs().filter(x => x.args.includes('--json'));
+    ok(autoNhl.length === 3 && autoNhl.every(x => x.args.includes('--shard')), 'split across the three keys: ' + autoNhl.length);
+    await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: false });
+    await idle();
+    fs.writeFileSync(LOG, '');
+    r = await call('GET', '/api/nba/novig-scan?league=kalshicfb&now=1', 'sam-pass-12');   // (another one-board tab: Kalshi NHL has just been priced)
+    await until(async () => !(await call('GET', '/api/nba/novig-scan?league=kalshicfb', OWNER)).j.scanning);
+    const nhlParts = runs().filter(x => x.args.includes('--json'));
+    ok(nhlParts.length === 3 && nhlParts.every(x => x.args.includes('--shard')), 'a one-board tab\'s own Fetch (Kalshi CFB) is split across the keys too: ' + nhlParts.length);
+    r = await call('GET', '/api/nba/novig-scan?league=kalshicfb', 'sam-pass-12');
+    ok(r.j.rows.length === 6 && r.j.pass && r.j.pass.byName === 'sam', 'Kalshi CFB holds every part\'s rows, sam\'s Fetch');
+    await idle();
+
     // ---- 4. the shared board only grows: a later pass adds and re-prices; a slip with no price comes off ----
     fs.writeFileSync(LOG, '');
     fs.writeFileSync(MISS, 'kalshinba3-owner-1');

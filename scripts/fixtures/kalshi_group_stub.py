@@ -9,7 +9,8 @@
 #   scan_polymarket.py --history / --positions   [] (nothing held)
 #   --requote, scan_books.py     a refusal, and no other book's price
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
-#                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between)
+#                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between).
+#                                A single board (--league cbb, nhl, polycbb): its events name no board, as the real scripts'.
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
 import json, os, sys, time
@@ -61,11 +62,13 @@ elif "--history" in args or "--positions" in args:
 elif "--json" in args and arg("--league"):
     note()
     league, shard = arg("--league"), arg("--shard")
-    boards = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri"], "polynbaall": ["kalshipolynba3", "kalshipolynba"]}.get(league, ["kalshi" + league])
+    groups = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri"], "polynbaall": ["kalshipolynba3", "kalshipolynba"]}
+    boards, single = groups.get(league, ["kalshi" + league]), league not in groups
+    tag = lambda b: {} if single else {"board": b}   # noqa: E731
     who = acct or "owner"
     now = time.time()
     for b in boards:
-        print(json.dumps({"type": "start", "board": b, "total": 2, "players": 1}), flush=True)
+        print(json.dumps(dict({"type": "start", "total": 2, "players": 1}, **tag(b))), flush=True)
     miss = None
     try:
         miss = open(os.environ["STUB_MISS"]).read().strip() if os.environ.get("STUB_MISS") else None
@@ -75,15 +78,15 @@ elif "--json" in args and arg("--league"):
         for i in range(2):
             key = f"{b}-{who}-{i}"
             if key == miss:   # asked by this part (its own share), no price
-                print(json.dumps({"type": "miss", "board": b, "key": key, "why": "no maker answered"}), flush=True)
+                print(json.dumps(dict({"type": "miss", "key": key, "why": "no maker answered"}, **tag(b))), flush=True)
                 continue
-            print(json.dumps({"type": "row", "board": b, "key": key, "player": f"Player {who} {i}", "label": "Pts o20.5 + 3s o2.5",
+            print(json.dumps(dict(tag(b), **{"type": "row", "key": key, "player": f"Player {who} {i}", "label": "Pts o20.5 + 3s o2.5",
                               "ev": 0.06 + i / 100, "qk": 1, "wager": 250, "j": 0.3, "slip_x": 3.6, "r": 0.3, "at": now,
                               "starts": int((now + 3 * 3600) * 1000), "event": "g1",
                               "legs": [{"stat": "pts", "side": "over", "line": 20.5, "p": 0.6, "fair": -150, "text": "Pts o20.5"},
-                                       {"stat": "fg3m", "side": "over", "line": 2.5, "p": 0.5, "fair": 100, "text": "3s o2.5"}]}), flush=True)
+                                       {"stat": "fg3m", "side": "over", "line": 2.5, "p": 0.5, "fair": 100, "text": "3s o2.5"}]})), flush=True)
     time.sleep(float(os.environ.get("STUB_SECS", "1")))
-    for b in boards:
+    for b in boards if not single else []:   # (a single board's pass: its one "done" below)
         print(json.dumps({"type": "done", "board": b, "seconds": 1}), flush=True)
     print(json.dumps({"type": "done", "quoted": 2, "priced": 2, "seconds": 1}), flush=True)
 else:

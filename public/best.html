@@ -6,7 +6,8 @@
 <title>Compare</title>
 <!-- The Compare board (Max, 12-3; named "Best price" at first): every book's slips for one sport in one list, a column a book (Novig, Kalshi,
      Polymarket, ProphetX) with the best price highlighted, its EV under each price, and one Fetch that runs all four
-     books' passes at once. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
+     books' passes at once. NBA, NFL, CBB and NHL (12-4); a book with no board for the sport has no column (CBB: no ProphetX;
+     NHL: Novig and Kalshi). Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
 <style>
   :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
     --accent:#f7b13c; --pos:#3ecf6e; --neg:#ef5b5b; }
@@ -44,7 +45,8 @@
   .board { padding:0 12px 24px; }
   /* bet | fair | four books | best EV | bet size | (actions). The books' columns no wider than a price needs (Max, 12-3:
      "make these columns a little tighter for the 4 books and put fair as the first column"); the bet takes the rest. */
-  .grid { display:grid; grid-template-columns:minmax(220px,1fr) 64px repeat(4, minmax(96px,118px)) 78px 84px 30px; gap:0 10px; align-items:center; }
+  /* --nb: the books with a board for the sport (CBB: three, no ProphetX; NHL: Novig and Kalshi) */
+  .grid { display:grid; grid-template-columns:minmax(220px,1fr) 64px repeat(var(--nb, 4), minmax(96px,118px)) 78px 84px 30px; gap:0 10px; align-items:center; }
   .shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
     letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
   .shead .bk { text-align:center; }
@@ -132,7 +134,7 @@
     .px .axx .pp, .px .bev { display:none; }
     .grid > .px.top { display:block; order:0; }
     .px.top b::before { content:none; }
-    .books4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:8px; }
+    .books4 { display:grid; grid-template-columns:repeat(var(--nb, 4), 1fr); gap:6px; margin-top:8px; }
     .books4 .px { display:block; }
     .books4 > div { text-align:center; }
     .books4 .logo { display:block; margin:0 auto 4px; }   /* each book's logo centred over its price */
@@ -168,14 +170,16 @@
   <div class="toggle" id="sport">
     <button data-sport="nba" class="on">NBA</button>
     <button data-sport="nfl">NFL</button>
+    <button data-sport="cbb" title="College basketball: Novig, Kalshi and Polymarket (ProphetX has no CBB)">CBB</button>
+    <button data-sport="nhl" title="NHL: Novig and Kalshi (Polymarket and ProphetX have no NHL board)">NHL</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
   <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
   <button type="button" class="btn" id="hidebets" title="Hide or show your own bets on this page (each player's money line), for a screenshot. The same switch as the scanner tabs'.">Hide my bets</button>
-  <button type="button" class="btn" id="clearall" title="Removes every priced slip of this sport, all four books, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
-  <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
+  <button type="button" class="btn" id="clearall" title="Removes every priced slip of this sport, on every book, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
+  <button type="button" class="btn" id="fetch" title="Runs every book's pass for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX (those with a board for the sport), each in its own slot. Kalshi's and Polymarket's games are split between the group's keys. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
 </div>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
@@ -199,9 +203,11 @@ const KELLY = 0.25 * 100;   // quarter Kelly, in units (scan.py: kelly fraction 
 const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
 const BOOKS = Object.keys(BK);
+// The books with a board for this sport, as the server says (CBB has no ProphetX; NHL is Novig and Kalshi): the columns.
+const bks = () => (S && Array.isArray(S.books) && S.books.length ? S.books.filter(b => BK[b]) : BOOKS);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
 let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
-try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (v.sport === "nfl") SPORT = "nfl"; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
+try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
 // Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
 const pkAm = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
@@ -346,14 +352,14 @@ const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minut
 const tip = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : "";
 // an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
 const later = ms => { if (!ms) return false; const d = new Date(ms), t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return d > t; };
-const warnDay = ms => SPORT === "nba" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
+const warnDay = ms => SPORT !== "nfl" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
 const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);
 const qkAt = (p, x) => (p && x > 1 ? Math.max(0, (p * (x - 1) - (1 - p)) / (x - 1)) * KELLY : 0);
 const rk = c => c.board + "|" + c.key;
 // Each book's price for the slip, best first; its EV at this slip's fair value.
 function priced(c) {
   const p = fairP(c);
-  return BOOKS.map(b => { const e = c.books && c.books[b]; return e && e.x > 1 ? Object.assign({ b, ev: p ? p * e.x - 1 : null }, e) : null; })
+  return bks().map(b => { const e = c.books && c.books[b]; return e && e.x > 1 ? Object.assign({ b, ev: p ? p * e.x - 1 : null }, e) : null; })
     .filter(Boolean).sort((a, b) => b.x - a.x);
 }
 // A book's price as a link to the slip there: Novig and ProphetX open with the legs on the slip, Kalshi its combo, Polymarket the game.
@@ -411,7 +417,7 @@ function slipRow(c) {
   }
   const busy = BUSY.has(k);
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
-    `<div class="books4">${BOOKS.map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
+    `<div class="books4">${bks().map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
@@ -419,7 +425,7 @@ function slipRow(c) {
   return `<div class="slip grid" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small></div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
-    BOOKS.map(b => cell(c, b, top)).join("") +
+    bks().map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
     `<div class="c"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${qk > 0 ? `<small>${qk.toFixed(2)}u</small>` : ""}</div>` +
     `<div class="chev">${open ? "▾" : "▸"}</div>` + det + `</div>`;
@@ -437,7 +443,8 @@ function render() {
   const hb = document.getElementById("hidebets"); hb.textContent = HIDEBETS ? "Bets hidden · show" : "Hide my bets"; hb.classList.toggle("on", HIDEBETS);
   const running = S.status.some(s => s.mine);   // Compare's own passes (Auto-scan's on this sport aren't stopped from here)
   const f = document.getElementById("fetch");
-  f.textContent = running ? "Stop" : "Fetch all 4"; f.classList.toggle("stop", running);
+  f.textContent = running ? "Stop" : `Fetch all ${bks().length}`; f.classList.toggle("stop", running);
+  document.getElementById("rows").style.setProperty("--nb", bks().length);
   // one card a player, his best slip's EV on it; cards by their best EV
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
@@ -454,8 +461,8 @@ function render() {
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
-  if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all 4</b>."}</div>`; return; }
-  el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${BOOKS.map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
+  if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : "Nothing priced yet for this sport. Press <b>Fetch all ${bks().length}</b>."}</div>`; return; }
+  el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${bks().map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
     list.map(({ n, cs }, i) => { const shut = isShut(n);
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
@@ -593,7 +600,7 @@ function note(k) {
   STK.delete(k); MSG.set(k, `Noted: $${stake} on ${BK[best.b]} at ${ax(best.x)}`); render();
 }
 document.getElementById("clearall").onclick = async () => {
-  if (!confirm(`Clear every priced ${SPORT.toUpperCase()} slip on all four books? Your bets stay.`)) return;
+  if (!confirm(`Clear every priced ${SPORT.toUpperCase()} slip on every book? Your bets stay.`)) return;
   try {
     const r = await fetch("/api/nba/clear-rows", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ sport: SPORT }) });
     const j = await r.json().catch(() => ({}));
@@ -625,7 +632,7 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +
-  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks all four. <b>Fetch all 4</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once, ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
+  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks every book. <b>Fetch all</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (the books that have it: CBB is on Novig, Kalshi and Polymarket, NHL on Novig and Kalshi; Kalshi’s and Polymarket’s games are split between the group’s keys), ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
   `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab.`;
 poll();
 setTimeout(posLoad, 1500);

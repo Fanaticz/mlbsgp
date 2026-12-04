@@ -8,6 +8,16 @@
   - **Polymarket**: an account combo whose markets' slugs carry `nhl` is filed as NHL. It was guessed from the legs' stats, and NHL legs have none, so these showed under "Other". The last 30 days are relabelled at the next account read. Older ones are relabelled by "Bring in the history".
   - **Checked** locally against a stand-in Pikkit with a ProphetX NHL SGP, a Novig NHL SGP and a ProphetX NBA SGP: ProphetX NHL and NBA kept, Novig NHL not. The same check fails on the old code. `scripts/bet_books_e2e.js` passes. **Not checked**: the Polymarket slug match against the real account (it assumes slugs like `aec-nhl-bos-tor-...`).
 
+## 2026-12-04 session (Compare: CBB and NHL)
+
+- **Compare has CBB and NHL** (Max, 12-4: "On compare page, let's add CBB and NHL. We have 3-4 members now so can have more scans").
+  - CBB: Novig, Kalshi and Polymarket. NHL: Novig (its props and teammates board) and Kalshi (linemates). ProphetX has neither, and Polymarket has no NHL. A book with no board for the sport has no column, and the Fetch button counts the books ("Fetch all 3").
+  - The ⚠️ for a game on a later day shows on CBB and NHL too.
+- **Kalshi CBB, Kalshi NHL, Polymarket CBB (and every other one-board Kalshi or Polymarket tab) are now split between the group's pooled keys**, as the NBA and NFL tabs already were: from Compare's Fetch, Auto-scan, and the tab's own Fetch (not a Fetch of picked games). With no members it runs on the one key, as before.
+- **NHL in Auto-scan** (Max: "Add auto scan"): a sport chip on the Scanner tab for Novig (the NHL props and teammates board) and Kalshi (Kalshi NHL). Off until picked there. NHL Lines stays Fetch only.
+- **$250 a unit everywhere** (Max: "Make everything a $250 unit"): the Novig NHL and Kalshi NHL boards were $500 (`scan.py`, `scan_kalshi.py`).
+- Check: `node scripts/kalshi_group_e2e.js` (new: Compare CBB and NHL, and the one-board split, NHL in Auto-scan).
+
 ## 2026-12-04 session (branch `claude/clever-keller-m42aed`, not on `main`)
 
 - **Each person's own bets and Pikkit** (Max, 12-4: "let's let people log in to their own Pikkit as well. Some of them like the tracking"; "We need to add user id in bet database"). Details: `docs/kalshi_group_plan.md`, "Each person's own bets".
