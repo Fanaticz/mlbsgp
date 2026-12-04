@@ -123,11 +123,12 @@ READ_S = 1.05         # between two reads of quotes
 REFUSED_AFTER = 3     # this many 401 / 403 answers with no price at all: stop
 SEEN = {}
 # The boards (server.js: the Polymarket NBA tab): Points + Threes alone, the other pairs with teammates and
-# combined stats, three legs on the high scorers. --league nbaall prices Points + Threes and the pairs in one pass (3-Leg and Steals + Blocks off the tab since 12-2).
+# combined stats, three legs on the high scorers, steals or blocks with another stat. --league nbaall prices all four
+# in one pass (3-Leg and Steals + Blocks were off the tab 12-2 to 12-4).
 # NFL: one team's props and stacks, a prop with a game line, three legs (the Kalshi NFL boards); --league nflall
 # prices all three. CBB: a game's spread with its total.
 BOARDS = ("nba3", "nba", "nbatri", "nbastk", "nfl", "nflline", "nfltri", "cbb")
-GROUPS = {"nbaall": ("nba3", "nba"), "nflall": ("nfl", "nflline", "nfltri")}
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbastk"), "nflall": ("nfl", "nflline", "nfltri")}
 MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbastk": 80, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
 

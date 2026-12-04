@@ -199,12 +199,12 @@ const kSet = (league, run) => { if (nvPx(league)) NV_XRUN = run; else if (String
 // priced one after another in the order listed, on the one Kalshi slot. NV_KQUEUE holds the ones still to
 // come, as { league, wide }. A pass that fails or times out moves on to the next; Stop ends the lot.
 // The Kalshi NFL tab is the same over its three boards (Max, 11-26: let's combine NFL too).
-const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri'],   // Steals + Blocks ('kalshinbastk') and Lines ('kalshinbaline') were here until 12-2 (Max: stop steals and blocks; remove lines from Kalshi, I can take them on Novig)
+const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbastk'],   // Lines ('kalshinbaline') was here until 12-2 (Max: remove lines from Kalshi, I can take them on Novig). Steals + Blocks was off 12-2 to 12-4 (Max, 12-4: "Let's add those back", all but Lines)
                      kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'],
                      // The Polymarket NBA tab (Max, 12-1: make it a board like the Kalshi tabs): its three boards, priced by
                      // scan_polymarket.py. Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot
                      // (one priced board at a time on the owner's keys); nvPoly tells them apart.
-                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba'],   // Steals + Blocks ('kalshipolynbastk') and 3-Leg ('kalshipolynbatri') were here until 12-2 (Max: the same for Poly; remove 3 leg from poly, keep it with Novig and Kalshi)
+                     kalshipolynbaall: ['kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynbastk'],   // 3-Leg and Steals + Blocks were off 12-2 to 12-4, back with Kalshi's
                      // And its NFL tab (Max, 12-1: add NFL and CBB to Polymarket): the Kalshi NFL tab's three boards.
                      // Polymarket CBB ('kalshipolycbb') is one board, with no group.
                      kalshipolynflall: ['kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri'] };

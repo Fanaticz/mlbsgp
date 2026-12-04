@@ -62,7 +62,7 @@ elif "--history" in args or "--positions" in args:
 elif "--json" in args and arg("--league"):
     note()
     league, shard = arg("--league"), arg("--shard")
-    groups = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri"], "polynbaall": ["kalshipolynba3", "kalshipolynba"]}
+    groups = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri", "kalshinbastk"], "polynbaall": ["kalshipolynba3", "kalshipolynba", "kalshipolynbatri", "kalshipolynbastk"]}
     boards, single = groups.get(league, ["kalshi" + league]), league not in groups
     tag = lambda b: {} if single else {"board": b}   # noqa: E731
     who = acct or "owner"

@@ -136,8 +136,10 @@ SECOND_S, SECOND_GAP_S, SECOND_ROW = 90, 1.0, 10   # the pass's second go at com
 STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a bet or refresh is still taken
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
-# A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them.
-GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk"), "nflall": ("nfl", "nflline", "nfltri")}
+# A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them (NV_KGROUPS).
+# Lines (nbaline) is off the NBA tab since 12-2 (Max: "remove lines from kalshi"): it was still asked here, its rows
+# then dropped by the server, until 12-4. It runs alone with --league nbaline.
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbastk"), "nflall": ("nfl", "nflline", "nfltri")}
 REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
 
 

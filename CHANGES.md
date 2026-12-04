@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-04 session (Steals + Blocks and Polymarket 3-Leg back on the NBA tabs; Kalshi Lines stops being asked)
+Max, 12-4, of the four boards off every tab: "Let's add those back. So but team one" (all but Kalshi NBA Lines, the
+prop-with-a-game-line board).
+
+- **Kalshi NBA tab**: Pts + 3s, Pairs, 3-Leg and **Stl + Blk** (`kalshinbastk`) again, as before 12-2.
+  - `NV_KGROUPS` in `server.js`; `KGROUPS` and the group filter in `public/nba_scan.html`.
+  - The dropdown has Stl + Blk, and the tab's title says four boards.
+- **Polymarket NBA tab**: Pts + 3s, Pairs, **3-Leg** (`kalshipolynbatri`) and **Stl + Blk** (`kalshipolynbastk`).
+  - The same files, plus `GROUPS` in `scan_polymarket.py`.
+  - Its explainer says four boards.
+- **A bug since 12-2**: `GROUPS["nbaall"]` in `scan_kalshi.py` still held Lines and Stl + Blk after they came off
+  the tab. So each Kalshi NBA Fetch and Auto-scan pass built and asked Kalshi for both boards' slips, against the
+  week's combo limit. The server then dropped them, since their boards were not on the tab.
+  - The 12-2 count for Lines was about 140 slips a pass.
+  - Now the group is `nba3, nba, nbatri, nbastk`, the same as the server's. Lines is not asked; it runs only by
+    hand (`--league nbaline`).
+- Auto-scan runs the tabs, so it prices the boards that came back too.
+- The stand-in group (`scripts/fixtures/kalshi_group_stub.py`) has the four boards. `kalshi_group_e2e.js` (24 rows)
+  and `paper_check.js` (four decisions) count them.
+- **Checked**:
+  - kalshi_group_e2e, kalshi_group_check, paper_check, bet_books_e2e, kalshi_shard_check, rfq_kill_check: all PASS.
+  - `py_compile` on both scripts; both load with the new groups.
+  - `nba_scan.html?kalshi` and `?poly` in Chromium: the tab holds the four boards, no page error.
+- **Not checked**:
+  - A live Kalshi or Polymarket pass, with how many slips the two boards add.
+  - Whether the Polymarket 3-Leg's 80-slip cap and the Stl + Blk floors still suit the week's limit.
+
 ## 2026-12-04 session (cleanup: DraftKings, the MLB page and the hidden tabs deleted; unused code)
 Max, 12-4: "Should be not DK page. Old. Delete. Look for code we don't use as well. Clean it up"
 
@@ -37,7 +64,7 @@ Three commits. Nothing a visible tab uses was taken off.
   `NBA_DEPLOY.md`, the skill's `SKILL.md`.
 - **Left alone, on purpose**:
   - Ladder and `novig-kit/`.
-  - The off-tab Kalshi boards (`kalshinbastk`, `kalshinbaline`, `kalshipolynbastk`, `kalshipolynbatri`).
+  - The off-tab Kalshi boards (`kalshinbastk`, `kalshinbaline`, `kalshipolynbastk`, `kalshipolynbatri`; all but Lines back on their tabs in the entry above).
   - `/api/nba/novig-alert-test`, `/api/nba/pikkit-lines-probe`, `/healthz` (may be Railway's health check).
   - The picture-import folds in the ledger (`nvPikkitFold`).
 - **Checked**:

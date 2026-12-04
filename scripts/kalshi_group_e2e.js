@@ -120,7 +120,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(kshockPart && kshockPart.poly == null, 'kshock\'s part gets no Polymarket key (not the owner\'s)');
     r = await tab('kshock-pass');
     const keys1 = new Set(r.j.rows.map(x => x.board + '|' + x.key));
-    ok(r.j.rows.length === 18 && r.j.rows.every(x => x.via), 'the board holds every part\'s rows (18), each with whose key priced it');
+    ok(r.j.rows.length === 24 && r.j.rows.every(x => x.via), 'the board holds every part\'s rows (24: three parts, four boards, two slips each), each with whose key priced it');
     ok(r.j.tab.keys === 3 && r.j.tab.mine && Array.isArray(r.j.tab.split), 'the tab line: 3 keys, yours, the next split');
 
     // ---- 3b. the Scanner tab and Compare's Fetch, with a group ----
