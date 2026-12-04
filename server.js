@@ -2701,6 +2701,10 @@ const nvDropStarted = (bkey, B) => { const now = Date.now(); for (const [k, r] o
 const nvPassClear = (bkey, B) => { if (nvShared()) return nvDropStarted(bkey, B); nvGoneAll(bkey, B); B.rows.clear(); };
 // A slip the pass asked and got no price for: off the board (kept a while in NV_GONE for a Bet or ↻ already open).
 const nvMiss = (bkey, B, key) => { const r = B.rows.get(key); if (r) { nvGone(bkey, r); B.rows.delete(key); } };
+// When a ProphetX slip was last asked, priced or not (scan_prophetx.py --asked: the longest ago go first). Saved with
+// the board; trimmed to the script's list at each pass's start.
+const NV_PX_LEAGUES = ['pxnba', 'pxnfl', 'pxnhl'];
+const nvAsked = (league, B, k) => { if (NV_PX_LEAGUES.includes(league)) (B.asked = B.asked || {})[String(k)] = Date.now(); };
 // A board's row by its key, or the copy kept of it since it went (null).
 function nvRowOf(league, wide, key) {
   const k = `${league}:${wide ? 1 : 0}`, B = NV_BOARDS.get(k), r = B && B.rows.get(String(key));
@@ -2711,7 +2715,7 @@ function nvRowOf(league, wide, key) {
 function nvSaveBoards() {
   if (!NV_SCAN_FILE) return;
   const out = {};
-  for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined });
+  for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined, listKeys: undefined });
   nvWriteWhole(NV_SCAN_FILE, JSON.stringify(out));
 }
 try {
@@ -2840,7 +2844,9 @@ function nvBookNote(league, row) {
 function nvKeptGone(e) {
   if (!e || !e.league || e.key == null) return false;
   const Bs = [0, 1].map(w => NV_BOARDS.get(`${e.league}:${w}`)).filter(Boolean);
-  return Bs.length > 0 && Bs.every(B => (B.finished || 0) > e.at && !B.rows.has(e.key) && !B.rows.has(String(e.key)));
+  // (or, ProphetX, a pass has begun since with a list of its slips that leaves this one out: its passes are seldom let finish)
+  const off = B => ((B.finished || 0) > e.at || (B.listKeys instanceof Set && B.listAt > e.at && !B.listKeys.has(String(e.key))));
+  return Bs.length > 0 && Bs.every(B => off(B) && !B.rows.has(e.key) && !B.rows.has(String(e.key)));
 }
 function nvBooksOf(league, row, all) {
   const own = nvBook4(league), out = {};
@@ -2936,6 +2942,15 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
     const f = path.join(path.dirname(NV_SCAN_FILE), `novig_first_${league}_${wide ? 1 : 0}.json`);
     try { require('fs').writeFileSync(f, JSON.stringify(lead)); args.push('--first', f); } catch (_) { /* the pass runs in its usual order */ }
   }
+  // ProphetX: the slips asked longest ago go first (scan_prophetx.py --asked; Max, 12-4: rows 11 h old on Compare). Its
+  // NBA pass is ~30 minutes and is often stopped part-way (a Compare Fetch, a redeploy), so from the top every time
+  // the slips at the end were never asked again. B.asked: when each slip was last asked, priced or not.
+  if (NV_PX_LEAGUES.includes(league) && NV_SCAN_FILE) {
+    const last = Object.assign({}, B.asked || {});
+    for (const r of B.rows.values()) if (!(r.key in last) && r.at) last[r.key] = Math.round(r.at * 1000);
+    const f = path.join(path.dirname(NV_SCAN_FILE), `px_asked_${league}_${wide ? 1 : 0}.json`);
+    try { require('fs').writeFileSync(f, JSON.stringify(last)); args.push('--asked', f); } catch (_) { /* the pass runs in its usual order */ }
+  }
   let proc;
   try {
     // The DK board prices with the cookie pasted in the main app (Soccer tab,
@@ -2958,11 +2973,22 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   let buf = '', err = '', ok = false;
   const onEvent = e => {
     if (!live) return;
-    if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
+    if (e.type === 'start') {
+      B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null;
+      // The script's whole list (scan_prophetx.py): a row whose slip it no longer builds is gone now, not at the end
+      // of a pass that may be stopped first (Max, 12-4: "they should go away after one scan if no odds").
+      if (Array.isArray(e.keys)) {
+        const keys = new Set(e.keys.map(String));
+        for (const [k, r] of [...B.rows]) if (!keys.has(String(k)) && (!before || !r.starts || r.starts < before)) { nvGone(key, r); B.rows.delete(k); }
+        if (B.asked) for (const k of Object.keys(B.asked)) if (!keys.has(k)) delete B.asked[k];
+        B.listKeys = keys; B.listAt = Date.now();   // (nvKeptGone: a kept price for a slip off this list is not given; memory only)
+        nvSaveBoards();
+      }
+    }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
-    else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
+    else if (e.type === 'row') { B.done++; B.seen.add(e.key); nvAsked(league, B, e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
-    else if (e.type === 'miss') { B.done++; nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
+    else if (e.type === 'miss') { B.done++; nvAsked(league, B, e.key); nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
     // A Ladder row's Kalshi price, after its Novig one (scan.py --kalshi): set on the row it belongs to.
     else if (e.type === 'kalshi') { const r = B.rows.get(e.key); if (r && e.set) { for (const k of Object.keys(r)) if (k.startsWith('kalshi_')) delete r[k]; Object.assign(r, e.set); nvBookNote(league, r); } }
     else if (e.type === 'kalshi_off') { B.knote = String(e.why || '').slice(0, 300); }

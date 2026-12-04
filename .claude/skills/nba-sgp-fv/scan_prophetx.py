@@ -759,6 +759,8 @@ def main():
     ap.add_argument("--kelly", type=float, default=0.25)
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")
+    ap.add_argument("--asked", default=None, metavar="FILE",
+                    help="JSON {slip key: epoch ms it was last asked} (server.js): the slips asked longest ago go first")
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
     a = ap.parse_args()
     t0 = time.time()
@@ -785,8 +787,19 @@ def main():
                          if not _NFL.get("props") else
                          f"No slip to ask: ProphetX lists props on {len(_NFL['props'])} NFL players in games that have not started, "
                          "and none makes a slip with a tight book on each leg.")
+    # The slips asked longest ago first (Max, 12-4: rows 11 h old on Compare): a pass is often stopped part-way (a
+    # Compare Fetch, a redeploy) and the next starts again from the top, so the slips at the end were never asked
+    # again. A slip never asked goes first; the rest keep their order among equals (sorted() is stable).
+    if a.asked:
+        try:
+            last = json.load(open(a.asked))
+            cands = sorted(cands, key=lambda c: float(last.get(c["key"], 0) or 0))
+        except (OSError, ValueError, TypeError):
+            pass
+    # keys: every slip this pass will ask, so server.js takes off at once a row whose slip is no longer built (its line
+    # moved, it fell out of the --max cap), even if this pass is stopped before its end.
     emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnfl" if nfl else "pxnhl" if nhl else "pxnba",
-          "data": d["generated_at"][:10], "at": t0})
+          "data": d["generated_at"][:10], "at": t0, "keys": [c["key"] for c in cands]})
     if a.dry:
         for c in cands:
             print(f"{c['player'][:30]:30s} {c['label'][:60 if nfl or nhl else 26]:{60 if nfl or nhl else 26}s} r {c['r']:+.2f} fair {sgp.american(c['j']):+5d}  legs "
