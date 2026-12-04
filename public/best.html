@@ -102,6 +102,7 @@
   .p2.shut { border-radius:0 0 10px 10px; }
   .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--neg); }
   .p2 .prest { display:block; font-size:12px; }
+  .mine { display:block; font-size:12px; color:var(--muted); } .mine b { color:var(--txt); font-weight:600; }
   .acts button[disabled] { opacity:.55; cursor:default; }
   .books4 { display:none; }
   /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
@@ -149,7 +150,7 @@
     .pc { padding:8px 10px; gap:6px; }
     .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
     .pc .rs { font-size:11px; padding:1px 6px; }
-    .p2, .p2 .prest { font-size:11.5px; }
+    .p2, .p2 .prest, .mine { font-size:11.5px; }
     .det { font-size:11.5px; }
     .lg { font-size:11.5px; padding:2px 7px; }
     .books4 .logo { width:15px; height:15px; }
@@ -286,10 +287,25 @@ function onName(n) {
   const notes = myBets().filter(b => b.stake > 0 && plain(b.player).includes(name) && (!isKal(b.board) || isPoly(b.board)) && !(isPoly(b.board) && b.via === "button" && PPOS_OK));
   const file = FBETS.filter(b => plain(b.player).includes(name));
   const bkOf = b => (isPoly(b.board) ? "Polymarket" : /^px/.test(b.board || "") ? "ProphetX" : "Novig");
-  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title])
-    .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label]));
+  // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
+  const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c)])
+    .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c)]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c)]));
   return { on: lines.reduce((t, l) => t + l[0], 0), lines };
 }
+// The slip a bet was made on (Max, 12-4: "Don't show the bets I took for him under him if the card is below it. Let me
+// see it on that card"). A Kalshi or Polymarket position: that book's combo on the slip, by its ticker or its markets
+// (the server's lk). A note of the main tab's or of this page: its board and key, the slip's own or a book's row of it.
+// A tracker's bet: the same legs in its words. A bet with no slip on the card stays in the player's header.
+const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
+function posHit(h, c) {
+  const e = c.books && c.books[h.bk === "Polymarket" ? "polymarket" : "kalshi"];
+  return !!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk));
+}
+const noteHit = (b, c) => !!b.key && ((c.board === b.board && c.key === b.key) || Object.values(c.books || {}).some(e => e && e.board === b.board && e.key === b.key));
+const fileHit = (b, c) => !!b.label && plain(legText(b.label)) === plain(legText(c.label));
+// Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
+const ONSLIP = new Map();
+const betText = ([v, x, bk]) => `<b>${usd(v)}</b>${x > 1 ? ` at ${ax(x)}` : ""} · ${bk}`;
 const sizeOf = c => { const b = c._best || priced(c)[0]; return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
 // the card's line, in the main tab's words (nba_scan.html ncard)
 // Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
@@ -306,7 +322,10 @@ function moneyLine(n, cs) {
   const t = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
     over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
     togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` : cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
-  const rest = k.lines.map(([v, x, bk, label]) => `<span class="prest" title="${esc(legText(label))}"><b>${usd(v)}</b>${x > 1 ? ` (${ax(x).split(" · ")[1] || ""})` : ""}, ${bk}: ${esc(legText(label || ""))}</span>`).join("");
+  // a bet whose slip is on the open card is shown on that slip, not here; on a folded card all are here
+  const shown = isShut(n) ? [] : cs, left = [];
+  for (const l of k.lines) { const c = shown.find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } else left.push(l); }
+  const rest = left.map(([v, x, bk, label]) => `<span class="prest" title="${esc(legText(label))}"><b>${usd(v)}</b>${x > 1 ? ` (${ax(x).split(" · ")[1] || ""})` : ""}, ${bk}: ${esc(legText(label || ""))}</span>`).join("");
   return t ? `<div class="p2${isShut(n) ? " shut" : ""}" data-n="${esc(n)}">${t}${rest}</div>` : "";
 }
 // a slip's stake: the typed one, else its QK $ less what is already on the player
@@ -416,6 +435,8 @@ function slipRow(c) {
     }
   }
   const busy = BUSY.has(k);
+  // what is already in on this slip (moneyLine put it here, off the player's header)
+  const mine = (ONSLIP.get(k) || []).map(l => `<small class="mine" title="${esc(legText(l[3] || ""))}">In: ${betText(l)}</small>`).join("");
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
     `<div class="books4">${bks().map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
@@ -423,7 +444,7 @@ function slipRow(c) {
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small></div>` +
+    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     bks().map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
@@ -458,6 +479,7 @@ function render() {
   const byFresh = (a, b) => isOld(a) - isOld(b) || b._best.ev - a._best.ev;
   const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort(byFresh) })).sort((a, b) => byFresh(a.cs[0], b.cs[0]));
   TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
+  ONSLIP.clear();
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk ? { k: ae.dataset.stk, s: ae.selectionStart } : null;

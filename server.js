@@ -3900,7 +3900,9 @@ app.get('/api/nba/best', (req, res) => {
       // a newer price kept for these legs (a Fetch PM since the pass) keeps its price; the row gives what a bet needs
       const kept = books[b] && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
       books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
-        b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {});
+        b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {},
+        // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
+        b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
     }
     const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
     // a leg with no sportsbooks' price on its board's row takes the same leg's from another book's row of the slip (L.sharp: sharp.py)
