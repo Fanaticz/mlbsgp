@@ -2595,7 +2595,7 @@ const NV_KGROUPS = { kalshinbaall: ['kalshinba3', 'kalshinba', 'kalshinbatri'], 
                      // Polymarket CBB ('kalshipolycbb') is one board, with no group.
                      kalshipolynflall: ['kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri'] };
 let NV_KQUEUE = [];
-function nvKNext() { while (!NV_KRUN && NV_KQUEUE.length) { const q = NV_KQUEUE.shift(); startNovigScan(q.league, q.wide); } }
+function nvKNext() { while (!NV_KRUN && NV_KQUEUE.length) { const q = NV_KQUEUE.shift(); startNovigScan(q.league, q.wide, [], false, 0, 0, false, q.who); } }
 let NV_LAST_END = 0; // when the last pass ended, however it ended
 const NV_SCAN_FILE = (() => {
   const fsx = require('fs'), os = require('os');
@@ -2624,6 +2624,35 @@ function nvBoard(key) {
                          error: null, rows: new Map(), seen: new Set() });
   }
   return NV_BOARDS.get(key);
+}
+// Rows a pass took off a board (the board emptied at its start, a slip with no price this time, one not priced
+// again), kept 30 minutes by board and key: a member of the Kalshi group still reading the list from before another
+// member's Fetch (the page keeps it until they tap Show) can still bet on a row or refresh it. Memory only.
+const NV_GONE = new Map(), NV_GONE_MS = 30 * 60 * 1000;
+function nvGone(bkey, row) {
+  if (!row || row.key == null) return;
+  const now = Date.now();
+  NV_GONE.set(bkey + '|' + row.key, { row, at: now });
+  if (NV_GONE.size > 20000) for (const [k, v] of NV_GONE) if (now - v.at > NV_GONE_MS || NV_GONE.size > 15000) NV_GONE.delete(k);
+}
+const nvGoneAll = (bkey, B) => { for (const r of B.rows.values()) nvGone(bkey, r); };
+// A Kalshi group's boards are shared and only grow (Max, 12-4: "it just keeps every combo and shows all of them,
+// filtered by the min EV. People only update plays, they can't delete. If someone is updating the board, that can
+// only be a good thing"): a pass adds rows and prices them again, and leaves the rows it didn't reach. A slip it
+// asked and got no price for comes off (Max: "if they got no price on their last ask, just remove from board"), and
+// so do games that have started. With no member, a pass empties and prunes its board as before.
+const nvShared = () => KA.count() > 0;
+const nvDropStarted = (bkey, B) => { const now = Date.now(); for (const [k, r] of [...B.rows]) if (r.starts && r.starts <= now) { nvGone(bkey, r); B.rows.delete(k); } };
+// A pass's start: empty the board, or (shared) only drop the games that have started.
+const nvPassClear = (bkey, B) => { if (nvShared()) return nvDropStarted(bkey, B); nvGoneAll(bkey, B); B.rows.clear(); };
+// A slip the pass asked and got no price for: off the board (kept a while in NV_GONE for a Bet or ↻ already open).
+const nvMiss = (bkey, B, key) => { const r = B.rows.get(key); if (r) { nvGone(bkey, r); B.rows.delete(key); } };
+// A board's row by its key, or the copy kept of it since it went (null).
+function nvRowOf(league, wide, key) {
+  const k = `${league}:${wide ? 1 : 0}`, B = NV_BOARDS.get(k), r = B && B.rows.get(String(key));
+  if (r) return r;
+  const g = NV_GONE.get(k + '|' + String(key));
+  return g && Date.now() - g.at < NV_GONE_MS ? g.row : null;
 }
 function nvSaveBoards() {
   if (!NV_SCAN_FILE) return;
@@ -2798,7 +2827,9 @@ function nvGames(lg, cb) {
 // before: only games starting before this time (ms); Auto-scan's end of today.
 // full: games starting at or after this time (ms) get one slip only (scan.py --full-before).
 // kalshi: a Ladder board's pass also asks Kalshi for each slip (the request carried the Kalshi passcode).
-function startNovigScan(league, wide, events, auto, before, full, kalshi) {
+// who: { acct, by } with a Kalshi group: the account whose key a Kalshi pass (or a Ladder pass's Kalshi asks) runs on
+// (the pool's pick when not given), and the member who pressed Fetch (none for Auto-scan).
+function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   const onKalshi = String(league).startsWith('kalshi'), own = nvOwnSlot(league);
   if (own ? kRun(league) : NV_RUN) return;
   events = events || [];
@@ -2815,7 +2846,12 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
     .concat(events.length ? ['--events', ...events] : []).concat(before ? ['--before', String(before)] : [])
     .concat(full ? ['--full-before', String(full)] : []);
   kalshi = !!kalshi && NV_LADDERS.includes(league);
-  if (kalshi) args.push('--kalshi');   // a Polymarket pass does not ask Kalshi (Max, 12-1: stick with Novig as the compare)
+  if (kalshi) args.push('--kalshi');
+  // the key it asks with: a Kalshi or Polymarket board's (the pool's pick for its book), or a Ladder pass's Kalshi asks
+  const keyed = onKalshi || kalshi;
+  const acct = keyed ? (who && who.acct) || nvPassAcct(0, nvPoly(league) ? 'polymarket' : 'kalshi') || KA.owner : null, by = (who && who.by) || null;
+  const kenv = keyed ? nvAcctEnv(acct) : process.env;
+  if (!kenv) { B.error = `${acct.name}'s Kalshi key can't be read: they add it again on the Group page`; return; }   // a Polymarket pass does not ask Kalshi (Max, 12-1: stick with Novig as the compare)
   // The last pass's best rows are asked first (scan.py --first), so the top
   // of the board is fresh minutes into a pass instead of whenever the pass
   // reaches each row (an NFL pass is about 50 minutes).
@@ -2828,26 +2864,27 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   try {
     // The DK board prices with the cookie pasted in the main app (Soccer tab,
     // "DK cookie"), as the app's own DK pricing does.
-    const env = Object.assign({}, process.env, { NV_QUOTES: '1' }, league === 'dknba' && DK_RUNTIME_COOKIES ? { DK_COOKIES: DK_RUNTIME_COOKIES } : {});
+    const env = Object.assign({}, kenv, { NV_QUOTES: '1' }, league === 'dknba' && DK_RUNTIME_COOKIES ? { DK_COOKIES: DK_RUNTIME_COOKIES } : {});
     proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
   } catch (e) {
     B.error = 'scan could not start: ' + e.message;
     return;
   }
   let live = true;   // false once the pass has ended or been stopped
-  Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events, before: before || 0, why: {}, kalshi, knote: null });
+  Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events, before: before || 0, why: {}, kalshi, knote: null,
+                     pass: { by: by ? by.id : null, auto: !!auto, via: acct ? acct.id : null } });
   // A Kalshi board starts each pass empty (Max, 11-20): only what this
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
-  if (onKalshi) B.rows.clear();
+  if (onKalshi) nvPassClear(key, B);
   const timer = setTimeout(() => { const R = own ? kRun(league) : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
   let buf = '', err = '', ok = false;
   const onEvent = e => {
     if (!live) return;
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
-    else if (e.type === 'row') { B.done++; B.seen.add(e.key); B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
+    else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
-    else if (e.type === 'miss') { B.done++; B.rows.delete(e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
+    else if (e.type === 'miss') { B.done++; nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
     // A Ladder row's Kalshi price, after its Novig one (scan.py --kalshi): set on the row it belongs to.
     else if (e.type === 'kalshi') { const r = B.rows.get(e.key); if (r && e.set) { for (const k of Object.keys(r)) if (k.startsWith('kalshi_')) delete r[k]; Object.assign(r, e.set); nvBookNote(league, r); } }
     else if (e.type === 'kalshi_off') { B.knote = String(e.why || '').slice(0, 300); }
@@ -2879,8 +2916,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
       // A combo this pass didn't price is gone: its line moved or closed.
       // A pass of picked games says nothing about the other games' rows.
       // Nor does a pass of today's games about later days' rows.
-      for (const [k, r] of [...B.rows]) {
-        if (!B.seen.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before) && (!full || !r.starts || r.starts < full)) B.rows.delete(k);   // (full: the later games got one slip type only, so their other rows were not asked, not lost)
+      if (!nvShared()) for (const [k, r] of [...B.rows]) {
+        if (!B.seen.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before) && (!full || !r.starts || r.starts < full)) { nvGone(key, r); B.rows.delete(k); }   // (full: the later games got one slip type only, so their other rows were not asked, not lost)
       }
     } else {
       B.error = (why || err.trim().split('\n').pop() || 'scan stopped early').slice(0, 500);
@@ -2891,7 +2928,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   proc.on('error', e => end('scan could not start: ' + e.message));
   proc.on('close', () => end(''));
   // Frees the scanner at once, so another pass can start in the same request.
-  const run = { proc, key, auto: !!auto, stop: () => { end('', true); proc.kill(); } };
+  // by / own: who pressed Fetch, and whether only they (or the owner) may stop it (a pass on a Kalshi group's key)
+  const run = { proc, key, auto: !!auto, by: by ? by.id : null, own: keyed || own, acct: acct ? acct.id : null, stop: () => { end('', true); proc.kill(); } };
   if (own) kSet(league, run); else NV_RUN = run;
 }
 
@@ -2900,62 +2938,94 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
 // asked player by player, so a player's slips on all its boards are priced seconds apart. Each event
 // names its board and is filed under that board, which is read and bet on as before. It holds the one
 // Kalshi slot; run.keys are the boards it is pricing.
-function startKalshiGroup(name, wide, auto) {
+// With a Kalshi group (Max, 12-4: "let's say we have 5 accounts. Make it so it divides up games ... Don't want to
+// scan same thing from multiple accounts"), the tab's games are split between the pooled keys of its book (Kalshi's,
+// or the members' Polymarket keys on a Polymarket tab): one pass a key, side by side, each with --shard i/n, and
+// the scripts agree which games are whose (scan_kalshi.shard_take), so no slip is asked on two keys and a Fetch takes
+// about 1/n of the time. The pass is one run on the slot: Stop ends every part, and the boards are done when every
+// part is. who: { by: the member who pressed Fetch, accts: the keys (default: every pooled key with room left) }.
+function startKalshiGroup(name, wide, auto, who) {
   if (kRun(name)) return;
-  const leagues = NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`;
+  const leagues = NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`, poly = nvPoly(name), book = poly ? 'polymarket' : 'kalshi';
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
-  let proc;
+  const by = (who && who.by) || null;
+  let accts = (who && who.accts) || (who && who.acct ? [who.acct] : null) || nvPassAccts(book, 1);
+  if (!accts.length) accts = [nvPassAcct(0, book) || KA.owner];   // every key at the week's limit: the one with the most left still asks (its combos already made cost nothing)
+  const parts = [], unread = [];
+  for (const acct of accts) { const env = nvAcctEnv(acct); if (env) parts.push({ acct, env, buf: '', err: '', ok: false, closed: false }); else unread.push(acct.name); }
+  if (!parts.length) { for (const B of Bs.values()) B.error = `${unread.join(', ')}'s key can't be read: they add it again on the Group page`; return; }
+  const n = parts.length, token = n > 1 ? require('crypto').randomBytes(6).toString('hex') : null;
   try {
-    proc = require('child_process').spawn(PYTHON, nvPoly(name) ? [PM_PY, '--json', '--league', name.slice(6)] : [NV_KALSHI_PY, '--json', '--league', name.slice(6)], { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { NV_QUOTES: '1' }) });
+    parts.forEach((P, i) => {
+      const args = (poly ? [PM_PY] : [NV_KALSHI_PY]).concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
+      P.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1' }) });
+      delete P.env;
+    });
   } catch (e) {
+    for (const P of parts) if (P.proc) P.proc.kill();
     for (const B of Bs.values()) B.error = 'scan could not start: ' + e.message;
     return;
   }
-  let live = true, buf = '', err = '', ok = false;
-  for (const B of Bs.values()) {
-    Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events: [], before: 0, why: {}, kalshi: false, knote: null });
-    B.rows.clear();
+  let live = true;
+  const vias = parts.map(P => P.acct.id);
+  for (const [l, B] of Bs) {
+    Object.assign(B, { started: Date.now(), total: 0, done: 0, players: 0, seconds: 0, error: null, stopped: 0, seen: new Set(), events: [], before: 0, why: {}, kalshi: false, knote: null,
+                       pass: { by: by ? by.id : null, auto: !!auto, via: vias[0], vias } });
+    nvPassClear(keyOf(l), B);
   }
-  const timer = setTimeout(() => { const R = kRun(name); if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
-  const onEvent = e => {
+  const killAll = () => { for (const P of parts) if (!P.closed) P.proc.kill(); };
+  const timer = setTimeout(() => { if (live) killAll(); }, NV_SCAN_MAX_MS);
+  const onEvent = (e, P) => {
     if (!live) return;
     if (e.type === 'quotes') { SCAN_DB.quotes(name.slice(6), e.rows); return; }
     const B = Bs.get(e.board);
-    if (!B) { if (e.type === 'limits' && !nvPoly(name)) NV_KLIMIT = e; if (e.type === 'done') { ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); } return; }
-    if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = null; }
+    if (!B) {
+      if (e.type === 'limits' && !poly) NV_KLIMIT = e;
+      if (e.type === 'done') { P.ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, ...(n > 1 ? { part: `${parts.indexOf(P) + 1}/${n}`, key: P.acct.name } : {}), quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
+      return;
+    }
+    if (e.type === 'start') { B.total += e.total || 0; B.players = (B.players || 0) + (e.players || 0); B.data = e.data; B.books = null; }   // (each part says its own share)
     else if (e.type === 'row') {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
       const row = Object.assign({}, e); delete row.board;
+      if (KA.count()) row.via = P.acct.id;   // whose key priced it (a Kalshi group)
       B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(e.board, row); nvAlert(e.board, wide, row);
     }
-    else if (e.type === 'miss') { B.done++; B.rows.delete(e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
+    else if (e.type === 'miss') { B.done++; nvMiss(keyOf(e.board), B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
     else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(e.board, r); } }
-    else if (e.type === 'done') { B.seconds = e.seconds; }
+    else if (e.type === 'done') { B.seconds = Math.max(B.seconds || 0, e.seconds || 0); }   // (the slowest part's)
   };
-  proc.stdout.on('data', chunk => {
-    buf += chunk;
-    for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
-      try { onEvent(JSON.parse(buf.slice(0, i))); } catch (_) { /* not an event line */ }
-    }
-  });
-  proc.stderr.on('data', c => { err = (err + c).slice(-4000); });
   const end = (why, stopped) => {
     if (!live) return;
     live = false;
     clearTimeout(timer);
     kSet(name, null);
-    if (stopped && !nvPoly(name)) NV_KQUEUE = [];
+    if (stopped && !poly) NV_KQUEUE = [];
+    const okAll = parts.every(P => P.ok), okSome = parts.some(P => P.ok);
+    const failed = parts.filter(P => !P.ok).map(P => (n > 1 ? `${P.acct.name}'s share: ` : '') + (why || P.err.trim().split('\n').pop() || 'scan stopped early')).join(' · ');
     for (const B of Bs.values()) {
-      if (stopped && !ok) B.stopped = Date.now();   // the rows it reached are kept
-      else if (ok) B.finished = Date.now();
-      else B.error = (why || err.trim().split('\n').pop() || 'scan stopped early').slice(0, 500);
+      if (stopped && !okAll) B.stopped = Date.now();   // the rows it reached are kept
+      else if (okAll) B.finished = Date.now();
+      else if (okSome) { B.finished = Date.now(); B.error = ('part of the games were not priced: ' + failed).slice(0, 500); }
+      else B.error = failed.slice(0, 500);
     }
+    if (token && NV_SCAN_FILE) { const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE); for (let i = 1; i <= n; i++) fsx.unlink(path.join(dir, `shard_${token}_${i}.json`), () => {}); }
     nvSaveBoards();
     nvKNext();
   };
-  proc.on('error', e => end('scan could not start: ' + e.message));
-  proc.on('close', () => end(''));
-  kSet(name, { proc, key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: !!auto, stop: () => { end('', true); proc.kill(); } });
+  for (const P of parts) {
+    P.proc.stdout.on('data', chunk => {
+      P.buf += chunk;
+      for (let i; (i = P.buf.indexOf('\n')) >= 0; P.buf = P.buf.slice(i + 1)) {
+        try { onEvent(JSON.parse(P.buf.slice(0, i)), P); } catch (_) { /* not an event line */ }
+      }
+    });
+    P.proc.stderr.on('data', c => { P.err = (P.err + c).slice(-4000); });
+    P.proc.on('error', e => { P.err = 'scan could not start: ' + e.message; P.closed = true; if (parts.every(x => x.closed)) end(''); });
+    P.proc.on('close', () => { P.closed = true; if (parts.every(x => x.closed)) end(''); });
+  }
+  kSet(name, { proc: parts[0].proc, procs: parts.map(P => P.proc), key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: !!auto, by: by ? by.id : null, own: true,
+               acct: vias[0], accts: vias, stop: () => { end('', true); killAll(); } });
 }
 
 // Players who are out: ESPN's injury report for the NFL and the NBA, read
@@ -3192,7 +3262,9 @@ const nvCycleBoards = () => NV_CYCLE_BOARDS.filter(b => !NV_CYCLE || !NV_CYCLE.s
 const nvTabBoards = name => NV_KGROUPS[name] || [name];
 // New combos made on the account in the last 7 days, read from the scripts' ledgers (note_created in scan_kalshi.py)
 // and, for Kalshi, the combos it keeps for reuse (kalshi_combos.json, ticker and when made), read at most every 30 s.
-let NV_CREATED = { at: 0, kalshi: null, polymarket: null };
+// byAcct: Kalshi's by the account whose key made them ('owner', or a member of the Kalshi group: kalshi_created.<id>.json,
+// and the combo cache's third field), each against its own 5,000; kalshi is all of them.
+let NV_CREATED = { at: 0, kalshi: null, polymarket: null, byAcct: {}, byPoly: {} };
 function nvCreated() {
   const now = Date.now();
   if (now - NV_CREATED.at < 30000 || !NV_SCAN_FILE) return NV_CREATED;
@@ -3204,7 +3276,9 @@ function nvCreated() {
     if (book === 'kalshi') for (const v of Object.values(read('kalshi_combos.json'))) if (Array.isArray(v) && Number(v[1]) > cut) seen.add(v[0]);
     return seen.size;
   };
-  NV_CREATED = { at: now, kalshi: count('kalshi'), polymarket: count('polymarket') };
+  const byAcct = require('./kalshiAccounts').createdByAccount(dir, now), byPoly = require('./kalshiAccounts').createdByAccount(dir, now, 'polymarket');
+  // With no member: the one key's count, as before (its tickers across both files, once each).
+  NV_CREATED = { at: now, kalshi: KA.count() ? Object.values(byAcct).reduce((s, n) => s + n, 0) : count('kalshi'), polymarket: KA.count() ? Object.values(byPoly).reduce((s, n) => s + n, 0) : count('polymarket'), byAcct, byPoly };
   return NV_CREATED;
 }
 const nvBook = name => (nvPoly(name) ? 'polymarket' : 'kalshi');   // NFL Ladder 11-18, out again 11-19 (Max: Fetch only, like NBA Ladder), to leave the time to the NFL's Sunday
@@ -3295,12 +3369,27 @@ function nvTabDue(name, wide) {
 }
 // A Kalshi or Polymarket tab's header line: the account's new combos this week against its allowance, when the tab
 // was last priced, and when Auto-scan prices it next (auto: null when Auto-scan doesn't run it).
-function nvTabState(name, wide) {
+// With a Kalshi group (acct: the caller): the pool's keys together (created / cap across keys), the caller's own
+// key's week (mine), and whose key the next pass runs on (next).
+function nvTabState(name, wide, acct) {
   const book = nvBook(name), d = nvTabDue(name, wide), on = nvCycleTabs(book).includes(name) && !!NV_CYCLE && NV_CYCLE.wide === !!wide;
-  return { book, created: nvCreated()[book], cap: NV_COMBO_CAP[book], last: d.last,
-           auto: on ? { in: kRun(name) ? 0 : Math.max(0, d.due), held: nvCycleHeld(book) } : null };
+  const t = { book, created: nvCreated()[book], cap: NV_COMBO_CAP[book], last: d.last,
+              auto: on ? { in: kRun(name) ? 0 : Math.max(0, d.due), held: nvCycleHeld(book) } : null };
+  if (KA.enabled) t.group = true;   // the page's Group link (the owner's invites, before anyone has joined)
+  if (KA.count()) {
+    const cap = NV_COMBO_CAP[book], by = book === 'polymarket' ? nvCreated().byPoly : nvCreated().byAcct;
+    const pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerKeyed(), book), next = nvPassAccts(book, 1);
+    Object.assign(t, { created: pool.reduce((s, a) => s + (by[a.id] || 0), 0), cap: cap * pool.length, keys: pool.length,
+                       mine: acct && pool.some(a => a.id === acct.id) ? { created: by[acct.id] || 0, cap } : null,
+                       split: next.map(a => a.name) });   // the keys the next pass is split between
+  }
+  return t;
 }
-const nvCycleHeld = book => { const n = nvCreated()[book]; return n != null && n >= NV_COMBO_CAP[book] - NV_CYCLE_ROOM[book]; };
+// Auto-scan holds a book's passes near the week's limit: with a Kalshi group, until a pooled key has NV_CYCLE_ROOM left.
+const nvCycleHeld = book => {
+  if (KA.count()) return !nvPassAccts(book, NV_CYCLE_ROOM[book]).length;
+  const n = nvCreated()[book]; return n != null && n >= NV_COMBO_CAP[book] - NV_CYCLE_ROOM[book];
+};
 // The tabs Auto-scan runs on Kalshi and on Polymarket, in the order of its sports.
 const nvCycleTabs = book => (NV_CYCLE && NV_CYCLE.markets ? NV_CYCLE.sports.map(sp => NV_CYCLE_MARKETS[book][sp]).filter(Boolean) : []);
 // Kalshi and Polymarket under Auto-scan: on each slot, when nothing runs there, the tab of the picked sports that has
@@ -3315,8 +3404,11 @@ function nvCycleMarkets() {
     if (book === 'kalshi' && NV_KQUEUE.length) continue;
     const pick = tabs.map(t => ({ t, d: nvTabDue(t, C.wide).due })).filter(x => x.d <= 0).sort((a, b) => a.d - b.d)[0];
     if (!pick) continue;
-    if (NV_KGROUPS[pick.t]) startKalshiGroup(pick.t, C.wide, true);
-    else startNovigScan(pick.t, C.wide, [], true);
+    // on the pooled key with the most of its week left (a Kalshi group), the owner's otherwise
+    // (a Kalshi group: split between every pooled key with Auto-scan's room left; one of them for a single board)
+    const accts = nvPassAccts(book, NV_CYCLE_ROOM[book]), who = { accts, acct: accts[0], by: null };
+    if (NV_KGROUPS[pick.t]) startKalshiGroup(pick.t, C.wide, true, who);
+    else startNovigScan(pick.t, C.wide, [], true, 0, 0, false, who);
   }
 }
 // next: the board the cycle will price next and how long until then (ms; 0
@@ -3352,6 +3444,31 @@ const NV_SCAN_KEY = (process.env.NOVIG_SCAN_KEY || '').trim();
 const NV_KALSHI_KEY = (process.env.KALSHI_TAB_KEY || '').trim();
 const NV_KALSHI_ON = NV_KALSHI_KEY.length >= 8 && NV_KALSHI_KEY !== NV_SCAN_KEY;
 if (!NV_KALSHI_ON) console.log('[kalshi] boards off: ' + (NV_KALSHI_KEY ? 'KALSHI_TAB_KEY must be 8 characters or more and not the scanner\'s passcode' : 'no KALSHI_TAB_KEY set'));
+// The Kalshi group (Max, 12-4: "a group of us are all using the tool. We must share scans"; docs/kalshi_group_plan.md).
+// Each member has a Kalshi passcode of their own and their own Kalshi key (kalshiAccounts.js): a Kalshi pass runs on
+// the pooled key with the most of its week left, and a bet, the positions and the API tier use the
+// caller's own key. KALSHI_TAB_KEY is the owner, with the server's own key. With no member, nothing changes.
+// KALSHI_VAULT_KEY (16+ characters) encrypts the members' keys; without it there is no group.
+const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null, vaultKey: process.env.KALSHI_VAULT_KEY,
+  ownerPass: NV_KALSHI_KEY, scanPass: NV_SCAN_KEY, ownerName: (process.env.KALSHI_OWNER_NAME || 'Owner').trim(), ownerKeyId: process.env.KALSHI_KEY_ID || '',
+  ownerPolyKeyId: process.env.POLYMARKET_KEY_ID || '', ownerPolyKeyed: !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY) });
+if (KA.count()) console.log(`[kalshi] group: ${KA.count()} member(s)` + (KA.enabled ? '' : ' — KALSHI_VAULT_KEY not set: their keys can\'t be read'));
+const nvOwnerKeyed = () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim());
+// A child process asking Kalshi as this account: its environment (the owner's is the server's own), or null when a
+// member's key can't be read.
+const nvAcctEnv = (acct, extra) => { const e = KA.env(acct || KA.owner); return e ? Object.assign(e, extra || {}) : null; };
+// The key a Kalshi pass runs on: the pool's with the most of its week left (room: what it must have left, for
+// Auto-scan). The owner's when there is no member.
+const nvPassAcct = (room, book) => (!KA.count() ? KA.owner : book === 'polymarket'
+  ? KA.pick(nvCreated().byPoly, NV_COMBO_CAP.polymarket, nvPolyKeyed(), room || 0, 'polymarket')
+  : KA.pick(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerKeyed(), room || 0));
+// Every pooled key of a book with at least `room` of its week left, the most left first: the keys a group tab's pass
+// is split between. The owner's alone when there is no member.
+const nvPassAccts = (book, room) => (!KA.count() ? [KA.owner] : book === 'polymarket'
+  ? KA.pickAll(nvCreated().byPoly, NV_COMBO_CAP.polymarket, nvPolyKeyed(), room || 0, 'polymarket')
+  : KA.pickAll(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerKeyed(), room || 0));
+// May this caller stop this pass? Anyone, as before, when there is no member; else the one who started it, or the owner.
+const nvMayStop = (R, acct) => !KA.count() || !R || !R.own || (!!acct && (acct.owner || (!!R.by && R.by === acct.id)));
 // Wrong passcodes are counted per caller address and per passcode: after 5 in 15 minutes that
 // address is refused for 15 minutes, right passcode or not (429). A request with no passcode
 // on it is not a guess. The 0.8 s wait on a wrong answer stays.
@@ -3365,7 +3482,8 @@ function nvCheck(req, kind, quiet, header) {   // quiet: a wrong passcode is ref
   const k = kind + ':' + (req.ip || ''), now = Date.now(), g = NV_GUESS.get(k);
   if (g && g.until > now) return { ok: false, code: 429, body: { error: 'too many wrong passcodes: try again in ' + Math.ceil((g.until - now) / 60000) + ' min', kind, wait: g.until - now } };
   if (!got) return Object.assign({ ok: false }, no);
-  if (nvSame(got, want)) { NV_GUESS.delete(k); return { ok: true }; }
+  if (nvSame(got, want)) { NV_GUESS.delete(k); return { ok: true, acct: kind === 'kalshi' ? KA.owner : null }; }
+  if (kind === 'kalshi') { const m = KA.identify(got); if (m) { NV_GUESS.delete(k); return { ok: true, acct: m }; } }   // a member of the group
   if (quiet) return Object.assign({ ok: false }, no);
   const n = g && now - g.since < NV_GUESS_MS ? g : { n: 0, since: now, until: 0 };
   if (++n.n >= NV_GUESS_MAX) { n.until = now + NV_GUESS_MS; n.n = 0; n.since = now; console.log('[passcode] ' + kind + ': ' + NV_GUESS_MAX + ' wrong from ' + req.ip + ', refused for 15 min'); }
@@ -3374,7 +3492,33 @@ function nvCheck(req, kind, quiet, header) {   // quiet: a wrong passcode is ref
   return Object.assign({ ok: false, slow: true }, no);
 }
 const nvDeny = (res, c) => { const go = () => res.status(c.code).json(c.body); if (c.slow) setTimeout(go, 800); else go(); return false; };
-const nvKalshiAuth = (req, res) => { const c = nvCheck(req, 'kalshi'); return c.ok || nvDeny(res, c); };
+// The caller's account ({ id, name, owner }) behind the Kalshi passcode, or false (refused).
+const nvKalshiAuth = (req, res) => { const c = nvCheck(req, 'kalshi'); return c.ok ? c.acct : nvDeny(res, c); };
+// The same, for what only the owner's account does (bet history, Pikkit, Polymarket bets): a member is refused.
+const nvOwnerAuth = (req, res) => {
+  const a = nvKalshiAuth(req, res);
+  if (!a || a.owner) return a;
+  res.status(403).json({ error: 'Only the owner can use this: it runs on the owner\'s own account.', owner: false });
+  return false;
+};
+// What a board's answer says for the Kalshi group (only with a member; nothing otherwise, so the page is as before):
+//   me    the caller ({ id, name, owner })
+//   pass  the tab's last pass: when it started, who pressed Fetch (by, byName; none for Auto-scan) and whose key it ran on
+//   run   the pass running on this tab's slot: who started it, and whether the caller may stop it
+//   stopRefused / ownerOnly  a Stop or a Fetch this request asked for and didn't get, and why
+function nvGroupBits(keys, R, acct, stopRefused, ownerOnly) {
+  if (!KA.count() || !acct) return {};
+  let P = null;
+  for (const k of keys) { const B = NV_BOARDS.get(k); if (B && B.started && (!P || B.started > P.started)) P = { started: B.started, p: B.pass || {} }; }
+  const out = { me: { id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner } };
+  if (P) out.pass = { started: P.started, by: P.p.by || null, byName: KA.nameOf(P.p.by) || null, auto: !!P.p.auto, via: P.p.via || null,
+                      viaName: (P.p.vias || (P.p.via ? [P.p.via] : [])).map(KA.nameOf).filter(Boolean).join(', ') || null };
+  if (R && keys.some(k => R.key === k || (R.keys || []).includes(k))) out.run = { by: R.by || null, byName: KA.nameOf(R.by) || (R.auto ? 'Auto-scan' : null), auto: !!R.auto, canStop: nvMayStop(R, acct) };
+  else if (R) out.run = { other: true, byName: KA.nameOf(R.by) || (R.auto ? 'Auto-scan' : null), canStop: nvMayStop(R, acct) };
+  if (stopRefused) out.stopRefused = stopRefused;
+  if (ownerOnly) out.ownerOnly = ownerOnly;
+  return out;
+}
 app.get('/api/nba/novig-scan', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -3390,7 +3534,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // a device holding an old Kalshi passcode was locked out by its own polls. Everywhere it does open
   // something (a Kalshi, Ladder or group board, the All tab) a wrong one counts, as before.
   const kNeeded = nvKalshi(league) || nvKGated(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
-  const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok;
+  const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok, acct = kc.ok ? kc.acct : null;
   if (nvKalshi(league) && !kalshiOk) return nvDeny(res, kc);
   // The other books' prices on a row (row.books) are behind the Kalshi passcode, as their boards are. The Novig
   // page holds it without opening those boards and sends it as X-Kalshi-Peek, for the prices alone: the All tab
@@ -3407,7 +3551,14 @@ app.get('/api/nba/novig-scan', (req, res) => {
   let RUN = group ? kRun(req.query.league) : nvOwnSlot(league) && req.query.league !== 'all' ? kRun(league) : NV_RUN;
   const busyName = () => (RUN ? RUN.key.split(':')[0] : null);
   // One pass at a time (Novig's limit is per IP), and only when asked.
-  if (req.query.stop === '1' && RUN) { RUN.stop(); RUN = null; }   // (null: "Stop X and fetch" starts its pass in this same request)
+  // With a Kalshi group, only the member who started a pass, or the owner, stops it (kshock, 12-4: someone else's
+  // Fetch shouldn't pull the list out from under you); anyone else's Stop is not done, and the answer says whose it is.
+  let stopRefused = null;
+  if (req.query.stop === '1' && RUN && !nvMayStop(RUN, acct)) { stopRefused = KA.nameOf(RUN.by) || 'Auto-scan'; req.query.now = '0'; }
+  else if (req.query.stop === '1' && RUN) { RUN.stop(); RUN = null; }   // (null: "Stop X and fetch" starts its pass in this same request)
+  // A Polymarket pass runs on the group's Polymarket keys: a member Fetches there once they have added one of their own.
+  let ownerOnly = null;
+  if (req.query.now === '1' && nvPoly(req.query.league) && acct && !acct.owner && !KA.hasPoly(acct)) { ownerOnly = 'Polymarket scans run on the group\'s Polymarket keys: add your own Polymarket key on the Group page to Fetch here.'; req.query.now = '0'; }
   nvOutRefresh();
   // league=all[&min=EV%]: the page's All tab. Every board's rows at that EV
   // or better whose game hasn't started, each tagged with its board, and
@@ -3418,9 +3569,9 @@ app.get('/api/nba/novig-scan', (req, res) => {
     // Every board in it is emptied at the press, not when its turn comes (Max, 11-27: old ones
     // don't go away when you hit Fetch): the list holds only what this Fetch has priced.
     if (group && req.query.now === '1' && !kRun(req.query.league)) {
-      for (const league of group) nvBoard(`${league}:${wide ? 1 : 0}`).rows.clear();
+      for (const league of group) { const B = nvBoard(`${league}:${wide ? 1 : 0}`); nvPassClear(`${league}:${wide ? 1 : 0}`, B); }
       nvSaveBoards();
-      startKalshiGroup(req.query.league, wide);   // one pass over all of them, player by player (it was one board after another)
+      startKalshiGroup(req.query.league, wide, false, { by: acct && KA.count() ? acct : null });   // one pass over all of them, player by player (it was one board after another)
     }
     const floor = Number.isFinite(parseFloat(req.query.min)) ? parseFloat(req.query.min) / 100 : 0;
     const boards = [], rows = [];
@@ -3443,8 +3594,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
     }
     if (group) {
       const mine = boards.some(b => b.scanning || b.queued);
-      return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, tab: nvTabState(req.query.league, wide), busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
-                        boards, rows, out, cycle: nvCycleState() });
+      return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, tab: nvTabState(req.query.league, wide, acct), busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
+                        boards, rows, out, cycle: nvCycleState(), ...nvGroupBits(group.map(l => `${l}:${wide ? 1 : 0}`), kRun(req.query.league), acct, stopRefused, ownerOnly) });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
                       boards, rows, out, cycle: nvCycleState(), ...(peek === null ? {} : { peek }) });
@@ -3454,7 +3605,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
   const key = `${league}:${wide ? 1 : 0}`, B = nvBoard(key);
   const other = events.join() !== (B.events || []).join();   // other games than the last pass: no minute's wait
   const ladder = NV_LADDERS.includes(league);
-  if (req.query.now === '1' && !RUN && (B.stopped || other || now - Math.max(B.finished, B.started) > NV_SCAN_NOW_MS)) startNovigScan(league, wide, events, false, 0, 0, ladder && kalshiOk);
+  if (req.query.now === '1' && !RUN && (B.stopped || other || now - Math.max(B.finished, B.started) > NV_SCAN_NOW_MS)) startNovigScan(league, wide, events, false, 0, 0, ladder && kalshiOk, { by: acct && KA.count() ? acct : null });
   // read again: the pass this request has just started is running (the page drops its Fetch on "scanning")
   if (!group && req.query.league !== 'all') RUN = nvOwnSlot(league) ? kRun(league) : NV_RUN;
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
@@ -3465,7 +3616,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
     seconds: B.seconds, error: B.error, books: B.books || null, events: B.events || [], before: B.before || 0, rows: shown,
     out: B.rows.size - shown.length, cycle: nvCycleState(), why: B.why || {}, ...(peek === null ? {} : { peek }),
     ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
-    ...(nvKalshi(league) ? { tab: nvTabState(league, wide) } : {}),
+    ...(nvKalshi(league) ? { tab: nvTabState(league, wide, acct) } : {}),
+    ...(kalshiOk ? nvGroupBits([key], RUN, acct, stopRefused, ownerOnly) : {}),
     // A Ladder board: did its last pass ask Kalshi too, and why not if it could not.
     ...(ladder ? { kalshi: !!B.kalshi, knote: B.knote || null } : {}),
   });
@@ -3500,7 +3652,11 @@ app.post('/api/nba/clear-rows', (req, res) => {
     leagues = l === 'all' ? NV_ALL_BOARDS.filter(x => !nvKalshi(x)) : Object.prototype.hasOwnProperty.call(NV_KGROUPS, l) ? NV_KGROUPS[l] : l === 'nba' || NV_LEAGUES.includes(l) ? [l] : null;
     if (!leagues) return res.status(400).json({ error: 'unknown board' });
   }
-  if (leagues.some(l => nvKalshi(l) || nvKGated(l))) { const kc = nvCheck(req, 'kalshi'); if (!kc.ok) return nvDeny(res, kc); }
+  if (leagues.some(l => nvKalshi(l) || nvKGated(l))) {
+    const kc = nvCheck(req, 'kalshi'); if (!kc.ok) return nvDeny(res, kc);
+    // the boards are everyone's in a Kalshi group: only the owner empties them
+    if (KA.count() && !kc.acct.owner) return res.status(403).json({ error: 'Clear all empties these boards for the whole group: only the owner can.' });
+  }
   let cleared = 0;
   for (const l of leagues) {
     const k = `${l}:${wide}`, B = NV_BOARDS.get(k);
@@ -3508,7 +3664,7 @@ app.post('/api/nba/clear-rows', (req, res) => {
     const R = nvOwnSlot(l) ? kRun(l) : NV_RUN, live = !!R && (R.key === k || (R.keys || []).includes(k));
     for (const [key, r] of [...B.rows]) {
       if (live && B.started && r.at * 1000 >= B.started) continue;   // priced by the pass running now
-      B.rows.delete(key); cleared++;
+      nvGone(k, r); B.rows.delete(key); cleared++;
     }
     if (!live) B.why = {};
   }
@@ -3522,20 +3678,22 @@ app.get('/api/nba/best', (req, res) => {
   if (!sc.ok) return nvDeny(res, sc);
   const kc = nvCheck(req, 'kalshi');
   if (!kc.ok) return nvDeny(res, kc);
+  const acct = kc.acct, grp = KA.count() > 0;
   const sport = NV_BEST[req.query.sport] ? req.query.sport : 'nba', sp = NV_BEST[sport], wide = req.query.wide === '1', now = Date.now();
   // each book's pass: the run in its slot, if it is one of this sport's
   const runs = { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),
                  kalshi: () => (kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => NV_KGROUPS[sp.kalshi].includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),
                  polymarket: () => (kRun(sp.polymarket) && (kRun(sp.polymarket).keys || [kRun(sp.polymarket).key]).some(k => NV_KGROUPS[sp.polymarket].includes(k.split(':')[0])) ? kRun(sp.polymarket) : null),
                  prophetx: () => (kRun(sp.prophetx) && kRun(sp.prophetx).key === `${sp.prophetx}:${wide ? 1 : 0}` ? kRun(sp.prophetx) : null) };
-  if (req.query.stop === '1') for (const b of NV_BOOKS4) { const R = runs[b](); if (R) R.stop(); }
+  if (req.query.stop === '1') for (const b of NV_BOOKS4) { const R = runs[b](); if (R && nvMayStop(R, acct)) R.stop(); }   // (a Kalshi group: only the starter's or the owner's)
   const started = [];
   if (req.query.now === '1') {
     // a book whose slot is busy with another board is left alone (said in its line), not stopped
     if (!NV_RUN) { startNovigScan(sp.novig[0], wide, [], false, 0, 0, false); started.push('novig'); }
-    for (const b of ['kalshi', 'polymarket']) if (!kRun(sp[b])) {
-      for (const l of NV_KGROUPS[sp[b]]) nvBoard(`${l}:${wide ? 1 : 0}`).rows.clear();
-      startKalshiGroup(sp[b], wide); started.push(b);
+    // (a member of a Kalshi group starts Polymarket only with a Polymarket key of their own in the group)
+    for (const b of ['kalshi', 'polymarket']) if (!kRun(sp[b]) && !(b === 'polymarket' && grp && !acct.owner && !KA.hasPoly(acct))) {
+      for (const l of NV_KGROUPS[sp[b]]) { const B = nvBoard(`${l}:${wide ? 1 : 0}`); nvPassClear(`${l}:${wide ? 1 : 0}`, B); }
+      startKalshiGroup(sp[b], wide, false, { by: grp ? acct : null }); started.push(b);
     }
     if (!kRun(sp.prophetx)) { startNovigScan(sp.prophetx, wide, [], false, 0, 0, false); started.push('prophetx'); }
     nvSaveBoards();
@@ -3682,8 +3840,9 @@ function nvBetsAuth(req, res) {
 let NV_REQUOTE = false;
 // cb(error text or null, the new row, http status for the error)
 // kalshi: a Ladder row is also asked of Kalshi (the request carried the Kalshi passcode).
-function nvRequote(league, wide, key, cb, kalshi) {
-  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
+// acct: the caller (a Kalshi group): a Kalshi or Polymarket row, and a Ladder row's Kalshi ask, are asked on their key.
+function nvRequote(league, wide, key, cb, kalshi, acct) {
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);   // (a row since taken off: its kept copy, for a list someone is still reading)
   if (!row) return cb('that slip is no longer on the board', null, 404);
   const onKalshi = nvKalshi(league), onPx = nvPx(league);   // ProphetX too since 12-3 (Max: "dont treat any board different than the other")
   if (NV_OWN_SCRIPT[league] && !onKalshi && !onPx) return cb('one slip can\'t be re-priced on this board: press Fetch', null, 400);
@@ -3695,7 +3854,10 @@ function nvRequote(league, wide, key, cb, kalshi) {
   let out = '', err = '', done = false, timer = null;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
   let proc;
-  try { proc = require('child_process').spawn(PYTHON, args, { stdio: ['pipe', 'pipe', 'pipe'] }); }
+  const env = onKalshi || (kalshi && NV_LADDERS.includes(league)) ? nvAcctEnv(acct) : process.env;
+  if (!env) return finish('your key can\'t be read: add it again on the Group page', null, 409);
+  if (nvPoly(league) && acct && !acct.owner && !KA.hasPoly(acct)) return finish('a Polymarket slip is asked on your own Polymarket key: add one on the Group page', null, 409);
+  try { proc = require('child_process').spawn(PYTHON, args, { stdio: ['pipe', 'pipe', 'pipe'], env }); }
   catch (e) { return finish('could not start: ' + e.message, null, 502); }
   timer = setTimeout(() => { proc.kill(); finish((nvPoly(league) ? 'Polymarket' : onKalshi ? 'Kalshi' : onPx ? 'ProphetX' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
   proc.stdout.on('data', c => { out += c; });
@@ -3706,7 +3868,8 @@ function nvRequote(league, wide, key, cb, kalshi) {
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (!r || r.error || !r.key) return finish((r && r.error) || err.trim().split('\n').pop() || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
     r.type = 'row';
-    if (B.rows.has(r.key)) { B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
+    if (B && B.rows.has(r.key)) { if (B.rows.get(r.key).via && KA.count() && acct) r.via = acct.id; B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
+    else { const g = NV_GONE.get(`${league}:${wide ? 1 : 0}|${r.key}`); if (g) g.row = r; }
     nvBookNote(league, r);
     nvAlert(league, wide, r);
     finish(null, r);
@@ -3729,6 +3892,9 @@ const NV_KBET_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'kalsh
 // ok: the button's side was seen right on the real exchange 11-16 (a $2 bet, $1.88 in, on the Yes side),
 // so no $2 test is asked for any more. The position is still read after every bet.
 let NV_KBET = { ok: true, off: '' }, NV_KBET_BUSY = false;
+// A Kalshi group: a member's bet is on their own key, one at a time each (the owner's is NV_KBET_BUSY), and their
+// Bet button's off switch is kept with them (kalshiAccounts setBetOff).
+const NV_KBET_MBUSY = new Set();
 try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs').readFileSync(NV_KBET_FILE, 'utf8'))); } catch (_) { /* no bet placed yet */ }
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
 app.post('/api/nba/kalshi-bet', (req, res) => {
@@ -3739,9 +3905,15 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const ladder = NV_LADDERS.includes(league);
   if (!nvKalshi(league) && !ladder) return res.status(423).json({ error: 'locked' });
   if (nvPoly(league)) return res.status(400).json({ error: 'A Polymarket slip is not bought from here: open it on Polymarket.' });
-  if (!nvKalshiAuth(req, res)) return;
-  if (NV_KBET.off) return res.status(409).json({ error: 'Betting is off: ' + NV_KBET.off });
-  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  const mem = !acct.owner;   // a member of the Kalshi group: bought on their own account
+  const off = mem ? KA.betOff(acct) : NV_KBET.off;
+  if (off) return res.status(409).json({ error: 'Betting is off: ' + off });
+  const benv = nvAcctEnv(acct);
+  if (!benv) return res.status(409).json({ error: 'Your Kalshi key can\'t be read: add it again on the Group page.' });
+  // (a row since taken off by someone else's Fetch: its kept copy, for a list still being read; the price is asked again anyway)
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
   // A Ladder row (Max, 11-27: the bet button for Kalshi if better on Kalshi): the same slip bought on
   // Kalshi, on the markets its last Kalshi look found (kalshi_legs). Its fair value is the Novig
@@ -3758,16 +3930,16 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   }
   if (!(stake >= 1) || !(x > 1)) return res.status(400).json({ error: 'a stake of $1 or more and the row\'s price are needed' });
   // Until one bet has been seen on the Yes side, a press stakes $2 whatever was asked for.
-  const first = !NV_KBET.ok;
+  const first = !mem && !NV_KBET.ok;
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_KBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_KBET_MAX}` });
-  if (NV_KBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
-  NV_KBET_BUSY = true;
+  if (mem ? NV_KBET_MBUSY.has(acct.id) : NV_KBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
+  if (mem) NV_KBET_MBUSY.add(acct.id); else NV_KBET_BUSY = true;
   let out = '', err = '', done = false, timer = null, proc;
-  const finish = (code, body) => { if (done) return; done = true; NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
-  try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
+  try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'], env: benv }); }
   catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); nvKposStale(); finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
+  timer = setTimeout(() => { proc.kill(); nvKposStale(acct); finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
@@ -3778,20 +3950,27 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     // Railway answers when the server is down, and left no trace. No JSON at all is the script failing (502).
     if (!r) { console.log('[kalshi-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }
     if (r.error || !r.bet) {
-      console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvKposStale();
+      console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error, ...(mem ? { who: acct.name } : {}) })); nvKposStale(acct);
       // The press read the legs again (Max, 12-3: the row stayed at +9.7% with BET $115 under "not bet: ... -0.5%"):
       // that row goes on the board and back to the page, so the row shows what the refusal says.
-      const fresh = !ladder && r.row && r.row.key != null && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
+      const fresh = !ladder && r.row && r.row.key != null && B && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
       if (fresh) { fresh.type = 'row'; B.rows.set(String(fresh.key), fresh); nvSaveBoards(); }
       return finish(409, fresh ? { error: r.error || 'no answer', row: fresh, now: Date.now() } : { error: r.error || 'no answer' });
     }
-    if (r.bet.side === 'yes') NV_KBET.ok = true;
-    else if (r.bet.side === 'no') NV_KBET.off = 'the last bet landed on the No side of the combo. Close that position on Kalshi; the button stays off until this is fixed in the code.';
-    nvKbetSave();
-    nvKposStale();   // the next read of positions is fresh
-    console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip }));
-    nvKlogAdd(r.bet, league, ladder ? row : r.row || row);   // for the Open bets page: the slip as it was priced when bought
-    nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row);   // and for the Bet history page: kept for good
+    const noSide = 'the last bet landed on the No side of the combo. Close that position on Kalshi; the button stays off until this is fixed in the code.';
+    if (mem) { if (r.bet.side === 'no') KA.setBetOff(acct, noSide); }
+    else {
+      if (r.bet.side === 'yes') NV_KBET.ok = true;
+      else if (r.bet.side === 'no') NV_KBET.off = noSide;
+      nvKbetSave();
+    }
+    nvKposStale(acct);   // the next read of positions is fresh
+    console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
+    // The Open bets and Bet history pages are the owner's: a member's bet is on their own account, not in these.
+    if (!mem) {
+      nvKlogAdd(r.bet, league, ladder ? row : r.row || row);   // for the Open bets page: the slip as it was priced when bought
+      nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row);   // and for the Bet history page: kept for good
+    }
     if (ladder) {
       // The Ladder row stays Novig's row: only Kalshi's price on it is new (what the bet was taken at).
       if (r.bet.x > 1 && row.fair_x > 1) {
@@ -3800,10 +3979,10 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
         delete row.kalshi_why;
         nvSaveBoards();
       }
-      return finish(200, { bet: r.bet, row, first, off: NV_KBET.off, now: Date.now() });
+      return finish(200, { bet: r.bet, row, first, off: mem ? KA.betOff(acct) : NV_KBET.off, now: Date.now() });
     }
-    if (r.row && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
-    finish(200, { bet: r.bet, row: r.row, first, off: NV_KBET.off, now: Date.now() });
+    if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count()) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
+    finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct) : NV_KBET.off, now: Date.now() });
   });
   proc.stdin.on('error', () => {});
   proc.stdin.end(JSON.stringify({ row: betRow, stake, min_x: x * 0.99, min_ev: 0 }));
@@ -3827,22 +4006,29 @@ app.post('/api/nba/poly-bet', (req, res) => {
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
   const x = Number((req.body || {}).x);
   if (!nvPoly(league)) return res.status(400).json({ error: 'not a Polymarket board' });
-  if (!nvKalshiAuth(req, res)) return;
-  if (!process.env.POLYMARKET_KEY_ID || !process.env.POLYMARKET_SECRET_KEY) return res.status(503).json({ error: 'Polymarket key not set on the server' });
-  if (NV_PBET.off) return res.status(409).json({ error: 'Polymarket betting is off: ' + NV_PBET.off });
-  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  // A member of the Kalshi group buys on their own Polymarket account, never the owner's.
+  const mem = !acct.owner;
+  if (mem ? !KA.hasPoly(acct) : !nvPolyKeyed()) return res.status(mem ? 409 : 503).json({ error: mem ? 'Add your own Polymarket key on the Group page to bet on Polymarket from here.' : 'Polymarket key not set on the server' });
+  const poff = mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off;
+  if (poff) return res.status(409).json({ error: 'Polymarket betting is off: ' + poff });
+  const penv = nvAcctEnv(acct);
+  if (!penv) return res.status(409).json({ error: 'Your key can\'t be read: add it again on the Group page.' });
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
   if (!(stake >= 1) || !(x > 1)) return res.status(400).json({ error: 'a stake of $1 or more and the row\'s price are needed' });
-  const first = !NV_PBET.ok;
+  const first = !mem && !NV_PBET.ok;
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_PBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_PBET_MAX}` });
-  if (NV_PBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
-  NV_PBET_BUSY = true;
+  const busyKey = 'p:' + acct.id;
+  if (mem ? NV_KBET_MBUSY.has(busyKey) : NV_PBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
+  if (mem) NV_KBET_MBUSY.add(busyKey); else NV_PBET_BUSY = true;
   let out = '', err = '', done = false, timer = null, proc;
-  const finish = (code, body) => { if (done) return; done = true; NV_PBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
-  try { proc = require('child_process').spawn(PYTHON, [PM_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(busyKey); else NV_PBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
+  try { proc = require('child_process').spawn(PYTHON, [PM_PY, '--bet', '--league', NV_PY_LEAGUE(league)], { stdio: ['pipe', 'pipe', 'pipe'], env: penv }); }
   catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); nvPposStale(); finish(504, { error: 'No answer in 75 seconds. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }, 75 * 1000);
+  timer = setTimeout(() => { proc.kill(); nvPposStale(acct); finish(504, { error: 'No answer in 75 seconds. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }, 75 * 1000);
   proc.stdout.on('data', c => { out += c; });
   proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
   proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
@@ -3851,21 +4037,25 @@ app.post('/api/nba/poly-bet', (req, res) => {
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (!r) { console.log('[poly-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }
     if (r.error || !r.bet) {
-      console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error })); nvPposStale();
+      console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error, ...(mem ? { who: acct.name } : {}) })); nvPposStale(acct);
       // The press read the legs again (Max, 12-3: the row stayed at +9.7% with BET $115 under "not bet: ... -0.5%"):
       // that row goes on the board and back to the page, so the row shows what the refusal says.
-      const fresh = r.row && r.row.key != null && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
+      const fresh = r.row && r.row.key != null && B && B.rows.has(String(r.row.key)) && r.row.slip_x > 1 ? r.row : null;
       if (fresh) { fresh.type = 'row'; B.rows.set(String(fresh.key), fresh); nvSaveBoards(); }
       return finish(409, fresh ? { error: r.error || 'no answer', row: fresh, now: Date.now() } : { error: r.error || 'no answer' });
     }
-    if (r.bet.side === 'yes') NV_PBET.ok = true;
-    else if (r.bet.side === 'no') NV_PBET.off = 'the last bet landed on the wrong side of the combo (a negative position). Close it on Polymarket; the button stays off until this is fixed in the code.';
-    nvPbetSave();
-    console.log('[poly-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip }));
-    nvPposStale();   // the next read of the account is fresh
-    nvLedgerPoly(r.bet, league, r.row || row);   // for the Bet history page: kept for good
-    if (r.row && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
-    finish(200, { bet: r.bet, row: r.row, first, off: NV_PBET.off, now: Date.now() });
+    const wrong = 'the last bet landed on the wrong side of the combo (a negative position). Close it on Polymarket; the button stays off until this is fixed in the code.';
+    if (mem) { if (r.bet.side === 'no') KA.setBetOff(acct, wrong, 'polymarket'); }
+    else {
+      if (r.bet.side === 'yes') NV_PBET.ok = true;
+      else if (r.bet.side === 'no') NV_PBET.off = wrong;
+      nvPbetSave();
+    }
+    console.log('[poly-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
+    nvPposStale(acct);   // the next read of the account is fresh
+    if (!mem) nvLedgerPoly(r.bet, league, r.row || row);   // for the Bet history page (the owner's): kept for good
+    if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
+    finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off, now: Date.now() });
   });
   proc.stdin.on('error', () => {});
   proc.stdin.end(JSON.stringify({ row, stake, min_x: x * 0.99, min_ev: 0 }));
@@ -3876,7 +4066,28 @@ app.post('/api/nba/poly-bet', (req, res) => {
 // clears the copy so the next read is fresh.
 let NV_PPOS = { at: 0, list: [], error: null, busy: null };
 let NV_PPOS_GEN = 0;
-const nvPposStale = () => { NV_PPOS_GEN++; NV_PPOS.at = 0; };
+// A member of the Kalshi group: their own Polymarket account, read with their own key (one state each).
+const NV_PPOS_M = new Map();
+const nvPposStale = acct => { if (acct && !acct.owner) { const P = NV_PPOS_M.get(acct.id); if (P) { P.gen++; P.at = 0; } return; } NV_PPOS_GEN++; NV_PPOS.at = 0; };
+function nvPposReadM(acct) {
+  if (!NV_PPOS_M.has(acct.id)) NV_PPOS_M.set(acct.id, { at: 0, list: [], error: null, busy: null, gen: 0 });
+  const P = NV_PPOS_M.get(acct.id), env = KA.hasPoly(acct) ? nvAcctEnv(acct) : null;
+  if (!env) { Object.assign(P, { at: Date.now(), list: [], error: 'no Polymarket key of yours in the group', busy: null }); return Promise.resolve(P); }
+  if (Date.now() - P.at < 60 * 1000) return Promise.resolve(P);
+  if (!P.busy) {
+    const gen = P.gen;
+    P.busy = new Promise(done => {
+      require('child_process').execFile(PYTHON, [PM_PY, '--positions'], { timeout: 60 * 1000, maxBuffer: 8 << 20, env }, (e, out, err) => {
+        let list = null;
+        try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
+        if (Array.isArray(list)) Object.assign(P, { at: gen === P.gen ? Date.now() : 0, list, error: null, busy: null });
+        else Object.assign(P, { at: Date.now(), error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200), busy: null });
+        done(P);
+      });
+    });
+  }
+  return P.busy;
+}
 const nvPolyKeyed = () => !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY);
 function nvPposRead() {
   if (!nvPolyKeyed()) { NV_PPOS = { at: Date.now(), list: [], error: 'Polymarket key not set on the server', busy: null }; return Promise.resolve(); }
@@ -3897,7 +4108,9 @@ function nvPposRead() {
 }
 app.get('/api/nba/poly-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  if (!nvKalshiAuth(req, res)) return;
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  if (!acct.owner) return nvPposReadM(acct).then(P => res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now() }));
   nvPposRead().then(() => res.json({ positions: NV_PPOS.list, error: NV_PPOS.error, at: NV_PPOS.at, now: Date.now() }));
 });
 // The markets a Polymarket row is on, and the side of each (a sell leg is "no"), as a held combo's legs are keyed.
@@ -3906,36 +4119,50 @@ const nvPolyLegKey = row => (row && row.book === 'polymarket' && Array.isArray(r
 // Kalshi (scan_kalshi.py --positions), for the Kalshi page's "On Kalshi"
 // strip and row lines. Both passcodes. Read once a minute at most; a bet
 // clears the copy so the next read is fresh.
+// NV_KPOS is the owner's account. A Kalshi group's members each have theirs (nvKposOf), read with their own key.
 let NV_KPOS = { at: 0, list: [], error: null, busy: null };
+const NV_KPOS_M = new Map();   // member id -> the same, and its gen
 // Counted up by every bet (nvKposStale): a read of the account that began before a bet holds the list from
 // before it, and is not kept as a fresh one (the page's read 2.5 s after a bet got the old list for a minute).
 let NV_KPOS_GEN = 0;
-const nvKposStale = () => { NV_KPOS_GEN++; NV_KPOS.at = 0; };
-// Resolves once NV_KPOS is no more than a minute old (one read at a time).
-function nvKposRead() {
-  if (Date.now() - NV_KPOS.at < 60 * 1000) return Promise.resolve();
-  if (!NV_KPOS.busy) {
-    const gen = NV_KPOS_GEN;
-    NV_KPOS.busy = new Promise(done => {
-      require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--positions'], { timeout: 45 * 1000, maxBuffer: 4 << 20 }, (e, out, err) => {
+const nvKposOf = acct => {
+  if (!acct || acct.owner) return NV_KPOS;
+  if (!NV_KPOS_M.has(acct.id)) NV_KPOS_M.set(acct.id, { at: 0, list: [], error: null, busy: null, gen: 0 });
+  return NV_KPOS_M.get(acct.id);
+};
+const nvKposStale = acct => { if (!acct || acct.owner) { NV_KPOS_GEN++; NV_KPOS.at = 0; } else { const P = nvKposOf(acct); P.gen++; P.at = 0; } };
+// Resolves once the account's positions are no more than a minute old (one read at a time). acct: the owner's when none.
+function nvKposRead(acct) {
+  const mem = !!acct && !acct.owner, P0 = nvKposOf(acct);
+  if (Date.now() - P0.at < 60 * 1000) return Promise.resolve();
+  if (!P0.busy) {
+    const gen = mem ? P0.gen : NV_KPOS_GEN, env = nvAcctEnv(acct);
+    const set = v => { if (mem) Object.assign(P0, v); else NV_KPOS = v; };
+    P0.busy = new Promise(done => {
+      if (!env) { set({ at: Date.now(), list: [], error: 'your Kalshi key can\'t be read: add it again on the Group page', busy: null }); return done(); }
+      require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--positions'], { timeout: 45 * 1000, maxBuffer: 4 << 20, env }, (e, out, err) => {
         let list = null;
         try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-        if (Array.isArray(list)) NV_KPOS = { at: gen === NV_KPOS_GEN ? Date.now() : 0, list, error: null, busy: null };
-        else NV_KPOS = { at: Date.now(), list: NV_KPOS.list, error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200), busy: null };
+        const fresh = gen === (mem ? P0.gen : NV_KPOS_GEN);
+        if (Array.isArray(list)) set({ at: fresh ? Date.now() : 0, list, error: null, busy: null });
+        else set({ at: Date.now(), list: nvKposOf(acct).list, error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200), busy: null });
         done();
       });
     });
   }
-  return NV_KPOS.busy;
+  return P0.busy;
 }
 // GET /api/nba/kalshi-tier — the Kalshi key's API usage tier and token budgets (scan_kalshi.py --tier).
 // POST the same — asks Kalshi for the permanent Advanced tier first (--upgrade; Max, 12-1: the pass is
 // held to Basic's 100 write tokens a second). Both behind the Kalshi passcode.
 const nvKTier = upgrade => (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  if (!nvKalshiAuth(req, res)) return;
+  const acct = nvKalshiAuth(req, res);   // the caller's own key (a Kalshi group)
+  if (!acct) return;
+  const env = nvAcctEnv(acct);
+  if (!env) return res.status(409).json({ error: 'your Kalshi key can\'t be read: add it again on the Group page' });
   // ?order=1: one 1-cent resting order is placed through the API first and left on the book (scan_kalshi.py --api-order); the page asks before sending it.
-  require('child_process').execFile(PYTHON, [NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'].concat(upgrade && req.query.order === '1' ? ['--api-order'] : []), { timeout: 45 * 1000, maxBuffer: 1 << 20 }, (e, out, err) => {
+  require('child_process').execFile(PYTHON, [NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'].concat(upgrade && req.query.order === '1' ? ['--api-order'] : []), { timeout: 45 * 1000, maxBuffer: 1 << 20, env }, (e, out, err) => {
     let d = null;
     try { d = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
     if (upgrade) console.log('[kalshi] tier upgrade asked', JSON.stringify({ order: d && d.order, answer: d && d.upgrade, tier: d && d.tier, from: req.ip }));
@@ -3944,55 +4171,147 @@ const nvKTier = upgrade => (req, res) => {
 };
 app.get('/api/nba/kalshi-tier', nvKTier(false));
 app.post('/api/nba/kalshi-tier', nvKTier(true));
-// POST /api/nba/kalshi-cashouts — what the makers would pay now for each combo the account holds (Max, 12-1:
-// read cash-outs against the new fair values, where the lines have moved against us). scan_kalshi.py
-// --cashout sends a request for quote sized to the contracts held, reads the answers and withdraws it:
-// nothing is sold. The Open bets page sets each against the bet's value at today's fair value. Both
-// passcodes; one read at a time; the same answer inside 45 seconds; not while a bet is being placed.
-// The page names the combos to ask (Max, 12-1: just the negative EV plays): { tickers: [...] }. With none named, every combo held.
-let NV_CASH = { at: 0, cash: {}, error: null, busy: null, key: '' };
-app.post('/api/nba/kalshi-cashouts', async (req, res) => {
+
+// ---- The Kalshi group (docs/kalshi_group_plan.md): who you are, invites, joining, your key, the members ----
+// Every route is behind the scanner passcode (X-Scan-Key). A member's keys are never sent back.
+// A key as pasted, asked of Kalshi (and of Polymarket, when one is given) before anything is kept: { tier } or { error }.
+let NV_GJOIN = 0;
+function nvKeyTry(f) {
+  const base = Object.assign({}, process.env, { KALSHI_KEY_ID: String(f.keyId || '').trim(), KALSHI_PRIVATE_KEY: String(f.pem || '').trim(), KALSHI_ACCOUNT: '' });
+  delete base.POLYMARKET_KEY_ID; delete base.POLYMARKET_SECRET_KEY;
+  const run = (script, args, env) => new Promise(ok => require('child_process').execFile(PYTHON, [script].concat(args), { timeout: 45 * 1000, maxBuffer: 1 << 20, env }, (e, out, err) => {
+    const last = String(out || '').trim().split('\n').pop();
+    ok({ e, last, err: String(err || (e && e.message) || '').trim().split('\n').pop().slice(0, 300) });
+  }));
+  const kalshi = f.keyId == null && f.pem == null ? Promise.resolve({ tier: null, skip: true }) : run(NV_KALSHI_PY, ['--tier'], base).then(r => {
+    let d = null; try { d = JSON.parse(r.last); } catch (_) { /* below */ }
+    if (d && d.tier && !d.error) return { tier: d.tier };
+    return { error: 'Kalshi did not accept that key: ' + ((d && d.error) || r.err || 'no answer').slice(0, 200) };
+  });
+  const poly = !f.polyKeyId ? Promise.resolve({}) : run(PM_PY, ['--check'], Object.assign({}, base, { POLYMARKET_KEY_ID: String(f.polyKeyId).trim(), POLYMARKET_SECRET_KEY: String(f.polySecret || '').trim() }))
+    .then(r => (/key accepted/.test(r.last) ? {} : { error: 'Polymarket did not accept that key: ' + (r.err || r.last || 'no answer').slice(0, 200) }));
+  return Promise.all([kalshi, poly]).then(([k, p]) => (k.error || p.error ? { error: k.error || p.error } : { tier: k.tier }));
+}
+// The pasted fields a join or a change may carry (nothing else is read).
+const nvGroupFields = b => {
+  const f = {};
+  for (const k of ['name', 'pass', 'keyId', 'pem', 'polyKeyId', 'polySecret']) if (b && b[k] != null) f[k] = String(b[k]).slice(0, 10000);
+  if (b && b.pool != null) f.pool = !!b.pool;
+  return f;
+};
+const nvGroupOff = res => (KA.enabled ? false : (res.status(409).json({ error: 'the group is off: KALSHI_VAULT_KEY is not set on the server', enabled: false }), true));
+// GET /api/kalshi/group/me — who the Kalshi passcode is, and this week's count on their key.
+app.get('/api/kalshi/group/me', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  if (!nvKalshiAuth(req, res)) return;
-  if (NV_KBET_BUSY) return res.status(429).json({ error: 'a bet is being placed: read the cash-outs in a moment' });
-  const want = Array.isArray((req.body || {}).tickers) ? new Set(req.body.tickers.slice(0, 200).map(String)) : null;
-  const key = want ? [...want].sort().join(',') : '*';
-  if (NV_CASH.busy) await NV_CASH.busy;   // one read at a time: another device's, or the last press
-  if ((Date.now() - NV_CASH.at > 45 * 1000 || NV_CASH.key !== key) && !NV_CASH.busy) {
-    NV_CASH.busy = (async () => {
-      await nvKposRead();
-      const held = NV_KPOS.list.filter(h => h.contracts > 0 && (!want || want.has(h.ticker))).map(h => ({ ticker: h.ticker, contracts: h.contracts }));
-      if (NV_KPOS.error && !held.length) return { at: Date.now(), cash: {}, error: 'the account could not be read: ' + NV_KPOS.error };
-      if (!held.length) return { at: Date.now(), cash: {}, error: null };
-      return new Promise(done => {
-        let out = '', err = '', over = false, proc;
-        const end = v => { if (over) return; over = true; clearTimeout(timer); done(v); };
-        try { proc = require('child_process').spawn(PYTHON, [NV_KALSHI_PY, '--cashout'], { stdio: ['pipe', 'pipe', 'pipe'] }); }
-        catch (e) { return done({ at: Date.now(), cash: {}, error: 'could not start: ' + e.message }); }
-        const timer = setTimeout(() => { proc.kill(); end({ at: Date.now(), cash: {}, error: 'no answer in two minutes' }); }, 120 * 1000);
-        proc.stdout.on('data', c => { out += c; });
-        proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-        proc.on('error', e => end({ at: Date.now(), cash: {}, error: 'could not start: ' + e.message }));
-        proc.on('close', () => {
-          let list = null;
-          try { list = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* said below */ }
-          if (!Array.isArray(list)) return end({ at: Date.now(), cash: {}, error: (err.trim().split('\n').pop() || 'no answer').slice(0, 200) });
-          const cash = {};
-          for (const r of list) if (r && r.ticker) cash[r.ticker] = { bid: r.bid > 0 ? r.bid : null, net: r.net > 0 ? r.net : null, x: r.x > 1 ? r.x : null, quotes: r.quotes || 0, why: r.why || null };
-          console.log('[kalshi] cash-outs read: ' + list.length + ' held, ' + list.filter(r => r.bid > 0).length + ' with a bid');
-          end({ at: Date.now(), cash, error: null });
-        });
-        proc.stdin.on('error', () => {});
-        proc.stdin.end(JSON.stringify(held));
-      });
-    })().then(v => { NV_CASH = Object.assign(v, { busy: null, key }); }, e => { NV_CASH = { at: Date.now(), cash: {}, error: e.message, busy: null, key }; });
-  }
-  if (NV_CASH.busy) await NV_CASH.busy;
-  res.json({ cash: NV_CASH.cash, error: NV_CASH.error, at: NV_CASH.at, now: Date.now() });
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  const C = nvCreated(), mine = acct.owner ? null : KA.list().find(m => m.id === acct.id);
+  res.json({ enabled: KA.enabled, members: KA.count(), cap: NV_COMBO_CAP.kalshi, polyCap: NV_COMBO_CAP.polymarket,
+    me: Object.assign({ id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner,
+      created: KA.count() ? (C.byAcct[acct.id] || 0) : C.kalshi, polyCreated: KA.count() ? (C.byPoly[acct.id] || 0) : C.polymarket,
+      keyOk: acct.owner ? nvOwnerKeyed() : !!(mine && mine.keyOk), polyOk: KA.hasPoly(acct) },
+      mine ? { pool: mine.pool, tier: mine.tier, joined: mine.joined, checked: mine.checked, betOff: mine.betOff } : {}) });
+});
+// GET /api/kalshi/group/invite?code= — who an invite is for (the join page); POST { name } makes one (the owner).
+app.get('/api/kalshi/group/invite', (req, res) => {
+  if (!nvBetsAuth(req, res) || nvGroupOff(res)) return;
+  const name = KA.inviteName(String(req.query.code || ''));
+  if (!name) return res.status(404).json({ error: 'that invite is spent or out of date: ask the owner for a new one' });
+  res.json({ name });
+});
+app.post('/api/kalshi/group/invite', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvOwnerAuth(req, res);
+  if (!acct || nvGroupOff(res)) return;
+  const r = KA.invite((req.body || {}).name);
+  if (r.error) return res.status(400).json(r);
+  console.log('[kalshi] group: invite made for ' + r.name);
+  res.json(Object.assign(r, { link: '/kalshi_group.html?invite=' + encodeURIComponent(r.code) }));
+});
+// POST /api/kalshi/group/join { code, name, pass, keyId, pem, polyKeyId?, polySecret?, pool } — the key is asked of
+// Kalshi first; nothing is kept unless it answers. One join at a time.
+app.post('/api/kalshi/group/join', (req, res) => {
+  if (!nvBetsAuth(req, res) || nvGroupOff(res)) return;
+  const b = req.body || {}, f = nvGroupFields(b), code = String(b.code || '');
+  if (!KA.inviteName(code)) return res.status(404).json({ error: 'that invite is spent or out of date: ask the owner for a new one' });
+  if (!f.keyId || !f.pem) return res.status(400).json({ error: 'paste your Kalshi key ID and private key' });
+  if (f.polyKeyId && !f.polySecret) return res.status(400).json({ error: 'paste the Polymarket secret key too, or leave both Polymarket boxes empty' });
+  const why = KA.passWhy(f.pass) || KA.keyWhy(f.keyId, f.pem) || (f.polyKeyId ? KA.polyWhy(f.polyKeyId, f.polySecret) : '');
+  if (why) return res.status(400).json({ error: why });
+  if (NV_GJOIN > Date.now()) return res.status(429).json({ error: 'another key is being checked: try again in a moment' });
+  NV_GJOIN = Date.now() + 60 * 1000;
+  nvKeyTry(f).then(t => {
+    NV_GJOIN = 0;
+    if (t.error) return res.status(400).json({ error: t.error });
+    const r = KA.join(code, Object.assign(f, { tier: t.tier }));
+    if (r.error) return res.status(400).json(r);
+    NV_CREATED.at = 0;
+    console.log('[kalshi] group: ' + r.member.name + ' joined (' + (f.polyKeyId ? 'Kalshi and Polymarket keys' : 'Kalshi key') + ', tier ' + t.tier + ')');
+    res.json({ member: r.member, tier: t.tier });
+  });
+});
+// GET /api/kalshi/group/members — the owner's list: each member's name, whether the key reads, the pool, this week's count.
+app.get('/api/kalshi/group/members', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvOwnerAuth(req, res);
+  if (!acct) return;
+  const C = nvCreated();
+  res.json({ enabled: KA.enabled, cap: NV_COMBO_CAP.kalshi, polyCap: NV_COMBO_CAP.polymarket,
+    owner: { id: 'owner', name: KA.owner.name, keyOk: nvOwnerKeyed(), polyOk: nvPolyKeyed(), created: C.byAcct.owner || 0, polyCreated: C.byPoly.owner || 0 },
+    members: KA.list(C.byAcct).map(m => Object.assign(m, { polyCreated: C.byPoly[m.id] || 0 })) });
+});
+// DELETE /api/kalshi/group/members/:id — the owner takes a member out (their keys are deleted).
+app.delete('/api/kalshi/group/members/:id', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvOwnerAuth(req, res);
+  if (!acct) return;
+  const id = String(req.params.id || ''), name = KA.nameOf(id);
+  if (!KA.ID_RE.test(id) || !KA.remove(id)) return res.status(404).json({ error: 'no such member' });
+  NV_CREATED.at = 0;
+  console.log('[kalshi] group: ' + name + ' removed by the owner');
+  res.json({ removed: id });
+});
+// POST /api/kalshi/group/me { pool?, name?, pass?, keyId?+pem?, polyKeyId?+polySecret? (both '' takes it off) } — a member's own changes.
+app.post('/api/kalshi/group/me', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvKalshiAuth(req, res);
+  if (!acct || nvGroupOff(res)) return;
+  if (acct.owner) return res.status(400).json({ error: 'the owner\'s keys are the server\'s own (KALSHI_KEY_ID, POLYMARKET_KEY_ID)' });
+  const f = nvGroupFields(req.body);
+  if ((f.keyId != null) !== (f.pem != null)) return res.status(400).json({ error: 'paste both the key ID and the private key' });
+  if (f.polyKeyId && !f.polySecret) return res.status(400).json({ error: 'paste the Polymarket secret key too' });
+  const ask = f.keyId != null || f.polyKeyId;
+  if (ask && NV_GJOIN > Date.now()) return res.status(429).json({ error: 'another key is being checked: try again in a moment' });
+  if (ask) NV_GJOIN = Date.now() + 60 * 1000;
+  (ask ? nvKeyTry(f) : Promise.resolve({})).then(t => {
+    if (ask) NV_GJOIN = 0;
+    if (t.error) return res.status(400).json({ error: t.error });
+    const r = KA.update(acct.id, Object.assign(f, t.tier ? { tier: t.tier } : {}));
+    if (r.error) return res.status(400).json(r);
+    if (f.keyId != null) NV_KPOS_M.delete(acct.id);
+    if (f.polyKeyId != null) NV_PPOS_M.delete(acct.id);
+    NV_CREATED.at = 0;
+    res.json({ member: r.member, tier: t.tier || null });
+  });
+});
+// DELETE /api/kalshi/group/me — a member leaves (their keys are deleted).
+app.delete('/api/kalshi/group/me', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  if (acct.owner) return res.status(400).json({ error: 'the owner can\'t leave: take members out instead' });
+  KA.remove(acct.id);
+  NV_KPOS_M.delete(acct.id); NV_PPOS_M.delete(acct.id);
+  NV_CREATED.at = 0;
+  console.log('[kalshi] group: ' + acct.name + ' left');
+  res.json({ left: true });
 });
 app.get('/api/nba/kalshi-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  if (!nvKalshiAuth(req, res)) return;
+  const acct = nvKalshiAuth(req, res);
+  if (!acct) return;
+  // A member of the Kalshi group: their own account's positions, and none of the owner's records.
+  if (!acct.owner) return nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now(), file: [], synced: {} }); });
   // `file`: the open bets a tracker's picture or export file brought in that are no note of a device and not on
   // Kalshi (Max, 12-2, a player's header short of his picture's Novig bets: "Not adding all the bets together
   // for a player"). The page counts them on their player with the positions and its own notes.
@@ -4294,11 +4613,13 @@ async function nvOpenBets(notes, kalshiOk) {
 let NV_REVIEW = { key: '', at: 0, body: null, busy: null };
 app.post('/api/nba/open-bets', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  const kc = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
+  const kc0 = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
+  // The Kalshi account on this page is the owner's: a member of the Kalshi group gets their notes priced without it.
+  const kc = kc0.ok && !kc0.acct.owner ? { ok: false } : kc0;
   if (kc.ok) nvLedgerGrade().catch(() => {});   // a finished game's bets read off the box score (shown at the next load)
   const notes = (req.body || {}).bets;
   const key = require('crypto').createHash('sha256').update(JSON.stringify([kc.ok, notes || null])).digest('hex');
-  const send = () => res.json(Object.assign({}, NV_REVIEW.body, { kalshi: Object.assign({}, NV_REVIEW.body.kalshi, { asked: kc.ok, off: !NV_KALSHI_ON, wrong: !kc.ok && !!req.get('X-Kalshi-Key') && NV_KALSHI_ON }), priced: NV_REVIEW.at }));
+  const send = () => res.json(Object.assign({}, NV_REVIEW.body, { kalshi: Object.assign({}, NV_REVIEW.body.kalshi, { asked: kc.ok, off: !NV_KALSHI_ON, wrong: !kc0.ok && !!req.get('X-Kalshi-Key') && NV_KALSHI_ON }), priced: NV_REVIEW.at }));
   if (NV_REVIEW.key === key && NV_REVIEW.body && Date.now() - NV_REVIEW.at < 60 * 1000) return send();
   if (NV_REVIEW.busy) {
     if (NV_REVIEW.busyKey !== key) return res.status(429).json({ error: 'another review is running: try again in a moment' });
@@ -5192,7 +5513,7 @@ function nvLedgerTrim() {
   for (const b of Object.values(NV_LEDGER)) if (b.row && (b.res || (b.starts ? b.starts : b.at) < now - 86400000)) { delete b.row; n++; }
   if (n) nvLedgerSave();
 }
-const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvKalshiAuth(req, res);
+const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvOwnerAuth(req, res);   // the owner's bets (a member of the Kalshi group is refused)
 // ---- The database (scanDb.js) ----
 // Max, 12-2: "saving every scan into database and matching those up against bets and winners will help ... I want
 // everyone to survive a rebuild. Make a database with all my bets." Every row a pass or a refresh prices, on any
@@ -6027,7 +6348,7 @@ function nvPkFv(xs) {
 // POST /api/nba/pikkit-sgp { league, wide, key }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
 app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
   if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected (My bets, Novig (Pikkit))' });
   const { league, wide, key } = req.body || {};
@@ -6040,7 +6361,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);
   const legs = noOwn ? Promise.resolve('this board prices its slips on a Fetch only')
-    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), NV_LADDERS.includes(league)));
+    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), NV_LADDERS.includes(league), kc.acct || KA.owner));
   let r, legsWhy;
   try { [r, legsWhy] = await Promise.all([nvPkPrice(league, row).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })), legs]); }
   finally { NV_PK_BUSY = false; }
@@ -6299,12 +6620,13 @@ app.get('/api/internal/pikkit-lines', async (req, res) => {
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
-  if (nvKalshi(league) && !nvKalshiAuth(req, res)) return;
+  let acct = null;
+  if (nvKalshi(league) && !(acct = nvKalshiAuth(req, res))) return;
   // A Ladder row is behind the Kalshi passcode, and its refresh asks Kalshi too.
   const kalshi = NV_LADDERS.includes(league);
-  if (kalshi && !nvKalshiAuth(req, res)) return;
+  if (kalshi && !(acct = nvKalshiAuth(req, res))) return;
   const all = nvCheck(req, 'kalshi', true).ok || nvCheck(req, 'kalshi', true, 'X-Kalshi-Peek').ok;   // (quiet: this request was let in above)
-  nvRequote(league, wide, key, (why, row, code) => why ? res.status(code).json({ error: why }) : res.json({ row: nvServe(league, row, all), now: Date.now() }), kalshi);
+  nvRequote(league, wide, key, (why, row, code) => why ? res.status(code).json({ error: why }) : res.json({ row: nvServe(league, row, all), now: Date.now() }), kalshi, acct);
 });
 
 // POST /api/nba/books-fetch { league, wide, key } — the opened row's "Fetch all 4 books" (Max, 12-2: if I hit a
@@ -6317,7 +6639,11 @@ const NV_BOOKS_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'sca
 let NV_BFETCH = false;
 // One slip's Fetch PM: priced again on its own board, then the other three books asked (reply(code, body)). The
 // opened row's button, and the Compare tab's rescans (nvRescan).
-function nvBooksFetch(league, wide, key, reply) {
+function nvBooksFetch(league, wide, key, reply, acct) {
+  // (a member's Fetch PM asks on their own keys: their Kalshi key, and Polymarket only if they added one)
+  const env = nvAcctEnv(acct);
+  if (!env) return reply(409, { error: 'your Kalshi key could not be opened: add it again on the Group page' });
+  const mem = !!(acct && !acct.owner), noPoly = mem && !KA.hasPoly(acct);
   const book = NV_LEAGUES.concat('nba').includes(league) ? nvBook4(league) : null;
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row0 = B && B.rows.get(String(key));
   if (!book || !row0) return reply(404, { error: 'that slip is no longer on the board' });
@@ -6326,11 +6652,12 @@ function nvBooksFetch(league, wide, key, reply) {
   NV_BFETCH = true;
   const ladder = NV_LADDERS.includes(league);
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);   // a board with no ↻ of its own (DK's, off every tab): its book is asked with the others
-  const own = cb => (noOwn ? cb(null) : nvRequote(league, wide, key, why => cb(why || null), ladder));
+  const own = cb => (noOwn || (noPoly && book === 'polymarket') ? cb(noOwn ? null : 'Polymarket is asked on your own Polymarket key: add one on the Group page')
+    : nvRequote(league, wide, key, why => cb(why || null), ladder, acct));
   own(ownWhy => {
     const row = B.rows.get(String(key)) || row0;
     // a Ladder row's ↻ has just asked Kalshi for it
-    const ask = NV_BOOKS4.filter(b => (b !== book || noOwn) && !(ladder && b === 'kalshi' && !ownWhy));
+    const ask = NV_BOOKS4.filter(b => (b !== book || noOwn) && !(ladder && b === 'kalshi' && !ownWhy) && !(noPoly && b === 'polymarket'));
     // The same slip on another book's board (Max, 12-3: a Novig NFL row's Kalshi and Polymarket "—", the slip
     // bought on Polymarket at 3.66x): that board's row carries the book's own markets, and the book is asked by
     // them. The others by the row's own legs (scan_books: Novig's ids, else one player's NBA props by name).
@@ -6351,7 +6678,7 @@ function nvBooksFetch(league, wide, key, reply) {
     const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); reply(code, body); };
     const run = input => new Promise(ok => {
       let out = '', err = '', proc;
-      try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'] }); }
+      try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'], env }); }
       catch (e) { return ok({ err: 'could not start: ' + e.message }); }
       procs.push(proc);
       proc.stdout.on('data', c => { out += c; });
@@ -6398,10 +6725,10 @@ function nvBooksFetch(league, wide, key, reply) {
 }
 app.post('/api/nba/books-fetch', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
   const { league, wide, key } = req.body || {};
-  nvBooksFetch(league, wide, key, (code, out) => res.status(code).json(out));
+  nvBooksFetch(league, wide, key, (code, out) => res.status(code).json(out), kc.acct || KA.owner);
 });
 
 // The Compare tab's rescans (Max, 12-3: "Add a rescan top 10 button. And a rescan player button"): slips queued here and
@@ -6414,6 +6741,7 @@ function nvRescanState() {
   if (!R || (R.done && Date.now() - R.done > 10 * 60000)) return null;
   return { label: R.label, total: R.items.length, i: R.i, ok: R.ok, fail: R.fail, why: R.why.slice(-3), started: R.started, done: R.done || null,
            cur: R.cur ? R.cur.league + '|' + R.cur.key : null, cwho: R.cur ? R.cur.who : null,
+           by: KA.count() && R.acct ? KA.nameOf(R.acct.id) : null,
            queued: R.done ? [] : R.items.slice(R.i + (R.cur ? 1 : 0)).map(it => it.league + '|' + it.key) };
 }
 function nvRescanNext() {
@@ -6428,19 +6756,23 @@ function nvRescanNext() {
     else { R.fail++; R.why.push(`${it.who || it.key}: ${(out && out.error) || 'error ' + code}`); }
     R.i++; R.cur = null;
     setTimeout(nvRescanNext, 300);
-  });
+  }, it.acct || R.acct);
 }
 // POST /api/nba/rescan { items: [{ league, key, who }], label } queues slips; { stop: true } ends the run after the slip
 // being fetched. The same passcodes as Fetch PM.
 app.post('/api/nba/rescan', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
-  const kc = nvCheck(req, 'kalshi').ok ? { ok: true } : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
-  const b = req.body || {};
-  if (b.stop) { if (NV_RESCAN && !NV_RESCAN.done) NV_RESCAN.stop = true; return res.json({ rescan: nvRescanState() }); }
+  const b = req.body || {}, acct = kc.acct || KA.owner;
+  // (each slip is asked on the keys of whoever queued it; a stop, by whoever started the run or the owner)
+  if (b.stop) {
+    if (NV_RESCAN && !NV_RESCAN.done && (!KA.count() || acct.owner || (NV_RESCAN.acct || KA.owner).id === acct.id)) NV_RESCAN.stop = true;
+    return res.json({ rescan: nvRescanState() });
+  }
   const okLeague = NV_LEAGUES.concat('nba');
   const items = (Array.isArray(b.items) ? b.items : []).map(it => ({ league: String((it && it.league) || ''), key: String((it && it.key) || '').slice(0, 300),
-    who: String((it && it.who) || '').slice(0, 60) })).filter(it => okLeague.includes(it.league) && it.key);
+    who: String((it && it.who) || '').slice(0, 60), acct })).filter(it => okLeague.includes(it.league) && it.key);
   if (!items.length) return res.status(400).json({ error: 'no slips to rescan' });
   const label = String(b.label || 'rescan').slice(0, 60);
   const R = NV_RESCAN && !NV_RESCAN.done ? NV_RESCAN : null;
@@ -6453,7 +6785,7 @@ app.post('/api/nba/rescan', (req, res) => {
   }
   const seen = new Set();
   NV_RESCAN = { label, items: items.filter(it => { const k = it.league + '|' + it.key; return seen.has(k) ? false : seen.add(k); }).slice(0, NV_RESCAN_MAX),
-                i: 0, ok: 0, fail: 0, why: [], started: Date.now(), done: 0, cur: null };
+                i: 0, ok: 0, fail: 0, why: [], started: Date.now(), done: 0, cur: null, acct };
   console.log(`[rescan] ${label}: ${NV_RESCAN.items.length} slips`);
   nvRescanNext();
   res.json({ rescan: nvRescanState(), added: NV_RESCAN.items.length });

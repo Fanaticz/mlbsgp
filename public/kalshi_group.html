@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Kalshi group</title>
+<style>
+  /* The Kalshi group (docs/kalshi_group_plan.md): the owner's members and invites, a member's own key, the join form. */
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#aeb8c5; --accent:#f7b13c; --pos:#4cc963; --neg:#ff6b61; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:16px 18px 40px; }
+  h1 { margin:0 0 4px; font-size:18px; }
+  h2 { margin:22px 0 8px; font-size:15px; }
+  .sub, .muted { color:var(--muted); font-size:12.5px; }
+  a { color:var(--accent); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
+  label { display:block; margin:10px 0 4px; font-size:12.5px; color:var(--muted); }
+  input[type=text], input[type=password], textarea { width:100%; background:var(--row); color:var(--txt); border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; }
+  textarea { min-height:110px; font:12px/1.35 ui-monospace,Menlo,monospace; }
+  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 14px; font-size:13px; cursor:pointer; margin-top:10px; }
+  button.quiet { background:transparent; color:var(--muted); border:1px solid var(--line); font-weight:400; }
+  button.bad { background:transparent; color:var(--neg); border:1px solid var(--neg); font-weight:400; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  td button { margin:0; padding:3px 9px; font-size:12px; }
+  .ok { color:var(--pos); } .no { color:var(--neg); }
+  .msg { margin-top:10px; font-size:13px; }
+  .msg.err { color:var(--neg); } .msg.good { color:var(--pos); }
+  .link { word-break:break-all; background:var(--row); border:1px solid var(--line); border-radius:7px; padding:8px 10px; margin-top:8px; font:12px ui-monospace,Menlo,monospace; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row input[type=checkbox] { width:auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kalshi group</h1>
+  <div class="sub">Scans are shared. Each person bets on their own account with their own key. <a href="/?sport=kalshiscan">Back to the scanner</a></div>
+  <div id="app"><div class="card muted">Loading…</div></div>
+</main>
+<script>
+const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey";
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+const INVITE = new URLSearchParams(location.search).get("invite") || "";
+const app = document.getElementById("app");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const num = n => Number(n || 0).toLocaleString();
+const day = ms => ms ? new Date(ms).toLocaleDateString([], { month:"short", day:"numeric" }) : "—";
+const save = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (_) {} };
+
+async function api(method, url, body) {
+  const h = { "X-Scan-Key": KEY };
+  if (KKEY) h["X-Kalshi-Key"] = KKEY;
+  if (body) h["Content-Type"] = "application/json";
+  const r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  const j = await r.json().catch(() => ({}));
+  return { status: r.status, ok: r.ok, j };
+}
+function msg(el, text, good) { el.className = "msg " + (good ? "good" : "err"); el.textContent = text || ""; }
+
+// A passcode box: the scanner's (X-Scan-Key) or the Kalshi one (yours).
+function ask(which, why) {
+  const scan = which === "scan";
+  app.innerHTML = `<div class="card"><div>${esc(why || (scan ? "Enter the scanner passcode." : "Enter your Kalshi passcode."))}</div>
+    <label>${scan ? "Scanner passcode" : "Kalshi passcode"}</label><input type="password" id="pc" autocomplete="current-password" />
+    <button type="button" id="go">Continue</button></div>`;
+  const go = () => { const v = document.getElementById("pc").value.trim(); if (!v) return; if (scan) { KEY = v; save(KEYLS, v); } else { KKEY = v; save(KKEYLS, v); } start(); };
+  document.getElementById("go").onclick = go;
+  document.getElementById("pc").onkeydown = e => { if (e.key === "Enter") go(); };
+  document.getElementById("pc").focus();
+}
+// The answer of a route behind both passcodes: true when it can be used, else the right box is shown.
+function gate(r) {
+  if (r.status === 403 && !r.j.owner && r.j.owner !== false) { KEY = ""; save(KEYLS, ""); ask("scan", "Wrong scanner passcode."); return false; }
+  if (r.status === 423) { if (r.j.off) { app.innerHTML = `<div class="card">${esc(r.j.error)}</div>`; return false; } KKEY = ""; save(KKEYLS, ""); ask("kalshi", "Wrong Kalshi passcode."); return false; }
+  if (r.status === 429) { app.innerHTML = `<div class="card no">${esc(r.j.error)}</div>`; return false; }
+  if (r.status === 503) { app.innerHTML = `<div class="card">The scanner is switched off on the server.</div>`; return false; }
+  return true;
+}
+
+async function start() {
+  if (!KEY) return ask("scan", INVITE ? "You were invited to the Kalshi group. Enter the scanner passcode the owner gave you." : "");
+  if (INVITE) return joinPage();
+  if (!KKEY) return ask("kalshi");
+  const r = await api("GET", "/api/kalshi/group/me");
+  if (!gate(r)) return;
+  if (!r.ok) { app.innerHTML = `<div class="card no">${esc(r.j.error || "error " + r.status)}</div>`; return; }
+  if (r.j.me.owner) ownerPage(r.j); else memberPage(r.j);
+}
+
+// ---- the join form (an invite link) ----
+async function joinPage() {
+  const r = await api("GET", "/api/kalshi/group/invite?code=" + encodeURIComponent(INVITE));
+  if (!gate(r)) return;
+  if (!r.ok) { app.innerHTML = `<div class="card no">${esc(r.j.error || "error " + r.status)}</div>`; return; }
+  app.innerHTML = `<div class="card">
+    <div>Joining as <b>${esc(r.j.name)}</b>. You make your own Kalshi API key: on kalshi.com, Account, then API Keys, then Create key. Kalshi downloads the private key once. Paste it below.</div>
+    <label>Your name</label><input type="text" id="name" value="${esc(r.j.name)}" maxlength="40" />
+    <label>Pick a Kalshi passcode for this tool (8 or more characters). You use it to open the Kalshi pages.</label><input type="password" id="pass" autocomplete="new-password" />
+    <label>The passcode again</label><input type="password" id="pass2" autocomplete="new-password" />
+    <label>Kalshi key ID</label><input type="text" id="kid" autocomplete="off" spellcheck="false" />
+    <label>Kalshi private key (the whole thing, from -----BEGIN to -----END)</label><textarea id="pem" spellcheck="false"></textarea>
+    <label>Polymarket US key ID (optional: needed to scan or bet on Polymarket from here)</label><input type="text" id="pkid" autocomplete="off" spellcheck="false" />
+    <label>Polymarket secret key</label><input type="password" id="psec" autocomplete="off" />
+    <div class="row" style="margin-top:12px"><input type="checkbox" id="pool" checked /><span>Let the group’s scans use my key. Each key has 5,000 new combos a week, and scans are spread across the keys.</span></div>
+    <button type="button" id="join">Join</button><div class="msg" id="m"></div>
+    <div class="muted" style="margin-top:10px">Your keys are stored encrypted on the server. No page ever shows them again. Your bets use only your key. Nobody else can bet on your account.</div></div>`;
+  document.getElementById("join").onclick = async () => {
+    const v = id => document.getElementById(id).value, m = document.getElementById("m"), b = document.getElementById("join");
+    if (v("pass") !== v("pass2")) return msg(m, "The two passcodes don’t match.");
+    b.disabled = true; msg(m, "Checking your key with Kalshi…", true);
+    const body = { code: INVITE, name: v("name"), pass: v("pass"), keyId: v("kid").trim(), pem: v("pem"), pool: document.getElementById("pool").checked };
+    if (v("pkid").trim()) Object.assign(body, { polyKeyId: v("pkid").trim(), polySecret: v("psec").trim() });
+    const r2 = await api("POST", "/api/kalshi/group/join", body);
+    b.disabled = false;
+    if (!r2.ok) return msg(m, r2.j.error || "error " + r2.status);
+    KKEY = body.pass; save(KKEYLS, KKEY);
+    history.replaceState(null, "", location.pathname);
+    location.reload();
+  };
+}
+
+// ---- the owner: members and invites ----
+async function ownerPage(me) {
+  const r = await api("GET", "/api/kalshi/group/members");
+  if (!gate(r)) return;
+  if (!r.ok) { app.innerHTML = `<div class="card no">${esc(r.j.error || "error " + r.status)}</div>`; return; }
+  const d = r.j, cap = d.cap;
+  const line = (m, own) => `<tr><td><b>${esc(m.name)}</b>${own ? ` <span class="muted">(owner)</span>` : ""}</td>
+    <td class="${m.keyOk ? "ok" : "no"}">${m.keyOk ? "OK" : "can’t read"}</td>
+    <td>${m.polyOk ? `<span class="ok">yes</span>` : `<span class="muted">no</span>`}</td>
+    <td>${own ? "yes" : m.pool ? "yes" : `<span class="muted">no</span>`}</td>
+    <td>${num(m.created)} / ${num(cap)}</td>
+    <td>${own ? "" : day(m.joined)}</td>
+    <td>${own ? "" : `<button type="button" class="bad" data-rm="${esc(m.id)}" data-name="${esc(m.name)}">Remove</button>`}</td></tr>`;
+  app.innerHTML = (d.enabled ? "" : `<div class="card no">The group is off: KALSHI_VAULT_KEY is not set on the server. Set it (32+ random characters) to invite members.</div>`) +
+    `<h2>Members</h2><div class="card"><table><tr><th>Name</th><th>Kalshi key</th><th>Polymarket</th><th>In pool</th><th>Combos (7d)</th><th>Joined</th><th></th></tr>
+    ${line(d.owner, true)}${d.members.map(m => line(m)).join("")}</table>
+    ${d.members.length ? "" : `<div class="muted" style="margin-top:8px">No members yet.</div>`}<div class="msg" id="rmm"></div></div>
+    <h2>Invite someone</h2><div class="card">
+    <div class="muted">You get a one-time link that works for 48 hours. Send it to them together with the scanner passcode. They choose their own Kalshi passcode and add their own key.</div>
+    <label>Their name</label><input type="text" id="iname" maxlength="40" ${d.enabled ? "" : "disabled"} />
+    <button type="button" id="inv" ${d.enabled ? "" : "disabled"}>Make invite link</button><div class="msg" id="im"></div><div id="ilink"></div></div>`;
+  document.getElementById("inv").onclick = async () => {
+    const m = document.getElementById("im"), r2 = await api("POST", "/api/kalshi/group/invite", { name: document.getElementById("iname").value });
+    if (!r2.ok) return msg(m, r2.j.error || "error " + r2.status);
+    msg(m, `Invite for ${r2.j.name}, good until ${new Date(r2.j.until).toLocaleString()}. Only this page shows the link, so copy it now:`, true);
+    document.getElementById("ilink").innerHTML = `<div class="link">${esc(location.origin + r2.j.link)}</div>`;
+  };
+  app.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.name}? Their keys are deleted from the server.`)) return;
+    const r2 = await api("DELETE", "/api/kalshi/group/members/" + encodeURIComponent(b.dataset.rm));
+    if (!r2.ok) return msg(document.getElementById("rmm"), r2.j.error || "error " + r2.status);
+    ownerPage(me);
+  });
+}
+
+// ---- a member: their own key, the pool switch, leaving ----
+function memberPage(d) {
+  const me = d.me;
+  app.innerHTML = `<div class="card"><div>You are <b>${esc(me.name)}</b>.</div>
+    <div class="muted">Your Kalshi key: <span class="${me.keyOk ? "ok" : "no"}">${me.keyOk ? "OK" : "can’t be read: add it again below"}</span>${me.tier ? ` · tier ${esc(me.tier)}` : ""} · ${num(me.created)} / ${num(d.cap)} new combos this week<br>
+    Polymarket key: ${me.polyOk ? `<span class="ok">added</span> · ${num(me.polyCreated)} / ${num(d.polyCap)} this week` : `<span class="muted">none: Polymarket scans and bets from here need your own key</span>`}</div>
+    <div class="row" style="margin-top:10px"><input type="checkbox" id="pool" ${me.pool ? "checked" : ""} /><span>Let the group’s scans use my key</span></div><div class="msg" id="pm"></div></div>
+    <h2>Replace your Kalshi key</h2><div class="card">
+    <label>Kalshi key ID</label><input type="text" id="kid" autocomplete="off" spellcheck="false" />
+    <label>Kalshi private key</label><textarea id="pem" spellcheck="false"></textarea>
+    <button type="button" id="ksave">Check and save</button><div class="msg" id="km"></div></div>
+    <h2>Polymarket key</h2><div class="card">
+    <label>Polymarket US key ID</label><input type="text" id="pkid" autocomplete="off" spellcheck="false" />
+    <label>Polymarket secret key</label><input type="password" id="psec" autocomplete="off" />
+    <button type="button" id="psave">Check and save</button>${me.polyOk ? ` <button type="button" class="quiet" id="poff">Remove my Polymarket key</button>` : ""}<div class="msg" id="pkm"></div></div>
+    <h2>Your Kalshi passcode</h2><div class="card">
+    <label>New passcode (8 or more characters)</label><input type="password" id="np" autocomplete="new-password" />
+    <button type="button" id="npsave">Change passcode</button><div class="msg" id="npm"></div></div>
+    <h2>Leave</h2><div class="card"><div class="muted">This deletes your keys from the server. Your bets on Kalshi stay on your account.</div>
+    <button type="button" class="bad" id="leave">Leave the group</button><div class="msg" id="lm"></div></div>`;
+  const $ = id => document.getElementById(id);
+  const send = async (body, out, ok, btn) => {
+    if (btn) btn.disabled = true;
+    msg(out, body.keyId || body.polyKeyId ? "Checking the key…" : "Saving…", true);
+    const r = await api("POST", "/api/kalshi/group/me", body);
+    if (btn) btn.disabled = false;
+    if (!r.ok) { msg(out, r.j.error || "error " + r.status); return false; }
+    msg(out, ok, true); return true;
+  };
+  $("pool").onchange = () => send({ pool: $("pool").checked }, $("pm"), $("pool").checked ? "Your key is in the pool." : "Your key is out of the pool. Scans won’t use it.");
+  $("ksave").onclick = async () => { if (await send({ keyId: $("kid").value.trim(), pem: $("pem").value }, $("km"), "Saved.", $("ksave"))) setTimeout(start, 800); };
+  $("psave").onclick = async () => { if (await send({ polyKeyId: $("pkid").value.trim(), polySecret: $("psec").value.trim() }, $("pkm"), "Saved.", $("psave"))) setTimeout(start, 800); };
+  if ($("poff")) $("poff").onclick = async () => { if (await send({ polyKeyId: "", polySecret: "" }, $("pkm"), "Removed.", $("poff"))) setTimeout(start, 800); };
+  $("npsave").onclick = async () => { const v = $("np").value; if (await send({ pass: v }, $("npm"), "Changed.", $("npsave"))) { KKEY = v; save(KKEYLS, v); } };
+  $("leave").onclick = async () => {
+    if (!confirm("Leave the group? Your keys are deleted from the server.")) return;
+    const r = await api("DELETE", "/api/kalshi/group/me");
+    if (!r.ok) return msg($("lm"), r.j.error || "error " + r.status);
+    KKEY = ""; save(KKEYLS, "");
+    app.innerHTML = `<div class="card">You left the group. Your keys were deleted from the server.</div>`;
+  };
+}
+start();
+</script>
+</body>
+</html>

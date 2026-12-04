@@ -323,6 +323,9 @@
   .tabl { color:var(--muted); }
   .tabl b { color:var(--txt); font-weight:600; }
   .tabl .hot { color:var(--neg); }
+  .tabl a { color:var(--muted); }
+  /* a Kalshi group: why a Stop or a Fetch was refused (gview) */
+  #gview { display:none; margin:6px 0 0; font-size:12.5px; color:var(--accent); }
   /* The All tab gathers every board: no pass of its own, no pair or game filter. */
   /* (Its kind filter shows when the tab has kinds to pick: a Kalshi or Polymarket group's are its boards' together.) */
   body.all #now { display:none !important; }
@@ -428,6 +431,7 @@
 <header>
   <h1>Novig SGP scanner</h1>
   <div class="sub" id="status">Starting…</div>
+  <div id="gview"></div>
 </header>
 <div class="controls">
   <div class="toggle" id="league">
@@ -1678,6 +1682,8 @@ function age(row) {
 // While a pass runs, rows it hasn't re-priced yet are from the pass before: dimmed.
 // On the All tab: the same for the row's own board, and any row over an hour old.
 const isOld = row => {
+  // A Kalshi group's shared board: a row someone's pass hasn't reached yet is not dimmed (each row shows its own age).
+  if (S.me) return false;
   if (!ALL()) return S.scanning && row.at * 1000 < S.started;
   const b = (S.boards || []).find(b => b.league === row.board);
   return b && b.scanning ? row.at * 1000 < b.started : (S.now + (Date.now() - GOT)) / 1000 - row.at > 3600;
@@ -1789,6 +1795,11 @@ const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return `${Mat
 function tabLine(noPass) {
   const t = S.tab, now = S.now + (Date.now() - GOT), out = [];
   if (t.created != null) out.push(`Combo creations (7d) <b class="${t.created >= t.cap * 0.9 ? "hot" : ""}">${t.created.toLocaleString()}</b> / ${t.cap.toLocaleString()}`);
+  // A Kalshi group: the pooled keys, the caller's own key's week, and whose keys the next pass runs on.
+  if (t.keys > 1) out.push(`${t.keys} keys`);
+  if (t.mine) out.push(`yours <b class="${t.mine.created >= t.mine.cap * 0.9 ? "hot" : ""}">${t.mine.created.toLocaleString()}</b> / ${t.mine.cap.toLocaleString()}`);
+  if (t.split && t.split.length) out.push(GROUP() && t.split.length > 1 ? `next pass split between <b>${t.split.map(esc).join(", ")}</b>` : `next pass: <b>${esc(t.split[0])}</b>’s key`);
+  if (t.group || S.me) out.push(`<a href="/kalshi_group.html" target="_top">Group</a>`);
   if (noPass) out.push(`Last scan <b>${t.last ? ago(now - t.last) : "never"}</b>`);
   if (t.auto) out.push(t.auto.held ? `auto-scan <b>held</b> (near the week’s limit)` : S.scanning || t.auto.in <= 0 ? `auto-scan <b>${S.scanning ? "running" : "now"}</b>` :
     `auto-scan in <b id="tabin">${mmss(t.auto.in - (Date.now() - GOT))}</b>`);
@@ -2164,7 +2175,7 @@ function render() {
     `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Novig for the same legs: each slip shows both prices, with an amber line where Novig pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). A board asks at most 120 slips a Fetch (80 on a 3-Leg board), against Polymarket’s 3,000 new combos a week; a slip asked before is not a new one. ` +
     `<b>Bet</b> on a slip buys it on Polymarket (two presses: the first arms it): the ${PSPORT === "cbb" ? "game" : "player"}’s QK $ less what is already on ${PSPORT === "cbb" ? "it" : "him"} on Polymarket and Kalshi, or the stake typed beside it. It is not placed if Polymarket’s price is more than 1% worse than shown or the slip is no longer above fair. What your Polymarket account holds shows on the slip and in the card’s total, read once a minute. Press ↻ on a slip to price it again${PSPORT === "nfl" ? " (a leg priced off Novig keeps its fair value from the Fetch, held inside Polymarket’s bid and ask)" : PSPORT === "cbb" ? " (its legs keep Novig’s fair values from the Fetch)" : ""}. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
     GROUP() ?
-    `Kalshi ${GROUP().sport}: the ${GROUP().n} ${GROUP().sport} boards in one list, slips at Min EV or better, best first, for games that haven’t started. <b>Fetch</b> prices all ${GROUP().n} in one pass (${GROUP().boards.map(b => BOARD[b]).join(", ")}), player by player: every slip of a player on every board is asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far each board is, and <b>Stop</b> ends the pass. Fetch empties the list first: it then holds only what this Fetch has priced, filling in board by board as Kalshi answers (a slip you have bet keeps a dimmed row until its board reaches it). A run you stop leaves the boards it didn’t reach empty. All ${GROUP().n} is as many new combos as fetching each board in turn, against Kalshi’s 5,000 a week${LEAGUE === "kalshinflall" ? " (up to 200 a board, 600 a Fetch, next day of games first)" : ""}. ` +
+    `Kalshi ${GROUP().sport}: the ${GROUP().n} ${GROUP().sport} boards in one list, slips at Min EV or better, best first, for games that haven’t started. <b>Fetch</b> prices all ${GROUP().n} in one pass (${GROUP().boards.map(b => BOARD[b]).join(", ")}), player by player: every slip of a player on every board is asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far each board is, and <b>Stop</b> ends the pass. ${S && S.me ? `The list is the group’s: every Fetch, yours or anyone’s, adds slips and prices them again, and never takes one away. A slip Kalshi gave no price for on its last ask comes off. Each row shows how old its price is. Only the person who started a pass, or the owner, can stop it. ` : `Fetch empties the list first: it then holds only what this Fetch has priced, filling in board by board as Kalshi answers (a slip you have bet keeps a dimmed row until its board reaches it). A run you stop leaves the boards it didn’t reach empty. `}All ${GROUP().n} is as many new combos as fetching each board in turn, against Kalshi’s 5,000 a week${LEAGUE === "kalshinflall" ? " (up to 200 a board, 600 a Fetch, next day of games first)" : ""}. ` +
     `Each row carries its board; pick that board in the dropdown beside the name filter for how its fair value is made, for the slips under Min EV, and to fetch that board alone. A 3-Leg fair value is rougher than a two-leg one, and ${LEAGUE === "kalshinflall" ? "a slip across two players or with a game line" : "an NBA Lines row"} uses a league-wide correlation, not the player’s own. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet. Press ↻ on a row to price it again now; a row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch.` :
     ALL() ?
     `All: every board’s slips at Min EV or better, best first, for games that haven’t started. Each row carries its board; open that board’s tab for how its fair value is made and for the rest of its slips. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet; a pass prices its board’s best rows from last time first, so those clear within minutes. Press ↻ on a row to price it again now. ` +
@@ -2202,6 +2213,22 @@ function render() {
       ? `Nothing is asked until you press Fetch: Auto-scan doesn’t run this board. The last pass stays here until the next one.`
       : `Nothing is asked of Novig until you press Fetch or switch Auto-scan on; the last pass for each league stays here until the next one.`);
 }
+
+// ---- A Kalshi group (docs/kalshi_group_plan.md) ----
+// The boards are shared and only grow: a pass adds rows and prices them again, and takes none away, so someone
+// else's Fetch never empties your list. A note says why a Stop or a Fetch was refused (only the person who started
+// a pass, or the owner, can stop it; a Polymarket pass needs your own Polymarket key).
+let GNOTE = null;   // { text, until }
+function groupBanner() {
+  if (S && (S.stopRefused || S.ownerOnly)) GNOTE = { text: S.stopRefused || S.ownerOnly, until: Date.now() + 12000 };
+  const el = document.getElementById("gview"), text = GNOTE && GNOTE.until > Date.now() ? GNOTE.text : "";
+  if (el.textContent !== text) el.textContent = text;
+  el.style.display = text ? "block" : "none";
+}
+// The button while a pass runs: Stop, or who is scanning when this caller may not stop it.
+const noStop = () => !!(S && S.run && S.run.canStop === false && (S.scanning || S.busy));
+const nowText = () => noStop() ? `Scanning (${S.run.byName || "someone"})…` :
+  S.scanning ? "Stop" : S.busy ? `Stop ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} and fetch` : "Fetch";
 
 async function poll() {
   if (!shown()) return;
@@ -2256,8 +2283,9 @@ async function poll() {
     if (S.scanning) NOW = false;
     // While a pass runs the button stops it: this board's own, or another
     // board's to fetch this one in its place.
-    document.getElementById("now").textContent = S.scanning ? "Stop" : S.busy ? `Stop ${BOARD[S.busy] || (KGROUPS[S.busy] ? gname(S.busy) : S.busy)} and fetch` : "Fetch";
+    document.getElementById("now").textContent = nowText();
     render();
+    groupBanner();
   } catch (e) {
     const st = document.getElementById("status");
     st.classList.add("err");
@@ -2301,6 +2329,7 @@ document.getElementById("auto").onclick = async () => {
 };
 document.getElementById("now").onclick = () => {
   unstay();
+  if (noStop()) return;   // someone else's pass: theirs (or the owner's) to stop
   if (S && S.scanning) STOP = true;
   else if (S && S.busy) STOP = NOW = true;
   else NOW = true;

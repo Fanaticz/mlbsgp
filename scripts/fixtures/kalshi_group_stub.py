@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# A stand-in for every Python script server.js runs (PYTHON=this file), for scripts/kalshi_group_e2e.js. It logs
+# which key each run was given (never the key itself in full: its ID only) and answers what the Kalshi group asks:
+#   scan_kalshi.py --tier        {"tier": "basic"}, or an error for a key ID that starts with BAD
+#   scan_polymarket.py --check   "key accepted", or a refusal for a key ID that starts with BAD
+#   scan_kalshi.py --bet         {"error": "stub: not bet"}
+#   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
+#                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between)
+#   anything else                {}
+# STUB_MISS (a file): a row key this pass's first part says it got no price for.
+import json, os, sys, time
+
+script, args = os.path.basename(sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+acct = os.environ.get("KALSHI_ACCOUNT", "")
+log = os.environ.get("STUB_LOG")
+
+
+def note(**k):
+    if log:
+        with open(log, "a") as f:
+            f.write(json.dumps(dict({"script": script, "args": args, "account": acct, "kid": os.environ.get("KALSHI_KEY_ID", ""),
+                                     "poly": os.environ.get("POLYMARKET_KEY_ID")}, **k)) + "\n")
+
+
+def arg(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+if "--tier" in args:
+    note()
+    bad = os.environ.get("KALSHI_KEY_ID", "").startswith("BAD")
+    print(json.dumps({"error": "Kalshi refused the key: 401 unauthorized"} if bad else {"tier": "basic", "read": 20, "write": 10}))
+elif "--check" in args:
+    note()
+    if os.environ.get("POLYMARKET_KEY_ID", "").startswith("BAD"):
+        raise SystemExit("Polymarket refused the key: 401")
+    print("key accepted")
+elif "--bet" in args:
+    note(stdin=json.load(sys.stdin).get("stake"))
+    print(json.dumps({"error": "stub: not bet"}))
+elif "--json" in args and arg("--league"):
+    note()
+    league, shard = arg("--league"), arg("--shard")
+    boards = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri"], "polynbaall": ["kalshipolynba3", "kalshipolynba"]}.get(league, ["kalshi" + league])
+    who = acct or "owner"
+    now = time.time()
+    for b in boards:
+        print(json.dumps({"type": "start", "board": b, "total": 2, "players": 1}), flush=True)
+    miss = None
+    try:
+        miss = open(os.environ["STUB_MISS"]).read().strip() if os.environ.get("STUB_MISS") else None
+    except OSError:
+        pass
+    for b in boards:
+        for i in range(2):
+            key = f"{b}-{who}-{i}"
+            print(json.dumps({"type": "row", "board": b, "key": key, "player": f"Player {who} {i}", "label": "Pts o20.5 + 3s o2.5",
+                              "ev": 0.06 + i / 100, "qk": 1, "wager": 250, "j": 0.3, "slip_x": 3.6, "r": 0.3, "at": now,
+                              "starts": int((now + 3 * 3600) * 1000), "event": "g1",
+                              "legs": [{"stat": "pts", "side": "over", "line": 20.5, "p": 0.6, "fair": -150, "text": "Pts o20.5"},
+                                       {"stat": "fg3m", "side": "over", "line": 2.5, "p": 0.5, "fair": 100, "text": "3s o2.5"}]}), flush=True)
+    if miss and (shard is None or shard.startswith("1/")):
+        mb = miss.split("-")[0]
+        print(json.dumps({"type": "miss", "board": mb, "key": miss, "why": "no maker answered"}), flush=True)
+    time.sleep(float(os.environ.get("STUB_SECS", "1")))
+    for b in boards:
+        print(json.dumps({"type": "done", "board": b, "seconds": 1}), flush=True)
+    print(json.dumps({"type": "done", "quoted": 2, "priced": 2, "seconds": 1}), flush=True)
+else:
+    print("{}")

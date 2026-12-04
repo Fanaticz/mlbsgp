@@ -703,7 +703,7 @@ def others(c, a, kboard, nv_lock=None, nv_last=None):
     and kalshi_x / kalshi_ev / kalshi_qk, or kalshi_why. Kalshi is asked only where it lists every leg on the same line."""
     if nv_lock:
         with nv_lock:   # one keyless Novig quote a second
-            time.sleep(max(0.0, nv_last[0] + 1.05 - time.time()))
+            time.sleep(max(0.0, nv_last[0] + 1.05 * K.SHARD["n"] - time.time()))   # (n passes share the server's one a second)
             K.novig_price(c)
             nv_last[0] = time.time()
     else:
@@ -1181,6 +1181,7 @@ def main():
     ap.add_argument("--unit", type=float, default=250.0)
     ap.add_argument("--kelly", type=float, default=0.25)
     ap.add_argument("--top", type=int, default=25)
+    K.shard_args(ap)
     a = ap.parse_args()
     a.league = a.league[4:] if a.league.startswith("poly") else a.league
     if a.league not in BOARDS + tuple(GROUPS):   # --requote: server.js names the row's sport (nba, nfl, cbb)
@@ -1296,6 +1297,7 @@ def main():
                              "It lists a game's props some hours before its tip. Fetch again later.")
         raise SystemExit(f"No slip to ask: Polymarket lists open props on {K.SEEN['kalshi']} players in games that have not started "
                          f"({K.SEEN['known']} of them in the data), and Novig lists {K.SEEN['novig']} NBA prop markets.")
+    cands, boards = K.shard_take(a, cands, boards)   # --shard i/n: this pass's share of the games (the Kalshi group's Polymarket keys)
     for board, cs in boards:
         emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board,
                    "data": d["generated_at"][:10], "at": t0}, **({"board": board} if group else {})))

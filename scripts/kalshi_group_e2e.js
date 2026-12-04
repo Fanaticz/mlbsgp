@@ -1,0 +1,180 @@
+// End to end: the Kalshi group (docs/kalshi_group_plan.md) on a real server.js, with a stand-in for every Python
+// script (scripts/fixtures/kalshi_group_stub.py) and a temporary state directory. No network is needed and no key is
+// real. Covers: no members = as before; invite, join (a key Kalshi refuses is not kept); the owner's list; a group
+// Fetch split across the pooled keys; the shared board only growing (a later pass adds and re-prices, a slip with no
+// price comes off); Stop refused to someone who didn't start the pass; Bet on the caller's own key; owner-only routes
+// refused to a member; a Polymarket Fetch refused without a Polymarket key; leaving; no key in any answer.
+// Expected final line: "ALL KALSHI GROUP E2E CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kgroup-e2e-'));
+const LOG = path.join(dir, 'stub.log'), MISS = path.join(dir, 'stub.miss');
+const PORT = 20000 + Math.floor(Math.random() * 20000);
+const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+const PEM = '-----BEGIN RSA PRIVATE KEY-----\n' + crypto.randomBytes(300).toString('base64') + '\n-----END RSA PRIVATE KEY-----';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+
+function boot(extra) {
+  fs.chmodSync(STUB, 0o755);
+  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_MISS: MISS, STUB_SECS: '2',
+    NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_OWNER_NAME: 'Max',
+    POLYMARKET_KEY_ID: 'owner-poly', POLYMARKET_SECRET_KEY: 'owner-secret', DATABASE_URL: '' }, extra);
+  const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  p.out = '';
+  p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });
+  return p;
+}
+async function up() { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); return; } catch (_) { await sleep(200); } } throw new Error('server did not start'); }
+async function call(method, url, k, body) {
+  const h = { 'X-Scan-Key': SCAN };
+  if (k) h['X-Kalshi-Key'] = k;
+  if (body) h['Content-Type'] = 'application/json';
+  const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text();
+  let j = null; try { j = JSON.parse(t); } catch (_) { j = { text: t }; }
+  return { s: r.status, j, t };
+}
+const tab = (k, q) => call('GET', `/api/nba/novig-scan?league=kalshinbaall&min=-100${q || ''}`, k);
+const runs = () => fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms || 15000)) { const v = await f(); if (v) return v; await sleep(250); } return null; }
+
+(async () => {
+  let srv;
+  try {
+    // ---- 1. no vault key, no members: as before ----
+    srv = boot({ KALSHI_VAULT_KEY: '' });
+    await up();
+    let r = await tab(OWNER);
+    ok(r.s === 200 && !('me' in r.j) && !('pass' in r.j) && !('run' in r.j), 'no members: the tab answer has no group fields');
+    ok(r.j.tab && !('keys' in r.j.tab) && !('group' in r.j.tab), 'no members: the tab line is as before');
+    r = await call('POST', '/api/kalshi/group/invite', OWNER, { name: 'kshock' });
+    ok(r.s === 409 && /KALSHI_VAULT_KEY/.test(r.j.error), 'no vault key: no invite');
+    r = await tab(OWNER, '&now=1');
+    await until(async () => !(await tab(OWNER)).j.scanning);
+    const solo = runs().filter(x => x.args.includes('--json'));
+    ok(solo.length === 1 && !solo[0].args.includes('--shard') && solo[0].account === '' && solo[0].kid === 'OWNERKEY-1234', 'no members: one pass, on the owner\'s key, unsplit');
+    srv.kill(); await sleep(500); fs.writeFileSync(LOG, '');
+
+    // ---- 2. the group on ----
+    srv = boot({ KALSHI_VAULT_KEY: 'v'.repeat(40) });
+    await up();
+    r = await tab(OWNER);
+    ok(r.j.tab && r.j.tab.group === true && !('me' in r.j), 'vault key, no member yet: the Group link shows, nothing else changes');
+    r = await call('GET', '/api/kalshi/group/me', OWNER);
+    ok(r.s === 200 && r.j.me.owner && r.j.me.name === 'Max' && r.j.enabled, 'the owner is the owner');
+    r = await call('POST', '/api/kalshi/group/invite', null, { name: 'kshock' });
+    ok(r.s === 423, 'an invite needs the Kalshi passcode');
+    r = await call('POST', '/api/kalshi/group/invite', OWNER, { name: 'kshock' });
+    ok(r.s === 200 && r.j.code && /invite=/.test(r.j.link), 'the owner makes an invite');
+    const code1 = r.j.code;
+    r = await call('GET', '/api/kalshi/group/invite?code=' + code1);
+    ok(r.s === 200 && r.j.name === 'kshock', 'the join page reads who the invite is for');
+    r = await call('POST', '/api/kalshi/group/join', null, { code: code1, name: 'kshock', pass: 'kshock-pass', keyId: 'BADKEY-0001', pem: PEM });
+    ok(r.s === 400 && /Kalshi did not accept/.test(r.j.error), 'a key Kalshi refuses: not joined');
+    r = await call('POST', '/api/kalshi/group/join', null, { code: code1, name: 'kshock', pass: 'kshock-pass', keyId: 'KEY-AAAA-1111', pem: PEM, polyKeyId: 'BADPOLY-1', polySecret: 'c2VjcmV0c2VjcmV0c2VjcmV0' });
+    ok(r.s === 400 && /Polymarket did not accept/.test(r.j.error), 'a Polymarket key Polymarket refuses: not joined');
+    r = await call('POST', '/api/kalshi/group/join', null, { code: code1, name: 'kshock', pass: 'kshock-pass', keyId: 'KEY-AAAA-1111', pem: PEM });
+    ok(r.s === 200 && r.j.member && r.j.tier === 'basic', 'kshock joined');
+    const kid = r.j.member.id;
+    r = await call('POST', '/api/kalshi/group/join', null, { code: code1, name: 'again', pass: 'again-pass-1', keyId: 'KEY-ZZZZ-9999', pem: PEM });
+    ok(r.s === 404, 'an invite works once');
+    const code2 = (await call('POST', '/api/kalshi/group/invite', OWNER, { name: 'sam' })).j.code;
+    r = await call('POST', '/api/kalshi/group/join', null, { code: code2, name: 'sam', pass: 'sam-pass-12', keyId: 'KEY-CCCC-3333', pem: PEM, polyKeyId: 'poly-sam-1', polySecret: 'c2VjcmV0c2VjcmV0c2VjcmV0' });
+    ok(r.s === 200, 'sam joined with a Polymarket key');
+    const sid = r.j.member.id;
+
+    r = await call('GET', '/api/kalshi/group/me', 'kshock-pass');
+    ok(r.s === 200 && r.j.me.id === kid && !r.j.me.owner && r.j.me.keyOk && !r.j.me.polyOk && r.j.me.pool, 'kshock signs in as kshock');
+    r = await call('GET', '/api/kalshi/group/members', 'kshock-pass');
+    ok(r.s === 403, 'the members list is the owner\'s');
+    r = await call('GET', '/api/kalshi/group/members', OWNER);
+    ok(r.s === 200 && r.j.members.length === 2 && r.j.members.every(m => m.keyOk), 'the owner sees both members');
+    ok(!/KEY-AAAA-1111|PRIVATE KEY|poly-sam-1|kshock-pass|salt/.test(r.t), 'the list carries no key or passcode');
+    r = await call('GET', '/api/nba/db', 'kshock-pass');
+    ok(r.s === 403, 'an owner-only route (the bet database) is refused to a member');
+
+    // ---- 3. a group Fetch: split across the three pooled keys ----
+    fs.writeFileSync(LOG, '');
+    r = await tab('kshock-pass', '&now=1');
+    ok(r.s === 200, 'kshock presses Fetch');
+    await sleep(700);
+    r = await tab('sam-pass-12');
+    ok(r.j.scanning && r.j.run && r.j.run.canStop === false && r.j.run.byName === 'kshock', 'sam sees kshock\'s pass, and can\'t stop it');
+    r = await tab('sam-pass-12', '&stop=1');
+    ok(r.j.stopRefused && (await tab(OWNER)).j.scanning, 'sam\'s Stop is refused: the pass runs on');
+    r = await tab('kshock-pass');
+    ok(r.j.run && r.j.run.canStop === true && r.j.pass && r.j.pass.by === kid, 'kshock can stop the pass kshock started');
+    await until(async () => !(await tab(OWNER)).j.scanning);
+    const parts = runs().filter(x => x.args.includes('--json'));
+    ok(parts.length === 3, 'three processes, one a pooled key: ' + parts.length);
+    ok(new Set(parts.map(x => x.account)).size === 3 && parts.some(x => x.account === '') && parts.some(x => x.account === kid) && parts.some(x => x.account === sid), 'each on its own account');
+    ok(parts.some(x => x.kid === 'KEY-AAAA-1111' && x.account === kid) && parts.some(x => x.kid === 'OWNERKEY-1234' && x.account === ''), 'each with its own Kalshi key');
+    ok(parts.every(x => x.args.includes('--shard')) && new Set(parts.map(x => x.args[x.args.indexOf('--shard') + 1])).size === 3 &&
+       new Set(parts.map(x => x.args[x.args.indexOf('--shard-id') + 1])).size === 1, 'shards 1/3, 2/3, 3/3 of one pass');
+    const kshockPart = parts.find(x => x.account === kid);
+    ok(kshockPart && kshockPart.poly == null, 'kshock\'s part gets no Polymarket key (not the owner\'s)');
+    r = await tab('kshock-pass');
+    const keys1 = new Set(r.j.rows.map(x => x.board + '|' + x.key));
+    ok(r.j.rows.length === 18 && r.j.rows.every(x => x.via), 'the board holds every part\'s rows (18), each with whose key priced it');
+    ok(r.j.tab.keys === 3 && r.j.tab.mine && Array.isArray(r.j.tab.split), 'the tab line: 3 keys, yours, the next split');
+
+    // ---- 4. the shared board only grows: a later pass adds and re-prices; a slip with no price comes off ----
+    fs.writeFileSync(LOG, '');
+    fs.writeFileSync(MISS, 'kalshinba3-owner-1');
+    r = await call('POST', `/api/kalshi/group/me`, 'kshock-pass', { pool: false });   // a smaller pool: the second pass has 2 parts
+    ok(r.s === 200, 'kshock takes the key out of the pool');
+    r = await tab('sam-pass-12', '&now=1');
+    await sleep(600);
+    r = await tab('kshock-pass');
+    ok(r.j.scanning && r.j.rows.length >= 17, 'while sam\'s pass runs, kshock\'s list still holds the rows: ' + r.j.rows.length);
+    await until(async () => !(await tab(OWNER)).j.scanning);
+    const parts2 = runs().filter(x => x.args.includes('--json'));
+    ok(parts2.length === 2 && !parts2.some(x => x.account === kid), 'out of the pool: kshock\'s key is not used');
+    r = await tab('kshock-pass');
+    const keys2 = new Set(r.j.rows.map(x => x.board + '|' + x.key));
+    ok(!keys2.has('kalshinba3|kalshinba3-owner-1'), 'the slip the pass got no price for came off');
+    ok([...keys1].filter(k => k !== 'kalshinba3|kalshinba3-owner-1').every(k => keys2.has(k)), 'every other row is still there, kshock\'s included (no pass reached them)');
+    fs.unlinkSync(MISS);
+    await call('POST', `/api/kalshi/group/me`, 'kshock-pass', { pool: true });
+
+    // ---- 5. Bet: the caller's own key ----
+    fs.writeFileSync(LOG, '');
+    const row = r.j.rows.find(x => x.board === 'kalshinba3');
+    r = await call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinba3', wide: false, key: row.key, stake: 5, x: 3.6 });
+    ok(r.s === 409 && /stub: not bet/.test(r.j.error), 'kshock\'s Bet reached the script');
+    const bet = runs().find(x => x.args.includes('--bet'));
+    ok(bet && bet.account === kid && bet.kid === 'KEY-AAAA-1111', 'and ran on kshock\'s key');
+
+    // ---- 6. Polymarket: needs your own key ----
+    r = await call('GET', '/api/nba/novig-scan?league=kalshipolynbaall&min=-100&now=1', 'kshock-pass');
+    ok(r.j.ownerOnly && !r.j.scanning, 'kshock (no Polymarket key) can\'t start a Polymarket pass');
+    r = await call('POST', '/api/kalshi/group/me', 'kshock-pass', { polyKeyId: 'poly-k-22', polySecret: 'c2VjcmV0c2VjcmV0c2VjcmV0' });
+    ok(r.s === 200 && (await call('GET', '/api/kalshi/group/me', 'kshock-pass')).j.me.polyOk, 'kshock adds a Polymarket key (checked first)');
+
+    // ---- 7. leaving, removing ----
+    r = await call('POST', '/api/kalshi/group/me', 'kshock-pass', { pass: 'sam-pass-12' });
+    ok(r.s === 400, 'another member\'s passcode can\'t be taken');
+    r = await call('DELETE', '/api/kalshi/group/me', 'kshock-pass');
+    ok(r.s === 200 && (await call('GET', '/api/kalshi/group/me', 'kshock-pass')).s === 423, 'kshock leaves: the passcode no longer opens anything');
+    r = await call('DELETE', '/api/kalshi/group/members/' + sid, 'sam-pass-12');
+    ok(r.s === 403, 'a member can\'t remove a member');
+    r = await call('DELETE', '/api/kalshi/group/members/' + sid, OWNER);
+    ok(r.s === 200 && (await call('GET', '/api/kalshi/group/members', OWNER)).j.members.length === 0, 'the owner removes sam');
+    const file = fs.readFileSync(path.join(dir, 'kalshi_members.json'), 'utf8');
+    ok(!/KEY-AAAA-1111|KEY-CCCC-3333|poly-/.test(file), 'kalshi_members.json holds no key in the clear');
+    ok(!/KEY-AAAA-1111|KEY-CCCC-3333|PRIVATE KEY|c2VjcmV0/.test(srv.out), 'the server log shows no key');
+  } catch (e) {
+    fails++; console.log('FAIL ' + (e.stack || e));
+  } finally {
+    if (srv) srv.kill();
+    if (fails && srv) console.log('--- server log (tail) ---\n' + srv.out.split('\n').slice(-30).join('\n'));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(fails ? `${fails} KALSHI GROUP E2E CHECK(S) FAILED` : 'ALL KALSHI GROUP E2E CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})();

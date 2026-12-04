@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-04 session (branch `claude/clever-keller-m42aed`, not on `main`)
+
+- **Kalshi group** (Max, 12-4: "a group of us are all using the tool. We must share scans"). Plan, routes and tests: `docs/kalshi_group_plan.md`. Off until `KALSHI_VAULT_KEY` is set, and with no members everything behaves as before.
+  - Each member joins from an invite link with their own Kalshi passcode and Kalshi key, and optionally a Polymarket key. Each key is checked with Kalshi or Polymarket before it is saved, encrypted, and never sent back.
+  - A group tab's pass is split by game between every pooled key, one process a key (`--shard i/n`), so no game is asked twice. The tab line shows the pooled week, yours, and whose keys the next pass uses.
+  - The board is shared and only grows (Max: "people only update plays, they can't delete"). A Fetch adds and re-prices. A slip asked with no price comes off, and so do started games. Rows a pass didn't reach stay.
+  - Bet, ↻, Fetch all 4 books, rescans, positions and the API tier run on the caller's own keys. Only the starter or the owner can stop a pass.
+  - New Group page: `/kalshi_group.html`.
+- The First Dunk and Ladder buttons are hidden on the home page (Max, 12-4: "just hide tabs"). Their pages still open by `?sport=`.
+- Kalshi cash-outs removed (Max, 12-4: "Remove all the code from that. It's never good."): the route, `scan_kalshi.py --cashout`, and the Open bets panel.
+
 ## 2026-12-03 session
 
 - Compare on a phone shows the fair value again (Max, 12-3: "Missing FV. make font smaller so doesn't look too crowded"). The phone row hid the Fair column; it is back as the first number after the slip (bet | fair | best price | EV | bet size). To make room, and so the page looks less crowded, the phone text is smaller: the slip 12.5px (was 13.5), the numbers 13px (was 15), the EV badge 12px, the player's header 14px (was 16), the leg chips, buttons and Pikkit panel a size down, and the columns closer together. A PC is unchanged. Checked by rendering Compare at iPhone width with stand-in slips.

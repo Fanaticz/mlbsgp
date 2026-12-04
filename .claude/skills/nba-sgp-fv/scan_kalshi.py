@@ -2562,10 +2562,99 @@ def _combo_file():
 # Every combo made on the account, by its ticker, kept 8 days (Max, 12-3: show "Combo creations (7d) N / 5,000"
 # on the Kalshi and Polymarket tabs). kalshi_created.json / polymarket_created.json beside the boards; the server
 # counts the last 7 days. A ticker already in it is not counted again (making an existing combo returns its ticker).
+# The Kalshi group (docs/kalshi_group_plan.md): a pass or a bet run on a member's key has KALSHI_ACCOUNT set to the
+# member's id, and its new combos go to kalshi_created.<id>.json, so each key's week is counted on its own. The
+# owner's key (no KALSHI_ACCOUNT) keeps kalshi_created.json. A Polymarket pass on a member's Polymarket key (the same
+# id) writes polymarket_created.<id>.json.
+ACCOUNT = os.environ.get("KALSHI_ACCOUNT", "").strip()
+
+
+# A tab's games split between the group's accounts (Max, 12-4: "let's say we have 5 accounts. Make it so it divides up
+# games so it knows proper split ... Don't want to scan same thing from multiple accounts"): server.js starts one pass
+# a pooled key, each with --shard i/n and the same --shard-id, and each asks only its own games' slips. Every pass
+# writes the games it would ask (with how many slips each) beside the boards, waits for the others' lists, and all of
+# them then split the same union of games: the game with the most slips first, each to the share with the fewest
+# slips so far. So no game is asked on two keys, and each key gets about the same number of slips. A pass whose
+# partners' lists don't come within SHARD_WAIT_S splits by a hash of each game alone (still the same split on every
+# pass that has to do it). SHARD["n"] also spaces each pass's keyless Novig quotes n times further apart, since all
+# n share the server's one Novig quote a second.
+SHARD = {"i": 1, "n": 1}
+SHARD_WAIT_S = 120
+
+
+def shard_game(c):
+    """A slip's game, the same on every board and book: its start (ms) and its game's id (a Kalshi event ticker
+    without its series, KXNBAPTS-25DEC03LALBOS -> 25DEC03LALBOS; a Polymarket game's slug)."""
+    ev = str(c.get("event") or next((L.get("event") for L in c.get("legs") or [] if L.get("event")), "") or "")
+    if ev.upper().startswith("KX") and "-" in ev:
+        ev = ev.split("-", 1)[1]
+    return f"{int(c.get('starts') or 0)}|{ev or c.get('id') or c.get('player') or ''}"
+
+
+def shard_args(ap):
+    ap.add_argument("--shard", default=None, metavar="I/N", help="ask only this pass's share of the games: the I-th of N (server.js: the Kalshi group)")
+    ap.add_argument("--shard-id", default=None, help="the token the N passes of one Fetch share")
+
+
+def shard_take(a, cands, boards):
+    """(cands, boards) cut to this pass's games under --shard i/n, or as given."""
+    m = re.fullmatch(r"(\d+)/(\d+)", str(getattr(a, "shard", None) or ""))
+    if not m or not re.fullmatch(r"[A-Za-z0-9_-]{4,40}", str(getattr(a, "shard_id", None) or "")):
+        return cands, boards
+    i, n = int(m.group(1)), int(m.group(2))
+    if not (1 <= i <= n) or n < 2:
+        return cands, boards
+    SHARD.update(i=i, n=n)
+    import collections
+    import hashlib
+    mine = collections.Counter(shard_game(c) for c in cands)
+    d = os.path.dirname(_combo_file())
+    path_of = lambda k: os.path.join(d, f"shard_{a.shard_id}_{k}.json")   # noqa: E731
+    try:
+        tmp = path_of(i) + f".{os.getpid()}"
+        with open(tmp, "w") as h:
+            json.dump(mine, h)
+        os.replace(tmp, path_of(i))
+    except OSError:
+        pass
+    lists, until = {}, time.time() + SHARD_WAIT_S
+    while True:
+        for k in range(1, n + 1):
+            if k not in lists:
+                try:
+                    with open(path_of(k)) as h:
+                        lists[k] = json.load(h)
+                except (OSError, ValueError):
+                    pass
+        if len(lists) == n or time.time() > until:
+            break
+        time.sleep(0.5)
+    if len(lists) == n:
+        games = {}
+        for g in lists.values():
+            for k, v in g.items():
+                games[k] = max(games.get(k, 0), int(v))
+        # Each game, the biggest first, to the part with the fewest slips so far among the parts that listed it (a
+        # game one part's slate read late is not given to a part that has no slips for it, which would leave it unasked).
+        load, owner = [0] * n, {}
+        for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
+            have = [k - 1 for k in range(1, n + 1) if g in lists[k]] or list(range(n))
+            j = min(have, key=lambda x: (load[x], x))
+            owner[g] = j + 1
+            load[j] += cnt
+    else:
+        owner = {g: int(hashlib.sha1(g.encode()).hexdigest(), 16) % n + 1 for g in mine}
+    keep = [c for c in cands if owner.get(shard_game(c)) == i]
+    ids = {id(c) for c in keep}
+    return keep, [(b, [c for c in cs if id(c) in ids]) for b, cs in boards]
+if not re.fullmatch(r"[a-z0-9]{6,24}", ACCOUNT):
+    ACCOUNT = ""
+
+
 def note_created(book, ticker):
     if not ticker:
         return
-    f = os.path.join(os.path.dirname(_combo_file()), f"{book}_created.json")
+    f = os.path.join(os.path.dirname(_combo_file()), f"{book}_created.{ACCOUNT}.json" if ACCOUNT else f"{book}_created.json")
     try:
         with open(f) as h:
             seen = json.load(h)
@@ -2599,14 +2688,27 @@ def combos():
 
 
 def combos_save():
+    """Write the combos made, merged with what is on disk under a lock: the Kalshi group's passes run side by side
+    (--shard), and each would otherwise write back only its own, losing the others'."""
     if _COMBOS is None:
         return
     try:
-        tmp = _combo_file() + f".{os.getpid()}"
-        with open(tmp, "w") as f:
-            json.dump(_COMBOS, f)
-        os.replace(tmp, _combo_file())
-    except OSError:
+        import fcntl
+        with open(_combo_file() + ".lock", "w") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            try:
+                with open(_combo_file()) as f:
+                    disk = json.load(f)
+            except (OSError, ValueError):
+                disk = {}
+            for k, v in (disk.items() if isinstance(disk, dict) else ()):
+                if k not in _COMBOS and isinstance(v, list) and len(v) >= 2 and isinstance(v[1], (int, float)) and time.time() - v[1] < 4 * 86400:
+                    _COMBOS[k] = v
+            tmp = _combo_file() + f".{os.getpid()}"
+            with open(tmp, "w") as f:
+                json.dump(_COMBOS, f)
+            os.replace(tmp, _combo_file())
+    except (OSError, ImportError):
         pass
 
 
@@ -2632,7 +2734,7 @@ def ask(c, a, fresh=False):
     if made:
         ticker = made[0]
     elif ticker:
-        combos()[ck] = [ticker, time.time()]
+        combos()[ck] = [ticker, time.time(), ACCOUNT] if ACCOUNT else [ticker, time.time()]   # (whose key made it: its week)
         CREATED["made"] += 1
         note_created("kalshi", ticker)
         CREATED["row"] = 0
@@ -3348,68 +3450,6 @@ def settlements(since=None):
     return out
 
 
-def cashouts(held, a):
-    """What the makers would pay now for combos the account holds (--cashout; the Open bets page's "Read
-    cash-outs"): for each of `held` ([{"ticker", "contracts"}]) a request for quote sized to the contracts
-    held, the answers read as a pass reads them, and the request withdrawn. Nothing is accepted: this sells
-    nothing. An answer carries two bids, one for each side; the one for Yes is what a maker pays to take
-    the position, a contract. Returns [{"ticker", "bid" (the best Yes bid, dollars a contract, or None),
-    "net" (the bid less the taker fee on the sale), "x" (what $1 pays on the same combo bought now, after the
-    fee: the cheapest Yes among the same answers, the slip's price now), "quotes" (open answers on the last read), "why"}].
-    A combo with a request already open (a pass or a bet asking a price on it) is left alone, never
-    withdrawn: its row says to read again."""
-    def one(h):
-        row = {"ticker": h.get("ticker"), "bid": None, "net": None, "x": None, "quotes": 0, "why": None}
-        try:
-            n = abs(float(h.get("contracts") or 0))
-        except (TypeError, ValueError):
-            n = 0
-        if not row["ticker"] or n < 0.01:
-            row["why"] = "nothing held"
-            return row
-        try:
-            st, d = call("POST", "/communications/rfqs", {"market_ticker": row["ticker"], "rest_remainder": False, "contracts_fp": f"{n:.2f}"})
-            rfq = d.get("id") or (d.get("rfq") or {}).get("id")
-            if st not in (200, 201) or not rfq:
-                row["why"] = ("a price is being asked on this combo right now (a pass or a bet): read again in a minute" if st == 409
-                              else "the game is over or the market is closed" if d.get("code") == "rfq_market_not_open"
-                              else f"Kalshi would not take the request: {st} {d.get('code') or d.get('message') or ''}".strip())
-                return row
-            best, seen, no = None, 0, None
-            try:
-                for _ in range(a.polls):
-                    time.sleep(a.wait / a.polls)
-                    st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
-                    if st == 200:
-                        best, seen, no = None, 0, None   # the answers as they stand on this read
-                    for q in d.get("quotes") or []:
-                        if q.get("status", "open") != "open":
-                            continue
-                        seen += 1
-                        try:
-                            yb = float(q.get("yes_bid_dollars") or 0)
-                        except (TypeError, ValueError):
-                            continue
-                        if 0 < yb < 1:
-                            best = max(best or 0, yb)
-                        try:
-                            nb = float(q.get("no_bid_dollars") or 0)
-                        except (TypeError, ValueError):
-                            nb = 0
-                        if 0 < nb < 1:
-                            no = max(no or 0, nb)   # the highest No bid is the cheapest Yes, as a pass reads it
-            finally:
-                call("DELETE", f"/communications/rfqs/{rfq}")
-            row.update(bid=best, net=round(best - FEE * best * (1 - best), 4) if best else None, x=round(slip_x(1 - no), 4) if no else None, quotes=seen,
-                       why=None if best else "the makers answered with no bid for it" if seen else "no maker answered")
-        except Refused as e:
-            row["why"] = f"Kalshi refused the request: {e}"
-        return row
-    import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        return list(pool.map(one, held[:80]))
-
-
 def settled_legs(rows):
     """Adds to each settled combo of `rows` (settlements()) what the combo was: "title" (Kalshi's own words
     for it) and "legs": [{"id", "side"}], as positions() gives for an open one. Read off the public markets,
@@ -3443,8 +3483,6 @@ def main():
     ap.add_argument("--positions", action="store_true", help="print the account's open combo positions as JSON (read only)")
     ap.add_argument("--settlements", action="store_true",
                     help="print the account's settled markets as JSON: ticker, result, contracts on each side, cost, fees, revenue, when (read only)")
-    ap.add_argument("--cashout", action="store_true",
-                    help="stdin: [{ticker, contracts}] of combos held. Prints what the makers bid for each now (a request for quote, read and withdrawn; nothing is sold)")
     ap.add_argument("--legs", action="store_true", help="with --settlements: each settled combo with its title and legs")
     ap.add_argument("--since", type=float, default=None, metavar="S", help="with --settlements: only what settled after this time (epoch seconds)")
     ap.add_argument("--tier", action="store_true", help="print the key's API usage tier and token budgets as JSON (GET /account/limits; read only)")
@@ -3507,6 +3545,7 @@ def main():
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
+    shard_args(ap)
     a = ap.parse_args()
     raw_per, raw_max = a.per, a.max
     if a.unit is None:
@@ -3608,9 +3647,6 @@ def main():
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of positions: {e}")
         return
-    if a.cashout:
-        print(json.dumps(cashouts(json.load(sys.stdin), a)))
-        return
     if a.settlements:
         try:
             rows = settlements(a.since)
@@ -3676,7 +3712,8 @@ def main():
                              "Fetch again once it lists the next games' props.")
         raise SystemExit(f"No slip to ask: Kalshi lists open props on {SEEN['kalshi']} players in games that have not started "
                          f"({SEEN['known']} of them in the data), and Novig lists {SEEN['novig']} NBA prop markets.")
-    for board, cs in boards or [(None, cands)]:
+    cands, boards = shard_take(a, cands, boards or [(None, cands)])
+    for board, cs in boards:
         emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board or "kalshi" + a.league,
                    "data": d["generated_at"][:10], "at": t0}, **({"board": board} if board else {})))
     if a.dry:
@@ -3728,7 +3765,7 @@ def main():
             _, _, tries, c = nv_q.get()
             if c is None or (nv_stop[0] and time.time() > nv_stop[0]):
                 return
-            time.sleep(max(0.0, last + 1.05 - time.time()))
+            time.sleep(max(0.0, last + 1.05 * SHARD["n"] - time.time()))   # (n passes share the server's one a second)
             got, t_ = {"legs": c["legs"], "j": c["j"]}, time.time()
             how = novig_price(got)
             last = time.time()
@@ -3841,6 +3878,8 @@ def main():
     nv_thread.join(NV_TAIL_S + 70)   # one quote in flight may outlast the stop (60s timeout)
     NV.update(seconds=round(NV["seconds"]), left=max(0, NV["wanted"] - NV["priced"] - NV["refused"] - NV["lost"]))
     for board, cs in boards:
+        if not board:   # (a single board's pass: its one "done" below)
+            continue
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
     if not a.json:

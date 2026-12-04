@@ -81,7 +81,7 @@
   .bet .chev { color:var(--muted); font-size:16px; transition:transform .15s; width:10px; text-align:center; }
   .bet.open .chev { transform:rotate(90deg); }
   .bet .badge { font-size:10.5px; font-weight:700; border-radius:4px; padding:1px 5px; white-space:nowrap; }
-  .badge.cash { background:#1f5b2e; color:#b9f3c5; } .badge.bad { background:#5b1f1f; color:#ffc9c4; }
+  .badge.bad { background:#5b1f1f; color:#ffc9c4; }
   .bet .more { display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); cursor:default; }
   .bet.open .more { display:block; }
   .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
@@ -95,21 +95,9 @@
   .more .nums { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:6px; }
   .more .why { color:var(--muted); font-size:12px; margin-top:4px; }
   .more .why.warn { color:var(--neg); }
-  .more .cash { font-size:12.5px; margin-top:6px; }
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; background:#4a5566; color:#e3e8ee; flex:none; position:relative; top:-1px; }
   .tag.prophetx { background:#5a3f78; color:#e6d5fb; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
-  /* The cash-outs read: a row a bet. */
-  table.co { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; margin:-4px 0 12px; }
-  table.co th { color:var(--muted); font-size:10.5px; font-weight:500; text-transform:uppercase; letter-spacing:.03em; text-align:right; padding:0 0 4px 10px; white-space:nowrap; }
-  table.co th:first-child, table.co td:first-child { text-align:left; padding-left:0; }
-  table.co td { text-align:right; padding:6px 0 6px 10px; border-top:1px solid var(--line); vertical-align:top; white-space:nowrap; }
-  table.co td:first-child { white-space:normal; overflow-wrap:anywhere; }
-  table.co td.l { text-align:left; white-space:normal; color:var(--muted); }
-  table.co small { display:block; color:var(--muted); font-size:11.5px; }
-  table.co tr { cursor:pointer; }
-  .cobar { display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--muted); margin:0 0 10px; }
-  .cobar button { padding:6px 12px; white-space:nowrap; }
   .empty { padding:40px 16px; text-align:center; color:var(--muted); }
   .note { color:var(--muted); font-size:11.5px; margin-top:22px; }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
@@ -134,7 +122,6 @@
   <div class="pk" id="pk" style="display:none"></div>
   <div class="sum" id="sum"></div>
   <div class="msg" id="msg"></div>
-  <div id="co"></div>
   <div id="rows"></div>
   <div class="note">Expected profit = today's fair chance × what the bet pays − the stake. A bet on a game under way is held at its fair value from just before the start (its close), not priced off the live lines. Tap a bet for its fair value when bet, CLV and legs.</div>
 </div>
@@ -235,58 +222,17 @@ async function load() {
 async function refresh() { if (PK && PK.connected) await pkSync(); load(); }
 $("again").onclick = refresh;
 
-// ---- Cash-outs (Kalshi) ---------------------------------------------------------------------------------
-// POST /api/nba/kalshi-cashouts asks the makers for a price on each combo held and sells nothing. A bet's two numbers:
-//   cash out now = contracts × (the best Yes bid − the taker fee on the sale)
-//   worth        = contracts × today's fair chance (each contract pays $1 if the slip hits)
-// When the cash-out is the larger, selling beats holding at today's lines. Said only where today's fair value
-// was really read: not for a game under way or a board whose lines are not read again.
-let CASH = null, CASHING = false;
-async function readCash() {
-  if (CASHING) return;
-  const tickers = under().map(b => b.ticker);
-  if (!tickers.length) { CASH = { cash: {}, none: true, at: Date.now() }; render(); return; }
-  CASHING = true; render();
-  try {
-    const r = await fetch("/api/nba/kalshi-cashouts", { method: "POST", cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, body: JSON.stringify({ tickers }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
-    CASH = j;
-    CASHING = false;
-    await load();   // the fair values the cash-outs are set against, read at the same time
-  } catch (e) { CASH = { cash: {}, error: e.message, at: Date.now() }; CASHING = false; render(); }
-}
-// The Kalshi bets asked (Max, 12-1): those under fair at today's lines, and those that have moved against the
-// bet since it was made (fair chance fallen, or CLV under zero), to a tenth of a percent.
-const under = () => (D ? D.bets : []).filter(b => b.book === "kalshi" && b.ticker && b.p !== null && b.p >= 0 && b.pays > 0 && !b.skip &&
-  (b.p * b.pays - b.in < 0 || (b.p0 > 0 && !b.warn && b.p / b.p0 - 1 <= -0.0005) || (clvOf(b) && clvOf(b).v <= -0.0005)));
 // CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what $1 paid when bet ÷ what
-// $1 pays on the same slip now − 1. The price now is the book's last answer for the slip on its board, or the
-// makers' cheapest Yes where cash-outs were read.
+// $1 pays on the same slip now − 1. The price now is the book's last answer for the slip on its board.
+// (Kalshi cash-outs were taken out 12-4, Max: "ignore cash out thing ... It's never good".)
 function priceNow(b) {
-  const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
-  return b.no ? null : c && c.x > 1 ? { x: c.x, at: CASH.at } : b.x_now > 1 ? { x: b.x_now, at: b.x_at } : null;
+  return b.no ? null : b.x_now > 1 ? { x: b.x_now, at: b.x_at } : null;
 }
 function clvOf(b) {
   const n = priceNow(b), x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
   return n && x > 1 ? { v: x / n.x - 1, x, now: n.x, at: n.at } : null;
 }
 const keyOf = b => String(b.id || b.ticker || [b.book, b.player, b.label, b.in].join("|"));
-function cashOf(b) {
-  const c = CASH && CASH.cash && b.ticker ? CASH.cash[b.ticker] : null;
-  if (!c || b.no || !(b.pays > 0)) return null;
-  if (!(c.net > 0)) return { html: `Cash out: ${esc(c.why || "no bid")}.`, take: 0, row: { call: "no bid", why: c.why || "no bid" } };
-  const cash = b.pays * c.net, live = b.starts && b.starts <= Date.now(), sure = b.ok && b.fresh && !live;
-  const worth = b.ok ? b.p * b.pays : null, diff = worth === null ? null : cash - worth;
-  const head = `Cash out now <b>${usd(cash)}</b> (${sgn(cash - b.in)} on the ${usd(b.in)} in; makers bid ${(100 * c.bid).toFixed(1)}¢ a contract, ${(100 * c.net).toFixed(1)}¢ after the fee)`;
-  if (worth === null) return { html: `${head}. No fair value to set it against.`, take: 0, row: { cash, call: "no fair value" } };
-  const versus = ` · worth <b>${usd(worth)}</b> at ${sure ? "today's" : "the last"} fair value`;
-  if (!sure) return { row: { cash, worth, diff, call: live ? "started" : "old fair value" }, html: `${head}${versus}: ${live ? "the game is under way, so that fair value is from before it started" : "that fair value was not read again today"}. Not a call either way.`, take: 0 };
-  if (diff > 0) return { row: { cash, worth, diff, call: "CASH OUT", c: "pos" }, html: `<b class="pos">CASH OUT</b>: ${head}${versus}. Selling beats holding by <b>${usd(diff)}</b> (${(100 * diff / worth).toFixed(1)}% over fair). Sell it on Kalshi.`, take: diff };
-  if (-diff <= 0.02 * worth) return { row: { cash, worth, diff, call: "even" }, html: `<b>About even</b>: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> and takes the risk off.`, take: 0, even: 1 };
-  return { row: { cash, worth, diff, call: "hold", c: "neg" }, html: `Hold: ${head}${versus}. Selling gives up <b>${usd(-diff)}</b> (the bid is ${(100 * -diff / worth).toFixed(1)}% under fair).`, take: 0 };
-}
-
 // ---- The page -------------------------------------------------------------------------------------------
 // The sources line: one word each, ✓ when read, ✗ with the reason in the messages below.
 function drawTop() {
@@ -349,28 +295,6 @@ function render() {
   $("msg").innerHTML = m.join("");
   $("msg").style.display = m.length ? "" : "none";
 
-  // Kalshi cash-outs: a quiet line when there are bets worth asking about; the answers in a table that goes to each bet.
-  const ask = under(), k = D.kalshi || {};
-  let co = "";
-  if (k.asked && !k.off && (ask.length || CASH)) {
-    const got = CASH && !CASH.error ? bets.map(b => ({ b, c: cashOf(b) })).filter(x => x.c) : [];
-    const take = got.filter(x => x.c.take > 0);
-    const said = !CASH ? `${ask.length} Kalshi bet${ask.length === 1 ? " is" : "s are"} under fair or moved against you.` :
-      CASH.error ? `<b class="neg">Cash-outs not read</b>: ${esc(CASH.error)}.` :
-      CASH.none ? `No Kalshi bet is under fair or has moved against you.` :
-      `Cash-outs read ${clock(CASH.at)}: ${take.length ? `<b class="pos">${take.length} worth taking</b> (${usd(sum(take, x => x.c.take))} over fair)` : "none beats holding"}.`;
-    co = `<div class="cobar"><span style="flex:1">${said}</span>${ask.length ? `<button type="button" class="ghost" id="cashb"${CASHING ? " disabled" : ""}>${CASHING ? "Asking…" : CASH ? "Read again" : "Check cash-outs"}</button>` : ""}</div>`;
-    const share = c => c.row.worth > 0 ? c.row.diff / c.row.worth : -Infinity;
-    got.sort((x, y) => share(y.c) - share(x.c));
-    if (got.length) co += `<table class="co"><thead><tr><th>Bet</th><th>Cash out</th><th>Worth</th><th>Bid vs fair</th></tr></thead><tbody>` + got.map(({ b, c }) => { const r = c.row;
-      return `<tr data-go="${esc(keyOf(b))}"><td><b>${esc(b.player || b.title || b.label || "Kalshi bet")}</b>${b.player && b.label ? `<small>${esc(b.label)}</small>` : ""}</td>` +
-        (r.cash === undefined ? `<td colspan="3" class="l">${esc(r.why)}</td>` :
-          `<td>${d(r.cash)}</td><td>${r.worth === undefined ? "—" : d(r.worth)}</td>` +
-          `<td class="${r.c || ""}">${r.worth > 0 ? `<b>${pct1(r.diff / r.worth)}</b>` : ""}<small>${esc(r.call)}</small></td>`) + `</tr>`; }).join("") + `</tbody></table>`;
-  }
-  $("co").innerHTML = co;
-  if ($("cashb")) $("cashb").onclick = readCash;
-
   // The three groups, soonest first within each.
   const byStart = (a, b) => (a.starts || Infinity) - (b.starts || Infinity) || String(a.player || a.title).localeCompare(String(b.player || b.title));
   const byMove = (a, b) => { const x = mvOf(a), y = mvOf(b); return (y === null ? -1 : Math.abs(y)) - (x === null ? -1 : Math.abs(x)) || byStart(a, b); };
@@ -387,12 +311,12 @@ function render() {
 }
 // A card: book, who, when; the legs; stake → payout and the one EV. Opened: EV when bet, CLV, fair odds, legs, notes.
 function card(b) {
-  const key = keyOf(b), open = OPEN.has(key), cash = cashOf(b);
+  const key = keyOf(b), open = OPEN.has(key);
   const name = b.called ? "Not the board's game" : b.player || b.title || b.label || "Bet";
   const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? b.label : "";
   const meta = [b.called ? "" : b.team, b.done ? "final" : b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
   const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
-  const badge = cash && cash.take > 0 ? `<span class="badge cash">CASH OUT</span>` : b.warn ? `<span class="badge bad">⚠</span>` : "";
+  const badge = b.warn ? `<span class="badge bad">⚠</span>` : "";
   // EV% when bet → EV% now, and the move in points: what is going up or down at a glance.
   const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
   const right = b.done ? `<span class="ev ${b.done === "won" ? "pos" : "neg"}">${b.done === "won" ? "Won" : "Lost"} ${sd(pnlOf(b))}</span>` : b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
@@ -402,9 +326,9 @@ function card(b) {
     (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
     (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
     `<div class="ln"><span class="mo">${d(b.in)} → ${b.pays > 0 ? d(b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` + under +
-    `<div class="more">${open ? more(b, cash) : ""}</div></div>`;
+    `<div class="more">${open ? more(b) : ""}</div></div>`;
 }
-function more(b, cash) {
+function more(b) {
   const cell = (k, v, n, c, tip) => `<div class="stat" title="${esc(tip)}"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
   const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null, clv = clvOf(b), old = clv && clv.at && Date.now() - clv.at > 10 * 60000;
   const fairWord = b.fresh ? "now" : b.closed ? "at close" : "last";
@@ -412,7 +336,7 @@ function more(b, cash) {
     cell("EV " + fairWord, b.ok ? sgn(b.ev) : "—", then === null ? "none when bet" : `was ${sgn(b.ev0)}`, b.ok ? cls(b.ev) : "",
       (b.closed ? "At the fair chance read just before the start" : "At today's fair chance") + "; under it, the same at the fair chance when the bet was made" + (b.p0r > 0 ? " (its legs' prices of that day, joined at today's correlation)" : "")) +
     cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
-      clv === null ? "No price for this slip now: it is on no board, and no cash-out was read for it." : `What $1 paid when bet (${am(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${am(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`) +
+      clv === null ? "No price for this slip now: it is on no board." : `What $1 paid when bet (${am(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${am(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`) +
     cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? am(b.p) : "—", b.p0 > 0 ? `${am(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
       b.closed ? "The fair chance read in the last minutes before the game started" : "The slip's fair price at today's lines") + `</div>`;
   // Each leg at its fair price when bet → now, coloured where it has moved half a point or more.
@@ -431,10 +355,9 @@ function more(b, cash) {
   return stats +
     (legs.length ? `<div class="legs">${legs.map(legOf).join("")}${kept ? `<div class="mut">* no book of its own to read: kept its fair value</div>` : ""}</div>` : "") +
     `<div class="nums">${esc(nums)}</div>` +
-    (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "") +
-    (cash ? `<div class="cash">${cash.html}</div>` : "");
+    (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "");
 }
-// Taps: a card opens and shuts (not when the tap is inside its opened part), a section header folds, a cash-out row goes to its bet.
+// Taps: a card opens and shuts (not when the tap is inside its opened part), a section header folds.
 $("rows").addEventListener("click", e => {
   const so = e.target.closest("[data-sort]");
   if (so) { SORT = so.dataset.sort; try { localStorage.setItem(SORTLS, SORT); } catch (_) {} render(); return; }
@@ -446,16 +369,6 @@ $("rows").addEventListener("click", e => {
   if (OPEN.has(k)) OPEN.delete(k); else OPEN.add(k);
   render();
 });
-$("co").addEventListener("click", e => {
-  const tr = e.target.closest("tr[data-go]");
-  if (!tr) return;
-  const k = tr.dataset.go, b = D.bets.find(x => keyOf(x) === k);
-  if (b) SHUT[b.done ? "fin" : !(b.p >= 0 && b.p !== null && b.pays > 0 && !b.skip) ? "off" : b.begun ? "live" : "up"] = false;
-  OPEN.add(k); render();
-  const el = [...document.querySelectorAll(".bet")].find(x => x.dataset.k === k);
-  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-});
-
 // As a tab of the main page (in its frame) the tab bar is the way back, and the frame stays loaded while
 // another tab is up: everything is read again when this tab is shown after a minute or more away.
 let FRAMED = false;
