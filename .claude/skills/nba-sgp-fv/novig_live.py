@@ -375,6 +375,7 @@ class Feed:
         self.dir = out_dir
         self.lock, self.stop = threading.Lock(), threading.Event()
         self.ws, self.nonce, self.replies, self.rcv = None, 0, {}, threading.Condition()
+        self.pending, self.odd = None, 0
         self.mk = {}          # market id -> {"bids": {oid: [price, qty]}, "seq", "lseq", "live", "t", "gap"}
         self.items = {}       # market id -> catalog item (structure), for the markets watched
         self.league_of = {}   # market id -> league
@@ -504,6 +505,7 @@ class Feed:
         with self.rcv:
             self.nonce += 1
             n = self.nonce
+            self.pending = n   # (one request at a time: a refusal with no nonce is this one's)
         self.ws.send_json(dict(body, nonce=n))
         end = time.time() + timeout
         with self.rcv:
@@ -542,7 +544,14 @@ class Feed:
                 print(f"novig_live: Novig's cap on watched markets was reached; watching at most {self.cap}", file=sys.stderr, flush=True)
                 return
             elif code == "NO_REPLY":
-                raise Closed("no reply to a subscribe")
+                if len(part) <= 50:
+                    raise Closed("no reply to a subscribe")
+                # (a request too big to answer in time, or lost: smaller ones, after a full bucket)
+                self.chunk = max(50, len(part) // 2)
+                print(f"novig_live: no reply to a subscribe of {len(part)}: asking {self.chunk} at a time", file=sys.stderr, flush=True)
+                self.bucket.empty()
+                h = len(part) // 2
+                todo[:0] = [part[:h], part[h:]]
             else:
                 print(f"novig_live: subscribe refused: {code}", file=sys.stderr, flush=True)
 
@@ -636,6 +645,16 @@ class Feed:
                         self.replies[n] = msg
                         self.rcv.notify_all()
                     continue
+                code = find_code(msg) if not (msg.get("delta") or msg.get("snapshot") or msg.get("unsubscribed")) else None
+                if code:
+                    # Novig answers a frame that hit the throttle (or didn't parse) with no nonce: it is the answer
+                    # to the request waiting now (docs.novig.com/api/streaming/connection, Nonces).
+                    print(f"novig_live: Novig said {json.dumps(msg)[:300]}", file=sys.stderr, flush=True)
+                    with self.rcv:
+                        if self.pending and self.pending not in self.replies:
+                            self.replies[self.pending] = msg
+                        self.rcv.notify_all()
+                    continue
                 if msg.get("delta"):
                     self.apply_delta(msg["delta"])
                 elif msg.get("unsubscribed"):
@@ -644,6 +663,9 @@ class Feed:
                             self.gone(mid)
                 elif msg.get("snapshot"):   # resent after we fell behind: every subscription again
                     self.apply_snapshot(msg["snapshot"])
+                elif self.odd < 5:   # something not in the docs: shown, a few a connection
+                    self.odd += 1
+                    print(f"novig_live: unexpected message: {raw[:300]}", file=sys.stderr, flush=True)
         except (Closed, OSError, ValueError) as e:
             self.why_closed = f"{type(e).__name__}: {e}" if not isinstance(e, Closed) else str(e)
         finally:
@@ -669,7 +691,8 @@ class Feed:
         except OSError:
             pass
         ws = WS(url, headers(self.key_id, self.key, "GET", "/v3/ws"))
-        self.ws, self.nonce, self.replies, self.why_closed = ws, 0, {}, None
+        self.ws, self.nonce, self.replies, self.why_closed, self.pending, self.odd = ws, 0, {}, None, None, 0
+        self.bucket.take(32, self.stop)   # (opening the socket costs 32 of the stream bucket: Novig's Connection page)
         with self.lock:
             self.mk, self.resnap = {}, set()
         rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)

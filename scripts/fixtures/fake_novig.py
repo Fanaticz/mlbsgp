@@ -184,6 +184,7 @@ class FakeNovig:
                    f"Sec-WebSocket-Accept: {acc}\r\n\r\n").encode())
         conn = {"sock": c, "subs": set(), "wl": threading.Lock(), "alive": True, "pong": time.time()}
         with self.lock:
+            self.take(32)   # (the upgrade costs 32 of the stream bucket)
             self.conns.append(conn)
             self.stats["connections"] += 1
         threading.Thread(target=self.pinger, args=(conn,), daemon=True).start()
@@ -268,7 +269,8 @@ class FakeNovig:
             with self.lock:
                 if not self.take(8 * len(mids)):
                     self.stats["refused"].append("RATE_LIMIT_EXCEEDED")
-                    return self.send(conn, {"nonce": n, "error": {"code": "RATE_LIMIT_EXCEEDED", "message": "Rate limit exceeded."}})
+                    # a frame that hits the throttle gets a reply with no nonce (Novig's Nonces section)
+                    return self.send(conn, {"error": {"code": "RATE_LIMIT_EXCEEDED", "message": "Rate limit exceeded."}})
                 if any(self.item(m) is None or m in self.ws_unknown for m in mids):
                     self.stats["refused"].append("MARKET_NOT_FOUND")
                     return self.send(conn, {"nonce": n, "error": {"code": "MARKET_NOT_FOUND", "message": "market not found"}})
