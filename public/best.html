@@ -343,6 +343,9 @@ const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 90 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const tip = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : "";
+// an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
+const later = ms => { if (!ms) return false; const d = new Date(ms), t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return d > t; };
+const warnDay = ms => SPORT === "nba" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
 const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);
 const qkAt = (p, x) => (p && x > 1 ? Math.max(0, (p * (x - 1) - (1 - p)) / (x - 1)) * KELLY : 0);
 const rk = c => c.board + "|" + c.key;
@@ -455,7 +458,7 @@ function render() {
     list.map(({ n, cs }, i) => { const shut = isShut(n);
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
-      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
