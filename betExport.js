@@ -280,7 +280,8 @@ function readExport(text, opts) {
     bets.push({ xid, book, bookName: bookName.slice(0, 40), type: get('type').slice(0, 30).toLowerCase(), at, stake: Math.round(stake * 100) / 100, x: x || null,
       res: res || undefined, pnl, settled, open: !res,
       // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
-      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
+      // (the row's own league: leagues and lgId belong to readPikkit, and here threw on a mixed slip)
+      player: allProps || (who.length && leagueOf(get('league'), get('sport')) === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
       legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
       lg: leagueOf(get('league'), get('sport')), closeX: decimalOf(get('close'), decimal), ev: moneyOf(get('ev')), tags: get('tags').trim().slice(0, 80) || undefined });
   });
@@ -402,7 +403,8 @@ function readPicture(pictures, opts) {
       bets.push({ xid: 'pk' + hash + '-' + i, book, bookName: c.book ? c.book.slice(0, 40) : 'Pikkit (book not shown)', type: c.title.slice(0, 30).toLowerCase(), at: starts ? Math.min(now, starts - 60000) : now, stake: Math.round(c.stake * 100) / 100, x: c.x,
         res, pnl: !res ? undefined : res === 'won' ? Math.round(c.stake * (c.x - 1) * 100) / 100 : res === 'lost' ? -c.stake : 0, settled: res ? now : null, open: !res, starts,
         // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
-      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: c.games.length === 1 ? c.games[0] : '',
+        // (the card's own league: leagues and lgId belong to readPikkit, and here threw on a mixed slip)
+        player: allProps || (who.length && leagueOf(c.league, '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: c.games.length === 1 ? c.games[0] : '',
         legs: c.legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
         lg: leagueOf(c.league, '') });
     }

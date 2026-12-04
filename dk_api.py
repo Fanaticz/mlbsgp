@@ -843,6 +843,7 @@ def _get_with_retry_inner(url, params=None, timeout=15, attempts=6):
     while attempt < attempts:
         _wait_for_cooloff()
         sess = session
+        fatal = None
         try:
             r = sess.get(url, params=params, timeout=timeout)
             last_status = r.status_code
@@ -857,14 +858,22 @@ def _get_with_retry_inner(url, params=None, timeout=15, attempts=6):
                 _time.sleep(0.6 * (2 ** attempt) + random.uniform(0, 0.4))
                 attempt += 1
                 continue
-            # Any other non-200 is unrecoverable
-            r.raise_for_status()
+            if 400 <= r.status_code < 500:
+                # Any other 4xx (404, 400, 401) answers the same on a retry.
+                # Raised below, outside this try: raised in it, the except
+                # caught it and retried six times with backoff (~39 s a 404).
+                fatal = r
+            else:
+                # Anything else (a 500) is retried with backoff, as before.
+                r.raise_for_status()
         except Exception as e:
             last_exc = e
             if faults < len(_IMPERSONATES) and _retire_profile(sess, e):
                 faults += 1
                 continue
             _time.sleep(0.6 * (2 ** attempt) + random.uniform(0, 0.4))
+        if fatal is not None:
+            fatal.raise_for_status()
         attempt += 1
     if last_exc:
         raise last_exc
@@ -1688,14 +1697,26 @@ def _pitcher_matches(name_a, name_b):
         return True
     a_parts = a.split()
     b_parts = b.split()
+    if a_parts[-1] != b_parts[-1]:
+        return False
     if len(a_parts) >= 2 and len(b_parts) >= 2:
-        # Last name match + first-letter match
-        if a_parts[-1] == b_parts[-1] and a_parts[0][0] == b_parts[0][0]:
-            return True
-    # Last name only match (some OCR might drop first name)
-    if len(a_parts) >= 1 and len(b_parts) >= 1 and a_parts[-1] == b_parts[-1] and len(a_parts[-1]) > 3:
-        return True
-    return False
+        # Both have a first name or initial: it must agree, so Jrue Holiday
+        # is not Aaron Holiday.
+        return a_parts[0][0] == b_parts[0][0]
+    # One side is a last name alone (OCR can drop the first name): the last
+    # name is all there is to go on.
+    return len(a_parts[-1]) > 3
+
+
+def _props_for_player(player, props):
+    """The props of `player`. A prop under exactly his name wins over a
+    fuzzy one, so Jalen Williams never takes Jaylin Williams' line just
+    because Jaylin's prop came first in the list."""
+    want = _normalize_name(player)
+    exact = [p for p in props if want and _normalize_name(p.get("player", "")) == want]
+    if exact:
+        return exact
+    return [p for p in props if _pitcher_matches(player, p.get("player", ""))]
 
 
 def _stat_matches_market(stat_str, market_blob):
@@ -1782,10 +1803,8 @@ def _match_leg_to_dk(leg, props, pitcher):
     else:
         accept_points = (line,)
 
-    for p in props:
+    for p in _props_for_player(pitcher, props):
         if not p.get("isPitcherProp"):
-            continue
-        if not _pitcher_matches(pitcher, p.get("player", "")):
             continue
         if _selection_direction(p.get("outcomeType")) != direction:
             continue
@@ -1889,11 +1908,11 @@ def _match_leg_to_dk_batter(leg_str, props, player):
     # subcategories containing "O/U" on the first pass; fall back to any
     # match on the second. Full-FV candidates don't care which flavor
     # gets picked — any priced selectionId works for calculateBets.
+    mine = _props_for_player(player, props)
+
     def _scan(prefer_two_way):
-        for p in props:
+        for p in mine:
             if not p.get("isBatterProp"):
-                continue
-            if not _pitcher_matches(player, p.get("player", "")):
                 continue
             if _selection_direction(p.get("outcomeType")) != direction:
                 continue
@@ -1923,10 +1942,8 @@ def _match_leg_to_dk_batter(leg_str, props, player):
     matched_pts = matched.get("points")
     matched_subcat = matched.get("subcategory") or ""
     opp = None
-    for p in props:
+    for p in mine:
         if not p.get("isBatterProp"):
-            continue
-        if not _pitcher_matches(player, p.get("player", "")):
             continue
         if _selection_direction(p.get("outcomeType")) != opposite_dir:
             continue
@@ -2327,11 +2344,10 @@ def _match_leg_to_dk_nba(player, prop, side, line, props):
         except (ValueError, TypeError):
             return None
 
+    mine = _props_for_player(player, props)
     matched = None
-    for p in props:
+    for p in mine:
         if not p.get("isNbaProp"):
-            continue
-        if not _pitcher_matches(player, p.get("player", "")):
             continue
         if _selection_direction(p.get("outcomeType")) != direction:
             continue
@@ -2353,10 +2369,8 @@ def _match_leg_to_dk_nba(player, prop, side, line, props):
     matched_pts = matched.get("points")
     matched_subcat = matched.get("subcategory") or ""
     opp = None
-    for p in props:
+    for p in mine:
         if not p.get("isNbaProp"):
-            continue
-        if not _pitcher_matches(player, p.get("player", "")):
             continue
         if _selection_direction(p.get("outcomeType")) != opposite_dir:
             continue
@@ -2418,16 +2432,25 @@ def _event_for_nba_candidate(c, events):
     gn = _norm_team_nba(game_raw)
 
     if tn:
+        # An exact short code on any event first, then names. In one pass
+        # "DEN" hit "gol-den state" and "SA" hit "sacramento" before the
+        # Nuggets' or Spurs' event came up.
         for e in events:
             hs = (e.get("homeShort") or "").lower()
             as_ = (e.get("awayShort") or "").lower()
-            ht = _norm_team_nba(e.get("homeTeam"))
-            at = _norm_team_nba(e.get("awayTeam"))
             if tn == hs or tn == as_:
                 return e
-            if ht and (tn in ht or ht in tn):
+
+        def _words_in(x, y):
+            # x as whole words inside y: "76ers" in "philadelphia 76ers", not "den" in "golden".
+            return bool(x and y) and f" {x} " in f" {y} "
+
+        for e in events:
+            ht = _norm_team_nba(e.get("homeTeam"))
+            at = _norm_team_nba(e.get("awayTeam"))
+            if _words_in(tn, ht) or _words_in(ht, tn):
                 return e
-            if at and (tn in at or at in tn):
+            if _words_in(tn, at) or _words_in(at, tn):
                 return e
     if gn:
         # gn is already normalized: lowercased, non-alnum stripped to space,

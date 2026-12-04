@@ -1,5 +1,69 @@
 # Changes
 
+## 2026-12-04 session (overnight bug sweep, branch `claude/relaxed-ramanujan-00t237`, not on `main`)
+Max, 12-4: "I'm about to go to bed but spend up as many agents as you need and look for any bugs or improvements you think we can make."
+
+Six reviewers read the code by area (pricing math, the Novig scanner, Kalshi, Polymarket/ProphetX/DK, the server, the pages and ledgers). Each finding below was reproduced or traced in the code before it was fixed. On a branch, not `main`, because several touch the Bet buttons and the passcodes: merge it once it has been read.
+
+**Money and bets**
+- **Polymarket's Bet staked 5 to 9% under what was asked** (`scan_polymarket.py place()`). The cash request was cut to stake × price / (price + fee), as if the fee came on top. Polymarket's docs (partners/orders/combos-takers, "Cash RFQs and Fees") say a combo cash RFQ's contracts *and* fee fit within `cashOrderQty`, so the fee was taken out twice. Now the request is the stake.
+- **A pass that was killed left its requests for quote open** (`scan_kalshi.py`, `scan_polymarket.py`: `OPEN_RFQS`, `on_term`). server.js ends passes with SIGTERM (Stop, the time limit, Auto-scan put aside, a bet's timeout). Python exits at once on it, so the `finally` that withdraws each request never ran: up to 20 open requests a kill, toward Kalshi's limit (`open_rfq_limit_exceeded` refuses every request after it). Now a kill withdraws the process's open requests (8 s at most), then exits with 143.
+- **A win on a bet saved without its price was booked as a loss of the whole stake** (`server.js`, Kalshi settlements and `nvPolySync`). `stake * x - stake` with no x is −stake. A Kalshi win now takes the account's revenue less cost and fees. With no figure to go on, the bet is left ungraded with a note, as the hand-grade route already refuses "won" for such a bet.
+- **Compare's Bet could buy on another book than the one armed** (`public/best.html bet()`). The confirm press re-read the best book and the stake, and a poll every 4 s can change them inside the 6 s window. Now the first press keeps book, price and stake; the confirm sends those, or stops with "The best book changed from X to Y" if it moved. The armed label names the book. Typing a new stake while armed disarms it, as on the Kalshi tab.
+
+**Scans**
+- **Kalshi group: a late partner split the games another way** (`scan_kalshi.py shard_take`). A part that timed out waiting split by hash; a partner that came later found every list and split the greedy way. Some games were asked twice and some never, with no warning on the board. Now a part that gives up leaves a marker (`shard_<id>_hash.json`, removed by server.js with the lists) and a late partner splits by hash too.
+- **One bad reply could end a whole pass**: a reply cut short (`http.client.IncompleteRead` is not an `OSError`), a 200 that isn't JSON, or a quote with no price.
+  - Kalshi: `_call` catches it, and a slip's error is a miss on that slip in `main()`'s `one()`.
+  - Novig: `novig.parlay`.
+  - ProphetX: `scan_prophetx._http` also caught only HTTPError, so one refused connection or timeout among ~400 slips ended the pass.
+- **Kalshi "On Kalshi" read nothing held after a failed read** (`positions(strict=True)` for `--positions`). A 5xx or a 429 gave an empty or half list, taken as fresh. It now fails, and the server keeps the last list, as `settlements()` does.
+- **Novig live feed** (`novig_live.py`):
+  - The writer thread could die on "dictionary changed size during iteration" (bids dumped outside the lock while the reader changed them), leaving `novig_live.json` stale while the socket was up. The bids are now copied under the lock, and the writer survives any error.
+  - One closed market in a re-snapshot refused the batch, and every market in it (up to 2,000) was dropped as gone. Now the batch is halved down to the one that is gone, as `subscribe()` does.
+  - The subscribe chunk halved after a quiet socket never came back to size; it resets on each new connection.
+- **DraftKings** (`dk_api.py`, `scan_dk.py`):
+  - A leg could be priced on another player with the same last name: Jalen Williams took Jaylin Williams' rebounds line, and Jrue Holiday matched Aaron Holiday. Now an exact name wins (`_props_for_player`). When both names have a first name, its first letter must agree. A last name alone (OCR) still matches.
+  - "DEN" found the Warriors–Kings game ("gol*den*") and "SA" Sacramento (`_event_for_nba_candidate`). Codes are matched exactly first, then names as whole words.
+  - A 404/400/401 was retried 6 times with backoff (~39 s a call). Now 4xx other than 403 and 429 raise at once.
+  - A miss read "DraftKings won't combine these legs" for every slip after the first incompatible one. The counter is now compared per call.
+
+**Grading and ledgers**
+- **A box score that failed to load was cached for good** (`boxScores.js readGame/day`). The legs of that game never graded until a restart, and the database wrote `n/a`. A game read without players is not kept, so it is read again next cycle.
+- **A 1H total with no linescores graded as 0 points**: a 1H Under won (`gameSum`). It is now ungraded until the numbers are there.
+- **NFL**: an RB with no catch read "unknown" on receptions, so the slip graded as a push, not a loss. Receptions, carries, attempts, completions, pass yards and pass TDs are now 0 for a player who played, as rush/rec yards already were.
+- **Bets file and picture import threw on a prop + team-line slip** (`betExport.js`: `leagues` was only defined in `readPikkit`). That import is retired, so this was dormant.
+- **A removed member's ledger could come back**: a settle or history read still running wrote it again (`nvLbDrop` marks the book dropped; `nvLedgerSave` skips it).
+
+**Files**
+- **The boards file could be left unparseable** (`server.js nvWriteWhole`). Two saves in the same millisecond (Stop then Fetch, Compare's Fetch) wrote the same temp file; a redeploy before the next save started every board empty. Writes are now one at a time per file, unique temp names, newest wins. Stress test: 195 of 200 files wrong or unparseable before, 0 after. The same helper writes the Kalshi/Polymarket bet state and the books file.
+- `novigAlerts.js save()`: one write at a time through a temp file. Before, `fs.writeFile` with no callback could overlap; a corruption was not reproduced.
+
+**Passcodes**
+- **Anyone, with no passcode, could freeze the server once the group had members**. The bets routes' middleware looked up `X-Kalshi-Key` before any passcode check. Each new made-up passcode costs a blocking scrypt a member, and quiet checks were never counted: 40 requests froze it for about 3 s here and 5 s with 4 members. The middleware now looks only once the scanner passcode is right.
+- On a plain Novig board and in a requote, a right Kalshi passcode adds the other books' prices, so it could be guessed with no limit. There ("capped"), an address may now try 10 different wrong ones in 15 minutes. After that a new one is taken as no passcode, which only leaves those prices off. The same wrong one again (an old passcode a device keeps sending) costs nothing, as before.
+- `/api/nba/novig-requote` let a ProphetX row be repriced and read with the scanner passcode alone. It is now behind the Kalshi passcode, as its board is (`nvKGated`).
+
+**Pages**
+- `nba_scan.html kbetText`: the last name on a Bet button is escaped.
+- `kalshi_group.html api()`: a dropped connection said "Checking your key with Kalshi…" forever with the button disabled. It now says "No connection: try again".
+- NBA EV tab `jointFromPhi`: the joint is held to its Fréchet bounds (0.24 for legs of 0.5 and 0.2 was above the 0.2 leg). `index.html evCompute3Leg`: a 3-leg joint is capped at its smallest leg and pair.
+- `novigAlerts.js --dry` now prints the alerts it would send (it set `ALERTS_AUTO` off and printed only the count).
+
+**Found and not changed (for Max to decide)**
+- **Tennis**: the model is fitted to the favourite's worst-case devig, and the other side is its complement, which is that side's *best* case. So the underdog's win in `dog_ml_over`, the Under in `fav_ml_under`/`fav_games_under` and the underdog's cover in `dog_games_over` get the generous devig. At −300/+250 the underdog's win reads 0.276 against a worst case of 0.264 (+4.6%); at −700/+500, +16%.
+- **MLB pitcher page**: `jointFrechet(pa, pb, r)` takes the binary phi from `resolveR` as its Fréchet weight (`index.html evComputeCombo`, `evCompute3Leg`; `teammateMath.ivBundle`). The two agree only at 0.5/0.5. With phi ≥ 0 it understates the joint: an Over 4.5 Ks (0.70) with Over 6.5 Ks (0.35), phi 0.48, prices 0.295 against 0.35. So +EV slips are missed. The NBA EV tab already uses the phi formula.
+- The soccer 3-way moneyline (`pinnacle.board()`) and the NFL main-line fallback (`books._pair`) devig multiplicatively, not worst case.
+- Still open:
+  - The bets routes have no `unhandledRejection` guard.
+  - `pikkit_session` and Auto-scan state are written in place (not write-and-rename).
+  - A postponed game holds its slips forever (never `completed`).
+  - `books.fd_events("nba")` has no date filter.
+  - In `scan.py`'s three-leg scope `all` (CLI only), the same slip can be asked twice.
+
+- **Checked** (all pass, no network or keys): `kalshi_shard_check.py` (new case: a part that timed out and two late partners, every game asked once; fails on the old code), `kalshi_group_e2e.js` (new: 40 made-up passcodes with no scanner passcode, and 40 new wrong ones on a Novig board; both fail on the old code at ~2.7 s and ~3.0 s), `kalshi_group_check.js`, `bet_books_e2e.js`, `poly_grade_check.js`, `poly_history_check.py`, `novig_gate_check.py`, `novig_live_check.py`, `novig_live_server_check.js`, `novig_alerts_check.js`, `nba_ev_formula_check.js`, `nba_null_ev_sort_check.js`, `nba_ocr_normalize_tests.js`, `nba_dk_match_tests.py`, `nba_first_dunk_check.js`, `smoke_fv_fallback.js`, `smoke_dk_tls_rotation.py`, `smoke_dk_price_breaker.py`, `smoke_soccer_epl.py`, `smoke_soccer_sweep.py`, `py_compile` on every script. New: `rfq_kill_check.py` (a killed Kalshi or Polymarket pass closes its open requests and exits), `dk_match_check.py`, `prophetx_http_check.py`, `box_scores_check.js` (each fails on the old code). `smoke_dk_proxy_mint.py` has its 2 known failures (no playwright here).
+- **Not checked**: anything live. Not a real Polymarket fill at the full stake (the docs' rule only), not a real Kalshi withdrawal on kill, not the Novig socket, not DK's real name formats ("Jr."), not the page changes in a browser (inline scripts pass `node --check`). The `jointFromPhi` clamp was run in Node; the 3-leg cap only by syntax.
+
 ## 2026-12-04 session (Polymarket results on Bet history)
 Max, 12-4: "Poly not auto grading" (a screenshot of Bet history: the Stafford KC @ LAR combos all Lost, with the Won/Lost/Void buttons), then "Maybe they aren't going through" (Polymarket's own history: one combo won +$683.72 and three lost, 46 to 60 minutes before).
 

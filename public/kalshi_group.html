@@ -56,7 +56,10 @@ async function api(method, url, body) {
   const h = { "X-Scan-Key": KEY };
   if (KKEY) h["X-Kalshi-Key"] = KKEY;
   if (body) h["Content-Type"] = "application/json";
-  const r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  // a dropped connection answers as an error: the Join and Save buttons come back instead of staying on "Checking…"
+  let r;
+  try { r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store" }); }
+  catch (_) { return { status: 0, ok: false, j: { error: "No connection: try again" } }; }
   const j = await r.json().catch(() => ({}));
   return { status: r.status, ok: r.ok, j };
 }

@@ -180,6 +180,8 @@ def main():
         return
     rows, refused = [], 0
     for c in cands:
+        # The diag counters run for the whole pass; this slip's refusal is the change across its own call.
+        inc0 = dk._PRICE_DIAG.get("incompatible", 0)
         got = dk._price_combo([L["id"] for L in c["legs"]])
         dec = got and got.get("sgpDecimal")
         if dec and float(dec) > 1:
@@ -190,7 +192,7 @@ def main():
             diag = dk._PRICE_DIAG
             refused = sum(n for k, n in diag.get("http", {}).items() if k in ("403", "429")) + diag.get("skipped_blocked", 0)
             emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"],
-                  "why": "DraftKings won't combine these legs" if diag.get("incompatible") else "no price"})
+                  "why": "DraftKings won't combine these legs" if diag.get("incompatible", 0) > inc0 else "no price"})
             if not rows and refused >= BLOCKED_AFTER:
                 # Its own line on stderr: server.js shows the last one as the board's error.
                 raise SystemExit("DraftKings is refusing this server's price requests (its bot protection). The lines read "

@@ -406,8 +406,9 @@ function slipRow(c) {
     const room = roomOf(c), stake = stakeOf(c, k);
     const box = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">`;
     if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
-      const armed = ARM && ARM.k === k;
-      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      // armed: the book, price and stake of the first press, which the second press buys at
+      const armed = ARM && ARM.k === k && ARM.b === best.b && ARM.key === best.key;
+      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${ARM.stake} on ${BK[ARM.b]} at ${ax(ARM.x)}` : `Bet $${stake} on ${BK[best.b]} at ${ax(best.x)}`}</button>`;
     } else {
       const h = hrefOf(c, best.b, best);
       // Novig and ProphetX are bet in their own app: "I bet" notes the stake in the main tab's list, so it counts on the player there and here
@@ -489,7 +490,9 @@ function render() {
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
       const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts");
       const bb = row && row.querySelector("[data-bet]"), nb = row && row.querySelector("[data-note]");
-      if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;
+      // a new stake disarms the button: the second press buys the stake the first press showed, never another
+      if (ARM && ARM.k === i.dataset.stk) { ARM = null; if (bb) bb.className = "go"; }
+      if (bb) bb.textContent = `Bet $${st} on ${bb.dataset.bk} at ${bb.dataset.ax}`;
       if (nb) nb.textContent = `I bet $${st}`; };
   });
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
@@ -550,13 +553,20 @@ async function fetchPk(k) {
   await poll();
 }
 // Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.
+// The first press keeps the book, price and stake it showed. A poll every 4 seconds can move the best book or the
+// stake inside the 6 seconds; the second press buys what was armed, or nothing if the best book changed.
 async function bet(k) {
-  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
-  if (!best || BETTING) return;
-  if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }
+  const c = S && S.rows.find(r => rk(r) === k), now = c && priced(c)[0];
+  if (!now || BETTING) return;
+  if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) {
+    const a = ARM = { k, at: Date.now(), b: now.b, board: now.board, key: now.key, x: now.x, stake: stakeOf(c, k) };
+    render(); setTimeout(() => { if (ARM === a) { ARM = null; render(); } }, 6000); return;
+  }
   if (Date.now() - ARM.at < 350) return;
+  const best = ARM;
   ARM = null;
-  const stake = stakeOf(c, k), pm = best.b === "polymarket";
+  if (now.b !== best.b || now.key !== best.key) { MSG.set(k, `The best book changed from ${BK[best.b]} to ${BK[now.b]}: not bought. Press again to bet at the new price.`); render(); return; }
+  const stake = best.stake, pm = best.b === "polymarket";
   if (!(stake >= 1)) { MSG.set(k, `The QK $ is already on ${c.player || "this player"}. To add more, type a stake in the box.`); render(); return; }
   BETTING = true; MSG.set(k, `placing $${stake}…`); render();
   try {

@@ -335,6 +335,9 @@
     var a = Math.max(0.001, Math.min(0.999, p1));
     var b = Math.max(0.001, Math.min(0.999, p2));
     var j = r * Math.sqrt(a * (1 - a) * b * (1 - b)) + a * b;
+    // Fréchet bounds: a joint can't beat its smaller leg or fall below a + b - 1. A high r on uneven legs went
+    // past them (r 0.5 on 0.2 and 0.8 gave 0.24, more than the 0.2 leg).
+    j = Math.min(Math.max(j, Math.max(0, a + b - 1)), Math.min(a, b));
     return Math.max(0.001, Math.min(0.999, j));
   }
 

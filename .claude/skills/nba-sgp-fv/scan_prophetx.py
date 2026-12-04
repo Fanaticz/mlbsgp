@@ -58,6 +58,7 @@ not in ProphetX's published API: it can change or be refused without notice.
 """
 import argparse
 import calendar
+import http.client
 import json
 import math
 import os
@@ -134,8 +135,12 @@ def _http(url, body=None, headers=None, timeout=30):
     except urllib.error.HTTPError as e:
         try:
             return e.code, json.loads(e.read().decode() or "null")
-        except ValueError:
+        except (ValueError, OSError, http.client.HTTPException):
             return e.code, None
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
+        # No answer (a dropped connection, a timeout) or one that isn't JSON: status 0, no body.
+        # Raised, it ended the whole pass through pool.map in main(); ask() reads it as no price.
+        return 0, None
 
 
 def get(path, **query):
@@ -687,7 +692,7 @@ def ask(c, stake):
             break
         if st != 200 or not isinstance(j, dict):
             why = ("ProphetX won't combine these legs" if st == 400 else
-                   "no maker answered" if st == 412 and (j or {}).get("error") == "no_offers_found" else f"no price ({st})")
+                   "no maker answered" if st == 412 and (j or {}).get("error") == "no_offers_found" else f"no price ({st or 'no answer'})")
             break
         offers = sorted({(o["odds"], o["stake"]) for o in ((j.get("data") or {}).get("offers") or []) if o.get("odds") is not None and (o.get("stake") or 0) > 0},
                         key=lambda o: -(1 / sgp.prob(o[0])))

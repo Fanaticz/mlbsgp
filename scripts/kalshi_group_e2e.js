@@ -258,6 +258,14 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     r = await call('POST', '/api/kalshi/group/me', 'kshock-pass', { polyKeyId: 'poly-k-22', polySecret: 'c2VjcmV0c2VjcmV0c2VjcmV0' });
     ok(r.s === 200 && (await call('GET', '/api/kalshi/group/me', 'kshock-pass')).j.me.polyOk, 'kshock adds a Polymarket key (checked first)');
 
+    // ---- 6b. made-up Kalshi passcodes: each new one costs a scrypt a member, which blocks the server ----
+    const timed = async (n, url, scan) => { const t = Date.now(); for (let i = 0; i < n; i++) await fetch(`http://127.0.0.1:${PORT}${url}`, { headers: Object.assign({ 'X-Kalshi-Key': 'guess-' + crypto.randomBytes(6).toString('hex') }, scan ? { 'X-Scan-Key': SCAN } : {}) }); return Date.now() - t; };
+    const one = await timed(4, '/api/nba/novig-scan?league=nba', true) / 4;   // (what one looked-up guess costs here)
+    let ms = await timed(40, '/api/nba/bet-ledger', false);
+    ok(ms < 20 * one + 400, `40 made-up passcodes with no scanner passcode look no member up (${ms} ms; one lookup ${Math.round(one)} ms)`);
+    ms = await timed(40, '/api/nba/novig-scan?league=nba', true);
+    ok(ms < 20 * one + 400, `on a plain Novig board, ${40} new wrong ones from one address: only the first few looked up (${ms} ms)`);
+
     // ---- 7. leaving, removing ----
     r = await call('POST', '/api/kalshi/group/me', 'kshock-pass', { pass: 'sam-pass-12' });
     ok(r.s === 400, 'another member\'s passcode can\'t be taken');

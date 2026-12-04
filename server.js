@@ -2657,7 +2657,19 @@ const NV_SCAN_FILE = (() => {
 })();
 // A state file is written beside itself and renamed into place: a redeploy in the middle of a write leaves the
 // last good copy, not half a file (the Bet button's off switch is one of these files).
-const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp'; fsx.writeFile(tmp, text, e => { if (e) fsx.unlink(tmp, () => {}); else fsx.rename(tmp, file, () => {}); }); };
+// One write a file at a time, the newest text winning. Before, two saves in the same millisecond (Stop then Fetch,
+// Compare's Fetch) wrote the same temp file at once and could leave the boards file unparseable until the next
+// save, and a redeploy then started every board empty; two renames finishing out of order could keep the older text.
+const NV_WW = new Map();   // file -> { busy, next: the text waiting, or null }
+const nvWriteWhole = (file, text) => {
+  const W = NV_WW.get(file) || { busy: false, next: null };
+  NV_WW.set(file, W);
+  if (W.busy) { W.next = text; return; }
+  W.busy = true;
+  const fsx = require('fs'), tmp = file + '.' + process.pid + '.' + require('crypto').randomBytes(4).toString('hex') + '.tmp';
+  const done = () => { W.busy = false; if (W.next !== null) { const t = W.next; W.next = null; nvWriteWhole(file, t); } };
+  fsx.writeFile(tmp, text, e => { if (e) fsx.unlink(tmp, done); else fsx.rename(tmp, file, done); });
+};
 if (NV_SCAN_FILE) require('fs').readdir(path.dirname(NV_SCAN_FILE), (e, names) => {   // what a redeploy in the middle of a write left behind
   for (const n of names || []) if (/\.tmp$/.test(n)) require('fs').unlink(path.join(path.dirname(NV_SCAN_FILE), n), () => {});
 });
@@ -3621,13 +3633,31 @@ function nvCheck(req, kind, quiet, header) {   // quiet: a wrong passcode is ref
   if (g && g.until > now) return { ok: false, code: 429, body: { error: 'too many wrong passcodes: try again in ' + Math.ceil((g.until - now) / 60000) + ' min', kind, wait: g.until - now } };
   if (!got) return Object.assign({ ok: false }, no);
   if (nvSame(got, want)) { NV_GUESS.delete(k); return { ok: true, acct: kind === 'kalshi' ? KA.owner : null }; }
-  if (kind === 'kalshi') { const m = KA.identify(got); if (m) { NV_GUESS.delete(k); return { ok: true, acct: m }; } }   // a member of the group
-  if (quiet) return Object.assign({ ok: false }, no);
+  if (kind === 'kalshi' && !(quiet === 'capped' && nvQuietSpent(k, got, now))) { const m = KA.identify(got); if (m) { NV_GUESS.delete(k); return { ok: true, acct: m }; } }   // a member of the group
+  if (quiet) { if (kind === 'kalshi' && quiet === 'capped') nvQuietMiss(k, got, now); return Object.assign({ ok: false }, no); }
   const n = g && now - g.since < NV_GUESS_MS ? g : { n: 0, since: now, until: 0 };
   if (++n.n >= NV_GUESS_MAX) { n.until = now + NV_GUESS_MS; n.n = 0; n.since = now; console.log('[passcode] ' + kind + ': ' + NV_GUESS_MAX + ' wrong from ' + req.ip + ', refused for 15 min'); }
   if (NV_GUESS.size > 5000) for (const [x, v] of NV_GUESS) if (v.until < now && now - v.since > NV_GUESS_MS) NV_GUESS.delete(x);
   NV_GUESS.set(k, n);
   return Object.assign({ ok: false, slow: true }, no);
+}
+// A quiet check is not counted as a guess, but each new wrong Kalshi passcode costs a scrypt a member (about 30 ms,
+// blocking), and where a right one adds something to the answer (the other books' prices on a plain Novig board, a
+// requote) it could be guessed with no limit. There ('capped') an address may try NV_QUIET_MAX different wrong ones
+// in 15 minutes; after that a new one is taken as no passcode (no member looked up), which only leaves those prices
+// off. The same wrong one again (a device's old passcode, on every poll) is free: KA caches it.
+const NV_QUIET = new Map(), NV_QUIET_MAX = 10;   // 'kalshi:ip' -> { since, seen: Set of hashed passcodes }
+const nvQuietHash = got => require('crypto').createHash('sha256').update(String(got)).digest('hex');
+function nvQuietSpent(k, got, now) {
+  const q = NV_QUIET.get(k);
+  return !!q && now - q.since < NV_GUESS_MS && q.seen.size >= NV_QUIET_MAX && !q.seen.has(nvQuietHash(got));
+}
+function nvQuietMiss(k, got, now) {
+  if (!got) return;
+  let q = NV_QUIET.get(k);
+  if (!q || now - q.since >= NV_GUESS_MS) NV_QUIET.set(k, q = { since: now, seen: new Set() });
+  if (q.seen.size < NV_QUIET_MAX) q.seen.add(nvQuietHash(got));
+  if (NV_QUIET.size > 5000) for (const [x, v] of NV_QUIET) if (now - v.since >= NV_GUESS_MS) NV_QUIET.delete(x);
 }
 const nvDeny = (res, c) => { const go = () => res.status(c.code).json(c.body); if (c.slow) setTimeout(go, 800); else go(); return false; };
 // The caller's account ({ id, name, owner }) behind the Kalshi passcode, or false (refused).
@@ -3672,7 +3702,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
   // a device holding an old Kalshi passcode was locked out by its own polls. Everywhere it does open
   // something (a Kalshi, Ladder or group board, the All tab) a wrong one counts, as before.
   const kNeeded = nvKalshi(league) || nvKGated(league) || req.query.league === 'all' || Object.prototype.hasOwnProperty.call(NV_KGROUPS, req.query.league);
-  const kc = nvCheck(req, 'kalshi', !kNeeded), kalshiOk = kc.ok, acct = kc.ok ? kc.acct : null;
+  const kc = nvCheck(req, 'kalshi', kNeeded ? false : 'capped'), kalshiOk = kc.ok, acct = kc.ok ? kc.acct : null;
   if (nvKalshi(league) && !kalshiOk) return nvDeny(res, kc);
   // The other books' prices on a row (row.books) are behind the Kalshi passcode, as their boards are. The Novig
   // page holds it without opening those boards and sends it as X-Kalshi-Peek, for the prices alone: the All tab
@@ -4534,7 +4564,8 @@ app.delete('/api/kalshi/group/me', (req, res) => {
 // The bets' routes: the request is answered in its caller's book (the Kalshi passcode's account; the owner's with
 // none, and the route's own check then refuses what needs one). Asked quietly here: the route's own check counts a wrong one.
 app.use(['/api/nba/bet-ledger', '/api/nba/open-bets', '/api/nba/kalshi-positions', '/api/nba/pikkit-sync', '/api/nba/pikkit-connect', '/api/nba/pikkit-history', '/api/nba/pikkit-probe'], (req, res, next) => {
-  const c = req.get('X-Kalshi-Key') ? nvCheck(req, 'kalshi', true) : null;
+  // (only with the scanner's passcode right: before, anyone could make the server look up member passcodes here)
+  const c = req.get('X-Kalshi-Key') && NV_SCAN_KEY && nvSame(String(req.get('X-Scan-Key') || ''), NV_SCAN_KEY) ? nvCheck(req, 'kalshi', true) : null;
   nvLbRun(nvLbFor(c && c.ok ? c.acct : null), next);
 });
 app.get('/api/nba/kalshi-positions', (req, res) => {
@@ -4924,7 +4955,8 @@ function nvLbEach(fn) {
 // A member taken out of the group, or gone: their book's files, and their bets in the database, go with their keys.
 function nvLbDrop(id) {
   const lb = NV_LBS.get(id);
-  if (lb) { clearTimeout(lb.downT); NV_LBS.delete(id); }
+  // (dropped: a settle or history read still running on this book must not write its ledger, or its rows, back)
+  if (lb) { clearTimeout(lb.downT); NV_LBS.delete(id); lb.dropped = true; }
   if (!KA.ID_RE.test(String(id))) return;
   SCAN_DB.dropAcct(id).then(n => { if (n) console.log('[db] member ' + id + ': ' + n + ' bets removed with them'); });
   if (!NV_LB_DIR) return;
@@ -4935,10 +4967,11 @@ for (const b of Object.values(nvLb().ledger)) if (b && b.row && !b.legkey && b.b
 // in the middle of a write leaves the last good copy.
 function nvLedgerSave() {
   const lb = nvLb();
-  if (!lb.file || lb.dirty) return;
+  if (!lb.file || lb.dirty || lb.dropped) return;
   lb.dirty = true;
   lb.write = lb.write.then(() => new Promise(done => {
     lb.dirty = false;
+    if (lb.dropped) return done();
     const fsx = require('fs'), tmp = lb.file + '.tmp';
     fsx.writeFile(tmp, JSON.stringify(lb.ledger), { mode: 0o600 }, e => (e ? done() : fsx.rename(tmp, lb.file, () => done())));
   }));
@@ -5491,8 +5524,14 @@ function nvLedgerSettle(force) {
         if (b.res && b.graded !== 'box') continue;   // Kalshi's result or one set by hand stands; a box-score one gives way to Kalshi's
         // Nothing held on the Yes side when it settled: it was sold first, and what it sold for is not in a settlement.
         if (!(s.yes > 0)) { if (!b.gradeNote) { b.gradeNote = 'sold on Kalshi before it settled: mark it by hand'; sold++; } continue; }
-        b.res = s.result === 'yes' ? 'won' : s.result === 'no' ? 'lost' : 'void';
-        b.pnl = b.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : b.res === 'lost' ? -b.stake : 0;
+        const r = s.result === 'yes' ? 'won' : s.result === 'no' ? 'lost' : 'void';
+        // A win on a bet saved without its price (x): stake * x - stake read as a loss of the whole stake. Kalshi's
+        // own revenue less cost and fees is the win; with neither it is left ungraded, with a note.
+        let wonPnl = r === 'won' && b.x > 1 ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : null;
+        if (r === 'won' && wonPnl === null && s.revenue > 0 && s.cost > 0) wonPnl = Math.round((s.revenue - s.cost - (s.fees || 0)) * 100) / 100;
+        if (r === 'won' && wonPnl === null) { if (!b.gradeNote) b.gradeNote = 'won on Kalshi, but saved without its price: its winnings are not known here'; continue; }
+        b.res = r;
+        b.pnl = r === 'won' ? wonPnl : r === 'lost' ? -b.stake : 0;
         b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; delete b.gradeNote; n++;
       }
       if (n || sold || same) nvLedgerSave();
@@ -5640,6 +5679,8 @@ function nvPolySync(full) {
             const sold = h.sold > 0 && h.sold >= h.contracts - 1e-6;
             if (b.res && b.graded !== 'box' && (b.graded !== 'hand' || sold || !settled)) continue;
             if (!settled) { if (sold && !b.gradeNote) b.gradeNote = 'sold on Polymarket before it settled: mark it by hand'; continue; }
+            // (a win on a bet saved without its price read as a loss of the whole stake: left ungraded, with a note)
+            if (settled === 'won' && !(b.x > 1)) { if (!b.gradeNote) b.gradeNote = 'won on Polymarket, but saved without its price: its winnings are not known here'; continue; }
             b.res = settled;
             b.pnl = settled === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : settled === 'lost' ? -b.stake : 0;
             b.settled = at; b.graded = 'polymarket'; delete b.gradeNote; graded++;
@@ -7097,10 +7138,11 @@ app.post('/api/nba/novig-requote', (req, res) => {
   const { league, wide, key } = req.body || {};
   let acct = null;
   if (nvKalshi(league) && !(acct = nvKalshiAuth(req, res))) return;
-  // A Ladder row is behind the Kalshi passcode, and its refresh asks Kalshi too.
+  // A Ladder row is behind the Kalshi passcode, and its refresh asks Kalshi too. A ProphetX row is behind it as well,
+  // as its board is everywhere else (nvKGated); this route let one be repriced and read with the scanner's alone.
   const kalshi = NV_LADDERS.includes(league);
-  if (kalshi && !(acct = nvKalshiAuth(req, res))) return;
-  const all = nvCheck(req, 'kalshi', true).ok || nvCheck(req, 'kalshi', true, 'X-Kalshi-Peek').ok;   // (quiet: this request was let in above)
+  if (!acct && nvKGated(league) && !(acct = nvKalshiAuth(req, res))) return;
+  const all = nvCheck(req, 'kalshi', 'capped').ok || nvCheck(req, 'kalshi', 'capped', 'X-Kalshi-Peek').ok;   // (quiet: this request was let in above)
   nvRequote(league, wide, key, (why, row, code) => why ? res.status(code).json({ error: why }) : res.json({ row: nvServe(league, row, all), now: Date.now() }), kalshi, acct);
 });
 

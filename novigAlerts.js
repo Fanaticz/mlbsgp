@@ -298,7 +298,20 @@ function create(opts) {
   const file = opts.dir ? path.join(opts.dir, S.dry ? 'novig_alerts_dry.json' : 'novig_alerts.json') : null;
   let M = { slips: {}, subjects: {}, games: {} }, sent = 0, lastError = null;
   try { if (file) M = Object.assign(M, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (_) { /* nothing sent yet */ }
-  const save = () => { if (file) fs.writeFile(file, JSON.stringify(M), () => {}); };
+  // One write at a time, to a temp file then renamed over the list: two writes at once could leave it half of each,
+  // and then the next start reads nothing sent. A save asked for during a write runs after it, with M as it is then.
+  let writing = false, again = false, seq = 0;
+  const save = () => {
+    if (!file) return;
+    if (writing) { again = true; return; }
+    writing = true; again = false;
+    const tmp = `${file}.${process.pid}.${++seq}.tmp`;
+    const done = () => { writing = false; if (again) save(); };
+    fs.writeFile(tmp, JSON.stringify(M), e => {
+      if (e) { fs.unlink(tmp, () => {}); return done(); }
+      fs.rename(tmp, file, e2 => { if (e2) fs.unlink(tmp, () => {}); done(); });
+    });
+  };
   // A game's entries go six hours after it starts (or a day after they were made).
   function prune() {
     const t = now();
@@ -464,7 +477,8 @@ if (require.main === module) {
   if (!args.includes('--dry')) { console.log('usage: node novigAlerts.js --dry [novig_scan_boards.json]'); process.exit(1); }
   const f = args.find(a => !a.startsWith('--')) || path.join(process.env.NBA_DATA_DIR || '/data/nba', 'novig_scan_boards.json');
   const boards = JSON.parse(fs.readFileSync(f, 'utf8'));
-  const A = create({ env: Object.assign({}, process.env, { ALERTS_ENABLED: '1', ALERTS_DRY_RUN: '1' }) });
+  // (ALERTS_AUTO too: without it consider() stops at "automatic alerts off" and no would-be alert prints)
+  const A = create({ env: Object.assign({}, process.env, { ALERTS_ENABLED: '1', ALERTS_DRY_RUN: '1', ALERTS_AUTO: '1' }) });
   let n = 0, would = 0;
   for (const [k, b] of Object.entries(boards)) {
     const [board, wide] = k.split(':');

@@ -162,7 +162,43 @@ def _signer():
     return _KEY
 
 
+# This process's open requests for quote. A kill (SIGTERM from server.js: Stop, the pass's time limit, a bet's
+# timeout) used to exit at once and skip the `finally` that closes each one; on_term closes them first, and the
+# Kalshi requests this process opened for the same slips (scan_kalshi.OPEN_RFQS) as well.
+OPEN_RFQS = set()
+
+
 def call(method, path, body=None, query=None, signed=True, retry=True):
+    """_call, the requests for quote it opens and closes kept in OPEN_RFQS."""
+    st, d = _call(method, path, body, query, signed, retry)
+    if method == "POST" and path == "/v1/rfqs" and st in (200, 201) and isinstance(d, dict) and d.get("rfqId"):
+        OPEN_RFQS.add(d["rfqId"])
+    elif method == "DELETE" and path.startswith("/v1/rfqs/"):
+        OPEN_RFQS.discard(path.rsplit("/", 1)[1])
+    return st, d
+
+
+def on_term(*_):
+    """SIGTERM: close this process's open requests for quote, Polymarket's and Kalshi's (8 s at most), then exit."""
+    def go():
+        for rid in list(OPEN_RFQS):
+            try:
+                _call("DELETE", f"/v1/rfqs/{rid}", retry=False)
+            except Exception:   # noqa: BLE001 (on the way out: one failure must not stop the rest)
+                pass
+        for rid in list(K.OPEN_RFQS):
+            try:
+                K._call("DELETE", f"/communications/rfqs/{rid}", retry=False)
+            except Exception:   # noqa: BLE001
+                pass
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(8)
+    sys.stdout.flush()
+    os._exit(143)
+
+
+def _call(method, path, body=None, query=None, signed=True, retry=True):
     """(status, parsed JSON or {}) for one call: signed ones to the trading API,
     the rest to the public gateway. 429 and dropped connections are retried;
     401 / 403 on a signed call raise Refused. retry=False (an acceptance): a
@@ -883,10 +919,11 @@ def place(c, a, stake, min_x, min_ev):
         return abs(pos - pos0) > 1e-6
 
     unsure = "The bet may or may not have gone in: no position shows yet. Look at your Polymarket positions before pressing Bet again."
-    # The request is sized so that the contracts and the fee on them come to about the stake: a cash request
-    # buys stake / price contracts and the fee is charged on top (docs: fees, combo taker curve).
-    q0 = c.get("quote") if 0 < (c.get("quote") or 0) < 1 else None
-    cash = stake * (q0 / (q0 + fee(q0))) if q0 else stake
+    # The request is the stake: on a combo cash RFQ the contracts and the taker fee together fit within cashOrderQty
+    # (docs: partners/orders/combos-takers, "Cash RFQs and Fees": contracts x price + combo taker fee <= cashOrderQty).
+    # It was cut to stake x price / (price + fee), as if the fee came on top: the fee was taken out twice and every
+    # bet was 5 to 9% under the stake asked.
+    cash = stake
     _pace("post", POST_S)
     st, d = call("POST", "/v1/rfqs", {"symbol": sym, "cashOrderQty": f"{cash:.4f}", "restRemainder": False})
     rfq = d.get("rfqId")
@@ -1145,6 +1182,8 @@ def history(since=None):
 
 
 def main():
+    import signal
+    signal.signal(signal.SIGTERM, on_term)   # a kill closes this pass's open requests for quote first (OPEN_RFQS)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk (nbaall: nba3 + nba, the tab's two); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask for no price (no key needed)")

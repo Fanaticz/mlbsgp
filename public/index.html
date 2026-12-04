@@ -2710,7 +2710,7 @@ function evCompute3Leg(pitcher,pd,matched,indices,dkDecimal,legTrueOdds){
      but the CARD shows the pairwise values with their tooltips. */
   var pairDetails=[];
   var logIndep=0;legs.forEach(function(x){logIndep+=Math.log(x.p);});
-  var corrSum=0;var missingPairs=0;var usedPairs=0;
+  var corrSum=0;var missingPairs=0;var usedPairs=0;var minPair=1;
   for(var i=0;i<legs.length;i++){
     for(var j=i+1;j<legs.length;j++){
       var res=resolveR(pd,legs[i].leg,legs[j].leg);
@@ -2718,13 +2718,18 @@ function evCompute3Leg(pitcher,pd,matched,indices,dkDecimal,legTrueOdds){
       var pa=legs[i].p,pb=legs[j].p;
       if(r==null){missingPairs++;pairDetails.push({a:legs[i].leg,b:legs[j].leg,r:null,source:res.source});continue;}
       var pab=Math.max(1e-6,Math.min(0.999999,jointFrechet(pa,pb,r)));
+      if(pab<minPair)minPair=pab;
       corrSum+=Math.log(pab)-Math.log(pa*pb);
       usedPairs++;
       pairDetails.push({a:legs[i].leg,b:legs[j].leg,r:r,source:res.source,rPlayer:res.rPlayer,rGlobal:res.rGlobal,wPlayer:res.wPlayer,wGlobal:res.wGlobal,n:res.n,k:res.k});
     }
   }
   var pIndep=Math.exp(logIndep);
-  var pJointPairwise=Math.max(1e-6,Math.min(0.999999,Math.exp(logIndep+corrSum)));
+  /* Three legs all hit no more often than the least likely leg, or any pair of
+     them. The pairwise product can pass both when the pairs are strongly
+     correlated, so it is capped at the smallest leg and pair joint. */
+  var minLeg=Math.min(legs[0].p,legs[1].p,legs[2].p);
+  var pJointPairwise=Math.max(1e-6,Math.min(0.999999,Math.exp(logIndep+corrSum),minLeg,minPair));
 
   /* Model joint = shrunk empirical all3. Falls back to pairwise-corrected
      joint only if the triplet isn't in the aggregates at all (pBlend null). */

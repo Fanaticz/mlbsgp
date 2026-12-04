@@ -35,6 +35,8 @@ const GAME = new Set(['tt', 'tot', 'cover', 'ml', 'h1cover', 'h1tot', 'h1ml', 'h
 const SUMS = { pts: ['pts'], reb: ['reb'], ast: ['ast'], tpm: ['tpm'], pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'],
   stl: ['stl'], blk: ['blk'], stk: ['stl', 'blk'], att: ['att'], cmp: ['cmp'], pyds: ['pyds'], ptd: ['ptd'], car: ['car'], ryds: ['ryds'], rec: ['rec'],
   yds: ['yds'], rry: ['ryds', 'yds'], td: ['rtd', 'rectd'], g: ['g'], sog: ['sog'] };
+// ESPN lists a football player only in the groups he has numbers in: the rest are 0 for one who played
+const ZERO = ['rtd', 'rectd', 'ryds', 'yds', 'g', 'rec', 'car', 'att', 'cmp', 'pyds', 'ptd'];
 const gradable = legs => Array.isArray(legs) && legs.length > 0 && legs.every(L => L && canon(L.stat) && (GAME.has(canon(L.stat)) || canon(L.stat) === 'dd' || Number.isFinite(Number(L.line))));
 
 // ESPN's box-score keys to the names above
@@ -55,7 +57,7 @@ async function readGame(lg, ev) {
   for (const t of teams) t.h1 = t.periods.length >= half ? t.periods.slice(0, half).reduce((a, b) => a + b, 0) : null;
   const players = new Map();
   let sm = null;
-  try { sm = await get(`${BASE}${SPORT[lg]}/summary?event=${ev.id}`); } catch (_) { /* the scores alone */ }
+  try { sm = await get(`${BASE}${SPORT[lg]}/summary?event=${ev.id}`); } catch (_) { /* the scores alone, this time */ }
   for (const team of (sm && sm.boxscore && sm.boxscore.players) || []) for (const grp of team.statistics || []) {
     const keys = grp.keys || [];
     for (const a of grp.athletes || []) {
@@ -75,7 +77,9 @@ async function readGame(lg, ev) {
       players.set(k, s);
     }
   }
-  return { id: ev.id, teams, players };
+  // full: the summary came back with players. A game read without them (a timeout, a 5xx) is not kept, so the
+  // next cycle reads it again instead of its legs never grading until a restart.
+  return { id: ev.id, teams, players, full: players.size > 0 };
 }
 // The day's games (Eastern yyyymmdd): { games: the finished ones, done: every game of the day is finished }
 async function day(lg, ymd) {
@@ -86,8 +90,12 @@ async function day(lg, ymd) {
   for (const ev of sb.events || []) {
     const fin = ev.status && ev.status.type && ev.status.type.completed;
     if (!fin) { done = false; continue; }
-    if (!GAMES.has(ev.id)) { GAMES.set(ev.id, await readGame(lg, ev)); if (GAMES.size > 3000) GAMES.delete(GAMES.keys().next().value); }
-    games.push(GAMES.get(ev.id));
+    let g = GAMES.get(ev.id);
+    if (!g) {
+      g = await readGame(lg, ev);
+      if (g.full) { GAMES.set(ev.id, g); if (GAMES.size > 3000) GAMES.delete(GAMES.keys().next().value); }
+    }
+    games.push(g);
   }
   return { games, done };
 }
@@ -118,6 +126,9 @@ const gameOfTotal = (games, text, player) => {
   }
   return null;
 };
+// a game's total, the full game's or the first half's; NaN when a team's number is missing (short linescores give
+// h1 null, and a + null would count it as 0, so a 1H Under would grade a win)
+const gameSum = (g, h1) => g.teams.reduce((a, t) => { const x = h1 ? t.h1 : t.score; return a + (Number.isFinite(x) ? x : NaN); }, 0);
 const ou = (v, L) => { if (!Number.isFinite(v)) return { v: null, hit: null }; const line = Number(L.line), push = v === line; return { v, hit: push ? null : L.side === 'under' ? v < line : v > line, push: push || undefined }; };
 
 async function got(lg, slip) {
@@ -143,7 +154,8 @@ async function got(lg, slip) {
       gameOf = gameOf || games.find(g => g.players.get(nm(p)));
       const min = Number.isFinite(s.min) ? Math.round(s.min * 10) / 10 : null;
       if (st === 'dd') { const tens = ['pts', 'reb', 'ast', 'stl', 'blk'].filter(k => s[k] >= 10).length; return { v: tens, hit: L.side === 'under' ? tens < 2 : tens >= 2, min }; }
-      const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (['rtd', 'rectd', 'ryds', 'yds', 'g'].includes(k) && s.played ? 0 : NaN)), 0);
+      // a player who played and has no line in a stat's group (an RB with no catch, a WR with no carry) had 0 of it
+      const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (ZERO.includes(k) && s.played ? 0 : NaN)), 0);
       return Object.assign(ou(v, L), { min });
     }
     const h1 = st.startsWith('h1'), base = h1 ? st.slice(2) : st;
@@ -151,7 +163,7 @@ async function got(lg, slip) {
       const g = gameOfTotal(games, L.text, slip.player) || null;
       if (!g) return g === null && gameOf ? total(gameOf) : undefined;
       return total(g);
-      function total(gm) { const v = gm.teams.reduce((a, t) => a + (h1 ? t.h1 : t.score), 0); return ou(v, L); }
+      function total(gm) { return ou(gameSum(gm, h1), L); }
     }
     const lt = legTeam(L), hit = lt.team && findTeam(games, lt.team);
     if (!hit) return undefined;
@@ -166,7 +178,7 @@ async function got(lg, slip) {
     return { v: margin, hit: m === 0 ? null : lt.fromText || L.side !== 'under' ? m > 0 : m < 0, push: m === 0 || undefined };
   });
   // a total read before the slip's game was known: once more
-  out.forEach((g, i) => { if (g === undefined && gameOf && ['tot', 'h1tot'].includes(canon(legs[i].stat))) { const h1 = canon(legs[i].stat) === 'h1tot'; out[i] = ou(gameOf.teams.reduce((a, t) => a + (h1 ? t.h1 : t.score), 0), legs[i]); } });
+  out.forEach((g, i) => { if (g === undefined && gameOf && ['tot', 'h1tot'].includes(canon(legs[i].stat))) { const h1 = canon(legs[i].stat) === 'h1tot'; out[i] = ou(gameSum(gameOf, h1), legs[i]); } });
   if (out.some(g => g === undefined)) { if (!done) return { wait: true }; }
   if (out.every(g => g === undefined || g === null)) return { wait: !done, why: 'no leg found in a final game' };
   if (out.some(g => g && g.dnp)) return { got: out.map(g => g || null), dnp: true };
