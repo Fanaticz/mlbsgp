@@ -13,6 +13,10 @@ deploy.
 # Fixed in a5b5442. Expected final line: "VERDICT: CORRECT — EV uses fv_corr_prob"
 node scripts/nba_ev_formula_check.js
 
+# The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper).
+# Expected final line: "ALL PAPER CHECKS PASS"
+node scripts/paper_check.js
+
 # Verify null-EV candidates sort/filter/paginate correctly. Locked in
 # by Phase 3 rider 1. Expected final line: "ALL NULL-EV GUARDS PASS"
 node scripts/nba_null_ev_sort_check.js

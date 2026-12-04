@@ -2987,6 +2987,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
       B.error = (why || err.trim().split('\n').pop() || 'scan stopped early').slice(0, 500);
     }
     nvSaveBoards();
+    if (onKalshi && (ok || stopped)) nvPaperPass(league, wide, B);   // the paper account's decision on what this pass priced
     if (onKalshi) nvKNext();
     setImmediate(nvResume);   // a pass Compare's Fetch stopped on this slot starts again
   };
@@ -3082,6 +3083,7 @@ function startKalshiGroup(name, wide, auto, who) {
     }
     if (token && NV_SCAN_FILE) { const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE); for (let i = 1; i <= n; i++) fsx.unlink(path.join(dir, `shard_${token}_${i}.json`), () => {}); fsx.unlink(path.join(dir, `shard_${token}_hash.json`), () => {}); }
     nvSaveBoards();
+    if (okSome || stopped) for (const [l, B] of Bs) nvPaperPass(l, wide, B);   // the paper account's decision on each board's rows
     nvKNext();
     setImmediate(nvResume);
   };
@@ -4075,6 +4077,26 @@ app.post('/api/nba/scanner', (req, res) => {
   nvAutoPrune();   // a book switched off, or a sport taken off: the pass Auto-scan began there stops
   nvCycleTick(true);
   res.json(nvScannerState(acct));
+});
+
+// The Paper tab (public/paper.html): the paper account, its tickets, its last passes' decisions and its rules. Behind
+// both passcodes, as the Scanner tab. POST { on?, reset? }: only the owner (with a Kalshi group) switches or resets it.
+function nvPaperAuth(req, res) {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) { res.status(503).json({ error: 'scanner off' }); return false; }
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  return kc.ok ? kc.acct : nvDeny(res, kc);
+}
+app.get('/api/paper', (req, res) => { const a = nvPaperAuth(req, res); if (a) res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner })); });
+app.post('/api/paper', (req, res) => {
+  const a = nvPaperAuth(req, res);
+  if (!a) return;
+  if (KA.count() && !a.owner) return res.status(403).json({ error: 'Only the owner switches or resets the paper account.' });
+  const b = req.body || {};
+  PAPER.set({ on: typeof b.on === 'boolean' ? b.on : undefined, reset: b.reset === true });
+  res.json(Object.assign(PAPER.view(), { owner: true }));
 });
 
 // My bets on the scanner page are kept in each browser only (Max, 11-16:
@@ -5676,8 +5698,12 @@ function nvPolySync(full) {
             // The account is the record (Max, 12-4: graded by hand as the combos settled, so Polymarket's results,
             // a win among them, never landed): its result replaces a box-score or hand one. The export file's stands,
             // and so does a hand result on a combo sold before it settled (the account has no result for it).
+            // A result the account gave before follows the account (Max, 12-4: "These did not void": the read gave
+            // every settled combo Void; one it can no longer tell is taken off, not left wrong).
             const sold = h.sold > 0 && h.sold >= h.contracts - 1e-6;
-            if (b.res && b.graded !== 'box' && (b.graded !== 'hand' || sold || !settled)) continue;
+            if (b.graded === 'polymarket' && b.res !== settled) {
+              if (!settled) { delete b.res; delete b.pnl; delete b.settled; delete b.graded; graded++; continue; }
+            } else if (b.res && b.graded !== 'box' && (b.graded !== 'hand' || sold || !settled)) continue;
             if (!settled) { if (sold && !b.gradeNote) b.gradeNote = 'sold on Polymarket before it settled: mark it by hand'; continue; }
             // (a win on a bet saved without its price read as a loss of the whole stake: left ungraded, with a note)
             if (settled === 'won' && !(b.x > 1)) { if (!b.gradeNote) b.gradeNote = 'won on Polymarket, but saved without its price: its winnings are not known here'; continue; }
@@ -5719,6 +5745,23 @@ function nvPolySync(full) {
 // 12-3: "We don't need a grader ... everything is via api now"): the books' accounts give those.
 const BOX = require('./boxScores');
 const nvEtDay = BOX.etDay;
+
+// The paper account (paperTrade.js; Max, 12-4: "add a paper trading account to see if you auto bet poly and Kalshi ...
+// every new scan, it'll make a decision"). After every Kalshi or Polymarket pass (Fetch, Auto-scan, Compare; a pass
+// stopped part-way too), the rows it priced are put to the account's rules; what clears them is a paper ticket at
+// the quoted price. Nothing is bought. Graded off the box scores every ten minutes. Kept beside the boards.
+const PAPER = require('./paperTrade').create({ file: NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'paper.json') : null, write: nvWriteWhole,
+  box: BOX, stats: NV_STAT1, log: m => console.log(m) });
+function nvPaperPass(league, wide, B) {
+  if (!nvKalshi(league) || !B || !B.seen || !B.seen.size) return;
+  try {
+    const rows = [...B.rows.values()].filter(r => B.seen.has(r.key)).map(r => ({ row: r, hidden: !!(nvLong(league, r) || nvOut(league, r)),
+      gtd: nvFlag(league, r).gtd || null, game: nvGameName(league, r) || null, sigs: nvSigs(league, r), others: nvBooksOf(league, r, true) }));
+    PAPER.onPass({ board: league, book: nvBook4(league), sport: NV_PY_LEAGUE(league), wide: !!wide, rows });
+  } catch (e) { console.log('[paper] pass not decided: ' + e.message); }
+}
+setTimeout(() => PAPER.grade().catch(() => {}), 60000).unref();
+setInterval(() => PAPER.grade().catch(e => console.log('[paper] grading stopped: ' + e.message)), 10 * 60000).unref();
 async function nvLedgerGrade() {
   if (nvLb().grading) return;
   const now = Date.now();

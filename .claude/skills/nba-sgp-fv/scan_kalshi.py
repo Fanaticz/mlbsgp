@@ -2489,6 +2489,17 @@ def too_good(ev, x):
     return None
 
 
+def flag_too_good(c, book="Kalshi"):
+    """A slip over TOO_GOOD stays on the board (Max, 12-4: "Don't drop any over 100%. Fix that in scanner"), marked
+    with why it may be a wrong fair value (row["too_good"]; the page shows a warning). The Bet button still refuses it."""
+    why = too_good(c["ev"], c["slip_x"])
+    if why:
+        c["too_good"] = why.replace("Kalshi", book).replace("not a play: ", "Check before betting: ").replace("our fair value is wrong", "our fair value may be wrong")
+    else:
+        c.pop("too_good", None)
+    return c
+
+
 OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and ask is not that market's (kalshi_check)
 
 
@@ -3293,8 +3304,7 @@ def requote(c, a):
     if not yes:
         return None, why
     finish(c, yes, a.unit, a.kelly)
-    if too_good(c["ev"], c["slip_x"]):
-        return None, too_good(c["ev"], c["slip_x"])
+    flag_too_good(c)
     novig_price(c)
     return c, None
 
@@ -3842,9 +3852,7 @@ def main():
             finish(c, yes, a.unit, a.kelly)
             c.pop("novig_x", None)
             c.pop("novig_ev", None)
-            why = too_good(c["ev"], c["slip_x"])
-            if why:
-                return c, None, why, None
+            flag_too_good(c)
         time.sleep(PACE_S / max(1, a.workers))
         return c, yes, why, None
     said, whys, egs, legs_, notmade = [0], {}, {}, {}, []

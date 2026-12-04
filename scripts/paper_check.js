@@ -1,0 +1,135 @@
+// The paper account (paperTrade.js): each rule against made-up rows and a fake box-score reader, then a real
+// server.js with the stand-in scripts (scripts/fixtures/kalshi_group_stub.py): a Kalshi tab's Fetch is decided on,
+// GET /api/paper shows the tickets, and the routes want both passcodes. No network, no real key.
+// Expected final line: "ALL PAPER CHECKS PASS"
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const P = require('../paperTrade');
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const NOW = Date.parse('2026-12-05T20:00:00Z');
+const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+let GOT = {};   // player -> the box score's answer
+const box = { SPORT: { nba: 1, nfl: 1, cbb: 1 }, nm, gradable: legs => legs.every(L => ['pts', 'tpm', 'reb', 'ast', 'tot', 'cover'].includes(L.stat)),
+  got: async (lg, s) => GOT[s.player] || { wait: true }, resOf: l => (l.some(g => g && g.hit === false) ? 'lost' : l.every(g => g && g.hit) ? 'won' : null) };
+const leg = (stat, line, side) => ({ stat, line, side: side || 'over', text: `${stat} ${side === 'under' ? 'u' : 'o'}${line}` });
+let n = 0;
+// a row as a Kalshi pass gives it: 2 legs, 3.6x, fair 3.2x (EV +12.5%), starts in 3 h
+const row = o => Object.assign({ key: 'k' + (++n), player: 'Ann Able', label: 'Pts o20.5 · 3s o2.5', legs: [leg('points', 20.5), leg('threes', 2.5)], slip_x: 3.6, fair_x: 3.2,
+  ev: 3.6 / 3.2 - 1, at: NOW / 1000 - 60, starts: NOW + 3 * 3600000, event: 'KXNBAPTS-26DEC05AAABBB' }, o);
+const C = (r, o) => Object.assign({ row: r, hidden: false, gtd: null, game: 'AAA @ BBB', sigs: [], others: {} }, o);
+const fresh = () => P.create({ box, stats: { points: 'pts', threes: 'tpm', rebounds: 'reb', assists: 'ast' } });
+const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book: 'kalshi', sport: 'nba', rows }, o), NOW);
+
+(async () => {
+  // ---- 1. each rule on its own ----
+  const one = (r, c, o) => { const A = fresh(); const rec = pass(A, [C(r, c)], o); return { took: rec.took.length, why: Object.keys(rec.why)[0], A }; };
+  let t = one(row());
+  ok(t.took === 1, 'a clean +12.5% two-leg slip is taken');
+  const k = t.A.view(NOW).tickets[0];
+  ok(k.stake === 250 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake capped at one unit; legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
+  ok(one(row({ ev: 0.04, slip_x: 3.6, fair_x: 3.6 / 1.04 })).why === 'edge', 'a two-leg slip at +4% is under the 5% floor');
+  ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.06 })).why === 'edge', 'a three-leg slip needs 7%: +6% is passed');
+  ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.08 })).took === 1, 'a three-leg slip at +8% is taken');
+  ok(one(row({ slip_x: 7, fair_x: 7 / 1.07, ev: 0.07 })).why === 'edge', 'a 7x slip needs 8%: +7% is passed');
+  ok(one(row({ ev: 0.5, fair_x: 3.6 / 1.5 })).why === 'toogood', 'a +50% slip is passed as too good to trust');
+  ok(one(row({ slip_x: 14, fair_x: 12, ev: 14 / 12 - 1 })).why === 'payout', 'a 14x slip is outside the payout window');
+  ok(one(row({ at: NOW / 1000 - 20 * 60 })).why === 'stale', 'a quote 20 minutes old is passed');
+  ok(one(row({ starts: NOW + 5 * 60000 })).why === 'started', 'a game five minutes off is passed');
+  ok(one(row({ starts: NOW + 48 * 3600000 })).why === 'far', 'a game two days off is passed');
+  ok(one(row({ rough: true })).why === 'rough' && one(row({ model: true })).why === 'rough', 'a rough or shifted leg is passed');
+  ok(one(row(), { hidden: true }).why === 'hidden', 'a row the board hides is passed');
+  ok(one(row(), { gtd: 'Questionable (ankle)' }).why === 'gtd', 'a questionable player is passed');
+  ok(one(row(), { others: { polymarket: { x: 3.8, at: NOW - 60000 } } }).why === 'better', 'Polymarket paying 3.8x a minute ago: passed on Kalshi');
+  ok(one(row(), { others: { polymarket: { x: 3.8, at: NOW - 3600000 } } }).took === 1, 'Polymarket\'s 3.8x an hour ago: taken on Kalshi');
+  ok(one(row(), { others: { novig: { x: 4.5, at: NOW } } }).took === 1, 'a better Novig price does not stop it (Novig is not auto-bet)');
+  ok(one(row({ legs: [leg('goals', 0.5), leg('points', 20.5)] })).why === 'ungradable', 'a slip the box scores can\'t settle is passed');
+  ok(one(row(), {}, { wide: true }).why === 'wide', 'the wide board is passed');
+  const small = one(row({ ev: 0.051, slip_x: 11, fair_x: 11 / 1.051 }));
+  ok(small.took === 0, 'a long slip just over its floor: passed (8% needed at 11x)');
+
+  // ---- 2. limits ----
+  let A = fresh();
+  pass(A, [C(row({ key: 'same' }))]);
+  let rec = pass(A, [C(row({ key: 'same' }))]);
+  ok(rec.why.held === 1, 'the same slip (same key, same board) is not taken twice');
+  A = fresh();
+  rec = pass(A, [C(row({ key: 'x1' }), { sigs: ['s1'] })]);
+  rec = pass(A, [C(row({ key: 'x2', legs: [leg('rebounds', 5.5), leg('assists', 4.5)] }), { sigs: ['s1'] })], { board: 'kalshipolynba3', book: 'polymarket' });
+  ok(rec.why.held === 1, 'the same slip (same signature) on the other book is not taken');
+  A = fresh();
+  rec = pass(A, [C(row({ key: 'a' })), C(row({ key: 'b', legs: [leg('points', 25.5), leg('rebounds', 5.5)] }))]);
+  ok(rec.took.length === 1 && rec.why.leg === 1, 'never the same stat and side twice on one player (Pts over 20.5 and Pts over 25.5)');
+  rec = pass(A, [C(row({ key: 'c', legs: [leg('rebounds', 5.5), leg('assists', 4.5)] })), C(row({ key: 'd', legs: [leg('rebounds', 5.5, 'under'), leg('assists', 4.5, 'under')] }))]);
+  ok(rec.took.length === 1 && rec.why.player === 1, 'two tickets on one player in a game, no more');
+  A = fresh();
+  const others = ['Bo', 'Cy', 'Di', 'Ed', 'Fa'].map((p, i) => C(row({ key: 'g' + i, player: p + ' Q', ev: 0.20, fair_x: 3.6 / 1.2 })));
+  rec = pass(A, others);
+  ok(rec.took.length === 3 && rec.why.game === 2, 'one game: three units at risk at most: ' + JSON.stringify(rec.why));
+  A = fresh();
+  const many = Array.from({ length: 10 }, (_, i) => C(row({ key: 'm' + i, player: 'P' + i, ev: 0.06 + i / 100, fair_x: 3.6 / (1.06 + i / 100) }), { game: 'G' + i }));
+  rec = pass(A, many);
+  ok(rec.took.length === 6 && rec.why.pass === 4 && rec.took[0].ev > rec.took[5].ev, 'six a pass, the furthest above the floor first');
+  ok(rec.near.length && rec.near[0].why, 'the best ones passed over are listed with why');
+  A = fresh();
+  for (let i = 0; i < 6; i++) pass(A, Array.from({ length: 6 }, (_, j) => C(row({ key: `o${i}-${j}`, player: `P${i}-${j}`, ev: 0.3, fair_x: 3.6 / 1.3 }), { game: `G${i}-${j}` })));
+  ok(A.view(NOW).all.risk <= 0.25 * 25000 && A.view(NOW).passes[0].why.open > 0, 'open risk held to a quarter of the bankroll: $' + A.view(NOW).all.risk);
+
+  // ---- 3. CLV, grading, off, reset ----
+  A = fresh();
+  pass(A, [C(row({ key: 'z' }))]);
+  pass(A, [C(row({ key: 'z', slip_x: 3.3, at: NOW / 1000 }))]);
+  let v = A.view(NOW);
+  ok(v.tickets[0].last && v.tickets[0].last.x === 3.3 && v.all.clvBeat === 1, 'a later pass\'s price is the ticket\'s close: taken 3.6x, later 3.3x, CLV beaten');
+  GOT = { 'Ann Able': { got: [{ v: 25, hit: true }, { v: 3, hit: true }] } };
+  await A.grade(NOW + 4 * 3600000);
+  ok(!A.view(NOW).tickets[0].res, 'an hour after the start: not graded yet');
+  await A.grade(NOW + 7 * 3600000);
+  v = A.view(NOW);
+  ok(v.tickets[0].res === 'won' && v.tickets[0].pnl === 650 && v.bank === 25650, 'graded off the box score: won $650 on $250 at 3.6x');
+  A = fresh();
+  pass(A, [C(row({ key: 'y' }))]);
+  GOT = {};
+  await A.grade(NOW + 4 * 3600000);
+  ok(!A.view(NOW).tickets[0].res, 'not final yet: still open');
+  await A.grade(NOW + 5 * 86400000);
+  ok(A.view(NOW).tickets[0].res === 'void' && A.view(NOW).bank === 25000, 'never settled in four days: void, stake back');
+  A = fresh();
+  A.set({ on: false });
+  ok(pass(A, [C(row())]).off && !A.view(NOW).tickets.length, 'switched off: no tickets');
+  A.set({ on: true }); pass(A, [C(row())]); A.set({ reset: true });
+  ok(!A.view(NOW).tickets.length && A.view(NOW).on, 'reset: empty, still on');
+
+  // ---- 4. the server ----
+  const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+  fs.chmodSync(STUB, 0o755);
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB,
+    STUB_SECS: '1', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: '' }) });
+  let out = ''; srv.stdout.on('data', c => { out += c; }); srv.stderr.on('data', c => { out += c; });
+  const call = async (method, url, keys, body) => {
+    const h = Object.assign({}, keys, body ? { 'Content-Type': 'application/json' } : {});
+    const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    return { s: r.status, j: await r.json().catch(() => ({})) };
+  };
+  const both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
+    ok((await call('GET', '/api/paper', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/paper without the Kalshi passcode: refused');
+    let r = await call('GET', '/api/paper', both);
+    ok(r.s === 200 && r.j.on === true && r.j.all.n === 0 && r.j.bank === 25000, 'GET /api/paper: on, empty, $25,000');
+    await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100&now=1', both);
+    for (let i = 0; i < 60; i++) { r = await call('GET', '/api/paper', both); if (r.j.passes && r.j.passes.length >= 3) break; await sleep(250); }
+    // the stand-in: three boards, two slips a board, the same two players and legs on each (pts + threes over)
+    ok(r.j.passes.length === 3, 'one decision for each board of the tab: ' + (r.j.passes || []).map(p => p.board).join(', '));
+    ok(r.j.all.n === 2 && r.j.tickets.every(k => k.book === 'kalshi' && k.stake > 0), 'two tickets (one per player); the other boards\' copies of the same legs passed: ' + JSON.stringify(r.j.passes.map(p => p.why)));
+    r = await call('POST', '/api/paper', both, { on: false });
+    ok(r.s === 200 && r.j.on === false, 'POST /api/paper switches it off');
+    ok(fs.existsSync(path.join(dir, 'paper.json')) || (await sleep(300), fs.existsSync(path.join(dir, 'paper.json'))), 'kept beside the boards (paper.json)');
+    ok(!/\[paper\] pass not decided/.test(out), 'no pass failed to be decided');
+  } finally { srv.kill(); }
+  console.log(fails ? `${fails} PAPER CHECK(S) FAILED` : 'ALL PAPER CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

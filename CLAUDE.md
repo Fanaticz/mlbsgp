@@ -27,6 +27,7 @@ Fair value is the same idea everywhere:
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
 | `novigAlerts.js` | Discord alerts for Novig plays. |
+| `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
 | `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view. Does nothing without the variable. |
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
 | `dk_api.py` | DraftKings client (`curl_cffi` TLS impersonation, cookie mint, proxy, circuit breaker). MLB, NBA, soccer, tennis, World Cup. |
@@ -76,6 +77,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
+| Paper account, its rules | `node scripts/paper_check.js` |
 | NBA EV tab, OCR, DK matching | `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `python3 scripts/nba_dk_match_tests.py` |
 | NBA first dunk | `node scripts/nba_first_dunk_check.js` |
 | MLB / DraftKings client | `node scripts/smoke_fv_fallback.js`, `python3 scripts/smoke_dk_tls_rotation.py`, `python3 scripts/smoke_dk_price_breaker.py`, `python3 scripts/smoke_dk_proxy_mint.py`, `python3 scripts/dk_match_check.py` |
