@@ -2740,8 +2740,10 @@ def combos_save():
 
 def ask(c, a, fresh=False):
     """(Yes price a contract before the fee, None) for the slip, or (None, why). Also puts on c how many makers
-    answered with a price (c["makers"]), from the last read of the answers, the one the price is from."""
+    answered with a price (c["makers"]), from the last read of the answers, the one the price is from, and each
+    maker's best price as what $1 pays after the fee, best first (c["quotes"])."""
     c.pop("makers", None)   # a row priced again carries the last pass's count: none until this ask has one
+    c.pop("quotes", None)
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
     ck = "|".join(f"{m['market_ticker']}:{m['side']}" for m in body["selected_markets"])
     ticker = why = None
@@ -2786,13 +2788,13 @@ def ask(c, a, fresh=False):
             combos().pop(ck, None)
             return ask(c, a, fresh=True)
         return None, f"request for quote refused: {st} {d.get('code') or d.get('message') or ''}".strip()
-    best, who = None, set()
+    best, who = None, {}
     try:
         for _ in range(a.polls):
             time.sleep(a.wait / a.polls)
             st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
             if st == 200:
-                best, who = None, set()   # the answers as they stand on this read: one withdrawn since the last is not shown
+                best, who = None, {}   # the answers as they stand on this read: one withdrawn since the last is not shown
             for q in d.get("quotes") or []:
                 try:
                     nb = float(q.get("no_bid_dollars") or 0)
@@ -2801,8 +2803,9 @@ def ask(c, a, fresh=False):
                 if q.get("status", "open") == "open" and 0 < nb < 1:
                     best = max(best or 0, nb)   # the highest No bid is the cheapest Yes
                     # Makers per combo (Max, 12-4: "should we add" how many makers answer a slip). Each answer is
-                    # one maker's quote: counted by its maker (creator_id) where Kalshi names one, else once a quote.
-                    who.add(q.get("creator_id") or q.get("id") or len(who))
+                    # one maker's quote: counted by its maker (creator_id), each maker at its best No bid.
+                    m = q.get("creator_id") or q.get("id") or len(who)
+                    who[m] = max(who.get(m, 0), nb)
     finally:
         TIMES["makers"] += time.time() - t_
         t_ = time.time()
@@ -2812,6 +2815,8 @@ def ask(c, a, fresh=False):
     if not best:
         return None, "no maker answered"
     c["makers"] = len(who)
+    # Each maker's price, best first (Max, 12-4: "I don't see order listed out"): what $1 pays at it after the fee.
+    c["quotes"] = sorted((round(slip_x(1 - nb), 4) for nb in who.values()), reverse=True)
     return 1 - best, None
 
 

@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-04 session (each maker's price, best first)
+
+- (Max, 12-4, a screenshot of a Kalshi row showing "4 makers": "I don't see order listed out".) The opened row now
+  lists every maker's price on the slip, best first: "Makers, best first  #1 +297 3.97x  #2 …". Each is what $1 pays
+  at that maker's price after the book's fee, so #1 is the row's own price. The row itself still says "4 makers".
+- The scanners keep them as `c["quotes"]`: `scan_kalshi.py` `ask` (each maker's best No bid, by `creator_id`, as
+  `slip_x(1 − bid)`), `scan_polymarket.py` `ask` (each maker's lowest buy price, by `creatorRfqUserId`, as
+  `slip_x`). ProphetX (`scan_prophetx.py`): `ask` keeps the kept answer's offers (`offer_list`) and `finish` turns
+  them into `[payout after the fee, dollars it takes]`; the page shows "Offers, best first" with each one's dollars.
+  A ProphetX row's own price fills $100 from the best offer down, so it can be under #1 when #1 takes less than $100.
+- The page: `mkList` in `public/nba_scan.html`, put in `detail` after the legs (`.mkq`). A row priced before this
+  has no `quotes` and shows nothing until it is priced again.
+- **Checked**: the throwaway test with each book's call stubbed, extended: Kalshi's two makers (one answering
+  twice) give two prices, best first, the first the row's own; Polymarket the same; ProphetX's two offers become two
+  payouts with their dollars, the first the row's price where $100 fits in it. `python -m py_compile`;
+  `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/poly_grade_check.js`, all PASS. The server on `kalshi_group_stub.py` with prices on its rows, the
+  Kalshi tab at phone width in Chromium, a 4-maker row opened: the four prices in order.
+- **Not checked**: a live pass. The first Auto-scan pass after the deploy fills them in.
+
 ## 2026-12-04 session (Kalshi: hide who asks)
 
 - (Max, 12-4: "Yes. Add that for all our scans. The hide quote thing".) Every Kalshi request for quote now goes out
@@ -24,7 +44,8 @@
 - Live, after the deploy: the next two Auto-scan rounds priced every slip they asked on all three keys (NBA 120 of
   120, 96 of 96, 97 of 97; NHL 7 of 7 and 11 of 11), nothing refused, the same volume as before the change. That
   alone can't tell a hidden request from the fallback, which retries quietly, so the pass's `limits` summary (in
-  the server log as `[kalshi] pass`) now carries `"hidden"`: true while requests hide who sent them.
+  the server log as `[kalshi] pass`) now carries `"hidden"`: true while requests hide who sent them. The first passes
+  with it (18:57 UTC, NHL on all three keys, 7, 11 and 7 slips, all priced) say `"hidden": true`: Kalshi took the flag.
 
 ## 2026-12-04 session (makers per combo)
 

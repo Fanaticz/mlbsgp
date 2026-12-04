@@ -682,6 +682,8 @@ def ask(c, stake):
     listed twice in one answer is counted once. Also puts on c how many offers the kept answer
     had (c["offers"]): ProphetX's answer doesn't name the makers, so it is offers, not makers."""
     c.pop("offers", None)   # a row priced again carries the last pass's count: none until this ask has one
+    c.pop("offer_list", None)
+    c.pop("quotes", None)
     body = {"marketLines": [{"sportEventId": c["event"], "marketId": L["market"],
                              "outcomeId": L.get("outcome") or (OVER if L["side"] == "over" else UNDER),
                              "lineId": L["id"], "line": L.get("qline", L["line"])} for L in c["legs"]], "stake": stake}
@@ -722,6 +724,7 @@ def ask(c, stake):
         if best is None or got[0] > best[0]:
             best = got
             c["offers"] = len(offers)   # (Max, 12-4: how many makers per combo) the offers in the answer kept
+            c["offer_list"] = [[odds, size] for odds, size in offers]   # best first; finish turns them into payouts
     return (best, None) if best else (None, why)
 
 
@@ -734,6 +737,11 @@ def finish(c, got, a):
     qk = max(0.0, (p * b - (1 - p)) / b) * a.kelly * 100
     c.update(fair=sgp.american(p), fair_x=1 / p, quote=q, raw_x=raw, slip_x=dec, slip=sgp.american(q), top=top, room=room,
              ev=p * dec - 1, qk=qk, wager=qk * a.unit, at=time.time())
+    # Each offer, best first, as what $1 pays at it after the fee, with the dollars it takes (Max, 12-4: "I don't see
+    # order listed out"). The row's own price fills $100 from the best down, so it can be under the best offer's.
+    ol = c.pop("offer_list", None)
+    if ol:
+        c["quotes"] = [[round(slip_x(1 / sgp.prob(o), a.fee), 4), round(sz, 2)] for o, sz in ol]
     return c
 
 

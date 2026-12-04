@@ -210,6 +210,10 @@
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
   .slip .csub .mkr.one { color:var(--accent); }
+  .det .mkq { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:6px 0; font-size:13px; font-variant-numeric:tabular-nums; }
+  .det .mkq .lab { color:var(--muted); font-size:12px; margin-right:2px; }
+  .det .mkq .mq small { color:var(--muted); font-size:11.5px; }
+  .det .mkq .mq.top { font-weight:700; }
   .slip .kmine { display:block; color:var(--pos); font-size:12px; font-weight:600; } .slip .kmine b { color:var(--pos); font-weight:700; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .slip .c b { display:block; font-size:15px; font-weight:600; }
@@ -1866,7 +1870,17 @@ function detail(c) {
   // sportsbooks' leg prices, the prediction markets, the sportsbooks via Pikkit, then Fetch PM and Fetch Pikkit.
   // The bet itself is on the row; a note of a bet with dollars can be taken off here with its ×.
   const form = mine.some(b => b.stake > 0) ? `<div class="betform">` + mine.filter(b => b.stake > 0).map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${ax(b.x)}` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell or cancel anything.">×</button></span>`).join("") + `</div>` : "";
-  return `<div class="det"><div class="lgs">${legs}</div>${tech}${booksPanel(c)}${form}</div>`;
+  return `<div class="det"><div class="lgs">${legs}</div>${mkList(c)}${tech}${booksPanel(c)}${form}</div>`;
+}
+// Every maker's price on the slip, best first (Max, 12-4: "I don't see order listed out"): c.quotes, what $1 pays at
+// each after the fee. ProphetX's are its offers, each with the dollars it takes; the row's own ProphetX price fills
+// $100 from the best down, so it can be under the first.
+function mkList(c) {
+  const q = (c.quotes || []).map(v => Array.isArray(v) ? v : [v, null]).filter(v => v[0] > 1);
+  if (!q.length) return "";
+  const px = !(c.makers > 0);
+  return `<div class="mkq"><span class="lab">${px ? "Offers" : "Makers"}, best first</span>` +
+    q.map((v, i) => `<span class="mq${i === 0 ? " top" : ""}"><small>#${i + 1}</small> ${pkAm(v[0])} <small>${v[0].toFixed(2)}x${v[1] ? ` · $${Math.round(v[1]).toLocaleString()}` : ""}</small></span>`).join("") + `</div>`;
 }
 
 function render() {
