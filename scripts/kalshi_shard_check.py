@@ -34,10 +34,10 @@ def part(i, n, token, d, miss, wait, q):
     q.put((i, sorted({K.shard_game(c) for c in keep}), len(keep), sum(len(cs) for _, cs in bds), K.SHARD["n"]))
 
 
-def run(n, miss_of=None, only=None, wait=20):
-    d = tempfile.mkdtemp(prefix="kshard-")
+def run(n, miss_of=None, only=None, wait=20, d=None, token=None):
+    d = d or tempfile.mkdtemp(prefix="kshard-")
     q, ps = mp.Queue(), []
-    token = os.urandom(6).hex()
+    token = token or os.urandom(6).hex()
     for i in range(1, n + 1):
         if only and i not in only:
             continue
@@ -78,6 +78,14 @@ if __name__ == "__main__":
     # partners that never write their lists: a share by sha1, not the whole slate
     r = run(3, only={2}, wait=1)
     ok(0 < len(r[2][0]) < len(every), f"no partners: this part takes a share ({len(r[2][0])} of {len(every)} games)")
+
+    # a part that gave up waiting (hash split) and partners that came late and found every list: they must split
+    # the same way, by the hash, or games are asked twice and others never
+    d, token = tempfile.mkdtemp(prefix="kshard-"), os.urandom(6).hex()
+    r1 = run(3, only={1}, wait=1, d=d, token=token)
+    r23 = run(3, only={2, 3}, wait=20, d=d, token=token)
+    games = r1[1][0] + r23[2][0] + r23[3][0]
+    ok(sorted(games) == sorted(every) and len(games) == len(set(games)), "a part that timed out and two late partners: every game asked once")
 
     # one part, or no --shard: everything, unsplit
     import argparse as A

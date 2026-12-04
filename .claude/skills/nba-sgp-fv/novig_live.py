@@ -442,7 +442,7 @@ class Feed:
             obj = {"v": 1, "gen": self.gen, "markets": f"novig_live_markets.{self.gen}.json" if self.gen else None,
                    "at": now_ms(), "up": self.up, "pid": os.getpid(), "state": self.state,
                    "why": self.why, "watched": len(self.items), "cover": self.cover() if live else {},
-                   "m": {mid: [s["t"], s["bids"]] for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
+                   "m": {mid: [s["t"], dict(s["bids"])] for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
             obj["live"] = len(obj["m"])
             self.dirty = False
         self._write("novig_live.json", obj)
@@ -691,6 +691,7 @@ class Feed:
         except OSError:
             pass
         ws = WS(url, headers(self.key_id, self.key, "GET", "/v3/ws"))
+        self.chunk = int(_num("NOVIG_STREAM_CHUNK", 2000))   # (halved after a subscribe got no reply: full size again on a new socket)
         self.ws, self.nonce, self.replies, self.why_closed, self.pending, self.odd = ws, 0, {}, None, None, 0
         self.bucket.take(32, self.stop)   # (opening the socket costs 32 of the stream bucket: Novig's Connection page)
         with self.lock:
@@ -704,8 +705,8 @@ class Feed:
                 if self.dirty or time.time() - self.written >= 2:
                     try:
                         self.write_live()
-                    except OSError as e:
-                        print(f"novig_live: could not write the feed file: {e}", file=sys.stderr, flush=True)
+                    except Exception as e:   # noqa: BLE001 (any error here: this write lost, the writer kept; a dead writer left the file stale)
+                        print(f"novig_live: could not write the feed file: {type(e).__name__} {e}", file=sys.stderr, flush=True)
                 done.wait(0.5)
         wt = threading.Thread(target=writer, daemon=True)
         wt.start()
@@ -720,15 +721,22 @@ class Feed:
                         self.set_state("live")
                 if self.resnap:
                     with self.lock:
-                        want = sorted(self.resnap)[:self.chunk]
-                    if self.bucket.take(8 * len(want), self.stop):
+                        todo = [sorted(self.resnap)[:self.chunk]]
+                    # MARKET_NOT_FOUND names no market (subscribe() splits for it too): halves until the one that is
+                    # gone. Before, every market in the batch, up to 2,000, was dropped for one closed market.
+                    while todo and not self.stop.is_set():
+                        want = todo.pop()
+                        if not self.bucket.take(8 * len(want), self.stop):
+                            break
                         msg, code = self.request({"snapshot": {"markets": {m: "bbo" for m in want}}})
                         if code is None and msg:
                             self.apply_snapshot(msg.get("snapshot") or {})
                         elif code == "MARKET_NOT_FOUND":
-                            with self.lock:
-                                for m in want:
-                                    self.gone(m)
+                            if len(want) == 1:
+                                with self.lock:
+                                    self.gone(want[0])
+                            else:
+                                todo += [want[:len(want) // 2], want[len(want) // 2:]]
                 time.sleep(0.25)
         finally:
             self.ws = None

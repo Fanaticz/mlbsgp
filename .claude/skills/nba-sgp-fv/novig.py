@@ -21,6 +21,7 @@ alt lines run wider and some are junk (one-sided, or out of order with the
 ladder). A line wider than MAX_SPREAD is shown but never priced from:
 price.py shifts from the nearest tight line instead.
 """
+import http.client
 import json
 import math
 import os
@@ -414,8 +415,10 @@ def parlay(outcome_ids):
                 continue
             body = e.read().decode(errors="replace")[:200]
             return None, "no price for these legs right now" if e.code == 404 else f"{e.code} {body}"
-        except OSError:   # dropped connection, timeout, DNS: one quote lost, not the whole scan
+        except (OSError, http.client.HTTPException):   # dropped connection, timeout, DNS, a reply cut short: one quote lost, not the whole scan
             time.sleep(2)
+        except (ValueError, KeyError, TypeError):   # a 200 that is not JSON, or has no price: this quote lost, not the pass
+            return None, "Novig's quote could not be read"
     return None, "rate limited or unreachable"
 
 

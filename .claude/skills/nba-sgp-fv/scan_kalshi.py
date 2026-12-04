@@ -100,6 +100,7 @@ import re
 import statistics
 import sys
 import time
+import http.client
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -282,9 +283,37 @@ def _kq(m):
                   m.get("floor_strike"), bid, ask, f("yes_bid_size"), f("yes_ask_size"), f("volume"), f("open_interest"), m.get("ticker"))
 
 
+# The requests for quote this process has open. server.js ends a pass with SIGTERM (Stop, the pass's time limit,
+# a bet's timeout), and Python's default for it exits at once, so the `finally` that withdraws each request never
+# ran: up to --workers requests a kill were left open, toward Kalshi's limit of open requests on the account
+# (open_rfq_limit_exceeded refuses every request after it). on_term withdraws them first.
+OPEN_RFQS = set()
+
+
+def on_term(*_):
+    """SIGTERM: withdraw this process's open requests for quote (8 s at most), then exit."""
+    def go():
+        for rid in list(OPEN_RFQS):
+            try:
+                _call("DELETE", f"/communications/rfqs/{rid}", retry=False)
+            except Exception:   # noqa: BLE001 (on the way out: a refused key or a dropped line must not stop the rest)
+                pass
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(8)
+    sys.stdout.flush()
+    os._exit(143)
+
+
 def call(method, path, body=None, query=None, signed=True, retry=True):
     """_call, every market a GET of Kalshi's markets reads kept in the quote log (quotelog)."""
     st, d = _call(method, path, body, query, signed, retry)
+    if method == "POST" and path == "/communications/rfqs" and st in (200, 201) and isinstance(d, dict):
+        rid = d.get("id") or (d.get("rfq") or {}).get("id")
+        if rid:
+            OPEN_RFQS.add(rid)
+    elif method == "DELETE" and path.startswith("/communications/rfqs/"):
+        OPEN_RFQS.discard(path.rsplit("/", 1)[1])
     if quotelog.ON and method == "GET" and st == 200 and path.startswith("/markets") and isinstance(d, dict):
         for m in d.get("markets") or ([d["market"]] if isinstance(d.get("market"), dict) else []):
             _kq(m)
@@ -322,7 +351,10 @@ def _call(method, path, body=None, query=None, signed=True, retry=True):
                 except ValueError:   # a 2xx whose body is not JSON: the status stands, with nothing read from the body
                     return r.status, {}
         except urllib.error.HTTPError as e:
-            raw = e.read().decode(errors="replace")
+            try:
+                raw = e.read().decode(errors="replace")
+            except (OSError, http.client.HTTPException):
+                raw = ""
             try:
                 err = json.loads(raw)
             except ValueError:
@@ -371,7 +403,7 @@ def _call(method, path, body=None, query=None, signed=True, retry=True):
                 why = f"{e.code} {err.get('code') or ''} {err.get('message') or ''}".strip()
                 raise Refused(why + (f" ({err['details']})" if err.get("details") else ""))
             return e.code, err
-        except OSError:
+        except (OSError, http.client.HTTPException):   # a dropped line, or a reply cut short (IncompleteRead is not an OSError)
             if attempt == 5 or not retry:
                 return 0, {"message": "unreachable"}
             time.sleep(2 + 2 * attempt)
@@ -2576,7 +2608,8 @@ ACCOUNT = os.environ.get("KALSHI_ACCOUNT", "").strip()
 # them then split the same union of games: the game with the most slips first, each to the share with the fewest
 # slips so far. So no game is asked on two keys, and each key gets about the same number of slips. A pass whose
 # partners' lists don't come within SHARD_WAIT_S splits by a hash of each game alone (still the same split on every
-# pass that has to do it). SHARD["n"] also spaces each pass's keyless Novig quotes n times further apart, since all
+# pass that has to do it; a part that gives up leaves a marker so that a late partner splits by the hash as well).
+# SHARD["n"] also spaces each pass's keyless Novig quotes n times further apart, since all
 # n share the server's one Novig quote a second.
 SHARD = {"i": 1, "n": 1}
 SHARD_WAIT_S = 120
@@ -2617,6 +2650,10 @@ def shard_take(a, cands, boards):
         os.replace(tmp, path_of(i))
     except OSError:
         pass
+    # A part that gives up waiting writes this marker, and a part that sees it splits by the hash too. Without it, a
+    # part that timed out (hash) and a partner that came late and found every list (greedy) split two different
+    # ways, and some games were asked twice and some never.
+    hashed = os.path.join(d, f"shard_{a.shard_id}_hash.json")
     lists, until = {}, time.time() + SHARD_WAIT_S
     while True:
         for k in range(1, n + 1):
@@ -2626,10 +2663,17 @@ def shard_take(a, cands, boards):
                         lists[k] = json.load(h)
                 except (OSError, ValueError):
                     pass
-        if len(lists) == n or time.time() > until:
+        if len(lists) == n or time.time() > until or os.path.exists(hashed):
             break
         time.sleep(0.5)
-    if len(lists) == n:
+    if len(lists) == n and not os.path.exists(hashed):
+        time.sleep(1)   # a partner timing out this instant has had time to write the marker
+    if len(lists) < n:
+        try:
+            open(hashed, "w").close()
+        except OSError:
+            pass
+    if len(lists) == n and not os.path.exists(hashed):
         games = {}
         for g in lists.values():
             for k, v in g.items():
@@ -3356,7 +3400,7 @@ def outside_fair(c, read):
     return None, ("the board put this slip on the wrong market: " + "; ".join(off) + ". Every leg is priced off Kalshi's own book on the markets held, and named as Kalshi names it") if off else None
 
 
-def positions():
+def positions(strict=False):
     """The account's open combo positions (--positions; the page's "On
     Kalshi" strip and row lines): [{"ticker", "contracts" (negative on the No
     side), "cost" (dollars in, before fees), "fees" (the fees paid on it),
@@ -3366,7 +3410,9 @@ def positions():
         q = {"count_filter": "position", "limit": 200}
         if cursor:
             q["cursor"] = cursor
-        _, d = call("GET", "/portfolio/positions", query=q)
+        st, d = call("GET", "/portfolio/positions", query=q)
+        if strict and (st != 200 or not isinstance(d, dict)):   # half a list, or none, would read as "nothing held"
+            raise SystemExit(f"Kalshi's positions could not be read: {st} {(d.get('code') or d.get('message') or '') if isinstance(d, dict) else ''}".strip())
         for m in d.get("market_positions") or []:
             try:
                 n = float(m.get("position_fp") if m.get("position_fp") is not None else m.get("position") or 0)
@@ -3471,6 +3517,8 @@ def settled_legs(rows):
 
 
 def main():
+    import signal
+    signal.signal(signal.SIGTERM, on_term)   # a kill withdraws this pass's open requests for quote first (OPEN_RFQS)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nfl", "nflline", "nfltri", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
@@ -3643,7 +3691,7 @@ def main():
         return
     if a.positions:
         try:
-            print(json.dumps(positions()))
+            print(json.dumps(positions(strict=True)))
         except Refused as e:
             raise SystemExit(f"Kalshi refused the read of positions: {e}")
         return
@@ -3788,6 +3836,8 @@ def main():
             yes, why = (None, why) if why else ask(c, a)
         except Refused as e:
             return c, None, "Kalshi refused the key", str(e)
+        except Exception as e:   # noqa: BLE001 (one slip's error is a miss on that slip, not the end of the pass)
+            return c, None, f"error: {type(e).__name__}", None
         if yes:
             finish(c, yes, a.unit, a.kelly)
             c.pop("novig_x", None)
