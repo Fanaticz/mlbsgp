@@ -414,15 +414,40 @@ def px_nfl_props(before=None, series=None):
     return json.loads(json.dumps(_NFL["props"]))
 
 
-def px_nfl_games(a):
+NBA_GAME_AHEAD_S = 36 * 3600   # NBA games read for their game lines (game_lines.py)
+_KEY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_key.json")))   # the one key (game_lines.py)
+NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupper() and a != c}   # ProphetX's code -> Novig's
+NBA_GAME_SUB = _KEY["books"]["prophetx"]
+_NBAG = {}           # one read of ProphetX's NBA games a run
+
+
+def px_nba_games(a):
+    """ProphetX's NBA game lines, as px_nfl_games reads the NFL's (no key: its public market data). It lists no
+    NBA team totals on 12-4: spreads, totals, moneylines and the first half's."""
+    g = px_nfl_games(a, lambda before: px_nfl(before, NBA, NBA_GAME_AHEAD_S, _NBAG), NBA_GAME_SUB)
+    for v in g.values():
+        for k, rows in v.items():
+            if isinstance(rows, list):
+                for r in rows:
+                    if r.get("team"):
+                        r["team"] = NBA_CODE.get(r["team"], r["team"])
+    return g
+
+
+UNKEYED = {}   # a market's subType the key (sub) has no kind for -> times seen: game_lines.py --cover lists them
+
+
+def px_nfl_games(a, read=None, sub=None):
     """ProphetX's NFL game lines in the shape of scan_kalshi.nfl_game_rows: {event id: {"starts", kind:
     [{"line", "ticker", "event", "bid", "ask", "team" (not on a total)}]}}. A spread row is "team wins by
     over line": ProphetX's "LAR -7.5", its No "KC +7.5". A winner row is "team wins", its No the other team."""
     games = {}
-    for starts, eid, teams, names, ms in px_nfl(a.before):
+    for starts, eid, teams, names, ms in (read or px_nfl)(a.before):
         g = games.setdefault(str(eid), {"starts": starts})
         for m in ms:
-            kind = NFL_GAME_SUB.get(m.get("subType"))
+            kind = (sub or NFL_GAME_SUB).get(m.get("subType"))
+            if not kind and m.get("status") == "active":
+                UNKEYED[m.get("subType")] = UNKEYED.get(m.get("subType"), 0) + 1
             if not kind or m.get("status") != "active":
                 continue
             if kind == "win":

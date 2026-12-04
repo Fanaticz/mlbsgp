@@ -1,0 +1,281 @@
+{
+ "_about": [
+  "One key for an NBA game line, whatever book words it (Max, 12-4: \"we need a key to match all books wording so we make sure",
+  "we get all the lines and SGPs in\"). A line is (kind, team, number): kind below, team the code in teams, number the line",
+  "unsigned. tt|DAL|108.5 is DAL scores over 108.5 (its No the Under); over||224.5 the game total Over; cover|SAS|8.5 is",
+  "SAS wins by over 8.5 (\"SAS -8.5\"; its No \"DAL +8.5\"); win|DAL|0 DAL wins. h1 in front: the first half's.",
+  "books: each book's own name for a kind of market -> kind. pikkit: regexes on Pikkit's market words, tried in order.",
+  "teams: the code every book is turned into, with each name and code a book has used for the team.",
+  "Read by game_lines.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py and server.js (lineKey.js).",
+  "A book's market the key has no kind for is listed by python3 game_lines.py --cover, so a new wording shows up."
+ ],
+ "kinds": {
+  "tt": "a team's points, Over is Yes",
+  "over": "the game's points, Over is Yes",
+  "cover": "the team laying points wins by more",
+  "win": "the team wins (overtime counts)",
+  "h1cover": "first half: the team laying points leads by more",
+  "h1over": "first half: points, Over is Yes"
+ },
+ "books": {
+  "novig": {
+   "TEAM_TOTAL": "tt",
+   "TOTAL": "over",
+   "SPREAD": "cover",
+   "MONEY": "win",
+   "SPREAD_1H": "h1cover",
+   "TOTAL_1H": "h1over"
+  },
+  "kalshi": {
+   "KXNBATEAMTOTAL": "tt",
+   "KXNBATOTAL": "over",
+   "KXNBASPREAD": "cover",
+   "KXNBAGAME": "win",
+   "KXNBA1HSPREAD": "h1cover",
+   "KXNBA1HTOTAL": "h1over"
+  },
+  "polymarket": {
+   "basketball_team_total_points": "tt",
+   "basketball_team_full_game_total": "over",
+   "basketball_team_full_game_spread": "cover",
+   "basketball_team_full_game_winner": "win",
+   "basketball_team_first_half_spread": "h1cover",
+   "basketball_team_first_half_total": "h1over"
+  },
+  "prophetx": {
+   "team_total_points": "tt",
+   "total": "over",
+   "spread": "cover",
+   "moneyline": "win",
+   "first_half_spread": "h1cover",
+   "first_half_total": "h1over"
+  },
+  "pinnacle": {
+   "team_total": "tt",
+   "total": "over",
+   "spread": "cover",
+   "moneyline": "win"
+  }
+ },
+ "not_read": {
+  "_why": "markets left out on purpose, as regexes on each book's name for them: a first-half winner has a tie outcome on Kalshi and Polymarket, so it is not Novig's bet; quarters, second halves, races and overtime are no board leg; player props are read by each book's prop reader (scan_kalshi, scan_polymarket, scan_prophetx), not here",
+  "kalshi": [
+   "KXNBA1H"
+  ],
+  "novig": [
+   "MONEY_1H"
+  ],
+  "polymarket": [
+   "basketball_player_.*",
+   "basketball_team_first_half_winner",
+   "basketball_team_(first|second|third|fourth)_quarter_.*",
+   "basketball_team_second_half_.*",
+   "basketball_team_total_points_(first|second)_half",
+   "basketball_game_race_to_points",
+   "basketball_game_overtime"
+  ],
+  "prophetx": [
+   "player_.*",
+   "first_half_moneyline"
+  ]
+ },
+ "pikkit": {
+  "_why": "Pikkit's NBA market words had not been seen when this was written (12-4): these are the usual ones; /api/nba/pikkit-game-probe lists what it skipped",
+  "skip": "player|quarter|\\b[1-4]q\\b|2nd half|second half|3rd|4th|race|margin|odd|even|overtime|alternate team|exact|range|winning|tie|3.?way|draw|double|parlay|first to|last to|highest|both",
+  "h1": "1st half|first half|\\b1h\\b|half time|halftime",
+  "tt": "team total|team points|\\btt\\b",
+  "over": "total|points|o/u|over/under",
+  "cover": "spread|handicap|point spread|line|\\bats\\b",
+  "win": "money ?line|moneyline|winner|\\bml\\b|to win|match result"
+ },
+ "teams": {
+  "ATL": {
+   "city": "Atlanta",
+   "nick": "Hawks",
+   "also": []
+  },
+  "BKN": {
+   "city": "Brooklyn",
+   "nick": "Nets",
+   "also": [
+    "BRK",
+    "BKLYN"
+   ]
+  },
+  "BOS": {
+   "city": "Boston",
+   "nick": "Celtics",
+   "also": []
+  },
+  "CHA": {
+   "city": "Charlotte",
+   "nick": "Hornets",
+   "also": [
+    "CHO"
+   ]
+  },
+  "CHI": {
+   "city": "Chicago",
+   "nick": "Bulls",
+   "also": []
+  },
+  "CLE": {
+   "city": "Cleveland",
+   "nick": "Cavaliers",
+   "also": [
+    "Cavs"
+   ]
+  },
+  "DAL": {
+   "city": "Dallas",
+   "nick": "Mavericks",
+   "also": [
+    "Mavs"
+   ]
+  },
+  "DEN": {
+   "city": "Denver",
+   "nick": "Nuggets",
+   "also": []
+  },
+  "DET": {
+   "city": "Detroit",
+   "nick": "Pistons",
+   "also": []
+  },
+  "GSW": {
+   "city": "Golden State",
+   "nick": "Warriors",
+   "also": [
+    "GS"
+   ]
+  },
+  "HOU": {
+   "city": "Houston",
+   "nick": "Rockets",
+   "also": []
+  },
+  "IND": {
+   "city": "Indiana",
+   "nick": "Pacers",
+   "also": []
+  },
+  "LAC": {
+   "city": "Los Angeles",
+   "nick": "Clippers",
+   "also": [
+    "LA Clippers",
+    "Los Angeles Clippers"
+   ]
+  },
+  "LAL": {
+   "city": "Los Angeles",
+   "nick": "Lakers",
+   "also": [
+    "LA Lakers"
+   ]
+  },
+  "MEM": {
+   "city": "Memphis",
+   "nick": "Grizzlies",
+   "also": []
+  },
+  "MIA": {
+   "city": "Miami",
+   "nick": "Heat",
+   "also": []
+  },
+  "MIL": {
+   "city": "Milwaukee",
+   "nick": "Bucks",
+   "also": []
+  },
+  "MIN": {
+   "city": "Minnesota",
+   "nick": "Timberwolves",
+   "also": [
+    "Wolves",
+    "T-Wolves"
+   ]
+  },
+  "NOP": {
+   "city": "New Orleans",
+   "nick": "Pelicans",
+   "also": [
+    "NO",
+    "NOR"
+   ]
+  },
+  "NYK": {
+   "city": "New York",
+   "nick": "Knicks",
+   "also": [
+    "NY"
+   ]
+  },
+  "OKC": {
+   "city": "Oklahoma City",
+   "nick": "Thunder",
+   "also": []
+  },
+  "ORL": {
+   "city": "Orlando",
+   "nick": "Magic",
+   "also": []
+  },
+  "PHI": {
+   "city": "Philadelphia",
+   "nick": "76ers",
+   "also": [
+    "Sixers",
+    "PHL"
+   ]
+  },
+  "PHX": {
+   "city": "Phoenix",
+   "nick": "Suns",
+   "also": [
+    "PHO"
+   ]
+  },
+  "POR": {
+   "city": "Portland",
+   "nick": "Trail Blazers",
+   "also": [
+    "Blazers",
+    "Trailblazers"
+   ]
+  },
+  "SAC": {
+   "city": "Sacramento",
+   "nick": "Kings",
+   "also": []
+  },
+  "SAS": {
+   "city": "San Antonio",
+   "nick": "Spurs",
+   "also": [
+    "SA"
+   ]
+  },
+  "TOR": {
+   "city": "Toronto",
+   "nick": "Raptors",
+   "also": []
+  },
+  "UTA": {
+   "city": "Utah",
+   "nick": "Jazz",
+   "also": [
+    "UTAH"
+   ]
+  },
+  "WAS": {
+   "city": "Washington",
+   "nick": "Wizards",
+   "also": [
+    "WSH"
+   ]
+  }
+ }
+}

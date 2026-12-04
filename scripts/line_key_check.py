@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""The one key every book's NBA game-line wording is matched on (.claude/skills/nba-sgp-fv/line_key.json): each
+book's words for the same line come out as the same key, and a leg is priced off the right side of each book.
+No network. Last line: ALL LINE KEY CHECKS PASS."""
+import os
+import sys
+
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "skills", "nba-sgp-fv")
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "nba-ast-pts-sgp")]
+import game_lines as G  # noqa: E402
+import scan_kalshi as K  # noqa: E402
+import scan_polymarket as P  # noqa: E402
+import scan_prophetx as X  # noqa: E402
+
+bad = []
+
+
+def ok(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        bad.append(what)
+
+
+# every team: each name and code a book has used comes back as the key's code
+for c, t in G.KEY["teams"].items():
+    for w in [c, t["nick"], f"{t['city']} {t['nick']}"] + t["also"]:
+        got = G.code(w)
+        if got != c and not (w == t["city"] == "Los Angeles"):
+            ok(False, f"{w!r} -> {got}, not {c}")
+ok(True, f"{len(G.KEY['teams'])} teams: every name and code reads as its own code")
+ok(G.code("LA", ("LAL", "LAC")) is None and G.code("LA Clippers", ("LAL", "LAC")) == "LAC" and G.code("Los Angeles Lakers", ("LAL", "LAC")) == "LAL",
+   "the two LA teams: told apart by their nicknames, never by \"LA\"")
+ok(G.code("San Antonio Spurs @ Dallas Mavericks") is None and G.code("Spurs team total", ("SAS", "DAL")) == "SAS",
+   "words naming two teams are neither; a market's words among the game's two")
+ok(len(G.KEY["teams"]) == 30, "30 NBA teams")
+
+# each exchange's reader names its markets from the key
+ok(K.NBA_GAME_SERIES == G.KEY["books"]["kalshi"], "Kalshi's NBA series are the key's")
+ok(P.NBA_LINES == G.KEY["books"]["polymarket"] and P.NBA_CODE.get("SA") == "SAS" and P.NBA_CODE.get("GS") == "GSW"
+   and P.NBA_CODE.get("PHO") == "PHX", "Polymarket's markets and team codes are the key's")
+ok(X.NBA_GAME_SUB == G.KEY["books"]["prophetx"] and X.NBA_CODE.get("NY") == "NYK", "ProphetX's markets and codes are the key's")
+kinds = set(G.KEY["kinds"])
+ok(all(set(v.values()) <= kinds for v in G.KEY["books"].values()), "every book's market reads as one of the key's kinds")
+
+# the same line in each book's words: one key
+same = {
+    "DAL team total Over 108.5": [G.cands("tt", "DAL", "SAS", 108.5, "over")[0][0], ("tt", "DAL", 108.5)],
+    "SAS -8.5 / DAL +8.5": [G.cands("cover", "SAS", "DAL", -8.5, "over")[0][0], G.cands("cover", "DAL", "SAS", 8.5, "over")[0][0]],
+    "the game Over 224.5": [G.cands("tot", None, None, 224.5, "over")[0][0], G.cands("tot", None, None, 224.5, "under")[0][0]],
+}
+for what, ks in same.items():
+    ok(len(set(ks)) == 1, f"{what}: one key {ks[0]}")
+ok(G.cands("cover", "SAS", "DAL", -8.5, "over")[0][1] is True and G.cands("cover", "DAL", "SAS", 8.5, "over")[0][1] is False,
+   "\"SAS -8.5\" is the line's Yes, \"DAL +8.5\" its No")
+ok(G.cands("tot", None, None, 224.5, "under")[0][1] is False, "an Under is its line's No")
+ok(G.key_str(("tt", "DAL", 108.5)) == "tt|DAL|108.5" and G.key_str(("over", None, 224.0)) == "over||224"
+   and G.key_str(("win", "DAL", 0.0)) == "win|DAL|0", "the server's names of a line (as JS writes a number)")
+ok(G.cands("h1ml", "SAS", "DAL", 0, "over") == [], "a first-half winner: no exchange key (a tie at the half)")
+
+# a book's rows on the key: the leg's side, and a line between two of a book's lines
+rows = {"kalshi": {("tt", "DAL", 107.5): {"bid": 0.50, "ask": 0.52}, ("tt", "DAL", 109.5): {"bid": 0.43, "ask": 0.45},
+                   ("cover", "SAS", 8.5): {"bid": 0.50, "ask": 0.52}, ("win", "DAL", 0.0): {"bid": 0.25, "ask": 0.26}}}
+got = G.pm_books(rows, G.cands("tt", "DAL", "SAS", 108.5, "over"))
+ok(len(got) == 1 and got[0][4] == "107.5/109.5" and 0.47 < got[0][2] < 0.49, f"DAL Over 108.5 off Kalshi's 107.5 and 109.5: {got[0][2]:.3f}")
+got_u = G.pm_books(rows, G.cands("tt", "DAL", "SAS", 108.5, "under"))
+ok(abs(got_u[0][2] - got[0][3]) < 1e-9, "its Under: the other side of the same lines")
+dal = G.pm_books(rows, G.cands("cover", "DAL", "SAS", 8.5, "over"))
+ok(dal and abs(dal[0][2] - G.pm_books(rows, G.cands("cover", "SAS", "DAL", -8.5, "over"))[0][3]) < 1e-9, "DAL +8.5: SAS -8.5's No")
+sas = G.pm_books(rows, G.cands("ml", "SAS", "DAL", 0.0, "over"))
+ok(sas and 0.73 < sas[0][2] < 0.76, "SAS moneyline off a book that lists only \"DAL wins\": its No")
+
+# Pikkit's books on the key, either side
+pk = {"win|DAL|0": {"fd": [0.27, 0.76]}, "cover|SAS|8.5": {"fd": [0.52, 0.51]}, "tt|DAL|108.5": {"fd": [0.50, 0.54]}}
+ok(G.posted(pk, G.cands("ml", "SAS", "DAL", 0.0, "over"))["fd"] == [0.76, 0.27], "Pikkit: the away team's moneyline is the home line's No")
+ok(G.posted(pk, G.cands("cover", "DAL", "SAS", 8.5, "over"))["fd"] == [0.51, 0.52], "Pikkit: DAL +8.5 is SAS -8.5's No")
+ok(G.posted(pk, G.cands("tt", "DAL", "SAS", 108.5, "under"))["fd"] == [0.54, 0.50], "Pikkit: a team total's Under")
+ok("pin" in G.posted(pk, G.cands("tt", "DAL", "SAS", 108.5, "over"), (-110, -110)), "Pinnacle's own feed where Pikkit has no Pinnacle")
+
+print("ALL LINE KEY CHECKS PASS" if not bad else f"{len(bad)} LINE KEY CHECK(S) FAILED")
+sys.exit(1 if bad else 0)

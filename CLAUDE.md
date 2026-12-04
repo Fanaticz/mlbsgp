@@ -32,6 +32,7 @@ Fair value is the same idea everywhere:
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
 | `dk_api.py` | DraftKings client (`curl_cffi` TLS impersonation, cookie mint, proxy, circuit breaker). MLB, NBA, soccer, tennis, World Cup. |
 | `pinnacleSoccer.js`, `nbaLineups.js` | Pinnacle soccer parsing; NBA lineups. |
+| `lineKey.js`, `.claude/skills/nba-sgp-fv/line_key.json` | The one key every book's NBA game-line wording is matched on (Novig, Kalshi, Polymarket, ProphetX, Pinnacle, Pikkit; every team's names). `game_lines.py` prices the NBA Team board's game-line legs off every book; `python3 game_lines.py --cover` lists what each book has and what the key can't read. |
 | `build_*.py` | MLB pitcher and teammate aggregates from the `.xlsx` box scores → `public/data/`. |
 | `scripts/` | Data fetchers (`*_fetch_*`, `*_correlations.py`, run daily by CI), and the checks (`*_check.*`, `*_e2e.js`, `smoke_*`, `*_tests.*`). `scripts/fixtures/` holds stand-ins for Novig, Kalshi and the Python scripts. `scripts/_write.py` writes data files only when the content changed. |
 | `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX/DK tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = MLB (pitcher + teammate SGP) and links out. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS. |
@@ -77,6 +78,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
+| NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | NBA EV tab, OCR, DK matching | `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `python3 scripts/nba_dk_match_tests.py` |
 | NBA first dunk | `node scripts/nba_first_dunk_check.js` |

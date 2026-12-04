@@ -544,6 +544,10 @@ WORD = {"dd": "double-double", "pts": "points", "reb": "rebounds", "ast": "assis
 NFL_TEAM = {"JAC": "JAX", "WAS": "WSH"}   # Kalshi's team code -> Novig's and the data's
 NFL_LINE_SERIES = {"KXNFLSPREAD": "cover", "KXNFLTOTAL": "over", "KXNFLTEAMTOTAL": "tt", "KXNFLGAME": "win",
                    "KXNFL1HSPREAD": "h1cover", "KXNFL1HTOTAL": "h1over", "KXNFL1H": "h1win"}
+# NBA game lines in the same shape (game_lines.py: the NBA Team board's legs priced off every exchange), by the one
+# key every book's wording is matched on (line_key.json). Kalshi's NBA codes are Novig's. Its first-half winner has a
+# tie outcome, so it is not read: not the same bet as Novig's.
+NBA_GAME_SERIES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_key.json")))["books"]["kalshi"]
 # Novig's market for each kind of line. Its first-half moneyline is left out: Kalshi's "wins the
 # 1st half" loses on a tie at the half, so that leg is priced off Kalshi's own book alone.
 NFL_LINE_NOVIG = {"SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt", "MONEY": "win", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1over"}
@@ -677,13 +681,15 @@ def nfl_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
-def nfl_game_rows(a):
+def nfl_game_rows(a, series_map=None, codes=None):
     """Kalshi's open NFL game-line markets on games that have not started: {Kalshi's game code:
     {"starts", kind: [{"line", "ticker", "event", "bid", "ask", "team" (not on a total)}]}}. A
     spread row is "team wins by over line"; a winner row is "team wins". scan_polymarket.py puts
-    Polymarket's markets in this shape in its place."""
+    Polymarket's markets in this shape in its place. series_map, codes: another league's series and
+    team codes (NBA_GAME_SERIES: game_lines.py)."""
     now, games = time.time() * 1000, {}
-    for series, kind in NFL_LINE_SERIES.items():
+    codes = NFL_TEAM if codes is None else codes
+    for series, kind in (series_map or NFL_LINE_SERIES).items():
         for m in _markets(series):
             tail = m["ticker"].rsplit("-", 1)[-1]
             try:
@@ -696,7 +702,7 @@ def nfl_game_rows(a):
                 continue
             if kind not in ("over", "h1over"):
                 code = re.sub(r"\d+$", "", tail)
-                row["team"] = NFL_TEAM.get(code, code)
+                row["team"] = codes.get(code, code)
             games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts}).setdefault(kind, []).append(row)
     return games
 

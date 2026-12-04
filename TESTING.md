@@ -13,6 +13,11 @@ deploy.
 # Fixed in a5b5442. Expected final line: "VERDICT: CORRECT — EV uses fv_corr_prob"
 node scripts/nba_ev_formula_check.js
 
+# The one key every book's NBA game-line wording is matched on (line_key.json, lineKey.js, game_lines.py).
+# Expected final lines: "ALL LINE KEY CHECKS PASS" and "PASS"
+python3 scripts/line_key_check.py
+node scripts/line_key_check.js
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

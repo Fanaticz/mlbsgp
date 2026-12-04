@@ -113,6 +113,12 @@ NFL_LINES = {"football_team_full_game_spread": "cover", "football_team_full_game
              "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1over",
              "football_team_first_half_winner": "h1win"}
 NFL_CODE = {"WAS": "WSH"}   # Polymarket's team code -> Novig's and the data's
+# NBA game lines (game_lines.py), in the NFL's kinds, and Polymarket's NBA codes -> Novig's: from the one key every
+# book's wording is matched on (line_key.json). The first-half winner is left out: it has a draw market, so its Yes is
+# not Novig's first-half moneyline.
+_KEY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_key.json")))
+NBA_LINES = _KEY["books"]["polymarket"]
+NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupper() and a != c}
 CBB_LINES = {"basketball_team_full_game_spread": "spread", "basketball_team_full_game_total": "total"}
 AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600}   # games starting within this are read (a college slate is 100+ games a day)
 INV = "~"             # ends the id of a row whose Yes is the market's short side (see lines_of): a sell leg in the combo
@@ -351,7 +357,7 @@ def _long(m, teams):
     return t["id"], next(i for i in teams if i != t["id"])
 
 
-def nfl_line_rows(a, ids_only=False):
+def nfl_line_rows(a, ids_only=False, league="nfl"):
     """Polymarket's NFL game lines in the shape of scan_kalshi.nfl_game_rows: {the game's slug: {"starts",
     kind: [row]}}. Polymarket lists one market a spread, "KC +3.5" or "KC -3.5", and one for the winner:
     Kalshi's row is "team wins by over line" and "team wins", so "KC +3.5" is the row "LAR wins by over 3.5"
@@ -361,7 +367,7 @@ def nfl_line_rows(a, ids_only=False):
     global _NOBOOK
     _NOBOOK, games = ids_only, {}
     try:
-        return _nfl_line_rows(a, games)
+        return _nfl_line_rows(a, games, league)
     finally:
         _NOBOOK = False
 
@@ -369,12 +375,19 @@ def nfl_line_rows(a, ids_only=False):
 _NOBOOK = False
 
 
-def _nfl_line_rows(a, games):
-    for starts, slug, e in events("nfl", a.before):
-        teams = {t.get("id"): _code("nfl", t) for t in e.get("teams") or []}
+UNKEYED = {}   # an NBA market's sportsMarketType the key has no kind for -> times seen (game_lines.py --cover)
+
+
+def _nfl_line_rows(a, games, league="nfl"):
+    kinds = NBA_LINES if league == "nba" else NFL_LINES
+    for starts, slug, e in events(league, a.before):
+        teams = {t.get("id"): (NBA_CODE.get(_code(league, t), _code(league, t)) if league == "nba" else _code(league, t))
+                 for t in e.get("teams") or []}
         g = games.setdefault(slug, {"starts": starts})
         for m in e.get("markets") or []:
-            kind, md = NFL_LINES.get(m.get("sportsMarketType")), m.get("metadata") or {}
+            kind, md = kinds.get(m.get("sportsMarketType")), m.get("metadata") or {}
+            if not kind and league == "nba" and _open(m):
+                UNKEYED[m.get("sportsMarketType")] = UNKEYED.get(m.get("sportsMarketType"), 0) + 1
             if not kind or not _open(m):
                 continue
             try:

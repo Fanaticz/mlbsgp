@@ -30,7 +30,8 @@
         return nm(b) + " " + amTxt(amOf(s.fv[b][i])) + (s.books && s.books[b] ? " (posted " + amTxt(s.books[b][i]) + ")" : ""); }).join(", ") : "";
       if (!(avg > 0 && avg < 1)) return "";
       var tip = "The sportsbooks' fair value on this line: the average of each book's own, vig out (" + bks.map(nm).join(", ") + ")" + (each ? ". " + each : "") +
-        ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".";
+        (s.only ? ". No exchange's book prices this line within its spread, so the leg's fair value is this alone." :
+        ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".");
       return ' <small class="lgsh" title="' + esc(tip) + '">\u00b7 books ' + esc(amTxt(amOf(avg))) + " " + logos(bks) + (s.warn ? " \u26a0" : "") + "</small>";
     }
     if (s.near) {

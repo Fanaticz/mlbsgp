@@ -7242,6 +7242,14 @@ function nvPkLinesWarm() {
   }
   for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) add(x.n, x.at);
   if (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid) return;   // refused: nothing asked until the session answers again
+  // the NBA Team board's games, for their game lines' books (nvPkGameAsk), one after another
+  const games = new Map();
+  for (const [bk, B] of NV_BOARDS) if (bk.split(':')[0] === 'nbateam') for (const r of (B.rows || new Map()).values()) {
+    const m = r && !(r.starts && r.starts <= now) && !(r.starts && r.starts > now + NV_PKL_AHEAD) && String(r.player || '').match(/^([A-Z]{2,4}) @ ([A-Z]{2,4})$/);
+    const aw = m && LINE_KEY.code(m[1]), hm = m && LINE_KEY.code(m[2]);
+    if (aw && hm) games.set(aw + '@' + hm, Number(r.starts) || 0);
+  }
+  (async () => { for (const [g, at] of games) { const [a, h] = g.split('@'); await nvPkGameAsk(a, h, at); } })().catch(() => {});
   let n = 0;
   for (const name of [...soon.keys()].sort((a, b) => soon.get(a) - soon.get(b))) if (nvPkLinesAsk(name)) n++;
   if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + soon.size + ' on the boards (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s)');
@@ -7263,6 +7271,141 @@ app.get('/api/internal/pikkit-lines', async (req, res) => {
   const e = NV_PKL.get(k);
   if (!e || !e.lines || Date.now() - e.at > NV_PKL_OLD) return res.json({ pending: !e || NV_PKL_Q.some(n => nvNorm(n) === k), why: e ? e.why || null : null });
   res.json({ at: e.at, lines: e.lines, names: e.names || {}, why: e.why || null });
+});
+// ---- NBA game lines through Pikkit (Max, 12-4: "We don't have to just use pinny now for FVs. We have Pikkit linked.
+// And all the PMs"). The NBA Team board's game-line legs (a team total, the total, a spread, a moneyline) had Novig's
+// book, else Pinnacle's, for their fair value. This reads the game's markets on Pikkit (GET /event/odds/{event}, the
+// game found by /events/search on a team's nickname and its start), and every linked book's price on each of the
+// most even lines of each market through its bet slip, as nvPkLinesRead does a player's: the Yes side of every line in
+// one slip, the other side in another. A book with both sides is a two-way price; game_lines.py takes its vig out and
+// averages the books. Keys, as game_lines.py names a line: "tt|DAL|108.5" (Yes the Over), "over||224.5" (the game
+// total), "cover|SAS|8.5" (SAS wins by over 8.5: "SAS -8.5"; its other side "DAL +8.5"), "win|SAS|0". The first half's
+// the same with h1 in front. Pikkit's NBA markets had not been read before this: what each pick was read as is in the
+// probe (GET /api/nba/pikkit-game-probe?game=SAS@DAL), and a market it can't read is left out, not guessed.
+// Pikkit's words for each line and every name a book has used for each team: the one key the scans read too
+// (lineKey.js, .claude/skills/nba-sgp-fv/line_key.json).
+const LINE_KEY = require('./lineKey');
+const NV_NBA_NICK = LINE_KEY.NICK;   // code -> nickname: Pikkit's search
+const NV_PKG = new Map();   // 'AWAY@HOME' -> { at, lines: { key: { book: [q Yes, q No] } }, names, why, event, picks }
+const NV_PKG_RUN = new Map();   // 'AWAY@HOME' -> the read under way
+async function nvPkGameRead(away, home, starts) {
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkGameRead(away, home, starts));   // the boards' Pikkit prices: the owner's session
+  const sid = nvLb().pikkit.sid, region = NV_PK_REGION || nvLb().pikkit.region || '';
+  const when = e => { for (const k of ['start_time', 'starts_at', 'commence_time', 'start', 'date', 'scheduled', 'game_time', 'start_date']) { const v = e && e[k]; const ms = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); if (Number.isFinite(ms)) return ms; } return null; };
+  const notes = [];
+  let event = null;
+  for (const t of [home, away]) {
+    if (event) break;
+    const q = NV_NBA_NICK[t] || t;
+    const ev = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
+    if (ev && (ev.status === 401 || ev.status === 403)) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+    const list = ev && ev.status === 200 ? (Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results)) : null;
+    const hits = Array.isArray(list) ? list.filter(e => e && e._id) : [];
+    // the game: its start within 6 hours of Novig's and, where its answer names them, both teams
+    const both = e => { const w = JSON.stringify(e).toLowerCase(); return w.includes(NV_NBA_NICK[away]) && w.includes(NV_NBA_NICK[home]); };
+    const near = e => starts && when(e) && Math.abs(when(e) - starts) < 6 * 3600 * 1000;
+    const pick = hits.find(e => near(e) && both(e)) || hits.find(near) || null;
+    notes.push('search "' + q + '": ' + (ev ? ev.status : 'no answer') + ', ' + hits.length + ' games' + (pick ? ', took ' + pick._id : '') + (hits.length && !pick ? ' (' + nvPkShape(hits[0]).slice(0, 200) + ')' : ''));
+    if (pick) event = String(pick._id);
+  }
+  if (!event) return { why: 'Pikkit: no game found for ' + away + ' @ ' + home, notes };
+  const e = await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
+  if (e.status !== 200) return { why: 'Pikkit\'s odds on the game answered ' + e.status, event, notes };
+  const { picks, skipped } = LINE_KEY.gamePicks(e.data, away, home);
+  notes.push(picks.length + ' game-line picks read' + (picks.length ? '' : ' (' + nvPkShape(e.data).slice(0, 300) + ')'));
+  // each line's two sides: Yes and No picks of one key (a moneyline's two teams: each the other's No)
+  const byKey = {};
+  for (const p of picks) {
+    // a moneyline is one line, the home team's: its Yes the home pick, its No the away one (game_lines.py turns it round
+    // for the away team), so no slip holds both
+    if (p.key.startsWith('win|')) { if (p.key === `win|${home}|0`) { byKey[p.key] = { y: p, n: picks.find(x => x.id === p.other) }; } continue; }
+    const k = byKey[p.key] || (byKey[p.key] = {});
+    k[p.yes ? 'y' : 'n'] = k[p.yes ? 'y' : 'n'] || p;
+  }
+  // per market (kind and team), its most even lines first by Pikkit's own two prices; NV_PKG_LINES of each
+  const groups = {};
+  for (const [k, v] of Object.entries(byKey)) {
+    if (!v.y || !v.n) continue;
+    const a = nvPkOdds(v.y.odds), b = nvPkOdds(v.n.odds), g = k.split('|').slice(0, 2).join('|');
+    (groups[g] || (groups[g] = [])).push({ k, v, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 });
+  }
+  const picked = Object.values(groups).map(g => g.sort((x, y) => x.gap - y.gap).slice(0, g[0] && g[0].k.startsWith('win|') ? 1 : NV_PKG_LINES));
+  const lines = {}, names = {};
+  const deep = Math.max(0, ...picked.map(x => x.length));
+  for (let j = 0; j < deep; j++) {
+    for (const side of ['y', 'n']) {
+      const want = picked.map(g => g[j]).filter(Boolean).map(x => ({ id: x.v[side].id, k: x.k }));
+      if (!want.length) continue;
+      const ids = [...new Set(want.map(w => w.id))].sort((a, b) => a.localeCompare(b));
+      const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
+      if (bs.status === 401 || bs.status === 403) { const er = new Error('Pikkit refused the session: connect again'); er.code = 401; throw er; }
+      const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
+      if (bs.status !== 200) notes.push('bet slip answered ' + bs.status);
+      straight.forEach((st, i) => {
+        const own = st && [st.outcome_id, st.parent_outcome_id, st.outcome && st.outcome._id, st.temp_data && st.temp_data.outcome_id].find(v => v != null && ids.includes(String(v)));
+        const w = want.find(x => x.id === String(own != null ? own : ids[i]));
+        if (!w || !Array.isArray(st.options)) return;
+        for (const o of st.options) {
+          const nmx = o.institution_name || o.name || (nvLb().pikkit.books || {})[o.institution_id];
+          const bk = nvPkBook(nmx), x = nvPkOdds(o.odds);
+          const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
+          if (!nmx || !bk || !bk.key || moved || o.suspended || !(x > 1)) continue;
+          const L = lines[w.k] || (lines[w.k] = {}), pair = L[bk.key] || (L[bk.key] = [null, null]);
+          pair[side === 'y' ? 0 : 1] = Math.round(10000 / x) / 10000;
+          names[bk.key] = bk.label;
+        }
+      });
+    }
+  }
+  for (const k of Object.keys(lines)) {   // one side alone is no two-way price
+    for (const b of Object.keys(lines[k])) if (!(lines[k][b][0] > 0 && lines[k][b][1] > 0)) delete lines[k][b];
+    if (!Object.keys(lines[k]).length) delete lines[k];
+  }
+  // skipped: each market the key did not read as a board line, and its picks: a new wording shows up here (the probe)
+  return { lines, names, event, notes, picks: picks.map(p => p.words).slice(0, 200), skipped };
+}
+const NV_PKG_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_GAME_LINES) || 3));   // lines of each market asked, the most even first
+function nvPkGameAsk(away, home, starts) {
+  const k = away + '@' + home, had = NV_PKG.get(k);
+  if (had && Date.now() - (had.tried || had.at) < (had.lines ? NV_PKL_TTL : 10 * 60000)) return Promise.resolve(had);
+  if (NV_PKG_RUN.has(k)) return NV_PKG_RUN.get(k);
+  if (!nvLb().pikkit || (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid)) return Promise.resolve(had || null);
+  const run = NV_PK_ALS.run('bg', () => nvPkGameRead(away, home, starts)).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })).then(r => {
+    NV_PKG.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now(), notes: r.notes }));
+    const n = Object.keys(r.lines || {}).length, bks = new Set(Object.values(r.lines || {}).flatMap(o => Object.keys(o).map(b => (r.names || {})[b] || b)));
+    console.log('[pikkit-game] ' + k + ': ' + (n ? n + ' lines, ' + [...bks].join(' ') : 'no book prices' + (r.why ? ' (' + r.why + ')' : '')) + (r.notes ? ' · ' + r.notes.join(' · ').slice(0, 400) : ''));
+    NV_PKG_RUN.delete(k);
+    if (NV_PKG.size > 200) { const cut = Date.now() - 6 * 3600 * 1000; for (const [g, v] of NV_PKG) if ((v.tried || v.at) < cut) NV_PKG.delete(g); }
+    return NV_PKG.get(k);
+  });
+  NV_PKG_RUN.set(k, run);
+  return run;
+}
+// GET /api/internal/pikkit-game-lines?away=SAS&home=DAL&starts=<ms>&wait=<ms>: game_lines.py's ask (the scan's key).
+app.get('/api/internal/pikkit-game-lines', async (req, res) => {
+  if (!nvSame(String(req.get('x-sharp-key') || ''), NV_SHARP_KEY)) return res.status(403).json({ error: 'not for outside use' });
+  if (!nvLb().pikkit) return res.json({ off: true });
+  const away = LINE_KEY.code(String(req.query.away || '').slice(0, 5)), home = LINE_KEY.code(String(req.query.home || '').slice(0, 5));
+  if (!away || !home) return res.status(400).json({ error: 'give ?away=&home= as NBA codes' });
+  const wait = Math.max(0, Math.min(20000, Number(req.query.wait) || 0)), had = NV_PKG.get(away + '@' + home);
+  const run = nvPkGameAsk(away, home, Number(req.query.starts) || 0);
+  if (wait && !(had && had.lines && Date.now() - had.at <= NV_PKL_OLD)) await Promise.race([run, new Promise(ok => setTimeout(ok, wait))]);
+  const e = NV_PKG.get(away + '@' + home);
+  if (!e || !e.lines || Date.now() - e.at > NV_PKL_OLD) return res.json({ pending: NV_PKG_RUN.has(away + '@' + home), why: e ? e.why || null : null });
+  res.json({ at: e.at, lines: e.lines, names: e.names || {}, event: e.event || null });
+});
+// GET /api/nba/pikkit-game-probe?game=SAS@DAL[&starts=<ms>]: reads the game from Pikkit now: the game found, every pick
+// as read (its words => its key), each book's two-way price on the lines asked, or why there is nothing.
+app.get('/api/nba/pikkit-game-probe', async (req, res) => {
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the boards' Pikkit prices: the owner's session)
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const [away, home] = String(req.query.game || '').split('@').map(x => LINE_KEY.code(x.trim()));
+  if (!away || !home) return res.status(400).json({ error: 'give ?game=AWAY@HOME as NBA codes (SAS@DAL)' });
+  // its start, from the boards' row of the game where there is one (Pikkit's search lists the teams' next games)
+  let starts = Number(req.query.starts) || 0;
+  if (!starts) for (const B of NV_BOARDS.values()) for (const r of (B.rows || new Map()).values()) if (!starts && r && r.player === away + ' @ ' + home && r.starts > Date.now()) starts = Number(r.starts);
+  try { res.json(Object.assign({ game: away + ' @ ' + home, starts, region: NV_PK_REGION || nvLb().pikkit.region || '' }, await nvPkGameRead(away, home, starts))); }
+  catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;

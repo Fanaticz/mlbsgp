@@ -2061,12 +2061,83 @@ def nba_prop_r(T, stat, avg, ev, my_spread):
             return r, math.copysign(max(abs(r) - se, 0.0), r), e["all"]["n"]
     return None, None, 0
 
+PIN_KIND = {"tt": "team_total", "tot": "total", "cover": "spread", "ml": "moneyline"}
+
+
+def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
+    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp} of one NBA Team board game-line
+    leg (outcome i of Novig's market m, t its two_way), or None where nothing prices it.
+
+    The exchanges' side (game_lines.book_fair): Novig's book within max_spread, else Kalshi's, Polymarket's and
+    ProphetX's books on the same line within 5c, averaged, held inside Novig's bid and ask. The books' side
+    (game_lines.books_fair): every book Pikkit posts the line at, and Pinnacle's own feed where Pikkit has no
+    Pinnacle price, each devigged worst case and averaged. The two blended as a prop leg is (sharp.py: 60 / 40, or
+    the lower of the two where they are over 3 points apart); a leg no exchange prices is the books' alone. Before
+    12-4 a leg was Novig's book, and a team total with a wide Novig book was Pinnacle's alone."""
+    import game_lines
+    stat, other = L["stat"], (home if who == away else away) if who else None
+    line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat == "tt" else 0.0
+    cs = game_lines.cands(stat, who, other, line, L["side"])
+    nv = None
+    if t:
+        o = m["outcomes"]
+        b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
+        nv = {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1]}
+    ex = game_lines.book_fair(nv, game_lines.pm_books(ex_rows, cs), max_spread) if cs else \
+        ((nv["p"][0], nv["p"][1], nv["spread"], "novig") if nv and nv["spread"] <= max_spread + 1e-9 else None)
+    # Pinnacle's own price on the line: (American of the leg, of its other side)
+    pin = None
+    mk = (pg or {}).get("mk") or {}
+    per = 1 if stat.startswith("h1") else 0
+    base = stat[2:] if per else stat
+    if base in PIN_KIND and not (per and base == "ml"):
+        hs = "home" if who == home else "away"
+        if base == "tt":
+            got, d = mk.get((0, "team_total", hs, L["line"])), L["side"]
+        elif base == "tot":
+            got, d = mk.get((per, "total", None, L["line"])), L["side"]
+        elif base == "cover":
+            got, d = mk.get((per, "spread", None, L["line"] if hs == "home" else -L["line"])), hs
+        else:
+            got, d = mk.get((0, "moneyline", None, 0.0)), hs
+        od = {"over": "under", "under": "over", "home": "away", "away": "home"}[d]
+        if got and d in got and od in got:
+            pin = (got[d][1], got[od][1])
+    import sharp
+    bk_q = game_lines.posted(pk, cs, pin) if sharp.ON else {}
+    bk = game_lines.books_fair(bk_q)
+    got = game_lines.blend(ex[:2] if ex else None, bk, posted=bk_q)
+    if not got:
+        return None
+    p, _, note = got
+    out = {"p": p, "fair": sgp.american(p), "width": ex[2] if ex else 0.0}
+    src = ex[3] if ex else None
+    if src != "novig" or note:
+        # src: the page's refresh keeps this fair value instead of re-reading Novig's book alone
+        pms = src if src and src != "novig" else None   # "kalshi 107.5/109.5+polymarket": the books, each line read
+        out["src"] = "+".join(x for x in (pms and "+".join(b.split(" ")[0] for b in pms.split("+")), "books" if note else None) if x)
+        bits = []
+        if pms:
+            nm = {"kalshi": "Kalshi", "polymarket": "Polymarket", "prophetx": "ProphetX"}
+            bits.append(", ".join(nm.get(b.split(" ")[0], b) + b[len(b.split(" ")[0]):] for b in pms.split("+")) + f" {sgp.american(ex[0]):+d}")
+        if t and src != "novig":
+            bits.append(f"Novig's book says {sgp.american(t['p'][i]):+d}")
+        if bits:
+            out["books"] = ", ".join(bits)
+    if note:
+        if L["side"] == "under":   # the page reads a note as Over, Under (utils/legbooks.js); blend's is the leg's first
+            note = dict(note, bk=note["bu"], bu=note["bk"], ex=None if note.get("ex") is None else round(1 - note["ex"], 4),
+                        fv={b: v[::-1] for b, v in note["fv"].items()},
+                        **({"books": {b: v[::-1] for b, v in note["books"].items()}} if "books" in note else {}))
+        out["sharp"] = note
+    return out
+
 
 def nba_team_candidates(d, by, a):
     """NBA Team board (--league nba --kind team): slips with a game line in
-    them. Game lines are Novig's own books (spread, total, moneyline, the
-    first half's); a team total is Novig's book where it is tight and
-    Pinnacle's no-vig price on the same line where it is not.
+    them. A game line's fair value is leg_fair's: Novig's book or the
+    prediction markets' (Kalshi, Polymarket, ProphetX), blended with the
+    sportsbooks' (Pikkit's and Pinnacle's) on the same line.
 
     props: a player's main-line Over (points, rebounds, assists, threes,
     points + rebounds + assists) with a game line on the side that goes with
@@ -2086,7 +2157,13 @@ def nba_team_candidates(d, by, a):
         pin = pinnacle.lines("NBA")
     except Exception as e:
         pin = []
-        print(f"Pinnacle didn't answer ({type(e).__name__}): team totals on Novig's own books only", file=sys.stderr)
+        print(f"Pinnacle didn't answer ({type(e).__name__}): game lines without its own feed (Pikkit's Pinnacle price stays)", file=sys.stderr)
+    import game_lines
+    # the prediction markets' books on every NBA game line, read once a pass (Max, 12-4: "We don't have to just use
+    # pinny now for FVs. We have Pikkit linked. And all the PMs"): leg_fair
+    ex = game_lines.exchanges() if items and os.environ.get("NBA_GAME_PM", "1") != "0" else []
+    for b, why in game_lines.ERRORS.items():
+        print(f"{b} not read for the game lines ({why})", file=sys.stderr)
     by_event = {}
     for m in items:
         by_event.setdefault(m["eventId"], []).append(m)
@@ -2113,6 +2190,8 @@ def nba_team_candidates(d, by, a):
         # read full[away] first, and the whole pass stopped with KeyError 'SAS', 12-2.)
         pg = pinnacle.college_match(pin, [away, full[away]] if away in full else [away],
                                     [home, full[home]] if home in full else [home], ms[0]["startsTs"] / 1000) if pin else None
+        ex_rows = game_lines.for_game(ex, (away, home), ms[0]["startsTs"]) if ex else {}
+        pk = game_lines.pikkit(away, home, ms[0]["startsTs"])
         legs = {}
         for m in ms:
             t, typ = two_way(m), m["marketType"]
@@ -2136,16 +2215,11 @@ def nba_team_candidates(d, by, a):
                     L.update(stat="tt", side=side, text=f"{tm} team total {side.capitalize()} {L['line']:g}")
                 else:
                     continue
-                sharp = None
-                if typ == "TEAM_TOTAL" and pg and not (t and t["spread"] <= a.max_spread + 1e-9):
-                    sharp = (pg["mk"].get((0, "team_total", "home" if tm == home else "away", L["line"])) or {}).get(side)
-                if sharp:   # src: the page's refresh keeps this fair value instead of re-reading Novig's wide book
-                    L.update(p=sharp[0], fair=sgp.american(sharp[0]), width=0.0, src="pinnacle",
-                             books=f"Pinnacle {sharp[1]:+d}" + (f", Novig's book says {sgp.american(t['p'][i]):+d}" if t else ""))
-                elif t and t["spread"] <= a.max_spread + 1e-9:
-                    L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
-                else:
+                who = o["name"] if typ.startswith("MONEY") else tm if typ.startswith("SPREAD") or typ == "TEAM_TOTAL" else None
+                fair = leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, a.max_spread)
+                if not fair:
                     continue
+                L.update(fair)
                 legs.setdefault(k, []).append(L)
         games[eid] = {"name": name, "fav": fav, "dog": dog, "spread": spread, "starts": ms[0]["startsTs"], "legs": legs}
 
