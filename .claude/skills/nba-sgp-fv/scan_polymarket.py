@@ -1059,6 +1059,76 @@ def positions():
     return held
 
 
+def _settled_at(slug):
+    """A market's settlement price (GET /v1/markets/{slug}/settlement), 0 to 1; None while it has not settled
+    (404) or when it can't be read. The public gateway first, then the signed API."""
+    for signed in (False, True):
+        try:
+            st, d = call("GET", f"/v1/markets/{slug}/settlement", signed=signed)
+        except Refused:
+            continue
+        if st == 404:
+            return None
+        try:
+            v = float((d or {}).get("settlement"))
+        except (TypeError, ValueError):
+            continue
+        if 0 <= v <= 1:
+            return v
+    return None
+
+
+def _settled_file():
+    """Where combo settlement prices are kept between reads (poly_settled.json beside the boards: NBA_DATA_DIR,
+    else /data/nba, else the temp dir). A settled price never changes, so a combo is asked about once, not at
+    every 10-minute read of the account's history. Public prices only: nothing of an account's."""
+    import tempfile
+    for d in (os.environ.get("NBA_DATA_DIR"), "/data/nba", tempfile.gettempdir()):
+        if d and os.path.isdir(d) and os.access(d, os.W_OK):
+            return os.path.join(d, "poly_settled.json")
+    return None
+
+
+def combo_value(sym, cache=None):
+    """combo_value_read, kept in `cache` ({symbol: price}) once it is known."""
+    if cache is not None and sym in cache:
+        return cache[sym]
+    v = combo_value_read(sym)
+    if cache is not None and v is not None:
+        cache[sym] = v
+    return v
+
+
+def combo_value_read(sym):
+    """What one contract of a combo settled at, 0 to 1, or None when it can't be told yet (Max, 12-4: "These did not
+    void"; the resolution activity's realized figures read every settled combo as void). The combo's own
+    settlement first (docs: combos-takers, "A combo settles on its own symbol"). Else its legs': a buy leg is worth
+    its settlement, a sell leg 1 minus it; the combo is lost once any leg settles against it, and is the product of
+    the legs once every leg has settled."""
+    v = _settled_at(sym)
+    if v is not None:
+        return v
+    legs = combo_legs(sym)
+    if not legs:
+        return None
+    vals = []
+    for L in legs:
+        s = _settled_at(L["id"])
+        if s is None:
+            vals.append(None)
+            continue
+        w = 1 - s if L.get("side") == "no" else s
+        if w <= 0.01:
+            return 0.0
+        vals.append(w)
+    if any(w is None for w in vals):
+        return None
+    out = 1.0
+    for w in vals:
+        out *= w
+    return out
+
+
 def history(since=None):
     """Every combo the account has bought, from its activity (--history; GET /v1/portfolio/activities, every
     page): [{"ticker", "contracts" (bought), "cost" (dollars, before the fee), "fees" (the taker curve on each
@@ -1085,6 +1155,13 @@ def history(since=None):
         except (TypeError, ValueError, AttributeError):
             return 0.0
     out, cursor = {}, None
+    cfile = _settled_file()
+    try:
+        with open(cfile) as f:
+            cache = {k: float(v) for k, v in json.load(f).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        cache = {}
+    n0 = len(cache)
     for _ in range(200):
         q = {"limit": 100}
         if cursor:
@@ -1123,19 +1200,30 @@ def history(since=None):
                 sym = r.get("marketSlug") or ""
                 if not sym.startswith(COMBO_PREFIX):
                     continue
-                b4, aft = r.get("beforePosition") or {}, r.get("afterPosition") or {}
-                n, cost = dec(b4, "netPosition"), abs(money(b4.get("cost")) or 0)
-                gain = (money(aft.get("realized")) or 0) - (money(b4.get("realized")) or 0)
+                b4 = r.get("beforePosition") or {}
+                n = dec(b4, "netPosition")
                 h = out.setdefault(sym, {"ticker": sym, "contracts": 0.0, "cost": 0.0, "fees": 0.0, "sold": 0.0, "proceeds": 0.0,
                                          "at": ts(r.get("updateTime")), "result": None, "revenue": None, "settled": None})
-                paid = max(0.0, cost + gain)   # what the contracts held paid on settling
                 if n <= 0:   # nothing held on the buy side when it settled (sold first): no result to give
                     continue
-                h.update(revenue=round(paid, 4), settled=ts(r.get("updateTime")),
-                         result="won" if paid >= 0.99 * n else "lost" if paid <= 0.01 * n else "void")
+                # The result is the combo's settlement price (combo_value), not this activity's realized figures,
+                # which read every settled combo as void. Not told yet: no result, rather than a wrong one.
+                v = combo_value(sym, cache)
+                if v is None:
+                    print(f"{sym}: settled on the account, settlement price not read", file=sys.stderr)
+                    continue
+                h.update(revenue=round(v * n, 4), settled=ts(r.get("updateTime")),
+                         result="won" if v >= 0.99 else "lost" if v <= 0.01 else "void")
         cursor = d.get("nextCursor")
         if old or d.get("eof") is True or not cursor or not acts:   # (an eof left out is not the end while a cursor comes)
             break
+    if cfile and len(cache) > n0:
+        try:
+            with open(cfile + ".tmp", "w") as f:
+                json.dump(cache, f)
+            os.replace(cfile + ".tmp", cfile)
+        except OSError:
+            pass   # asked again at the next read
     for h in out.values():
         h["legs"] = combo_legs(h["ticker"])
         h["title"] = _title(h["legs"], h["ticker"])

@@ -5637,8 +5637,12 @@ function nvPolySync(full) {
             // The account is the record (Max, 12-4: graded by hand as the combos settled, so Polymarket's results,
             // a win among them, never landed): its result replaces a box-score or hand one. The export file's stands,
             // and so does a hand result on a combo sold before it settled (the account has no result for it).
+            // A result the account gave before follows the account (Max, 12-4: "These did not void": the read gave
+            // every settled combo Void; one it can no longer tell is taken off, not left wrong).
             const sold = h.sold > 0 && h.sold >= h.contracts - 1e-6;
-            if (b.res && b.graded !== 'box' && (b.graded !== 'hand' || sold || !settled)) continue;
+            if (b.graded === 'polymarket' && b.res !== settled) {
+              if (!settled) { delete b.res; delete b.pnl; delete b.settled; delete b.graded; graded++; continue; }
+            } else if (b.res && b.graded !== 'box' && (b.graded !== 'hand' || sold || !settled)) continue;
             if (!settled) { if (sold && !b.gradeNote) b.gradeNote = 'sold on Polymarket before it settled: mark it by hand'; continue; }
             b.res = settled;
             b.pnl = settled === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : settled === 'lost' ? -b.stake : 0;
