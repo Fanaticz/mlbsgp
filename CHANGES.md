@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-04 session (Kalshi: hiding who asks turned off again)
+
+- (Max, 12-4, 1:07 pm: "It seems like every bet is bad now?? Did that change something".) After
+  `obscure_creator_id` went on (deploy 18:46 UTC), every Kalshi NBA slip on the board was under fair. It is the
+  only change of the day that alters what Kalshi's makers see: the maker counts and the price list only read their
+  answers. A maker can quote a sender it can't identify worse than one it knows. So it is off again: `OBSCURE` in
+  `scan_kalshi.py` is on only with `KALSHI_HIDE_ID=1` set on the server. Everything else of the hiding entry stays.
+- **Not proven**: the server log keeps no prices, so before and after can't be compared from here; the games'
+  own lines also move through the afternoon. The test is the next passes with it off: if slips above fair come
+  back, the hiding cost price.
+- **Checked**: the throwaway test, with `KALSHI_HIDE_ID` unset: no `obscure_creator_id` in the body; set to 1: in it.
+  `node scripts/kalshi_group_e2e.js`, `python3 scripts/kalshi_shard_check.py`, PASS.
+
 ## 2026-12-04 session (each maker's price, best first)
 
 - (Max, 12-4, a screenshot of a Kalshi row showing "4 makers": "I don't see order listed out".) The opened row now

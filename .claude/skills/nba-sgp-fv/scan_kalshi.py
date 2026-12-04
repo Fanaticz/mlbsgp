@@ -2525,7 +2525,10 @@ def position(ticker):
 # tell our requests apart and stop answering them. With obscure_creator_id (Kalshi docs, Create RFQ) other users see
 # one shared placeholder for every hidden sender instead, until a quote executes: a bet we make shows our ID to
 # that maker, as before. Accepting a quote does not show it. One flag a run: turned off if Kalshi refuses the field.
-OBSCURE = [True]
+# Off unless KALSHI_HIDE_ID=1 (Max, 12-4, an hour later: "It seems like every bet is bad now?? Did that change
+# something"): after it went on, no Kalshi slip was above fair. Makers may price a sender they can't see worse than
+# one they know. Not proven: turned off to see whether prices come back.
+OBSCURE = [os.environ.get("KALSHI_HIDE_ID") == "1"]
 
 
 def open_rfq(ticker, stake, older=0):
