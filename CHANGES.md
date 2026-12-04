@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-04 session (Kalshi: hide who asks)
+
+- (Max, 12-4: "Yes. Add that for all our scans. The hide quote thing".) Every Kalshi request for quote now goes out
+  with `obscure_creator_id: true` (`scan_kalshi.py`, `open_rfq`, switch `OBSCURE`). Without it, every quote a maker
+  sends on our request carries our `rfq_creator_id`, the same public communications ID on every slip, so a maker could
+  tell our requests from others' and stop answering them. With it, other users see one placeholder shared by every
+  hidden sender (the SHA-256 of nothing) until a quote executes. Accepting or confirming doesn't show the ID; a
+  bet that goes through shows it to that maker, as before. From Kalshi's docs (Create RFQ; the RFQ guide's "Creator
+  identity and privacy"). The docs name no fee, tier or limit for it.
+- `open_rfq` is the one place a Kalshi request is made: every Kalshi board's pass, the row's ↻, the Bet button,
+  Compare's Kalshi price, the Ladder's Kalshi look (`scan.py`) and the Kalshi group members' passes all have it.
+- If Kalshi answers 400 naming the field, the request is made again without it and the rest of the run asks without
+  it, so no slip goes unpriced over the flag. A 400 about anything else is left as it was.
+- Polymarket: not changed. Its Create RFQ has no such option (symbol, size and `restRemainder` only), and makers
+  see our pseudonymous `rfqCreatorUserId`. ProphetX: nothing to hide; its price is asked through the public,
+  not-logged-in page, with no account on it.
+- **Checked**: a throwaway test with Kalshi's call stubbed: the body has `obscure_creator_id: true` beside the
+  stake; a 400 naming the field is asked again without it once and not sent again; a 400 for a closed market is
+  not. The makers test from the last entry still passes. `python -m py_compile` on every script;
+  `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  all PASS.
+- **Not checked** from here: a live Kalshi request with the flag. The first Auto-scan pass after the deploy is
+  watched in the server log for refused requests.
+
 ## 2026-12-04 session (makers per combo)
 
 - (Max, 12-4, on a Discord screenshot asking "does yours say how many makers per combo?": "go ahead, add it".) Every

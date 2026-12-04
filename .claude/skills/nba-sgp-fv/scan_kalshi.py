@@ -2520,6 +2520,14 @@ def position(ticker):
     return None, None
 
 
+# Every request for quote hides who sent it (Max, 12-4: "Add that for all our scans. The hide quote thing"). A maker
+# sees each request's rfq_creator_id, the sender's public communications ID, the same on every slip, so a maker can
+# tell our requests apart and stop answering them. With obscure_creator_id (Kalshi docs, Create RFQ) other users see
+# one shared placeholder for every hidden sender instead, until a quote executes: a bet we make shows our ID to
+# that maker, as before. Accepting a quote does not show it. One flag a run: turned off if Kalshi refuses the field.
+OBSCURE = [True]
+
+
 def open_rfq(ticker, stake, older=0):
     """(status, body) of a new request for quote on the combo. Kalshi allows the
     account one open request a market and answers 409 already_exists while an
@@ -2529,7 +2537,14 @@ def open_rfq(ticker, stake, older=0):
     more. `older` spares requests younger than that many seconds: a scan must
     not withdraw the one a bet is waiting on."""
     body = {"market_ticker": ticker, "rest_remainder": False, "target_cost_dollars": f"{stake:.2f}"}
+    if OBSCURE[0]:
+        body["obscure_creator_id"] = True
     st, d = call("POST", "/communications/rfqs", body)
+    if st == 400 and OBSCURE[0] and "obscure" in json.dumps(d).lower():
+        # Kalshi refused the field itself: asked without it from here on, so no slip goes unpriced over it.
+        OBSCURE[0] = False
+        body.pop("obscure_creator_id", None)
+        st, d = call("POST", "/communications/rfqs", body)
     if st != 409:
         return st, d
     _, lst = call("GET", "/communications/rfqs", query={"market_ticker": ticker, "status": "open", "user_filter": "self", "limit": 100})
