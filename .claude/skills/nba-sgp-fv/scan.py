@@ -80,7 +80,8 @@ a pick'em and -0.08 as a 10-point favourite; a 25-point scorer on a
 12-point favourite is -0.26, so his Over is asked with the other team
 covering. Asked where the fitted |r| is at least --line-r (0.42 here; 0.15
 when the prop goes against his own team covering, and then only on a
-favourite of 11 or more), and priced at the fit less one standard error;
+favourite of 11 or more), and priced at the fit less one standard error
+(the fit itself for a prop against his own team covering, 12-4);
 each player's --per (3) highest pairings, players at 20+ minutes a game
 only. His role in the data comes from the line and its price (nba_role).
 --team-lines adds the first-half spread, his team's total, the other
@@ -1406,8 +1407,37 @@ TRI_FIX = 0.96
 # player-season's other games (11-15): 2+ pass TDs + WR TD + Over 1,699 hits
 # against 1,802 modelled (0.94), with the team total 0.96, pass yards +
 # receiving yards + Over 0.96, 3+ pass TDs 0.93, tight ends 0.96, pass yards
-# + TD + Over 0.98. The slip's joint is scaled by this.
-STACKLINE_FIX = 0.95
+# + TD + Over 0.98. The slip's joint was scaled by 0.95 from then. Measured
+# again 12-4 against today's lower pair r's (walk-forward, 2018-2026, 16
+# shapes): without the cut they hit 0.98 to 1.05 of the model, centred on
+# 1.00; with it 1.035 to 1.10, every stackline priced about 5% long. Max,
+# 12-4: "Yes". Kept as a name: a row saved before carries its own tri_fix.
+STACKLINE_FIX = 1.0
+
+
+# Two of a player's points, rebounds and assists, both Yes on milestones well
+# over his main line (each leg 35% or less): his one r per pair is measured
+# around the main line and runs high up there. Walk-forward on 2026 (12-4,
+# 19k games a pair, marginals held fixed): at two 30% legs points + rebounds
+# hit 0.956 to 0.970 of the model, points + assists 0.958 to 0.988, rebounds +
+# assists 0.957 to 0.976; at the main lines 1.00 to 1.02. Such a slip's joint
+# is cut by this (Max, 12-4: "Yes"), as the r that gives it, so a refresh
+# keeps the cut. Kalshi's milestones put legs there (its floor is 30%).
+HIGH_PAIR_FIX = 0.97
+HIGH_PAIR_P = 0.35
+HIGH_PAIR_STATS = ({"pts", "reb"}, {"pts", "ast"}, {"reb", "ast"})
+
+
+def high_pair_r(r, stats, ps):
+    """The r to price a same-player pair at: r itself, or for two of points, rebounds and assists with
+    both legs' chance at HIGH_PAIR_P or under, the r whose joint is HIGH_PAIR_FIX of r's."""
+    if r <= 0 or set(stats) not in HIGH_PAIR_STATS or max(ps) > HIGH_PAIR_P:
+        return r
+    want, lo, hi = sgp.joint(r, *ps) * HIGH_PAIR_FIX, -0.99, r
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sgp.joint(mid, *ps) < want else (lo, mid)
+    return (lo + hi) / 2
 
 
 def nfl_tri_candidates(a):
@@ -2036,13 +2066,20 @@ def nba_prop_r(T, stat, avg, ev, my_spread):
     player's Over at about his median and a game line going his team's way,
     for a player averaging `avg` on a team with this spread (negative:
     favoured): the role's straight-line fit of r on the spread, and that
-    fit less one standard error (toward unrelated). (None, None, 0) with no
+    fit less one standard error (toward unrelated). A prop against his own
+    team covering (a negative fit with the full-game spread) is priced at the
+    fit itself: the standard error is largest at the end of the spread range
+    where those slips sit, and held out (2025-26, 1,902 slips asked by the
+    board's rule) they hit 29.8% against 27.3% priced at the fit less one
+    error and 28.8% at the fit (Max, 12-4: "Yes"). (None, None, 0) with no
     such role."""
     for e in T["props"]:
         if e["stat"] == stat and e["ev"] == ev and e["min"] <= avg < e["max"]:
             f = e["fit"]
             x = max(f["lo"], min(f["hi"], my_spread))
             r = f["a"] + f["b"] * x
+            if r < 0 and NBA_PROP_LINES.get(ev, ("",))[0] == "cover":
+                return r, r, e["all"]["n"]
             se = math.hypot(f["a_se"], (x - f["x0"]) * f["b_se"])
             return r, math.copysign(max(abs(r) - se, 0.0), r), e["all"]["n"]
     return None, None, 0

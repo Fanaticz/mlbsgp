@@ -1,5 +1,70 @@
 # Changes
 
+## 2026-12-04 session (correlation review: three price changes, the rest checked and kept)
+Max, 12-4: "Now see if you can improve any of the correlation data we as using", then "Yes" to the three changes below.
+
+Each r was backtested walk-forward on the logs in the repo (NFL: nflverse 2012-2026). The r was set from earlier
+games only, the legs' chances were held fixed, and the copula's chance of every leg hitting was scored against what
+happened. "0.97" below means the slips hit 0.97 of the model's chance.
+
+- **Changed** (`scan.py`, `scan_kalshi.py`):
+  - **`STACKLINE_FIX` 0.95 to 1.0** (NFL QB prop + receiver prop + game line).
+    - Without the cut, 16 shapes hit 0.98 to 1.05, centred on 1.00. With it they hit 1.035 to 1.10: every stackline
+      was priced about 5% long.
+    - The 0.95 was measured 11-15 against the older, higher pair r's. The 11-28 entry already said it erred long.
+    - The NFL, Kalshi and Polymarket NFL boards all take it.
+  - **High milestones, two of points, rebounds and assists** (`scan.high_pair_r`, `HIGH_PAIR_FIX` 0.97, both legs
+    at 35% or under):
+    - The joint is cut to 0.97, held as a lower r on the row, so a refresh keeps the cut.
+    - Applied where Kalshi's Pairs board prices a same-player pair (`row_of`, tier 2, no kind), and so on the
+      Polymarket and ProphetX boards that take its slips.
+    - At two 30% legs (2026): points + rebounds hit 0.956 to 0.970, points + assists 0.958 to 0.988, rebounds +
+      assists 0.957 to 0.976. At main lines 1.00 to 1.02, so the cut doesn't apply there.
+    - Points + Threes at a high threes line runs the other way (1.04 to 1.08). It is left as is, as after `LADDER_FIX`.
+  - **NBA Team board, a prop against his own team covering** (`scan.nba_prop_r`): priced at the fit, not the fit
+    less one standard error.
+    - Held out (2025-26, 1,902 slips asked by the board's rule) they hit 29.8%: 27.3% priced the old way, 28.8% at
+      the fit.
+    - The error is largest at the end of the spread range, where these slips sit.
+    - The first-half spread and every other line keep the fit less one error. The slips with his team covering
+      were right (31.8% hit, 31.7% priced).
+- **Checked, no change**:
+  - **NBA, one player's pairs** at main lines: 1.00 to 1.02, Unders 0.98 to 1.01. None of these beat the
+    current setup out of sample: normal-score or rank correlations, other season weights or half-lives, shrinkage
+    x0.5 or x2. Leaving short games out was worse (joint 2 to 4% low).
+  - **NBA game lines and CBB spread + total**: the r at the line, as built, is as good as or better than the
+    alternatives. Those were:
+    - one r for every spread;
+    - Pearson on normal scores;
+    - a fit by spread band;
+    - weighting recent seasons more.
+  - **NBA teammates**: the flat −0.05 (`NBA_MATE_R`) is a small cushion. Main-line data says +0.03, higher
+    milestones −0.01 to −0.04.
+  - **NFL**, all near 1.00:
+    - a player's own pairs, 0.97 to 1.03;
+    - QB + receiver, 0.95 to 1.04;
+    - teammates, 0.99 to 1.00 at the fit, conservative as priced;
+    - a prop with a game line, 0.97 to 1.03.
+- **Left for Max**:
+  - A QB's attempts or completions Over with the other team covering or winning hits 0.93 to 0.94 out of sample
+    (its r is about 0.37 where the test seasons give 0.22). The likely fix is in `nfl_stack_correlations.py`; it is
+    not tested.
+  - The NHL review is still running and will have its own entry.
+- **Checked**:
+  - New `python3 scripts/corr_fix_check.py` (all three changes, and that main lines, Points + Threes, a negative r
+    and the first-half spread are untouched).
+  - `py_compile` on the skills and scripts.
+  - kalshi_shard, rfq_kill, novig_gate, novig_live, devig_worst, prophetx_http, poly_history, kalshi_group_e2e,
+    paper_check: all PASS.
+  - On today's `nba_line_correlations.json`: a 28-point scorer on a 12-point favourite prices his points against
+    the cover at r −0.266, the fit.
+- **Not checked**:
+  - A live pass on any board, and how many slips move across Min EV.
+  - The backtests use stand-in lines (a player's rolling median, or a line at a set chance), not the books' real
+    lines.
+  - The backtest scripts are in the session scratchpad, not the repo (they need numpy and scipy, and nflverse
+    downloads).
+
 ## 2026-12-04 session (Steals + Blocks and Polymarket 3-Leg back on the NBA tabs; Kalshi Lines stops being asked)
 Max, 12-4, of the four boards off every tab: "Let's add those back. So but team one" (all but Kalshi NBA Lines, the
 prop-with-a-game-line board).

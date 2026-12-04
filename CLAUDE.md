@@ -75,6 +75,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Novig alerts | `node scripts/novig_alerts_check.js` |
 | Paper account, its rules | `node scripts/paper_check.js` |
 | ProphetX | `python3 scripts/prophetx_http_check.py` |
+| Pricing constants (stackline, high pairs, NBA prop + spread) | `python3 scripts/corr_fix_check.py` |
 | Soccer, tennis, devig | `python3 scripts/devig_worst_check.py` |
 | Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |
 

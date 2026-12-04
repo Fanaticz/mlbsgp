@@ -1380,6 +1380,8 @@ def candidates(a):
             return held.get(L["id"], L["p"])
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p, hp=hp, ddx=ddx):
+            if tier == 2 and not kind and not who and la.get("yes", True) and lb.get("yes", True):   # high milestones (scan.HIGH_PAIR_FIX)
+                r = scan.high_pair_r(r, (la["stat"], lb["stat"]), (hp(la), hp(lb)))
             j = sgp.joint(r, hp(la), hp(lb))
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(la), dict(lb)],
