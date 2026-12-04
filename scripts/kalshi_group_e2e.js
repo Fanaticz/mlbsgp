@@ -140,10 +140,25 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(!keys2.has('kalshinba3|kalshinba3-owner-1'), 'the slip the pass got no price for came off');
     ok([...keys1].filter(k => k !== 'kalshinba3|kalshinba3-owner-1').every(k => keys2.has(k)), 'every other row is still there, kshock\'s included (no pass reached them)');
     fs.unlinkSync(MISS);
+    // the week so far: the owner's key and kshock's used, sam's the freshest (for the price-only asks below)
+    const t0 = Math.floor(Date.now() / 1000), used = n => Object.fromEntries(Array.from({ length: n }, (_, i) => ['T' + n + '-' + i, t0]));
+    fs.writeFileSync(path.join(dir, 'kalshi_created.json'), JSON.stringify(used(100)));
+    fs.writeFileSync(path.join(dir, `kalshi_created.${kid}.json`), JSON.stringify(used(50)));
+    fs.writeFileSync(path.join(dir, 'polymarket_created.json'), JSON.stringify(used(100)));
     await call('POST', `/api/kalshi/group/me`, 'kshock-pass', { pool: true });
+
+    // ---- 4b. Fetch all 4 books: a price-only ask, on the pool's freshest keys, not the caller's ----
+    fs.writeFileSync(LOG, '');
+    const prow = r.j.rows.find(x => x.board === 'kalshinba');
+    r = await call('POST', '/api/nba/books-fetch', 'kshock-pass', { league: 'kalshinba', wide: false, key: prow.key });
+    const asked = runs();
+    const rq = asked.find(x => x.args.includes('--requote')), bk = asked.find(x => x.script === 'scan_books.py');
+    ok(rq && rq.kid === 'KEY-CCCC-3333' && rq.account === sid, 'kshock\'s Fetch all 4 books: the row asked again on sam\'s key (the most left), not kshock\'s');
+    ok(bk && bk.kid === 'KEY-CCCC-3333' && bk.poly === 'poly-sam-1', 'and the other books asked with sam\'s Kalshi and Polymarket keys (kshock has no Polymarket key)');
 
     // ---- 5. Bet: the caller's own key ----
     fs.writeFileSync(LOG, '');
+    r = await tab('kshock-pass');
     const row = r.j.rows.find(x => x.board === 'kalshinba3');
     r = await call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinba3', wide: false, key: row.key, stake: 5, x: 3.6 });
     ok(r.s === 409 && /stub: not bet/.test(r.j.error), 'kshock\'s Bet reached the script');

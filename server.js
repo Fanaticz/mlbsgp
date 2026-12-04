@@ -3462,6 +3462,21 @@ const nvAcctEnv = (acct, extra) => { const e = KA.env(acct || KA.owner); return 
 const nvPassAcct = (room, book) => (!KA.count() ? KA.owner : book === 'polymarket'
   ? KA.pick(nvCreated().byPoly, NV_COMBO_CAP.polymarket, nvPolyKeyed(), room || 0, 'polymarket')
   : KA.pick(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerKeyed(), room || 0));
+// The keys a price-only ask runs on (a row's ↻, Fetch all 4 books, rescans, the Pikkit button's ↻; Max, 12-4: "why
+// can't fetch all 4 books use everyone's keys?"): nothing is bought, so any key gives the same price. Kalshi's from
+// the pooled key with the most of its week left, Polymarket's from the pooled Polymarket key with the most left (a
+// combo any key made is never made again). acct: the caller, when the pool has none. With no member: the owner's.
+// { env, k, p } (k, p: the accounts asked; p null when no key of the group has Polymarket), or null (no key reads).
+function nvPriceEnv(acct) {
+  if (!KA.count()) return { env: nvAcctEnv(KA.owner), k: KA.owner, p: nvPolyKeyed() ? KA.owner : null };
+  const k = nvPassAcct(0, 'kalshi') || acct || KA.owner, p = nvPassAcct(0, 'polymarket') || (KA.hasPoly(acct) ? acct : null);
+  const env = nvAcctEnv(k);
+  if (!env) return null;
+  const pe = p ? nvAcctEnv(p) : null;
+  if (pe && pe.POLYMARKET_KEY_ID) Object.assign(env, { POLYMARKET_KEY_ID: pe.POLYMARKET_KEY_ID, POLYMARKET_SECRET_KEY: pe.POLYMARKET_SECRET_KEY });
+  else { delete env.POLYMARKET_KEY_ID; delete env.POLYMARKET_SECRET_KEY; }
+  return { env, k, p: pe ? p : null };
+}
 // Every pooled key of a book with at least `room` of its week left, the most left first: the keys a group tab's pass
 // is split between. The owner's alone when there is no member.
 const nvPassAccts = (book, room) => (!KA.count() ? [KA.owner] : book === 'polymarket'
@@ -3854,9 +3869,10 @@ function nvRequote(league, wide, key, cb, kalshi, acct) {
   let out = '', err = '', done = false, timer = null;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
   let proc;
-  const env = onKalshi || (kalshi && NV_LADDERS.includes(league)) ? nvAcctEnv(acct) : process.env;
-  if (!env) return finish('your key can\'t be read: add it again on the Group page', null, 409);
-  if (nvPoly(league) && acct && !acct.owner && !KA.hasPoly(acct)) return finish('a Polymarket slip is asked on your own Polymarket key: add one on the Group page', null, 409);
+  // (a price-only ask: the group's pooled keys, nvPriceEnv)
+  const PE = onKalshi || (kalshi && NV_LADDERS.includes(league)) ? nvPriceEnv(acct) : null, env = PE ? PE.env : process.env;
+  if (!env) return finish('no key of the group can be read: add one again on the Group page', null, 409);
+  if (KA.count() && nvPoly(league) && !PE.p) return finish('nobody in the group has added a Polymarket key', null, 409);
   try { proc = require('child_process').spawn(PYTHON, args, { stdio: ['pipe', 'pipe', 'pipe'], env }); }
   catch (e) { return finish('could not start: ' + e.message, null, 502); }
   timer = setTimeout(() => { proc.kill(); finish((nvPoly(league) ? 'Polymarket' : onKalshi ? 'Kalshi' : onPx ? 'ProphetX' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
@@ -3868,7 +3884,7 @@ function nvRequote(league, wide, key, cb, kalshi, acct) {
     try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (!r || r.error || !r.key) return finish((r && r.error) || err.trim().split('\n').pop() || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
     r.type = 'row';
-    if (B && B.rows.has(r.key)) { if (B.rows.get(r.key).via && KA.count() && acct) r.via = acct.id; B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
+    if (B && B.rows.has(r.key)) { if (KA.count() && PE) r.via = (nvPoly(league) ? PE.p : PE.k).id; B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
     else { const g = NV_GONE.get(`${league}:${wide ? 1 : 0}|${r.key}`); if (g) g.row = r; }
     nvBookNote(league, r);
     nvAlert(league, wide, r);
@@ -6640,10 +6656,10 @@ let NV_BFETCH = false;
 // One slip's Fetch PM: priced again on its own board, then the other three books asked (reply(code, body)). The
 // opened row's button, and the Compare tab's rescans (nvRescan).
 function nvBooksFetch(league, wide, key, reply, acct) {
-  // (a member's Fetch PM asks on their own keys: their Kalshi key, and Polymarket only if they added one)
-  const env = nvAcctEnv(acct);
-  if (!env) return reply(409, { error: 'your Kalshi key could not be opened: add it again on the Group page' });
-  const mem = !!(acct && !acct.owner), noPoly = mem && !KA.hasPoly(acct);
+  // (a price-only ask: the group's pooled keys, nvPriceEnv; Polymarket left out only when nobody has a Polymarket key)
+  const PE = nvPriceEnv(acct), env = PE && PE.env;
+  if (!env) return reply(409, { error: 'no key of the group can be read: add one again on the Group page' });
+  const noPoly = KA.count() > 0 && !PE.p;
   const book = NV_LEAGUES.concat('nba').includes(league) ? nvBook4(league) : null;
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row0 = B && B.rows.get(String(key));
   if (!book || !row0) return reply(404, { error: 'that slip is no longer on the board' });
@@ -6652,7 +6668,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
   NV_BFETCH = true;
   const ladder = NV_LADDERS.includes(league);
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);   // a board with no ↻ of its own (DK's, off every tab): its book is asked with the others
-  const own = cb => (noOwn || (noPoly && book === 'polymarket') ? cb(noOwn ? null : 'Polymarket is asked on your own Polymarket key: add one on the Group page')
+  const own = cb => (noOwn || (noPoly && book === 'polymarket') ? cb(noOwn ? null : 'nobody in the group has added a Polymarket key')
     : nvRequote(league, wide, key, why => cb(why || null), ladder, acct));
   own(ownWhy => {
     const row = B.rows.get(String(key)) || row0;

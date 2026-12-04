@@ -6,7 +6,8 @@
   - Each member joins from an invite link with their own Kalshi passcode and Kalshi key, and optionally a Polymarket key. Each key is checked with Kalshi or Polymarket before it is saved, encrypted, and never sent back.
   - A group tab's pass is split by game between every pooled key, one process a key (`--shard i/n`), so no game is asked twice. The tab line shows the pooled week, yours, and whose keys the next pass uses.
   - The board is shared and only grows (Max: "people only update plays, they can't delete"). A Fetch adds and re-prices. A slip asked with no price comes off, and so do started games. Rows a pass didn't reach stay.
-  - Bet, ↻, Fetch all 4 books, rescans, positions and the API tier run on the caller's own keys. Only the starter or the owner can stop a pass.
+  - ↻, Fetch all 4 books, rescans and the Pikkit button's ↻ only look up prices, so they run on the pooled keys with the most of their week left (Max: "why can't fetch all 4 books use everyone's keys?"). A member with no Polymarket key still gets Polymarket's price.
+  - Bet, positions and the API tier run on the caller's own keys. Only the starter or the owner can stop a pass.
   - New Group page: `/kalshi_group.html`.
 - The First Dunk and Ladder buttons are hidden on the home page (Max, 12-4: "just hide tabs"). Their pages still open by `?sport=`.
 - Kalshi cash-outs removed (Max, 12-4: "Remove all the code from that. It's never good."): the route, `scan_kalshi.py --cashout`, and the Open bets panel.

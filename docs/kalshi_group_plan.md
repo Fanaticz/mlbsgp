@@ -22,12 +22,16 @@ is updating the board, that can only be a good thing").
    It never takes away a slip it didn't reach, so someone else's Fetch never empties your list.
    A slip a pass asked and got no price for comes off, and so do games that have started. Each
    row shows how old its price is. Everyone sees the same board, filtered by their own Min EV.
-4. **Bets, positions and the API tier use the caller's own key.** **Bet on Kalshi** buys on the
+4. **Price-only asks use the pool.** A row's ↻, **Fetch all 4 books**, rescans and the Pikkit
+   button's ↻ buy nothing, so they run on the pooled key with the most of its week left (Kalshi),
+   and the pooled Polymarket key with the most left. Any key gives the same price, and a combo
+   made once is reused by every key. A member with no Polymarket key still gets Polymarket's price.
+5. **Bets, positions and the API tier use the caller's own key.** **Bet on Kalshi** buys on the
    account of whoever pressed it, and **On Kalshi** shows that person's positions. The same for
    Polymarket when the member has added a Polymarket key. Nobody can bet on someone else's account.
-5. **Stop:** only the person who started a pass, or the owner, can stop it. Anyone else sees
+6. **Stop:** only the person who started a pass, or the owner, can stop it. Anyone else sees
    "Scanning (kshock)…" on the button.
-6. **With no members, nothing changes.** Every route, page and file behaves as it does now: a
+7. **With no members, nothing changes.** Every route, page and file behaves as it does now: a
    Fetch empties a Kalshi board first, and a pass removes the rows it didn't price.
 
 ## Owner only (as today)
@@ -70,7 +74,7 @@ their Polymarket key, or removes the owner's Polymarket key when they have none.
 |-------------------------------------------------|---------------------------------------------------|
 | Group tab pass (Fetch, Auto-scan)               | every pooled key, the games split between them    |
 | Single Kalshi board, Ladder with Kalshi asks    | the pooled key with the most left                 |
-| ↻ on a row, Fetch all 4 books, rescan, Pikkit ↻ | caller's                                          |
+| ↻ on a row, Fetch all 4 books, rescan, Pikkit ↻ | pooled: most left, per book (`nvPriceEnv`)        |
 | Bet on Kalshi, Bet on Polymarket                | caller's                                          |
 | Positions, API tier                             | caller's                                          |
 | Settlements, backfill, ledger, Open bets        | owner's (owner only)                              |
@@ -179,5 +183,6 @@ their Polymarket key, or removes the owner's Polymarket key when they have none.
   join (keys Kalshi or Polymarket refuse are not kept); the owner's list; a group Fetch split three
   ways, each part on its own key; Stop refused to someone else; the board only growing (a later
   pass adds, a slip with no price comes off, the rest stays); Bet on the caller's key; owner-only
-  routes refused; Polymarket Fetch refused without a Polymarket key; leaving and removing; no key
+  routes refused; Fetch all 4 books on the pool's freshest keys, not the caller's; Polymarket
+  Fetch refused without a Polymarket key; leaving and removing; no key
   in any answer, file or log line. Last line `ALL KALSHI GROUP E2E CHECKS PASS`.

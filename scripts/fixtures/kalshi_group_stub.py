@@ -4,10 +4,11 @@
 #   scan_kalshi.py --tier        {"tier": "basic"}, or an error for a key ID that starts with BAD
 #   scan_polymarket.py --check   "key accepted", or a refusal for a key ID that starts with BAD
 #   scan_kalshi.py --bet         {"error": "stub: not bet"}
+#   --requote, scan_books.py     a refusal, and no other book's price
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between)
 #   anything else                {}
-# STUB_MISS (a file): a row key this pass's first part says it got no price for.
+# STUB_MISS (a file): a row key the part that owns it says it got no price for.
 import json, os, sys, time
 
 script, args = os.path.basename(sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
@@ -35,6 +36,9 @@ elif "--check" in args:
     if os.environ.get("POLYMARKET_KEY_ID", "").startswith("BAD"):
         raise SystemExit("Polymarket refused the key: 401")
     print("key accepted")
+elif script == "scan_books.py" or "--requote" in args:
+    note()
+    print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))
 elif "--bet" in args:
     note(stdin=json.load(sys.stdin).get("stake"))
     print(json.dumps({"error": "stub: not bet"}))
@@ -54,14 +58,14 @@ elif "--json" in args and arg("--league"):
     for b in boards:
         for i in range(2):
             key = f"{b}-{who}-{i}"
+            if key == miss:   # asked by this part (its own share), no price
+                print(json.dumps({"type": "miss", "board": b, "key": key, "why": "no maker answered"}), flush=True)
+                continue
             print(json.dumps({"type": "row", "board": b, "key": key, "player": f"Player {who} {i}", "label": "Pts o20.5 + 3s o2.5",
                               "ev": 0.06 + i / 100, "qk": 1, "wager": 250, "j": 0.3, "slip_x": 3.6, "r": 0.3, "at": now,
                               "starts": int((now + 3 * 3600) * 1000), "event": "g1",
                               "legs": [{"stat": "pts", "side": "over", "line": 20.5, "p": 0.6, "fair": -150, "text": "Pts o20.5"},
                                        {"stat": "fg3m", "side": "over", "line": 2.5, "p": 0.5, "fair": 100, "text": "3s o2.5"}]}), flush=True)
-    if miss and (shard is None or shard.startswith("1/")):
-        mb = miss.split("-")[0]
-        print(json.dumps({"type": "miss", "board": mb, "key": miss, "why": "no maker answered"}), flush=True)
     time.sleep(float(os.environ.get("STUB_SECS", "1")))
     for b in boards:
         print(json.dumps({"type": "done", "board": b, "seconds": 1}), flush=True)
