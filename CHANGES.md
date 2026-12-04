@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-04 session (scanner tabs: card headers lined up, as Compare's)
+- **The scanner tabs' player headers are in the same fixed columns as Compare's** (Max, 12-4: "So same everywhere"). Kalshi, Polymarket, Novig and ProphetX cards (`kcard`, `ncard`): who, then the best EV, ↻ and the arrow, each in a slot of its own width (`pcChev`'s `.pslot`), so they sit in the same place on every card. A long name wraps in its column and the team and time go under it whole; before, the name never wrapped and the team and time were cut short with "…". `public/nba_scan.html` (`.pc .p1` a grid, the name, GTD tag and team/time in `.pwho`: the page's `.who` is the table rows' and a phone rule stretches it over 4 columns).
+- **Checked**: `node scripts/kalshi_group_e2e.js` passes; the Kalshi and Novig tabs in Chromium at 430px wide with six players, long names and a GTD tag (EV, ↻ and arrow lined up on every card, folded and open). **Not checked**: on the phone itself; a run's "2/5" beside ↻ fits its slot by measure only.
+
 ## 2026-12-04 session (Compare: card headers lined up)
 - **Compare's player headers are in fixed columns** (Max, 12-4, a phone screenshot: "The names and dates get weird", then "Not lined up"). They were one flex line: a long name ("Victor Wembanyama + Dylan Harper", "Zaccharie Risacher") squeezed the team and time into a narrow column of their own, and the EV and Rescan sat at a different place on each card. Now: who, then the best EV, Rescan and the arrow at the same widths on every card. A long name wraps in its column, and the team and time go under it whole when they don't fit beside it. `public/best.html` (`.pc` a grid, the name, GTD tag and team/time in `.who`).
 - **Checked**: Compare in Chromium at 430px wide with the screenshot's names and a GTD tag (the EV, Rescan and arrow lined up on every card). **Not checked**: on the phone itself.

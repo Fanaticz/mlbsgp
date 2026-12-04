@@ -163,7 +163,9 @@
   .pc { cursor:pointer; }
   .pc.shut { border-bottom:1px solid var(--line); border-radius:10px; }
   .pc .pchev { flex:none; margin-left:auto; padding-left:10px; color:var(--muted); font-size:14px; }
-  .pc .ptail { flex:none; margin-left:auto; padding-left:8px; display:flex; align-items:center; gap:6px; align-self:center; }
+  .pc .ptail { display:grid; grid-template-columns:5.2em 3.4em 0.9em; align-items:center; column-gap:6px; }
+  .pc .ptail .pslot { display:flex; justify-content:flex-end; align-items:center; gap:4px; min-width:0; }   /* (a wider EV, an old one's age, runs left, not right) */
+  .pc .ptail .pchev { text-align:right; }
   .pc .ptail .pev, .pc .ptail .pchev { margin-left:0; padding-left:0; }
   .pc .ptail .re { margin-left:0; }
   .pc .ptail .prn { color:var(--muted); font-size:11px; }
@@ -180,9 +182,14 @@
   .pc .pev.stale { background:transparent; border-color:currentColor; opacity:.75; font-weight:600; }
   .pc .pev.stale.hi { color:var(--pos); }
   .pc .pev small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
-  .pc .p1 { display:flex; align-items:baseline; min-width:0; font-size:16px; }
-  .pc .p1 b { font-weight:700; flex:none; }
-  .pc .p1 small { color:var(--muted); font-size:12px; margin-left:8px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* A card's header in fixed columns (Max, 12-4, of Compare: "The names and dates get weird", "Not lined up", then "So same
+     everywhere"): who, then the EV, ↻ and the arrow at the same widths on every card. A long name wraps in its column,
+     and the team and time go under it whole when they don't fit beside it. */
+  .pc .p1 { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:8px; font-size:16px; }
+  .pc .p1 .pwho { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; row-gap:1px; min-width:0; }
+  .pc .p1 b { font-weight:700; }
+  .pc .p1 small { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .pc .p1 .tag.q { margin:0; align-self:center; }
   .pc .p2 { margin-top:5px; font-size:13.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .pc .p2 b { color:var(--txt); font-weight:600; }
   .pc .p2 .pin { color:var(--pos); font-size:16px; font-weight:700; }
@@ -372,7 +379,7 @@
     .pc.shut { border-radius:8px; }
     .row.slip.last { border-radius:0 0 8px 8px; }
     .pc .p1 { font-size:13.5px; }
-    .pc .p1 small { font-size:11px; margin-left:6px; }
+    .pc .p1 small { font-size:11px; } .pc .p1 .pwho { column-gap:6px; }
     .pc .p2 { margin-top:1px; font-size:11.5px; }
     .pc .p2 .pin { font-size:13px; }
     .pc .pbar { height:3px; margin-top:5px; }
@@ -1091,7 +1098,7 @@ function ncard(head, slips, card) {
   // his bets go on their slips (placeBets), none listed here
   placeBets(head, slips, card);
   return pcOpen(card, over) +
-    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card, slips)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small></span>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
     (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + pcFold(card, slips) + `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join(""));
@@ -1283,7 +1290,8 @@ function pcRe(card, slips) {
     `<button type="button" class="re prf${mine ? " spin" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
     ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} again: today’s leg prices and a new quote for each`}">↻</button>`;
 }
-const pcChev = (card, slips) => `<span class="ptail">${slips ? pcEv(slips) + pcRe(card, slips) : ""}<span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
+// (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
+const pcChev = (card, slips) => `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, slips) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
 let PRUN = null;   // { card, i, n, stop }: a card's slips being priced again
 async function requoteCard(card, keys) {
   if (PRUN) { PRUN.stop = true; return; }
@@ -1325,7 +1333,7 @@ function kcard(head, slips, card) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, slips, card);
   return pcOpen(card, over) +
-    `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcChev(card, slips)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small></span>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
     (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + pcFold(card, slips) + `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join(""));
