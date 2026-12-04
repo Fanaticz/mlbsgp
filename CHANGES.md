@@ -24,9 +24,14 @@
   answered; Polymarket 2 from four (one deleted, one at 0); ProphetX 2 offers on the better of two asks, none on
   a 412. The server run on `kalshi_group_stub.py` with makers added to its rows, and the Kalshi tab in Chromium:
   "3 makers" in grey, "1 maker" in amber.
-- **Not checked**: no live Kalshi call. That Kalshi's quotes carry `creator_id` is from memory of its API, not seen
-  here; without it each quote counts once, which overcounts a maker that answers twice. Polymarket's field is from
-  its docs, not a live answer.
+- Kalshi's docs (Get Quotes, API 3.39.0) confirm `creator_id` is on every quote, required: "Public communications
+  ID of the quote creator". They also show what a maker sees of us: each quote has `rfq_creator_id`, the requester's
+  public communications ID, "pseudonymous", unless the request is made with `obscure_creator_id`, when makers see a
+  shared placeholder until a quote executes. Polymarket's quotes show makers `rfqCreatorUserId`, also pseudonymous.
+  So a maker on either can tell one requester's slips from another's. Not changed here: our requests don't set
+  `obscure_creator_id`.
+- **Not checked**: no live Kalshi or Polymarket call from here (no keys in this session). The fields are from each
+  book's docs, not from a live answer.
 
 ## 2026-12-04 session (Polymarket: the fee was counted twice)
 
