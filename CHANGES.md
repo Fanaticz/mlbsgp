@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-04 session (Compare: card headers lined up)
+- **Compare's player headers are in fixed columns** (Max, 12-4, a phone screenshot: "The names and dates get weird", then "Not lined up"). They were one flex line: a long name ("Victor Wembanyama + Dylan Harper", "Zaccharie Risacher") squeezed the team and time into a narrow column of their own, and the EV and Rescan sat at a different place on each card. Now: who, then the best EV, Rescan and the arrow at the same widths on every card. A long name wraps in its column, and the team and time go under it whole when they don't fit beside it. `public/best.html` (`.pc` a grid, the name, GTD tag and team/time in `.who`).
+- **Checked**: Compare in Chromium at 430px wide with the screenshot's names and a GTD tag (the EV, Rescan and arrow lined up on every card). **Not checked**: on the phone itself.
+
 ## 2026-12-04 session (a slip with a bet: green edge and tint)
 - **A slip with money on it stands out** (Max, 12-4, of Compare's "In: $99.98 at +525" line: "Make it stand out a lot more. Like a green bar on the left"). A 4px green edge on the left, a faint green tint, and its bet line in green. `public/best.html` (Compare: `.slip.has`, `.mine`; `slipRow` marks a slip with a bet). `public/nba_scan.html`: the scanner tabs' green edge (`.row.has`, 3px before) is 4px, a slip with it is tinted (not with Hide my bets on), the "Also in" lines are green, and a slip with only another book's bet on it (`KMINE`) gets the edge too (`kslip`, `nslip`).
 - **Checked**: `node scripts/kalshi_group_e2e.js` passes; Compare and the Kalshi tab in Chromium with stubbed bets (screenshots: the edge, the tint, the green lines). **Not checked**: on an iPhone (the tint is CSS `color-mix`, iOS 16.2 and later; older Safari shows the edge without the tint).

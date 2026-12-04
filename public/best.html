@@ -38,7 +38,7 @@
   #fetch.stop { background:none; color:var(--accent); }
   #rescan.stop { color:var(--accent); border-color:var(--accent); }
   /* a player's Rescan, in his card's header (Max, 12-3) */
-  .pc .rs { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:2px 8px; font-size:11.5px; cursor:pointer; margin-left:8px; align-self:center; white-space:nowrap; flex-shrink:0; }
+  .pc .rs { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:2px 6px; font-size:11.5px; cursor:pointer; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .pc .rs.on { color:var(--accent); border-color:var(--accent); cursor:default; }
   .csub .rsq { color:var(--accent); }
   .sub .rsl b { color:var(--accent); }
@@ -51,10 +51,14 @@
     letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
   .shead .bk { text-align:center; }
   .shead .bk .logo { width:20px; height:20px; }
-  .pc { margin-top:12px; background:var(--panel); border-radius:10px 10px 0 0; padding:10px 12px; display:flex; align-items:baseline; gap:8px; cursor:pointer; }
-  .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; }
-  .pc .best { margin-left:auto; font-weight:700; color:var(--pos); }
-  .pc .chv { color:var(--muted); font-size:14px; margin-left:10px; }
+  /* A card's header in fixed columns (Max, 12-4: "The names and dates get weird", "Not lined up"): who, then the
+     best EV, Rescan and the arrow at the same widths on every card. A long name wraps in its column, and the team and
+     time go under it whole when they don't fit beside it. */
+  .pc { margin-top:12px; background:var(--panel); border-radius:10px 10px 0 0; padding:10px 12px; display:grid; grid-template-columns:minmax(0,1fr) 4.6em 6.2em 1em; align-items:center; column-gap:8px; cursor:pointer; }
+  .pc .who { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; row-gap:1px; min-width:0; }
+  .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .pc .best { font-weight:700; color:var(--pos); text-align:right; white-space:nowrap; }
+  .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
   .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
   .pc.shut { border-radius:10px; }
   
@@ -148,9 +152,9 @@
     .px small, .c small { font-size:10px; }
     .evb { font-size:12px; padding:1px 5px; }
     .c .logo { width:13px; height:13px; }
-    .pc { padding:8px 10px; gap:6px; }
+    .pc { padding:8px 10px; column-gap:6px; grid-template-columns:minmax(0,1fr) 4.2em 5.6em 0.8em; }
     .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
-    .pc .rs { font-size:11px; padding:1px 6px; }
+    .pc .rs { font-size:11px; padding:1px 4px; }
     .p2, .mine { font-size:11.5px; }
     .det { font-size:11.5px; }
     .lg { font-size:11.5px; padding:2px 7px; }
@@ -488,7 +492,7 @@ function render() {
     list.map(({ n, cs }, i) => { const shut = isShut(n);
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
-      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small></span><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
