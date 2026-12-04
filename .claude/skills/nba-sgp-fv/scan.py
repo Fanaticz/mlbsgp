@@ -197,7 +197,7 @@ so goals go with 2+ shots. The r is the copula correlation of the two legs'
 hit / miss indicators at those exact lines, shrunk toward the skater's
 position. Goals + shots runs 0.3 to 0.6. Goals + assists and assists +
 shots on goal are about zero, under --min-r (NHL: 0.10), so they are not
-asked (Max, 11-12); --min-r -1 asks them. Stakes at $500 a unit.
+asked (Max, 11-12); --min-r -1 asks them. Stakes at $250 a unit, as every board (Max, 12-4; $500 before).
 
 The same NHL pass then asks teammates (--kind mates for these alone): one
 skater's leg with a teammate's in the same game, Yes + Yes at main lines,
@@ -3379,7 +3379,7 @@ def main():
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob)")
     ap.add_argument("--alt-spread", type=float, default=0.08, help="widest book for the second threes milestone")
     ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once")
-    ap.add_argument("--unit", type=float, default=None, help="dollars per unit, 1u = 1%% of bankroll (250; NHL 500)")
+    ap.add_argument("--unit", type=float, default=None, help="dollars per unit, 1u = 1%% of bankroll (250 on every board, NHL too since 12-4)")
     ap.add_argument("--kelly", type=float, default=0.25, help="Kelly fraction (default quarter)")
     ap.add_argument("--min-ev", type=float, default=None, help="print only rows at this EV%% or better")
     ap.add_argument("--top", type=int, default=25, help="rows to print (default 25; 0 = all)")
@@ -3426,7 +3426,7 @@ def main():
         return
     if a.requote:
         row, why = requote(json.load(sys.stdin), a.league, a.max_spread,
-                           a.unit or (500.0 if a.league == "nhl" else 250.0), a.kelly)
+                           a.unit or 250.0, a.kelly)
         if row and a.kalshi:   # a Ladder row: Kalshi's price for the same slip, whatever Novig's EV
             try:
                 kalshi_set(row, kalshi_look(row, a.league, a.kalshi_stake, a.kelly))
@@ -3441,7 +3441,7 @@ def main():
     if a.per is None:
         a.per = 4 if a.league == "nhl" and a.kind == "lines" else 2 if a.kind == "stocks" else 3
     if a.unit is None:
-        a.unit = 500.0 if a.league == "nhl" else 250.0
+        a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
     if a.min_r is None:
         a.min_r = 0.10 if a.league == "nhl" else 0.15
     if a.line_r is None:

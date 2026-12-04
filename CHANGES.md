@@ -6,7 +6,9 @@
   - CBB: Novig, Kalshi and Polymarket. NHL: Novig (its props and teammates board) and Kalshi (linemates). ProphetX has neither, and Polymarket has no NHL. A book with no board for the sport has no column, and the Fetch button counts the books ("Fetch all 3").
   - The ⚠️ for a game on a later day shows on CBB and NHL too.
 - **Kalshi CBB, Kalshi NHL, Polymarket CBB (and every other one-board Kalshi or Polymarket tab) are now split between the group's pooled keys**, as the NBA and NFL tabs already were: from Compare's Fetch, Auto-scan, and the tab's own Fetch (not a Fetch of picked games). With no members it runs on the one key, as before.
-- Check: `node scripts/kalshi_group_e2e.js` (new: Compare CBB and NHL, and the one-board split).
+- **NHL in Auto-scan** (Max: "Add auto scan"): a sport chip on the Scanner tab for Novig (the NHL props and teammates board) and Kalshi (Kalshi NHL). Off until picked there. NHL Lines stays Fetch only.
+- **$250 a unit everywhere** (Max: "Make everything a $250 unit"): the Novig NHL and Kalshi NHL boards were $500 (`scan.py`, `scan_kalshi.py`).
+- Check: `node scripts/kalshi_group_e2e.js` (new: Compare CBB and NHL, and the one-board split, NHL in Auto-scan).
 
 ## 2026-12-04 session (branch `claude/clever-keller-m42aed`, not on `main`)
 

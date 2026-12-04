@@ -3305,20 +3305,21 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // Novig's CFB board is off (Max, 11-27: turn off CFB until I tell you, they aren't very good): out of Auto-scan
 // and the All tab, and its tab is hidden on the page. To bring it back: 'cfb' after 'cbb' here, in NV_ALL_BOARDS
 // below, and the CFB button's `hidden` in nba_scan.html. The Kalshi CFB board is not touched.
-const NV_CYCLE_BOARDS = ['nba', 'nbateam', 'nfl', 'cbb', 'soccer'];
+// NHL (Max, 12-4: "Add auto scan"): its props and teammates board on Novig, and Kalshi NHL. NHL Lines stays Fetch only.
+const NV_CYCLE_BOARDS = ['nba', 'nbateam', 'nfl', 'cbb', 'soccer', 'nhl'];
 // Auto-scan's sports (Max, 12-3: "turn on auto scan for everything ... whatever i turn on via the main tab. NBA vs
 // NFL"): the chips beside the Auto-scan button pick them, and each picked sport's Novig boards, Kalshi tab and
 // Polymarket tab are priced over and over. Kalshi and Polymarket are run only when the request that switched it
 // on carried the Kalshi passcode, each on its own slot beside Novig's.
-const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'soccer'];
-const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', soccer: 'soccer' };
-const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb' },
+const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'nhl', 'soccer'];
+const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', nhl: 'nhl', soccer: 'soccer' };
+const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', nhl: 'kalshinhl' },
                            polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb' },
                            prophetx: { nba: 'pxnba', nfl: 'pxnfl' } };
 // Auto-scan by book (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"): each of the
 // four books has its own switch and its own sports, set on the Scanner tab. The sports each can run.
 const NV_AUTO_BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
-const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb'], polymarket: ['nba', 'nfl', 'cbb'], prophetx: ['nba', 'nfl'] };
+const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb'], prophetx: ['nba', 'nfl'] };
 // The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no pass on a book once the
 // last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
 const NV_COMBO_CAP = { kalshi: 5000, polymarket: 3000 }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };

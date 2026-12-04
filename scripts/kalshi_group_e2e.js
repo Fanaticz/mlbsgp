@@ -178,13 +178,27 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(r.s === 200 && r.j.rows.length === 6 && r.j.seconds >= 1, 'the Kalshi CBB tab holds the six');
     r = await call('GET', '/api/nba/best?sport=nhl', OWNER);
     ok(r.s === 200 && r.j.sport === 'nhl' && JSON.stringify(r.j.books) === '["novig","kalshi"]' && r.j.status.length === 2, 'Compare NHL: Novig and Kalshi');
+    // NHL in Auto-scan (12-4; before the tab's own Fetch below: a board just priced rests ten minutes): a sport Novig and Kalshi offer; Kalshi NHL's Auto-scan pass is split across the keys
+    sv = await scanner(OWNER);
+    ok(sv.j.books.find(b => b.book === 'novig').all.includes('nhl') && sv.j.books.find(b => b.book === 'kalshi').all.includes('nhl') &&
+       !sv.j.books.find(b => b.book === 'polymarket').all.includes('nhl'), 'Scanner tab: NHL is an Auto-scan sport on Novig and Kalshi');
     fs.writeFileSync(LOG, '');
-    r = await call('GET', '/api/nba/novig-scan?league=kalshinhl&now=1', 'sam-pass-12');
-    await until(async () => !(await call('GET', '/api/nba/novig-scan?league=kalshinhl', OWNER)).j.scanning);
+    r = await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: true, sports: ['nhl'] });
+    ok(r.s === 200, 'the owner switches Kalshi\'s Auto-scan on (NHL)');
+    kb = await until(async () => { const x = (await scanner(OWNER)).j.books.find(b => b.book === 'kalshi'); return x.running && x.running.league === 'kalshinhl' ? x : null; }, 20000);
+    ok(kb && kb.running.auto, 'Auto-scan runs Kalshi NHL');
+    await until(async () => runs().filter(x => x.args.includes('--json')).length >= 3, 10000);
+    const autoNhl = runs().filter(x => x.args.includes('--json'));
+    ok(autoNhl.length === 3 && autoNhl.every(x => x.args.includes('--shard')), 'split across the three keys: ' + autoNhl.length);
+    await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: false });
+    await idle();
+    fs.writeFileSync(LOG, '');
+    r = await call('GET', '/api/nba/novig-scan?league=kalshicfb&now=1', 'sam-pass-12');   // (another one-board tab: Kalshi NHL has just been priced)
+    await until(async () => !(await call('GET', '/api/nba/novig-scan?league=kalshicfb', OWNER)).j.scanning);
     const nhlParts = runs().filter(x => x.args.includes('--json'));
-    ok(nhlParts.length === 3 && nhlParts.every(x => x.args.includes('--shard')), 'the Kalshi NHL tab\'s own Fetch is split across the keys too: ' + nhlParts.length);
-    r = await call('GET', '/api/nba/novig-scan?league=kalshinhl', 'sam-pass-12');
-    ok(r.j.rows.length === 6 && r.j.pass && r.j.pass.byName === 'sam', 'Kalshi NHL holds every part\'s rows, sam\'s Fetch');
+    ok(nhlParts.length === 3 && nhlParts.every(x => x.args.includes('--shard')), 'a one-board tab\'s own Fetch (Kalshi CFB) is split across the keys too: ' + nhlParts.length);
+    r = await call('GET', '/api/nba/novig-scan?league=kalshicfb', 'sam-pass-12');
+    ok(r.j.rows.length === 6 && r.j.pass && r.j.pass.byName === 'sam', 'Kalshi CFB holds every part\'s rows, sam\'s Fetch');
     await idle();
 
     // ---- 4. the shared board only grows: a later pass adds and re-prices; a slip with no price comes off ----
