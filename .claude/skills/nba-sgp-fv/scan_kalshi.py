@@ -1995,20 +1995,14 @@ def cfb_same(x, y, code):
     return 1.0 if x == y else 0.8 * difflib.SequenceMatcher(None, x, y).ratio()
 
 
-def cfb_candidates(a):
-    """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
-    the underdog's moneyline with the Under, spread + total, team totals, the first half),
-    asked as Kalshi combos. The model, its r's and every leg's fair value are that board's:
-    Novig's own two-sided book on the line. A leg is only put on a line Kalshi lists too, so a
-    slip sits on the line nearest even money that both sites have. Kalshi lists "X wins",
-    "X wins by over 7.5", "Over 50.5" and "X over 24.5 points", for the game and for the first
-    half: a favourite's spread, an Over and a moneyline are Yes legs; the underdog's spread
-    is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
-    by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name."""
-    games = {}   # Kalshi's game code -> its teams and every market by (kind, team code, line)
+def cfb_games(a):
+    """Kalshi's college football games: {game code: {"day" (26DEC05, US Eastern), "teams" {code: name},
+    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place."""
+    games = {}
     for series, kind in CFB_SERIES.items():
         for m in _markets(series):
-            g = games.setdefault(m["event_ticker"].split("-", 1)[1], {"teams": {}, "mk": {}})
+            code = m["event_ticker"].split("-", 1)[1]
+            g = games.setdefault(code, {"day": code[:7], "teams": {}, "mk": {}})
             tail = m["ticker"].rsplit("-", 1)[-1]
             row = {"ticker": m["ticker"], "event": m["event_ticker"]}
             if kind == "ml":
@@ -2020,6 +2014,20 @@ def cfb_candidates(a):
             except (KeyError, TypeError, ValueError):
                 continue
             g["mk"][(kind, None if kind.endswith("tot") else re.sub(r"\d+$", "", tail), line)] = row
+    return games
+
+
+def cfb_candidates(a):
+    """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
+    the underdog's moneyline with the Under, spread + total, team totals, the first half),
+    asked as Kalshi combos. The model, its r's and every leg's fair value are that board's:
+    Novig's own two-sided book on the line. A leg is only put on a line Kalshi lists too, so a
+    slip sits on the line nearest even money that both sites have. Kalshi lists "X wins",
+    "X wins by over 7.5", "Over 50.5" and "X over 24.5 points", for the game and for the first
+    half: a favourite's spread, an Over and a moneyline are Yes legs; the underdog's spread
+    is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
+    by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name."""
+    games = cfb_games(a)
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):
@@ -2036,7 +2044,7 @@ def cfb_candidates(a):
         days = {time.strftime("%y%b%d", time.gmtime(ms[0]["startsTs"] / 1000 - h * 3600)).upper() for h in (4, 5)}
         found = []
         for code, g in games.items():
-            if code[:7] not in days or len(g["teams"]) != 2:
+            if g["day"] not in days or len(g["teams"]) != 2:
                 continue
             (k0, n0), (k1, n1) = g["teams"].items()
             same = lambda t, k, n: max([cfb_same(t, k, True)] + [cfb_same(x, n, False) for x in names[t][1:]])   # noqa: E731
