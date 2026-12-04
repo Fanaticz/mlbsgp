@@ -5448,40 +5448,70 @@ function nvPikkitSave() {
 // The logs: the read-ahead (60 to 86 players every 10 minutes, ~10 asks each, 2 to 3 asks a second) ran an hour,
 // Pikkit answered 429 (too many) and then 403 to everything; reconnected at 00:31, the read-ahead started again at
 // once and the new session was refused 40 seconds later. And once refused, every player was still asked, keeping it up.
-// So every ask of Pikkit goes through one pacer: the page's own asks (a Fetch, a sync, a price waiting on a player)
-// at most one each NV_PK_FG_GAP; the read-ahead at most one each NV_PK_BG_GAP, and only while no page ask waits.
-// A 429 pauses every ask (its Retry-After, else a minute, doubling to 15) and slows the read-ahead (its gap doubles,
-// to 20 s, and comes back down 2% an answer). A 401 or 403 pauses every ask of that session (nothing is sent: the
-// asks answer at once with why) and the session is checked once (/login/validate) after 5 minutes, doubling to an
-// hour while it stays refused; when Pikkit takes it again the read-ahead starts again, so "connect again" is
-// needed only for a session that really ended. Connecting a new session lifts the pause of the old one.
+// The first fix (asks 0.5 s apart, the read-ahead 1.5 s, a 60 s pause on a 429) was not enough (Max, 12-3, 6:59 PM,
+// still refused): after the reconnect at 00:54 it ran 3 minutes, a 429 came 5 s into a read-ahead, and the first ask
+// after the 60 s pause was refused 403 {"message":"Forbidden"}, a firewall's rate rule answering, not a dead
+// session; a redeploy in between had also wiped the pause. So:
+// - A budget: at most NV_PK_CAP asks in any 5 minutes, every kind counted (PIKKIT_MAX_5MIN, 60 to start). The
+//   read-ahead uses half of it at most, so the page's own asks (a Fetch, a sync, a price waiting on a player) always
+//   have room. Each 429 or 403 halves the budget (to 10); each 5 minutes without one gives back a tenth.
+// - Spacing too: the page's asks one each NV_PK_FG_GAP, the read-ahead's one each NV_PK_BG_GAP, and only while no
+//   page ask waits.
+// - A 429 pauses every ask 5 minutes (Pikkit's Retry-After if longer), doubling to 30.
+// - A 401 or 403 pauses every ask of that session (nothing is sent: the asks answer at once with why) and the session
+//   is checked once (/login/validate, which the rule leaves alone) after 5 minutes, doubling to an hour while it stays
+//   refused; when Pikkit takes it again the read-ahead starts again, so "connect again" is needed only for a session
+//   that really ended. Connecting a new session lifts the pause of the old one (not the budget).
+// - All of it is kept with the session (pikkit_session.json), so a redeploy starts where it stopped.
 const NV_PK_ALS = new (require('async_hooks').AsyncLocalStorage)();   // 'bg' inside the read-ahead
-const NV_PK_FG_GAP = Math.max(100, Number(process.env.PIKKIT_GAP_MS) || 500);
-const NV_PK_BG_BASE = Math.max(NV_PK_FG_GAP, Number(process.env.PIKKIT_BG_GAP_MS) || 1500);
-let NV_PK_BG_GAP = NV_PK_BG_BASE, NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0;
-let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after 30 min without one)
+const NV_PK_FG_GAP = Math.max(100, Number(process.env.PIKKIT_GAP_MS) || 1000);
+const NV_PK_BG_GAP = Math.max(NV_PK_FG_GAP, Number(process.env.PIKKIT_BG_GAP_MS) || 3000);
+const NV_PK_WIN = 5 * 60000, NV_PK_MAX = Math.max(10, Number(process.env.PIKKIT_MAX_5MIN) || 60);
+let NV_PK_CAP = NV_PK_MAX, NV_PK_CAP_AT = 0;   // the budget now; when it last changed
+let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, bg]
+let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0;
+let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after an hour without one)
 let NV_PK_DOWN = null;   // { sid, at, status, route, body, retry }: the session refused
 let NV_PK_DOWN_N = 0, NV_PK_DOWN_AT = 0, NV_PK_DOWN_T = null;
-const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
 const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(process.env.PIKKIT_RECHECK_MIN) : 5;   // the first wait before the session is checked again
 const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, NV_PK_DOWN_N)) * 60000;
+const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
+const nvPkSent = () => { const cut = Date.now() - NV_PK_WIN; while (NV_PK_SENT.length && NV_PK_SENT[0][0] <= cut) NV_PK_SENT.shift(); return NV_PK_SENT; };
+const nvPkUse = () => { const s = nvPkSent(), b = s.filter(x => x[1]).length; return s.length + ' asks in the last 5 min (' + b + ' read-ahead), budget ' + NV_PK_CAP; };
+// kept with the session: the pause, the budget, the asks of the last 5 minutes
+let NV_PK_KEEP_T = null;
+function nvPkKeep(now) {
+  if (!NV_PIKKIT) return;
+  const write = () => {
+    NV_PK_KEEP_T = null;
+    if (!NV_PIKKIT) return;
+    NV_PIKKIT.limits = { hold: NV_PK_HOLD, cap: NV_PK_CAP, capAt: NV_PK_CAP_AT, n429: NV_PK_429, at429: NV_PK_429_AT, downN: NV_PK_DOWN_N, downAt: NV_PK_DOWN_AT, sent: nvPkSent().slice(),
+      down: NV_PK_DOWN && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, route: NV_PK_DOWN.route, retry: NV_PK_DOWN.retry } : null };
+    nvPikkitSave();
+  };
+  if (now) { clearTimeout(NV_PK_KEEP_T); write(); } else if (!NV_PK_KEEP_T) { NV_PK_KEEP_T = setTimeout(write, 10000); NV_PK_KEEP_T.unref(); }
+}
 function nvPkDownWhy() {
   const d = NV_PK_DOWN, now = Date.now();
   return 'Pikkit refused the session (' + d.status + ') ' + (now - d.at < 60000 ? 'just now' : nvPkMin(now - d.at) + ' ago') + ': paused, trying it again in ' + nvPkMin(d.retry - now) + ' (connect again if it stays refused)';
 }
 function nvPkDownState() { return NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, retry: NV_PK_DOWN.retry, why: nvPkDownWhy() } : null; }
+function nvPkSlash(now) { NV_PK_CAP = Math.max(10, Math.floor(NV_PK_CAP / 2)); NV_PK_CAP_AT = now; }
 function nvPkMarkDown(sid, status, route, data) {
   if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) return;
   const now = Date.now();
-  if (now - NV_PK_DOWN_AT > 2 * 3600 * 1000) NV_PK_DOWN_N = 0;   // a refusal hours after the last starts the wait over
+  if (now - NV_PK_DOWN_AT > 6 * 3600 * 1000) NV_PK_DOWN_N = 0;   // a refusal hours after the last starts the wait over
   NV_PK_DOWN_AT = now;
   const wait = nvPkDownWait();
   const body = (typeof data === 'string' ? data : JSON.stringify(data == null ? '' : data)).replace(/\s+/g, ' ').slice(0, 200);
   NV_PK_DOWN = { sid, at: now, status, route, body, retry: now + wait };
+  const use = nvPkUse();
+  nvPkSlash(now);
   NV_PKL_Q.length = 0; NV_PKL_URG.clear();
-  console.log('[pikkit] refused (' + status + ') on ' + route + ': ' + body + ' · every ask paused, the session checked again in ' + nvPkMin(wait));
+  console.log('[pikkit] refused (' + status + ') on ' + route + ': ' + body + ' · ' + use + ' · every ask paused, the session checked again in ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
   clearTimeout(NV_PK_DOWN_T);
   NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+  nvPkKeep(true);
 }
 async function nvPkDownCheck() {
   const d = NV_PK_DOWN;
@@ -5492,8 +5522,9 @@ async function nvPkDownCheck() {
   if (NV_PK_DOWN !== d) return;
   NV_PK_DOWN_N++;   // (a refusal soon after waits longer)
   if (v.status === 200) {
-    NV_PK_DOWN = null;
-    console.log('[pikkit] the session answers again (refused ' + nvPkMin(Date.now() - d.at) + '): reading ahead again');
+    NV_PK_DOWN = null; NV_PK_CAP_AT = Date.now();
+    console.log('[pikkit] the session answers again (refused ' + nvPkMin(Date.now() - d.at) + '): asking again, budget ' + NV_PK_CAP + ' in 5 min');
+    nvPkKeep(true);
     setTimeout(() => { try { nvPkLinesWarm(); } catch (_) { /* boards not read yet */ } }, 5000).unref();
     return;
   }
@@ -5501,38 +5532,60 @@ async function nvPkDownCheck() {
   d.retry = Date.now() + wait;
   console.log('[pikkit] still refused (' + v.status + '): checked again in ' + nvPkMin(wait));
   NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+  nvPkKeep(true);
 }
-// Wait a turn to ask Pikkit. Throws (code 401) while the session is refused, and (code 429) for a page's ask while
-// every ask is paused for more than 15 s more.
+// The pause and budget a redeploy left (and the session's refusal, checked again when its time comes)
+(function nvPkRestore() {
+  const L = NV_PIKKIT && NV_PIKKIT.limits, now = Date.now();
+  if (!L) return;
+  NV_PK_HOLD = Number(L.hold) || 0; NV_PK_429 = Number(L.n429) || 0; NV_PK_429_AT = Number(L.at429) || 0;
+  NV_PK_CAP = Math.min(NV_PK_MAX, Math.max(10, Number(L.cap) || NV_PK_MAX)); NV_PK_CAP_AT = Number(L.capAt) || 0;
+  NV_PK_DOWN_N = Number(L.downN) || 0; NV_PK_DOWN_AT = Number(L.downAt) || 0;
+  NV_PK_SENT = Array.isArray(L.sent) ? L.sent.filter(x => Array.isArray(x) && x[0] > now - NV_PK_WIN) : [];
+  if (L.down && L.down.retry) {
+    NV_PK_DOWN = { sid: NV_PIKKIT.sid, at: L.down.at, status: L.down.status, route: L.down.route, body: '', retry: L.down.retry };
+    NV_PK_DOWN_T = setTimeout(nvPkDownCheck, Math.max(5000, L.down.retry - now)); NV_PK_DOWN_T.unref();
+  }
+  console.log('[pikkit] limits kept from before the restart: ' + nvPkUse() + (NV_PK_HOLD > now ? ', paused ' + Math.ceil((NV_PK_HOLD - now) / 1000) + ' s more' : '') + (NV_PK_DOWN ? ', session refused, checked again in ' + nvPkMin(NV_PK_DOWN.retry - now) : ''));
+})();
+// Wait a turn to ask Pikkit. Throws (code 401) while the session is refused, and (code 429) for a page's ask that
+// would wait more than 15 s (a pause, or the budget used).
 async function nvPkPace(sid) {
   const bg = NV_PK_ALS.getStore() === 'bg' && !NV_PKL_URG.size;   // (a price waiting on a queued player: the one being read is finished at the page's pace)
   if (!bg) NV_PK_FG_WAIT++;
   try {
     for (;;) {
       if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
-      const now = Date.now();
-      if (!bg && NV_PK_HOLD - now > 15000) { const e = new Error('Pikkit is limiting asks (429): paused ' + Math.ceil((NV_PK_HOLD - now) / 1000) + ' s more'); e.code = 429; throw e; }
-      const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
+      const now = Date.now(), sent = nvPkSent();
+      if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
+      const most = bg ? Math.floor(NV_PK_CAP / 2) : NV_PK_CAP;
+      const free = sent.length < most ? 0 : sent[sent.length - most][0] + NV_PK_WIN + 50;   // when the budget has room again
+      const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, free, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
+      if (!bg && at - now > 15000) { const e = new Error(NV_PK_HOLD > now + 15000 ? 'Pikkit is limiting asks (429): paused ' + nvPkMin(NV_PK_HOLD - now) + ' more' : 'Pikkit\'s budget is used (' + sent.length + ' asks in 5 min): try again in ' + Math.ceil((at - now) / 1000) + ' s'); e.code = 429; throw e; }
       if (now >= at && (!bg || !NV_PK_FG_WAIT)) break;
       await new Promise(ok => setTimeout(ok, Math.min(5000, Math.max(50, at - now))));
     }
-    NV_PK_NEXT = Date.now() + NV_PK_FG_GAP;
-    if (bg) NV_PK_BG_LAST = Date.now();
+    const t = Date.now();
+    NV_PK_NEXT = t + NV_PK_FG_GAP;
+    if (bg) NV_PK_BG_LAST = t;
+    NV_PK_SENT.push([t, bg ? 1 : 0]);
+    nvPkKeep();
   } finally { if (!bg) NV_PK_FG_WAIT--; }
 }
-// What an answer says of the limits: a 429 pauses and slows, a 401 or 403 marks the session refused, a 200 eases.
+// What an answer says of the limits: a 429 pauses and halves the budget, a 401 or 403 marks the session refused.
 function nvPkHeard(sid, route, r, data) {
   const now = Date.now();
   if (r.status === 429) {
-    if (now - NV_PK_429_AT > 30 * 60000) NV_PK_429 = 0;
+    if (now - NV_PK_429_AT > 3600 * 1000) NV_PK_429 = 0;
     NV_PK_429_AT = now; NV_PK_429++;
     const ra = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
-    const wait = Math.max(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, Math.min(15, Math.pow(2, NV_PK_429 - 1)) * 60000);
+    const wait = Math.max(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, Math.min(30, 5 * Math.pow(2, NV_PK_429 - 1)) * 60000);
     if (now + wait > NV_PK_HOLD) NV_PK_HOLD = now + wait;
-    NV_PK_BG_GAP = Math.min(20000, NV_PK_BG_GAP * 2);
-    console.log('[pikkit] 429 on ' + route + ': every ask paused ' + Math.round(wait / 1000) + ' s, then the read-ahead one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s');
+    const use = nvPkUse();
+    nvPkSlash(now);
+    console.log('[pikkit] 429 on ' + route + ' · ' + use + ' · every ask paused ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
+    nvPkKeep(true);
   } else if (r.status === 401 || r.status === 403) nvPkMarkDown(sid, r.status, route, data);
-  else if (r.status === 200 && NV_PK_BG_GAP > NV_PK_BG_BASE) NV_PK_BG_GAP = Math.max(NV_PK_BG_BASE, NV_PK_BG_GAP * 0.98);
 }
 // A refused answer is thrown (code 401) with why, so every caller says the same thing.
 function nvPkThrowDown(sid, status) { if ((status === 401 || status === 403) && NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; } }
@@ -5978,10 +6031,9 @@ async function nvPkPlayer(sid, name) {
   const k = nvNorm(name), hit = NV_PK_PLAYER.get(k);
   if (hit && Date.now() - hit.at < 5 * 60000) return hit;
   const oddsOf = async id => {
-    let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
-    // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
-    if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
-    return o;
+    // (once: a 500 was asked again a second and a half later, 12-3, but the asks count against Pikkit's limit now and
+    // the 500s are mostly a stale id of the same name, the next one tried below)
+    return nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
   };
   // the id that answered is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
   const known = NV_PK_PID.get(k);
@@ -5994,7 +6046,7 @@ async function nvPkPlayer(sid, name) {
   const tryAll = async () => {
     ids.sort((x, y) => (y.exact ? 1 : 0) - (x.exact ? 1 : 0));
     for (const c of ids) {
-      if (c.done || tried.length >= 6) continue;
+      if (c.done || tried.length >= 3) continue;
       c.done = true;
       const o = await oddsOf(c.id);
       if (o.status === 200) {
@@ -6291,7 +6343,9 @@ function nvPkOf(league, row) {
 const NV_PKL = new Map();   // nvNorm(name) -> { at, lines: { stat: { line: { book: [q over, q under] } } }, names: { book: label }, why }
 const NV_PKL_Q = [], NV_PKL_WAIT = new Map();   // names to read; nvNorm(name) -> [resolve]
 let NV_PKL_RUN = false;
-const NV_PKL_TTL = 5 * 60000, NV_PKL_OLD = 15 * 60000;
+// (read again after 20 minutes, was 5, and used up to 45 minutes old, was 15: every scan pass asks for its players,
+// and at 5 minutes that was most of what Pikkit limited, 12-3)
+const NV_PKL_TTL = 20 * 60000, NV_PKL_OLD = 45 * 60000;
 // kept beside the boards, so a redeploy (several an hour) doesn't wipe them
 const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
 try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, v); } catch (_) { /* none kept yet */ }
@@ -6443,7 +6497,7 @@ const NV_PKL_URG = new Set();   // nvNorm(name) of the queued players a price wa
 function nvPkLinesAsk(name, urgent) {
   if (NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid) return false;   // refused: not asked (nor logged) till it answers again
   const k = nvNorm(name), e = NV_PKL.get(k);
-  if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 60000)) return false;   // a failed read is tried again after a minute
+  if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000)) return false;   // a failed read is tried again after 10 minutes
   const at = NV_PKL_Q.findIndex(n => nvNorm(n) === k);
   if (urgent && !NV_PKL_URG.has(k)) {
     if (at >= 0) NV_PKL_Q.splice(at, 1);
@@ -6467,6 +6521,7 @@ app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
 // Kept read ahead (Max, 12-3, Buzelis's legs still on Pinny and FD after the change: priced by a pass before it, and
 // his board not scanned since): every 10 minutes, every player on a board whose game hasn't started is put in line,
 // those read in the last 5 minutes passed over. A pass or a Fetch then finds him read and doesn't wait.
+const NV_PKL_AHEAD = 12 * 3600 * 1000;   // games starting within 12 hours (was 36: the budget goes to the games about to start)
 function nvPkLinesWarm() {
   if (!NV_PIKKIT) return;
   // (the soonest games first: the read-ahead is paced, a pass over every board takes a while)
@@ -6475,7 +6530,7 @@ function nvPkLinesWarm() {
     let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
     if (lg !== 'nba' && lg !== 'nfl') continue;   // the books are read on NBA and NFL players' lines only (sharp.py)
     for (const r of (B.rows || new Map()).values()) {
-    if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
+    if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + NV_PKL_AHEAD)) continue;
     for (const n of String(r.player || '').split(' + ')) if (n.trim()) add(n.trim(), r.starts);
     for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) add(String(L.who).trim(), r.starts);
   } }
@@ -6486,7 +6541,7 @@ function nvPkLinesWarm() {
     let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
     if (lg !== 'nba' && lg !== 'nfl') continue;
     for (const r of (B.rows || new Map()).values()) {
-      if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
+      if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + NV_PKL_AHEAD)) continue;
       for (const n of String(r.player || '').split(' + ')) if (n.trim()) seen.push({ lg, at: Number(r.starts) || 0, n: n.trim() });
       for (const L of r.legs || []) { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, at: Number(r.starts) || 0, last }); }
     }
