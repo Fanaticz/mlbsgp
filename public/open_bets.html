@@ -429,7 +429,9 @@ async function pkSync() {
     const r = await fetch("/api/nba/pikkit-sync", { method: "POST", cache: "no-store", headers: pkHead(), body: "{}" });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409) PK = { connected: false };
-    else if (!r.ok) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: { why: j.error || "" } }); }
+    // A refusal (401) has its own red line under the totals (drawTop): saying it again here printed it twice.
+    else if (r.status === 401) { MSG = ""; PK = Object.assign({}, PK, { refused: { why: j.error || "" } }); }
+    else if (!r.ok) MSG = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`;
     else {
       PK = Object.assign({}, PK, { synced: j.synced || Date.now(), refused: false });
       if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j); }

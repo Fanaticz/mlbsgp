@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-04 session (My bets: the Pikkit refusal said once)
+
+- **The Pikkit refusal was printed twice on My bets** (Max, 12-4: a screenshot of My bets with "Pikkit refused the session (403) 228 min ago: paused…" in red, then "Pikkit not synced: Pikkit refused the session (403)…" right under it). The page's own sync (`pkSync` in `public/open_bets.html`) put the server's 401 answer in `MSG`, and `drawTop` already lists the same refusal from `PK.refused`. A 401 now only marks `PK.refused` and clears `MSG`, so the red line shows once. Other failures (502, network) still say "Pikkit not synced: …". The server, the pause and its retry are unchanged.
+- The refusal itself is real: Pikkit has answered 403 to the saved session for hours. The server retries on its own; if it stays refused, log in again on app.pikkit.com and tap Novig (Pikkit) → Connect.
+- **Checked:** `node scripts/bet_books_e2e.js` passes; the page's script parses (`node --check`). **Not checked:** the page in a browser against a refused session.
+
 ## 2026-12-04 session (CLAUDE.md and PROJECT_OVERVIEW.md)
 
 - **`CLAUDE.md` rewritten** (Max, 12-4: "Do we have a good MD file??"). It was one rule (push to `main`). It now has what the app is, a map of the code, how to run and deploy it, the environment variables that switch each feature on, which check to run for which area, and the house rules this file already follows: an entry here for every change quoting the request, what was and wasn't checked, $250 units, grep `server.js` and this file rather than reading them whole.
