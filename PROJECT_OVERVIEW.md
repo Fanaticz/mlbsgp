@@ -24,7 +24,7 @@ the World Cup.
 | Novig (exchange) | Its public parlay quote, after its 10% parlay fee. One quote a second, one bucket for the whole server (`NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE`). | `scan.py`, `novig.py` |
 | Kalshi | Kalshi combos (RFQ), signed with the owner's key or a group member's. Bet button buys. | `scan_kalshi.py` |
 | Polymarket US | Polymarket combos (RFQ). Each row also shows Novig's, and optionally Kalshi's, price. Bet button buys. | `scan_polymarket.py` |
-| ProphetX | Its website's public parlay quote, with a fee allowance taken off. NFL needs no key. | `scan_prophetx.py` |
+| ProphetX | Its website's public parlay quote, with a fee allowance taken off. NBA, NFL and NHL; NFL needs no key. | `scan_prophetx.py` |
 | DraftKings | `calculateBets` through `curl_cffi` TLS impersonation. Akamai blocks datacenter IPs, so it works best from home (`LOCAL_RUN.md`). | `dk_api.py`, `scan_dk.py` |
 
 All scanner scripts live in `.claude/skills/nba-sgp-fv/`. The folder is named after the skill it started as.
@@ -49,7 +49,7 @@ member, everything behaves as before the group.
 
 | Page | What it shows |
 | --- | --- |
-| `nba_scan.html` — "Novig SGP Scanner" | Every scan board, one tab each: All, NBA, NBA Ladder, NBA Team, NBA Stl + Blk, NFL, NFL Ladder, NHL, NHL Lines, Soccer, CFB, CBB, ProphetX NBA/NFL, Kalshi NBA/NFL/CBB/CFB/NHL/Soccer (and sub-boards), Polymarket NBA/NFL/CBB, DK NBA. Fetch, game picker, ↻ re-quote, Bet buttons. |
+| `nba_scan.html` — "Novig SGP Scanner" | Every scan board, one tab each: All, NBA, NBA Ladder, NBA Team, NBA Stl + Blk, NFL, NFL Ladder, NHL, NHL Lines, Soccer, CFB, CBB, ProphetX NBA/NFL/NHL, Kalshi NBA/NFL/CBB/CFB/NHL/Soccer (and sub-boards), Polymarket NBA/NFL/CBB, DK NBA. Fetch, game picker, ↻ re-quote, Bet buttons. |
 | `scanner.html` — "Scanner" | Auto-scan: which books and sports run on a cycle, and their status. Novig's live feed status. |
 | `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, NHL. |
 | `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
