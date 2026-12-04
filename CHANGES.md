@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-04 session (CLAUDE.md and PROJECT_OVERVIEW.md)
+
+- **`CLAUDE.md` rewritten** (Max, 12-4: "Do we have a good MD file??"). It was one rule (push to `main`). It now has what the app is, a map of the code, how to run and deploy it, the environment variables that switch each feature on, which check to run for which area, and the house rules this file already follows: an entry here for every change quoting the request, what was and wasn't checked, $250 units, grep `server.js` and this file rather than reading them whole.
+- **`PROJECT_OVERVIEW.md` brought up to date.** It described the MLB pitcher tool and some NBA. It now covers every book (Novig, Kalshi, Polymarket, ProphetX, DraftKings), the pages, how a scan runs from Fetch to board, the scanners' copula pricing, the Kalshi group, bet tracking, the daily data job and deploy state. The MLB section keeps its math, fixed where it had gone stale (`K_2WAY` is 25, not 50) and cited by function name instead of line numbers that no longer matched.
+- **Checked:** the Kalshi group, bet book, Novig (gate, live, live server, alerts), NBA EV/OCR/first-dunk and FV-fallback checks were run here and pass, and `python -m py_compile` over every script passes, so the commands and expected lines in `CLAUDE.md` are right. **Not checked:** `scripts/nba_dk_match_tests.py` (needs `curl_cffi`, not installed here) and the DK, proxy and soccer smoke scripts (not run).
+
 ## 2026-12-04 session (NHL in Bet history)
 
 - **NHL is back in Bet history, for every book except Novig** (Max, 12-4: "add NHL back to results tab. From all books but Novig. So poly, px, and Kalshi"). `server.js`: `nvKeepLg(book)`.

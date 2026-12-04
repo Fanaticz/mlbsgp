@@ -1,3 +1,102 @@
-# Repo conventions
+# CLAUDE.md
 
-- Commit and push directly to `main`. No feature branches or PRs unless asked.
+Read this first. It says what the app is, where things live, how to check a change, and the house rules.
+`PROJECT_OVERVIEW.md` has the longer tour and the pricing math.
+
+## What this is
+
+A private +EV parlay tool for Max and a small group. It prices same-game parlays (and a few cross-game slips) for
+NBA, NFL, NHL, MLB, college basketball and football, soccer and tennis. It ranks them by EV against what each
+book or exchange pays: DraftKings, Novig, Kalshi, Polymarket US and ProphetX. It also keeps Max's bets, and each
+group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account history, a Postgres copy).
+
+Fair value is the same idea everywhere:
+- each leg's fair chance comes from a sharp, two-way market, devigged worst case. Novig's own book is the
+  usual source, with Pinnacle, Kalshi or a pasted Vulture/book price where that fits.
+- a correlation r comes from game logs. It is shrunk toward a league or role prior.
+- the legs are joined, with a Gaussian copula on the scanners and a Fréchet blend on the old MLB pitcher page.
+- EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly with **$250 units** on every board.
+
+## Map
+
+| Where | What |
+| --- | --- |
+| `server.js` (~7,300 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. **Grep it; don't read it whole.** |
+| `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_dk.py`, `scan_books.py`; `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `sharp.py`, `pinnacle.py`, `books.py`. Also the `/nba-sgp-fv` skill. |
+| `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
+| `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
+| `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
+| `novigAlerts.js` | Discord alerts for Novig plays. |
+| `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view. Does nothing without the variable. |
+| `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
+| `dk_api.py` | DraftKings client (`curl_cffi` TLS impersonation, cookie mint, proxy, circuit breaker). MLB, NBA, soccer, tennis, World Cup. |
+| `pinnacleSoccer.js`, `nbaLineups.js` | Pinnacle soccer parsing; NBA lineups. |
+| `build_*.py` | MLB pitcher and teammate aggregates from the `.xlsx` box scores → `public/data/`. |
+| `scripts/` | Data fetchers (`*_fetch_*`, `*_correlations.py`, run daily by CI), and the checks (`*_check.*`, `*_e2e.js`, `smoke_*`, `*_tests.*`). `scripts/fixtures/` holds stand-ins for Novig, Kalshi and the Python scripts. `scripts/_write.py` writes data files only when the content changed. |
+| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX/DK tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = MLB (pitcher + teammate SGP) and links out. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS. |
+| `public/data/*.json` | Generated data (correlations, game logs, aggregates). Rewritten daily by `.github/workflows/refresh-data.yml`; don't hand-edit. |
+| `novig-kit/` | A standalone Points + Threes kit for Claude in Chrome. Not used by the server. |
+| `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`. |
+| `CHANGES.md` | The changelog (~3,200 lines, 600 KB). **Grep it; don't read it whole.** Newest session first. |
+| `TESTING.md`, `LOCAL_RUN.md`, `NBA_DEPLOY.md` | Check list, running at home (better for DK), NBA volume and rollback. |
+| `*.xlsx`, `mlb_sgp (1).html`, `mlb_sgp_data (1).json`, `share/` | Source data and old artifacts. Large; leave them alone. |
+
+## Run
+
+```bash
+npm ci && pip install -r requirements.txt   # Node ≥18, Python 3 (curl_cffi, openpyxl, cryptography)
+npm start                                    # http://localhost:3000
+```
+
+Deploy: Railway builds from `main` (`nixpacks.toml`; `Dockerfile` also works). State that must outlive a redeploy
+(boards, ledgers, the Bet button's off switch, Kalshi group vault) is written to `NBA_DATA_DIR`, else `/data/nba`,
+else the temp dir. The server logs at boot whether that is a mounted volume.
+
+Feature switches are environment variables. With one unset, its feature is off and the rest works:
+- `NOVIG_SCAN_KEY` is the scanner passcode. With none, the scanner is off.
+- `KALSHI_TAB_KEY` (8+ chars) is the Kalshi boards and Bet button. It needs `KALSHI_KEY_ID` / `KALSHI_PRIVATE_KEY`.
+- `KALSHI_VAULT_KEY` turns on the Kalshi group.
+- `POLYMARKET_KEY_ID` / `POLYMARKET_SECRET_KEY`, `PROPHETX_ACCESS_KEY` / `PROPHETX_SECRET_KEY` turn on those books.
+- `NOVIG_READ_KEY_ID` / `NOVIG_READ_KEY` turn on the live websocket feed. `NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE` set the quote budget.
+- `DATABASE_URL` turns on Postgres. `ANTHROPIC_API_KEY` turns on screenshot OCR and insights.
+- `DK_PROXY`, `DK_COOKIES` and other `DK_*` variables steer DraftKings access (see `LOCAL_RUN.md`).
+- `PIKKIT_*` tune the Pikkit sync.
+
+Never print, log or commit a key's value.
+
+## Checks
+
+No test runner. Each check is a script that prints a final "PASS" line, needs no network and no real key, and
+takes seconds. Run the ones for the area you touched before pushing, and say in `CHANGES.md` which you ran.
+
+| Touched | Run |
+| --- | --- |
+| Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py` |
+| Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part) |
+| Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
+| Novig alerts | `node scripts/novig_alerts_check.js` |
+| NBA EV tab, OCR, DK matching | `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `python3 scripts/nba_dk_match_tests.py` |
+| NBA first dunk | `node scripts/nba_first_dunk_check.js` |
+| MLB / DraftKings client | `node scripts/smoke_fv_fallback.js`, `python3 scripts/smoke_dk_tls_rotation.py`, `python3 scripts/smoke_dk_price_breaker.py`, `python3 scripts/smoke_dk_proxy_mint.py` |
+| Soccer | `python3 scripts/smoke_soccer_epl.py`, `python3 scripts/smoke_soccer_sweep.py` |
+| Any Python | `python -m py_compile scripts/*.py build_*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |
+
+`TESTING.md` has the expected last line of most of these. `scripts/tennis_model_check.py` rewrites
+`public/data/tennis_model_check.json`. Don't commit that change unless the model changed.
+
+## House rules
+
+- Commit and push directly to `main`. No feature branches or PRs unless asked. The daily data job also pushes
+  to `main`, so `git pull --rebase` before pushing.
+- **Every change gets a `CHANGES.md` entry**, newest at the top under `## YYYY-MM-DD session (topic)`. Quote
+  Max's request with its date (`(Max, 12-4: "…")`). Name the files and functions. End with what was
+  **checked** (which script, against what) and what was **not checked** (e.g. the live API). Say plainly what
+  is unverified.
+- Write the way the repo already does, in code comments, page text and `CHANGES.md`: plain, short sentences;
+  say what a thing does and why; quote Max where his words are the reason.
+- Units are $250 everywhere; quarter Kelly.
+- Leave a book's or sport's behaviour alone unless asked. Many boards differ on purpose: Fetch-only versus
+  Auto-scan, leg floors, which books carry which sport. Search `CHANGES.md` for the board's key (e.g.
+  `kalshinba3`, `pxnfl`) before changing it.
+- With no Kalshi group member, everything must behave as it did before the group existed.
+- Don't commit generated data by hand, `.env` files, keys, `/data/` or `nba_data_local/`.
