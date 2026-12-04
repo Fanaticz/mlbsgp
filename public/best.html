@@ -175,7 +175,7 @@
   <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
   <button type="button" class="btn" id="hidebets" title="Hide or show your own bets on this page (each player's money line), for a screenshot. The same switch as the scanner tabs'.">Hide my bets</button>
   <button type="button" class="btn" id="clearall" title="Removes every priced slip of this sport, all four books, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
-  <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. Rows fill in as each book answers.">Fetch all 4</button>
+  <button type="button" class="btn" id="fetch" title="Runs all four books' passes for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX, each in its own slot. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
 </div>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
@@ -189,6 +189,7 @@
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
+<script src="utils/boardnames.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -428,13 +429,13 @@ function render() {
   const st = document.getElementById("status");
   st.innerHTML = S.status.map(s => {
     const b = s.book, run = s.scanning;
-    const t = run ? `<b>${s.done}/${s.total || "…"}</b>` : s.busy ? `busy (another board)` : s.error ? `<span class="err" title="${esc(s.error)}">error</span>` : s.finished ? `${ago(serverNow() - s.finished)} ago` : "not fetched";
+    const t = run ? `<b>${s.done}/${s.total || "…"}</b>${s.after ? ` <small title="When this pass is done, ${BK[b]} goes back to the pass Fetch stopped">then ${esc(String(window.BOARD_NAMES[s.after] || s.after).replace(/^(Kalshi|Polymarket|ProphetX) /, ""))}</small>` : ""}` : s.busy ? `busy (another board)` : s.error ? `<span class="err" title="${esc(s.error)}">error</span>` : s.finished ? `${ago(serverNow() - s.finished)} ago` : "not fetched";
     return `<span class="st${run ? " run" : ""}">${logo(b)} ${t}</span>`;
   }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}</span>` + rsLine();
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
   const hb = document.getElementById("hidebets"); hb.textContent = HIDEBETS ? "Bets hidden · show" : "Hide my bets"; hb.classList.toggle("on", HIDEBETS);
-  const running = S.status.some(s => s.scanning);
+  const running = S.status.some(s => s.mine);   // Compare's own passes (Auto-scan's on this sport aren't stopped from here)
   const f = document.getElementById("fetch");
   f.textContent = running ? "Stop" : "Fetch all 4"; f.classList.toggle("stop", running);
   // one card a player, his best slip's EV on it; cards by their best EV
@@ -617,14 +618,14 @@ document.getElementById("rescan").onclick = async () => {
   }
   rescan(TOP, "Top 10");
 };
-document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.scanning) ? "&stop=1" : "&now=1");
+document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
   SPORT = b.dataset.sport; save(); S = null; document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
   document.getElementById("rows").innerHTML = ""; poll(); }; });
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +
-  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks all four. <b>Fetch all 4</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (a book whose slot is busy with another board is skipped; its line says so). ` +
+  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks all four. <b>Fetch all 4</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once, ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
   `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab.`;
 poll();
 setTimeout(posLoad, 1500);

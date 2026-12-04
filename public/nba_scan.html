@@ -313,12 +313,6 @@
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
   .tag { flex:none; margin-right:7px; border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px;
     font-weight:600; color:var(--accent); white-space:nowrap; letter-spacing:.02em; }
-  #auto { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
-  #auto.on { border-color:var(--pos); color:var(--pos); font-weight:600; }
-  /* Auto-scan's sports, beside its button (Max, 12-3) */
-  #asports { display:inline-flex; gap:2px; }
-  #asports button { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:4px 7px; font-size:11px; cursor:pointer; }
-  #asports button.on { border-color:var(--pos); color:var(--pos); }
   /* A Kalshi or Polymarket tab's header line: the week's new combos, last scan, next auto-scan */
   .tabl { color:var(--muted); }
   .tabl b { color:var(--txt); font-weight:600; }
@@ -344,7 +338,7 @@
        one line, swiped sideways if they don't fit. */
     body { font-size:12.5px; }
     /* Too much going on up top (Max, 12-1): no title (the tab above says which page this is), no line about
-       what Auto-scan is doing (its button says it is on), no Wide books, Open bets (a tab above) or
+       what Auto-scan is doing (the Scanner tab says), no Wide books, Open bets (a tab above) or
        Correlations; Hide my bets and the Kalshi API tier link are under the list. */
     header { padding:7px 10px 5px; }
     h1, .autol, .wd, #widel, #openbets, #corr { display:none !important; }
@@ -353,10 +347,10 @@
     .controls { position:static; padding:6px 8px; gap:6px 6px; }
     #game { display:none !important; }
     .brk { display:block; flex:0 0 100%; height:0; margin:-3px 0; }
-    .b1, #minevl, #auto, #now, #top10 { order:1; }
+    .b1, #minevl, #now, #top10 { order:1; }
     .b2, #unhide, #hidebets, #ktier, #foldall, #hidemax { order:2; }
-    #minevl, #auto, #now, #top10 { flex:0 1 auto; }
-    .toggle button, label.muted, #auto, #top10, #unhide, #hidebets, #ktier, #foldall, #hidemax { font-size:12px !important; }
+    #minevl, #now, #top10 { flex:0 1 auto; }
+    .toggle button, label.muted, #top10, #unhide, #hidebets, #ktier, #foldall, #hidemax { font-size:12px !important; }
     #league { flex:1 1 100%; overflow-x:auto; scrollbar-width:none; }
     #league::-webkit-scrollbar { display:none; }
     #league button { flex:1 0 auto; padding:6px 7px; white-space:nowrap; }
@@ -365,7 +359,7 @@
     input::placeholder { font-size:12px; }
     #minev { width:46px; }
     #now { padding:6px 12px !important; font-size:12px !important; }
-    #auto, #top10, #unhide, #hidebets, #foldall, #hidemax { padding:5px 9px; }
+    #top10, #unhide, #hidebets, #foldall, #hidemax { padding:5px 9px; }
     .board { padding:0 5px 24px; }
     .head { display:none; }
     /* a player's card */
@@ -443,8 +437,8 @@
     <button data-league="soccer">Soccer</button>
     <button data-league="cfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total">CBB</button>
-    <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, asked as ProphetX parlays. The price is its public quote with a fee allowance taken off. Fetch only: Auto-scan leaves it out.">ProphetX NBA</button>
-    <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs), asked as ProphetX parlays. The price is its public quote with a fee allowance taken off. Fetch only: Auto-scan leaves it out.">ProphetX NFL</button>
+    <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, asked as ProphetX parlays. The price is its public quote with a fee allowance taken off. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
+    <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs), asked as ProphetX parlays. The price is its public quote with a fee allowance taken off. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NFL</button>
     <button data-league="kalshinbaall" hidden title="NBA: the three NBA boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its two boards in one list, best first, each slip with Novig’s price for the same legs. Fetch prices both in one pass.">Polymarket NBA</button>
@@ -456,7 +450,7 @@
     <button data-league="kalshinfl" hidden title="NFL: one player's own props, and a quarterback's with his teammate's, Overs and Unders, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL</button>
     <button data-league="kalshinflline" hidden title="NFL: a player's prop with a game line (total, spread, moneyline, team total, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL Lines</button>
     <button data-league="kalshinfltri" hidden title="NFL: three legs in one game (a player's own props, a quarterback's with his receiver's, or two props with a game line), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL 3-Leg</button>
-    <button data-league="kalshicbb" hidden title="College basketball: a game's spread with its total, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi CBB</button>
+    <button data-league="kalshicbb" hidden title="College basketball: a game's spread with its total, asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CBB</button>
     <button data-league="kalshicfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi CFB</button>
     <button data-league="kalshinhl" hidden title="NHL: two linemates' legs (a goal with his linemate's assist or point, both 1+ points, 2+ points for the high scorers), asked as Kalshi combos. Only pairs on one line or defence pair (MoneyPuck) whose own games show the correlation. Fetch only: Auto-scan leaves it out.">Kalshi NHL</button>
     <button data-league="kalshisoccer" hidden title="Soccer (EPL and La Liga, where Kalshi lists team corners): the soccer tab's corner slips asked as Kalshi combos, every leg priced off Pinnacle. A probe. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
@@ -475,8 +469,6 @@
     <option value="">All games</option>
   </select>
   <button type="button" id="now" title="Run one pass. Nothing is asked of Novig until you press this: each pass sends every combo to its pricers as a live auction. While a pass runs, this button stops it." style="background:var(--accent);border:0;color:#1a1a1a;font-weight:600;border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap">Fetch</button>
-  <button type="button" id="auto" title="Auto-scan: the server prices the boards of the sports picked beside this button (NBA, NBA Team, NFL, CBB, soccer on Novig; with the Kalshi passcode on this device, the Kalshi and Polymarket NBA, NFL and CBB tabs too, each on its own slot and each with ten minutes' rest between passes, held near the week's combo limit) one after another, over and over, with this page open or closed. Each board's next day of games only; the NFL and soccer through Sunday and CFB through Saturday. It runs until you press this again; with it off the server prices nothing by itself. Each pass sends every combo to Novig's pricers.">Auto-scan</button>
-  <span id="asports" title="The sports Auto-scan prices: each one's Novig boards, and with the Kalshi passcode on this device its Kalshi and Polymarket tabs too. Tap to take one in or out."></span>
   <button type="button" id="top10" title="Price the ten best rows on screen again, one after another: today’s leg prices and a new Novig quote for each. Press again to stop.">Rescan top 10</button>
   <button type="button" id="clearall" title="Removes every priced slip on this tab, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
   <button type="button" id="foldall" hidden title="Fold every card on this tab to its header, or open them all again.">Fold all</button>
@@ -506,6 +498,7 @@
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
+<script src="utils/boardnames.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
 // .claude/skills/nba-sgp-fv/scan.py (one pass at a time) and returns what it
@@ -1505,7 +1498,7 @@ let HIDDEN = new Map();
 try { HIDDEN = new Map(Object.entries(JSON.parse(localStorage.getItem("nbaScanHidden") || "{}")).filter(([, t]) => t > Date.now())); } catch (_) {}
 const saveHidden = () => { try { localStorage.setItem("nbaScanHidden", JSON.stringify(Object.fromEntries(HIDDEN))); } catch (_) {} };
 let SWIPE = null, SWIPED = 0;   // the drag under way; when the last one ended (its click is not a row press)
-const BOARD = { all:"All", nba:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", kalshinbastk:"Kalshi NBA Stl + Blk", kalshipolynbastk:"Polymarket NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", pxnfl:"ProphetX NFL", kalshipolynbaall:"Polymarket NBA", kalshipolynba3:"Polymarket Pts + 3s", kalshipolynba:"Polymarket NBA Pairs", kalshipolynbatri:"Polymarket NBA 3-Leg", kalshipolynflall:"Polymarket NFL", kalshipolynfl:"Polymarket NFL Props", kalshipolynflline:"Polymarket NFL Lines", kalshipolynfltri:"Polymarket NFL 3-Leg", kalshipolycbb:"Polymarket CBB", kalshinbaall:"Kalshi NBA", kalshinba3:"Kalshi Pts + 3s", kalshinba:"Kalshi NBA Pairs", kalshinbatri:"Kalshi NBA 3-Leg", kalshinbaline:"Kalshi NBA Lines", kalshinflall:"Kalshi NFL", kalshinfl:"Kalshi NFL Props", kalshinflline:"Kalshi NFL Lines", kalshinfltri:"Kalshi NFL 3-Leg", kalshicbb:"Kalshi CBB", kalshicfb:"Kalshi CFB", kalshisoccer:"Kalshi Soccer", kalshinhl:"Kalshi NHL" };
+const BOARD = window.BOARD_NAMES;   // utils/boardnames.js
 
 // My bets: what I have down, kept on the server (same list on every device).
 let BETS = [], BETS_AT = 0;
@@ -1778,7 +1771,8 @@ function autoLine() {
     `Auto-scan is holding this tab: the week’s new combos are near ${VEN()}’s ${S.tab.cap.toLocaleString()}. Fetch still prices it.` :
     `Auto-scan prices this tab: the whole tab, then a rest of ten minutes, over and over`;
   const mine = LEAGUE === "all" ? c.boards : (GROUP() ? GROUP().boards : [LEAGUE]).filter(b => c.boards.includes(b));
-  if (!mine.length) return `Auto-scan doesn’t price this tab (it runs only ${c.boards.map(b => BOARD[b]).join(", ")}): press Fetch to price it`;
+  if (!mine.length) return c.boards.length ? `Auto-scan doesn’t price this tab (on Novig it runs only ${c.boards.map(b => BOARD[b]).join(", ")}; the Scanner tab switches it): press Fetch to price it` :
+    `Auto-scan doesn’t price this tab (the Scanner tab switches it): press Fetch to price it`;
   const run = S.scanning ? LEAGUE : S.busy;
   return `Auto-scan is on, each board’s next day of games, the NFL and soccer through Sunday (${c.boards.map(b => BOARD[b]).join(" → ")})` +
     (run ? "" : ` · resting (no board more often than every ten minutes) · next: ${BOARD[c.next]}${c.wait > 20000 ? ` in ${c.wait < 90000 ? "about a minute" : Math.round(c.wait / 60000) + " min"}` : " now"}`) + (c.wide !== WIDE ? ` · on ${c.wide ? "wide" : "tight"} books: ${c.wide ? "tick" : "untick"} Wide books to see its rows` : "");
@@ -2020,10 +2014,6 @@ function render() {
   }
   const run = ALL() ? S.boards.find(b => b.scanning) : S.scanning && S;
   document.getElementById("bar").style.width = run && run.total ? `${Math.round(100 * run.done / run.total)}%` : "0";
-  const auto = document.getElementById("auto"), on = !!(S.cycle && S.cycle.on);
-  auto.classList.toggle("on", on);
-  auto.textContent = matchMedia("(max-width:760px)").matches ? (on ? "Auto on" : "Auto") : on ? "Auto-scan on · stop" : "Auto-scan";
-  asports();
 
   if (typing) {
     /* rows stay as they are */
@@ -2036,7 +2026,7 @@ function render() {
         // boards with nothing to price say why, in place of "press Fetch" on a board just fetched
         S.boards.some(b => b.error && b.error.startsWith("Nothing listed yet")) ? esc(S.boards.find(b => b.error && b.error.startsWith("Nothing listed yet")).error) :
         `No play at ${MINEV > 0 ? "+" : ""}${MINEV}% or better on the ${GROUP().n} ${GROUP().sport} boards right now. Press <b>Fetch</b> to price all ${GROUP().n}.`) :
-      ALL() ? `No play at ${MINEV > 0 ? "+" : ""}${MINEV}% or better on any board right now.${S.cycle && S.cycle.on ? "" : " Fetch a board, or switch <b>Auto-scan</b> on to keep every board priced."}` :
+      ALL() ? `No play at ${MINEV > 0 ? "+" : ""}${MINEV}% or better on any board right now.${S.cycle && S.cycle.on ? "" :  " Fetch a board, or switch <b>Auto-scan</b> on in the Scanner tab to keep every board priced."}` :
       !all.length ? (S.scanning ? (KALSHI(LEAGUE) ? `Pricing the slate. Rows appear as ${VEN()} answers.` : "Pricing the slate. Rows appear as Novig answers (about one a second).") :
         idle ? esc(S.error) :
         !S.finished ? "Nothing fetched yet. Press <b>Fetch</b> to price the slate." :
@@ -2168,7 +2158,7 @@ function render() {
     `Each row carries its board; pick that board in the dropdown beside the name filter for how its fair value is made, for the slips under Min EV, and to fetch that board alone. A 3-Leg fair value is rougher than a two-leg one, and ${LEAGUE === "kalshinflall" ? "a slip across two players or with a game line" : "an NBA Lines row"} uses a league-wide correlation, not the player’s own. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet. Press ↻ on a row to price it again now; a row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch.` :
     ALL() ?
     `All: every board’s slips at Min EV or better, best first, for games that haven’t started. Each row carries its board; open that board’s tab for how its fair value is made and for the rest of its slips. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet; a pass prices its board’s best rows from last time first, so those clear within minutes. Press ↻ on a row to price it again now. ` +
-    `<b>Auto-scan</b> has the server price each board’s next day of games on NBA, NBA Team, NFL, CBB and soccer in turn (today’s games; once those have started, the next day that has any, up to midnight your time; the NFL and soccer run through Sunday and CFB through Saturday; an NFL game more than a day off gets only its QB’s 2+ passing TDs with a teammate’s TD, and everything else from the day before; Fetch a board for later days or for all of it), with this page open or closed: a minute between passes, no board more often than every ten minutes, and it runs, day and night, until you switch it off. ` +
+    `<b>Auto-scan</b> (switched on the Scanner tab, book by book) has the server price each board’s next day of games on NBA, NBA Team, NFL, CBB and soccer in turn (today’s games; once those have started, the next day that has any, up to midnight your time; the NFL and soccer run through Sunday and CFB through Saturday; an NFL game more than a day off gets only its QB’s 2+ passing TDs with a teammate’s TD, and everything else from the day before; Fetch a board for later days or for all of it), with this page open or closed: a minute between passes, no board more often than every ten minutes, and it runs, day and night, until you switch it off. ` +
     `Quotes move by a few percent between asks and last about 30 seconds, so a row is a lead to re-check on the slip, and against sharp odds, before betting.` :
     (SOC() ? `Soccer (the top five leagues, the Champions League, MLS and Liga MX): favourite to win + favourite’s corners Under + underdog’s corners Over, with and without a goals Over; and, in a close game (the underdog at least 26% to win, about +285 or shorter), the mirror: underdog to win + favourite’s corners Over + underdog’s corners Under (a favourite who is behind piles up corners). Each three-leg slip is also asked with a corner leg moved one line, where Pinnacle prices that line. Fair value comes from how each pair of legs moves together, measured on 19,761 top-five-league matches by strength of favourite and applied to each leg’s own price, so it holds on any corner line (within 5% of the counted hit rate at every line tested); MLS and Liga MX use the same numbers, checked against 4,871 and 3,365 of their own matches. Every leg’s fair value is Pinnacle’s no-vig price on that line (open a row to see it beside Novig’s book); a match or a line Pinnacle doesn’t price is not asked. League averages, not this match’s teams: treat rows as leads. ` : "") +
     (LEAGUE === "cfb" ? `CFB: Novig lists no college player props, so these are slips across one game’s own lines: the underdog’s moneyline with the game Under (at the main line and at the Under nearest +230), those two with the underdog’s team total Over, the favourite’s spread with the Over, and the underdog’s spread with the Under; then, where Novig’s team-total and first-half books are tight, the underdog’s spread with his team total Under, the favourite’s team total Under with the game Under, both team totals Under, the favourite’s first-half spread with his spread, and the first-half Under with the game Under. Up to ten a game; underdogs longer than about +900 get no moneyline slips. Each leg’s fair value is Novig’s own book at that line. The correlation is modelled, not measured: the two teams’ scores are fitted to that game’s alt spreads and alt totals, and a favourite covering is tied to the Over by half of spread ÷ total (an assumption). Novig prices these lines close to that model, so most rows sit under fair after its parlay fee; treat anything above fair as a lead to check. ` : "") +
@@ -2200,7 +2190,7 @@ function render() {
     `NFL and NBA players ESPN lists as out, on injured reserve, suspended or doubtful are left off (the count is in the line at the top), and a player listed questionable or day-to-day (ESPN's GTD) carries a GTD tag: Novig can keep their props open for hours. ` +
     (S && S.cycle && Array.isArray(S.cycle.boards) && !S.cycle.boards.includes(LEAGUE) && !(S.cycle.tabs || []).includes(LEAGUE) && LEAGUE !== "all" && !GROUP()
       ? `Nothing is asked until you press Fetch: Auto-scan doesn’t run this board. The last pass stays here until the next one.`
-      : `Nothing is asked of Novig until you press Fetch or switch Auto-scan on; the last pass for each league stays here until the next one.`);
+      : `Nothing is asked of Novig until you press Fetch or switch Auto-scan on in the Scanner tab; the last pass for each league stays here until the next one.`);
 }
 
 async function poll() {
@@ -2266,39 +2256,7 @@ async function poll() {
 }
 
 document.getElementById("search").oninput = render;
-// Auto-scan's sports: the server's while it is on, else this device's last pick (every sport the first time).
-const ASPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", soccer: "Soccer" };
-let APICK = null;
-try { APICK = JSON.parse(localStorage.getItem("nvAutoSports") || "null"); } catch (_) {}
-const autoSports = () => (S && S.cycle && S.cycle.on && S.cycle.sports) || APICK || Object.keys(ASPORT);
-async function autoSet(on, sports) {
-  APICK = sports; try { localStorage.setItem("nvAutoSports", JSON.stringify(sports)); } catch (_) {}
-  const kk = KKEY || KPKEY;   // with the Kalshi passcode, Auto-scan runs the picked sports' Kalshi and Polymarket tabs too
-  try {
-    await fetch("/api/nba/novig-cycle", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "Content-Type": "application/json" }, kk ? { "X-Kalshi-Key": kk } : {}),
-      body: JSON.stringify({ on, wide: WIDE, sports, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
-  } catch (_) { /* the next poll shows where it stands */ }
-  poll();
-}
-function asports() {
-  const el = document.getElementById("asports"), pick = autoSports();
-  const html = Object.entries(ASPORT).map(([k, v]) => `<button type="button" data-sp="${k}" class="${pick.includes(k) ? "on" : ""}">${v}</button>`).join("");
-  if (el.innerHTML !== html) el.innerHTML = html;
-}
-document.getElementById("asports").onclick = e => {
-  const b = e.target.closest("[data-sp]");
-  if (!b) return;
-  const pick = autoSports(), sp = b.dataset.sp;
-  const next = pick.includes(sp) ? pick.filter(x => x !== sp) : Object.keys(ASPORT).filter(x => x === sp || pick.includes(x));
-  if (S && S.cycle && S.cycle.on) { if (next.length) autoSet(true, next); }   // the last sport stays: switch Auto-scan off with its button
-  else { APICK = next; try { localStorage.setItem("nvAutoSports", JSON.stringify(next)); } catch (_) {} asports(); }
-};
-document.getElementById("auto").onclick = async () => {
-  if (!S || !S.cycle) return;
-  const on = !S.cycle.on;
-  if (on && !autoSports().length) return;
-  autoSet(on, autoSports());
-};
+// Auto-scan is switched on the Scanner tab only (Max, 12-4: "we can remove auto scan from individual pages").
 document.getElementById("now").onclick = () => {
   unstay();
   if (S && S.scanning) STOP = true;
@@ -2333,8 +2291,7 @@ if (KPAGE) {
 // say Kalshi NBA / Kalshi NFL"): the sport and board alone, the page's title naming the venue. The full name
 // stays in the tooltip and everywhere else (the status line, a row's board on My bets).
 document.querySelectorAll("#league button").forEach(b => { const t = b.textContent.replace(/^(Kalshi|Polymarket|ProphetX) /, ""); if (t !== b.textContent) { b.title = b.textContent + (b.title ? ": " + b.title : ""); b.textContent = t; } });
-// The Auto-scan button is on every page (it was the Novig page's alone): it is the one Auto-scan on the server,
-// and the line under the header says whether it prices this tab.
+// Auto-scan is switched on the Scanner tab; the line under the header says whether it prices this tab.
 if (LPAGE) document.getElementById("now").title = "Run one pass: every slip is sent to Novig's pricers as a live auction, and each one Novig prices is then asked of Kalshi as the same combo (a request for quote; nothing is bought). While a pass runs, this button stops it.";
 bookHead();
 const go = league => {
