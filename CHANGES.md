@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-04 session (paper account saved to the database)
+- **The paper account is saved to Postgres** (Max, 12-4: "And save this data so we can track it"). It was in `paper.json` only, which a redeploy loses without a volume, and which keeps the last 60 decisions and 40 prices a ticket. `scanDb.js`: new tables, made at start beside `bets`:
+  - `paper_tickets`: every ticket (book, board, sport, player, slip, game, start, stake, payout, fair chance, EV taken and its floor, result, profit, close and its EV; the whole ticket in `data`). `run` is when the account was started: a Reset starts a new run and nothing is deleted.
+  - `paper_marks`: every later price of a ticket's slip (its EV trail, from a pass or a reprice), or why none came. All of them, not the last 40.
+  - `paper_passes`: every decision (the pass, priced, taken, the skip counts by reason, the best passed over).
+  - view `paper_ev`: a ticket with its EV taken, last EV before the start, CLV, result, and how many prices it got.
+  - `paperTicket`, `paperMark`, `paperPass` queue a change; `flushPaper` sends it every 5 seconds. `stats()` (the database's numbers) counts them too.
+- **Read back after a redeploy**: where there is no `paper.json` at all at start (no volume), the latest run comes back from the database (`loadPaper`, `PAPER.restore`). An account just reset has its file, so a Reset is not undone by a restart.
+- `paperTrade.js`: told the database of each new or changed ticket (taken, priced, graded), each price, each decision (`opt.db`). `server.js`: `PAPER` given `SCAN_DB`; new `GET /api/paper.csv` (every ticket of this run: EV taken, last EV, CLV, result), behind both passcodes.
+- `public/paper.html`: says where it is saved (the database, or a red "Not saved to a database" with whether the file is on a volume), and a "⬇ CSV" button.
+- **Checked**: `node scripts/paper_check.js` (new: the CSV, refused without the Kalshi passcode); with `PAPER_PG` against a local Postgres 16 (new: it makes and drops a database of its own): both tickets with their close in `paper_tickets` without the row copy, the three reprices in `paper_marks`, the three decisions in `paper_passes`, CLV in `paper_ev`; a restart with the file gone reads the run back (tickets, trails, decisions); a Reset then a restart stays empty while the database keeps the old run. Run twice against the same server, no database left behind. `BETBOOKS_PG=... node scripts/bet_books_e2e.js` (the schema with the new tables on a fresh database), `node scripts/kalshi_group_e2e.js`, `node scripts/poly_grade_check.js` pass. The page opened in Chromium with no errors.
+- **Not checked**: Railway's Postgres itself. The tables are made on the first start after this deploy; nothing from before this change is in them, except what the account still holds (each ticket is sent at its next change, a price or its result).
 ## 2026-12-04 session (phone tabs a smidge lower)
 - **The top row of tabs on a phone sits 6px lower** (Max, 12-4, a screenshot of the Scanner/Novig/Kalshi row: "Move this down a smidge"). `public/index.html`, the `.sport-bar` rule under `@media (max-width:760px)`: the top padding is now the status bar's own space (`env(safe-area-inset-top)`, was that less 6px), and 10px past it on a phone with no notch (was 4px). The desktop bar is unchanged.
 - **Checked**: rendered `index.html` at a phone width in Chromium; the rule parses and the bar draws. Chromium has no safe-area inset, so that was the no-notch case (10px above the row).

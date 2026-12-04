@@ -20,6 +20,11 @@
 // its slip on its own book, from a later pass or a reprice, as { at, x, ev, fx, src }, or { at, why } when no price came.
 // The last price before the start is also the ticket's close (CLV).
 //
+// db (scanDb.js; Max, 12-4: "save this data so we can track it"): { paperTicket(k, run), paperMark(id, m), paperPass(rec, run) }
+// is told of every new or changed ticket, every price on a trail, and every decision. run is when the account was
+// started (S.since): a Reset starts a new run, and the database keeps the old ones. restore({ run, tickets, passes })
+// puts the latest run back where the file is gone.
+//
 // The rules are one object so the page can show them as they are.
 const RULES = {
   bank0: 25000,          // the account starts at 100 units of $250
@@ -67,12 +72,13 @@ const BOOKS = ['kalshi', 'polymarket'];
 const r2 = v => Math.round(v * 100) / 100;
 
 function create(opt) {
-  const box = opt.box, write = opt.write || (() => {}), log = opt.log || (() => {});
+  const box = opt.box, write = opt.write || (() => {}), log = opt.log || (() => {}), db = opt.db || {};
+  const tell = (f, ...a) => { try { if (typeof db[f] === 'function') db[f](...a); } catch (e) { log('[paper] not sent to the database: ' + e.message); } };
   // a leg's stat as the box scores know it: the boards' long names, and the game lines' own words
   const STAT = Object.assign({}, opt.stats || {}, { over: 'tot', h1over: 'h1tot', total: 'tot', win: 'ml', h1win: 'h1ml', fg3m: 'tpm', spread: 'cover' });
-  let S = { on: true, since: Date.now(), tickets: [], passes: [] };
+  let S = { on: true, since: Date.now(), tickets: [], passes: [] }, hadFile = false;
   if (opt.file) {
-    try { S = Object.assign(S, JSON.parse(require('fs').readFileSync(opt.file, 'utf8'))); } catch (_) { /* a new account */ }
+    try { S = Object.assign(S, JSON.parse(require('fs').readFileSync(opt.file, 'utf8'))); hadFile = true; } catch (_) { /* a new account */ }
   }
   let dirty = false;
   const save = () => { if (dirty || !opt.file) return; dirty = true; setImmediate(() => { dirty = false; write(opt.file, JSON.stringify(S)); }); };
@@ -153,6 +159,7 @@ function create(opt) {
         legs, game, gameName: c.game || null, starts: row.starts, names: ns, owners, x: Math.round(x * 1000) / 1000, p, ev: row.ev, need: need(legs.length, x), stake,
         quotedAt: Math.round(row.at * 1000), combo: row.combo || null, url: row.url || null, res: null, pnl: 0, marks: [], row: copyRow(row) };
       S.tickets.push(k);
+      tell('paperTicket', k, S.since);
       rec.took.push({ id: k.id, player: k.player, label: k.label, ev: k.ev, x: k.x, stake });
     }
     rec.near = rec.near.sort((a, b) => b.ev - a.ev).slice(0, 5);
@@ -161,6 +168,7 @@ function create(opt) {
   }
   function keep(rec) {
     S.passes.push(rec);
+    tell('paperPass', rec, S.since);
     if (S.passes.length > 60) S.passes = S.passes.slice(-60);
     if (S.tickets.length > 5000) S.tickets = S.tickets.slice(-5000);
     save();
@@ -183,6 +191,7 @@ function create(opt) {
         const res = g.wait ? 'void' : g.dnp ? 'void' : box.resOf(g.got) || 'void';
         Object.assign(k, { res, pnl: res === 'won' ? r2(k.stake * (k.x - 1)) : res === 'lost' ? -k.stake : 0, settledAt: now, got: g.got || null,
           note: g.wait ? 'the box scores never settled it' : g.dnp ? 'a player did not play' : res === 'void' ? 'a push, or a leg not found' : undefined });
+        tell('paperTicket', k, S.since);
         save();
       }
     } finally { grading = false; }
@@ -207,6 +216,8 @@ function create(opt) {
   function addMark(k, m) {
     k.marks = (k.marks || []).concat(m).slice(-40);
     if (m.x > 1 && m.at < k.starts) k.last = { x: m.x, ev: m.ev, at: m.at };
+    tell('paperMark', k.id, m);
+    tell('paperTicket', k, S.since);
   }
   function toReprice(o) {
     o = o || {};
@@ -237,6 +248,14 @@ function create(opt) {
     if (b.reset) S = { on: S.on, since: Date.now(), tickets: [], passes: [] };
     save();
   }
-  return { onPass, grade, view, set, toReprice, mark, RULES };
+  // The latest run read back from the database, where the file was lost (a redeploy with no volume). Only where there was
+  // no file at all: an account just reset has a file, and its old run stays in the database only.
+  function restore(d) {
+    if (hadFile || !d || !Array.isArray(d.tickets) || !d.tickets.length || S.tickets.length) return false;
+    S.since = d.run || S.since; S.tickets = d.tickets; S.passes = Array.isArray(d.passes) ? d.passes : [];
+    save();
+    return true;
+  }
+  return { onPass, grade, view, set, toReprice, mark, restore, all: () => S.tickets, hadFile: () => hadFile, RULES };
 }
 module.exports = { create, RULES, WHY };

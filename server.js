@@ -4059,7 +4059,23 @@ function nvPaperAuth(req, res) {
   const kc = nvCheck(req, 'kalshi');
   return kc.ok ? kc.acct : nvDeny(res, kc);
 }
-app.get('/api/paper', (req, res) => { const a = nvPaperAuth(req, res); if (a) res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP })); });
+// kept: where the account is saved, for the page: the database (DATABASE_URL), and whether its file is on a volume
+const nvPaperKept = () => ({ db: SCAN_DB.on, volume: NV_STATE_KEPT });
+app.get('/api/paper', (req, res) => { const a = nvPaperAuth(req, res); if (a) res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP, kept: nvPaperKept() })); });
+// GET /api/paper.csv: every ticket of this run, one line each, to keep or look at elsewhere (the database has every run)
+app.get('/api/paper.csv', (req, res) => {
+  const a = nvPaperAuth(req, res);
+  if (!a) return;
+  const q = v => (v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const iso = ms => (ms ? new Date(ms).toISOString() : '');
+  const head = ['taken', 'book', 'board', 'sport', 'game', 'starts', 'player', 'slip', 'stake', 'payout_x', 'fair_x', 'ev_taken', 'ev_floor', 'prices_after', 'ev_last', 'payout_last', 'clv', 'result', 'profit', 'settled'];
+  const lines = PAPER.all().map(k => { const pr = (k.marks || []).filter(m => m.x > 1);
+    return [iso(k.at), k.book, k.board, k.sport, k.gameName || k.game, iso(k.starts), k.player, k.label, k.stake, k.x, k.p > 0 ? +(1 / k.p).toFixed(4) : '', +k.ev.toFixed(4), +k.need.toFixed(4),
+      pr.length, k.last ? +k.last.ev.toFixed(4) : '', k.last ? k.last.x : '', k.last && k.last.x > 1 ? +(k.x / k.last.x - 1).toFixed(4) : '', k.res || 'open', k.res ? k.pnl : '', iso(k.settledAt)].map(q).join(','); });
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="paper_${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send([head.join(',')].concat(lines).join('\n') + '\n');
+});
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {
@@ -4070,7 +4086,7 @@ app.post('/api/paper/reprice', async (req, res) => {
   if (id && !PAPER.toReprice({ ids: [id] }).length) return res.status(409).json({ error: 'That ticket is settled or its game has started.' });
   const run = nvPaperReprice(id ? { ids: [id] } : {});
   if (id) await run;
-  res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP }));
+  res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP, kept: nvPaperKept() }));
 });
 app.post('/api/paper', (req, res) => {
   const a = nvPaperAuth(req, res);
@@ -4078,7 +4094,7 @@ app.post('/api/paper', (req, res) => {
   if (KA.count() && !a.owner) return res.status(403).json({ error: 'Only the owner switches or resets the paper account.' });
   const b = req.body || {};
   PAPER.set({ on: typeof b.on === 'boolean' ? b.on : undefined, reset: b.reset === true });
-  res.json(Object.assign(PAPER.view(), { owner: true, reprice: NV_PAPER_RP }));
+  res.json(Object.assign(PAPER.view(), { owner: true, reprice: NV_PAPER_RP, kept: nvPaperKept() }));
 });
 
 // My bets on the scanner page are kept in each browser only (Max, 11-16:
@@ -5723,7 +5739,10 @@ const nvEtDay = BOX.etDay;
 // stopped part-way too), the rows it priced are put to the account's rules; what clears them is a paper ticket at
 // the quoted price. Nothing is bought. Graded off the box scores every ten minutes. Kept beside the boards.
 const PAPER = require('./paperTrade').create({ file: NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'paper.json') : null, write: nvWriteWhole,
-  box: BOX, stats: NV_STAT1, log: m => console.log(m) });
+  box: BOX, stats: NV_STAT1, log: m => console.log(m), db: SCAN_DB });
+// Saved (Max, 12-4: "save this data so we can track it"): every ticket, price and decision goes to the database too
+// (scanDb.js paper_*). Where the file is gone (a redeploy with no volume), the latest run is read back from it.
+if (SCAN_DB.on && !PAPER.hadFile()) SCAN_DB.loadPaper().then(d => { if (d && PAPER.restore(d)) console.log(`[paper] read back from the database: ${d.tickets.length} tickets`); });
 function nvPaperPass(league, wide, B) {
   if (!nvKalshi(league) || !B || !B.seen || !B.seen.size) return;
   try {

@@ -1,6 +1,8 @@
 // The paper account (paperTrade.js): each rule against made-up rows and a fake box-score reader, then a real
 // server.js with the stand-in scripts (scripts/fixtures/kalshi_group_stub.py): a Kalshi tab's Fetch is decided on,
 // GET /api/paper shows the tickets, and the routes want both passcodes. No network, no real key.
+// PAPER_PG=postgres://... adds the database part (tables written; the account read back with its file gone), else it
+// is skipped and said so. It makes a database of its own there (paper_check_<random>) and drops it at the end.
 // Expected final line: "ALL PAPER CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -121,9 +123,19 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
   fs.chmodSync(STUB, 0o755);
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB,
-    STUB_SECS: '1', STUB_REQUOTE: '3.3', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: '' }) });
-  let out = ''; srv.stdout.on('data', c => { out += c; }); srv.stderr.on('data', c => { out += c; });
+  let PG = '', pgAdmin = null, pgName = '';
+  if (process.env.PAPER_PG) {
+    const { Pool } = require('pg');
+    pgAdmin = new Pool({ connectionString: process.env.PAPER_PG });
+    pgName = 'paper_check_' + require('crypto').randomBytes(4).toString('hex');
+    await pgAdmin.query('CREATE DATABASE ' + pgName);
+    const u = new URL(process.env.PAPER_PG); u.pathname = '/' + pgName; PG = u.toString();
+  }
+  const boot = d => { const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: d, PYTHON: STUB,
+    STUB_SECS: '1', STUB_REQUOTE: '3.3', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: PG }) });
+    p.out = ''; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; }); return p; };
+  const up = async () => { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); return; } catch (_) { await sleep(200); } } };
+  let srv = boot(dir);
   const call = async (method, url, keys, body) => {
     const h = Object.assign({}, keys, body ? { 'Content-Type': 'application/json' } : {});
     const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
@@ -131,7 +143,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   };
   const both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
   try {
-    for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (_) { await sleep(200); } }
+    await up();
     ok((await call('GET', '/api/paper', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/paper without the Kalshi passcode: refused');
     let r = await call('GET', '/api/paper', both);
     ok(r.s === 200 && r.j.on === true && r.j.all.n === 0 && r.j.bank === 25000, 'GET /api/paper: on, empty, $25,000');
@@ -151,8 +163,51 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     r = await call('POST', '/api/paper', both, { on: false });
     ok(r.s === 200 && r.j.on === false, 'POST /api/paper switches it off');
     ok(fs.existsSync(path.join(dir, 'paper.json')) || (await sleep(300), fs.existsSync(path.join(dir, 'paper.json'))), 'kept beside the boards (paper.json)');
-    ok(!/\[paper\] pass not decided/.test(out), 'no pass failed to be decided');
-  } finally { srv.kill(); }
+    ok(!/\[paper\] pass not decided/.test(srv.out), 'no pass failed to be decided');
+    // the CSV: a header and one line a ticket
+    const csv = await (await fetch(`http://127.0.0.1:${PORT}/api/paper.csv`, { headers: both })).text();
+    const cl = csv.trim().split('\n');
+    ok(cl.length === 3 && cl[0].startsWith('taken,book,board') && /,kalshi,/.test(cl[1]) && /,open,/.test(cl[1]) && cl[1].split(',').length === cl[0].split(',').length, 'GET /api/paper.csv: a header and one line a ticket');
+    ok((await fetch(`http://127.0.0.1:${PORT}/api/paper.csv`, { headers: { 'X-Scan-Key': SCAN } })).status === 423, 'the CSV wants the Kalshi passcode');
+
+    // ---- the database ----
+    if (PG) {
+      const { Pool } = require('pg'), pg = new Pool({ connectionString: PG });
+      const run = new Date(r.j.since).toISOString();
+      let q = null;
+      for (let i = 0; i < 60; i++) {
+        q = { t: (await pg.query('SELECT * FROM paper_tickets WHERE run = $1', [run])).rows };
+        q.m = (await pg.query('SELECT m.* FROM paper_marks m JOIN paper_tickets t ON t.id = m.ticket WHERE t.run = $1', [run])).rows;
+        q.p = (await pg.query('SELECT * FROM paper_passes WHERE run = $1', [run])).rows;
+        if (q.t.length === 2 && q.m.length === 3 && q.p.length === 3) break;
+        await sleep(500);
+      }
+      ok(q.t.length === 2 && q.t.every(t => t.book === 'kalshi' && t.stake > 0 && t.x === 3.6 && t.close_x === 3.3 && t.data && !t.data.row), 'paper_tickets: both tickets, their close, without the row copy');
+      ok(q.m.length === 3 && q.m.every(m => m.src === 'reprice' && m.x === 3.3), 'paper_marks: every reprice (three)');
+      ok(q.p.length === 3 && q.p.reduce((t, p) => t + p.took, 0) === 2 && q.p.some(p => p.why && p.why.leg === 2), 'paper_passes: every decision, with why');
+      const ev = (await pg.query('SELECT * FROM paper_ev WHERE run = $1', [run])).rows;
+      ok(ev.length === 2 && ev.every(e => Math.abs(e.clv - (3.6 / 3.3 - 1)) < 1e-9 && e.prices >= 1), 'paper_ev: CLV per ticket');
+      // a redeploy with no volume: the file is gone, the account comes back from the database
+      srv.kill(); await sleep(800);
+      const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-'));
+      srv = boot(dir2);
+      await up();
+      for (let i = 0; i < 40; i++) { r = await call('GET', '/api/paper', both); if (r.j.all && r.j.all.n) break; await sleep(250); }
+      ok(r.j.all.n === 2 && r.j.since === new Date(run).getTime() && r.j.passes.length === 3 && r.j.tickets.every(k => k.marks.length >= 1) && r.j.kept.db, 'its file gone: the run read back from the database (tickets, trails, decisions)');
+      // a Reset, then a redeploy with no volume: the file is there, so the old run is not brought back
+      r = await call('POST', '/api/paper', both, { reset: true });
+      await sleep(600);
+      srv.kill(); await sleep(800);
+      srv = boot(dir2);
+      await up(); await sleep(1500);
+      r = await call('GET', '/api/paper', both);
+      ok(r.j.all.n === 0 && (await pg.query('SELECT count(*)::int AS n FROM paper_tickets')).rows[0].n === 2, 'reset, then restarted: the account stays empty, and the database keeps the old run');
+      await pg.end();
+    } else console.log('skip the database part (no PAPER_PG)');
+  } finally {
+    srv.kill();
+    if (pgAdmin) { await sleep(800); await pgAdmin.query('DROP DATABASE IF EXISTS ' + pgName + ' WITH (FORCE)').catch(() => {}); await pgAdmin.end(); }
+  }
   console.log(fails ? `${fails} PAPER CHECK(S) FAILED` : 'ALL PAPER CHECKS PASS');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

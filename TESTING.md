@@ -13,7 +13,8 @@ deploy.
 # Fixed in a5b5442. Expected final line: "VERDICT: CORRECT — EV uses fv_corr_prob"
 node scripts/nba_ev_formula_check.js
 
-# The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper).
+# The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
+# adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"
 node scripts/paper_check.js
 

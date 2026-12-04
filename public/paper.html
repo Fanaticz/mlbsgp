@@ -60,8 +60,10 @@
     <h1>Paper bets</h1>
     <span class="mut" id="upd"></span>
     <button type="button" id="sw" title="Off: passes still run, the paper account makes no new tickets. Open tickets are still graded.">…</button>
+    <button type="button" id="csv" title="Every ticket of this run, one line each: EV taken, its last EV and CLV, result">⬇ CSV</button>
     <button type="button" id="reset" title="Start the account again at $25,000: every ticket and decision is cleared.">Reset</button>
   </div>
+  <div class="mut" id="kept" style="font-size:12px;margin-top:4px"></div>
 </header>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
@@ -104,6 +106,10 @@ function card(k, v, c) { return `<div class="card"><div class="k">${k}</div><div
 function render() {
   const A = S.all;
   $("upd").textContent = `since ${new Date(S.since).toLocaleDateString()}`;
+  // where it is saved (Max, 12-4: "save this data so we can track it")
+  const K = S.kept || {};
+  $("kept").innerHTML = K.db ? `Saved to the database: every ticket, every price on its trail, every decision, every run (tables <code>paper_tickets</code>, <code>paper_marks</code>, <code>paper_passes</code>, view <code>paper_ev</code>).`
+    : `<span class="neg">Not saved to a database</span> (no DATABASE_URL): kept in a file${K.volume ? " on the volume" : ", which a redeploy loses (no volume)"}.`;
   $("sw").textContent = S.on ? "Deciding: on" : "Deciding: off";
   $("sw").className = S.on ? "on" : "";
   $("sw").disabled = $("reset").disabled = !S.owner;
@@ -189,6 +195,13 @@ $("open").onclick = async e => {
   const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ id: b.dataset.rp }) });
   const j = await r.json().catch(() => ({}));
   if (r.ok) { S = j; render(); } else { alert(j.error || `Not repriced (${r.status})`); b.disabled = false; b.textContent = "↻"; }
+};
+$("csv").onclick = async () => {
+  const r = await fetch("/api/paper.csv", { cache: "no-store", headers: hdr() });
+  if (!r.ok) return alert(`Not downloaded (${r.status})`);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob()); a.download = `paper_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
 };
 $("sw").onclick = () => S && send({ on: !S.on });
 $("reset").onclick = () => S && confirm("Start the paper account again at $25,000? Every ticket and decision is cleared.") && send({ reset: true });

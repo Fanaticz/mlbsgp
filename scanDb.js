@@ -10,6 +10,11 @@
 //   slips  every slip a scan has priced, once a game: its legs, and whether it won (graded off the box scores)
 //   scans  every reading of a slip: when, on which board, its fair chance and what each book paid
 // scan_ev (a view) is the three together: one line a reading, with the slip's result and the EV it showed.
+//   paper_tickets  every ticket of the paper account (paperTrade.js; Max, 12-4: "save this data so we can track it"),
+//                  its result and close. run is when the account was started (a Reset starts a new run; nothing is deleted).
+//   paper_marks    every later price of a ticket's slip (its EV trail: a pass's or a reprice's), or why none came
+//   paper_passes   every decision: the pass, what it priced, what it took, why the rest were passed
+// paper_ev (a view): a ticket with its EV taken, its last EV before the start, CLV and result.
 let Pool = null;
 try { ({ Pool } = require('pg')); } catch (_) { /* not installed: no database */ }
 const URL = process.env.DATABASE_URL || '';
@@ -57,6 +62,24 @@ CREATE TABLE IF NOT EXISTS quotes (
   bid real, ask real, bid_qty real, ask_qty real, volume real, oi real, market text NOT NULL);
 CREATE INDEX IF NOT EXISTS quotes_line ON quotes (lg, player, stat, line, at);
 CREATE INDEX IF NOT EXISTS quotes_market ON quotes (market, at);
+CREATE TABLE IF NOT EXISTS paper_tickets (
+  id text PRIMARY KEY, run timestamptz NOT NULL, at timestamptz NOT NULL, book text, board text, sport text, player text, label text,
+  game text, starts timestamptz, x double precision, p double precision, ev double precision, need double precision,
+  stake double precision, res text, pnl double precision, settled timestamptz, close_x double precision, close_ev double precision,
+  data jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS paper_tickets_run ON paper_tickets (run, at);
+CREATE TABLE IF NOT EXISTS paper_marks (
+  id bigserial PRIMARY KEY, ticket text NOT NULL REFERENCES paper_tickets(id) ON DELETE CASCADE, at timestamptz NOT NULL, src text,
+  x double precision, ev double precision, fair_x double precision, why text, UNIQUE (ticket, at, src));
+CREATE TABLE IF NOT EXISTS paper_passes (
+  id bigserial PRIMARY KEY, run timestamptz NOT NULL, at timestamptz NOT NULL, board text, book text, sport text, priced int,
+  took int, off boolean, why jsonb, near jsonb, tickets jsonb, UNIQUE (board, at));
+CREATE INDEX IF NOT EXISTS paper_passes_run ON paper_passes (run, at);
+CREATE OR REPLACE VIEW paper_ev AS
+  SELECT t.id, t.run, t.at, t.book, t.board, t.sport, t.player, t.label, t.game, t.starts, t.stake, t.x, t.ev AS ev_taken, t.need,
+         t.close_x, t.close_ev, CASE WHEN t.close_x > 1 THEN t.x / t.close_x - 1 END AS clv, t.res, t.pnl,
+         (SELECT count(*) FROM paper_marks m WHERE m.ticket = t.id AND m.x IS NOT NULL)::int AS prices
+    FROM paper_tickets t;
 CREATE OR REPLACE VIEW scan_ev AS
   SELECT c.id, c.at, c.board, c.book, s.lg, s.day, s.player, s.team, s.label, s.kind, s.sig, s.starts, s.legs,
          c.p, c.x, c.r, c.novig_x, c.kalshi_x, c.p * c.x - 1 AS ev, s.res, s.got
@@ -239,14 +262,75 @@ async function loadBets(acct) {
   if (!(await init())) return [];
   try { return (await pool.query('SELECT data FROM bets WHERE acct = $1', [String(acct || 'owner')])).rows.map(r => r.data); } catch (e) { say('bets not read', e); return []; }
 }
+// ---- the paper account ----
+// Sent a few seconds after a change: each ticket as it now is (one row a ticket), its new prices, each decision.
+const PT = new Map(), PSENT = new Map();   // id -> { run, k } waiting; id -> the ticket as last sent, as text
+let PM = [], PP = [], PFLUSHING = false;
+function paperTicket(k, run) { if (on && k && k.id) PT.set(k.id, { run, k }); }
+function paperMark(id, m) { if (on && id && m && PM.length < 50000) PM.push({ ticket: id, at: m.at, src: m.src || null, x: m.x || null, ev: Number.isFinite(m.ev) ? m.ev : null, fair_x: m.fx || null, why: m.why || null }); }
+function paperPass(rec, run) { if (on && rec && PP.length < 5000) PP.push({ run, at: rec.at, board: rec.board, book: rec.book, sport: rec.sport, priced: rec.priced, took: rec.took.length, off: !!rec.off, why: rec.why, near: rec.near, tickets: rec.took }); }
+async function flushPaper() {
+  if (!on || PFLUSHING || !(PT.size || PM.length || PP.length) || !(await init())) return;
+  PFLUSHING = true;
+  try {
+    const ts = [];
+    for (const [id, { run, k }] of PT) { const t = JSON.stringify(k); if (PSENT.get(id) !== t) ts.push({ id, run, t, d: Object.assign({}, k, { row: undefined }) }); }
+    PT.clear();
+    for (let i = 0; i < ts.length; i += 500) {
+      const part = ts.slice(i, i + 500);
+      await pool.query(`INSERT INTO paper_tickets (id, run, at, book, board, sport, player, label, game, starts, x, p, ev, need, stake, res, pnl, settled, close_x, close_ev, data, updated)
+        SELECT j.id, to_timestamp(j.run / 1000.0), to_timestamp((d->>'at')::double precision / 1000), d->>'book', d->>'board', d->>'sport', d->>'player', d->>'label',
+               COALESCE(d->>'gameName', d->>'game'), to_timestamp(NULLIF((d->>'starts')::double precision, 0) / 1000), (d->>'x')::double precision, (d->>'p')::double precision,
+               (d->>'ev')::double precision, (d->>'need')::double precision, (d->>'stake')::double precision, d->>'res', (d->>'pnl')::double precision,
+               to_timestamp((d->>'settledAt')::double precision / 1000), (d->'last'->>'x')::double precision, (d->'last'->>'ev')::double precision, d, now()
+          FROM jsonb_to_recordset($1::jsonb) AS j(id text, run double precision, d jsonb)
+        ON CONFLICT (id) DO UPDATE SET res = EXCLUDED.res, pnl = EXCLUDED.pnl, settled = EXCLUDED.settled, close_x = EXCLUDED.close_x, close_ev = EXCLUDED.close_ev,
+          game = EXCLUDED.game, data = EXCLUDED.data, updated = now()`, [JSON.stringify(part.map(u => ({ id: u.id, run: u.run, d: u.d })))]);
+      for (const u of part) PSENT.set(u.id, u.t);
+    }
+    if (PM.length) {
+      const ms = PM.splice(0, 5000);
+      await pool.query(`INSERT INTO paper_marks (ticket, at, src, x, ev, fair_x, why)
+        SELECT m.ticket, to_timestamp(m.at / 1000.0), m.src, m.x, m.ev, m.fair_x, m.why
+          FROM jsonb_to_recordset($1::jsonb) AS m(ticket text, at double precision, src text, x double precision, ev double precision, fair_x double precision, why text)
+          WHERE EXISTS (SELECT 1 FROM paper_tickets t WHERE t.id = m.ticket)
+        ON CONFLICT (ticket, at, src) DO NOTHING`, [JSON.stringify(ms)]);
+    }
+    if (PP.length) {
+      const ps = PP.splice(0, 1000);
+      await pool.query(`INSERT INTO paper_passes (run, at, board, book, sport, priced, took, off, why, near, tickets)
+        SELECT to_timestamp(p.run / 1000.0), to_timestamp(p.at / 1000.0), p.board, p.book, p.sport, p.priced, p.took, p.off, p.why, p.near, p.tickets
+          FROM jsonb_to_recordset($1::jsonb) AS p(run double precision, at double precision, board text, book text, sport text, priced int, took int, off boolean, why jsonb, near jsonb, tickets jsonb)
+        ON CONFLICT (board, at) DO NOTHING`, [JSON.stringify(ps)]);
+    }
+  } catch (e) { say('paper account not kept', e); }
+  PFLUSHING = false;
+}
+if (on) setInterval(() => { flushPaper(); }, 5000).unref();
+// The latest run, to read the account back where its file is gone (a redeploy with no volume): { run (ms), tickets, passes }.
+async function loadPaper() {
+  if (!(await init())) return null;
+  try {
+    const r = await pool.query('SELECT extract(epoch FROM max(run)) * 1000 AS run FROM paper_tickets');
+    const run = r.rows[0] && r.rows[0].run ? Number(r.rows[0].run) : null;
+    if (!run) return null;
+    const t = await pool.query('SELECT data FROM paper_tickets WHERE run = to_timestamp($1 / 1000.0) ORDER BY at', [run]);
+    const p = await pool.query(`SELECT extract(epoch FROM at) * 1000 AS at, board, book, sport, priced, off, why, near, tickets FROM paper_passes
+      WHERE run = to_timestamp($1 / 1000.0) ORDER BY at DESC LIMIT 60`, [run]);
+    for (const row of t.rows) PSENT.set(row.data.id, JSON.stringify(row.data));
+    return { run, tickets: t.rows.map(x => x.data), passes: p.rows.reverse().map(x => ({ at: Number(x.at), board: x.board, book: x.book, sport: x.sport, priced: x.priced,
+      off: x.off || undefined, why: x.why || {}, near: x.near || [], took: x.tickets || [] })) };
+  } catch (e) { say('paper account not read', e); return null; }
+}
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
-  const [b, s, c] = await Promise.all([
+  const [b, s, c, pa] = await Promise.all([
     q(`SELECT count(*)::int AS n, count(res)::int AS settled, min(at) AS first, max(at) AS last,
               COALESCE((SELECT jsonb_object_agg(acct, n) FROM (SELECT acct, count(*)::int AS n FROM bets GROUP BY acct) a), '{}'::jsonb) AS by_acct FROM bets`),
     q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE res = 'won')::int AS won, count(*) FILTER (WHERE res = 'lost')::int AS lost FROM slips`),
-    q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
-  return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
+    q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`),
+    q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
+  return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
