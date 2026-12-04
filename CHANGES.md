@@ -7,9 +7,11 @@
   only change of the day that alters what Kalshi's makers see: the maker counts and the price list only read their
   answers. A maker can quote a sender it can't identify worse than one it knows. So it is off again: `OBSCURE` in
   `scan_kalshi.py` is on only with `KALSHI_HIDE_ID=1` set on the server. Everything else of the hiding entry stays.
-- **Not proven**: the server log keeps no prices, so before and after can't be compared from here; the games'
-  own lines also move through the afternoon. The test is the next passes with it off: if slips above fair come
-  back, the hiding cost price.
+- **It was the hiding.** The pass log counts the slips sent to Novig, which is every slip above fair (`nv_put` only
+  for `ev > 0`): `novig.wanted` plus `novig.no_id`. Before (18:36 UTC): 19 and 6 on the two NBA parts, 2, 3 and 4 on
+  NHL, 34 in all. Hidden (18:47, 18:52, 18:57, 19:04): 0 on every part of every pass, of about 240 slips priced each
+  time. Off again (19:12): 15 and 6 on NBA, 2, 3 and 3 on NHL, 29. Kalshi's makers quote a sender they can't see
+  worse than they quote us, so for now our ID is worth more to us shown than hidden. Leave `KALSHI_HIDE_ID` unset.
 - **Checked**: the throwaway test, with `KALSHI_HIDE_ID` unset: no `obscure_creator_id` in the body; set to 1: in it.
   `node scripts/kalshi_group_e2e.js`, `python3 scripts/kalshi_shard_check.py`, PASS.
 
