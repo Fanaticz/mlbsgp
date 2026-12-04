@@ -96,6 +96,21 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   ok(!A.view(NOW).tickets[0].res, 'not final yet: still open');
   await A.grade(NOW + 5 * 86400000);
   ok(A.view(NOW).tickets[0].res === 'void' && A.view(NOW).bank === 25000, 'never settled in four days: void, stake back');
+  // ---- reprice: the EV trail ----
+  A = fresh();
+  pass(A, [C(row({ key: 'rp' }))]);
+  let id = A.view(NOW).tickets[0].id;
+  ok(A.toReprice({ now: NOW }).length === 1 && A.toReprice({ now: NOW })[0].row && A.toReprice({ now: NOW })[0].row.key === 'rp', 'an open ticket is up for a reprice, with its own copy of the row');
+  A.mark(id, row({ key: 'rp', slip_x: 3.9, ev: 3.9 / 3.2 - 1, at: NOW / 1000 }), null, NOW);
+  A.mark(id, null, 'no maker answered', NOW + 60000);
+  v = A.view(NOW).tickets[0];
+  ok(v.marks.length === 2 && v.marks[0].x === 3.9 && v.marks[0].src === 'reprice' && v.marks[1].why === 'no maker answered', 'a reprice\'s price and a reprice with no price both go on the trail');
+  ok(v.last.x === 3.9 && v.canReprice && !('row' in v && v.row), 'the reprice is the ticket\'s close for now; the page gets no row copy');
+  ok(A.toReprice({ now: NOW + 120000, fresh: 20 }).length === 0 && A.toReprice({ now: NOW + 30 * 60000, fresh: 20 }).length === 1, 'the 30-minute round leaves out a ticket priced in the last 20 min');
+  ok(A.toReprice({ now: NOW + 3 * 3600000 }).length === 0, 'a started game is not repriced');
+  pass(A, [C(row({ key: 'rp', slip_x: 3.5, ev: 3.5 / 3.2 - 1, at: NOW / 1000 + 120 }))]);
+  ok(A.view(NOW).tickets[0].marks.slice(-1)[0].src === 'pass', 'a later pass\'s price goes on the trail too');
+
   A = fresh();
   A.set({ on: false });
   ok(pass(A, [C(row())]).off && !A.view(NOW).tickets.length, 'switched off: no tickets');
@@ -107,7 +122,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
   fs.chmodSync(STUB, 0o755);
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB,
-    STUB_SECS: '1', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: '' }) });
+    STUB_SECS: '1', STUB_REQUOTE: '3.3', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: '' }) });
   let out = ''; srv.stdout.on('data', c => { out += c; }); srv.stderr.on('data', c => { out += c; });
   const call = async (method, url, keys, body) => {
     const h = Object.assign({}, keys, body ? { 'Content-Type': 'application/json' } : {});
@@ -125,6 +140,14 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     // the stand-in: three boards, two slips a board, the same two players and legs on each (pts + threes over)
     ok(r.j.passes.length === 3, 'one decision for each board of the tab: ' + (r.j.passes || []).map(p => p.board).join(', '));
     ok(r.j.all.n === 2 && r.j.tickets.every(k => k.book === 'kalshi' && k.stake > 0), 'two tickets (one per player); the other boards\' copies of the same legs passed: ' + JSON.stringify(r.j.passes.map(p => p.why)));
+    const id0 = r.j.tickets[0].id;
+    r = await call('POST', '/api/paper/reprice', both, { id: id0 });
+    let t0 = r.j.tickets && r.j.tickets.find(k => k.id === id0);
+    ok(r.s === 200 && t0 && t0.marks.length === 1 && t0.marks[0].x === 3.3 && Math.abs(t0.marks[0].ev - (0.3 * 3.3 - 1)) < 1e-9, 'POST /api/paper/reprice { id }: the ticket repriced at 3.30x, EV -1.0% on its trail');
+    r = await call('POST', '/api/paper/reprice', both, {});
+    for (let i = 0; i < 40 && r.j.reprice; i++) { await sleep(250); r = await call('GET', '/api/paper', both); }
+    ok(!r.j.reprice && r.j.tickets.every(k => k.marks.length === (k.id === id0 ? 2 : 1)), 'Reprice all: every open ticket repriced once more');
+    ok((await call('POST', '/api/paper/reprice', { 'X-Scan-Key': SCAN }, {})).s === 423, 'reprice without the Kalshi passcode: refused');
     r = await call('POST', '/api/paper', both, { on: false });
     ok(r.s === 200 && r.j.on === false, 'POST /api/paper switches it off');
     ok(fs.existsSync(path.join(dir, 'paper.json')) || (await sleep(300), fs.existsSync(path.join(dir, 'paper.json'))), 'kept beside the boards (paper.json)');

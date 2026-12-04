@@ -13,6 +13,12 @@
 //       has one of them); others: the other books' last prices for it, { kalshi: { x, at }, polymarket: { x, at } }.
 //     grade(now?) -> Promise: settles the tickets whose games are over.
 //     view(now?) -> the account for the page.  set({ on?, reset? }).
+//     toReprice({ ids?, fresh?, now? }) -> [{ id, board, row }]: the open tickets whose game has not started, to be priced
+//       again (fresh: leave out a ticket priced within that many minutes).  mark(id, row | null, why?, now?): a new price.
+//
+// Each ticket keeps its EV trail (Max, 12-4: "add reprice so I can see if EV is moving with you"): every later price of
+// its slip on its own book, from a later pass or a reprice, as { at, x, ev, fx, src }, or { at, why } when no price came.
+// The last price before the start is also the ticket's close (CLV).
 //
 // The rules are one object so the page can show them as they are.
 const RULES = {
@@ -113,7 +119,7 @@ function create(opt) {
     for (const k of open()) {
       if (k.book !== P.book || k.starts <= now) continue;
       const c = rows.find(c => c.row.key === k.key || (c.sigs || []).some(s => k.sigs.includes(s)));
-      if (c && c.row.slip_x > 1) k.last = { x: c.row.slip_x, ev: c.row.ev, at: Math.round(c.row.at * 1000) };
+      if (c && c.row.slip_x > 1) addMark(k, { at: Math.round(c.row.at * 1000), x: Math.round(c.row.slip_x * 1000) / 1000, ev: c.row.ev, fx: c.row.fair_x || null, src: 'pass' });
     }
     const rec = { at: now, board: P.board, book: P.book, sport: P.sport, priced: rows.length, took: [], why: {}, near: [] };
     if (!S.on) { rec.off = true; return keep(rec); }
@@ -145,7 +151,7 @@ function create(opt) {
       if (mine.reduce((t, k) => t + k.stake, 0) + stake > RULES.openShare * B) { skip(c, 'open'); continue; }
       const k = { id: `${P.book}:${now}:${S.tickets.length}`, at: now, book: P.book, board: P.board, sport: P.sport, key: row.key, sigs, player: row.player, label: row.label,
         legs, game, gameName: c.game || null, starts: row.starts, names: ns, owners, x: Math.round(x * 1000) / 1000, p, ev: row.ev, need: need(legs.length, x), stake,
-        quotedAt: Math.round(row.at * 1000), combo: row.combo || null, url: row.url || null, res: null, pnl: 0 };
+        quotedAt: Math.round(row.at * 1000), combo: row.combo || null, url: row.url || null, res: null, pnl: 0, marks: [], row: copyRow(row) };
       S.tickets.push(k);
       rec.took.push({ id: k.id, player: k.player, label: k.label, ev: k.ev, x: k.x, stake });
     }
@@ -194,11 +200,36 @@ function create(opt) {
     s.pnl = r2(s.pnl); s.exp = r2(s.exp);
     return s;
   }
+  // the row a ticket was taken off, kept to price it again once the board has moved on (without the other books' prices)
+  function copyRow(row) {
+    try { const t = JSON.stringify(Object.assign({}, row, { books: undefined, via: undefined })); return t.length < 20000 ? JSON.parse(t) : null; } catch (_) { return null; }
+  }
+  function addMark(k, m) {
+    k.marks = (k.marks || []).concat(m).slice(-40);
+    if (m.x > 1 && m.at < k.starts) k.last = { x: m.x, ev: m.ev, at: m.at };
+  }
+  function toReprice(o) {
+    o = o || {};
+    const now = o.now || Date.now();
+    return open().filter(k => k.starts > now + 2 * 60000 && (!o.ids || o.ids.includes(k.id)) &&
+        !(o.fresh && (k.marks || []).length && now - k.marks[k.marks.length - 1].at < o.fresh * 60000))
+      .map(k => ({ id: k.id, board: k.board, key: k.key, row: k.row || null }));
+  }
+  function mark(id, r, why, now) {
+    const k = S.tickets.find(t => t.id === id);
+    if (!k) return null;
+    now = now || Date.now();
+    addMark(k, r && r.slip_x > 1 ? { at: Math.round((r.at || now / 1000) * 1000), x: Math.round(r.slip_x * 1000) / 1000, ev: r.ev, fx: r.fair_x || null, src: 'reprice' }
+      : { at: now, why: String(why || 'no price').slice(0, 160), src: 'reprice' });
+    if (r && r.slip_x > 1) k.row = copyRow(r);   // the next reprice starts from these legs
+    save();
+    return k;
+  }
   function view(now) {
     now = now || Date.now();
     const by = (f) => { const m = {}; for (const k of S.tickets) (m[f(k)] = m[f(k)] || []).push(k); return Object.fromEntries(Object.entries(m).map(([a, l]) => [a, sum(l)])); };
     return { now, on: S.on, since: S.since, bank0: RULES.bank0, bank: r2(bank()), all: sum(S.tickets), byBook: by(k => k.book), bySport: by(k => k.sport),
-      tickets: S.tickets.slice(-300).reverse().map(k => Object.assign({}, k, { sigs: undefined, owners: undefined, names: undefined })),
+      tickets: S.tickets.slice(-300).reverse().map(k => Object.assign({}, k, { sigs: undefined, owners: undefined, names: undefined, row: undefined, canReprice: !k.res && k.starts > now + 2 * 60000 })),
       passes: S.passes.slice(-40).reverse(), rules: RULES, need: { two: need(2, 3), three: need(3, 3), long: need(2, 7) } };
   }
   function set(b) {
@@ -206,6 +237,6 @@ function create(opt) {
     if (b.reset) S = { on: S.on, since: Date.now(), tickets: [], passes: [] };
     save();
   }
-  return { onPass, grade, view, set, RULES };
+  return { onPass, grade, view, set, toReprice, mark, RULES };
 }
 module.exports = { create, RULES, WHY };

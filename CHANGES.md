@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-04 session (paper account: reprice and the EV trail)
+- **Reprice on the paper tickets** (Max, 12-4: "Can you add reprice so I can see if EV is moving with you"). `paperTrade.js`: each ticket keeps a copy of the row it was taken off (`copyRow`) and an EV trail (`marks`: `{ at, x, ev, fx, src }`, or `{ at, why }` when no price came; the last 40). `toReprice`, `mark`. `server.js`: `nvPaperReprice` asks each open ticket's slip again, one at a time, through a board row's ↻ (`nvRequote`, which takes the ticket's row as a new last argument `rowIn`, so a slip no longer on the board can still be asked; it runs on the pooled keys, and a combo already made costs nothing of the week's allowance). New `POST /api/paper/reprice { id? }`: one ticket, or every open one (at most 25 a round). By itself every 30 minutes for the tickets no pass or reprice has priced in the last 20. A started game is not repriced.
+  - A later pass's price for the slip goes on the trail too (it used to set the close only). The last price before the start is the ticket's close (CLV), as before.
+  - `public/paper.html`: a ↻ on each open ticket and "↻ Reprice all"; each ticket shows ▲/▼ points of EV since it was taken, and its trail (EV taken → each later EV, its payout and age). A reprice that got no price says why.
+  - `scripts/fixtures/kalshi_group_stub.py`: with `STUB_REQUOTE=x`, `--requote` prices the slip at x (only `paper_check.js` sets it; the Kalshi group check is unchanged).
+- **Checked**: `node scripts/paper_check.js` (new: the trail from a reprice, a reprice with no price, a later pass; the 30-minute round leaving out fresh tickets; no reprice after the start; on the server, `POST /api/paper/reprice` for one ticket and for all, refused without the Kalshi passcode). The page opened in Chromium with ↻ and Reprice all pressed (no errors). `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `node scripts/bet_books_e2e.js` pass.
+- **Not checked**: a real reprice on Kalshi or Polymarket. Each one is a real price request: a round of 25 tickets is 25 asks, plus Novig's price for each Kalshi slip.
+
 ## 2026-12-04 session (Polymarket results: Void that wasn't)
 Max, 12-4, after the entry below went out: "These did not void" (Bet history: the Stafford KC @ LAR combos all "Void · Polymarket's result"; Polymarket's own history has three lost and one won).
 

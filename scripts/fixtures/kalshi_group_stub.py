@@ -7,7 +7,7 @@
 #                                ticker naming the account (KXMVE-<account or owner>-B1)
 #   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won)
 #   scan_polymarket.py --history / --positions   [] (nothing held)
-#   --requote, scan_books.py     a refusal, and no other book's price
+#   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between).
 #                                A single board (--league cbb, nhl, polycbb): its events name no board, as the real scripts'.
@@ -40,6 +40,13 @@ elif "--check" in args:
     if os.environ.get("POLYMARKET_KEY_ID", "").startswith("BAD"):
         raise SystemExit("Polymarket refused the key: 401")
     print("key accepted")
+elif "--requote" in args and os.environ.get("STUB_REQUOTE"):   # (scripts/paper_check.js) the slip priced again at STUB_REQUOTE x
+    row = json.load(sys.stdin)
+    note()
+    x = float(os.environ["STUB_REQUOTE"])
+    p = 1 / row["fair_x"] if row.get("fair_x") else row.get("j", 0.3)
+    row.update(slip_x=x, ev=p * x - 1, at=time.time())
+    print(json.dumps(row))
 elif script == "scan_books.py" or "--requote" in args:
     note()
     print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))

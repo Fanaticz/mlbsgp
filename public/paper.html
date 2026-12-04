@@ -39,6 +39,11 @@
   .tag { font-size:11px; border-radius:5px; padding:1px 6px; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
   .res { font-size:12px; font-weight:700; }
+  .rp { padding:1px 8px; font-size:13px; border-radius:6px; }
+  .trail { font-size:12px; margin-top:3px; color:var(--muted); }
+  .trail b { color:var(--txt); font-weight:600; }
+  .trail b.pos { color:var(--pos); } .trail b.neg { color:var(--neg); }
+  .mv { font-weight:700; font-size:12px; }
   .pass { background:var(--row); border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:12.5px; }
   .pass .why { color:var(--muted); }
   .rules { color:var(--muted); font-size:12.5px; line-height:1.65; }
@@ -69,7 +74,7 @@
   <div class="cards" id="cards"></div>
   <h2>By book and sport</h2>
   <div id="split"></div>
-  <h2>Open</h2>
+  <h2 style="display:flex;align-items:center;gap:10px">Open <span class="mut" id="rpst" style="text-transform:none;letter-spacing:0;font-weight:400"></span><button type="button" id="rpall" style="margin-left:auto" title="Ask each open ticket's book for its slip again now (as a board row's ↻), and put the new EV on its trail. Buys nothing.">↻ Reprice all</button></h2>
   <div id="open"></div>
   <h2>Settled</h2>
   <div id="settled"></div>
@@ -90,6 +95,7 @@ const sd = v => (v >= 0 ? "+" : "−") + d(Math.abs(v));
 const pct = v => v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const cls = v => (v == null ? "" : v >= 0 ? "pos" : "neg");
 const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const short = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 90 ? m + "m ago" : m < 2880 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
 const when = ms => new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let S = null, TIMER = null;
@@ -111,13 +117,23 @@ function render() {
     : `<div class="empty">No tickets yet: the account decides after each Kalshi or Polymarket pass.</div>`;
   const tk = k => {
     const res = k.res ? `<span class="res ${k.res === "won" ? "pos" : k.res === "lost" ? "neg" : "mut"}">${k.res === "won" ? "WON " + sd(k.pnl) : k.res === "lost" ? "LOST " + sd(k.pnl) : "VOID"}</span>` : "";
+    // the EV trail (Max, 12-4: "add reprice so I can see if EV is moving with you"): taken, then each later price
+    const ms = k.marks || [], priced = ms.filter(m => m.x > 1), now = priced[priced.length - 1];
+    const mv = now ? 100 * (now.ev - k.ev) : null;
+    const chip = mv == null ? "" : ` <span class="mv ${Math.abs(mv) < 0.05 ? "mut" : mv > 0 ? "pos" : "neg"}" title="EV now against EV when taken, in points">${Math.abs(mv) < 0.05 ? "=" : (mv > 0 ? "▲" : "▼") + Math.abs(mv).toFixed(1)}</span>`;
+    const lastMiss = ms.length && !(ms[ms.length - 1].x > 1) ? ms[ms.length - 1] : null;
+    const trail = ms.length ? `<div class="trail">EV <b>${pct(k.ev)}</b> taken → ` + priced.slice(-6).map(m => `<span title="${esc(m.src === "pass" ? "a later pass" : "repriced")} ${esc(ago(m.at))}, ${m.x.toFixed(2)}x"><b class="${cls(m.ev)}">${pct(m.ev)}</b> ${m.x.toFixed(2)}x <span class="mut">${esc(short(m.at))}</span></span>`).join(" → ") +
+      (lastMiss ? ` · <span title="${esc(lastMiss.why)}">last reprice: no price (${esc(String(lastMiss.why).slice(0, 60))})</span>` : "") + `</div>` : "";
     const clv = k.last && k.last.x > 1 ? ` · later ${k.last.x.toFixed(2)}x (<span class="${cls(k.x / k.last.x - 1)}">CLV ${pct(k.x / k.last.x - 1)}</span>)` : "";
     const got = Array.isArray(k.got) ? " · " + k.got.map(g => (g && g.v != null ? g.v : "?") + (g && g.hit === true ? "✓" : g && g.hit === false ? "✗" : "")).join(" / ") : "";
-    return `<div class="tk"><div class="l1"><span class="tag ${k.book}">${BK[k.book] || k.book}</span><span class="who">${esc(k.player)}</span>${res}<b>${d(k.stake)}</b></div>
+    return `<div class="tk"><div class="l1"><span class="tag ${k.book}">${BK[k.book] || k.book}</span><span class="who">${esc(k.player)}</span>${res}${chip}<b>${d(k.stake)}</b>${k.canReprice ? `<button type="button" class="rp" data-rp="${esc(k.id)}" title="Ask ${BK[k.book] || ""} for this slip again now: the new EV goes on its trail">↻</button>` : ""}</div>
       <div>${esc(k.label)}</div>
-      <div class="l2">${k.x.toFixed(2)}x · EV <span class="pos">${pct(k.ev)}</span> (floor ${pct(k.need)}) · ${esc(k.gameName || "")} ${when(k.starts)} · taken ${ago(k.at)}${clv}${got}${k.note ? " · " + esc(k.note) : ""}</div></div>`;
+      <div class="l2">${k.x.toFixed(2)}x · EV <span class="pos">${pct(k.ev)}</span> (floor ${pct(k.need)}) · ${esc(k.gameName || "")} ${when(k.starts)} · taken ${ago(k.at)}${clv}${got}${k.note ? " · " + esc(k.note) : ""}</div>${trail}</div>`;
   };
   const op = S.tickets.filter(k => !k.res).sort((a, b) => a.starts - b.starts), st = S.tickets.filter(k => k.res);
+  const R0 = S.reprice;
+  $("rpst").textContent = R0 ? `repricing ${R0.done} of ${R0.total}…` : op.length ? "repriced by itself every 30 min" : "";
+  $("rpall").disabled = !!R0 || !op.some(k => k.canReprice);
   $("open").innerHTML = op.length ? op.map(tk).join("") : `<div class="empty">Nothing open.</div>`;
   $("settled").innerHTML = st.length ? st.slice(0, 100).map(tk).join("") : `<div class="empty">Nothing settled yet. Tickets are graded off the box scores about three hours after the start.</div>`;
   $("passes").innerHTML = S.passes.length ? S.passes.map(p => {
@@ -133,6 +149,7 @@ function render() {
     `<b>Passed over:</b> the wide board; a quote over ${R.freshMin} min old; a row the board hides (player out, a leg under the floor); a questionable player; a leg priced off a wide book or a shifted line; a game starting in under ${R.startMinMin} min or over ${R.startMaxH} h away; a payout outside ${R.minX}x–${R.maxX}x; a slip the box scores can't settle.`,
     `<b>Edge:</b> at least ${pct(R.evBase)} for two legs, ${pct(R.evPerLeg)} more for each leg past two, ${pct(R.evLong)} more for a payout over ${R.evLongX}x. Over ${pct(R.evMax)} is passed: the likelier story is a wrong fair value (a stale leg, news). If the other book paid more for the same slip in the last ${R.betterMin} min, it is taken there, not here.`,
     `<b>Limits:</b> one ticket per slip, ever, on either book. On one player in one game: ${R.perPlayer} tickets, and never the same stat and side twice. On one game: ${R.perGame} tickets and ${R.perGameUnits} units at risk. Everything open: ${Math.round(R.openShare * 100)}% of the bankroll. At most ${R.perPass} new tickets a pass, those furthest above their floor first.`,
+    `<b>Reprice:</b> each open ticket's slip is asked again on its book (as a board row's ↻) every 30 min, or now with ↻. Every later price, from a reprice or a pass, goes on its EV trail; the last one before the start is its close.`,
     `<b>Stake:</b> quarter Kelly in $${R.unit} units, as the boards' wager, one unit at most.`,
     `<b>Results</b> off ESPN's box scores, about three hours after the start: a player who didn't play, a push, or a leg not found is void, and so is a ticket not settled in ${R.voidAfterDays} days. <b>CLV</b>: the same book's price for the slip at its last pass before the start, against the price taken.`,
   ].map(t => `<p>${t}</p>`).join("");
@@ -152,13 +169,27 @@ async function poll() {
     if (r.ok) { S = j; $("lock").style.display = "none"; $("wrap").style.display = ""; render(); }
     else $("upd").textContent = j.error || `error ${r.status}`;
   } catch (_) { $("upd").textContent = "No connection: trying again."; }
-  TIMER = setTimeout(poll, document.visibilityState === "visible" ? 30000 : 120000);
+  TIMER = setTimeout(poll, S && S.reprice ? 3000 : document.visibilityState === "visible" ? 30000 : 120000);
 }
 async function send(body) {
   const r = await fetch("/api/paper", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (r.ok) { S = j; render(); } else alert(j.error || `Not changed (${r.status})`);
 }
+$("rpall").onclick = async () => {
+  $("rpall").disabled = true;
+  const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: "{}" });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) { S = j; render(); clearTimeout(TIMER); TIMER = setTimeout(poll, 3000); } else { alert(j.error || `Not repriced (${r.status})`); render(); }
+};
+$("open").onclick = async e => {
+  const b = e.target.closest("[data-rp]");
+  if (!b) return;
+  b.disabled = true; b.textContent = "…";
+  const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ id: b.dataset.rp }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) { S = j; render(); } else { alert(j.error || `Not repriced (${r.status})`); b.disabled = false; b.textContent = "↻"; }
+};
 $("sw").onclick = () => S && send({ on: !S.on });
 $("reset").onclick = () => S && confirm("Start the paper account again at $25,000? Every ticket and decision is cleared.") && send({ reset: true });
 function lock(msg) { $("lock").style.display = ""; $("wrap").style.display = "none"; $("lockmsg").textContent = msg || ""; }

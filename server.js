@@ -4059,14 +4059,26 @@ function nvPaperAuth(req, res) {
   const kc = nvCheck(req, 'kalshi');
   return kc.ok ? kc.acct : nvDeny(res, kc);
 }
-app.get('/api/paper', (req, res) => { const a = nvPaperAuth(req, res); if (a) res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner })); });
+app.get('/api/paper', (req, res) => { const a = nvPaperAuth(req, res); if (a) res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP })); });
+// POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
+// polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
+app.post('/api/paper/reprice', async (req, res) => {
+  const a = nvPaperAuth(req, res);
+  if (!a) return;
+  const id = req.body && req.body.id ? String(req.body.id) : null;
+  if (NV_PAPER_RP) return res.status(429).json({ error: `A reprice is running (${NV_PAPER_RP.done} of ${NV_PAPER_RP.total}).` });
+  if (id && !PAPER.toReprice({ ids: [id] }).length) return res.status(409).json({ error: 'That ticket is settled or its game has started.' });
+  const run = nvPaperReprice(id ? { ids: [id] } : {});
+  if (id) await run;
+  res.json(Object.assign(PAPER.view(), { owner: !KA.count() || !!a.owner, reprice: NV_PAPER_RP }));
+});
 app.post('/api/paper', (req, res) => {
   const a = nvPaperAuth(req, res);
   if (!a) return;
   if (KA.count() && !a.owner) return res.status(403).json({ error: 'Only the owner switches or resets the paper account.' });
   const b = req.body || {};
   PAPER.set({ on: typeof b.on === 'boolean' ? b.on : undefined, reset: b.reset === true });
-  res.json(Object.assign(PAPER.view(), { owner: true }));
+  res.json(Object.assign(PAPER.view(), { owner: true, reprice: NV_PAPER_RP }));
 });
 
 // My bets on the scanner page are kept in each browser only (Max, 11-16:
@@ -4088,8 +4100,9 @@ let NV_REQUOTE = false;
 // cb(error text or null, the new row, http status for the error)
 // kalshi: a Ladder row is also asked of Kalshi (the request carried the Kalshi passcode).
 // acct: the caller (a Kalshi group): a Kalshi or Polymarket row, and a Ladder row's Kalshi ask, are asked on their key.
-function nvRequote(league, wide, key, cb, kalshi, acct) {
-  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);   // (a row since taken off: its kept copy, for a list someone is still reading)
+// rowIn: the row to price, where it is not the board's (a paper ticket's own copy of the row it was taken off).
+function nvRequote(league, wide, key, cb, kalshi, acct, rowIn) {
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = rowIn || nvRowOf(league, wide, key);   // (a row since taken off: its kept copy, for a list someone is still reading)
   if (!row) return cb('that slip is no longer on the board', null, 404);
   const onKalshi = nvKalshi(league), onPx = nvPx(league);   // ProphetX too since 12-3 (Max: "dont treat any board different than the other")
   if (NV_OWN_SCRIPT[league] && !onKalshi && !onPx) return cb('one slip can\'t be re-priced on this board: press Fetch', null, 400);
@@ -5720,6 +5733,33 @@ function nvPaperPass(league, wide, B) {
   } catch (e) { console.log('[paper] pass not decided: ' + e.message); }
 }
 setTimeout(() => PAPER.grade().catch(() => {}), 60000).unref();
+// Reprice (Max, 12-4: "add reprice so I can see if EV is moving with you"): the open tickets' slips asked again, one at a
+// time, as a board row's ↻ (nvRequote, on the pooled keys; a combo already made costs nothing of the week's allowance).
+// Each answer goes on the ticket's EV trail. From the page (one ticket, or all), and by itself every 30 minutes for the
+// tickets no pass or reprice has priced in the last 20. At most 25 tickets a round.
+let NV_PAPER_RP = null;   // the round running: { started, total, done }
+const nvPaperOne = t => new Promise(done => {
+  const row = t.row || nvRowOf(t.board, false, t.key);
+  if (!row) return done({ why: 'the slip is no longer on the board, and the ticket kept no copy of it' });
+  nvRequote(t.board, false, t.key, (why, r, code) => done({ why, r, code }), false, null, row);
+});
+async function nvPaperReprice(o) {
+  if (NV_PAPER_RP) return false;
+  const list = PAPER.toReprice(o).slice(0, 25);
+  if (!list.length) return true;
+  NV_PAPER_RP = { started: Date.now(), total: list.length, done: 0 };
+  try {
+    for (const t of list) {
+      let a = null;
+      for (let i = 0; i < 30; i++) { a = await nvPaperOne(t); if (a.code !== 429) break; await new Promise(r => setTimeout(r, 2000)); }   // a board's ↻ is running: wait for it
+      PAPER.mark(t.id, a.r, a.why);
+      NV_PAPER_RP.done++;
+    }
+  } catch (e) { console.log('[paper] reprice stopped: ' + e.message); }
+  NV_PAPER_RP = null;
+  return true;
+}
+setInterval(() => { if (!NV_PAPER_RP) nvPaperReprice({ fresh: 20 }); }, 30 * 60000).unref();
 setInterval(() => PAPER.grade().catch(e => console.log('[paper] grading stopped: ' + e.message)), 10 * 60000).unref();
 async function nvLedgerGrade() {
   if (nvLb().grading) return;
