@@ -34,10 +34,34 @@ is updating the board, that can only be a good thing").
 7. **With no members, nothing changes.** Every route, page and file behaves as it does now: a
    Fetch empties a Kalshi board first, and a pass removes the rows it didn't price.
 
+## Each person's own bets (12-4)
+
+Max, 12-4: "let's let people log in to their own Pikkit as well. Some of them like the tracking", then
+"We need to add user id in bet database". Every account has its own **book** (`server.js`, `nvLb`):
+its ledger, its Pikkit session, and the jobs that keep them up to date.
+
+- **Files:** the owner's are `bet_ledger.json` and `pikkit_session.json`, as before. A member's are
+  `bet_ledger.m_<id>.json` and `pikkit_session.m_<id>.json` (mode 600). The session ID is never
+  sent to a page or written to the log.
+- **Requests:** Bet history, Open bets, the Kalshi positions strip and every Pikkit route
+  (connect, sync, history, test) answer in the caller's own book. The account comes from the
+  Kalshi passcode, set per request by a middleware (`AsyncLocalStorage`).
+- **What goes into a book:** a member's "I bet" notes, their Bet button buys (Kalshi and
+  Polymarket), their Pikkit sync, and their Kalshi and Polymarket history and settlements. The
+  history and settlements are read with the member's own keys.
+- **Background jobs** (closing prices, box scores, results, trims) go round every book.
+- **The database:** `bets` has an `acct` column, `'owner'` or the member's id. Its key is
+  `(acct, id)`, so two people holding the same combo are two rows. Rows from before are the
+  owner's. A member taken out loses their files and their rows.
+- **Pikkit's limits stay one for the server** (Pikkit limits our address): the budget, the
+  pacing and a 429's pause, kept in `pikkit_limits.json`. A session's 401/403 refusal is its own
+  book's. The boards' Pikkit prices (the Sportsbooks button, the read-ahead, the SGP and lines
+  probes) use the owner's session.
+
 ## Owner only (as today)
 
-- Bet history, Open bets' Kalshi account, Pikkit, settlements, the database, and Clear all on
-  the shared boards. A member's bets are not written into the owner's ledger.
+- The database's numbers (`/api/nba/db`), the Pikkit SGP and lines probes, and Clear all on the
+  shared boards.
 - A member with no Polymarket key can read the Polymarket boards but not start a Polymarket pass
   or bet there (the owner's Polymarket account is never used for a member).
 
@@ -201,3 +225,10 @@ their Polymarket key, or removes the owner's Polymarket key when they have none.
   routes refused; Fetch all 4 books on the pool's freshest keys, not the caller's; Polymarket
   Fetch refused without a Polymarket key; leaving and removing; no key
   in any answer, file or log line. Last line `ALL KALSHI GROUP E2E CHECKS PASS`.
+- `node scripts/bet_books_e2e.js`: each person's own bets, on a real server with the same stand-in
+  Python and a stand-in Pikkit. The owner and a member each connect and sync their own Pikkit (each
+  ask on that person's session); each ledger holds only its own bets; a note, a Bet button buy and
+  the Kalshi history go in the caller's book, read on the caller's key; the files are separate
+  (600); removing a member removes their files and their database rows; no session ID in any
+  answer or log line. With `BETBOOKS_PG=postgres://...` it also checks the `bets` table (each row
+  under its account). Last line `ALL BET BOOK E2E CHECKS PASS`.

@@ -3,8 +3,10 @@
 // help ... I want everyone to survive a rebuild. Make a database with all my bets. Host in railway").
 // Postgres on Railway, reached through DATABASE_URL. Without that variable (a local run, a test) every call
 // here does nothing and the server runs as before.
-//   bets   every bet of the ledger (bet_ledger.json stays the working copy; this is the copy a rebuild can't lose,
-//          and what the ledger is read back from where the file is gone)
+//   bets   every bet of the ledgers (bet_ledger.json stays the working copy; this is the copy a rebuild can't lose,
+//          and what the ledger is read back from where the file is gone). acct is whose bet it is: 'owner', or a
+//          Kalshi group member's id (kalshiAccounts.js; 12-4: "We need to add user id in bet database"). A bet is
+//          known by (acct, id): two accounts can hold the same combo, or sync the same Pikkit bet.
 //   slips  every slip a scan has priced, once a game: its legs, and whether it won (graded off the box scores)
 //   scans  every reading of a slip: when, on which board, its fair chance and what each book paid
 // scan_ev (a view) is the three together: one line a reading, with the slip's result and the EV it showed.
@@ -22,6 +24,16 @@ CREATE TABLE IF NOT EXISTS bets (
   at timestamptz, starts timestamptz, stake double precision, x double precision, p0 double precision,
   res text, pnl double precision, data jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS bets_sig ON bets (sig);
+-- acct: whose bet (12-4): the bets kept before it are the owner's
+ALTER TABLE bets ADD COLUMN IF NOT EXISTS acct text NOT NULL DEFAULT 'owner';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+                  WHERE i.indrelid = 'bets'::regclass AND i.indisprimary AND a.attname = 'acct') THEN
+    ALTER TABLE bets DROP CONSTRAINT IF EXISTS bets_pkey;
+    ALTER TABLE bets ADD PRIMARY KEY (acct, id);
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS bets_acct_at ON bets (acct, at);
 CREATE TABLE IF NOT EXISTS slips (
   id bigserial PRIMARY KEY, sig text NOT NULL, day text NOT NULL, lg text, player text, team text, label text,
   kind text, legs jsonb, starts timestamptz, row jsonb, res text, graded timestamptz, note text,
@@ -169,58 +181,72 @@ async function slipsOn(days, lgs) {
 }
 
 // ---- bets ----
-const SENT = new Map();   // id -> the bet as last sent, as text
-let SYNC = null;
-function syncBets(ledger, sigOf) {
-  if (!on || SYNC) return;
-  SYNC = setTimeout(async () => {
-    SYNC = null;
+// Each account's ledger is sent on its own (acct: 'owner' or a member's id), a few seconds after it changes.
+const SENT = new Map();   // acct + '\n' + id -> the bet as last sent, as text
+const SYNC = new Map();   // acct -> the send waiting
+const sentKey = (acct, id) => acct + '\n' + id;
+function syncBets(ledger, sigOf, acct) {
+  acct = String(acct || 'owner');
+  if (!on || SYNC.has(acct)) return;
+  const t0 = setTimeout(async () => {
+    SYNC.delete(acct);
     if (!(await init())) return;
     const up = [], seen = new Set();
     for (const b of Object.values(ledger)) {
       if (!b || !b.id) continue;
       seen.add(b.id);
       const t = JSON.stringify(b);
-      if (SENT.get(b.id) !== t) up.push({ id: b.id, sig: sigOf(b) || null, data: b, t });
+      if (SENT.get(sentKey(acct, b.id)) !== t) up.push({ id: b.id, sig: sigOf(b) || null, data: b, t });
     }
-    const gone = [...SENT.keys()].filter(id => !seen.has(id));
+    const pre = acct + '\n', gone = [...SENT.keys()].filter(k => k.startsWith(pre) && !seen.has(k.slice(pre.length))).map(k => k.slice(pre.length));
     try {
       for (let i = 0; i < up.length; i += 500) {
         const part = up.slice(i, i + 500);
-        await pool.query(`INSERT INTO bets (id, book, via, lg, player, label, sig, at, starts, stake, x, p0, res, pnl, data, updated)
-          SELECT b.id, d->>'book', d->>'via', d->>'lg', d->>'player', d->>'label', b.sig,
+        await pool.query(`INSERT INTO bets (acct, id, book, via, lg, player, label, sig, at, starts, stake, x, p0, res, pnl, data, updated)
+          SELECT $2, b.id, d->>'book', d->>'via', d->>'lg', d->>'player', d->>'label', b.sig,
                  to_timestamp((d->>'at')::double precision / 1000), to_timestamp(NULLIF((d->>'starts')::double precision, 0) / 1000),
                  (d->>'stake')::double precision, (d->>'x')::double precision, (d->>'p0')::double precision, d->>'res', (d->>'pnl')::double precision, d, now()
             FROM (SELECT j.id, j.sig, j.data AS d FROM jsonb_to_recordset($1::jsonb) AS j(id text, sig text, data jsonb)) b
-          ON CONFLICT (id) DO UPDATE SET book = EXCLUDED.book, via = EXCLUDED.via, lg = EXCLUDED.lg, player = EXCLUDED.player, label = EXCLUDED.label, sig = EXCLUDED.sig,
+          ON CONFLICT (acct, id) DO UPDATE SET book = EXCLUDED.book, via = EXCLUDED.via, lg = EXCLUDED.lg, player = EXCLUDED.player, label = EXCLUDED.label, sig = EXCLUDED.sig,
             at = EXCLUDED.at, starts = EXCLUDED.starts, stake = EXCLUDED.stake, x = EXCLUDED.x, p0 = EXCLUDED.p0, res = EXCLUDED.res, pnl = EXCLUDED.pnl, data = EXCLUDED.data, updated = now()`,
-          [JSON.stringify(part.map(u => ({ id: u.id, sig: u.sig, data: u.data })))]);
-        for (const u of part) SENT.set(u.id, u.t);
+          [JSON.stringify(part.map(u => ({ id: u.id, sig: u.sig, data: u.data }))), acct]);
+        for (const u of part) SENT.set(sentKey(acct, u.id), u.t);
       }
-      if (gone.length) { await pool.query('DELETE FROM bets WHERE id = ANY($1)', [gone]); for (const id of gone) SENT.delete(id); }
-      if (up.length || gone.length) console.log('[db] bets: ' + up.length + ' kept' + (gone.length ? ', ' + gone.length + ' removed' : ''));
+      if (gone.length) { await pool.query('DELETE FROM bets WHERE acct = $2 AND id = ANY($1)', [gone, acct]); for (const id of gone) SENT.delete(sentKey(acct, id)); }
+      if (up.length || gone.length) console.log('[db] bets' + (acct === 'owner' ? '' : ' (member ' + acct + ')') + ': ' + up.length + ' kept' + (gone.length ? ', ' + gone.length + ' removed' : ''));
     } catch (e) { say('bets not kept', e); }
   }, 3000);
-  if (SYNC.unref) SYNC.unref();
+  if (t0.unref) t0.unref();
+  SYNC.set(acct, t0);
 }
 // Bets let go for good (server.js nvPikkitDrop: the imports retired): out of the table whether or not this
-// process sent them (syncBets removes only those it sent since it started).
-async function dropBets(ids) {
+// process sent them (syncBets removes only those it sent since it started). One account's.
+async function dropBets(ids, acct) {
+  acct = String(acct || 'owner');
   if (!ids || !ids.length || !(await init())) return 0;
-  try { const r = await pool.query('DELETE FROM bets WHERE id = ANY($1)', [ids]); for (const id of ids) SENT.delete(id); return r.rowCount || 0; }
+  try { const r = await pool.query('DELETE FROM bets WHERE acct = $2 AND id = ANY($1)', [ids, acct]); for (const id of ids) SENT.delete(sentKey(acct, id)); return r.rowCount || 0; }
   catch (e) { say('bets not removed', e); return 0; }
 }
-async function loadBets() {
+// Every bet of one account (a member taken out of the group: their bets go with their keys).
+async function dropAcct(acct) {
+  acct = String(acct || '');
+  if (!acct || acct === 'owner' || !(await init())) return 0;
+  const t = SYNC.get(acct); if (t) { clearTimeout(t); SYNC.delete(acct); }
+  for (const k of [...SENT.keys()]) if (k.startsWith(acct + '\n')) SENT.delete(k);
+  try { return (await pool.query('DELETE FROM bets WHERE acct = $1', [acct])).rowCount || 0; } catch (e) { say('bets not removed', e); return 0; }
+}
+async function loadBets(acct) {
   if (!(await init())) return [];
-  try { return (await pool.query('SELECT data FROM bets')).rows.map(r => r.data); } catch (e) { say('bets not read', e); return []; }
+  try { return (await pool.query('SELECT data FROM bets WHERE acct = $1', [String(acct || 'owner')])).rows.map(r => r.data); } catch (e) { say('bets not read', e); return []; }
 }
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
   const [b, s, c] = await Promise.all([
-    q(`SELECT count(*)::int AS n, count(res)::int AS settled, min(at) AS first, max(at) AS last FROM bets`),
+    q(`SELECT count(*)::int AS n, count(res)::int AS settled, min(at) AS first, max(at) AS last,
+              COALESCE((SELECT jsonb_object_agg(acct, n) FROM (SELECT acct, count(*)::int AS n FROM bets GROUP BY acct) a), '{}'::jsonb) AS by_acct FROM bets`),
     q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE res = 'won')::int AS won, count(*) FILTER (WHERE res = 'lost')::int AS lost FROM slips`),
     q(`SELECT count(*)::int AS n, min(at) AS first, max(at) AS last FROM scans`)]);
   return { on: true, bets: b, slips: s, scans: c, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
