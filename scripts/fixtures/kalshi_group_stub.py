@@ -11,8 +11,10 @@
 #                                begins, given STUB_POS_SECS seconds later (a slow read, to have one under way when a bet goes in)
 #   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
-#                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between).
-#                                A single board (--league cbb, nhl, polycbb): its events name no board, as the real scripts'.
+#                                a pass: two rows a build (the NBA scan is one board since 12-4: its events name no
+#                                board, its rows their build; keys still start with the old board's name), keyed by the
+#                                account, a "builds" event, then done (STUB_SECS between). A single board (--league cbb,
+#                                nhl, polycbb) is the same with no build.
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
 import json, os, sys, time
@@ -83,13 +85,17 @@ elif "--history" in args or "--positions" in args:
 elif "--json" in args and arg("--league"):
     note()
     league, shard = arg("--league"), arg("--shard")
-    groups = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri"], "polynbaall": ["kalshipolynba3", "kalshipolynba"]}
-    boards, single = groups.get(league, ["kalshi" + league]), league not in groups
-    tag = lambda b: {} if single else {"board": b}   # noqa: E731
+    groups = {}   # (no group of boards is asked here now: the NFL tabs aren't in the e2e)
+    nba = {"nbaall": ["kalshinba3", "kalshinba", "kalshinbatri"], "polynbaall": ["kalshipolynba3", "kalshipolynba"]}
+    builds = {"kalshinba3": "pts3", "kalshinba": "pairs", "kalshinbatri": "three", "kalshipolynba3": "pts3", "kalshipolynba": "pairs"}
+    boards, single = groups.get(league) or nba.get(league) or ["kalshi" + league], league not in groups
+    tag = lambda b: {"build": builds[b]} if b in builds else {} if single else {"board": b}   # noqa: E731
+    if league in nba:
+        print(json.dumps({"type": "builds", "counts": {builds[b]: [2, 2] for b in boards}}), flush=True)
     who = acct or "owner"
     now = time.time()
-    for b in boards:
-        print(json.dumps(dict({"type": "start", "total": 2, "players": 1}, **tag(b))), flush=True)
+    for b in boards if not single else boards[:1]:   # (one board: one start, for all its rows)
+        print(json.dumps(dict({"type": "start", "total": 2 * (1 if not single else len(boards)), "players": 1}, **({} if single else tag(b)))), flush=True)
     miss = None
     try:
         miss = open(os.environ["STUB_MISS"]).read().strip() if os.environ.get("STUB_MISS") else None
@@ -99,7 +105,7 @@ elif "--json" in args and arg("--league"):
         for i in range(2):
             key = f"{b}-{who}-{i}"
             if key == miss:   # asked by this part (its own share), no price
-                print(json.dumps(dict({"type": "miss", "key": key, "why": "no maker answered"}, **tag(b))), flush=True)
+                print(json.dumps(dict({"type": "miss", "key": key, "why": "no maker answered"}, **({} if single else tag(b)))), flush=True)
                 continue
             print(json.dumps(dict(tag(b), **{"type": "row", "key": key, "player": f"Player {who} {i}", "label": "Pts o20.5 + 3s o2.5",
                               "ev": 0.06 + i / 100, "qk": 1, "wager": 250, "j": 0.3, "slip_x": 3.6, "r": 0.3, "at": now,

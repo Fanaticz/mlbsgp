@@ -305,6 +305,7 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
+import nba_builds  # noqa: E402  the NBA builds list
 import novig  # noqa: E402
 import price  # noqa: E402  shrunk_r
 import sgp  # noqa: E402  joint, american, prob, load
@@ -2251,8 +2252,15 @@ def nba_team_candidates(d, by, a):
             for shape, ls, r, n in nba_game_shapes(g, T):
                 out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
     if a.team in ("all", "props"):
+        # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total
+        # with best players", each team's best "By tonight's points line"). His points or PRA main line with his team's
+        # spread (the top scorer), or with the game total or his team's total (the top two): his Over with the side
+        # that goes with it, his Under with the other. Asked at the line data's r for his role and tonight's spread
+        # where |r| is nba_builds.STAR_R or more. Until 12-4 this was any player at r 0.42 or better, the spread only:
+        # 2 slips that night.
         markets = novig.fetch("NBA", NBA_TEAM_STATS)
         key = {novig.norm(n): n for n in by}
+        seen = []   # (player, his game, his team, his ladder) for everyone with lines tonight
         for nm in sorted({novig.player_name(m) for m in markets}):
             p = by.get(key.get(novig.norm(nm)))
             eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
@@ -2266,46 +2274,47 @@ def nba_team_candidates(d, by, a):
                 # plays the fourth quarter): Novig quoted Collier's PRA with
                 # Utah +15.5 as if they moved apart, 11-13.
                 continue
-            me, them = ("fav", "dog") if team == g["fav"] else ("dog", "fav")
-            my_spread = -g["spread"] if me == "fav" else g["spread"]
             _, rows = novig.ladder(markets, nm)
             kalshi_blend(nm, rows, a.max_spread)
-            mine = []
-            for s in NBA_TEAM_STATS:
-                ok = [r for r in rows.get(s, []) if usable(r, a.max_spread)]
-                if not ok:
+            seen.append((p, eid, g, team, rows))
+        def pts_line(rows):   # his points main line tonight, or None
+            ok = [r for r in rows.get("pts", []) if usable(r, a.max_spread)]
+            return main_line(ok)["line"] if ok else None
+        lines = [((eid, team), p["athlete_id"], pts_line(rows)) for p, eid, g, team, rows in seen]
+        best = {n: nba_builds.best_players(lines, n) for n in (nba_builds.STAR_SPREAD_N, nba_builds.STAR_TOTAL_N)}
+        builds = (("star_spread", nba_builds.STAR_SPREAD_N, ("cover",)), ("star_total", nba_builds.STAR_TOTAL_N, ("over", "tt")))
+        for p, eid, g, team, rows in seen:
+            me, them = ("fav", "dog") if team == g["fav"] else ("dog", "fav")
+            my_spread = -g["spread"] if me == "fav" else g["spread"]
+            for build, n_best, evs in builds:
+                if p["athlete_id"] not in best[n_best].get((eid, team), []):
                     continue
-                main = main_line(ok)
-                if abs(main["fo"] - 0.5) > 0.13:
-                    continue
-                for ev, (kind, stat, whose) in NBA_PROP_LINES.items():
-                    if ev not in a.team_lines:
+                for s in nba_builds.STAR_STATS:
+                    ok = [r for r in rows.get(s, []) if usable(r, a.max_spread)]
+                    if not ok:
                         continue
-                    fit, r, n = nba_prop_r(T, s, nba_role(s, main), ev, my_spread)
-                    if fit is None:
+                    main = main_line(ok)
+                    if abs(main["fo"] - 0.5) > 0.13:
                         continue
-                    if fit < 0 and kind.endswith("cover"):   # goes against his own team covering
-                        if fit > -NBA_AGAINST_R or my_spread > -NBA_AGAINST_SPREAD:
+                    for ev in evs:
+                        kind, stat, whose = NBA_PROP_LINES[ev]
+                        fit, r, n = nba_prop_r(T, s, nba_role(s, main), ev, my_spread)
+                        if fit is None or abs(fit) < nba_builds.STAR_R:
                             continue
-                    elif abs(fit) < a.line_r:
-                        continue
-                    who = {"mine": me, "theirs": them}.get(whose)
-                    for over in (1, -1):   # his Over with the side that goes with it, his Under with the other
-                        way = over if r > 0 else -over
-                        if stat in ("cover", "h1cover"):
-                            k = (stat, who if way > 0 else {"fav": "dog", "dog": "fav"}[who], "over")
-                        else:
-                            k = (stat, who, "over" if way > 0 else "under")
-                        lb = nba_pick(g, k)
-                        if not lb:
-                            continue
-                        la = leg(s, main, over)
-                        la["text"] = leg_text(la)
-                        mine.append(row(g, eid, [la, lb], abs(r), n, kind, p["name"], p["athlete_id"], team=team, role=True,
-                                        line=ev, spread=my_spread, fit_r=abs(fit)))
-            # His --per highest-r pairings (a stat with a line), each as its Over and its Under slip.
-            best = sorted({(c["legs"][0]["stat"], c["line"]): c["r"] for c in mine}.items(), key=lambda kv: -kv[1])[:a.per]
-            out += [c for c in mine if (c["legs"][0]["stat"], c["line"]) in dict(best)]
+                        who = {"mine": me, "theirs": them}.get(whose)
+                        for over in (1, -1):   # his Over with the side that goes with it, his Under with the other
+                            way = over if r > 0 else -over
+                            if stat in ("cover", "h1cover"):
+                                k = (stat, who if way > 0 else {"fav": "dog", "dog": "fav"}[who], "over")
+                            else:
+                                k = (stat, who, "over" if way > 0 else "under")
+                            lb = nba_pick(g, k)
+                            if not lb:
+                                continue
+                            la = leg(s, main, over)
+                            la["text"] = leg_text(la)
+                            out.append(row(g, eid, [la, lb], abs(r), n, kind, p["name"], p["athlete_id"], team=team, role=True,
+                                           line=ev, spread=my_spread, fit_r=abs(fit), build=build))
     out.sort(key=lambda c: (c["starts"], -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"])))
     return out[:a.max] if a.max else out
 
@@ -3104,10 +3113,24 @@ def scan(a, emit):
         stats, rfun, a.tri, a.stars = (), None, 0, False
     else:
         d, by = sgp.load()
+        builds = getattr(a, "builds", False)
+        if builds:
+            # Every NBA build in one scan (nba_builds; Max, 12-4: "They should be builds. We don't really need to treat
+            # them that different"): his pairs (not his Points + Threes alone, and whatever his Points + Threes
+            # priced at: "All normal combo player props"), double-doubles, three of his own, teammates, steals +
+            # blocks, the game's lines and the best players with the spread and the total. Higher lines are not
+            # built (Max: drop them). Kalshi's books are read for the steals and blocks too.
+            KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi_series(), KXNBAPRA="pra"), True
         markets = novig.fetch(stats=(*novig.TYPES, "dd") if a.ddm else tuple(novig.TYPES))
         cands, ctx = candidates(markets, d, by, a)
         if a.scope != "ladder" and a.mates:   # not under --tier: the NBA board runs at --tier 1
             cands = cands + nba_mate_candidates(markets, ctx)
+        if builds:
+            a.team = "all"
+            cands = cands + nba_team_candidates(d, by, a)
+            per, a.per = a.per, 2   # each player's two best steals / blocks slips, as on its own scan
+            cands = cands + stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a)
+            a.per = per
         stats, rfun = STATS, lambda p, x, y: price.shrunk_r(d, by, p, x, y)[0]
     # Everything else waits for the main-line Points + Threes quotes: a player
     # whose best one isn't above --gate (0%: above fair) gets nothing more
@@ -3322,6 +3345,8 @@ def scan(a, emit):
                         c["at"] = at0                   # ... and as old as it is: a wait on the catalog does not make it new
         with lock:
             if quote:
+                if a.league == "nba":
+                    nba_builds.tag(c)   # the build it is (the pages filter by it)
                 rows.append(c)
                 emit(dict(c, type="row"))
             else:
@@ -3385,6 +3410,12 @@ def scan(a, emit):
     save_asked(a.league, asked_now)
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
     return rows
+
+
+def scan_kalshi_series():
+    """Kalshi's NBA prop series with its steals and blocks ones (scan_kalshi, imported here only when needed)."""
+    import scan_kalshi
+    return dict(scan_kalshi.SERIES, **scan_kalshi.STOCK_SERIES)
 
 
 def main():
@@ -3568,14 +3599,23 @@ def main():
             a.tier = 1
     if a.kalshi and a.scope != "ladder":
         raise SystemExit("--kalshi is for --scope ladder (and --requote of a Ladder row)")
-    if a.scope == "main":
+    # NBA with no --kind, --scope or --tier: every NBA build (nba_builds), in one scan. 12-4 (Max: "All normal combo
+    # player props", "They should be builds") ends the main scope's one ask a player (Max, 11-10: every quote is an
+    # auction the pricers see, and plays were being repriced while the wider scans ran). Higher lines are not built.
+    a.builds = a.league == "nba" and a.kind == "all" and a.scope == "main" and not a.tier
+    if a.builds:
+        a.scope, a.ladder, a.gate = "all", False, -100.0
+        a.pr = a.pr and True   # Points + Rebounds for every player (main scope's rule), beside the other pairs
+        if a.star_pts:   # Three of his own: every scorer whose main points line is 19.5+ (nba_builds), not 26.5+ alone
+            a.star_pts = min(a.star_pts, 19.5)
+    elif a.scope == "main":
         # Max, 11-10: every quote is an auction the pricers see, and plays were
         # being repriced while the wider scans ran. One ask per player.
         a.tri, a.ladder, a.dd = 0, False, False
         if a.league == "nba":
             a.tier = 1
-    # Points + Rebounds for every player is the NBA board's slip (main scope); --scope all keeps its own rule (big men).
-    a.pr = a.pr and a.league == "nba" and a.scope == "main"
+    # Points + Rebounds for every player is the NBA board's slip (main scope, and every build); --scope all keeps its own rule (big men).
+    a.pr = a.pr and a.league == "nba" and (a.scope == "main" or a.builds)
 
     if a.json:
         out = threading.Lock()

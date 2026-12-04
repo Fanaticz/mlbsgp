@@ -12,7 +12,7 @@ that different", then the list:
 
 Then: "I want you to redo/rethink then rewrite how we look and think about builds for NBA."
 
-This is the plan. Nothing in it is built yet.
+This was the plan. Steps 1 to 5 were built on 12-4 (see "Where it stands" at the end, and CHANGES.md).
 
 ## What we have now, and why it's a mess
 
@@ -73,7 +73,7 @@ list, on its own markets, at the same fair value. That's the whole idea; everyth
 
 ## The NBA builds
 
-The same on every book, unless the book can't.
+The same on every book, unless the book can't. (Higher lines, Novig's Ladder, was the eleventh: dropped, Max 12-4.)
 
 | # | Build | Legs | Who | r |
 | --- | --- | --- | --- | --- |
@@ -87,7 +87,6 @@ The same on every book, unless the book can't.
 | 8 | **Game lines** | team totals, game total, spread, moneyline with each other (29 shapes at r ≥ 0.30) | every game | the line data |
 | 9 | **Best player + spread** | a team's best player's points or PRA with his team's spread (Over with cover, Under with the other side) | each team's top scorer | the line data, by his role and the spread |
 | 10 | **Best players + total** | the best players' points or PRA with the game total or their team's total | each team's top two scorers | the line data |
-| 11 | **Higher lines** | Points + 3s above his main line | shooters at r ≥ 0.70 | his own, shifted (Novig only: the others list few far lines) |
 
 The same cuts on every build and every book:
 - each leg 30% to 70% (game lines: within 13 points of 50%);
@@ -124,7 +123,7 @@ What changes from today:
 ## How the rewrite goes
 
 Each step is shipped and checked on its own; nothing is switched off before its replacement works.
-1. **The list** (`nba_builds.py`): the eleven builds as data and rules. Today's builders move in, unchanged in
+1. **The list** (`nba_builds.py`): the ten builds as data and rules. Today's builders move in, unchanged in
    what they build. A check prints, for a saved slate, what each book builds under each build, beside what it
    builds today.
 2. **The readers**: every book's NBA markets in one shape (the Kalshi, Polymarket and ProphetX readers already
@@ -136,10 +135,21 @@ Each step is shipped and checked on its own; nothing is switched off before its 
 5. **Pages**: build chips, one NBA tab a book; the words.
 6. **Ranking by record**: the allowance ordered by each build's EV history on that book (`scan_ev`).
 
-## For Max to decide
+## Max's choices (12-4)
 
-1. **Kalshi's allowance.** Everything in one queue by value (the plan), or a fixed share for each build?
-2. **Best player(s).** A team's top scorer for build 9 and its top two for build 10, by tonight's points line? Or
-   a list of stars, like the three-leg build's `STARS`?
-3. **Higher lines.** Kept as Novig's own build, or dropped from the list?
-4. **The old tabs.** Kept for a week beside the one NBA tab, or replaced at once?
+1. **Kalshi's allowance**: one queue, best expected value first. No build is switched off by hand.
+2. **Best player(s)**: by tonight's points line. Star + spread is each team's top scorer; stars + total is its top two.
+3. **Higher lines**: dropped. The Ladder build and tab go.
+4. **The old tabs**: replaced at once by one NBA tab a book.
+
+## Where it stands (12-4)
+
+- **Built**: the list (`nba_builds.py`); one NBA scan a book (Novig `scan.py --league nba`, Kalshi and Polymarket
+  `--league nbaall`, ProphetX `scan_prophetx.py`), every row tagged with its build; one queue a book on Kalshi and
+  Polymarket, ranked by each slip's last EV there (`nba_ev_<book>.json`, kept 3 days), with new slips taking turns
+  across builds; one NBA board a book on the server (`kalshinbaall`, `kalshipolynbaall`); the build picker on every
+  NBA tab and on Compare.
+- **Not yet**: ProphetX builds 1, 2, 3, 6 and 8 only (`nba_builds.CANT`). Ranking reads the scan's own file, not the
+  database's `scan_ev` (step 6). The words "board" and "pass" are still on many pages.
+- **Polymarket's allowance** (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"): 400 slips
+  a scan, 100 of them new, against Kalshi's 1,500 and 600 a key. `--allow` and `--new-max` change it.

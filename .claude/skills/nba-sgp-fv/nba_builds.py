@@ -1,0 +1,239 @@
+"""The NBA builds: one list, every book (Max, 12-4: "They should be builds. We don't really need to treat them that
+different", then "I want you to redo/rethink then rewrite how we look and think about builds for NBA").
+
+A build is a kind of SGP. Every book (Novig, Kalshi, Polymarket, ProphetX) builds the same list on its own markets,
+at the same fair value, in one NBA scan; a build a book can't offer is left out, with the reason in CANT. The plan
+is docs/nba_builds_plan.md.
+
+  python3 nba_builds.py            # the list
+  python3 nba_builds.py --check    # each rule on made-up rows (prints PASS)
+
+Every slip a scan builds carries its build's id in "build" (tag), whichever builder made it, so the pages filter by
+build alike on every book and Compare can say which build a slip is.
+"""
+import sys
+
+# id, the name the pages show, what it joins, who it's for. In the order the pages list them.
+BUILDS = (
+    ("pts3", "Points + 3s", "his points and threes, Over + Over", "every rotation player"),
+    ("pairs", "Player pairs", "two of his points, rebounds, assists and threes", "every rotation player, r 0.15 or better"),
+    ("combined", "Combined stats", "a stat with a combined stat it is part of (points with PRA)", "every rotation player"),
+    ("dd", "Double-doubles", "his double-double with another of his legs", "a double-double at 25% or better"),
+    ("three", "Three of his own", "points with two of rebounds, assists and threes", "main points line 19.5 or higher"),
+    ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
+    ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
+    ("game", "Game lines", "team totals, the game total, the spread and the moneyline with each other", "every game"),
+    ("star_spread", "Best player + spread", "a team's best player's points or PRA with his team's spread", "each team's top scorer"),
+    ("star_total", "Best players + total", "the best players' points or PRA with the game total or their team's total", "each team's top two scorers"),
+)
+IDS = tuple(b[0] for b in BUILDS)
+NAME = {b[0]: b[1] for b in BUILDS}
+
+# What a book can't build, and why (the page says so).
+CANT = {
+    "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of"},
+    # (12-4: its NBA scan builds Points + 3s, pairs, combined stats, teammates and game lines; the rest are to come)
+    "prophetx": {b: "not built on ProphetX yet" for b in ("dd", "three", "stk", "star_spread", "star_total")},
+    "kalshi": {},
+    "polymarket": {},
+}
+
+# A team's best players, by tonight's points line (Max, 12-4: "By tonight's points line"): the top scorer for the
+# spread, the top two for the total.
+STAR_SPREAD_N, STAR_TOTAL_N = 1, 2
+# The r below which a star + line slip is not asked: under it the slip is two unrelated legs, which the other books'
+# own markets price as well as a parlay does.
+STAR_R = 0.10
+# The stats a best player's slip takes: points and points + rebounds + assists.
+STAR_STATS = ("pts", "pra")
+
+# A game line's leg, as any builder names its stat.
+SPREAD_STATS = {"cover", "h1cover", "ml", "h1ml", "win", "h1win"}
+TOTAL_STATS = {"tt", "tot", "h1tot", "over", "h1over"}
+GAME_STATS = SPREAD_STATS | TOTAL_STATS
+STOCK_STATS = {"stl", "blk", "stk"}
+COMBINED_STATS = {"pra", "pr", "pa", "ra"}
+
+
+def tag(c):
+    """The build a slip belongs to, from its legs and its builder's marks; also set on it as c["build"]."""
+    if c.get("build") in NAME:
+        return c["build"]
+    legs = c.get("legs") or []
+    stats = [L.get("stat") for L in legs]
+    kind = c.get("kind")
+    if kind == "game" or (stats and all(s in GAME_STATS for s in stats)):
+        b = "game"
+    elif any(s in GAME_STATS for s in stats):
+        b = "star_spread" if any(s in SPREAD_STATS for s in stats) else "star_total"
+    elif kind in ("mates", "mate") or " + " in str(c.get("player") or ""):
+        b = "mates"
+    elif any(s in STOCK_STATS for s in stats) or kind == "stocks":
+        b = "stk"
+    elif kind == "dd" or "dd" in stats or c.get("ddm") or c.get("tier") == 8:
+        b = "dd"
+    elif kind == "nest":
+        b = "combined"
+    elif len(legs) == 3:
+        b = "three"
+    elif sorted(stats) == ["pts", "tpm"]:
+        b = "pts3"
+    else:
+        b = "pairs"
+    c["build"] = b
+    return b
+
+
+def best_players(lines, n):
+    """{team: [player id, ...]}: each team's n highest points lines tonight. lines: [(team, player id, points line)]."""
+    by = {}
+    for team, pid, ln in lines:
+        if team and ln is not None:
+            by.setdefault(team, []).append((ln, pid))
+    return {t: [pid for _, pid in sorted(v, key=lambda x: -x[0])[:n]] for t, v in by.items()}
+
+
+# One queue a book, best expected value first (Max, 12-4: "One queue, best EV first"; Polymarket: "Well prob have to
+# skip some for poly. I only have 3k right now"). Each scan writes what each slip it priced paid against its fair
+# value (EV); the next scan ranks every slip of every build by that, so a slip that was +EV is asked again first, and
+# a build that keeps coming up short sinks on that book by itself. A slip never asked takes its build's average on
+# the book (0 when the build has no record yet, so new slips come ahead of known losers). The scan asks the best
+# `cap`, of which at most `new_max` never asked before: on Kalshi and Polymarket a new slip makes a new combo, and
+# combos are what each account is allowed a week (Kalshi 5,000 a key, Polymarket 3,000).
+EV_KEEP_S = 3 * 86400
+
+
+def ev_path(book):
+    import os
+    import tempfile
+    d = os.environ.get("NBA_DATA_DIR") or "/data/nba"
+    if not os.path.isdir(d):
+        d = tempfile.gettempdir()
+    acct = os.environ.get("KALSHI_ACCOUNT", "").strip()   # a Kalshi group member's key keeps its own (its combos are its own)
+    return os.path.join(d, f"nba_ev_{book}{'.' + acct if acct else ''}.json")
+
+
+def load_ev(book):
+    """{slip key: [when (unix s), EV, build]} from the last EV_KEEP_S, or {}."""
+    import json
+    import time
+    try:
+        with open(ev_path(book)) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    cut = time.time() - EV_KEEP_S
+    return {k: v for k, v in d.items() if isinstance(v, list) and len(v) == 3 and v[0] > cut} if isinstance(d, dict) else {}
+
+
+def save_ev(book, rows):
+    """This scan's priced slips (each with key, ev and its build) over the ones before; written whole and renamed."""
+    import json
+    import os
+    import time
+    got = {c["key"]: [time.time(), round(float(c["ev"]), 4), tag(c)] for c in rows if c.get("key") and isinstance(c.get("ev"), (int, float))}
+    if not got:
+        return
+    d = load_ev(book)
+    d.update(got)
+    path = ev_path(book)
+    try:
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(d, f, separators=(",", ":"))
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def rank(book, cands, cap=0, new_max=None, seen=None):
+    """The slips to ask, best expected value first: at most cap (0: all), of which at most new_max (None: no limit)
+    never asked on this book. Every slip is tagged with its build. seen: load_ev's answer (read here when None).
+    Returns (the slips kept, {build: [kept, built]})."""
+    seen = load_ev(book) if seen is None else seen
+    by_build = {}
+    for k, v in seen.items():
+        by_build.setdefault(v[2], []).append(v[1])
+    mean = {b: sum(v) / len(v) for b, v in by_build.items()}
+
+    lift = lambda c: (c.get("j") or 0) / max(1e-9, (c.get("legs_x") and 1 / c["legs_x"]) or 1)   # noqa: E731  the slip's chance over unrelated legs
+    # Never-asked slips take turns across builds (each build's highest lift first, then each one's second...), so a
+    # build with no record yet gets asked and earns one; by lift alone a low-r build (the best players with a line)
+    # would never come up.
+    turn, n_new = {}, {}
+    for c in sorted(cands, key=lift, reverse=True):
+        if c.get("key") not in seen:
+            b = tag(c)
+            turn[id(c)] = n_new.get(b, 0)
+            n_new[b] = turn[id(c)] + 1
+
+    def value(c):
+        b = tag(c)
+        v = seen.get(c.get("key"))
+        return (v[1], 0, lift(c)) if v else (mean.get(b, 0.0), -turn[id(c)], lift(c))
+    order = sorted(cands, key=value, reverse=True)
+    out, new = [], 0
+    for c in order:
+        if cap and len(out) >= cap:
+            break
+        if c.get("key") not in seen:
+            if new_max is not None and new >= new_max:
+                continue
+            new += 1
+        out.append(c)
+    counts = {}
+    for c in cands:
+        counts.setdefault(c["build"], [0, 0])[1] += 1
+    for c in out:
+        counts[c["build"]][0] += 1
+    return out, counts
+
+
+def _check():
+    bad = 0
+
+    def ok(cond, what):
+        nonlocal bad
+        print(("ok   " if cond else "FAIL ") + what)
+        bad += 0 if cond else 1
+    L = lambda s: {"stat": s}   # noqa: E731
+    ok(tag({"legs": [L("pts"), L("tpm")]}) == "pts3", "points + threes: Points + 3s")
+    ok(tag({"legs": [L("tpm"), L("pts")]}) == "pts3", "in either order")
+    ok(tag({"legs": [L("pts"), L("reb")]}) == "pairs", "points + rebounds: Player pairs")
+    ok(tag({"legs": [L("pts"), L("pra")], "kind": "nest"}) == "combined", "a combined-stat slip (Kalshi's nest)")
+    ok(tag({"legs": [L("dd"), L("ast")], "kind": "dd"}) == "dd", "a double-double slip")
+    ok(tag({"legs": [L("pts"), L("reb"), L("ast")], "tier": 8}) == "dd", "Novig's own double-double legs (tier 8)")
+    ok(tag({"legs": [L("pts"), L("reb"), L("ast")]}) == "three", "three of his own")
+    ok(tag({"legs": [L("pts"), L("pts")], "player": "A + B", "kind": "mates"}) == "mates", "teammates")
+    ok(tag({"legs": [L("stl"), L("pts")]}) == "stk", "steals with points")
+    ok(tag({"legs": [L("tt"), L("over")], "kind": "game"}) == "game", "a game's own lines")
+    ok(tag({"legs": [L("cover"), L("tt")]}) == "game", "game legs alone, no kind: game lines")
+    ok(tag({"legs": [L("pts"), L("cover")]}) == "star_spread", "points with the spread")
+    ok(tag({"legs": [L("pra"), L("over")]}) == "star_total", "PRA with the game total")
+    ok(tag({"legs": [L("pts"), L("tt")]}) == "star_total", "points with his team's total")
+    ok(tag({"legs": [L("pts"), L("tpm")], "build": "pairs"}) == "pairs", "a build the builder set is kept")
+    b = best_players([("DAL", 1, 24.5), ("DAL", 2, 18.5), ("DAL", 3, 26.5), ("SAS", 4, 22.5), ("SAS", 5, None)], 2)
+    ok(b == {"DAL": [3, 1], "SAS": [4]}, "best players: the highest points lines, a player with none left out")
+    ok(len(IDS) == 10 and len(set(IDS)) == 10, "ten builds, each once")
+    cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
+          {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
+          {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%
+          {"key": "d", "legs": [L("tt"), L("over")], "kind": "game", "j": 0.3, "legs_x": 4}]   # new, no record: 0
+    seen = {"a": [0, 0.12, "pts3"], "b": [0, -0.09, "pairs"]}
+    kept, n = rank("test", cs, seen=seen)
+    ok([c["key"] for c in kept] == ["a", "d", "b", "c"], "ranked: known +EV, then a build with no record, then the -9% ones")
+    cs2 = [{"key": f"g{i}", "legs": [L("tt"), L("over")], "kind": "game", "j": 0.3 - i / 100, "legs_x": 4} for i in range(3)] + \
+          [{"key": "s", "legs": [L("pts"), L("cover")], "j": 0.13, "legs_x": 4}]
+    kept, n = rank("test", cs2, cap=2, seen={})
+    ok([c["key"] for c in kept] == ["g0", "s"], "no record: new slips take turns across builds, the low-lift build too")
+    kept, n = rank("test", cs, cap=3, new_max=1, seen=seen)
+    ok([c["key"] for c in kept] == ["a", "d", "b"] and n["game"] == [1, 1] and n["pairs"] == [1, 2], "cap 3, one new slip: the second new one waits")
+    print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
+    return bad
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        sys.exit(1 if _check() else 0)
+    for i, name, legs, who in BUILDS:
+        print(f"{i:12s} {name:22s} {legs}  ({who})")
