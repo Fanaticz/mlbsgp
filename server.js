@@ -3511,8 +3511,13 @@ setInterval(nvCycleTick, 15000).unref();
 function nvTabDue(name, wide) {
   let last = 0, ended = 0;
   for (const l of nvTabBoards(name)) { const B = NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {}; last = Math.max(last, B.started || 0, B.finished || 0, B.stopped || 0); ended = Math.max(ended, B.finished || 0, B.stopped || 0); }
-  return { last: ended, due: last + NV_CYCLE_REST_MS - Date.now() };
+  return { last: ended, due: last + nvTabRest(name) - Date.now() };
 }
+// How long a tab rests between Auto-scan passes. Kalshi's, when Auto-scan would split it between two or more pooled keys:
+// three minutes (Max, 12-4: "is there a reason to ever stop scanning?"). A repeat pass reuses the combos already made
+// (0-6 new a pass in the logs), and its asks are spread over the keys. Everything else, and Kalshi on one key: ten.
+const NV_CYCLE_REST_POOLED_MS = 3 * 60 * 1000;
+const nvTabRest = name => (nvKalshi(name) && !nvPoly(name) && KA.count() && nvPassAccts('kalshi', NV_CYCLE_ROOM.kalshi).length >= 2 ? NV_CYCLE_REST_POOLED_MS : NV_CYCLE_REST_MS);
 // A Kalshi or Polymarket tab's header line: the account's new combos this week against its allowance, when the tab
 // was last priced, and when Auto-scan prices it next (auto: null when Auto-scan doesn't run it).
 // With a Kalshi group (acct: the caller): the pool's keys together (created / cap across keys), the caller's own

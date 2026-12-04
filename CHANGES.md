@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-04 session (Auto-scan: Kalshi every three minutes with two or more pooled keys)
+- **Kalshi's Auto-scan rest is three minutes when its passes are split between two or more pooled keys** (Max, 12-4: "is there a reason to ever stop scanning?", then "yes" to three minutes). `server.js`: `nvTabDue` now takes the rest from `nvTabRest(name)`. It is `NV_CYCLE_REST_POOLED_MS` (3 min) for a Kalshi tab (not Polymarket) when the group has a member and `nvPassAccts('kalshi', NV_CYCLE_ROOM.kalshi)` (the keys Auto-scan would split the pass between) holds two or more. Otherwise it is `NV_CYCLE_REST_MS` (10 min), as before. With one key, or no member, nothing changes. Polymarket (one key), ProphetX and Novig are unchanged. The tab header's "Auto-scan next … in N min" and the Scanner card read the same `nvTabDue`, so they show the shorter wait too.
+- Why: today's logs show a split Kalshi NBA pass takes 70-80 s and reuses almost every combo (0-6 new a pass), so the keys sat idle about 90% of the ten minutes. New games or moved lines cost combos the same at any pace. Auto-scan still holds when no key has 300 of its week left.
+- `public/scanner.html`: the Auto-scan note and the Kalshi switch's title say Kalshi's is three minutes with two or more pooled keys.
+- **Checked**: `node --check server.js`; `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`: all pass.
+- **Not checked**: no check covers Auto-scan's timing, so the three-minute rest is not seen running; nor how Kalshi or its market makers take three times the requests for quote.
 ## 2026-12-04 session (old slips come off after a finished pass, with the Kalshi group on too)
 
 - **A pass that runs to its end takes off the slips it didn't price** (Max, 12-4, Compare, with screenshots of
