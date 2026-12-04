@@ -36,6 +36,8 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   .sport-btn .sport-dot{opacity:.5;}
   .sport-btn.active{color:#0d0f14;border-color:var(--ac);}
   .sport-btn.active .sport-dot{opacity:1;}
+  /* A board tab fitted to the screen (fitFrame): the page does not scroll, the board in its frame does. */
+  html.frame-fit, html.frame-fit body{overflow:hidden;overscroll-behavior:none;}
 }
 .nav{display:flex;background:var(--s1);border-bottom:1px solid var(--b1);padding:0 24px;position:sticky;top:0;z-index:100;}
 .nav-tab{padding:13px 18px;font-size:13px;font-weight:500;cursor:pointer;border:none;background:transparent;color:var(--mu);border-bottom:2px solid transparent;font-family:'Inter',sans-serif;}
@@ -3527,13 +3529,20 @@ function getSportFromUrl(){
    page is the screen less 132px, a guess at the bar that left a dead strip under the frame on a phone, where
    the bar is shorter (Max, 12-1: only seeing 2 bets at once is bad). Measured here instead, when a tab opens
    and when the screen turns. A wider screen keeps the height it had. */
+/* The page itself then holds still: only the board scrolls (Max, 12-4, two screenshots a second apart: a swipe
+   on the board carried the whole page up under the clock, the tabs blurred behind the status bar). The frame
+   came out a few px taller than the screen, more under Safari's floating toolbar, and that was room to scroll. */
 function fitFrame(){
-  if(!window.matchMedia || !window.matchMedia('(max-width:760px)').matches) return;
-  var f = document.querySelector('.page.active > iframe'); if(!f) return;
+  var root = document.documentElement;
+  if(!window.matchMedia || !window.matchMedia('(max-width:760px)').matches){ root.classList.remove('frame-fit'); return; }
+  var f = document.querySelector('.page.active > iframe');
+  if(!f){ root.classList.remove('frame-fit'); return; }
   var h = Math.round(window.innerHeight - f.getBoundingClientRect().top - (window.scrollY || 0));
-  if(h > 240) f.style.height = h + 'px';
+  if(h > 240){ f.style.height = h + 'px'; root.classList.add('frame-fit'); window.scrollTo(0, 0); }
+  else root.classList.remove('frame-fit');
 }
 window.addEventListener('resize', fitFrame);
+window.addEventListener('load', fitFrame);
 window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });
 function setSport(sport){
   setTimeout(fitFrame, 0);
