@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-04 session (phone tabs a smidge lower)
+- **The top row of tabs on a phone sits 6px lower** (Max, 12-4, a screenshot of the Scanner/Novig/Kalshi row: "Move this down a smidge"). `public/index.html`, the `.sport-bar` rule under `@media (max-width:760px)`: the top padding is now the status bar's own space (`env(safe-area-inset-top)`, was that less 6px), and 10px past it on a phone with no notch (was 4px). The desktop bar is unchanged.
+- **Checked**: rendered `index.html` at a phone width in Chromium; the rule parses and the bar draws. Chromium has no safe-area inset, so that was the no-notch case (10px above the row).
+- **Not checked**: on an iPhone with the island, where the 6px comes from the inset. No script covers this page's layout.
+
 ## 2026-12-04 session (paper account: reprice and the EV trail)
 - **Reprice on the paper tickets** (Max, 12-4: "Can you add reprice so I can see if EV is moving with you"). `paperTrade.js`: each ticket keeps a copy of the row it was taken off (`copyRow`) and an EV trail (`marks`: `{ at, x, ev, fx, src }`, or `{ at, why }` when no price came; the last 40). `toReprice`, `mark`. `server.js`: `nvPaperReprice` asks each open ticket's slip again, one at a time, through a board row's ↻ (`nvRequote`, which takes the ticket's row as a new last argument `rowIn`, so a slip no longer on the board can still be asked; it runs on the pooled keys, and a combo already made costs nothing of the week's allowance). New `POST /api/paper/reprice { id? }`: one ticket, or every open one (at most 25 a round). By itself every 30 minutes for the tickets no pass or reprice has priced in the last 20. A started game is not repriced.
   - A later pass's price for the slip goes on the trail too (it used to set the close only). The last price before the start is the ticket's close (CLV), as before.
