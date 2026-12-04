@@ -244,6 +244,12 @@ let CARDS = [], TOP = [], RSCARDS = new Map();
 // this device's notes of Novig and ProphetX bets (the main tab's list, nbaScanMyBets), and the tracker's imported
 // bets. A bet made here is noted in that list as the main tab's own buttons note theirs, so the main tab shows it.
 let KPOS = [], PPOS = [], PPOS_OK = false, FBETS = [], SYNCED = {};
+// When each account was last read whole (the server's time of it, on this device's clock). A Bet button's bet is
+// counted from its note until a read made after it (Max, 12-4, "Bought: $100 at +672" on a slip while the header still
+// said "Nothing in yet": "This takes a while to sync"); from then on the account's position is it.
+let KPOS_AT = 0, PPOS_AT = 0;
+const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Date.now()) : 0);
+const pending = b => b.via === "button" && isKal(b.board) && b.at > (isPoly(b.board) ? PPOS_AT : KPOS_AT);
 const STK = new Map();   // a slip's typed stake, kept across redraws
 const BETSLS = "nbaScanMyBets";
 const isKal = l => String(l || "").startsWith("kalshi"), isPoly = l => String(l || "").startsWith("kalshipoly");
@@ -272,26 +278,32 @@ async function posLoad() {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
-      FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; }
+      FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
+      KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
   } catch (_) {}
   try {
     const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; }
+    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; PPOS_AT = Math.max(PPOS_AT, readAt(j)); }
   } catch (_) {}
   render();
 }
 setInterval(posLoad, 60 * 1000);
 window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
+// A position is on a card when every name of the card is in its title: a two-skater card's name ("Dylan Holloway +
+// Robert Thomas") is never in Kalshi's words for the combo whole ("yes Robert Thomas: 2+ …,yes Dylan Holloway: 1+ …"),
+// and its bets were counted nowhere (Max, 12-4: "Bought: $100 at +672", the header "Nothing in yet").
+const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };
 function onName(n) {
   const name = plain(n || "");
   if (name.length < 5) return { on: 0, lines: [] };
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && plain(x.title).includes(name));
-  // the notes of Novig, ProphetX and Polymarket bets (a Kalshi bet is its position; a Polymarket Bet button's note is
-  // its position too once the account has been read)
-  const notes = myBets().filter(b => b.stake > 0 && plain(b.player).includes(name) && (!isKal(b.board) || isPoly(b.board)) && !(isPoly(b.board) && b.via === "button" && PPOS_OK));
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, n));
+  // the notes of Novig, ProphetX and Polymarket bets, and of a Kalshi or Polymarket Bet button's until the account has
+  // been read since (pending): from then the bet is its position
+  const notes = myBets().filter(b => b.stake > 0 && plain(b.player).includes(name) &&
+    (b.via === "button" && isKal(b.board) ? pending(b) : !isKal(b.board) || isPoly(b.board)));
   const file = FBETS.filter(b => plain(b.player).includes(name));
-  const bkOf = b => (isPoly(b.board) ? "Polymarket" : /^px/.test(b.board || "") ? "ProphetX" : "Novig");
+  const bkOf = b => (isPoly(b.board) ? "Polymarket" : isKal(b.board) ? "Kalshi" : /^px/.test(b.board || "") ? "ProphetX" : "Novig");
   // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
   const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c)])
     .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c)]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c)]));

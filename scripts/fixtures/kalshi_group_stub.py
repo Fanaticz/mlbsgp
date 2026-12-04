@@ -7,6 +7,8 @@
 #                                ticker naming the account (KXMVE-<account or owner>-B1)
 #   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won)
 #   scan_polymarket.py --history / --positions   [] (nothing held)
+#   scan_kalshi.py --positions   [] (nothing held); with STUB_BETS (a file), one combo per --bet run when it
+#                                begins, given STUB_POS_SECS seconds later (a slow read, to have one under way when a bet goes in)
 #   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between).
@@ -53,6 +55,9 @@ elif script == "scan_books.py" or "--requote" in args:
 elif "--bet" in args:
     stake = json.load(sys.stdin).get("stake")
     note(stdin=stake)
+    if os.environ.get("STUB_BETS"):
+        with open(os.environ["STUB_BETS"], "a") as f:
+            f.write(f"{acct or 'owner'}\n")
     if os.environ.get("STUB_BETOK") == "1":
         print(json.dumps({"bet": {"ticker": f"KXMVE-{acct or 'owner'}-B1", "side": "yes", "x": 3.5, "contracts": 10, "stake": stake, "at": time.time()}}))
     else:
@@ -63,6 +68,15 @@ elif "--settlements" in args:
     print(json.dumps([{"ticker": f"KXMVE-{who}-H1", "title": f"history of {who}", "result": "yes", "yes": 10, "no": 0, "cost": 3.0, "fees": 0.1,
                        "revenue": 10.0, "at": int(time.time()) - 86400,
                        "legs": [{"id": "KXNBAPTS-26DEC03AAABBB-P20", "side": "yes"}, {"id": "KXNBA3PT-26DEC03AAABBB-P3", "side": "yes"}]}]))
+elif "--positions" in args and script == "scan_kalshi.py" and os.environ.get("STUB_BETS"):
+    note()
+    try:   # the account as it is when the read begins
+        with open(os.environ["STUB_BETS"]) as f:
+            n = len([l for l in f if l.strip()])
+    except OSError:
+        n = 0
+    time.sleep(float(os.environ.get("STUB_POS_SECS") or 0))
+    print(json.dumps([{"ticker": f"KXMVE-{acct or 'owner'}-P{i + 1}", "contracts": 10, "cost": 3.0, "fees": 0.1, "title": "stub", "legs": []} for i in range(n)]))
 elif "--history" in args or "--positions" in args:
     note()
     print("[]")

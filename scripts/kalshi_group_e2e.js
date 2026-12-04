@@ -11,7 +11,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), crypto = r
 const ROOT = path.join(__dirname, '..');
 const STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kgroup-e2e-'));
-const LOG = path.join(dir, 'stub.log'), MISS = path.join(dir, 'stub.miss');
+const LOG = path.join(dir, 'stub.log'), MISS = path.join(dir, 'stub.miss'), BETS = path.join(dir, 'stub.bets');
 const PORT = 20000 + Math.floor(Math.random() * 20000);
 const SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
 const PEM = '-----BEGIN RSA PRIVATE KEY-----\n' + crypto.randomBytes(300).toString('base64') + '\n-----END RSA PRIVATE KEY-----';
@@ -21,7 +21,7 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 
 function boot(extra) {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_MISS: MISS, STUB_SECS: '2',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_MISS: MISS, STUB_SECS: '2', STUB_BETS: BETS, STUB_POS_SECS: '1.5',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_OWNER_NAME: 'Max',
     POLYMARKET_KEY_ID: 'owner-poly', POLYMARKET_SECRET_KEY: 'owner-secret', DATABASE_URL: '' }, extra);
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -251,6 +251,18 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(r.s === 409 && /stub: not bet/.test(r.j.error), 'kshock\'s Bet reached the script');
     const bet = runs().find(x => x.args.includes('--bet'));
     ok(bet && bet.account === kid && bet.kid === 'KEY-AAAA-1111', 'and ran on kshock\'s key');
+
+    // ---- 5b. a read of the positions under way when a bet goes in is not the answer after it ----
+    // (Max, 12-4, Compare: "This takes a while to sync". The page's read 2.5 s after a bet joined a read begun before
+    // it, got the list from before the bet, and kept it a minute.)
+    const pos = () => call('GET', '/api/nba/kalshi-positions', 'kshock-pass');
+    const kbet = () => call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinba3', wide: false, key: row.key, stake: 5, x: 3.6 });
+    await kbet();   // (each bet, refused or not, makes the last read stale; the stub counts it as a combo held)
+    const before = pos();   // a read under way (the stub's takes 1.5 s)
+    await sleep(400);
+    await kbet();
+    const after = await pos(), n0 = (await before).j.positions.length;
+    ok(after.j.positions.length === n0 + 1 && after.j.at > 0, `the read asked for after a bet is made after it (${n0} before, ${after.j.positions.length} after)`);
 
     // ---- 6. Polymarket: needs your own key ----
     r = await call('GET', '/api/nba/novig-scan?league=kalshipolynbaall&min=-100&now=1', 'kshock-pass');

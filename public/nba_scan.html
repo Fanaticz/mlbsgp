@@ -966,6 +966,17 @@ let KPOS = [], KPOS_ERR = "", KPOS_OK = false;   // KPOS_OK: the account has bee
 // The Polymarket account's open combos (GET /api/nba/poly-positions), read on the Kalshi and Polymarket tabs alike:
 // one bankroll, so what is on a player on either book counts against his QK $ on both.
 let PPOS = [], PPOS_OK = false;
+// When each account was last read whole (the server's time of it, on this device's clock). A Bet button's bet is
+// counted in its player's header from its note until a read made after it (Max, 12-4, Compare: "Bought: $100 at +672"
+// on the slip, "Nothing in yet" above it: "This takes a while to sync"); from then the account's position is it.
+let KPOS_AT = 0, PPOS_AT = 0;
+const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Date.now()) : 0);
+const pendingBtn = b => b.via === "button" && KALSHI(b.board) && b.at > (POLY(b.board) ? PPOS_AT : KPOS_AT);
+// the notes a header counts: Novig's, Polymarket's and ProphetX's, and a Bet button's until its account is read (pendingBtn)
+// A position is on a card when every name of the card is in its title: a two-player card's name ("Dylan Holloway +
+// Robert Thomas") is never in Kalshi's words for the combo whole, and its bets were counted nowhere (Max, 12-4).
+const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };
+const COUNTED = b => (b.via === "button" && KALSHI(b.board) ? pendingBtn(b) : NOTED(b));
 const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 const rowLegKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" })));
 // A Ladder row is held on Kalshi through the markets its Kalshi look found (kalshi_legs, all Yes).
@@ -1041,13 +1052,13 @@ function placeBets(head, slips, card) {
   if (name.length < 5) return;
   const put = (test, v, x, bk) => { const c = slips.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat(kmineLine(v, x, bk))); };
   // the accounts' holdings on him, but one a Kalshi or Polymarket slip of the card holds (its In column says it)
-  for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && plain(x.title).includes(name)))
+  for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, who)))
     if (!slips.some(c => (c.book === "kalshi" || c.book === "polymarket") && held(c).includes(h)))
       put(c => posOnSlip(h, c, who), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi");
   // this device's notes (Novig, Polymarket, ProphetX), but one on a slip's own key (that slip's In column says it)
   const keys = new Set(slips.map(c => c.key));
-  for (const b of liveBets().filter(b => b.stake > 0 && NOTED(b) && !(PPOS_OK && POLY(b.board) && b.via === "button") && plain(b.player).includes(name) && !keys.has(b.key)))
-    put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, POLY(b.board) ? "Polymarket" : PX(b.board) ? "ProphetX" : "Novig");
+  for (const b of liveBets().filter(b => b.stake > 0 && COUNTED(b) && plain(b.player).includes(name) && !keys.has(b.key)))
+    put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, POLY(b.board) ? "Polymarket" : KALSHI(b.board) ? "Kalshi" : PX(b.board) ? "ProphetX" : "Novig");
   for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig");
 }
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
@@ -1064,9 +1075,9 @@ const NOTED = b => pageOf(b.board) === "novig" || POLY(b.board) || PX(b.board); 
 function nameOn(c) {
   const name = plain(c.player || ""), none = { h: [], kal: 0, nov: 0, on: 0 };
   if (name.length < 5) return none;
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && plain(x.title).includes(name)).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, c.player)).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
   // (a Polymarket Bet button's note is that position once the account has been read: not counted twice)
-  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => NOTED(b) && !(PPOS_OK && POLY(b.board) && b.via === "button") && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
+  const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => COUNTED(b) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
   return { h, kal, nov, on: kal + nov };
 }
 // "Over" his QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his
@@ -1168,7 +1179,7 @@ async function kposLoad() {
     const j = await r.json().catch(() => ({}));
     // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
     // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
-    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; }
+    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
     else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   // on every tab (Max, 12-3: "make sure my bet amounts from all books end up on the main tab"): it was the Kalshi tab's only
@@ -1176,7 +1187,7 @@ async function kposLoad() {
     const r = await fetch("/api/nba/poly-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     // (Polymarket's cost leaves its fee out, as Kalshi's does: added, so what is in is every dollar that left the account)
-    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; }
+    if (r.ok) { PPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => Object.assign({}, x, { bk: "Polymarket", cost: Math.round(((x.cost || 0) + (x.fees || 0)) * 100) / 100 })); PPOS_OK = Array.isArray(j.positions) && !j.error; PPOS_AT = Math.max(PPOS_AT, readAt(j)); }
   } catch (_) { /* the next read will do */ }
   if (S) render();
 }

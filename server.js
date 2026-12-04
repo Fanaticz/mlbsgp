@@ -4364,8 +4364,10 @@ function nvPposReadM(acct) {
   const P = NV_PPOS_M.get(acct.id), env = KA.hasPoly(acct) ? nvAcctEnv(acct) : null;
   if (!env) { Object.assign(P, { at: Date.now(), list: [], error: 'no Polymarket key of yours in the group', busy: null }); return Promise.resolve(P); }
   if (Date.now() - P.at < 60 * 1000) return Promise.resolve(P);
+  if (P.busy && P.busyGen !== P.gen) return P.busy.then(() => nvPposReadM(acct));   // begun before a bet: read again (as nvKposRead)
   if (!P.busy) {
     const gen = P.gen;
+    P.busyGen = gen;
     P.busy = new Promise(done => {
       require('child_process').execFile(PYTHON, [PM_PY, '--positions'], { timeout: 60 * 1000, maxBuffer: 8 << 20, env }, (e, out, err) => {
         let list = null;
@@ -4382,8 +4384,10 @@ const nvPolyKeyed = () => !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMA
 function nvPposRead() {
   if (!nvPolyKeyed()) { NV_PPOS = { at: Date.now(), list: [], error: 'Polymarket key not set on the server', busy: null }; return Promise.resolve(); }
   if (Date.now() - NV_PPOS.at < 60 * 1000) return Promise.resolve();
+  if (NV_PPOS.busy && NV_PPOS.busyGen !== NV_PPOS_GEN) return NV_PPOS.busy.then(() => nvPposRead());   // begun before a bet: read again (as nvKposRead)
   if (!NV_PPOS.busy) {
     const gen = NV_PPOS_GEN;
+    NV_PPOS.busyGen = gen;
     NV_PPOS.busy = new Promise(done => {
       require('child_process').execFile(PYTHON, [PM_PY, '--positions'], { timeout: 60 * 1000, maxBuffer: 8 << 20 }, (e, out, err) => {
         let list = null;
@@ -4422,11 +4426,16 @@ const nvKposOf = acct => {
 };
 const nvKposStale = acct => { if (!acct || acct.owner) { NV_KPOS_GEN++; NV_KPOS.at = 0; } else { const P = nvKposOf(acct); P.gen++; P.at = 0; } };
 // Resolves once the account's positions are no more than a minute old (one read at a time). acct: the owner's when none.
+// A read already under way that began before the latest bet is waited out and the account read again: the page's
+// read 2.5 s after a bet joined it, got the list from before the bet and showed "Nothing in yet" for a minute
+// (Max, 12-4, Compare after a Kalshi Bet: "This takes a while to sync").
 function nvKposRead(acct) {
-  const mem = !!acct && !acct.owner, P0 = nvKposOf(acct);
+  const mem = !!acct && !acct.owner, P0 = nvKposOf(acct), cur = mem ? P0.gen : NV_KPOS_GEN;
   if (Date.now() - P0.at < 60 * 1000) return Promise.resolve();
+  if (P0.busy && P0.busyGen !== cur) return P0.busy.then(() => nvKposRead(acct));
   if (!P0.busy) {
-    const gen = mem ? P0.gen : NV_KPOS_GEN, env = nvAcctEnv(acct);
+    const gen = cur, env = nvAcctEnv(acct);
+    P0.busyGen = gen;
     const set = v => { if (mem) Object.assign(P0, v); else NV_KPOS = v; };
     P0.busy = new Promise(done => {
       if (!env) { set({ at: Date.now(), list: [], error: 'your Kalshi key can\'t be read: add it again on the Group page', busy: null }); return done(); }
