@@ -14,6 +14,10 @@
     ["pass yards", "PASS YDS"], ["rec yards", "YDS"], ["rush yards", "RUSH YDS"], ["pass att", "PASS ATT"], ["pass TD", "PASS TD"],
     ["completions", "CMP"], ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"],
     ["carries", "CAR"], ["rebounds", "REB"], ["assists", "AST"], ["points", "PTS"], ["threes", "3PM"], ["steals", "STL"], ["blocks", "BLK"],
+    // NHL: Kalshi's "1+ goal", "1+ assist", "2+ points" read as Novig's "1+ G", "1+ AST", "2+ PTS" (Max, 12-4, Compare's
+    // Snuggerud + Holloway card: "Snuggerud 1+ goal · Holloway 1+ assist" over "Holloway 1+ AST · Snuggerud 1+ G": "Consistency
+    // is important. These aren't. Goal vs G")
+    ["shots on goal", "SOG"], ["goals", "G"], ["goal", "G"], ["assist", "AST"], ["point", "PTS"],
     ["PRA", "PRA"], ["TD", "TD"]];
   var AB = {}; WORD.forEach(function (w) { AB[w[0].toLowerCase()] = w[1]; });
   var ALT = WORD.map(function (w) { return w[0].replace(/\+/g, "\\+"); }).join("|");
@@ -42,12 +46,16 @@
   // One order for a slip's legs (the same legs came "32+ PASS ATT · 21+ CMP" from one book and "21+ CMP · 32+ PASS ATT"
   // from another): a teammate's leg ("Mahomes 23+ CMP" on Kelce's slip) first, then the player's own by stat, then
   // the game's lines. Legs of the same rank keep their order.
+  // NHL's goal comes before its points and assists, so a goal with a linemate's assist reads "Snuggerud 1+ G · Holloway 1+ AST"
+  // from either book.
   var ORDER = ["PASS ATT", "CMP", "PASS YDS", "PASS TD", "CAR", "RUSH YDS", "RUSH+REC YDS", "REC", "YDS", "TD",
-    "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
+    "G", "SOG", "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
+  var NAME = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ /, NAMED = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ (?=\S*\d)/;
   function rank(t) {
     if (/moneyline|\bML\b|^(Over|Under) \d|team total|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;   // a game line
-    var mate = /^[A-Z][a-z'.-]+ /.test(t) && !/^(Over|Under|Double|No|Yes) /.test(t) ? 0 : 100;
-    var st = t.replace(/^[A-Z][a-z'.-]+ (?=\S*\d)/, "").replace(/^(U?\d+(?:\.\d+)?\+?|O\d+(?:\.\d+)?) /, "");
+    // a name may have a capital inside it (McDavid, DeBrusk, LaVine), but has a small letter (a team's "KC" is not one)
+    var mate = NAME.test(t) && !/^(Over|Under|Double|No|Yes) /.test(t) ? 0 : 100;
+    var st = t.replace(NAMED, "").replace(/^(U?\d+(?:\.\d+)?\+?|O\d+(?:\.\d+)?) /, "");
     var i = ORDER.indexOf(st);
     return mate + (i < 0 ? 50 : i);
   }

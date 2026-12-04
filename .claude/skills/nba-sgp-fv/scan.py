@@ -560,6 +560,10 @@ def nhl_mate_candidates(markets, d, a):
         if not p:
             continue
         _, rows = novig.ladder(markets, nm)
+        # each leg off Novig's and Kalshi's books by the Kalshi NHL board's rule (pick_leg's two_books), so one slip
+        # has one fair value on both (Max, 12-4, Compare's Snuggerud 1+ goal + Holloway 1+ assist: +415 on the
+        # Kalshi row, +445 on the Novig one, the same r: "Why would they have different FVs. Looks like the same bet")
+        kalshi_blend(nm, rows, a.max_spread, nhl=True)
         main = {s: main_line(v) for s in ("pts", "g", "ast", "sog")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         if not main:
@@ -764,18 +768,22 @@ def noted(L):
     return L
 
 
-def kalshi_blend(nm, rows, max_spread):
-    """Novig's ladder rows for one NBA player, each line Kalshi also lists
+def kalshi_blend(nm, rows, max_spread, nhl=False):
+    """Novig's ladder rows for one NBA player (nhl: an NHL skater), each line Kalshi also lists
     re-priced by two_books. A row that changes carries "kal" (Kalshi's ticker,
     for the refresh) and "src". Kalshi unreachable: the rows stay Novig's."""
-    if KALSHI["props"] is None:
+    at = "nhl" if nhl else "props"
+    if KALSHI.get(at) is None:
         try:
             import scan_kalshi
-            KALSHI["props"] = scan_kalshi.kalshi_props(series=KALSHI["series"] or scan_kalshi.SERIES)
+            KALSHI[at] = scan_kalshi.kalshi_props(series=scan_kalshi.NHL_SERIES if nhl else KALSHI["series"] or scan_kalshi.SERIES)
+            if nhl:   # both books' names through NHL_ALIAS, as the Kalshi NHL board reads Kalshi's
+                KALSHI[at] = {NHL_ALIAS.get(k, k): v for k, v in KALSHI[at].items()}
         except (SystemExit, Exception) as e:  # noqa: BLE001
             print(f"Kalshi's books were not read ({e}): fair values are off Novig's alone", file=sys.stderr)
-            KALSHI["props"] = {}
-    who = KALSHI["props"].get(novig.norm(nm))
+            KALSHI[at] = {}
+    key = novig.norm(nm)
+    who = KALSHI[at].get(NHL_ALIAS.get(key, key) if nhl else key)
     for stat, rs in rows.items() if who else ():
         ks = {k["line"]: k for k in who["stats"].get(stat, [])}
         for r in rs:
