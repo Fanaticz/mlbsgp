@@ -5968,6 +5968,7 @@ const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(proce
 const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, nvLb().downN)) * 60000;
 const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
 const nvPkSent = () => { const cut = Date.now() - NV_PK_WIN; while (NV_PK_SENT.length && NV_PK_SENT[0][0] <= cut) NV_PK_SENT.shift(); return NV_PK_SENT; };
+const nvPkRoom = () => NV_PK_CAP - nvPkSent().length;   // asks left in the budget now
 const nvPkUse = () => { const s = nvPkSent(), b = s.filter(x => x[1]).length; return s.length + ' asks in the last 5 min (' + b + ' read-ahead), budget ' + NV_PK_CAP; };
 // The server's pause, budget and asks of the last 5 minutes, kept in pikkit_limits.json (one for every session: Pikkit
 // limits the server's address), and a session's refusal with its session (its book's file), so a redeploy starts where it stopped.
@@ -6066,7 +6067,9 @@ async function nvPkPace(sid) {
     for (;;) {
       if (nvLb().down && nvLb().down.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
       const now = Date.now(), sent = nvPkSent();
-      if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
+      // (a tenth back for each quiet 5 minutes gone by: it gave back one tenth however long it had been, so hours
+      // after a refusal the budget was still a half, and a reconnect's first sync used it all, Max 12-4 11:01 PM)
+      if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { for (let k = Math.floor((now - NV_PK_CAP_AT) / NV_PK_WIN); k > 0 && NV_PK_CAP < NV_PK_MAX; k--) NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
       const most = bg ? Math.floor(NV_PK_CAP / 2) : NV_PK_CAP;
       const free = sent.length < most ? 0 : sent[sent.length - most][0] + NV_PK_WIN + 50;   // when the budget has room again
       const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, free, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
@@ -6124,14 +6127,17 @@ function nvPikkitOpenFilter(filters) {
 // names its book and league by Pikkit's ids: each new one is named once from a bet's detail (/bet/{id}: its
 // "institution" detail, its events' league) and kept with the session. At most once a minute.
 const NV_PIKKIT_PAGE = 20, NV_PIKKIT_WEEK = 7 * 24 * 3600 * 1000;
-async function nvPikkitPages(sid, filter, until, most) {
+const NV_PIKKIT_FULL_STEP = 8, NV_PIKKIT_FULL_SPARE = 6;   // the full read: pages a sync at most; asks of the budget left for the rest
+async function nvPikkitPages(sid, filter, until, most, from) {   // rows.end: Pikkit has no more; rows.next: the page to read next
   const rows = [];
-  for (let page = 0; page < most; page++) {
+  rows.end = false; rows.next = from || 0;
+  for (let page = from || 0; page < (from || 0) + most; page++) {
     const r = await nvPikkitGet('/user/bets', Object.assign({ offset: page * NV_PIKKIT_PAGE, limit: NV_PIKKIT_PAGE }, filter || {}), sid);
     if (r.status === 401 || r.status === 403) { const e = new Error('Pikkit refused the session (' + r.status + '): connect again'); e.code = 401; throw e; }
     if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('Pikkit answered ' + r.status + ' for the bets');
     rows.push(...r.data);
-    if (r.data.length < NV_PIKKIT_PAGE) break;
+    rows.next = page + 1;
+    if (r.data.length < NV_PIKKIT_PAGE) { rows.end = true; break; }
     const last = r.data[r.data.length - 1], at = /^[0-9a-f]{24}$/.test(String(last && last._id)) ? parseInt(last._id.slice(0, 8), 16) * 1000 : 0;
     if (until && at && at < until) break;
   }
@@ -6230,11 +6236,29 @@ async function nvPikkitSync() {
   // imports held, now Pikkit's, to 10,000; after it, the last week)
   // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
   // (and once more when ProphetX's NHL came back, 12-4: the ones let go before are read again)
-  if (nvLb().pikkit.backfilled && (nvLb().pikkit.lgv || 0) < 5) nvLb().pikkit.backfilled = 0;
+  if (nvLb().pikkit.backfilled && (nvLb().pikkit.lgv || 0) < 5) { nvLb().pikkit.backfilled = 0; nvLb().pikkit.fullPage = 0; }
   const full = !nvLb().pikkit.backfilled;
-  const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
+  const recent = await nvPikkitPages(sid, null, now - NV_PIKKIT_WEEK, open ? 10 : 25);
+  // The full read goes a few pages a sync, where it stopped (Max, 12-4 11:01 PM: after a reconnect, "Pikkit's budget
+  // is used (33 asks in 5 min)"). It read every page in one go, 20 bets a page, while the budget lets 30 to 60 asks
+  // in 5 minutes: a long history used the budget, the next ask waited too long and the sync failed, and the next sync
+  // started from page 0 again, so it never finished and nothing else got asked.
+  let older = [], fullDone = false;
+  if (full) {
+    const at = nvLb().pikkit.fullPage || 0;
+    if (!at && recent.end) fullDone = true;   // the week's pages were all of it
+    else {
+      const step = Math.min(NV_PIKKIT_FULL_STEP, nvPkRoom() - NV_PIKKIT_FULL_SPARE);
+      if (step > 0) {
+        // (from a page back: bets placed since move the rest down, so none falls between two steps)
+        older = await nvPikkitPages(sid, null, 0, step, at ? Math.max(0, at - 1) : recent.next);
+        nvLb().pikkit.fullPage = older.next;
+        fullDone = older.end || older.next >= 500;
+      }
+    }
+  }
   const byId = new Map();
-  for (const r of [...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
+  for (const r of [...older, ...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
   const rows = [...byId.values()];
   await nvPikkitName(sid, rows);
   const read = BET_EXPORT.readPikkit(rows, { books: nvLb().pikkit.books, leagues: nvLb().pikkit.leagues });
@@ -6256,9 +6280,9 @@ async function nvPikkitSync() {
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) { nvLb().pikkit.backfilled = now; nvLb().pikkit.lgv = 5; }
+  if (fullDone) { nvLb().pikkit.backfilled = now; nvLb().pikkit.lgv = 5; delete nvLb().pikkit.fullPage; }
   out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
-  out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full;
+  out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full; out.fullDone = fullDone; out.fullPage = nvLb().pikkit.fullPage || null;
   delete out.kalshi; delete out.kalshiIn;
   nvLb().pikkit.synced = now; nvLb().pikkit.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
@@ -6284,7 +6308,10 @@ app.post('/api/nba/pikkit-connect', async (req, res) => {
   let v;
   try { v = await nvPikkitGet('/login/validate', null, sid, { raw: true }); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
   if (v.status !== 200) return res.status(400).json({ error: 'Pikkit refused the session (' + v.status + '): log in again on app.pikkit.com and tap Connect Pikkit again', status: v.status });
-  nvLb().pikkit = { sid, at: Date.now(), books: (nvLb().pikkit && nvLb().pikkit.books) || {}, leagues: (nvLb().pikkit && nvLb().pikkit.leagues) || {} };
+  // (and how far the full read got: a new session dropped it, and every reconnect read all of Pikkit again)
+  const was = nvLb().pikkit || {};
+  nvLb().pikkit = { sid, at: Date.now(), books: was.books || {}, leagues: was.leagues || {} };
+  for (const k of ['backfilled', 'lgv', 'fullPage']) if (was[k]) nvLb().pikkit[k] = was[k];
   if (nvLb().down && nvLb().down.sid !== sid) { nvLb().down = null; clearTimeout(nvLb().downT); }
   nvPikkitSave();
   console.log('[pikkit] connected' + nvPkWho() + (NV_PK_HOLD > Date.now() ? ' (asks still paused ' + Math.ceil((NV_PK_HOLD - Date.now()) / 1000) + ' s for the 429)' : ''));

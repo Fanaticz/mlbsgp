@@ -72,7 +72,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Touched | Run |
 | --- | --- |
 | Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py` |
-| Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part) |
+| Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_budget_check.js` (Pikkit's budget and full read) |
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
 | NBA EV tab, OCR, DK matching | `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `python3 scripts/nba_dk_match_tests.py` |
