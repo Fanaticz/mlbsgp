@@ -849,6 +849,13 @@ def main():
     cands, d = nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else candidates(a)
     if not nfl and not nhl and not a.no_games:
         cands += game_candidates(a)
+    if not nfl and not nhl:
+        import nba_builds
+        for c in cands:
+            nba_builds.tag(c)   # each slip's build, as on every book's NBA scan (nba_builds)
+        import collections
+        n = collections.Counter(c["build"] for c in cands)
+        emit({"type": "builds", "counts": {b: [k, k] for b, k in n.items()}})   # ProphetX has no weekly limit: it asks all it builds
     if nhl and not cands and a.json and not a.dry:
         raise SystemExit("Nothing listed yet: ProphetX has no open NHL skater props on a game in the next 36 hours. Fetch again later."
                          if not _NHLD.get("props") else

@@ -118,8 +118,8 @@ const all = [];   // every answer's text, to look for a session ID in
     // a Kalshi row to buy
     await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100&now=1', OWNER);
     const rows = await until(async () => { const t = await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100', OWNER); return !t.j.scanning && t.j.rows && t.j.rows.length && t.j.rows; }, 30000);
-    const row = rows && rows.find(x => x.board === 'kalshinba3');
-    r = await call('POST', '/api/nba/kalshi-bet', 'ben-pass-1', { league: 'kalshinba3', wide: false, key: row && row.key, stake: 5, x: 3.5 });
+    const row = rows && rows.find(x => x.build === 'pts3');   // (one NBA board since 12-4: a row names its build)
+    r = await call('POST', '/api/nba/kalshi-bet', 'ben-pass-1', { league: 'kalshinbaall', wide: false, key: row && row.key, stake: 5, x: 3.5 });
     ok(r.s === 200 && r.j.bet && r.j.bet.ticker === 'KXMVE-' + ben + '-B1', 'ben buys on Kalshi (his own key)');
     ok((await ledger('ben-pass-1')).some(b => b.id.startsWith('kb:KXMVE-' + ben)) && !(await ledger(OWNER)).some(b => /^kb:/.test(b.id)), '... the buy is in ben\'s ledger, not the owner\'s');
     // the history is read when the page opens (hourly): each with their own key

@@ -433,10 +433,10 @@
 <div class="controls">
   <div class="toggle" id="league">
     <button data-league="all" title="Every board's plays in one list, best first">All</button>
-    <button data-league="nba" class="on">NBA</button>
-    <button data-league="ladder" title="NBA shooters' higher lines, one-way lines included, priced on Novig and on Kalshi">NBA Ladder</button>
-    <button data-league="nbateam" title="NBA: a player's prop with his game's spread, total or a team total, and slips across a game's own lines">NBA Team</button>
-    <button data-league="nbastk" title="NBA: a player's steals, blocks or steals + blocks with his points, rebounds, assists, threes or PRA, and a big man's points + rebounds + blocks. Priced after the NBA build on an NBA Fetch, and in Auto-scan.">NBA Stl + Blk</button>
+    <button data-league="nba" class="on" title="NBA: every build (Points + 3s, pairs, double-doubles, three of his own, teammates, steals + blocks, game lines, the best players with the spread and the total) in one scan">NBA</button>
+    <button data-league="ladder" hidden title="NBA shooters' higher lines, one-way lines included, priced on Novig and on Kalshi">NBA Ladder</button>
+    <button data-league="nbateam" hidden title="NBA: a player's prop with his game's spread, total or a team total, and slips across a game's own lines">NBA Team</button>
+    <button data-league="nbastk" hidden title="NBA: a player's steals, blocks or steals + blocks with his points, rebounds, assists, threes or PRA, and a big man's points + rebounds + blocks. Fetch only: Auto-scan leaves it out.">NBA Stl + Blk</button>
     <button data-league="nfl">NFL</button>
     <button data-league="nflladder" title="NFL: higher yards lines with a touchdown, receptions or passing TDs, priced on Novig and on Kalshi">NFL Ladder</button>
     <button data-league="nhl" hidden title="NHL: a skater's goals with his shots on goal, and two teammates' points">NHL</button>
@@ -447,9 +447,9 @@
     <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
     <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NFL</button>
     <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
-    <button data-league="kalshinbaall" hidden title="NBA: the four NBA boards in one list, best first. Fetch prices all four in one pass.">Kalshi NBA</button>
+    <button data-league="kalshinbaall" hidden title="NBA: every build in one scan, asked as Kalshi combos, best expected value first up to the scan's allowance.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
-    <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: its three boards in one list, best first, each slip with Novig’s price for the same legs. Fetch prices all three in one pass.">Polymarket NBA</button>
+    <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: every build in one scan, asked as Polymarket combos, best expected value first up to the scan's allowance (smaller than Kalshi's), each slip with Novig’s price for the same legs.">Polymarket NBA</button>
     <button data-league="kalshipolynflall" hidden title="NFL on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NFL</button>
     <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: a game's spread with its total, each slip with Novig's price for the same legs.">Polymarket CBB</button>
     <button data-league="kalshinba3" hidden title="NBA: one player's Points + Threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi Pts + 3s</button>
@@ -467,7 +467,7 @@
   </div>
   <i class="brk b0"></i>
   <input type="search" id="search" placeholder="Filter by name…" />
-  <select id="pair" title="Show one kind of combo" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px">
+  <select id="pair" title="Show one kind of combo (on an NBA tab: one build)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px">
   </select>
   <i class="brk b1"></i>
   <label class="muted" id="minevl" title="Plays shows combos at this EV or better.">Min EV<span class="wd"> %</span>
@@ -518,11 +518,10 @@ let S = null;              // last response
 let NOW = false;           // Fetch was pressed: ask for a pass on the next poll
 let STOP = false;          // Stop was pressed: end the running pass on the next poll
 let GOT = 0;               // when it arrived (ms, this clock)
-let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("ladders") ? "ladder" : new URLSearchParams(location.search).has("px") ? "pxnba" : "nba";
+let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("ladders") ? "nflladder" : new URLSearchParams(location.search).has("px") ? "pxnba" : "nba";
 const PAIR_OPTS = {
   all: [],   // every board's plays together
   pxnba: [["pts,tpm", "PTS + 3PM"], ["pts,reb", "PTS + REB"], ["pts,ast", "PTS + AST"], ["reb,ast", "REB + AST"], ["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
-  nba: [],   // one slip a player now: main-line Points + Threes
   ladder: [],   // NBA shooters' higher lines
   nflladder: [["yds,td", "REC YDS + TD"], ["yds,rec", "REC YDS + REC"], ["ryds,td", "RUSH YDS + TD"], ["pyds,ptd", "PASS YDS + PASS TD"]],
   nfl: [["rec,yds", "REC + YDS"], ["rec,td", "REC + TD"], ["yds,td", "YDS + TD"],
@@ -543,10 +542,8 @@ const PAIR_OPTS = {
   soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"]],
   cfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   cbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
-  kalshinbaall: [],   // the three Kalshi NBA boards together
   kalshinflall: [],   // the three Kalshi NFL boards together
   kalshinba3: [],
-  kalshipolynbaall: [],   // the two Polymarket NBA boards together
   kalshipolynba3: [],
   kalshipolynba: [["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
   kalshipolynbatri: [],
@@ -571,10 +568,31 @@ const PAIR_OPTS = {
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
 PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;
+// The NBA builds (nba_builds.py; Max, 12-4: "They should be builds"): every book's one NBA tab lists every build, and
+// this picks one. A row names its build ("build"); a book that can't build one (Novig won't combine a stat with a
+// combined stat it is part of) just has none of it.
+const NBA_BUILDS = [["pts3", "Points + 3s"], ["pairs", "Player pairs"], ["combined", "Combined stats"], ["dd", "Double-doubles"],
+                    ["three", "Three of his own"], ["mates", "Top teammates"], ["stk", "Steals + blocks"], ["game", "Game lines"],
+                    ["star_spread", "Best player + spread"], ["star_total", "Best players + total"]];
+for (const t of ["nba", "kalshinbaall", "kalshipolynbaall", "pxnba"]) PAIR_OPTS[t] = NBA_BUILDS.map(([b, n]) => ["b:" + b, n]);
+// What an NBA tab's scan is, the same words on every book (the footer): its builds, and how much it asks.
+const NBA_FOOT = () => {
+  const book = POLY(LEAGUE) ? "Polymarket" : KALSHI(LEAGUE) ? "Kalshi" : "Novig";
+  const got = S && S.builds ? Object.entries(S.builds).map(([b, [k, n]]) => `${(NBA_BUILDS.find(x => x[0] === b) || [b, b])[1]} ${k}${k !== n ? ` of ${n}` : ""}`).join(", ") : "";
+  return `${book === "Novig" ? "NBA" : book + " NBA"}: one scan, every build (pick one in the dropdown beside the name filter): Points + 3s; ` +
+    `his other pairs of points, rebounds, assists and threes (r 0.15 or better); ${book === "Novig" ? "" : "a stat with a combined stat it is part of (points with PRA; Novig won’t take these); "}` +
+    `his double-double with another of his legs; three of his own for a scorer at 19.5+ points; each team’s two top scorers, Over + Over; ` +
+    `steals, blocks or both with another of his stats; a game’s own lines with each other (team totals, the game total, the spread, the moneyline); ` +
+    `each team’s top scorer (by tonight’s points line) with his team’s spread; and its top two with the game total or their team’s total. ` +
+    `Every leg’s fair value is the same on every book: the tighter of Novig’s book and the exchanges’ on that line, devigged worst case, blended with the sportsbooks’. ` +
+    (book === "Novig" ? `Novig has no weekly limit, so the scan asks every slip it builds. ` :
+      `${book} allows each account a set number of new combos a week (${book === "Kalshi" ? "5,000 a key" : "3,000"}), so the scan asks the best of what it builds first: each slip by what it paid against its fair value on its last ask here (kept 3 days), a slip never asked by its build’s average here, ` +
+      `up to ${book === "Kalshi" ? "1,500 slips a key a scan, 600 of them new" : "400 slips a key a scan, 100 of them new (Max, 12-4: “Well prob have to skip some for poly”)"}; new slips take turns across the builds, so each one earns a record. A build that keeps coming up short sinks by itself. `) +
+    (got ? `This scan asked: ${got}. ` : "");
+};
 // A Kalshi or Polymarket group tab: its boards' kinds together, plus three legs (Max, 12-3: "why does Novig
 // have an All pairs drop down ... but no other book does"). The filter works on the rows, whichever board.
-for (const [g, bs] of Object.entries({ kalshinbaall: ["kalshinba3", "kalshinba", "kalshinbatri", "kalshinbagame"], kalshinflall: ["kalshinfl", "kalshinflline", "kalshinfltri"],
-                                       kalshipolynbaall: ["kalshipolynba3", "kalshipolynba", "kalshipolynbagame"], kalshipolynflall: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"] })) {
+for (const [g, bs] of Object.entries({ kalshinflall: ["kalshinfl", "kalshinflline", "kalshinfltri"], kalshipolynflall: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"] })) {
   const seen = new Set(), opts = [];
   for (const o of bs.flatMap(b => PAIR_OPTS[b] || [])) if (!seen.has(o[0])) { seen.add(o[0]); opts.push(o); }
   if (bs.some(b => /tri$/.test(b))) opts.push(["n3", "Three legs"]);
@@ -584,7 +602,7 @@ for (const [g, bs] of Object.entries({ kalshinbaall: ["kalshinba3", "kalshinba",
 const CORR = { nfl: "nfl.html", pxnfl: "nfl.html", nflladder: "nfl.html", nhl: "nhl.html", nhllines: "nhl.html" };
 function pairOpts() {
   document.getElementById("pair").style.display = PAIR_OPTS[LEAGUE].length ? "" : "none";
-  document.getElementById("pair").innerHTML = `<option value="">All pairs</option>` +
+  document.getElementById("pair").innerHTML = `<option value="">${(PAIR_OPTS[LEAGUE][0] || [""])[0].startsWith("b:") ? "All builds" : "All pairs"}</option>` +
     PAIR_OPTS[LEAGUE].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   document.getElementById("corr").href = CORR[LEAGUE] || "nba.html";
   document.getElementById("ktier").hidden = !(KPAGE && KALSHI(LEAGUE) && !POLY(LEAGUE));
@@ -1524,14 +1542,16 @@ const SOC = () => LEAGUE === "soccer";
 // The Kalshi NBA and NFL tabs: each sport's boards as one list (the server's NV_KGROUPS), drawn as the
 // All tab is. The boards have no tab of their own: the tab's dropdown picks one (pick: its name there).
 const KGROUPS = {
-  kalshinbaall: { sport: "NBA", n: "four", boards: ["kalshinba3", "kalshinba", "kalshinbatri", "kalshinbagame"], pick: ["Pts + 3s", "Pairs + teammates", "3-Leg", "Game lines"] },
   kalshinflall: { sport: "NFL", n: "three", boards: ["kalshinfl", "kalshinflline", "kalshinfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
-  kalshipolynbaall: { sport: "NBA", n: "three", boards: ["kalshipolynba3", "kalshipolynba", "kalshipolynbagame"], pick: ["Pts + 3s", "Pairs + teammates", "Game lines"] },
   kalshipolynflall: { sport: "NFL", n: "three", boards: ["kalshipolynfl", "kalshipolynflline", "kalshipolynfltri"], pick: ["Props + stacks", "Lines", "3-Leg"] },
 };
 const gname = k => `${POLY(k) ? "Polymarket" : "Kalshi"} ${KGROUPS[k].sport}`;
-// The tab a board sits under.
-const tabOf = l => Object.keys(KGROUPS).find(t => KGROUPS[t].boards.includes(l)) || l;
+// The tab a board sits under. The NBA boards each book had until 12-4 are its one NBA tab's now (Max, 12-4: "They
+// should be builds"; the Ladder dropped): a page last left on one opens there.
+const NBA_OLD = { ladder: "nba", nbateam: "nba", nbastk: "nba", kalshinba3: "kalshinbaall", kalshinba: "kalshinbaall", kalshinbatri: "kalshinbaall",
+                  kalshinbagame: "kalshinbaall", kalshinbaline: "kalshinbaall", kalshinbastk: "kalshinbaall", kalshipolynba3: "kalshipolynbaall",
+                  kalshipolynba: "kalshipolynbaall", kalshipolynbatri: "kalshipolynbaall", kalshipolynbagame: "kalshipolynbaall", kalshipolynbastk: "kalshipolynbaall" };
+const tabOf = l => NBA_OLD[l] || Object.keys(KGROUPS).find(t => KGROUPS[t].boards.includes(l)) || l;
 // No board is shown alone (Max, 12-1: remove the "All five boards" filter): a page last left on one opens on its tab.
 LEAGUE = tabOf(LEAGUE);
 const GROUP = () => KGROUPS[LEAGUE];
@@ -1927,7 +1947,7 @@ function render() {
   let rows = all;
   if (q) rows = rows.filter(c => c.player.toLowerCase().includes(q));
   const pair = document.getElementById("pair").value;
-  if (pair) rows = rows.filter(c => pair.startsWith("k:") ? c.kind === pair.slice(2) : pair.startsWith("l:") ? c.line === pair.slice(2) : pair === "td" ? !!c.td : pair === "dd" ? !!c.dd : pair === "ladder" ? !!c.model && !c.dd && !c.td : pair === "n3" ? c.legs.length === 3 : pair === "n4" ? c.legs.length === 4 : pair === "3" ? c.legs.length === 3 : pair === "mix" ? c.legs.some(L => L.side === "under" && LABEL[L.stat])
+  if (pair) rows = rows.filter(c => pair.startsWith("b:") ? c.build === pair.slice(2) : pair.startsWith("k:") ? c.kind === pair.slice(2) : pair.startsWith("l:") ? c.line === pair.slice(2) : pair === "td" ? !!c.td : pair === "dd" ? !!c.dd : pair === "ladder" ? !!c.model && !c.dd && !c.td : pair === "n3" ? c.legs.length === 3 : pair === "n4" ? c.legs.length === 4 : pair === "3" ? c.legs.length === 3 : pair === "mix" ? c.legs.some(L => L.side === "under" && LABEL[L.stat])
     : !c.kind && c.legs.length === 2 && c.legs.every(L => L.side === "over") && c.legs.map(L => L.stat).join() === pair);
   // One card per player (or match). Its head is his main-line Points + Threes
   // row, the price everything else hangs off; his other rows fold under a
@@ -2216,9 +2236,12 @@ function render() {
     `Polymarket NFL: the Kalshi NFL slips asked as Polymarket US combos, on three boards (one team’s props and stacks, Overs and Unders; a prop with a game line; three legs in one game). A prop leg is a milestone (60+ yards is Over 59.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as a game line is. An Under, “no touchdown” and the other team covering are the other side of the same market: the combo sells that leg, where Kalshi takes No. Polymarket lists a game’s props in the days before it, so early in the week the list is the next game or two. A 3-Leg fair value is rougher than a two-leg one, and a slip across two players or with a game line uses a league-wide correlation, not the player’s own. ` :
     PSPORT === "cbb" ?
     `Polymarket CBB: a college game’s spread with its total, asked as Polymarket US combos: the two pairings that go together in four seasons of box scores (the favourite covering with the Under and the underdog with the Over; the other way round on spreads of 20 or more). Polymarket lists one market a spread and one a total: the other team covering and the Under are the other side of it, a leg the combo sells. Fair values are Novig’s books on the same lines; a game Novig doesn’t list, or whose teams can’t be matched across the two sites, is left out, and each leg is checked against Polymarket’s own book before a price is asked. The games starting in the next 36 hours, the soonest 60. ` :
-    `Polymarket NBA: the Kalshi NBA slips asked as Polymarket US combos, on three boards (Pts + 3s; the other pairs, teammates and combined stats; three legs on a high scorer). Every leg is a Yes on a milestone (25+ points is Over 24.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as the Kalshi boards price theirs. Polymarket lists points, rebounds, assists, threes and points + rebounds + assists, a game at a time in the hours before its tip, so early in the day the list is short. `) +
+    NBA_FOOT() + `Every prop leg is a Yes on a milestone (25+ points is Over 24.5), the one beside the player’s main line, priced off the tighter of Novig’s book and Polymarket’s own, as Kalshi’s are. Polymarket lists points, rebounds, assists, threes and points + rebounds + assists, a game at a time in the hours before its tip, so early in the day the list is short. `) +
     `<b>Fetch</b> asks every slip in one pass (a request for quote for $100; nothing is bought), about two seconds a slip, and then asks Novig for the same legs: each slip shows both prices, with an amber line where Novig pays more. The EV, QK $ and ranking are at Polymarket’s price after its combo fee (a contract at p: p × [0.0695 × (1 − p) + 0.06 × (1 − p)⁴], more than Kalshi’s). A board asks at most 120 slips a Fetch (80 on a 3-Leg board), against Polymarket’s 3,000 new combos a week; a slip asked before is not a new one. ` +
     `<b>Bet</b> on a slip buys it on Polymarket (two presses: the first arms it): the ${PSPORT === "cbb" ? "game" : "player"}’s QK $ less what is already on ${PSPORT === "cbb" ? "it" : "him"} on Polymarket and Kalshi, or the stake typed beside it. It is not placed if Polymarket’s price is more than 1% worse than shown or the slip is no longer above fair. What your Polymarket account holds shows on the slip and in the card’s total, read once a minute. Press ↻ on a slip to price it again${PSPORT === "nfl" ? " (a leg priced off Novig keeps its fair value from the Fetch, held inside Polymarket’s bid and ask)" : PSPORT === "cbb" ? " (its legs keep Novig’s fair values from the Fetch)" : ""}. Quotes last seconds, so a row is a lead to re-check on Polymarket before betting.` :
+    LEAGUE === "kalshinbaall" ?
+    NBA_FOOT() + `<b>Fetch</b> asks the scan’s slips player by player, the soonest game first: a player’s slips of every build are asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far it is, and <b>Stop</b> ends it. ${S && S.me ? `The list is the group’s: every Fetch, yours or anyone’s, adds slips and prices them again, each key asking its own share of the games from its own allowance. A slip Kalshi gave no price for on its last ask comes off, and so does one a whole scan didn’t price (a scan you stop takes none away). Only the person who started a scan, or the owner, can stop it. ` : ``}` +
+    `Each row names its build. A 3-leg fair value is rougher than a two-leg one, and a best player’s slip with a game line uses a league-wide correlation for his role, not his own. A dimmed row is over an hour old, or the scan is running and hasn’t reached it yet. Press ↻ on a row to price it again now; a row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch.` :
     GROUP() ?
     `Kalshi ${GROUP().sport}: the ${GROUP().n} ${GROUP().sport} boards in one list, slips at Min EV or better, best first, for games that haven’t started. <b>Fetch</b> prices all ${GROUP().n} in one pass (${GROUP().boards.map(b => BOARD[b]).join(", ")}), player by player: every slip of a player on every board is asked together, so his prices are seconds apart and his card shows which is best. The line at the top says how far each board is, and <b>Stop</b> ends the pass. ${S && S.me ? `The list is the group’s: every Fetch, yours or anyone’s, adds slips and prices them again. A slip Kalshi gave no price for on its last ask comes off, and so does one a whole pass didn’t price (a pass you stop takes none away). Each row shows how old its price is. Only the person who started a pass, or the owner, can stop it. ` : `Fetch empties the list first: it then holds only what this Fetch has priced, filling in board by board as Kalshi answers (a slip you have bet keeps a dimmed row until its board reaches it). A run you stop leaves the boards it didn’t reach empty. `}All ${GROUP().n} is as many new combos as fetching each board in turn, against Kalshi’s 5,000 a week${LEAGUE === "kalshinflall" ? " (up to 200 a board, 600 a Fetch, next day of games first)" : ""}. ` +
     `Each row carries its board; pick that board in the dropdown beside the name filter for how its fair value is made, for the slips under Min EV, and to fetch that board alone. A 3-Leg fair value is rougher than a two-leg one, and ${LEAGUE === "kalshinflall" ? "a slip across two players or with a game line" : "an NBA Lines row"} uses a league-wide correlation, not the player’s own. A dimmed row is over an hour old, or its board is being priced and hasn’t reached it yet. Press ↻ on a row to price it again now; a row’s refresh and Bet ask Kalshi again at the fair value from the last Fetch.` :
@@ -2250,7 +2273,7 @@ function render() {
     (LEAGUE === "nhllines" ? `NHL Lines: a skater’s points at his main line with his team’s moneyline, the puck line (−1.5 or +1.5, whichever his team has), the game total and his team’s total, on the side that goes with his points, where the correlation is 0.25 or better. The correlation is league-wide for his position and ice time, not his own: a top forward’s point runs about 0.5 with his team’s total over, 0.38 with a win and 0.32 with the game over, measured on the raw result (won, won by two, over 5.5) across 1,600 games. Skaters need 40 games of 10+ minutes. Units are $250. Data: <a href="https://moneypuck.com" target="_blank" rel="noopener" style="color:inherit">MoneyPuck.com</a>, scores from ESPN. ` : "") +
     (LEAGUE.endsWith("nbastk") ? `${BOARD[LEAGUE]}: a player’s steals, blocks or steals + blocks with his points, rebounds, assists, threes or points + rebounds + assists, and his steals with his blocks, both Overs (2+ steals is Over 1.5)${KALSHI(LEAGUE) ? `, asked as ${POLY(LEAGUE) ? "Polymarket" : "Kalshi"} combos` : ""}. ${POLY(LEAGUE) ? "Polymarket lists steals and blocks, not steals + blocks. " : ""}A steals or blocks leg is any of his lines with a fair value of 30% to 85%, read off a book on that same line and never shifted from another: Novig lists these markets 20¢ to 50¢ wide, so in practice the book is Kalshi’s${POLY(LEAGUE) ? " (Polymarket’s own where it is inside 5¢ once orders under 10 shares are left out, which is rare)" : ""}, often a few contracts deep, held inside ${POLY(LEAGUE) ? "Polymarket’s" : "Novig’s"} own bid and ask. The other leg is ${KALSHI(LEAGUE) ? "the milestone beside his main line" : "his main line"}. The correlation is his own over three seasons, shrunk toward rotation players of his minutes: +0.03 to +0.22, highest with points + rebounds + assists (steals + blocks with it averages 0.19) and for a low-minute player, because the stats rise together with his minutes; so these legs are close to unrelated. Fitted on every other game and checked on the rest, slips at these correlations hit 1.00 to 1.03 times as often as priced; unrelated legs would be 3% to 17% short. A slip is asked where the correlation is 0.15 or better, each player’s two best by lift over unrelated legs, one a pair of stats. Steals + blocks is never asked with steals or with blocks (one is part of the other). Big men (centres, and forwards at 9.5+ rebounds a game) also get three legs, points + rebounds + blocks, one slip for each of their blocks lines: on the game logs all three hit about 1.3 times as often as unrelated legs, most of it from points with rebounds (0.34), and within 3% of the three-way joint of the three pair correlations, which is then cut 3%. Fetch only. ` : "") +
     (LEAGUE === "nbateam" ? `NBA Team: slips with a game line in them. A player’s main-line Over (points, rebounds, assists, threes, or points + rebounds + assists) with his game’s spread on the side that goes with it, and his Under with the other side; players at 20+ minutes a game, each one’s three strongest pairings, where the correlation is 0.42 or better. The correlation is league-wide, not his own: for a player with that line on a team with tonight’s spread, from four seasons of box scores against closing lines, and the fair value uses it less one standard error (open a row for both numbers). It turns on who is favoured: a 20-to-25-point scorer’s Over goes with his team covering at +0.42 as an 8-point underdog, +0.19 in a pick’em and −0.08 as a 10-point favourite. A 25-point scorer on a favourite of 11 or more goes against his own team covering (about −0.26: starters sit the end of a blowout), so his Over is asked with the other team covering, and his Under with his own; that is not asked under 11 points, where the history shows nothing. Novig’s price for these barely moves with who is favoured, which is where the plays are: on 11-13, the underdog slips were above fair on 33 of 42 quotes (median +2.0%) and the big-favourite ones on 5 of 6 (median +5.3%). Tested on seasons the numbers were not fitted to, slips hit as often as the fit said, within 1% (the strongest group 3% less often, which the standard error covers). Then eight slips across each game’s own lines (team totals with each other and either team’s with the game total, the underdog’s moneyline with the Under, the favourite’s first-half moneyline with his moneyline) at each one’s measured correlation on 4,115 games: Novig prices those right before its fee, so they sit about 5% under fair unless a quote is off. A team total priced off Pinnacle says so in the open row. Fair value: each leg is Novig’s own exchange book at that line, devigged worst case, joined at that correlation${S.data ? ` (data ${S.data})` : ""}. ` : "") +
-    (LEAGUE === "nba" ? `NBA: two slips a player at his main lines, to keep the number of requests Novig’s pricers see down: Points + Threes, and Points + Rebounds where his correlation is 0.25 or better and each leg has a fair value of 30% or better (folded under his “more” chip, or heading his card in Plays when his Points + Threes is under Min EV). The big-stat players (Doncic, Curry, Wembanyama, Gilgeous-Alexander, Jerome, Tatum, Jokic, and anyone whose points line is 26.5 or higher) also get their three-leg slips asked at main lines: every three of points, rebounds, assists and threes, folded under the player’s “more” chip. Teammates: each team’s two highest points lines, Over + Over, as one slip under both names, priced at r -0.05 (over four seasons a team’s top two scorers both go Over as often as unrelated legs would; -0.05 is a margin, because one pair can differ from the league and the slip’s whole edge is that number; Novig often prices them lower still). ` : "") +
+    (LEAGUE === "nba" || LEAGUE === "kalshinbaall" ? NBA_FOOT() : "") +
     (SOC() || LEAGUE === "cfb" || LEAGUE === "cbb" || LEAGUE === "kalshicfb" || LEAGUE === "kalshisoccer" || LEAGUE === "nbateam" || LEAGUE === "nbastk" ? `` : `Fair value: each leg is Novig’s own exchange book at that line, devigged worst case, joined with the player’s shrunk correlation${LEAGUE === "nfl" ? " (for a slip across two players or with a game line: the league-wide correlation for his role, position and targets or carries a game, from ten seasons of nflverse games against closing lines)" : ""}` +
     `${S.data ? ` (data ${S.data})` : ""}. `) + `Novig: the multiplier on its slip, its public quote after the parlay fee. ` +
     `Each slip is asked once a pass. Novig’s quote on a slip can be lower when the same slip was asked in the last minute or so, by this page or by the app: leave a row alone for about 90 seconds before building it in the app, and don’t tap its refresh first. ` +

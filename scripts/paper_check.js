@@ -149,10 +149,10 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     let r = await call('GET', '/api/paper', both);
     ok(r.s === 200 && r.j.on === true && r.j.all.n === 0 && r.j.bank === 50000, 'GET /api/paper: on, empty, $50,000');
     await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100&now=1', both);
-    for (let i = 0; i < 60; i++) { r = await call('GET', '/api/paper', both); if (r.j.passes && r.j.passes.length >= 3) break; await sleep(250); }
-    // the stand-in: three boards, two slips a board, the same two players and legs on each (pts + threes over)
-    ok(r.j.passes.length === 3, 'one decision for each board of the tab: ' + (r.j.passes || []).map(p => p.board).join(', '));
-    ok(r.j.all.n === 2 && r.j.tickets.every(k => k.book === 'kalshi' && k.stake > 0), 'two tickets (one per player); the other boards\' copies of the same legs passed: ' + JSON.stringify(r.j.passes.map(p => p.why)));
+    for (let i = 0; i < 60; i++) { r = await call('GET', '/api/paper', both); if (r.j.passes && r.j.passes.length >= 1) break; await sleep(250); }
+    // the stand-in: the NBA scan, one board since 12-4: three builds, two slips a build, the same two players and legs on each (pts + threes over)
+    ok(r.j.passes.length === 1 && r.j.passes[0].board === 'kalshinbaall', 'one decision for the NBA scan: ' + (r.j.passes || []).map(p => p.board).join(', '));
+    ok(r.j.all.n === 2 && r.j.tickets.every(k => k.book === 'kalshi' && k.stake > 0), 'two tickets (one per player); the other builds\' copies of the same legs passed: ' + JSON.stringify(r.j.passes.map(p => p.why)));
     const id0 = r.j.tickets[0].id;
     r = await call('POST', '/api/paper/reprice', both, { id: id0 });
     let t0 = r.j.tickets && r.j.tickets.find(k => k.id === id0);

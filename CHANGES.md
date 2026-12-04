@@ -1,5 +1,79 @@
 # Changes
 
+## 2026-12-04 session (NBA builds: one list, one scan a book)
+Max, 12-4, on Compare: "Only 18 plays for Novig is weird". Then: "I don't like we call them passed. Or board. They should be builds. We don't really need to treat them that different", the list ("All normal combo player props / Top teammates / Props with steals and blocks for high block and steal players / Team total/game total/spreads / Spread with best player / Total with best players / Might be missing some"), and "I want you to redo/rethink then rewrite how we look and think about builds for NBA". The plan is `docs/nba_builds_plan.md`. His choices: Kalshi's allowance "One queue, best EV first"; best players "By tonight's points line"; the Ladder "Drop it"; the old tabs "Replace at once". On Polymarket: "Well prob have to skip some for poly. I only have 3k right now".
+
+The 18: Compare added NBA Team's finished board to NBA's, which had just started. Novig's NBA board was also narrow: Points + 3s and Points + Rebounds alone, gated on Points + 3s (11-10).
+
+- **The list: `.claude/skills/nba-sgp-fv/nba_builds.py`.** Ten builds: Points + 3s, Player pairs, Combined stats, Double-doubles, Three of his own, Top teammates, Steals + blocks, Game lines, Best player + spread, Best players + total.
+  - `tag(c)` names a slip's build from its legs and its builder's marks; every NBA row on every book now carries it (`build`).
+  - `CANT`: what a book can't build. Novig won't combine a stat with a combined stat. ProphetX doesn't build double-doubles, three legs, steals + blocks or the best-player builds yet.
+  - `best_players`: each team's highest points lines tonight. The top scorer goes with the spread; the top two go with the game total or their team's total (`STAR_SPREAD_N`, `STAR_TOTAL_N`).
+  - `rank`, `save_ev`, `load_ev`: the queue (below).
+  - `python3 nba_builds.py --check` tests each rule on made-up rows.
+- **Novig: one NBA scan, every build** (`scan.py --league nba` with no `--kind`, `--scope` or `--tier`: `a.builds`).
+  - Scope all, no gate (-100), no higher lines.
+  - NBA Team's slips (game lines; the best players with the spread and the total) and Steals + Blocks' (two a player) are now in the same pass.
+  - Three of his own is built for every scorer at 19.5+ points (`--star-pts` capped at 19.5), not 26.5+ alone.
+  - **This reverses Max's 11-10 "one ask per player"** (every quote is an auction Novig's pricers see). Max asked for the wider list on 12-4. A pass is now far longer than before.
+- **The best-player builds** (`scan.nba_team_candidates`; Kalshi's `nbaline_candidates`, which Polymarket now runs too).
+  - The best players are picked by tonight's points line.
+  - Their points or PRA go with the spread (the top scorer) or with the game total or team total (the top two), where the line data's |r| is 0.10 or more (`STAR_R`).
+  - Until now: any player, r 0.42 or better on Novig (2 slips on 12-4), 0.30 on Kalshi.
+  - `nbaline_candidates` reads each book's game lines through `nba_game_rows`, Kalshi's or Polymarket's. Polymarket team codes go through `PROP_TEAM`.
+- **Kalshi and Polymarket: one queue, best EV first** (`scan_kalshi.py` and `scan_polymarket.py --league nbaall`, `ONE_BOARD`, `nba_queue`).
+  - Every builder runs, and every slip is ranked by what it paid against fair on its last ask on that book.
+  - The record is `nba_ev_kalshi.json` / `nba_ev_polymarket.json` in `NBA_DATA_DIR`, one per Kalshi group key, kept 3 days.
+  - A slip never asked takes its build's average there (0 with no record). New slips take turns across the builds, so a low-r build still gets asked and earns a record. Without that, Polymarket's 100 new went to the highest-lift builds only.
+  - Each key ranks its own share of the games, after the split (`shard_take`).
+  - Kalshi: `--allow` 1,500 a scan, `--new-max` 600 new.
+  - Polymarket: 400 and 100. I read "3k" as Polymarket's 3,000 new combos a week. If Max meant dollars, the two flags are the knob.
+  - A `builds` event says what each build got: asked / built.
+  - **This brings back what 12-2 took off.** On Kalshi: Lines (now the best-player builds) and Steals + Blocks (Max, 12-2: "remove lines from kalshi", "stop steals and blocks"). On Polymarket: 3-Leg and Steals + Blocks. Max's "One queue, best EV first" (12-4) replaces those hand cuts: a build that doesn't pay sinks by its record.
+- **ProphetX**: every NBA row is tagged with its build, and the scan sends a `builds` event. ProphetX asks everything it builds; it has no weekly limit.
+- **Server** (`server.js`): one NBA board a book.
+  - The boards: `nba`; `kalshinbaall` and `kalshipolynbaall` (no longer groups in `NV_KGROUPS`: single boards, their script's league `nbaall`); `pxnba`.
+  - `NV_ONE_NBA`: their Fetch starts on every press, as the NBA tabs did as groups.
+  - Compare's Novig NBA is `['nba']` (NBA Team is gone from `NV_BEST`). Auto-scan's Novig turns drop `nbateam` (`NV_CYCLE_BOARDS`). The All tab lists `kalshinbaall`.
+  - `NV_PY_LEAGUE`, `NV_OWN_SCRIPT`, `NV_LEAGUES` and `nvLong` know the two boards.
+  - A board keeps the `builds` counts its scan sent (each key's part added up) and answers them as `builds`.
+  - The old board keys (`kalshinba3`, `nbateam`, ...) stay readable for rows and bets saved under them.
+  - The day's work-in-progress "follow" queue (NBA Team and Stl + Blk run after an NBA Fetch; on the session branch only) is backed out: one scan does it.
+- **Pages**:
+  - `public/nba_scan.html`: one NBA tab a book. Novig's NBA Ladder, NBA Team and NBA Stl + Blk tabs are hidden; a page last left on an old NBA board opens on its book's NBA tab (`NBA_OLD`). The dropdown beside the name filter picks a build ("b:" filters, `NBA_BUILDS`). The footer says what the scan builds, how much it asks, and what each build got (`NBA_FOOT`).
+  - `public/best.html` (Compare): the same build picker (NBA).
+  - `public/scanner.html`: the Novig turns' text.
+  - `open_bets.html` and `bet_review.html`: the two boards' names.
+  - "Board" and "pass" are still on many pages; the words aren't all changed yet.
+- **Checked**:
+  - The scripts:
+    - `python3 nba_builds.py --check` (ALL NBA BUILDS CHECKS PASS)
+    - `node scripts/kalshi_group_e2e.js` (its stand-in, `scripts/fixtures/kalshi_group_stub.py`, now answers the NBA scan as one board with builds; the e2e reads rows by build and checks the build counts)
+    - `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`
+    - `node scripts/bet_books_e2e.js`, `node scripts/paper_check.js` (one paper decision for the NBA scan)
+    - `node scripts/novig_alerts_check.js`
+    - `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js`
+    - `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js`
+    - `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `node scripts/nba_first_dunk_check.js`
+    - `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py`
+    - `py_compile` on every script
+  - Dry runs on the 12-4 evening slate (lists only, no price asked):
+    - Kalshi `nbaall`: 583 slips, every build (game 297, combined 72, star_total 64, double-doubles 61, Points + 3s 23, steals + blocks 18, three 16, star_spread 14, pairs 14, teammates 4).
+    - Kalshi `nbaline` after the reader change: 74.
+    - Polymarket `nbaall`: 420 built, 100 asked with no record (game 202, star_total 62, combined 60, Points + 3s 28, three 25, pairs 16, star_spread 14, steals + blocks 9, teammates 4). That run was before new slips took turns across builds: its 100 were Points + 3s 14, combined 19, three 12 and game 55, none of the other builds. The turns are checked in `nba_builds.py --check`; a dry run with them was still reading Polymarket when this was committed.
+    - Novig: the first stage of the scan (before the per-player quotes) built 313 (Points + 3s 50, pairs 44, double-doubles 17, teammates 4, game 82, star_total 80, star_spread 18, steals + blocks 18).
+  - The pages in a browser against the stand-in, with no script errors:
+    - The Kalshi page opens on its NBA tab from an old board.
+    - The build picker filters.
+    - The footer lists the builds.
+    - Novig shows no NBA Team, Stl + Blk or Ladder tab.
+    - Compare has the picker.
+- **Not checked**:
+  - No price was asked on any book: this container has no Kalshi, Polymarket or ProphetX key, and Novig was read but not quoted. The queue's ranking from a real record, the time a Novig scan now takes, and the allowances against the week's combos are unverified until the first real scans.
+  - ProphetX's dry run needs its key.
+  - `scripts/nba_dk_match_tests.py` needs `curl_cffi`, not installed here.
+  - Auto-scan with the real books.
+
 ## 2026-12-04 session (NBA Game lines on every book, and on Compare)
 Max, 12-4, after the NBA Team board's game-line slips: "Do these plays find there way to the main page? I think we might need to add new scans to all the books", then "We have 20,000 scans a week now so we can look for more. Wider net".
 

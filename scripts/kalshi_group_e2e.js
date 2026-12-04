@@ -119,8 +119,9 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     const kshockPart = parts.find(x => x.account === kid);
     ok(kshockPart && kshockPart.poly == null, 'kshock\'s part gets no Polymarket key (not the owner\'s)');
     r = await tab('kshock-pass');
-    const keys1 = new Set(r.j.rows.map(x => x.board + '|' + x.key));
+    const keys1 = new Set(r.j.rows.map(x => x.key));   // (one NBA board since 12-4: its rows name their build, not a board)
     ok(r.j.rows.length === 18 && r.j.rows.every(x => x.via), 'the board holds every part\'s rows (18), each with whose key priced it');
+    ok(r.j.rows.every(x => x.build) && r.j.builds && r.j.builds.pts3 && r.j.builds.pts3[0] === 6, 'the one NBA board: each row names its build, and what each build got on the scan adds up its parts (Points + 3s: 6)');
     ok(r.j.tab.keys === 3 && r.j.tab.mine && Array.isArray(r.j.tab.split), 'the tab line: 3 keys, yours, the next split');
 
     // ---- 3b. the Scanner tab and Compare's Fetch, with a group ----
@@ -223,13 +224,13 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     const parts2 = runs().filter(x => x.args.includes('--json'));
     ok(parts2.length === 2 && !parts2.some(x => x.account === kid), 'out of the pool: kshock\'s key is not used');
     r = await tab('kshock-pass');
-    const keys2 = new Set(r.j.rows.map(x => x.board + '|' + x.key));
-    ok(!keys2.has('kalshinba3|kalshinba3-owner-1'), 'the slip the pass got no price for came off');
+    const keys2 = new Set(r.j.rows.map(x => x.key));
+    ok(!keys2.has('kalshinba3-owner-1'), 'the slip the pass got no price for came off');
     // (Max, 12-4: "they should go away after one scan if no odds"): a pass that runs to its end takes off what it didn't
     // price. kshock's key was out of this pass, so it priced none of kshock's slips: they come off; the rest stay.
     const kshockKeys = [...keys1].filter(k => k.includes(`-${kid}-`));
     ok(kshockKeys.length > 0 && kshockKeys.every(k => !keys2.has(k)), 'the slips the finished pass didn\'t price (kshock\'s) came off: ' + kshockKeys.length);
-    ok([...keys1].filter(k => k !== 'kalshinba3|kalshinba3-owner-1' && !k.includes(`-${kid}-`)).every(k => keys2.has(k)), 'every slip it priced again is still there');
+    ok([...keys1].filter(k => k !== 'kalshinba3-owner-1' && !k.includes(`-${kid}-`)).every(k => keys2.has(k)), 'every slip it priced again is still there');
     fs.unlinkSync(MISS);
     // the week so far: the owner's key and kshock's used, sam's the freshest (for the price-only asks below)
     const t0 = Math.floor(Date.now() / 1000), used = n => Object.fromEntries(Array.from({ length: n }, (_, i) => ['T' + n + '-' + i, t0]));
@@ -240,8 +241,8 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
 
     // ---- 4b. Fetch all 4 books: a price-only ask, on the pool's freshest keys, not the caller's ----
     fs.writeFileSync(LOG, '');
-    const prow = r.j.rows.find(x => x.board === 'kalshinba');
-    r = await call('POST', '/api/nba/books-fetch', 'kshock-pass', { league: 'kalshinba', wide: false, key: prow.key });
+    const prow = r.j.rows.find(x => x.build === 'pairs');
+    r = await call('POST', '/api/nba/books-fetch', 'kshock-pass', { league: 'kalshinbaall', wide: false, key: prow.key });
     const asked = runs();
     const rq = asked.find(x => x.args.includes('--requote')), bk = asked.find(x => x.script === 'scan_books.py');
     ok(rq && rq.kid === 'KEY-CCCC-3333' && rq.account === sid, 'kshock\'s Fetch all 4 books: the row asked again on sam\'s key (the most left), not kshock\'s');
@@ -250,8 +251,8 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     // ---- 5. Bet: the caller's own key ----
     fs.writeFileSync(LOG, '');
     r = await tab('kshock-pass');
-    const row = r.j.rows.find(x => x.board === 'kalshinba3');
-    r = await call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinba3', wide: false, key: row.key, stake: 5, x: 3.6 });
+    const row = r.j.rows.find(x => x.build === 'pts3');
+    r = await call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinbaall', wide: false, key: row.key, stake: 5, x: 3.6 });
     ok(r.s === 409 && /stub: not bet/.test(r.j.error), 'kshock\'s Bet reached the script');
     const bet = runs().find(x => x.args.includes('--bet'));
     ok(bet && bet.account === kid && bet.kid === 'KEY-AAAA-1111', 'and ran on kshock\'s key');
@@ -260,7 +261,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     // (Max, 12-4, Compare: "This takes a while to sync". The page's read 2.5 s after a bet joined a read begun before
     // it, got the list from before the bet, and kept it a minute.)
     const pos = () => call('GET', '/api/nba/kalshi-positions', 'kshock-pass');
-    const kbet = () => call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinba3', wide: false, key: row.key, stake: 5, x: 3.6 });
+    const kbet = () => call('POST', '/api/nba/kalshi-bet', 'kshock-pass', { league: 'kalshinbaall', wide: false, key: row.key, stake: 5, x: 3.6 });
     await kbet();   // (each bet, refused or not, makes the last read stale; the stub counts it as a combo held)
     const before = pos();   // a read under way (the stub's takes 1.5 s)
     await sleep(400);

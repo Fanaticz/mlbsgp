@@ -6,7 +6,7 @@
   python3 scan_polymarket.py --check    # is the key accepted? (reads the RFQ user id, asks nothing)
   python3 scan_polymarket.py            # ask them and print the best, with Novig's price beside each
   python3 scan_polymarket.py --kalshi   # and Kalshi's price for the same slip (needs the Kalshi key too)
-  python3 scan_polymarket.py --league nba3 | nba | nbatri | nbaall   # Points + Threes alone, the other pairs, three legs, the first two (the page's tab)
+  python3 scan_polymarket.py --league nba3 | nba | nbatri | nbaline | nbastk | nbagame | nbaall   # one builder, or nbaall: the NBA scan, every build
   python3 scan_polymarket.py --league nbastk                          # steals or blocks with another of his stats (the Steals + Blocks board)
   python3 scan_polymarket.py --league nfl | nflline | nfltri | nflall  # NFL: props and stacks, a prop + a game line, three legs, all three
   python3 scan_polymarket.py --league cbb                             # college basketball: a game's spread with its total
@@ -93,6 +93,7 @@ sys.path.insert(0, HERE)
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
 from scan_kalshi import novig, scan, sgp  # noqa: E402
+import nba_builds  # noqa: E402  the NBA builds list
 
 GATEWAY = os.environ.get("POLYMARKET_GATEWAY", "https://gateway.polymarket.us")   # public market data
 HOST = os.environ.get("POLYMARKET_HOST", "https://api.polymarket.us")             # signed: combos, requests for quote
@@ -129,12 +130,15 @@ READ_S = 1.05         # between two reads of quotes
 REFUSED_AFTER = 3     # this many 401 / 403 answers with no price at all: stop
 SEEN = {}
 # The boards (server.js: the Polymarket NBA tab): Points + Threes alone, the other pairs with teammates and
-# combined stats, three legs on the high scorers. --league nbaall prices Points + Threes and the pairs in one pass (3-Leg and Steals + Blocks off the tab since 12-2).
+# combined stats, three legs on the high scorers, the best players with a game line, steals + blocks, game lines.
+# --league nbaall is the NBA scan: every build in one pass (12-4; until then Points + Threes, the pairs, game lines).
 # NFL: one team's props and stacks, a prop with a game line, three legs (the Kalshi NFL boards); --league nflall
 # prices all three. CBB: a game's spread with its total.
-BOARDS = ("nba3", "nba", "nbatri", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "cbb")
-GROUPS = {"nbaall": ("nba3", "nba", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
-MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
+BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "cbb")
+# nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first and cut at
+# --allow (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"). Each builder is cut at its MAX first.
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
+MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
 
 kalshi_props = K.kalshi_props   # Kalshi's own, kept for --kalshi before candidates() is pointed at Polymarket's
@@ -1257,7 +1261,7 @@ def history(since=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk, nbagame (nbaall: nba3 + nba + nbagame, the tab's three); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
+    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbaline, nbastk, nbagame (nbaall: the NBA scan, every build, best expected value first up to --allow); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask for no price (no key needed)")
     ap.add_argument("--list", action="store_true", help="what is listed and how tight its books are (no key needed)")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
@@ -1283,6 +1287,10 @@ def main():
     ap.add_argument("--kalshi-spread", type=float, default=0.05, help="widest Polymarket book a leg's fair value is read from when Novig has none")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="no combined-stat slips (points + PRA and the like)")
     ap.add_argument("--nest-max", type=int, default=60, help="at most this many combined-stat slips a pass, on top of --max (0: all)")
+    # Polymarket's allowance is smaller than Kalshi's (1,500 / 600): one account, 3,000 new combos a week, and less money on it.
+    ap.add_argument("--allow", type=int, default=400, help="nbaall: the most slips a scan asks, all builds together, best expected value first (0: all)")
+    ap.add_argument("--new-max", type=int, default=100, help="nbaall: of those, the most never asked on Polymarket before (each makes a new combo)")
+    ap.add_argument("--no-record", action="store_true", help="--dry: rank as if no scan had been recorded")
     ap.add_argument("--lo", type=float, default=0.15)
     ap.add_argument("--hi", type=float, default=0.85)
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")
@@ -1367,8 +1375,12 @@ def main():
     K.nba_game_rows = lambda a_: nfl_line_rows(a_, league="nba")
     # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)
     K.STOCK_OTHER = lambda before: kalshi_props(before, K.STOCK_SERIES)
+    # The best players' builds read Polymarket's game lines (above), whose team codes are the line key's
+    K.PROP_TEAM = lambda t: NBA_CODE.get(t, t)
+    K.BOOK_OF_EV = "polymarket"   # its own record of what each slip paid (nba_builds.save_ev)
+    one = a.league in K.ONE_BOARD
     build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "cbb": K.cbb_candidates,
-             "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates}
+             "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}
     import copy
     group = a.league in GROUPS
     cands, d, boards = [], None, []
@@ -1379,9 +1391,12 @@ def main():
         cs, d = build.get(lg, K.candidates)(b)
         for c in cs:
             tidy(c)
-            if group:
+            if one:
+                nba_builds.tag(c)
+            elif group:
                 c["board"] = "kalshipoly" + lg
-        boards.append(("kalshipoly" + lg, cs))
+        if not one:
+            boards.append(("kalshipoly" + lg, cs))
         cands += cs
     # A player's slips together, players in the order their games start (as the Kalshi tabs ask); a college
     # game's two slips are a "player's".
@@ -1411,10 +1426,13 @@ def main():
                              "It lists a game's props some hours before its tip. Fetch again later.")
         raise SystemExit(f"No slip to ask: Polymarket lists open props on {K.SEEN['kalshi']} players in games that have not started "
                          f"({K.SEEN['known']} of them in the data), and Novig lists {K.SEEN['novig']} NBA prop markets.")
-    cands, boards = K.shard_take(a, cands, boards)   # --shard i/n: this pass's share of the games (the Kalshi group's Polymarket keys)
+    cands, boards = K.shard_take(a, cands, boards or [(None, cands)])   # --shard i/n: this pass's share of the games (the Kalshi group's Polymarket keys)
+    if one:   # after the split: each key spends its own allowance on its own games
+        cands = K.nba_queue(a, cands, K.BOOK_OF_EV, emit)
+        boards = [(None, cands)]
     for board, cs in boards:
-        emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board,
-                   "data": d["generated_at"][:10], "at": t0}, **({"board": board} if group else {})))
+        emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board or "kalshipoly" + a.league,
+                   "data": d["generated_at"][:10], "at": t0}, **({"board": board} if group and board else {})))
     if a.dry:
         import collections
         for c in cands:
@@ -1459,7 +1477,9 @@ def main():
                           **({"board": c["board"]} if c.get("board") else {})))
                 if not a.json:
                     print(f"   --   {c['player'][:26]} {c['label'][:34]}: {why}", file=sys.stderr)
-    for board, cs in boards if group else ():
+    if one:
+        nba_builds.save_ev(K.BOOK_OF_EV, rows)   # what each priced slip paid, for the next scan's queue
+    for board, cs in boards if group and not one else ():
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
     if a.json:
