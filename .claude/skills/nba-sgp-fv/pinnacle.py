@@ -18,6 +18,7 @@ import calendar
 import difflib
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -238,7 +239,77 @@ def match(games, fav, dog, start, p_fav):
     return g, side
 
 
+# Pinnacle's NBA main lines (player props, game and team totals), for the NBA and NBA Teammates pages
+# (GET /api/pinnacle/nba-props: python3 pinnacle.py --nba-props). Pinnacle hangs one line per player prop
+# ("<Player> Total Points", Over/Under participants, one straight "total" market): its main line. Moved here from
+# dk_api.py (12-4) when the DraftKings client was deleted; the same two calls, on urllib.
+NBA_LEAGUE = os.environ.get("PINNACLE_NBA_LEAGUE_ID", "487")
+NBA_STATS = {"Points": "pts", "Rebounds": "reb", "Assists": "ast", "Threes Made": "tpm", "Pts & Rebs & Asts": "pra"}
+NBA_PROP_RE = re.compile(r"^(.+?)\s+Total\s+(.+)$")
+
+
+def nba_props():
+    """Today's NBA main lines: every pregame player prop (points, rebounds, assists, threes, PRA) with both
+    prices, and each game's main total and team totals. Two league-wide calls."""
+    lid = NBA_LEAGUE
+    matchups, markets = get(f"/leagues/{lid}/matchups"), get(f"/leagues/{lid}/markets/straight")
+    by_mid = {}
+    for mk in markets:
+        if mk.get("period") == 0 and not mk.get("isAlternate"):
+            by_mid.setdefault(mk.get("matchupId"), []).append(mk)
+
+    def pair(prices, key):
+        """{line, over, under}, or None unless both sides are there at the same line."""
+        sides = {}
+        for pr in prices:
+            side = key(pr)
+            if side in ("over", "under") and isinstance(pr.get("price"), (int, float)) and isinstance(pr.get("points"), (int, float)):
+                sides[side] = pr
+        if len(sides) < 2 or sides["over"]["points"] != sides["under"]["points"]:
+            return None
+        return {"line": float(sides["over"]["points"]), "over": int(sides["over"]["price"]), "under": int(sides["under"]["price"])}
+
+    games, props = [], []
+    for m in matchups:
+        if m.get("isLive") or (m.get("status") not in (None, "pending")):
+            continue
+        if m.get("type") == "matchup" and not m.get("parentId") and m.get("units") == "Regular":
+            ps = {p.get("alignment"): p.get("name") for p in m.get("participants", [])}
+            g = {"id": m.get("id"), "start": m.get("startTime", ""), "home": ps.get("home"), "away": ps.get("away"), "total": None, "team_total": {}}
+            for mk in by_mid.get(m.get("id"), []):
+                if mk.get("type") == "total":
+                    g["total"] = pair(mk.get("prices", []), lambda pr: pr.get("designation"))
+                elif mk.get("type") == "team_total" and mk.get("side") in ("home", "away"):
+                    tt = pair(mk.get("prices", []), lambda pr: pr.get("designation"))
+                    if tt:
+                        g["team_total"][mk["side"]] = tt
+            games.append(g)
+        elif m.get("type") == "special" and (m.get("special") or {}).get("category") == "Player Props":
+            hit = NBA_PROP_RE.match((m["special"].get("description") or "").strip())
+            stat = NBA_STATS.get(hit.group(2)) if hit else None
+            if not stat:
+                continue
+            side_of = {p.get("id"): (p.get("name") or "").lower() for p in m.get("participants", [])}
+            for mk in by_mid.get(m.get("id"), []):
+                if mk.get("type") != "total":
+                    continue
+                tw = pair(mk.get("prices", []), lambda pr: side_of.get(pr.get("participantId")))
+                if tw:
+                    props.append({"player": hit.group(1), "stat": stat, **tw, "game_id": m.get("parentId"), "start": m.get("startTime", "")})
+                break
+    games.sort(key=lambda g: g["start"])
+    return {"ok": True, "source": "pinnacle-api", "league_id": lid, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "games": games, "props": props}
+
+
 def main():
+    if sys.argv[1:] == ["--nba-props"]:
+        try:
+            print(json.dumps(nba_props()))
+        except Exception as e:   # noqa: BLE001 (the server shows the reason)
+            print(json.dumps({"error": f"Pinnacle NBA props failed: {type(e).__name__} {e}"[:300]}))
+            sys.exit(1)
+        return
     want = novig.norm(" ".join(sys.argv[1:]))
     for g in board():
         if want and want not in novig.norm(g["home"]) and want not in novig.norm(g["away"]):
