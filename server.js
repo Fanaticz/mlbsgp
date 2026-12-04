@@ -5328,11 +5328,107 @@ function nvPikkitSave() {
   catch (e) { console.log('[pikkit] session not saved: ' + e.message); }
 }
 // One GET of Pikkit's API: { status, data } (data: the JSON, else the text's first 500 characters).
-async function nvPikkitGet(route, params, sid) {
+// ---- Pikkit's limits (Max, 12-3, Compare at 6:40 PM: "Pikkit keeps disconnecting") ----
+// The logs: the read-ahead (60 to 86 players every 10 minutes, ~10 asks each, 2 to 3 asks a second) ran an hour,
+// Pikkit answered 429 (too many) and then 403 to everything; reconnected at 00:31, the read-ahead started again at
+// once and the new session was refused 40 seconds later. And once refused, every player was still asked, keeping it up.
+// So every ask of Pikkit goes through one pacer: the page's own asks (a Fetch, a sync, a price waiting on a player)
+// at most one each NV_PK_FG_GAP; the read-ahead at most one each NV_PK_BG_GAP, and only while no page ask waits.
+// A 429 pauses every ask (its Retry-After, else a minute, doubling to 15) and slows the read-ahead (its gap doubles,
+// to 20 s, and comes back down 2% an answer). A 401 or 403 pauses every ask of that session (nothing is sent: the
+// asks answer at once with why) and the session is checked once (/login/validate) after 5 minutes, doubling to an
+// hour while it stays refused; when Pikkit takes it again the read-ahead starts again, so "connect again" is
+// needed only for a session that really ended. Connecting a new session lifts the pause of the old one.
+const NV_PK_ALS = new (require('async_hooks').AsyncLocalStorage)();   // 'bg' inside the read-ahead
+const NV_PK_FG_GAP = Math.max(100, Number(process.env.PIKKIT_GAP_MS) || 500);
+const NV_PK_BG_BASE = Math.max(NV_PK_FG_GAP, Number(process.env.PIKKIT_BG_GAP_MS) || 1500);
+let NV_PK_BG_GAP = NV_PK_BG_BASE, NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0;
+let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after 30 min without one)
+let NV_PK_DOWN = null;   // { sid, at, status, route, body, retry }: the session refused
+let NV_PK_DOWN_N = 0, NV_PK_DOWN_AT = 0, NV_PK_DOWN_T = null;
+const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
+const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(process.env.PIKKIT_RECHECK_MIN) : 5;   // the first wait before the session is checked again
+const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, NV_PK_DOWN_N)) * 60000;
+function nvPkDownWhy() {
+  const d = NV_PK_DOWN, now = Date.now();
+  return 'Pikkit refused the session (' + d.status + ') ' + (now - d.at < 60000 ? 'just now' : nvPkMin(now - d.at) + ' ago') + ': paused, trying it again in ' + nvPkMin(d.retry - now) + ' (connect again if it stays refused)';
+}
+function nvPkDownState() { return NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, retry: NV_PK_DOWN.retry, why: nvPkDownWhy() } : null; }
+function nvPkMarkDown(sid, status, route, data) {
+  if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) return;
+  const now = Date.now();
+  if (now - NV_PK_DOWN_AT > 2 * 3600 * 1000) NV_PK_DOWN_N = 0;   // a refusal hours after the last starts the wait over
+  NV_PK_DOWN_AT = now;
+  const wait = nvPkDownWait();
+  const body = (typeof data === 'string' ? data : JSON.stringify(data == null ? '' : data)).replace(/\s+/g, ' ').slice(0, 200);
+  NV_PK_DOWN = { sid, at: now, status, route, body, retry: now + wait };
+  NV_PKL_Q.length = 0; NV_PKL_URG.clear();
+  console.log('[pikkit] refused (' + status + ') on ' + route + ': ' + body + ' · every ask paused, the session checked again in ' + nvPkMin(wait));
+  clearTimeout(NV_PK_DOWN_T);
+  NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+}
+async function nvPkDownCheck() {
+  const d = NV_PK_DOWN;
+  if (!d) return;
+  if (!NV_PIKKIT || NV_PIKKIT.sid !== d.sid) { NV_PK_DOWN = null; return; }
+  let v;
+  try { v = await nvPikkitGet('/login/validate', null, d.sid, { raw: true }); } catch (e) { v = { status: 0, data: e.message }; }
+  if (NV_PK_DOWN !== d) return;
+  NV_PK_DOWN_N++;   // (a refusal soon after waits longer)
+  if (v.status === 200) {
+    NV_PK_DOWN = null;
+    console.log('[pikkit] the session answers again (refused ' + nvPkMin(Date.now() - d.at) + '): reading ahead again');
+    setTimeout(() => { try { nvPkLinesWarm(); } catch (_) { /* boards not read yet */ } }, 5000).unref();
+    return;
+  }
+  const wait = nvPkDownWait();
+  d.retry = Date.now() + wait;
+  console.log('[pikkit] still refused (' + v.status + '): checked again in ' + nvPkMin(wait));
+  NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+}
+// Wait a turn to ask Pikkit. Throws (code 401) while the session is refused, and (code 429) for a page's ask while
+// every ask is paused for more than 15 s more.
+async function nvPkPace(sid) {
+  const bg = NV_PK_ALS.getStore() === 'bg' && !NV_PKL_URG.size;   // (a price waiting on a queued player: the one being read is finished at the page's pace)
+  if (!bg) NV_PK_FG_WAIT++;
+  try {
+    for (;;) {
+      if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
+      const now = Date.now();
+      if (!bg && NV_PK_HOLD - now > 15000) { const e = new Error('Pikkit is limiting asks (429): paused ' + Math.ceil((NV_PK_HOLD - now) / 1000) + ' s more'); e.code = 429; throw e; }
+      const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
+      if (now >= at && (!bg || !NV_PK_FG_WAIT)) break;
+      await new Promise(ok => setTimeout(ok, Math.min(5000, Math.max(50, at - now))));
+    }
+    NV_PK_NEXT = Date.now() + NV_PK_FG_GAP;
+    if (bg) NV_PK_BG_LAST = Date.now();
+  } finally { if (!bg) NV_PK_FG_WAIT--; }
+}
+// What an answer says of the limits: a 429 pauses and slows, a 401 or 403 marks the session refused, a 200 eases.
+function nvPkHeard(sid, route, r, data) {
+  const now = Date.now();
+  if (r.status === 429) {
+    if (now - NV_PK_429_AT > 30 * 60000) NV_PK_429 = 0;
+    NV_PK_429_AT = now; NV_PK_429++;
+    const ra = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
+    const wait = Math.max(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, Math.min(15, Math.pow(2, NV_PK_429 - 1)) * 60000);
+    if (now + wait > NV_PK_HOLD) NV_PK_HOLD = now + wait;
+    NV_PK_BG_GAP = Math.min(20000, NV_PK_BG_GAP * 2);
+    console.log('[pikkit] 429 on ' + route + ': every ask paused ' + Math.round(wait / 1000) + ' s, then the read-ahead one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s');
+  } else if (r.status === 401 || r.status === 403) nvPkMarkDown(sid, r.status, route, data);
+  else if (r.status === 200 && NV_PK_BG_GAP > NV_PK_BG_BASE) NV_PK_BG_GAP = Math.max(NV_PK_BG_BASE, NV_PK_BG_GAP * 0.98);
+}
+// A refused answer is thrown (code 401) with why, so every caller says the same thing.
+function nvPkThrowDown(sid, status) { if ((status === 401 || status === 403) && NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; } }
+async function nvPikkitGet(route, params, sid, opt) {   // opt.raw: not paced or counted (the session's own checks)
+  const raw = opt && opt.raw;
+  if (!raw) await nvPkPace(sid);
   const q = params ? '?' + new URLSearchParams(params).toString() : '';
   const r = await fetch(NV_PIKKIT_API + route + q, { headers: { Authorization: sid, Accept: 'application/json', Origin: 'https://app.pikkit.com', Referer: 'https://app.pikkit.com/' }, signal: AbortSignal.timeout(20000) });
   const text = await r.text();
   let data; try { data = JSON.parse(text); } catch (_) { data = text.slice(0, 500); }
+  if (!raw) nvPkHeard(sid, route.replace(/\/[0-9a-f]{24}\b/g, '/{id}'), r, data);
+  if (!raw) nvPkThrowDown(sid, r.status);
   return { status: r.status, data };
 }
 // The open-bets filter of /user/bets/filters: { [filter _id]: option _id }, or null.
@@ -5505,11 +5601,12 @@ app.post('/api/nba/pikkit-connect', async (req, res) => {
   const sid = String((req.body || {}).session || '').trim();
   if (!NV_PIKKIT_SID.test(sid)) return res.status(400).json({ error: 'that is not a Pikkit session ID' });
   let v;
-  try { v = await nvPikkitGet('/login/validate', null, sid); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
+  try { v = await nvPikkitGet('/login/validate', null, sid, { raw: true }); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
   if (v.status !== 200) return res.status(400).json({ error: 'Pikkit refused the session (' + v.status + '): log in again on app.pikkit.com and tap Connect Pikkit again', status: v.status });
   NV_PIKKIT = { sid, at: Date.now(), books: (NV_PIKKIT && NV_PIKKIT.books) || {}, leagues: (NV_PIKKIT && NV_PIKKIT.leagues) || {} };
+  if (NV_PK_DOWN && NV_PK_DOWN.sid !== sid) { NV_PK_DOWN = null; clearTimeout(NV_PK_DOWN_T); }
   nvPikkitSave();
-  console.log('[pikkit] connected');
+  console.log('[pikkit] connected' + (NV_PK_HOLD > Date.now() ? ' (asks still paused ' + Math.ceil((NV_PK_HOLD - Date.now()) / 1000) + ' s for the 429)' : ''));
   const d = v.data && typeof v.data === 'object' ? v.data : {};
   res.json({ ok: true, pro: d.isWebsiteEligible !== false, at: NV_PIKKIT.at });
 });
@@ -5522,7 +5619,7 @@ app.delete('/api/nba/pikkit-connect', (req, res) => {
 // Connected or not, and since when (the session ID itself is never sent back).
 app.get('/api/nba/pikkit-connect', (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null });
+  res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null, refused: nvPkDownState() });
 });
 // One page of the open bets, as Pikkit sends them, and the first one's detail: to see their shape.
 // How far back Pikkit's bets go (Max, 12-3: "Can you find the cutoff. How far does Pikkit api go"): every page
@@ -5572,7 +5669,7 @@ app.get('/api/nba/pikkit-probe', async (req, res) => {
     out.betsStatus = b.status; out.bets = b.data;
     const first = Array.isArray(b.data) ? b.data[0] : null, id = first && (first._id || first.id || first.bet_id);
     if (id) { const d = await nvPikkitGet('/bet/' + encodeURIComponent(id), { tz: 'America/New_York', region_code: '' }, sid); out.firstStatus = d.status; out.first = d.data; }
-  } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
+  } catch (e) { return res.status(e.code === 401 ? 401 : 502).json(Object.assign(out, { error: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })); }
   res.json(out);
 });
 // ---- Pikkit SGP prices (Max, 12-3: a Discord screenshot, "Have you connected your Pikkit so it can see SGP
@@ -5589,9 +5686,12 @@ app.get('/api/nba/pikkit-probe', async (req, res) => {
 //   ?outcomes=<id>,<id>  prices exactly those legs
 //   &region=NJ           the region to price in (else the one Pikkit's login gives); &raw=1 the whole answers
 async function nvPikkitPost(route, body, sid) {
+  await nvPkPace(sid);
   const r = await fetch(NV_PIKKIT_API + route, { method: 'POST', headers: { Authorization: sid, Accept: 'application/json', 'Content-Type': 'application/json', Origin: 'https://app.pikkit.com', Referer: 'https://app.pikkit.com/' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   const text = await r.text();
   let data; try { data = JSON.parse(text); } catch (_) { data = text.slice(0, 500); }
+  nvPkHeard(sid, route, r, data);
+  nvPkThrowDown(sid, r.status);
   return { status: r.status, data };
 }
 // Every object in an answer that carries an outcome_id, with the names around it (market, player, label, odds).
@@ -5658,7 +5758,7 @@ app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
       const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
       if (opts) out.sgp = { is_sgp: bs.data.is_sgp, books: opts.map(o => ({ book: o.institution_name || o.name || o.institution_id, odds: o.odds, sgp_support: o.sgp_support, sgp_error: o.sgp_error, suspended: o.suspended, adjustments: o.adjustments })) };
     } else if (!event) out.hint = 'give ?q=<player or team>, ?event=<Pikkit event id> or ?outcomes=<id>,<id>';
-  } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
+  } catch (e) { return res.status(e.code === 401 ? 401 : 502).json(Object.assign(out, { error: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })); }
   res.json(out);
 });
 // ---- The sportsbooks' own SGP prices, through Pikkit (Max, 12-3, the opened row's four-book panel: "lets add it
@@ -6070,12 +6170,12 @@ function nvPkOf(league, row) {
 // sharp.py takes each book's vig out and averages them. Novig, Kalshi, Polymarket and ProphetX are the exchanges'
 // side of the blend already and are left out here.
 // sharp.py (a scan's process) asks GET /api/internal/pikkit-lines?name=&wait= with the boot's key; an answer older
-// than NV_PKL_TTL is read again in the background, one player at a time, NV_PKL_GAP apart. A pass does not wait (its
+// than NV_PKL_TTL is read again in the background, one player at a time, paced by nvPkPace. A pass does not wait (its
 // players come in on the next pass); a row's refresh waits a few seconds.
 const NV_PKL = new Map();   // nvNorm(name) -> { at, lines: { stat: { line: { book: [q over, q under] } } }, names: { book: label }, why }
 const NV_PKL_Q = [], NV_PKL_WAIT = new Map();   // names to read; nvNorm(name) -> [resolve]
-let NV_PKL_RUN = false, NV_PKL_LAST = 0;
-const NV_PKL_TTL = 5 * 60000, NV_PKL_OLD = 15 * 60000, NV_PKL_GAP = 300;
+let NV_PKL_RUN = false;
+const NV_PKL_TTL = 5 * 60000, NV_PKL_OLD = 15 * 60000;
 // kept beside the boards, so a redeploy (several an hour) doesn't wipe them
 const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
 try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, v); } catch (_) { /* none kept yet */ }
@@ -6098,7 +6198,6 @@ function nvPkBook(name) {
   const hit = NV_PK_BOOKS.find(([re]) => re.test(n));
   return hit ? { key: hit[1], label: hit[2] } : { key: n.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || null, label: n.split(/\s+/)[0].slice(0, 14) };
 }
-const nvPkGap = async () => { const w = NV_PKL_LAST + NV_PKL_GAP - Date.now(); if (w > 0) await new Promise(ok => setTimeout(ok, w)); NV_PKL_LAST = Date.now(); };
 // The lines the boards' slips have for a player, by stat ({ pts: Set(14.5, 19.5) }): asked of Pikkit beside the most even
 // ones, so a slip on an alt line gets the books' price on its own line (Max, 12-3: Henderson's 15+ points showed only
 // the books' 14+ and 13+, Pikkit's two most even lines).
@@ -6130,7 +6229,6 @@ function nvPkWantLines(name) {
 }
 async function nvPkLinesRead(name) {
   const sid = NV_PIKKIT.sid;
-  await nvPkGap();
   const pl = await nvPkPlayer(sid, name);
   if (!pl.id || !pl.odds) return { why: pl.why || 'Pikkit has nothing for ' + name };
   // his picks by stat and line: { o, u } (the side's pick), and how even Pikkit's own two prices are
@@ -6162,7 +6260,6 @@ async function nvPkLinesRead(name) {
       const want = picked.map(s => s[j]).filter(Boolean).map(x => ({ id: x.e[side].id, st: x.st, ln: x.ln }));
       if (!want.length) continue;
       const ids = want.map(w => w.id).sort((a, b) => a.localeCompare(b));   // as the app sends them
-      await nvPkGap();
       const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
       if (bs.status === 401 || bs.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
       const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
@@ -6204,11 +6301,11 @@ async function nvPkLinesRun() {
   NV_PKL_RUN = true;
   try {
     while (NV_PKL_Q.length && NV_PIKKIT) {
-      const name = NV_PKL_Q.shift(), k = nvNorm(name);
+      const name = NV_PKL_Q.shift(), k = nvNorm(name), urgent = NV_PKL_URG.has(k);
       NV_PKL_URG.delete(k);
       let r;
-      try { r = await nvPkLinesRead(name); }
-      catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) { NV_PKL_Q.length = 0; NV_PKL_URG.clear(); } }
+      try { r = await NV_PK_ALS.run(urgent ? 'fg' : 'bg', () => nvPkLinesRead(name)); }
+      catch (e) { r = { why: (e.code === 401 || e.code === 429 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) { NV_PKL_Q.length = 0; NV_PKL_URG.clear(); } }
       const had = NV_PKL.get(k);
       // a read that failed keeps the last good one for its time (an old read is still shown as no price past NV_PKL_OLD)
       NV_PKL.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now() }));
@@ -6228,6 +6325,7 @@ async function nvPkLinesRun() {
 // and the leg was priced with Pinnacle's own feed alone). Those asked urgently are read first, in the order asked.
 const NV_PKL_URG = new Set();   // nvNorm(name) of the queued players a price waits on
 function nvPkLinesAsk(name, urgent) {
+  if (NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid) return false;   // refused: not asked (nor logged) till it answers again
   const k = nvNorm(name), e = NV_PKL.get(k);
   if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 60000)) return false;   // a failed read is tried again after a minute
   const at = NV_PKL_Q.findIndex(n => nvNorm(n) === k);
@@ -6255,14 +6353,15 @@ app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
 // those read in the last 5 minutes passed over. A pass or a Fetch then finds him read and doesn't wait.
 function nvPkLinesWarm() {
   if (!NV_PIKKIT) return;
-  const now = Date.now(), names = new Set();
+  // (the soonest games first: the read-ahead is paced, a pass over every board takes a while)
+  const now = Date.now(), soon = new Map(), add = (n, at) => { const t = Number(at) || Infinity; if (!soon.has(n) || t < soon.get(n)) soon.set(n, t); };
   for (const [bk, B] of NV_BOARDS) {
     let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
     if (lg !== 'nba' && lg !== 'nfl') continue;   // the books are read on NBA and NFL players' lines only (sharp.py)
     for (const r of (B.rows || new Map()).values()) {
     if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
-    for (const n of String(r.player || '').split(' + ')) if (n.trim()) names.add(n.trim());
-    for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) names.add(String(L.who).trim());
+    for (const n of String(r.player || '').split(' + ')) if (n.trim()) add(n.trim(), r.starts);
+    for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) add(String(L.who).trim(), r.starts);
   } }
   // a teammate named by his last name alone on another's slip ("Mahomes 22+ CMP" on Kelce's) is read too: the player
   // of that last name on the same league's slips whose game starts within 15 minutes of it
@@ -6276,10 +6375,11 @@ function nvPkLinesWarm() {
       for (const L of r.legs || []) { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, at: Number(r.starts) || 0, last }); }
     }
   }
-  for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) names.add(x.n);
+  for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) add(x.n, x.at);
+  if (NV_PK_DOWN && NV_PK_DOWN.sid === NV_PIKKIT.sid) return;   // refused: nothing asked until the session answers again
   let n = 0;
-  for (const name of names) if (nvPkLinesAsk(name)) n++;
-  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + names.size + ' on the boards');
+  for (const name of [...soon.keys()].sort((a, b) => soon.get(a) - soon.get(b))) if (nvPkLinesAsk(name)) n++;
+  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + soon.size + ' on the boards (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s)');
 }
 setTimeout(() => { nvPkLinesWarm(); setInterval(nvPkLinesWarm, 10 * 60000); }, 60000);
 const NV_SHARP_KEY = require('crypto').randomBytes(24).toString('hex');

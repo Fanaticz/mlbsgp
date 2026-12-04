@@ -306,10 +306,10 @@ function drawTop() {
   }
   // Novig, from Pikkit: the word opens Pikkit's panel (connect, history, test).
   const on = PK && PK.connected, good = on && !PK.refused;
-  const pkTip = !KKEY ? "needs the Kalshi passcode on this device" : !PK ? "…" : on ? (PK.refused ? "Pikkit refused the session: connect again" : `connected${PK.synced ? ", synced " + ago(PK.synced) : ""}`) : "not connected: tap to connect";
+  const pkTip = !KKEY ? "needs the Kalshi passcode on this device" : !PK ? "…" : on ? (PK.refused ? (PK.refused.why || "Pikkit refused the session: connect again") : `connected${PK.synced ? ", synced " + ago(PK.synced) : ""}`) : "not connected: tap to connect";
   const pkMark = !KKEY ? "–" : !PK ? "…" : good ? "✓" : on ? "✗" : "· connect";
   s.push(`<span><button type="button" id="pkb" title="${esc(pkTip)}"${good ? ' style="color:var(--pos)"' : on ? ' style="color:var(--neg)"' : ""}><u>Novig (Pikkit)</u> ${pkMark}</button></span>`);
-  if (on && PK.refused) errs.push("Pikkit refused the session at the last sync: tap Novig (Pikkit) and connect again.");
+  if (on && PK.refused) errs.push(PK.refused.why ? PK.refused.why + "." : "Pikkit refused the session at the last sync: tap Novig (Pikkit) and connect again.");
   $("src").innerHTML = s.join("");
   $("pkb").onclick = () => { if ($("pk").style.display === "none") pkOpen(); else $("pk").style.display = "none"; };
   if (ERR) { $("upd").className = "err"; $("upd").textContent = "not updated: " + ERR; }
@@ -516,7 +516,7 @@ async function pkSync() {
     const r = await fetch("/api/nba/pikkit-sync", { method: "POST", cache: "no-store", headers: pkHead(), body: "{}" });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409) PK = { connected: false };
-    else if (!r.ok) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: true }); }
+    else if (!r.ok) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: { why: j.error || "" } }); }
     else {
       PK = Object.assign({}, PK, { synced: j.synced || Date.now(), refused: false });
       if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j); }
@@ -536,7 +536,7 @@ function pkOpen() { $("pk").style.display = ""; $("wrap").style.display = ""; pk
 function pkDraw() {
   const on = PK && PK.connected;
   if (!KKEY) { $("pk").innerHTML = `<b>Novig (Pikkit)</b>: needs both passcodes on this device. Enter the Kalshi passcode on the Kalshi tab, then come back.`; return; }
-  $("pk").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1"><b>Novig, from Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">but refused at the last sync: connect again</b>` : "") : "not connected") : "…"}</span><a href="#" id="pkx">close</a></div>
+  $("pk").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1"><b>Novig, from Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">${PK.refused.why ? "but " + esc(PK.refused.why) : "but refused at the last sync: connect again"}</b>` : "") : "not connected") : "…"}</span><a href="#" id="pkx">close</a></div>
     ${on ? `<div style="margin-top:8px"><button type="button" class="ghost" id="pkhist">History</button> <button type="button" class="ghost" id="pktest">Test</button> <button type="button" class="ghost" id="pksgp">SGP test</button> <button type="button" class="ghost" id="pkoff">Disconnect</button></div>` : ""}
     <details style="margin-top:8px"${on && !PK.refused ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
       <ol style="margin:6px 0 0 18px;padding:0">
