@@ -287,6 +287,8 @@ h1 em{color:var(--ac);font-style:normal;}
   -->
   <!-- Compare (Max, 12-3): every book's slips in one list, the best price highlighted. First, ahead of the four books. -->
   <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span>COMPARE</button>
+  <!-- Scanner (Max, 12-4): Auto-scan's switches, book by book, and what each of the four books is running. -->
+  <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span>SCANNER</button>
   <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG</button>
   <!-- Novig, then Kalshi, then Polymarket, then Ladder (Max, 12-1). -->
   <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
@@ -796,6 +798,11 @@ h1 em{color:var(--ac);font-style:normal;}
 <!-- ProphetX tab (?sport=pxscan): the scanner page with the ProphetX NBA board (Max, 12-2). Behind the Kalshi passcode, as the Polymarket and Ladder tabs are. -->
 <div id="page-bestscan" class="page" style="padding:0">
   <iframe id="bestScanFrame" title="Compare" data-src="best.html"
+    style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#1b212a"></iframe>
+</div>
+<!-- Scanner tab (?sport=scanctl): Auto-scan by book, and each book's slot (Max, 12-4). Behind the Kalshi passcode, as Compare is. -->
+<div id="page-scanctl" class="page" style="padding:0">
+  <iframe id="scanCtlFrame" title="Scanner" data-src="scanner.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#1b212a"></iframe>
 </div>
 <div id="page-pxscan" class="page" style="padding:0">
@@ -3512,7 +3519,7 @@ function getRawCorr(rc,leg1,leg2){if(!rc)return null;var s1=statOf(leg1);var s2=
    keep behaving exactly as before. NBA side is a shell in this phase —
    its page content fills in during Phase 3. */
 function getSportFromUrl(){
-  var m = window.location.search.match(/[?&]sport=(mlb|nba|tennis|worldcup|nbacorr|nbaqtr|nbatm|nbadunk|nbascan|ladderscan|kalshiscan|polyscan|pxscan|bestscan|openbets|nfl|nhl)(?:&|$)/i);
+  var m = window.location.search.match(/[?&]sport=(mlb|nba|tennis|worldcup|nbacorr|nbaqtr|nbatm|nbadunk|nbascan|ladderscan|kalshiscan|polyscan|pxscan|bestscan|scanctl|openbets|nfl|nhl)(?:&|$)/i);
   return m ? m[1].toLowerCase() : 'nbacorr';
 }
 /* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
@@ -3529,7 +3536,7 @@ window.addEventListener('resize', fitFrame);
 window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });
 function setSport(sport){
   setTimeout(fitFrame, 0);
-  if(sport !== 'nba' && sport !== 'tennis' && sport !== 'worldcup' && sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbadunk' && sport !== 'nbascan' && sport !== 'ladderscan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'mlb';
+  if(sport !== 'nba' && sport !== 'tennis' && sport !== 'worldcup' && sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbadunk' && sport !== 'nbascan' && sport !== 'ladderscan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'scanctl' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'mlb';
   document.body.classList.toggle('sport-mlb', sport==='mlb');
   document.body.classList.toggle('sport-nba', sport==='nba');
   document.body.classList.toggle('sport-tennis', sport==='tennis');
@@ -3547,6 +3554,7 @@ function setSport(sport){
   document.body.classList.toggle('sport-polyscan', sport==='polyscan');
   document.body.classList.toggle('sport-pxscan', sport==='pxscan');
   document.body.classList.toggle('sport-bestscan', sport==='bestscan');
+  document.body.classList.toggle('sport-scanctl', sport==='scanctl');
   var show = function(id, on){var el=document.getElementById(id); if(el) el.style.display = on ? '' : 'none';};
   show('navMlb',       sport==='mlb');
   show('navNba',       sport==='nba');
@@ -3576,6 +3584,8 @@ function setSport(sport){
   if(btnPxScan){btnPxScan.classList.toggle('active', sport==='pxscan'); btnPxScan.setAttribute('aria-pressed', sport==='pxscan');}
   var btnBestScan=document.getElementById('sportBtnBestScan');
   if(btnBestScan){btnBestScan.classList.toggle('active', sport==='bestscan'); btnBestScan.setAttribute('aria-pressed', sport==='bestscan');}
+  var btnScanCtl=document.getElementById('sportBtnScanCtl');
+  if(btnScanCtl){btnScanCtl.classList.toggle('active', sport==='scanctl'); btnScanCtl.setAttribute('aria-pressed', sport==='scanctl');}
   var btnLadderScan=document.getElementById('sportBtnLadderScan');
   if(btnLadderScan){btnLadderScan.classList.toggle('active', sport==='ladderscan'); btnLadderScan.setAttribute('aria-pressed', sport==='ladderscan');}
   var btnKalshiScan=document.getElementById('sportBtnKalshiScan');
@@ -3642,6 +3652,10 @@ function setSport(sport){
     var al = document.getElementById('appLoading'); if(al) al.style.display = 'none';
     var bp=document.getElementById('page-bestscan'); if(bp) bp.classList.add('active');
     var fb=document.getElementById('bestScanFrame'); if(fb && !fb.getAttribute('src') && fb.dataset.src) fb.setAttribute('src', fb.dataset.src);
+  } else if(sport === 'scanctl'){
+    var al = document.getElementById('appLoading'); if(al) al.style.display = 'none';
+    var scp=document.getElementById('page-scanctl'); if(scp) scp.classList.add('active');
+    var fsc=document.getElementById('scanCtlFrame'); if(fsc && !fsc.getAttribute('src') && fsc.dataset.src) fsc.setAttribute('src', fsc.dataset.src);
   } else if(sport === 'pxscan'){
     var al = document.getElementById('appLoading'); if(al) al.style.display = 'none';
     var xp=document.getElementById('page-pxscan'); if(xp) xp.classList.add('active');
@@ -3693,6 +3707,7 @@ function setSport(sport){
     else if(sport === 'polyscan') u.searchParams.set('sport','polyscan');
     else if(sport === 'pxscan') u.searchParams.set('sport','pxscan');
     else if(sport === 'bestscan') u.searchParams.set('sport','bestscan');
+    else if(sport === 'scanctl') u.searchParams.set('sport','scanctl');
     else if(sport === 'nfl') u.searchParams.set('sport','nfl');
     else if(sport === 'nhl') u.searchParams.set('sport','nhl');
     else u.searchParams.delete('sport');
@@ -3856,6 +3871,7 @@ function applyPF(){
   var sync = function(){ if(btn) btn.style.display = (has() || document.body.classList.contains('sport-nbascan')) ? '' : 'none';
     if(obtn) obtn.style.display = (has() || document.body.classList.contains('sport-openbets')) ? '' : 'none';
     var bbtn = document.getElementById('sportBtnBestScan'); if(bbtn) bbtn.style.display = (khas() || document.body.classList.contains('sport-bestscan')) ? '' : 'none';   /* Compare: with the Kalshi passcode */
+    var cbtn = document.getElementById('sportBtnScanCtl'); if(cbtn) cbtn.style.display = (khas() || document.body.classList.contains('sport-scanctl')) ? '' : 'none';   /* Scanner: with the Kalshi passcode, as Compare */
     var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (khas() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Kalshi passcode, as Polymarket (Max, 12-2) */
     if(pbtn) pbtn.style.display = (khas() || document.body.classList.contains('sport-polyscan')) ? '' : 'none';
     if(lbtn) lbtn.style.display = (khas() || document.body.classList.contains('sport-ladderscan')) ? '' : 'none';

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Scanner</title>
+<!-- The Scanner tab (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"): the one
+     place Auto-scan is switched, book by book (Novig, Kalshi, Polymarket, ProphetX), each with its own sports; what
+     each book's slot is running now, what it goes back to after Compare's Fetch, what Auto-scan runs next there, and
+     how old each board's last pass is. Data: GET / POST /api/nba/scanner (server.js). Behind both passcodes, as
+     Compare is. -->
+<style>
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
+    --accent:#f7b13c; --pos:#3ecf6e; --neg:#ef5b5b; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
+  h1 { margin:0; font-size:18px; }
+  .sub { color:var(--muted); font-size:12.5px; }
+  .sub .err { color:var(--neg); }
+  .books { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; padding:4px 16px 18px; }
+  .card { background:var(--panel); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:9px; }
+  .card.off { opacity:.8; }
+  .top { display:flex; align-items:center; gap:9px; }
+  .top b { font-size:16px; }
+  .logo { width:22px; height:22px; border-radius:5px; flex:none; }
+  .sw { margin-left:auto; background:none; border:1px solid var(--line); color:var(--muted); border-radius:16px; padding:5px 13px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .sw.on { background:var(--pos); border-color:var(--pos); color:#10261a; font-weight:700; }
+  .lbl { color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { background:none; border:1px solid var(--line); color:var(--muted); border-radius:7px; padding:5px 11px; font-size:13px; cursor:pointer; }
+  .chips button.on { border-color:var(--pos); color:var(--pos); font-weight:600; }
+  .now { background:var(--row); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:3px; font-size:13px; }
+  .now .line { display:flex; align-items:center; gap:8px; }
+  .now .what b { color:var(--txt); }
+  .now .run b { color:var(--pos); }
+  .now .prio b { color:var(--accent); }
+  .now .muted, .muted { color:var(--muted); }
+  .bar { height:3px; background:var(--line); border-radius:2px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--pos); }
+  .stop { margin-left:auto; background:none; border:1px solid var(--line); color:var(--accent); border-radius:6px; padding:3px 10px; font-size:12px; cursor:pointer; }
+  .ages { display:flex; flex-direction:column; gap:2px; font-size:12.5px; }
+  .ages .sp { display:flex; gap:8px; }
+  .ages .sp > span:first-child { width:52px; flex:none; color:var(--muted); }
+  .ages .old { color:var(--accent); }
+  .ages .err { color:var(--neg); }
+  .ages .dim { opacity:.55; }
+  .cap { font-size:12px; color:var(--muted); }
+  .cap .hot { color:var(--accent); }
+  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+  input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:16px; }
+  .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
+  .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
+  @media (max-width:760px) {
+    header { padding:10px 12px 6px; }
+    .books { grid-template-columns:1fr; padding:4px 8px 14px; gap:9px; }
+    .card { padding:10px 11px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scanner</h1>
+  <div class="sub" id="status">Starting…</div>
+</header>
+<div class="books" id="books"></div>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit" class="btn">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<div class="foot" id="foot"></div>
+<script src="utils/boardnames.js"></script>
+<script>
+// Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
+const SPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", soccer: "Soccer" };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const logo = b => `<img class="logo" src="logos/${b}.png" alt="${BK[b]}" />`;
+// a board's or tab's name, without the book's (the card says which book)
+const name = l => esc(String(window.BOARD_NAMES[l] || l).replace(/^(Kalshi|Polymarket|ProphetX) /, ""));
+const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+const inMin = ms => ms < 20000 ? "now" : ms < 90000 ? "in about a minute" : `in ${Math.round(ms / 60000)} min`;
+const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
+let S = null, GOT = 0, TIMER = null, BUSY = false;
+const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
+
+function render() {
+  if (!S) return;
+  const on = S.books.filter(b => b.on);
+  document.getElementById("status").innerHTML = on.length
+    ? `Auto-scan on for <b>${on.map(b => BK[b.book]).join(", ")}</b>${S.wide ? " · wide books" : ""}`
+    : `Auto-scan is off on every book: nothing is priced until a Fetch.`;
+  const now = serverNow();
+  document.getElementById("books").innerHTML = S.books.map(b => {
+    const R = b.running;
+    // what the slot is doing
+    let what;
+    if (R) {
+      // (a Kalshi group: whose Fetch it is)
+      const whose = R.byName && !R.auto ? `${esc(R.byName)}’s ` : "";
+      const who = R.prio ? `<span class="prio">${whose}Compare <b>${esc(SPORT[R.prio] || R.prio)}</b> Fetch</span>` :
+        R.auto ? (R.resumed ? "Auto-scan (back after Compare)" : "Auto-scan") : `${whose}${R.resumed ? "Fetch (back after Compare)" : "Fetch"}`;
+      const pct = R.total ? Math.round(100 * R.done / R.total) : 0;
+      what = `<div class="line"><span class="run">Scanning <b>${name(R.league)}</b> ${R.total ? `${R.done} / ${R.total}` : "· reading lines"}</span>` +
+        (R.canStop === false ? "" : `<button type="button" class="stop" data-stop="${b.book}" title="Stop this pass. What was waiting to be resumed on ${BK[b.book]} is dropped too; Auto-scan carries on with its next board.">Stop</button>`) + `</div>` +
+        `<div class="muted">${who}${R.started ? ` · started ${ago(now - R.started)}` : ""}</div>` +
+        `<div class="bar"><i style="width:${pct}%"></i></div>`;
+    } else {
+      what = `<div class="line"><span class="what">Idle</span></div>`;
+    }
+    if (b.resume.length) what += `<div class="muted">then back to <b>${b.resume.map(e => name(e.league) + (e.auto ? " (Auto-scan)" : "")).join(", then ")}</b></div>`;
+    if (b.on && b.held) what += `<div class="muted">Auto-scan held: the week’s new combos are near ${BK[b.book]}’s limit</div>`;
+    else if (b.on && !R && b.next) what += `<div class="muted">Auto-scan next: <b>${name(b.next.league)}</b> ${inMin(b.next.in)}</div>`;
+    else if (b.on && !R && !b.next && !b.resume.length) what += `<div class="muted">Auto-scan: nothing due</div>`;
+    // each sport's boards, their last pass
+    const ages = b.sports.map(sp => {
+      const parts = sp.boards.map(B => {
+        const scanning = R && R.boards.includes(B.league);
+        const end = Math.max(B.finished, B.stopped), age = now - end;
+        const t = scanning ? `<b style="color:var(--pos)">scanning</b>` :
+          B.error && /^Nothing listed yet/.test(B.error) ? `<span class="muted" title="${esc(B.error)}">no props listed yet</span>` :
+          B.error ? `<span class="err" title="${esc(B.error)}">failed</span>` :
+          B.idle > end && B.idle > B.started ? `<span class="muted">no games ${ago(now - B.idle)}</span>` :
+          end ? `<span class="${age > 20 * 60000 ? "old" : ""}">${ago(age)}</span>${B.stopped > B.finished ? " (stopped)" : ""}` : `<span class="muted">never</span>`;
+        return (sp.boards.length > 1 ? `${name(B.league)} ` : "") + t;
+      });
+      return `<div class="sp${sp.picked ? "" : " dim"}"><span>${esc(SPORT[sp.sport])}</span><span>${parts.join(" · ")}</span></div>`;
+    }).join("");
+    const cap = b.cap ? `<div class="cap">Combo creations (7d) <b class="${b.created >= b.cap * 0.9 ? "hot" : ""}">${b.created == null ? "?" : b.created.toLocaleString()}</b> / ${b.cap.toLocaleString()}${b.keys > 1 ? ` · ${b.keys} keys` : ""}</div>` : "";
+    // a Kalshi group: only the owner switches Auto-scan (it runs on everyone's keys)
+    const lockd = S.me && !S.me.owner ? ` disabled title="Only the owner switches Auto-scan: it runs on everyone’s keys."` : "";
+    return `<div class="card${b.on ? "" : " off"}">
+      <div class="top">${logo(b.book)}<b>${BK[b.book]}</b>
+        <button type="button" class="sw${b.on ? " on" : ""}" data-auto="${b.book}"${lockd} title="Auto-scan on ${BK[b.book]}: its picked sports' boards priced over and over, each no more often than every ten minutes, with the page open or closed.">${b.on ? "Auto on" : "Auto off"}</button></div>
+      <div class="lbl">Auto-scan sports</div>
+      <div class="chips">${b.all.map(sp => `<button type="button" data-book="${b.book}" data-sp="${sp}"${lockd} class="${b.sports.find(x => x.sport === sp).picked ? "on" : ""}">${esc(SPORT[sp])}</button>`).join("")}</div>
+      <div class="now">${what}</div>
+      <div class="ages">${ages}</div>
+      ${cap}
+    </div>`;
+  }).join("");
+}
+
+async function poll() {
+  clearTimeout(TIMER);
+  if (!KEY || !KKEY) return lock("");
+  try {
+    const r = await fetch("/api/nba/scanner", { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (!r.ok) document.getElementById("status").innerHTML = `<span class="err">${esc(j.error || `error ${r.status}`)}</span>`;
+    else { S = j; GOT = Date.now(); document.getElementById("lock").style.display = "none"; if (!BUSY) render(); }
+  } catch (_) { document.getElementById("status").textContent = "No connection: trying again."; }
+  TIMER = setTimeout(poll, document.visibilityState === "visible" ? 5000 : 30000);
+}
+async function send(body) {
+  BUSY = true;
+  try {
+    const r = await fetch("/api/nba/scanner", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
+      body: JSON.stringify(Object.assign({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, body)) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { S = j; GOT = Date.now(); }
+    else alert(j.error || `Not changed (${r.status})`);
+  } catch (_) { alert("No connection: not changed."); }
+  BUSY = false;
+  render();
+}
+document.getElementById("books").onclick = e => {
+  if (!S) return;
+  const a = e.target.closest("[data-auto]"), c = e.target.closest("[data-sp]"), st = e.target.closest("[data-stop]");
+  if (a) {
+    const b = S.books.find(x => x.book === a.dataset.auto);
+    if (!b.on && !b.sports.some(x => x.picked)) return alert(`Pick a sport for ${BK[b.book]} first.`);
+    return send({ book: b.book, on: !b.on });
+  }
+  if (c) {
+    const b = S.books.find(x => x.book === c.dataset.book), sp = c.dataset.sp;
+    const picked = b.sports.filter(x => x.picked).map(x => x.sport);
+    const next = picked.includes(sp) ? picked.filter(x => x !== sp) : picked.concat(sp);
+    return send({ book: b.book, sports: next });
+  }
+  if (st) return send({ book: st.dataset.stop, stop: true });
+};
+function lock(msg) {
+  document.getElementById("lock").style.display = ""; document.getElementById("books").innerHTML = "";
+  document.getElementById("status").textContent = ""; document.getElementById("lockmsg").textContent = msg || "";
+}
+document.getElementById("lock").onsubmit = e => {
+  e.preventDefault();
+  const a = document.getElementById("k1").value.trim(), b = document.getElementById("k2").value.trim();
+  if (a) KEY = a; if (b) KKEY = b;
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  poll();
+};
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });
+document.getElementById("foot").innerHTML =
+  `Each book has its own Auto-scan: switch it on and pick its sports, and the server prices those sports’ boards (on Novig: NBA, NBA Team, NFL, CBB, soccer; on Kalshi and Polymarket: the NBA, NFL and CBB tabs; on ProphetX: NBA and NFL) over and over, the board that has waited longest first, no board more often than every ten minutes, with this page open or closed. Novig prices each board’s next day of games (the NFL and soccer through Sunday); the others price the whole tab. Kalshi and Polymarket hold near the week’s combo limit. ` +
+  `A sport you take off stops the pass Auto-scan had running on it. Discord alerts go out while Novig’s Auto-scan is on. ` +
+  `<b>Compare’s Fetch goes first</b>: it stops whatever each of the four books is running (Auto-scan’s pass or a Fetch) and prices the sport on all four; when a book’s Compare pass is done, the pass it stopped starts again from the top, then Auto-scan carries on. Stopping Compare’s Fetch sends them back too. <b>Stop</b> here ends a book’s pass and drops what was waiting on it.`;
+poll();
+</script>
+</body>
+</html>

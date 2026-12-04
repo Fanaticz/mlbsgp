@@ -2873,6 +2873,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   let live = true;   // false once the pass has ended or been stopped
   Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events, before: before || 0, why: {}, kalshi, knote: null,
                      pass: { by: by ? by.id : null, auto: !!auto, via: acct ? acct.id : null } });
+  // Kept at once: a restart part-way through the pass still knows it began, so Auto-scan doesn't run this board again first.
+  nvSaveBoards();
   // A Kalshi board starts each pass empty (Max, 11-20): only what this
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) nvPassClear(key, B);
@@ -2924,12 +2926,15 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
     }
     nvSaveBoards();
     if (onKalshi) nvKNext();
+    setImmediate(nvResume);   // a pass Compare's Fetch stopped on this slot starts again
   };
   proc.on('error', e => end('scan could not start: ' + e.message));
   proc.on('close', () => end(''));
   // Frees the scanner at once, so another pass can start in the same request.
-  // by / own: who pressed Fetch, and whether only they (or the owner) may stop it (a pass on a Kalshi group's key)
-  const run = { proc, key, auto: !!auto, by: by ? by.id : null, own: keyed || own, acct: acct ? acct.id : null, stop: () => { end('', true); proc.kill(); } };
+  // by / own: who pressed Fetch, and whether only they (or the owner) may stop it (a pass on a Kalshi group's key).
+  // args: how it was started, for nvResume to start it again after Compare's Fetch has had the slot (who included).
+  const run = { proc, key, auto: !!auto, by: by ? by.id : null, own: keyed || own, acct: acct ? acct.id : null,
+                args: [league, wide, events, auto, before, full, kalshi, who], stop: () => { end('', true); proc.kill(); } };
   if (own) kSet(league, run); else NV_RUN = run;
 }
 
@@ -3012,6 +3017,7 @@ function startKalshiGroup(name, wide, auto, who) {
     if (token && NV_SCAN_FILE) { const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE); for (let i = 1; i <= n; i++) fsx.unlink(path.join(dir, `shard_${token}_${i}.json`), () => {}); }
     nvSaveBoards();
     nvKNext();
+    setImmediate(nvResume);
   };
   for (const P of parts) {
     P.proc.stdout.on('data', chunk => {
@@ -3024,8 +3030,9 @@ function startKalshiGroup(name, wide, auto, who) {
     P.proc.on('error', e => { P.err = 'scan could not start: ' + e.message; P.closed = true; if (parts.every(x => x.closed)) end(''); });
     P.proc.on('close', () => { P.closed = true; if (parts.every(x => x.closed)) end(''); });
   }
+  // group, wide, who: for nvResume to start it again after Compare's Fetch has had the slot (by whom it was started)
   kSet(name, { proc: parts[0].proc, procs: parts.map(P => P.proc), key: `${name}:${wide ? 1 : 0}`, keys: leagues.map(keyOf), auto: !!auto, by: by ? by.id : null, own: true,
-               acct: vias[0], accts: vias, stop: () => { end('', true); killAll(); } });
+               acct: vias[0], accts: vias, group: name, wide: !!wide, who: by ? { by } : null, stop: () => { end('', true); killAll(); } });
 }
 
 // Players who are out: ESPN's injury report for the NFL and the NBA, read
@@ -3186,7 +3193,7 @@ const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.
 // while Auto-scan is on. With it off nothing is sent, a Fetch's or a
 // refresh's rows included.
 function nvAlert(league, wide, row) {
-  if (!NV_CYCLE || wide || NV_OWN_SCRIPT[league]) return;
+  if (!nvAutoOn('novig') || wide || NV_OWN_SCRIPT[league]) return;
   try {
     NV_ALERTS.consider(league, nvFlag(league, row), { out: nvLong(league, row) || nvOut(league, row), game: nvGameName(league, row) });
   } catch (e) { console.warn('Novig alert: ' + e.message); }
@@ -3253,11 +3260,16 @@ const NV_CYCLE_BOARDS = ['nba', 'nbateam', 'nfl', 'cbb', 'soccer'];
 const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'soccer'];
 const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', soccer: 'soccer' };
 const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb' },
-                           polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb' } };
+                           polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb' },
+                           prophetx: { nba: 'pxnba', nfl: 'pxnfl' } };
+// Auto-scan by book (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"): each of the
+// four books has its own switch and its own sports, set on the Scanner tab. The sports each can run.
+const NV_AUTO_BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
+const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb'], polymarket: ['nba', 'nfl', 'cbb'], prophetx: ['nba', 'nfl'] };
 // The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no pass on a book once the
 // last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
 const NV_COMBO_CAP = { kalshi: 5000, polymarket: 3000 }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };
-const nvCycleBoards = () => NV_CYCLE_BOARDS.filter(b => !NV_CYCLE || !NV_CYCLE.sports || NV_CYCLE.sports.includes(NV_CYCLE_SPORT[b]));
+const nvCycleBoards = () => (nvAutoOn('novig') ? NV_CYCLE_BOARDS.filter(b => NV_AUTO.books.novig.sports.includes(NV_CYCLE_SPORT[b])) : []);
 // The boards of a Kalshi or Polymarket tab (a group's boards, or the one board).
 const nvTabBoards = name => NV_KGROUPS[name] || [name];
 // New combos made on the account in the last 7 days, read from the scripts' ledgers (note_created in scan_kalshi.py)
@@ -3293,7 +3305,13 @@ const NV_CYCLE_GAP_MS = 60 * 1000;             // pause between two passes
 const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again sooner than this after its last pass began or ended
 // It runs until it is switched off: no time limit and no hours it rests (Max, 11-14).
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
-let NV_CYCLE = null;   // { since, wide, tz, i } while on; i = the next board in NV_CYCLE_BOARDS
+// { since, wide, tz, gen, books: { novig|kalshi|polymarket|prophetx: { on, sports } } }. A book keeps its sports while
+// it is off. since: when the first book went on (0 while all are off). gen: counts changes, for a tick that waited.
+const nvAutoBlank = () => ({ since: 0, wide: false, tz: NV_TZ, gen: 0,
+  books: Object.fromEntries(NV_AUTO_BOOKS.map(b => [b, { on: false, sports: NV_AUTO_SPORTS[b].slice() }])) });
+let NV_AUTO = null;   // set below, from disk
+const nvAutoOn = book => !!(NV_AUTO && NV_AUTO.books[book] && NV_AUTO.books[book].on && NV_AUTO.books[book].sports.length);
+const nvAnyAuto = () => NV_AUTO_BOOKS.some(nvAutoOn);
 const NV_TZ = 'America/New_York';
 const nvTz = tz => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return String(tz); } catch (_) { return NV_TZ; } };
 // The next midnight in that time zone, in ms (an hour out on the two nights the clocks change).
@@ -3316,48 +3334,96 @@ function nvCycleEnd(league, tz, t) {
 // the disk, as the boards are).
 const NV_CYCLE_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_cycle.json') : null;
 function nvSaveCycle() {
-  if (NV_CYCLE_FILE) require('fs').writeFile(NV_CYCLE_FILE, JSON.stringify(NV_CYCLE), () => {});
+  NV_AUTO.gen++;
+  if (!nvAnyAuto()) NV_AUTO.since = 0; else if (!NV_AUTO.since) NV_AUTO.since = Date.now();
+  if (NV_CYCLE_FILE) require('fs').writeFile(NV_CYCLE_FILE, JSON.stringify(NV_AUTO), () => {});
 }
+NV_AUTO = nvAutoBlank();
 try {
-  const c = JSON.parse(require('fs').readFileSync(NV_CYCLE_FILE, 'utf8'));
-  if (c && Number(c.since) > 0) {
-    NV_CYCLE = { since: Number(c.since), wide: !!c.wide, tz: nvTz(c.tz || NV_TZ), i: 0,
-                 sports: Array.isArray(c.sports) ? c.sports.filter(x => NV_CYCLE_SPORTS.includes(x)) : NV_CYCLE_SPORTS.slice(), markets: !!c.markets };
-    console.log('Novig auto-scan: still on from before the restart');
+  const c = JSON.parse(require('fs').readFileSync(NV_CYCLE_FILE, 'utf8')) || {};
+  const pick = (book, list) => (Array.isArray(list) ? NV_AUTO_SPORTS[book].filter(x => list.includes(x)) : NV_AUTO_SPORTS[book].slice());
+  Object.assign(NV_AUTO, { since: Number(c.since) || 0, wide: !!c.wide, tz: nvTz(c.tz || NV_TZ) });
+  if (c.books) {
+    for (const b of NV_AUTO_BOOKS) if (c.books[b]) NV_AUTO.books[b] = { on: !!c.books[b].on, sports: pick(b, c.books[b].sports) };
+  } else if (Number(c.since) > 0) {
+    // the file from before the books had their own switches: Novig on, Kalshi and Polymarket with it if they were
+    for (const b of ['novig', 'kalshi', 'polymarket']) NV_AUTO.books[b] = { on: b === 'novig' || !!c.markets, sports: pick(b, c.sports) };
   }
+  if (nvAnyAuto()) console.log('Novig auto-scan: still on from before the restart (' + NV_AUTO_BOOKS.filter(nvAutoOn).join(', ') + ')');
 } catch (_) { /* it was off */ }
 // The Auto-scan button is the only thing that starts passes by itself (Max,
 // 11-20). The alert job used to keep its boards priced with Auto-scan off
 // (11-19): the page showed boards scanning with the button off, and those
 // passes asked Novig for the slips Max was about to build in the app. Alerts
 // go out only while Auto-scan is on (nvAlert).
-const nvCyc = () => NV_CYCLE;
+// A pass Compare's Fetch stopped, to start again once Compare's pass on that book is done (Max, 12-4: "if I hit fetch
+// nba, I want all 4 to stop what they are doing and do nba, then go back to what they were doing"). By book, the most
+// recently stopped first: { group, wide, auto } (a Kalshi or Polymarket tab) or { args } (startNovigScan's), with key.
+const NV_RESUME = { novig: [], kalshi: [], polymarket: [], prophetx: [] };
+// The book whose slot a board's pass runs on, and that slot's run.
+const nvSlotOf = league => (nvPx(league) ? 'prophetx' : nvPoly(league) ? 'polymarket' : nvKalshi(league) ? 'kalshi' : 'novig');
+const nvSlotRun = book => (book === 'novig' ? NV_RUN : book === 'kalshi' ? NV_KRUN : book === 'polymarket' ? NV_PRUN : NV_XRUN);
+// What Auto-scan runs of that book: Novig's boards, or the others' tabs.
+const nvAutoRuns = book => (book === 'novig' ? nvCycleBoards() : nvCycleTabs(book));
+function nvStash(book, R) {
+  if (!R) return;
+  const e = R.group ? { group: R.group, wide: R.wide, auto: R.auto, key: R.key, who: R.who || null } : R.args ? { args: R.args, auto: R.auto, key: R.key } : null;
+  if (!e) return;
+  NV_RESUME[book] = [e].concat(NV_RESUME[book].filter(x => x.key !== e.key));
+}
+// Starts the passes waiting to be resumed, on each book whose slot is free. One that Auto-scan began is dropped if
+// Auto-scan no longer runs that board.
+function nvResume() {
+  for (const book of NV_AUTO_BOOKS) {
+    while (NV_RESUME[book].length && !nvSlotRun(book)) {
+      const e = NV_RESUME[book].shift();
+      if (e.auto && !nvAutoRuns(book).includes(e.key.split(':')[0])) continue;
+      if (e.group) startKalshiGroup(e.group, e.wide, e.auto, e.who);   // (who: whose Fetch it was, in a Kalshi group)
+      else startNovigScan(...e.args);
+      const R = nvSlotRun(book);
+      if (R) R.resumed = true;
+    }
+  }
+}
+// After a change of what Auto-scan runs: a pass it began on a board it no longer runs is stopped, and not resumed.
+function nvAutoPrune() {
+  for (const book of NV_AUTO_BOOKS) {
+    const R = nvSlotRun(book), runs = nvAutoRuns(book);
+    if (R && R.auto && !runs.includes(R.key.split(':')[0])) R.stop();
+    NV_RESUME[book] = NV_RESUME[book].filter(e => !e.auto || runs.includes(e.key.split(':')[0]));
+  }
+}
+// When a board's last Auto-scan turn began or ended (ms): its pass started, finished or stopped, or it was found with no games.
+const nvCycleLast = B => Math.max(B.started || 0, B.finished || 0, B.stopped || 0, B.idle || 0);
 function nvCycleTick(first) {
-  const C = nvCyc();
-  if (!C) return;
+  nvResume();
+  if (!nvAnyAuto()) return;
+  const C = NV_AUTO, gen = C.gen;
   const boards = nvCycleBoards();
   nvOutRefresh();   // the injury report, kept current while auto-scan runs
   nvCycleMarkets();
+  if (!boards.length) return;
   const now = Date.now();
-  if (NV_RUN || NV_CYCLE_ASK || (!first && now - NV_LAST_END < NV_CYCLE_GAP_MS)) return;
-  for (let n = 0; n < boards.length; n++) {
-    const at = (C.i + n) % boards.length, league = boards[at];
-    const B = nvBoard(`${league}:${C.wide ? 1 : 0}`);
-    if (now - Math.max(B.started, B.finished, B.stopped || 0, B.idle || 0) < NV_CYCLE_REST_MS) continue;
-    C.i = (at + 1) % boards.length;
-    NV_CYCLE_ASK = true;
-    nvGames(NV_PY_LEAGUE(league), games => {
-      NV_CYCLE_ASK = false;
-      if (nvCyc() !== C || NV_RUN) return;
-      // No open game at all: the board rests like one just priced. Novig not
-      // read: today's games, as before.
-      if (games && !games.length) { B.idle = Date.now(); return; }
-      const first = games ? games.find(g => g.starts > Date.now()) || games[0] : null;
-      startNovigScan(league, C.wide, [], true, nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
-        NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, Date.now()) + 86400000 : 0);
-    });
-    return;
-  }
+  if (NV_RUN || NV_CYCLE_ASK || NV_RESUME.novig.length || (!first && now - NV_LAST_END < NV_CYCLE_GAP_MS)) return;
+  // The board that has gone longest without a pass goes first (Max, 12-3: "Cbb skipped?"). It used to be the next in
+  // a fixed order (NBA, NBA Team, NFL, CBB, soccer), which a restart put back at NBA: on a day of deploys every few minutes the cycle priced
+  // NBA, NBA Team and NFL over and over and CBB (7 h) and soccer (4 h) never came up.
+  const due = boards.map(league => ({ league, B: nvBoard(`${league}:${C.wide ? 1 : 0}`) }))
+    .map(x => Object.assign(x, { last: nvCycleLast(x.B) })).filter(x => now - x.last >= NV_CYCLE_REST_MS)
+    .sort((a, b) => a.last - b.last);
+  if (!due.length) return;
+  const { league, B } = due[0];
+  NV_CYCLE_ASK = true;
+  nvGames(NV_PY_LEAGUE(league), games => {
+    NV_CYCLE_ASK = false;
+    if (C.gen !== gen || NV_RUN || NV_RESUME.novig.length) return;
+    // No open game at all: the board rests like one just priced. Novig not
+    // read: today's games, as before.
+    if (games && !games.length) { B.idle = Date.now(); return; }
+    const first = games ? games.find(g => g.starts > Date.now()) || games[0] : null;
+    startNovigScan(league, C.wide, [], true, nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
+      NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, Date.now()) + 86400000 : 0);
+  });
 }
 setInterval(nvCycleTick, 15000).unref();
 // When a Kalshi or Polymarket tab is next due under Auto-scan (ms from now; 0: now or running), its last pass's
@@ -3372,11 +3438,11 @@ function nvTabDue(name, wide) {
 // With a Kalshi group (acct: the caller): the pool's keys together (created / cap across keys), the caller's own
 // key's week (mine), and whose key the next pass runs on (next).
 function nvTabState(name, wide, acct) {
-  const book = nvBook(name), d = nvTabDue(name, wide), on = nvCycleTabs(book).includes(name) && !!NV_CYCLE && NV_CYCLE.wide === !!wide;
+  const book = nvBook(name), d = nvTabDue(name, wide), on = nvCycleTabs(book).includes(name) && NV_AUTO.wide === !!wide;
   const t = { book, created: nvCreated()[book], cap: NV_COMBO_CAP[book], last: d.last,
               auto: on ? { in: kRun(name) ? 0 : Math.max(0, d.due), held: nvCycleHeld(book) } : null };
   if (KA.enabled) t.group = true;   // the page's Group link (the owner's invites, before anyone has joined)
-  if (KA.count()) {
+  if (KA.count() && NV_COMBO_CAP[book]) {
     const cap = NV_COMBO_CAP[book], by = book === 'polymarket' ? nvCreated().byPoly : nvCreated().byAcct;
     const pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerKeyed(), book), next = nvPassAccts(book, 1);
     Object.assign(t, { created: pool.reduce((s, a) => s + (by[a.id] || 0), 0), cap: cap * pool.length, keys: pool.length,
@@ -3387,26 +3453,26 @@ function nvTabState(name, wide, acct) {
 }
 // Auto-scan holds a book's passes near the week's limit: with a Kalshi group, until a pooled key has NV_CYCLE_ROOM left.
 const nvCycleHeld = book => {
+  if (!NV_COMBO_CAP[book]) return false;
   if (KA.count()) return !nvPassAccts(book, NV_CYCLE_ROOM[book]).length;
   const n = nvCreated()[book]; return n != null && n >= NV_COMBO_CAP[book] - NV_CYCLE_ROOM[book];
 };
-// The tabs Auto-scan runs on Kalshi and on Polymarket, in the order of its sports.
-const nvCycleTabs = book => (NV_CYCLE && NV_CYCLE.markets ? NV_CYCLE.sports.map(sp => NV_CYCLE_MARKETS[book][sp]).filter(Boolean) : []);
+// The tabs Auto-scan runs on Kalshi, Polymarket and ProphetX, in the order of the book's sports.
+const nvCycleTabs = book => (book !== 'novig' && nvAutoOn(book) ? NV_AUTO.books[book].sports.map(sp => NV_CYCLE_MARKETS[book][sp]).filter(Boolean) : []);
 // Kalshi and Polymarket under Auto-scan: on each slot, when nothing runs there, the tab of the picked sports that has
 // rested longest past its ten minutes. Its pass is the one Fetch starts (the whole tab), marked auto so switching
 // Auto-scan off stops it.
 function nvCycleMarkets() {
-  const C = NV_CYCLE;
-  if (!C || !C.markets) return;
-  for (const book of ['kalshi', 'polymarket']) {
+  const C = NV_AUTO;
+  for (const book of ['kalshi', 'polymarket', 'prophetx']) {
     const tabs = nvCycleTabs(book);
-    if (!tabs.length || kRun(tabs[0]) || nvCycleHeld(book)) continue;
+    if (!tabs.length || kRun(tabs[0]) || nvCycleHeld(book) || NV_RESUME[book].length) continue;
     if (book === 'kalshi' && NV_KQUEUE.length) continue;
     const pick = tabs.map(t => ({ t, d: nvTabDue(t, C.wide).due })).filter(x => x.d <= 0).sort((a, b) => a.d - b.d)[0];
     if (!pick) continue;
     // on the pooled key with the most of its week left (a Kalshi group), the owner's otherwise
     // (a Kalshi group: split between every pooled key with Auto-scan's room left; one of them for a single board)
-    const accts = nvPassAccts(book, NV_CYCLE_ROOM[book]), who = { accts, acct: accts[0], by: null };
+    const accts = book === 'prophetx' ? [] : nvPassAccts(book, NV_CYCLE_ROOM[book]), who = book === 'prophetx' ? null : { accts, acct: accts[0], by: null };   // (ProphetX asks with no key)
     if (NV_KGROUPS[pick.t]) startKalshiGroup(pick.t, C.wide, true, who);
     else startNovigScan(pick.t, C.wide, [], true, 0, 0, false, who);
   }
@@ -3415,18 +3481,20 @@ function nvCycleMarkets() {
 // while a pass runs). Between rounds every board can be inside its ten
 // minutes' rest, and the page said "next: NBA" with nothing to show it was waiting.
 function nvCycleState() {
-  if (!NV_CYCLE) return { on: false, boards: NV_CYCLE_BOARDS, sports: NV_CYCLE_SPORTS, all: NV_CYCLE_SPORTS };
-  const now = Date.now(), CB = nvCycleBoards();
-  let next = CB[NV_CYCLE.i % (CB.length || 1)], wait = Infinity;
-  for (let n = 0; n < CB.length; n++) {
-    const league = CB[(NV_CYCLE.i + n) % CB.length];
-    const B = NV_BOARDS.get(`${league}:${NV_CYCLE.wide ? 1 : 0}`) || {};
-    const due = Math.max(Math.max(B.started || 0, B.finished || 0, B.stopped || 0, B.idle || 0) + NV_CYCLE_REST_MS, NV_LAST_END + NV_CYCLE_GAP_MS) - now;
-    if (due < wait - 1000) { wait = due; next = league; }
-    if (due <= 0) break;   // the tick takes the first board that is due, in order
+  if (!nvAnyAuto()) return { on: false, boards: NV_CYCLE_BOARDS, sports: NV_CYCLE_SPORTS, all: NV_CYCLE_SPORTS };
+  const now = Date.now(), CB = nvCycleBoards(), A = NV_AUTO;
+  // the tick takes the board that has waited longest, which is also the one due soonest
+  let next = CB[0], wait = Infinity, oldest = Infinity;
+  for (const league of CB) {
+    const last = nvCycleLast(NV_BOARDS.get(`${league}:${A.wide ? 1 : 0}`) || {});
+    if (last < oldest) { oldest = last; next = league; }
   }
-  return { on: true, wide: NV_CYCLE.wide, tz: NV_CYCLE.tz, boards: CB, next, wait: NV_RUN ? 0 : Math.max(0, wait), since: NV_CYCLE.since,
-           sports: NV_CYCLE.sports, all: NV_CYCLE_SPORTS, markets: NV_CYCLE.markets, tabs: nvCycleTabs('kalshi').concat(nvCycleTabs('polymarket')) };
+  if (CB.length) wait = Math.max(oldest + NV_CYCLE_REST_MS, NV_LAST_END + NV_CYCLE_GAP_MS) - now;
+  // sports: Novig's while it runs (the chips beside a scanner tab's Auto-scan button), else every sport a book runs
+  const sports = nvAutoOn('novig') ? A.books.novig.sports : NV_CYCLE_SPORTS.filter(sp => NV_AUTO_BOOKS.some(b => nvAutoOn(b) && A.books[b].sports.includes(sp)));
+  return { on: true, wide: A.wide, tz: A.tz, boards: CB, next, wait: NV_RUN ? 0 : Math.max(0, wait), since: A.since,
+           sports, all: NV_CYCLE_SPORTS, markets: nvAutoOn('kalshi') || nvAutoOn('polymarket'),
+           tabs: nvCycleTabs('kalshi').concat(nvCycleTabs('polymarket'), nvCycleTabs('prophetx')) };
 }
 
 // GET /api/nba/novig-scan?league=nba|ladder|nbateam|nfl|nflladder|nhl|nhllines|soccer|cfb|cbb[&wide=1][&now=1][&stop=1][&events=id,id] — that
@@ -3695,22 +3763,37 @@ app.get('/api/nba/best', (req, res) => {
   if (!kc.ok) return nvDeny(res, kc);
   const acct = kc.acct, grp = KA.count() > 0;
   const sport = NV_BEST[req.query.sport] ? req.query.sport : 'nba', sp = NV_BEST[sport], wide = req.query.wide === '1', now = Date.now();
+  // the injury report, read again here too (Max, 12-3: "Injuries isn't coming in": Harden questionable, no GTD on Compare,
+  // which never asked for ESPN's list, so it was whatever another tab or Auto-scan last read)
+  nvOutRefresh();
   // each book's pass: the run in its slot, if it is one of this sport's
   const runs = { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),
                  kalshi: () => (kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => NV_KGROUPS[sp.kalshi].includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),
                  polymarket: () => (kRun(sp.polymarket) && (kRun(sp.polymarket).keys || [kRun(sp.polymarket).key]).some(k => NV_KGROUPS[sp.polymarket].includes(k.split(':')[0])) ? kRun(sp.polymarket) : null),
                  prophetx: () => (kRun(sp.prophetx) && kRun(sp.prophetx).key === `${sp.prophetx}:${wide ? 1 : 0}` ? kRun(sp.prophetx) : null) };
-  if (req.query.stop === '1') for (const b of NV_BOOKS4) { const R = runs[b](); if (R && nvMayStop(R, acct)) R.stop(); }   // (a Kalshi group: only the starter's or the owner's)
-  const started = [];
+  // Stop: the passes Compare's Fetch started end (Auto-scan's own pass on this sport runs on), and each book goes back
+  // to what it was doing before the Fetch (nvResume). A Kalshi group: only the starter's or the owner's.
+  if (req.query.stop === '1') for (const b of NV_BOOKS4) { const R = runs[b](); if (R && R.prio && nvMayStop(R, acct)) R.stop(); }
+  const started = [], held = {};
   if (req.query.now === '1') {
-    // a book whose slot is busy with another board is left alone (said in its line), not stopped
-    if (!NV_RUN) { startNovigScan(sp.novig[0], wide, [], false, 0, 0, false); started.push('novig'); }
+    // Compare's Fetch goes first on all four books (Max, 12-4: "I want all 4 to stop what they are doing and do nba,
+    // then go back to what they were doing"): a book busy with another board (Auto-scan's or a Fetch's) is stopped,
+    // and that pass is kept to start again (from the top) once Compare's pass there ends. A book already on this
+    // sport's boards is left to finish. A Kalshi group: someone else's own Fetch is not put aside (only Auto-scan's,
+    // the caller's, or anything for the owner); that book is said to be busy (held) and its board is left as it is.
+    const mayTake = book => { const R = nvSlotRun(book); return !R || R.auto || nvMayStop(R, acct); };   // (Auto-scan's pass is always put aside: it comes back after)
+    const take = book => { const R = nvSlotRun(book); if (R) { nvStash(book, R); R.stop(); } };
+    const mark = book => { const R = nvSlotRun(book); if (R) { R.prio = sport; if (grp) R.by = acct.id; } };
+    const by = grp ? { by: acct } : null;
+    if (!runs.novig()) { if (mayTake('novig')) { take('novig'); startNovigScan(sp.novig[0], wide, [], false, 0, 0, false, by); mark('novig'); started.push('novig'); } else held.novig = KA.nameOf(nvSlotRun('novig').by); }
     // (a member of a Kalshi group starts Polymarket only with a Polymarket key of their own in the group)
-    for (const b of ['kalshi', 'polymarket']) if (!kRun(sp[b]) && !(b === 'polymarket' && grp && !acct.owner && !KA.hasPoly(acct))) {
+    for (const b of ['kalshi', 'polymarket']) if (!runs[b]() && !(b === 'polymarket' && grp && !acct.owner && !KA.hasPoly(acct))) {
+      if (!mayTake(b)) { held[b] = KA.nameOf(nvSlotRun(b).by); continue; }
+      take(b);
       for (const l of NV_KGROUPS[sp[b]]) { const B = nvBoard(`${l}:${wide ? 1 : 0}`); nvPassClear(`${l}:${wide ? 1 : 0}`, B); }
-      startKalshiGroup(sp[b], wide, false, { by: grp ? acct : null }); started.push(b);
+      startKalshiGroup(sp[b], wide, false, by); mark(b); started.push(b);
     }
-    if (!kRun(sp.prophetx)) { startNovigScan(sp.prophetx, wide, [], false, 0, 0, false); started.push('prophetx'); }
+    if (!runs.prophetx()) { if (mayTake('prophetx')) { take('prophetx'); startNovigScan(sp.prophetx, wide, [], false, 0, 0, false, by); mark('prophetx'); started.push('prophetx'); } else held.prophetx = KA.nameOf(nvSlotRun('prophetx').by); }
     nvSaveBoards();
   }
   // every live row of the sport's boards, one line a slip
@@ -3762,11 +3845,12 @@ app.get('/api/nba/best', (req, res) => {
     const boards = b === 'novig' ? sp.novig : b === 'prophetx' ? [sp.prophetx] : NV_KGROUPS[sp[b]];
     const Bs = boards.map(l => NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {});
     const R = runs[b](), slot = b === 'novig' ? NV_RUN : kRun(sp[b]);
-    return { book: b, scanning: !!R, busy: !R && slot ? slot.key.split(':')[0] : null,
+    return { book: b, scanning: !!R, mine: !!(R && R.prio), busy: !R && slot ? slot.key.split(':')[0] : null,
+             after: NV_RESUME[b].length ? NV_RESUME[b][0].key.split(':')[0] : null,   // what it goes back to after Compare's pass
              done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
              finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
   });
-  res.json({ now, sport, wide, rows, out, status, started, rescan: nvRescanState() });
+  res.json({ now, sport, wide, rows, out, status, started, rescan: nvRescanState(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
 const NV_ALL_BOARDS = ['nba', 'nbateam', 'nfl', 'soccer', 'cbb', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
@@ -3809,32 +3893,89 @@ app.get('/k/:ticker', (req, res) => {
   res.redirect(302, 'https://kalshi.com/combos?marketTicker=' + t);
 });
 
-// POST /api/nba/novig-cycle { on, wide, tz } — switch auto-scan on or off. On: the
-// first board starts at once (if nothing is running). Off: a pass the cycle
-// started is stopped too; one started with Fetch runs on.
-app.post('/api/nba/novig-cycle', (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
-  const { on, wide, tz, sports } = req.body || {};
-  // sports: the chips beside the button (absent: every sport, or the ones already picked). Kalshi and Polymarket
-  // are run too when this request carries the Kalshi passcode; a request without it leaves them as they were.
-  const picked = Array.isArray(sports) ? NV_CYCLE_SPORTS.filter(x => sports.includes(x)) : null;
-  const kOk = nvCheck(req, 'kalshi', true).ok;
-  if (on) {
-    if (!NV_CYCLE || NV_CYCLE.wide !== !!wide) NV_CYCLE = { since: Date.now(), wide: !!wide, i: 0, sports: NV_CYCLE ? NV_CYCLE.sports : NV_CYCLE_SPORTS.slice(), markets: NV_CYCLE ? NV_CYCLE.markets : false };
-    if (picked) NV_CYCLE.sports = picked;
-    if (kOk) NV_CYCLE.markets = true;
-    // a sport taken off: its Kalshi or Polymarket pass that Auto-scan started stops
-    for (const R of [NV_KRUN, NV_PRUN]) if (R && R.auto && !nvCycleTabs(nvBook(R.key.split(':')[0])).includes(R.key.split(':')[0])) R.stop();
-    NV_CYCLE.tz = nvTz(tz || NV_TZ);
-    nvSaveCycle();
-    nvCycleTick(true);
-  } else {
-    NV_CYCLE = null;
-    nvSaveCycle();
-    if (NV_RUN && NV_RUN.auto) NV_RUN.stop();
-    for (const R of [NV_KRUN, NV_PRUN]) if (R && R.auto) R.stop();
+// The Scanner tab (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"; "we can remove
+// auto scan from individual pages"): the one place Auto-scan is switched, book by book, each with its own sports.
+// GET: each book's switch and sports, what its slot is running, what Auto-scan runs next there, what waits to be
+// resumed, and each of its sports' boards (last pass, error). POST { book, on?, sports?, stop?, tz? }: switch a book,
+// pick its sports, or stop what its slot is running (and drop what was waiting to be resumed on it). Behind both
+// passcodes, as Compare is.
+function nvRunInfo(R, acct) {
+  if (!R) return null;
+  const keys = R.keys || [R.key], Bs = keys.map(k => NV_BOARDS.get(k) || {});
+  return Object.assign({ league: R.key.split(':')[0], boards: keys.map(k => k.split(':')[0]), auto: !!R.auto, prio: R.prio || null, resumed: !!R.resumed,
+           done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
+           started: Math.max(0, ...Bs.map(B => B.started || 0)) },
+           // a Kalshi group: whose Fetch it is, and whether the caller may stop it
+           KA.count() ? { byName: R.by ? KA.nameOf(R.by) : null, canStop: nvMayStop(R, acct) } : {});
+}
+// A Kalshi group: a book's week across the pooled keys (as the scanner tabs' line), or null.
+function nvPoolWeek(book) {
+  if (!KA.count() || !NV_COMBO_CAP[book]) return null;
+  const by = book === 'polymarket' ? nvCreated().byPoly : nvCreated().byAcct, pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerKeyed(), book);
+  return { created: pool.reduce((t, a) => t + (by[a.id] || 0), 0), cap: NV_COMBO_CAP[book] * pool.length, keys: pool.length };
+}
+function nvScannerState(acct) {
+  const A = NV_AUTO, w = A.wide ? 1 : 0, now = Date.now(), cyc = nvCycleState();
+  const books = NV_AUTO_BOOKS.map(book => {
+    const R = nvSlotRun(book), on = nvAutoOn(book);
+    const sports = NV_AUTO_SPORTS[book].map(sp => {
+      const leagues = book === 'novig' ? NV_CYCLE_BOARDS.filter(b => NV_CYCLE_SPORT[b] === sp) : nvTabBoards(NV_CYCLE_MARKETS[book][sp]);
+      return { sport: sp, picked: A.books[book].sports.includes(sp), tab: book === 'novig' ? null : NV_CYCLE_MARKETS[book][sp],
+               boards: leagues.map(l => { const B = NV_BOARDS.get(`${l}:${w}`) || {};
+                 return { league: l, started: B.started || 0, finished: B.finished || 0, stopped: B.stopped || 0, idle: B.idle || 0, error: B.error || null }; }) };
+    });
+    let next = null;
+    if (on && !R && !NV_RESUME[book].length) {
+      if (book === 'novig') { if (cyc.boards && cyc.boards.length) next = { league: cyc.next, in: cyc.wait }; }
+      else {
+        const t = nvCycleTabs(book).map(x => ({ league: x, in: Math.max(0, nvTabDue(x, A.wide).due) })).sort((a, b) => a.in - b.in)[0];
+        if (t) next = t;
+      }
+    }
+    const pw = nvPoolWeek(book);
+    return Object.assign({ book, on, sports, all: NV_AUTO_SPORTS[book], running: nvRunInfo(R, acct), next, held: nvCycleHeld(book),
+             created: book === 'kalshi' || book === 'polymarket' ? nvCreated()[book] : null, cap: NV_COMBO_CAP[book] || null,
+             resume: NV_RESUME[book].map(e => ({ league: e.key.split(':')[0], auto: !!e.auto })) }, pw || {});
+  });
+  // me: a Kalshi group's caller (only the owner switches Auto-scan: it runs on everyone's keys)
+  return Object.assign({ now, wide: A.wide, tz: A.tz, since: A.since, books },
+    KA.count() && acct ? { me: { id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner } } : {});
+}
+app.get('/api/nba/scanner', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  res.json(nvScannerState(kc.acct));
+});
+app.post('/api/nba/scanner', (req, res) => {
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  const b = req.body || {}, book = String(b.book || '');
+  if (!NV_AUTO_BOOKS.includes(book)) return res.status(400).json({ error: 'unknown book' });
+  const acct = kc.acct;
+  if (b.stop) {
+    const R = nvSlotRun(book);
+    // a Kalshi group: only the person who started the pass, or the owner (Auto-scan's: the owner)
+    if (R && !nvMayStop(R, acct)) return res.status(403).json({ error: `${R.by ? KA.nameOf(R.by) + '’s' : 'Auto-scan’s'} pass: only ${R.by ? 'they or ' : ''}the owner can stop it.` });
+    NV_RESUME[book] = [];
+    if (R) R.stop();
+    return res.json(nvScannerState(acct));
   }
-  res.json({ cycle: nvCycleState() });
+  if (KA.count() && !acct.owner) return res.status(403).json({ error: 'Auto-scan runs on everyone’s keys: only the owner switches it and picks its sports.' });
+  const cur = NV_AUTO.books[book];
+  if (Array.isArray(b.sports)) cur.sports = NV_AUTO_SPORTS[book].filter(x => b.sports.includes(x));
+  if (typeof b.on === 'boolean') cur.on = b.on;
+  if (b.tz) NV_AUTO.tz = nvTz(b.tz);
+  nvSaveCycle();
+  nvAutoPrune();   // a book switched off, or a sport taken off: the pass Auto-scan began there stops
+  nvCycleTick(true);
+  res.json(nvScannerState(acct));
 });
 
 // My bets on the scanner page are kept in each browser only (Max, 11-16:
@@ -5662,11 +5803,160 @@ function nvPikkitSave() {
   catch (e) { console.log('[pikkit] session not saved: ' + e.message); }
 }
 // One GET of Pikkit's API: { status, data } (data: the JSON, else the text's first 500 characters).
-async function nvPikkitGet(route, params, sid) {
+// ---- Pikkit's limits (Max, 12-3, Compare at 6:40 PM: "Pikkit keeps disconnecting") ----
+// The logs: the read-ahead (60 to 86 players every 10 minutes, ~10 asks each, 2 to 3 asks a second) ran an hour,
+// Pikkit answered 429 (too many) and then 403 to everything; reconnected at 00:31, the read-ahead started again at
+// once and the new session was refused 40 seconds later. And once refused, every player was still asked, keeping it up.
+// The first fix (asks 0.5 s apart, the read-ahead 1.5 s, a 60 s pause on a 429) was not enough (Max, 12-3, 6:59 PM,
+// still refused): after the reconnect at 00:54 it ran 3 minutes, a 429 came 5 s into a read-ahead, and the first ask
+// after the 60 s pause was refused 403 {"message":"Forbidden"}, a firewall's rate rule answering, not a dead
+// session; a redeploy in between had also wiped the pause. So:
+// - A budget: at most NV_PK_CAP asks in any 5 minutes, every kind counted (PIKKIT_MAX_5MIN, 60 to start). The
+//   read-ahead uses half of it at most, so the page's own asks (a Fetch, a sync, a price waiting on a player) always
+//   have room. Each 429 or 403 halves the budget (to 10); each 5 minutes without one gives back a tenth.
+// - Spacing too: the page's asks one each NV_PK_FG_GAP, the read-ahead's one each NV_PK_BG_GAP, and only while no
+//   page ask waits.
+// - A 429 pauses every ask 5 minutes (Pikkit's Retry-After if longer), doubling to 30.
+// - A 401 or 403 pauses every ask of that session (nothing is sent: the asks answer at once with why) and the session
+//   is checked once (/login/validate, which the rule leaves alone) after 5 minutes, doubling to an hour while it stays
+//   refused; when Pikkit takes it again the read-ahead starts again, so "connect again" is needed only for a session
+//   that really ended. Connecting a new session lifts the pause of the old one (not the budget).
+// - All of it is kept with the session (pikkit_session.json), so a redeploy starts where it stopped.
+const NV_PK_ALS = new (require('async_hooks').AsyncLocalStorage)();   // 'bg' inside the read-ahead
+const NV_PK_FG_GAP = Math.max(100, Number(process.env.PIKKIT_GAP_MS) || 1000);
+const NV_PK_BG_GAP = Math.max(NV_PK_FG_GAP, Number(process.env.PIKKIT_BG_GAP_MS) || 3000);
+const NV_PK_WIN = 5 * 60000, NV_PK_MAX = Math.max(10, Number(process.env.PIKKIT_MAX_5MIN) || 60);
+let NV_PK_CAP = NV_PK_MAX, NV_PK_CAP_AT = 0;   // the budget now; when it last changed
+let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, bg]
+let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0;
+let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after an hour without one)
+let NV_PK_DOWN = null;   // { sid, at, status, route, body, retry }: the session refused
+let NV_PK_DOWN_N = 0, NV_PK_DOWN_AT = 0, NV_PK_DOWN_T = null;
+const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(process.env.PIKKIT_RECHECK_MIN) : 5;   // the first wait before the session is checked again
+const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, NV_PK_DOWN_N)) * 60000;
+const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
+const nvPkSent = () => { const cut = Date.now() - NV_PK_WIN; while (NV_PK_SENT.length && NV_PK_SENT[0][0] <= cut) NV_PK_SENT.shift(); return NV_PK_SENT; };
+const nvPkUse = () => { const s = nvPkSent(), b = s.filter(x => x[1]).length; return s.length + ' asks in the last 5 min (' + b + ' read-ahead), budget ' + NV_PK_CAP; };
+// kept with the session: the pause, the budget, the asks of the last 5 minutes
+let NV_PK_KEEP_T = null;
+function nvPkKeep(now) {
+  if (!NV_PIKKIT) return;
+  const write = () => {
+    NV_PK_KEEP_T = null;
+    if (!NV_PIKKIT) return;
+    NV_PIKKIT.limits = { hold: NV_PK_HOLD, cap: NV_PK_CAP, capAt: NV_PK_CAP_AT, n429: NV_PK_429, at429: NV_PK_429_AT, downN: NV_PK_DOWN_N, downAt: NV_PK_DOWN_AT, sent: nvPkSent().slice(),
+      down: NV_PK_DOWN && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, route: NV_PK_DOWN.route, retry: NV_PK_DOWN.retry } : null };
+    nvPikkitSave();
+  };
+  if (now) { clearTimeout(NV_PK_KEEP_T); write(); } else if (!NV_PK_KEEP_T) { NV_PK_KEEP_T = setTimeout(write, 10000); NV_PK_KEEP_T.unref(); }
+}
+function nvPkDownWhy() {
+  const d = NV_PK_DOWN, now = Date.now();
+  return 'Pikkit refused the session (' + d.status + ') ' + (now - d.at < 60000 ? 'just now' : nvPkMin(now - d.at) + ' ago') + ': paused, trying it again in ' + nvPkMin(d.retry - now) + ' (connect again if it stays refused)';
+}
+function nvPkDownState() { return NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, retry: NV_PK_DOWN.retry, why: nvPkDownWhy() } : null; }
+function nvPkSlash(now) { NV_PK_CAP = Math.max(10, Math.floor(NV_PK_CAP / 2)); NV_PK_CAP_AT = now; }
+function nvPkMarkDown(sid, status, route, data) {
+  if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) return;
+  const now = Date.now();
+  if (now - NV_PK_DOWN_AT > 6 * 3600 * 1000) NV_PK_DOWN_N = 0;   // a refusal hours after the last starts the wait over
+  NV_PK_DOWN_AT = now;
+  const wait = nvPkDownWait();
+  const body = (typeof data === 'string' ? data : JSON.stringify(data == null ? '' : data)).replace(/\s+/g, ' ').slice(0, 200);
+  NV_PK_DOWN = { sid, at: now, status, route, body, retry: now + wait };
+  const use = nvPkUse();
+  nvPkSlash(now);
+  NV_PKL_Q.length = 0; NV_PKL_URG.clear();
+  console.log('[pikkit] refused (' + status + ') on ' + route + ': ' + body + ' · ' + use + ' · every ask paused, the session checked again in ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
+  clearTimeout(NV_PK_DOWN_T);
+  NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+  nvPkKeep(true);
+}
+async function nvPkDownCheck() {
+  const d = NV_PK_DOWN;
+  if (!d) return;
+  if (!NV_PIKKIT || NV_PIKKIT.sid !== d.sid) { NV_PK_DOWN = null; return; }
+  let v;
+  try { v = await nvPikkitGet('/login/validate', null, d.sid, { raw: true }); } catch (e) { v = { status: 0, data: e.message }; }
+  if (NV_PK_DOWN !== d) return;
+  NV_PK_DOWN_N++;   // (a refusal soon after waits longer)
+  if (v.status === 200) {
+    NV_PK_DOWN = null; NV_PK_CAP_AT = Date.now();
+    console.log('[pikkit] the session answers again (refused ' + nvPkMin(Date.now() - d.at) + '): asking again, budget ' + NV_PK_CAP + ' in 5 min');
+    nvPkKeep(true);
+    setTimeout(() => { try { nvPkLinesWarm(); } catch (_) { /* boards not read yet */ } }, 5000).unref();
+    return;
+  }
+  const wait = nvPkDownWait();
+  d.retry = Date.now() + wait;
+  console.log('[pikkit] still refused (' + v.status + '): checked again in ' + nvPkMin(wait));
+  NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+  nvPkKeep(true);
+}
+// The pause and budget a redeploy left (and the session's refusal, checked again when its time comes)
+(function nvPkRestore() {
+  const L = NV_PIKKIT && NV_PIKKIT.limits, now = Date.now();
+  if (!L) return;
+  NV_PK_HOLD = Number(L.hold) || 0; NV_PK_429 = Number(L.n429) || 0; NV_PK_429_AT = Number(L.at429) || 0;
+  NV_PK_CAP = Math.min(NV_PK_MAX, Math.max(10, Number(L.cap) || NV_PK_MAX)); NV_PK_CAP_AT = Number(L.capAt) || 0;
+  NV_PK_DOWN_N = Number(L.downN) || 0; NV_PK_DOWN_AT = Number(L.downAt) || 0;
+  NV_PK_SENT = Array.isArray(L.sent) ? L.sent.filter(x => Array.isArray(x) && x[0] > now - NV_PK_WIN) : [];
+  if (L.down && L.down.retry) {
+    NV_PK_DOWN = { sid: NV_PIKKIT.sid, at: L.down.at, status: L.down.status, route: L.down.route, body: '', retry: L.down.retry };
+    NV_PK_DOWN_T = setTimeout(nvPkDownCheck, Math.max(5000, L.down.retry - now)); NV_PK_DOWN_T.unref();
+  }
+  console.log('[pikkit] limits kept from before the restart: ' + nvPkUse() + (NV_PK_HOLD > now ? ', paused ' + Math.ceil((NV_PK_HOLD - now) / 1000) + ' s more' : '') + (NV_PK_DOWN ? ', session refused, checked again in ' + nvPkMin(NV_PK_DOWN.retry - now) : ''));
+})();
+// Wait a turn to ask Pikkit. Throws (code 401) while the session is refused, and (code 429) for a page's ask that
+// would wait more than 15 s (a pause, or the budget used).
+async function nvPkPace(sid) {
+  const bg = NV_PK_ALS.getStore() === 'bg' && !NV_PKL_URG.size;   // (a price waiting on a queued player: the one being read is finished at the page's pace)
+  if (!bg) NV_PK_FG_WAIT++;
+  try {
+    for (;;) {
+      if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
+      const now = Date.now(), sent = nvPkSent();
+      if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
+      const most = bg ? Math.floor(NV_PK_CAP / 2) : NV_PK_CAP;
+      const free = sent.length < most ? 0 : sent[sent.length - most][0] + NV_PK_WIN + 50;   // when the budget has room again
+      const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, free, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
+      if (!bg && at - now > 15000) { const e = new Error(NV_PK_HOLD > now + 15000 ? 'Pikkit is limiting asks (429): paused ' + nvPkMin(NV_PK_HOLD - now) + ' more' : 'Pikkit\'s budget is used (' + sent.length + ' asks in 5 min): try again in ' + Math.ceil((at - now) / 1000) + ' s'); e.code = 429; throw e; }
+      if (now >= at && (!bg || !NV_PK_FG_WAIT)) break;
+      await new Promise(ok => setTimeout(ok, Math.min(5000, Math.max(50, at - now))));
+    }
+    const t = Date.now();
+    NV_PK_NEXT = t + NV_PK_FG_GAP;
+    if (bg) NV_PK_BG_LAST = t;
+    NV_PK_SENT.push([t, bg ? 1 : 0]);
+    nvPkKeep();
+  } finally { if (!bg) NV_PK_FG_WAIT--; }
+}
+// What an answer says of the limits: a 429 pauses and halves the budget, a 401 or 403 marks the session refused.
+function nvPkHeard(sid, route, r, data) {
+  const now = Date.now();
+  if (r.status === 429) {
+    if (now - NV_PK_429_AT > 3600 * 1000) NV_PK_429 = 0;
+    NV_PK_429_AT = now; NV_PK_429++;
+    const ra = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
+    const wait = Math.max(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, Math.min(30, 5 * Math.pow(2, NV_PK_429 - 1)) * 60000);
+    if (now + wait > NV_PK_HOLD) NV_PK_HOLD = now + wait;
+    const use = nvPkUse();
+    nvPkSlash(now);
+    console.log('[pikkit] 429 on ' + route + ' · ' + use + ' · every ask paused ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
+    nvPkKeep(true);
+  } else if (r.status === 401 || r.status === 403) nvPkMarkDown(sid, r.status, route, data);
+}
+// A refused answer is thrown (code 401) with why, so every caller says the same thing.
+function nvPkThrowDown(sid, status) { if ((status === 401 || status === 403) && NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; } }
+async function nvPikkitGet(route, params, sid, opt) {   // opt.raw: not paced or counted (the session's own checks)
+  const raw = opt && opt.raw;
+  if (!raw) await nvPkPace(sid);
   const q = params ? '?' + new URLSearchParams(params).toString() : '';
   const r = await fetch(NV_PIKKIT_API + route + q, { headers: { Authorization: sid, Accept: 'application/json', Origin: 'https://app.pikkit.com', Referer: 'https://app.pikkit.com/' }, signal: AbortSignal.timeout(20000) });
   const text = await r.text();
   let data; try { data = JSON.parse(text); } catch (_) { data = text.slice(0, 500); }
+  if (!raw) nvPkHeard(sid, route.replace(/\/[0-9a-f]{24}\b/g, '/{id}'), r, data);
+  if (!raw) nvPkThrowDown(sid, r.status);
   return { status: r.status, data };
 }
 // The open-bets filter of /user/bets/filters: { [filter _id]: option _id }, or null.
@@ -5839,11 +6129,12 @@ app.post('/api/nba/pikkit-connect', async (req, res) => {
   const sid = String((req.body || {}).session || '').trim();
   if (!NV_PIKKIT_SID.test(sid)) return res.status(400).json({ error: 'that is not a Pikkit session ID' });
   let v;
-  try { v = await nvPikkitGet('/login/validate', null, sid); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
+  try { v = await nvPikkitGet('/login/validate', null, sid, { raw: true }); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
   if (v.status !== 200) return res.status(400).json({ error: 'Pikkit refused the session (' + v.status + '): log in again on app.pikkit.com and tap Connect Pikkit again', status: v.status });
   NV_PIKKIT = { sid, at: Date.now(), books: (NV_PIKKIT && NV_PIKKIT.books) || {}, leagues: (NV_PIKKIT && NV_PIKKIT.leagues) || {} };
+  if (NV_PK_DOWN && NV_PK_DOWN.sid !== sid) { NV_PK_DOWN = null; clearTimeout(NV_PK_DOWN_T); }
   nvPikkitSave();
-  console.log('[pikkit] connected');
+  console.log('[pikkit] connected' + (NV_PK_HOLD > Date.now() ? ' (asks still paused ' + Math.ceil((NV_PK_HOLD - Date.now()) / 1000) + ' s for the 429)' : ''));
   const d = v.data && typeof v.data === 'object' ? v.data : {};
   res.json({ ok: true, pro: d.isWebsiteEligible !== false, at: NV_PIKKIT.at });
 });
@@ -5856,7 +6147,7 @@ app.delete('/api/nba/pikkit-connect', (req, res) => {
 // Connected or not, and since when (the session ID itself is never sent back).
 app.get('/api/nba/pikkit-connect', (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null });
+  res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null, refused: nvPkDownState() });
 });
 // One page of the open bets, as Pikkit sends them, and the first one's detail: to see their shape.
 // How far back Pikkit's bets go (Max, 12-3: "Can you find the cutoff. How far does Pikkit api go"): every page
@@ -5906,7 +6197,7 @@ app.get('/api/nba/pikkit-probe', async (req, res) => {
     out.betsStatus = b.status; out.bets = b.data;
     const first = Array.isArray(b.data) ? b.data[0] : null, id = first && (first._id || first.id || first.bet_id);
     if (id) { const d = await nvPikkitGet('/bet/' + encodeURIComponent(id), { tz: 'America/New_York', region_code: '' }, sid); out.firstStatus = d.status; out.first = d.data; }
-  } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
+  } catch (e) { return res.status(e.code === 401 ? 401 : 502).json(Object.assign(out, { error: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })); }
   res.json(out);
 });
 // ---- Pikkit SGP prices (Max, 12-3: a Discord screenshot, "Have you connected your Pikkit so it can see SGP
@@ -5923,9 +6214,12 @@ app.get('/api/nba/pikkit-probe', async (req, res) => {
 //   ?outcomes=<id>,<id>  prices exactly those legs
 //   &region=NJ           the region to price in (else the one Pikkit's login gives); &raw=1 the whole answers
 async function nvPikkitPost(route, body, sid) {
+  await nvPkPace(sid);
   const r = await fetch(NV_PIKKIT_API + route, { method: 'POST', headers: { Authorization: sid, Accept: 'application/json', 'Content-Type': 'application/json', Origin: 'https://app.pikkit.com', Referer: 'https://app.pikkit.com/' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   const text = await r.text();
   let data; try { data = JSON.parse(text); } catch (_) { data = text.slice(0, 500); }
+  nvPkHeard(sid, route, r, data);
+  nvPkThrowDown(sid, r.status);
   return { status: r.status, data };
 }
 // Every object in an answer that carries an outcome_id, with the names around it (market, player, label, odds).
@@ -5992,7 +6286,7 @@ app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
       const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
       if (opts) out.sgp = { is_sgp: bs.data.is_sgp, books: opts.map(o => ({ book: o.institution_name || o.name || o.institution_id, odds: o.odds, sgp_support: o.sgp_support, sgp_error: o.sgp_error, suspended: o.suspended, adjustments: o.adjustments })) };
     } else if (!event) out.hint = 'give ?q=<player or team>, ?event=<Pikkit event id> or ?outcomes=<id>,<id>';
-  } catch (e) { return res.status(502).json(Object.assign(out, { error: 'Pikkit could not be reached: ' + e.message })); }
+  } catch (e) { return res.status(e.code === 401 ? 401 : 502).json(Object.assign(out, { error: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })); }
   res.json(out);
 });
 // ---- The sportsbooks' own SGP prices, through Pikkit (Max, 12-3, the opened row's four-book panel: "lets add it
@@ -6096,10 +6390,9 @@ async function nvPkPlayer(sid, name) {
   const k = nvNorm(name), hit = NV_PK_PLAYER.get(k);
   if (hit && Date.now() - hit.at < 5 * 60000) return hit;
   const oddsOf = async id => {
-    let o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
-    // (Max, 12-3: the first live pass read "Pikkit had no odds (500)" for CeeDee Lamb, Brock Purdy, Bo Nix...: asked again once)
-    if (o.status >= 500) { await new Promise(ok => setTimeout(ok, 1500)); o = await nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid); }
-    return o;
+    // (once: a 500 was asked again a second and a half later, 12-3, but the asks count against Pikkit's limit now and
+    // the 500s are mostly a stale id of the same name, the next one tried below)
+    return nvPikkitGet('/player/odds/' + encodeURIComponent(id), null, sid);
   };
   // the id that answered is kept for the day (the books' lines below re-read his odds every few minutes, not his search)
   const known = NV_PK_PID.get(k);
@@ -6112,7 +6405,7 @@ async function nvPkPlayer(sid, name) {
   const tryAll = async () => {
     ids.sort((x, y) => (y.exact ? 1 : 0) - (x.exact ? 1 : 0));
     for (const c of ids) {
-      if (c.done || tried.length >= 6) continue;
+      if (c.done || tried.length >= 3) continue;
       c.done = true;
       const o = await oddsOf(c.id);
       if (o.status === 200) {
@@ -6404,12 +6697,14 @@ function nvPkOf(league, row) {
 // sharp.py takes each book's vig out and averages them. Novig, Kalshi, Polymarket and ProphetX are the exchanges'
 // side of the blend already and are left out here.
 // sharp.py (a scan's process) asks GET /api/internal/pikkit-lines?name=&wait= with the boot's key; an answer older
-// than NV_PKL_TTL is read again in the background, one player at a time, NV_PKL_GAP apart. A pass does not wait (its
+// than NV_PKL_TTL is read again in the background, one player at a time, paced by nvPkPace. A pass does not wait (its
 // players come in on the next pass); a row's refresh waits a few seconds.
 const NV_PKL = new Map();   // nvNorm(name) -> { at, lines: { stat: { line: { book: [q over, q under] } } }, names: { book: label }, why }
 const NV_PKL_Q = [], NV_PKL_WAIT = new Map();   // names to read; nvNorm(name) -> [resolve]
-let NV_PKL_RUN = false, NV_PKL_LAST = 0;
-const NV_PKL_TTL = 5 * 60000, NV_PKL_OLD = 15 * 60000, NV_PKL_GAP = 300;
+let NV_PKL_RUN = false;
+// (read again after 20 minutes, was 5, and used up to 45 minutes old, was 15: every scan pass asks for its players,
+// and at 5 minutes that was most of what Pikkit limited, 12-3)
+const NV_PKL_TTL = 20 * 60000, NV_PKL_OLD = 45 * 60000;
 // kept beside the boards, so a redeploy (several an hour) doesn't wipe them
 const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
 try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, v); } catch (_) { /* none kept yet */ }
@@ -6432,7 +6727,6 @@ function nvPkBook(name) {
   const hit = NV_PK_BOOKS.find(([re]) => re.test(n));
   return hit ? { key: hit[1], label: hit[2] } : { key: n.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || null, label: n.split(/\s+/)[0].slice(0, 14) };
 }
-const nvPkGap = async () => { const w = NV_PKL_LAST + NV_PKL_GAP - Date.now(); if (w > 0) await new Promise(ok => setTimeout(ok, w)); NV_PKL_LAST = Date.now(); };
 // The lines the boards' slips have for a player, by stat ({ pts: Set(14.5, 19.5) }): asked of Pikkit beside the most even
 // ones, so a slip on an alt line gets the books' price on its own line (Max, 12-3: Henderson's 15+ points showed only
 // the books' 14+ and 13+, Pikkit's two most even lines).
@@ -6464,7 +6758,6 @@ function nvPkWantLines(name) {
 }
 async function nvPkLinesRead(name) {
   const sid = NV_PIKKIT.sid;
-  await nvPkGap();
   const pl = await nvPkPlayer(sid, name);
   if (!pl.id || !pl.odds) return { why: pl.why || 'Pikkit has nothing for ' + name };
   // his picks by stat and line: { o, u } (the side's pick), and how even Pikkit's own two prices are
@@ -6496,7 +6789,6 @@ async function nvPkLinesRead(name) {
       const want = picked.map(s => s[j]).filter(Boolean).map(x => ({ id: x.e[side].id, st: x.st, ln: x.ln }));
       if (!want.length) continue;
       const ids = want.map(w => w.id).sort((a, b) => a.localeCompare(b));   // as the app sends them
-      await nvPkGap();
       const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
       if (bs.status === 401 || bs.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
       const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
@@ -6538,11 +6830,11 @@ async function nvPkLinesRun() {
   NV_PKL_RUN = true;
   try {
     while (NV_PKL_Q.length && NV_PIKKIT) {
-      const name = NV_PKL_Q.shift(), k = nvNorm(name);
+      const name = NV_PKL_Q.shift(), k = nvNorm(name), urgent = NV_PKL_URG.has(k);
       NV_PKL_URG.delete(k);
       let r;
-      try { r = await nvPkLinesRead(name); }
-      catch (e) { r = { why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) { NV_PKL_Q.length = 0; NV_PKL_URG.clear(); } }
+      try { r = await NV_PK_ALS.run(urgent ? 'fg' : 'bg', () => nvPkLinesRead(name)); }
+      catch (e) { r = { why: (e.code === 401 || e.code === 429 ? '' : 'Pikkit could not be reached: ') + e.message }; if (e.code === 401) { NV_PKL_Q.length = 0; NV_PKL_URG.clear(); } }
       const had = NV_PKL.get(k);
       // a read that failed keeps the last good one for its time (an old read is still shown as no price past NV_PKL_OLD)
       NV_PKL.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now() }));
@@ -6562,8 +6854,9 @@ async function nvPkLinesRun() {
 // and the leg was priced with Pinnacle's own feed alone). Those asked urgently are read first, in the order asked.
 const NV_PKL_URG = new Set();   // nvNorm(name) of the queued players a price waits on
 function nvPkLinesAsk(name, urgent) {
+  if (NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid) return false;   // refused: not asked (nor logged) till it answers again
   const k = nvNorm(name), e = NV_PKL.get(k);
-  if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 60000)) return false;   // a failed read is tried again after a minute
+  if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000)) return false;   // a failed read is tried again after 10 minutes
   const at = NV_PKL_Q.findIndex(n => nvNorm(n) === k);
   if (urgent && !NV_PKL_URG.has(k)) {
     if (at >= 0) NV_PKL_Q.splice(at, 1);
@@ -6587,16 +6880,18 @@ app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
 // Kept read ahead (Max, 12-3, Buzelis's legs still on Pinny and FD after the change: priced by a pass before it, and
 // his board not scanned since): every 10 minutes, every player on a board whose game hasn't started is put in line,
 // those read in the last 5 minutes passed over. A pass or a Fetch then finds him read and doesn't wait.
+const NV_PKL_AHEAD = 12 * 3600 * 1000;   // games starting within 12 hours (was 36: the budget goes to the games about to start)
 function nvPkLinesWarm() {
   if (!NV_PIKKIT) return;
-  const now = Date.now(), names = new Set();
+  // (the soonest games first: the read-ahead is paced, a pass over every board takes a while)
+  const now = Date.now(), soon = new Map(), add = (n, at) => { const t = Number(at) || Infinity; if (!soon.has(n) || t < soon.get(n)) soon.set(n, t); };
   for (const [bk, B] of NV_BOARDS) {
     let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
     if (lg !== 'nba' && lg !== 'nfl') continue;   // the books are read on NBA and NFL players' lines only (sharp.py)
     for (const r of (B.rows || new Map()).values()) {
-    if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
-    for (const n of String(r.player || '').split(' + ')) if (n.trim()) names.add(n.trim());
-    for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) names.add(String(L.who).trim());
+    if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + NV_PKL_AHEAD)) continue;
+    for (const n of String(r.player || '').split(' + ')) if (n.trim()) add(n.trim(), r.starts);
+    for (const L of r.legs || []) if (L && L.who && /\s/.test(String(L.who).trim())) add(String(L.who).trim(), r.starts);
   } }
   // a teammate named by his last name alone on another's slip ("Mahomes 22+ CMP" on Kelce's) is read too: the player
   // of that last name on the same league's slips whose game starts within 15 minutes of it
@@ -6605,15 +6900,16 @@ function nvPkLinesWarm() {
     let lg = ''; try { lg = NV_PY_LEAGUE(bk.split(':')[0]); } catch (_) { /* a board of no league */ }
     if (lg !== 'nba' && lg !== 'nfl') continue;
     for (const r of (B.rows || new Map()).values()) {
-      if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + 36 * 3600 * 1000)) continue;
+      if (!r || (r.starts && r.starts <= now) || (r.starts && r.starts > now + NV_PKL_AHEAD)) continue;
       for (const n of String(r.player || '').split(' + ')) if (n.trim()) seen.push({ lg, at: Number(r.starts) || 0, n: n.trim() });
       for (const L of r.legs || []) { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, at: Number(r.starts) || 0, last }); }
     }
   }
-  for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) names.add(x.n);
+  for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) add(x.n, x.at);
+  if (NV_PK_DOWN && NV_PK_DOWN.sid === NV_PIKKIT.sid) return;   // refused: nothing asked until the session answers again
   let n = 0;
-  for (const name of names) if (nvPkLinesAsk(name)) n++;
-  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + names.size + ' on the boards');
+  for (const name of [...soon.keys()].sort((a, b) => soon.get(a) - soon.get(b))) if (nvPkLinesAsk(name)) n++;
+  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + soon.size + ' on the boards (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s)');
 }
 setTimeout(() => { nvPkLinesWarm(); setInterval(nvPkLinesWarm, 10 * 60000); }, 60000);
 const NV_SHARP_KEY = require('crypto').randomBytes(24).toString('hex');

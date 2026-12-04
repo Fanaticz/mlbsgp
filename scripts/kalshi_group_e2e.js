@@ -123,6 +123,45 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(r.j.rows.length === 18 && r.j.rows.every(x => x.via), 'the board holds every part\'s rows (18), each with whose key priced it');
     ok(r.j.tab.keys === 3 && r.j.tab.mine && Array.isArray(r.j.tab.split), 'the tab line: 3 keys, yours, the next split');
 
+    // ---- 3b. the Scanner tab and Compare's Fetch, with a group ----
+    const scanner = k => call('GET', '/api/nba/scanner', k);
+    const idle = async () => until(async () => (await scanner(OWNER)).j.books.every(b => !b.running), 30000);
+    await idle();
+    r = await tab('kshock-pass', '&now=1');
+    await sleep(500);
+    let sv = await scanner('sam-pass-12'), kb = sv.j.books.find(b => b.book === 'kalshi');
+    ok(sv.j.me && !sv.j.me.owner && kb.running && kb.running.byName === 'kshock' && kb.running.canStop === false, 'Scanner tab: sam sees kshock\'s Kalshi pass, with no Stop');
+    ok(kb.keys === 3 && kb.cap === 15000, 'Scanner tab: Kalshi\'s week is the pool\'s (3 keys, 15,000)');
+    kb = (await scanner('kshock-pass')).j.books.find(b => b.book === 'kalshi');
+    ok(kb.running && kb.running.canStop === true, 'Scanner tab: kshock may stop kshock\'s pass');
+    r = await call('POST', '/api/nba/scanner', 'sam-pass-12', { book: 'kalshi', stop: true });
+    ok(r.s === 403 && /kshock/.test(r.j.error), 'Scanner tab: sam\'s Stop is refused');
+    r = await call('POST', '/api/nba/scanner', 'sam-pass-12', { book: 'novig', on: true, sports: ['nba'] });
+    ok(r.s === 403, 'Scanner tab: a member can\'t switch Auto-scan');
+    r = await call('GET', '/api/nba/best?sport=nfl&now=1', 'sam-pass-12');   // (another sport: Compare's Fetch would put a pass aside)
+    ok(r.s === 200 && r.j.held && r.j.held.kalshi === 'kshock' && !r.j.started.includes('kalshi'), 'Compare\'s NFL Fetch by sam leaves kshock\'s Kalshi NBA pass alone (held)');
+    ok(r.j.started.includes('polymarket') && r.j.started.includes('novig'), 'and runs on the books that were free: ' + r.j.started.join(', '));
+    kb = (await scanner('sam-pass-12')).j.books.find(b => b.book === 'kalshi');
+    ok(kb.running && kb.running.byName === 'kshock' && !kb.running.prio, 'kshock\'s pass runs on');
+    const pb = (await scanner('kshock-pass')).j.books.find(b => b.book === 'polymarket');
+    ok(pb.running && pb.running.byName === 'sam' && pb.running.prio === 'nfl' && pb.running.canStop === false, 'Polymarket runs sam\'s Compare NFL Fetch, kshock can\'t stop it');
+    r = await call('POST', '/api/nba/scanner', OWNER, { book: 'polymarket', stop: true });
+    ok(r.s === 200, 'the owner can stop anyone\'s pass');
+    await idle();
+    // Auto-scan's pass is put aside by a member's Compare Fetch, and comes back after
+    r = await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: true, sports: ['cbb'] });
+    ok(r.s === 200, 'the owner switches Kalshi\'s Auto-scan on (CBB)');
+    kb = (await until(async () => { const x = (await scanner(OWNER)).j.books.find(b => b.book === 'kalshi'); return x.running ? x : null; }, 20000));
+    ok(kb && kb.running.auto && kb.running.league === 'kalshicbb', 'Auto-scan runs Kalshi CBB');
+    r = await call('GET', '/api/nba/best?sport=nfl&now=1', 'kshock-pass');
+    ok(r.j.started.includes('kalshi') && !(r.j.held || {}).kalshi, 'kshock\'s Compare NFL Fetch puts Auto-scan\'s pass aside');
+    kb = (await scanner(OWNER)).j.books.find(b => b.book === 'kalshi');
+    ok(kb.running && kb.running.prio === 'nfl' && kb.running.byName === 'kshock' && kb.resume.some(e => e.league === 'kalshicbb' && e.auto), 'Kalshi runs kshock\'s NFL, then back to CBB (Auto-scan)');
+    kb = await until(async () => { const x = (await scanner(OWNER)).j.books.find(b => b.book === 'kalshi'); return x.running && x.running.league === 'kalshicbb' ? x : null; }, 20000);
+    ok(kb && kb.running.resumed && kb.running.auto, 'and Auto-scan\'s CBB comes back after');
+    await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: false });
+    await idle();
+
     // ---- 4. the shared board only grows: a later pass adds and re-prices; a slip with no price comes off ----
     fs.writeFileSync(LOG, '');
     fs.writeFileSync(MISS, 'kalshinba3-owner-1');
