@@ -84,9 +84,9 @@ favourite of 11 or more), and priced at the fit less one standard error;
 each player's --per (3) highest pairings, players at 20+ minutes a game
 only. His role in the data comes from the line and its price (nba_role).
 --team-lines adds the first-half spread, his team's total, the other
-team's, the game total or the first half's. Then six slips across each
-game's own lines (NBA_GAME_SHAPES: team totals with each other and with the
-game total, the underdog's moneyline + Under, the favourite's first-half
+team's, the game total or the first half's. Then eight slips across each
+game's own lines (NBA_GAME_SHAPES: team totals with each other and either
+team's with the game total, the underdog's moneyline + Under, the favourite's first-half
 moneyline + his moneyline) at each shape's measured r. A team total takes
 Pinnacle's no-vig price on the same line where Novig's own book is wider
 than --max-spread.
@@ -2010,11 +2010,15 @@ NBA_AGAINST_SPREAD = 11.0  # and only when his team is favoured by this much: on
 #                            points and 27.4% beyond (unrelated legs: 24.2%, 20.3%), but 26.9% at 8 to 11 (unrelated 26.6%)
 NBA_MIN_MINUTES = 20.0     # the prop + line r's are measured on players at 20+ minutes a game: nobody under it is asked
 # Slips across one game's own lines: the six that came nearest fair of the 33
-# asked on three games (11-13). (shape in the data, its legs.)
+# asked on three games (11-13), and the underdog's team total with the game
+# total (Max, 12-4: Over 224.5 + DAL team total Over 107.5 at 3.37x on Novig,
+# "never popped up on scanner"; fair +145 at r 0.79, +37%). (shape in the data, its legs.)
 NBA_GAME_SHAPES = (("fav_tt_over+dog_tt_over", (("tt", "fav", "over"), ("tt", "dog", "over"))),
                    ("fav_tt_under+dog_tt_under", (("tt", "fav", "under"), ("tt", "dog", "under"))),
                    ("fav_tt_over+over", (("tt", "fav", "over"), ("tot", None, "over"))),
                    ("fav_tt_under+under", (("tt", "fav", "under"), ("tot", None, "under"))),
+                   ("dog_tt_over+over", (("tt", "dog", "over"), ("tot", None, "over"))),
+                   ("dog_tt_under+under", (("tt", "dog", "under"), ("tot", None, "under"))),
                    ("dog_ml+under", (("ml", "dog", "over"), ("tot", None, "under"))),
                    ("fav_1h_ml+fav_ml", (("h1ml", "fav", "over"), ("ml", "fav", "over"))))
 # A player's prop with a game line: the line in the data -> (kind on the page, the leg, whose).
