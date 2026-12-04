@@ -20,6 +20,9 @@ function create(opts) {
   const file = o.dir ? path.join(o.dir, 'kalshi_members.json') : null;
   const vault = String(o.vaultKey || '').trim();
   const enabled = vault.length >= 16;
+  // Why the group is off, without the value: unset, or too short (its length only when under 16).
+  const vaultWhy = enabled ? '' : !vault ? 'KALSHI_VAULT_KEY is not set on the server'
+    : `KALSHI_VAULT_KEY is too short (${vault.length} character${vault.length === 1 ? '' : 's'}; it needs 16 or more)`;
   const vkey = enabled ? crypto.scryptSync(vault, 'kalshi-members-vault', 32) : null;
   let S = { members: [], invites: [] };
   try { if (file) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.members)) S = { members: d.members, invites: Array.isArray(d.invites) ? d.invites : [] }; } } catch (_) { /* none yet */ }
@@ -35,7 +38,7 @@ function create(opts) {
 
   // ---- the vault: a member's Kalshi key, encrypted ----
   function seal(obj) {
-    if (!enabled) throw new Error('the group is off: KALSHI_VAULT_KEY is not set on the server');
+    if (!enabled) throw new Error('the group is off: ' + vaultWhy);
     const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', vkey, iv);
     const data = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
     return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') };
@@ -99,7 +102,7 @@ function create(opts) {
 
   // ---- invites ----
   function invite(name) {
-    if (!enabled) return { error: 'the group is off: KALSHI_VAULT_KEY is not set on the server' };
+    if (!enabled) return { error: 'the group is off: ' + vaultWhy };
     name = String(name || '').replace(/[^\w .'-]/g, '').trim().slice(0, 40);
     if (!name) return { error: 'a name is needed' };
     const code = crypto.randomBytes(9).toString('base64url');
@@ -114,7 +117,7 @@ function create(opts) {
   const inviteName = code => { const i = inviteOf(code); return i ? i.name : null; };
   // The join, once the server has checked the key with Kalshi: { member } or { error }.
   function join(code, f) {
-    if (!enabled) return { error: 'the group is off: KALSHI_VAULT_KEY is not set on the server' };
+    if (!enabled) return { error: 'the group is off: ' + vaultWhy };
     const i = inviteOf(code);
     if (!i) return { error: 'that invite is spent or out of date: ask for a new one' };
     const why = passWhy(f.pass) || keyWhy(f.keyId, f.pem) || (f.polyKeyId || f.polySecret ? polyWhy(f.polyKeyId, f.polySecret) : '');
@@ -208,7 +211,7 @@ function create(opts) {
   const pickAll = (counts, cap, ownerKeyed, room, book) => pool(ownerKeyed, book).map(a => ({ a, left: cap - ((counts || {})[a.id] || 0) }))
     .filter(x => x.left >= (room || 0)).sort((x, y) => y.left - x.left || (x.a.id < y.a.id ? -1 : 1)).map(x => x.a);
 
-  return { enabled, owner, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
+  return { enabled, vaultWhy, owner, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
            env, pool, pick, nameOf, byId: id => pub(byId(id)), count: () => S.members.length, ID_RE, _state: () => S };
 }
 

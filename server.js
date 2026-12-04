@@ -3569,7 +3569,7 @@ if (!NV_KALSHI_ON) console.log('[kalshi] boards off: ' + (NV_KALSHI_KEY ? 'KALSH
 const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null, vaultKey: process.env.KALSHI_VAULT_KEY,
   ownerPass: NV_KALSHI_KEY, scanPass: NV_SCAN_KEY, ownerName: (process.env.KALSHI_OWNER_NAME || 'Owner').trim(), ownerKeyId: process.env.KALSHI_KEY_ID || '',
   ownerPolyKeyId: process.env.POLYMARKET_KEY_ID || '', ownerPolyKeyed: !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY) });
-if (KA.count()) console.log(`[kalshi] group: ${KA.count()} member(s)` + (KA.enabled ? '' : ' — KALSHI_VAULT_KEY not set: their keys can\'t be read'));
+console.log(`[kalshi] group: ${KA.enabled ? 'on' : 'off, ' + KA.vaultWhy}; ${KA.count()} member(s)`);
 const nvOwnerKeyed = () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim());
 // A child process asking Kalshi as this account: its environment (the owner's is the server's own), or null when a
 // member's key can't be read.
@@ -4405,14 +4405,14 @@ const nvGroupFields = b => {
   if (b && b.pool != null) f.pool = !!b.pool;
   return f;
 };
-const nvGroupOff = res => (KA.enabled ? false : (res.status(409).json({ error: 'the group is off: KALSHI_VAULT_KEY is not set on the server', enabled: false }), true));
+const nvGroupOff = res => (KA.enabled ? false : (res.status(409).json({ error: 'the group is off: ' + KA.vaultWhy, enabled: false }), true));
 // GET /api/kalshi/group/me — who the Kalshi passcode is, and this week's count on their key.
 app.get('/api/kalshi/group/me', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const acct = nvKalshiAuth(req, res);
   if (!acct) return;
   const C = nvCreated(), mine = acct.owner ? null : KA.list().find(m => m.id === acct.id);
-  res.json({ enabled: KA.enabled, members: KA.count(), cap: NV_COMBO_CAP.kalshi, polyCap: NV_COMBO_CAP.polymarket,
+  res.json({ enabled: KA.enabled, why: KA.vaultWhy, members: KA.count(), cap: NV_COMBO_CAP.kalshi, polyCap: NV_COMBO_CAP.polymarket,
     me: Object.assign({ id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner,
       created: KA.count() ? (C.byAcct[acct.id] || 0) : C.kalshi, polyCreated: KA.count() ? (C.byPoly[acct.id] || 0) : C.polymarket,
       keyOk: acct.owner ? nvOwnerKeyed() : !!(mine && mine.keyOk), polyOk: KA.hasPoly(acct) },

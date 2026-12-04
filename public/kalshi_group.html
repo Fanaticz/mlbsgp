@@ -137,7 +137,7 @@ async function ownerPage(me) {
     <td>${num(m.created)} / ${num(cap)}</td>
     <td>${own ? "" : day(m.joined)}</td>
     <td>${own ? "" : `<button type="button" class="bad" data-rm="${esc(m.id)}" data-name="${esc(m.name)}">Remove</button>`}</td></tr>`;
-  app.innerHTML = (d.enabled ? "" : `<div class="card no">The group is off: KALSHI_VAULT_KEY is not set on the server. Set it (32+ random characters) to invite members.</div>`) +
+  app.innerHTML = (d.enabled ? "" : `<div class="card no">The group is off: ${esc(d.why || "KALSHI_VAULT_KEY is not set on the server")}. In Railway, set it to 32 or more random characters (letters and numbers), then let it redeploy.</div>`) +
     `<h2>Members</h2><div class="card"><table><tr><th>Name</th><th>Kalshi key</th><th>Polymarket</th><th>In pool</th><th>Combos (7d)</th><th>Joined</th><th></th></tr>
     ${line(d.owner, true)}${d.members.map(m => line(m)).join("")}</table>
     ${d.members.length ? "" : `<div class="muted" style="margin-top:8px">No members yet.</div>`}<div class="msg" id="rmm"></div></div>
