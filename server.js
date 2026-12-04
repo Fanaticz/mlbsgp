@@ -2836,6 +2836,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi) {
   }
   let live = true;   // false once the pass has ended or been stopped
   Object.assign(B, { started: Date.now(), total: 0, done: 0, error: null, stopped: 0, seen: new Set(), events, before: before || 0, why: {}, kalshi, knote: null });
+  // Kept at once: a restart part-way through the pass still knows it began, so Auto-scan doesn't run this board again first.
+  nvSaveBoards();
   // A Kalshi board starts each pass empty (Max, 11-20): only what this
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) B.rows.clear();
@@ -3258,6 +3260,8 @@ try {
 // passes asked Novig for the slips Max was about to build in the app. Alerts
 // go out only while Auto-scan is on (nvAlert).
 const nvCyc = () => NV_CYCLE;
+// When a board's last Auto-scan turn began or ended (ms): its pass started, finished or stopped, or it was found with no games.
+const nvCycleLast = B => Math.max(B.started || 0, B.finished || 0, B.stopped || 0, B.idle || 0);
 function nvCycleTick(first) {
   const C = nvCyc();
   if (!C) return;
@@ -3266,24 +3270,25 @@ function nvCycleTick(first) {
   nvCycleMarkets();
   const now = Date.now();
   if (NV_RUN || NV_CYCLE_ASK || (!first && now - NV_LAST_END < NV_CYCLE_GAP_MS)) return;
-  for (let n = 0; n < boards.length; n++) {
-    const at = (C.i + n) % boards.length, league = boards[at];
-    const B = nvBoard(`${league}:${C.wide ? 1 : 0}`);
-    if (now - Math.max(B.started, B.finished, B.stopped || 0, B.idle || 0) < NV_CYCLE_REST_MS) continue;
-    C.i = (at + 1) % boards.length;
-    NV_CYCLE_ASK = true;
-    nvGames(NV_PY_LEAGUE(league), games => {
-      NV_CYCLE_ASK = false;
-      if (nvCyc() !== C || NV_RUN) return;
-      // No open game at all: the board rests like one just priced. Novig not
-      // read: today's games, as before.
-      if (games && !games.length) { B.idle = Date.now(); return; }
-      const first = games ? games.find(g => g.starts > Date.now()) || games[0] : null;
-      startNovigScan(league, C.wide, [], true, nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
-        NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, Date.now()) + 86400000 : 0);
-    });
-    return;
-  }
+  // The board that has gone longest without a pass goes first (Max, 12-3: "Cbb skipped?"). It used to be the next in
+  // a fixed order (NBA, NBA Team, NFL, CBB, soccer), which a restart put back at NBA: on a day of deploys every few minutes the cycle priced
+  // NBA, NBA Team and NFL over and over and CBB (7 h) and soccer (4 h) never came up.
+  const due = boards.map(league => ({ league, B: nvBoard(`${league}:${C.wide ? 1 : 0}`) }))
+    .map(x => Object.assign(x, { last: nvCycleLast(x.B) })).filter(x => now - x.last >= NV_CYCLE_REST_MS)
+    .sort((a, b) => a.last - b.last);
+  if (!due.length) return;
+  const { league, B } = due[0];
+  NV_CYCLE_ASK = true;
+  nvGames(NV_PY_LEAGUE(league), games => {
+    NV_CYCLE_ASK = false;
+    if (nvCyc() !== C || NV_RUN) return;
+    // No open game at all: the board rests like one just priced. Novig not
+    // read: today's games, as before.
+    if (games && !games.length) { B.idle = Date.now(); return; }
+    const first = games ? games.find(g => g.starts > Date.now()) || games[0] : null;
+    startNovigScan(league, C.wide, [], true, nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
+      NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, Date.now()) + 86400000 : 0);
+  });
 }
 setInterval(nvCycleTick, 15000).unref();
 // When a Kalshi or Polymarket tab is next due under Auto-scan (ms from now; 0: now or running), its last pass's
@@ -3325,14 +3330,13 @@ function nvCycleMarkets() {
 function nvCycleState() {
   if (!NV_CYCLE) return { on: false, boards: NV_CYCLE_BOARDS, sports: NV_CYCLE_SPORTS, all: NV_CYCLE_SPORTS };
   const now = Date.now(), CB = nvCycleBoards();
-  let next = CB[NV_CYCLE.i % (CB.length || 1)], wait = Infinity;
-  for (let n = 0; n < CB.length; n++) {
-    const league = CB[(NV_CYCLE.i + n) % CB.length];
-    const B = NV_BOARDS.get(`${league}:${NV_CYCLE.wide ? 1 : 0}`) || {};
-    const due = Math.max(Math.max(B.started || 0, B.finished || 0, B.stopped || 0, B.idle || 0) + NV_CYCLE_REST_MS, NV_LAST_END + NV_CYCLE_GAP_MS) - now;
-    if (due < wait - 1000) { wait = due; next = league; }
-    if (due <= 0) break;   // the tick takes the first board that is due, in order
+  // the tick takes the board that has waited longest, which is also the one due soonest
+  let next = CB[0], wait = Infinity, oldest = Infinity;
+  for (const league of CB) {
+    const last = nvCycleLast(NV_BOARDS.get(`${league}:${NV_CYCLE.wide ? 1 : 0}`) || {});
+    if (last < oldest) { oldest = last; next = league; }
   }
+  if (CB.length) wait = Math.max(oldest + NV_CYCLE_REST_MS, NV_LAST_END + NV_CYCLE_GAP_MS) - now;
   return { on: true, wide: NV_CYCLE.wide, tz: NV_CYCLE.tz, boards: CB, next, wait: NV_RUN ? 0 : Math.max(0, wait), since: NV_CYCLE.since,
            sports: NV_CYCLE.sports, all: NV_CYCLE_SPORTS, markets: NV_CYCLE.markets, tabs: nvCycleTabs('kalshi').concat(nvCycleTabs('polymarket')) };
 }
