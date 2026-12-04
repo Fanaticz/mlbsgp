@@ -60,7 +60,7 @@ The 18: Compare added NBA Team's finished board to NBA's, which had just started
   - Dry runs on the 12-4 evening slate (lists only, no price asked):
     - Kalshi `nbaall`: 583 slips, every build (game 297, combined 72, star_total 64, double-doubles 61, Points + 3s 23, steals + blocks 18, three 16, star_spread 14, pairs 14, teammates 4).
     - Kalshi `nbaline` after the reader change: 74.
-    - Polymarket `nbaall`: 420 built, 100 asked with no record (game 202, star_total 62, combined 60, Points + 3s 28, three 25, pairs 16, star_spread 14, steals + blocks 9, teammates 4). That run was before new slips took turns across builds: its 100 were Points + 3s 14, combined 19, three 12 and game 55, none of the other builds. The turns are checked in `nba_builds.py --check`; a dry run with them was still reading Polymarket when this was committed.
+    - Polymarket `nbaall`: 420 built, 100 asked with no record (game 202, star_total 62, combined 60, Points + 3s 28, three 25, pairs 16, star_spread 14, steals + blocks 9, teammates 4). That run was before new slips took turns across builds: its 100 were Points + 3s 14, combined 19, three 12 and game 55, none of the other builds. With the turns (the dry run again, same evening): 100 asked of 425 built, every build in it (Points + 3s 12, pairs 12, combined 12, three 12, star_total 12, star_spread 12, game 13, steals + blocks 9 of 9, teammates 6 of 6).
     - Novig: the first stage of the scan (before the per-player quotes) built 313 (Points + 3s 50, pairs 44, double-doubles 17, teammates 4, game 82, star_total 80, star_spread 18, steals + blocks 18).
   - The pages in a browser against the stand-in, with no script errors:
     - The Kalshi page opens on its NBA tab from an old board.
