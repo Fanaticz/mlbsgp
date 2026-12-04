@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-04 session (CFB: no long shots)
+Max, 12-4: "Remove long shots (+500) from ever fetching for CFB" / "FV<500".
+
+- `scan.py` `cfb_candidates`: a college football slip whose fair value is +500 or longer is dropped before the pass's cut (`CFB_MAX_FAIR = 500`; the fair value is `sgp.american(j)`, as the boards show it). It is never asked. The Kalshi, Polymarket and ProphetX CFB boards build from this list (`scan_kalshi.cfb_candidates`), so the rule holds on all four books. CBB is not touched.
+  - Mostly the underdog moneyline with the Under (and with his team total Over), and the alt Under near +230.
+  - An alt row whose main row was a long shot goes with it.
+- `public/nba_scan.html`: the four CFB footers say so.
+- **Checked** (dry, live slate, nothing asked): Novig CFB 115 → 76 slips (stopped before its first quote); Kalshi 108 → 74; Polymarket 97 → 66; ProphetX 115 → 76. The longest fair value left on any of them is +475. `py_compile` passes.
+- **Not checked**: a live pass.
+
 ## 2026-12-04 session (CFB on every book and on Compare)
 Max, 12-4: "Add cfb everywhere and to compare tab".
 

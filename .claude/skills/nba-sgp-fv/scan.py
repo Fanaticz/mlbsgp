@@ -1743,6 +1743,7 @@ LINE_BOARDS = {"cfb": {"league": "NCAAF", "sd": (14.6, 15.0), "dogml": True, "pi
                "cbb": {"league": "NCAAB", "sd": (12.0, 16.5), "dogml": False, "pin": True, "own": False}}
 CBB_LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "cbb_line_correlations.json")
 CFB_MIN_DOG = 0.10         # no underdog-moneyline slips on a longer shot than this
+CFB_MAX_FAIR = 500         # a CFB slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500")
 
 
 def cfb_fit(points, default_sd):
@@ -1997,6 +1998,12 @@ def cfb_candidates(a, listed=None):
                             seen_alt.add(v["key"])
                             alts.append(dict(v, alt=c["key"], alt_of=c["label"]))
     out.sort(key=lambda c: c["starts"])
+    if a.league == "cfb":
+        # No long shots in college football (Max, 12-4: "Remove long shots (+500) from ever fetching for CFB. FV<500"):
+        # a slip whose fair value is +500 or longer is never asked, on Novig or on the Kalshi, Polymarket and ProphetX
+        # CFB boards (scan_kalshi.cfb_candidates builds theirs from this list). Before the cut, so none takes a place.
+        short = lambda c: sgp.american(c["j"]) < CFB_MAX_FAIR   # noqa: E731
+        out, alts = [c for c in out if short(c)], [v for v in alts if short(v)]
     out = out[:a.max] if a.max else out
     keys = {c["key"] for c in out}
     return out + [v for v in alts if v["alt"] in keys and v["key"] not in keys], {}
