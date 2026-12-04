@@ -31,7 +31,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   let t = one(row());
   ok(t.took === 1, 'a clean +12.5% two-leg slip is taken');
   const k = t.A.view(NOW).tickets[0];
-  ok(k.stake === 250 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake capped at one unit; legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
+  ok(k.stake === 100 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake capped at one unit; legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
   ok(one(row({ ev: 0.04, slip_x: 3.6, fair_x: 3.6 / 1.04 })).why === 'edge', 'a two-leg slip at +4% is under the 5% floor');
   ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.06 })).why === 'edge', 'a three-leg slip needs 7%: +6% is passed');
   ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.08 })).took === 1, 'a three-leg slip at +8% is taken');
@@ -77,8 +77,8 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   rec = pass(A, [C(row({ key: 'nr', player: 'Nora Near', ev: 0.03, fair_x: 3.6 / 1.03 }), { game: 'GN' })]);
   ok(rec.near.length === 1 && rec.near[0].player === 'Nora Near' && rec.near[0].why === P.WHY.edge, 'the best ones passed over are listed with why');
   A = fresh();
-  for (let i = 0; i < 6; i++) pass(A, Array.from({ length: 6 }, (_, j) => C(row({ key: `o${i}-${j}`, player: `P${i}-${j}`, ev: 0.3, fair_x: 3.6 / 1.3 }), { game: `G${i}-${j}` })));
-  ok(A.view(NOW).all.risk <= 0.25 * 25000 && A.view(NOW).passes[0].why.open > 0, 'open risk held to a quarter of the bankroll: $' + A.view(NOW).all.risk);
+  for (let i = 0; i < 10; i++) pass(A, Array.from({ length: 15 }, (_, j) => C(row({ key: `o${i}-${j}`, player: `P${i}-${j}`, ev: 0.3, fair_x: 3.6 / 1.3 }), { game: `G${i}-${j}` })));
+  ok(A.view(NOW).all.risk <= 0.25 * 50000 && A.view(NOW).passes[0].why.open > 0, 'open risk held to a quarter of the bankroll: $' + A.view(NOW).all.risk);
 
   // ---- 3. CLV, grading, off, reset ----
   A = fresh();
@@ -91,14 +91,14 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   ok(!A.view(NOW).tickets[0].res, 'an hour after the start: not graded yet');
   await A.grade(NOW + 7 * 3600000);
   v = A.view(NOW);
-  ok(v.tickets[0].res === 'won' && v.tickets[0].pnl === 650 && v.bank === 25650, 'graded off the box score: won $650 on $250 at 3.6x');
+  ok(v.tickets[0].res === 'won' && v.tickets[0].pnl === 260 && v.bank === 50260, 'graded off the box score: won $260 on $100 at 3.6x');
   A = fresh();
   pass(A, [C(row({ key: 'y' }))]);
   GOT = {};
   await A.grade(NOW + 4 * 3600000);
   ok(!A.view(NOW).tickets[0].res, 'not final yet: still open');
   await A.grade(NOW + 5 * 86400000);
-  ok(A.view(NOW).tickets[0].res === 'void' && A.view(NOW).bank === 25000, 'never settled in four days: void, stake back');
+  ok(A.view(NOW).tickets[0].res === 'void' && A.view(NOW).bank === 50000, 'never settled in four days: void, stake back');
   // ---- reprice: the EV trail ----
   A = fresh();
   pass(A, [C(row({ key: 'rp' }))]);
@@ -147,7 +147,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     await up();
     ok((await call('GET', '/api/paper', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/paper without the Kalshi passcode: refused');
     let r = await call('GET', '/api/paper', both);
-    ok(r.s === 200 && r.j.on === true && r.j.all.n === 0 && r.j.bank === 25000, 'GET /api/paper: on, empty, $25,000');
+    ok(r.s === 200 && r.j.on === true && r.j.all.n === 0 && r.j.bank === 50000, 'GET /api/paper: on, empty, $50,000');
     await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100&now=1', both);
     for (let i = 0; i < 60; i++) { r = await call('GET', '/api/paper', both); if (r.j.passes && r.j.passes.length >= 3) break; await sleep(250); }
     // the stand-in: three boards, two slips a board, the same two players and legs on each (pts + threes over)

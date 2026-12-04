@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-04 session (paper account: $50,000 bankroll, $100 units)
+- **The paper account starts at $50,000 and stakes in $100 units** (Max, 12-4: "Change bankroll to $50k and let's use $100 units"). It was $25,000 and $250 units. The paper account only: every board keeps its $250 units. `paperTrade.js` (`RULES.bank0`, `RULES.unit`); a stake is still the boards' quarter Kelly (QK) in this account's units, one unit ($100) at most. Open risk is 25% of the bankroll, now $12,500. `public/paper.html`: the rules' text and Reset's wording take the numbers from `RULES`.
+  - Tickets already taken keep their stakes ($250-unit sizing); the bankroll shown is $50,000 plus their profit. A Reset starts a clean run at the new sizing (the database keeps the old run).
+- **Checked**: `node scripts/paper_check.js` (a stake capped at $100, a win of $260 on $100 at 3.6x, open risk held at $12,500).
+
 ## 2026-12-04 session (paper account: no limit on a game)
 - **The paper account has no limit on one game** (Max, 12-4: "Same with limiting a game", after the pass cap came off). It held 4 tickets and 3 units at risk a game (`RULES.perGame`, `perGameUnits`), first come first taken, so a better slip on a game already full was passed. Slips on one game do move together (a blowout, overtime, the pace) and quarter Kelly sizes each as if alone, so the account's swings are bigger now. The strongest tie is within one player, and those rules stay: 2 tickets a player a game, never the same stat and side twice. Open risk (25% of the bankroll) still caps the whole. `paperTrade.js`, `public/paper.html` (the rules' text). An older decision's "game limit" count still reads.
 - **Checked**: `node scripts/paper_check.js` (now: five players' slips on one game, all taken).
