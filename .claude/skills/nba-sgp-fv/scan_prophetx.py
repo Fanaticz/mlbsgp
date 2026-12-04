@@ -50,10 +50,11 @@ here is the one its website shows a visitor who is not logged in (POST
 www.prophetx.co/parlay/public/api/v1/user/request, no key). It answers with the makers'
 offers, each a price and the stake it is good for; a slip's price is --stake dollars
 filled from the best offer down. Each slip is asked twice, a second and a half apart,
-and the better answer kept (ask): the first ask often returns before every maker has. That price is before ProphetX's fee, which is taken out
-of the price once logged in; its docs put the gap at "1-5% of implied probability",
-more on longer prices, and publish no formula. --fee (0.03) is taken here: the price's
-implied chance is raised by that share. Set it from a slip seen both ways. This call is
+and the better answer kept (ask): the first ask often returns before every maker has. That price is before ProphetX's fee.
+The fee is ProphetX's Fee Schedule for Parlay Contracts (v1.4, 12-2, linked from
+prophetx.co/t-c/trading-fees): the taker pays F(p) = 0.025 x (1 - p) / (0.27 + p) + 0.006 of
+the trade's cost on top, p the order price's implied chance. So $1 pays 1 / (p x (1 + F(p)))
+(slip_x): 4.4% at p 0.24, 1.6% at 0.65. --fee sets a flat share instead. This call is
 not in ProphetX's published API: it can change or be refused without notice.
 """
 import argparse
@@ -100,6 +101,20 @@ WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 8)))
 _HOLD = [0.0]           # no quote is sent before this time (a 429 sets it for every worker)
 _LOCK = threading.Lock()
 
+
+
+def fee_rate(p):
+    """ProphetX's parlay taker fee, a share of the trade's cost charged on top (Fee Schedule for
+    Parlay Contracts v1.4, 12-2): 0.025 x (1 - p) / (0.27 + p) + 0.006, p the price's implied chance.
+    The cent rounding and $0.01 minimum are left out: under a cent on any stake the boards use."""
+    return 0.025 * (1 - p) / (0.27 + p) + 0.006
+
+
+def slip_x(raw, fee=None):
+    """What $1 pays on ProphetX for a public price of `raw` (decimal) once the fee is paid: the
+    stake buys stake / (1 + F) of contracts at 1 / raw. `fee` is a flat share in place of the schedule."""
+    p = 1 / raw
+    return 1 / min(0.999, p * (1 + (fee_rate(p) if fee is None else fee)))
 
 def _novig_price(c):
     return kal.novig_price(c)   # (paced by novig.parlay: a 10 burst, then 1 a second, for every script on the server)
@@ -709,8 +724,8 @@ def ask(c, stake):
 
 def finish(c, got, a):
     raw, room, top = got
-    q = min(0.999, (1 / raw) * (1 + a.fee))   # the price's implied chance with ProphetX's fee in it
-    dec = 1 / q
+    dec = slip_x(raw, a.fee)   # with ProphetX's fee in it
+    q = 1 / dec
     p = c["j"]
     b = dec - 1
     qk = max(0.0, (p * b - (1 - p)) / b) * a.kelly * 100
@@ -738,7 +753,7 @@ def main():
     ap.add_argument("--line-r", type=float, default=0.30, help="NFL: smallest |r| between a prop and a game line")
     ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")
-    ap.add_argument("--fee", type=float, default=0.03, help="ProphetX's fee, as a share added to the price's implied chance")
+    ap.add_argument("--fee", type=float, default=None, help="a flat fee, as a share added to the price's implied chance (default: ProphetX's parlay fee schedule)")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
     ap.add_argument("--unit", type=float, default=250.0)
     ap.add_argument("--kelly", type=float, default=0.25)

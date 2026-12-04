@@ -11,7 +11,7 @@ and "ask" the books to price it on now. The answer is one JSON object:
   {"books": {"novig": {"x": 5.52, "at": 1764700000.0, ...}, "kalshi": {"why": "Kalshi does not list 12+ rebounds"}, ...}}
 
 x is what $1 pays on that book after its fee, by that book's own script (novig.slip_multiplier,
-scan_kalshi.slip_x, scan_polymarket.slip_x, ProphetX's public price with scan_prophetx's fee allowance).
+scan_kalshi.slip_x, scan_polymarket.slip_x, ProphetX's public price after its fee, scan_prophetx.slip_x).
 Nothing here reads a fair value and nothing is bought: the slip's fair value stays the row's own.
 
 A slip is the same bet on another book only when every leg is there on the same player, stat, line and
@@ -51,7 +51,6 @@ WORD_NFL = {"rec": "receptions", "yds": "receiving yards", "td": "touchdowns", "
 WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "PRA", "pr": "points + rebounds",
         "pa": "points + assists", "ra": "rebounds + assists", "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 SAME_GAME_MS = 12 * 3600 * 1000   # the books' start times for one game are within this (Kalshi's is worked out)
-PX_FEE = 0.03                     # scan_prophetx's --fee: the share added to its public price's implied chance
 ASK = argparse.Namespace(stake=100.0, wait=3.0, polls=2)   # the boards' own request: $100, three seconds for the makers
 
 
@@ -408,7 +407,7 @@ def on_prophetx(row, own, gen, find):
     got, why = X.ask(c, ASK.stake)
     if not got:
         raise No("ProphetX: " + str(why or "no maker answered"))
-    return {"x": 1 / min(0.999, (1 / got[0]) * (1 + PX_FEE)), "ids": ids}
+    return {"x": X.slip_x(got[0]), "ids": ids}
 
 
 ON = {"novig": on_novig, "kalshi": on_kalshi, "polymarket": on_polymarket, "prophetx": on_prophetx}

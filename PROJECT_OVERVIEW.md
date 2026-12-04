@@ -24,7 +24,7 @@ the World Cup.
 | Novig (exchange) | Its public parlay quote, after its 10% parlay fee. One quote a second, one bucket for the whole server (`NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE`). | `scan.py`, `novig.py` |
 | Kalshi | Kalshi combos (RFQ), signed with the owner's key or a group member's. Bet button buys. | `scan_kalshi.py` |
 | Polymarket US | Polymarket combos (RFQ). Each row also shows Novig's, and optionally Kalshi's, price. Bet button buys. | `scan_polymarket.py` |
-| ProphetX | Its website's public parlay quote, with a fee allowance taken off. NBA, NFL and NHL; NFL needs no key. | `scan_prophetx.py` |
+| ProphetX | Its website's public parlay quote, less ProphetX's published parlay fee (`slip_x`). NBA, NFL and NHL; NFL needs no key. | `scan_prophetx.py` |
 | DraftKings | `calculateBets` through `curl_cffi` TLS impersonation. Akamai blocks datacenter IPs, so it works best from home (`LOCAL_RUN.md`). | `dk_api.py`, `scan_dk.py` |
 
 All scanner scripts live in `.claude/skills/nba-sgp-fv/`. The folder is named after the skill it started as.
