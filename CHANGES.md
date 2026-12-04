@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-04 session (CFB on every book and on Compare)
+Max, 12-4: "Add cfb everywhere and to compare tab".
+
+- **Kalshi CFB is in Auto-scan** (`server.js`: `NV_AUTO_SPORTS.kalshi`, `NV_CYCLE_MARKETS.kalshi.cfb`). It was Fetch only. Its tab's tip says so (`public/nba_scan.html`).
+- **Polymarket CFB, a new board** (`kalshipolycfb`).
+  - The Novig CFB board's slips, asked as Polymarket combos, the same way Polymarket CBB borrows Kalshi's CBB builder.
+  - `scan_kalshi.py`: Kalshi's CFB market read is split out of `cfb_candidates` into `cfb_games(a)`. Each game now carries its own `"day"`. Before, the matcher took the day from the first 7 letters of Kalshi's game code. Kalshi's slips are the same: 108 on the live slate.
+  - `scan_polymarket.py`: `cfb_rows(a)` puts Polymarket's college games in that shape, and `K.cfb_games` is swapped for it as `K.cbb_games` is.
+    - The markets: the winner, spread, total, team total, first-half spread and first-half total (`CFB_LINES`).
+    - The winner market is a row for each team. A spread "X +7.5" is the row "the other team wins by over 7.5" on the market's short side (`INV`), as `nfl_line_rows` makes them.
+    - `COLLEGE = ("cbb", "cfb")`: a CFB leg keeps Novig's fair value. `poly_check` holds each leg to Polymarket's own book before a price is asked, on a refresh and before a bet, as CBB's are.
+    - `MAX["cfb"]` is 120 and `AHEAD_S["cfb"]` is 8 days. Polymarket lists Saturday's games and the next week's (Army–Navy, 12-12).
+- **ProphetX CFB, a new board** (`pxcfb`).
+  - `scan_prophetx.py`: `px_cfb_games` reads ProphetX's college games (tournament 27653, its public market data, no key) through `px_nfl` / `px_nfl_games` with `CFB_SUB`, into the same shape. `cfb_candidates` makes each leg its side's line id (`px_leg`).
+  - `--league cfb`; `--requote` reads the slip again by its key. The first-half moneyline is left out, as on Kalshi.
+- **Compare has CFB** (`NV_BEST.cfb`: Novig `cfb`, Kalshi `kalshicfb`, Polymarket `kalshipolycfb`, ProphetX `pxcfb`; `public/best.html`: the CFB button, and a saved CFB choice is kept).
+  - Every book's CFB row keeps Novig's outcome id on each leg (`nv`). So `nvSigs` puts the same slip on one line across the four books, as long as the legs sit on the same lines.
+- **Server wiring** (`server.js`):
+  - Both boards are in `NV_PY_LEAGUE`, `NV_OWN_SCRIPT` and `NV_LEAGUES`.
+  - `nvPx` includes `pxcfb`. A ProphetX board's `--league` is now its name less `px`, for every board but NBA.
+  - Auto-scan: `NV_AUTO_SPORTS` and `NV_CYCLE_MARKETS` add CFB for Polymarket and ProphetX. The Scanner tab's chips follow those.
+  - `nvExportBoard`: a ProphetX CFB bet from Pikkit is filed under `pxcfb`.
+- **Bets: CFB is kept again** (`NV_KEEP_LG`). Pikkit's Novig and ProphetX CFB parlays and Kalshi's CFB history were let go since 12-3 (Max: "lets just keep NFL, soccer, nba and cbb"). The tool prices CFB on every book again, so those bets are its own. Bets the sync let go before should come back on the next Pikkit sync (not checked).
+- **Pages**:
+  - The Polymarket CFB and ProphetX CFB tabs (`public/nba_scan.html`), each with its own footer and the Kalshi CFB filters (`PAIR_OPTS`). `PX` includes `pxcfb`.
+  - The board names in `public/utils/boardnames.js`, `public/open_bets.html` and `public/bet_review.html`.
+  - The Scanner tab's text.
+- **Checked**:
+  - Polymarket CFB, dry, against the live listing: 97 slips on 11 of its 20 games, every leg priced off Novig, 93 with a sell leg. Nothing was asked.
+    - The 9 games left out are FCS playoff games Novig doesn't list and Army–Navy (12-12).
+    - Each leg's market was printed beside its question. Liberty −10.5 is a sell of "Jacksonville State cover 10.5". The Unders are sells of the Over. The team totals are on the right team's market.
+  - ProphetX CFB, dry: 115 slips. Six were asked of ProphetX's public quote, one of each shape, for $100. Nothing is bought there. Each came back near fair (JVST ML + Under 50.5: fair +857, ProphetX +891; LIB −11.5 + Over: +260 / +248), so the sides are right.
+  - Kalshi CFB, dry, after the split: 108 slips.
+  - `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/bet_books_e2e.js`, `node scripts/paper_check.js`, `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js`, `node scripts/novig_alerts_check.js`, `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` all pass. `py_compile` passes on every script.
+  - The server with the stand-in scripts: a Fetch on `kalshipolycfb`, `kalshicfb` and `pxcfb` starts, finishes and files its rows. `/api/nba/best?sport=cfb` lists all four books.
+  - In a browser (Playwright): the CFB tab on the Polymarket, ProphetX and Kalshi pages, with its footer. Compare's CFB button. The Scanner chips, with CFB on all four books. No page errors.
+- **Not checked**:
+  - A Polymarket CFB request for quote, or a bet. This container has no Polymarket key.
+  - Kalshi CFB and Polymarket CFB in a live Auto-scan.
+  - That Compare joins a live slip across books. That needs live rows on two books.
+
 ## 2026-12-04 session (CFB back on Novig)
 Max, 12-4: "Let's add cfb back too". It had been off since 11-27 (Max: "turn off CFB until I tell you, they aren't very good").
 

@@ -6,7 +6,7 @@
 <title>Compare</title>
 <!-- The Compare board (Max, 12-3; named "Best price" at first): every book's slips for one sport in one list, a column a book (Novig, Kalshi,
      Polymarket, ProphetX) with the best price highlighted, its EV under each price, and one Fetch that runs all four
-     books' passes at once. NBA, NFL, CBB and NHL (12-4); a book with no board for the sport has no column (CBB: no ProphetX;
+     books' passes at once. NBA, NFL, CBB, CFB and NHL (12-4); a book with no board for the sport has no column (CBB: no ProphetX;
      NHL: no Polymarket). Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
 <style>
   :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
@@ -177,6 +177,7 @@
     <button data-sport="nba" class="on">NBA</button>
     <button data-sport="nfl">NFL</button>
     <button data-sport="cbb" title="College basketball: Novig, Kalshi and Polymarket (ProphetX has no CBB)">CBB</button>
+    <button data-sport="cfb" title="College football: Novig, Kalshi, Polymarket and ProphetX, each the CFB tab's slips">CFB</button>
     <button data-sport="nhl" title="NHL: Novig, Kalshi and ProphetX (Polymarket has no NHL board)">NHL</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
@@ -214,7 +215,7 @@ const BOOKS = Object.keys(BK);
 const bks = () => (S && Array.isArray(S.books) && S.books.length ? S.books.filter(b => BK[b]) : BOOKS);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
 let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
-try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
+try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
 // Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
 const pkAm = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
@@ -682,7 +683,7 @@ const buildShown = () => { bsel.style.display = SPORT === "nba" ? "" : "none"; }
 buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +
-  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks every book. <b>Fetch all</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (the books that have it: CBB is on Novig, Kalshi and Polymarket, NHL on Novig, Kalshi and ProphetX; Kalshi’s and Polymarket’s games are split between the group’s keys), ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
+  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks every book. <b>Fetch all</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (the books that have it: CBB is on Novig, Kalshi and Polymarket, NHL on Novig, Kalshi and ProphetX, NBA, NFL and CFB on all four; Kalshi’s and Polymarket’s games are split between the group’s keys), ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
   `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab.`;
 poll();
 setTimeout(posLoad, 1500);

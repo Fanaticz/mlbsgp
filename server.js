@@ -2625,7 +2625,8 @@ let NV_PRUN = null;
 let NV_XRUN = null;
 // The ProphetX boards: NBA, and NFL (Max, 12-3: add NFL to ProphetX). One slot for the two, as Kalshi's boards share one.
 // And NHL (Max, 12-4: "Add nhl to prophetx too"): the Kalshi NHL board's linemate slips on ProphetX's NHL markets.
-const nvPx = league => league === 'pxnba' || league === 'pxnfl' || league === 'pxnhl';
+// And CFB (Max, 12-4: "Add cfb everywhere and to compare tab"): the Novig CFB board's slips on ProphetX's college lines.
+const nvPx = league => league === 'pxnba' || league === 'pxnfl' || league === 'pxnhl' || league === 'pxcfb';
 const nvOwnSlot = league => String(league).startsWith('kalshi') || nvPx(league);   // a board off Novig's slot: kRun / kSet hold its pass
 // What Kalshi's rate limit cost the last Kalshi pass (scan_kalshi.py's "limits" events), for the page's status line.
 let NV_KLIMIT = null;
@@ -2649,7 +2650,7 @@ const NV_KGROUPS = { kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri'
                      // Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot (one priced board at a
                      // time on the owner's keys); nvPoly tells them apart.
                      // And its NFL tab (Max, 12-1: add NFL and CBB to Polymarket): the Kalshi NFL tab's three boards.
-                     // Polymarket CBB ('kalshipolycbb') is one board, with no group.
+                     // Polymarket CBB ('kalshipolycbb') and CFB ('kalshipolycfb', 12-4) are one board each, with no group.
                      kalshipolynflall: ['kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri'] };
 let NV_KQUEUE = [];
 function nvKNext() { while (!NV_KRUN && NV_KQUEUE.length) { const q = NV_KQUEUE.shift(); startNovigScan(q.league, q.wide, [], false, 0, 0, false, q.who); } }
@@ -2747,7 +2748,7 @@ function nvNameNhlMate(r) {
 }
 for (const [k, b] of NV_BOARDS) if (['nhl', 'kalshinhl', 'pxnhl'].includes(k.split(':')[0])) for (const r of b.rows.values()) nvNameNhlMate(r);
 
-const NV_PY_LEAGUE = league => ({ kalshinbaall: 'nba', kalshipolynbaall: 'nba', kalshinbagame: 'nba', kalshipolynbagame: 'nba', ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', pxnhl: 'nhl', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', kalshinhl: 'nhl', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
+const NV_PY_LEAGUE = league => ({ kalshinbaall: 'nba', kalshipolynbaall: 'nba', kalshinbagame: 'nba', kalshipolynbagame: 'nba', ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', pxnhl: 'nhl', pxcfb: 'cfb', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshipolycfb: 'cfb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', kalshinhl: 'nhl', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.
 const NV_DK_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_dk.py');
 // Every board but 'nba' (the default). 'nbateam' is the NBA Team board:
@@ -2768,7 +2769,7 @@ const NV_KALSHI_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'sc
 // POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY. A pass buys nothing; the Bet button on a Polymarket row does (POST /api/nba/poly-bet, scan_polymarket.py --bet).
 const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
 const nvPoly = league => String(league).startsWith('kalshipoly');
-const NV_OWN_SCRIPT = { kalshinbaall: NV_KALSHI_PY, kalshipolynbaall: PM_PY, kalshinbagame: NV_KALSHI_PY, kalshipolynbagame: PM_PY, kalshipolynbastk: PM_PY, kalshinbastk: NV_KALSHI_PY, kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, kalshipolynfl: PM_PY, kalshipolynflline: PM_PY, kalshipolynfltri: PM_PY, kalshipolycbb: PM_PY, dknba: NV_DK_PY, pxnba: NV_PX_PY, pxnfl: NV_PX_PY, pxnhl: NV_PX_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY, kalshinhl: NV_KALSHI_PY };
+const NV_OWN_SCRIPT = { kalshinbaall: NV_KALSHI_PY, kalshipolynbaall: PM_PY, kalshinbagame: NV_KALSHI_PY, kalshipolynbagame: PM_PY, kalshipolynbastk: PM_PY, kalshinbastk: NV_KALSHI_PY, kalshipolynba3: PM_PY, kalshipolynba: PM_PY, kalshipolynbatri: PM_PY, kalshipolynfl: PM_PY, kalshipolynflline: PM_PY, kalshipolynfltri: PM_PY, kalshipolycbb: PM_PY, kalshipolycfb: PM_PY, dknba: NV_DK_PY, pxnba: NV_PX_PY, pxnfl: NV_PX_PY, pxnhl: NV_PX_PY, pxcfb: NV_PX_PY, kalshinba: NV_KALSHI_PY, kalshinba3: NV_KALSHI_PY, kalshinbatri: NV_KALSHI_PY, kalshinbaline: NV_KALSHI_PY, kalshinfl: NV_KALSHI_PY, kalshinflline: NV_KALSHI_PY, kalshinfltri: NV_KALSHI_PY, kalshicbb: NV_KALSHI_PY, kalshicfb: NV_KALSHI_PY, kalshisoccer: NV_KALSHI_PY, kalshinhl: NV_KALSHI_PY };
 const nvKalshi = league => String(league).startsWith('kalshi');
 // The Ladder boards (Max, 11-27: their own tab, off the Novig one; and look up Novig and Kalshi,
 // to see a slip taken on Novig isn't better on Kalshi). A pass on one asks Novig as before, then
@@ -2778,7 +2779,7 @@ const nvKalshi = league => String(league).startsWith('kalshi');
 const NV_LADDERS = ['ladder', 'nflladder'];
 // Boards that are not Kalshi's but sit behind the Kalshi passcode: the Ladder boards, and ProphetX NBA (Max, 12-2) and NFL.
 const nvKGated = league => NV_LADDERS.includes(league) || nvPx(league);
-const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'pxnba', 'pxnfl', 'pxnhl', 'kalshinbaall', 'kalshipolynbaall', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbagame', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshinhl', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynbagame', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb'];
+const NV_LEAGUES = ['nfl', 'nhl', 'nhllines', 'soccer', 'cfb', 'cbb', 'ladder', 'nflladder', 'nbateam', 'nbastk', 'kalshinbastk', 'kalshipolynbastk', 'dknba', 'pxnba', 'pxnfl', 'pxnhl', 'pxcfb', 'kalshinbaall', 'kalshipolynbaall', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinbagame', 'kalshinbaline', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb', 'kalshisoccer', 'kalshinhl', 'kalshipolynba3', 'kalshipolynba', 'kalshipolynbatri', 'kalshipolynbagame', 'kalshipolynfl', 'kalshipolynflline', 'kalshipolynfltri', 'kalshipolycbb', 'kalshipolycfb'];
 // The four books (Max, 12-2: "add all 4 books under all scans. Basically every scan needs to be saved - and show
 // on the other tabs. So that I know I'm taking the highest book"). Every price a pass, a refresh or a "Fetch all
 // 4 books" gets is kept here by the slip it is for, whichever board asked, and goes out on every board's row of
@@ -2948,7 +2949,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   // milestone); the page flags those rows as rough.
   // "ladder" is its own NBA board: the shooters' higher lines (one-way lines
   // included), fair values shifted from the main line (scan.py --scope ladder).
-  const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvKalshi(league) ? ['--league', league.slice(6)] : league === 'pxnfl' ? ['--league', 'nfl'] : league === 'pxnhl' ? ['--league', 'nhl'] : []).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(league === 'ladder' ? ['--league', 'nba', '--scope', 'ladder'] :
+  const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvKalshi(league) ? ['--league', league.slice(6)] : nvPx(league) && league !== 'pxnba' ? ['--league', league.slice(2)] : []).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(league === 'ladder' ? ['--league', 'nba', '--scope', 'ladder'] :
     league === 'nflladder' ? ['--league', 'nfl', '--scope', 'ladder'] :
     league === 'nhllines' ? ['--league', 'nhl', '--kind', 'lines'] :
     league === 'nbateam' ? ['--league', 'nba', '--kind', 'team'] :
@@ -3382,8 +3383,8 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // Soccer runs through the weekend the same way (Max, 11-19): to the end of
 // Sunday, from Thursday on.
 // Novig's CFB board was off from 11-27 (Max: turn off CFB until I tell you, they aren't very good) to 12-4 (Max: "Let's
-// add cfb back too"): in Auto-scan (a sport of its own on Novig), the All tab and its tab again. The Kalshi CFB board
-// is not touched: Fetch only, as it was.
+// add cfb back too"): in Auto-scan (a sport of its own on Novig), the All tab and its tab again. Then on every book
+// (12-4: "Add cfb everywhere and to compare tab"): Kalshi CFB in Auto-scan, Polymarket CFB and ProphetX CFB (NV_CYCLE_MARKETS).
 // NHL (Max, 12-4: "Add auto scan"): its props and teammates board on Novig, and Kalshi NHL. NHL Lines stays Fetch only.
 // NBA is one board since 12-4: Novig's NBA scan runs every build (nba_builds.py), NBA Team's and Steals + Blocks' among
 // them, so NBA Team is no longer a turn of its own.
@@ -3394,13 +3395,15 @@ const NV_CYCLE_BOARDS = ['nba', 'nfl', 'cbb', 'cfb', 'soccer', 'nhl'];
 // on carried the Kalshi passcode, each on its own slot beside Novig's.
 const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'];
 const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', cfb: 'cfb', nhl: 'nhl', soccer: 'soccer' };
-const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', nhl: 'kalshinhl' },
-                           polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb' },
-                           prophetx: { nba: 'pxnba', nfl: 'pxnfl', nhl: 'pxnhl' } };
+// CFB on every book (Max, 12-4: "Add cfb everywhere and to compare tab"): Kalshi CFB, Fetch only until then, and the
+// new Polymarket CFB and ProphetX CFB boards (the Novig CFB board's slips, on each book's college lines).
+const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', cfb: 'kalshicfb', nhl: 'kalshinhl' },
+                           polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb', cfb: 'kalshipolycfb' },
+                           prophetx: { nba: 'pxnba', nfl: 'pxnfl', cfb: 'pxcfb', nhl: 'pxnhl' } };
 // Auto-scan by book (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"): each of the
 // four books has its own switch and its own sports, set on the Scanner tab. The sports each can run.
 const NV_AUTO_BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
-const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb'], prophetx: ['nba', 'nfl', 'nhl'] };
+const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb', 'cfb'], prophetx: ['nba', 'nfl', 'cfb', 'nhl'] };
 // The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no pass on a book once the
 // last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
 const NV_COMBO_CAP = { kalshi: 5000, polymarket: 3000 }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };
@@ -3868,6 +3871,8 @@ const NV_BEST = {
   nfl: { novig: ['nfl'], kalshi: 'kalshinflall', polymarket: 'kalshipolynflall', prophetx: 'pxnfl' },
   cbb: { novig: ['cbb'], kalshi: 'kalshicbb', polymarket: 'kalshipolycbb', prophetx: null },
   nhl: { novig: ['nhl'], kalshi: 'kalshinhl', polymarket: null, prophetx: 'pxnhl' },
+  // CFB (Max, 12-4: "Add cfb everywhere and to compare tab"): one board a book, each the Novig CFB board's slips.
+  cfb: { novig: ['cfb'], kalshi: 'kalshicfb', polymarket: 'kalshipolycfb', prophetx: 'pxcfb' },
 };
 // A book's boards for the sport ([] where it has none).
 const nvBestOf = (sp, b) => (b === 'novig' ? sp.novig : !sp[b] ? [] : b === 'prophetx' ? [sp.prophetx] : nvTabBoards(sp[b]));
@@ -5683,6 +5688,7 @@ function nvExportBoard(b) {
   if (lg === 'nba' && b.book === 'prophetx') return 'pxnba';
   if (lg === 'nfl' && b.book === 'prophetx') return 'pxnfl';
   if (lg === 'nhl' && b.book === 'prophetx') return 'pxnhl';
+  if (lg === 'cfb' && b.book === 'prophetx') return 'pxcfb';
   if (lg === 'nba' && b.book === 'dk') return 'dknba';
   const props = legs.length > 0 && legs.every(L => L && L.who && !NV_TEAM_STATS.has(String(L.stat || '')));
   const ladder = props && legs.length >= 2 && new Set(legs.map(L => L.who + '|' + L.stat)).size === 1;
@@ -6409,7 +6415,8 @@ function nvPikkitFold() {
 // the Bet button's buys and the accounts' bets are not imports, and stay.
 // The leagues the tool bets (Max, 12-3: "lets just keep NFL, soccer, nba and cbb"): Pikkit's bets and Kalshi's
 // history in any other league are another tool's, and not kept. Notes and Bet button buys are the tool's own.
-const NV_KEEP_LG = new Set(['nba', 'nfl', 'cbb', 'soccer']);
+// And CFB again (Max, 12-4: "Add cfb everywhere"): the tool prices it on every book now, so its bets are the tool's.
+const NV_KEEP_LG = new Set(['nba', 'nfl', 'cbb', 'cfb', 'soccer']);
 // The books Pikkit's sync keeps: Novig's, and ProphetX's (Max, 12-3: "we'll prob need prophetx to pull from pikkit. same as
 // novig"): neither has an account the server reads, as Kalshi and Polymarket have.
 const NV_PK_SYNC = new Set(['novig', 'prophetx']);
@@ -6421,7 +6428,7 @@ const nvKeepLg = book => (book === 'novig' ? NV_KEEP_LG : NV_KEEP_KLG);
 function nvPikkitDrop(nhl) {
   const ids = Object.values(nvLb().ledger).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !nvKeepLg(b.book).has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete nvLb().ledger[id];
-  if (ids.length) { nvLb().review.at = 0; nvDbDrop(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer (NHL kept but for Novig), and bets that are not same-game parlays'); }
+  if (ids.length) { nvLb().review.at = 0; nvDbDrop(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB, CFB and soccer (NHL kept but for Novig), and bets that are not same-game parlays'); }
   return ids.length;
 }
 async function nvPikkitSync() {
