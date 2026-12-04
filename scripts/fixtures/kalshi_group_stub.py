@@ -4,7 +4,8 @@
 #   scan_kalshi.py --tier        {"tier": "basic"}, or an error for a key ID that starts with BAD
 #   scan_polymarket.py --check   "key accepted", or a refusal for a key ID that starts with BAD
 #   scan_kalshi.py --bet         {"error": "stub: not bet"}; with STUB_BETOK=1 a bet on the Yes side, its combo
-#                                ticker naming the account (KXMVE-<account or owner>-B1)
+#                                ticker naming the account (KXMVE-<account or owner>-B1). STUB_BETSECS: seconds it takes.
+#                                (scan_polymarket.py --bet the same.)
 #   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won)
 #   scan_polymarket.py --history / --positions   [] (nothing held)
 #   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x)
@@ -52,7 +53,9 @@ elif script == "scan_books.py" or "--requote" in args:
     print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))
 elif "--bet" in args:
     stake = json.load(sys.stdin).get("stake")
-    note(stdin=stake)
+    t0 = time.time()
+    time.sleep(float(os.environ.get("STUB_BETSECS") or 0))   # (scripts/bet_queue_check.js: a bet that takes a while)
+    note(stdin=stake, t0=t0, t1=time.time())
     if os.environ.get("STUB_BETOK") == "1":
         print(json.dumps({"bet": {"ticker": f"KXMVE-{acct or 'owner'}-B1", "side": "yes", "x": 3.5, "contracts": 10, "stake": stake, "at": time.time()}}))
     else:

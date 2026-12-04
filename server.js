@@ -4210,7 +4210,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const first = !mem && !NV_KBET.ok;
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_KBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_KBET_MAX}` });
-  if (mem ? NV_KBET_MBUSY.has(acct.id) : NV_KBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
+  if (mem ? NV_KBET_MBUSY.has(acct.id) : NV_KBET_BUSY) return res.status(429).json({ error: 'another bet is being placed', busy: true });   // busy: the page's queue asks again (utils/betqueue.js)
   if (mem) NV_KBET_MBUSY.add(acct.id); else NV_KBET_BUSY = true;
   let out = '', err = '', done = false, timer = null, proc;
   const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
@@ -4297,7 +4297,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
   if (first) stake = Math.min(stake, 2);
   if (stake > NV_PBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_PBET_MAX}` });
   const busyKey = 'p:' + acct.id;
-  if (mem ? NV_KBET_MBUSY.has(busyKey) : NV_PBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
+  if (mem ? NV_KBET_MBUSY.has(busyKey) : NV_PBET_BUSY) return res.status(429).json({ error: 'another bet is being placed', busy: true });   // busy: the page's queue asks again (utils/betqueue.js)
   if (mem) NV_KBET_MBUSY.add(busyKey); else NV_PBET_BUSY = true;
   let out = '', err = '', done = false, timer = null, proc;
   const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(busyKey); else NV_PBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };

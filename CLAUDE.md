@@ -74,6 +74,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | --- | --- |
 | Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part) |
+| The Bet buttons (Kalshi, Polymarket), their queue | `node scripts/bet_queue_check.js` |
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |

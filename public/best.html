@@ -194,6 +194,7 @@
 <script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
+<script src="utils/betqueue.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -206,7 +207,9 @@ const BOOKS = Object.keys(BK);
 // The books with a board for this sport, as the server says (CBB has no ProphetX; NHL is Novig and Kalshi): the columns.
 const bks = () => (S && Array.isArray(S.books) && S.books.length ? S.books.filter(b => BK[b]) : BOOKS);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
-let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
+let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null;
+// the Bet queue (bet(), below; utils/betqueue.js). BQW: what each queued slip says.
+const BQ = BetQueue.make(() => { bqMsgs(); render(); }), BQW = new Map();
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
 // Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
@@ -406,8 +409,10 @@ function slipRow(c) {
     const room = roomOf(c), stake = stakeOf(c, k);
     const box = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">`;
     if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
-      const armed = ARM && ARM.k === k;
-      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      // (a slip in the Bet queue: "Placing…" while it is sent, "Queued" until then, and a press takes it out)
+      const armed = ARM && ARM.k === k, q = BQ.state(k);
+      act = box + `<button type="button" class="${armed || q ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair. While another bet on the same book is being placed it is queued behind it; press a queued one to take it out."${q === "running" ? " disabled" : ""}>` +
+        `${q === "running" ? "Placing…" : q ? `Queued (${BQ.ahead(k)} ahead) · take out` : armed ? `Confirm $${stake}` : `Bet $${stake} on ${BK[best.b]}`}${q ? "" : ` at ${ax(best.x)}`}</button>`;
     } else {
       const h = hrefOf(c, best.b, best);
       // Novig and ProphetX are bet in their own app: "I bet" notes the stake in the main tab's list, so it counts on the player there and here
@@ -489,7 +494,7 @@ function render() {
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
       const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts");
       const bb = row && row.querySelector("[data-bet]"), nb = row && row.querySelector("[data-note]");
-      if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;
+      if (bb && !BQ.state(i.dataset.stk)) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;
       if (nb) nb.textContent = `I bet $${st}`; };
   });
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
@@ -550,25 +555,45 @@ async function fetchPk(k) {
   await poll();
 }
 // Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.
+// The Bet queue (Max, 12-4: "queue taking bets for poly and Kalshi ... Why can't they do it at the same time";
+// utils/betqueue.js): one lane a book, so a Kalshi bet and a Polymarket bet are placed at once, and a second bet on a
+// book already placing one waits behind it. Pressing a queued slip's button takes it out.
+function bqMsgs() { BQW.forEach((w, k) => { const n = BQ.ahead(k); if (n > 0) MSG.set(k, `queued $${w.stake} on ${w.book}: ${n} ahead`); }); }
+window.addEventListener("beforeunload", e => { if (BQ.waiting()) { e.preventDefault(); e.returnValue = ""; } });
 async function bet(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
-  if (!best || BETTING) return;
+  const q = BQ.state(k);
+  if (q === "queued") { BQ.cancel(k); BQW.delete(k); ARM = null; MSG.set(k, "Taken out of the queue: not placed."); render(); return; }
+  if (!best || q === "running") return;
   if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }
   if (Date.now() - ARM.at < 350) return;
   ARM = null;
-  const stake = stakeOf(c, k), pm = best.b === "polymarket";
+  const stake = stakeOf(c, k);
   if (!(stake >= 1)) { MSG.set(k, `The QK $ is already on ${c.player || "this player"}. To add more, type a stake in the box.`); render(); return; }
-  BETTING = true; MSG.set(k, `placing $${stake}…`); render();
+  // the book, board, slip and price the press saw: a queued bet is sent as pressed
+  const o = { b: best.b, board: best.board, key: best.key, x: best.x, stake, typed: STK.get(k) > 0 };
+  BQW.set(k, { book: BK[best.b], stake });
+  const ahead = BQ.add(best.b, k, () => place(k, c, o));
+  if (ahead > 0) bqMsgs(); else { BQW.delete(k); MSG.set(k, `placing $${stake}…`); }
+  render();
+}
+// One bet sent, from the queue.
+async function place(k, c0, o) {
+  BQW.delete(k);
+  // a bet that waited is sized again: the bets ahead of it may have used the player's QK $ (a typed stake is as typed)
+  const c = (S && S.rows.find(r => rk(r) === k)) || c0, pm = o.b === "polymarket";
+  const stake = o.typed ? o.stake : Math.min(o.stake, roomOf(c));
+  if (!(stake >= 1)) { MSG.set(k, `Not placed: the QK $ is already on ${c.player || "this player"} (a bet ahead of it in the queue). To add more, type a stake in the box.`); render(); return; }
+  MSG.set(k, `placing $${stake}…`); render();
   try {
-    const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
-      body: JSON.stringify({ league: best.board, wide: false, key: best.key, stake, x: best.x }) });
-    const j = await r.json().catch(() => ({}));
+    const { ok, status, j } = await BetQueue.post(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
+      body: JSON.stringify({ league: o.board, wide: false, key: o.key, stake, x: o.x }) },
+      { onWait: () => { MSG.set(k, `waiting: another ${BK[o.b]} bet is being placed (another tab or device)…`); render(); } });
     // noted in the main tab's list as its own Bet button notes one (the slip's row kept with it)
-    if (r.ok && j.bet && j.bet.side !== "no") { STK.delete(k); noteBet({ key: best.key, board: best.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
-    MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${ax(j.bet.x)}`) :
-      r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
-  } catch (_) { MSG.set(k, `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
-  BETTING = false;
+    if (ok && j.bet && j.bet.side !== "no") { if (!o.typed || STK.get(k) === o.stake) STK.delete(k); noteBet({ key: o.key, board: o.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
+    MSG.set(k, ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[o.b]}: close it there.` : `Bought: $${j.bet.stake} at ${ax(j.bet.x)}`) :
+      status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[o.b]} positions.` : (j.error || `not placed (${status})`));
+  } catch (_) { MSG.set(k, `No answer from the server. The bet may or may not have gone in: look at your ${BK[o.b]} positions.`); }
   await poll();
   setTimeout(posLoad, 2500);
 }
