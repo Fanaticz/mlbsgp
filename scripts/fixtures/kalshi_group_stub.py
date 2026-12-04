@@ -3,7 +3,10 @@
 # which key each run was given (never the key itself in full: its ID only) and answers what the Kalshi group asks:
 #   scan_kalshi.py --tier        {"tier": "basic"}, or an error for a key ID that starts with BAD
 #   scan_polymarket.py --check   "key accepted", or a refusal for a key ID that starts with BAD
-#   scan_kalshi.py --bet         {"error": "stub: not bet"}
+#   scan_kalshi.py --bet         {"error": "stub: not bet"}; with STUB_BETOK=1 a bet on the Yes side, its combo
+#                                ticker naming the account (KXMVE-<account or owner>-B1)
+#   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won)
+#   scan_polymarket.py --history / --positions   [] (nothing held)
 #   --requote, scan_books.py     a refusal, and no other book's price
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a board, keyed by the account, then done (STUB_SECS between).
@@ -41,8 +44,21 @@ elif script == "scan_books.py" or "--requote" in args:
     note()
     print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))
 elif "--bet" in args:
-    note(stdin=json.load(sys.stdin).get("stake"))
-    print(json.dumps({"error": "stub: not bet"}))
+    stake = json.load(sys.stdin).get("stake")
+    note(stdin=stake)
+    if os.environ.get("STUB_BETOK") == "1":
+        print(json.dumps({"bet": {"ticker": f"KXMVE-{acct or 'owner'}-B1", "side": "yes", "x": 3.5, "contracts": 10, "stake": stake, "at": time.time()}}))
+    else:
+        print(json.dumps({"error": "stub: not bet"}))
+elif "--settlements" in args:
+    note()
+    who = acct or "owner"
+    print(json.dumps([{"ticker": f"KXMVE-{who}-H1", "title": f"history of {who}", "result": "yes", "yes": 10, "no": 0, "cost": 3.0, "fees": 0.1,
+                       "revenue": 10.0, "at": int(time.time()) - 86400,
+                       "legs": [{"id": "KXNBAPTS-26DEC03AAABBB-P20", "side": "yes"}, {"id": "KXNBA3PT-26DEC03AAABBB-P3", "side": "yes"}]}]))
+elif "--history" in args or "--positions" in args:
+    note()
+    print("[]")
 elif "--json" in args and arg("--league"):
     note()
     league, shard = arg("--league"), arg("--shard")

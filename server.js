@@ -4190,11 +4190,9 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     }
     nvKposStale(acct);   // the next read of positions is fresh
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
-    // The Open bets and Bet history pages are the owner's: a member's bet is on their own account, not in these.
-    if (!mem) {
-      nvKlogAdd(r.bet, league, ladder ? row : r.row || row);   // for the Open bets page: the slip as it was priced when bought
-      nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row);   // and for the Bet history page: kept for good
-    }
+    // The Open bets and Bet history pages are each account's own: a member's bet goes in their own book.
+    nvKlogAdd(r.bet, league, ladder ? row : r.row || row, acct);   // for the Open bets page: the slip as it was priced when bought (by its ticker)
+    nvLbRun(nvLbFor(acct), () => nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row));   // and for the Bet history page: kept for good
     if (ladder) {
       // The Ladder row stays Novig's row: only Kalshi's price on it is new (what the bet was taken at).
       if (r.bet.x > 1 && row.fair_x > 1) {
@@ -4277,7 +4275,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
     }
     console.log('[poly-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
     nvPposStale(acct);   // the next read of the account is fresh
-    if (!mem) nvLedgerPoly(r.bet, league, r.row || row);   // for the Bet history page (the owner's): kept for good
+    nvLbRun(nvLbFor(acct), () => nvLedgerPoly(r.bet, league, r.row || row));   // for the Bet history page (the caller's own): kept for good
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off, now: Date.now() });
   });
@@ -4491,6 +4489,7 @@ app.delete('/api/kalshi/group/members/:id', (req, res) => {
   if (!acct) return;
   const id = String(req.params.id || ''), name = KA.nameOf(id);
   if (!KA.ID_RE.test(id) || !KA.remove(id)) return res.status(404).json({ error: 'no such member' });
+  NV_KPOS_M.delete(id); NV_PPOS_M.delete(id); nvLbDrop(id);   // (their positions, and their bets and Pikkit session)
   NV_CREATED.at = 0;
   console.log('[kalshi] group: ' + name + ' removed by the owner');
   res.json({ removed: id });
@@ -4525,28 +4524,34 @@ app.delete('/api/kalshi/group/me', (req, res) => {
   if (!acct) return;
   if (acct.owner) return res.status(400).json({ error: 'the owner can\'t leave: take members out instead' });
   KA.remove(acct.id);
-  NV_KPOS_M.delete(acct.id); NV_PPOS_M.delete(acct.id);
+  NV_KPOS_M.delete(acct.id); NV_PPOS_M.delete(acct.id); nvLbDrop(acct.id);
   NV_CREATED.at = 0;
   console.log('[kalshi] group: ' + acct.name + ' left');
   res.json({ left: true });
+});
+// The bets' routes: the request is answered in its caller's book (the Kalshi passcode's account; the owner's with
+// none, and the route's own check then refuses what needs one). Asked quietly here: the route's own check counts a wrong one.
+app.use(['/api/nba/bet-ledger', '/api/nba/open-bets', '/api/nba/kalshi-positions', '/api/nba/pikkit-sync', '/api/nba/pikkit-connect', '/api/nba/pikkit-history', '/api/nba/pikkit-probe'], (req, res, next) => {
+  const c = req.get('X-Kalshi-Key') ? nvCheck(req, 'kalshi', true) : null;
+  nvLbRun(nvLbFor(c && c.ok ? c.acct : null), next);
 });
 app.get('/api/nba/kalshi-positions', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const acct = nvKalshiAuth(req, res);
   if (!acct) return;
-  // A member of the Kalshi group: their own account's positions, and none of the owner's records.
-  if (!acct.owner) return nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now(), file: [], synced: {} }); });
+  // A member of the Kalshi group: their own account's positions, and their own bets' records (their book).
+  if (nvLb() !== nvLbFor(acct)) return res.status(500).json({ error: 'the request is not in your own bets: try again' });
   // `file`: the open bets a tracker's picture or export file brought in that are no note of a device and not on
   // Kalshi (Max, 12-2, a player's header short of his picture's Novig bets: "Not adding all the bets together
   // for a player"). The page counts them on their player with the positions and its own notes.
   const now = Date.now();
-  const file = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && !b.res && b.book !== 'kalshi' && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
+  const file = Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && !b.res && b.book !== 'kalshi' && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
     .map(b => ({ player: b.player, stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }));
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};
-  for (const b of Object.values(NV_LEDGER)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null };
-  nvKposRead().then(() => res.json({ positions: NV_KPOS.list, error: NV_KPOS.error, at: NV_KPOS.at, now: Date.now(), file, synced }));
+  for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null };
+  nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now(), file, synced }); });
 });
 
 // ---- Open bets (public/open_bets.html) --------------------------------------
@@ -4572,9 +4577,11 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
 const NV_KLOG_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'kalshi_bet_rows.json') : null;
 let NV_KLOG = {};   // combo ticker -> { league, row, bets: [{ stake, x, p, at }] }: the row each Kalshi bet was bought on
 try { if (NV_KLOG_FILE) NV_KLOG = JSON.parse(require('fs').readFileSync(NV_KLOG_FILE, 'utf8')) || {}; } catch (_) { /* no bet logged yet */ }
-function nvKlogAdd(bet, league, row) {
+// (a member's buys under their own key: two accounts can hold the same combo)
+const nvKlogKey = (acct, ticker) => (acct && !acct.owner ? 'm:' + acct.id + ':' : '') + ticker;
+function nvKlogAdd(bet, league, row, acct) {
   if (!bet || !bet.ticker || bet.side === 'no' || !row) return;
-  const e = NV_KLOG[bet.ticker] || (NV_KLOG[bet.ticker] = { bets: [] });
+  const k = nvKlogKey(acct, bet.ticker), e = NV_KLOG[k] || (NV_KLOG[k] = { bets: [] });
   e.league = league;
   e.row = JSON.parse(JSON.stringify(row));
   e.bets.push({ stake: bet.stake, x: bet.x, p: row.fair_x > 1 ? 1 / row.fair_x : row.j, at: Date.now() });
@@ -4650,7 +4657,7 @@ function nvCloseOf(entries) {
   return { p: had.reduce((t, b) => t + w(b) * b.close.p, 0) / had.reduce((t, b) => t + w(b), 0), at: last.close.at, legs };
 }
 const nvLegsOfRow = row => (row && Array.isArray(row.legs) ? [{ stake: 1, legs: row.legs.map(L => ({ text: nvLegText(L), p: L.p })) }] : []);
-async function nvOpenBets(notes, kalshiOk) {
+async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcode's account (kalshiOk): its own positions, in its own book
   const now = Date.now(), items = [];
   // every board's rows, to find a bet's slip as the boards have it now
   const board = [];
@@ -4668,11 +4675,12 @@ async function nvOpenBets(notes, kalshiOk) {
   let kalshi = { read: false, error: null, at: 0 };
   const taken = new Set();   // notes that are a Kalshi position's own record
   if (kalshiOk) {
-    await nvKposRead();
-    kalshi = { read: !NV_KPOS.error, error: NV_KPOS.error, at: NV_KPOS.at };
-    for (const h of NV_KPOS.list) {
+    await nvKposRead(acct);
+    const KP = nvKposOf(acct);
+    kalshi = { read: !KP.error, error: KP.error, at: KP.at };
+    for (const h of KP.list) {
       const hk = h.legs && h.legs.length ? nvLegKey(h.legs) : '';
-      const log = NV_KLOG[h.ticker];
+      const log = NV_KLOG[nvKlogKey(acct, h.ticker)];
       const mine = hk ? live.filter(b => b.row && nvRowLegKey(b.row) === hk) : [];
       mine.forEach(b => taken.add(b));
       const seen = hk ? board.filter(x => nvRowLegKey(x.row) === hk).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0] : null;
@@ -4683,7 +4691,7 @@ async function nvOpenBets(notes, kalshiOk) {
       const wsum = was.reduce((t, b) => t + (b.p ? b.stake : 0), 0);
       const fees = Number(h.fees) > 0 ? Number(h.fees) : 0;
       // the legs when bought: the ledger's entries for this combo, or the row the Bet button bought it on
-      const kept = Object.values(NV_LEDGER).filter(b => b && b.book === 'kalshi' && b.via !== 'history' && !b.res && Array.isArray(b.legs) && ((b.ticker && b.ticker === h.ticker) || (hk && b.legkey === hk)));
+      const kept = Object.values(nvLb().ledger).filter(b => b && b.book === 'kalshi' && b.via !== 'history' && !b.res && Array.isArray(b.legs) && ((b.ticker && b.ticker === h.ticker) || (hk && b.legkey === hk)));
       items.push({ id: 'k:' + h.ticker, book: 'kalshi', ticker: h.ticker, board: league, row, live: !!seen, was: nvLegsWhenBet(kept.length ? kept : nvLegsOfRow(log && log.row)), close: nvCloseOf(kept),
         player: row ? row.player : '', team: row ? row.team || '' : '', label: row ? row.label : h.title || h.ticker, title: h.title || '',
         starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || (kept.map(b => Number(b.starts)).find(v => v > 0) || null), in: h.cost + fees, fees, pays: Math.abs(h.contracts), no: h.contracts < 0,
@@ -4695,14 +4703,15 @@ async function nvOpenBets(notes, kalshiOk) {
   // as Kalshi's above: each with the row it was bought on where one is known (a board's row on the same markets,
   // the Bet button's ledger entry, a note's row), else Polymarket's words for its legs.
   let poly = { read: false, error: null, at: 0 };
-  if (kalshiOk && nvPolyKeyed()) {
-    await nvPposRead();
-    poly = { read: !NV_PPOS.error, error: NV_PPOS.error, at: NV_PPOS.at };
-    for (const h of NV_PPOS.list) {
+  const mem = !!acct && !acct.owner;
+  if (kalshiOk && (mem ? KA.hasPoly(acct) : nvPolyKeyed())) {
+    const PP = mem ? await nvPposReadM(acct) : (await nvPposRead(), NV_PPOS);
+    poly = { read: !PP.error, error: PP.error, at: PP.at };
+    for (const h of PP.list) {
       const hk = h.legs && h.legs.length ? nvLegKey(h.legs) : '';
       const mine = live.filter(b => nvPoly(String(b.board)) && b.row && ((b.row.combo && b.row.combo === h.ticker) || (hk && nvPolyLegKey(b.row) === hk)));
       mine.forEach(b => taken.add(b));
-      const kept = Object.values(NV_LEDGER).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && !b.res && b.combo === h.ticker);
+      const kept = Object.values(nvLb().ledger).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && !b.res && b.combo === h.ticker);
       const krow = (kept.find(b => b.row && Array.isArray(b.row.legs)) || {}).row || null;
       // The board's row now: by the legs Polymarket says the combo holds, else by the legs of the row it was bought
       // on, else by that row's key on its board (Max, 12-3: My bets at the fair value of two hours before, the
@@ -4735,14 +4744,14 @@ async function nvOpenBets(notes, kalshiOk) {
     const onNow = mayRead && onBoard(String(b.board), String(b.key));
     const row = onNow || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
     // (the ledger is the owner's: read only with the Kalshi passcode, as it is kept)
-    const led = kalshiOk && /^[a-z0-9]{6,40}$/.test(String(b.id || '')) ? NV_LEDGER['n:' + b.id] : null;
+    const led = kalshiOk && /^[a-z0-9]{6,40}$/.test(String(b.id || '')) ? nvLb().ledger['n:' + b.id] : null;
     // The dollars and the price are the export file's where it has this bet (Max, 12-2: the typed ones are
     // sometimes rounded): the note's ledger entry once the file was folded into it, or, for a note the ledger
     // has not been sent yet, the file's bet with its legs (which is then not listed a second time, below).
     let truth = led && led.xid ? led : null;
     if (!truth && kalshiOk && !onK) {
       const me = Object.assign({ book: nvBookOf(String(b.board || '')), at: Number(b.at), x: Number(b.x), stake: Number(b.stake), player: String(b.player || ''), starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(b.row));
-      truth = Object.values(NV_LEDGER).filter(o => o.via === 'export' && !o.res && !fromFile.has(o) && nvSameBet(me, o)).sort((p, q) => Math.abs(p.at - me.at) - Math.abs(q.at - me.at))[0] || null;
+      truth = Object.values(nvLb().ledger).filter(o => o.via === 'export' && !o.res && !fromFile.has(o) && nvSameBet(me, o)).sort((p, q) => Math.abs(p.at - me.at) - Math.abs(q.at - me.at))[0] || null;
       if (truth) fromFile.add(truth);
     }
     const stake = truth && truth.stake > 0 ? truth.stake : Number(b.stake), x = truth && truth.x > 1 ? truth.x : Number(b.x) > 1 ? Number(b.x) : null;
@@ -4757,7 +4766,7 @@ async function nvOpenBets(notes, kalshiOk) {
   // ledger is the note's, above. Priced where a board has a row with its legs, the board's own copy first.
   if (kalshiOk) {
     try { await nvExportPrice(); } catch (_) { /* listed without a price */ }   // a bet no board has a row of: built off Novig's book
-    for (const b of Object.values(NV_LEDGER)) {
+    for (const b of Object.values(nvLb().ledger)) {
       if (!b || b.via !== 'export' || b.res || b.book === 'kalshi' || !(b.stake > 0) || fromFile.has(b)) continue;
       if (!((b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)) continue;
       const seen = nvExportRow(b), row = (seen && seen.row) || b.row || null;
@@ -4834,26 +4843,26 @@ async function nvOpenBets(notes, kalshiOk) {
     return out;
   }) };
 }
-let NV_REVIEW = { key: '', at: 0, body: null, busy: null };
 app.post('/api/nba/open-bets', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const kc0 = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
-  // The Kalshi account on this page is the owner's: a member of the Kalshi group gets their notes priced without it.
-  const kc = kc0.ok && !kc0.acct.owner ? { ok: false } : kc0;
+  // The Kalshi account on this page is the caller's: the owner's, or a Kalshi group member's own (their positions
+  // and their own bets, in their book: nvLbRoute put the request there).
+  const kc = kc0.ok && nvLb() !== nvLbFor(kc0.acct) ? { ok: false } : kc0;
   if (kc.ok) nvLedgerGrade().catch(() => {});   // a finished game's bets read off the box score (shown at the next load)
   const notes = (req.body || {}).bets;
   const key = require('crypto').createHash('sha256').update(JSON.stringify([kc.ok, notes || null])).digest('hex');
-  const send = () => res.json(Object.assign({}, NV_REVIEW.body, { kalshi: Object.assign({}, NV_REVIEW.body.kalshi, { asked: kc.ok, off: !NV_KALSHI_ON, wrong: !kc0.ok && !!req.get('X-Kalshi-Key') && NV_KALSHI_ON }), priced: NV_REVIEW.at }));
-  if (NV_REVIEW.key === key && NV_REVIEW.body && Date.now() - NV_REVIEW.at < 60 * 1000) return send();
-  if (NV_REVIEW.busy) {
-    if (NV_REVIEW.busyKey !== key) return res.status(429).json({ error: 'another review is running: try again in a moment' });
+  const send = () => res.json(Object.assign({}, nvLb().review.body, { kalshi: Object.assign({}, nvLb().review.body.kalshi, { asked: kc.ok, off: !NV_KALSHI_ON, wrong: !kc0.ok && !!req.get('X-Kalshi-Key') && NV_KALSHI_ON }), priced: nvLb().review.at }));
+  if (nvLb().review.key === key && nvLb().review.body && Date.now() - nvLb().review.at < 60 * 1000) return send();
+  if (nvLb().review.busy) {
+    if (nvLb().review.busyKey !== key) return res.status(429).json({ error: 'another review is running: try again in a moment' });
   } else {
-    NV_REVIEW.busyKey = key;
-    NV_REVIEW.busy = nvOpenBets(notes, kc.ok).then(body => { NV_REVIEW = { key, at: Date.now(), body, busy: null }; },
-      e => { NV_REVIEW.busy = null; throw e; });
+    nvLb().review.busyKey = key;
+    nvLb().review.busy = nvOpenBets(notes, kc.ok, kc.ok ? kc0.acct : null).then(body => { nvLb().review = { key, at: Date.now(), body, busy: null }; },
+      e => { nvLb().review.busy = null; throw e; });
   }
-  try { await NV_REVIEW.busy; } catch (e) { return res.status(502).json({ error: 'the bets could not be priced: ' + e.message }); }
-  if (NV_REVIEW.key !== key || !NV_REVIEW.body) return res.status(502).json({ error: 'the bets could not be priced' });
+  try { await nvLb().review.busy; } catch (e) { return res.status(502).json({ error: 'the bets could not be priced: ' + e.message }); }
+  if (nvLb().review.key !== key || !nvLb().review.body) return res.status(502).json({ error: 'the bets could not be priced' });
   send();
 });
 // ---------------------------------------------------------------------------
@@ -4871,22 +4880,74 @@ app.post('/api/nba/open-bets', async (req, res) => {
 // ledger is the owner's.
 // GET /api/nba/bet-ledger is what public/bet_review.html reads. Both passcodes.
 const NV_LEDGER_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'bet_ledger.json') : null;
-let NV_LEDGER = Object.create(null);   // id -> bet (no prototype: an id sent by the page, "__proto__" say, finds nothing)
-try { if (NV_LEDGER_FILE) Object.assign(NV_LEDGER, JSON.parse(require('fs').readFileSync(NV_LEDGER_FILE, 'utf8')) || {}); } catch (_) { /* no bet kept yet */ }
-for (const b of Object.values(NV_LEDGER)) if (b && b.row && !b.legkey && b.book === 'kalshi') { const k = nvRowLegKey(b.row); if (k) b.legkey = k; }
+// ---- Each account's own bets (Max, 12-4: "let people log in to their own Pikkit as well. Some of them like the tracking") ----
+// The ledger, the Pikkit session and what goes with them are a book: the owner's (bet_ledger.json and
+// pikkit_session.json, as before) and each Kalshi group member's (bet_ledger.m_<id>.json and pikkit_session.m_<id>.json).
+// A bets route answers in the caller's book (nvLbRoute sets it for the request); the background jobs go round every
+// book (nvLbEach). Pikkit's budget and pacing stay one for the server, whose address Pikkit limits; a session's
+// refusal is its own book's. The boards' Pikkit prices (the Sportsbooks button, the read-ahead) use the owner's
+// session. Every book's ledger goes to the database, under its account (bets.acct: 'owner' or the member's id).
+const NV_LB_ALS = new (require('async_hooks').AsyncLocalStorage)();
+const NV_LB_DIR = NV_LEDGER_FILE ? path.dirname(NV_LEDGER_FILE) : null;
+const NV_LBS = new Map();   // 'owner' | member id -> book
+function nvLbLoad(id) {
+  const owner = id === 'owner', sfx = owner ? '' : '.m_' + id;
+  const lb = { id, owner, ledger: Object.create(null),   // id -> bet (no prototype: an id sent by the page, "__proto__" say, finds nothing)
+    file: NV_LB_DIR ? path.join(NV_LB_DIR, 'bet_ledger' + sfx + '.json') : null, pkFile: NV_LB_DIR ? path.join(NV_LB_DIR, 'pikkit_session' + sfx + '.json') : null,
+    write: Promise.resolve(), dirty: false, pikkit: null, pkBusy: null,   // pikkit: { sid, at, ... } (never sent to a page)
+    review: { key: '', at: 0, body: null, busy: null }, hist: { at: 0, busy: null, last: null }, psync: { busy: false, at: 0 },
+    settling: false, settleAt: 0, backfilling: false, grading: false, filling: false, closing: false,
+    down: null, downN: 0, downAt: 0, downT: null };   // down: { sid, at, status, route, body, retry }, the session refused
+  try { if (lb.file) Object.assign(lb.ledger, JSON.parse(fs.readFileSync(lb.file, 'utf8')) || {}); } catch (_) { /* no bet kept yet */ }
+  try { if (lb.pkFile) { const j = JSON.parse(fs.readFileSync(lb.pkFile, 'utf8')); if (j && typeof j.sid === 'string') lb.pikkit = j; } } catch (_) { /* not connected */ }
+  NV_LBS.set(id, lb);
+  // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
+  if (!owner && SCAN_DB.on && !Object.keys(lb.ledger).length) SCAN_DB.loadBets(id).then(list => nvLbRun(lb, () => {
+    let n = 0;
+    for (const b of list) if (b && b.id && !lb.ledger[b.id]) { lb.ledger[b.id] = b; n++; }
+    if (n) { console.log('[db] member ' + id + ': ' + n + ' bets read back from the database'); nvLedgerSave(); }
+  })).catch(() => {});
+  if (lb.pikkit) setImmediate(() => NV_LB_ALS.run(lb, nvPkDownRestore));   // a refusal a redeploy left, checked again when its time comes
+  return lb;
+}
+const nvLbGet = id => NV_LBS.get(id) || nvLbLoad(id);
+const nvLbFor = acct => nvLbGet(!acct || acct.owner ? 'owner' : acct.id);
+const nvLb = () => NV_LB_ALS.getStore() || nvLbGet('owner');   // the book this request or job is in (the owner's outside one)
+const nvLbAcct = lb => (lb.owner ? KA.owner : KA.byId(lb.id));   // null: a member since removed
+const nvLbRun = (lb, fn) => NV_LB_ALS.run(lb, fn);
+// fn in every book: the owner's and each member's (a member's is read from its files the first time)
+function nvLbEach(fn) {
+  for (const id of ['owner'].concat(KA.list().map(m => m.id))) { const lb = nvLbGet(id); try { nvLbRun(lb, fn); } catch (e) { console.log('[ledger] ' + (lb.owner ? 'owner' : 'member ' + id) + ': ' + e.message); } }
+}
+// A member taken out of the group, or gone: their book's files, and their bets in the database, go with their keys.
+function nvLbDrop(id) {
+  const lb = NV_LBS.get(id);
+  if (lb) { clearTimeout(lb.downT); NV_LBS.delete(id); }
+  if (!KA.ID_RE.test(String(id))) return;
+  SCAN_DB.dropAcct(id).then(n => { if (n) console.log('[db] member ' + id + ': ' + n + ' bets removed with them'); });
+  if (!NV_LB_DIR) return;
+  for (const f of ['bet_ledger.m_' + id + '.json', 'pikkit_session.m_' + id + '.json']) try { fs.rmSync(path.join(NV_LB_DIR, f), { force: true }); } catch (_) { /* gone */ }
+}
+for (const b of Object.values(nvLb().ledger)) if (b && b.row && !b.legkey && b.book === 'kalshi') { const k = nvRowLegKey(b.row); if (k) b.legkey = k; }
 // Written whole, to a second file that then takes the first one's place, one write at a time: a redeploy
 // in the middle of a write leaves the last good copy.
-let NV_LEDGER_WRITE = Promise.resolve(), NV_LEDGER_DIRTY = false;
 function nvLedgerSave() {
-  if (!NV_LEDGER_FILE || NV_LEDGER_DIRTY) return;
-  NV_LEDGER_DIRTY = true;
-  NV_LEDGER_WRITE = NV_LEDGER_WRITE.then(() => new Promise(done => {
-    NV_LEDGER_DIRTY = false;
-    const fsx = require('fs'), tmp = NV_LEDGER_FILE + '.tmp';
-    fsx.writeFile(tmp, JSON.stringify(NV_LEDGER), e => (e ? done() : fsx.rename(tmp, NV_LEDGER_FILE, () => done())));
+  const lb = nvLb();
+  if (!lb.file || lb.dirty) return;
+  lb.dirty = true;
+  lb.write = lb.write.then(() => new Promise(done => {
+    lb.dirty = false;
+    const fsx = require('fs'), tmp = lb.file + '.tmp';
+    fsx.writeFile(tmp, JSON.stringify(lb.ledger), { mode: 0o600 }, e => (e ? done() : fsx.rename(tmp, lb.file, () => done())));
   }));
-  SCAN_DB.syncBets(NV_LEDGER, nvBetSig);   // and to the database, a few seconds on: the changed bets only
+  SCAN_DB.syncBets(lb.ledger, nvBetSig, lb.id);   // and to the database, a few seconds on: the changed bets only, under whose they are
 }
+// A bet let go from the database too (this book's)
+const nvDbDrop = ids => { if (ids.length) SCAN_DB.dropBets(ids, nvLb().id); };
+// The environment a book's account reads run with: the server's own for the owner (undefined), a member's own keys
+// (nvAcctEnv), or null where a member's key can't be read (then nothing is asked).
+const nvLbEnv = () => { const lb = nvLb(); if (lb.owner) return undefined; const a = nvLbAcct(lb); return a ? nvAcctEnv(a) : null; };
+const nvLbPoly = () => { const lb = nvLb(); return lb.owner ? nvPolyKeyed() : KA.hasPoly(nvLbAcct(lb)); };
 const nvBookOf = board => (nvPoly(board) ? 'polymarket' : nvKalshi(board) ? 'kalshi' : board === 'dknba' ? 'dk' : nvPx(board) ? 'prophetx' : 'novig');
 const nvRowP = row => (!row ? null : row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : nvProbOf(Number(row.fair)));
 // What a bet is reviewed by the day after (Max, 12-3: "What else do you need saved in database to do this type of
@@ -4923,7 +4984,7 @@ function nvLedgerKalshi(bet, league, row) {
   const at = Math.round((bet.at || Date.now() / 1000) * 1000), p0 = nvRowP(row);
   // dollars in, fees with them: what the contracts cost at the price taken (x is the payout after the fee)
   const stake = bet.contracts > 0 ? bet.contracts / bet.x : Number(bet.stake);
-  NV_LEDGER['kb:' + bet.ticker + ':' + at] = Object.assign({ id: 'kb:' + bet.ticker + ':' + at, book: 'kalshi', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
+  nvLb().ledger['kb:' + bet.ticker + ':' + at] = Object.assign({ id: 'kb:' + bet.ticker + ':' + at, book: 'kalshi', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
     stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, ticker: bet.ticker, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
     starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
@@ -4935,11 +4996,11 @@ function nvLedgerPoly(bet, league, row) {
   if (!bet || !bet.combo || bet.side === 'no' || !(bet.x > 1)) return;
   const at = Math.round((bet.at || Date.now() / 1000) * 1000), p0 = nvRowP(row);
   const stake = bet.contracts > 0 ? bet.contracts / bet.x : Number(bet.stake);
-  NV_LEDGER['pb:' + bet.combo + ':' + at] = Object.assign({ id: 'pb:' + bet.combo + ':' + at, book: 'polymarket', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
+  nvLb().ledger['pb:' + bet.combo + ':' + at] = Object.assign({ id: 'pb:' + bet.combo + ':' + at, book: 'polymarket', via: 'button', board: String(league), lg: NV_PY_LEAGUE(league), at,
     stake: Math.round(stake * 100) / 100, asked: Number(bet.stake), x: bet.x, p0, combo: bet.combo, contracts: bet.contracts > 0 ? bet.contracts : null, unsure: bet.side !== 'yes',
     key: row ? String(row.key || '') : '', player: row ? String(row.player || '') : '', team: row ? String(row.team || '') : '', label: row ? String(row.label || '') : '',
     starts: row && Number(row.starts) > 0 ? Number(row.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
-  delete NV_LEDGER['ps:' + bet.combo];   // the account's history of the same combo: this entry is the bet, with its fair value
+  delete nvLb().ledger['ps:' + bet.combo];   // the account's history of the same combo: this entry is the bet, with its fair value
   nvLedgerSave();
 }
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
@@ -4951,10 +5012,10 @@ function nvLedgerNote(b) {
   // Pikkit sync finds the bet by its legs and gives it Pikkit's dollars and price (nvExportOnto).
   const flag = b.flag === true && stake === 0;
   if (!((stake > 0 || flag) && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
-  const had = NV_LEDGER[id];
+  const had = nvLb().ledger[id];
   // a Bet button note from before the notes said so: the same bet, to the minute, is already in from the button
   // (on any board: a Ladder row's Kalshi buy is a button entry too)
-  if (!had && Object.values(NV_LEDGER).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
+  if (!had && Object.values(nvLb().ledger).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
   if (had) {   // the page keeps the note's row up to date; the ledger keeps the bet as it was made
     let changed = false;
     // (a bet kept before the ledger held these: the note still carries its row, which names the markets it is on)
@@ -4975,12 +5036,12 @@ function nvLedgerNote(b) {
   const ticker = nvBookOf(board) === 'kalshi' && row && /^KXMVE[\w.-]{4,120}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
   // (and one on a Polymarket board its combo's symbol, which the account's history settles it by: nvPolySync)
   const combo = nvBookOf(board) === 'polymarket' && row && /^(caoc|crossd)-[\w.-]{4,160}$/.test(String(row.combo || '')) ? String(row.combo) : undefined;
-  NV_LEDGER[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, flag: flag || undefined, ticker, combo, x: x > 1 ? x : null, p0: fair || nvRowP(row),
+  nvLb().ledger[id] = Object.assign({ id, book: nvBookOf(board), via: 'note', board, lg: NV_PY_LEAGUE(board), at, stake, flag: flag || undefined, ticker, combo, x: x > 1 ? x : null, p0: fair || nvRowP(row),
     key: String(b.key || '').slice(0, 300), player: String(b.player).slice(0, 80), team: String(b.team || '').slice(0, 20), label: String(b.label || '').slice(0, 200),
     starts: Number(b.starts) > 0 ? Number(b.starts) : null }, nvLedgerSlip(row), nvBetCtx(row));
-  if (ticker) delete NV_LEDGER['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
-  if (combo) delete NV_LEDGER['ps:' + combo];   // the same for Polymarket's
-  nvLedgerNoteOfExport(NV_LEDGER[id]);
+  if (ticker) delete nvLb().ledger['ks:' + ticker];   // the same combo from Kalshi's history: this one has its fair value, and settles by its ticker
+  if (combo) delete nvLb().ledger['ps:' + combo];   // the same for Polymarket's
+  nvLedgerNoteOfExport(nvLb().ledger[id]);
   return true;
 }
 // ---- The bets of an export file ---------------------------------------------------------------------------
@@ -5125,12 +5186,12 @@ function nvExportOnto(note, e) {
 }
 function nvLedgerNoteOfExport(note) {
   if (!note || note.xid) return;
-  let hit = Object.values(NV_LEDGER).filter(o => o.via === 'export' && nvSameBet(note, o)).sort(nvSameOrder(note, null))[0];
+  let hit = Object.values(nvLb().ledger).filter(o => o.via === 'export' && nvSameBet(note, o)).sort(nvSameOrder(note, null))[0];
   // a picture's bet (Novig's: the picture names no book): the same legs on the same game, at dollars or a price near the note's
-  if (!hit && note.book === 'novig') hit = Object.values(NV_LEDGER).filter(o => o.via === 'export' && o.pic && !o.res && nvPicNote(note, o) !== null).sort((p, q) => nvPicNote(note, p) - nvPicNote(note, q))[0];
+  if (!hit && note.book === 'novig') hit = Object.values(nvLb().ledger).filter(o => o.via === 'export' && o.pic && !o.res && nvPicNote(note, o) !== null).sort((p, q) => nvPicNote(note, p) - nvPicNote(note, q))[0];
   if (!hit) return;
   nvExportOnto(note, hit);
-  delete NV_LEDGER[hit.id];
+  delete nvLb().ledger[hit.id];
   return hit.id;
 }
 // The board row with a bet's legs, for a bet that came with none: one NBA player's own props, on a board of the
@@ -5225,7 +5286,7 @@ let NV_XPRICE_BUSY = null;
 function nvExportPrice() {
   if (NV_XPRICE_BUSY) return NV_XPRICE_BUSY;
   const now = Date.now();
-  const want = Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && !b.res && (!b.row || b.built) && b.book !== 'kalshi' && b.lg === 'nba' && b.stake > 0 && nvBetSig(b) && !String(b.player).includes(' + ') &&
+  const want = Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && !b.res && (!b.row || b.built) && b.book !== 'kalshi' && b.lg === 'nba' && b.stake > 0 && nvBetSig(b) && !String(b.player).includes(' + ') &&
     Array.isArray(b.legs) && b.legs.length === 2 && !(b.starts > 0 && b.starts <= now) && b.at > now - 4 * 86400000 && !(b.triedAt > now - 120000) && (b.built || !nvExportRow(b))).slice(0, 40);
   if (!want.length) return Promise.resolve(0);
   want.forEach(b => { b.triedAt = now; });
@@ -5269,13 +5330,13 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   const read = pre || BET_EXPORT.readExport(text, { tz });
   const out = { rows: read.bets.length + read.bad.length, saved: 0, updated: 0, same: 0, notes: 0, changed: 0, kalshi: 0, kalshiIn: 0, kalshiHad: 0, open: 0, slips: 0, loose: 0, bad: read.bad.slice(0, 20), nbad: read.bad.length, books: {} };
   if (!read.bets.length) return out;
-  const byXid = new Map(Object.values(NV_LEDGER).filter(b => b.xid).map(b => [b.xid, b]));
+  const byXid = new Map(Object.values(nvLb().ledger).filter(b => b.xid).map(b => [b.xid, b]));
   // The bets already kept that a bet of the file may be: each is one bet of the file at most. A typed note on any
   // book; on Kalshi, the Bet button's buys too (the account's own fills: known as the file's bet, and left as they are).
   // A Polymarket Bet button buy is one too, and takes the file's numbers and result as a note does (Polymarket's
   // settlements are not read here): nvPolyBtn.
   // And a combo of the Polymarket account's history (ps:): known as the file's bet, and left as the account has it.
-  const notes = new Set(Object.values(NV_LEDGER).filter(b => !b.xid && (b.via === 'note' || (b.via === 'button' && (b.book === 'kalshi' || b.book === 'polymarket')) || (b.via === 'history' && b.book === 'polymarket'))));
+  const notes = new Set(Object.values(nvLb().ledger).filter(b => !b.xid && (b.via === 'note' || (b.via === 'button' && (b.book === 'kalshi' || b.book === 'polymarket')) || (b.via === 'history' && b.book === 'polymarket'))));
   const nearest = e => [...notes].filter(n => nvSameBet(n, e)).sort(nvSameOrder(null, e))[0];
   const span = {};   // book -> the file's first and last bet on it
   for (const e of read.bets.sort((a, b) => a.at - b.at)) {
@@ -5321,7 +5382,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
     // combo that came in from both would be counted twice.
     if (e.book === 'kalshi') { out.kalshi++; out.kalshiIn += e.stake; continue; }
     const id = 'px:' + e.xid;
-    const b = NV_LEDGER[id] = { id, book: e.book, bookName: e.bookName || undefined, via: 'export', board: '', lg: e.lg, at: e.at, stake: e.stake, x: e.x, p0: null, xid: e.xid,
+    const b = nvLb().ledger[id] = { id, book: e.book, bookName: e.bookName || undefined, via: 'export', board: '', lg: e.lg, at: e.at, stake: e.stake, x: e.x, p0: null, xid: e.xid,
       key: '', player: e.player, team: '', game: e.game || undefined, label: e.label, starts: e.starts || null, src: e.src || undefined, legs: e.legs, r: null, rough: false, row: null, type: e.type || undefined, closeX: e.closeX || undefined, rawX: e.rawX || undefined };
     if (e.got) { b.got = e.got; b.gotSrc = 'pikkit'; }
     if (e.res) { b.res = e.res; b.pnl = e.pnl; b.settled = e.settled || Date.now(); b.graded = 'export'; }
@@ -5331,11 +5392,11 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   // Typed notes on the file's books, made between its first and last bet there, that are no bet of the file:
   // left as they are (the file may not be every bet), and said.
   for (const n of notes) { const sp = span[n.book]; if (n.via === 'note' && n.book !== 'kalshi' && sp && n.at > sp[0] && n.at < sp[1]) out.loose++; }
-  for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) out.slips++;
+  for (const b of Object.values(nvLb().ledger)) if (nvExportAttach(b)) out.slips++;
   if (nvExportBoards()) out.boards = true;
   out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
   if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips || out.boards) nvLedgerSave();
-  NV_REVIEW.at = 0;   // the Open bets page prices the new list, not the last minute's
+  nvLb().review.at = 0;   // the Open bets page prices the new list, not the last minute's
   console.log('[ledger] ' + (pre ? 'Pikkit' : 'export file') + ' read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date, ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read');
   return out;
@@ -5360,11 +5421,10 @@ for (const [k, B] of NV_BOARDS) for (const r of B.rows.values()) nvFairNote(k.sp
 // as the Open bets page prices (nvReviewer / nvReviewRun: the legs' books re-read, no quote asked), and
 // the last answer before the start stands. A board whose fair values can't be re-read gets no close.
 const NV_CLOSE_MS = 15 * 60 * 1000;
-let NV_CLOSING = false;
 async function nvLedgerClose() {
-  if (NV_CLOSING) return;
+  if (nvLb().closing) return;
   const now = Date.now(), groups = new Map();
-  for (const b of Object.values(NV_LEDGER)) {
+  for (const b of Object.values(nvLb().ledger)) {
     if (!b.row || !b.starts || b.res || b.starts <= now || b.starts - now > NV_CLOSE_MS || !Array.isArray(b.row.legs) || !b.row.legs.length) continue;
     const rv = nvReviewer(b.board, b.row);
     if (!rv) continue;
@@ -5372,7 +5432,7 @@ async function nvLedgerClose() {
     if (g.its.length < 200) g.its.push(b);
   }
   if (!groups.size) return;
-  NV_CLOSING = true;
+  nvLb().closing = true;
   try {
     for (const g of groups.values()) {
       const got = await nvReviewRun(g.py, g.lg, g.its.map(b => b.row));
@@ -5396,22 +5456,22 @@ async function nvLedgerClose() {
     }
     nvLedgerSave();
   } catch (e) { console.log('[ledger] close not read: ' + e.message); }
-  NV_CLOSING = false;
+  nvLb().closing = false;
 }
 // A Kalshi bet's result: the account's settlements (scan_kalshi.py --settlements), read while a kept Kalshi
 // bet has a game two hours or more behind it and no result. A combo that settled Yes won.
-let NV_SETTLING = false, NV_SETTLE_AT = 0;
 function nvLedgerSettle(force) {
   const now = Date.now();
   // (three weeks at most: a position sold before its game never settles, and is not asked about for good)
-  const open = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
-  if (NV_SETTLING || !open.length || !NV_KALSHI_ON || (!force && now - NV_SETTLE_AT < 10 * 60 * 1000)) return Promise.resolve();
-  NV_SETTLING = true; NV_SETTLE_AT = now;
+  const open = Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  const env = nvLbEnv();
+  if (nvLb().settling || !open.length || !NV_KALSHI_ON || env === null || (!force && now - nvLb().settleAt < 10 * 60 * 1000)) return Promise.resolve();
+  nvLb().settling = true; nvLb().settleAt = now;
   const since = Math.floor(Math.min(...open.map(b => b.at)) / 1000) - 3600;
   return new Promise(done => {
     // --legs: each settled combo with the markets it was on, for the bets that have no ticker of their own
-    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs', '--since', String(since)], { timeout: 150 * 1000, maxBuffer: 64 << 20 }, (e, out, err) => {
-      NV_SETTLING = false;
+    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs', '--since', String(since)], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+      nvLb().settling = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
       if (!Array.isArray(list)) { console.log('[ledger] settlements not read: ' + String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200)); return done(); }
@@ -5420,12 +5480,12 @@ function nvLedgerSettle(force) {
       let n = 0, sold = 0, same = 0;
       // Every kept Kalshi bet, not only the ones waiting: one already graded off the box score, or noted with no
       // ticker, is still the same combo as an entry of Kalshi's history, which is then not a second bet.
-      const mine = Object.values(NV_LEDGER).filter(b => b.book === 'kalshi' && b.via !== 'history' && (b.ticker || b.legkey));
+      const mine = Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && b.via !== 'history' && (b.ticker || b.legkey));
       for (const b of mine) {
         const s = (b.ticker && by.get(b.ticker)) || (b.legkey && byLegs.get(b.legkey));
         if (!s) continue;
         if (!b.ticker && s.ticker) b.ticker = s.ticker;
-        if (s.ticker && NV_LEDGER['ks:' + s.ticker]) { delete NV_LEDGER['ks:' + s.ticker]; same++; }
+        if (s.ticker && nvLb().ledger['ks:' + s.ticker]) { delete nvLb().ledger['ks:' + s.ticker]; same++; }
         if (b.res && b.graded !== 'box') continue;   // Kalshi's result or one set by hand stands; a box-score one gives way to Kalshi's
         // Nothing held on the Yes side when it settled: it was sold first, and what it sold for is not in a settlement.
         if (!(s.yes > 0)) { if (!b.gradeNote) { b.gradeNote = 'sold on Kalshi before it settled: mark it by hand'; sold++; } continue; }
@@ -5460,7 +5520,7 @@ function nvHistoryBoard(lg, legs) {
   if (lg === 'nfl') return 'kalshinfl';
   return stats.includes('points') && stats.includes('threes') ? 'kalshinba3' : 'kalshinba';
 }
-for (const b of Object.values(NV_LEDGER)) if (b && b.via === 'history' && !b.board) b.board = nvHistoryBoard(b.lg, b.legs);   // the ones brought in before this
+for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'history' && !b.board) b.board = nvHistoryBoard(b.lg, b.legs);   // the ones brought in before this
 // An export file's or a picture's bet that no note or scanner row claimed (Max, 12-2: "how can we make it put
 // everything in a category?"): its board worked out from its book, league and legs, as a Kalshi history bet's is
 // above. ProphetX and DK NBA slips are those boards'; an NBA slip with a team leg (spread, total, team total,
@@ -5482,7 +5542,7 @@ function nvExportBoard(b) {
 }
 function nvExportBoards() {
   let n = 0;
-  for (const b of Object.values(NV_LEDGER)) {
+  for (const b of Object.values(nvLb().ledger)) {
     if (!b || b.via !== 'export' || b.book === 'kalshi' || (b.board && !b.boardGuess)) continue;
     const want = nvExportBoard(b);
     if (want && want !== b.board) { b.board = want; b.boardGuess = true; n++; }
@@ -5490,18 +5550,19 @@ function nvExportBoards() {
   return n;
 }
 if (nvExportBoards()) nvLedgerSave();   // the ones brought in before this
-let NV_BACKFILLING = false;
 function nvLedgerBackfill() {
-  if (NV_BACKFILLING || !NV_KALSHI_ON) return Promise.resolve({ error: NV_KALSHI_ON ? 'already reading' : 'the Kalshi boards are off' });
-  NV_BACKFILLING = true;
+  const env = nvLbEnv();
+  if (env === null) return Promise.resolve({ error: 'your Kalshi key can\'t be read: add it again on the Group page' });
+  if (nvLb().backfilling || !NV_KALSHI_ON) return Promise.resolve({ error: NV_KALSHI_ON ? 'already reading' : 'the Kalshi boards are off' });
+  nvLb().backfilling = true;
   return new Promise(done => {
-    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs'], { timeout: 150 * 1000, maxBuffer: 64 << 20 }, (e, out, err) => {
-      NV_BACKFILLING = false;
+    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs'], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+      nvLb().backfilling = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
       if (!Array.isArray(list)) return done({ error: String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200) });
-      const have = new Set(Object.values(NV_LEDGER).filter(b => b.ticker && b.via !== 'history').map(b => b.ticker));
-      const haveLegs = new Set(Object.values(NV_LEDGER).filter(b => b.legkey && b.via !== 'history' && b.book === 'kalshi').map(b => b.legkey));   // kept with no ticker: known by its markets
+      const have = new Set(Object.values(nvLb().ledger).filter(b => b.ticker && b.via !== 'history').map(b => b.ticker));
+      const haveLegs = new Set(Object.values(nvLb().ledger).filter(b => b.legkey && b.via !== 'history' && b.book === 'kalshi').map(b => b.legkey));   // kept with no ticker: known by its markets
       let n = 0;
       const notSgp = [];
       for (const h of list) {
@@ -5509,8 +5570,8 @@ function nvLedgerBackfill() {
         // Same-game combos only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
         // them"): every leg on one event (the market ID's middle part: KXNFLRECYDS-25DEC04KCLAR-...), two or more.
         const evs = new Set((Array.isArray(h.legs) ? h.legs : []).map(L => String(L.id || '').split('-')[1] || '?'));
-        if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (NV_LEDGER['ks:' + h.ticker]) { delete NV_LEDGER['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }
-        if (Array.isArray(h.legs) && h.legs.length && haveLegs.has(nvLegKey(h.legs))) { delete NV_LEDGER['ks:' + h.ticker]; continue; }   // combos held on the Yes side only
+        if (!(Array.isArray(h.legs) && h.legs.length >= 2 && evs.size === 1 && !evs.has('?'))) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }
+        if (Array.isArray(h.legs) && h.legs.length && haveLegs.has(nvLegKey(h.legs))) { delete nvLb().ledger['ks:' + h.ticker]; continue; }   // combos held on the Yes side only
         const stake = Math.round(((h.cost || 0) + (h.fees || 0)) * 100) / 100;
         if (!(stake > 0)) continue;
         const legs = (Array.isArray(h.legs) ? h.legs : []).map(L => {
@@ -5519,18 +5580,18 @@ function nvLedgerBackfill() {
         });
         const res = h.result === 'yes' ? 'won' : h.result === 'no' ? 'lost' : 'void', at = h.at ? h.at * 1000 : Date.now();
         const lg_ = legs.length ? nvKLeague(String(h.legs[0].id || '')) : 'other';
-        if (!NV_KEEP_KLG.has(lg_)) { if (NV_LEDGER['ks:' + h.ticker]) { delete NV_LEDGER['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }   // (the leagues the tool bets: NV_KEEP_KLG: Kalshi's NHL too)
-        NV_LEDGER['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
+        if (!NV_KEEP_KLG.has(lg_)) { if (nvLb().ledger['ks:' + h.ticker]) { delete nvLb().ledger['ks:' + h.ticker]; notSgp.push('ks:' + h.ticker); } continue; }   // (the leagues the tool bets: NV_KEEP_KLG: Kalshi's NHL too)
+        nvLb().ledger['ks:' + h.ticker] = { id: 'ks:' + h.ticker, book: 'kalshi', via: 'history', board: nvHistoryBoard(lg_, legs), lg: lg_, at,
           stake, x: Math.round(h.yes / stake * 10000) / 10000, p0: null, ticker: h.ticker, contracts: h.yes, key: '', player: '', team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null,
           res, pnl: Math.round(((h.revenue || 0) - stake) * 100) / 100, settled: at, graded: 'kalshi' };
         // A picture's bet that is this combo, kept as Novig's because the account could not be read when the picture
         // was (nvLedgerPicture leaves out what is held on Kalshi): the same legs and dollars, kept once, as Kalshi's.
         const parts = legs.map(nvLegPart).sort().join(',');
-        for (const o of Object.values(NV_LEDGER)) if (o.via === 'export' && o.pic && Math.abs(o.at - at) < 4 * 86400000 && nvNear(o.stake, stake) <= 0.08 && o.legs.map(nvLegPart).sort().join(',') === parts) { delete NV_LEDGER[o.id]; break; }
+        for (const o of Object.values(nvLb().ledger)) if (o.via === 'export' && o.pic && Math.abs(o.at - at) < 4 * 86400000 && nvNear(o.stake, stake) <= 0.08 && o.legs.map(nvLegPart).sort().join(',') === parts) { delete nvLb().ledger[o.id]; break; }
         n++;
       }
-      if (notSgp.length) { SCAN_DB.dropBets(notSgp); NV_REVIEW.at = 0; console.log('[ledger] ' + notSgp.length + ' Kalshi history combos let go: not one game'); }
+      if (notSgp.length) { nvDbDrop(notSgp); nvLb().review.at = 0; console.log('[ledger] ' + notSgp.length + ' Kalshi history combos let go: not one game'); }
       if (n || notSgp.length) nvLedgerSave();
       console.log('[ledger] Kalshi history read: ' + list.length + ' settled markets, ' + n + ' combos kept');
       done({ settled: list.length, kept: n });
@@ -5543,14 +5604,14 @@ function nvLedgerBackfill() {
 // combo) is that bet, given its result here; any other is kept as one entry of the account's history (ps:),
 // dollars in with the fee, contracts, and the result once it has settled. Read at most every ten minutes, the
 // last 30 days of activity; the Bet history page's "Bring in the history" reads all of it.
-let NV_PSYNC = { busy: false, at: 0 };
 function nvPolySync(full) {
-  if (NV_PSYNC.busy || !nvPolyKeyed() || (!full && Date.now() - NV_PSYNC.at < 10 * 60 * 1000)) return Promise.resolve({ error: NV_PSYNC.busy ? 'already reading' : !nvPolyKeyed() ? 'Polymarket key not set on the server' : null, skipped: true });
-  NV_PSYNC = { busy: true, at: Date.now() };
+  const env = nvLbEnv();
+  if (nvLb().psync.busy || !nvLbPoly() || env === null || (!full && Date.now() - nvLb().psync.at < 10 * 60 * 1000)) return Promise.resolve({ error: nvLb().psync.busy ? 'already reading' : !nvLbPoly() ? (nvLb().owner ? 'Polymarket key not set on the server' : 'no Polymarket key of yours in the group') : null, skipped: true });
+  nvLb().psync = { busy: true, at: Date.now() };
   const args = [PM_PY, '--history'].concat(full ? [] : ['--since', String(Math.floor(Date.now() / 1000) - 30 * 86400)]);
   return new Promise(done => {
-    require('child_process').execFile(PYTHON, args, { timeout: 180 * 1000, maxBuffer: 64 << 20 }, (e, out, err) => {
-      NV_PSYNC.busy = false;
+    require('child_process').execFile(PYTHON, args, { timeout: 180 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+      nvLb().psync.busy = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
       if (!Array.isArray(list)) { const why = String(err || (e && e.message) || 'no answer').trim().split('\n').pop().slice(0, 200); console.log('[ledger] Polymarket history not read: ' + why); return done({ error: why }); }
@@ -5562,10 +5623,10 @@ function nvPolySync(full) {
           line: Number.isFinite(Number(L.line)) && L.line !== null ? Number(L.line) : null, p: null }));
         const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '';
         // the ledger's own bets on this combo: by its symbol, or (a note from before rows carried it) by its markets
-        const mine = Object.values(NV_LEDGER).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && (b.combo === h.ticker || (!b.combo && lk && b.row && nvPolyLegKey(b.row) === lk)));
+        const mine = Object.values(nvLb().ledger).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && (b.combo === h.ticker || (!b.combo && lk && b.row && nvPolyLegKey(b.row) === lk)));
         const settled = res2(h), at = h.settled ? h.settled * 1000 : Date.now();
         if (mine.length) {
-          if (NV_LEDGER['ps:' + h.ticker]) { delete NV_LEDGER['ps:' + h.ticker]; same++; }
+          if (nvLb().ledger['ps:' + h.ticker]) { delete nvLb().ledger['ps:' + h.ticker]; same++; }
           for (const b of mine) {
             if (!b.combo) b.combo = h.ticker;
             if (b.res && b.graded !== 'box') continue;   // the file's result, or one set by hand, stands
@@ -5581,7 +5642,7 @@ function nvPolySync(full) {
         if (!(stake > 0)) continue;
         const who = [...new Set((h.legs || []).map(L => L.player).filter(Boolean))];
         const lg = legs.some(L => ['pts', 'reb', 'ast', 'tpm', 'pra', 'stl', 'blk'].includes(L.stat)) ? 'nba' : legs.some(L => L.stat) ? 'nfl' : 'other';
-        const was = NV_LEDGER['ps:' + h.ticker];
+        const was = nvLb().ledger['ps:' + h.ticker];
         const e = { id: 'ps:' + h.ticker, book: 'polymarket', via: 'history', board: '', lg, at: h.at ? h.at * 1000 : Date.now(),
           stake, x: Math.round(h.contracts / stake * 10000) / 10000, p0: null, combo: h.ticker, contracts: h.contracts, key: '', player: who.join(' + '), team: '',
           label: String(h.title || legs.map(L => L.text).join(' · ') || h.ticker).slice(0, 200), starts: null, legs, r: null, rough: false, row: null };
@@ -5590,10 +5651,10 @@ function nvPolySync(full) {
         if (was) { for (const k of ['xid', 'noted']) if (was[k] !== undefined) e[k] = was[k]; if (was.res && was.graded !== 'polymarket' && !e.res) Object.assign(e, { res: was.res, pnl: was.pnl, settled: was.settled, graded: was.graded }); }
         else {
           // A bet of a tracker's export that is this combo: the account is the record, the file's entry is folded into it.
-          const twin = Object.values(NV_LEDGER).filter(o => o.via === 'export' && o.book === 'polymarket' && nvSameBet(o, e)).sort((p, q) => Math.abs(p.at - e.at) - Math.abs(q.at - e.at))[0];
-          if (twin) { e.xid = twin.xid; delete NV_LEDGER[twin.id]; }
+          const twin = Object.values(nvLb().ledger).filter(o => o.via === 'export' && o.book === 'polymarket' && nvSameBet(o, e)).sort((p, q) => Math.abs(p.at - e.at) - Math.abs(q.at - e.at))[0];
+          if (twin) { e.xid = twin.xid; delete nvLb().ledger[twin.id]; }
         }
-        if (JSON.stringify(was) !== JSON.stringify(e)) { NV_LEDGER[e.id] = e; kept++; }
+        if (JSON.stringify(was) !== JSON.stringify(e)) { nvLb().ledger[e.id] = e; kept++; }
       }
       if (graded || kept || same) nvLedgerSave();
       console.log('[ledger] Polymarket history read: ' + list.length + ' combos, ' + graded + ' bets given a result, ' + kept + ' kept from the account' + (same ? ', ' + same + ' were bets already kept' : ''));
@@ -5606,13 +5667,12 @@ function nvPolySync(full) {
 // 12-3: "We don't need a grader ... everything is via api now"): the books' accounts give those.
 const BOX = require('./boxScores');
 const nvEtDay = BOX.etDay;
-let NV_GRADING = false;
 async function nvLedgerGrade() {
-  if (NV_GRADING) return;
+  if (nvLb().grading) return;
   const now = Date.now();
-  const open = Object.values(NV_LEDGER).filter(b => !b.got && BOX.SPORT[b.lg] && b.starts && b.starts + 2 * 3600000 < now && b.starts > now - 10 * 86400000 && BOX.gradable(b.legs));
+  const open = Object.values(nvLb().ledger).filter(b => !b.got && BOX.SPORT[b.lg] && b.starts && b.starts + 2 * 3600000 < now && b.starts > now - 10 * 86400000 && BOX.gradable(b.legs));
   if (!open.length) return;
-  NV_GRADING = true;
+  nvLb().grading = true;
   let n = 0;
   try {
     for (const b of open) {
@@ -5620,9 +5680,9 @@ async function nvLedgerGrade() {
       try { g = await BOX.got(b.lg, { player: b.player, label: b.label, legs: b.legs, starts: b.starts }); } catch (e) { console.log('[ledger] box scores not read: ' + e.message); break; }
       if (g.got) { b.got = g.got; n++; }   // (not final yet, or nothing of it found: nothing)
     }
-    if (n) { nvLedgerSave(); NV_REVIEW.at = 0; console.log('[ledger] ' + n + ' bet(s) given their legs\' box-score numbers'); }
+    if (n) { nvLedgerSave(); nvLb().review.at = 0; console.log('[ledger] ' + n + ' bet(s) given their legs\' box-score numbers'); }
   } catch (e) { console.log('[ledger] box scores stopped: ' + e.message); }
-  NV_GRADING = false;
+  nvLb().grading = false;
   return n;
 }
 // The scans' readings put on the bets (12-3: 1,800 of 2,300 bets had no fair value when bet, and 110 a close). Once
@@ -5644,20 +5704,19 @@ function nvLegOrder(betLegs, slipLegs) {
 }
 // The players a bet or a slip names (nvBoxName's spelling): its player(s), and each leg's own "who"
 const nvNamesOf = o => new Set([...String(o.player || '').split(' + '), ...(Array.isArray(o.legs) ? o.legs.map(L => L && L.who) : [])].filter(n => n && !String(n).includes(' @ ')).map(n => BOX.nm(n)));
-let NV_FILLING = false;
 async function nvLedgerFill() {
-  if (!SCAN_DB.on || NV_FILLING) return;
+  if (!SCAN_DB.on || nvLb().filling) return;
   const now = Date.now();
   // (fill 2: the legs' fair values with them, and a bet matched by its legs where no sig of a scan's is its own)
   // An open bet with no fair value when bet (a Pikkit bet of any kind: NFL, a game line, two players; Max, 12-3:
   // "Yes. All sorts") is looked up too, for that alone, every few minutes for its first hour or until one is found:
   // its close waits for its game.
   const isDone = b => b.starts + 3600000 < now;
-  const want = Object.values(NV_LEDGER).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
+  const want = Object.values(nvLb().ledger).filter(b => b && b.starts && b.at && b.starts > now - 5 * 86400000 && (isDone(b)
     ? b.fill !== 2
     : !b.res && !(b.p0 > 0) && b.at < now - 60000 && b.at > now - 3 * 86400000 && !(b.p0try > now - 4 * 60000) && (b.p0tries || 0) < 15));
   if (!want.length) return;
-  NV_FILLING = true;
+  nvLb().filling = true;
   try {
     const sigsOf = b => [nvBetSig(b), b.key && b.board ? nvBookOf(b.board) + ':' + b.board + ':' + b.key : ''].filter(Boolean);
     const sigs = [...new Set(want.flatMap(sigsOf))];
@@ -5713,18 +5772,19 @@ async function nvLedgerFill() {
     }
     if (n) { nvLedgerSave(); console.log('[ledger] ' + n + ' bet(s) looked up in the scans\' readings: ' + got + ' found (' + slipOf.size + ' by their legs)'); }
   } catch (e) { console.log('[ledger] the scans\' readings not read: ' + e.message); }
-  NV_FILLING = false;
+  nvLb().filling = false;
 }
 if (NV_LEDGER_FILE) {
-  setInterval(() => {
+  // every book: the owner's and each member's (nvLbEach)
+  setInterval(() => nvLbEach(() => {
     // (a bet of an export file that had no slip on a board when the file was read: looked for again while it is open)
     let n = 0;
-    for (const b of Object.values(NV_LEDGER)) if (nvExportAttach(b)) n++;
+    for (const b of Object.values(nvLb().ledger)) if (nvExportAttach(b)) n++;
     if (n) nvLedgerSave();
     nvLedgerClose().catch(() => {});
     nvLedgerFill().catch(() => {});   // (an open bet's fair value when bet, from the scans' readings)
-  }, 4 * 60 * 1000).unref();
-  const nvLedgerResults = () => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerTrim(); };
+  }), 4 * 60 * 1000).unref();
+  const nvLedgerResults = () => nvLbEach(() => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerTrim(); });
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
   // ... and a minute after start: on a day of many deploys the half hour never came round, and no bet got its result (12-1).
   setTimeout(nvLedgerResults, 60 * 1000).unref();
@@ -5734,10 +5794,16 @@ if (NV_LEDGER_FILE) {
 function nvLedgerTrim() {
   const now = Date.now();
   let n = 0;
-  for (const b of Object.values(NV_LEDGER)) if (b.row && (b.res || (b.starts ? b.starts : b.at) < now - 86400000)) { delete b.row; n++; }
+  for (const b of Object.values(nvLb().ledger)) if (b.row && (b.res || (b.starts ? b.starts : b.at) < now - 86400000)) { delete b.row; n++; }
   if (n) nvLedgerSave();
 }
-const nvLedgerAuth = (req, res) => nvBetsAuth(req, res) && nvOwnerAuth(req, res);   // the owner's bets (a member of the Kalshi group is refused)
+// The caller's own bets: the owner's, or a Kalshi group member's own (their book, which nvLbRoute put the request in).
+const nvLedgerAuth = (req, res) => {
+  const a = nvBetsAuth(req, res) && nvKalshiAuth(req, res);
+  if (!a) return false;
+  if (nvLb() !== nvLbFor(a)) { res.status(500).json({ error: 'the request is not in your own bets: try again' }); return false; }
+  return a;
+};
 // ---- The database (scanDb.js) ----
 // Max, 12-2: "saving every scan into database and matching those up against bets and winners will help ... I want
 // everyone to survive a rebuild. Make a database with all my bets." Every row a pass or a refresh prices, on any
@@ -5791,41 +5857,40 @@ if (SCAN_DB.on) {
   // The ledger is the file's where there is one. Where it is gone (a rebuild with no volume), it is read back from the database.
   SCAN_DB.init().then(async ok => {
     if (!ok) return;
-    if (!Object.keys(NV_LEDGER).length) {
-      const list = await SCAN_DB.loadBets();
-      for (const b of list) if (b && b.id && !NV_LEDGER[b.id]) NV_LEDGER[b.id] = b;
+    if (!Object.keys(nvLb().ledger).length) {
+      const list = await SCAN_DB.loadBets('owner');
+      for (const b of list) if (b && b.id && !nvLb().ledger[b.id]) nvLb().ledger[b.id] = b;
       nvExportBoards();
       if (list.length) { console.log('[db] the ledger file was empty: ' + list.length + ' bets read back from the database'); nvLedgerSave(); }
     }
-    SCAN_DB.syncBets(NV_LEDGER, nvBetSig);
+    SCAN_DB.syncBets(nvLb().ledger, nvBetSig, 'owner');
   });
   setInterval(() => { nvDbGrade(); }, 30 * 60 * 1000).unref();
   setTimeout(() => { nvDbGrade(); }, 90 * 1000).unref();
 }
 // GET /api/nba/db — what the database holds: bets, slips (and how many have a result), readings. Both passcodes.
 app.get('/api/nba/db', async (req, res) => {
-  if (!nvLedgerAuth(req, res)) return;
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the owner's: the database holds the owner's bets alone)
   try { res.json(await SCAN_DB.stats()); } catch (e) { res.status(502).json({ error: 'the database did not answer: ' + e.message }); }
 });
-let NV_HIST = { at: 0, busy: null, last: null };
 function nvLedgerHistory(force) {
-  if (NV_HIST.busy) return NV_HIST.busy;
-  if (!force && Date.now() - NV_HIST.at < 3600 * 1000) return Promise.resolve(NV_HIST.last);
-  NV_HIST.busy = (async () => Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true) }))()
+  if (nvLb().hist.busy) return nvLb().hist.busy;
+  if (!force && Date.now() - nvLb().hist.at < 3600 * 1000) return Promise.resolve(nvLb().hist.last);
+  nvLb().hist.busy = (async () => Object.assign(await nvLedgerBackfill(), { poly: await nvPolySync(true) }))()
     .catch(e => ({ error: e.message }))
-    .then(h => { NV_HIST = { at: Date.now(), busy: null, last: h }; NV_REVIEW.at = 0; return h; });
-  return NV_HIST.busy;
+    .then(h => { nvLb().hist = { at: Date.now(), busy: null, last: h }; nvLb().review.at = 0; return h; });
+  return nvLb().hist.busy;
 }
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (req.query.settle === '1') { await nvLedgerSettle(true); NV_PSYNC.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
+  if (req.query.settle === '1') { await nvLedgerSettle(true); nvLb().psync.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
   else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
   // Kalshi's history, and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well"): read on
   // its own, at most hourly, when the page is opened (Max, 12-3: "Why do I need a bring in poly history button")
   nvLedgerHistory(false);
-  const history = NV_HIST.last ? Object.assign({ at: NV_HIST.at, busy: !!NV_HIST.busy }, NV_HIST.last) : NV_HIST.busy ? { busy: true } : undefined;
+  const history = nvLb().hist.last ? Object.assign({ at: nvLb().hist.at, busy: !!nvLb().hist.busy }, nvLb().hist.last) : nvLb().hist.busy ? { busy: true } : undefined;
   // the page has no use for the rows kept to price a slip again
-  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(NV_LEDGER).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });   // (a flagged "I bet" with no dollars yet is no bet to count)
+  res.json({ now: Date.now(), kept: NV_STATE_KEPT, history, bets: Object.values(nvLb().ledger).filter(b => !(b.flag && !(b.stake > 0))).map(b => Object.assign({}, b, { row: undefined, priced: !!b.row })) });   // (a flagged "I bet" with no dollars yet is no bet to count)
 });
 // POST { notes: [...] } the device's "I bet" notes (new ones are kept; one already kept follows its stake and price),
 //      { del: id } a note removed on the page, while it has no result,
@@ -5835,9 +5900,9 @@ app.post('/api/nba/bet-ledger', (req, res) => {
   const body = req.body || {};
   let n = 0;
   if (Array.isArray(body.notes)) for (const b of body.notes.slice(0, 500)) if (nvLedgerNote(b)) n++;
-  if (body.del) { const id = 'n:' + String(body.del), b = NV_LEDGER[id]; if (b && b.via === 'note' && !b.res) { delete NV_LEDGER[id]; n++; } }
+  if (body.del) { const id = 'n:' + String(body.del), b = nvLb().ledger[id]; if (b && b.via === 'note' && !b.res) { delete nvLb().ledger[id]; n++; } }
   if (body.grade && typeof body.grade === 'object') {
-    const b = NV_LEDGER[String(body.grade.id)], r = String(body.grade.res || '');   // (NV_LEDGER has no prototype: only a kept bet's id finds one)
+    const b = nvLb().ledger[String(body.grade.id)], r = String(body.grade.res || '');   // (nvLb().ledger has no prototype: only a kept bet's id finds one)
     if (!b) return res.status(404).json({ error: 'no such bet' });
     if (!['won', 'lost', 'void', ''].includes(r)) return res.status(400).json({ error: 'won, lost, void or nothing' });
     if (r && !b.x && r === 'won') return res.status(400).json({ error: 'this bet was saved without its price' });
@@ -5846,7 +5911,7 @@ app.post('/api/nba/bet-ledger', (req, res) => {
     n++;
   }
   if (n) nvLedgerSave();
-  res.json({ ok: true, changed: n, bets: Object.keys(NV_LEDGER).length });
+  res.json({ ok: true, changed: n, bets: Object.keys(nvLb().ledger).length });
 });
 // ---- Pikkit (Max, 12-3: "See if you can sync from Pikkit") ----
 // Pikkit's own web app (app.pikkit.com, a Pro feature) reads every synced book's bets from a private API:
@@ -5860,13 +5925,10 @@ app.post('/api/nba/bet-ledger', (req, res) => {
 // [filter _id]: option _id }; GET /bet/{id} { tz, region_code }.
 // GET /api/nba/pikkit-probe shows one page of the open bets as Pikkit sends them; POST /api/nba/pikkit-sync
 // keeps them (below).
-const NV_PIKKIT_API = 'https://prod-website.pikkit.app';
-const NV_PIKKIT_FILE = NV_LEDGER_FILE ? path.join(path.dirname(NV_LEDGER_FILE), 'pikkit_session.json') : null;
-let NV_PIKKIT = null;   // { sid, at }
-try { if (NV_PIKKIT_FILE) { const j = JSON.parse(fs.readFileSync(NV_PIKKIT_FILE, 'utf8')); if (j && typeof j.sid === 'string') NV_PIKKIT = j; } } catch (_) { /* not connected */ }
+const NV_PIKKIT_API = (process.env.PIKKIT_API || 'https://prod-website.pikkit.app').replace(/\/+$/, '');   // (PIKKIT_API: a stand-in, for scripts/bet_books_e2e.js)
 function nvPikkitSave() {
-  if (!NV_PIKKIT_FILE) return;
-  try { if (NV_PIKKIT) fs.writeFileSync(NV_PIKKIT_FILE, JSON.stringify(NV_PIKKIT), { mode: 0o600 }); else fs.rmSync(NV_PIKKIT_FILE, { force: true }); }
+  if (!nvLb().pkFile) return;
+  try { if (nvLb().pikkit) fs.writeFileSync(nvLb().pkFile, JSON.stringify(nvLb().pikkit), { mode: 0o600 }); else fs.rmSync(nvLb().pkFile, { force: true }); }
   catch (e) { console.log('[pikkit] session not saved: ' + e.message); }
 }
 // One GET of Pikkit's API: { status, data } (data: the JSON, else the text's first 500 characters).
@@ -5897,83 +5959,99 @@ let NV_PK_CAP = NV_PK_MAX, NV_PK_CAP_AT = 0;   // the budget now; when it last c
 let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, bg]
 let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0;
 let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after an hour without one)
-let NV_PK_DOWN = null;   // { sid, at, status, route, body, retry }: the session refused
-let NV_PK_DOWN_N = 0, NV_PK_DOWN_AT = 0, NV_PK_DOWN_T = null;
 const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(process.env.PIKKIT_RECHECK_MIN) : 5;   // the first wait before the session is checked again
-const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, NV_PK_DOWN_N)) * 60000;
+const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, nvLb().downN)) * 60000;
 const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
 const nvPkSent = () => { const cut = Date.now() - NV_PK_WIN; while (NV_PK_SENT.length && NV_PK_SENT[0][0] <= cut) NV_PK_SENT.shift(); return NV_PK_SENT; };
 const nvPkUse = () => { const s = nvPkSent(), b = s.filter(x => x[1]).length; return s.length + ' asks in the last 5 min (' + b + ' read-ahead), budget ' + NV_PK_CAP; };
-// kept with the session: the pause, the budget, the asks of the last 5 minutes
+// The server's pause, budget and asks of the last 5 minutes, kept in pikkit_limits.json (one for every session: Pikkit
+// limits the server's address), and a session's refusal with its session (its book's file), so a redeploy starts where it stopped.
+const NV_PK_LIMITS_FILE = NV_LB_DIR ? path.join(NV_LB_DIR, 'pikkit_limits.json') : null;
 let NV_PK_KEEP_T = null;
+const nvPkWho = () => (nvLb().owner ? '' : ' (' + ((nvLbAcct(nvLb()) || {}).name || 'a member') + '\'s session)');
 function nvPkKeep(now) {
-  if (!NV_PIKKIT) return;
   const write = () => {
     NV_PK_KEEP_T = null;
-    if (!NV_PIKKIT) return;
-    NV_PIKKIT.limits = { hold: NV_PK_HOLD, cap: NV_PK_CAP, capAt: NV_PK_CAP_AT, n429: NV_PK_429, at429: NV_PK_429_AT, downN: NV_PK_DOWN_N, downAt: NV_PK_DOWN_AT, sent: nvPkSent().slice(),
-      down: NV_PK_DOWN && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, route: NV_PK_DOWN.route, retry: NV_PK_DOWN.retry } : null };
-    nvPikkitSave();
+    if (!NV_PK_LIMITS_FILE) return;
+    const L = { hold: NV_PK_HOLD, cap: NV_PK_CAP, capAt: NV_PK_CAP_AT, n429: NV_PK_429, at429: NV_PK_429_AT, sent: nvPkSent().slice() };
+    try { fs.writeFileSync(NV_PK_LIMITS_FILE, JSON.stringify(L)); } catch (e) { console.log('[pikkit] limits not saved: ' + e.message); }
   };
-  if (now) { clearTimeout(NV_PK_KEEP_T); write(); } else if (!NV_PK_KEEP_T) { NV_PK_KEEP_T = setTimeout(write, 10000); NV_PK_KEEP_T.unref(); }
+  if (now) {
+    clearTimeout(NV_PK_KEEP_T); write();
+    const lb = nvLb();   // and this book's session: its refusal
+    if (lb.pikkit) {
+      lb.pikkit.limits = { downN: lb.downN, downAt: lb.downAt, down: lb.down && lb.down.sid === lb.pikkit.sid ? { at: lb.down.at, status: lb.down.status, route: lb.down.route, retry: lb.down.retry } : null };
+      nvPikkitSave();
+    }
+  } else if (!NV_PK_KEEP_T) { NV_PK_KEEP_T = setTimeout(write, 10000); NV_PK_KEEP_T.unref(); }
 }
 function nvPkDownWhy() {
-  const d = NV_PK_DOWN, now = Date.now();
+  const d = nvLb().down, now = Date.now();
   return 'Pikkit refused the session (' + d.status + ') ' + (now - d.at < 60000 ? 'just now' : nvPkMin(now - d.at) + ' ago') + ': paused, trying it again in ' + nvPkMin(d.retry - now) + ' (connect again if it stays refused)';
 }
-function nvPkDownState() { return NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid ? { at: NV_PK_DOWN.at, status: NV_PK_DOWN.status, retry: NV_PK_DOWN.retry, why: nvPkDownWhy() } : null; }
+function nvPkDownState() { return nvLb().down && nvLb().pikkit && nvLb().down.sid === nvLb().pikkit.sid ? { at: nvLb().down.at, status: nvLb().down.status, retry: nvLb().down.retry, why: nvPkDownWhy() } : null; }
 function nvPkSlash(now) { NV_PK_CAP = Math.max(10, Math.floor(NV_PK_CAP / 2)); NV_PK_CAP_AT = now; }
 function nvPkMarkDown(sid, status, route, data) {
-  if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) return;
+  if (nvLb().down && nvLb().down.sid === sid) return;
   const now = Date.now();
-  if (now - NV_PK_DOWN_AT > 6 * 3600 * 1000) NV_PK_DOWN_N = 0;   // a refusal hours after the last starts the wait over
-  NV_PK_DOWN_AT = now;
+  if (now - nvLb().downAt > 6 * 3600 * 1000) nvLb().downN = 0;   // a refusal hours after the last starts the wait over
+  nvLb().downAt = now;
   const wait = nvPkDownWait();
   const body = (typeof data === 'string' ? data : JSON.stringify(data == null ? '' : data)).replace(/\s+/g, ' ').slice(0, 200);
-  NV_PK_DOWN = { sid, at: now, status, route, body, retry: now + wait };
+  nvLb().down = { sid, at: now, status, route, body, retry: now + wait };
   const use = nvPkUse();
   nvPkSlash(now);
   NV_PKL_Q.length = 0; NV_PKL_URG.clear();
-  console.log('[pikkit] refused (' + status + ') on ' + route + ': ' + body + ' · ' + use + ' · every ask paused, the session checked again in ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
-  clearTimeout(NV_PK_DOWN_T);
-  NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+  console.log('[pikkit] refused (' + status + ')' + nvPkWho() + ' on ' + route + ': ' + body + ' · ' + use + ' · every ask paused, the session checked again in ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
+  clearTimeout(nvLb().downT);
+  nvLb().downT = setTimeout(nvPkDownCheck, wait); nvLb().downT.unref();
   nvPkKeep(true);
 }
 async function nvPkDownCheck() {
-  const d = NV_PK_DOWN;
+  const d = nvLb().down;
   if (!d) return;
-  if (!NV_PIKKIT || NV_PIKKIT.sid !== d.sid) { NV_PK_DOWN = null; return; }
+  if (!nvLb().pikkit || nvLb().pikkit.sid !== d.sid) { nvLb().down = null; return; }
   let v;
   try { v = await nvPikkitGet('/login/validate', null, d.sid, { raw: true }); } catch (e) { v = { status: 0, data: e.message }; }
-  if (NV_PK_DOWN !== d) return;
-  NV_PK_DOWN_N++;   // (a refusal soon after waits longer)
+  if (nvLb().down !== d) return;
+  nvLb().downN++;   // (a refusal soon after waits longer)
   if (v.status === 200) {
-    NV_PK_DOWN = null; NV_PK_CAP_AT = Date.now();
-    console.log('[pikkit] the session answers again (refused ' + nvPkMin(Date.now() - d.at) + '): asking again, budget ' + NV_PK_CAP + ' in 5 min');
+    nvLb().down = null; NV_PK_CAP_AT = Date.now();
+    console.log('[pikkit] the session answers again' + nvPkWho() + ' (refused ' + nvPkMin(Date.now() - d.at) + '): asking again, budget ' + NV_PK_CAP + ' in 5 min');
     nvPkKeep(true);
-    setTimeout(() => { try { nvPkLinesWarm(); } catch (_) { /* boards not read yet */ } }, 5000).unref();
+    setTimeout(() => nvLbRun(nvLbGet('owner'), () => { try { nvPkLinesWarm(); } catch (_) { /* boards not read yet */ } }), 5000).unref();
     return;
   }
   const wait = nvPkDownWait();
   d.retry = Date.now() + wait;
-  console.log('[pikkit] still refused (' + v.status + '): checked again in ' + nvPkMin(wait));
-  NV_PK_DOWN_T = setTimeout(nvPkDownCheck, wait); NV_PK_DOWN_T.unref();
+  console.log('[pikkit] still refused (' + v.status + ')' + nvPkWho() + ': checked again in ' + nvPkMin(wait));
+  nvLb().downT = setTimeout(nvPkDownCheck, wait); nvLb().downT.unref();
   nvPkKeep(true);
 }
-// The pause and budget a redeploy left (and the session's refusal, checked again when its time comes)
+// The pause and budget a redeploy left: pikkit_limits.json, else (before it) what the owner's session kept.
 (function nvPkRestore() {
-  const L = NV_PIKKIT && NV_PIKKIT.limits, now = Date.now();
+  let L = null;
+  try { if (NV_PK_LIMITS_FILE) L = JSON.parse(fs.readFileSync(NV_PK_LIMITS_FILE, 'utf8')); } catch (_) { /* none kept */ }
+  if (!L || typeof L !== 'object') L = (nvLbGet('owner').pikkit || {}).limits || null;
+  const now = Date.now();
   if (!L) return;
   NV_PK_HOLD = Number(L.hold) || 0; NV_PK_429 = Number(L.n429) || 0; NV_PK_429_AT = Number(L.at429) || 0;
   NV_PK_CAP = Math.min(NV_PK_MAX, Math.max(10, Number(L.cap) || NV_PK_MAX)); NV_PK_CAP_AT = Number(L.capAt) || 0;
-  NV_PK_DOWN_N = Number(L.downN) || 0; NV_PK_DOWN_AT = Number(L.downAt) || 0;
   NV_PK_SENT = Array.isArray(L.sent) ? L.sent.filter(x => Array.isArray(x) && x[0] > now - NV_PK_WIN) : [];
-  if (L.down && L.down.retry) {
-    NV_PK_DOWN = { sid: NV_PIKKIT.sid, at: L.down.at, status: L.down.status, route: L.down.route, body: '', retry: L.down.retry };
-    NV_PK_DOWN_T = setTimeout(nvPkDownCheck, Math.max(5000, L.down.retry - now)); NV_PK_DOWN_T.unref();
-  }
-  console.log('[pikkit] limits kept from before the restart: ' + nvPkUse() + (NV_PK_HOLD > now ? ', paused ' + Math.ceil((NV_PK_HOLD - now) / 1000) + ' s more' : '') + (NV_PK_DOWN ? ', session refused, checked again in ' + nvPkMin(NV_PK_DOWN.retry - now) : ''));
+  console.log('[pikkit] limits kept from before the restart: ' + nvPkUse() + (NV_PK_HOLD > now ? ', paused ' + Math.ceil((NV_PK_HOLD - now) / 1000) + ' s more' : ''));
 })();
+// A book's session refusal a redeploy left, checked again when its time comes (run in the book, from nvLbLoad)
+function nvPkDownRestore() {
+  const lb = nvLb(), L = lb.pikkit && lb.pikkit.limits, now = Date.now();
+  if (!L) return;
+  lb.downN = Number(L.downN) || 0; lb.downAt = Number(L.downAt) || 0;
+  if (L.down && L.down.retry) {
+    lb.down = { sid: lb.pikkit.sid, at: L.down.at, status: L.down.status, route: L.down.route, body: '', retry: L.down.retry };
+    clearTimeout(lb.downT);
+    lb.downT = setTimeout(nvPkDownCheck, Math.max(5000, L.down.retry - now)); lb.downT.unref();
+    console.log('[pikkit] session refused before the restart' + nvPkWho() + ': checked again in ' + nvPkMin(lb.down.retry - now));
+  }
+}
 // Wait a turn to ask Pikkit. Throws (code 401) while the session is refused, and (code 429) for a page's ask that
 // would wait more than 15 s (a pause, or the budget used).
 async function nvPkPace(sid) {
@@ -5981,7 +6059,7 @@ async function nvPkPace(sid) {
   if (!bg) NV_PK_FG_WAIT++;
   try {
     for (;;) {
-      if (NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
+      if (nvLb().down && nvLb().down.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
       const now = Date.now(), sent = nvPkSent();
       if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
       const most = bg ? Math.floor(NV_PK_CAP / 2) : NV_PK_CAP;
@@ -6014,7 +6092,7 @@ function nvPkHeard(sid, route, r, data) {
   } else if (r.status === 401 || r.status === 403) nvPkMarkDown(sid, r.status, route, data);
 }
 // A refused answer is thrown (code 401) with why, so every caller says the same thing.
-function nvPkThrowDown(sid, status) { if ((status === 401 || status === 403) && NV_PK_DOWN && NV_PK_DOWN.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; } }
+function nvPkThrowDown(sid, status) { if ((status === 401 || status === 403) && nvLb().down && nvLb().down.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; } }
 async function nvPikkitGet(route, params, sid, opt) {   // opt.raw: not paced or counted (the session's own checks)
   const raw = opt && opt.raw;
   if (!raw) await nvPkPace(sid);
@@ -6041,7 +6119,6 @@ function nvPikkitOpenFilter(filters) {
 // names its book and league by Pikkit's ids: each new one is named once from a bet's detail (/bet/{id}: its
 // "institution" detail, its events' league) and kept with the session. At most once a minute.
 const NV_PIKKIT_PAGE = 20, NV_PIKKIT_WEEK = 7 * 24 * 3600 * 1000;
-let NV_PIKKIT_BUSY = null;
 async function nvPikkitPages(sid, filter, until, most) {
   const rows = [];
   for (let page = 0; page < most; page++) {
@@ -6056,7 +6133,7 @@ async function nvPikkitPages(sid, filter, until, most) {
   return rows;
 }
 async function nvPikkitName(sid, rows) {
-  const books = NV_PIKKIT.books || (NV_PIKKIT.books = {}), leagues = NV_PIKKIT.leagues || (NV_PIKKIT.leagues = {});
+  const books = nvLb().pikkit.books || (nvLb().pikkit.books = {}), leagues = nvLb().pikkit.leagues || (nvLb().pikkit.leagues = {});
   // One bet asked for each book or league not yet named (Max, 12-3: "what are most of the CFB and other????":
   // asking six bets a sync left most of the history's leagues unnamed, so "Other"), at most 60 a sync.
   let asked = 0;
@@ -6097,7 +6174,7 @@ function nvPikkitTwin(pk, old) {
   return ds;
 }
 function nvPikkitFold() {
-  const all = Object.values(NV_LEDGER).filter(b => b && b.via === 'export');
+  const all = Object.values(nvLb().ledger).filter(b => b && b.via === 'export');
   const pks = all.filter(b => b.src === 'pikkit'), olds = all.filter(b => b.src !== 'pikkit');
   if (!pks.length || !olds.length) return 0;
   const pairs = [];
@@ -6110,10 +6187,10 @@ function nvPikkitFold() {
     usedP.add(pk); usedO.add(o);
     for (const k of ['row', 'board', 'key', 'team', 'p0', 'fair', 'built', 'r', 'rough', 'legkey', 'noRow']) if ((pk[k] === undefined || pk[k] === null || pk[k] === '') && o[k] !== undefined && o[k] !== null && o[k] !== '') pk[k] = o[k];
     if (!pk.res && o.res && !(pk.starts > Date.now())) { pk.res = o.res; pk.pnl = o.pnl; pk.settled = o.settled; pk.graded = o.graded; }
-    delete NV_LEDGER[o.id];
+    delete nvLb().ledger[o.id];
     n++;
   }
-  if (n) { NV_REVIEW.at = 0; console.log('[pikkit] ' + n + ' bet' + (n === 1 ? '' : 's') + ' of an earlier picture or file folded into Pikkit\'s'); }
+  if (n) { nvLb().review.at = 0; console.log('[pikkit] ' + n + ' bet' + (n === 1 ? '' : 's') + ' of an earlier picture or file folded into Pikkit\'s'); }
   return n;
 }
 // The imports retired (Max, 12-3: "We can delete out all import bets", then "API for Kalshi and poly. Pikkit for
@@ -6129,14 +6206,14 @@ const NV_PK_SYNC = new Set(['novig', 'prophetx']);
 // Kalshi's history keeps the NHL too (Max, 12-3: the Kalshi NHL board, linemates' combos): those are this tool's.
 const NV_KEEP_KLG = new Set([...NV_KEEP_LG, 'nhl']);
 function nvPikkitDrop(nhl) {
-  const ids = Object.values(NV_LEDGER).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(NV_LEDGER).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
-  for (const id of ids) delete NV_LEDGER[id];
-  if (ids.length) { NV_REVIEW.at = 0; SCAN_DB.dropBets(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer, and bets that are not same-game parlays'); }
+  const ids = Object.values(nvLb().ledger).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !NV_KEEP_LG.has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
+  for (const id of ids) delete nvLb().ledger[id];
+  if (ids.length) { nvLb().review.at = 0; nvDbDrop(ids); console.log('[pikkit] ' + ids.length + ' bets let go: imports, other books, leagues other than NBA, NFL, CBB and soccer, and bets that are not same-game parlays'); }
   return ids.length;
 }
 async function nvPikkitSync() {
-  if (!NV_PIKKIT) { const e = new Error('Pikkit is not connected'); e.code = 409; throw e; }
-  const sid = NV_PIKKIT.sid, now = Date.now();
+  if (!nvLb().pikkit) { const e = new Error('Pikkit is not connected'); e.code = 409; throw e; }
+  const sid = nvLb().pikkit.sid, now = Date.now();
   const f = await nvPikkitGet('/user/bets/filters', null, sid);
   if (f.status === 401 || f.status === 403) { const e = new Error('Pikkit refused the session (' + f.status + '): connect again'); e.code = 401; throw e; }
   const open = f.status === 200 ? nvPikkitOpenFilter(f.data) : null;
@@ -6144,14 +6221,14 @@ async function nvPikkitSync() {
   // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
   // imports held, now Pikkit's, to 10,000; after it, the last week)
   // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
-  if (NV_PIKKIT.backfilled && (NV_PIKKIT.lgv || 0) < 4) NV_PIKKIT.backfilled = 0;
-  const full = !NV_PIKKIT.backfilled;
+  if (nvLb().pikkit.backfilled && (nvLb().pikkit.lgv || 0) < 4) nvLb().pikkit.backfilled = 0;
+  const full = !nvLb().pikkit.backfilled;
   const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
   const byId = new Map();
   for (const r of [...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
   const rows = [...byId.values()];
   await nvPikkitName(sid, rows);
-  const read = BET_EXPORT.readPikkit(rows, { books: NV_PIKKIT.books, leagues: NV_PIKKIT.leagues });
+  const read = BET_EXPORT.readPikkit(rows, { books: nvLb().pikkit.books, leagues: nvLb().pikkit.leagues });
   // (a bet of a book never named is left for the next sync: kept with no book, it could not be told from Kalshi's)
   // Novig's bets only (Max, 12-3: "API for Kalshi and poly. Pikkit for Novig"): Kalshi's and Polymarket's are read
   // from the accounts, and no other book is kept.
@@ -6164,71 +6241,71 @@ async function nvPikkitSync() {
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
   const gone = [];
-  for (const n of Object.values(NV_LEDGER).filter(b => b && b.via === 'note' && NV_PK_SYNC.has(b.book) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
-  if (gone.length) { SCAN_DB.dropBets(gone); NV_REVIEW.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
+  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && NV_PK_SYNC.has(b.book) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
+  if (gone.length) { nvDbDrop(gone); nvLb().review.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
   out.matched = gone.length;
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (b.lg === 'nhl' || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) { NV_PIKKIT.backfilled = now; NV_PIKKIT.lgv = 4; }
-  out.pikkit = true; out.openRead = openRows.filter(r => (NV_PIKKIT.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(NV_PIKKIT.books[r.institution_id]))).length;
+  if (full) { nvLb().pikkit.backfilled = now; nvLb().pikkit.lgv = 4; }
+  out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
   out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full;
   delete out.kalshi; delete out.kalshiIn;
-  NV_PIKKIT.synced = now; NV_PIKKIT.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
+  nvLb().pikkit.synced = now; nvLb().pikkit.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
   return out;
 }
 app.post('/api/nba/pikkit-sync', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
   if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
-  if (!NV_PIKKIT_BUSY && NV_PIKKIT.synced && Date.now() - NV_PIKKIT.synced < 60000) return res.json({ ok: true, pikkit: true, recent: true, synced: NV_PIKKIT.synced });
+  if (!nvLb().pkBusy && nvLb().pikkit.synced && Date.now() - nvLb().pikkit.synced < 60000) return res.json({ ok: true, pikkit: true, recent: true, synced: nvLb().pikkit.synced });
   try {
-    if (!NV_PIKKIT_BUSY) NV_PIKKIT_BUSY = nvPikkitSync().finally(() => { NV_PIKKIT_BUSY = null; });
-    const out = await NV_PIKKIT_BUSY;
-    res.json(Object.assign({ ok: true, bets: Object.keys(NV_LEDGER).length, kept: NV_STATE_KEPT, synced: NV_PIKKIT && NV_PIKKIT.synced }, out));
-  } catch (e) { console.log('[pikkit] not synced: ' + e.message); res.status(e.code === 401 ? 401 : e.code === 409 ? 409 : 502).json({ error: e.message }); }
+    if (!nvLb().pkBusy) nvLb().pkBusy = nvPikkitSync().finally(() => { nvLb().pkBusy = null; });
+    const out = await nvLb().pkBusy;
+    res.json(Object.assign({ ok: true, bets: Object.keys(nvLb().ledger).length, kept: NV_STATE_KEPT, synced: nvLb().pikkit && nvLb().pikkit.synced }, out));
+  } catch (e) { console.log('[pikkit] not synced' + nvPkWho() + ': ' + e.message); res.status(e.code === 401 ? 401 : e.code === 409 ? 409 : 502).json({ error: e.message }); }
 });
 const NV_PIKKIT_SID = /^[A-Za-z0-9._~+\/=:-]{16,512}$/;
 app.post('/api/nba/pikkit-connect', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (!NV_PIKKIT_FILE) return res.status(503).json({ error: 'the server has nowhere to keep the session' });
+  if (!nvLb().pkFile) return res.status(503).json({ error: 'the server has nowhere to keep the session' });
   const sid = String((req.body || {}).session || '').trim();
   if (!NV_PIKKIT_SID.test(sid)) return res.status(400).json({ error: 'that is not a Pikkit session ID' });
   let v;
   try { v = await nvPikkitGet('/login/validate', null, sid, { raw: true }); } catch (e) { return res.status(502).json({ error: 'Pikkit could not be reached: ' + e.message }); }
   if (v.status !== 200) return res.status(400).json({ error: 'Pikkit refused the session (' + v.status + '): log in again on app.pikkit.com and tap Connect Pikkit again', status: v.status });
-  NV_PIKKIT = { sid, at: Date.now(), books: (NV_PIKKIT && NV_PIKKIT.books) || {}, leagues: (NV_PIKKIT && NV_PIKKIT.leagues) || {} };
-  if (NV_PK_DOWN && NV_PK_DOWN.sid !== sid) { NV_PK_DOWN = null; clearTimeout(NV_PK_DOWN_T); }
+  nvLb().pikkit = { sid, at: Date.now(), books: (nvLb().pikkit && nvLb().pikkit.books) || {}, leagues: (nvLb().pikkit && nvLb().pikkit.leagues) || {} };
+  if (nvLb().down && nvLb().down.sid !== sid) { nvLb().down = null; clearTimeout(nvLb().downT); }
   nvPikkitSave();
-  console.log('[pikkit] connected' + (NV_PK_HOLD > Date.now() ? ' (asks still paused ' + Math.ceil((NV_PK_HOLD - Date.now()) / 1000) + ' s for the 429)' : ''));
+  console.log('[pikkit] connected' + nvPkWho() + (NV_PK_HOLD > Date.now() ? ' (asks still paused ' + Math.ceil((NV_PK_HOLD - Date.now()) / 1000) + ' s for the 429)' : ''));
   const d = v.data && typeof v.data === 'object' ? v.data : {};
-  res.json({ ok: true, pro: d.isWebsiteEligible !== false, at: NV_PIKKIT.at });
+  res.json({ ok: true, pro: d.isWebsiteEligible !== false, at: nvLb().pikkit.at });
 });
 app.delete('/api/nba/pikkit-connect', (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  NV_PIKKIT = null; nvPikkitSave();
-  console.log('[pikkit] disconnected');
+  nvLb().pikkit = null; nvPikkitSave();
+  console.log('[pikkit] disconnected' + nvPkWho());
   res.json({ ok: true });
 });
 // Connected or not, and since when (the session ID itself is never sent back).
 app.get('/api/nba/pikkit-connect', (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  res.json({ connected: !!NV_PIKKIT, at: NV_PIKKIT ? NV_PIKKIT.at : null, synced: NV_PIKKIT ? NV_PIKKIT.synced || null : null, refused: nvPkDownState() });
+  res.json({ connected: !!nvLb().pikkit, at: nvLb().pikkit ? nvLb().pikkit.at : null, synced: nvLb().pikkit ? nvLb().pikkit.synced || null : null, refused: nvPkDownState() });
 });
 // One page of the open bets, as Pikkit sends them, and the first one's detail: to see their shape.
 // How far back Pikkit's bets go (Max, 12-3: "Can you find the cutoff. How far does Pikkit api go"): every page
 // of /user/bets, newest first, to the end (10,000 at most): how many, the oldest and newest, by book and by month.
 app.get('/api/nba/pikkit-history', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
-  const sid = NV_PIKKIT.sid, t0 = Date.now();
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = nvLb().pikkit.sid, t0 = Date.now();
   let rows;
   try { rows = await nvPikkitPages(sid, null, 0, 500); }
   catch (e) { return res.status(e.code === 401 ? 401 : 502).json({ error: e.message }); }
   await nvPikkitName(sid, rows).catch(() => {});
-  const books = NV_PIKKIT.books || {}, at = r => /^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : null;
-  const byBook = {}, byMonth = {}, byLeague = {}, lgs = NV_PIKKIT.leagues || {};
+  const books = nvLb().pikkit.books || {}, at = r => /^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : null;
+  const byBook = {}, byMonth = {}, byLeague = {}, lgs = nvLb().pikkit.leagues || {};
   let oldest = null, newest = null;
   for (const r of rows) {
     const t = at(r); if (!t) continue;
@@ -6246,13 +6323,13 @@ app.get('/api/nba/pikkit-history', async (req, res) => {
     const bl = byLeague[b] || (byLeague[b] = {}); for (const l of ls.length ? ls : ['none']) bl[l] = (bl[l] || 0) + 1;
   }
   // the ledger's oldest Novig bet, beside it: what Pikkit would have to reach
-  const led = Object.values(NV_LEDGER).filter(b => b && b.book === 'novig' && b.at > 0).map(b => b.at);
+  const led = Object.values(nvLb().ledger).filter(b => b && b.book === 'novig' && b.at > 0).map(b => b.at);
   res.json({ count: rows.length, capped: rows.length >= 500 * NV_PIKKIT_PAGE, oldest, newest, byBook, byMonth, byLeague, ledgerNovigOldest: led.length ? Math.min(...led) : null, ledgerNovig: led.length, took: Date.now() - t0 });
 });
 app.get('/api/nba/pikkit-probe', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
-  const sid = NV_PIKKIT.sid, out = { at: Date.now() };
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = nvLb().pikkit.sid, out = { at: Date.now() };
   try {
     const f = await nvPikkitGet('/user/bets/filters', null, sid);
     out.filtersStatus = f.status;
@@ -6317,9 +6394,9 @@ function nvPikkitFind(x, key, depth) {
 }
 const nvPikkitCut = (d, raw) => raw ? d : (typeof d === 'string' ? d : JSON.stringify(d).length > 6000 ? JSON.stringify(d).slice(0, 6000) + ' …(cut: &raw=1 for all)' : d);
 app.get('/api/nba/pikkit-sgp-probe', async (req, res) => {
-  if (!nvLedgerAuth(req, res)) return;
-  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
-  const sid = NV_PIKKIT.sid, raw = req.query.raw === '1', out = { at: Date.now(), steps: [] };
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the boards' Pikkit prices: the owner's session)
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const sid = nvLb().pikkit.sid, raw = req.query.raw === '1', out = { at: Date.now(), steps: [] };
   const step = (name, r) => { out.steps.push({ name, status: r.status, data: nvPikkitCut(r.data, raw) }); return r; };
   try {
     const v = await nvPikkitGet('/login/validate', null, sid);
@@ -6549,11 +6626,12 @@ function nvPkFind(x, key, d) {
   return undefined;
 }
 async function nvPkPrice(league, row) {
-  const sid = NV_PIKKIT.sid, nfl = NV_PY_LEAGUE(league) === 'nfl', players = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkPrice(league, row));   // the boards' Pikkit prices: the owner's session
+  const sid = nvLb().pikkit.sid, nfl = NV_PY_LEAGUE(league) === 'nfl', players = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
   if (!players.length) return { why: 'a slip with no player: not looked up on Pikkit' };
   // Max, 12-3: "pick kansas for the state" (PIKKIT_REGION to change it); the login's own region only without one
-  if (NV_PK_REGION) { NV_PIKKIT.region = NV_PK_REGION; NV_PIKKIT.regionFrom = 'set here: Kansas'; }
-  if (!NV_PIKKIT.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { const d = v.data || {}; NV_PIKKIT.region = String(d.region_code || nvPkFind(d, 'region_code') || ''); NV_PIKKIT.regionFrom = 'login: region_code ' + JSON.stringify(d.region_code === undefined ? 'missing' : d.region_code) + ', keys ' + Object.keys(d).slice(0, 30).join(' '); nvPikkitSave(); } }
+  if (NV_PK_REGION) { nvLb().pikkit.region = NV_PK_REGION; nvLb().pikkit.regionFrom = 'set here: Kansas'; }
+  if (!nvLb().pikkit.region) { const v = await nvPikkitGet('/login/validate', null, sid); if (v.status === 200) { const d = v.data || {}; nvLb().pikkit.region = String(d.region_code || nvPkFind(d, 'region_code') || ''); nvLb().pikkit.regionFrom = 'login: region_code ' + JSON.stringify(d.region_code === undefined ? 'missing' : d.region_code) + ', keys ' + Object.keys(d).slice(0, 30).join(' '); nvPikkitSave(); } }
   const pool = [];
   let event = null, rawOdds = null;
   for (const p of players) {
@@ -6644,7 +6722,7 @@ async function nvPkPrice(league, row) {
     let tries = 0, ok = false, bad = '';
     for (; tries < (c ? NV_PK_TRIES - 1 : NV_PK_TRIES); tries++) {
       await new Promise(r => setTimeout(r, c || tries ? (tries ? 1000 : 500) : 0));
-      const bs = await nvPikkitPost('/betslip', { outcomes: legIds.map(id => ({ outcome_id: id, selected: true })), region_code: NV_PIKKIT.region || '' }, sid);
+      const bs = await nvPikkitPost('/betslip', { outcomes: legIds.map(id => ({ outcome_id: id, selected: true })), region_code: nvLb().pikkit.region || '' }, sid);
       if (bs.status === 401 || bs.status === 403) return { why: 'Pikkit refused the session (' + bs.status + '): connect again' };
       const opts = bs.data && bs.data.parlay && Array.isArray(bs.data.parlay.options) ? bs.data.parlay.options : null;
       if (bs.status !== 200 || !opts) { bad = 'Pikkit\'s bet slip answered ' + bs.status + (typeof bs.data === 'string' ? ': ' + bs.data.slice(0, 120) : ''); continue; }
@@ -6685,7 +6763,7 @@ async function nvPkPrice(league, row) {
     return out;
   }).sort((a, b) => (b.x || 0) - (a.x || 0));
   const cand = row.legs.map((L, i) => 'leg ' + (i + 1) + ' (' + want[i] + ') picks on Pikkit: ' + pool.filter(o => nvPkKey(o.L, o.L.who, nfl) === want[i] || nvPkKey(o.L, o.L.who, nfl) === flip(want[i] || '')).map(o => o.id + (o.id === ids[i] ? '*' : '') + ' ' + (o.L.side || '') + ' ' + o.odds + (o.brand ? ' book ' + o.brand : '')).join(' | '));
-  return { books, ids, combos: combos.map(name), seen: ['state sent to Pikkit: ' + JSON.stringify(NV_PIKKIT.region || '') + (NV_PIKKIT.regionFrom ? ' (' + NV_PIKKIT.regionFrom + ')' : '')].concat(cand, raw || []) };
+  return { books, ids, combos: combos.map(name), seen: ['state sent to Pikkit: ' + JSON.stringify(nvLb().pikkit.region || '') + (nvLb().pikkit.regionFrom ? ' (' + nvLb().pikkit.regionFrom + ')' : '')].concat(cand, raw || []) };
 }
 // Pikkit's bet slip answer, kept with a slip to look at (Max, 12-3: only Fanatics priced Sam Merrill's slip, every
 // other book "no price"): its shape, then each book's parlay option and each leg's straight options as sent.
@@ -6726,7 +6804,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
-  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected (My bets, Novig (Pikkit))' });
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected (My bets, Novig (Pikkit))' });
   const { league, wide, key } = req.body || {};
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
   if (!row || !Array.isArray(row.legs) || !row.legs.length) return res.status(404).json({ error: 'that slip is no longer on the board' });
@@ -6824,7 +6902,8 @@ function nvPkWantLines(name) {
   return out;
 }
 async function nvPkLinesRead(name) {
-  const sid = NV_PIKKIT.sid;
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesRead(name));   // the boards' Pikkit prices: the owner's session
+  const sid = nvLb().pikkit.sid;
   const pl = await nvPkPlayer(sid, name);
   if (!pl.id || !pl.odds) return { why: pl.why || 'Pikkit has nothing for ' + name };
   // his picks by stat and line: { o, u } (the side's pick), and how even Pikkit's own two prices are
@@ -6849,7 +6928,7 @@ async function nvPkLinesRead(name) {
   }
   if (!picked.length) return { why: 'Pikkit has no two-way line on ' + name, lines: {} };
   const lines = {}, names = {}, seen = { slips: 0, straight: 0, opts: 0, exch: 0, moved: 0, off: 0, noOdds: 0, noName: 0, status: [] };
-  const region = NV_PK_REGION || NV_PIKKIT.region || '';
+  const region = NV_PK_REGION || nvLb().pikkit.region || '';
   const deep = Math.max(...picked.map(x => x.length));
   for (let j = 0; j < deep; j++) {
     for (const side of ['o', 'u']) {
@@ -6866,7 +6945,7 @@ async function nvPkLinesRead(name) {
         const w = want.find(x => x.id === String(own != null ? own : ids[i]));
         if (!w || !Array.isArray(s.options)) return;
         for (const o of s.options) {
-          const nmx = o.institution_name || o.name || (NV_PIKKIT.books || {})[o.institution_id];
+          const nmx = o.institution_name || o.name || (nvLb().pikkit.books || {})[o.institution_id];
           const bk = nvPkBook(nmx), x = nvPkOdds(o.odds);
           const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
           seen.opts++;
@@ -6896,7 +6975,7 @@ async function nvPkLinesRun() {
   if (NV_PKL_RUN) return;
   NV_PKL_RUN = true;
   try {
-    while (NV_PKL_Q.length && NV_PIKKIT) {
+    while (NV_PKL_Q.length && nvLb().pikkit) {
       const name = NV_PKL_Q.shift(), k = nvNorm(name), urgent = NV_PKL_URG.has(k);
       NV_PKL_URG.delete(k);
       let r;
@@ -6921,7 +7000,8 @@ async function nvPkLinesRun() {
 // and the leg was priced with Pinnacle's own feed alone). Those asked urgently are read first, in the order asked.
 const NV_PKL_URG = new Set();   // nvNorm(name) of the queued players a price waits on
 function nvPkLinesAsk(name, urgent) {
-  if (NV_PK_DOWN && NV_PIKKIT && NV_PK_DOWN.sid === NV_PIKKIT.sid) return false;   // refused: not asked (nor logged) till it answers again
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesAsk(name, urgent));   // the boards' Pikkit prices: the owner's session
+  if (nvLb().down && nvLb().pikkit && nvLb().down.sid === nvLb().pikkit.sid) return false;   // refused: not asked (nor logged) till it answers again
   const k = nvNorm(name), e = NV_PKL.get(k);
   if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000)) return false;   // a failed read is tried again after 10 minutes
   const at = NV_PKL_Q.findIndex(n => nvNorm(n) === k);
@@ -6931,17 +7011,17 @@ function nvPkLinesAsk(name, urgent) {
     NV_PKL_Q.splice(i, 0, name);
     NV_PKL_URG.add(k);
   } else if (at < 0) NV_PKL_Q.push(name);
-  nvPkLinesRun();
+  nvLbRun(nvLbGet('owner'), nvPkLinesRun);   // (the owner's session, whoever's page asked)
   return true;
 }
 // GET /api/nba/pikkit-lines-probe?name=Matas Buzelis: reads the player from Pikkit now and shows what each book posted
 // on his lines, the note of what was read (picks, slips, the books left out and why), or why there is nothing.
 app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
-  if (!nvLedgerAuth(req, res)) return;
-  if (!NV_PIKKIT) return res.status(409).json({ error: 'Pikkit is not connected' });
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the boards' Pikkit prices: the owner's session)
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
   const name = String(req.query.name || '').trim().slice(0, 80);
   if (!name) return res.status(400).json({ error: 'give ?name=' });
-  try { res.json(Object.assign({ name, region: NV_PK_REGION || NV_PIKKIT.region || '' }, await nvPkLinesRead(name))); }
+  try { res.json(Object.assign({ name, region: NV_PK_REGION || nvLb().pikkit.region || '' }, await nvPkLinesRead(name))); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
 // Kept read ahead (Max, 12-3, Buzelis's legs still on Pinny and FD after the change: priced by a pass before it, and
@@ -6949,7 +7029,8 @@ app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
 // those read in the last 5 minutes passed over. A pass or a Fetch then finds him read and doesn't wait.
 const NV_PKL_AHEAD = 12 * 3600 * 1000;   // games starting within 12 hours (was 36: the budget goes to the games about to start)
 function nvPkLinesWarm() {
-  if (!NV_PIKKIT) return;
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesWarm());   // the boards' Pikkit prices: the owner's session
+  if (!nvLb().pikkit) return;
   // (the soonest games first: the read-ahead is paced, a pass over every board takes a while)
   const now = Date.now(), soon = new Map(), add = (n, at) => { const t = Number(at) || Infinity; if (!soon.has(n) || t < soon.get(n)) soon.set(n, t); };
   for (const [bk, B] of NV_BOARDS) {
@@ -6973,7 +7054,7 @@ function nvPkLinesWarm() {
     }
   }
   for (const m of mates) for (const x of seen) if (x.lg === m.lg && nvLastName(x.n) === m.last && (!m.at || !x.at || Math.abs(x.at - m.at) <= 15 * 60000)) add(x.n, x.at);
-  if (NV_PK_DOWN && NV_PK_DOWN.sid === NV_PIKKIT.sid) return;   // refused: nothing asked until the session answers again
+  if (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid) return;   // refused: nothing asked until the session answers again
   let n = 0;
   for (const name of [...soon.keys()].sort((a, b) => soon.get(a) - soon.get(b))) if (nvPkLinesAsk(name)) n++;
   if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + soon.size + ' on the boards (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s)');
@@ -6984,7 +7065,7 @@ process.env.SHARP_PK_KEY = NV_SHARP_KEY;   // the scans' processes are started w
 process.env.SHARP_PK_URL = 'http://127.0.0.1:' + PORT;
 app.get('/api/internal/pikkit-lines', async (req, res) => {
   if (!nvSame(String(req.get('x-sharp-key') || ''), NV_SHARP_KEY)) return res.status(403).json({ error: 'not for outside use' });
-  if (!NV_PIKKIT) return res.json({ off: true });
+  if (!nvLb().pikkit) return res.json({ off: true });
   const name = String(req.query.name || '').trim().slice(0, 80), k = nvNorm(name);
   if (!k) return res.status(400).json({ error: 'no name' });
   const wait = Math.max(0, Math.min(15000, Number(req.query.wait) || 0));
@@ -7047,7 +7128,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
       for (const x of Bx.rows.values()) if (Array.isArray(x.legs) && x.legs.length && !(x.starts && x.starts <= Date.now()) && nvSlipSig(x) === sig && (!alt[bk] || (x.at || 0) > (alt[bk].row.at || 0))) alt[bk] = { league: lg, row: x };
     }
     // (a board lists only its last scan's slips: else the row an open bet on that book was made on, its markets the same)
-    if (sig) for (const b of Object.values(NV_LEDGER)) {
+    if (sig) for (const b of Object.values(nvLbFor(acct).ledger)) {
       const bk = b && b.book, x = b && b.row;
       if (!bk || bk === book || alt[bk] || !ask.includes(bk) || b.res || !x || !Array.isArray(x.legs) || !x.legs.length || x.book !== bk || (x.starts && x.starts <= Date.now()) || nvSlipSig(x) !== sig) continue;
       alt[bk] = { league: String(b.board || ''), row: x };

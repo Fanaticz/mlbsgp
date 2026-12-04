@@ -1547,9 +1547,9 @@ function bets(body) {
   if (body && body.del) ledger({ del: String(body.del) });
   ledgerNotes();
 }
-// The owner's bets are also kept on the server for good, for the Bet history page (Max, 12-1: save all the
-// Kalshi and Novig bets, then review them). Only a device that holds the Kalshi passcode sends its notes:
-// anyone else's stay on their device, as before. A note the Bet button made is not sent (the server kept
+// Each account's bets are also kept on the server for good, for the Bet history page (Max, 12-1: save all the
+// Kalshi and Novig bets, then review them): the owner's, and a Kalshi group member's in their own ledger (12-4).
+// Only a device that holds a Kalshi passcode sends its notes: anyone else's stay on their device, as before. A note the Bet button made is not sent (the server kept
 // that bet itself). Sent when the list changes and once when the page opens.
 let LEDGER_SENT = "";
 function ledger(body) {

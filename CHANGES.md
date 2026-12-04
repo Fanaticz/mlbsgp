@@ -10,6 +10,12 @@
 
 ## 2026-12-04 session (branch `claude/clever-keller-m42aed`, not on `main`)
 
+- **Each person's own bets and Pikkit** (Max, 12-4: "let's let people log in to their own Pikkit as well. Some of them like the tracking"; "We need to add user id in bet database"). Details: `docs/kalshi_group_plan.md`, "Each person's own bets".
+  - Every Kalshi group member has their own Bet history, Open bets and Pikkit connection. Members' notes, Bet button buys, Pikkit sync, and Kalshi/Polymarket history and settlements go in their own ledger, read with their own keys. The owner's files and pages are unchanged.
+  - The database's `bets` table has an `acct` column (`owner` or the member's id) and is keyed by `(acct, id)`. Existing rows become the owner's on the first start.
+  - Pikkit's request budget stays one for the server. A session that Pikkit refuses is paused on its own.
+  - A member taken out of the group loses their ledger, their Pikkit session, and their database rows.
+  - Check: `node scripts/bet_books_e2e.js` (and `BETBOOKS_PG=...` for the database part).
 - **Kalshi group** (Max, 12-4: "a group of us are all using the tool. We must share scans"). Plan, routes and tests: `docs/kalshi_group_plan.md`. Off until `KALSHI_VAULT_KEY` is set, and with no members everything behaves as before.
   - Each member joins from an invite link with their own Kalshi passcode and Kalshi key, and optionally a Polymarket key. Each key is checked with Kalshi or Polymarket before it is saved, encrypted, and never sent back.
   - A group tab's pass is split by game between every pooled key, one process a key (`--shard i/n`), so no game is asked twice. The tab line shows the pooled week, yours, and whose keys the next pass uses.
