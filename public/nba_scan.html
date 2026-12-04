@@ -192,7 +192,7 @@
   .pc.over .pbar i { background:var(--accent); }
   .pc .prest { margin-top:5px; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pc .prest b { color:var(--pos); font-variant-numeric:tabular-nums; }
-  body.nobets .pc .p2, body.nobets .pc .pbar, body.nobets .pc .prest, body.nobets .slip .sin { display:none; }
+  body.nobets .pc .p2, body.nobets .pc .pbar, body.nobets .pc .prest, body.nobets .slip .sin, body.nobets .slip .kmine { display:none; }
   /* A slip is a line of columns under one row of column names (.shead), on every screen (Max, 12-1: easier
      columns, fewer words; then, the same day: only seeing 2 bets at once is bad; still so zoomed in). A wide
      screen has the buttons in the line too. A narrower one has five columns (the bet, price, fair, bet size,
@@ -208,6 +208,7 @@
   .slip .slab { display:block; font-size:15px; font-weight:600; }
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
+  .slip .kmine { display:block; color:var(--muted); font-size:12px; } .slip .kmine b { color:var(--txt); font-weight:600; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .slip .c b { display:block; font-size:15px; font-weight:600; }
   .slip .c small { display:block; color:var(--muted); font-size:11.5px; }
@@ -383,7 +384,7 @@
     .row.slip, .shead { grid-template-columns:minmax(0,1fr) 54px 40px 46px 56px; column-gap:6px; padding:6px 9px 7px 10px; --sact:92px; }
     .shead { position:sticky; padding-top:4px; padding-bottom:3px; font-size:9px; }
     .slip .slab { font-size:12.5px; line-height:1.3; }
-    .slip .csub { margin-top:0; font-size:10px; }
+    .slip .csub { margin-top:0; font-size:10px; } .slip .kmine { font-size:10.5px; }
     .slip .c b { font-size:12.5px; line-height:1.3; }
     .slip .c small { font-size:10px; }
     .slip .evb { padding:0 5px; border-radius:5px; font-size:12px; line-height:16px; vertical-align:top; }
@@ -1004,9 +1005,6 @@ function kposLabel(h) {
     return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
   return shortLegs(parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || ""));
 }
-// The price a held Kalshi bet was taken at, after its dollars on a card's line (Max, 12-1: for bets taken, say
-// "$200 (3.24x), Kalshi: 15+ ..."): a contract pays $1, so it is the contracts held over the dollars in.
-const kposAt = h => h.cost > 0 && h.contracts > 0 ? ` (${ax(h.contracts / h.cost)})` : "";
 const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 // One bankroll (Max, 11-28: same risk, it's all one bankroll): what is on a player counts against his QK $
 // whichever book it is on. Novig has no account to read, so its side is this device's "I bet this" notes.
@@ -1017,17 +1015,43 @@ let FBETS = [];
 // flagged "I bet" holds $0 here until then (Max, 12-3: "that doesn't mean I did for $200 ... just flagged").
 let SYNCED = {};
 const fileOn = name => total(FBETS.filter(b => plain(b.player).includes(name)));
-// What is on a name off Kalshi, a line a bet (Max, 12-2, "$642 on Novig slips not listed here": "Why can't we
-// list slips here???"): this device's notes on slips the card does not show (keys: the slips it does), and the
-// tracker's picture's bets. Each with its dollars, its price and its legs.
-function novLines(name, keys, pages) {
-  // (one wording for every line, the board's own: "over 2.5 threes · over 16.5 points" reads "3+ 3PM · 17+ PTS",
-  // as a note's "17+ PTS" does; Max, 12-2: "Make these consistent")
-  const words = t => shortLegs(t);
-  const line = (stake, x, book, label) => `<div class="prest"><b>${usd(stake)}</b>${x > 1 ? ` (${ax(Number(x))})` : ""}, ${book}: ${esc(words(label) || "a slip with no legs kept")}</div>`;
-  const notes = liveBets().filter(b => b.stake > 0 && pages(b) && plain(b.player).includes(name) && !keys.has(b.key));   // (a flag with no dollars yet is not listed)
-  return notes.map(b => line(b.stake, b.x, POLY(b.board) ? "Polymarket" : PX(b.board) ? "ProphetX" : "Novig", b.label)).join("") +
-    FBETS.filter(b => plain(b.player).includes(name)).map(b => line(b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label)).join("");   // (Pikkit's ProphetX bets too, since 12-3)
+// A player's bets are shown on their slips, not listed in his card's header (Max, 12-4, of Compare: "Don't show the bets I
+// took for him under him if the card is below it. Let me see it on that card", then "Do the same on the Kalshi tab", then
+// "Do it everywhere. Idk if I even want them listed out if card can't be priced. Remove it"). The header keeps the total
+// in on him; a bet with no slip on the open card is counted there and not listed. placeBets puts each bet the slip's own
+// lines don't already show (a Kalshi slip's holding, a note on the slip's own key) on the slip it is (KMINE, by slip;
+// kslip and nslip show it). Matched by the other book's combo on the slip (row.books), by the markets, by a Novig note's
+// legs' Novig ids (a Kalshi slip's legs carry Novig's id for the same line, L.nv), or by the legs' words with the player's
+// name taken out ("Zaccharie Risacher 10+ points" is "10+ PTS"; a Kalshi holding's words come from its markets' tickers,
+// kposLabel, as Kalshi's own titles have no stat).
+const KMINE = new Map();
+const sigOf = (s, who) => { const n = String(who || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return String(window.legText(s || "")).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (n) x = x.split(n).join(" ");
+    return x.replace(/[^a-z0-9.+ ]/g, " ").replace(/\s+/g, " ").trim(); }).filter(Boolean).sort().join("|"); };
+const sameLegs = (label, c, who) => { const a = sigOf(label, who); return !!a && a === sigOf(c.label, who); };
+const noteLegs = (b, c) => { const ids = b.row && Array.isArray(b.row.legs) ? b.row.legs.map(L => L.id).filter(Boolean) : [];
+  const nv = (c.legs || []).map(L => L.nv || L.id).filter(Boolean);
+  return ids.length > 1 && ids.length === nv.length && ids.every(i => nv.includes(i)); };
+const kmineLine = (v, x, bk) => `<small class="kmine">Also in: <b>${usd(v)}</b>${x > 1 ? ` at ${ax(Number(x))}` : ""} · ${bk}</small>`;
+const posOnSlip = (h, c, who) => { const bk = h.bk === "Polymarket" ? "polymarket" : "kalshi", e = (c.books || {})[bk] || {};
+  return (!!e.combo && e.combo === h.ticker) || (c.book === bk && !!c.combo && c.combo === h.ticker) ||
+    held(c).includes(h) ||
+    sameLegs(h.bk ? h.title : kposLabel(h), c, who); };
+function placeBets(head, slips, card) {
+  if (isShut(card)) return;
+  const name = plain(head.player || ""), who = head.player;
+  if (name.length < 5) return;
+  const put = (test, v, x, bk) => { const c = slips.find(test); if (c) KMINE.set(rk(c), (KMINE.get(rk(c)) || []).concat(kmineLine(v, x, bk))); };
+  // the accounts' holdings on him, but one a Kalshi or Polymarket slip of the card holds (its In column says it)
+  for (const h of KPOS.concat(PPOS).filter(x => x.contracts > 0 && plain(x.title).includes(name)))
+    if (!slips.some(c => (c.book === "kalshi" || c.book === "polymarket") && held(c).includes(h)))
+      put(c => posOnSlip(h, c, who), h.cost, h.cost > 0 ? h.contracts / h.cost : 0, h.bk || "Kalshi");
+  // this device's notes (Novig, Polymarket, ProphetX), but one on a slip's own key (that slip's In column says it)
+  const keys = new Set(slips.map(c => c.key));
+  for (const b of liveBets().filter(b => b.stake > 0 && NOTED(b) && !(PPOS_OK && POLY(b.board) && b.via === "button") && plain(b.player).includes(name) && !keys.has(b.key)))
+    put(c => noteLegs(b, c) || sameLegs(b.label, c, who), b.stake, b.x, POLY(b.board) ? "Polymarket" : PX(b.board) ? "ProphetX" : "Novig");
+  for (const b of FBETS.filter(b => plain(b.player).includes(name))) put(c => sameLegs(b.label, c, who), b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig");
 }
 const novigOn = c => { if (!c.player || String(c.id).includes("+")) return 0;
   const name = plain(c.player);
@@ -1063,13 +1087,12 @@ function ncard(head, slips, card) {
     over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
     togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
     cap > 0 ? `${pin} · QK ${d(cap)} is on` : pcUnpriced(slips) ? `${pin} · not priced by the last Fetch` : `${pin} · no slip here is above fair now`;
-  const listed = slips.reduce((t, c) => t + total(liveBets().filter(b => b.key === c.key)), 0);
-  const more = k.h.map(x => `<div class="prest" title="${esc(x.title)}"><b>${usd(x.cost)}</b>${kposAt(x)}, ${x.bk || "Kalshi"}: ${esc(x.bk ? shortLegs(x.title) : kposLabel(x))}</div>`).join("") +
-    (k.nov - listed > 0.5 ? novLines(plain(head.player || ""), new Set(slips.map(c => c.key)), NOTED) : "");
+  // his bets go on their slips (placeBets), none listed here
+  placeBets(head, slips, card);
   return pcOpen(card, over) +
     `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
-    (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + more + pcFold(card, slips) + `</div>` +
+    (k.on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * k.on / cap))}%"></i></div>` : "") + pcFold(card, slips) + `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => nslip(c, k.on, i === slips.length - 1)).join(""));
 }
 // A slip's columns, the same on every card page (Max, 12-1: redesign the columns to be easier, like Vulture's
@@ -1097,7 +1120,7 @@ function slipCells(c, o) {
   const rTag = rs.length ? `<span class="rused" title="${rs.length > 1 ? "The correlation of each pair of legs" : "The correlation of the two legs"} the fair value was built with">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>` : null;
   // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
   // has ↻ and Discord on the line of buttons under the numbers.
-  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small></div>` +
+  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small>${o.mine || ""}</div>` +
     `<div class="sact">${o.re || ""}</div>` +
     `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ghost ? "was" : c.ev >= 0 ? "pos" : "neg"}"${c.ghost ? ` title="EV when last priced: the last Fetch did not price this slip"` : ""}>${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +
@@ -1136,7 +1159,7 @@ function nslip(c, on, last) {
   // ProphetX's ↻ is every board's since 12-3 (Max: "dont treat any board different than the other"): the slip priced again on its own board
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { room: qk ? left : NaN, book, price: c.stub ? (c.nox ? "" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x)), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
+    slipCells(c, { mine: (KMINE.get(rk(c)) || []).join(""), room: qk ? left : NaN, book, price: c.stub ? (c.nox ? "" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x)), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
     (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more + pkLine(c) +
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
@@ -1298,15 +1321,12 @@ function kcard(head, slips, card) {
     over ? `<span class="pin">${usd(on)}</span> in · <b class="pov">${d(on - cap)} over</b> ${HIS()} QK ${d(cap)}` :
     togo > 0 ? `<span class="pin">${usd(on)}</span> in of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` :
     cap > 0 ? `<span class="pin">${usd(on)}</span> in · ${HIS()} QK ${d(cap)} is on` : pcUnpriced(slips) ? `<span class="pin">${usd(on)}</span> in · not priced by the last Fetch` : `<span class="pin">${usd(on)}</span> in · no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now`;
-  // what is in on him that no line below shows
-  const off = koff(head), nov = novigOn(head), rest = on - slips.reduce((t, c) => t + kbetOn(c), 0) - off.reduce((t, h) => t + h.cost, 0) - nov;
-  const more = off.map(h => `<div class="prest" title="${esc(h.title)}"><b>${usd(h.cost)}</b>${kposAt(h)}, ${h.bk || "Kalshi"}, not on the board: ${esc(shortLegs(h.title))}</div>`).join("") +
-    (nov > 0 ? novLines(plain(head.player || ""), new Set(), b => pageOf(b.board) === "novig") : "") +
-    (rest > 0.5 ? `<div class="prest"><b>${usd(rest)}</b> on slips not listed here (hidden, filtered out, or a slip with a teammate)</div>` : "");
+  // his bets on other books go on their slips (placeBets), none listed here
+  placeBets(head, slips, card);
   return pcOpen(card, over) +
     `<div class="p1"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcChev(card, slips)}</div>` +
     (p2 ? `<div class="p2">${p2}</div>` : "") +
-    (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + more + pcFold(card, slips) + `</div>` +
+    (on > 0 && cap > 0 ? `<div class="pbar"><i style="width:${Math.min(100, Math.round(100 * on / cap))}%"></i></div>` : "") + pcFold(card, slips) + `</div>` +
     (isShut(card) ? "" : slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join(""));
 }
 // A Kalshi slip's legs on Novig (Max, 11-28: and then link to Novig): each leg carries Novig's id for the same
@@ -1338,7 +1358,7 @@ function kslip(c, first, last) {
   const nv = allBooks() ? "" : novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
   return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-    slipCells(c, { room: can ? stake : NaN, book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? axc(c.slip_x) : nvLink(c, axc(c.slip_x)), other: nv, inn, re,
+    slipCells(c, { mine: (KMINE.get(rk(c)) || []).join(""), room: can ? stake : NaN, book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? axc(c.slip_x) : nvLink(c, axc(c.slip_x)), other: nv, inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${shortLegs(o.label)} at ${ax(o.slip_x)}`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
         c.ghost ? "not priced by the last Fetch" : age(c)] }) +
@@ -1864,6 +1884,7 @@ function render() {
   // Each book's holdings no row on the board is: on the Polymarket tab every Kalshi combo, and the other way round.
   KOFF = KPOS.filter(h => h.contracts > 0 && h.legs.length && !onBoard.has(legKey(h.legs)))
     .concat(PPOS.filter(h => h.contracts > 0 && !pmOn.has(h.ticker) && !(h.legs.length && onPoly.has(legKey(h.legs)))));
+  KMINE.clear();   // the other books' bets each card puts on its slips (kcard), drawn again below
   document.body.classList.toggle("kn", KNBA() || NC());
   document.body.classList.toggle("ncp", NC());
   const open = live.concat(GHOSTS).filter(c => !c.starts || c.starts > nowMs);
