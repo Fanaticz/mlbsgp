@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-04 session (Kalshi and ProphetX NHL: highly correlated teammates only)
+Max, 12-4: "We can't scan 1,900 pairs. 3 bets each. Can you adjust to only scan highly correlated players".
+
+- **The smallest shrunk r for a teammates' slip is 0.40, was 0.20** (`scan_kalshi.py`: new `NHL_MATE_R`, the default of
+  `--mate-r`; `scan_prophetx.py` `nhl_candidates()` reads the same constant, so ProphetX NHL keeps the Kalshi rule).
+  The teammates fix below priced linemates higher, so at 0.20 the league's pairs that clear every cut (15+ games,
+  one line for 50%+, own r 0.25+) went from 353 to 481, and their slips from 1,279 to 1,905. With the new file:
+
+  | Cut | Pairs | Slips |
+  | --- | --- | --- |
+  | 0.20 | 481 | 1,905 |
+  | 0.30 | 216 | 883 |
+  | 0.35 | 138 | 548 |
+  | 0.40 | 72 | 296 |
+
+  0.40 is about two pairs a team, the top line together. The other caps are unchanged: two slips a pair, three a
+  skater, sixty a pass, none past +1000. In the backtest, pairs with 70%+ of their time together still hit about
+  1.05 times the new model's chance, so these slips stay on the safe side.
+- The Kalshi NHL and ProphetX NHL explainers (`public/nba_scan.html`) say +0.40.
+- The Novig NHL board (`scan.py`, its own `--mate-r` 0.20) is unchanged: it prices off Novig's book without asking
+  for quotes, up to three slips a skater.
+
+**Checked:** the counts above, from today's live teammates file and the fixed builder's output on the repo's logs;
+`py_compile`; `scan_kalshi.py --help`; `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`python3 scripts/kalshi_shard_check.py`, `python3 scripts/prophetx_http_check.py`, `python3 scripts/corr_fix_check.py`
+all pass. **Not checked:** a live pass; the count on a given night depends on which games are on and which legs
+Kalshi lists.
+
 ## 2026-12-04 session (NHL teammates: linemates priced as linemates)
 Max, 12-4: "Fix nhl bug", after the NHL review below found the teammate prior ignored who plays on a line together.
 

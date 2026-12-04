@@ -1990,6 +1990,11 @@ NHL_WORD = {"g": "goal", "ast": "assist", "pts": "point"}
 # also assist and goals & points and points for high points players, like McDavid & Leon, maybe Bouchard):
 # a 2+ points leg is asked only where Kalshi lists it and its fair value is --lo or better, which only the
 # high scorers' is. Assists + assists runs 0.05 to 0.10, under the cut.
+# The smallest shrunk r a teammates' slip needs (--mate-r; Max, 12-4: "We can't scan 1,900 pairs. 3 bets each. Can
+# you adjust to only scan highly correlated players"). It was 0.20. The 12-4 teammates fix (nhl_fetch_correlations
+# line_prior) priced linemates higher, and at 0.20 the league's pairs that clear the cuts went from 353 to 481
+# (1,279 to 1,905 slips). At 0.40 it is 72 pairs and 296 slips: about two a team, the top line together.
+NHL_MATE_R = 0.40
 NHL_KINDS = ((("g", 0.5), ("ast", 0.5)), (("g", 0.5), ("pts", 0.5)), (("pts", 0.5), ("pts", 0.5)),
              (("g", 0.5), ("pts", 1.5)), (("pts", 1.5), ("pts", 0.5)), (("pts", 1.5), ("pts", 1.5)))
 
@@ -2021,7 +2026,7 @@ def nhl_candidates(a):
     that plays together (nhl_together: the same line or defence pair for --line-share of their 5-on-5
     minutes; we can get most things from MoneyPuck) with --mate-games or more games together this season
     and last (nhl_teammate_correlations.json, 15 at the least), and only a slip whose own r on their
-    games is --nhl-own or better and whose shrunk r is --mate-r or better. A pair's --per-pair slips
+    games is --nhl-own or better and whose shrunk r is --mate-r (NHL_MATE_R, 0.40) or better. A pair's --per-pair slips
     with the most lift over unrelated legs, each skater in at most --per, at most --max a pass.
     12-3's look: Evangelista 1+ assist with Hischier 1+ goal at 9.22x on Robinhood (Kalshi's combo), fair
     7.7x at their r of 0.23: Kalshi's makers price teammates near unrelated. Each leg is the tighter of
@@ -3566,7 +3571,7 @@ def main():
     # were refused, 429). At 0.10 and three it was 125 slips on the 12-1 slate, a fifth of the tab's 660; now about 45. A slip
     # under 0.15 has about 6% of lift over unrelated legs, less than a maker's margin and the fee.
     ap.add_argument("--stock-r", type=float, default=0.15, help="nbastk: smallest r for a steals / blocks slip")
-    ap.add_argument("--mate-r", type=float, default=0.20, help="nhl: smallest shrunk r for two teammates' slip")
+    ap.add_argument("--mate-r", type=float, default=NHL_MATE_R, help="nhl: smallest shrunk r for two teammates' slip (0.40: the highly correlated only)")
     ap.add_argument("--nhl-own", type=float, default=0.25,
                     help="nhl: smallest r the pair's own games give for the slip, before it is shrunk (they play together)")
     ap.add_argument("--mate-games", type=int, default=15, help="nhl: games together, this season and last, a pair needs (15 at the least: the data's floor)")

@@ -353,7 +353,7 @@ def nhl_candidates(a):
     import argparse as ap_
     kal.kalshi_props, kal.nhl_kalshi_teams = px_nhl_props, px_nhl_teams
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
-                      nhl_two=0.25, line_share=0.50, mate_games=15, mate_r=0.20, nhl_own=0.25, per_pair=2, per=3,
+                      nhl_two=0.25, line_share=0.50, mate_games=15, mate_r=kal.NHL_MATE_R, nhl_own=0.25, per_pair=2, per=3,
                       max=a.max if a.max is not None else 60, nhl_max_fair=1000.0)
     cs, d = kal.nhl_candidates(b)
     for c in cs:
