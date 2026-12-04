@@ -31,6 +31,8 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import novig  # noqa: E402  norm, american
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
+import sgp  # noqa: E402  devig_worst
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 FD = "https://sbapi.nj.sportsbook.fanduel.com/api"
@@ -79,11 +81,13 @@ def fd_events(league="nba"):
 
 
 def _pair(d, stat, line, side, q):
-    """Collect a two-way main line; once both sides are in, store its devig."""
+    """Collect a two-way main line; once both sides are in, store its devig: the Over's worst case
+    (sgp.devig_worst), as every leg's is. It was the multiplicative share, kinder to the Over the
+    ladder is shifted up from."""
     m = d.setdefault("_m:" + stat, {})
     m[side] = (line, q)
     if "over" in m and "under" in m and m["over"][0] == m["under"][0]:
-        d["main:" + stat] = [m["over"][0], m["over"][1] / (m["over"][1] + m["under"][1]), m["over"][1] + m["under"][1] - 1]
+        d["main:" + stat] = [m["over"][0], sgp.devig_worst(m["over"][1], m["under"][1])[0], m["over"][1] + m["under"][1] - 1]
 
 
 def fd_game_nfl(event_id):
@@ -299,8 +303,6 @@ def check(ladders, player, stat, line):
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
-    import sgp
     _, by = sgp.load()
     hits = [n for n in by if sys.argv[1].lower() in n.lower()]
     if len(hits) != 1:

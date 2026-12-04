@@ -89,8 +89,10 @@ def board():
             if kind == "moneyline":
                 by = {p.get("designation"): p.get("price") for p in prices}
                 if all(isinstance(by.get(k), (int, float)) for k in ("home", "draw", "away")):
-                    tot = sum(implied(by[k]) for k in ("home", "draw", "away"))
-                    g["ml"] = {k: (implied(by[k]) / tot, int(by[k])) for k in ("home", "away")}
+                    # worst case over the three, as every two-way leg is (it was the multiplicative share, the
+                    # kindest of the devigs to an underdog's win)
+                    fh, _, fa = sgp.devig_worst_n([implied(by[k]) for k in ("home", "draw", "away")])
+                    g["ml"] = {"home": (fh, int(by["home"])), "away": (fa, int(by["away"]))}
             elif kind == "total" and line is not None and two_way(prices):
                 g["goals"][float(line)] = two_way(prices)
         elif kids.get(mid) in games and kind == "team_total" and mk.get("side") in ("home", "away") \

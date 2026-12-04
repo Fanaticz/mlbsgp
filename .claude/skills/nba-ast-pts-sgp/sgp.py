@@ -175,6 +175,36 @@ def devig_worst(po, pu):
     return min(c[0] for c in cands), min(c[1] for c in cands)
 
 
+def devig_worst_n(ps):
+    """devig_worst for a market of any number of outcomes (a soccer
+    moneyline's home, draw and away): each outcome the lowest of the
+    multiplicative, additive, power and Shin devigs. A book at or under 100%
+    is kept as is. The additive one is left out when it takes an outcome to
+    0 or below (a long shot in a heavily vigged book)."""
+    ps = [float(p) for p in ps]
+    s, n = sum(ps), len(ps)
+    if s <= 1 + 1e-9 or n < 2 or min(ps) <= 0:
+        return ps
+    cands = [[p / s for p in ps]]
+    add = [p - (s - 1) / n for p in ps]
+    if min(add) > 0:
+        cands.append(add)
+    lo, hi = 1.0, 20.0
+    for _ in range(100):
+        k = (lo + hi) / 2
+        lo, hi = (k, hi) if sum(p ** k for p in ps) > 1 else (lo, k)
+    cands.append([p ** k for p in ps])
+
+    def shin(z, q):
+        return (math.sqrt(z * z + 4 * (1 - z) * q * q / s) - z) / (2 * (1 - z))
+    lo, hi = 0.0, 0.5
+    for _ in range(100):
+        z = (lo + hi) / 2
+        lo, hi = (z, hi) if sum(shin(z, p) for p in ps) > 1 else (lo, z)
+    cands.append([shin(z, p) for p in ps])
+    return [min(c[i] for c in cands) for i in range(n)]
+
+
 def sides(leg):
     """(p_over, p_under, over_implied, under_implied). With both prices, each
     side is the worst-case devig (devig_worst); with one, the other side is

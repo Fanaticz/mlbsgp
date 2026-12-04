@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-04 session (worst-case devig: tennis, soccer moneyline, a book's main line)
+Max, 12-4: "Fix those 3" (the three devig findings of the overnight sweep left for him to decide).
+
+- **Tennis** (`novig-tennis-scan/tennis.py tables`, `slips`). The model was fitted to the favourite's worst-case moneyline, the Over's and the favourite's cover. The other side of each came out as its complement, which is that side's *best* case. So the underdog's win in `dog_ml_over`, the Under in `fav_ml_under` / `fav_games_under` and the underdog's cover in `dog_games_over` were priced generously. Now each slip is fitted to its own legs' sides (`dog_win`, `under`, `dog_cover`), each at its worst case. Fits are cached by their inputs, so a slip shape that shares sides shares a fit; a match now takes three fits on its main lines, not one.
+  - Example: −300/+250, total and spread near even. The underdog's win reads 0.2637 (its worst case), not 0.2759. Underdog ML + Over 21.5 fair 0.1693, not 0.1751.
+  - The trim (`tennis_model_check.json`) is not rerun. It was measured on counted results, which carry no vig, so the side the fit takes does not change it.
+- **Soccer moneyline** (`pinnacle.py board`; new `sgp.devig_worst_n`): Pinnacle's home/draw/away was devigged by the multiplicative share, the kindest devig to an underdog's win. Now each of the three is the lowest of the multiplicative, additive, power and Shin devigs, as every two-way leg is. At −150/+280/+400 the away win is 0.179, not 0.188. On two ways `devig_worst_n` is `devig_worst`.
+- **A book's two-way main line** (`books.py _pair`, the NFL ladder's fallback when Novig's own main line is not tight): the multiplicative share, now the Over's worst case (`sgp.devig_worst`). An Over at 0.45 / Under 0.60 reads 0.423, not 0.429.
+- **Checked**: new `python3 scripts/devig_worst_check.py` (all three; the tennis and main-line cases fail on the old code). `smoke_soccer_epl.py`, `smoke_soccer_sweep.py`, `py_compile` on the skills.
+- **Not checked**: against live Pinnacle or Novig; not a full tennis scan (about 3x the fitting time of before, by hand only).
+
 ## 2026-12-04 session (overnight bug sweep, branch `claude/relaxed-ramanujan-00t237`, not on `main`)
 Max, 12-4: "I'm about to go to bed but spend up as many agents as you need and look for any bugs or improvements you think we can make."
 

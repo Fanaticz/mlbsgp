@@ -82,7 +82,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NBA first dunk | `node scripts/nba_first_dunk_check.js` |
 | MLB / DraftKings client | `node scripts/smoke_fv_fallback.js`, `python3 scripts/smoke_dk_tls_rotation.py`, `python3 scripts/smoke_dk_price_breaker.py`, `python3 scripts/smoke_dk_proxy_mint.py`, `python3 scripts/dk_match_check.py` |
 | ProphetX | `python3 scripts/prophetx_http_check.py` |
-| Soccer | `python3 scripts/smoke_soccer_epl.py`, `python3 scripts/smoke_soccer_sweep.py` |
+| Soccer, tennis, devig | `python3 scripts/smoke_soccer_epl.py`, `python3 scripts/smoke_soccer_sweep.py`, `python3 scripts/devig_worst_check.py` |
 | Any Python | `python -m py_compile scripts/*.py build_*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |
 
 `TESTING.md` has the expected last line of most of these. `scripts/tennis_model_check.py` rewrites

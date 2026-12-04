@@ -304,15 +304,26 @@ def matches(want):
     return sorted(out, key=lambda g: g["starts"]), skipped
 
 
-def tables(g, tl, sl):
+def tables(g, tl, sl, dog_win=False, under=False, dog_cover=False):
     """The match's score tables fitted to Pinnacle's moneyline and to its
     prices on this total and this spread: a slip is priced from a fit to
     its own two lines, so the model's shape matters only for how the legs
-    go together, not for where each leg sits."""
-    if (tl, sl) not in g["fits"]:
-        fits = fit(g["ml"][g["fav"]][1], tl, g["totals"][tl]["over"][1], sl, g["spreads"][sl]["fav"][1])
-        g["fits"][(tl, sl)] = ([f[3] for f in fits if f[0] <= fits[0][0] + FIT_SLACK], fits[0][0])
-    return g["fits"][(tl, sl)]
+    go together, not for where each leg sits.
+
+    Each price is Pinnacle's worst-case no-vig chance of one side, so the two
+    sides of a line add to less than 1. The model is fitted to the side the
+    slip is on: dog_win, under and dog_cover fit it to the underdog's win, the
+    Under and the underdog's cover (as 1 - that). Fitted to the favourite's
+    side alone, the other side came out as its complement, its best case: the
+    underdog's win at -300/+250 read 0.276 against a worst case of 0.264."""
+    p_win = 1 - g["ml"][g["dog"]][1] if dog_win else g["ml"][g["fav"]][1]
+    p_over = 1 - g["totals"][tl]["under"][1] if under else g["totals"][tl]["over"][1]
+    p_cover = 1 - g["spreads"][sl]["dog"][1] if dog_cover else g["spreads"][sl]["fav"][1]
+    k = (tl, sl, round(p_win, 6), round(p_over, 6), round(p_cover, 6))
+    if k not in g["fits"]:
+        fits = fit(p_win, tl, p_over, sl, p_cover)
+        g["fits"][k] = ([f[3] for f in fits if f[0] <= fits[0][0] + FIT_SLACK], fits[0][0])
+    return g["fits"][k]
 
 
 def slips(g, sls, tls, ml=True):
@@ -325,13 +336,14 @@ def slips(g, sls, tls, ml=True):
         for sl in sls:
             if sl not in g["spreads"]:
                 continue
-            out.append(("dog_games_over", f"{g['dog']} {sl:+g} games + Over {tl}", [g["spreads"][sl]["dog"], over], (tl, sl),
+            # (the fit's sides are the slip's own: see tables)
+            out.append(("dog_games_over", f"{g['dog']} {sl:+g} games + Over {tl}", [g["spreads"][sl]["dog"], over], (tl, sl, False, False, True),
                         lambda w, n, a, b, sl=sl, tl=tl: a - b < sl and a + b > tl))
-            out.append(("fav_games_under", f"{g['fav']} {-sl:+g} games + Under {tl}", [g["spreads"][sl]["fav"], under], (tl, sl),
+            out.append(("fav_games_under", f"{g['fav']} {-sl:+g} games + Under {tl}", [g["spreads"][sl]["fav"], under], (tl, sl, False, True, False),
                         lambda w, n, a, b, sl=sl, tl=tl: a - b > sl and a + b < tl))
         if ml:
-            out.append(("fav_ml_under", f"{g['fav']} ML + Under {tl}", [g["ml"][g["fav"]], under], (tl, g["sl"]), lambda w, n, a, b, tl=tl: w and a + b < tl))
-            out.append(("dog_ml_over", f"{g['dog']} ML + Over {tl}", [g["ml"][g["dog"]], over], (tl, g["sl"]), lambda w, n, a, b, tl=tl: (not w) and a + b > tl))
+            out.append(("fav_ml_under", f"{g['fav']} ML + Under {tl}", [g["ml"][g["fav"]], under], (tl, g["sl"], False, True, False), lambda w, n, a, b, tl=tl: w and a + b < tl))
+            out.append(("dog_ml_over", f"{g['dog']} ML + Over {tl}", [g["ml"][g["dog"]], over], (tl, g["sl"], True, False, False), lambda w, n, a, b, tl=tl: (not w) and a + b > tl))
     rows = []
     for shape, label, legs, at, f in out:
         ts, miss = tables(g, *at)
