@@ -1760,15 +1760,6 @@ function lbetLine(c) {
     nvLink(c, `Open on Novig at ${ax(c.slip_x)}`).replace('class="nv"', 'class="nv nbtn"');
   return `<div class="betform kbetrow" style="grid-column:1 / -1">${btn}<span class="kother">${esc(other)}</span><span class="kmsg">${esc(msg)}</span></div>`;
 }
-// The same, spelt out in the opened row.
-const kalTech = c => {
-  if (c.book === "kalshi" || c.book === "polymarket" || !(c.kalshi_x || c.kalshi_why)) return null;
-  const link = /^https:\/\/kalshi\.com\//.test(c.kalshi_url || "") ? ` · <a href="${esc(c.kalshi_url)}" target="_blank" rel="noopener" style="color:inherit">its game on Kalshi ↗</a>` : "";
-  if (!c.kalshi_x) return `${esc(kwhy(c))}${link}`;
-  const d = c.kalshi_x / c.slip_x - 1;
-  return `Kalshi pays ${ax(c.kalshi_x)} for the same slip (Yes at ${(c.kalshi_quote * 100).toFixed(1)}¢ before its fee; ${pct(c.kalshi_ev)} at this fair value): ` +
-    (kalBetter(c) ? `<b style="color:var(--pos)">${(100 * d).toFixed(1)}% more than Novig</b>` : d < -0.0005 ? `${(-100 * d).toFixed(1)}% less than Novig` : "the same as Novig") + link;
-};
 
 // What auto-scan is doing, for the status line.
 function autoLine() {

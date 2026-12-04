@@ -304,7 +304,6 @@ let SW = {};            // per-game season weights (recency tilt), from the data
 const gw = g => SW[g.s] || 0;
 let SHOW_SHORT = true;   // include games flagged `short` (low minutes) in box stats + prop builder, as the r values do
 const logOf = p => (p.recent_games || []).filter(g => SHOW_SHORT || !g.short);
-const nShortHidden = p => SHOW_SHORT ? 0 : (p.recent_games || []).filter(g => g.short).length;
 
 const num = (v, d=2) => (v===null||v===undefined||Number.isNaN(v)) ? "—" : v.toFixed(d);
 const get = (o, path) => path.split(".").reduce((a,k)=> (a==null?a:a[k]), o);
@@ -1498,7 +1497,6 @@ async function init() {
   BOX_SEASON = BLEND[BLEND.length - 1];  // current season
   blendBox();
 
-  const wtxt = Object.entries(SW).map(([k,v])=>`${k}: ${v}`).join(", ");
   document.getElementById("meta").textContent = `Box stats: ${BOX_SEASON} season · r at this season's averages (~)`;
 
   if (!await refreshSlate())
