@@ -748,6 +748,31 @@ def moneypuck_lines(season: int) -> dict:
     return shared, own
 
 
+def line_prior(pool: list, v: list, now: dict, share) -> dict | None:
+    """Two forwards or two defencemen: the average r for a pair that shares this much of its 5-on-5
+    time on one line or pair, at this ice time (Max, 12-4: improve the correlation data). Box scores
+    alone (the ice-time knots) mix linemates with teammates who never share a shift, so linemates'
+    r was pulled down toward everyone's and the rest pulled up: walk-forward over 2023-24 to
+    2026-27, pairs with 70%+ of their time together hit both legs 14-24% more often than their
+    shrunk r said, pairs under 10% 7-21% less. r = b0 + b1 x share + b2 x ice time, weighted least
+    squares over today's teammates with MIN_GAMES+ games together and a line share, each weighted
+    by 1 / (tau^2 + its noise); tau from what is left over. None with fewer than 3 x POOL_MIN
+    such pairs (the knots stand)."""
+    fit = [(e, nz, share(*e[0])) for e, nz in zip(pool, v) if e[6] >= MIN_GAMES and now.get(e[0][0]) == now.get(e[0][1])]
+    fit = [(e, nz, sh) for e, nz, sh in fit if sh is not None]
+    if len(fit) < 3 * POOL_MIN:
+        return None
+    X = np.array([[1.0, sh, e[5]] for e, _, sh in fit])
+    y = np.array([e[3] for e, _, _ in fit])
+    nz = np.array([x for _, x, _ in fit])
+    tau2 = MATE_TAU[0] ** 2
+    for _ in range(20):
+        w = 1 / (tau2 + nz)
+        b = np.linalg.solve(X.T @ (X * w[:, None]), X.T @ (w * y))
+        tau2 = min(max(float(np.mean((y - X @ b) ** 2) - nz.mean()), MATE_TAU[0] ** 2), MATE_TAU[1] ** 2)
+    return {"b": [round(float(x), 4) for x in b], "tau": round(math.sqrt(tau2), 4), "pool_n": len(fit)}
+
+
 def build_teammates(logs: dict, this_season: int) -> dict:
     """Two teammates' legs in the same game: skater A's points, goal or shots
     with skater B's points or shots. Same r as build(): the copula correlation
@@ -807,6 +832,16 @@ def build_teammates(logs: dict, this_season: int) -> dict:
                         [(ka, kb), p1, p2, p11, neff, cov, len(v)])
     priors: dict = {}
     pairs: dict = {}
+    # Who skates together this season: 5-on-5 minutes on one line or pair (MoneyPuck), and that as a
+    # share of the lighter of the two's 5-on-5 minutes. Read first: two forwards' (or two defencemen's)
+    # r is shrunk toward the average for pairs that share as much of their ice time (line_prior).
+    shared, own5 = moneypuck_lines(this_season)
+
+    def share(ka, kb):
+        x, y = P[ka].get("mp_id"), P[kb].get("mp_id")
+        if own5 and x in own5 and y in own5 and P[ka]["grp"] == P[kb]["grp"]:
+            return shared.get((x, y), 0.0) / min(own5[x], own5[y])
+        return None
     for (kind, lines, grps), pool in sorted(est.items()):
         if len(pool) < 3 * POOL_MIN:
             continue
@@ -829,18 +864,24 @@ def build_teammates(logs: dict, this_season: int) -> dict:
             "knots": knots, "tau": round(math.sqrt(tau2), 4), "pool_n": len(fit)}
         if kind not in MATE_OWN:
             continue
+        lp = line_prior(pool, v, now, share) if grps in ("FF", "DD") else None
+        if lp:
+            priors[grps][kind][lines]["line"] = lp
         for e, nz in zip(pool, v):
             ka, kb = e[0]
             if now.get(ka) != now.get(kb):
                 continue   # no longer teammates
-            m = _interp(knots, e[5])
-            wt = tau2 / (tau2 + nz)
+            sh = share(ka, kb) if lp else None
+            if sh is None:
+                m, t2 = _interp(knots, e[5]), tau2
+            else:
+                m, t2 = lp["b"][0] + lp["b"][1] * sh + lp["b"][2] * e[5], lp["tau"] ** 2
+                nz = noise(e[1], e[2], m, e[4])
+            wt = t2 / (t2 + nz)
             # [shrunk r, own r, weight on own, hit rate leg 1, hit rate leg 2]
             pairs.setdefault(f"{ka}>{kb}", {"n": e[6], "toi": round(e[5], 1)}).setdefault(kind, {})[lines] = [
                 round(wt * e[3] + (1 - wt) * m, 4), round(e[3], 3), round(wt, 3), round(e[1], 3), round(e[2], 3)]
-    # Who skates together this season: 5-on-5 minutes on one line or pair (MoneyPuck), and that as a
-    # share of the lighter of the two's 5-on-5 minutes. "line": [shared minutes, share].
-    shared, own5 = moneypuck_lines(this_season)
+    # "line": [shared 5-on-5 minutes this season, that as a share of the lighter skater's].
     for pk, e in pairs.items():
         ka, kb = pk.split(">")
         x, y = P[ka].get("mp_id"), P[kb].get("mp_id")

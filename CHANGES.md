@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-04 session (NHL teammates: linemates priced as linemates)
+Max, 12-4: "Fix nhl bug", after the NHL review below found the teammate prior ignored who plays on a line together.
+
+- **The bug.** `scripts/nhl_fetch_correlations.py` `build_teammates()` shrank each teammate pair's own r toward an
+  average fitted on position and ice time only. That average mixes linemates with teammates who never share a
+  shift, so linemates' r was pulled down and everyone else's pushed up. Walk-forward, 24 monthly folds from 2023-24
+  to 12-2-2026 (MoneyPuck 2022-23 to 2024-25 plus the repo's logs, legs held at each skater's season rate):
+  - pairs with 70%+ of their 5-on-5 time together hit both legs 1.178 times the model's chance; under 10%, 0.907;
+  - the slips the Kalshi NHL board picks (own r 0.25+, shrunk 0.20+, 50%+ together) hit 1.088, 1.07 to 1.12 in
+    every season. The board was about 9% too cautious and missed bets.
+- **The fix.** New `line_prior()`: for two forwards or two defencemen, r = b0 + b1 x line share + b2 x ice time,
+  weighted least squares over today's teammates with 40+ games together; tau from what is left over. Each pair's own
+  r is now shrunk toward that. MoneyPuck's lines (`moneypuck_lines()`) are read before the shrink instead of after.
+  Forward-defence pairs, and every pair when MoneyPuck's lines can't be read, are shrunk toward the old knots as
+  before. The fit is saved as an optional `"line"` key in the FF/DD priors; the pairs keep their shape, so no scanner
+  changed.
+- **Effect.** Same folds with the fix: Kalshi picks 1.088 to 1.018 (1.043 using last season's line share only, so the
+  test month is unseen); 70%+ share 1.178 to 1.052; under 10% 0.907 to 0.946; Novig's mates rule 1.005 to 0.988.
+  Log-loss better overall. On today's logs, pairs the Kalshi rule can pick go from 1,267 to 1,905, their mean r from
+  0.263 to 0.327, their joint up 5.6% on average (down 1.6% to up 45%, the top on 2+ point legs). Crosby-Rust
+  1+ pts / 1+ pts: r 0.246 to 0.487, joint x1.08. The daily data job rebuilds `nhl_teammate_correlations.json` with
+  it; that file isn't committed by hand.
+
+**Checked:** the patched builder run offline on the repo's logs gives the same pairs as the backtest's copy, the same
+pair keys and top-level keys as today's live file; with no MoneyPuck lines it gives exactly the old builder's pairs;
+`py_compile`; `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`python3 scripts/kalshi_shard_check.py`, `python3 scripts/corr_fix_check.py` all pass.
+**Not checked:** the backtest's leg chances are each skater's real rates, not Novig or Kalshi prices; its line share
+comes from whole-season files (the last-season-only run bounds that); no live MoneyPuck fetch, no live scan. No
+check script added: the backtest needs downloaded MoneyPuck history and about 15 minutes.
+
+The rest of the NHL review, kept as it is: the same skater's goal + 2+/3+/4+ shots hit 1.01 to 1.03 (safe side;
+the heavy shrink is right). Points + game line: the pooled fit reads r about 0.02 to 0.04 low, but the board's leg
+prices already carry the matchup and the two cancel (1.003 as used). Soccer corners, 3-leg shapes: mean miss 6.6%
+against 6.4% for a tetrachoric r, within noise; 4-leg (goals Over) shapes not tested.
+
 ## 2026-12-04 session (correlation review: three price changes, the rest checked and kept)
 Max, 12-4: "Now see if you can improve any of the correlation data we as using", then "Yes" to the three changes below.
 
@@ -49,7 +85,7 @@ happened. "0.97" below means the slips hit 0.97 of the model's chance.
   - A QB's attempts or completions Over with the other team covering or winning hits 0.93 to 0.94 out of sample
     (its r is about 0.37 where the test seasons give 0.22). The likely fix is in `nfl_stack_correlations.py`; it is
     not tested.
-  - The NHL review is still running and will have its own entry.
+  - The NHL review has its own entry above.
 - **Checked**:
   - New `python3 scripts/corr_fix_check.py` (all three changes, and that main lines, Points + Threes, a negative r
     and the first-half spread are untouched).
