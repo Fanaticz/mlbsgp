@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-04 session
+
+- Compare's Novig links open the app on a phone again (Max, 12-4: "Novig links don't work"). On a phone, both the Novig price and the **Open on Novig** button were plain `novigapp://events/<ids>` links. Compare runs inside a frame on the main page, and iOS ignores an app link tapped inside a frame. The scanner tabs open theirs from the top window (`window.top.location`); Compare now does the same (`best.html`). A computer's link (`/n/<ids>`, a new tab) is unchanged. **Not checked**: on a real phone.
+
 ## 2026-12-03 session
 
 - Compare's Pikkit panel says "Sportsbooks via Pikkit · now" for a price just asked (it said "now ago").

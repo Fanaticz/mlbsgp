@@ -467,6 +467,12 @@ function render() {
   el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
   el.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
   el.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
+  // Novig's app link on a phone is opened from the top window: this page sits in a frame on the main page, and iOS
+  // does nothing with a novigapp:// link tapped inside a frame (Max, 12-4: "Novig links don't work"). As the scanner tabs do.
+  el.querySelectorAll('a[href^="novigapp:"]').forEach(a => a.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    try { window.top.location.href = a.href; } catch (_) { location.href = a.href; }
+  });
   el.querySelectorAll("[data-stk]").forEach(i => {
     i.onclick = e => e.stopPropagation();
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
