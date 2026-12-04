@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-04 session (NHL in Bet history)
+
+- **NHL is back in Bet history, for every book except Novig** (Max, 12-4: "add NHL back to results tab. From all books but Novig. So poly, px, and Kalshi"). `server.js`: `nvKeepLg(book)`.
+  - **ProphetX**: Pikkit's sync now keeps ProphetX NHL same-game parlays. Before, it kept NBA, NFL, CBB and soccer only. Novig's NHL is still left out. The next sync reads every bet Pikkit has once (`lgv` 5), so ProphetX NHL bets dropped earlier come back.
+  - **Kalshi**: already kept NHL from the account's history (12-3). No change.
+  - **Polymarket**: an account combo whose markets' slugs carry `nhl` is filed as NHL. It was guessed from the legs' stats, and NHL legs have none, so these showed under "Other". The last 30 days are relabelled at the next account read. Older ones are relabelled by "Bring in the history".
+  - **Checked** locally against a stand-in Pikkit with a ProphetX NHL SGP, a Novig NHL SGP and a ProphetX NBA SGP: ProphetX NHL and NBA kept, Novig NHL not. The same check fails on the old code. `scripts/bet_books_e2e.js` passes. **Not checked**: the Polymarket slug match against the real account (it assumes slugs like `aec-nhl-bos-tor-...`).
+
 ## 2026-12-04 session (branch `claude/clever-keller-m42aed`, not on `main`)
 
 - **Each person's own bets and Pikkit** (Max, 12-4: "let's let people log in to their own Pikkit as well. Some of them like the tracking"; "We need to add user id in bet database"). Details: `docs/kalshi_group_plan.md`, "Each person's own bets".
