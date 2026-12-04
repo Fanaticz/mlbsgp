@@ -3381,19 +3381,19 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // NV_CYCLE_REACH days on. A Monday night game is still priced alone.
 // Soccer runs through the weekend the same way (Max, 11-19): to the end of
 // Sunday, from Thursday on.
-// Novig's CFB board is off (Max, 11-27: turn off CFB until I tell you, they aren't very good): out of Auto-scan
-// and the All tab, and its tab is hidden on the page. To bring it back: 'cfb' after 'cbb' here, in NV_ALL_BOARDS
-// below, and the CFB button's `hidden` in nba_scan.html. The Kalshi CFB board is not touched.
+// Novig's CFB board was off from 11-27 (Max: turn off CFB until I tell you, they aren't very good) to 12-4 (Max: "Let's
+// add cfb back too"): in Auto-scan (a sport of its own on Novig), the All tab and its tab again. The Kalshi CFB board
+// is not touched: Fetch only, as it was.
 // NHL (Max, 12-4: "Add auto scan"): its props and teammates board on Novig, and Kalshi NHL. NHL Lines stays Fetch only.
 // NBA is one board since 12-4: Novig's NBA scan runs every build (nba_builds.py), NBA Team's and Steals + Blocks' among
 // them, so NBA Team is no longer a turn of its own.
-const NV_CYCLE_BOARDS = ['nba', 'nfl', 'cbb', 'soccer', 'nhl'];
+const NV_CYCLE_BOARDS = ['nba', 'nfl', 'cbb', 'cfb', 'soccer', 'nhl'];
 // Auto-scan's sports (Max, 12-3: "turn on auto scan for everything ... whatever i turn on via the main tab. NBA vs
 // NFL"): the chips beside the Auto-scan button pick them, and each picked sport's Novig boards, Kalshi tab and
 // Polymarket tab are priced over and over. Kalshi and Polymarket are run only when the request that switched it
 // on carried the Kalshi passcode, each on its own slot beside Novig's.
-const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'nhl', 'soccer'];
-const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', nhl: 'nhl', soccer: 'soccer' };
+const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'];
+const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', cfb: 'cfb', nhl: 'nhl', soccer: 'soccer' };
 const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', nhl: 'kalshinhl' },
                            polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb' },
                            prophetx: { nba: 'pxnba', nfl: 'pxnfl', nhl: 'pxnhl' } };
@@ -4012,7 +4012,7 @@ app.get('/api/nba/best', (req, res) => {
   res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, status, started, rescan: nvRescanState(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
-const NV_ALL_BOARDS = ['nba', 'nfl', 'soccer', 'cbb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
+const NV_ALL_BOARDS = ['nba', 'nfl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
 
 // GET /n/<outcome id,outcome id,...> — a slip's link into Novig, for the
 // scanner's rows (and for alerts sent off the page). Novig's own app routes

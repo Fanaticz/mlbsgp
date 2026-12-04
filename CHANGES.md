@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-04 session (CFB back on Novig)
+Max, 12-4: "Let's add cfb back too". It had been off since 11-27 (Max: "turn off CFB until I tell you, they aren't very good").
+
+- **Novig's CFB board is back** (`server.js`): in Auto-scan's Novig turns (`NV_CYCLE_BOARDS`, after CBB) and the All tab (`NV_ALL_BOARDS`). Auto-scan on Novig has CFB as a sport of its own (`NV_CYCLE_SPORTS`, `NV_CYCLE_SPORT`). Its window runs through Saturday, as before 11-27 (`NV_CYCLE_THROUGH`).
+  - Auto-scan's sports saved on the server don't change by themselves. Pick the CFB chip on the Scanner tab to put it in the turns. A fresh state starts with every sport, CFB included.
+  - Discord alerts already list CFB among their boards (`novigAlerts.js`), so CFB plays alert again while Novig's Auto-scan is on.
+- **Pages**:
+  - `public/nba_scan.html`: the CFB tab shows again, and a page last left on it opens there. The Auto-scan text names CFB and NHL, and no longer names NBA Team.
+  - `public/scanner.html`: the CFB chip, and the text.
+- **Not changed**: CFB's slips and rules (`scan.py`, untouched since 11-27). Kalshi CFB stays Fetch only. CFB isn't on Compare; that's a separate ask.
+- **Checked**:
+  - Novig's CFB scan, read only, against the live slate: 115 slips on 18 games. It was stopped before the first quote: no price asked.
+  - `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `node scripts/novig_alerts_check.js`, `node scripts/bet_books_e2e.js`, `node scripts/paper_check.js` all pass, and the two pages' scripts parse.
+- **Not checked**: a CFB pass with quotes, and Auto-scan running it on the server.
+
 ## 2026-12-04 session (NBA builds: one list, one scan a book)
 Max, 12-4, on Compare: "Only 18 plays for Novig is weird". Then: "I don't like we call them passed. Or board. They should be builds. We don't really need to treat them that different", the list ("All normal combo player props / Top teammates / Props with steals and blocks for high block and steal players / Team total/game total/spreads / Spread with best player / Total with best players / Might be missing some"), and "I want you to redo/rethink then rewrite how we look and think about builds for NBA". The plan is `docs/nba_builds_plan.md`. His choices: Kalshi's allowance "One queue, best EV first"; best players "By tonight's points line"; the Ladder "Drop it"; the old tabs "Replace at once". On Polymarket: "Well prob have to skip some for poly. I only have 3k right now".
 
