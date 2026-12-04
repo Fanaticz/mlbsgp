@@ -93,16 +93,10 @@ _LAST = {}              # the last refused quote's status and the start of its a
 WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 8)))
 _HOLD = [0.0]           # no quote is sent before this time (a 429 sets it for every worker)
 _LOCK = threading.Lock()
-_NV_LOCK, _NV_AT = threading.Lock(), [0.0]   # Novig's keyless quote: a 10 burst, then 1 a second, across all workers
 
 
 def _novig_price(c):
-    with _NV_LOCK:
-        wait = _NV_AT[0] + 1.0 - time.time()
-        if wait > 0:
-            time.sleep(wait)
-        _NV_AT[0] = time.time()
-    return kal.novig_price(c)
+    return kal.novig_price(c)   # (paced by novig.parlay: a 10 burst, then 1 a second, for every script on the server)
 
 # NFL (Max, 12-3: add NFL to ProphetX). Read off prophetx.co's public market data (no key): the props the
 # Kalshi and Polymarket NFL boards read, and the game lines. A row is put in the shape scan_kalshi reads

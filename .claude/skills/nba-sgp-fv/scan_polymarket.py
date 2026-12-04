@@ -702,8 +702,7 @@ def others(c, a, kboard, nv_lock=None, nv_last=None):
     """Novig's and Kalshi's price for the same slip, set on the row: novig_x / novig_ev (scan_kalshi.novig_price)
     and kalshi_x / kalshi_ev / kalshi_qk, or kalshi_why. Kalshi is asked only where it lists every leg on the same line."""
     if nv_lock:
-        with nv_lock:   # one keyless Novig quote a second
-            time.sleep(max(0.0, nv_last[0] + 1.05 * K.SHARD["n"] - time.time()))   # (n passes share the server's one a second)
+        with nv_lock:   # one keyless Novig quote at a time (paced by novig.parlay, for every script on the server)
             K.novig_price(c)
             nv_last[0] = time.time()
     else:

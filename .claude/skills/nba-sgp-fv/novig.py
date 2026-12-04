@@ -184,17 +184,78 @@ def straight_multiplier(price, coef=STRAIGHT_FEE):
 
 EXPIRES = {}  # "id,id,..." -> when the last quote for those legs expires (ms, this clock)
 
+# Novig's documented limit on the keyless quote, per IP (docs.novig.com/affiliates/parlay-pricing): a burst of 10,
+# then 1 a second. Every script on this server asks from the one IP (the Novig boards, the Kalshi and Polymarket
+# passes' Novig price, ProphetX, Fetch all 4 books, each part of a split pass), so they share one bucket (Max, 12-4:
+# "raise our Novig burst to what they say"): a file beside the boards, under a lock, holding the tokens left and
+# when. 10 to start, 1 back a second; a quote takes one, or waits its turn. A 429 empties it for everyone (for
+# Retry-After). It was one pace a script (5 to start, then 1 every 1.1 s), so two at once went over and drew 429s.
+NV_BURST, NV_RATE = 10, 1.0
+_GATE = {"lock": None, "mem": {"t": NV_BURST, "at": 0.0}}
+
+
+def _gate_path():
+    d = os.environ.get("NBA_DATA_DIR") or "/data/nba"
+    if not os.path.isdir(d):
+        import tempfile
+        d = tempfile.gettempdir()
+    return os.path.join(d, "novig_quote_bucket.json")
+
+
+def gate(hit=0.0):
+    """Wait for a turn at Novig's keyless quote (one bucket for every script on the server). hit: a 429 came back,
+    with this Retry-After (seconds): no one asks again before it."""
+    import threading
+    if _GATE["lock"] is None:
+        _GATE["lock"] = threading.Lock()
+    with _GATE["lock"]:   # (the threads of this process; the file's lock is for the other processes)
+        f = None
+        try:
+            import fcntl
+            f = open(_gate_path(), "a+")
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            f.seek(0)
+            try:
+                st = json.loads(f.read() or "{}")
+            except ValueError:
+                st = {}
+        except (OSError, ImportError):   # no file to share (Windows, a read-only disk): this process alone
+            if f:
+                f.close()
+            f, st = None, _GATE["mem"]
+        now = time.time()
+        t, at = float(st.get("t", NV_BURST)), min(float(st.get("at", 0.0)), now)
+        t = min(float(NV_BURST), t + (now - at) * NV_RATE)
+        if hit:
+            t = min(t, 0.0) - hit * NV_RATE + 1.0   # (the next ask goes when Retry-After is up)
+            wait = 0.0   # (the retry asks for its own turn)
+        else:
+            t -= 1.0
+            wait = max(0.0, -t / NV_RATE)
+        st = {"t": t, "at": now}
+        if f:
+            f.seek(0)
+            f.truncate()
+            f.write(json.dumps(st))
+            f.flush()
+            f.close()   # (unlocks)
+        else:
+            _GATE["mem"] = st
+    if wait:
+        time.sleep(wait)
+
 
 def parlay(outcome_ids):
     """Novig's quote for a parlay of these outcomes, as (probability, None), or
     (None, why). POST /rfq/v2/quote/unauthenticated: the documented keyless
     quote (docs.novig.com/affiliates/parlay-pricing). It is the price before
     the parlay fee: slip_multiplier() turns it into what the slip pays.
-    10-request burst per IP, then 1 a second."""
+    10-request burst per IP, then 1 a second: paced here, by gate(), for every caller."""
     req = urllib.request.Request(
         f"{HOST}/rfq/v2/quote/unauthenticated", data=json.dumps({"outcomeIds": outcome_ids}).encode(),
         headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "nba-sgp-fv"})
     for _ in range(3):
+        gate()
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 q = json.load(r)
@@ -206,7 +267,7 @@ def parlay(outcome_ids):
                 return float(q["price"]), None
         except urllib.error.HTTPError as e:
             if e.code == 429:
-                time.sleep(min(10.0, float(e.headers.get("Retry-After") or 2)))   # capped: a long one held every quote queued behind it
+                gate(hit=min(10.0, float(e.headers.get("Retry-After") or 2)))   # capped: a long one held every quote queued behind it
                 continue
             body = e.read().decode(errors="replace")[:200]
             return None, "no price for these legs right now" if e.code == 404 else f"{e.code} {body}"

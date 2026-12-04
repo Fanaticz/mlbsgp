@@ -3765,7 +3765,7 @@ def main():
             _, _, tries, c = nv_q.get()
             if c is None or (nv_stop[0] and time.time() > nv_stop[0]):
                 return
-            time.sleep(max(0.0, last + 1.05 * SHARD["n"] - time.time()))   # (n passes share the server's one a second)
+            # (paced by novig.parlay: one bucket for every script on the server, the parts of a split pass included)
             got, t_ = {"legs": c["legs"], "j": c["j"]}, time.time()
             how = novig_price(got)
             last = time.time()

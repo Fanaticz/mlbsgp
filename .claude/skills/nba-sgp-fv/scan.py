@@ -2630,19 +2630,14 @@ def star_triples(ctx, rfun, a):
 
 
 class Pace:
-    """Novig's limit is a 10-request burst per IP, then one a second."""
+    """Novig's limit is a 10-request burst per IP, then one a second. novig.parlay() keeps it now, for every script
+    on the server at once (novig.gate); this is kept for the callers that still call wait(), and waits for nothing."""
 
-    def __init__(self, burst=5, every=1.1):
-        self.lock, self.left, self.every, self.next = threading.Lock(), burst, every, 0.0
+    def __init__(self, burst=10, every=1.0):
+        self.burst, self.every = burst, every
 
     def wait(self):
-        with self.lock:
-            if self.left > 0:
-                self.left -= 1
-                return
-            t = max(time.time(), self.next)
-            self.next = t + self.every
-        time.sleep(max(0.0, t - time.time()))
+        return
 
 
 def finish(c, quote, unit, kelly):
