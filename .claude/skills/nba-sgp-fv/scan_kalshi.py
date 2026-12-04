@@ -3831,8 +3831,9 @@ def main():
 
     def limits():
         """What Kalshi's rate limit is costing this pass, for the page's status line."""
+        # hidden: whether this pass's requests still hide who sent them (OBSCURE): false if Kalshi refused the field
         return {"type": "limits", "limit": RATE["limit"], "refill": RATE["refill"] and round(RATE["refill"]), "rfq_cost": RATE["rfq_cost"],
-                "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "second": dict(SECOND), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
+                "hidden": OBSCURE[0], "hits": RATE["hits"], "waited": round(WAITED[0], 1), "by": dict(HITS), "workers": a.workers, "combos": dict(CREATED), "second": dict(SECOND), "why": dict(sorted(whys.items(), key=lambda x: -x[1])[:6]),
                 "legs": {"never": {k: v[1] for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:25] if v[1] and not v[0]},
                          "both": {k: v for k, v in sorted(legs_.items(), key=lambda x: -x[1][1])[:40] if v[1] and v[0]},
                          "not_made": len(notmade), "with_a_never_leg": sum(1 for ls in notmade if any(not legs_[i][0] for i in ls)),

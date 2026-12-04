@@ -21,8 +21,10 @@
   not. The makers test from the last entry still passes. `python -m py_compile` on every script;
   `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
   all PASS.
-- **Not checked** from here: a live Kalshi request with the flag. The first Auto-scan pass after the deploy is
-  watched in the server log for refused requests.
+- Live, after the deploy: the next two Auto-scan rounds priced every slip they asked on all three keys (NBA 120 of
+  120, 96 of 96, 97 of 97; NHL 7 of 7 and 11 of 11), nothing refused, the same volume as before the change. That
+  alone can't tell a hidden request from the fallback, which retries quietly, so the pass's `limits` summary (in
+  the server log as `[kalshi] pass`) now carries `"hidden"`: true while requests hide who sent them.
 
 ## 2026-12-04 session (makers per combo)
 
