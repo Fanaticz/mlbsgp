@@ -1,0 +1,211 @@
+'use strict';
+// The paper account (Max, 12-4: "add a paper trading account to see if you auto bet poly and Kalshi. I'll let you use
+// your judgement on what rules to give it ... every new scan, it'll make a decision"; "Just those 2 books because those
+// can be auto bet"). Nothing here buys anything. After each Kalshi or Polymarket pass, the rows that pass priced are
+// run through RULES below; a slip that clears them is "bought" at the price the pass quoted (after the fee) and kept
+// as a ticket. Tickets are graded off ESPN's box scores (boxScores.js), and a later pass's price for the same slip
+// before the game starts is kept as its closing price (CLV).
+//
+//   create({ file, write, box, stats }) -> { onPass, grade, view, set }
+//     onPass({ board, book, sport, rows: [{ row, hidden, gtd, game, sigs, others }] }, now?)
+//       hidden: the board itself hides the row (player out, a leg under the board's floor); gtd: a questionable
+//       player's note, or null; game: the game's name; sigs: the slip's signatures (the same slip on another board
+//       has one of them); others: the other books' last prices for it, { kalshi: { x, at }, polymarket: { x, at } }.
+//     grade(now?) -> Promise: settles the tickets whose games are over.
+//     view(now?) -> the account for the page.  set({ on?, reset? }).
+//
+// The rules are one object so the page can show them as they are.
+const RULES = {
+  bank0: 25000,          // the account starts at 100 units of $250
+  unit: 250,             // stakes: quarter Kelly in $250 units, as every board's wager
+  maxStakeUnits: 1,      // a ticket's stake is at most one unit
+  minStake: 5,
+  freshMin: 15,          // the quote is at most this many minutes old when the decision is made
+  startMinMin: 10,       // the game starts at least this many minutes from now...
+  startMaxH: 36,         // ...and at most this many hours
+  minX: 1.5, maxX: 12,   // the payout (after the fee) is in this window
+  evBase: 0.05,          // the edge a two-leg slip needs
+  evPerLeg: 0.02,        // more for each leg past two
+  evLongX: 6, evLong: 0.03,   // more for a payout over 6x
+  evMax: 0.35,           // over this, the likelier story is a wrong fair value (a stale leg, news), not the edge
+  betterMin: 30,         // the other book paid more for the same slip within this many minutes: taken there, not here
+  perPlayer: 2,          // open tickets on one player in one game
+  perGame: 4, perGameUnits: 3,   // open tickets, and units at risk, on one game
+  openShare: 0.25,       // at most this share of the bankroll at risk at once
+  perPass: 6,            // new tickets a pass
+  voidAfterDays: 4,      // a ticket the box scores can't settle in this many days is void
+};
+// Why a slip is passed over, as the page lists the counts.
+const WHY = {
+  wide: 'the wide board',
+  stale: `quote over ${RULES.freshMin} min old`,
+  hidden: 'hidden on the board (player out, or a leg under the floor)',
+  gtd: 'a player is questionable',
+  rough: 'a leg priced off a wide book or a shifted line',
+  started: `starts in under ${RULES.startMinMin} min`,
+  far: `starts over ${RULES.startMaxH} h away`,
+  payout: `pays outside ${RULES.minX}x–${RULES.maxX}x`,
+  edge: 'edge under its floor',
+  toogood: `edge over ${RULES.evMax * 100}%`,
+  better: 'the other book pays more',
+  ungradable: 'not a slip the box scores settle',
+  held: 'already a ticket on this slip',
+  player: 'player limit',
+  leg: 'same stat and side already held on this player',
+  game: 'game limit',
+  open: 'open-risk limit',
+  pass: 'six new tickets this pass already',
+  stake: 'stake under $5',
+};
+const BOOKS = ['kalshi', 'polymarket'];
+const r2 = v => Math.round(v * 100) / 100;
+
+function create(opt) {
+  const box = opt.box, write = opt.write || (() => {}), log = opt.log || (() => {});
+  // a leg's stat as the box scores know it: the boards' long names, and the game lines' own words
+  const STAT = Object.assign({}, opt.stats || {}, { over: 'tot', h1over: 'h1tot', total: 'tot', win: 'ml', h1win: 'h1ml', fg3m: 'tpm', spread: 'cover' });
+  let S = { on: true, since: Date.now(), tickets: [], passes: [] };
+  if (opt.file) {
+    try { S = Object.assign(S, JSON.parse(require('fs').readFileSync(opt.file, 'utf8'))); } catch (_) { /* a new account */ }
+  }
+  let dirty = false;
+  const save = () => { if (dirty || !opt.file) return; dirty = true; setImmediate(() => { dirty = false; write(opt.file, JSON.stringify(S)); }); };
+
+  const sideOf = L => (L.side === 'under' || L.yes === false || L.sell ? 'under' : 'over');
+  const legsOf = row => (row.legs || []).map(L => ({ stat: STAT[L.stat] || L.stat, line: Number.isFinite(Number(L.line)) ? Number(L.line) : null,
+    side: sideOf(L), who: typeof L.who === 'string' ? L.who : undefined, text: L.text ? String(L.text).slice(0, 80) : undefined }));
+  const names = row => String(row.player || '').split(' + ').map(s => s.trim()).filter(s => s && !s.includes(' @ '));
+  // the legs a ticket holds on each player: "player|stat|side" (a two-player slip's leg is its own player's when the leg names him)
+  const legOwners = (row, legs) => { const ns = names(row); return legs.map(L => { const who = L.who || (ns.length === 1 ? ns[0] : null); return who ? `${box.nm(who)}|${L.stat}|${L.side}` : null; }).filter(Boolean); };
+  const bank = () => RULES.bank0 + S.tickets.reduce((t, k) => t + (k.res ? k.pnl : 0), 0);
+  const open = () => S.tickets.filter(k => !k.res);
+  // the edge a slip needs: more for each leg past two, and for a long payout
+  const need = (n, x) => RULES.evBase + RULES.evPerLeg * Math.max(0, n - 2) + (x > RULES.evLongX ? RULES.evLong : 0);
+
+  // Is this row a candidate at all? null, or the reason it is not.
+  function rowWhy(c, now, wide) {
+    const row = c.row;
+    if (wide) return 'wide';
+    if (!(row.at > 0) || now - row.at * 1000 > RULES.freshMin * 60000) return 'stale';
+    if (c.hidden) return 'hidden';
+    if (c.gtd) return 'gtd';
+    if (row.rough || row.model) return 'rough';
+    const t = (row.starts || 0) - now;
+    if (t < RULES.startMinMin * 60000) return 'started';
+    if (t > RULES.startMaxH * 3600000) return 'far';
+    const x = row.slip_x;
+    if (!(x >= RULES.minX && x <= RULES.maxX)) return 'payout';
+    const n = (row.legs || []).length, ev = row.ev;
+    if (!(ev >= need(n, x) - 1e-9)) return 'edge';
+    if (ev > RULES.evMax) return 'toogood';
+    for (const b of BOOKS) {
+      const o = c.others && c.others[b];
+      if (o && o.x > x * 1.005 && now - o.at < RULES.betterMin * 60000) return 'better';
+    }
+    if (!box.SPORT[c.sport] || !box.gradable(legsOf(row))) return 'ungradable';
+    return null;
+  }
+
+  function onPass(P, now) {
+    now = now || Date.now();
+    const rows = (P.rows || []).filter(c => c && c.row && Array.isArray(c.row.legs));
+    // CLV: an open ticket's slip priced again on its own book before the start (the last such price is its close)
+    for (const k of open()) {
+      if (k.book !== P.book || k.starts <= now) continue;
+      const c = rows.find(c => c.row.key === k.key || (c.sigs || []).some(s => k.sigs.includes(s)));
+      if (c && c.row.slip_x > 1) k.last = { x: c.row.slip_x, ev: c.row.ev, at: Math.round(c.row.at * 1000) };
+    }
+    const rec = { at: now, board: P.board, book: P.book, sport: P.sport, priced: rows.length, took: [], why: {}, near: [] };
+    if (!S.on) { rec.off = true; return keep(rec); }
+    const skip = (c, w) => { rec.why[w] = (rec.why[w] || 0) + 1; if (!['wide', 'held'].includes(w)) rec.near.push({ player: c.row.player, label: c.row.label, ev: c.row.ev, x: c.row.slip_x, why: WHY[w] }); };
+    const cands = [];
+    for (const c of rows) {
+      const w = rowWhy(Object.assign({ sport: P.sport }, c), now, P.wide);
+      if (w) skip(c, w); else cands.push(c);
+    }
+    // best first: furthest above its own floor, then the larger edge
+    cands.sort((a, b) => (b.row.ev - need(b.row.legs.length, b.row.slip_x)) - (a.row.ev - need(a.row.legs.length, a.row.slip_x)) || b.row.ev - a.row.ev);
+    const B = bank();
+    for (const c of cands) {
+      const row = c.row, legs = legsOf(row), game = String(c.game || row.event || row.starts), mine = open();
+      const sigs = (c.sigs || []).slice(0, 4);
+      if (S.tickets.some(k => (k.book === P.book && k.key === row.key && k.board === P.board) || (sigs.length && k.sigs.some(s => sigs.includes(s))))) { skip(c, 'held'); continue; }
+      if (rec.took.length >= RULES.perPass) { skip(c, 'pass'); continue; }
+      const ns = names(row).map(box.nm);
+      if (ns.some(n => mine.filter(k => k.game === game && k.names.includes(n)).length >= RULES.perPlayer)) { skip(c, 'player'); continue; }
+      const owners = legOwners(row, legs);
+      if (owners.some(o => mine.some(k => k.game === game && k.owners.includes(o)))) { skip(c, 'leg'); continue; }
+      const onGame = mine.filter(k => k.game === game);
+      // quarter Kelly in $250 units (the boards' wager), one unit at most
+      const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x;
+      const kelly = Math.max(0, (p * x - 1) / (x - 1)) * 0.25 * 100 * RULES.unit;
+      const stake = Math.round(Math.min(RULES.maxStakeUnits * RULES.unit, kelly));
+      if (stake < RULES.minStake) { skip(c, 'stake'); continue; }
+      if (onGame.length >= RULES.perGame || onGame.reduce((t, k) => t + k.stake, 0) + stake > RULES.perGameUnits * RULES.unit) { skip(c, 'game'); continue; }
+      if (mine.reduce((t, k) => t + k.stake, 0) + stake > RULES.openShare * B) { skip(c, 'open'); continue; }
+      const k = { id: `${P.book}:${now}:${S.tickets.length}`, at: now, book: P.book, board: P.board, sport: P.sport, key: row.key, sigs, player: row.player, label: row.label,
+        legs, game, gameName: c.game || null, starts: row.starts, names: ns, owners, x: Math.round(x * 1000) / 1000, p, ev: row.ev, need: need(legs.length, x), stake,
+        quotedAt: Math.round(row.at * 1000), combo: row.combo || null, url: row.url || null, res: null, pnl: 0 };
+      S.tickets.push(k);
+      rec.took.push({ id: k.id, player: k.player, label: k.label, ev: k.ev, x: k.x, stake });
+    }
+    rec.near = rec.near.sort((a, b) => b.ev - a.ev).slice(0, 5);
+    if (rec.took.length) log(`[paper] ${P.board}: ${rec.took.length} ticket(s), $${rec.took.reduce((t, k) => t + k.stake, 0)}`);
+    return keep(rec);
+  }
+  function keep(rec) {
+    S.passes.push(rec);
+    if (S.passes.length > 60) S.passes = S.passes.slice(-60);
+    if (S.tickets.length > 5000) S.tickets = S.tickets.slice(-5000);
+    save();
+    return rec;
+  }
+
+  // The box scores: a ticket whose game ended (3 hours after its start) is won, lost, or void (a player who didn't
+  // play, a push, a leg not found), and void after RULES.voidAfterDays when the box scores never settle it.
+  let grading = false;
+  async function grade(now) {
+    if (grading) return;
+    grading = true;
+    now = now || Date.now();
+    try {
+      for (const k of S.tickets.filter(k => !k.res && k.starts + 3 * 3600000 < now)) {
+        let g;
+        try { g = await box.got(k.sport, { player: k.player, label: k.label, legs: k.legs, starts: k.starts }); } catch (e) { log('[paper] box scores not read: ' + e.message); break; }
+        const late = now - k.starts > RULES.voidAfterDays * 86400000;
+        if (g.wait && !late) continue;
+        const res = g.wait ? 'void' : g.dnp ? 'void' : box.resOf(g.got) || 'void';
+        Object.assign(k, { res, pnl: res === 'won' ? r2(k.stake * (k.x - 1)) : res === 'lost' ? -k.stake : 0, settledAt: now, got: g.got || null,
+          note: g.wait ? 'the box scores never settled it' : g.dnp ? 'a player did not play' : res === 'void' ? 'a push, or a leg not found' : undefined });
+        save();
+      }
+    } finally { grading = false; }
+  }
+
+  function sum(list) {
+    const s = { n: list.length, staked: 0, open: 0, risk: 0, w: 0, l: 0, v: 0, pnl: 0, settled: 0, exp: 0, clvN: 0, clv: 0, clvBeat: 0 };
+    for (const k of list) {
+      if (!k.res) { s.open++; s.risk += k.stake; } else { s[k.res[0]]++; if (k.res !== 'void') { s.settled += k.stake; s.pnl += k.pnl; s.exp += k.stake * k.ev; } }
+      s.staked += k.stake;
+      if (k.last && k.last.x > 1) { s.clvN++; s.clv += k.x / k.last.x - 1; if (k.x > k.last.x) s.clvBeat++; }
+    }
+    s.roi = s.settled ? s.pnl / s.settled : null;
+    s.clv = s.clvN ? s.clv / s.clvN : null;
+    s.pnl = r2(s.pnl); s.exp = r2(s.exp);
+    return s;
+  }
+  function view(now) {
+    now = now || Date.now();
+    const by = (f) => { const m = {}; for (const k of S.tickets) (m[f(k)] = m[f(k)] || []).push(k); return Object.fromEntries(Object.entries(m).map(([a, l]) => [a, sum(l)])); };
+    return { now, on: S.on, since: S.since, bank0: RULES.bank0, bank: r2(bank()), all: sum(S.tickets), byBook: by(k => k.book), bySport: by(k => k.sport),
+      tickets: S.tickets.slice(-300).reverse().map(k => Object.assign({}, k, { sigs: undefined, owners: undefined, names: undefined })),
+      passes: S.passes.slice(-40).reverse(), rules: RULES, need: { two: need(2, 3), three: need(3, 3), long: need(2, 7) } };
+  }
+  function set(b) {
+    if (typeof b.on === 'boolean') S.on = b.on;
+    if (b.reset) S = { on: S.on, since: Date.now(), tickets: [], passes: [] };
+    save();
+  }
+  return { onPass, grade, view, set, RULES };
+}
+module.exports = { create, RULES, WHY };

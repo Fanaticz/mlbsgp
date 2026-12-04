@@ -771,9 +771,7 @@ def requote(c, a, kboard):
     if not p:
         return None, why
     finish(c, p, a.unit, a.kelly)
-    bad = K.too_good(c["ev"], c["slip_x"])
-    if bad:
-        return None, bad.replace("Kalshi", "Polymarket")
+    K.flag_too_good(c, "Polymarket")
     others(c, a, kboard)
     return tidy(c), None
 
@@ -1326,9 +1324,7 @@ def main():
             return c, None, "Polymarket refused the key", str(e)
         if p:
             finish(c, p, a.unit, a.kelly)
-            bad = K.too_good(c["ev"], c["slip_x"])
-            if bad:
-                return c, None, bad.replace("Kalshi", "Polymarket"), None
+            K.flag_too_good(c, "Polymarket")
             others(c, a, kboard, nv_lock, nv_last)
         return c, p, why, None
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Paper bets</title>
+<!-- The paper account (Max, 12-4: "add a paper trading account to see if you auto bet poly and Kalshi"; "Let me see
+     open bets from a button on the open bets page"). After each Kalshi or Polymarket pass the server puts the rows it
+     priced to the account's rules (paperTrade.js) and keeps what clears them as tickets at the quoted price. Nothing
+     is bought. Data: GET / POST /api/paper (server.js). Behind both passcodes, as the Scanner tab. -->
+<style>
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8;
+    --muted:#aeb8c5; --accent:#f7b13c; --pos:#4cc963; --neg:#ff6b61; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  button { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; font-family:inherit; }
+  button.on { background:var(--pos); border-color:var(--pos); color:#10261a; font-weight:700; }
+  button:disabled { opacity:.5; cursor:default; }
+  header, .wrap { max-width:820px; margin:0 auto; padding:12px 16px 4px; }
+  .links { display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px; }
+  .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:20px; flex:1; }
+  h2 { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:22px 0 8px; font-weight:600; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .mut { color:var(--muted); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-top:10px; }
+  .card { background:var(--panel); border-radius:9px; padding:9px 11px; }
+  .card .k { color:var(--muted); font-size:11.5px; }
+  .card .v { font-size:18px; font-weight:700; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--muted); font-weight:500; font-size:11.5px; padding:4px 6px; border-bottom:1px solid var(--line); }
+  td { padding:6px; border-bottom:1px solid var(--row); vertical-align:top; }
+  td.n, th.n { text-align:right; white-space:nowrap; }
+  .tk { background:var(--panel); border-radius:9px; padding:9px 11px; margin-bottom:6px; }
+  .tk .l1 { display:flex; gap:8px; align-items:baseline; }
+  .tk .who { font-weight:600; flex:1; }
+  .tk .l2 { color:var(--muted); font-size:12.5px; }
+  .tag { font-size:11px; border-radius:5px; padding:1px 6px; }
+  .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
+  .res { font-size:12px; font-weight:700; }
+  .pass { background:var(--row); border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:12.5px; }
+  .pass .why { color:var(--muted); }
+  .rules { color:var(--muted); font-size:12.5px; line-height:1.65; }
+  .rules b { color:var(--txt); font-weight:600; }
+  .empty { padding:30px 0; text-align:center; color:var(--muted); }
+  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+  input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="links"><a href="open_bets.html">← My bets</a><a href="bet_review.html">Bet history →</a></div>
+  <div class="top">
+    <h1>Paper bets</h1>
+    <span class="mut" id="upd"></span>
+    <button type="button" id="sw" title="Off: passes still run, the paper account makes no new tickets. Open tickets are still graded.">…</button>
+    <button type="button" id="reset" title="Start the account again at $25,000: every ticket and decision is cleared.">Reset</button>
+  </div>
+</header>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<div class="wrap" id="wrap" style="display:none">
+  <div class="cards" id="cards"></div>
+  <h2>By book and sport</h2>
+  <div id="split"></div>
+  <h2>Open</h2>
+  <div id="open"></div>
+  <h2>Settled</h2>
+  <div id="settled"></div>
+  <h2>Last passes</h2>
+  <div id="passes"></div>
+  <h2>The rules</h2>
+  <div class="rules" id="rules"></div>
+</div>
+<script src="utils/boardnames.js"></script>
+<script>
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const BK = { kalshi: "Kalshi", polymarket: "Polymarket" };
+const d = v => { const a = Math.abs(v); return (v < 0 ? "−$" : "$") + (a >= 100 ? Math.round(a).toLocaleString() : a.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })); };
+const sd = v => (v >= 0 ? "+" : "−") + d(Math.abs(v));
+const pct = v => v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
+const cls = v => (v == null ? "" : v >= 0 ? "pos" : "neg");
+const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const when = ms => new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
+let S = null, TIMER = null;
+
+function card(k, v, c) { return `<div class="card"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div></div>`; }
+function render() {
+  const A = S.all;
+  $("upd").textContent = `since ${new Date(S.since).toLocaleDateString()}`;
+  $("sw").textContent = S.on ? "Deciding: on" : "Deciding: off";
+  $("sw").className = S.on ? "on" : "";
+  $("sw").disabled = $("reset").disabled = !S.owner;
+  $("cards").innerHTML = card("Bankroll", d(S.bank), cls(S.bank - S.bank0)) + card("Profit", sd(A.pnl), cls(A.pnl)) +
+    card("ROI (settled)", pct(A.roi), cls(A.roi)) + card("Expected (settled)", sd(A.exp), cls(A.exp)) +
+    card("Record", `${A.w}–${A.l}${A.v ? `–${A.v}` : ""}`) + card("Open", `${A.open} · ${d(A.risk)}`) +
+    card("CLV", A.clvN ? `${pct(A.clv)} <span class="mut" style="font-size:12px">${A.clvBeat}/${A.clvN} beat</span>` : "—", cls(A.clv));
+  const rows = [...Object.entries(S.byBook).map(([k, s]) => [BK[k] || k, s]), ...Object.entries(S.bySport).map(([k, s]) => [k.toUpperCase(), s])];
+  $("split").innerHTML = rows.length ? `<table><tr><th></th><th class="n">Tickets</th><th class="n">W–L–V</th><th class="n">Staked</th><th class="n">Profit</th><th class="n">ROI</th><th class="n">Expected</th><th class="n">CLV</th></tr>` +
+    rows.map(([n, s]) => `<tr><td>${esc(n)}</td><td class="n">${s.n}</td><td class="n">${s.w}–${s.l}–${s.v}</td><td class="n">${d(s.staked)}</td><td class="n ${cls(s.pnl)}">${sd(s.pnl)}</td><td class="n ${cls(s.roi)}">${pct(s.roi)}</td><td class="n">${sd(s.exp)}</td><td class="n ${cls(s.clv)}">${s.clvN ? pct(s.clv) : "—"}</td></tr>`).join("") + `</table>`
+    : `<div class="empty">No tickets yet: the account decides after each Kalshi or Polymarket pass.</div>`;
+  const tk = k => {
+    const res = k.res ? `<span class="res ${k.res === "won" ? "pos" : k.res === "lost" ? "neg" : "mut"}">${k.res === "won" ? "WON " + sd(k.pnl) : k.res === "lost" ? "LOST " + sd(k.pnl) : "VOID"}</span>` : "";
+    const clv = k.last && k.last.x > 1 ? ` · later ${k.last.x.toFixed(2)}x (<span class="${cls(k.x / k.last.x - 1)}">CLV ${pct(k.x / k.last.x - 1)}</span>)` : "";
+    const got = Array.isArray(k.got) ? " · " + k.got.map(g => (g && g.v != null ? g.v : "?") + (g && g.hit === true ? "✓" : g && g.hit === false ? "✗" : "")).join(" / ") : "";
+    return `<div class="tk"><div class="l1"><span class="tag ${k.book}">${BK[k.book] || k.book}</span><span class="who">${esc(k.player)}</span>${res}<b>${d(k.stake)}</b></div>
+      <div>${esc(k.label)}</div>
+      <div class="l2">${k.x.toFixed(2)}x · EV <span class="pos">${pct(k.ev)}</span> (floor ${pct(k.need)}) · ${esc(k.gameName || "")} ${when(k.starts)} · taken ${ago(k.at)}${clv}${got}${k.note ? " · " + esc(k.note) : ""}</div></div>`;
+  };
+  const op = S.tickets.filter(k => !k.res).sort((a, b) => a.starts - b.starts), st = S.tickets.filter(k => k.res);
+  $("open").innerHTML = op.length ? op.map(tk).join("") : `<div class="empty">Nothing open.</div>`;
+  $("settled").innerHTML = st.length ? st.slice(0, 100).map(tk).join("") : `<div class="empty">Nothing settled yet. Tickets are graded off the box scores about three hours after the start.</div>`;
+  $("passes").innerHTML = S.passes.length ? S.passes.map(p => {
+    const why = Object.entries(p.why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${n} ${esc(WHY[w] || w)}`).join(" · ");
+    return `<div class="pass"><b>${esc(window.BOARD_NAMES && window.BOARD_NAMES[p.board] || p.board)}</b> · ${ago(p.at)} · ${p.priced} priced · ` +
+      (p.off ? `<span class="mut">deciding was off</span>` : `<b class="${p.took.length ? "pos" : ""}">${p.took.length} taken</b>${p.took.length ? " (" + p.took.map(t => esc(t.player) + " " + d(t.stake)).join(", ") + ")" : ""}`) +
+      (why ? `<div class="why">Passed: ${why}</div>` : "") +
+      (p.near.length ? `<div class="why">Best passed: ${p.near.map(n => `${esc(n.player)} ${pct(n.ev)} at ${Number(n.x).toFixed(2)}x (${esc(n.why)})`).join("; ")}</div>` : "") + `</div>`;
+  }).join("") : `<div class="empty">No pass yet.</div>`;
+  const R = S.rules;
+  $("rules").innerHTML = [
+    `After every <b>Kalshi or Polymarket</b> pass (Fetch, Auto-scan or Compare; one stopped part-way too), the rows it priced are put to these rules, and what clears them is a paper ticket at the price the pass quoted, after the fee. Nothing is bought. The account starts at <b>${d(R.bank0)}</b> (100 units of $${R.unit}).`,
+    `<b>Passed over:</b> the wide board; a quote over ${R.freshMin} min old; a row the board hides (player out, a leg under the floor); a questionable player; a leg priced off a wide book or a shifted line; a game starting in under ${R.startMinMin} min or over ${R.startMaxH} h away; a payout outside ${R.minX}x–${R.maxX}x; a slip the box scores can't settle.`,
+    `<b>Edge:</b> at least ${pct(R.evBase)} for two legs, ${pct(R.evPerLeg)} more for each leg past two, ${pct(R.evLong)} more for a payout over ${R.evLongX}x. Over ${pct(R.evMax)} is passed: the likelier story is a wrong fair value (a stale leg, news). If the other book paid more for the same slip in the last ${R.betterMin} min, it is taken there, not here.`,
+    `<b>Limits:</b> one ticket per slip, ever, on either book. On one player in one game: ${R.perPlayer} tickets, and never the same stat and side twice. On one game: ${R.perGame} tickets and ${R.perGameUnits} units at risk. Everything open: ${Math.round(R.openShare * 100)}% of the bankroll. At most ${R.perPass} new tickets a pass, those furthest above their floor first.`,
+    `<b>Stake:</b> quarter Kelly in $${R.unit} units, as the boards' wager, one unit at most.`,
+    `<b>Results</b> off ESPN's box scores, about three hours after the start: a player who didn't play, a push, or a leg not found is void, and so is a ticket not settled in ${R.voidAfterDays} days. <b>CLV</b>: the same book's price for the slip at its last pass before the start, against the price taken.`,
+  ].map(t => `<p>${t}</p>`).join("");
+}
+const WHY = { wide: "on the wide board", stale: "quote too old", hidden: "hidden on the board", gtd: "questionable player", rough: "rough or shifted leg",
+  started: "starting too soon", far: "too far off", payout: "payout outside the window", edge: "under the edge floor", toogood: "edge too big to trust",
+  better: "better on the other book", ungradable: "not gradable", held: "already held", player: "player limit", leg: "same leg already held",
+  game: "game limit", open: "open-risk limit", pass: "pass limit", stake: "stake too small" };
+
+async function poll() {
+  clearTimeout(TIMER);
+  if (!KEY || !KKEY) return lock("");
+  try {
+    const r = await fetch("/api/paper", { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (r.ok) { S = j; $("lock").style.display = "none"; $("wrap").style.display = ""; render(); }
+    else $("upd").textContent = j.error || `error ${r.status}`;
+  } catch (_) { $("upd").textContent = "No connection: trying again."; }
+  TIMER = setTimeout(poll, document.visibilityState === "visible" ? 30000 : 120000);
+}
+async function send(body) {
+  const r = await fetch("/api/paper", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) { S = j; render(); } else alert(j.error || `Not changed (${r.status})`);
+}
+$("sw").onclick = () => S && send({ on: !S.on });
+$("reset").onclick = () => S && confirm("Start the paper account again at $25,000? Every ticket and decision is cleared.") && send({ reset: true });
+function lock(msg) { $("lock").style.display = ""; $("wrap").style.display = "none"; $("lockmsg").textContent = msg || ""; }
+$("lock").onsubmit = e => {
+  e.preventDefault();
+  const a = $("k1").value.trim(), b = $("k2").value.trim();
+  if (a) KEY = a; if (b) KKEY = b;
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  poll();
+};
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });
+poll();
+</script>
+</body>
+</html>
