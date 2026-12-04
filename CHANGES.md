@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-04 session (makers per combo)
+
+- (Max, 12-4, on a Discord screenshot asking "does yours say how many makers per combo?": "go ahead, add it".) Every
+  Kalshi, Polymarket and ProphetX row now says under the bet how many answered its request for quote: "3 makers",
+  or "1 maker" in amber. One maker is that maker's price alone, not a market, and on Kalshi the maker still has the
+  last look when a bet is accepted. The count is shown only: no board filters, ranks or sizes by it.
+- **Kalshi** (`scan_kalshi.py`, `ask`): `c["makers"]` is the open quotes with a No bid between 0 and 1 on the last
+  read of the answers, the read the price comes from. A maker counts once, by the quote's `creator_id` where Kalshi
+  gives one, else each quote counts once. Every Kalshi board and the row's ↻ set it (Compare doesn't show it).
+- **Polymarket** (`scan_polymarket.py`, `ask`): it already set `c["makers"]`, but no page showed it, and it counted
+  every quote in the answer, deleted ones and ones with no buy price included. It now counts the active quotes with
+  a price, one a maker by `creatorRfqUserId` (Polymarket's pseudonymous maker id, docs: Get quotes).
+- **ProphetX** (`scan_prophetx.py`, `ask`): ProphetX's answer doesn't name the makers, so its count is offers,
+  `c["offers"]`: the offers in the answer kept, an offer listed twice counted once. The row says "2 offers".
+- Each `ask` clears the old count first, so a row priced again never shows the last pass's count beside a new price.
+- The page (`public/nba_scan.html`, `slipCells`): the count goes on the line under the bet, after the r (`.mkr`;
+  `.mkr.one` in `--accent`). Novig and DraftKings rows have no makers to count and show nothing.
+- **Checked**: `python -m py_compile` on every script; `node scripts/kalshi_group_e2e.js`,
+  `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_grade_check.js`,
+  `python3 scripts/poly_history_check.py`, all PASS. A throwaway test with each book's HTTP call stubbed: Kalshi
+  counted 2 makers from five quotes (one maker twice, one cancelled, one with no bid) and none when no maker
+  answered; Polymarket 2 from four (one deleted, one at 0); ProphetX 2 offers on the better of two asks, none on
+  a 412. The server run on `kalshi_group_stub.py` with makers added to its rows, and the Kalshi tab in Chromium:
+  "3 makers" in grey, "1 maker" in amber.
+- **Not checked**: no live Kalshi call. That Kalshi's quotes carry `creator_id` is from memory of its API, not seen
+  here; without it each quote counts once, which overcounts a maker that answers twice. Polymarket's field is from
+  its docs, not a live answer.
+
 ## 2026-12-04 session (Polymarket: the fee was counted twice)
 
 - (Max, 12-4: "Why did we buy at 3.04?? At FV".) We didn't. Cooper Flagg 25+ PTS · 2+ 3PM was bought at 3.23x

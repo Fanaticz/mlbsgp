@@ -679,7 +679,9 @@ def ask(c, stake):
     to the makers and returns after about a second with whoever has answered, and the next
     returns what they all sent (12-2, 12 slips asked four times each: 7 paid more on the
     second ask, +116 to +136 and -143 to +103 among them; 2 more on the third). An offer
-    listed twice in one answer is counted once."""
+    listed twice in one answer is counted once. Also puts on c how many offers the kept answer
+    had (c["offers"]): ProphetX's answer doesn't name the makers, so it is offers, not makers."""
+    c.pop("offers", None)   # a row priced again carries the last pass's count: none until this ask has one
     body = {"marketLines": [{"sportEventId": c["event"], "marketId": L["market"],
                              "outcomeId": L.get("outcome") or (OVER if L["side"] == "over" else UNDER),
                              "lineId": L["id"], "line": L.get("qline", L["line"])} for L in c["legs"]], "stake": stake}
@@ -719,6 +721,7 @@ def ask(c, stake):
         got = ((pays + left) / stake, sum(size for _, size in offers), offers[0][0])
         if best is None or got[0] > best[0]:
             best = got
+            c["offers"] = len(offers)   # (Max, 12-4: how many makers per combo) the offers in the answer kept
     return (best, None) if best else (None, why)
 
 

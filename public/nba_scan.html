@@ -209,6 +209,7 @@
   .slip .slab { display:block; font-size:15px; font-weight:600; }
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
+  .slip .csub .mkr.one { color:var(--accent); }
   .slip .kmine { display:block; color:var(--pos); font-size:12px; font-weight:600; } .slip .kmine b { color:var(--pos); font-weight:700; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .slip .c b { display:block; font-size:15px; font-weight:600; }
@@ -1126,9 +1127,17 @@ function slipCells(c, o) {
   // without one (a nested slip, a saved bet not priced).
   const rs = [c.rs, c.pair_rs].find(a => Array.isArray(a) && a.length && a.every(Number.isFinite)) || (Number.isFinite(c.r) ? [c.r] : []);
   const rTag = rs.length ? `<span class="rused" title="${rs.length > 1 ? "The correlation of each pair of legs" : "The correlation of the two legs"} the fair value was built with">r ${rs.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2)).join(" ")}</span>` : null;
+  // How many makers answered the slip's request for quote (Max, 12-4: "should we add" makers per combo): Kalshi's
+  // and Polymarket's answers name each maker; ProphetX's don't, so its count is offers. One, in amber: the price is
+  // that one maker's, not a market, and the maker can still turn the bet down when it is accepted.
+  const mk = c.makers > 0 ? [c.makers, "maker"] : c.offers > 0 ? [c.offers, "offer"] : null;
+  const mkTag = mk ? `<span class="mkr${mk[0] === 1 ? " one" : ""}" title="${mk[1] === "maker" ?
+    (mk[0] === 1 ? "One market maker answered this slip's request for quote: the price is that maker's alone, a thin price, and the maker can still turn the bet down." :
+      `${mk[0]} market makers answered this slip's request for quote with a price; the price is the best of them.`) :
+    `${mk[0]} offer${mk[0] === 1 ? "" : "s"} in ProphetX's answer for this slip (ProphetX doesn't say which maker made each).${mk[0] === 1 ? " One alone is a thin price." : ""}`}">${mk[0]} ${mk[1]}${mk[0] === 1 ? "" : "s"}</span>` : null;
   // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
   // has ↻ and Discord on the line of buttons under the numbers.
-  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag).filter(Boolean).join(" · ")}</small>${o.mine || ""}</div>` +
+  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag, mkTag).filter(Boolean).join(" · ")}</small>${o.mine || ""}</div>` +
     `<div class="sact">${o.re || ""}</div>` +
     `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ghost ? "was" : c.ev >= 0 ? "pos" : "neg"}"${c.ghost ? ` title="EV when last priced: the last Fetch did not price this slip"` : ""}>${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +

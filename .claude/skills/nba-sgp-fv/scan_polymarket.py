@@ -527,7 +527,9 @@ def ask(c, a):
     """(price a contract before the fee, None) for the slip, or (None, why).
     Creates the combo and one request for quote, reads the answers, closes
     the request. Accepts nothing. A leg marked "sell" is the market's short
-    side in the combo (an Under, a No, the other team): SIDE_SELL."""
+    side in the combo (an Under, a No, the other team): SIDE_SELL. Also puts on c
+    how many makers answered with a price (c["makers"])."""
+    c.pop("makers", None)   # a row priced again carries the last pass's count: none until this ask has one
     _pace("post", POST_S)
     st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]})
     combo = d.get("combo") or {}
@@ -543,7 +545,7 @@ def ask(c, a):
     rfq = d.get("rfqId")
     if st not in (200, 201) or not rfq:
         return None, f"request for quote refused: {st} {d.get('message') or d.get('error') or ''}".strip()
-    best = None
+    best, who = None, set()
     try:
         for _ in range(a.polls):
             time.sleep(a.wait / a.polls)
@@ -556,11 +558,14 @@ def ask(c, a):
                     continue
                 if q.get("status", "QUOTE_STATUS_ACTIVE") == "QUOTE_STATUS_ACTIVE" and 0 < bp < 1:
                     best = min(best or 1, bp)   # the lowest price offered to a buyer
-                    c["makers"] = len(d["quotes"])
+                    # Makers per combo (Max, 12-4): the active quotes with a price, one a maker (creatorRfqUserId, its
+                    # pseudonymous id). It was every quote in the answer, withdrawn ones and ones with no buy price included.
+                    who.add(q.get("creatorRfqUserId") or q.get("id") or len(who))
     finally:
         call("DELETE", f"/v1/rfqs/{rfq}")
     if not best:
         return None, "no maker answered"
+    c["makers"] = len(who)
     return best, None
 
 
