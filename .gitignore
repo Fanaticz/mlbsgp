@@ -7,11 +7,9 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-# NBA correlations data lives in the Railway Volume (/data/nba/ in prod)
-# or a user-chosen NBA_DATA_DIR locally. Never commit xlsx dumps or parsed
-# gz snapshots — they're ephemeral and belong to the running environment.
+# Boards, ledgers and the Kalshi group vault live in the Railway Volume
+# (/data/nba/ in prod) or a user-chosen NBA_DATA_DIR locally. They belong to
+# the running environment; never commit them.
 /data/
 nba_data_local/
-# SeleniumBase drops lock files here when the uc cookie-mint engine runs from the repo dir
-downloaded_files/
 .cache/

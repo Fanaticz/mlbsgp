@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""DraftKings' and FanDuel's one-way Over ladders, as a ceiling on a shifted leg.
+"""FanDuel's one-way Over ladders, as a ceiling on a shifted leg.
 
   python3 books.py "Payton Pritchard"          # FanDuel's ladder for him
   python3 books.py "Payton Pritchard" pts 24.5 # one line: prices and the ceiling
 
-Both books post every milestone ("25+ Points") as a one-way Over. The true
+FanDuel posts every milestone ("25+ Points") as a one-way Over. The true
 chance sits under a one-way price by the book's margin, so the price with the
-least margin that book charges taken out is a ceiling on the leg, and with its
-usual margin taken out it is an estimate. Margins were measured 11-11 against
+least margin it charges taken out is a ceiling on the leg, and with its usual
+margin taken out it is an estimate. Margins were measured 11-11 against
 Novig's tight two-way price on the same line (about 60 lines per cell):
 
-                      DK usual  DK least   FD usual  FD least
-  Over 40% and up       1.07      1.02       1.05      1.02
-  Over 15-40%           1.13      1.02       1.05      1.00
-  Over under 15%        1.44      1.13       1.29      1.05
+                      FD usual  FD least
+  Over 40% and up       1.05      1.02
+  Over 15-40%           1.05      1.00
+  Over under 15%        1.29      1.05
 
-FanDuel: the public site API (event-page tabs). DraftKings: dk_api.py at the
-repo root (needs curl_cffi), for NFL only; when it can't load or DK refuses,
-FanDuel alone is used. NBA is FanDuel alone: the DK pull never worked there
-(Max, 11-13), so it is no longer tried. One game's pull is kept for TTL seconds in the temp directory, so a
-second slip on the same game costs nothing.
+FanDuel's public site API (event-page tabs). DraftKings was dropped 11-27
+(it refused every pull from the server) and its code deleted 12-4. One game's
+pull is kept for TTL seconds in the temp directory, so a second slip on the
+same game costs nothing.
 """
 import json
 import os
@@ -34,24 +33,20 @@ import novig  # noqa: E402  norm, american
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  devig_worst
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 FD = "https://sbapi.nj.sportsbook.fanduel.com/api"
 FD_KEY = os.environ.get("FD_API_KEY", "FhMFpcPWXMeyZxOx")  # the public site's own key
 FD_TABS = {"player-points": "pts", "player-rebounds": "reb", "player-assists": "ast", "player-threes": "tpm"}
-# NFL yards (11-11): both books post 10-yard milestones as one-way Overs and a
+# NFL yards (11-11): FanDuel posts 10-yard milestones as one-way Overs and a
 # two-way main line. The main line is kept too ("main:yds": [line, P(over)]),
 # for players Novig has no tight main line on (most of them before Saturday).
-DK_NFL_LEAGUE = "88808"
-DK_NFL = {"Receiving Yards": "yds", "Rushing Yards": "ryds", "Passing Yards": "pyds"}
 FD_NFL_TABS = {"receiving-props": ("RECEIVING_YARDS", "yds"), "rushing-props": ("RUSHING_YARDS", "ryds"),
                "passing-props": ("PASSING_YARDS", "pyds")}
 NFL_DAYS = 6.5   # this week's games only
 TTL = 240
 CACHE = os.path.join(tempfile.gettempdir(), "nba_sgp_books.json")
 # (implied chance under this, usual margin, least margin), first match wins
-MARGIN = {"dk": [(0.15, 1.44, 1.13), (0.40, 1.13, 1.02), (1.01, 1.07, 1.02)],
-          "fd": [(0.15, 1.29, 1.05), (0.40, 1.05, 1.00), (1.01, 1.05, 1.02)]}
-NAME = {"dk": "DK", "fd": "FD"}
+MARGIN = {"fd": [(0.15, 1.29, 1.05), (0.40, 1.05, 1.00), (1.01, 1.05, 1.02)]}
+NAME = {"fd": "FD"}
 ERRORS = {}   # book -> why its last pull failed (the scanner shows it)
 
 
@@ -160,50 +155,6 @@ def fd_game(event_id):
     return out
 
 
-_DK = []
-
-
-def _dk():
-    """dk_api, or None when it can't be imported here (no curl_cffi)."""
-    if not _DK:
-        try:
-            sys.path.insert(0, ROOT)
-            import dk_api
-            _DK.append(dk_api)
-        except Exception as e:  # noqa: BLE001  missing dependency: FanDuel alone
-            ERRORS["dk"] = f"{type(e).__name__}: {e}"[:160]
-            print(f"books: DraftKings unavailable ({type(e).__name__}: {e})", file=sys.stderr)
-            _DK.append(None)
-    return _DK[0]
-
-
-def dk_events(league="nfl"):
-    """This week's NFL games on DraftKings."""
-    api = _dk()
-    if not api:
-        return []
-    soon = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() + NFL_DAYS * 86400))
-    evs = api._get_with_retry(f"{api.DK_LEAGUES}/{DK_NFL_LEAGUE}").json().get("events", [])
-    return [(str(api._ev_id(e)), e.get("name", "")) for e in evs
-            if e.get("status") == "NOT_STARTED" and str(api._ev_start(e)) <= soon]
-
-
-def dk_game_nfl(event_id):
-    out = {}
-    for p in _dk().get_markets(event_id).get("props", []):
-        if p.get("isDisabled"):
-            continue
-        mt = p["marketType"]
-        if mt.endswith(" Milestones") and mt[:-11] in DK_NFL:
-            d = out.setdefault(novig.norm(p["player"]), {}).setdefault(DK_NFL[mt[:-11]], {})
-            line = str(p["points"] - 0.5)
-            d[line] = min(implied(p["oddsAmerican"]), d.get(line, 1.0))
-        elif mt.endswith(" O/U") and mt[:-4] in DK_NFL and p["outcomeType"] in ("Over", "Under"):
-            _pair(out.setdefault(novig.norm(p["player"]), {}), DK_NFL[mt[:-4]], float(p["points"]),
-                  p["outcomeType"].lower(), implied(p["oddsAmerican"]))
-    return out
-
-
 def _cache():
     try:
         with open(CACHE) as f:
@@ -216,12 +167,10 @@ def load(team=None, league="nba"):
     """{book: {player key: {stat: {line: implied}}}} for the game `team` (his
     team's full name) plays in, or for every game. A book that fails is left
     out. FanDuel only, for both leagues (Max, 11-27: remove the DK thing, it
-    doesn't work: DraftKings refused every pull from the server with 403, six
-    tries a pass; the DK code below is left in place, not called). NFL also carries each
-    two-way main line as "main:<stat>": [line, P(over), hold]."""
+    doesn't work). NFL also carries each two-way main line as "main:<stat>": [line, P(over), hold]."""
     c, now, out, dirty = _cache(), time.time(), {}, False
-    games = {"fd": fd_game if league == "nba" else fd_game_nfl, "dk": dk_game_nfl}
-    for book, events in (("fd", fd_events), ("dk", dk_events))[:1]:
+    games = {"fd": fd_game if league == "nba" else fd_game_nfl}
+    for book, events in (("fd", fd_events),):
         game = games[book]
         try:
             evs = c.get(f"{league}:{book}:events")
@@ -251,10 +200,10 @@ def load(team=None, league="nba"):
 
 
 def main_line(ladders, player, stat):
-    """(line, P(over), 'DK 54.5') from a book's two-way main line: the book
+    """(line, P(over), 'FD 54.5') from a book's two-way main line: the book
     with the lower hold, or None."""
     key, best = novig.norm(player), None
-    for book in ("dk", "fd"):
+    for book in ("fd",):
         m = ladders.get(book, {}).get(key, {}).get("main:" + stat)
         if m and abs(m[1] - 0.5) <= 0.15 and (best is None or m[2] < best[0][2]):
             best = (m, book)
@@ -266,7 +215,7 @@ def fair_ladder(ladders, player, stat):
     hold: its two-way main line and its one-way ladder with the usual margin
     taken out, for fitting that player's own spread. None without a main."""
     key, best = novig.norm(player), None
-    for book in ("dk", "fd"):
+    for book in ("fd",):
         d = ladders.get(book, {}).get(key, {})
         m = d.get("main:" + stat)
         if m and abs(m[1] - 0.5) <= 0.15 and (best is None or m[2] < best[0][2]):
@@ -286,9 +235,9 @@ def margins(book, q):
 def check(ladders, player, stat, line):
     """(ceiling, estimate, text) for the Over at `line`, or (None, None, "").
     ceiling: the lowest of each book's price with its least margin taken out.
-    estimate: the lowest with its usual margin taken out. text: 'DK +552 · FD +560'."""
+    estimate: the lowest with its usual margin taken out. text: 'FD +560'."""
     key, caps, ests, shown = novig.norm(player), [], [], []
-    for book in ("dk", "fd"):
+    for book in ("fd",):
         q = ladders.get(book, {}).get(key, {}).get(stat, {}).get(str(float(line)))
         if q is None or q < 0.012:   # +8000 and longer is a price cap, not a price
             continue

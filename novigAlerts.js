@@ -187,7 +187,6 @@ const pct = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
 // Kalshi; its heading and the line under the rest open the combo's own address (the game's page for a row
 // with no combo ticker, which has no line).
 const SPORT = board => (/nfl|cfb/.test(board) ? '🏈' : /soccer/.test(board) ? '⚽' : /nhl/.test(board) ? '🏒' : '🏀');
-const isKalshi = (board, row) => bookOf(board, row) === 'kalshi';
 // The slip's book, any of the four (Max, 12-3: the Discord button on every tab and on Compare, "needs to pick the right
 // book and odds"): the row's own book, else its board's. A Polymarket board's name starts "kalshipoly": it was posted
 // as Kalshi, so its button was hidden.

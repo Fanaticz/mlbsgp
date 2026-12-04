@@ -1,5 +1,60 @@
 # Changes
 
+## 2026-12-04 session (cleanup: DraftKings, the MLB page and the hidden tabs deleted; unused code)
+Max, 12-4: "Should be not DK page. Old. Delete. Look for code we don't use as well. Clean it up"
+
+Three commits. Nothing a visible tab uses was taken off.
+- **DraftKings, all of it**: `dk_api.py`, `scan_dk.py` and the `dknba` board (`NV_PY_LEAGUE`, `NV_OWN_SCRIPT`,
+  `NV_LEAGUES`, `nvBook4`, the DK cookie in a pass, and the "board with no ↻" paths in `nvRequote`, the Pikkit button
+  and the books fetch, which only it took). Also every `/api/dk/*` route, `dkCall`, the DK cookie routes,
+  `/api/soccer/*`, and the World Cup Pinnacle routes. `books.py` is FanDuel only (its DK part was already off).
+  The DK, soccer-sweep and DK-matching checks and probes went with them.
+  - Kept: a DraftKings bet in the ledger (Pikkit's `dk`, the old `dknba` board label, `nvBookOf`).
+- **`/api/pinnacle/nba-props` moved**: `nba.html` and `nba_teammates.html` still use it. It ran through
+  `dk_api.py`. It now runs `.claude/skills/nba-sgp-fv/pinnacle.py --nba-props` (`nba_props()`, the same two
+  league-wide calls on urllib). Same answer, same two-minute cache.
+- **The MLB page**: `index.html` keeps the sport bar, the visible tabs, Ladder and the passcode. It is 235 lines, from
+  3,897. It no longer downloads about 470 MB of MLB aggregates on every load. An old `?sport=mlb|nba|tennis|worldcup|
+  nbaqtr|nbadunk` link opens the NBA tab. Gone with it:
+  - `server.js`: `/api/extract*` OCR, `/api/sgp-insight`, `/api/combo-spec`, `/api/lineups`, the NBA spreadsheet
+    upload (`multer` uninstalled), `/api/nba/injuries`, `/api/nba/lineups`.
+  - Files: `build_*.py`, the `.xlsx` box scores, the MLB data in `public/data`, the 13 `public/utils` files only
+    those tabs used, `nba_quarters.html`, `nba_dunk.html`, `nbaLineups.js`, `pinnacleSoccer.js`, and their scripts
+    and checks.
+  - Sizes: `public/data` 618 MB to 41 MB. `server.js` about 7,400 lines to 4,970.
+  - `ANTHROPIC_API_KEY` is read by nothing now.
+- **The daily data job** (`refresh-data.yml`): the MLB, quarters and first-dunk steps removed, so the deleted
+  files are not written back. Pip installs `numpy requests`.
+- **`requirements.txt`**: `cryptography` only (`curl_cffi`, `openpyxl` gone). `gcc` stays in `nixpacks.toml`.
+- **Unused code**:
+  - `server.js`: the ProphetX relay `/api/px/relay` (temporary, 12-2), `nvSlotOf`, the `novig_bets.json` rename at
+    every start, `GET /api/nba/novig-alerts`, `nvLedgerImport`'s export-file path.
+  - `betExport.js`: the export-file and picture import (`readExport`, `readPicture`…), whose route was retired.
+  - Also `third_leg.py`, `unrelated_legs.py`, `nba_mate_research.py`, most of `nba_fetch_teammates.py` (its fetch
+    helpers stay for `nba_teammate_logs.py`), and a few dead helpers in `novig_live.py`, `scan_kalshi.py`,
+    `novigAlerts.js`, `nhl_fetch_correlations.py`, `nba.html` and `nba_scan.html`.
+- **Docs**: `CLAUDE.md` (map, run, switches, checks), `TESTING.md`, `LOCAL_RUN.md`, `PROJECT_OVERVIEW.md`,
+  `NBA_DEPLOY.md`, the skill's `SKILL.md`.
+- **Left alone, on purpose**:
+  - Ladder and `novig-kit/`.
+  - The off-tab Kalshi boards (`kalshinbastk`, `kalshinbaline`, `kalshipolynbastk`, `kalshipolynbatri`).
+  - `/api/nba/novig-alert-test`, `/api/nba/pikkit-lines-probe`, `/healthz` (may be Railway's health check).
+  - The picture-import folds in the ledger (`nvPikkitFold`).
+- **Checked**:
+  - `py_compile` on `scripts/*.py` and the skills.
+  - kalshi_group_e2e, kalshi_group_check, bet_books_e2e, poly_grade, novig_live_server, paper, novig_alerts,
+    box_scores, kalshi_shard, rfq_kill, devig_worst, prophetx_http, novig_gate, novig_live, poly_history: all PASS.
+  - The server booted with a stand-in Python: `/api/pinnacle/nba-props` answers, caches, and passes an error
+    through. `/api/dk/games` is 404.
+  - `pinnacle.py nba_props()` gives the same output as the old `dk_api.pinnacle_nba_props` on made-up Pinnacle data.
+  - Every kept tab and the old `?sport=` links opened in Chromium, with no page error and no 404 from the app.
+  - A grep of the repo for every deleted file and route finds none.
+- **Not checked**:
+  - Live Pinnacle through the new `pinnacle.py --nba-props`.
+  - A Railway build with the shorter `requirements.txt`.
+  - The daily data job on GitHub.
+  - Remove the `DK_*` and `ANTHROPIC_API_KEY` variables from Railway once this is live.
+
 ## 2026-12-04 session (worst-case devig: tennis, soccer moneyline, a book's main line)
 Max, 12-4: "Fix those 3" (the three devig findings of the overnight sweep left for him to decide).
 

@@ -1,139 +1,46 @@
-# Tomorrow's smoke test
+# Checks
 
-Run through this once tomorrow's slate loads. Stop and investigate at the first step that doesn't match the expected output.
-
-## Regression guards (run any time the NBA EV pipeline is touched)
-
-These two standalone scripts are load-bearing. Do NOT delete them. They
-exist because past bugs are cheaper to catch at commit time than after a
-deploy.
+Each check is a script. It needs no network and no real key, takes seconds, and ends on the line shown.
+`CLAUDE.md` says which ones go with which part of the app. Run the ones for what you touched before pushing.
 
 ```bash
-# Verify buildCandidate uses fv_corr_prob for EV% (not p_joint).
-# Fixed in a5b5442. Expected final line: "VERDICT: CORRECT — EV uses fv_corr_prob"
-node scripts/nba_ev_formula_check.js
+# Kalshi group, boards, Compare, Auto-scan, splitting passes
+node scripts/kalshi_group_e2e.js          # ALL KALSHI GROUP E2E CHECKS PASS
+node scripts/kalshi_group_check.js        # ALL KALSHI GROUP CHECKS PASS
+python3 scripts/kalshi_shard_check.py     # ALL SHARD CHECKS PASS
+python3 scripts/rfq_kill_check.py         # ALL RFQ KILL CHECKS PASS
 
-# The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper).
-# Expected final line: "ALL PAPER CHECKS PASS"
-node scripts/paper_check.js
+# Bets, ledgers, Pikkit, Bet history; grading off box scores
+node scripts/bet_books_e2e.js             # ALL BET BOOK E2E CHECKS PASS
+node scripts/box_scores_check.js          # PASS
 
-# Verify null-EV candidates sort/filter/paginate correctly. Locked in
-# by Phase 3 rider 1. Expected final line: "ALL NULL-EV GUARDS PASS"
-node scripts/nba_null_ev_sort_check.js
+# Polymarket results on the ledger
+node scripts/poly_grade_check.js          # PASS
+python3 scripts/poly_history_check.py     # PASS
 
-# NBA OCR normalizer + market table + groupNbaPlayers. Landed in
-# Phase 4 Edit 4. Expected final line: "ALL NBA OCR NORMALIZE TESTS PASS"
-node scripts/nba_ocr_normalize_tests.js
+# Novig quoting, rate limits, live feed
+python3 scripts/novig_gate_check.py       # ALL NOVIG GATE CHECKS PASS
+python3 scripts/novig_live_check.py       # ALL NOVIG LIVE CHECKS PASS
+node scripts/novig_live_server_check.js   # ALL NOVIG LIVE SERVER CHECKS PASS
 
-# NBA DK market matcher + (player, prop, side, line) → selection ID.
-# Landed with the DK pricing wire-up. Expected final line:
-# "ALL NBA DK MATCH TESTS PASS"
-python3 scripts/nba_dk_match_tests.py
+# Novig alerts
+node scripts/novig_alerts_check.js        # novig alerts: all checks passed
 
-# MLB FV-only fallback (screenshot mode): combo legality (cross-stat
-# always legal, same-stat only via combo_spec whitelist), per-pitcher
-# enumeration, null-dkDecimal FV math, low→high FV odds sort.
-# Expected final line: "All FV-fallback smoke checks passed."
-node scripts/smoke_fv_fallback.js
+# The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper)
+node scripts/paper_check.js               # ALL PAPER CHECKS PASS
 
-# DK retry layer: a TLS profile the egress resets (curl 35) is retired and
-# skipped without burning the attempt budget; timeouts stay transient.
-# Landed 2026-09-03. Expected final line:
-# "ALL TLS ROTATION SMOKE CHECKS PASSED"
-python3 scripts/smoke_dk_tls_rotation.py
+# ProphetX
+python3 scripts/prophetx_http_check.py    # prophetx_http_check: PASS
 
-# calculateBets circuit breaker: consecutive-403 trip, streak reset on any
-# success (rate-limited != blocked), no-POST-once-tripped, and the sweep
-# reporting pricing_blocked instead of deadline. Landed 2026-09-03.
-# Expected final line: "ALL PRICE BREAKER SMOKE CHECKS PASSED"
-python3 scripts/smoke_dk_price_breaker.py
+# Worst-case devig (tennis, soccer, a book's main line)
+python3 scripts/devig_worst_check.py      # ALL DEVIG CHECKS PASS
 
-# Sticky DK_PROXY session shared by curl_cffi and the browser cookie mint
-# across subprocesses ({session} substitution, state-dir reuse, TTL,
-# credential-free diag), browser proxy kwarg, engine selection, and the mint
-# itself against a fake driver (proxy at launch, UA rewrite, second-page hop,
-# disk cache keyed to the exit, failure → warmup fallback). Landed 2026-09-16.
-# Expected final line: "ALL PROXY/MINT SMOKE CHECKS PASSED"
-python3 scripts/smoke_dk_proxy_mint.py
-
-# Soccer SGP: league registry + club aliases + BTTS/Total leg resolution,
-# then the one-button sweep's aggregation and DK-down/DK-blocked degradation.
-# Expected final lines: "ALL SMOKE CHECKS PASSED" and
-# "ALL SWEEP SMOKE CHECKS PASSED"
-python3 scripts/smoke_soccer_epl.py
-python3 scripts/smoke_soccer_sweep.py
+# Any Python: every script must parse (CI stops on one that doesn't)
+python -m py_compile scripts/*.py .claude/skills/*/*.py
 ```
 
-Neither needs jsdom or a running server — both eval the NBA module in a
-stub-DOM context and exercise the pure math/sort/filter paths.
+`scripts/tennis_model_check.py` rewrites `public/data/tennis_model_check.json`. Don't commit that change unless the
+model changed.
 
-## 0. Boot
-
-```bash
-npm install            # only if not already done
-npm start              # node server.js on :3000 (or $PORT)
-```
-
-Open `http://localhost:3000/` (or your deployed URL).
-
-## 1. Upload + OCR
-
-- Drag-and-drop or paste a fresh FV sheet screenshot onto the +EV Finder.
-- Open DevTools → Network tab **before** the fetch fires.
-
-### Verify `/api/extract` response
-
-- Expand the response body. Every `rows[]` entry should include a `books_count` field (integer, usually 2–10).
-- If any row is missing `books_count` or has it as `null`: the Vision prompt is dropping the field on that row. Note which rows; the collapse will fall back to L-only tiebreak for those pitchers, still correct but less robust.
-
-## 2. Blocking-visible dedup check (no DEBUG needed)
-
-- Find a pitcher with a known duplicate row pair in the sheet — e.g. any pitcher whose ER line or Outs line appears on two L values.
-- Before the fix: that pitcher's SGP cards for the duplicated combo showed up 2× or 4×.
-- After the fix: should show exactly 1 card per unique `(leg1, leg2)` combo.
-- **Wacha-style test**: if your sheet has a pitcher with 2 ER rows × 2 Outs rows, they should collapse to 1 card, not 4.
-
-## 3. Turn on DEBUG for the collapse log
-
-Edit `public/index.html` line 237:
-```js
-var DEBUG=false;  →  var DEBUG=true;
-```
-
-For the server-side `[collapse]` log, relaunch with `DEBUG=true npm start`.
-
-Reload the page, re-upload the sheet. In the server console, expect lines like:
-```
-[collapse] Michael Wacha|Over 2.5 Earned Runs — 2 rows → winner L=7 books=5 avg_fv=129; dropped: L=19 books=3 avg_fv=153
-```
-
-- No `[collapse]` output on a sheet with no duplicates is fine — means your sheet is clean.
-- Any `[collapse]` line with a losing row whose `books_count` equals the winner's → tiebreak fell through to L (newer row won). That's the intended fallback.
-
-## 4. Leg ordering consistency
-
-Pick any 2-leg SGP card. Reload the page. The leg order should be stable across reloads (e.g. always "Over 2.5 ER × Over 17.5 Outs", never flipped to "Outs × ER"). Alphabetical stat category: BB < ER < H < OUTS < SO.
-
-## 5. Top-5 EV sanity check
-
-- With mode toggle on `BLENDED`:
-  - A veteran with `n_eff ≥ 20` (check the pitcher page's "STARTS · EFF N" display) should show an EV that lands between their PLAYER and GLOBAL toggle values.
-  - A pitcher with `n_eff < 5` should show `(blended → global)` on the EV card label and a tooltip saying `0% player / 100% global`.
-- Click the three-mode toggle and verify the EV numbers change as expected: PLAYER uses raw pitcher r, GLOBAL uses league baseline, BLENDED sits between for medium-sample pitchers.
-
-## 6. Close out
-
-Flip `DEBUG` back to `false` in `public/index.html`. If you relaunched the server with `DEBUG=true`, restart it plain (`npm start`).
-
-```bash
-git diff public/index.html     # confirm DEBUG is back to false
-git add -p                     # if you want to commit the flip, or nothing if it was never true
-```
-
-Commit only if DEBUG was left true or if you want to land an intentional change.
-
-## Known-unverified going into tomorrow
-
-- The Outs-side duplication root cause (sheet vs OCR). Irrelevant to the fix — it collapses either case — but worth noting if the collapse log shows OCR rows whose L values don't appear in the sheet.
-- `books_count` consistency across Vision runs. If the OCR occasionally returns `0` or drops the field, watch for collapse winners that don't match your gut call.
-- Live browser interaction with year-blended EV math on real DK prices (wasn't available during the refactor because slate was locked).
+The MLB walkthrough, the DraftKings and soccer-tab checks and the NBA +EV Finder checks were deleted 12-4 with
+those pages.

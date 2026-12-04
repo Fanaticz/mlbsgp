@@ -920,9 +920,9 @@ def nfl_ladder_candidates(markets, by, a):
     also receptions) at its main line. The yards leg is shifted from the main
     line with nfl_shift (a gamma at the spread the books' own ladders imply)
     unless Novig has a tight two-way book on that line. The main line is
-    Novig's when it has a tight one near even money, else DK's or FanDuel's
+    Novig's when it has a tight one near even money, else FanDuel's
     two-way line. A shifted leg is held under Novig's ask, over its bid, and
-    under DK's / FanDuel's one-way price on that line."""
+    under FanDuel's one-way price on that line."""
     import nfl_shift
     lad = None
     if BOOKS["on"]:
@@ -960,7 +960,7 @@ def nfl_ladder_candidates(markets, by, a):
             for row in rows[y]:
                 if row["line"] <= m_line or "over" not in row["ids"] or row["line"] > 3 * m_line + 0.5:
                     continue
-                # DK's / FanDuel's one-way price on this line, least margin out,
+                # FanDuel's one-way price on this line, least margin out,
                 # is a ceiling whatever Novig's own book says.
                 cap, _, book_text = books.check(lad, nm, y, row["line"]) if lad else (None, None, "")
                 if usable(row, a.max_spread):
@@ -3343,7 +3343,7 @@ def main():
     ap.add_argument("--gate", type=float, default=None,
                     help="ask a player's other combos only if his best main-line PTS+3PM EV%% is above this (-100 = everyone)")
     ap.add_argument("--no-books", action="store_true",
-                    help="don't cap shifted legs at DK's and FanDuel's one-way prices")
+                    help="don't cap shifted legs at FanDuel's one-way prices")
     ap.add_argument("--no-stars", dest="stars", action="store_false",
                     help="NBA: skip the three-leg main-line slips always asked for the STARS list")
     ap.add_argument("--star-pts", type=float, default=26.5,

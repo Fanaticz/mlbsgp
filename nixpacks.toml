@@ -1,6 +1,7 @@
 # Railway/Nixpacks build config.
-# Installs Node.js + Python 3 + curl_cffi so dk_api.py can call DraftKings
-# with Chrome TLS fingerprint impersonation (bypasses Akamai bot protection).
+# Installs Node.js and Python 3 for the server and the scanner scripts it starts.
+# gcc was added for curl_cffi (DraftKings, removed 12-4). It is left in until a
+# build without it has been tried.
 
 [phases.setup]
 nixPkgs = ["nodejs_20", "python311", "python311Packages.pip", "gcc"]

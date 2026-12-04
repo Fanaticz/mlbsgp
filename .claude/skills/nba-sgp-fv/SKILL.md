@@ -51,8 +51,8 @@ A team or game total rides along as a score leg: `op` = the opponent's team
 total (DK's "Team Total - IND" on a BKN player), `tm` = his team's total,
 `tot` = the game total, e.g. `"op under 116.5 odds -107 -109"`. Vulture's
 player sheet doesn't carry them: take Pinnacle's two-way price
-(`python3 dk_api.py pinnacle-nba-props` prints each game's total and team
-totals) and name it in the trailing line.
+(`python3 .claude/skills/nba-sgp-fv/pinnacle.py --nba-props` prints each
+game's total and team totals) and name it in the trailing line.
 
 Steals, blocks and steals + blocks are legs too (`stl`, `blk`, `stk`; Max,
 12-1): `"blk over 1.5 odds +180 -230"`. Their r's with points, rebounds,
@@ -360,8 +360,8 @@ QK=1.38u
   (kept 4 minutes). The leg can't sit above that price with the least margin
   FanDuel charges taken out (measured against Novig's tight lines: 1.00 to
   1.02, 1.05 under 15%). The leg's line in the output ends with the price
-  (`FD +600`) and says when it capped it. DraftKings is not asked for NBA:
-  its pull never worked (removed 11-13); NFL still asks both books.
+  (`FD +600`) and says when it capped it. DraftKings is not asked: its pull
+  never worked (NBA 11-13, NFL 11-27; its code was deleted 12-4).
   On the 11-11 slate, with DK too, that bit on 230 of 1,106 shifted legs, cutting them a
   median 7%. `--no-books` turns it off; a book that can't be reached is left
   out. `python3 .claude/skills/nba-sgp-fv/books.py "Player" [stat [line]]`
@@ -505,8 +505,8 @@ gamma through the main line at the spread DK's and FanDuel's own ladders
 imply (CV 1.07 at an 8-yard receiving line down to 0.52 at 85; rushing 0.93
 to 0.46; passing about 0.3), with 15% of the normal above the line. The main
 line is Novig's when it has a tight one within 15 points of even money, else
-DK's or FanDuel's two-way line (`books.py`, which also caps the leg at both
-books' one-way price). Game logs: the normal gave 60-71% of the real hit
+FanDuel's two-way line (`books.py`, which also caps the leg at FanDuel's
+one-way price; DraftKings was dropped 11-27). Game logs: the normal gave 60-71% of the real hit
 rate at twice the main line, the gamma 95-126%. Not gated, and r is the
 player's shrunk copula r, fitted at median lines. No real pass had been run
 when this was written: check the first plays against another book.
@@ -556,12 +556,10 @@ The dashboard's Scanner page (`public/nba_scan.html`, `/api/nba/novig-scan`
 in `server.js`) runs the same script on the server, one pass each time
 Fetch is pressed and never by itself: every quote is a live auction sent to
 all of Novig's pricers, so repeated scans show them what is being watched.
-**My bets** on the page: open a row, type the stake (the price defaults to
-Novig's multiplier) and Save. The strip above the board lists each player
-with his total, and rows carry a green badge. Kept on the server
-(`/api/nba/novig-bets`, `novig_bets.json` beside the saved boards), so phone
-and desktop match; a bet shows until about five hours after tip. "Hide my
-bets" hides all of it on that device, for a screenshot.
+Bets are kept in each person's ledger on the server (`bet_ledger.json`
+beside the saved boards, copied to Postgres), filled by the Bet buttons,
+Pikkit's sync and the Kalshi and Polymarket accounts. The **My bets** and
+**Bet history** pages (`open_bets.html`, `bet_review.html`) show them.
 It is private: the route needs the passcode in the server's `NOVIG_SCAN_KEY`
 (no key set = scanner off), and the NOVIG SCAN tab only shows on a device
 that has entered it (five taps on the EVC label opens the passcode box).

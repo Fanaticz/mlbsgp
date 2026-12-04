@@ -525,14 +525,9 @@ def phi2(h, k, rho):
     return np.exp(-(h * h - 2 * rho * h * k + k * k) / (2 * q)) / (2 * np.pi * np.sqrt(q))
 
 
-def both(p1, p2, rho):
+def _both(h, k, p1, p2, rho):
     """P(both legs hit) under a Gaussian copula: p1 p2 + the integral of the
     bivariate density from 0 to rho (Plackett), as sgp.joint does."""
-    h, k = (np.array([ND.inv_cdf(float(x)) for x in np.ravel(p)]).reshape(np.shape(p)) for p in (p1, p2))
-    return _both(h, k, np.asarray(p1), np.asarray(p2), np.asarray(rho))
-
-
-def _both(h, k, p1, p2, rho):
     t = 0.5 * rho[..., None] * (_GL_X + 1)
     return p1 * p2 + (phi2(h[..., None], k[..., None], t) * _GL_W).sum(-1) * 0.5 * rho
 

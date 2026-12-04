@@ -1035,10 +1035,6 @@ def nfltri_candidates(a):
 NEST_PARTS = {"pts": ("pts",), "reb": ("reb",), "ast": ("ast",), "pra": ("pts", "reb", "ast"),
               "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
 NEST_SERIES = {"KXNBAPRA": "pra", "KXNBAPR": "pr", "KXNBAPA": "pa", "KXNBARA": "ra"}
-# A combo's own page: the address Kalshi's app shares for one ("kalshi.com/combos?utm_source=kalshiapp_eventdetails&
-# marketTicker=KXMVECROSSCATEGORY-S...", found indexed 11-30). Max opened one the same day: the combo came up
-# with its three legs on it and a Buy Combo button. server.js and nba_scan.html build the same address from a row's "combo".
-COMBO_URL = "https://kalshi.com/combos?marketTicker={}"
 DD_SERIES = {"KXNBA2D": "dd"}   # Kalshi's double-double market: Yes / No at "0.5", one a player
 DD_WITH = ("pts", "reb", "ast", "tpm")   # asked with the double-double on both milestones beside his main line; the combined stats on one
 NEST_PAIRS = (("pts", "pra"), ("pts", "pr"), ("pts", "pa"), ("reb", "pra"), ("reb", "pr"), ("reb", "ra"),
@@ -2799,8 +2795,10 @@ def ask(c, a, fresh=False):
     if not ticker:
         return None, why or "the combo could not be created"
     # The combo is a market of its own on Kalshi, and its ticker opens it there with the legs on it
-    # (COMBO_URL; Max, 11-30: why does the link not build a Kalshi play). Kept on the row for the page's
-    # link and the Discord message's; a row priced before this has none and links to the game's page.
+    # (kalshi.com/combos?marketTicker=<ticker>, the address Kalshi's app shares, found 11-30; Max, 11-30: why
+    # does the link not build a Kalshi play). server.js and nba_scan.html build that address from the row's
+    # "combo" for the page's link and the Discord message's; a row priced before this has none and links to
+    # the game's page.
     c["combo"] = ticker
     TIMES["combo"] += time.time() - t_
     t_ = time.time()

@@ -1,10 +1,8 @@
-# Multi-language image: Node.js server + Python helper for DK API.
-# The Python helper uses curl_cffi for Chrome TLS impersonation to bypass
-# DraftKings' Akamai bot protection.
+# Multi-language image: the Node.js server and the Python scanner scripts it starts.
 
 FROM node:20-slim
 
-# Install Python + build tools (needed for curl_cffi C extension)
+# Install Python
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 \
       python3-pip \

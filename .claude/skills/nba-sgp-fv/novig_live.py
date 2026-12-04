@@ -48,7 +48,6 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
-EMPTY_SHA = hashlib.sha256(b"").hexdigest()
 # Market types the scanners read (novig.ALL_TYPES and the game lines in scan.py, scan_kalshi.py, scan_books.py).
 GAME_LINES = ("MONEY", "SPREAD", "TOTAL", "TEAM_TOTAL", "MONEY_1H", "SPREAD_1H", "TOTAL_1H", "TEAM_TOTAL_1H")
 GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}
