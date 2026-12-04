@@ -69,7 +69,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   A = fresh();
   const others = ['Bo', 'Cy', 'Di', 'Ed', 'Fa'].map((p, i) => C(row({ key: 'g' + i, player: p + ' Q', ev: 0.20, fair_x: 3.6 / 1.2 })));
   rec = pass(A, others);
-  ok(rec.took.length === 3 && rec.why.game === 2, 'one game: three units at risk at most: ' + JSON.stringify(rec.why));
+  ok(rec.took.length === 5 && !rec.why.game, 'no limit on a game: five players\' slips on one game all taken: ' + JSON.stringify(rec.why));
   A = fresh();
   const many = Array.from({ length: 10 }, (_, i) => C(row({ key: 'm' + i, player: 'P' + i, ev: 0.06 + i / 100, fair_x: 3.6 / (1.06 + i / 100) }), { game: 'G' + i }));
   rec = pass(A, many);

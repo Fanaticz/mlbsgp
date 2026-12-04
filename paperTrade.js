@@ -41,7 +41,6 @@ const RULES = {
   evMax: 0.35,           // over this, the likelier story is a wrong fair value (a stale leg, news), not the edge
   betterMin: 30,         // the other book paid more for the same slip within this many minutes: taken there, not here
   perPlayer: 2,          // open tickets on one player in one game
-  perGame: 4, perGameUnits: 3,   // open tickets, and units at risk, on one game
   openShare: 0.25,       // at most this share of the bankroll at risk at once
   voidAfterDays: 4,      // a ticket the box scores can't settle in this many days is void
 };
@@ -62,7 +61,7 @@ const WHY = {
   held: 'already a ticket on this slip',
   player: 'player limit',
   leg: 'same stat and side already held on this player',
-  game: 'game limit',
+  game: 'a game limit (none since 12-4)',   // (kept so an older decision's count still reads)
   open: 'open-risk limit',
   pass: 'a pass limit (none since 12-4)',   // (kept so an older decision's count still reads)
   stake: 'stake under $5',
@@ -148,13 +147,13 @@ function create(opt) {
       if (ns.some(n => mine.filter(k => k.game === game && k.names.includes(n)).length >= RULES.perPlayer)) { skip(c, 'player'); continue; }
       const owners = legOwners(row, legs);
       if (owners.some(o => mine.some(k => k.game === game && k.owners.includes(o)))) { skip(c, 'leg'); continue; }
-      const onGame = mine.filter(k => k.game === game);
       // quarter Kelly in $250 units (the boards' wager), one unit at most
       const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x;
       const kelly = Math.max(0, (p * x - 1) / (x - 1)) * 0.25 * 100 * RULES.unit;
       const stake = Math.round(Math.min(RULES.maxStakeUnits * RULES.unit, kelly));
       if (stake < RULES.minStake) { skip(c, 'stake'); continue; }
-      if (onGame.length >= RULES.perGame || onGame.reduce((t, k) => t + k.stake, 0) + stake > RULES.perGameUnits * RULES.unit) { skip(c, 'game'); continue; }
+      // No limit on a game (Max, 12-4: "Same with limiting a game"): slips on one game move together (a blowout, overtime,
+      // the pace), but the strongest tie is within a player, which the two rules above still hold; open risk caps the rest.
       if (mine.reduce((t, k) => t + k.stake, 0) + stake > RULES.openShare * B) { skip(c, 'open'); continue; }
       const k = { id: `${P.book}:${now}:${S.tickets.length}`, at: now, book: P.book, board: P.board, sport: P.sport, key: row.key, sigs, player: row.player, label: row.label,
         legs, game, gameName: c.game || null, starts: row.starts, names: ns, owners, x: Math.round(x * 1000) / 1000, p, ev: row.ev, need: need(legs.length, x), stake,
