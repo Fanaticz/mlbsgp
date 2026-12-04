@@ -2716,6 +2716,19 @@ try {
     NV_BOARDS.set(k, Object.assign(b, { rows: new Map((b.rows || []).map(r => [r.key, r])), seen: new Set() }));
   }
 } catch (_) { /* no saved boards yet */ }
+// A Novig NHL teammates row saved before 12-4's change (scan.py nhl_mate_candidates) has the first skater's leg
+// unnamed ("1+ G · Holloway 1+ AST"), which the pages show as "Holloway 1+ AST · 1+ G" (Max, 12-4: "Same here").
+// It gets his last name now, as a new pass would give it, so it need not wait for one.
+function nvNameNhlMate(r) {
+  const who = String((r && r.player) || '').split(' + ');
+  if (!r || r.kind !== 'mate' || who.length !== 2 || !Array.isArray(r.legs) || r.legs.length !== 2) return false;
+  const L = r.legs[0], last = who[0].trim().split(/\s+/).pop();
+  if (!L || typeof L.text !== 'string' || !/^[U\d]/.test(L.text) || !last) return false;
+  L.text = `${last} ${L.text}`;
+  r.label = r.legs.map(x => x.text).join(' · ');
+  return true;
+}
+for (const [k, b] of NV_BOARDS) if (k.split(':')[0] === 'nhl') for (const r of b.rows.values()) nvNameNhlMate(r);
 
 const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', pxnhl: 'nhl', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', kalshinhl: 'nhl', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.
