@@ -101,7 +101,9 @@
   .p2 { background:var(--panel); padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; }
   .p2.shut { border-radius:0 0 10px 10px; }
   .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--neg); }
-  .mine { display:block; font-size:12px; color:var(--muted); } .mine b { color:var(--txt); font-weight:600; }
+  /* a slip with money on it (Max, 12-4: "Make it stand out a lot more. Like a green bar on the left"): the scanner tabs' green edge, a green tint, its line in green */
+  .slip.has { box-shadow:inset 4px 0 0 var(--pos); background:color-mix(in srgb, var(--pos) 9%, var(--row)); }
+  .mine { display:block; font-size:12px; color:var(--pos); font-weight:600; } .mine b { color:var(--pos); font-weight:700; }
   .acts button[disabled] { opacity:.55; cursor:default; }
   .books4 { display:none; }
   /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
@@ -441,7 +443,7 @@ function slipRow(c) {
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
-  return `<div class="slip grid" data-k="${esc(k)}">` +
+  return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     bks().map(b => cell(c, b, top)).join("") +

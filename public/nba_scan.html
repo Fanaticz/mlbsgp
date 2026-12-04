@@ -154,7 +154,8 @@
   .betline b { font-variant-numeric:tabular-nums; }
   .betline.also { color:var(--muted); white-space:normal; }
   .betline.also b { color:var(--pos); }
-  .row.has { box-shadow:inset 3px 0 0 var(--pos); }
+  .row.has { box-shadow:inset 4px 0 0 var(--pos); }
+  body:not(.nobets) .row.slip.has { background:color-mix(in srgb, var(--pos) 9%, var(--row)); }   /* (Max, 12-4: "Make it stand out a lot more. Like a green bar on the left") */
   /* Kalshi NBA and NFL tabs: one card a player. A header (who, what is in on him against his QK $, what is
      left to bet), then every slip of his as a short block: legs and EV, its numbers, what is in and its Bet button. */
   body.kn .head { display:none; }
@@ -208,7 +209,7 @@
   .slip .slab { display:block; font-size:15px; font-weight:600; }
   .slip .csub { display:block; margin-top:1px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
-  .slip .kmine { display:block; color:var(--muted); font-size:12px; } .slip .kmine b { color:var(--txt); font-weight:600; }
+  .slip .kmine { display:block; color:var(--pos); font-size:12px; font-weight:600; } .slip .kmine b { color:var(--pos); font-weight:700; }
   .slip .c { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .slip .c b { display:block; font-size:15px; font-weight:600; }
   .slip .c small { display:block; color:var(--muted); font-size:11.5px; }
@@ -1158,7 +1159,7 @@ function nslip(c, on, last) {
     `${parseFloat(typed) > 0 ? `I bet $${parseFloat(typed).toLocaleString()}` : left > 0 ? `I bet $${left.toLocaleString()}` : "I bet"}</button>`;
   // ProphetX's ↻ is every board's since 12-3 (Max: "dont treat any board different than the other"): the slip priced again on its own board
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
-  return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length ? " has" : ""}" data-k="${esc(rk(c))}">` +
+  return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${mine.length || KMINE.has(rk(c)) ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { mine: (KMINE.get(rk(c)) || []).join(""), room: qk ? left : NaN, book, price: c.stub ? (c.nox ? "" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x)), other: beside.filter(Boolean).join(""), noev: c.stub && (c.nox || !c.fair), inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^Polymarket ((NBA|NFL) )?/, "")) : null, c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : age(c)] }) +
     (tag || save ? `<div class="s3 kbetrow betform">${tag}${save}</div>` : "") + more + pkLine(c) +
@@ -1357,7 +1358,7 @@ function kslip(c, first, last) {
   // Both books' prices side by side (Max, 11-28: re-add the Novig price); Novig's in amber when it pays at least as much.
   const nv = allBooks() ? "" : novigBeside(c, c.kind === "nest" || c.kind === "dd" ? "Novig won't combine these legs" : c.ev > 0 ? "Novig has no price for this slip" : "Novig is asked only for a slip above fair: press ↻ to ask");
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new quote"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`;
-  return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
+  return `<div class="row slip${last ? " last" : ""}${c.ghost || isOld(c) ? " old" : ""}${on > 0 || KMINE.has(rk(c)) ? " has" : ""}" data-k="${esc(rk(c))}">` +
     slipCells(c, { mine: (KMINE.get(rk(c)) || []).join(""), room: can ? stake : NaN, book: c.book === "polymarket" ? "Polymarket" : "Kalshi", price: c.stub ? axc(c.slip_x) : nvLink(c, axc(c.slip_x)), other: nv, inn, re,
       sub: [c.board ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${shortLegs(o.label)} at ${ax(o.slip_x)}`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null,
