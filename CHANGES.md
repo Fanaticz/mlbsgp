@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-04 session (Polymarket: the fee was counted twice)
+
+- (Max, 12-4: "Why did we buy at 3.04?? At FV".) We didn't. Cooper Flagg 25+ PTS · 2+ 3PM was bought at 3.23x
+  (+223), as the Bet button said. Compare's "In: $199.46 at +204 · 3.04x" was wrong: Polymarket's cost basis on a
+  position already has the combo taker fee in it (docs FAQ: "Your cost for a position includes the trading fee"),
+  and `positions()` in `scan_polymarket.py` added the fee curve on top. About 607 contracts for $187.9 showed as
+  $199.46 in. `positions()` now gives `"fees": 0.0`, so every page that adds `fees` to `cost` (best.html,
+  nba_scan.html, server.js `nvLedgerItems`) shows what was paid. The history read (`history()`, from trades at
+  the price before the fee) still adds the curve, as it should.
+- The same press also spent less than asked. `place()` cut the cash request by the fee (`stake × q / (q + fee)`),
+  as if the fee came on top. A cash RFQ's amount has the fee in it already (docs: combos-takers, "Cash RFQs and
+  Fees"), so $200 asked bought $187.89. `place()` now asks for the stake as it is. The ledger entry was already
+  right (`nvLedgerPoly`: contracts ÷ x).
+- The fee curve itself (Θ 0.0695, 0.06 × (1 − p)^4) matches the docs since Polymarket's 11-11 change.
+- **Checked**: `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py`,
+  `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/bet_books_e2e.js`, all PASS. The numbers on Max's screenshot fit: 3.23x is a price of 0.2908 and
+  a fee of 0.0187; adding that fee again gives 1 / 0.329 = 3.04x.
+- **Not checked**: no live Polymarket call. That the account's `cost` includes the fee comes from the docs and from
+  the screenshot's arithmetic, not from reading the position here.
+
 ## 2026-12-04 session (Bet history: pick a day)
 
 - (Max, 12-4: "Add option to pick a day. I want to look at yesterday for example".) The date menu on Bet history

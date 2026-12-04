@@ -881,10 +881,10 @@ def place(c, a, stake, min_x, min_ev):
         return abs(pos - pos0) > 1e-6
 
     unsure = "The bet may or may not have gone in: no position shows yet. Look at your Polymarket positions before pressing Bet again."
-    # The request is sized so that the contracts and the fee on them come to about the stake: a cash request
-    # buys stake / price contracts and the fee is charged on top (docs: fees, combo taker curve).
-    q0 = c.get("quote") if 0 < (c.get("quote") or 0) < 1 else None
-    cash = stake * (q0 / (q0 + fee(q0))) if q0 else stake
+    # A cash request's amount has the fee in it already: Polymarket sizes the contracts so that their cost plus
+    # the combo taker fee fits within cashOrderQty (docs: combos-takers, "Cash RFQs and Fees"). So the stake is
+    # asked as it is. (Until 12-4 it was cut by the fee first, as if the fee came on top: a $200 press spent $188.)
+    cash = stake
     _pace("post", POST_S)
     st, d = call("POST", "/v1/rfqs", {"symbol": sym, "cashOrderQty": f"{cash:.4f}", "restRemainder": False})
     rfq = d.get("rfqId")
@@ -1027,7 +1027,9 @@ def positions():
     """The account's open combo positions (--positions; the Polymarket tab's row lines and player cards, as
     scan_kalshi.positions is the Kalshi tab's): [{"ticker" (the combo's symbol), "contracts" (negative on the
     sold side), "cost" (dollars in), "fees", "title", "legs": [{"id", "side", "text", "player", ...}]}].
-    Read only. "fees" is the combo taker curve on the average price (Polymarket's cost basis leaves it out)."""
+    Read only. "cost" is Polymarket's cost basis, which has the fee in it (docs: FAQ, "Your cost for a position
+    includes the trading fee"), so "fees" is 0: adding the curve on top counted the fee twice and showed a bet
+    at 3.23x as 3.04x (Max, 12-4: "Why did we buy at 3.04?? At FV")."""
     held, cursor = [], None
     for _ in range(50):
         q = {"limit": 100}
@@ -1046,8 +1048,7 @@ def positions():
                 continue
             if abs(n) < 1e-9:
                 continue
-            px = cost / abs(n) if n else 0
-            held.append({"ticker": sym, "contracts": n, "cost": round(cost, 4), "fees": round(abs(n) * fee(px), 4) if 0 < px < 1 else 0.0})
+            held.append({"ticker": sym, "contracts": n, "cost": round(cost, 4), "fees": 0.0})
         cursor = d.get("nextCursor")
         if d.get("eof", True) or not cursor:
             break
