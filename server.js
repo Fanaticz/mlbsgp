@@ -2834,6 +2834,14 @@ function nvBookNote(league, row) {
 }
 // What the other books last paid for this row's slip. all: the request carried the Kalshi passcode; without it
 // only Novig's is given (the Kalshi, Polymarket and ProphetX boards are behind that passcode).
+// A kept price whose board has since run a pass to its end without the slip on it is not given (Max, 12-4: "why are we
+// still showing old ones? ... they should go away after one scan if no odds"): the row it came from was priced again or
+// taken off, so a price older than that pass is one the book no longer offers. A pass stopped part-way says nothing.
+function nvKeptGone(e) {
+  if (!e || !e.league || e.key == null) return false;
+  const Bs = [0, 1].map(w => NV_BOARDS.get(`${e.league}:${w}`)).filter(Boolean);
+  return Bs.length > 0 && Bs.every(B => (B.finished || 0) > e.at && !B.rows.has(e.key) && !B.rows.has(String(e.key)));
+}
 function nvBooksOf(league, row, all) {
   const own = nvBook4(league), out = {};
   for (const s of nvSigs(league, row)) {
@@ -2843,6 +2851,7 @@ function nvBooksOf(league, row, all) {
       const e = m[b];
       if (!e || b === own || (b !== 'novig' && !all)) continue;
       if (row.starts && e.starts && Math.abs(row.starts - e.starts) > NV_XSAME_MS) continue;   // another day's game
+      if (nvKeptGone(e)) continue;
       if (!out[b] || e.at > out[b].at) out[b] = e;
     }
   }

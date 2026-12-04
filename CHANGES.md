@@ -1,11 +1,33 @@
 # Changes
 
+## 2026-12-04 session (Compare: a kept price goes once its board's pass ends without the slip)
+
+- (Max, 12-4, Compare on the phone after the fix below: the Wembanyama + Harper slips are still there at 2 h and
+  4 h old, ProphetX and Novig prices.) There were two causes.
+  - **Kept prices.** Compare (and the other books' columns on every tab) fill a book's column from `NV_XB`, the prices
+    kept by the slip's legs for up to 36 h, not only from the boards' rows. A slip taken off its board kept its old
+    price there, so it still showed, could be the best price, and drove the EV and stake. New `nvKeptGone` in
+    `server.js`, used by `nvBooksOf`: a kept price is not given once the board it came from (`e.league`) has run a
+    pass to its end after the price was taken and doesn't hold the row (`e.key`) any more. A price newer than that
+    pass (a ↻ or Fetch all 4 since) is still given. So is one whose board has only had passes stopped part-way. This
+    holds with no Kalshi group member too: it is about stale prices, not the group.
+  - **Passes that never end.** From the Railway log, the server restarted at 15:29, 15:41, 15:55 and 16:02 UTC
+    (pushes to `main` from other sessions), and Compare's Fetch also stops Auto-scan's pass on each book. ProphetX NBA
+    takes about 15 minutes for its 364 slips, so its pass seldom reached its end, and only a finished pass takes rows
+    off. This change does not alter that. The old rows go at the first ProphetX (or Novig) pass that ends.
+- Checked: `nvKeptGone` against five cases with a stand-in board (gone after a finished pass; kept while the row is
+  on the board; kept when newer than the pass; kept for an unknown board; kept after a stopped pass only).
+  `node scripts/kalshi_group_e2e.js`, `kalshi_group_check.js`, `novig_live_server_check.js`, `paper_check.js`,
+  `bet_books_e2e.js` all pass.
+- Not checked: the live Compare tab. No check runs `/api/nba/best` with kept prices.
+
 ## 2026-12-04 session (Auto-scan: Kalshi every three minutes with two or more pooled keys)
 - **Kalshi's Auto-scan rest is three minutes when its passes are split between two or more pooled keys** (Max, 12-4: "is there a reason to ever stop scanning?", then "yes" to three minutes). `server.js`: `nvTabDue` now takes the rest from `nvTabRest(name)`. It is `NV_CYCLE_REST_POOLED_MS` (3 min) for a Kalshi tab (not Polymarket) when the group has a member and `nvPassAccts('kalshi', NV_CYCLE_ROOM.kalshi)` (the keys Auto-scan would split the pass between) holds two or more. Otherwise it is `NV_CYCLE_REST_MS` (10 min), as before. With one key, or no member, nothing changes. Polymarket (one key), ProphetX and Novig are unchanged. The tab header's "Auto-scan next … in N min" and the Scanner card read the same `nvTabDue`, so they show the shorter wait too.
 - Why: today's logs show a split Kalshi NBA pass takes 70-80 s and reuses almost every combo (0-6 new a pass), so the keys sat idle about 90% of the ten minutes. New games or moved lines cost combos the same at any pace. Auto-scan still holds when no key has 300 of its week left.
 - `public/scanner.html`: the Auto-scan note and the Kalshi switch's title say Kalshi's is three minutes with two or more pooled keys.
 - **Checked**: `node --check server.js`; `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`: all pass.
 - **Not checked**: no check covers Auto-scan's timing, so the three-minute rest is not seen running; nor how Kalshi or its market makers take three times the requests for quote.
+
 ## 2026-12-04 session (old slips come off after a finished pass, with the Kalshi group on too)
 
 - **A pass that runs to its end takes off the slips it didn't price** (Max, 12-4, Compare, with screenshots of
