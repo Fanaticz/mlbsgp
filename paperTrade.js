@@ -43,7 +43,6 @@ const RULES = {
   perPlayer: 2,          // open tickets on one player in one game
   perGame: 4, perGameUnits: 3,   // open tickets, and units at risk, on one game
   openShare: 0.25,       // at most this share of the bankroll at risk at once
-  perPass: 6,            // new tickets a pass
   voidAfterDays: 4,      // a ticket the box scores can't settle in this many days is void
 };
 // Why a slip is passed over, as the page lists the counts.
@@ -65,7 +64,7 @@ const WHY = {
   leg: 'same stat and side already held on this player',
   game: 'game limit',
   open: 'open-risk limit',
-  pass: 'six new tickets this pass already',
+  pass: 'a pass limit (none since 12-4)',   // (kept so an older decision's count still reads)
   stake: 'stake under $5',
 };
 const BOOKS = ['kalshi', 'polymarket'];
@@ -135,6 +134,9 @@ function create(opt) {
       const w = rowWhy(Object.assign({ sport: P.sport }, c), now, P.wide);
       if (w) skip(c, w); else cands.push(c);
     }
+    // No cap on a pass's tickets (Max, 12-4: "Is there a reason to only take x bets from a scan? Could be leaving good
+    // bets as taking more bad ones"): a cap ranks by when a slip shows up, not by how good it is. The player, game and
+    // open-risk limits hold the risk; within a pass the best go first, so a limit reached passes the worst.
     // best first: furthest above its own floor, then the larger edge
     cands.sort((a, b) => (b.row.ev - need(b.row.legs.length, b.row.slip_x)) - (a.row.ev - need(a.row.legs.length, a.row.slip_x)) || b.row.ev - a.row.ev);
     const B = bank();
@@ -142,7 +144,6 @@ function create(opt) {
       const row = c.row, legs = legsOf(row), game = String(c.game || row.event || row.starts), mine = open();
       const sigs = (c.sigs || []).slice(0, 4);
       if (S.tickets.some(k => (k.book === P.book && k.key === row.key && k.board === P.board) || (sigs.length && k.sigs.some(s => sigs.includes(s))))) { skip(c, 'held'); continue; }
-      if (rec.took.length >= RULES.perPass) { skip(c, 'pass'); continue; }
       const ns = names(row).map(box.nm);
       if (ns.some(n => mine.filter(k => k.game === game && k.names.includes(n)).length >= RULES.perPlayer)) { skip(c, 'player'); continue; }
       const owners = legOwners(row, legs);

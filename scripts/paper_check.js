@@ -73,8 +73,9 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   A = fresh();
   const many = Array.from({ length: 10 }, (_, i) => C(row({ key: 'm' + i, player: 'P' + i, ev: 0.06 + i / 100, fair_x: 3.6 / (1.06 + i / 100) }), { game: 'G' + i }));
   rec = pass(A, many);
-  ok(rec.took.length === 6 && rec.why.pass === 4 && rec.took[0].ev > rec.took[5].ev, 'six a pass, the furthest above the floor first');
-  ok(rec.near.length && rec.near[0].why, 'the best ones passed over are listed with why');
+  ok(rec.took.length === 10 && !rec.why.pass && rec.took[0].ev > rec.took[9].ev, 'no cap on a pass: all ten clear slips taken, the furthest above the floor first');
+  rec = pass(A, [C(row({ key: 'nr', player: 'Nora Near', ev: 0.03, fair_x: 3.6 / 1.03 }), { game: 'GN' })]);
+  ok(rec.near.length === 1 && rec.near[0].player === 'Nora Near' && rec.near[0].why === P.WHY.edge, 'the best ones passed over are listed with why');
   A = fresh();
   for (let i = 0; i < 6; i++) pass(A, Array.from({ length: 6 }, (_, j) => C(row({ key: `o${i}-${j}`, player: `P${i}-${j}`, ev: 0.3, fair_x: 3.6 / 1.3 }), { game: `G${i}-${j}` })));
   ok(A.view(NOW).all.risk <= 0.25 * 25000 && A.view(NOW).passes[0].why.open > 0, 'open risk held to a quarter of the bankroll: $' + A.view(NOW).all.risk);

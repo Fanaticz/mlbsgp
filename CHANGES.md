@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-04 session (paper account: no cap on a pass's tickets)
+- **The paper account takes every slip that clears its rules in a pass** (Max, 12-4: "Is there a reason to only take x bets from a scan? Could be leaving good bets as taking more bad ones"). It took six a pass at most (`RULES.perPass`). That cap ranked by when a slip showed up, not by how good it was: a pass with ten good slips lost four, and a later pass with six weaker ones took all six. It was there against one bad pass (a stale file making a whole board look +EV); the per-player, per-game and open-risk (25% of the bankroll) limits already hold that risk in dollars. Within a pass the slips furthest above their floor still go first, so a limit reached passes the worst. `paperTrade.js` (`RULES.perPass` and its skip gone; an older decision's "pass limit" count still reads), `public/paper.html` (the rules' text).
+- **Checked**: `node scripts/paper_check.js` (now: ten clear slips in one pass, all ten taken, best first). **Not checked**: how often the open-risk limit binds on a real night: the page's "Best passed" lines say when it does.
+
 ## 2026-12-04 session (paper account saved to the database)
 - **The paper account is saved to Postgres** (Max, 12-4: "And save this data so we can track it"). It was in `paper.json` only, which a redeploy loses without a volume, and which keeps the last 60 decisions and 40 prices a ticket. `scanDb.js`: new tables, made at start beside `bets`:
   - `paper_tickets`: every ticket (book, board, sport, player, slip, game, start, stake, payout, fair chance, EV taken and its floor, result, profit, close and its EV; the whole ticket in `data`). `run` is when the account was started: a Reset starts a new run and nothing is deleted.
