@@ -9,6 +9,8 @@ const L0 = {
   'n:abc12345': bet('n:abc12345', { via: 'note', combo: 'caoc-OLD', row: { book: 'polymarket', legs: [{ id: 'm-1' }, { id: 'm-2', sell: true }] } }),   // other symbol, same markets
   'pb:caoc-C:1': bet('pb:caoc-C:1', { combo: 'caoc-C', res: 'won', pnl: 123.5, graded: 'hand' }),                              // sold first: the hand result stands
   'pb:caoc-D:1': bet('pb:caoc-D:1', { combo: 'caoc-D', res: 'lost', pnl: -50, graded: 'export' }),                             // the file's result stands
+  'pb:caoc-F:1': bet('pb:caoc-F:1', { combo: 'caoc-F', res: 'void', pnl: 0, graded: 'polymarket' }),                       // a wrong Void from the account: now lost
+  'pb:caoc-G:1': bet('pb:caoc-G:1', { combo: 'caoc-G', res: 'void', pnl: 0, graded: 'polymarket' }),                       // a Void the account no longer gives: taken off
   'pb:caoc-E:1': bet('pb:caoc-E:1', { combo: 'caoc-E' }),                                                                     // waiting: lost
 };
 fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify(L0));
@@ -31,6 +33,8 @@ const get = async q => (await (await fetch(`http://127.0.0.1:${PORT}/api/nba/bet
   ok(!B['ps:caoc-B'], 'no second entry for that combo');
   ok(B['pb:caoc-C:1'] && B['pb:caoc-C:1'].res === 'won' && B['pb:caoc-C:1'].graded === 'hand', 'sold combo keeps the hand result: ' + s('pb:caoc-C:1'));
   ok(B['pb:caoc-D:1'] && B['pb:caoc-D:1'].res === 'lost' && B['pb:caoc-D:1'].graded === 'export', 'export result stands: ' + s('pb:caoc-D:1'));
+  ok(B['pb:caoc-F:1'] && B['pb:caoc-F:1'].res === 'lost' && B['pb:caoc-F:1'].graded === 'polymarket' && B['pb:caoc-F:1'].pnl === -50, 'a Void the account gave before follows its result now: ' + s('pb:caoc-F:1'));
+  ok(B['pb:caoc-G:1'] && !B['pb:caoc-G:1'].res && !B['pb:caoc-G:1'].graded, 'a Void with no result from the account any more is taken off: ' + s('pb:caoc-G:1'));
   ok(B['pb:caoc-E:1'] && B['pb:caoc-E:1'].res === 'lost' && B['pb:caoc-E:1'].graded === 'polymarket', 'waiting bet graded: ' + s('pb:caoc-E:1'));
   console.log((out.match(/\[ledger\] Polymarket history read.*/g) || []).join('\n'));
   p.kill(); fs.rmSync(dir, { recursive: true, force: true });
