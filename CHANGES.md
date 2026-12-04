@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-04 session (Bet history: pick a day)
+
+- (Max, 12-4: "Add option to pick a day. I want to look at yesterday for example".) The date menu on Bet history
+  (`public/bet_review.html`, `#fdays`) gains **Yesterday** and **Pick a day**. Pick a day shows a date box (it starts
+  on yesterday) with ‹ › to step a day back or forward; › stops at today. `view()` now filters on a from and a to:
+  Today, Yesterday and a picked day run midnight to midnight on the phone's own clock, as the list groups its days;
+  7 and 30 days still count back from now. New helpers `ymd`, `dayStart`, `shiftDay`. Tiles, the by-book and
+  by-league tables and the bet list all follow the filter, as before.
+- **Checked:** the page in headless Chromium against a stubbed `/api/nba/bet-ledger` with bets today, two
+  yesterday and one three days back: All time 4, Today 1, Yesterday 2, Pick a day 2 (yesterday), ‹ to 12-2 none,
+  ‹ to 12-1 the one, › back to today the one, › past today does nothing. `node scripts/bet_books_e2e.js` passes.
+- **Not checked:** on the phone against the live ledger.
+
 ## 2026-12-04 session (Compare: a kept price goes once its board's pass ends without the slip)
 
 - (Max, 12-4, Compare on the phone after the fix below: the Wembanyama + Harper slips are still there at 2 h and

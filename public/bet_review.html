@@ -23,7 +23,7 @@
   button:disabled { opacity:.5; cursor:default; }
   button.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); font-weight:500; padding:5px 10px; font-size:12px; }
   button.ghost.on { border-color:var(--accent); color:var(--accent); }
-  select { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:14px; }
+  select, input[type=date] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:14px; }
   .wrap { padding:0 22px 40px; max-width:1100px; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 14px; }
   .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
@@ -77,7 +77,8 @@
   <div class="bar">
     <select id="fbook"><option value="">Every book</option><option value="kalshi">Kalshi</option><option value="novig">Novig</option><option value="polymarket">Polymarket</option><option value="dk">DraftKings</option><option value="prophetx">ProphetX</option></select>
     <select id="flg"><option value="">Every league</option></select>
-    <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select>
+    <select id="fdays"><option value="0">All time</option><option value="1">Today</option><option value="y">Yesterday</option><option value="7">7 days</option><option value="30">30 days</option><option value="d">Pick a day</option></select>
+    <span id="dayPick" style="display:none"><button type="button" class="ghost" id="dayPrev" title="The day before">‹</button> <input type="date" id="fday" /> <button type="button" class="ghost" id="dayNext" title="The day after">›</button></span>
     <button type="button" id="again" title="Reads Kalshi's and Polymarket's results now. Kalshi's and Polymarket's history is read on its own, hourly, while this page is opened.">Refresh</button>
   </div>
   <div class="note" id="warn"></div>
@@ -170,7 +171,15 @@ async function load(settle) {
   BUSY = false; $("again").disabled = false;
 }
 $("again").onclick = () => load(true);
-["fbook", "flg", "fdays"].forEach(id => $(id).onchange = render);
+["fbook", "flg", "fdays", "fday"].forEach(id => $(id).onchange = render);
+// One day's bets (Max, 12-4: "Add option to pick a day. I want to look at yesterday for example").
+// Days are the phone's own, midnight to midnight, as the list below groups them.
+const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const dayStart = v => { const [y, m, d] = String(v).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).getTime() : null; };
+const shiftDay = (v, n) => { const t = dayStart(v); if (t === null) return v; const d = new Date(t); d.setDate(d.getDate() + n); return ymd(d); };
+$("fday").value = shiftDay(ymd(Date.now()), -1);
+$("dayPrev").onclick = () => { $("fday").value = shiftDay($("fday").value, -1); render(); };
+$("dayNext").onclick = () => { const v = shiftDay($("fday").value, 1); if (v <= ymd(Date.now())) { $("fday").value = v; render(); } };
 $("onlyopen").onclick = () => { ONLYOPEN = !ONLYOPEN; $("onlyopen").classList.toggle("on", ONLYOPEN); render(); };
 
 // A bet's three edges. A bet saved without its price or its fair value has none and is listed but not counted.
@@ -238,9 +247,16 @@ function cutTable(name, key, ordered, list) {
     `<th>Won–lost</th><th title="Dollars won or lost over dollars in, settled bets">Result</th><th>Profit</th></tr></thead><tbody>${rows.slice(0, 40).map(tr).join("")}</tbody></table></div>`;
 }
 function view() {
-  const book = $("fbook").value, lg = $("flg").value, days = +$("fdays").value;
-  const from = days === 1 ? new Date().setHours(0, 0, 0, 0) : days ? Date.now() - days * 86400000 : 0;
-  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && b.at >= from).sort((a, b) => b.at - a.at);
+  const book = $("fbook").value, lg = $("flg").value, span = $("fdays").value, today = new Date().setHours(0, 0, 0, 0);
+  // From and to: today and yesterday run midnight to midnight; a picked day the same; 7 and 30 days count back from now.
+  let from = 0, to = Infinity;
+  if (span === "1") from = today;
+  else if (span === "y") { from = dayStart(shiftDay(ymd(today), -1)); to = today; }
+  else if (span === "d") { const t = dayStart($("fday").value); if (t !== null) { from = t; to = dayStart(shiftDay($("fday").value, 1)); } }
+  else if (+span) from = Date.now() - +span * 86400000;
+  $("dayPick").style.display = span === "d" ? "" : "none";
+  $("fday").max = ymd(Date.now());
+  return D.bets.filter(b => (!book || b.book === book) && (!lg || b.lg === lg) && b.at >= from && b.at < to).sort((a, b) => b.at - a.at);
 }
 function render() {
   if (!D) return;
