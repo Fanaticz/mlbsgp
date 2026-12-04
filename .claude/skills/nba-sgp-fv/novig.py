@@ -78,6 +78,15 @@ def norm(name):
 
 
 def catalog(query):
+    """Every market matching `query` in Novig's public catalog, all pages: from
+    the live feed (novig_live.py) when it is up and watches all of what is
+    asked, so the bids are Novig's as of a second ago and no request is made;
+    otherwise from the catalog itself (http_catalog)."""
+    got = live_catalog(query)
+    return got if got is not None else http_catalog(query)
+
+
+def http_catalog(query):
     """Every market matching `query` in Novig's public catalog, all pages. The
     catalog is throttled per IP: a 429, a 5xx or a dropped connection is
     retried (waiting what Retry-After says) before it is given up on."""
@@ -111,6 +120,131 @@ def fetch(league="NBA", stats=tuple(TYPES)):
     """Every open pregame market of these stat types, all pages."""
     return catalog({"league": league, "marketType": ",".join(ALL_TYPES[s] for s in stats),
                     "eventStatus": "OPEN_PREGAME"})
+
+
+# The live feed (novig_live.py, Max 12-4: "Let's use websocket"): Novig's order books over its websocket, kept in
+# two files beside the boards by one process for the whole server. catalog() answers from them when they are fresh
+# and watch every market type asked for in the league asked for; live_where() and moved_since() are for a pass
+# that wants a slip's legs as they are now. NOVIG_LIVE=0 turns the reading off (the catalog, as before).
+LIVE_MAX_AGE_S = 10.0
+_LIVE = {"stamp": None, "bids": None, "mstamp": None, "markets": None, "where": None}
+
+
+def live_dir():
+    d = os.environ.get("NOVIG_LIVE_DIR") or os.environ.get("NBA_DATA_DIR") or "/data/nba"
+    if not os.path.isdir(d):
+        import tempfile
+        d = tempfile.gettempdir()
+    return d
+
+
+def _live_load():
+    """(bids file, markets file) when the feed is live and fresh; else None. Each is read again only when it changed."""
+    if os.environ.get("NOVIG_LIVE") == "0":
+        return None
+    d = live_dir()
+    bp = os.path.join(d, "novig_live.json")
+    try:
+        st = os.stat(bp)
+        if _LIVE["stamp"] != (st.st_mtime_ns, st.st_size):
+            with open(bp) as f:
+                _LIVE["bids"] = json.load(f)
+            _LIVE["stamp"] = (st.st_mtime_ns, st.st_size)
+        b = _LIVE["bids"]
+        if not b or b.get("state") != "live" or not b.get("markets"):
+            return None
+        if time.time() * 1000 - float(b.get("at") or 0) > _num("NOVIG_LIVE_MAX_AGE_S", LIVE_MAX_AGE_S) * 1000:
+            return None
+        if _LIVE["mstamp"] != b["markets"]:   # (the markets file it names: one a generation, never rewritten)
+            with open(os.path.join(d, os.path.basename(b["markets"]))) as f:
+                _LIVE["markets"] = json.load(f)
+            _LIVE["mstamp"], _LIVE["where"] = b["markets"], None
+        return b, _LIVE["markets"]
+    except (OSError, ValueError):
+        return None
+
+
+def _live_item(m, got):
+    """A catalog item with the feed's bids on its outcomes (an outcome with no bid left has none)."""
+    it = dict(m)
+    outs = []
+    for o in m.get("outcomes") or []:
+        o = dict(o)
+        v = got[1].get(o.get("outcomeId"))
+        if v:
+            o["bid"] = {"price": v[0], "qty": v[1]}
+        else:
+            o.pop("bid", None)
+        outs.append(o)
+    it["outcomes"] = outs
+    return it
+
+
+def live_catalog(query):
+    """catalog(query) from the feed, or None when the feed can't answer all of it: only open pregame markets, by
+    league, of market types it watches every market of."""
+    q = {k: v for k, v in query.items() if k != "limit"}
+    if set(q) - {"league", "eventStatus", "marketType"} or q.get("eventStatus") != "OPEN_PREGAME" or not q.get("marketType"):
+        return None
+    lv = _live_load()
+    if not lv:
+        return None
+    b, m = lv
+    lg, types = str(q.get("league") or ""), {t for t in str(q["marketType"]).split(",") if t}
+    if not types or not types <= set((b.get("cover") or {}).get(lg) or ()):
+        return None
+    now, live, out = time.time() * 1000, b.get("m") or {}, []
+    for it in (m.get("leagues") or {}).get(lg) or []:
+        if it.get("marketType") not in types or (it.get("startsTs") and it["startsTs"] <= now):
+            continue
+        got = live.get(it["marketId"])
+        if got is None:   # (listed, but gone since: closed or started; every one still open is there, as covered)
+            continue
+        out.append(_live_item(it, got))
+    return out
+
+
+def live_where(outcome_ids):
+    """{outcome id: (its market as now, the outcome's place in it)} for these outcomes, from the feed, when the feed
+    is up and watches every one of them; else None (the caller reads the catalog)."""
+    lv = _live_load()
+    if not lv:
+        return None
+    b, m = lv
+    if _LIVE["where"] is None:
+        _LIVE["where"] = {o["outcomeId"]: (it, i) for its in (m.get("leagues") or {}).values() for it in its
+                          for i, o in enumerate(it.get("outcomes") or [])}
+    idx, live, now, out = _LIVE["where"], b.get("m") or {}, time.time() * 1000, {}
+    for oid in outcome_ids:
+        if oid not in idx:
+            return None
+        it, i = idx[oid]
+        got = live.get(it["marketId"])
+        if got is None or (it.get("startsTs") and it["startsTs"] <= now):
+            return None
+        out[oid] = (_live_item(it, got), i)
+    return out
+
+
+def moved_since(outcome_ids, t_ms):
+    """True when a leg's market has changed on the feed since t_ms (unix ms), False when none has, None when the
+    feed can't say (not up, or a leg it doesn't watch)."""
+    lv = _live_load()
+    if not lv:
+        return None
+    b, m = lv
+    if _LIVE["where"] is None:
+        live_where([])
+    idx, live = _LIVE["where"], b.get("m") or {}
+    up = float(b.get("up") or 0)
+    if up > t_ms:   # (the feed came up after: what changed before that is not known)
+        return None
+    for oid in outcome_ids:
+        if oid not in idx or idx[oid][0]["marketId"] not in live:
+            return None
+        if live[idx[oid][0]["marketId"]][0] > t_ms:
+            return True
+    return False
 
 
 def quote(m):

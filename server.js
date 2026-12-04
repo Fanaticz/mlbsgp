@@ -2550,6 +2550,55 @@ app.get('/api/dk/nba-first-dunk', async (req, res) => {
 // The page polls this route for the board. A pass starts when the Fetch
 // button is pressed, or from the auto-scan cycle below while it is switched on.
 const NV_SCAN_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan.py');
+
+// Novig's live feed (novig_live.py; Max, 12-4: "Let's use websocket"). With a read key set, one process holds
+// Novig's websocket for the whole server and keeps every watched market's best bids in a file beside the boards;
+// novig.catalog() answers from it, so a pass's legs are Novig's as of a second ago and no catalog request is made
+// for them. It does not make slip quotes faster (Novig's keyless parlay quote, 10 then 1 a second, per IP).
+//   NOVIG_READ_KEY_ID, NOVIG_READ_KEY (a `trading::read` key: scripts/novig_read_key.py makes one)
+//   NOVIG_LIVE=0 turns it off; NOVIG_STREAM_LEAGUES (NBA,NHL,NFL) says what it watches, in that order.
+// The private half is kept here and given to that process alone: the other scripts never see it.
+const NV_LIVE_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'novig_live.py');
+const NV_LIVE_KEY = { id: (process.env.NOVIG_READ_KEY_ID || '').trim(), pem: process.env.NOVIG_READ_KEY || '', file: process.env.NOVIG_READ_KEY_FILE || '' };
+delete process.env.NOVIG_READ_KEY; delete process.env.NOVIG_READ_KEY_FILE;
+const NV_LIVE_DIR = (() => {
+  const d = process.env.NOVIG_LIVE_DIR || NBA_DATA_DIR;
+  try { if (fs.statSync(d).isDirectory()) return d; } catch (_) {}
+  return require('os').tmpdir();
+})();
+process.env.NOVIG_LIVE_DIR = NV_LIVE_DIR;   // (every script reads the feed's files from here)
+const NV_LIVE = { proc: null, wait: 5000, timer: null };
+const nvLiveOn = () => !!(NV_LIVE_KEY.id && (NV_LIVE_KEY.pem.trim() || NV_LIVE_KEY.file) && process.env.NOVIG_LIVE !== '0');
+function nvLiveStart() {
+  NV_LIVE.timer = null;
+  if (!nvLiveOn() || NV_LIVE.proc) return;
+  const env = Object.assign({}, process.env, { NOVIG_READ_KEY_ID: NV_LIVE_KEY.id, NOVIG_READ_KEY: NV_LIVE_KEY.pem, NOVIG_READ_KEY_FILE: NV_LIVE_KEY.file, PYTHONUNBUFFERED: '1' });
+  const t0 = Date.now();
+  let p;
+  try { p = require('child_process').spawn(PYTHON, [NV_LIVE_PY, '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env }); }
+  catch (e) { console.log('[novig-live] could not start: ' + e.message); NV_LIVE.timer = setTimeout(nvLiveStart, 60000); return; }
+  NV_LIVE.proc = p;
+  p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log('[novig-live] ' + l.trim().slice(0, 300)); });
+  p.on('error', e => console.log('[novig-live] ' + e.message));
+  p.on('exit', code => {
+    NV_LIVE.proc = null;
+    NV_LIVE.wait = Date.now() - t0 > 120000 ? 5000 : Math.min(300000, NV_LIVE.wait * 2);
+    console.log(`[novig-live] stopped (${code}); again in ${Math.round(NV_LIVE.wait / 1000)} s`);
+    if (!NV_LIVE.timer) NV_LIVE.timer = setTimeout(nvLiveStart, NV_LIVE.wait);
+  });
+}
+process.on('exit', () => { if (NV_LIVE.proc) try { NV_LIVE.proc.kill('SIGTERM'); } catch (_) {} });
+// The feed as the Scanner page shows it (its small status file; the bids stay with the scripts).
+function nvLiveStatus() {
+  if (!nvLiveOn()) return { on: false };
+  let j = null;
+  try { j = JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, 'novig_live_status.json'), 'utf8')); } catch (_) {}
+  if (!j) return { on: true, state: NV_LIVE.proc ? 'starting' : 'down' };
+  const age = Date.now() - (j.at || 0);
+  return { on: true, state: age > 15000 ? 'stale' : j.state, why: j.why || null, watched: j.watched || 0, live: j.live || 0,
+           cover: Object.keys(j.cover || {}), up: j.up || null, age };
+}
+setTimeout(nvLiveStart, 3000);
 // Every quote is a live auction sent to all of Novig's parlay pricers, so
 // nothing here scans on its own unless auto-scan is on: a pass runs when the
 // page's Fetch button asks for one (?now=1), at most once a minute for the
@@ -3938,7 +3987,7 @@ function nvScannerState(acct) {
              resume: NV_RESUME[book].map(e => ({ league: e.key.split(':')[0], auto: !!e.auto })) }, pw || {});
   });
   // me: a Kalshi group's caller (only the owner switches Auto-scan: it runs on everyone's keys)
-  return Object.assign({ now, wide: A.wide, tz: A.tz, since: A.since, books },
+  return Object.assign({ now, wide: A.wide, tz: A.tz, since: A.since, books, live: nvLiveStatus() },
     KA.count() && acct ? { me: { id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner } } : {});
 }
 app.get('/api/nba/scanner', (req, res) => {

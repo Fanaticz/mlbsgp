@@ -142,9 +142,24 @@ function render() {
       <div class="chips">${b.all.map(sp => `<button type="button" data-book="${b.book}" data-sp="${sp}"${lockd} class="${b.sports.find(x => x.sport === sp).picked ? "on" : ""}">${esc(SPORT[sp])}</button>`).join("")}</div>
       <div class="now">${what}</div>
       <div class="ages">${ages}</div>
-      ${cap}
+      ${cap}${b.book === "novig" ? liveLine() : ""}
     </div>`;
   }).join("");
+}
+
+// Novig's live feed (novig_live.py): its leg prices kept current over Novig's websocket, when a read key is set.
+function liveLine() {
+  const L = S.live;
+  if (!L) return "";
+  const tip = "Novig’s websocket: the legs’ best bids as Novig changes them, so a pass’s fair values are current and it reads no catalog. Slip quotes are not faster: those stay at Novig’s 1 a second.";
+  if (!L.on) return `<div class="cap" title="${tip}">Live prices <span class="muted">off · no Novig read key</span></div>`;
+  if (L.state === "live") {
+    const where = L.cover.length ? L.cover.join(", ") : "nothing whole yet";
+    return `<div class="cap" title="${tip}">Live prices <b style="color:var(--pos)">on</b> · ${L.live.toLocaleString()} markets · ${esc(where)}</div>`;
+  }
+  const word = { starting: "starting", connecting: "connecting", reconnecting: "reconnecting", refused: "refused", stale: "not updating", down: "down", stopped: "stopped" }[L.state] || L.state;
+  return `<div class="cap" title="${tip}">Live prices <span class="${L.state === "refused" || L.state === "down" || L.state === "stale" ? "err" : "muted"}">${esc(word)}</span>` +
+    `${L.why ? ` <span class="muted" title="${esc(L.why)}">· ${esc(String(L.why).slice(0, 80))}</span>` : ""}<span class="muted"> · reading Novig’s catalog</span></div>`;
 }
 
 async function poll() {

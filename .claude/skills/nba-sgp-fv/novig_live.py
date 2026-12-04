@@ -1,0 +1,817 @@
+#!/usr/bin/env python3
+"""Novig's live order books, kept current over its websocket (GET /v3/ws), for every script on the server.
+
+  python3 novig_live.py --stream        # run the feed (server.js starts it when a read key is set)
+  python3 novig_live.py --status        # what the feed last wrote: state, markets, which boards it covers
+
+Why (Max, 12-4: "Let's use websocket"): the scanners read Novig's leg prices from the public catalog, once at
+the start of a pass and again for a slip that priced above fair, so a leg can be minutes old by the time its slip
+is quoted. The feed holds each watched market's best bid on each side as Novig changes it. novig.catalog()
+answers from it, with no catalog request, when it covers what was asked; otherwise it reads the catalog as before.
+It does NOT make slip quotes faster: those are still Novig's keyless parlay quote, 10 at once then 1 a second.
+
+The key: the websocket takes a `trading` or `trading::read` key (docs.novig.com/api/streaming/connection). A
+read key can watch books but never place or cancel. scripts/novig_read_key.py makes one from the management key.
+  NOVIG_READ_KEY_ID   the key's UUID (Novig-Key-Id)
+  NOVIG_READ_KEY      its private half: the PKCS#8 PEM, or that PEM in base64 on one line (NOVIG_READ_KEY_FILE: a path)
+
+What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL), the market types the
+scanners use, a whole (league, market type) at a time so a board is either all live or read from the catalog,
+the leagues in that order, up to the connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier).
+The `bbo` channel: the best bid of each outcome, which is what the catalog gives (8 tokens a market to
+subscribe; the `stream` bucket, 512 at 32 a second at the base tier, is kept here). The market list is read again
+from the catalog every NOVIG_STREAM_REFRESH_S (60): new markets are added, closed ones dropped.
+
+Files, beside the boards (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else the temp dir), written whole and renamed:
+  novig_live_markets.<gen>.json  {"gen", "leagues": {league: [catalog items]}}   a new one when the market list changes
+  novig_live.json        {"gen", "markets": that file's name, "at", "state", "cover",
+                          "m": {market id: [changed ms, {outcome id: [price, qty]}]}}
+                         every second (a heartbeat when nothing changed). A reader takes it only while "at" is under
+                         NOVIG_LIVE_MAX_AGE_S (10) old, with the markets file it names. A market in that file and not
+                         in "m" has gone (closed, started) since the list was written.
+  novig_live_status.json  novig_live.json without "m", for the server's Scanner page
+"""
+import base64
+import hashlib
+import json
+import os
+import socket
+import ssl
+import struct
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
+EMPTY_SHA = hashlib.sha256(b"").hexdigest()
+# Market types the scanners read (novig.ALL_TYPES and the game lines in scan.py, scan_kalshi.py, scan_books.py).
+GAME_LINES = ("MONEY", "SPREAD", "TOTAL", "TEAM_TOTAL", "MONEY_1H", "SPREAD_1H", "TOTAL_1H", "TEAM_TOTAL_1H")
+GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}
+BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long   # lifecycle kinds after which a market is not open pregame
+
+
+def _num(name, dflt):
+    try:
+        v = float(os.environ.get(name) or dflt)
+        return v if v > 0 else dflt
+    except ValueError:
+        return dflt
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+# ---------------------------------------------------------------------------------------------------- signing
+# NOVIG-V3 (docs.novig.com/api/signing): six lines joined by LF, signed with the key's Ed25519 or P-256 half.
+# Checked against Novig's published vectors (scripts/novig_live_check.py, fixtures/novig_signing_vectors.json).
+
+_UNRESERVED = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+
+def _pct_decode(part):
+    """Only %XX with two hex digits decodes; anything else (a bare +, a stray %) stays as it is."""
+    raw, out, i = part.encode(), bytearray(), 0
+    while i < len(raw):
+        h = raw[i + 1:i + 3]
+        if raw[i] == 0x25 and len(h) == 2 and all(c in b"0123456789abcdefABCDEF" for c in h):
+            out.append(int(h, 16))
+            i += 3
+            continue
+        out.append(raw[i])
+        i += 1
+    return bytes(out)
+
+
+def _pct_encode(b):
+    return "".join(chr(c) if c in _UNRESERVED else "%%%02X" % c for c in b)
+
+
+def canonical_query(raw):
+    """The canonical query: split on &, each pair at its first =, %XX decoded (a + stays a +), re-encoded with
+    only ALPHA DIGIT - . _ ~ kept, sorted by name then value, joined by &."""
+    pairs = []
+    for p in (raw or "").split("&"):
+        if not p:
+            continue
+        k, _, v = p.partition("=")
+        pairs.append((_pct_encode(_pct_decode(k)), _pct_encode(_pct_decode(v))))
+    pairs.sort(key=lambda kv: (kv[0].encode(), kv[1].encode()))
+    return "&".join(f"{k}={v}" for k, v in pairs)
+
+
+def string_to_sign(ts, method, path, query="", body=b""):
+    if isinstance(body, str):
+        body = body.encode()
+    return "\n".join(["NOVIG-V3", str(ts), method.upper(), path, canonical_query(query),
+                      hashlib.sha256(body or b"").hexdigest()])
+
+
+def load_key(text):
+    """A private key from PEM text, or from that PEM in base64 on one line (an env var that won't take newlines),
+    or with literal \\n for its newlines."""
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    t = (text or "").strip()
+    if "BEGIN" not in t:
+        try:
+            t = base64.b64decode(t).decode()
+        except (ValueError, UnicodeDecodeError):
+            raise ValueError("NOVIG_READ_KEY is neither a PEM nor a base64 PEM")
+    t = t.replace("\\n", "\n")
+    return load_pem_private_key(t.encode(), None)
+
+
+def sign(key, text):
+    """The signature, standard padded base64: Ed25519 over the text, or P-256 ECDSA/SHA-256 in DER."""
+    from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+    from cryptography.hazmat.primitives import hashes
+    if isinstance(key, ed25519.Ed25519PrivateKey):
+        sig = key.sign(text.encode())
+    elif isinstance(key, ec.EllipticCurvePrivateKey):
+        sig = key.sign(text.encode(), ec.ECDSA(hashes.SHA256()))   # DER SEQUENCE {r, s}, as Novig wants
+    else:
+        raise ValueError("Novig takes Ed25519 or P-256 keys")
+    return base64.b64encode(sig).decode()
+
+
+def headers(key_id, key, method, path, query="", body=b"", ts=None):
+    ts = now_ms() if ts is None else ts
+    return {"Novig-Key-Id": key_id, "Novig-Timestamp": str(ts),
+            "Novig-Signature": sign(key, string_to_sign(ts, method, path, query, body))}
+
+
+def call(key_id, key, method, path, query="", body=None, host=None, timeout=30):
+    """A signed REST call: (status, parsed reply or text)."""
+    data = b"" if body is None else json.dumps(body).encode()
+    h = headers(key_id, key, method, path, query, data)
+    h.update({"Accept": "application/json", "User-Agent": "nba-sgp-fv"})
+    if body is not None:
+        h["Content-Type"] = "application/json"
+    url = (host or HOST) + path + (f"?{query}" if query else "")
+    req = urllib.request.Request(url, data=data if body is not None else None, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode(errors="replace")
+            st = r.status
+    except urllib.error.HTTPError as e:
+        raw, st = e.read().decode(errors="replace"), e.code
+    try:
+        return st, json.loads(raw) if raw else {}
+    except ValueError:
+        return st, raw[:300]
+
+
+# ---------------------------------------------------------------------------------------------------- websocket
+# RFC 6455, client side, the standard library only (no package to add to the image): text frames out (masked),
+# text/binary in, fragments joined, Ping answered with Pong (Novig pings every 15 s and drops a client that
+# misses one), Close ends it.
+
+class Closed(Exception):
+    pass
+
+
+class WS:
+    def __init__(self, url, hdrs, timeout=20):
+        u = urllib.parse.urlsplit(url)
+        secure = u.scheme in ("wss", "https")
+        port = u.port or (443 if secure else 80)
+        raw = socket.create_connection((u.hostname, port), timeout=timeout)
+        if secure:
+            ctx = ssl.create_default_context()
+            ca = os.environ.get("SSL_CERT_FILE") or os.environ.get("REQUESTS_CA_BUNDLE")
+            if ca and os.path.exists(ca):
+                ctx.load_verify_locations(ca)
+            raw = ctx.wrap_socket(raw, server_hostname=u.hostname)
+        self.sock, self.wlock, self.buf = raw, threading.Lock(), b""
+        key = base64.b64encode(os.urandom(16)).decode()
+        path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+        lines = [f"GET {path} HTTP/1.1", f"Host: {u.hostname}" + (f":{u.port}" if u.port else ""),
+                 "Upgrade: websocket", "Connection: Upgrade", f"Sec-WebSocket-Key: {key}",
+                 "Sec-WebSocket-Version: 13", "User-Agent: nba-sgp-fv"] + [f"{k}: {v}" for k, v in hdrs.items()]
+        self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise Closed("the server closed the connection during the upgrade")
+            head += chunk
+            if len(head) > 1 << 16:
+                raise Closed("no upgrade reply")
+        head, self.buf = head.split(b"\r\n\r\n", 1)
+        status = head.split(b"\r\n", 1)[0].decode(errors="replace")
+        code = int(status.split()[1]) if len(status.split()) > 1 and status.split()[1].isdigit() else 0
+        if code != 101:
+            body = self.buf
+            try:   # what Novig said: {"code": ..., "message": ...}
+                self.sock.settimeout(3)
+                while len(body) < 4096:
+                    c = self.sock.recv(4096)
+                    if not c:
+                        break
+                    body += c
+            except OSError:
+                pass
+            self.sock.close()
+            err = UpgradeRefused(code, body.decode(errors="replace")[:300])
+            raise err
+        want = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        acc = [ln.split(b":", 1)[1].strip().decode() for ln in head.split(b"\r\n")[1:]
+               if ln.lower().startswith(b"sec-websocket-accept:")]
+        if acc and acc[0] != want:
+            self.sock.close()
+            raise Closed("bad Sec-WebSocket-Accept")
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            c = self.sock.recv(max(65536, n - len(self.buf)))
+            if not c:
+                raise Closed("connection closed")
+            self.buf += c
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def _frame(self):
+        b0, b1 = self._read(2)
+        fin, op, masked, n = b0 & 0x80, b0 & 0x0F, b1 & 0x80, b1 & 0x7F
+        if n == 126:
+            n = struct.unpack(">H", self._read(2))[0]
+        elif n == 127:
+            n = struct.unpack(">Q", self._read(8))[0]
+        mask = self._read(4) if masked else None
+        data = self._read(n)
+        if mask:
+            data = _xor(data, mask) if data else data
+        return bool(fin), op, data
+
+    def send(self, payload, op=0x1):
+        if isinstance(payload, str):
+            payload = payload.encode()
+        n, mask = len(payload), os.urandom(4)
+        head = bytes([0x80 | op])
+        if n < 126:
+            head += bytes([0x80 | n])
+        elif n < 1 << 16:
+            head += bytes([0x80 | 126]) + struct.pack(">H", n)
+        else:
+            head += bytes([0x80 | 127]) + struct.pack(">Q", n)
+        body = _xor(payload, mask) if n else payload
+        with self.wlock:
+            self.sock.sendall(head + mask + body)
+
+    def send_json(self, obj):
+        self.send(json.dumps(obj, separators=(",", ":")))
+
+    def recv(self, timeout=None):
+        """The next message (str, or bytes for a binary one), or None when nothing came in `timeout` seconds.
+        Pings are answered here; a Close raises Closed."""
+        self.sock.settimeout(timeout)
+        parts, op0 = [], None
+        while True:
+            try:
+                fin, op, data = self._frame()
+            except socket.timeout:
+                if parts:   # (part of a message read: wait for the rest)
+                    self.sock.settimeout(30)
+                    continue
+                return None
+            if op == 0x9:
+                self.send(data, 0xA)
+                continue
+            if op == 0xA:
+                continue
+            if op == 0x8:
+                code = struct.unpack(">H", data[:2])[0] if len(data) >= 2 else 1005
+                try:
+                    self.send(data[:2], 0x8)
+                except OSError:
+                    pass
+                raise Closed(f"closed by Novig: {code} {data[2:].decode(errors='replace')}".strip())
+            if op in (0x1, 0x2):
+                op0, parts = op, [data]
+            elif op == 0x0:
+                parts.append(data)
+            if fin and parts:
+                msg = b"".join(parts)
+                return msg.decode() if op0 == 0x1 else msg
+
+    def close(self):
+        try:
+            self.send(struct.pack(">H", 1000), 0x8)
+        except OSError:
+            pass
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+def _xor(payload, mask):
+    """Mask a long payload fast: XOR as big integers, 4 bytes of mask repeated."""
+    n = len(payload)
+    m = (mask * (n // 4 + 1))[:n]
+    return (int.from_bytes(payload, "big") ^ int.from_bytes(m, "big")).to_bytes(n, "big")
+
+
+class UpgradeRefused(Closed):
+    def __init__(self, code, body):
+        self.code, self.body = code, body
+        try:
+            j = json.loads(body)
+            why = j.get("code") or j.get("message") or body
+        except ValueError:
+            why = body.strip()[:120] or "no reason given"
+        super().__init__(f"Novig refused the websocket: {code} {why}")
+
+
+# ---------------------------------------------------------------------------------------------------- the feed
+
+def find_code(msg):
+    """An error code in a reply, wherever Novig puts it ({"code"}, {"error": {"code"}}, {"error": "..."}), or None."""
+    if not isinstance(msg, dict):
+        return None
+    e = msg.get("error")
+    if isinstance(e, dict):
+        return str(e.get("code") or e.get("message") or "ERROR")
+    if isinstance(e, str):
+        return e
+    if msg.get("code") and not msg.get("snapshot") and not msg.get("subscribed"):
+        return str(msg["code"])
+    return None
+
+
+class Bucket:
+    """The `stream` throttle, kept here so a subscribe is never refused for it: capacity tokens, refill a second.
+    A request costs min(cost, capacity), and one at the capacity goes only when the bucket is full."""
+
+    def __init__(self, cap, rate):
+        self.cap, self.rate, self.t, self.at = float(cap), float(rate), float(cap), time.time()
+
+    def take(self, cost, stop=None):
+        cost = min(float(cost), self.cap)
+        while True:
+            now = time.time()
+            self.t, self.at = min(self.cap, self.t + (now - self.at) * self.rate), now
+            if self.t >= cost - 1e-9:
+                self.t -= cost
+                return True
+            if stop is not None and stop.is_set():
+                return False
+            time.sleep(min(1.0, (cost - self.t) / self.rate + 0.01))
+
+    def empty(self):
+        self.t, self.at = 0.0, time.time()
+
+
+class Feed:
+    def __init__(self, key_id, key, leagues, out_dir, host=None):
+        import novig
+        self.novig, self.key_id, self.key, self.leagues = novig, key_id, key, leagues
+        self.host = host or HOST
+        self.dir = out_dir
+        self.lock, self.stop = threading.Lock(), threading.Event()
+        self.ws, self.nonce, self.replies, self.rcv = None, 0, {}, threading.Condition()
+        self.mk = {}          # market id -> {"bids": {oid: [price, qty]}, "seq", "lseq", "live", "t", "gap"}
+        self.items = {}       # market id -> catalog item (structure), for the markets watched
+        self.league_of = {}   # market id -> league
+        self.groups = {}      # (league, type) -> [market ids] watched (whole groups only)
+        self.gen, self.dirty, self.state, self.why, self.up = 0, True, "starting", None, None
+        self.cap = int(_num("NOVIG_STREAM_CAP", 8192))
+        self.chunk = int(_num("NOVIG_STREAM_CHUNK", 2000))
+        self.bucket = Bucket(_num("NOVIG_STREAM_BURST", 512), _num("NOVIG_STREAM_RATE", 32))
+        self.resnap = set()   # markets with a gap, waiting for a snapshot
+        self.order = {}       # market id -> its place in the catalog's list (the files keep the catalog's order)
+        self.bad = {}         # market id -> when the websocket said it doesn't know it: left out for BAD_S
+        self.written, self.why_closed = 0.0, None
+        types = set(novig.ALL_TYPES.values()) | set(GAME_LINES)
+        extra = [t.strip().upper() for t in (os.environ.get("NOVIG_STREAM_TYPES") or "").split(",") if t.strip()]
+        self.types = sorted(types | set(extra))
+
+    # -- files
+    def path(self, name):
+        return os.path.join(self.dir, name)
+
+    def _write(self, name, obj):
+        tmp = self.path(f".{name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        with open(tmp, "w") as f:
+            json.dump(obj, f, separators=(",", ":"))
+        os.replace(tmp, self.path(name))
+
+    def write_markets(self):
+        with self.lock:
+            self.gen += 1
+            by = {}
+            for mid, it in self.items.items():
+                by.setdefault(self.league_of[mid], []).append(it)
+            for lg in by:
+                by[lg].sort(key=lambda it: self.order.get(it["marketId"], 0))
+            obj = {"v": 1, "gen": self.gen, "at": now_ms(), "leagues": by}
+            gen = self.gen
+        # One file a generation, named in novig_live.json: a reader always gets the list its bids go with, however
+        # the two writes fall. The two before it are kept a while for a reader still on one; older ones go.
+        self._write(f"novig_live_markets.{gen}.json", obj)
+        for g in range(max(1, gen - 6), gen - 2):
+            try:
+                os.remove(self.path(f"novig_live_markets.{g}.json"))
+            except OSError:
+                pass
+        self.dirty = True
+
+    def cover(self):
+        """{league: [market types]} every market of which is live now (a gap under 15 s still counts)."""
+        out, now = {}, time.time()
+        for (lg, t), mids in self.groups.items():
+            ok = True
+            for mid in mids:
+                s = self.mk.get(mid)
+                if not s or not s["live"] or (s["gap"] and now - s["gap"] > 15):
+                    ok = False
+                    break
+            if ok:
+                out.setdefault(lg, []).append(t)
+        return {lg: sorted(v) for lg, v in out.items()}
+
+    def write_live(self):
+        with self.lock:
+            live = self.state == "live"
+            obj = {"v": 1, "gen": self.gen, "markets": f"novig_live_markets.{self.gen}.json" if self.gen else None,
+                   "at": now_ms(), "up": self.up, "pid": os.getpid(), "state": self.state,
+                   "why": self.why, "watched": len(self.items), "cover": self.cover() if live else {},
+                   "m": {mid: [s["t"], s["bids"]] for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
+            obj["live"] = len(obj["m"])
+            self.dirty = False
+        self._write("novig_live.json", obj)
+        self._write("novig_live_status.json", {k: v for k, v in obj.items() if k != "m"})   # (for the server's page)
+        self.written = time.time()
+
+    def set_state(self, state, why=None):
+        with self.lock:
+            self.state, self.why, self.dirty = state, why, True
+        try:
+            self.write_live()
+        except OSError:
+            pass
+
+    # -- the market list
+    def structure(self):
+        """The catalog's open pregame markets of the types watched, by league (the public catalog, no key)."""
+        out = {}
+        for lg in self.leagues:
+            try:
+                out[lg] = self.novig.http_catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": ",".join(self.types)})
+            except Exception as e:  # noqa: BLE001  a league not read: its markets stay as they were
+                out[lg] = None
+                print(f"novig_live: the catalog for {lg} could not be read: {type(e).__name__} {e}", file=sys.stderr, flush=True)
+        return out
+
+    def plan(self, cat, room):
+        """Whole (league, type) groups, leagues in order, the larger groups of a league first, while they fit."""
+        groups, items, league_of, order = {}, {}, {}, {}
+        for lg in self.leagues:
+            ms = cat.get(lg)
+            if ms is None:   # not read this time: keep what was watched for it
+                for (g_lg, t), mids in self.groups.items():
+                    if g_lg == lg and room >= len(mids):
+                        groups[(g_lg, t)] = list(mids)
+                        room -= len(mids)
+                        for mid in mids:
+                            if mid in self.items:
+                                items[mid], league_of[mid] = self.items[mid], lg
+                continue
+            by = {}
+            now = now_ms()
+            self.bad = {k: t for k, t in self.bad.items() if time.time() - t < BAD_S}
+            for i, m in enumerate(ms):
+                if (m.get("startsTs") and m["startsTs"] <= now) or m["marketId"] in self.bad:
+                    continue
+                by.setdefault(m["marketType"], []).append(m)
+                order[m["marketId"]] = i
+            for t, mm in sorted(by.items(), key=lambda kv: -len(kv[1])):
+                if len(mm) <= room:
+                    groups[(lg, t)] = [m["marketId"] for m in mm]
+                    room -= len(mm)
+                    for m in mm:
+                        items[m["marketId"]], league_of[m["marketId"]] = m, lg
+        return groups, items, league_of, order
+
+    # -- requests
+    def request(self, body, timeout=40):
+        """Send a verb with the next nonce and wait for its reply: (reply or None, error code or None)."""
+        with self.rcv:
+            self.nonce += 1
+            n = self.nonce
+        self.ws.send_json(dict(body, nonce=n))
+        end = time.time() + timeout
+        with self.rcv:
+            while n not in self.replies:
+                left = end - time.time()
+                if left <= 0 or self.stop.is_set() or self.ws is None:
+                    return None, "NO_REPLY"
+                self.rcv.wait(min(left, 1.0))
+            msg = self.replies.pop(n)
+        return msg, find_code(msg)
+
+    def subscribe(self, mids):
+        """Subscribe these markets on bbo, a chunk at a time, each when the bucket has room. A refusal for a market
+        that has gone (MARKET_NOT_FOUND names none) splits the chunk until the gone ones are found and left out."""
+        todo = [list(mids[i:i + self.chunk]) for i in range(0, len(mids), self.chunk)]
+        while todo and not self.stop.is_set():
+            part = todo.pop(0)
+            if not self.bucket.take(8 * len(part), self.stop):
+                return
+            msg, code = self.request({"subscribe": {"markets": {m: "bbo" for m in part}}})
+            if code is None and msg is not None:
+                self.apply_snapshot(msg.get("snapshot") or {})
+                continue
+            if code in ("RATE_LIMIT_EXCEEDED",):
+                self.bucket.empty()
+                todo.insert(0, part)
+            elif code in ("MARKET_NOT_FOUND",) and len(part) > 1:
+                h = len(part) // 2
+                todo[:0] = [part[:h], part[h:]]
+            elif code in ("MARKET_NOT_FOUND",):
+                with self.lock:   # the catalog lists it, the websocket doesn't know it: left out of its group a while
+                    self.items.pop(part[0], None)
+                    self.bad[part[0]] = time.time()
+            elif code == "SUBSCRIPTION_LIMIT_EXCEEDED":
+                self.cap = max(0, self.cap - len(part) - sum(len(p) for p in todo))
+                print(f"novig_live: Novig's cap on watched markets was reached; watching at most {self.cap}", file=sys.stderr, flush=True)
+                return
+            elif code == "NO_REPLY":
+                raise Closed("no reply to a subscribe")
+            else:
+                print(f"novig_live: subscribe refused: {code}", file=sys.stderr, flush=True)
+
+    def unsubscribe(self, mids):
+        for i in range(0, len(mids), 500):
+            part = mids[i:i + 500]
+            if not self.bucket.take(len(part), self.stop):
+                return
+            self.request({"unsubscribe": [f"market:{m}" for m in part]}, timeout=20)
+            with self.lock:
+                for m in part:
+                    self.mk.pop(m, None)
+
+    # -- messages
+    def apply_snapshot(self, snap):
+        t = now_ms()
+        with self.lock:
+            for mid, s in snap.items():
+                bb, lc = s.get("bbo") or {}, s.get("lifecycle") or {}
+                if lc.get("status") and lc["status"] != "OPEN":
+                    self.gone(mid)
+                    continue
+                cur = self.mk.get(mid)
+                bids = {o: [str(v.get("price")), v.get("qty")] for o, v in (bb.get("bbo") or {}).items() if v}
+                changed = not cur or cur["bids"] != bids
+                self.mk[mid] = {"bids": bids, "seq": bb.get("seq", 0), "lseq": lc.get("seq", 0), "live": True,
+                                "t": t if changed else cur["t"], "gap": None}
+                self.resnap.discard(mid)
+            self.dirty = True
+
+    def gone(self, mid):
+        """A market that is no longer open pregame (started, live, closed, graded): not served again."""
+        self.mk.pop(mid, None)
+        self.items.pop(mid, None)
+        self.resnap.discard(mid)
+        for mids in self.groups.values():
+            if mid in mids:
+                mids.remove(mid)
+        self.dirty = True
+
+    def apply_delta(self, delta):
+        t = now_ms()
+        with self.lock:
+            for mid, d in delta.items():
+                s = self.mk.get(mid)
+                if s is None:
+                    continue
+                lc = d.get("lifecycle")
+                if lc:
+                    if any(x.get("kind") in GONE or (x.get("status") and x["status"] != "OPEN") for x in lc.get("deltas") or []):
+                        self.gone(mid)
+                        continue
+                    s["lseq"] = lc.get("seq", s["lseq"])
+                bb = d.get("bbo")
+                if not bb:
+                    continue
+                seq = bb.get("seq")
+                if seq is None or seq <= s["seq"]:
+                    continue   # (already in the snapshot)
+                if seq != s["seq"] + 1 or s["gap"]:
+                    # a missed message: this market's bids are not trusted until a snapshot comes
+                    if not s["gap"]:
+                        s["gap"] = time.time()
+                    self.resnap.add(mid)
+                    continue
+                for x in bb.get("deltas") or []:
+                    o, v = x.get("outcomeId"), x.get("bbo")
+                    if not o:
+                        continue
+                    if v:
+                        s["bids"][o] = [str(v.get("price")), v.get("qty")]
+                    else:
+                        s["bids"].pop(o, None)
+                s["seq"], s["t"] = seq, t
+                self.dirty = True
+
+    def reader(self, ws):
+        """Read every message until the connection ends (pings answered inside recv)."""
+        try:
+            while not self.stop.is_set():
+                raw = ws.recv(timeout=40)
+                if raw is None:
+                    raise Closed("nothing from Novig in 40 s")
+                if isinstance(raw, bytes):
+                    import zlib
+                    raw = zlib.decompress(raw, -15).decode()
+                msg = json.loads(raw)
+                n = msg.get("nonce")
+                if isinstance(n, int):
+                    with self.rcv:
+                        self.replies[n] = msg
+                        self.rcv.notify_all()
+                    continue
+                if msg.get("delta"):
+                    self.apply_delta(msg["delta"])
+                elif msg.get("unsubscribed"):
+                    with self.lock:
+                        for mid in (msg["unsubscribed"].get("markets") or {}):
+                            self.gone(mid)
+                elif msg.get("snapshot"):   # resent after we fell behind: every subscription again
+                    self.apply_snapshot(msg["snapshot"])
+        except (Closed, OSError, ValueError) as e:
+            self.why_closed = f"{type(e).__name__}: {e}" if not isinstance(e, Closed) else str(e)
+        finally:
+            with self.rcv:
+                self.rcv.notify_all()
+
+    # -- one connection
+    def limits(self):
+        st, j = call(self.key_id, self.key, "GET", "/v3/limits", host=self.host)
+        if st == 200 and isinstance(j, dict):
+            s = j.get("stream") or {}
+            if s.get("capacity") and not os.environ.get("NOVIG_STREAM_BURST"):
+                self.bucket = Bucket(float(s["capacity"]), float(s.get("refillPerSec") or self.bucket.rate))
+            if j.get("maxWatchedMarkets"):
+                self.cap = min(int(_num("NOVIG_STREAM_CAP", 1e9)), int(j["maxWatchedMarkets"]))
+        return st, j
+
+    def session(self):
+        url = self.host.replace("https://", "wss://").replace("http://", "ws://") + "/v3/ws"
+        self.set_state("connecting")
+        try:
+            self.limits()
+        except OSError:
+            pass
+        ws = WS(url, headers(self.key_id, self.key, "GET", "/v3/ws"))
+        self.ws, self.nonce, self.replies, self.why_closed = ws, 0, {}, None
+        with self.lock:
+            self.mk, self.resnap = {}, set()
+        rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)
+        rt.start()
+        done = threading.Event()
+
+        def writer():   # the file every second, whatever the main loop is waiting on (a subscribe's turn, a catalog read)
+            while not done.is_set():
+                if self.dirty or time.time() - self.written >= 2:
+                    try:
+                        self.write_live()
+                    except OSError as e:
+                        print(f"novig_live: could not write the feed file: {e}", file=sys.stderr, flush=True)
+                done.wait(0.5)
+        wt = threading.Thread(target=writer, daemon=True)
+        wt.start()
+        self.up = now_ms()
+        refresh, last_read = _num("NOVIG_STREAM_REFRESH_S", 60), 0.0
+        try:
+            while not self.stop.is_set() and rt.is_alive():
+                if time.time() - last_read >= refresh:
+                    last_read = time.time()
+                    self.refresh()
+                    if self.state != "live" and rt.is_alive():
+                        self.set_state("live")
+                if self.resnap:
+                    with self.lock:
+                        want = sorted(self.resnap)[:self.chunk]
+                    if self.bucket.take(8 * len(want), self.stop):
+                        msg, code = self.request({"snapshot": {"markets": {m: "bbo" for m in want}}})
+                        if code is None and msg:
+                            self.apply_snapshot(msg.get("snapshot") or {})
+                        elif code == "MARKET_NOT_FOUND":
+                            with self.lock:
+                                for m in want:
+                                    self.gone(m)
+                time.sleep(0.25)
+        finally:
+            self.ws = None
+            done.set()
+            ws.close()
+            rt.join(timeout=5)
+            wt.join(timeout=5)
+        raise Closed(self.why_closed or "the connection ended")
+
+    def refresh(self):
+        """Read the market list again; subscribe what is new, drop what is gone or no longer fits."""
+        cat = self.structure()
+        groups, items, league_of, order = self.plan(cat, self.cap)
+        with self.lock:
+            had = set(self.mk) | set(self.items)
+        want = set(items)
+        drop = sorted(m for m in had - want if m in self.mk)
+        add = sorted((m for m in want if m not in self.mk), key=lambda m: order.get(m, 0))
+        with self.lock:
+            self.groups, self.items, self.league_of, self.order = groups, items, league_of, order
+        if drop:
+            self.unsubscribe(drop)
+        self.write_markets()
+        if add:
+            self.subscribe(add)
+        with self.lock:   # a market subscribed but gone before its snapshot: out of its group
+            for (lg, t), mids in self.groups.items():
+                mids[:] = [m for m in mids if m in self.items]
+        self.dirty = True
+
+    def run(self):
+        wait = 5.0
+        ppid = os.getppid()
+
+        def parent():   # the server gone (this process orphaned): stop, so no one is left holding the socket
+            while not self.stop.wait(5):
+                if os.getppid() != ppid:
+                    self.stop.set()
+        threading.Thread(target=parent, daemon=True).start()
+        while not self.stop.is_set():
+            t0 = time.time()
+            try:
+                self.session()
+            except UpgradeRefused as e:
+                self.set_state("refused", str(e))
+                print(f"novig_live: {e}", file=sys.stderr, flush=True)
+                # a key Novig doesn't take (401/403) or a location check (451): no point asking every few seconds
+                wait = 300.0 if e.code in (401, 403, 451) else max(wait, 30.0)
+            except (Closed, OSError) as e:
+                self.set_state("reconnecting", str(e)[:200])
+                print(f"novig_live: {e}", file=sys.stderr, flush=True)
+            if time.time() - t0 > 120:
+                wait = 5.0   # it was up a while: try again soon
+            self.stop.wait(wait)
+            wait = min(300.0, wait * 2)
+
+
+def key_from_env():
+    kid = (os.environ.get("NOVIG_READ_KEY_ID") or "").strip()
+    text = os.environ.get("NOVIG_READ_KEY") or ""
+    f = os.environ.get("NOVIG_READ_KEY_FILE")
+    if not text and f:
+        text = open(f).read()
+    if not kid or not text.strip():
+        return None, None
+    return kid, load_key(text)
+
+
+def main():
+    import argparse
+    import novig
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--stream", action="store_true", help="run the feed until stopped")
+    ap.add_argument("--status", action="store_true", help="print what the feed last wrote")
+    a = ap.parse_args()
+    d = novig.live_dir()
+    if a.status:
+        try:
+            j = json.load(open(os.path.join(d, "novig_live.json")))
+        except (OSError, ValueError) as e:
+            print(f"no feed file in {d}: {e}")
+            return 1
+        j.pop("m", None)
+        j["age_s"] = round((now_ms() - j.get("at", 0)) / 1000, 1)
+        print(json.dumps(j, indent=1))
+        return 0
+    if not a.stream:
+        ap.print_help()
+        return 2
+    kid, key = key_from_env()
+    if not kid:
+        print("novig_live: NOVIG_READ_KEY_ID and NOVIG_READ_KEY are not both set", file=sys.stderr)
+        return 2
+    leagues = [x.strip().upper() for x in (os.environ.get("NOVIG_STREAM_LEAGUES") or "NBA,NHL,NFL").split(",") if x.strip()]
+    feed = Feed(kid, key, leagues, d)
+    import signal
+
+    def bye(*_):
+        feed.stop.set()
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+    print(f"novig_live: watching {','.join(leagues)} on {feed.host} (key {kid[:8]}…)", file=sys.stderr, flush=True)
+    feed.run()
+    feed.set_state("stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

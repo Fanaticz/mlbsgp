@@ -2690,6 +2690,41 @@ REREAD_AFTER_S = 120
 REREAD_EVERY_S = 150
 
 
+ASKED_KEEP_S = 6 * 3600   # a last ask older than this says nothing about the order
+
+
+def asked_file(league):
+    return os.path.join(novig.live_dir(), f"novig_asked_{league}.json")
+
+
+def load_asked(league):
+    """{slip key: [when it was last asked (ms), its outcome ids]} from the passes before, or {}."""
+    try:
+        with open(asked_file(league)) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_asked(league, asked):
+    """This pass's asks over the ones before (the newer wins), the old ones let go; written whole and renamed."""
+    if not asked:
+        return
+    try:
+        cut = time.time() * 1000 - ASKED_KEEP_S * 1000
+        d = {k: v for k, v in load_asked(league).items() if isinstance(v, list) and v and v[0] > cut}
+        for k, v in asked.items():
+            if v[0] >= (d.get(k) or [0])[0]:
+                d[k] = v
+        tmp = asked_file(league) + f".{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(d, f, separators=(",", ":"))
+        os.replace(tmp, asked_file(league))
+    except OSError:
+        pass
+
+
 def open_outcomes(league):
     """{outcome id: (its market, the outcome's place in it)} for the league's open pregame markets: one catalog pull."""
     return {o["outcomeId"]: (m, i) for m in novig.catalog({"league": league.upper(), "eventStatus": "OPEN_PREGAME"})
@@ -2916,7 +2951,7 @@ def requote(c, league, max_spread, unit, kelly):
     rows keep theirs too: only the quote is new."""
     if league in REFAIR:
         read, t = [], time.time()
-        why = refair(c, league, max_spread, read=read)
+        why = refair(c, league, max_spread, novig.live_where([L["id"] for L in c["legs"]]), read=read)   # (None: the catalog)
         if why:
             return None, why
         if len(read) == len(c["legs"]):   # every leg read again: the row says so (fv_at, as a pass stamps it)
@@ -3049,11 +3084,23 @@ def scan(a, emit):
         except (OSError, ValueError):
             lead = {}
 
+    # The live feed (novig_live.py): a slip asked on an earlier pass whose legs have not moved on Novig's book since
+    # is asked after the ones whose legs have, so the 1-a-second quotes go first where the price may have changed
+    # (Max, 12-4). Every slip is still asked once a pass. Without the feed (or for a leg it doesn't watch) the
+    # order is as it was. asked_now: this pass's asks, kept for the next pass (asked_file).
+    prev_asked, asked_now = load_asked(a.league), {}
+
+    def still(c):
+        p = prev_asked.get(c["key"])
+        if not p or time.time() * 1000 - p[0] > ASKED_KEEP_S * 1000:
+            return 0
+        return 1 if novig.moved_since([L["id"] for L in c["legs"]], p[0]) is False else 0
+
     def soonest(cs):
-        """The last pass's best rows first (--first), in that order; then the
-        earliest game first, so a slate's early games are priced before they
-        start; within a game the order the candidates came in."""
-        return sorted(cs, key=lambda c: (lead.get(c["key"], len(lead)), c.get("starts") or float("inf")))
+        """The last pass's best rows first (--first), in that order; then, with the live feed, slips whose legs
+        have moved since they were last asked before slips whose legs have not; then the earliest game first, so
+        a slate's early games are priced before they start; within a game the order the candidates came in."""
+        return sorted(cs, key=lambda c: (lead.get(c["key"], len(lead)), still(c), c.get("starts") or float("inf")))
 
     # Every slip is asked once a pass (Max, 11-20). A slip above fair used to
     # be held and asked again 40 seconds later until two quotes agreed (11-14:
@@ -3125,15 +3172,19 @@ def scan(a, emit):
         never one another slip holds. fv_at becomes the pull's time when every leg was read from it; a
         slip with a leg refair leaves alone (one modelled from another line or priced off other books,
         or whose book has gone wider) keeps the start of the pass."""
+        live = novig.live_where([L["id"] for L in c["legs"]])   # the live feed: these legs as they are now, no pull
         with flock:
             now = time.time()
-            if fresh["tried"] is None or now - fresh["tried"] >= REREAD_EVERY_S:
+            if live is not None:
+                where, at, err = live, now, None
+            elif fresh["tried"] is None or now - fresh["tried"] >= REREAD_EVERY_S:
                 fresh["tried"] = now
                 try:
                     fresh.update(where=open_outcomes(a.league), at=now, why=None)
                 except Exception as e:  # noqa: BLE001  Novig not read: no slip is shown on the old legs
                     fresh.update(where=None, why=f"{type(e).__name__} {e}")
-            where, at, err = fresh["where"], fresh["at"], fresh["why"]
+            if live is None:
+                where, at, err = fresh["where"], fresh["at"], fresh["why"]
         old = f"above fair on leg prices read {(time.time() - c['fv_at']) / 60:.0f} minutes ago"
         if where is None:
             # Novig throttling the catalog is no reason to take every play off the board (a "miss" removes the
@@ -3159,6 +3210,7 @@ def scan(a, emit):
 
     def one(c):
         pace.wait()
+        asked_now[c["key"]] = [int(time.time() * 1000), [L["id"] for L in c["legs"]]]
         quote, why = novig.parlay([L["id"] for L in c["legs"]])
         if quote and not priceable(c.get("j")):   # mine() leaves these out; never a reason to end the pass
             quote, why = None, "its fair value could not be worked out from its legs' prices"
@@ -3168,7 +3220,10 @@ def scan(a, emit):
             if a.league in REFAIR:
                 c["fv_at"] = t0   # when its legs' fair values were read (unix seconds): not after the start of the pass
             finish(c, quote, a.unit, a.kelly)
-            if a.league in REFAIR and c["ev"] > 0 and time.time() - t0 > REREAD_AFTER_S:
+            # Read again when the pass is old enough that its legs may have moved, or at once when the live feed
+            # has these legs (a read off the feed costs no request: every slip above fair is checked against now).
+            if a.league in REFAIR and c["ev"] > 0 and (time.time() - t0 > REREAD_AFTER_S
+                                                       or novig.live_where([L["id"] for L in c["legs"]]) is not None):
                 why = reread(c)
                 if why:
                     quote = None
@@ -3239,6 +3294,7 @@ def scan(a, emit):
             kst["open"] = False
             kcv.notify()
         kthread.join()
+    save_asked(a.league, asked_now)
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
     return rows
 

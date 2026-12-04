@@ -12,6 +12,12 @@
 - The First Dunk and Ladder buttons are hidden on the home page (Max, 12-4: "just hide tabs"). Their pages still open by `?sport=`.
 - Kalshi cash-outs removed (Max, 12-4: "Remove all the code from that. It's never good."): the route, `scan_kalshi.py --cashout`, and the Open bets panel.
 - **Novig's keyless quote at its documented limit, for the whole server** (Max, 12-4: "raise our Novig burst to what they say"). Novig allows a burst of 10 per IP, then 1 a second. Each script used to keep its own pace (the Novig boards 5 then 1 every 1.1 s; the Kalshi, Polymarket and ProphetX Novig loops 1 a second each), so two running at once went over the limit and drew 429s. Now every keyless quote (`novig.parlay`) waits on one bucket shared by every process: a locked file beside the boards, 10 to start, 1 back a second. A 429 holds everyone for its Retry-After. Check: `python3 scripts/novig_gate_check.py`.
+- **Novig live feed over its websocket** (Max, 12-4: "Let's use websocket"). Plan, settings and checks: `docs/novig_live_feed.md`. Off until a read key is set (`NOVIG_READ_KEY_ID`, `NOVIG_READ_KEY`; `scripts/novig_read_key.py` makes one from the management key, on your computer).
+  - One process (`novig_live.py`) watches every NBA, NHL and NFL market type the scanners read, as whole boards up to Novig's 8,192-market cap. `novig.catalog()` answers from it with no request, so legs are current to the second.
+  - A slip quoted above fair is checked against its legs as they are now, at once (not only once a pass is 2 minutes old). ↻ reads its legs off the feed too.
+  - Novig passes ask slips whose legs moved since their last ask first. Every slip is still asked once a pass.
+  - Slip quotes are no faster: still Novig's keyless 10, then 1 a second.
+  - The Scanner tab's Novig card says whether live prices are on.
 - **The Scanner tab with a group:**
   - It says whose Fetch each book is running ("kshock's Compare NBA Fetch"). Stop shows only to the person who started that pass, or the owner.
   - The Auto switches and sport chips are the owner's: Auto-scan runs on everyone's keys.
