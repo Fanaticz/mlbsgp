@@ -31,7 +31,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   let t = one(row());
   ok(t.took === 1, 'a clean +12.5% two-leg slip is taken');
   const k = t.A.view(NOW).tickets[0];
-  ok(k.stake === 100 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake capped at one unit; legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
+  ok(k.stake === 120 && k.x === 3.6 && k.legs[0].stat === 'pts' && k.legs[1].stat === 'tpm', 'stake: quarter Kelly in $100 units, no cap ($120 on +12.5% at 3.6x); legs in box-score words: ' + JSON.stringify([k.stake, k.x, k.legs.map(L => L.stat)]));
   ok(one(row({ ev: 0.04, slip_x: 3.6, fair_x: 3.6 / 1.04 })).why === 'edge', 'a two-leg slip at +4% is under the 5% floor');
   ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.06 })).why === 'edge', 'a three-leg slip needs 7%: +6% is passed');
   ok(one(row({ legs: [leg('points', 20.5), leg('threes', 2.5), leg('rebounds', 5.5)], ev: 0.08 })).took === 1, 'a three-leg slip at +8% is taken');
@@ -91,7 +91,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   ok(!A.view(NOW).tickets[0].res, 'an hour after the start: not graded yet');
   await A.grade(NOW + 7 * 3600000);
   v = A.view(NOW);
-  ok(v.tickets[0].res === 'won' && v.tickets[0].pnl === 260 && v.bank === 50260, 'graded off the box score: won $260 on $100 at 3.6x');
+  ok(v.tickets[0].res === 'won' && v.tickets[0].pnl === 312 && v.bank === 50312, 'graded off the box score: won $312 on $120 at 3.6x');
   A = fresh();
   pass(A, [C(row({ key: 'y' }))]);
   GOT = {};

@@ -156,7 +156,7 @@ function render() {
     `<b>Edge:</b> at least ${pct(R.evBase)} for two legs, ${pct(R.evPerLeg)} more for each leg past two, ${pct(R.evLong)} more for a payout over ${R.evLongX}x. Over ${pct(R.evMax)} is passed: the likelier story is a wrong fair value (a stale leg, news). If the other book paid more for the same slip in the last ${R.betterMin} min, it is taken there, not here.`,
     `<b>Limits:</b> one ticket per slip, ever, on either book. On one player in one game: ${R.perPlayer} tickets, and never the same stat and side twice. No limit on a game. Everything open: ${Math.round(R.openShare * 100)}% of the bankroll. No cap on a pass's tickets: within a pass the slips furthest above their floor go first, so a limit reached passes the worst.`,
     `<b>Reprice:</b> each open ticket's slip is asked again on its book (as a board row's ↻) every 30 min, or now with ↻. Every later price, from a reprice or a pass, goes on its EV trail; the last one before the start is its close.`,
-    `<b>Stake:</b> quarter Kelly in $${R.unit} units (the boards' QK in this account's units), one unit ($${R.unit}) at most.`,
+    `<b>Stake:</b> quarter Kelly in $${R.unit} units (the boards' QK in this account's units), no cap on a ticket.`,
     `<b>Results</b> off ESPN's box scores, about three hours after the start: a player who didn't play, a push, or a leg not found is void, and so is a ticket not settled in ${R.voidAfterDays} days. <b>CLV</b>: the same book's price for the slip at its last pass before the start, against the price taken.`,
   ].map(t => `<p>${t}</p>`).join("");
 }

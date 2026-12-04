@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-04 session (paper account: no cap on a ticket's stake)
+- **A paper ticket's stake is the full quarter Kelly in $100 units** (Max, 12-4: "Don't do at most $100 ticket"). It was capped at one unit. `paperTrade.js` (`RULES.maxStakeUnits` gone), `public/paper.html` (the rules' text). A +12.5% slip at 3.6x is now $120 (was $100). The largest the rules allow is a +35% slip at 1.5x, about $1,750; most are under $200.
+- **Checked**: `node scripts/paper_check.js` ($120 on +12.5% at 3.6x, a win of $312, open risk still held to $12,500).
+
 ## 2026-12-04 session (paper account: $50,000 bankroll, $100 units)
 - **The paper account starts at $50,000 and stakes in $100 units** (Max, 12-4: "Change bankroll to $50k and let's use $100 units"). It was $25,000 and $250 units. The paper account only: every board keeps its $250 units. `paperTrade.js` (`RULES.bank0`, `RULES.unit`); a stake is still the boards' quarter Kelly (QK) in this account's units, one unit ($100) at most. Open risk is 25% of the bankroll, now $12,500. `public/paper.html`: the rules' text and Reset's wording take the numbers from `RULES`.
   - Tickets already taken keep their stakes ($250-unit sizing); the bankroll shown is $50,000 plus their profit. A Reset starts a clean run at the new sizing (the database keeps the old run).

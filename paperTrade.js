@@ -29,7 +29,6 @@
 const RULES = {
   bank0: 50000,          // the account starts at $50,000 (Max, 12-4: "Change bankroll to $50k and let's use $100 units"; was $25,000)
   unit: 100,             // stakes: quarter Kelly in $100 units (was $250, the boards' unit), as a board's wager is in its units
-  maxStakeUnits: 1,      // a ticket's stake is at most one unit
   minStake: 5,
   freshMin: 15,          // the quote is at most this many minutes old when the decision is made
   startMinMin: 10,       // the game starts at least this many minutes from now...
@@ -147,10 +146,11 @@ function create(opt) {
       if (ns.some(n => mine.filter(k => k.game === game && k.names.includes(n)).length >= RULES.perPlayer)) { skip(c, 'player'); continue; }
       const owners = legOwners(row, legs);
       if (owners.some(o => mine.some(k => k.game === game && k.owners.includes(o)))) { skip(c, 'leg'); continue; }
-      // quarter Kelly in RULES.unit units (the boards' QK, in this account's units), one unit at most
+      // quarter Kelly in RULES.unit units (the boards' QK, in this account's units), with no cap on a ticket (Max, 12-4:
+      // "Don't do at most $100 ticket")
       const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x;
       const kelly = Math.max(0, (p * x - 1) / (x - 1)) * 0.25 * 100 * RULES.unit;
-      const stake = Math.round(Math.min(RULES.maxStakeUnits * RULES.unit, kelly));
+      const stake = Math.round(kelly);
       if (stake < RULES.minStake) { skip(c, 'stake'); continue; }
       // No limit on a game (Max, 12-4: "Same with limiting a game"): slips on one game move together (a blowout, overtime,
       // the pace), but the strongest tie is within a player, which the two rules above still hold; open risk caps the rest.
