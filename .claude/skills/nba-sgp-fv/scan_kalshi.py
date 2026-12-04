@@ -2057,9 +2057,12 @@ def nhl_candidates(a):
                 for lift, pa, pb, L1, L2, r, own, j in sorted(mine, key=lambda m: -m[0])[:a.per_pair]:
                     A, B = M["skaters"][pa]["name"], M["skaters"][pb]["name"]
                     last = lambda nm_: nm_.split()[-1]   # noqa: E731
+                    # each leg names its skater, as the label does (Max, 12-4, Compare: this row's chips "1+ G", "1+ AST"
+                    # under the Novig row's "Snuggerud 1+ G", "Holloway 1+ AST")
+                    N1, N2 = dict(L1, text=f"{last(A)} {L1['text']}"), dict(L2, text=f"{last(B)} {L2['text']}")
                     out.append({"key": f"{L1['id']},{L2['id']}", "tier": 1, "player": f"{A} + {B}", "id": f"{pa}+{pb}",
-                                "team": M["skaters"][pa]["team"], "starts": starts, "legs": [dict(L1), dict(L2)],
-                                "label": f"{last(A)} {L1['text']} · {last(B)} {L2['text']}", "r": r, "own_r": own,
+                                "team": M["skaters"][pa]["team"], "starts": starts, "legs": [N1, N2],
+                                "label": f"{N1['text']} · {N2['text']}", "r": r, "own_r": own,
                                 "games": pair["n"], "together": why, "j": j, "forced": False,
                                 "devig_r": sgp.devig_r(j, L1["p"], L2["p"]), "book": "kalshi", "event": game, "kind": "mates",
                                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})

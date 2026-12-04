@@ -2723,16 +2723,22 @@ try {
 // A Novig NHL teammates row saved before 12-4's change (scan.py nhl_mate_candidates) has the first skater's leg
 // unnamed ("1+ G · Holloway 1+ AST"), which the pages show as "Holloway 1+ AST · 1+ G" (Max, 12-4: "Same here").
 // It gets his last name now, as a new pass would give it, so it need not wait for one.
+// The Kalshi and ProphetX NHL rows' legs had no name either ("1+ goal", Max, 12-4: Compare's chips "1+ G", "1+ AST" under
+// the Novig row's "Snuggerud 1+ G"); their labels did. Each unnamed leg gets its skater's last name; a label is
+// rewritten only on the Novig board (kind 'mate'): Kalshi's and ProphetX's already name both.
 function nvNameNhlMate(r) {
   const who = String((r && r.player) || '').split(' + ');
-  if (!r || r.kind !== 'mate' || who.length !== 2 || !Array.isArray(r.legs) || r.legs.length !== 2) return false;
-  const L = r.legs[0], last = who[0].trim().split(/\s+/).pop();
-  if (!L || typeof L.text !== 'string' || !/^[U\d]/.test(L.text) || !last) return false;
-  L.text = `${last} ${L.text}`;
-  r.label = r.legs.map(x => x.text).join(' · ');
-  return true;
+  if (!r || !['mate', 'mates'].includes(r.kind) || who.length !== 2 || !Array.isArray(r.legs) || r.legs.length !== 2) return false;
+  let did = false;
+  r.legs.forEach((L, i) => {
+    const last = who[i].trim().split(/\s+/).pop();
+    if (!L || typeof L.text !== 'string' || !/^[U\d]/.test(L.text) || !last) return;
+    L.text = `${last} ${L.text}`; did = true;
+  });
+  if (did && r.kind === 'mate') r.label = r.legs.map(x => x.text).join(' · ');
+  return did;
 }
-for (const [k, b] of NV_BOARDS) if (k.split(':')[0] === 'nhl') for (const r of b.rows.values()) nvNameNhlMate(r);
+for (const [k, b] of NV_BOARDS) if (['nhl', 'kalshinhl', 'pxnhl'].includes(k.split(':')[0])) for (const r of b.rows.values()) nvNameNhlMate(r);
 
 const NV_PY_LEAGUE = league => ({ ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', pxnhl: 'nhl', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', kalshinhl: 'nhl', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.
@@ -2800,6 +2806,17 @@ function nvSigs(league, row) {
   if (NV_PY_LEAGUE(league) === 'nba' && who && !who.includes(' + ') && !['mates', 'mate', 'game'].includes(row.kind) &&
       legs.every(L => NV_XPROPS.has(L.stat) && Number.isFinite(L.line))) {
     out.push('p:' + nvNorm(who) + ':' + legs.map(L => `${L.stat}|${L.line}|${nvLegSide(L)}`).sort().join(','));
+  }
+  // An NHL two-skater slip, by its skaters, legs and game day (Max, 12-4, Compare: "Snuggerud 1+ G · Holloway 1+ AST"
+  // on two lines, the Kalshi row's legs without Novig's ids, so it was not joined to the Novig row: "Why would they
+  // have different FVs. Looks like the same bet"). Each board's row lists the first skater's leg first, the player
+  // "A + B" in that order. The day is the game's in New York (a 7 PM start is past midnight in UTC).
+  if (NV_PY_LEAGUE(league) === 'nhl' && ['mate', 'mates'].includes(row.kind) && legs.length === 2 && Number(row.starts) > 0) {
+    const two = who.split(' + ').map(nvNorm);
+    if (two.length === 2 && two.every(Boolean) && legs.every(L => L.stat && Number.isFinite(Number(L.line)))) {
+      const day = new Date(Number(row.starts) - 5 * 3600e3).toISOString().slice(0, 10);
+      out.push('h:' + day + ':' + legs.map((L, i) => `${two[i]}|${L.stat}|${Number(L.line)}|${nvLegSide(L)}`).sort().join(','));
+    }
   }
   NV_SIGS.set(row, out);
   return out;
