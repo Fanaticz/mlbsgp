@@ -6,6 +6,7 @@
   python3 scan_kalshi.py            # ask them and print the best
   python3 scan_kalshi.py --json     # one JSON event per line (server.js: the Kalshi NBA board)
   python3 scan_kalshi.py --league nbaline   # a player's prop with a game line (nbaline_candidates)
+  python3 scan_kalshi.py --league nbagame   # a game's own lines with each other (nbagame_candidates)
   python3 scan_kalshi.py --league nba3      # Points + Threes alone (the Kalshi Pts + 3s board)
   python3 scan_kalshi.py --league nbatri    # three legs on the high scorers (the Kalshi NBA 3-Leg board)
   python3 scan_kalshi.py --league nbastk    # steals, blocks or steals + blocks with another of his stats (stock_candidates)
@@ -136,7 +137,12 @@ STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a be
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
 # A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them.
-GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk"), "nflall": ("nfl", "nflline", "nfltri")}
+# The boards one pass of a tab prices, as server.js's NV_KGROUPS lists them. Lines and Steals + Blocks left the Kalshi
+# NBA tab on 12-2 (Max: "remove lines from kalshi", "stop steals and blocks"), but this pass kept building and asking
+# them, and the server dropped their rows: their quotes were spent for nothing. Game lines joined on 12-4 (Max: "I
+# think we might need to add new scans to all the books"). --league nbaline / nbastk still run either board alone.
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
+NBA_PLAYER_BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbaall")   # the boards whose legs are a player's stats
 REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
 
 
@@ -707,6 +713,15 @@ def nfl_game_rows(a, series_map=None, codes=None):
     return games
 
 
+kalshi_game_rows = nfl_game_rows   # Kalshi's own, under a name the other books' scans don't swap (game_lines.py)
+
+
+def nba_game_rows(a):
+    """This book's NBA game lines in nfl_game_rows' shape: Kalshi's. scan_polymarket.py and scan_prophetx.py put
+    their own reader here for their NBA game-line boards (nbagame_candidates)."""
+    return kalshi_game_rows(a, NBA_GAME_SERIES, {})
+
+
 def nfl_games(a):
     """Kalshi's NFL game lines on games that have not started (nfl_game_rows), each row priced like
     a prop leg (the tighter of Novig's book on the same line and Kalshi's own): {Kalshi's game code:
@@ -865,6 +880,114 @@ def nflline_candidates(a):
             out += [c for c in mine if c["key"] in keep]
     out.sort(key=nfl_order)
     return (out[:a.max] if a.max else out), d
+
+
+def nbagame_candidates(a):
+    """NBA game lines (--league nbagame; Max, 12-4: "Do these plays find their way to the main page? I think we might
+    need to add new scans to all the books"): the Novig NBA Team board's slips across one game's own lines (a team's
+    total with the game total, the other team's, its cover or moneyline; the first half's with the game's:
+    scan.nba_shapes, every shape the data measures at r 0.30 or more), as this book's combos. Read off this book's
+    markets (nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
+    two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
+
+    A leg is priced by game_lines.price, as on the Novig board: Novig's book on the same line, else the prediction
+    markets' (Kalshi, Polymarket, ProphetX, the lines either side where one has no market on it), blended with the
+    sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
+    markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
+    book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv)."""
+    import game_lines
+    import pinnacle
+    T = json.load(open(scan.NBA_LINES))
+    games = nba_game_rows(a)
+    items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
+    nvg = game_lines.novig_games(items)
+    ex = game_lines.exchanges(a.before) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
+    for b, why in game_lines.ERRORS.items():
+        print(f"{b} not read for the game lines ({why})", file=sys.stderr)
+    try:
+        pin = pinnacle.lines("NBA")
+    except Exception as e:  # noqa: BLE001
+        pin = []
+        print(f"Pinnacle didn't answer ({type(e).__name__})", file=sys.stderr)
+    TM = game_lines.KEY["teams"]
+    out = []
+    for code, g in games.items():
+        teams = {r["team"] for k in ("win", "cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
+        if len(teams) != 2:
+            continue
+        nv = nvg.get(frozenset(teams))
+        if nv:
+            away, home, starts, name = nv["away"], nv["home"], nv["starts"], nv["name"]
+        else:   # Novig has no game: its two teams in the book's order (Kalshi's code is away then home)
+            away, home = sorted(teams, key=lambda t: code.find(t) if t in code else 99)
+            starts, name = g.get("starts"), f"{away} @ {home}"
+        if not starts or starts <= time.time() * 1000 or (a.before and starts >= a.before):
+            continue
+        full = lambda t: [t, f"{TM[t]['city']} {TM[t]['nick']}"] if t in TM else [t]   # noqa: E731
+        pg = pinnacle.college_match(pin, full(away), full(home), starts / 1000) if pin else None
+        mk = (pg or {}).get("mk")
+        ex_rows = game_lines.for_game(ex, (away, home), starts)
+        pk = game_lines.pikkit(away, home, starts)
+        other = lambda t: home if t == away else away   # noqa: E731
+        priced = []   # (kind, team the leg is about, side, leg)
+        for kind in ("tt", "over", "cover", "win", "h1cover", "h1over"):
+            half = " 1H" if kind.startswith("h1") else ""
+            for r in g.get(kind, []):
+                ln, t = float(r["line"]), r.get("team")
+                if kind != "win" and ln.is_integer():
+                    continue   # a whole number can push: the leg is void and the slip a different bet, which isn't priced here
+                sides = (True,) if kind == "win" else (True, False)
+                for yes in sides:
+                    key = (kind, t if kind not in ("over", "h1over") else None, ln if kind != "win" else 0.0)
+                    if kind == "tt":
+                        stat, about, text = "tt", t, f"{t} team total {'Over' if yes else 'Under'} {ln:g}"
+                        line = ln
+                    elif kind in ("over", "h1over"):   # (not "cover", which ends in "over" too)
+                        stat, about, text = ("h1tot" if half else "tot"), None, f"{'Over' if yes else 'Under'} {ln:g}{half}"
+                        line = ln
+                    elif kind.endswith("cover"):
+                        about = t if yes else other(t)
+                        stat, text, line = kind, f"{about} {'-' if yes else '+'}{ln:g}{half}", -ln if yes else ln
+                    else:
+                        stat, about, text, line = "ml", t, f"{t} moneyline", 0.0
+                    cs = [(key, yes)]
+                    nvb, nid = game_lines.novig_on(nv, cs, scan.two_way)
+                    f = game_lines.price(cs, not yes, nvb, ex_rows, pk, game_lines.pin_pair(mk, cs, home), a.max_spread)
+                    if not f:
+                        continue
+                    L = {"stat": stat, "side": "over" if yes else "under", "yes": yes, "line": line, "id": r["ticker"],
+                         "event": r["event"], "text": text}
+                    L.update(f)
+                    L.setdefault("src", "novig" if nvb else "books")
+                    if nid:
+                        L["nv"] = nid
+                    priced.append((stat, about, "over" if (yes or stat in ("cover", "h1cover")) else "under", L))
+        ml = {about: L["p"] for stat, about, _, L in priced if stat == "ml"}
+        if len(ml) == 2:
+            fav = max(ml, key=ml.get)
+        else:   # no moneyline on this book: the team laying the points on the cover nearest even
+            cv = [(L, about) for stat, about, _, L in priced if stat == "cover" and L["yes"]]
+            if not cv:
+                continue
+            fav = min(cv, key=lambda x: abs(x[0]["p"] - 0.5))[1]
+        cv = [L for stat, about, _, L in priced if stat == "cover" and about == fav and L["line"] < 0 and 0.25 <= L["p"] <= 0.75]
+        spread = abs(min(cv, key=lambda L: abs(L["p"] - 0.5))["line"]) if cv else 0.0
+        legs = {}
+        for stat, about, side, L in priced:
+            whose = None if about is None else "fav" if about == fav else "dog"
+            legs.setdefault((stat, whose, side), []).append(L)
+        G = {"spread": spread, "legs": legs}
+        for shape, ls, r, n in scan.nba_game_shapes(G, T, per_leg=2):
+            j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
+            out.append({"key": ",".join(L["id"] + ("" if L["yes"] else ":n") for L in ls), "tier": 1, "player": name,
+                        "id": code, "team": "NBA", "starts": starts, "legs": [dict(L) for L in ls],
+                        "label": " · ".join(L["text"] for L in ls), "r": r, "j": j, "forced": False,
+                        "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]), "book": "kalshi", "event": code, "kind": "game",
+                        "shape": shape, "games": n, "spread": spread, "legs_x": 1 / (ls[0]["p"] * ls[1]["p"]),
+                        "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls)})
+    # the most lift over unrelated legs first: the ones a book is likeliest to have priced as unrelated
+    out.sort(key=lambda c: -c["j"] * c["legs_x"])
+    return (out[:a.max] if a.max else out), {"generated_at": T.get("generated") or T.get("generated_at") or time.strftime("%Y-%m-%d")}
 
 
 def nfl_forced(ls):
@@ -2882,7 +3005,7 @@ def novig_leg(c, i, L, m, a, memo):
     carries `from` and the row is marked *). A combined stat is read off a book or not at all, as on a
     pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
     text, stat = L.get("text") or "a leg", L.get("stat")
-    if a.league not in GROUPS["nbaall"] or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
+    if a.league not in NBA_PLAYER_BOARDS or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
     names = c["player"].split(" + ")
     name = names[i] if c.get("kind") == "mates" and i < len(names) else names[0]
@@ -3520,7 +3643,7 @@ def settled_legs(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nfl", "nflline", "nfltri", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
+    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
@@ -3608,13 +3731,13 @@ def main():
         b = copy.copy(a)
         b.league = league
         b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
-        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60}.get(league, 200)
+        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60, "nbagame": 300}.get(league, 200)
         return b
 
     def build(b):
         lg = b.league
         return (nhl_candidates(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
-                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else stock_candidates(b) if lg == "nbastk" else candidates(b))
+                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
         a.per, a.max = board_args(a.league).per, board_args(a.league).max

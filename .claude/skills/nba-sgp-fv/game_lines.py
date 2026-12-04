@@ -73,7 +73,7 @@ def _read(book, before):
     try:
         if book == "kalshi":
             import scan_kalshi as K
-            return K.nfl_game_rows(a, K.NBA_GAME_SERIES, {})
+            return K.kalshi_game_rows(a, K.NBA_GAME_SERIES, {})
         if book == "polymarket":
             import scan_polymarket as P
             return P.nfl_line_rows(a, ids_only=True, league="nba")
@@ -263,6 +263,147 @@ def posted(pk, cs, pin=None):
         imp = lambda x: 100 / (x + 100) if x > 0 else -x / (-x + 100)   # noqa: E731
         out["pin"] = [imp(pin[0]), imp(pin[1])]
     return out
+
+
+def pin_pair(mk, cs, home):
+    """(American of the leg, of its other side) of Pinnacle's own price on the leg's line (cands' first key), from
+    pinnacle.lines' "mk" for the game, or None. Pinnacle has no first-half winner or team first-half total here."""
+    if not mk or not cs:
+        return None
+    (k, t, ln), yes = cs[0]
+    per = 1 if k.startswith("h1") else 0
+    base = k[2:] if per else k
+    hs = "home" if t == home else "away"
+    other = {"home": "away", "away": "home"}
+    if base == "tt" and not per:
+        got, d = mk.get((0, "team_total", hs, ln)), "over" if yes else "under"
+        od = "under" if yes else "over"
+    elif base == "over":
+        got, d = mk.get((per, "total", None, ln)), "over" if yes else "under"
+        od = "under" if yes else "over"
+    elif base == "cover":   # Pinnacle's spread is keyed by the home team's points: SAS -8.5 at home is -8.5
+        got, d = mk.get((per, "spread", None, -ln if t == home else ln)), hs if yes else other[hs]
+        od = other[d]
+    elif base == "win" and not per:
+        got, d = mk.get((0, "moneyline", None, 0.0)), hs if yes else other[hs]
+        od = other[d]
+    else:
+        return None
+    return (got[d][1], got[od][1]) if got and d in got and od in got else None
+
+
+NAMES = {"kalshi": "Kalshi", "polymarket": "Polymarket", "prophetx": "ProphetX", "novig": "Novig"}
+
+
+def price(cs, under, nv, ex_rows, pk, pin, max_spread):
+    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp} of a game-line leg, or None
+    where nothing prices it. cs: cands' list for the leg; under: the leg is an Under (the page reads a note as Over,
+    Under); nv: Novig's book on the leg's line as book_fair takes it, or None; ex_rows: for_game's; pk: pikkit's;
+    pin: pin_pair's.
+
+    The exchanges' side (book_fair): Novig's book within max_spread, else Kalshi's, Polymarket's and ProphetX's books
+    on the same line within 5c, averaged, held inside Novig's bid and ask. The books' side (books_fair): every book
+    Pikkit posts the line at, and Pinnacle's own feed where Pikkit has no Pinnacle price, each devigged worst case
+    and averaged. The two blended as a prop leg is (sharp.py: 60 / 40, or the lower of the two where they are over
+    3 points apart); a leg no exchange prices is the books' alone."""
+    import sharp
+    ex = book_fair(nv, pm_books(ex_rows, cs), max_spread) if cs else \
+        ((nv["p"][0], nv["p"][1], nv["spread"], "novig") if nv and nv["spread"] <= max_spread + 1e-9 else None)
+    bk_q = posted(pk, cs, pin) if sharp.ON else {}
+    got = blend(ex[:2] if ex else None, books_fair(bk_q), posted=bk_q)
+    if not got:
+        return None
+    p, _, note = got
+    out = {"p": p, "fair": sgp.american(p), "width": ex[2] if ex else 0.0}
+    src = ex[3] if ex else None
+    if src != "novig" or note:
+        # src: a refresh keeps this fair value instead of re-reading one book alone
+        pms = src if src and src != "novig" else None   # "kalshi 107.5/109.5+polymarket": the books, each line read
+        out["src"] = "+".join(x for x in (pms and "+".join(b.split(" ")[0] for b in pms.split("+")), "books" if note else None) if x)
+        bits = []
+        if pms:
+            bits.append(", ".join(NAMES.get(b.split(" ")[0], b) + b[len(b.split(" ")[0]):] for b in pms.split("+")) + f" {sgp.american(ex[0]):+d}")
+        if nv and src != "novig":
+            bits.append(f"Novig's book says {sgp.american(nv['p'][0]):+d}")
+        if bits:
+            out["books"] = ", ".join(bits)
+    if note:
+        if under:   # the page reads a note as Over, Under (utils/legbooks.js); blend's is the leg's first
+            note = dict(note, bk=note["bu"], bu=note["bk"], ex=None if note.get("ex") is None else round(1 - note["ex"], 4),
+                        fv={b: v[::-1] for b, v in note["fv"].items()},
+                        **({"books": {b: v[::-1] for b, v in note["books"].items()}} if "books" in note else {}))
+        out["sharp"] = note
+    if cs:
+        out["lk"] = key_str(cs[0][0]) + ("" if cs[0][1] else "~n")   # the line and side, as every book's board names it
+    return out
+
+
+def novig_nv(m, i, two_way):
+    """Novig's book on outcome i of market m, as book_fair takes it ({"p": (leg, other), "spread", "bid", "ask"}), or
+    None where a side has no bid."""
+    t = two_way(m)
+    if not t:
+        return None
+    o = m["outcomes"]
+    b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
+    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1]}
+
+
+def novig_games(items):
+    """Novig's NBA game lines by game: {frozenset of the two codes: {"name", "away", "home", "starts", "eid",
+    "keys": {key: (market, Yes outcome's index)}}}. A spread's key is the team laying the points; a moneyline's each
+    team's own win (Yes on its own outcome)."""
+    nv_kind = KEY["books"]["novig"]
+    by = {}
+    for m in items:
+        by.setdefault(m["eventId"], []).append(m)
+    out = {}
+    for eid, ms in by.items():
+        name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
+        if not name:
+            continue
+        away, _, home = name.partition(" @ ")
+        sub = {o.get("subjectId"): o["name"] for m in ms if m["marketType"] == "MONEY" for o in m["outcomes"]}
+        keys = {}
+        for m in ms:
+            kind, o = nv_kind.get(m["marketType"]), m.get("outcomes") or []
+            if not kind or len(o) != 2:
+                continue
+            try:
+                ln = float(m.get("strike") or 0)
+            except (TypeError, ValueError):
+                continue
+            if kind == "win":
+                for i, x in enumerate(o):
+                    keys[("win", x["name"], 0.0)] = (m, i)
+            elif kind.endswith("cover"):
+                for i, x in enumerate(o):
+                    tm, _, l2 = str(x.get("name") or "").rpartition(" ")
+                    try:
+                        if float(l2) < 0:
+                            keys[(kind, tm, -float(l2))] = (m, i)
+                    except ValueError:
+                        pass
+            elif kind == "tt":
+                tm = sub.get(o[0].get("subjectId"))
+                if tm:
+                    keys[("tt", tm, ln)] = (m, 0)
+            else:
+                keys[(kind, None, ln)] = (m, 0)
+        out[frozenset((away, home))] = {"name": name, "away": away, "home": home, "starts": ms[0]["startsTs"], "eid": eid, "keys": keys}
+    return out
+
+
+def novig_on(g, cs, two_way):
+    """(Novig's book on the leg's line as book_fair takes it or None, Novig's outcome id for the leg or None), off a
+    novig_games entry."""
+    for key, yes in cs:
+        hit = (g or {}).get("keys", {}).get(key)
+        if hit:
+            m, iy = hit
+            i = iy if yes else 1 - iy
+            return novig_nv(m, i, two_way), m["outcomes"][i].get("outcomeId")
+    return None, None
 
 
 def blend(ex, bk, names=None, posted=None):

@@ -132,9 +132,9 @@ SEEN = {}
 # combined stats, three legs on the high scorers. --league nbaall prices Points + Threes and the pairs in one pass (3-Leg and Steals + Blocks off the tab since 12-2).
 # NFL: one team's props and stacks, a prop with a game line, three legs (the Kalshi NFL boards); --league nflall
 # prices all three. CBB: a game's spread with its total.
-BOARDS = ("nba3", "nba", "nbatri", "nbastk", "nfl", "nflline", "nfltri", "cbb")
-GROUPS = {"nbaall": ("nba3", "nba"), "nflall": ("nfl", "nflline", "nfltri")}
-MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbastk": 80, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
+BOARDS = ("nba3", "nba", "nbatri", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "cbb")
+GROUPS = {"nbaall": ("nba3", "nba", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
+MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
 
 kalshi_props = K.kalshi_props   # Kalshi's own, kept for --kalshi before candidates() is pointed at Polymarket's
@@ -650,7 +650,7 @@ def reprice(c, a):
     None, or why it can't be done."""
     if len(c["legs"]) == 3 and not c.get("rs"):
         return "this slip can't be priced again one at a time: press Fetch"
-    if a.league != "nba":
+    if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)
         why = poly_check(c) if a.league == "cbb" else reprice_nfl(c, a)   # a college leg keeps Novig's fair value, as on Kalshi
         return why or rejoin(c)
     _, by = sgp.load()
@@ -754,7 +754,8 @@ def tidy(c):
     """A row of scan_kalshi's made Polymarket's: each leg's side in the combo ("sell": its Yes on a row turned
     round, or its No on one that is not), its id the market's slug, and the game's page."""
     for L in c["legs"]:
-        L["src"] = L["src"].replace("kalshi", "polymarket")
+        if c.get("kind") != "game":   # (a game line's src names every book it was priced off: game_lines.price)
+            L["src"] = L["src"].replace("kalshi", "polymarket")
         if "sell" not in L:
             inv = L["id"].endswith(INV)
             L.update(id=L["id"][:-len(INV)] if inv else L["id"], sell=L.get("yes", True) == inv)
@@ -1256,7 +1257,7 @@ def history(since=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk (nbaall: nba3 + nba, the tab's two); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
+    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbastk, nbagame (nbaall: nba3 + nba + nbagame, the tab's three); nfl, nflline, nfltri (nflall); cbb (server.js sends them as polynba3 ...)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask for no price (no key needed)")
     ap.add_argument("--list", action="store_true", help="what is listed and how tight its books are (no key needed)")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
@@ -1362,10 +1363,12 @@ def main():
         return json.loads(json.dumps(memo[(lg, stk)]))
     # scan_kalshi's boards read Polymarket's markets for Kalshi's
     K.kalshi_props, K.nfl_game_rows, K.cbb_games = props, nfl_line_rows, cbb_rows
+    # the NBA game-line board (K.nbagame_candidates) on Polymarket's NBA game markets
+    K.nba_game_rows = lambda a_: nfl_line_rows(a_, league="nba")
     # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)
     K.STOCK_OTHER = lambda before: kalshi_props(before, K.STOCK_SERIES)
     build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "cbb": K.cbb_candidates,
-             "nbastk": K.stock_candidates}
+             "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates}
     import copy
     group = a.league in GROUPS
     cands, d, boards = [], None, []

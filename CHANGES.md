@@ -1,5 +1,47 @@
 # Changes
 
+## 2026-12-04 session (NBA Game lines on every book, and on Compare)
+Max, 12-4, after the NBA Team board's game-line slips: "Do these plays find there way to the main page? I think we might need to add new scans to all the books", then "We have 20,000 scans a week now so we can look for more. Wider net".
+
+They didn't. Compare's NBA rows came from Novig's NBA board alone, and no other book had a board of slips across a game's own lines.
+
+- **New board on each book: NBA Game lines.** The same slips as the Novig NBA Team board's game part (a team's total with the game total, with its cover or moneyline, the two teams' totals, the first half's with the game's), asked on each book's own markets:
+  - Kalshi: `scan_kalshi.py --league nbagame` (`nbagame_candidates`), the `kalshinbagame` board, a fourth board in the Kalshi NBA tab ("Game lines" in its picker).
+  - Polymarket: `scan_polymarket.py --league nbagame` (the same builder on Polymarket's markets: `K.nba_game_rows` swapped for `nfl_line_rows(league="nba")`), the `kalshipolynbagame` board, a third board in the Polymarket NBA tab.
+  - ProphetX: `scan_prophetx.py` (`game_candidates`, up to 200 slips: `GAME_MAX`; `--no-games` leaves them out), on the ProphetX NBA board beside its prop slips. ProphetX lists no NBA team totals, so its slips are the spreads, totals and moneylines.
+  - The Kalshi and Polymarket boards are priced with their tab's other boards, so on Fetch and in Auto-scan's Kalshi and Polymarket passes (`NV_KGROUPS` in `server.js`, `GROUPS` in each script).
+  - Each leg's fair value is the NBA Team board's (`game_lines.price`, now shared by `scan.leg_fair` and `nbagame_candidates`): Novig's book, else the tighter of the exchanges' (a missing line read off the lines either side), blended with Pikkit's books and Pinnacle. A line on a whole number is left out (it can push). Every leg carries its line key (`lk`: "tt|DAL|108.5", "cover|SAS|8.5~n" for DAL +8.5).
+- **A wider net** (Max: "Wider net"): every shape the game logs give an r of 0.30 or better (`scan.nba_shapes`, `NBA_SHAPE_R`): 29 shapes, up from the 8 of `NBA_GAME_SHAPES`. The favourite's and the underdog's of each, Overs and Unders, the first half's with the game's. The exchange boards take each leg's two lines nearest even money (within 13 points of 50%), every pairing (`nba_game_shapes(..., per_leg=2)`). The Novig NBA Team board asks the 29 shapes at the one line nearest even.
+- **On Compare** (`server.js`):
+  - Compare's NBA rows now include the Novig NBA Team board (`NV_BEST.nba.novig = ['nba', 'nbateam']`). Compare's own Fetch still starts the NBA board only: Novig has one slot. NBA Team rows come from that board's Fetch or Auto-scan.
+  - The same game slip on several books is one line (`nvSigs`, a new `g:` signature): the game's two team codes (through `lineKey.js`, whatever the board calls the game), its day in New York, and each leg's line key.
+- **Kalshi's NBA pass no longer asks Lines and Steals + Blocks.** They left the Kalshi NBA tab on 12-2 (Max: "remove lines from kalshi", "stop steals and blocks"). That happened on the server only: `scan_kalshi.py --league nbaall` kept building and asking both boards, and the server dropped their rows. On 12-2 those were about 140 and 70 slips a pass, asked for nothing against the week's combos. `GROUPS["nbaall"]` is now Pts + 3s, Pairs, 3-Leg and Game lines, as the tab shows. `--league nbaline` and `--league nbastk` still run either board alone. `novig_leg` checks the new `NBA_PLAYER_BOARDS`, so a refresh reads as before.
+- **Refresh on a game row** (the row's ↻):
+  - Kalshi: each leg is read again off Kalshi's own book (`reprice`, as an NFL Lines row is). A No leg is the other side.
+  - Polymarket: game rows go through `reprice_nfl` (`reprice`: `kind == "game"`). Before this, the NBA reader would have read them as a player's props, and a sold leg wrongly.
+  - ProphetX: the slip is listed again as a pass would list it and found by its line ids (`requote`, `game_candidates(a, cap)`), as an NFL row is. Before this, the NBA reader would have looked the game up as a player.
+  - A refresh reads the book alone, not the books' blend. A row whose book is no longer tight keeps its fair value, held inside the bid and ask.
+- **Names**: "Kalshi NBA Game lines", "Polymarket NBA Game lines" (`public/utils/boardnames.js`, `bet_review.html`, `open_bets.html`). The tab's picker and the board's footer text are in `public/nba_scan.html`.
+- **Checked**:
+  - Dry runs against the live books, 12-4 evening slate:
+    - Kalshi NBA Game lines: 296 slips across 4 games and 27 shapes. The legs were read by eye: Over and Under on the right totals, a moneyline at the team's chance.
+    - Polymarket: 200 (its cap).
+    - ProphetX: 40.
+  - Refresh, without asking for a price (`reprice` on dry-run rows; no key here):
+    - Kalshi: 5 rows, among them No legs and a moneyline, moved by a few tenths of a point.
+    - Polymarket: 5 rows with sold legs, the same.
+    - ProphetX: a row found again by its key from a fresh listing.
+  - `node scripts/line_key_check.js` (PASS) has a new check: every team's code, nickname, full name and other names give its code, which the `g:` signature needs.
+  - These pass: `node scripts/kalshi_group_e2e.js`, `kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/bet_books_e2e.js`, `poly_grade_check.js`, `python3 scripts/poly_history_check.py`, `python3 scripts/line_key_check.py`, `node scripts/novig_live_server_check.js`, `python3 scripts/novig_gate_check.py`. `py_compile` passes on every script, and `node --check` on `server.js`, `lineKey.js` and `nba_scan.html`'s script.
+- **Not checked**:
+  - No price was asked of any book for these slips (no key here):
+    - whether Kalshi's combos (MVE) take NBA game-line legs;
+    - whether Polymarket takes a combo of sold game-line legs;
+    - ProphetX parlays of game lines.
+    The first Fetch will say: a refused slip shows its reason.
+  - Compare's join of a Novig NBA Team row with a Kalshi or Polymarket Game lines row has not been seen on a live board.
+  - How many new Kalshi combos a week the Game lines board adds. It is up to 300 slips a pass, against the 210 or so of Lines and Steals + Blocks it replaces. Only a slip not asked before that week makes a new combo.
+
 ## 2026-12-04 session (NBA Team: game lines priced off every book, one key for every book's wording)
 - **A game-line leg's fair value is no longer Novig's book or Pinnacle alone** (Max, 12-4: "We don't have to just use pinny now for FVs. We have Pikkit linked. And all the PMs"). `scan.py` `leg_fair` (new), called by `nba_team_candidates` for every game-line leg (team total, total, spread, moneyline, the first half's):
   - the exchanges' side (`game_lines.book_fair`): Novig's book within `--max-spread`, as before. Where it is wider, Kalshi's, Polymarket's and ProphetX's books on the same line within 5c, each devigged worst case and averaged by 1 / width, held inside Novig's own bid and ask (`two_books`' rule for a thin Kalshi book).

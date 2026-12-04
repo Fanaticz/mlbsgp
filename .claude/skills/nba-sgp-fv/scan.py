@@ -2061,75 +2061,89 @@ def nba_prop_r(T, stat, avg, ev, my_spread):
             return r, math.copysign(max(abs(r) - se, 0.0), r), e["all"]["n"]
     return None, None, 0
 
-PIN_KIND = {"tt": "team_total", "tot": "total", "cover": "spread", "ml": "moneyline"}
-
-
 def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
-    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp} of one NBA Team board game-line
-    leg (outcome i of Novig's market m, t its two_way), or None where nothing prices it.
-
-    The exchanges' side (game_lines.book_fair): Novig's book within max_spread, else Kalshi's, Polymarket's and
-    ProphetX's books on the same line within 5c, averaged, held inside Novig's bid and ask. The books' side
-    (game_lines.books_fair): every book Pikkit posts the line at, and Pinnacle's own feed where Pikkit has no
-    Pinnacle price, each devigged worst case and averaged. The two blended as a prop leg is (sharp.py: 60 / 40, or
-    the lower of the two where they are over 3 points apart); a leg no exchange prices is the books' alone. Before
-    12-4 a leg was Novig's book, and a team total with a wide Novig book was Pinnacle's alone."""
+    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp, lk} of one NBA Team board
+    game-line leg (outcome i of Novig's market m, t its two_way), or None where nothing prices it: game_lines.price,
+    the rule every book's NBA game-line board prices a leg by. Before 12-4 a leg was Novig's book, and a team total
+    with a wide Novig book was Pinnacle's alone."""
     import game_lines
     stat, other = L["stat"], (home if who == away else away) if who else None
     line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat == "tt" else 0.0
     cs = game_lines.cands(stat, who, other, line, L["side"])
-    nv = None
-    if t:
-        o = m["outcomes"]
-        b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
-        nv = {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1]}
-    ex = game_lines.book_fair(nv, game_lines.pm_books(ex_rows, cs), max_spread) if cs else \
-        ((nv["p"][0], nv["p"][1], nv["spread"], "novig") if nv and nv["spread"] <= max_spread + 1e-9 else None)
-    # Pinnacle's own price on the line: (American of the leg, of its other side)
-    pin = None
-    mk = (pg or {}).get("mk") or {}
-    per = 1 if stat.startswith("h1") else 0
-    base = stat[2:] if per else stat
-    if base in PIN_KIND and not (per and base == "ml"):
-        hs = "home" if who == home else "away"
-        if base == "tt":
-            got, d = mk.get((0, "team_total", hs, L["line"])), L["side"]
-        elif base == "tot":
-            got, d = mk.get((per, "total", None, L["line"])), L["side"]
-        elif base == "cover":
-            got, d = mk.get((per, "spread", None, L["line"] if hs == "home" else -L["line"])), hs
+    nv = game_lines.novig_nv(m, i, two_way) if t else None
+    pin = game_lines.pin_pair((pg or {}).get("mk"), cs, home)
+    return game_lines.price(cs, L["side"] == "under", nv, ex_rows, pk, pin, max_spread)
+
+
+def nba_pick(g, k):
+    """The game's leg of this kind nearest 50/50, within 13 points (a moneyline: the only one), or None."""
+    v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
+    return min(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if v else None
+
+
+NBA_SHAPE_R = 0.30   # a game-line shape in the data is asked where its measured r is at least this (and every NBA_GAME_SHAPES)
+
+
+def nba_shape_legs(shape):
+    """The legs of a shape as nba_line_correlations.json names it ("fav_tt_over+over", "dog_1h_cover+dog_cover",
+    "1h_under+under", "fav_ml+fav_tt_over"): ((stat, "fav" | "dog" | None, side), ...), or None for a part it can't
+    read."""
+    out = []
+    for part in shape.split("+"):
+        bits = part.split("_")
+        whose = bits.pop(0) if bits[0] in ("fav", "dog") else None
+        h1 = "h1" if bits[:1] == ["1h"] else ""
+        bits = bits[1:] if h1 else bits
+        if bits == ["tt", "over"] or bits == ["tt", "under"]:
+            if h1 or not whose:
+                return None
+            out.append(("tt", whose, bits[1]))
+        elif bits in (["over"], ["under"]) and not whose:
+            out.append((h1 + "tot", None, bits[0]))
+        elif bits in (["cover"], ["ml"]) and whose:
+            out.append((h1 + bits[0], whose, "over"))
         else:
-            got, d = mk.get((0, "moneyline", None, 0.0)), hs
-        od = {"over": "under", "under": "over", "home": "away", "away": "home"}[d]
-        if got and d in got and od in got:
-            pin = (got[d][1], got[od][1])
-    import sharp
-    bk_q = game_lines.posted(pk, cs, pin) if sharp.ON else {}
-    bk = game_lines.books_fair(bk_q)
-    got = game_lines.blend(ex[:2] if ex else None, bk, posted=bk_q)
-    if not got:
-        return None
-    p, _, note = got
-    out = {"p": p, "fair": sgp.american(p), "width": ex[2] if ex else 0.0}
-    src = ex[3] if ex else None
-    if src != "novig" or note:
-        # src: the page's refresh keeps this fair value instead of re-reading Novig's book alone
-        pms = src if src and src != "novig" else None   # "kalshi 107.5/109.5+polymarket": the books, each line read
-        out["src"] = "+".join(x for x in (pms and "+".join(b.split(" ")[0] for b in pms.split("+")), "books" if note else None) if x)
-        bits = []
-        if pms:
-            nm = {"kalshi": "Kalshi", "polymarket": "Polymarket", "prophetx": "ProphetX"}
-            bits.append(", ".join(nm.get(b.split(" ")[0], b) + b[len(b.split(" ")[0]):] for b in pms.split("+")) + f" {sgp.american(ex[0]):+d}")
-        if t and src != "novig":
-            bits.append(f"Novig's book says {sgp.american(t['p'][i]):+d}")
-        if bits:
-            out["books"] = ", ".join(bits)
-    if note:
-        if L["side"] == "under":   # the page reads a note as Over, Under (utils/legbooks.js); blend's is the leg's first
-            note = dict(note, bk=note["bu"], bu=note["bk"], ex=None if note.get("ex") is None else round(1 - note["ex"], 4),
-                        fv={b: v[::-1] for b, v in note["fv"].items()},
-                        **({"books": {b: v[::-1] for b, v in note["books"].items()}} if "books" in note else {}))
-        out["sharp"] = note
+            return None
+    return tuple(out)
+
+
+def nba_shapes(T):
+    """[(shape, legs)]: NBA_GAME_SHAPES, and every other shape the data measures at r NBA_SHAPE_R or more (Max, 12-4:
+    "We have 20,000 scans a week now so we can look for more. Wider net"): a team's total with its cover, moneyline or
+    the other team's, the first half's with the game's."""
+    out, seen = list(NBA_GAME_SHAPES), {s for s, _ in NBA_GAME_SHAPES}
+    for shape, v in T["shapes"].items():
+        legs = nba_shape_legs(shape)
+        if shape not in seen and legs and v["all"]["r"] >= NBA_SHAPE_R:
+            out.append((shape, legs))
+    return out
+
+
+def nba_game_shapes(g, T, per_leg=1):
+    """[(shape, [leg, leg], r, games behind r)]: the nba_shapes slips across one game's own lines, every book's board
+    alike (the Novig NBA Team board; scan_kalshi.nbagame_candidates for Kalshi, Polymarket and ProphetX).
+    g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
+    one of its kind's per_leg lines nearest 50/50 (within 13 points; a moneyline the only one), every pairing of
+    them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
+    where it is a real difference."""
+    def near(k):
+        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
+        return sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"])[:per_leg]
+    band = next((i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= g["spread"] < hi), None)
+    out = []
+    for shape, ks in nba_shapes(T):
+        v = T["shapes"].get(shape)
+        opts = [near(k) for k in ks]
+        if not v or not all(opts):
+            continue
+        m = v["by_spread"][band] if band is not None else None
+        # A spread band's own r only where it is a real difference (see cfb_candidates).
+        if not (m and m["n"] >= NBA_MIN_GAMES and not m["r_lo"] <= v["all"]["r"] <= m["r_hi"]):
+            m = v["all"]
+        for ls in itertools.product(*opts):
+            if shape.startswith("dog_ml") and ls[0]["p"] < CFB_MIN_DOG:
+                continue
+            out.append((shape, list(ls), m["r"], m["n"]))
     return out
 
 
@@ -2223,11 +2237,6 @@ def nba_team_candidates(d, by, a):
                 legs.setdefault(k, []).append(L)
         games[eid] = {"name": name, "fav": fav, "dog": dog, "spread": spread, "starts": ms[0]["startsTs"], "legs": legs}
 
-    def pick(g, k):
-        """The leg of this kind nearest 50/50 (a moneyline: the only one), or None."""
-        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
-        return min(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if v else None
-
     def row(g, eid, ls, r, n, kind, who, pid, **more):
         j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
         return dict({"key": ",".join(L["id"] for L in ls), "tier": 2, "player": who, "id": pid, "team": "NBA", "starts": g["starts"],
@@ -2239,17 +2248,8 @@ def nba_team_candidates(d, by, a):
     out = []
     if a.team in ("all", "game"):
         for eid, g in games.items():
-            band = next((i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= g["spread"] < hi), None)
-            for shape, ks in NBA_GAME_SHAPES:
-                ls = [pick(g, k) for k in ks]
-                v = T["shapes"].get(shape)
-                if not v or any(L is None for L in ls) or (shape.startswith("dog_ml") and ls[0]["p"] < CFB_MIN_DOG):
-                    continue
-                m = v["by_spread"][band] if band is not None else None
-                # A spread band's own r only where it is a real difference (see cfb_candidates).
-                if not (m and m["n"] >= NBA_MIN_GAMES and not m["r_lo"] <= v["all"]["r"] <= m["r_hi"]):
-                    m = v["all"]
-                out.append(row(g, eid, ls, m["r"], m["n"], "game", g["name"], eid, shape=shape))
+            for shape, ls, r, n in nba_game_shapes(g, T):
+                out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
     if a.team in ("all", "props"):
         markets = novig.fetch("NBA", NBA_TEAM_STATS)
         key = {novig.norm(n): n for n in by}
@@ -2296,7 +2296,7 @@ def nba_team_candidates(d, by, a):
                             k = (stat, who if way > 0 else {"fav": "dog", "dog": "fav"}[who], "over")
                         else:
                             k = (stat, who, "over" if way > 0 else "under")
-                        lb = pick(g, k)
+                        lb = nba_pick(g, k)
                         if not lb:
                             continue
                         la = leg(s, main, over)

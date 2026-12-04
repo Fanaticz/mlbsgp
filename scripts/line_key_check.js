@@ -40,5 +40,13 @@ ok(Object.keys(skipped).some(w => /1st half moneyline/.test(w)) && Object.keys(s
 const w = picks.filter(p => p.key.startsWith('win|'));
 ok(w.length === 2 && w[0].other === w[1].id && w[1].other === w[0].id, 'the moneyline\'s two picks: each the other\'s No');
 ok(!picks.some(p => /moneyline/.test(p.words) && p.key.startsWith('cover')), 'a moneyline is never read as a spread ("line" in its name)');
+// Compare joins one game slip across books by the game's two codes (nvSigs' 'g:' signature in server.js): a board's
+// game name ("SAS @ DAL", or a team's nickname or full name) gives the same code for every team.
+const T = K.KEY.teams, miss = [];
+for (const [c, t] of Object.entries(T)) for (const w of [c, t.nick, t.city + ' ' + t.nick].concat(t.also)) {
+  const got = K.code(w) || K.teamIn(w);
+  if (got !== c) miss.push(w + ' -> ' + got);
+}
+ok(Object.keys(T).length === 30 && !miss.length, 'every team\'s code, nickname, full name and other names give its code' + (miss.length ? ': ' + miss.slice(0, 5).join('; ') : ''));
 console.log(bad ? bad + ' LINE KEY CHECK(S) FAILED' : 'PASS');
 process.exit(bad ? 1 : 0);

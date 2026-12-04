@@ -654,7 +654,15 @@ def requote(a):
     c = json.load(sys.stdin)
     out = lambda e: print(json.dumps(e))   # noqa: E731
     before = (c.get("starts") or 0) + 60000 or None
-    if a.league != "nba":
+    if a.league == "nba" and c.get("kind") == "game":
+        # A game-line slip (game_candidates): the slip as a pass would list it now, found by its legs' line ids,
+        # then ProphetX's price, as an NFL row is priced again. Its legs carry no player to look up one at a time.
+        a.before = before
+        n = next((x for x in game_candidates(a, cap=100000) if x["key"] == c["key"]), None)
+        if not n:
+            return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
+        c = dict(n, key=c["key"])
+    elif a.league != "nba":
         a.before = before
         cands, _ = nhl_candidates(a) if a.league == "nhl" else nfl_candidates(a)
         n = next((x for x in cands if x["key"] == c["key"]), None) or next((x for x in cands if x["player"] == c["player"] and x["label"] == c["label"]), None)
@@ -770,6 +778,33 @@ def finish(c, got, a):
     return c
 
 
+def game_candidates(a, cap=None):
+    """The NBA game-line slips (scan_kalshi.nbagame_candidates; Max, 12-4: "I think we might need to add new scans to
+    all the books") on ProphetX's NBA game markets: a team's total, the game total, a spread, a moneyline and the
+    first half's, read off its public market data (px_nba_games). ProphetX listed no NBA team totals on 12-4, so the
+    slips here are the ones across its spreads, totals and moneylines. Asked after the board's prop slips."""
+    import argparse as ap_
+    kal.nba_game_rows = px_nba_games
+    b = ap_.Namespace(before=a.before, max_spread=a.max_spread, max=cap or GAME_MAX)   # cap: a refresh looks past the pass's cut
+    try:
+        cs, _ = kal.nbagame_candidates(b)
+    except Exception as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
+        print(f"ProphetX's NBA game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        return []
+    out = []
+    for c in cs:
+        try:
+            c["legs"] = [px_leg(L) for L in c["legs"]]
+        except KeyError:
+            continue
+        c.update(key=",".join(L["id"] for L in c["legs"]), book="prophetx", event=int(c["event"]), game=c["player"])
+        out.append(c)
+    return out
+
+
+GAME_MAX = 200   # game-line slips a pass asks (beside the prop slips' --max)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
@@ -778,6 +813,7 @@ def main():
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl") + NFL_KINDS,
                     help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all; NBA 300, NFL 150 / 150 / 100 a kind)")
+    ap.add_argument("--no-games", action="store_true", help="NBA: no game-line slips (game_candidates)")
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes")
@@ -811,6 +847,8 @@ def main():
         import sharp
         sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only
     cands, d = nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else candidates(a)
+    if not nfl and not nhl and not a.no_games:
+        cands += game_candidates(a)
     if nhl and not cands and a.json and not a.dry:
         raise SystemExit("Nothing listed yet: ProphetX has no open NHL skater props on a game in the next 36 hours. Fetch again later."
                          if not _NHLD.get("props") else
