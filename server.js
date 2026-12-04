@@ -2691,6 +2691,10 @@ const nvGoneAll = (bkey, B) => { for (const r of B.rows.values()) nvGone(bkey, r
 // only be a good thing"): a pass adds rows and prices them again, and leaves the rows it didn't reach. A slip it
 // asked and got no price for comes off (Max: "if they got no price on their last ask, just remove from board"), and
 // so do games that have started. With no member, a pass empties and prunes its board as before.
+// A pass that runs to its end also takes off the rows in its reach that it didn't price (Max, 12-4: "why are we still
+// showing old ones? ... they should go away after one scan if no odds"): a slip the scanner no longer builds (its line
+// moved, its alt is gone) is never asked, so it got no miss and sat on the board at hours-old prices until tip-off.
+// A pass stopped part-way, or with a key's share failed, still keeps what it didn't reach.
 const nvShared = () => KA.count() > 0;
 const nvDropStarted = (bkey, B) => { const now = Date.now(); for (const [k, r] of [...B.rows]) if (r.starts && r.starts <= now) { nvGone(bkey, r); B.rows.delete(k); } };
 // A pass's start: empty the board, or (shared) only drop the games that have started.
@@ -2981,7 +2985,8 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
       // A combo this pass didn't price is gone: its line moved or closed.
       // A pass of picked games says nothing about the other games' rows.
       // Nor does a pass of today's games about later days' rows.
-      if (!nvShared()) for (const [k, r] of [...B.rows]) {
+      // (with a Kalshi group too: the board isn't emptied at the start, so this is where its old rows go)
+      for (const [k, r] of [...B.rows]) {
         if (!B.seen.has(k) && (!events.length || events.includes(r.event)) && (!before || !r.starts || r.starts < before) && (!full || !r.starts || r.starts < full)) { nvGone(key, r); B.rows.delete(k); }   // (full: the later games got one slip type only, so their other rows were not asked, not lost)
       }
     } else {
@@ -3076,9 +3081,14 @@ function startKalshiGroup(name, wide, auto, who) {
     if (stopped && !poly) NV_KQUEUE = [];
     const okAll = parts.every(P => P.ok), okSome = parts.some(P => P.ok);
     const failed = parts.filter(P => !P.ok).map(P => (n > 1 ? `${P.acct.name}'s share: ` : '') + (why || P.err.trim().split('\n').pop() || 'scan stopped early')).join(' · ');
-    for (const B of Bs.values()) {
+    for (const [l, B] of Bs) {
       if (stopped && !okAll) B.stopped = Date.now();   // the rows it reached are kept
-      else if (okAll) B.finished = Date.now();
+      else if (okAll) {
+        B.finished = Date.now();
+        // Every part ran to its end, so the pass asked the whole tab: a row it didn't price is gone (with a group the
+        // board isn't emptied at the start; with none it was, and this finds nothing).
+        for (const [k, r] of [...B.rows]) if (!B.seen.has(k)) { nvGone(keyOf(l), r); B.rows.delete(k); }
+      }
       else if (okSome) { B.finished = Date.now(); B.error = ('part of the games were not priced: ' + failed).slice(0, 500); }
       else B.error = failed.slice(0, 500);
     }

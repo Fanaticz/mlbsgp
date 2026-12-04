@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-04 session (old slips come off after a finished pass, with the Kalshi group on too)
+
+- **A pass that runs to its end takes off the slips it didn't price** (Max, 12-4, Compare, with screenshots of
+  Wembanyama + Harper slips priced 2-3 h ago: "why are we still showing old ones? this is on so they should go away
+  after one scan if no odds"). Since the Kalshi group, every board was "shared and only grows": a pass took off only a
+  slip it asked and got no price for. A slip the scanner no longer builds (its line moved, the alt is gone) is never
+  asked, so it got no miss and stayed at hours-old prices until tip-off, on every book (Novig, Kalshi, Polymarket,
+  ProphetX) and so on Compare.
+  - `server.js` end of a board's pass (the `end` in the single-board starter): the prune of rows the pass didn't see
+    now runs with group members as without (`!nvShared()` removed). Same reach as before: a pass of picked games, of
+    today's games, or of one slip type on later games leaves the rest alone.
+  - `startKalshiGroup` `end`: when every key's part ran to its end, a row no part priced comes off (kept 30 min in
+    `NV_GONE` for an open Bet or ↻). With no member the board was already emptied at the start, so nothing changes.
+  - Still kept: the board isn't emptied at a pass's start with a group, so the list stays up while a pass runs. A pass
+    that is stopped (by Stop, Compare's Fetch, a sport switched off) or that has a key's share fail takes nothing away.
+  - Wording: the Kalshi tab's group note (`public/nba_scan.html`), `docs/kalshi_group_plan.md` rules 3 and "End of a pass".
+- Checked: `node scripts/kalshi_group_e2e.js` (its step 4 now expects the finished pass to take off kshock's slips,
+  whose key was out of that pass, and to keep the ones it priced again), `node scripts/kalshi_group_check.js`,
+  `python3 scripts/kalshi_shard_check.py`, `node scripts/novig_live_server_check.js`, `node scripts/paper_check.js`.
+- Not checked: the live boards. No check runs a Novig or ProphetX pass with group members, so that path (the one in
+  the screenshot) is checked by reading only. Rows already stale on the server go at each board's next finished pass.
+
 ## 2026-12-04 session (NHL: one wording and one fair value for a slip on both boards)
 - **NHL legs in one wording and one order** (Max, 12-4, Compare's "Jimmy Snuggerud + Dylan Holloway" card: "Snuggerud 1+ goal · Holloway 1+ assist" on the Kalshi row over "Holloway 1+ AST · Snuggerud 1+ G" on the Novig one: "Consistency is important. These aren't. Goal vs G"). `public/utils/legtext.js`: Kalshi's NHL words are read as Novig's short ones: "goal(s)" G, "assist" AST, "point" PTS, "shots on goal" SOG ("assists" and "points" were already there). In the leg order G and SOG now come before PTS and AST, so a goal with a linemate's assist reads "Snuggerud 1+ G · Holloway 1+ AST" from either board (before, AST came first because G had no place). Also a name with a capital inside it (McDavid, DeBrusk, LaVine) now counts as a teammate's name: "McDavid 2+ PTS" was put after "Draisaitl 1+ PTS". It must still have a small letter, so a team code ("KC -1.5") is not read as a name. Only what is shown changes; labels on the rows are as the scanners wrote them.
 - **The Novig NHL teammates rows price each leg off Novig's and Kalshi's books, as the Kalshi NHL board does** (Max, the same card: "Why would they have different FVs. Looks like the same bet"). The Kalshi row read fair +415, the Novig row +445, both at r +0.25 from the same `nhl_teammate_correlations.json`. The difference was the legs: the Kalshi board takes each leg off both exchanges' books, weighted by depth (`scan_kalshi.py pick_leg` → `scan.two_books`); the Novig board took Novig's book alone. The two rows were also priced 12 minutes apart. With the Novig row's legs (+172, +152) the joint is +447. Each leg about 1.5 points likelier gives +415. `scan.py kalshi_blend` takes `nhl=True`: it reads Kalshi's NHL skater series (`scan_kalshi.NHL_SERIES`), kept apart from the NBA read (`KALSHI["nhl"]`), with both books' names put through `NHL_ALIAS`. `nhl_mate_candidates` calls it on each skater's ladder, as the NBA boards have done since 11-22. A leg re-priced this way carries Kalshi's ticker (`kal`), so the row's refresh (`refair`) reads both books again too. The Novig NHL board's own-skater rows (goals + shots) are not changed: Kalshi has no shots series.

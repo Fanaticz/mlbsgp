@@ -1,7 +1,7 @@
 // End to end: the Kalshi group (docs/kalshi_group_plan.md) on a real server.js, with a stand-in for every Python
 // script (scripts/fixtures/kalshi_group_stub.py) and a temporary state directory. No network is needed and no key is
 // real. Covers: no members = as before; invite, join (a key Kalshi refuses is not kept); the owner's list; a group
-// Fetch split across the pooled keys; the shared board only growing (a later pass adds and re-prices, a slip with no
+// Fetch split across the pooled keys; the shared board not emptied (a later pass adds and re-prices, a slip with no
 // price comes off); Stop refused to someone who didn't start the pass; Bet on the caller's own key; owner-only routes
 // refused to a member; a Polymarket Fetch refused without a Polymarket key; leaving; no key in any answer.
 // Expected final line: "ALL KALSHI GROUP E2E CHECKS PASS"
@@ -210,7 +210,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(r.j.rows.length === 6 && r.j.pass && r.j.pass.byName === 'sam', 'Kalshi CFB holds every part\'s rows, sam\'s Fetch');
     await idle();
 
-    // ---- 4. the shared board only grows: a later pass adds and re-prices; a slip with no price comes off ----
+    // ---- 4. the shared board isn't emptied: a later pass adds and re-prices; a slip with no price, or not priced by a finished pass, comes off ----
     fs.writeFileSync(LOG, '');
     fs.writeFileSync(MISS, 'kalshinba3-owner-1');
     r = await call('POST', `/api/kalshi/group/me`, 'kshock-pass', { pool: false });   // a smaller pool: the second pass has 2 parts
@@ -225,7 +225,11 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     r = await tab('kshock-pass');
     const keys2 = new Set(r.j.rows.map(x => x.board + '|' + x.key));
     ok(!keys2.has('kalshinba3|kalshinba3-owner-1'), 'the slip the pass got no price for came off');
-    ok([...keys1].filter(k => k !== 'kalshinba3|kalshinba3-owner-1').every(k => keys2.has(k)), 'every other row is still there, kshock\'s included (no pass reached them)');
+    // (Max, 12-4: "they should go away after one scan if no odds"): a pass that runs to its end takes off what it didn't
+    // price. kshock's key was out of this pass, so it priced none of kshock's slips: they come off; the rest stay.
+    const kshockKeys = [...keys1].filter(k => k.includes(`-${kid}-`));
+    ok(kshockKeys.length > 0 && kshockKeys.every(k => !keys2.has(k)), 'the slips the finished pass didn\'t price (kshock\'s) came off: ' + kshockKeys.length);
+    ok([...keys1].filter(k => k !== 'kalshinba3|kalshinba3-owner-1' && !k.includes(`-${kid}-`)).every(k => keys2.has(k)), 'every slip it priced again is still there');
     fs.unlinkSync(MISS);
     // the week so far: the owner's key and kshock's used, sam's the freshest (for the price-only asks below)
     const t0 = Math.floor(Date.now() / 1000), used = n => Object.fromEntries(Array.from({ length: n }, (_, i) => ['T' + n + '-' + i, t0]));

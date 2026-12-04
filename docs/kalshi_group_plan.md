@@ -19,8 +19,10 @@ is updating the board, that can only be a good thing").
    week left. A member can leave their key out of the pool. A combo any key has made is never made
    again by another.
 3. **The board is shared and only grows.** A Fetch, anyone's, adds slips and prices them again.
-   It never takes away a slip it didn't reach, so someone else's Fetch never empties your list.
-   A slip a pass asked and got no price for comes off, and so do games that have started. Each
+   It isn't emptied at the start, so someone else's Fetch never empties your list. A slip a pass
+   asked and got no price for comes off, and so do games that have started. A pass that runs to
+   its end also takes off what it didn't price (Max, 12-4: "they should go away after one scan if
+   no odds"); a stopped pass takes nothing away. Each
    row shows how old its price is. Everyone sees the same board, filtered by their own Min EV.
 4. **Price-only asks use the pool.** A row's ↻, **Fetch all 4 books**, rescans and the Pikkit
    button's ↻ buy nothing, so they run on the pooled key with the most of its week left (Kalshi),
@@ -134,8 +136,8 @@ their Polymarket key, or removes the owner's Polymarket key when they have none.
   off. With no members, a Kalshi board is emptied as today.
 - **A row priced:** replaces the old one, and carries `via` (whose key priced it).
 - **A miss** (asked, no price): the row comes off.
-- **End of a pass:** with members, rows the pass didn't reach stay. With no members, they come off
-  as today.
+- **End of a pass:** a pass that ran to its end takes off the rows in its reach it didn't price,
+  with members or without (12-4). A pass stopped part-way, or with a key's share failed, keeps them.
 - Rows that come off are kept in memory for 30 minutes (`NV_GONE`), so a Bet or ↻ on a row that
   is still open on someone's page works. The Bet button prices the legs again and refuses anything
   more than 1% worse anyway.
