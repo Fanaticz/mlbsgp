@@ -120,6 +120,21 @@ their Polymarket key, or removes the owner's Polymarket key when they have none.
   `run: { by, byName, auto, canStop }`. A refused Stop says why (`stopRefused`), and a Polymarket
   Fetch without a Polymarket key says so (`ownerOnly`).
 
+### The Scanner tab and Compare's Fetch (from `main`, 12-4)
+
+- **Auto-scan is one per book for the whole server**, shared by everyone. Only the owner switches it and picks its
+  sports, because it runs on everyone's pooled keys. Kalshi and Polymarket Auto-scan passes are split across
+  every pooled key with 300 (Polymarket: 200) of its week left.
+- **Each book's card says whose Fetch is running** ("kshock's Compare NBA Fetch"). Stop shows only to the person
+  who started it, or the owner. Auto-scan's pass: the owner.
+- **Compare's Fetch goes first:**
+  - It puts aside Auto-scan's pass and the caller's own Fetch. Each comes back after, as whoever started it.
+  - Another member's own Fetch is not put aside: that book is reported busy (`held`). A book already on that
+    sport's boards is left to finish, as before.
+- **Combo count:** Kalshi's and Polymarket's week shows as the pool's ("15,000 · 3 keys").
+- **Novig and ProphetX get no faster with more people.** Their limit is per IP. Every keyless Novig quote on the
+  server now waits on one shared bucket at Novig's documented limit (`novig.gate`).
+
 ### `public/kalshi_group.html` (new)
 
 - **Owner:** members (name, Kalshi key OK, Polymarket key, in pool, combos this week, joined),
