@@ -2799,7 +2799,8 @@ const NV_SIGS = new WeakMap();   // row -> its signatures (a row is replaced, no
 function nvSigs(league, row) {
   const book = nvBook4(league), legs = (row && row.legs) || [];
   if (!book || !legs.length) return [];
-  if (NV_SIGS.has(row)) return NV_SIGS.get(row);
+  const had = NV_SIGS.get(row);
+  if (had && had.league === league) return had.out;   // (by board too: a row asked about under another board's name gets that board's)
   const out = [], ids = legs.map(L => (book === 'novig' ? L.id : L.nv));
   if (ids.every(i => NV_UUID.test(i || ''))) out.push('n:' + ids.slice().sort().join(','));
   const who = String(row.player || '');
@@ -2818,7 +2819,7 @@ function nvSigs(league, row) {
       out.push('h:' + day + ':' + legs.map((L, i) => `${two[i]}|${L.stat}|${Number(L.line)}|${nvLegSide(L)}`).sort().join(','));
     }
   }
-  NV_SIGS.set(row, out);
+  NV_SIGS.set(row, { league, out });
   return out;
 }
 const SCAN_DB = require('./scanDb');   // Postgres (DATABASE_URL): every scan's readings, every bet. Does nothing without it.
@@ -3082,6 +3083,10 @@ function startKalshiGroup(name, wide, auto, who) {
     if (e.type === 'quotes') { SCAN_DB.quotes(name.slice(6), e.rows); return; }
     // (a single board's pass: its events name no board; its one "done" and its "limits" are the pass's own)
     const B = Bs.get(e.board || (single && e.type !== 'done' && e.type !== 'limits' ? name : ''));
+    // the board an event is for: a single board's events name none (Max, 12-4: Compare's Kalshi NHL rows never joined
+    // the Novig row of the same slip, and so had no Bet button there: their book and signatures were worked out for
+    // no board, as Novig's, and kept)
+    const bd = e.board || (single ? name : '');
     if (!B) {
       if (e.type === 'limits' && !poly) NV_KLIMIT = e;
       if (e.type === 'done' && single) { const B1 = Bs.get(name); B1.seconds = Math.max(B1.seconds || 0, e.seconds || 0); }
@@ -3093,10 +3098,10 @@ function startKalshiGroup(name, wide, auto, who) {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
       const row = Object.assign({}, e); delete row.board;
       if (KA.count()) row.via = P.acct.id;   // whose key priced it (a Kalshi group)
-      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(e.board, row); nvAlert(e.board, wide, row);
+      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(bd, row); nvAlert(bd, wide, row);
     }
-    else if (e.type === 'miss') { B.done++; nvMiss(keyOf(e.board), B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
-    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(e.board, r); } }
+    else if (e.type === 'miss') { B.done++; nvMiss(keyOf(bd), B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
+    else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(bd, r); } }
     else if (e.type === 'done') { B.seconds = Math.max(B.seconds || 0, e.seconds || 0); }   // (the slowest part's)
   };
   const end = (why, stopped) => {
