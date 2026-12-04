@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-12-04 session (Compare: CBB and NHL)
+
+- **Compare has CBB and NHL** (Max, 12-4: "On compare page, let's add CBB and NHL. We have 3-4 members now so can have more scans").
+  - CBB: Novig, Kalshi and Polymarket. NHL: Novig (its props and teammates board) and Kalshi (linemates). ProphetX has neither, and Polymarket has no NHL. A book with no board for the sport has no column, and the Fetch button counts the books ("Fetch all 3").
+  - The ⚠️ for a game on a later day shows on CBB and NHL too.
+- **Kalshi CBB, Kalshi NHL, Polymarket CBB (and every other one-board Kalshi or Polymarket tab) are now split between the group's pooled keys**, as the NBA and NFL tabs already were: from Compare's Fetch, Auto-scan, and the tab's own Fetch (not a Fetch of picked games). With no members it runs on the one key, as before.
+- Check: `node scripts/kalshi_group_e2e.js` (new: Compare CBB and NHL, and the one-board split).
+
 ## 2026-12-04 session (branch `claude/clever-keller-m42aed`, not on `main`)
 
 - **Kalshi group** (Max, 12-4: "a group of us are all using the tool. We must share scans"). Plan, routes and tests: `docs/kalshi_group_plan.md`. Off until `KALSHI_VAULT_KEY` is set, and with no members everything behaves as before.

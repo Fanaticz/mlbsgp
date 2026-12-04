@@ -79,7 +79,7 @@
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
 const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
-const SPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", soccer: "Soccer" };
+const SPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", nhl: "NHL", soccer: "Soccer" };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const logo = b => `<img class="logo" src="logos/${b}.png" alt="${BK[b]}" />`;
 // a board's or tab's name, without the book's (the card says which book)

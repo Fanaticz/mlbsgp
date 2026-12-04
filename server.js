@@ -2998,9 +2998,11 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
 // the scripts agree which games are whose (scan_kalshi.shard_take), so no slip is asked on two keys and a Fetch takes
 // about 1/n of the time. The pass is one run on the slot: Stop ends every part, and the boards are done when every
 // part is. who: { by: the member who pressed Fetch, accts: the keys (default: every pooled key with room left) }.
+// A tab of one board (Kalshi CBB, Kalshi NHL, Polymarket CBB, ...; Max, 12-4: "we have 3-4 members now so can have more
+// scans") is split between the keys the same way: its script's events then name no board, and are filed under that one.
 function startKalshiGroup(name, wide, auto, who) {
   if (kRun(name)) return;
-  const leagues = NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`, poly = nvPoly(name), book = poly ? 'polymarket' : 'kalshi';
+  const leagues = nvTabBoards(name), single = !NV_KGROUPS[name], keyOf = l => `${l}:${wide ? 1 : 0}`, poly = nvPoly(name), book = poly ? 'polymarket' : 'kalshi';
   const Bs = new Map(leagues.map(l => [l, nvBoard(keyOf(l))]));
   const by = (who && who.by) || null;
   let accts = (who && who.accts) || (who && who.acct ? [who.acct] : null) || nvPassAccts(book, 1);
@@ -3032,9 +3034,11 @@ function startKalshiGroup(name, wide, auto, who) {
   const onEvent = (e, P) => {
     if (!live) return;
     if (e.type === 'quotes') { SCAN_DB.quotes(name.slice(6), e.rows); return; }
-    const B = Bs.get(e.board);
+    // (a single board's pass: its events name no board; its one "done" and its "limits" are the pass's own)
+    const B = Bs.get(e.board || (single && e.type !== 'done' && e.type !== 'limits' ? name : ''));
     if (!B) {
       if (e.type === 'limits' && !poly) NV_KLIMIT = e;
+      if (e.type === 'done' && single) { const B1 = Bs.get(name); B1.seconds = Math.max(B1.seconds || 0, e.seconds || 0); }
       if (e.type === 'done') { P.ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, ...(n > 1 ? { part: `${parts.indexOf(P) + 1}/${n}`, key: P.acct.name } : {}), quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
       return;
     }
@@ -3522,7 +3526,7 @@ function nvCycleMarkets() {
     // on the pooled key with the most of its week left (a Kalshi group), the owner's otherwise
     // (a Kalshi group: split between every pooled key with Auto-scan's room left; one of them for a single board)
     const accts = book === 'prophetx' ? [] : nvPassAccts(book, NV_CYCLE_ROOM[book]), who = book === 'prophetx' ? null : { accts, acct: accts[0], by: null };   // (ProphetX asks with no key)
-    if (NV_KGROUPS[pick.t]) startKalshiGroup(pick.t, C.wide, true, who);
+    if (NV_KGROUPS[pick.t] || nvKalshi(pick.t)) startKalshiGroup(pick.t, C.wide, true, who);   // (a single Kalshi or Polymarket board is split between the keys too)
     else startNovigScan(pick.t, C.wide, [], true, 0, 0, false, who);
   }
 }
@@ -3737,7 +3741,11 @@ app.get('/api/nba/novig-scan', (req, res) => {
   const key = `${league}:${wide ? 1 : 0}`, B = nvBoard(key);
   const other = events.join() !== (B.events || []).join();   // other games than the last pass: no minute's wait
   const ladder = NV_LADDERS.includes(league);
-  if (req.query.now === '1' && !RUN && (B.stopped || other || now - Math.max(B.finished, B.started) > NV_SCAN_NOW_MS)) startNovigScan(league, wide, events, false, 0, 0, ladder && kalshiOk, { by: acct && KA.count() ? acct : null });
+  if (req.query.now === '1' && !RUN && (B.stopped || other || now - Math.max(B.finished, B.started) > NV_SCAN_NOW_MS)) {
+    // A Kalshi or Polymarket board (Kalshi CBB, NHL, ...) is split between the group's pooled keys, as a group tab is.
+    if (nvKalshi(league) && !events.length) startKalshiGroup(league, wide, false, { by: acct && KA.count() ? acct : null });
+    else startNovigScan(league, wide, events, false, 0, 0, ladder && kalshiOk, { by: acct && KA.count() ? acct : null });
+  }
   // read again: the pass this request has just started is running (the page drops its Fetch on "scanning")
   if (!group && req.query.league !== 'all') RUN = nvOwnSlot(league) ? kRun(league) : NV_RUN;
   const mine = !!RUN && (RUN.key === key || (RUN.keys || []).includes(key));
@@ -3761,11 +3769,19 @@ app.get('/api/nba/novig-scan', (req, res) => {
 // pass). Only slips some book has priced are listed (Max, 12-3: "just list the ones that fetched"); a book with no
 // price for them is a dash until Fetch PM on the slip asks it. now=1 starts all four books' passes at once, each in
 // its own slot (Novig's, Kalshi's, Polymarket's, ProphetX's); stop=1 stops them.
+// CBB and NHL (Max, 12-4: "on compare page, let's add CBB and NHL. We have 3-4 members now so can have more scans"): a
+// book with no board for the sport is null, and is left out of the page's columns and of the Fetch (ProphetX has no
+// CBB or NHL; Polymarket no NHL). NHL's Novig board is its props and teammates (the NHL Lines board is left out: Kalshi
+// NHL is linemates' pairs).
 const NV_BEST = {
   nba: { novig: ['nba'], kalshi: 'kalshinbaall', polymarket: 'kalshipolynbaall', prophetx: 'pxnba' },
   nfl: { novig: ['nfl'], kalshi: 'kalshinflall', polymarket: 'kalshipolynflall', prophetx: 'pxnfl' },
+  cbb: { novig: ['cbb'], kalshi: 'kalshicbb', polymarket: 'kalshipolycbb', prophetx: null },
+  nhl: { novig: ['nhl'], kalshi: 'kalshinhl', polymarket: null, prophetx: null },
 };
-const nvBestBoards = sp => sp.novig.concat(NV_KGROUPS[sp.kalshi], NV_KGROUPS[sp.polymarket], [sp.prophetx]);
+// A book's boards for the sport ([] where it has none).
+const nvBestOf = (sp, b) => (b === 'novig' ? sp.novig : !sp[b] ? [] : b === 'prophetx' ? [sp.prophetx] : nvTabBoards(sp[b]));
+const nvBestBoards = sp => NV_BOOKS4.flatMap(b => nvBestOf(sp, b));
 // Clear all (Max, 12-3: "can we add a 'clear all bets' button that removes all fetched bets"): empties the priced slips
 // of Compare's sport (all four books' boards) or of one scanner tab (its board, or a group's boards). A board whose
 // pass is running keeps what this pass has priced. Bets are not touched: they are kept on the device and in the
@@ -3817,9 +3833,10 @@ app.get('/api/nba/best', (req, res) => {
   nvOutRefresh();
   // each book's pass: the run in its slot, if it is one of this sport's
   const runs = { novig: () => (NV_RUN && sp.novig.some(l => NV_RUN.key === `${l}:${wide ? 1 : 0}`) ? NV_RUN : null),
-                 kalshi: () => (kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => NV_KGROUPS[sp.kalshi].includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),
-                 polymarket: () => (kRun(sp.polymarket) && (kRun(sp.polymarket).keys || [kRun(sp.polymarket).key]).some(k => NV_KGROUPS[sp.polymarket].includes(k.split(':')[0])) ? kRun(sp.polymarket) : null),
-                 prophetx: () => (kRun(sp.prophetx) && kRun(sp.prophetx).key === `${sp.prophetx}:${wide ? 1 : 0}` ? kRun(sp.prophetx) : null) };
+                 kalshi: () => (sp.kalshi && kRun(sp.kalshi) && (kRun(sp.kalshi).keys || [kRun(sp.kalshi).key]).some(k => nvTabBoards(sp.kalshi).includes(k.split(':')[0])) ? kRun(sp.kalshi) : null),
+                 polymarket: () => (sp.polymarket && kRun(sp.polymarket) && (kRun(sp.polymarket).keys || [kRun(sp.polymarket).key]).some(k => nvTabBoards(sp.polymarket).includes(k.split(':')[0])) ? kRun(sp.polymarket) : null),
+                 prophetx: () => (sp.prophetx && kRun(sp.prophetx) && kRun(sp.prophetx).key === `${sp.prophetx}:${wide ? 1 : 0}` ? kRun(sp.prophetx) : null) };
+  const has = b => nvBestOf(sp, b).length > 0;   // the books with a board for this sport
   // Stop: the passes Compare's Fetch started end (Auto-scan's own pass on this sport runs on), and each book goes back
   // to what it was doing before the Fetch (nvResume). A Kalshi group: only the starter's or the owner's.
   if (req.query.stop === '1') for (const b of NV_BOOKS4) { const R = runs[b](); if (R && R.prio && nvMayStop(R, acct)) R.stop(); }
@@ -3836,13 +3853,14 @@ app.get('/api/nba/best', (req, res) => {
     const by = grp ? { by: acct } : null;
     if (!runs.novig()) { if (mayTake('novig')) { take('novig'); startNovigScan(sp.novig[0], wide, [], false, 0, 0, false, by); mark('novig'); started.push('novig'); } else held.novig = KA.nameOf(nvSlotRun('novig').by); }
     // (a member of a Kalshi group starts Polymarket only with a Polymarket key of their own in the group)
-    for (const b of ['kalshi', 'polymarket']) if (!runs[b]() && !(b === 'polymarket' && grp && !acct.owner && !KA.hasPoly(acct))) {
+    // (a tab of one board, Kalshi CBB or NHL, is split between the pooled keys as a group's is: startKalshiGroup)
+    for (const b of ['kalshi', 'polymarket']) if (has(b) && !runs[b]() && !(b === 'polymarket' && grp && !acct.owner && !KA.hasPoly(acct))) {
       if (!mayTake(b)) { held[b] = KA.nameOf(nvSlotRun(b).by); continue; }
       take(b);
-      for (const l of NV_KGROUPS[sp[b]]) { const B = nvBoard(`${l}:${wide ? 1 : 0}`); nvPassClear(`${l}:${wide ? 1 : 0}`, B); }
+      for (const l of nvTabBoards(sp[b])) { const B = nvBoard(`${l}:${wide ? 1 : 0}`); nvPassClear(`${l}:${wide ? 1 : 0}`, B); }
       startKalshiGroup(sp[b], wide, false, by); mark(b); started.push(b);
     }
-    if (!runs.prophetx()) { if (mayTake('prophetx')) { take('prophetx'); startNovigScan(sp.prophetx, wide, [], false, 0, 0, false, by); mark('prophetx'); started.push('prophetx'); } else held.prophetx = KA.nameOf(nvSlotRun('prophetx').by); }
+    if (has('prophetx') && !runs.prophetx()) { if (mayTake('prophetx')) { take('prophetx'); startNovigScan(sp.prophetx, wide, [], false, 0, 0, false, by); mark('prophetx'); started.push('prophetx'); } else held.prophetx = KA.nameOf(nvSlotRun('prophetx').by); }
     nvSaveBoards();
   }
   // every live row of the sport's boards, one line a slip
@@ -3890,8 +3908,8 @@ app.get('/api/nba/best', (req, res) => {
     });
     return row;
   });
-  const status = NV_BOOKS4.map(b => {
-    const boards = b === 'novig' ? sp.novig : b === 'prophetx' ? [sp.prophetx] : NV_KGROUPS[sp[b]];
+  const status = NV_BOOKS4.filter(has).map(b => {
+    const boards = nvBestOf(sp, b);
     const Bs = boards.map(l => NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {});
     const R = runs[b](), slot = b === 'novig' ? NV_RUN : kRun(sp[b]);
     return { book: b, scanning: !!R, mine: !!(R && R.prio), busy: !R && slot ? slot.key.split(':')[0] : null,
@@ -3899,7 +3917,7 @@ app.get('/api/nba/best', (req, res) => {
              done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
              finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
   });
-  res.json({ now, sport, wide, rows, out, status, started, rescan: nvRescanState(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
+  res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, status, started, rescan: nvRescanState(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
 const NV_ALL_BOARDS = ['nba', 'nbateam', 'nfl', 'soccer', 'cbb', 'kalshinba3', 'kalshinba', 'kalshinbatri', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
