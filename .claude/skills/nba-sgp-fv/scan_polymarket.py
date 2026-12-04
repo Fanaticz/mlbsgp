@@ -1129,10 +1129,12 @@ def history(since=None):
                 h = out.setdefault(sym, {"ticker": sym, "contracts": 0.0, "cost": 0.0, "fees": 0.0, "sold": 0.0, "proceeds": 0.0,
                                          "at": ts(r.get("updateTime")), "result": None, "revenue": None, "settled": None})
                 paid = max(0.0, cost + gain)   # what the contracts held paid on settling
+                if n <= 0:   # nothing held on the buy side when it settled (sold first): no result to give
+                    continue
                 h.update(revenue=round(paid, 4), settled=ts(r.get("updateTime")),
-                         result="won" if n > 0 and paid >= 0.99 * n else "lost" if paid <= 0.01 * max(n, 1) else "void")
+                         result="won" if paid >= 0.99 * n else "lost" if paid <= 0.01 * n else "void")
         cursor = d.get("nextCursor")
-        if old or d.get("eof", True) or not cursor or not acts:
+        if old or d.get("eof") is True or not cursor or not acts:   # (an eof left out is not the end while a cursor comes)
             break
     for h in out.values():
         h["legs"] = combo_legs(h["ticker"])

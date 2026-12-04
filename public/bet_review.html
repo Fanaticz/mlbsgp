@@ -276,7 +276,7 @@ function render() {
     const e = ev0(b), c = evc(b);
     const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${usd(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :
       b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
-    const hand = b.graded !== "kalshi";   // Kalshi's own result stands; a box-score or hand result can be changed
+    const hand = b.graded !== "kalshi" && b.graded !== "polymarket";   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
     html += `<div class="bet"><div class="who"><span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>${esc(b.player || b.label || b.ticker || "")}` +
       ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
       `<div class="lab">${esc(b.player ? b.label || shape(b) : shape(b))}</div><div></div>` +
@@ -285,7 +285,7 @@ function render() {
       (c !== null ? ` · close ${am(b.close.p)}, edge <b class="${cls(c)}">${pct(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
       (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">not counted: over twice the fair payout</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
-      (b.graded === "box" ? ` · graded off the box score` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
+      (b.graded === "box" ? ` · graded off the box score` : b.graded === "polymarket" ? ` · Polymarket's result` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +
       ` · ${b.via === "history" ? "settled " : ""}${new Date(b.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>` +
       (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
         ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<span class="sub">${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;

@@ -5626,14 +5626,20 @@ function nvPolySync(full) {
           line: Number.isFinite(Number(L.line)) && L.line !== null ? Number(L.line) : null, p: null }));
         const lk = Array.isArray(h.legs) && h.legs.length ? nvLegKey(h.legs) : '';
         // the ledger's own bets on this combo: by its symbol, or (a note from before rows carried it) by its markets
-        const mine = Object.values(nvLb().ledger).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && (b.combo === h.ticker || (!b.combo && lk && b.row && nvPolyLegKey(b.row) === lk)));
+        // (Max, 12-4: "Poly not auto grading"): by the legs too when the bet carries a symbol of its own, as Kalshi's
+        // settlements match a bet by its markets (legkey) as well as its ticker
+        const mine = Object.values(nvLb().ledger).filter(b => b && b.book === 'polymarket' && b.via !== 'history' && (b.combo === h.ticker || (lk && b.row && nvPolyLegKey(b.row) === lk)));
         const settled = res2(h), at = h.settled ? h.settled * 1000 : Date.now();
         if (mine.length) {
           if (nvLb().ledger['ps:' + h.ticker]) { delete nvLb().ledger['ps:' + h.ticker]; same++; }
           for (const b of mine) {
             if (!b.combo) b.combo = h.ticker;
-            if (b.res && b.graded !== 'box') continue;   // the file's result, or one set by hand, stands
-            if (!settled) { if (h.sold > 0 && h.sold >= h.contracts - 1e-6 && !b.gradeNote) b.gradeNote = 'sold on Polymarket before it settled: mark it by hand'; continue; }
+            // The account is the record (Max, 12-4: graded by hand as the combos settled, so Polymarket's results,
+            // a win among them, never landed): its result replaces a box-score or hand one. The export file's stands,
+            // and so does a hand result on a combo sold before it settled (the account has no result for it).
+            const sold = h.sold > 0 && h.sold >= h.contracts - 1e-6;
+            if (b.res && b.graded !== 'box' && (b.graded !== 'hand' || sold || !settled)) continue;
+            if (!settled) { if (sold && !b.gradeNote) b.gradeNote = 'sold on Polymarket before it settled: mark it by hand'; continue; }
             b.res = settled;
             b.pnl = settled === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : settled === 'lost' ? -b.stake : 0;
             b.settled = at; b.graded = 'polymarket'; delete b.gradeNote; graded++;

@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-04 session (Polymarket results on Bet history)
+Max, 12-4: "Poly not auto grading" (a screenshot of Bet history: the Stafford KC @ LAR combos all Lost, with the Won/Lost/Void buttons), then "Maybe they aren't going through" (Polymarket's own history: one combo won +$683.72 and three lost, 46 to 60 minutes before).
+
+What the server's logs showed: the account's history is read (`nvPolySync`, every 10 minutes and when the page opens). At 04:30 UTC one read gave 8 bets a result; the reads after it gave none. Max's phone sent grade POSTs at 04:24–04:25 UTC, as the combos settled, and again at 05:09–05:13. Three things in the code kept Polymarket's results from showing, or from landing:
+- **A hand result blocked Polymarket's for good.** `nvPolySync` skipped any bet that already had a result unless it came from the box score. A bet marked by hand while the account was still settling never took the account's result, a win included. Now the account's result replaces a hand or box-score one. It does not replace the export file's. A hand result also stands on a combo sold before it settled, since the account has no result for it.
+- **A bet Polymarket graded looked like a bet graded by hand** (`public/bet_review.html`). Kalshi's results hide the Won/Lost/Void buttons. Polymarket's left them up, and nothing said where the result came from; tapping "Lost" on a bet already Lost cleared it. Now a Polymarket result reads "· Polymarket's result" and has no buttons, as Kalshi's has none.
+- **A bet was matched to the account's combo by its legs only when it had no combo symbol.** A note whose row carried another symbol for the same markets was never given a result. Now a bet matches by its symbol or by the markets its row is on (`nvPolyLegKey`), as Kalshi's settlements match by ticker or legkey.
+- `scan_polymarket.py history()`: the activity pages are followed until `eof` is true. Before, a page that left `eof` out was taken as the last (the docs say to page "until the response returns eof: true"). A resolution with nothing held on the buy side (sold first) no longer reads as "lost"; it has no result, and the bet is marked "sold on Polymarket before it settled: mark it by hand".
+
+Bets Max marked by hand on combos the account has settled take the account's result at the next read (within 10 minutes, or on opening Bet history).
+
+- **Checked**: new `node scripts/poly_grade_check.js` (the server against `scripts/fixtures/poly_history_stub.py`): a hand Lost replaced by the account's win (+$123.50 on $50 at 3.47x), a note with another symbol matched by its markets with no second entry, a sold combo keeping its hand result, an export result kept, a waiting bet graded. Three of these fail on the code before this change. New `python3 scripts/poly_history_check.py` (`history()` against a fake activity feed: won, lost, sold out, a first page with no `eof`). `node scripts/bet_books_e2e.js`, `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js` pass. `py_compile` on the script.
+- **Not checked**: a real Polymarket account read, so not whether Polymarket's replies leave `eof` out, or whether its combo resolutions carry the fields as the docs give them. Nor which of Max's bets were matched at 04:30: the ledger was not read from here.
+
 ## 2026-12-04 session (CLAUDE.md and PROJECT_OVERVIEW.md)
 
 - **`CLAUDE.md` rewritten** (Max, 12-4: "Do we have a good MD file??"). It was one rule (push to `main`). It now has what the app is, a map of the code, how to run and deploy it, the environment variables that switch each feature on, which check to run for which area, and the house rules this file already follows: an entry here for every change quoting the request, what was and wasn't checked, $250 units, grep `server.js` and this file rather than reading them whole.
