@@ -6167,13 +6167,21 @@ function nvPikkitSave() {
 //   refused; when Pikkit takes it again the read-ahead starts again, so "connect again" is needed only for a session
 //   that really ended. Connecting a new session lifts the pause of the old one (not the budget).
 // - All of it is kept with the session (pikkit_session.json), so a redeploy starts where it stopped.
+// - The bets' sync goes first (Max, 12-5: "[ProphetX bets] Aren't graded", "Novig missing a lot of bets from Pikkit
+//   too"). From the evening of 12-4 nearly every sync was refused "Pikkit's budget is used (60 asks in 5 min)": the
+//   scans' urgent line reads (a price waiting on a player) could use all 60, and a sync's ask gave up after 15 s, so
+//   no settled Novig or ProphetX bet came in. Now the line reads use at most the budget less NV_PK_SYNC_ROOM (a
+//   quarter of it, at least 5), the read-ahead half as before; a sync's asks ('sync') may use all of it, go ahead of
+//   any line read waiting, and wait up to NV_PK_SYNC_WAIT_MS for room before giving up.
 const NV_PK_ALS = new (require('async_hooks').AsyncLocalStorage)();   // 'bg' inside the read-ahead
 const NV_PK_FG_GAP = Math.max(100, Number(process.env.PIKKIT_GAP_MS) || 1000);
 const NV_PK_BG_GAP = Math.max(NV_PK_FG_GAP, Number(process.env.PIKKIT_BG_GAP_MS) || 3000);
 const NV_PK_WIN = 5 * 60000, NV_PK_MAX = Math.max(10, Number(process.env.PIKKIT_MAX_5MIN) || 60);
 let NV_PK_CAP = NV_PK_MAX, NV_PK_CAP_AT = 0;   // the budget now; when it last changed
 let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, bg]
-let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0;
+let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0, NV_PK_SYNC_WAIT = 0;
+const nvPkRoom = () => Math.min(Math.floor(NV_PK_CAP / 2), Math.max(5, Math.round(NV_PK_CAP / 4)));   // kept for the sync
+const NV_PK_SYNC_WAIT_MS = 60000;
 let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after an hour without one)
 const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(process.env.PIKKIT_RECHECK_MIN) : 5;   // the first wait before the session is checked again
 const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, nvLb().downN)) * 60000;
@@ -6271,18 +6279,19 @@ function nvPkDownRestore() {
 // Wait a turn to ask Pikkit. Throws (code 401) while the session is refused, and (code 429) for a page's ask that
 // would wait more than 15 s (a pause, or the budget used).
 async function nvPkPace(sid) {
+  const sync = NV_PK_ALS.getStore() === 'sync';   // the bets' sync (nvPikkitSync): first, and the whole budget
   const bg = NV_PK_ALS.getStore() === 'bg' && !NV_PKL_URG.size;   // (a price waiting on a queued player: the one being read is finished at the page's pace)
-  if (!bg) NV_PK_FG_WAIT++;
+  if (sync) NV_PK_SYNC_WAIT++; else if (!bg) NV_PK_FG_WAIT++;
   try {
     for (;;) {
       if (nvLb().down && nvLb().down.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
       const now = Date.now(), sent = nvPkSent();
       if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
-      const most = bg ? Math.floor(NV_PK_CAP / 2) : NV_PK_CAP;
+      const most = sync ? NV_PK_CAP : bg ? Math.floor(NV_PK_CAP / 2) : NV_PK_CAP - nvPkRoom();
       const free = sent.length < most ? 0 : sent[sent.length - most][0] + NV_PK_WIN + 50;   // when the budget has room again
       const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, free, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
-      if (!bg && at - now > 15000) { const e = new Error(NV_PK_HOLD > now + 15000 ? 'Pikkit is limiting asks (429): paused ' + nvPkMin(NV_PK_HOLD - now) + ' more' : 'Pikkit\'s budget is used (' + sent.length + ' asks in 5 min): try again in ' + Math.ceil((at - now) / 1000) + ' s'); e.code = 429; throw e; }
-      if (now >= at && (!bg || !NV_PK_FG_WAIT)) break;
+      if (!bg && at - now > (sync ? NV_PK_SYNC_WAIT_MS : 15000)) { const e = new Error(NV_PK_HOLD > now + 15000 ? 'Pikkit is limiting asks (429): paused ' + nvPkMin(NV_PK_HOLD - now) + ' more' : 'Pikkit\'s budget is used (' + sent.length + ' asks in 5 min): try again in ' + Math.ceil((at - now) / 1000) + ' s'); e.code = 429; throw e; }
+      if (now >= at && (sync || (!NV_PK_SYNC_WAIT && (!bg || !NV_PK_FG_WAIT)))) break;
       await new Promise(ok => setTimeout(ok, Math.min(5000, Math.max(50, at - now))));
     }
     const t = Date.now();
@@ -6290,7 +6299,7 @@ async function nvPkPace(sid) {
     if (bg) NV_PK_BG_LAST = t;
     NV_PK_SENT.push([t, bg ? 1 : 0]);
     nvPkKeep();
-  } finally { if (!bg) NV_PK_FG_WAIT--; }
+  } finally { if (sync) NV_PK_SYNC_WAIT--; else if (!bg) NV_PK_FG_WAIT--; }
 }
 // What an answer says of the limits: a 429 pauses and halves the budget, a 401 or 403 marks the session refused.
 function nvPkHeard(sid, route, r, data) {
@@ -6482,11 +6491,30 @@ app.post('/api/nba/pikkit-sync', async (req, res) => {
   if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
   if (!nvLb().pkBusy && nvLb().pikkit.synced && Date.now() - nvLb().pikkit.synced < 60000) return res.json({ ok: true, pikkit: true, recent: true, synced: nvLb().pikkit.synced });
   try {
-    if (!nvLb().pkBusy) nvLb().pkBusy = nvPikkitSync().finally(() => { nvLb().pkBusy = null; });
-    const out = await nvLb().pkBusy;
+    const out = await nvPikkitSyncRun();
     res.json(Object.assign({ ok: true, bets: Object.keys(nvLb().ledger).length, kept: NV_STATE_KEPT, synced: nvLb().pikkit && nvLb().pikkit.synced }, out));
   } catch (e) { console.log('[pikkit] not synced' + nvPkWho() + ': ' + e.message); res.status(e.code === 401 ? 401 : e.code === 409 ? 409 : 502).json({ error: e.message }); }
 });
+// This book's sync, or the one already under way: its asks go first on Pikkit's budget (nvPkPace, 'sync').
+function nvPikkitSyncRun() {
+  const lb = nvLb();
+  if (!lb.pkBusy) lb.pkBusy = NV_PK_ALS.run('sync', nvPikkitSync).finally(() => { lb.pkBusy = null; });
+  return lb.pkBusy;
+}
+// The sync on its own (Max, 12-5: ProphetX bets of 12-4 with no result the next morning): it ran only when Open bets
+// was opened, so a settled Novig or ProphetX bet waited for the page. Now every book with a Pikkit session is synced
+// each PIKKIT_SYNC_MIN minutes (15), unless the page synced it in that time or its session is refused.
+const NV_PK_SYNC_EVERY = Math.max(0.05, Number(process.env.PIKKIT_SYNC_MIN) || 15) * 60000;
+function nvPikkitSyncAll() {
+  if (!NV_LEDGER_FILE) return;
+  nvLbEach(() => {
+    const lb = nvLb();
+    if (!lb.pikkit || lb.pkBusy || (lb.down && lb.down.sid === lb.pikkit.sid)) return;
+    if (lb.pikkit.synced && Date.now() - lb.pikkit.synced < NV_PK_SYNC_EVERY - 60000) return;
+    nvPikkitSyncRun().catch(e => console.log('[pikkit] not synced on its own' + nvPkWho() + ': ' + e.message));   // (a sync that ran says so: "[ledger] Pikkit read")
+  });
+}
+setTimeout(() => { nvPikkitSyncAll(); setInterval(nvPikkitSyncAll, NV_PK_SYNC_EVERY).unref(); }, Math.min(2 * 60000, NV_PK_SYNC_EVERY)).unref();
 const NV_PIKKIT_SID = /^[A-Za-z0-9._~+\/=:-]{16,512}$/;
 app.post('/api/nba/pikkit-connect', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;

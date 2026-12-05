@@ -23,6 +23,10 @@ node scripts/line_key_check.js
 # Expected final line: "ALL PAPER CHECKS PASS"
 node scripts/paper_check.js
 
+# The Pikkit sync's turn on Pikkit's budget, and the sync on its own (server.js nvPkPace, nvPikkitSyncAll): the
+# Novig and ProphetX results come only from it. Expected final line: "PIKKIT SYNC CHECKS PASS"
+node scripts/pikkit_sync_check.js
+
 # Verify null-EV candidates sort/filter/paginate correctly. Locked in
 # by Phase 3 rider 1. Expected final line: "ALL NULL-EV GUARDS PASS"
 node scripts/nba_null_ev_sort_check.js

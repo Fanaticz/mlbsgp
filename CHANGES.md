@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-05 session (Pikkit sync starved: Novig and ProphetX bets with no result)
+Max, 12-5: ProphetX bets of 12-4 on My bets, "Aren't graded", then "Novig missing a lot of bets from Pikkit too".
+
+What the server's logs showed: the last Pikkit sync that ran was 12-4 at 00:04 UTC. From 04:56 UTC on, nearly every
+sync was refused "Pikkit's budget is used (60 asks in 5 min)". Novig and ProphetX bets get their result, and Pikkit's
+copy of a bet, only from that sync, so nothing new came in for a day and a half. Two causes:
+- **The line reads used the whole budget.** The scans' urgent player-line reads (a price waiting on a player,
+  `/api/internal/pikkit-lines`) could use all 60 asks in any 5 minutes. A sync's ask gave up if it would wait over 15 s.
+- **The sync ran only when Open bets was opened.** Nothing synced on its own.
+
+The fix (`server.js`):
+- `nvPkPace`: a third kind of ask, `'sync'` (the sync runs inside `NV_PK_ALS.run('sync', …)`). The line reads now use
+  at most the budget less `nvPkRoom()` (a quarter of it, at least 5: 45 of 60). The read-ahead still uses half. A
+  sync's asks may use the whole budget and go ahead of any line read that is waiting. They wait up to a minute
+  (`NV_PK_SYNC_WAIT_MS`) for room before giving up. The budget itself, the 429 and 403 pauses are unchanged.
+- `nvPikkitSyncRun` (one sync a book at a time, for the route and the timer) and `nvPikkitSyncAll`: every book with
+  a Pikkit session (the owner's and each member's) is synced every `PIKKIT_SYNC_MIN` minutes (15), and 2 minutes
+  after a start. A book the page synced in that time is skipped, and so is a session Pikkit refused.
+- The first sync to run reads the last week, so the bets of 12-4 should come in with their results on the first
+  sync after the deploy. Nothing else is needed.
+- **Checked**: new `node scripts/pikkit_sync_check.js` (the server against a stand-in Pikkit with one settled
+  ProphetX NBA parlay). With the budget full and room again in 20 s, the sync waits and keeps the bet as won. With
+  45 asks used, the sync runs and a line read is then refused. With no page, the server syncs on its own. On the old
+  `server.js` it fails five of seven, the first with the logs' own "budget is used" message. `node scripts/bet_books_e2e.js`,
+  `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_grade_check.js` and `paper_check.js` pass.
+- **Not checked**: the deployed server against Pikkit itself. Line reads now get 45 asks in 5 minutes, not 60, so a
+  scan may wait on Pikkit's lines a little more often (a leg then priced without them, as when Pikkit is slow).
+  A sync every 15 minutes adds about 15 asks a book.
+
 ## 2026-12-04 session (CFB: no long shots)
 Max, 12-4: "Remove long shots (+500) from ever fetching for CFB" / "FV<500".
 
