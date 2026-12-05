@@ -1419,7 +1419,12 @@ function kslip(c, first, last) {
 const sharpText = L => legBooks(L);
 const amOf = q => q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null;
 const amTxt = v => v == null ? "" : (v > 0 ? "+" : "−") + Math.abs(v);
-const sharpWarn = c => ((c.legs || []).some(L => L.sharp && L.sharp.warn) ? `<span class="rough" title="The sportsbooks and the exchanges are over 3 points apart on a leg: it is priced at the lower of the two. Open the row to see both.">⚠</span>` : "") +
+// A leg moved since the slip was priced (legFair.js, 12-5): another board read the same leg since, and the slip is shown
+// at that newer read. Over 3 points (legMoved) the Bet button waits for a Rescan (the server refuses it too).
+const movedTxt = c => (c.legfair && c.legfair.moved || []).map(m => { const L = (c.legs || [])[m.i] || {}, a = p => (p >= 0.5 ? "−" + Math.round(100 * p / (1 - p)) : "+" + Math.round(100 * (1 - p) / p));
+  return `${L.text || L.stat || "a leg"} ${a(m.was)} → ${a(m.now)}`; }).join("; ");
+const sharpWarn = c => (c.legfair ? `<span class="rough"${c.legMoved ? ' style="color:var(--neg,#ef5b5b)"' : ""} title="${esc("A leg was read again on another board since this slip was priced, and the slip is shown at that newer read: " + movedTxt(c) + (c.legMoved ? ". It moved over 3 points: Rescan before betting." : "."))}">${c.legMoved ? "⚠ moved" : "↺"}</span>` : "") +
+  ((c.legs || []).some(L => L.sharp && L.sharp.warn) ? `<span class="rough" title="The sportsbooks and the exchanges are over 3 points apart on a leg: it is priced at the lower of the two. Open the row to see both.">⚠</span>` : "") +
   // over 100% EV (Max, 12-4: "Don't drop any over 100%"): shown, with the scanner's reason to check it first
   (c.too_good ? `<span class="rough" style="color:var(--neg,#ef5b5b)" title="${esc(c.too_good)}">‼</span>` : "");
 let KBETTING = false;
@@ -1471,6 +1476,7 @@ document.addEventListener("input", e => { if (e.target && e.target.classList && 
 async function kalshiBet(b) {
   const id = b.dataset.kbet, c = S && S.rows.find(r => rk(r) === id), f = b.closest(".betform");   // the stake box sits beside its button
   if (!c || KBETTING) return;
+  if (c.legMoved) { KMSG.set(id, "A leg moved over 3 points since this slip was priced (" + movedTxt(c) + "): Rescan it, then bet."); render(); return; }
   const typed = (f && f.querySelector(".stake") ? parseFloat(f.querySelector(".stake").value) : NaN) || parseFloat(KSTAKE.get(id));
   // the button beside the box bets what is typed in it, never the QK $ on an empty box
   if (b.dataset.need && !(typed > 0)) { const box = (f || b.closest(".row")).querySelector(".stake"); if (box) box.focus(); return; }

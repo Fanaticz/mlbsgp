@@ -479,10 +479,11 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     note, fu = notes.get(k["line"]) or (None, None)
     if note:
         L["sharp"] = note   # the sportsbooks' two-way price on the line, blended in (sharp.blend)
-        if note["warn"] and fu is not None:
-            # books and exchanges over 3 points apart: each side has the lower of the two, so the Under (a No
-            # leg) is not 1 - the Over. no_p reads this.
-            L["no"] = min(fu, 1 - fo)
+    if fu is not None and 0 < fu < 1:
+        # The Under (a No leg) is its own worst-case fair value off the same books, as the Novig boards' Under is
+        # (Max, 12-5: "We should be pretty tight on how we are calcing FV of individual legs"). It was 1 - the
+        # Over, which gave every Under the Over's vig: 0.7 points on a -160 / +127 line. no_p reads this.
+        L["no"] = min(fu, 1 - fo)
     same = next((r for r in nv_rows if r["line"] == k["line"] and r["ids"].get("over")), None)
     if same:   # Novig's Over on this same line, for its price on the same slip (novig_price)
         L["nv"] = same["ids"]["over"]
@@ -3142,8 +3143,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
     (read once a stat, kept in memo), Kalshi's as it is now, and the sportsbooks' two-way price
     (sharp.blend). A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
-    alone = sgp.devig_worst(offer, 1 - bid)[0]
-    alone = (alone, offer - bid, "kalshi", None, 1 - alone)
+    alone = sgp.devig_worst(offer, 1 - bid)
+    alone = (alone[0], offer - bid, "kalshi", None, alone[1])   # each side its own worst case (pick_leg)
     stat = L.get("stat")
     import sharp
     lg = "NHL" if a.league == "nhl" else NOVIG_LEAGUE.get(sharp.league_of(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
@@ -3168,8 +3169,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     if not b:
         return alone
     note = scan.LAST["note"]
-    # (chance, width, src, note, the other side's chance: the lower of the two where books and exchanges are far apart)
-    return b[0], b[2], b[3], note, min(b[1], 1 - b[0]) if note and note["warn"] else 1 - b[0]
+    # (chance, width, src, note, the other side's chance: its own worst-case fair value, as pick_leg's L["no"])
+    return b[0], b[2], b[3], note, min(b[1], 1 - b[0])
 
 
 def reprice(c, a, read=None, memo=None):

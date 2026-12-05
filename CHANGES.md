@@ -1,5 +1,71 @@
 # Changes
 
+## 2026-12-05 session (One fair value a leg: the same leg reads the same on every board)
+
+(Max, 12-5, a Compare screenshot of Isaiah Likely's two slips: "This looks odd", "U4.5 different FVs", then "I'm
+confused. We should be pretty tight on how we are calcing FV of individual legs. Is very important", "Build it")
+
+U4.5 receptions read −107 on the Kalshi slip (U4.5 REC · U49.5 YDS) and +144 on the Novig slip (U4.5 REC · U50.5
+YDS) on the same card. Neither was a misread. The Kalshi slip's leg was priced on its own pass 15 minutes before,
+off FanDuel alone at −112; the Novig slip's 5 minutes later, after Pinnacle and FanDuel had moved to Over 4.5
+−160 / −166 (read again here: FD −166 / +124, Pinny −160 / +127, the yards line unchanged at 50.5 −112 / −113). Pikkit
+was out of budget at the time, so both reads were sharp.py's own feeds. Nothing put the two together, and the Kalshi
+slip showed +21.5% with a $798 Bet button: at +144 on that leg it is about +2%. Three other ways a leg could read two
+fair values were found and fixed with it.
+
+- **One store of every leg's newest read (new `legFair.js`, `server.js` `nvLegIdx`, `nvLegFresh`, `nvServe`).**
+  Every leg the Compare boards (`NV_BEST`: NBA, NFL, CBB, CFB, NHL, all four books) have priced is kept by sport,
+  player, stat, line and side; the newest read wins. A row served to any page (a board tab, Compare) with a leg older
+  than that read is priced again at it: two legs at the r that gave the slip's joint (as `scan.refair` moves a
+  refreshed row), three or more by the legs' move, never above the least likely leg. Its EV, QK and stake (and any
+  other book's EV kept on it) are worked out again at the price it was asked, as `scan.finish` does. The stored row is
+  not changed. Index rebuilt at most every 3 s. Not kept: wide-book boards, a leg read off another line (`L.from`), a
+  held one (`src` "held"), a teammate's leg named by last name alone, game lines.
+- **A slip whose leg moved over 3 points is held (`legMoved`).** Compare (`best.html`) shows "⚠ leg moved" under the
+  slip, "was −107" beside the leg, and in place of its Bet / Open / I bet buttons: "A leg moved since this slip was
+  priced: U4.5 REC −107 → +144. Rescan it before betting." A smaller move shows "leg re-read". The board tabs
+  (`nba_scan.html` `sharpWarn`, `kalshiBet`) show "⚠ moved" / "↺" and stop the Bet press. The server refuses
+  `/api/nba/kalshi-bet` and `/api/nba/poly-bet` on such a slip (409, `nvLegMovedWhy`). A Rescan prices it again.
+- **Kalshi and Polymarket Unders are their own worst-case fair value** (`scan_kalshi.pick_leg` `L["no"]`, `no_p`,
+  `both_books`). A No leg was 1 − the Over unless books and exchanges were 3+ points apart; the Novig boards' Under
+  is its own worst-case devig. 1 − Over gave every Under the Over's vig: +0.7 points on −160 / +127, +1 on
+  −200 / +160, so Unders read better on Kalshi and Polymarket than on Novig. ProphetX's NFL slips are the Kalshi
+  board's and get the same.
+- **The Novig NFL board weighs Kalshi's book** (`scan.kalshi_blend(..., nfl=True)` in `nfl_candidates`, `nfl_slate`).
+  The Kalshi NFL board priced a leg off Novig's book and Kalshi's (`two_books`), the Novig NFL board off Novig's
+  alone. Both are `two_books` now, as NBA has been since 11-22. A moved row carries `kal`, so its refresh reads both
+  again (`refair`).
+- **Polymarket's NFL refresh reads a prop leg off `two_books`** (`scan_polymarket.reprice_nfl`, new
+  `nfl_two_books`): Novig's row on the line, Polymarket's book, the sportsbooks, as the pass does. It read
+  Polymarket's book alone. A sold leg is the Under's own fair value. A teammate's leg and game lines as before.
+- Left as they were: a Kalshi leg read off Novig's next line up (`shift_leg`, marked `*`) keeps 1 − its Over for the
+  No; the Ladder boards and the other boards outside Compare keep their own fair values; Auto-scan's Discord alerts
+  and the paper account read rows as filed (the newest read is the row being filed, so they are not stale at that
+  moment).
+
+Checked:
+- New `node scripts/leg_fair_check.js` (22 checks, PASS): the JS joint against `sgp.joint` to 1e-6; Max's case
+  (−107 → +144, joint 0.454 → 0.382, EV +21.7% → +2.3%, held); a 1-point move repriced, not held; what is not kept.
+- New `node scripts/leg_fair_e2e.js` (ALL LEG FAIR E2E CHECKS PASS): a real `server.js` on the stand-in scripts, the
+  two NFL boards saved: Compare and the Kalshi NFL tab serve the Kalshi slip repriced and held, the Novig slip as it
+  was, the Kalshi Bet refused with "under 5 receptions moved from −107 to +144 …" and nothing sent to buy, the saved
+  board unchanged.
+- New `python3 scripts/leg_fair_check.py` (PASS): Kalshi's No leg and the refresh's are the Under's worst case;
+  Polymarket's NFL refresh is `two_books` (a sold leg the same market); the Novig NFL row is `two_books` with
+  Kalshi's book.
+- Compare in Chromium with those two slips: both show U4.5 REC +144, the Kalshi one +2.3%, "⚠ leg moved",
+  "was −107", the Rescan note where the Bet button was.
+- `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/poly_adopt_e2e.js`, `node scripts/compare_line_cap_check.js`, `node scripts/nba_null_ev_sort_check.js`,
+  `node scripts/nba_ev_formula_check.js`, `python -m py_compile` on every script: all pass.
+
+Read live once: `kalshi_props(series=NFL_SERIES)` (public, no key) answered 285 players in the shape
+`kalshi_blend` reads; Likely's 5+ receptions there was 55 / 56 (Under 4.5 about +127), so Kalshi's own book had
+moved too. Not checked: a live pass on any book. Polymarket's NFL
+refresh against Polymarket's API; the boards page's "⚠ moved" in a browser (the Compare page was looked at). How
+often a live leg moves over 3 points between two boards' passes is not known yet: the hold may show on many slips
+right after a line moves, until their next pass.
+
 ## 2026-12-05 session (Paper bets: open and settled as sortable tables)
 
 (Max, 12-5: "I want to be able to sort paper trader bets. Like in a table. To see big wins, etc. right now, too much

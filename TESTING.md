@@ -28,6 +28,15 @@ python3 scripts/nhl_tonight_check.py
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
 node scripts/compare_line_cap_check.js
 
+# One fair value a leg (legFair.js, 12-5): every board's newest read of a leg, slips repriced at it, a slip whose leg
+# moved over 3 points held (legMoved) and its Bet refused. Unit check, the server end to end (stand-in scripts, two
+# saved NFL boards: Max's Isaiah Likely case), and the Python leg rules (a Kalshi / Polymarket Under is its own
+# worst-case fair value; Polymarket's NFL refresh and the Novig NFL board on scan.two_books). No network.
+# Expected final lines: "leg_fair_check: ... PASS", "ALL LEG FAIR E2E CHECKS PASS", "leg_fair_check.py: ... PASS"
+node scripts/leg_fair_check.js
+node scripts/leg_fair_e2e.js
+python3 scripts/leg_fair_check.py
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

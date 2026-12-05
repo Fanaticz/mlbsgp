@@ -83,6 +83,7 @@ import itertools
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import threading
@@ -796,15 +797,27 @@ def rejoin(c):
 def reprice_nfl(c, a):
     """An NFL row's legs read again. A leg priced off Polymarket's own book on the pass is read off it again
     while it is inside --kalshi-spread; any other (Novig's book was the tighter) keeps its fair value from the
-    pass, held inside Polymarket's bid and ask as they are now. None, or why it can't be done."""
-    for L in c["legs"]:
+    pass, held inside Polymarket's bid and ask as they are now. None, or why it can't be done.
+    A player prop leg is read as the pass reads it, off scan.two_books (nfl_two_books), where Novig lists it."""
+    memo = {}
+    for L, name in zip(c["legs"], _names(c)):
         m = market(L["id"])
         if not m or not _open(m):
             return "a leg is no longer open on Polymarket"
         got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
         if not got:
             return "Polymarket's book on a leg could not be read"
-        bid, offer, _ = got
+        bid, offer, size = got
+        b = nfl_two_books(c, L, name, bid, offer, size, a, memo)
+        if b:
+            # Novig's book on the line, Polymarket's, and the sportsbooks: the pass's rule (scan.two_books), so the
+            # refresh reads a leg as every other board does (Max, 12-5: "We should be pretty tight on how we are
+            # calcing FV of individual legs"). It read Polymarket's book alone and kept Novig's from the pass.
+            # A sold leg (an Under) is the Under's own worst-case fair value, not 1 - the Over.
+            p = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
+            L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3].replace("kalshi", "polymarket"))
+            scan.noted(L)
+            continue
         if L.get("sell"):
             bid, offer = 1 - offer, 1 - bid
         if L.get("src") != "novig" and 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
@@ -814,6 +827,32 @@ def reprice_nfl(c, a):
             p = min(max(L["p"], bid), offer)
             L.update(p=p, fair=sgp.american(p))
     return None
+
+
+MATE_LEG = re.compile(r"^([A-Z][A-Za-z.'-]+)\s")   # "McCarthy 2+ passing TDs": a teammate's leg on the slip
+
+
+def nfl_two_books(c, L, name, bid, offer, size, a, memo):
+    """An NFL prop leg's (Over, Under, width, src) off scan.two_books: Novig's book on its line (read once a stat,
+    kept in memo), Polymarket's own Yes book on the market as it is now (the Over's, a sold leg's too), and the
+    sportsbooks. None where it isn't a player prop Novig lists, the leg names a teammate (his line is not
+    this player's), or no book is tight."""
+    stat = L.get("stat")
+    import sharp
+    if L.get("line") is None or sharp.league_of(stat) != "nfl" or stat not in novig.ALL_TYPES:
+        return None
+    hit = MATE_LEG.match(L.get("text") or "")
+    if hit and hit.group(1).lower() not in ("under", "over", "anytime", "no") and novig.norm(hit.group(1)) not in novig.norm(name):
+        return None
+    try:
+        if stat not in memo:
+            memo[stat] = novig.fetch("NFL", (stat,))
+        nv = next((r for r in novig.ladder(memo[stat], name)[1].get(stat, []) if r["line"] == L["line"]), None)
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Polymarket's book and the sportsbooks
+        print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
+        nv = None
+    # the market's own Yes book: the Over's (a sold leg is that same market sold, so its book is the Over's too)
+    return scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]))
 
 
 def market(slug):

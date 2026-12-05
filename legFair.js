@@ -1,0 +1,154 @@
+// One fair value a leg (Max, 12-5: "We should be pretty tight on how we are calcing FV of individual legs. Is very
+// important"). Each board priced its own slips on its own pass, so a leg two slips share could read two fair values
+// on one Compare card: Isaiah Likely's U4.5 receptions at -107 on the Kalshi slip, priced 15 minutes ago, and +144
+// on the Novig slip, priced 10 minutes ago, after the books had moved to Over 4.5 -160. The Kalshi slip showed
+// +21.5% and a $798 Bet button; at the leg's new price it was about +2%.
+//
+// So: every leg a board has priced is kept here by sport, player, stat, line and side, the newest read winning
+// (build). A slip whose leg is older than the newest read of it is priced again at that read (reprice), its joint
+// moved as the scanner's own refresh moves it (scan.refair: two legs at the r that gave the slip's joint, three or
+// more by the legs' move, never above the least likely leg). A leg that moved more than GAP (3 points of chance,
+// sharp.py's) marks the slip `legMoved`: the page holds its Bet button, and the server refuses a bet on it, until
+// it is priced again.
+//
+// What is kept: a player's own prop on a line (points, rebounds, ... receptions, yards), from a board that isn't a
+// wide-book one. Not a leg read off another line (L.from: scan_kalshi.shift_leg), nor one held at an old price
+// (src "held"), nor a teammate's leg named by last name alone, nor a game line. Those are priced as they were.
+'use strict';
+
+const GAP = 0.03;          // more than this between a slip's leg and its newest read: the slip waits for a Rescan
+const MOVE = 0.0005;       // under this a leg is the same price (rounding)
+const KELLY = 0.25;        // the rows' own quarter Kelly (scan.finish, scan_kalshi.finish)
+const STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk',
+  'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'rry', 'g', 'sog']);
+
+const norm = name => String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '')
+  .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !/^(jr|sr|ii|iii|iv|v)$/.test(w)).join(' ');
+const last = name => { const w = norm(name).split(' '); return w[w.length - 1] || ''; };
+const side = L => L.side || (L.yes === false || L.sell ? 'under' : 'over');
+
+// The player a leg is on, or null where that can't be told for sure.
+function legPlayer(L, row, i) {
+  if (typeof L.pl === 'string' && L.pl) return L.pl;
+  const names = String(row.player || '').split(' + ').map(s => s.trim()).filter(Boolean);
+  const m = String(L.text || '').match(/^([A-Z][A-Za-z.'-]+)\s/);
+  if (m && !/^(over|under|anytime|no|yes|u\d.*|o\d.*)$/i.test(m[1])) {
+    // "Snuggerud 1+ G", "McCarthy 2+ passing TDs": one of the slip's own players by last name, else a teammate
+    const hit = names.find(n => last(n) === last(m[1]));
+    return hit || null;
+  }
+  if (typeof L.who === 'string' && L.who && names.some(n => norm(n) === norm(L.who))) return L.who;
+  if (names.length === 1) return names[0];
+  if (names.length === (row.legs || []).length) return names[i];
+  return null;
+}
+
+// A leg's key without its side ('' where it isn't kept): sport|player|stat|line.
+function legKey(sport, L, row, i) {
+  const st = String(L.stat || ''), ln = Number(L.line);
+  if (!sport || !STATS.has(st) || L.line == null || !Number.isFinite(ln)) return '';
+  const who = legPlayer(L, row, i);
+  return who ? `${sport}|${norm(who)}|${st}|${ln}` : '';
+}
+
+// When a leg was read (seconds): its own read time (a Kalshi refresh's read_at), else its row's.
+const legAt = (L, row) => Number(L.read_at) || Number(row.at) || 0;
+
+// Every leg's newest read: Map(key -> { over?, under? }), each { p, at, board }. items: [{ league, sport, row, wide }].
+function build(items) {
+  const idx = new Map();
+  const put = (k, sd, p, at, board) => {
+    if (!(p > 0 && p < 1) || !(at > 0)) return;
+    const e = idx.get(k) || {};
+    if (!e[sd] || at > e[sd].at) e[sd] = { p, at, board };
+    idx.set(k, e);
+  };
+  for (const { league, sport, row, wide } of items) {
+    if (wide || !row || !Array.isArray(row.legs)) continue;
+    row.legs.forEach((L, i) => {
+      if (!L || L.from != null || L.src === 'held') return;
+      const k = legKey(sport, L, row, i);
+      if (!k) return;
+      const sd = side(L), at = legAt(L, row);
+      put(k, sd, Number(L.p), at, league);
+      // a Kalshi Yes leg carries its No's own fair value (scan_kalshi.pick_leg: L.no), read off the same books
+      if (sd === 'over' && L.no != null) put(k, 'under', Number(L.no), at, league);
+    });
+  }
+  return idx;
+}
+
+// ---- the joint, as sgp.py has it (a Gaussian copula; Plackett's identity, Simpson in rho)
+function ncdf(x) {   // Abramowitz-Stegun 7.1.26 erfc, to about 1e-7
+  const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z);
+  const y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z);
+  return x >= 0 ? 1 - y / 2 : y / 2;
+}
+function nppf(p) {
+  let lo = -10, hi = 10;
+  for (let n = 0; n < 100; n++) { const mid = (lo + hi) / 2; if (ncdf(mid) < p) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+function joint(r, a, b) {
+  const x = nppf(a), y = nppf(b), n = 200, h = r / n;
+  let tot = 0;
+  for (let i = 0; i <= n; i++) {
+    const rho = i * h, q = 1 - rho * rho;
+    const f = Math.exp(-(x * x - 2 * rho * x * y + y * y) / (2 * q)) / (2 * Math.PI * Math.sqrt(q));
+    tot += f * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2);
+  }
+  return Math.min(Math.max(a * b + tot * h / 3, 0, a + b - 1), a, b);
+}
+const american = p => (p >= 0.5 ? Math.round(-100 * p / (1 - p)) : Math.round(100 * (1 - p) / p));
+const prob = o => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
+
+// The slip's joint at the new leg chances, moved as scan.refair moves a refreshed row's.
+function moveJoint(row, old, now) {
+  const j = Number(row.j), lo = Math.min(...now);
+  if (!(j > 0 && j < 1)) return null;
+  if (now.length === 2 && row.forced) return lo;
+  if (now.length === 2) {
+    let a = -0.99, b = 0.99;
+    for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (joint(mid, old[0], old[1]) < j) a = mid; else b = mid; }
+    return joint((a + b) / 2, now[0], now[1]);
+  }
+  // three legs or more: the joint moved with its legs (scan.refair's own rule for a shape it can't rebuild)
+  return Math.min(j * now.reduce((x, y) => x * y, 1) / old.reduce((x, y) => x * y, 1), lo);
+}
+
+// The row priced at its legs' newest reads: { row, moved } (row as it was where nothing newer is kept). moved: the
+// legs that changed, [{ i, was, now, board, at }]. The row given is never changed.
+function reprice(sport, row, idx) {
+  if (!row || !Array.isArray(row.legs) || row.legs.length < 2 || !idx || !idx.size) return { row, moved: [] };
+  const moved = [];
+  const now = row.legs.map((L, i) => {
+    const p = Number(L.p), k = L.from == null ? legKey(sport, L, row, i) : '';
+    const e = k && (idx.get(k) || {})[side(L)];
+    if (!e || !(e.at > legAt(L, row) + 1) || !(Math.abs(e.p - p) > MOVE)) return p;
+    moved.push({ i, was: p, now: e.p, board: e.board, at: e.at });
+    return e.p;
+  });
+  if (!moved.length || !now.every(p => p > 0 && p < 1)) return { row, moved: [] };
+  const j = moveJoint(row, row.legs.map(L => Number(L.p)), now);
+  if (!(j > 1e-6 && j < 1 - 1e-6)) return { row, moved: [] };
+  // EV and stake at the price the row was asked, as scan.finish works them out (the fair value as shown)
+  const fair = american(j), p = prob(fair), out = Object.assign({}, row);
+  out.legs = row.legs.map((L, i) => (now[i] === Number(L.p) ? L : Object.assign({}, L, { p: now[i], fair: american(now[i]), was: Number(L.p) })));
+  Object.assign(out, { j, fair, fair_x: 1 / p });
+  const unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
+  const at = x => { const b = x - 1; return b > 0 ? { ev: p * x - 1, qk: Math.max(0, (p * b - (1 - p)) / b) * KELLY * 100 } : null; };
+  const own = row.slip_x > 1 ? at(Number(row.slip_x)) : null;
+  if (own) Object.assign(out, own, { wager: own.qk * unit });
+  // the other books' prices kept on the row (a Ladder row's kalshi_x, a Kalshi row's novig_x, ...)
+  for (const b of ['novig', 'kalshi', 'polymarket', 'poly', 'prophetx', 'px']) {
+    const x = Number(row[b + '_x']), e = x > 1 ? at(x) : null;
+    if (!e) continue;
+    if (b + '_ev' in row) out[b + '_ev'] = e.ev;
+    if (b + '_qk' in row) out[b + '_qk'] = e.qk;
+  }
+  out.legfair = { was: { j: Number(row.j), fair: row.fair, ev: row.ev }, moved, gap: Math.max(...moved.map(m => Math.abs(m.now - m.was))) };
+  if (out.legfair.gap > GAP) out.legMoved = true;
+  return { row: out, moved };
+}
+
+module.exports = { GAP, build, reprice, legKey, legPlayer, joint, moveJoint };

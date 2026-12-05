@@ -822,15 +822,18 @@ def noted(L):
     return L
 
 
-def kalshi_blend(nm, rows, max_spread, nhl=False):
-    """Novig's ladder rows for one NBA player (nhl: an NHL skater), each line Kalshi also lists
-    re-priced by two_books. A row that changes carries "kal" (Kalshi's ticker,
-    for the refresh) and "src". Kalshi unreachable: the rows stay Novig's."""
-    at = "nhl" if nhl else "props"
+def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
+    """Novig's ladder rows for one NBA player (nhl: an NHL skater; nfl: an NFL player), each line Kalshi
+    also lists re-priced by two_books. A row that changes carries "kal" (Kalshi's ticker,
+    for the refresh) and "src". Kalshi unreachable: the rows stay Novig's.
+    NFL since 12-5 (Max: "We should be pretty tight on how we are calcing FV of individual legs"): the
+    Kalshi NFL board priced a leg off Novig's book and Kalshi's (scan_kalshi.pick_leg), the Novig NFL
+    board off Novig's alone, so the same leg read two fair values. Both are two_books now."""
+    at = "nhl" if nhl else "nfl" if nfl else "props"
     if KALSHI.get(at) is None:
         try:
             import scan_kalshi
-            KALSHI[at] = scan_kalshi.kalshi_props(series=scan_kalshi.NHL_SERIES if nhl else KALSHI["series"] or scan_kalshi.SERIES)
+            KALSHI[at] = scan_kalshi.kalshi_props(series=scan_kalshi.NHL_SERIES if nhl else scan_kalshi.NFL_SERIES if nfl else KALSHI["series"] or scan_kalshi.SERIES)
             if nhl:   # both books' names through NHL_ALIAS, as the Kalshi NHL board reads Kalshi's
                 KALSHI[at] = {NHL_ALIAS.get(k, k): v for k, v in KALSHI[at].items()}
         except (SystemExit, Exception) as e:  # noqa: BLE001
@@ -950,6 +953,7 @@ def nfl_candidates(markets, by, a):
         if not p:
             continue
         _, rows = novig.ladder(markets, nm)
+        kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
         # Anytime TD is the 0.5 line only: 2+ TDs is a longshot the r wasn't fit for.
         main = {s: main_line(v) for s in NFL_STATS
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
@@ -1203,6 +1207,7 @@ def nfl_slate(a, game):
         if not p:
             continue
         _, rows = novig.ladder(props, nm)
+        kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
         main = {s: main_line(v) for s in STACK_PROPS
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
         eid = novig.event_of(props, nm)   # the game his ladder is read from (the sooner of two)
