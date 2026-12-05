@@ -1303,16 +1303,17 @@ def same_bet(c, p_dd, ddx):
     return ",".join(f"{s_}{cur[s_][0]:g}" for s_ in price.DD_PARTS if s_ in cur) + ("|dd" if has_dd else "")
 
 
-def dd_elsewhere(there, info, rows, a):
+def dd_elsewhere(there, info, rows, a, other=True):
     """His double-double off the other exchange (DD_OTHER: Kalshi's, for the Polymarket board), as the Kalshi
     board reads its own: the tighter of Novig's double-double book and Kalshi's (pick_leg). It is not a leg of
     any slip here, only what his 10+ lines are held to, so it is read from DD_OTHER_MIN, not --lo (15%): Edey's
-    on 12-5 was 13%. None where his game there is not this one, or neither book is tight."""
+    on 12-5 was 13%. other=False: the Kalshi board's own market, under --lo (there is info). None where his
+    game there is not this one, or neither book is tight."""
     if not there or not there["stats"].get("dd") or abs(there["starts"] - info["starts"]) > SAME_GAME_S * 1000:
         return None
     b = argparse.Namespace(**dict(vars(a), lo=DD_OTHER_MIN, hi=1 - 1e-6))
     L = pick_leg("dd", there["stats"]["dd"], rows.get("dd", []), b)
-    if L:
+    if L and other:
         L.update(other=True, src=L["src"] + " (Kalshi's double-double)")
     return L
 
@@ -1491,6 +1492,10 @@ def candidates(a):
         # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
         # from (dd_rows), and what says two of his slips are one bet (same_bet).
         dd_mkt = legs.get("dd")
+        if ddm and not dd_mkt and info["stats"].get("dd"):
+            # his own double-double under --lo (15%): no leg of any slip, but still what his 10+ lines are held to
+            # (Max, 12-5: Edey's at 13% left his "10+ PTS · 10+ REB" unheld on every board)
+            dd_mkt = dd_elsewhere(info, info, rows, a, other=False)
         if ddm and not dd_mkt and dd_other:
             dd_mkt = dd_elsewhere(dd_other.get(nm), info, rows, a)   # a board with no double-double of its own (Polymarket)
         ddx = dd_setup(d, by, p, info, rows, {"dd": dd_mkt}, opts, a) if ddm and dd_mkt else None
@@ -1747,6 +1752,8 @@ STOCK_OTHER = None
 DD_OTHER = None
 # Under 10% a double-double's market is a long shot whose book is a cent or two wide: a cent is a tenth of it or
 # more, and the worst case of it held Stewart's 10+ points (his double-double 1.4% on 12-5) from +237 to +284.
+# The floor for every board's hold: the Kalshi board's own market under --lo, the Polymarket board's (Kalshi's),
+# the Novig board's (scan.dd_hold).
 DD_OTHER_MIN = 0.10
 SAME_GAME_S = 12 * 3600   # the two exchanges' start times for one game are within this (Kalshi's is worked out)
 

@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-05 session (Novig and Kalshi boards: 10+ lines held to the double-double too)
+
+Max, 12-5, after the Polymarket hold below: asked whether the Novig board and the Kalshi board's 15% floor should
+change too, and what was best. The answer was both, Novig first. "Yes".
+
+**Novig board** (`scan.py`, new `dd_hold`, called after `candidates` on the NBA boards, not the Ladder). The alerted
+Edey row was the Novig board's tier-7 double-double slip: 10+ PTS and 10+ REB shifted from his main lines
+(`shifted`), so "Fair value modelled from the main line" on the Discord message was right for it. Fetch PM put it on
+the Polymarket board at that fair (`nvPolyAdopt`). Now each two-leg Over slip of one player with a 10+ points,
+rebounds or assists leg is held to his double-double, by the Kalshi board's rule (`price.dd_reconcile`):
+- The market is the tighter of Novig's double-double book and Kalshi's (`scan_kalshi.pick_leg`). Kalshi's is read
+  once a pass (public), Novig's with one more catalog read (`novig.fetch(stats=("dd",))`, none with `--ddm`). It's
+  read from `scan_kalshi.DD_OTHER_MIN` (10%). With no Kalshi market for the game, Novig's own tight book is used.
+- His 10+ chances are `price.dd_parts`' (Novig's 10+ line where tight, else shifted), the r's the board's own
+  (`price.shrunk_r`). Where the market is lower, each 10+ leg inside a slip takes the lower of its own chance and
+  the reconciled one. The slip's chance is scaled by what that does to its joint at its r, so a row's fix or cap
+  stays. The row keeps `dd_held` (why) and `dd_mkt`. A fair value only ever goes down.
+- A refresh (`refair`) carries the hold: a two-leg row is rebuilt at the r its joint implies, and a tier-7 row's
+  shifted legs keep their fair values. The double-double's market is not read again on a refresh.
+- `--no-dd-hold` turns it off.
+
+**Kalshi board** (`scan_kalshi.candidates`): his own double-double under `--lo` (15%) was no leg, so nothing held
+his 10+ lines (Edey at 13%). It's now read from 10% for the hold only (`dd_elsewhere(..., other=False)`). No
+double-double slip comes from it (they keep `--dd-min`, 25%), and same-bet tagging is as before.
+
+The entry below said the Novig board holds nothing and that neither board was changed: both are now changed.
+
+**Checked**, live books about 2 PM CT, no keys, each board both ways in one process on one snapshot:
+- Novig NBA board: 7 of 86 slips held, all tier 7. Edey 10+ PTS · 10+ REB +566 to +723 (his double-double 12.7%).
+  Tatum 10+ REB · 10+ AST +1918 to +2171; Ausar Thompson's three +493 to +496, +1926 to +2457, +3617 to +4525;
+  Avdija +2916 to +2930; Clingan -107 to -103.
+- Kalshi NBA board: 1 of 89 slips changed, Edey "10+ points · 8+ rebounds" +319 to +353.
+- `node scripts/kalshi_group_e2e.js`, `kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/poly_adopt_e2e.js`, `poly_grade_check.js`, `python3 scripts/novig_gate_check.py`, `novig_live_check.py`,
+  `node scripts/novig_live_server_check.js`, `novig_alerts_check.js`, `nba_ev_formula_check.js`,
+  `nba_null_ev_sort_check.js`, `smoke_fv_fallback.js` pass; every Python file compiles. `nba_dk_match_tests.py` not run
+  (no `curl_cffi` here; DraftKings matching is untouched).
+
+**Not checked**: a pass with quotes asked on either board, Auto-scan, the Discord alert off a held row, the page.
+Three-leg slips (the tier-8 triple-doubles, the 3-leg pass) are not held on the Novig board.
+
 ## 2026-12-05 session (Polymarket: 10+ lines held to Kalshi's double-double)
 
 Max, 12-5: a Discord alert, Zach Edey 10+ PTS · 10+ REB on Polymarket at 8.25x, fair +567, +23.6%; kshock: "That 567

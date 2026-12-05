@@ -2544,6 +2544,87 @@ def candidates(markets, d, by, a):
     return (out[:a.max] if a.max else out), ctx
 
 
+def dd_hold(cands, markets, d, by, a):
+    """A player's 10+ points, rebounds and assists legs held to his double-double's market, as the Kalshi board
+    holds its own (price.dd_reconcile; scan_kalshi.dd_setup). Max, 12-5: Zach Edey's "10+ PTS · 10+ REB" (tier 7,
+    the two 10+ lines shifted from his main lines) at fair +567, sent to Discord at +23.6% on Polymarket, with
+    Kalshi's double-double at 13 / 14. For a man who never gets 10 assists those are one event: his 10+ lines
+    made 15.2% and the market 13.3%. The lower one prices it.
+    The market is the tighter of Novig's double-double book and Kalshi's (scan_kalshi.pick_leg, Kalshi's read
+    public, once a pass), from scan_kalshi.DD_OTHER_MIN (10%). His 10+ chances are price.dd_parts' (Novig's 10+
+    line where tight, else shifted), the r's of his three stats the board's own. Where the market is the lower,
+    each 10+ leg's chance inside a slip is the lower of its own and the reconciled one, and the slip's chance is
+    scaled by what that does to its joint at its r, so a row's fix or cap stays as it was. Two-leg Over slips of
+    one player only; the leg is still shown at its own fair value and the row says why (dd_held). A refresh
+    carries the hold at the r the row's joint implies (refair). Not held: three legs, the Ladder board."""
+    import scan_kalshi as K
+
+    def holdable(c):
+        return (len(c["legs"]) == 2 and c.get("r") is not None and not c.get("kind") and " + " not in str(c.get("player") or "")
+                and all(L["side"] == "over" for L in c["legs"]) and not any(L["stat"] == "dd" for L in c["legs"])
+                and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in c["legs"]))
+    mine = [c for c in cands if holdable(c)]
+    if not mine:
+        return
+    try:
+        kd = K.kalshi_props(getattr(a, "before", None), K.DD_SERIES)
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi unread: Novig's double-double book alone
+        print(f"Kalshi's double-double markets were not read ({e})", file=sys.stderr)
+        kd = {}
+    try:
+        nvdd = markets if a.ddm else novig.fetch(stats=("dd",))   # (--ddm: the pass read them already)
+    except (SystemExit, Exception) as e:  # noqa: BLE001
+        print(f"Novig's double-double markets were not read ({e})", file=sys.stderr)
+        nvdd = []
+    b = argparse.Namespace(**dict(vars(a), lo=K.DD_OTHER_MIN, hi=1 - 1e-6, kalshi_spread=getattr(a, "kalshi_spread", 0.05)))
+    key = {novig.norm(n): n for n in by}
+    by_player = {}
+    for c in mine:
+        by_player.setdefault(c["id"], []).append(c)
+    for cs in by_player.values():
+        p = by.get(key.get(novig.norm(cs[0]["player"]), ""))
+        if not p:
+            continue
+        try:
+            dd_rows = novig.ladder(nvdd, p["name"])[1].get("dd", []) if nvdd else []
+            there = kd.get(novig.norm(p["name"]))
+            if there and there["stats"].get("dd") and abs(there["starts"] - (cs[0].get("starts") or 0)) <= K.SAME_GAME_S * 1000:
+                L = K.pick_leg("dd", there["stats"]["dd"], dd_rows, b)
+                mkt = L["p"] if L else None
+            else:   # no Kalshi market for this game: Novig's own book where it is tight
+                q = next((q for q in dd_rows if usable(q, a.max_spread) and q.get("fo") is not None), None)
+                mkt = q["fo"] if q and K.DD_OTHER_MIN - 1e-9 <= q["fo"] < 1 else None
+            if mkt is None:
+                continue
+            pair = {}
+
+            def rfun(x, y):
+                k = tuple(sorted((x, y), key=price.ORDER.index))
+                if k not in pair:
+                    pair[k] = price.shrunk_r(d, by, p, *k)[0]
+                return pair[k]
+            if any(rfun(x, y) is None for x, y in itertools.combinations(price.DD_PARTS, 2)):
+                continue
+            _, rows = novig.ladder(markets, p["name"])
+            tens, _ = price.dd_parts(p, p["name"], rows, a.max_spread)
+            _, fitted, note = price.dd_reconcile(mkt, tens, rfun)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError) as e:
+            print(f"{cs[0]['player']}: his double-double hold was not worked out ({e})", file=sys.stderr)
+            continue
+        for c in cs:
+            ps = [L["p"] for L in c["legs"]]
+            hp = [min(L["p"], fitted[L["stat"]]) if L["stat"] in price.DD_PARTS and L["line"] == 9.5 else L["p"] for L in c["legs"]]
+            if hp == ps:
+                continue
+            if c.get("forced"):
+                j = min(hp)
+            else:
+                j = c["j"] * sgp.joint(c["r"], *hp) / sgp.joint(c["r"], *ps)
+            c.update(j=min(j, c["j"]), dd_held=note, dd_mkt=round(mkt, 4))
+            if c.get("devig_r") is not None:
+                c["devig_r"] = sgp.devig_r(c["j"], *ps)
+
+
 # What a steals, blocks or steals + blocks leg is asked with. Points + rebounds + assists (Max, 12-1: "blocks
 # + PRA and steals + PRA, since more minutes") is the stat that follows his minutes most closely, so it has
 # the highest r's with these: steals + blocks +0.19 on average, steals +0.16, blocks +0.10.
@@ -3180,6 +3261,8 @@ def scan(a, emit):
             KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi_series(), KXNBAPRA="pra"), True
         markets = novig.fetch(stats=(*novig.TYPES, "dd") if a.ddm else tuple(novig.TYPES))
         cands, ctx = candidates(markets, d, by, a)
+        if a.scope != "ladder" and getattr(a, "dd_hold", True):
+            dd_hold(cands, markets, d, by, a)
         if a.scope != "ladder" and a.mates:   # not under --tier: the NBA board runs at --tier 1
             cands = cands + nba_mate_candidates(markets, ctx)
         if builds:
@@ -3533,6 +3616,8 @@ def main():
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="NFL: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line)")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="skip the build-your-own double-doubles")
+    ap.add_argument("--no-dd-hold", dest="dd_hold", action="store_false",
+                    help="NBA: don't hold 10+ points / rebounds / assists legs to his double-double's market (dd_hold)")
     ap.add_argument("--ddm", action="store_true",
                     help="NBA: also ask each player's double-double market + points main line slip. Off: Novig's keyless "
                          "quote refuses every slip with a double-double in it (400 Invalid parlay combination, 11-30)")
