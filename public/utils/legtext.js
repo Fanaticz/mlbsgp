@@ -66,4 +66,16 @@
     return ps.map(function (t, i) { return [rank(t), i, t]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
       .map(function (x) { return x[2]; }).join(" · ");
   };
+  // An NHL teammates slip's note on tonight's lines (row.tonight, written by nhl_tonight.py: "F2 tonight · Daily Faceoff,
+  // 5h ago (Andre Leal)"; Max, 12-5: "They play together?"). {text, full, ok}: text is short for under the slip, full
+  // the whole note for its title. ok (row.tonight_ok) is false when the pair was not judged: the lines were not read,
+  // or a forward with a defenceman not on one power-play unit (kept as before). null: no note.
+  window.nhlTonight = function (c) {
+    if (!c || !c.tonight) return null;
+    var full = String(c.tonight), head = full.split(" · ")[0];
+    var ok = c.tonight_ok === undefined ? / tonight/.test(head) : c.tonight_ok === true;
+    var text = / tonight/.test(head) ? head.replace(/ \(.*\)/, "").replace(/ tonight.*$/, "").replace(/ \+ /g, "+") + (ok ? " tonight" : " tonight?") +
+      (/game-time/.test(full) ? " (GTD)" : "") : "lines ?";
+    return { text: text, full: full, ok: ok };
+  };
 })();

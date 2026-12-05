@@ -387,6 +387,10 @@ async function rescan(cs, label) {
 }
 const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV })); } catch (_) {} };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+// tonight's lines under an NHL teammates slip (Max, 12-5, this page's NHL card: "They play together?"): " · F2 tonight",
+// the source and its age in the title; " · lines ?" in amber when they could not be read
+const tnTag = c => { const t = window.nhlTonight ? nhlTonight(c) : null;
+  return t ? ` · <span class="${t.ok ? "" : "stale"}" title="${esc(t.ok ? "On one line or power-play unit tonight: " + t.full : "Not judged on tonight's lines (kept): " + t.full)}">${esc(t.text)}</span>` : ""; };
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
 // A slip price as American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x".
@@ -472,7 +476,7 @@ function slipRow(c) {
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
+    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     bks().map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +

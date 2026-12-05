@@ -307,6 +307,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import nba_builds  # noqa: E402  the NBA builds list
 import novig  # noqa: E402
+import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import price  # noqa: E402  shrunk_r
 import sgp  # noqa: E402  joint, american, prob, load
 
@@ -572,12 +573,23 @@ def nhl_mate_candidates(markets, d, a):
         eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
         starts = min(r["starts"] for v in rows.values() for r in v)
         sides.setdefault((eid, p.get("team_abbr")), []).append((p, main, starts))
-    out = []
+    out, apart = [], {}
     for group in sides.values():
         for i, (pa, ma, starts) in enumerate(group):
             mine = []
             for k, (pb, mb, _) in enumerate(group):
                 if k == i:
+                    continue
+                # tonight's lines (Max, 12-5: "They play together?", then "Yes please"): a pair on neither one line
+                # nor one power-play unit on Daily Faceoff's page today is dropped, as on the Kalshi NHL board
+                pk = tuple(sorted((pa["name"], pb["name"])))
+                if pk not in apart:
+                    apart[pk] = (nhl_tonight.together(pa.get("team_abbr"), pa["name"], pb["name"])
+                                 if getattr(a, "tonight", True) else (None, None))
+                    if apart[pk][0] is False:
+                        print(f"NHL: {pa['name']} + {pb['name']} dropped: {apart[pk][1]}", file=sys.stderr)
+                tn, tonight = apart[pk]
+                if tn is False:
                     continue
                 for x, y in NHL_MATE_KINDS:
                     if x not in ma or y not in mb or (x == y and k < i):
@@ -594,7 +606,8 @@ def nhl_mate_candidates(markets, d, a):
                                  "id": pa["athlete_id"], "team": pa.get("team_abbr") or "", "starts": starts,
                                  "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
                                  "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                                 "games": n, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+                                 "games": n, "tonight": tonight, "tonight_ok": tn,
+                                 "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
             out += sorted(mine, key=lambda c: -c["r"])[:a.per]
     out.sort(key=lambda c: -c["r"])
     return out[:a.max] if a.max else out
@@ -3500,6 +3513,8 @@ def main():
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
     ap.add_argument("--mate-r", type=float, default=0.20, help="NHL teammates: smallest r for a slip across two skaters")
+    ap.add_argument("--no-tonight", dest="tonight", action="store_false",
+                    help="NHL teammates: don't read tonight's lines off Daily Faceoff (nhl_tonight.py)")
     ap.add_argument("--nhl-points", action="store_true",
                     help="NHL: also ask pairs with the skater's points (Novig refused them on 11-12)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob)")

@@ -1,5 +1,52 @@
 # Changes
 
+## 2026-12-05 session (NHL teammates: tonight's lines)
+
+(Max, 12-5, Compare's NHL card, Nylander + Tavares, Slafkovsky + Caufield, Landeskog + Nelson, Reinhart + Verhaeghe,
+Meier + Hischier: "Are these actually correlated bets? They play together?", then, on reading the day's lines off
+Daily Faceoff before each pass and flagging or dropping a pair not on one line or power-play unit: "Yes please")
+
+The teammates file says who has played together this season (MoneyPuck's 5-on-5 lines). It can't see today's line
+change. On 12-5 Landeskog + Nelson (COL: F2 and F1, PP1 and PP2) and Reinhart + Verhaeghe (FLA: F1 and F2, PP1 and
+PP2) were apart on Daily Faceoff's page and still on Compare at +10.9% and +9.9%.
+
+- **`.claude/skills/nba-sgp-fv/nhl_tonight.py`, new.** Reads a team's page on Daily Faceoff
+  (`dailyfaceoff.com/teams/<team>/line-combinations`). The page carries its lines as data (the `__NEXT_DATA__`
+  script: each player's group, f1-f4, d1-d3, pp1-pp2, ir; when they were updated and who reported them).
+  `together(team, a, b)` gives:
+  - True: one forward line or defence pair tonight, or one power-play unit (Meier F1 + Hischier F2 are both on PP1).
+  - False: two forwards or two defencemen on neither; or one not in the lineup (injured, scratched, off the page).
+  - None, kept as before: the page not read, lines over 5 days old (`STALE_H`; a team's last game's lines stand until
+    it plays again, MTL's on 12-5 were 12-2's), or a forward with a defenceman, both in, on different power-play units.
+    The page doesn't say which forwards a defence pair plays with, and the Kalshi board has kept those pairs on their
+    own r since 12-3 (McDavid + Bouchard).
+  Each page is read once every 20 minutes (`NHL_LINES_TTL_MIN`), kept beside the boards (`NBA_DATA_DIR/nhl_lines/`)
+  so the scans share one read; on a failed read the last copy is used while it is under 5 days old.
+  `python3 nhl_tonight.py TOR MTL` prints the lines as read.
+- **Kalshi NHL (`kalshinhl`) and ProphetX NHL (`pxnhl`)**: `scan_kalshi.py nhl_candidates`, after the season's line
+  share (`nhl_together`), drops a pair `together` calls False and says so on stderr ("NHL: Sam Reinhart + Carter
+  Verhaeghe dropped: apart tonight: F1/F2 · Daily Faceoff, 25h ago"). The pass's summary line counts them. `--no-tonight`
+  turns it off. ProphetX runs the same function.
+- **Novig NHL (`nhl`, teammates rows)**: `scan.py nhl_mate_candidates` the same, once per pair. This board had no
+  season line check: it asked any two teammates at the positions' average r (0.20 for two forwards at 17 minutes),
+  so most of its drops are third-liners with first-liners. `--no-tonight` here too.
+- Each slip carries `tonight` (the note) and `tonight_ok` (True or None). `public/utils/legtext.js nhlTonight(c)`
+  shortens it for under the slip: "F2 tonight", "PP1 tonight", "F2, PP1 tonight (GTD)", "F1+D1 tonight?" (amber,
+  not judged), "lines ?" (amber, not read); the whole note, with the source and its age, is the title.
+  `public/best.html` (Compare, after the r) and `public/nba_scan.html` (`slipCells`, after the r).
+- A row is checked when a pass builds it. A ↻ or Rescan reprices it without reading the lines again; the next pass
+  drops it if the pair has split.
+
+Checked: `python3 scripts/nhl_tonight_check.py` (new: the verdicts on a stand-in page, old lines, a failed read with and
+without a kept copy, and `scan_kalshi.nhl_candidates` on a stand-in Kalshi board with the pair together, apart, the page
+unread and `--no-tonight`), PASS. `python -m py_compile` on every script. `kalshi_shard_check.py`,
+`kalshi_group_check.js`, `kalshi_group_e2e.js`, `bet_books_e2e.js`: PASS. `nhlTonight` run in node on each kind of note.
+Live, 12-5 morning: Daily Faceoff's pages read for TOR, MTL, COL, FLA, NJ (the lines above); `scan_kalshi.py --league
+nhl --dry` (836 pairs, 19 dropped on tonight's lines, among them Landeskog + Nelson and Reinhart + Verhaeghe; 99
+slips); `scan.nhl_mate_candidates` on Novig's live NHL book (259 slips, every one with a note; the dropped "not in
+the lineup" names were real: Joshua off TOR's page, Kucherov and Cirelli day-to-day). Not checked: the pages on a
+phone; Daily Faceoff from Railway (if it refuses the server, every pair is kept with "lines ?", as before).
+
 ## 2026-12-05 session (Compare: a slip's bets on one line)
 
 (Max, 12-5, a screenshot of Clingan's 13+ PTS · 12+ REB slip with four "In:" lines: "it's busy. To many bets. Looks bad")

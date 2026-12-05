@@ -82,6 +82,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | NBA EV tab, OCR, DK matching | `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `python3 scripts/nba_dk_match_tests.py` |
 | NBA first dunk | `node scripts/nba_first_dunk_check.js` |
+| NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | MLB / DraftKings client | `node scripts/smoke_fv_fallback.js`, `python3 scripts/smoke_dk_tls_rotation.py`, `python3 scripts/smoke_dk_price_breaker.py`, `python3 scripts/smoke_dk_proxy_mint.py` |
 | Soccer | `python3 scripts/smoke_soccer_epl.py`, `python3 scripts/smoke_soccer_sweep.py` |
 | Any Python | `python -m py_compile scripts/*.py build_*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |

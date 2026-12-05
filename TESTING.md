@@ -18,6 +18,10 @@ node scripts/nba_ev_formula_check.js
 python3 scripts/line_key_check.py
 node scripts/line_key_check.js
 
+# NHL teammates: tonight's lines off Daily Faceoff (nhl_tonight.py) and the Kalshi / ProphetX NHL boards dropping a
+# pair that is apart tonight (scan_kalshi.nhl_candidates). No network. Expected final line: "PASS"
+python3 scripts/nhl_tonight_check.py
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

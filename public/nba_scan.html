@@ -1167,7 +1167,10 @@ function slipCells(c, o) {
     `${mk[0]} offer${mk[0] === 1 ? "" : "s"} in ProphetX's answer for this slip (ProphetX doesn't say which maker made each).${mk[0] === 1 ? " One alone is a thin price." : ""}`}">${mk[0]} ${mk[1]}${mk[0] === 1 ? "" : "s"}</span>` : null;
   // Which column each of these is in, the CSS says: a wide screen has them all in one line, a narrower one
   // has ↻ and Discord on the line of buttons under the numbers.
-  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag, mkTag).filter(Boolean).join(" · ")}</small>${o.mine || ""}</div>` +
+  // tonight's lines for an NHL teammates slip (Max, 12-5: "They play together?"): "F2 tonight", the source in its title
+  const tn = window.nhlTonight ? nhlTonight(c) : null;
+  const tnTag = tn ? `<span class="${tn.ok ? "" : "rough"}" title="${esc(tn.ok ? "On one line or power-play unit tonight: " + tn.full : "Not judged on tonight's lines (kept): " + tn.full)}">${esc(tn.text)}</span>` : null;
+  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${o.sub.concat(rTag, tnTag, mkTag).filter(Boolean).join(" · ")}</small>${o.mine || ""}</div>` +
     `<div class="sact">${o.re || ""}</div>` +
     `<div class="c cev" data-l="EV">${o.noev ? "<b>—</b>" : `<span class="evb ${c.ghost ? "was" : c.ev >= 0 ? "pos" : "neg"}"${c.ghost ? ` title="EV when last priced: the last Fetch did not price this slip"` : ""}>${pct(c.ev)}</span>`}${g ? `<small>${g}</small>` : ""}</div>` +
     `<div class="nums"><div class="c cpx" data-l="${o.book}"><b class="sx">${o.price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>` +

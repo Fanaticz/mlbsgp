@@ -110,6 +110,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import nba_builds  # noqa: E402  the NBA builds list
 import novig  # noqa: E402
+import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
@@ -2170,7 +2171,7 @@ def nhl_candidates(a):
                     legs[stat, line] = L
         if legs:
             games.setdefault(info["game"], []).append((keys[0], code, legs, info["starts"]))
-    out, SEEN_NHL = [], {"pairs": 0, "apart": 0, "weak": 0}
+    out, SEEN_NHL = [], {"pairs": 0, "apart": 0, "split": 0, "weak": 0}
     for game, sk in games.items():
         sides = nhl_kalshi_teams(game, [x[1] for x in sk])
         for i, (ka, ca, la_, starts) in enumerate(sk):
@@ -2184,6 +2185,15 @@ def nhl_candidates(a):
                 ok, why = nhl_together(pair, a)
                 if not ok:
                     SEEN_NHL["apart"] += 1
+                    continue
+                # tonight's lines (Max, 12-5, Compare's NHL card: "Are these actually correlated bets? They play
+                # together?", then "Yes please" to reading the day's lines): a pair on neither one line nor one
+                # power-play unit on Daily Faceoff's page today is dropped; the rest carry what the page said
+                tn, tonight = (nhl_tonight.together(M["skaters"][ka]["team"], M["skaters"][ka]["name"], M["skaters"][kb]["name"])
+                               if getattr(a, "tonight", True) else (None, None))
+                if tn is False:
+                    SEEN_NHL["split"] += 1
+                    print(f"NHL: {M['skaters'][ka]['name']} + {M['skaters'][kb]['name']} dropped: {tonight}", file=sys.stderr)
                     continue
                 mine = []
                 for (pa, Ma), (pb, Mb) in (((ka, la_), (kb, lb_)), ((kb, lb_), (ka, la_))):
@@ -2208,7 +2218,7 @@ def nhl_candidates(a):
                     out.append({"key": f"{L1['id']},{L2['id']}", "tier": 1, "player": f"{A} + {B}", "id": f"{pa}+{pb}",
                                 "team": M["skaters"][pa]["team"], "starts": starts, "legs": [N1, N2],
                                 "label": f"{N1['text']} · {N2['text']}", "r": r, "own_r": own,
-                                "games": pair["n"], "together": why, "j": j, "forced": False,
+                                "games": pair["n"], "together": why, "tonight": tonight, "tonight_ok": tn, "j": j, "forced": False,
                                 "devig_r": sgp.devig_r(j, L1["p"], L2["p"]), "book": "kalshi", "event": game, "kind": "mates",
                                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})
     if a.nhl_max_fair:   # long shots: the r's least sure there, and a scan spent on them
@@ -2223,7 +2233,7 @@ def nhl_candidates(a):
             for w in who:
                 seen[w] = seen.get(w, 0) + 1
     print(f"NHL: {SEEN_NHL['pairs']} teammate pairs with Kalshi legs tonight, {SEEN_NHL['apart']} not on one line, "
-          f"{SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
+          f"{SEEN_NHL['split']} apart on tonight's lines, {SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
     return (kept[:a.max] if a.max else kept), M
 
 
@@ -3716,6 +3726,8 @@ def main():
     ap.add_argument("--nhl-own", type=float, default=0.25,
                     help="nhl: smallest r the pair's own games give for the slip, before it is shrunk (they play together)")
     ap.add_argument("--mate-games", type=int, default=15, help="nhl: games together, this season and last, a pair needs (15 at the least: the data's floor)")
+    ap.add_argument("--no-tonight", dest="tonight", action="store_false",
+                    help="nhl: don't read tonight's lines off Daily Faceoff (nhl_tonight.py); the season's line shares alone")
     ap.add_argument("--line-share", type=float, default=0.50,
                     help="nhl: two forwards' (or two defencemen's) share of the lighter one's 5-on-5 minutes on one line or pair, this season (MoneyPuck)")
     ap.add_argument("--per-pair", type=int, default=2, help="nhl: slips asked a pair of teammates, the most lift first")
