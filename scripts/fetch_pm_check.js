@@ -10,7 +10,10 @@
 //   - the ↻ with soon: pending at 1 s, its end (and why) on the board's read under rq|;
 //   - a Bet with a ticket and soon: pending at 1 s, /api/nba/bet-late says busy, then the bet as the route answered it;
 //     a ticket the server has no word of is a 404, and the board's read never carries a bet;
-//   - My bets with soon answers as before when it is quick.
+//   - My bets with soon answers as before when it is quick;
+//   - the scans make way for a pressed Fetch PM (Max, 12-5: "can all the other scans pause for 5 seconds then fetch"):
+//     the hold file is there while it runs, with a time ahead, and gone after; the Fetch PM's own scripts start
+//     NV_HOLD_MS (0.6 s here) after the press and are not given the file; a scan pass is given it.
 // Expected final line: "ALL FETCH PM CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -38,7 +41,7 @@ fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 6.5, at:
 
 function boot() {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETOK: '1', PIKKIT_ROUTE_MS: '1000',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETOK: '1', PIKKIT_ROUTE_MS: '1000', NV_HOLD_MS: '600',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: 'owner-poly', POLYMARKET_SECRET_KEY: 'owner-secret', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -71,6 +74,30 @@ const board = () => call('GET', '/api/nba/novig-scan?league=nba');
     ok(r.s === 200 && r.j.row && r.j.row.books && r.j.row.books.kalshi && r.j.row.books.kalshi.x === 6.5, 'Fetch PM answered with Kalshi\'s price (' + r.s + ' ' + (r.j.error || '') + ')');
     ok(r.j.own === 'stub: no requote', 'and says why the slip was not priced again here: ' + r.j.own);
     ok(took < 5500, `a 3 s ↻ and 3 s books took ${(took / 1000).toFixed(1)} s (at once, not one after the other)`);
+
+    // ---- 1b. the hold: the scans make way, the Fetch PM starts 0.6 s later ----
+    const HOLD = path.join(os.tmpdir(), `nv_scan_hold_${srv.pid}`);
+    ok(!fs.existsSync(HOLD), 'no hold file once the Fetch PM ended');
+    const runs = () => fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+    const before = runs().length;
+    t0 = Date.now();
+    const held = call('POST', '/api/nba/books-fetch', { league: 'nba', wide: false, key: 'edey' });
+    await sleep(300);
+    let until = 0; try { until = Number(fs.readFileSync(HOLD, 'utf8')) * 1000; } catch (_) {}
+    ok(until > Date.now() + 60e3, 'while it runs, the hold file holds a time ahead (' + (until ? Math.round((until - Date.now()) / 1000) + ' s' : 'none') + ')');
+    ok(runs().length === before, 'and nothing of the Fetch PM has started 0.3 s after the press');
+    r = await held;
+    ok(r.s === 200, 'the held Fetch PM answered (' + r.s + ')');
+    ok(!fs.existsSync(HOLD), 'the hold file is gone after it');
+    const mine = runs().slice(before);
+    ok(mine.length >= 2 && mine.every(x => x.t * 1000 >= t0 + 550), 'its ↻ and books began 0.6 s after the press: ' + mine.map(x => (x.t * 1000 - t0).toFixed(0) + ' ms').join(', '));
+    ok(mine.every(x => !x.hold), 'and were not given the hold file (only the passes wait there)');
+    const pass0 = runs().length;
+    await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100&now=1');
+    for (let i = 0; i < 50 && !runs().slice(pass0).some(x => x.args.includes('--league')); i++) await sleep(100);
+    const pass = runs().slice(pass0).find(x => x.args.includes('--league'));
+    ok(pass && pass.hold === HOLD, 'a scan pass is given the hold file (' + (pass ? pass.hold : 'no pass started') + ')');
+    for (let i = 0; i < 60 && (await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100')).j.scanning; i++) await sleep(100);
 
     // ---- 2. soon: pending at 1 s, then the board's read says how it ended ----
     t0 = Date.now();

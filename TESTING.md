@@ -58,6 +58,11 @@ node scripts/fetch_pm_check.js
 # Expected final line: "ALL BOOKS BUSY CHECKS PASS"
 python3 scripts/books_busy_check.py
 
+# The scans make way for a pressed Fetch PM (hold.py): no file or no name, no wait; a time ahead, a wait until then;
+# the file taken away, the wait ends; novig.gate waits for it too. No network, no key.
+# Expected final line: "ALL SCAN HOLD CHECKS PASS"
+python3 scripts/scan_hold_check.py
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

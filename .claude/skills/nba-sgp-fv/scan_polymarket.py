@@ -94,6 +94,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import hold  # noqa: E402  a pass makes way for a Fetch PM
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
 from scan_kalshi import novig, scan, sgp  # noqa: E402
@@ -186,6 +187,7 @@ def call(method, path, body=None, query=None, signed=True, retry=True):
     url = (HOST if signed else GATEWAY) + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
     for attempt in range(6):
+        hold.wait()   # a pass makes way for a Fetch PM (hold.py)
         headers = {"Accept": "application/json", "User-Agent": "nba-sgp-fv"}
         if data is not None:
             headers["Content-Type"] = "application/json"

@@ -2309,6 +2309,24 @@ app.get('/api/lineups', async (req, res) => {
 
 const multer = require('multer');
 const fs = require('fs');
+// The scans make way for a pressed Fetch PM (Max, 12-5: "When a fetch pm is pressed, can all the other scans pause for 5
+// seconds then fetch"): Auto-scan's passes on the same keys and address had the books turn the Fetch PM away (Polymarket's
+// 429, ProphetX's refused quote). nvHold(true) writes a time into NV_HOLD_FILE; every request a pass makes to a book
+// waits while that time is ahead (hold.py: Kalshi's, Polymarket's and ProphetX's calls, Novig's quote gate). The
+// Fetch PM starts NV_HOLD_MS later and its own scripts never wait there (only the passes are given the file's name).
+// nvHold(false) takes the file away when it ends, and the passes go on from where they were. The time written is
+// NV_HOLD_MAX_MS ahead, so a server that stops mid-fetch holds no pass for longer. The button's Fetch PM only: Compare's
+// rescans, one slip after another, run as before.
+const NV_HOLD_FILE = path.join(require('os').tmpdir(), `nv_scan_hold_${process.pid}`);
+const NV_HOLD_MS = Math.max(0, Number(process.env.NV_HOLD_MS) || 5000);
+const NV_HOLD_MAX_MS = 150 * 1000;
+function nvHold(on) {
+  try {
+    if (on) fs.writeFileSync(NV_HOLD_FILE, String((Date.now() + NV_HOLD_MAX_MS) / 1000));
+    else fs.rmSync(NV_HOLD_FILE, { force: true });
+  } catch (e) { console.log('[hold] ' + e.message); }
+}
+nvHold(false);   // (one left by a server that stopped mid-fetch)
 const NBA_DATA_DIR = process.env.NBA_DATA_DIR || '/data/nba';
 const NBA_PARSE_PY = path.join(__dirname, 'scripts', 'nba_parse_correlations.py');
 const NBA_CURRENT_FILE = 'correlations_current.json.gz';
@@ -3129,7 +3147,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   try {
     // The DK board prices with the cookie pasted in the main app (Soccer tab,
     // "DK cookie"), as the app's own DK pricing does.
-    const env = Object.assign({}, kenv, { NV_QUOTES: '1' }, league === 'dknba' && DK_RUNTIME_COOKIES ? { DK_COOKIES: DK_RUNTIME_COOKIES } : {});
+    const env = Object.assign({}, kenv, { NV_QUOTES: '1', NV_HOLD_FILE }, league === 'dknba' && DK_RUNTIME_COOKIES ? { DK_COOKIES: DK_RUNTIME_COOKIES } : {});
     proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
   } catch (e) {
     B.error = 'scan could not start: ' + e.message;
@@ -3233,7 +3251,7 @@ function startKalshiGroup(name, wide, auto, who) {
   try {
     parts.forEach((P, i) => {
       const args = (poly ? [PM_PY] : [NV_KALSHI_PY]).concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
-      P.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1' }) });
+      P.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }) });
       delete P.env;
     });
   } catch (e) {
@@ -7785,7 +7803,7 @@ let NV_BFETCH = null;   // the slip being fetched: league + '|' + key
 const NV_BJOIN = [];
 // One slip's Fetch PM: priced again on its own board while the other three books are asked (reply(code, body)). The
 // opened row's button, and the Compare tab's rescans (nvRescan).
-function nvBooksFetch(league, wide, key, reply, acct) {
+function nvBooksFetch(league, wide, key, reply, acct, hold) {
   // (a price-only ask: the group's pooled keys, nvPriceEnv; Polymarket left out only when nobody has a Polymarket key)
   const PE = nvPriceEnv(acct), env = PE && PE.env;
   if (!env) return reply(409, { error: 'no key of the group can be read: add one again on the Group page' });
@@ -7807,11 +7825,14 @@ function nvBooksFetch(league, wide, key, reply, acct) {
   // row's legs, which a ↻ does not change. A Ladder row still goes one after the other: its ↻ asks Kalshi, and Kalshi
   // is asked again only if that found no price.
   let ownWhy = null, done = false, timer = null;
-  const ownDone = new Promise(ok => own(w => { ownWhy = w; ok(); }));
+  // hold: the scans make way first (nvHold), and the Fetch PM starts NV_HOLD_MS later
+  const pause = hold ? new Promise(ok => { nvHold(true); console.log(`[hold] the scans wait for a Fetch PM (${league} ${key})`); setTimeout(ok, NV_HOLD_MS); }) : Promise.resolve();
+  const ownDone = pause.then(() => new Promise(ok => own(w => { ownWhy = w; ok(); })));
   const procs = [];
   const finish = (code, body) => {
     if (done) return;
     done = true; NV_BFETCH = null; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} });
+    if (hold) nvHold(false);
     const more = NV_BJOIN.splice(0);
     reply(code, body);
     more.forEach(f => f(code, body));
@@ -7855,7 +7876,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
         return o;
       })))).then(outs => ({ outs, ask, alt, rest, sig }));
   };
-  (ladder ? ownDone.then(() => books(B.rows.get(String(key)) || row0)) : Promise.all([books(row0), ownDone]).then(([o]) => o))
+  (ladder ? ownDone.then(() => books(B.rows.get(String(key)) || row0)) : Promise.all([pause.then(() => books(row0)), ownDone]).then(([o]) => o))
     .then(({ outs, ask, alt, rest, sig }) => {
       if (done) return;
       const row = B.rows.get(String(key)) || row0;   // (the row its ↻ has just priced)
@@ -7920,7 +7941,7 @@ app.post('/api/nba/books-fetch', (req, res) => {
   const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
   const { league, wide, key } = req.body || {};
-  nvBooksFetch(league, wide, key, nvReplySoon(req, res, 'pm'), kc.acct || KA.owner);
+  nvBooksFetch(league, wide, key, nvReplySoon(req, res, 'pm'), kc.acct || KA.owner, true);
 });
 
 // The Compare tab's rescans (Max, 12-3: "Add a rescan top 10 button. And a rescan player button"): slips queued here and

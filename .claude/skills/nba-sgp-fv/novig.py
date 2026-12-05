@@ -349,6 +349,8 @@ def gate(hit=0.0):
     """Wait for a turn at Novig's keyless quote (one bucket for every script on the server). hit: a 429 came back,
     with this Retry-After (seconds): no one asks again before it."""
     import threading
+    import hold   # a pass makes way for a Fetch PM (hold.py): before the lock, never inside it
+    hold.wait()
     if _GATE["lock"] is None:
         _GATE["lock"] = threading.Lock()
     with _GATE["lock"]:   # (the threads of this process; the file's lock is for the other processes)

@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-05 session (the scans make way for a pressed Fetch PM)
+
+(Max, 12-5: "When a fetch pm is pressed, can all the other scans pause for 5 seconds then fetch")
+
+The Fetch PMs turned away earlier today (Polymarket's 429, ProphetX's refusal) came while Auto-scan's passes were asking
+the same books on the same keys from the same address. Now a pressed Fetch PM holds the passes first.
+
+- **`server.js` `nvHold`, `NV_HOLD_FILE`, `NV_HOLD_MS`**: Fetch PM's button (`/api/nba/books-fetch` → `nvBooksFetch(...,
+  hold)`) writes a time into a file in the temp dir (`nv_scan_hold_<pid>`), waits `NV_HOLD_MS` (5 s; the variable sets
+  it), then starts the slip's ↻ and the other books, as before. When it ends (`finish`), the file is taken away and the
+  passes go on from where they were. The time in the file is 150 s ahead (`NV_HOLD_MAX_MS`), so a server that stops
+  mid-fetch holds no pass longer than that; a file left over is removed at boot.
+- **`hold.py`** (new) `wait()`: waits while that file's time is ahead, checking every half second. Called at the start
+  of every request a pass makes to a book: `scan_kalshi._call`, `scan_polymarket.call`, `scan_prophetx._http`, and
+  `novig.gate` (before it takes the quote bucket's lock, never inside it). A request already under way finishes; the
+  pass's next one waits.
+- Only the passes wait: the file's name is given only where a pass starts (the two `NV_QUOTES: '1'` spawns). The Fetch
+  PM's own scripts, a Bet, a ↻, My bets, Compare's rescans, and everything else are not given it and never wait.
+- Compare's rescans (one slip after another) don't hold the passes; only the button does.
+- A pass runs that much longer: each Fetch PM adds its 5 s and its own length (well inside a pass's 90 minutes). A
+  Kalshi pass held with a request for quote open may find it expired and ask again.
+
+Checked: new `python3 scripts/scan_hold_check.py` (ALL SCAN HOLD CHECKS PASS: no name or no file, no wait; 1.2 s ahead,
+waited 1.20 s; 150 s ahead and the file taken away at 0.8 s, waited 1.00 s; a time gone by or not a time, no wait;
+`novig.gate` waited 1.00 s for a 1 s hold, none without). `node scripts/fetch_pm_check.js` (with `NV_HOLD_MS` 600): the file
+holds a time 150 s ahead while the Fetch PM runs and is gone after; nothing of the Fetch PM starts in the first 0.3 s;
+its ↻ and books start 633 ms after the press and are not given the file; a Kalshi pass started after is given it. The
+stub (`scripts/fixtures/kalshi_group_stub.py`) now logs each run's `hold` and start time `t`. Also passing:
+`books_busy_check.py`, `novig_gate_check.py`, `novig_live_check.py`, `novig_live_server_check.js`, `kalshi_shard_check.py`,
+`kalshi_group_check.js`, `kalshi_group_e2e.js`, `poly_adopt_e2e.js`, `bet_books_e2e.js`, `paper_check.js`, `py_compile`.
+Not checked: a real pass held on Railway; whether 5 s of quiet is enough for Polymarket and ProphetX to take the Fetch
+PM (the next log will say: `[hold] the scans wait for a Fetch PM`, then the books' answers).
+
 ## 2026-12-05 session (Live books: one fair value a leg off Novig, Kalshi and Polymarket, every minute)
 
 (Max, 12-5: "Should we average all 4 books for FV? Use depth and liquidity as well", then "I think we could just do

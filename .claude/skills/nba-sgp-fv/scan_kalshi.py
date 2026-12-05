@@ -109,6 +109,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import nba_builds  # noqa: E402  the NBA builds list
+import hold  # noqa: E402  a pass makes way for a Fetch PM
 import novig  # noqa: E402
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import quotelog  # noqa: E402  every quote read, for the server to keep
@@ -315,6 +316,7 @@ def _call(method, path, body=None, query=None, signed=True, retry=True):
     data = json.dumps(body).encode() if body is not None else None
     attempt = full_ = 0
     while attempt < 6:
+        hold.wait()   # a pass makes way for a Fetch PM (hold.py)
         _turn(method, path)
         headers = {"Accept": "application/json", "User-Agent": "nba-sgp-fv"}
         if data is not None:

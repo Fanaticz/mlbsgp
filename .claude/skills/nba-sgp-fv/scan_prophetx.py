@@ -84,6 +84,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
+import hold  # noqa: E402  a pass makes way for a Fetch PM
 import novig  # noqa: E402
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
@@ -153,6 +154,7 @@ _NFL = {}            # one read of ProphetX's NFL markets a run
 
 
 def _http(url, body=None, headers=None, timeout=30):
+    hold.wait()   # a pass makes way for a Fetch PM (hold.py)
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
                                  headers=dict({"Content-Type": "application/json", "Accept": "application/json"}, **(headers or {})))
     try:

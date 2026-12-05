@@ -24,6 +24,8 @@
 #                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait)
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
+# Every run logs the NV_HOLD_FILE it was given (hold) and when it began (t) (scripts/fetch_pm_check.js: the scans make
+# way for a pressed Fetch PM).
 import json, os, sys, time
 
 script, args = os.path.basename(sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
@@ -35,7 +37,8 @@ def note(**k):
     if log:
         with open(log, "a") as f:
             f.write(json.dumps(dict({"script": script, "args": args, "account": acct, "kid": os.environ.get("KALSHI_KEY_ID", ""),
-                                     "poly": os.environ.get("POLYMARKET_KEY_ID")}, **k)) + "\n")
+                                     "poly": os.environ.get("POLYMARKET_KEY_ID"), "hold": os.environ.get("NV_HOLD_FILE"),
+                                     "t": time.time()}, **k)) + "\n")
 
 
 def arg(name):
