@@ -103,10 +103,14 @@ function legTeam(L) {
   if (m) return { team: m[1], line: Number(L.line), fromText: false };
   return { team: L.team || L.who || null, line: Number(L.line), fromText: false };
 }
+// The books' team codes that ESPN spells otherwise (Max, 12-5: four Kalshi "SAS @ DAL" tickets void, "a leg not
+// found": ESPN's Spurs are "SA"). Only codes no team of any of these leagues uses as its own.
+const ESPN_CODE = { sas: 'sa', nyk: 'ny', gsw: 'gs', nop: 'no', uta: 'utah', was: 'wsh', pho: 'phx',
+  tbl: 'tb', njd: 'nj', sjs: 'sj', lak: 'la', jac: 'jax' };
 const findTeam = (games, name) => {
-  const k = nm(name);
+  const k = nm(name), alt = ESPN_CODE[k];
   if (!k) return null;
-  for (const g of games) for (const [i, t] of g.teams.entries()) if (t.abbr === k || t.names.includes(k)) return { g, t, o: g.teams[1 - i] };
+  for (const g of games) for (const [i, t] of g.teams.entries()) if (t.abbr === k || t.names.includes(k) || (alt && t.abbr === alt)) return { g, t, o: g.teams[1 - i] };
   for (const g of games) for (const [i, t] of g.teams.entries()) if (k.length >= 4 && t.names.some(n => n.startsWith(k) || k.startsWith(n) && n.length >= 4)) return { g, t, o: g.teams[1 - i] };
   return null;
 };
@@ -174,4 +178,4 @@ async function got(lg, slip) {
 }
 // A slip's result off its legs' numbers: 'won', 'lost', or null (a push, a leg not found, a player who did not play).
 const resOf = list => (!Array.isArray(list) ? null : list.some(g => g && g.hit === false) ? 'lost' : list.every(g => g && g.hit === true) ? 'won' : null);
-module.exports = { SPORT, got, gradable, canon, resOf, etDay, nm };
+module.exports = { SPORT, GAME, got, gradable, canon, resOf, etDay, nm, legTeam };

@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-05 session (paper account: SAS @ DAL tickets void, and four tickets on one bet)
+Max, 12-5: four Kalshi SAS @ DAL tickets of 12-4 on My bets show VOID, "a push, or a leg not found". Then "didn't
+that break the rules? 4-5 bets on the same bet practically".
+
+**The voids.** Kalshi names the Spurs "SAS"; ESPN's scoreboard says "SA". `findTeam` (`boxScores.js`) matched a
+team only by ESPN's own code or a name, and a 3-letter code gets no partial match, so neither leg was found and the
+slip went void once every game of the day was final. Read off ESPN, all four lost: the 1H total was 111 (under
+114.5 and 116.5), SAS scored 129. PHI @ ATL graded fine because those codes are the same on both.
+- `boxScores.js`: `ESPN_CODE`, the books' codes ESPN spells otherwise (NBA SAS, NYK, GSW, NOP, UTA, WAS, PHO; NHL
+  TBL, NJD, SJS, LAK; NFL JAC). `findTeam` also tries that code.
+- `paperTrade.js`: once (`S.regradedCodes`), on load, every ticket voided "a push, or a leg not found" is opened
+  again and graded on the next round. A real push comes back void. The four SAS @ DAL tickets should come back
+  lost, $251 in all.
+
+**Four tickets on one bet.** The rules didn't stop them: they hold one ticket per player and stat and side, and a
+game line has no player, so `legOwners` gave a game-line slip no owners and the rule never fired. The game limit
+was taken off on 12-4 on the reasoning that "the strongest tie is within a player, which the two rules above still
+hold"; for game lines nothing held. The four were the same two bets (SAS 1H total over, SAS team total over) at
+the four line pairs.
+- `paperTrade.js` `legOwners`: a game line's leg belongs to its team (`sas|tt|over`, the team off the leg's text
+  by `box.legTeam`), or to the game for a total (`@game|h1tot|over`). The same-leg rule then holds a stat and
+  side on one game once, as on a player: of the four, the best (Over 114.5 1H / TT Over 117.5, +6.0%) is taken.
+  The other side (unders) and other games are their own. `ownersOf` reads an open ticket's owners again, so
+  tickets taken before this count too. `boxScores.js` exports `GAME` and `legTeam`.
+- **Checked**: `node scripts/paper_check.js` (with `npm ci`), ALL PAPER CHECKS PASS, with five new checks (four
+  overs on one game's total, one taken; the same lines on another game taken; the once-only regrade). The real
+  `box.got` against ESPN for SAS @ DAL of 12-4: void before, lost after.
+- **Not checked**: the deployed account's file. The ESPN codes for NFL and NHL are from ESPN's usual codes, not
+  read against every book's slips.
+
 ## 2026-12-05 session (Pikkit sync, part 2: a read cut short keeps what it read)
 Max, 12-5, after the change below was deployed: "Failed again" (My bets: "Pikkit not synced: Load failed.").
 

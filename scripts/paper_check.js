@@ -16,6 +16,8 @@ const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 let GOT = {};   // player -> the box score's answer
 const box = { SPORT: { nba: 1, nfl: 1, cbb: 1 }, nm, gradable: legs => legs.every(L => ['pts', 'tpm', 'reb', 'ast', 'tot', 'cover'].includes(L.stat)),
   got: async (lg, s) => GOT[s.player] || { wait: true }, resOf: l => (l.some(g => g && g.hit === false) ? 'lost' : l.every(g => g && g.hit) ? 'won' : null) };
+// a game line's leg is read the way the real reader reads it
+{ const real = require('../boxScores'); Object.assign(box, { GAME: real.GAME, canon: real.canon, legTeam: real.legTeam }); }
 const leg = (stat, line, side) => ({ stat, line, side: side || 'over', text: `${stat} ${side === 'under' ? 'u' : 'o'}${line}` });
 let n = 0;
 // a row as a Kalshi pass gives it: 2 legs, 3.6x, fair 3.2x (EV +12.5%), starts in 3 h
@@ -119,6 +121,25 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   ok(pass(A, [C(row())]).off && !A.view(NOW).tickets.length, 'switched off: no tickets');
   A.set({ on: true }); pass(A, [C(row())]); A.set({ reset: true });
   ok(!A.view(NOW).tickets.length && A.view(NOW).on, 'reset: empty, still on');
+  // ---- game lines: the same stat and side on one game is held once (Max, 12-5: four SAS @ DAL tickets) ----
+  { const gl = (h1, tt, side, ev) => C(row({ player: 'SAS @ DAL', label: `${side} ${h1} 1H · SAS team total ${side} ${tt}`, ev, slip_x: 3, fair_x: 3 / (1 + ev),
+      legs: [{ stat: 'tot', line: h1, side: side.toLowerCase(), text: `${side} ${h1} 1H` }, { stat: 'tot', line: tt, side: side.toLowerCase(), text: `SAS team total ${side} ${tt}` }] }), { game: 'SAS @ DAL' });
+    A = fresh();
+    const rec = pass(A, [gl(116.5, 117.5, 'Over', 0.08), gl(114.5, 115.5, 'Over', 0.09), gl(116.5, 115.5, 'Over', 0.10), gl(114.5, 117.5, 'Over', 0.11), gl(116.5, 117.5, 'Under', 0.08)]);
+    ok(rec.took.length === 2 && rec.why.leg === 3 && rec.took[0].label === 'Over 114.5 1H · SAS team total Over 117.5', 'four overs on one game\'s total: the best one is taken, the other three passed; the unders are their own: ' + JSON.stringify([rec.took.map(k => k.label), rec.why]));
+    ok(pass(A, [C(row({ player: 'PHI @ ATL', label: 'o220.5', legs: [{ stat: 'tot', line: 220.5, side: 'over', text: 'Over 220.5' }, { stat: 'tot', line: 111.5, side: 'over', text: 'ATL team total Over 111.5' }] }), { game: 'PHI @ ATL' })]).took.length === 1, 'the same lines on another game: taken'); }
+  // ---- once: a ticket voided as "a leg not found" is graded again ----
+  { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'paper-regrade-')), 'paper.json'), base = { res: 'void', pnl: 0, settledAt: NOW, starts: NOW - 86400000, stake: 50, x: 3, legs: [], player: 'SAS @ DAL' };
+    fs.writeFileSync(f, JSON.stringify({ on: true, since: NOW, passes: [], tickets: [Object.assign({ id: 'a', note: 'a push, or a leg not found' }, base), Object.assign({ id: 'b', note: 'a player did not play' }, base)] }));
+    let saved = null;
+    A = P.create({ box, file: f, write: (_, t) => { saved = t; } });
+    const ts = A.view(NOW).tickets, a = ts.find(k => k.id === 'a'), b = ts.find(k => k.id === 'b');
+    ok(!a.res && !a.note && b.res === 'void', '"a leg not found" is open again; a player who did not play stays void');
+    GOT = { 'SAS @ DAL': { got: [{ hit: false }, { hit: true }] } };
+    await A.grade(NOW); await sleep(5);
+    ok(A.view(NOW).tickets.find(k => k.id === 'a').res === 'lost' && saved && JSON.parse(saved).regradedCodes, 'graded again: lost; and only once (marked in the file)');
+    fs.writeFileSync(f, JSON.stringify(Object.assign(JSON.parse(saved), { tickets: [Object.assign({ id: 'c', note: 'a push, or a leg not found' }, base)] })));
+    ok(P.create({ box, file: f }).view(NOW).tickets[0].res === 'void', 'a later "leg not found" is left as it is'); GOT = {}; }
 
   // ---- 4. the server ----
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');

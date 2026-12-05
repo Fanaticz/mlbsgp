@@ -59,7 +59,7 @@ const WHY = {
   ungradable: 'not a slip the box scores settle',
   held: 'already a ticket on this slip',
   player: 'player limit',
-  leg: 'same stat and side already held on this player',
+  leg: 'same stat and side already held on this player or game',
   game: 'a game limit (none since 12-4)',   // (kept so an older decision's count still reads)
   open: 'open-risk limit',
   pass: 'a pass limit (none since 12-4)',   // (kept so an older decision's count still reads)
@@ -77,6 +77,12 @@ function create(opt) {
   if (opt.file) {
     try { S = Object.assign(S, JSON.parse(require('fs').readFileSync(opt.file, 'utf8'))); hadFile = true; } catch (_) { /* a new account */ }
   }
+  // Once: the tickets voided as "a leg not found" before box.findTeam knew the books' own team codes ("SAS" for
+  // ESPN's "SA") are graded again. A real push comes back void.
+  if (!S.regradedCodes) {
+    for (const k of S.tickets) if (k.res === 'void' && k.note === 'a push, or a leg not found') Object.assign(k, { res: null, pnl: 0, settledAt: undefined, got: undefined, note: undefined });
+    S.regradedCodes = true;
+  }
   let dirty = false;
   const save = () => { if (dirty || !opt.file) return; dirty = true; setImmediate(() => { dirty = false; write(opt.file, JSON.stringify(S)); }); };
 
@@ -85,7 +91,14 @@ function create(opt) {
     side: sideOf(L), who: typeof L.who === 'string' ? L.who : undefined, text: L.text ? String(L.text).slice(0, 80) : undefined }));
   const names = row => String(row.player || '').split(' + ').map(s => s.trim()).filter(s => s && !s.includes(' @ '));
   // the legs a ticket holds on each player: "player|stat|side" (a two-player slip's leg is its own player's when the leg names him)
-  const legOwners = (row, legs) => { const ns = names(row); return legs.map(L => { const who = L.who || (ns.length === 1 ? ns[0] : null); return who ? `${box.nm(who)}|${L.stat}|${L.side}` : null; }).filter(Boolean); };
+  // A game line has no player (Max, 12-5: four Kalshi "SAS @ DAL" tickets, 1H total Over 114.5/116.5 with SAS team
+  // total Over 115.5/117.5, "4-5 bets on the same bet practically"): its leg is the team's ("SAS|tt|over"), or the
+  // game's for a total ("@game|h1tot|over"), so the same stat and side on one game is held once, as on a player.
+  const legOwners = (row, legs) => { const ns = names(row); return legs.map(L => {
+    if (box.GAME.has(box.canon(L.stat)) && !L.who) { const t = box.legTeam(L).team; return `${t ? box.nm(t) : '@game'}|${box.canon(L.stat)}|${L.side}`; }
+    const who = L.who || (ns.length === 1 ? ns[0] : null); return who ? `${box.nm(who)}|${L.stat}|${L.side}` : null; }).filter(Boolean); };
+  // an open ticket's owners as the rule reads them now (a ticket taken before 12-5 held none for its game lines)
+  const ownersOf = k => legOwners({ player: k.player }, k.legs || []);
   const bank = () => RULES.bank0 + S.tickets.reduce((t, k) => t + (k.res ? k.pnl : 0), 0);
   const open = () => S.tickets.filter(k => !k.res);
   // the edge a slip needs: more for each leg past two, and for a long payout
@@ -145,7 +158,7 @@ function create(opt) {
       const ns = names(row).map(box.nm);
       if (ns.some(n => mine.filter(k => k.game === game && k.names.includes(n)).length >= RULES.perPlayer)) { skip(c, 'player'); continue; }
       const owners = legOwners(row, legs);
-      if (owners.some(o => mine.some(k => k.game === game && k.owners.includes(o)))) { skip(c, 'leg'); continue; }
+      if (owners.some(o => mine.some(k => k.game === game && ownersOf(k).includes(o)))) { skip(c, 'leg'); continue; }
       // quarter Kelly in RULES.unit units (the boards' QK, in this account's units), with no cap on a ticket (Max, 12-4:
       // "Don't do at most $100 ticket")
       const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x;
