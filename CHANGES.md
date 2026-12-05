@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-05 session (Live books: the first deploy's logs)
+
+(Max, 12-5: "Yes. Merge.") The first run on Railway: all three feeds started; Polymarket's listed 12,324 markets.
+Two things in the logs:
+
+- **Polymarket's connection closed about every 95 s** ("connection closed", 23:46:52 and 23:48:33), each time
+  opened again. Polymarket's WebSocket overview says "Clients should respond to heartbeats or implement their own
+  keep-alive"; the feed only sent Pings. `poly_live.py` `reader` now answers each `{"heartbeat": {}}` with one
+  (`POLY_LIVE_ECHO=0` turns it off; if Polymarket calls the answer an error, it stops answering and says so).
+  When a connection ends the log now says how long it was up, how many messages came and when the last heartbeat
+  was. The feed file is written at most twice a second (it was up to four times: 12,000 markets a write).
+- **Kalshi's first subscribe had no reply** (23:46:06). Its retry 5 s later was quiet. The first listing (46 series,
+  ~15 s) ran with the socket open and idle; `kalshi_live.py` `session` now lists before it connects. A request stops
+  waiting when the reader has ended, and the error names why the reader ended.
+- Both feeds now log one line when a connection is up ("live, N markets ..."), so the logs show they work.
+- The Novig feed's "RATE_LIMIT_EXCEEDED" lines were there on the deploy before this work too: not from it.
+
+**Checked:** `python3 scripts/kalshi_live_check.py`, `poly_live_check.py`, `leg_refresh_check.py`,
+`novig_live_check.py`: all PASS. **Not checked:** whether answering heartbeats is what keeps Polymarket's connection
+open. The next deploy's logs will say ("up N s").
 ## 2026-12-05 session (the scans make way for a pressed Fetch PM)
 
 (Max, 12-5: "When a fetch pm is pressed, can all the other scans pause for 5 seconds then fetch")

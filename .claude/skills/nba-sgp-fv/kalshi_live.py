@@ -119,6 +119,7 @@ class Feed:
         self.kid, self.sign, self.dir, self.url = kid, sign, out_dir, url or URL
         self.lock, self.stop = threading.Lock(), threading.Event()
         self.ws, self.id, self.replies, self.rcv = None, 0, {}, threading.Condition()
+        self.rt = None        # the reader thread of this connection
         self.sid, self.seq, self.gapped = None, None, None   # the orderbook_delta subscription and its last seq
         self.books = {}       # ticker -> {"yes": {price: qty}, "no": {...}, "top": (bid, ask, size), "t": ms, "ok": bool}
         self.subbed = set()   # tickers on the subscription
@@ -235,7 +236,8 @@ class Feed:
         with self.rcv:
             while n not in self.replies:
                 left = end - time.time()
-                if left <= 0 or self.stop.is_set() or self.ws is None:
+                gone = self.rt is not None and not self.rt.is_alive()   # (the reader ended: no reply will come)
+                if left <= 0 or self.stop.is_set() or self.ws is None or gone:
                     return None, {"code": "NO_REPLY", "msg": f"no reply to {cmd}"}
                 self.rcv.wait(min(left, 1.0))
             msg = self.replies.pop(n)
@@ -260,7 +262,7 @@ class Feed:
                 _, err = self.request("update_subscription", {"sids": [self.sid], "market_tickers": drop[i:i + self.chunk],
                                                               "action": "delete_markets"})
                 if err and err.get("code") == "NO_REPLY":
-                    raise Closed("no reply from Kalshi to a delete_markets")
+                    raise Closed(self.why_closed or "no reply from Kalshi to a delete_markets")
                 if err:
                     print(f"kalshi_live: delete_markets refused: {err}", file=sys.stderr, flush=True)
         with self.lock:
@@ -280,7 +282,7 @@ class Feed:
                     self.subbed |= set(part)
                 continue
             if err.get("code") == "NO_REPLY":
-                raise Closed("no reply from Kalshi to a subscribe")
+                raise Closed(self.why_closed or "no reply from Kalshi to a subscribe")
             text = str(err.get("msg") or "").lower()
             if err.get("code") == 16 or "not found" in text:   # a ticker it doesn't know: find it, leave it out a while
                 if len(part) > 1:
@@ -394,12 +396,17 @@ class Feed:
 
     def session(self):
         self.set_state("connecting")
+        if not self.listed:
+            # The first listing (46 series, ~15 s) before the socket opens: on 12-5 a socket left idle that long while
+            # listing got no reply to its first subscribe.
+            self.relist()
         ws = WS(self.url, self.headers())
         with self.lock:
             self.ws, self.id, self.replies, self.why_closed, self.odd = ws, 0, {}, None, 0
             self.sid, self.seq, self.gapped, self.books, self.subbed = None, None, None, {}, set()
         self.need_sync = True
         rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)
+        self.rt = rt
         rt.start()
         done = threading.Event()
 
@@ -426,6 +433,8 @@ class Feed:
                     self.sync()
                 if self.state != "live" and rt.is_alive():
                     self.set_state("live")
+                    # (once a connection: the logs show it came up)
+                    print(f"kalshi_live: live, {len(self.subbed)} markets subscribed", file=sys.stderr, flush=True)
                 time.sleep(0.25)
         finally:
             self.ws = None

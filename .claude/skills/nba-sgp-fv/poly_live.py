@@ -159,6 +159,9 @@ class Feed:
         self.nreq, self.resync, self.listed = 0, True, 0.0
         self.state, self.why, self.dirty, self.up, self.beat, self.written = "connecting", None, True, None, None, 0.0
         self.odd, self.list_why = 0, None
+        # Each heartbeat answered with one (the WebSocket overview: "Clients should respond to heartbeats"; on 12-5 a
+        # connection that only sent Pings was closed every ~95 s). Turned off if Polymarket calls the answer an error.
+        self.echo, self.echoed, self.nmsg, self.said_live = os.environ.get("POLY_LIVE_ECHO", "1") != "0", 0.0, 0, False
         self.gen = self._last_gen()
 
     # -- files
@@ -348,11 +351,20 @@ class Feed:
                 msg = json.loads(raw)
                 if not isinstance(msg, dict):
                     continue
+                self.nmsg += 1
                 if "heartbeat" in msg:
                     self.beat = round(time.time(), 3)
+                    if self.echo:
+                        self.echoed = time.time()
+                        ws.send_json({"heartbeat": {}})
                     continue
                 if msg.get("error"):
                     rid = msg.get("requestId") or msg.get("request_id")
+                    if not rid and self.echo and time.time() - self.echoed < 2:
+                        self.echo = False   # (it doesn't take an answer: Pings alone from here)
+                        print(f"poly_live: Polymarket said {str(msg['error'])[:120]} to a heartbeat's answer: "
+                              "not answering heartbeats from here", file=sys.stderr, flush=True)
+                        continue
                     with self.lock:
                         self.errors.append((rid, str(msg["error"])[:200]))
                     continue
@@ -371,7 +383,7 @@ class Feed:
         path = urllib.parse.urlsplit(self.url).path or "/"
         ws = LiveWS(self.url, signed_headers(path))
         ws.last = time.time()
-        self.ws, self.why_closed, self.odd = ws, None, 0
+        self.ws, self.why_closed, self.odd, self.nmsg, self.said_live = ws, None, 0, 0, False
         self.subs, self.sub_of, self.errors, self.resync = {}, {}, [], True
         with self.lock:
             self.books = {}
@@ -382,7 +394,8 @@ class Feed:
 
         def writer():   # the file every second, whatever the main loop is waiting on (the listing, a subscribe)
             while not done.is_set():
-                if self.dirty or time.time() - self.written >= 1.0:
+                gap = time.time() - self.written
+                if gap >= 1.0 or (self.dirty and gap >= 0.5):
                     try:
                         self.write_live()
                     except OSError as e:
@@ -402,6 +415,10 @@ class Feed:
                     self.sync()
                     if self.state != "live":   # (why: only a league the listing could not read, once live again)
                         self.set_state("live", self.list_why)
+                    if not self.said_live and rt.is_alive():   # (once a connection: the logs show it came up)
+                        self.said_live = True
+                        print(f"poly_live: live, {len(self.sub_of)} markets in {len(self.subs)} subscriptions",
+                              file=sys.stderr, flush=True)
                 if time.time() - pinged >= ping_s:   # our own keep-alive: a Ping, which the server answers
                     pinged = time.time()
                     ws.send(b"", 0x9)
@@ -444,8 +461,12 @@ class Feed:
             except (Closed, OSError) as e:
                 if self.stop.is_set():   # stopped: the socket was closed under the reader, nothing to say
                     break
-                self.set_state("down", _said(e)[:200])
-                print(f"poly_live: {_said(e)}", file=sys.stderr, flush=True)
+                why = _said(e)
+                self.set_state("down", why[:200])
+                # how long it lasted and what came: the reason a connection ends is not always said
+                beat = f", last heartbeat {time.time() - self.beat:.0f} s before" if self.beat else ", no heartbeat"
+                print(f"poly_live: {why} (up {time.time() - t0:.0f} s, {self.nmsg} messages{beat})",
+                      file=sys.stderr, flush=True)
             if time.time() - t0 > 120:
                 wait = base   # it was up a while: try again soon
             self.stop.wait(wait)
