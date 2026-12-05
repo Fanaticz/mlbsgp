@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Kalshi's live order books, kept current over its websocket (the orderbook_delta channel), for every script on
+the server.
+
+  python3 kalshi_live.py --stream        # run the feed (server.js starts it when KALSHI_KEY_ID and KALSHI_PRIVATE_KEY are set)
+  python3 kalshi_live.py --status        # what the feed last wrote: state, why, markets
+
+Why (Max, 12-5: "What if we just updated every FV every 1 minute?", "I think we could just do Kalshi and Novig"):
+a leg's fair value takes Kalshi's book beside Novig's (docs/live_books_plan.md). The scanners read Kalshi's books
+from the REST listing once a pass, so a leg's Kalshi price can be minutes old. This holds each watched market's
+book as Kalshi changes it, and writes the top of it to a file every second for live_books.py to read.
+
+The key: the same one as REST (KALSHI_KEY_ID, KALSHI_PRIVATE_KEY, read by scan_kalshi._signer). The websocket's
+upgrade is signed as a REST call is: timestamp + "GET" + "/trade-api/ws/v2". KALSHI_WS_URL points it elsewhere
+(the offline check's fake Kalshi).
+
+What it watches: the open markets, on games not started, of every series the scanners read. Player props (NBA,
+NFL, NHL) are indexed by player, stat and line; game lines (NBA, NFL, college basketball and football) are watched
+but not indexed, since the boards' legs carry their tickers. The list is read again from Kalshi's REST listing (no
+key) every KALSHI_LIVE_REFRESH_S (60): new markets are added to the subscription, closed or started ones dropped.
+
+The book is bids only. A market's Yes bid is the best Yes bid; its Yes ask is 1 less the best No bid; its size is
+the contracts on the thinner of the two (as scan_kalshi.kalshi_props reads the listing). A side with no bid: the
+bid is 0.0 or the ask 1.0, and the size null. Kalshi numbers each message of a subscription; a missed one means
+some book is wrong, so the subscription is made again (fresh snapshots) and the books held back till they come.
+
+Files, beside Novig's feed (novig.live_dir()), written whole to a temp name and renamed:
+  kalshi_live.json         {"book", "gen", "index", "at" (seconds), "state", "why", "n", "m": {ticker: [bid, ask,
+                           size, changed ms]}} every second. A reader takes it only while "at" is under 10 s old.
+  kalshi_live_index.<gen>.json  {"gen", "props": {sport: {novig.norm(name): {stat: {line: ticker}}}},
+                           "starts": {ticker: starts ms}}, a new gen when the market list changes
+  kalshi_live_status.json  kalshi_live.json without "m", for the server's Scanner page
+"""
+import base64
+import calendar
+import glob
+import json
+import os
+import sys
+import threading
+import time
+import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import novig  # noqa: E402  norm, live_dir
+import scan_kalshi as sk  # noqa: E402  _signer, _markets, the series
+
+from novig_live import WS, Closed, UpgradeRefused, now_ms, _num  # noqa: E402  (Novig's feed: the same websocket client)
+
+URL = os.environ.get("KALSHI_WS_URL") or "wss://external-api-ws.kalshi.com/trade-api/ws/v2"
+BOOK = "kalshi"
+BAD_S = 600   # a ticker the websocket said it doesn't know: not asked for again for this long
+
+# The player props the scanners read, by sport, each series with its stat (the scanners' own names).
+PROPS = {"nba": dict(sk.SERIES, **sk.STOCK_SERIES, **sk.NEST_SERIES, **sk.DD_SERIES),
+         "nfl": dict(sk.NFL_SERIES),
+         "nhl": dict(sk.NHL_SERIES)}
+# The game lines they read: watched, not indexed.
+LINES = list(dict.fromkeys(list(sk.NBA_GAME_SERIES) + list(sk.LINE_SERIES) + list(sk.NFL_LINE_SERIES)
+                           + ["KXNCAAMBSPREAD", "KXNCAAMBTOTAL"] + list(sk.CFB_SERIES)))
+PROP_OF = {s: (sport, stat) for sport, ss in PROPS.items() for s, stat in ss.items()}
+ALL_SERIES = list(PROP_OF) + [s for s in LINES if s not in PROP_OF]
+
+
+def starts_ms(m):
+    """When the game starts, in ms: the market's occurrence_datetime less TIP_S, as kalshi_props works it out."""
+    t = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S"))
+    return (t - sk.TIP_S) * 1000
+
+
+def _p(x):
+    return round(float(x), 4)
+
+
+def levels(msg, side):
+    """{price in dollars: contracts} of one side of a snapshot. Kalshi's fixed-point fields first; the older
+    dollars-as-text and cents fields if that is all there is. A missing side is an empty one."""
+    out = {}
+    if msg.get(f"{side}_dollars_fp") is not None:
+        rows = [(_p(p), float(q)) for p, q in msg[f"{side}_dollars_fp"]]
+    elif msg.get(f"{side}_dollars") is not None:
+        rows = [(_p(p), float(q)) for p, q in msg[f"{side}_dollars"]]
+    else:
+        rows = [(_p(float(p) / 100), float(q)) for p, q in (msg.get(side) or [])]
+    for p, q in rows:
+        if q > 0:
+            out[p] = out.get(p, 0.0) + q
+    return out
+
+
+def top(yes, no):
+    """(Yes bid, Yes ask, size) from the two sides' bids: 0.0 / 1.0 where a side is empty, size then None."""
+    yb = max(yes) if yes else None
+    nb = max(no) if no else None
+    bid = yb if yb is not None else 0.0
+    ask = round(1 - nb, 4) if nb is not None else 1.0
+    size = min(yes[yb], no[nb]) if yb is not None and nb is not None else None
+    return bid, ask, size
+
+
+def refused_why(e):
+    """Kalshi's reason for refusing the upgrade, in plain words."""
+    why = e.body.strip()
+    try:
+        j = json.loads(e.body)
+        err = j.get("error", j) if isinstance(j, dict) else {}
+        if isinstance(err, dict):
+            why = " ".join(str(x) for x in (err.get("code"), err.get("message") or err.get("msg")) if x) or why
+        elif isinstance(err, str):
+            why = err
+    except ValueError:
+        pass
+    return f"Kalshi refused the websocket: {e.code} {why[:160] or 'no reason given'}".strip()
+
+
+class Feed:
+    def __init__(self, kid, sign, out_dir, url=None):
+        self.kid, self.sign, self.dir, self.url = kid, sign, out_dir, url or URL
+        self.lock, self.stop = threading.Lock(), threading.Event()
+        self.ws, self.id, self.replies, self.rcv = None, 0, {}, threading.Condition()
+        self.sid, self.seq, self.gapped = None, None, None   # the orderbook_delta subscription and its last seq
+        self.books = {}       # ticker -> {"yes": {price: qty}, "no": {...}, "top": (bid, ask, size), "t": ms, "ok": bool}
+        self.subbed = set()   # tickers on the subscription
+        self.mk = {}          # ticker -> starts ms: the markets listed (the ones to watch)
+        self.rows = {}        # series -> its markets as last listed (a series not read keeps its last list)
+        self.bad = {}         # ticker -> when the websocket said it doesn't know it
+        self.idx, self.listed, self.need_sync = None, 0.0, False
+        self.state, self.why, self.up, self.dirty, self.written, self.why_closed, self.odd = "connecting", None, None, True, 0.0, None, 0
+        self.chunk = int(_num("KALSHI_LIVE_CHUNK", 200))
+        # Index files go on from the last one written here, so a restarted feed never reuses a name.
+        gens = [int(g) for g in (os.path.basename(f).split(".")[1] for f in glob.glob(self.path("kalshi_live_index.*.json"))) if g.isdigit()]
+        self.gen = max(gens or [0])
+        self.gen0 = self.gen   # (no index of this process's yet)
+
+    # -- files
+    def path(self, name):
+        return os.path.join(self.dir, name)
+
+    def _write(self, name, obj):
+        tmp = self.path(f".{name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        with open(tmp, "w") as f:
+            json.dump(obj, f, separators=(",", ":"))
+        os.replace(tmp, self.path(name))
+
+    def write_index(self, props, starts):
+        self.gen += 1
+        self._write(f"kalshi_live_index.{self.gen}.json", {"gen": self.gen, "props": props, "starts": starts})
+        # The one before is kept a while for a reader that took the live file just before this; older ones go.
+        for f in glob.glob(self.path("kalshi_live_index.*.json")):
+            g = os.path.basename(f).split(".")[1]
+            if g.isdigit() and int(g) < self.gen - 1:
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+        self.dirty = True
+
+    def write_live(self):
+        with self.lock:
+            live, now = self.state == "live", now_ms()
+            m = {t: [b["top"][0], b["top"][1], b["top"][2], b["t"]] for t, b in self.books.items()
+                 if b["ok"] and self.mk.get(t, 0) > now} if live else {}
+            mine = self.gen > self.gen0
+            obj = {"book": BOOK, "gen": self.gen if mine else 0, "index": f"kalshi_live_index.{self.gen}.json" if mine else None,
+                   "at": round(time.time(), 2), "state": self.state, "why": self.why, "n": len(m),
+                   "watched": len(self.subbed), "up": self.up, "pid": os.getpid(), "m": m}
+            self.dirty = False
+        self._write("kalshi_live.json", obj)
+        self._write("kalshi_live_status.json", {k: v for k, v in obj.items() if k != "m"})
+        self.written = time.time()
+
+    def set_state(self, state, why=None):
+        with self.lock:
+            self.state, self.why, self.dirty = state, why, True
+        try:
+            self.write_live()
+        except OSError:
+            pass
+
+    # -- the market list
+    def relist(self):
+        """Read every series again; work out the markets to watch and the props index (a new gen when it changed)."""
+        for s in ALL_SERIES:
+            if self.stop.is_set():
+                return
+            try:
+                self.rows[s] = sk._markets(s)
+            except SystemExit as e:   # (scan_kalshi's way of saying a series couldn't be read): its last list stands
+                print(f"kalshi_live: {e}", file=sys.stderr, flush=True)
+        now, mk, games = now_ms(), {}, {}
+        for s, ms in self.rows.items():
+            prop = PROP_OF.get(s)
+            for m in ms:
+                try:
+                    t, starts = m["ticker"], starts_ms(m)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if starts <= now:
+                    continue
+                mk[t] = starts
+                if not prop:
+                    continue
+                parts = t.split("-")
+                try:
+                    name = novig.norm((m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip())
+                    line = str(float(m["floor_strike"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if not name or len(parts) < 3:
+                    continue
+                games.setdefault((prop[0], name), {}).setdefault(parts[1], []).append((prop[1], line, t, starts))
+        props = {sport: {} for sport in PROPS}
+        for (sport, name), by in games.items():
+            # One game a player, the soonest (as kalshi_props): tomorrow's line never answers for tonight's leg.
+            g = min(by, key=lambda k: (min(x[3] for x in by[k]), k))
+            for stat, line, t, _ in sorted(by[g]):
+                props[sport].setdefault(name, {}).setdefault(stat, {})[line] = t
+        idx = {"props": props, "starts": {t: mk[t] for t in sorted(mk)}}
+        if idx != self.idx:
+            self.write_index(idx["props"], idx["starts"])
+            self.idx = idx
+        with self.lock:
+            self.mk = mk
+        self.listed, self.need_sync = time.time(), True
+
+    # -- requests
+    def request(self, cmd, params, timeout=30):
+        """Send a command with the next id and wait for its reply: (reply or None, error dict or None)."""
+        with self.rcv:
+            self.id += 1
+            n = self.id
+        self.ws.send_json({"id": n, "cmd": cmd, "params": params})
+        end = time.time() + timeout
+        with self.rcv:
+            while n not in self.replies:
+                left = end - time.time()
+                if left <= 0 or self.stop.is_set() or self.ws is None:
+                    return None, {"code": "NO_REPLY", "msg": f"no reply to {cmd}"}
+                self.rcv.wait(min(left, 1.0))
+            msg = self.replies.pop(n)
+        if msg.get("type") == "error":
+            return msg, msg.get("msg") if isinstance(msg.get("msg"), dict) else {"code": None, "msg": str(msg.get("msg"))}
+        return msg, None
+
+    def sync(self):
+        """The subscription made to match the market list: new tickers added, gone ones deleted, a chunk at a time."""
+        self.need_sync = False
+        now = now_ms()
+        with self.lock:
+            self.bad = {k: t for k, t in self.bad.items() if time.time() - t < BAD_S}
+            want = {t for t, s in self.mk.items() if s > now and t not in self.bad}
+            add, drop = sorted(want - self.subbed), sorted(self.subbed - want)
+        if drop and not want and self.sid is not None:
+            self.request("unsubscribe", {"sids": [self.sid]}, timeout=10)
+            with self.lock:
+                self.sid, self.seq = None, None
+        elif drop and self.sid is not None:
+            for i in range(0, len(drop), self.chunk):
+                _, err = self.request("update_subscription", {"sids": [self.sid], "market_tickers": drop[i:i + self.chunk],
+                                                              "action": "delete_markets"})
+                if err and err.get("code") == "NO_REPLY":
+                    raise Closed("no reply from Kalshi to a delete_markets")
+                if err:
+                    print(f"kalshi_live: delete_markets refused: {err}", file=sys.stderr, flush=True)
+        with self.lock:
+            self.subbed -= set(drop)
+            for t in [t for t in self.books if t not in want]:   # (gone, or held back since a resubscribe)
+                self.books.pop(t, None)
+            self.dirty = True
+        todo = [add[i:i + self.chunk] for i in range(0, len(add), self.chunk)]
+        while todo and not self.stop.is_set():
+            part = todo.pop(0)
+            if self.sid is None:
+                _, err = self.request("subscribe", {"channels": ["orderbook_delta"], "market_tickers": part})
+            else:
+                _, err = self.request("update_subscription", {"sids": [self.sid], "market_tickers": part, "action": "add_markets"})
+            if err is None:
+                with self.lock:
+                    self.subbed |= set(part)
+                continue
+            if err.get("code") == "NO_REPLY":
+                raise Closed("no reply from Kalshi to a subscribe")
+            text = str(err.get("msg") or "").lower()
+            if err.get("code") == 16 or "not found" in text:   # a ticker it doesn't know: find it, leave it out a while
+                if len(part) > 1:
+                    h = len(part) // 2
+                    todo[:0] = [part[:h], part[h:]]
+                else:
+                    with self.lock:
+                        self.bad[part[0]] = time.time()
+                continue
+            print(f"kalshi_live: subscribe refused: {err}", file=sys.stderr, flush=True)
+
+    def resub(self):
+        """A missed message: the subscription made again, every book held back till its fresh snapshot comes."""
+        with self.lock:
+            old = self.sid
+            self.sid, self.seq, self.gapped, self.subbed = None, None, None, set()
+            for b in self.books.values():
+                b["ok"] = False
+            self.dirty = True
+        if old is not None:
+            _, err = self.request("unsubscribe", {"sids": [old]}, timeout=10)
+            if err and err.get("code") == "NO_REPLY":
+                raise Closed("no reply from Kalshi to an unsubscribe")
+        self.need_sync = True
+
+    # -- messages
+    def snapshot(self, msg):
+        t = msg.get("market_ticker")
+        if not t:
+            return
+        yes, no = levels(msg, "yes"), levels(msg, "no")
+        tp = top(yes, no)
+        with self.lock:
+            cur = self.books.get(t)
+            self.books[t] = {"yes": yes, "no": no, "top": tp, "ok": True,
+                             "t": cur["t"] if cur and cur["top"] == tp else now_ms()}
+            self.dirty = True
+
+    def delta(self, msg):
+        t = msg.get("market_ticker")
+        with self.lock:
+            b = self.books.get(t)
+            if not b or not b["ok"]:
+                return
+            side = b.get(msg.get("side"))
+            if side is None:
+                return
+            if msg.get("price_dollars") is not None:
+                p = _p(msg["price_dollars"])
+            else:
+                p = _p(float(msg["price"]) / 100)
+            d = float(msg["delta_fp"] if msg.get("delta_fp") is not None else msg.get("delta") or 0)
+            q = side.get(p, 0.0) + d
+            if q > 1e-9:
+                side[p] = q
+            else:
+                side.pop(p, None)
+            tp = top(b["yes"], b["no"])
+            if tp != b["top"]:
+                b["top"], b["t"] = tp, now_ms()
+            self.dirty = True
+
+    def reader(self, ws):
+        """Read every message until the connection ends (Pings answered inside recv)."""
+        try:
+            while not self.stop.is_set():
+                raw = ws.recv(timeout=40)
+                if raw is None:
+                    raise Closed("nothing from Kalshi in 40 s")
+                msg = json.loads(raw)
+                typ, sid, seq = msg.get("type"), msg.get("sid"), msg.get("seq")
+                body = msg.get("msg") if isinstance(msg.get("msg"), dict) else {}
+                take = False
+                with self.lock:
+                    if typ == "subscribed" and body.get("channel") == "orderbook_delta":
+                        self.sid, self.seq, self.gapped = body.get("sid"), None, None
+                    elif sid is not None and sid == self.sid and not self.gapped:
+                        if isinstance(seq, int) and self.seq is not None and seq != self.seq + 1:
+                            # a message missed: some book is wrong; the main loop makes the subscription again
+                            self.gapped = time.time()
+                            print(f"kalshi_live: seq {self.seq} then {seq}: subscribing again", file=sys.stderr, flush=True)
+                        else:
+                            if isinstance(seq, int):
+                                self.seq = seq
+                            take = True
+                if take and typ == "orderbook_snapshot":
+                    self.snapshot(body)
+                elif take and typ == "orderbook_delta":
+                    self.delta(body)
+                if isinstance(msg.get("id"), int):
+                    with self.rcv:
+                        self.replies[msg["id"]] = msg
+                        self.rcv.notify_all()
+                elif typ == "error" or (typ not in ("orderbook_snapshot", "orderbook_delta", "subscribed", "ok",
+                                                    "unsubscribed") and self.odd < 5):
+                    self.odd += 1   # (something not asked for: shown, a few a connection)
+                    print(f"kalshi_live: Kalshi said {raw[:300]}", file=sys.stderr, flush=True)
+        except (Closed, OSError, ValueError, KeyError, TypeError) as e:
+            self.why_closed = str(e).replace("Novig", "Kalshi") if isinstance(e, Closed) else f"{type(e).__name__}: {e}"
+        finally:
+            with self.rcv:
+                self.rcv.notify_all()
+
+    # -- one connection
+    def headers(self):
+        """The upgrade's headers, signed as a REST call is: timestamp + GET + the websocket's path."""
+        ts = str(now_ms())
+        path = urllib.parse.urlsplit(self.url).path or "/"
+        return {"KALSHI-ACCESS-KEY": self.kid, "KALSHI-ACCESS-TIMESTAMP": ts,
+                "KALSHI-ACCESS-SIGNATURE": base64.b64encode(self.sign((ts + "GET" + path).encode())).decode()}
+
+    def session(self):
+        self.set_state("connecting")
+        ws = WS(self.url, self.headers())
+        with self.lock:
+            self.ws, self.id, self.replies, self.why_closed, self.odd = ws, 0, {}, None, 0
+            self.sid, self.seq, self.gapped, self.books, self.subbed = None, None, None, {}, set()
+        self.need_sync = True
+        rt = threading.Thread(target=self.reader, args=(ws,), daemon=True)
+        rt.start()
+        done = threading.Event()
+
+        def writer():   # the file every second (sooner after a change), whatever the main loop is waiting on
+            while not done.is_set():
+                gap = time.time() - self.written
+                if gap >= 1.0 or (self.dirty and gap >= 0.5):
+                    try:
+                        self.write_live()
+                    except OSError as e:
+                        print(f"kalshi_live: could not write the feed file: {e}", file=sys.stderr, flush=True)
+                done.wait(0.1)
+        wt = threading.Thread(target=writer, daemon=True)
+        wt.start()
+        self.up = now_ms()
+        refresh = _num("KALSHI_LIVE_REFRESH_S", 60)
+        try:
+            while not self.stop.is_set() and rt.is_alive():
+                if not self.listed or time.time() - self.listed >= refresh:
+                    self.relist()
+                if self.gapped:
+                    self.resub()
+                if self.need_sync and rt.is_alive():
+                    self.sync()
+                if self.state != "live" and rt.is_alive():
+                    self.set_state("live")
+                time.sleep(0.25)
+        finally:
+            self.ws = None
+            done.set()
+            ws.close()
+            rt.join(timeout=5)
+            wt.join(timeout=5)
+        raise Closed(self.why_closed or "the connection ended")
+
+    def run(self):
+        wait = 5.0
+        ppid = os.getppid()
+
+        def parent():   # the server gone (this process orphaned): stop, so no one is left holding the socket
+            while not self.stop.wait(5):
+                if os.getppid() != ppid:
+                    self.stop.set()
+        threading.Thread(target=parent, daemon=True).start()
+        while not self.stop.is_set():
+            t0 = time.time()
+            try:
+                self.session()
+            except UpgradeRefused as e:
+                why = refused_why(e)
+                self.set_state("down", why)
+                print(f"kalshi_live: {why}", file=sys.stderr, flush=True)
+                # a key Kalshi doesn't take: no point asking every few seconds. A 429: Kalshi asks us to back off.
+                wait = 300.0 if e.code in (401, 403) else max(wait, 60.0 if e.code == 429 else 30.0)
+            except (Closed, OSError) as e:
+                if self.stop.is_set():   # (told to stop: the socket was closed here, nothing to say)
+                    break
+                why = str(e).replace("Novig", "Kalshi")[:200]
+                self.set_state("down", why)
+                print(f"kalshi_live: {why}", file=sys.stderr, flush=True)
+            if time.time() - t0 > 120:
+                wait = 5.0   # it was up a while: try again soon
+            self.stop.wait(wait)
+            wait = min(300.0, wait * 2)
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--stream", action="store_true", help="run the feed until stopped")
+    ap.add_argument("--status", action="store_true", help="print what the feed last wrote")
+    a = ap.parse_args()
+    d = novig.live_dir()
+    if a.status:
+        try:
+            j = json.load(open(os.path.join(d, "kalshi_live_status.json")))
+        except (OSError, ValueError) as e:
+            print(f"no feed file in {d}: {e}")
+            return 1
+        j["age_s"] = round(time.time() - (j.get("at") or 0), 1)
+        print(json.dumps(j, indent=1))
+        return 0
+    if not a.stream:
+        ap.print_help()
+        return 2
+    try:
+        kid, sign = sk._signer()
+    except SystemExit as e:
+        print(f"kalshi_live: {e}", file=sys.stderr)
+        return 2
+    feed = Feed(kid, sign, d)
+    import signal
+
+    def bye(*_):
+        feed.stop.set()
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+    print(f"kalshi_live: watching {len(ALL_SERIES)} series on {feed.url}, listing from {sk.HOST}", file=sys.stderr, flush=True)
+    feed.run()
+    feed.set_state("down", "stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
