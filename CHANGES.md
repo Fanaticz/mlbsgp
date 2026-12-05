@@ -1,5 +1,44 @@
 # Changes
 
+## 2026-12-05 session (Fetch PM: a book that turns the ask away is "busy", not "doesn't have it")
+
+(Max, 12-5, a Compare screenshot of Jonah Coleman's NFL slip, Nix 20+ CMP · 3+ REC, Novig +243, Kalshi +210, Polymarket and
+ProphetX dashes: "I would think all books had this"; then ProphetX's own slip for the same legs at 3.52x: "Px has it")
+
+The server log for that Fetch PM (23:29): `kalshi = 3.10x | polymarket = Polymarket: the combo was not created: 429 The
+server was unable to process your request. | prophetx = ProphetX: refused`. Both books had the legs. Polymarket turned
+the combo away as too many requests while its own pass (Auto-scan) was running on the same key. ProphetX's quote
+endpoint refused it. Both drew the same dash as "this book has no price". ProphetX was "refused" on about half of the
+Fetch PMs in the log since 12-4, NBA included; the log doesn't say whether that was a 403 or a 429.
+
+- **`scan_books.py` `Busy`** (a soft `Unasked`): a Polymarket ask ending in a 429 (after `scan_polymarket.call`'s
+  own retries), or a ProphetX quote `refused` (a 403, or a 429 still there after `scan_prophetx.ask`'s 5/15/30 s
+  waits), is asked again up to `RETRIES` (2) more times, `RETRY_GAP` (10 s) apart, while under `RETRY_BEFORE` (45 s)
+  from the start. That keeps it inside the server's 100 s. Still turned away: soft (any price kept for the slip
+  stays) and marked `again`. The reason now names ProphetX's status ("ProphetX turned the quote away (403): press
+  Fetch PM again in a minute"), so the next log says which it is. A book that did not answer, or could not be
+  asked, is marked `again` too. "No maker answered", "won't combine" and "does not list" are unchanged: plain no price.
+- **`server.js`**: `again` is kept with the book's answer (`nvBooksFetch` → `nvBookPut`) and sent on (`nvBooksOf`, a
+  slip with no signature's `served.books`). Compare (`/api/nba/best`) now puts a book's `again` answer on the line
+  when no price is kept for that book; a kept price, or the board's own row, still comes first.
+- **Pages**: the scanner tabs' panel (`nba_scan.html` `booksPanel`) shows "busy: Fetch PM again · 2m ago" under that
+  book's dash, and Compare's cell (`best.html` `cell`) shows "busy". The full reason is on hover. A book with no
+  price is still a plain dash (Max, 12-2: no need to say "Kalshi doesn't have").
+- Not done: the ProphetX quote is sent to its public site endpoint (`www.prophetx.co/parlay/public/...`, not in its
+  published API) with Python's default user agent. I did not make it pose as a browser to get past the refusals: if
+  ProphetX blocks the server there, that is ProphetX's call. A test request to it from this session was refused by
+  the session's permission check, so whether the refusals are 403s or 429s is still unknown until the next log.
+
+Checked: new `python3 scripts/books_busy_check.py` (ALL BOOKS BUSY CHECKS PASS: Polymarket 429 then priced on the
+second ask; still 429: three asks, soft, again; no time left: one ask; no maker: one ask, plain; ProphetX refused
+then 3.52x; still refused: three asks, the 403 named; won't combine: one ask, plain). The first version of the
+retry was bounded by time only and asked 895 times with the check's 0.05 s gap. It now stops at `RETRIES`.
+`node scripts/fetch_pm_check.js`: a ProphetX `again` answer is on the board's row and on Compare's line. Also
+passing: `poly_adopt_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `compare_line_cap_check.js`,
+`bet_books_e2e.js`, `py_compile`.
+Not checked: the live books; whether two more asks 10 s apart get Polymarket's or ProphetX's price while
+Auto-scan runs; the two pages' "busy" text in a browser.
+
 ## 2026-12-05 session (every slow button: the phone giving up no longer means "no connection")
 
 (Max, 12-5, after the Fetch PM fix below, offered the same for Fetch Pikkit: "Yes. Fix everywhere")

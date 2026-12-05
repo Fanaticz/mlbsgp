@@ -2890,7 +2890,7 @@ function nvBooksOf(league, row, all) {
       if (!out[b] || e.at > out[b].at) out[b] = e;
     }
   }
-  for (const b of Object.keys(out)) { const e = out[b]; out[b] = { x: e.x, why: e.why, at: e.at, ids: e.ids, combo: e.combo, url: e.url, from: e.league }; }
+  for (const b of Object.keys(out)) { const e = out[b]; out[b] = { x: e.x, why: e.why, again: e.again || undefined, at: e.at, ids: e.ids, combo: e.combo, url: e.url, from: e.league }; }
   return out;
 }
 function nvBooksTrim() {
@@ -3983,14 +3983,19 @@ app.get('/api/nba/best', (req, res) => {
     const books = {};
     // the prices kept for these legs, then each board's own row (newer wins)
     for (const o of g.rows) {
-      for (const [b, e] of Object.entries(nvBooksOf(o.league, o.r, true))) if (e.x > 1 && (!books[b] || e.at > books[b].at)) books[b] = Object.assign({}, e);
+      for (const [b, e] of Object.entries(nvBooksOf(o.league, o.r, true))) {
+        if (e.x > 1) { if (!books[b] || !(books[b].x > 1) || e.at > books[b].at) books[b] = Object.assign({}, e); }
+        // a book that has the legs but turned the last ask away (again: a 429, a refusal) is "busy" on the line, not the
+        // plain dash that reads as "doesn't have it" (Max, 12-5: "Px has it"); any price kept for it comes first
+        else if (e.again && !books[b]) books[b] = { why: e.why, again: true, at: e.at };
+      }
     }
     for (const o of g.rows) {
       const b = nvBook4(o.league), at = Math.round((o.r.at || 0) * 1000);
       if (!b) continue;
       if (!b || (books[b] && books[b].board && books[b].at >= at)) continue;
       // a newer price kept for these legs (a Fetch PM since the pass) keeps its price; the row gives what a bet needs
-      const kept = books[b] && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
+      const kept = books[b] && books[b].x > 1 && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
       books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
         b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {},
         // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
@@ -7700,7 +7705,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
       const first = outs[0];
       if (!first.r && !Object.keys(alt).length) return finish(502, { error: first.err });
       const r = { books: Object.assign({}, ...outs.map(o => (o.r && o.r.books) || {})) };
-      for (const b of rest) if (!r.books[b] && first.err) r.books[b] = { why: first.err.slice(0, 200), at: Date.now() / 1000, soft: true };
+      for (const b of rest) if (!r.books[b] && first.err) r.books[b] = { why: first.err.slice(0, 200), at: Date.now() / 1000, soft: true, again: true };
       console.log('[books] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ' (sig ' + (sig || 'none') + '): ' +
         ask.map(b => b + (alt[b] ? ' via ' + alt[b].league : '') + ' = ' + (r.books[b] ? (r.books[b].x > 1 ? r.books[b].x.toFixed(2) + 'x' : String(r.books[b].why || 'no price')) : 'no answer')).join(' | '));
       const sigs = nvSigs(league, row);
@@ -7709,7 +7714,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
         const e = r.books[b];
         if (!e) continue;
         const at = Math.round((e.at || Date.now() / 1000) * 1000);
-        nvBookPut(sigs, b, Object.assign({ at, starts: row.starts || 0, league, key: row.key }, e.x > 1 ? { x: e.x, ids: e.ids, combo: e.combo, url: e.url } : { why: String(e.why || 'no price').slice(0, 200) }), !!e.soft);
+        nvBookPut(sigs, b, Object.assign({ at, starts: row.starts || 0, league, key: row.key }, e.x > 1 ? { x: e.x, ids: e.ids, combo: e.combo, url: e.url } : Object.assign({ why: String(e.why || 'no price').slice(0, 200) }, e.again ? { again: true } : {})), !!e.soft);
         if (b === book && e.x > 1 && row.j > 0 && row.j < 1) {   // its own book, on a board with no ↻: the row's price and EV at the fair value it has
           const j = row.j, x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25;
           Object.assign(row, { slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at: at / 1000 });
@@ -7719,7 +7724,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
       if (book !== 'polymarket') nvPolyAdopt(league, row, r.books.polymarket);
       // a slip with no signature (a leg Novig has no id for, on a slip that is not one player's props) keeps nothing: the answer still shows now
       const served = Object.assign({}, nvServe(league, row, true));
-      if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
+      if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, again: e.again || undefined, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
       finish(200, { row: served, own: ownWhy, asked: ask, now: Date.now() });
     }).catch(e => finish(500, { error: 'the fetch stopped: ' + String((e && e.message) || e).slice(0, 160) }));
 }

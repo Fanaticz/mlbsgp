@@ -33,7 +33,7 @@ const nvRow = (key, player, n) => ({ key, type: 'row', player, team: 'MEM', labe
          { id: U(n + 1), stat: 'reb', line: 9.5, side: 'over', p: 0.22, fair: 354, text: '10+ REB' }] });
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
   'nba:0': { started: now, finished: now, total: 2, done: 2, rows: [nvRow('edey', 'Zach Edey', 1), nvRow('other', 'Pat Other', 3)] } }));
-fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 6.5, at: now / 1000 }, prophetx: { why: 'ProphetX: refused', at: now / 1000 },
+fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 6.5, at: now / 1000 }, prophetx: { why: 'ProphetX turned the quote away (403): press Fetch PM again in a minute', at: now / 1000, soft: true, again: true },
   polymarket: { x: 8.2, at: now / 1000, legs: [{ id: 'aec-nba-edey-pts-9pt5', sell: false }, { id: 'aec-nba-edey-reb-9pt5', sell: false }] } } }));
 
 function boot() {
@@ -90,6 +90,11 @@ const board = () => call('GET', '/api/nba/novig-scan?league=nba');
     ok(e && e.busy === false && !e.why, 'the board\'s read says it ended, with no error: ' + JSON.stringify(e));
     const row = (b.j.rows || []).find(x => x.key === 'edey');
     ok(row && row.books && row.books.kalshi && row.books.kalshi.x === 6.5, 'the board\'s row carries the price that came in');
+    ok(row && row.books && row.books.prophetx && row.books.prophetx.again === true && /403/.test(row.books.prophetx.why),
+      'a book that turned the ask away is marked again on the row (the page says busy, not the plain dash): ' + JSON.stringify(row && row.books && row.books.prophetx));
+    b = await call('GET', '/api/nba/best?sport=nba');
+    const cl = (b.j.rows || []).find(x => x.player === 'Zach Edey');
+    ok(cl && cl.books && cl.books.prophetx && cl.books.prophetx.again === true, 'and on Compare\'s line');
 
     // ---- 4. nothing running: the other slip is fetched ----
     r = await call('POST', '/api/nba/books-fetch', { league: 'nba', wide: false, key: 'other' });

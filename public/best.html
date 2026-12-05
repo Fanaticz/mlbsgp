@@ -500,7 +500,8 @@ function hrefOf(c, b, e) {
 const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`} title="Open on ${BK[b]}">${text}</a>` : text; };
 function cell(c, b, top) {
   const e = c.books && c.books[b], p = fairP(c);
-  if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small></small></div>`;
+  // (a book that has the legs but turned the ask away for now, a 429 or a refusal, says "busy": Max, 12-5, "Px has it")
+  if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small>${e && e.again ? "busy" : ""}</small></div>`;
   // On a phone the best price is its price alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m
   // doesn't belong there either"): its EV is the Best EV column's. On a PC every box has its EV (Max, 12-3: "on PC, its fine to show the EV % for each book under"). The others keep their EV under the price. How long
   // ago a price was asked is on hover; one over 30 minutes old is dimmed.

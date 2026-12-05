@@ -63,6 +63,19 @@ class Unasked(No):
     keeps the book's last price for the slip in place of it. So is a book that failed or did not answer."""
 
 
+class Busy(Unasked):
+    """The book has the legs but turned the ask away for now (Max, 12-5: "I would think all books had this": a Nix 20+
+    CMP and Coleman 3+ REC slip was a dash on Polymarket, "the combo was not created: 429", and on ProphetX,
+    "refused", while Polymarket's own pass ran on the same key). Soft, and marked "again": the page says to ask again,
+    instead of the dash that means the book has no price."""
+
+
+T0 = time.time()       # when this script started: the server gives the books 100 s, and price() 75
+RETRY_BEFORE = 45      # a book turned away is asked again only while this many seconds have not gone by
+RETRY_GAP = 10         # seconds between those asks
+RETRIES = 2            # and at most this many more asks
+
+
 def side_of(L):
     return L.get("side") or ("under" if L.get("yes") is False or L.get("sell") else "over")
 
@@ -371,7 +384,14 @@ def on_polymarket(row, own, gen, find):
         return {"ids": [L["id"] for L in legs]}
     if not (os.environ.get("POLYMARKET_KEY_ID", "").strip() and os.environ.get("POLYMARKET_SECRET_KEY", "").strip()):
         raise Unasked("Polymarket's key is not on the server")
-    p, why = P.ask({"legs": legs}, argparse.Namespace(stake=ASK.stake, wait=ASK.wait, polls=1))
+    for n in range(RETRIES + 1):
+        p, why = P.ask({"legs": legs}, argparse.Namespace(stake=ASK.stake, wait=ASK.wait, polls=1))
+        busy = not p and bool(re.search(r"\b429\b", str(why or "")))   # (scan_polymarket.call has retried it already)
+        if not busy or n == RETRIES or time.time() - T0 + RETRY_GAP > RETRY_BEFORE:
+            break
+        time.sleep(RETRY_GAP)
+    if busy:
+        raise Busy("Polymarket was busy (too many requests): press Fetch PM again in a minute")
     if not p:
         raise No("Polymarket: " + str(why or "no maker answered"))
     # legs: the markets and sides asked, so the server can put a slip asked off another book's row on Polymarket's own
@@ -409,7 +429,13 @@ def on_prophetx(row, own, gen, find):
     ids = [L["id"] for L in c["legs"]]
     if find:
         return {"ids": ids}
-    got, why = X.ask(c, ASK.stake)
+    for n in range(RETRIES + 1):
+        got, why = X.ask(c, ASK.stake)
+        if got or why != "refused" or n == RETRIES or time.time() - T0 + RETRY_GAP > RETRY_BEFORE:
+            break
+        time.sleep(RETRY_GAP)
+    if not got and why == "refused":
+        raise Busy(f"ProphetX turned the quote away ({X._LAST.get('st') or 'refused'}): press Fetch PM again in a minute")
     if not got:
         raise No("ProphetX: " + str(why or "no maker answered"))
     return {"x": X.slip_x(got[0]), "ids": ids}
@@ -429,11 +455,11 @@ def price(row, own, league, ask, find=False):
                 raise No(f"{NAME[b]} gave no price")
             out[b] = dict(got, at=time.time())
         except No as e:
-            out[b] = dict({"why": str(e), "at": time.time()}, **({"soft": True} if isinstance(e, Unasked) else {}))
+            out[b] = dict({"why": str(e), "at": time.time()}, **({"soft": True} if isinstance(e, Unasked) else {}), **({"again": True} if isinstance(e, Busy) else {}))
         except SystemExit as e:   # a script's own stop (a key refused, a market list unread)
             out[b] = {"why": f"{NAME[b]}: {e}"[:200], "at": time.time(), "soft": True}
         except Exception as e:  # noqa: BLE001  one book's failure is that book's answer, not the others'
-            out[b] = {"why": f"{NAME[b]} could not be asked ({type(e).__name__}: {e})"[:200], "at": time.time(), "soft": True}
+            out[b] = {"why": f"{NAME[b]} could not be asked ({type(e).__name__}: {e})"[:200], "at": time.time(), "soft": True, "again": True}
 
     ts = [threading.Thread(target=one, args=(b,), daemon=True) for b in ask if b in ON]
     for t in ts:
@@ -443,7 +469,7 @@ def price(row, own, league, ask, find=False):
         t.join(max(0.0, end - time.time()))
     for b in ask:
         if b in ON and b not in out:
-            out[b] = {"why": f"{NAME[b]} did not answer", "at": time.time(), "soft": True}
+            out[b] = {"why": f"{NAME[b]} did not answer", "at": time.time(), "soft": True, "again": True}
     return out
 
 
