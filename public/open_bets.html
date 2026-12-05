@@ -416,6 +416,7 @@ function pkSaid(j) {
   if (j.saved) p.push(`<b>${n(j.saved, "new Novig bet", "new Novig bets")}</b>`);
   if (j.updated) p.push(`${n(j.updated, "bet", "bets")} brought up to date`);
   if (j.dropped) p.push(`${n(j.dropped, "old imported bet", "old imported bets")} removed`);
+  if (j.unbet) p.push(`${n(j.unbet, "“I bet” note", "“I bet” notes")} Pikkit never had after 24 hours, removed`);
   if (j.unnamed) p.push(`${n(j.unnamed, "bet", "bets")} on a book Pikkit did not name, left for the next sync`);
   if (j.cut) p.push(`the rest at the next sync (Pikkit's limit on asks)`);
   if (Number.isFinite(j.history)) p.push(`reading your Pikkit history, ${j.history.toLocaleString()} bets in`);

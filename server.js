@@ -4825,7 +4825,8 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
   for (const x of board) { const k = slipSig(x.row), had = k && newestOf.get(k); if (k && (x.row.fair_x > 1 || (x.row.j > 0 && x.row.j < 1)) && (!had || (x.row.at || 0) > (had.row.at || 0))) newestOf.set(k, x); }
   const onBoard = (league, key) => { const hit = board.filter(x => x.league === league && x.row.key === key).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0]; return hit ? hit.row : null; };
   // A note is open until about five hours after its game starts (a day after it was saved where it has no start), as on the scanner page.
-  const live = (Array.isArray(notes) ? notes : []).filter(b => b && typeof b === 'object' && Number(b.stake) > 0 &&
+  const unbet = (nvLb().pikkit && nvLb().pikkit.unbet) || {};   // (a note let go, Pikkit never having had it: nvPikkitUnbet)
+  const live = (Array.isArray(notes) ? notes : []).filter(b => b && typeof b === 'object' && Number(b.stake) > 0 && !unbet['n:' + b.id] &&
     (Number(b.starts) > 0 ? Number(b.starts) + 5 * 3600000 : Number(b.at) + 86400000) > now).slice(0, 400);
   let kalshi = { read: false, error: null, at: 0 };
   const taken = new Set();   // notes that are a Kalshi position's own record
@@ -5168,6 +5169,7 @@ function nvLedgerNote(b) {
   const flag = b.flag === true && stake === 0;
   if (!((stake > 0 || flag) && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
   const had = nvLb().ledger[id];
+  if (!had && nvLb().pikkit && nvLb().pikkit.unbet && nvLb().pikkit.unbet[id]) return false;   // let go: Pikkit never had it (nvPikkitUnbet)
   // a Bet button note from before the notes said so: the same bet, to the minute, is already in from the button
   // (on any board: a Ladder row's Kalshi buy is a button entry too)
   if (!had && Object.values(nvLb().ledger).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
@@ -6502,13 +6504,42 @@ async function nvPikkitSync() {
   out.matched = gone.length;
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
-  if (out.folded || out.dropped) nvLedgerSave();
+  out.unbet = nvPikkitUnbet(read.bets, rows, recent, cut, now);
+  if (out.folded || out.dropped || out.unbet) nvLedgerSave();
   out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
   out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full; out.cut = cut; out.history = pk.backfilled ? null : pk.backOff || 0;
   delete out.kalshi; delete out.kalshiIn;
   nvLb().pikkit.synced = now; nvLb().pikkit.cut = cut; nvLb().pikkit.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
   return out;
+}
+// "I bet" notes Pikkit never had (Max, 12-5: "if I click I bet and after 24 hours it can't find a match, you can
+// delete it. I prob didn't bet it"): a Novig or ProphetX note made over 24 hours ago, matched to no bet of Pikkit's
+// and given no result by hand, is let go. Only after a sync that read past the note's time and was not cut short,
+// with every book of what it read named (a bet of a book not named could be the note's). And against every bet the
+// sync read, any league, single or parlay (not only the ones kept): a note of a bet another tool keeps is not let
+// go. The note's id is kept with the session (pikkit.unbet, two weeks), so the device sending it again (it keeps
+// its notes three days past the game) does not bring it back (nvLedgerNote).
+const NV_UNBET_MS = 24 * 3600 * 1000, NV_UNBET_KEEP = 14 * 24 * 3600 * 1000;
+function nvPikkitUnbet(bets, rows, recent, cut, now) {
+  const pk = nvLb().pikkit, books = pk.books || {}, un = pk.unbet || (pk.unbet = {});
+  for (const k of Object.keys(un)) if (!(un[k] > now - NV_UNBET_KEEP)) delete un[k];
+  if (cut || rows.some(r => r && r.institution_id && !books[r.institution_id])) return 0;
+  // how far back the week's read went: to the account's first bet, or to its oldest bet read (Pikkit's time for a
+  // bet is when it saw it, at or after the note's)
+  const idAt = r => (/^[0-9a-f]{24}$/.test(String(r && r._id)) ? parseInt(r._id.slice(0, 8), 16) * 1000 : Infinity);
+  const from = recent.next === null ? 0 : Math.min(...recent.map(idAt));
+  if (!Number.isFinite(from)) return 0;
+  const ids = [];
+  for (const n of Object.values(nvLb().ledger)) {
+    if (!n || n.via !== 'note' || !NV_PK_SYNC.has(n.book) || n.xid || n.res || !(n.at >= from) || !(n.at < now - NV_UNBET_MS)) continue;
+    if (bets.some(e => nvSameBet(n, e))) continue;
+    console.log('[pikkit] "I bet" note not found on Pikkit after 24 h, let go' + nvPkWho() + ': ' + n.book + ' ' + n.player + ' · ' + (n.label || '') + ' · $' + n.stake + ' · ' + new Date(n.at).toISOString());
+    un[n.id] = now; ids.push(n.id);
+    delete nvLb().ledger[n.id];
+  }
+  if (ids.length) { nvDbDrop(ids); nvLb().review.at = 0; }
+  return ids.length;
 }
 app.post('/api/nba/pikkit-sync', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;

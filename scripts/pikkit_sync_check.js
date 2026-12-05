@@ -10,6 +10,9 @@
 //   4. a new session's history (25 pages), the budget running out on its third page: the two pages read are kept,
 //      and where it stopped (before: the sync failed whole and the next began again at the first page)
 //   5. the next sync goes on from there, 8 pages a sync
+//   6. "I bet" notes (Max, 12-5: "after 24 hours it can't find a match, you can delete it"): one Pikkit has is
+//      matched; one Pikkit never had, made 30 h ago, is let go and not brought back when the device sends it again;
+//      one made 2 h ago, one graded by hand, and one whose bet Pikkit has in a league not kept (Novig NHL) stay
 // Expected final line: "PIKKIT SYNC CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
@@ -31,7 +34,7 @@ const BET = { _id: hex24(Date.now() - 26 * 3600000, 'px1'), type: 'parlay', inst
   picks: [pick('Over 20.5 · Nickeil Alexander-Walker Points'), pick('Over 3.5 · Nickeil Alexander-Walker Threes')] };
 // the account's history, newest first: the bet above, then 499 older ones (10 days back and more)
 const HIST = [BET].concat(Array.from({ length: 499 }, (_, i) => Object.assign({}, BET, { _id: hex24(Date.now() - (10 * 24 + i) * 3600000, 'old' + i), amount: 10 + (i % 7), profit: 20 })));
-let asks = 0;
+let asks = 0, FRONT = [];   // FRONT: bets ahead of the history (test 6)
 const offsets = [];   // the offset of each unfiltered /user/bets ask
 const pk = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -44,7 +47,7 @@ const pk = http.createServer((req, res) => {
     if (u.searchParams.get('f1')) return send(200, []);
     const off = Number(u.searchParams.get('offset')) || 0;
     offsets.push(off);
-    return send(200, HIST.slice(off, off + Number(u.searchParams.get('limit') || 20)));
+    return send(200, FRONT.concat(HIST).slice(off, off + Number(u.searchParams.get('limit') || 20)));
   }
   if (u.pathname.startsWith('/bet/')) return send(200, { bet_details: [{ value: 'institution', display_name: 'ProphetX' }], bet_info: { events: [{ event_info: { league: 'NBA' }, picks: [{ linking_context: { league: NBA } }] }] } });
   send(404, { message: 'not here' });
@@ -54,6 +57,7 @@ const pk = http.createServer((req, res) => {
 // a redeploy would leave them (pikkit_limits.json: [when, read-ahead?]).
 function boot(port, sent, extra, opt) {
   const dir = (opt && opt.dir) || fs.mkdtempSync(path.join(os.tmpdir(), 'pikkit-sync-'));
+  if (opt && opt.ledger) fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify(opt.ledger));
   if (!(opt && opt.dir)) fs.writeFileSync(path.join(dir, 'pikkit_session.json'), JSON.stringify(Object.assign({ sid: SID, at: Date.now(), backfilled: Date.now(), lgv: 5, books: {}, leagues: {} }, opt && opt.session)));
   fs.writeFileSync(path.join(dir, 'pikkit_limits.json'), JSON.stringify({ hold: 0, cap: 60, capAt: Date.now(), n429: 0, at429: 0, sent }));
   fs.chmodSync(STUB, 0o755);
@@ -136,6 +140,39 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     const back5 = offsets.slice(1);   // (the first: the week's page)
     ok(r5.s === 200 && back5[0] === 40 && back5.length === 8 && r5.j.history === 200, 'the next sync goes on from 40 (' + back5.join(',') + '; ' + r5.j.history + ' in)');
     ok((await pxBets(p)).length === 200, 'the bets of those pages are kept (' + (await pxBets(p)).length + ')');
+    stop(p); p = null;
+
+    // 6. "I bet" notes, 24 hours on
+    const NHL = '5fc19b4e542917b3cedce72e', H = 3600000, now6 = Date.now();
+    FRONT = [{ _id: hex24(now6 - 29 * H, 'nhl1'), type: 'parlay', institution_id: 'inst-nv', odds: 8.55, is_sgp: true, status: 'PLACED', amount: 50, profit: null,
+      picks: [Object.assign(pick('Over 1.5 · Matthew Schaefer Points'), { linking_context: { league: NHL, event: 'ev9' } }), Object.assign(pick('Over 1.5 · Mathew Barzal Points'), { linking_context: { league: NHL, event: 'ev9' } })] }];
+    const note = (id, o) => Object.assign({ id, book: 'prophetx', via: 'note', board: 'pxnba', lg: 'nba', stake: 100, x: 4.35, label: 'note ' + id, starts: now6 - 20 * H }, o);
+    const L6 = {
+      'n:match1': note('n:match1', { at: now6 - 26 * H - 5 * 60000, player: 'Nickeil Alexander-Walker', x: 3.05, stake: 146,
+        legs: [{ stat: 'pts', line: 20.5, side: 'over' }, { stat: 'tpm', line: 3.5, side: 'over' }] }),
+      'n:never1': note('n:never1', { at: now6 - 30 * H, player: 'Jalen Brunson', legs: [{ stat: 'pts', line: 24.5, side: 'over' }, { stat: 'ast', line: 6.5, side: 'over' }] }),
+      'n:young1': note('n:young1', { at: now6 - 2 * H, player: 'Stephon Castle', legs: [{ stat: 'pts', line: 17.5, side: 'over' }, { stat: 'reb', line: 5.5, side: 'over' }] }),
+      'n:hand01': note('n:hand01', { at: now6 - 30 * H, player: 'Dylan Harper', legs: [{ stat: 'pts', line: 17.5, side: 'over' }], res: 'lost', pnl: -100, graded: 'hand' }),
+      'n:nhl001': note('n:nhl001', { at: now6 - 29 * H - 10 * 60000, book: 'novig', board: 'nhl', lg: 'nhl', player: 'Matthew Schaefer + Mathew Barzal', legs: [], x: 8.55, stake: 50 }),
+    };
+    p = boot(port0 + 5, [], {}, { ledger: L6, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA', [NHL]: 'NHL' } } });
+    await up(p);
+    const r6 = await call(p, 'POST', '/api/nba/pikkit-sync');
+    const ids6 = new Map(((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).map(b => [b.id, b]));
+    ok(r6.s === 200 && r6.j.unbet === 1, 'one note let go (' + r6.s + ', ' + r6.j.unbet + (r6.j.error ? ': ' + r6.j.error : '') + ')');
+    ok(!ids6.has('n:never1'), '... the one Pikkit never had, made 30 h ago');
+    ok(ids6.has('n:match1') && ids6.get('n:match1').res === 'won', 'the one Pikkit has is matched, and won (' + (ids6.get('n:match1') || {}).res + ')');
+    ok(ids6.has('n:young1') && ids6.has('n:hand01') && ids6.has('n:nhl001'), 'kept: made 2 h ago, graded by hand, and the Novig NHL one Pikkit has');
+    const re = await call(p, 'POST', '/api/nba/bet-ledger');   // (the device sending its notes again)
+    await fetch(`http://127.0.0.1:${p.port}/api/nba/bet-ledger`, { method: 'POST', headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes: [{ id: 'never1', at: now6 - 30 * H, stake: 100, x: 4.35, player: 'Jalen Brunson', board: 'pxnba', key: 'k1', label: 'note never1' }] }) });
+    const back6 = ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).some(b => b.id === 'n:never1');
+    ok(re.s === 200 && !back6, 'sent again by the device, it does not come back');
+    ok(/not found on Pikkit after 24 h, let go: prophetx Jalen Brunson/.test(p.out), '... and the log says which note went');
+    const ob = await fetch(`http://127.0.0.1:${p.port}/api/nba/open-bets`, { method: 'POST', headers: { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bets: [{ id: 'never1', at: now6 - 30 * H, starts: now6 + 48 * H, stake: 100, x: 4.35, player: 'Jalen Brunson', board: 'pxnba', key: 'k1', label: 'note never1' }] }) }).then(r => r.json()).catch(e => ({ error: e.message }));
+    const shown = JSON.stringify(ob).includes('Jalen Brunson');
+    ok(ob && !ob.error && !shown, 'nor on My bets, its game days off (' + (ob.error || (shown ? 'shown' : 'not shown')) + ')');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');

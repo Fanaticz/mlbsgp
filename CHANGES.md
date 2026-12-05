@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-05 session ("I bet" notes Pikkit never had, let go after 24 hours)
+Max, 12-5: "So if I click I bet and after 24 hours it can't find a match, you can delete it. I prob didn't bet it.
+Is it smart enough to understand that". It was not: a note Pikkit never matched stayed in the ledger with no result.
+
+- `server.js` `nvPikkitUnbet` (run by each Pikkit sync, after the notes are matched): a Novig or ProphetX "I bet"
+  note made over 24 hours ago (`NV_UNBET_MS`), not matched to a bet of Pikkit's and with no result set by hand, is
+  let go from the ledger and the database. The log names each one. It runs only when the sync:
+  - was not cut short by Pikkit's budget;
+  - had every book in what it read named (a bet on a book not named could be the note's);
+  - read back past the note's time (the week's read went back that far, or reached the account's first bet).
+  The note is checked against every bet the sync read, any league, single or parlay, not only the ones kept. So a
+  note of a bet Pikkit has that this tool doesn't keep (Novig NHL, say) is not let go.
+- The device keeps its notes until three days past the game and sends them again. A note let go is remembered
+  with the session for two weeks (`pikkit.unbet`), so `nvLedgerNote` doesn't take it back and `nvOpenBets` doesn't
+  show it on My bets.
+- `public/open_bets.html`: the sync's line says how many notes went.
+- **Checked**: `node scripts/pikkit_sync_check.js`, new part 6. Of five notes, the 30-hour-old one Pikkit never had
+  goes and is named in the log. The one Pikkit has is matched and won. Kept: one made 2 hours ago, one graded by
+  hand, and a Novig NHL note whose bet Pikkit has. Sent again by the device, the deleted note doesn't come back, and
+  My bets doesn't show it. With the match against every bet turned off the NHL note goes, without the memory the
+  note comes back, and without the My bets filter it is shown: each fails the check. `bet_books_e2e.js`,
+  `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_grade_check.js` and `paper_check.js` pass.
+- **Not checked**: against Pikkit itself. A real bet whose Pikkit copy can't be matched to the note (its legs worded
+  so the two don't compare, and the price more than 3% apart) would be let go. Pikkit's own copy of it stays.
 ## 2026-12-05 session (paper account: SAS @ DAL tickets void, and four tickets on one bet)
 Max, 12-5: four Kalshi SAS @ DAL tickets of 12-4 on My bets show VOID, "a push, or a leg not found". Then "didn't
 that break the rules? 4-5 bets on the same bet practically".
