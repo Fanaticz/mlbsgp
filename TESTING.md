@@ -28,6 +28,10 @@ python3 scripts/nhl_tonight_check.py
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
 node scripts/compare_line_cap_check.js
 
+# Compare: which slip a tracker's bet (Pikkit, an export file) is shown on (best.html legSig / fileHit), by its legs with
+# their lines. Node only, no browser. Expected final line: "ALL COMPARE FILE HIT CHECKS PASS"
+node scripts/compare_file_hit_check.js
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

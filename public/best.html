@@ -378,7 +378,13 @@ function posHit(h, c) {
   return !!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk));
 }
 const noteHit = (b, c) => !!b.key && ((c.board === b.board && c.key === b.key) || Object.values(c.books || {}).some(e => e && e.board === b.board && e.key === b.key));
-const fileHit = (b, c) => !!b.label && plain(legText(b.label)) === plain(legText(c.label));
+// (by each leg's line too, as the main tab's sigOf: plain() drops the numbers, so a 15+ PTS · 3+ REB bet was put on the
+// card's first PTS + REB slip, 16+ PTS · 4+ REB; Max, 12-5, Scoot Henderson's two ProphetX bets: "Won't bet")
+const legSig = (s, who) => { const n = String(who || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return String(legText(s || "")).split(" · ").map(t => { let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (n) x = x.split(n).join(" ");
+    return x.replace(/[^a-z0-9.+ ]/g, " ").replace(/\s+/g, " ").trim(); }).filter(Boolean).sort().join("|"); };
+const fileHit = (b, c) => { const a = legSig(b.label, b.player); return !!a && a === legSig(c.label, b.player); };
 // Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
 const ONSLIP = new Map();
 // A slip's bets on one line (Max, 12-5: "it's busy. To many bets. Looks bad": four "In:" lines on Clingan's slip):

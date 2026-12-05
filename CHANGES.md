@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-05 session (Compare: a tracker's bet on the wrong slip)
+
+(Max, 12-5, Compare's Scoot Henderson card, with Pikkit's two ProphetX bets on him: "Won't bet")
+
+The card's best slip, 16+ PTS · 4+ REB on ProphetX at +354, said "In: $200 at +246 · ProphetX · 2 bets", and its stake
+box and I bet button were at $0. The two bets were 15+ PTS · 3+ REB ($100 at +265) and 14+ PTS · 3+ REB ($100 at +227),
+neither on the card.
+
+- **What it was**: `fileHit` in `public/best.html` puts a tracker's bet (Pikkit, an export file: `file` on
+  `/api/nba/kalshi-positions`) on the slip with the same legs. It compared the two labels through `plain()`, which keeps
+  letters only. "15+ PTS · 3+ REB" and "16+ PTS · 4+ REB" both came out "pts reb", so every PTS + REB bet on a player
+  went on his first PTS + REB slip.
+- **Now** it compares `legSig`: each leg's text with its line, sorted, the player's name taken out. This is the main
+  tab's `sigOf` (`nba_scan.html`). A bet whose legs are on no slip of the card is in the header's total and on no slip,
+  as the 12-4 rule says.
+- **The $0 is unchanged.** The stake is the slip's QK less what is in on the player, on every slip of his ("One name,
+  one QK $", 11-28). On Scoot that is $499.95 (the $200 at ProphetX, $150 at Novig, $149.95 at Kalshi) against a QK of
+  $269, so the box is still $0 with the bets on the right slips. A typed stake still works.
+
+Checked: new `node scripts/compare_file_hit_check.js` (Scoot's two bets on no slip of the card, where before both went
+on 16+ PTS · 4+ REB; the same legs in either order on their slip; a three-leg bet on the three-leg slip; one leg is
+no slip; a two-skater NHL bet by each leg's skater): ALL COMPARE FILE HIT CHECKS PASS. `node
+scripts/compare_line_cap_check.js`: ALL COMPARE LINE CAP CHECKS PASS. Not checked: on Max's phone with the live
+Pikkit sync, and the Kalshi and Novig bets' own placement (they match by ticker or note key, not by this).
+
 ## 2026-12-05 session (Compare: one NHL card per line)
 
 (Max, 12-5, after the cap per line below: "Group them like that. Like the headers.")
