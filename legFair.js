@@ -7,16 +7,14 @@
 // So: every leg a board has priced is kept here by sport, player, stat, line and side, the newest read winning
 // (build). A slip whose leg is older than the newest read of it is priced again at that read (reprice), its joint
 // moved as the scanner's own refresh moves it (scan.refair: two legs at the r that gave the slip's joint, three or
-// more by the legs' move, never above the least likely leg). A leg that moved more than GAP (3 points of chance,
-// sharp.py's) marks the slip `legMoved`: the page holds its Bet button, and the server refuses a bet on it, until
-// it is priced again.
+// more by the legs' move, never above the least likely leg). It is simply shown at the new fair value and EV, with
+// nothing held (Max, 12-5: "I don't like the yellow leg moved. Why can't we just update it if the FV changes?").
 //
 // What is kept: a player's own prop on a line (points, rebounds, ... receptions, yards), from a board that isn't a
 // wide-book one. Not a leg read off another line (L.from: scan_kalshi.shift_leg), nor one held at an old price
 // (src "held"), nor a teammate's leg named by last name alone, nor a game line. Those are priced as they were.
 'use strict';
 
-const GAP = 0.03;          // more than this between a slip's leg and its newest read: the slip waits for a Rescan
 const MOVE = 0.0005;       // under this a leg is the same price (rounding)
 const KELLY = 0.25;        // the rows' own quarter Kelly (scan.finish, scan_kalshi.finish)
 const STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk',
@@ -133,7 +131,7 @@ function reprice(sport, row, idx) {
   if (!(j > 1e-6 && j < 1 - 1e-6)) return { row, moved: [] };
   // EV and stake at the price the row was asked, as scan.finish works them out (the fair value as shown)
   const fair = american(j), p = prob(fair), out = Object.assign({}, row);
-  out.legs = row.legs.map((L, i) => (now[i] === Number(L.p) ? L : Object.assign({}, L, { p: now[i], fair: american(now[i]), was: Number(L.p) })));
+  out.legs = row.legs.map((L, i) => (now[i] === Number(L.p) ? L : Object.assign({}, L, { p: now[i], fair: american(now[i]) })));
   Object.assign(out, { j, fair, fair_x: 1 / p });
   const unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
   const at = x => { const b = x - 1; return b > 0 ? { ev: p * x - 1, qk: Math.max(0, (p * b - (1 - p)) / b) * KELLY * 100 } : null; };
@@ -146,9 +144,9 @@ function reprice(sport, row, idx) {
     if (b + '_ev' in row) out[b + '_ev'] = e.ev;
     if (b + '_qk' in row) out[b + '_qk'] = e.qk;
   }
-  out.legfair = { was: { j: Number(row.j), fair: row.fair, ev: row.ev }, moved, gap: Math.max(...moved.map(m => Math.abs(m.now - m.was))) };
-  if (out.legfair.gap > GAP) out.legMoved = true;
+  // what it was, for a check or a look at the data; the pages show only the new numbers
+  out.legfair = { was: { j: Number(row.j), fair: row.fair, ev: row.ev }, moved };
   return { row: out, moved };
 }
 
-module.exports = { GAP, build, reprice, legKey, legPlayer, joint, moveJoint };
+module.exports = { build, reprice, legKey, legPlayer, joint, moveJoint };

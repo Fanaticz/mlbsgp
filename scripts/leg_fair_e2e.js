@@ -4,8 +4,8 @@
 // Isaiah Likely's U4.5 receptions · U49.5 yards on Kalshi, priced 15 minutes ago with receptions at -107, and
 // U4.5 receptions · U50.5 yards on Novig, priced 10 minutes ago with receptions at +144 (the books had moved). No
 // network, no real key.
-// The Kalshi slip must come back at +144 on its receptions leg, its EV with it, held (legMoved), and its Bet refused;
-// the Novig slip as it was; the board files untouched.
+// The Kalshi slip must come back at +144 on its receptions leg, its EV with it, nothing held (Max, 12-5: "Why can't
+// we just update it if the FV changes?"); its Bet sent at that leg; the Novig slip as it was; the board files untouched.
 // Expected final line: "ALL LEG FAIR E2E CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -70,24 +70,25 @@ async function call(method, url, body) {
     const k = rows.find(x => x.books && x.books.kalshi), n = rows.find(x => x.board === 'nfl');
     ok(rows.length === 2 && k && n, 'two lines for Likely: the Kalshi slip and the Novig slip');
     const rec = k && k.legs.find(L => L.stat === 'rec');
-    ok(rec && Math.abs(rec.p - np[0]) < 1e-12 && Math.abs(rec.was - kp[0]) < 1e-12, `the Kalshi slip's U4.5 REC is the newer read, +144 (was ${rec && rec.was})`);
+    ok(rec && Math.abs(rec.p - np[0]) < 1e-12 && rec.fair === 144, `the Kalshi slip's U4.5 REC is the newer read, +144 (${rec && rec.fair})`);
     const want = F.joint(0.87, np[0], kp[1]);
     ok(k && Math.abs(k.j - want) < 2e-4, `its joint moved at r 0.87: ${k && k.j.toFixed(4)} (was ${kj.toFixed(4)})`);
     const ev = k ? (1 / k.fair_x) * 2.68 - 1 : null;
     ok(ev !== null && ev < 0.05, `its EV at Kalshi's 2.68x: ${ev && (100 * ev).toFixed(1)}% (was ${(100 * (kj * 2.68 - 1)).toFixed(1)}%)`);
-    ok(k && k.legMoved === true && k.legfair && k.legfair.moved.length === 1, 'held: a leg moved over 3 points');
-    ok(n && n.j === nj && !n.legMoved && !n.legfair, 'the Novig slip (the newer read) is as it was');
+    ok(k && !('legMoved' in k) && k.legfair && k.legfair.moved.length === 1, 'not held: just the new numbers');
+    ok(n && n.j === nj && !n.legfair, 'the Novig slip (the newer read) is as it was');
 
     r = await call('GET', '/api/nba/novig-scan?league=kalshinflall&min=-100');
     const kb = (r.j.rows || []).find(x => x.key === kal.key);
-    ok(kb && kb.legMoved && Math.abs(kb.j - want) < 2e-4, 'the Kalshi NFL tab shows the same: repriced and held');
+    ok(kb && Math.abs(kb.j - want) < 2e-4, 'the Kalshi NFL tab shows the same fair value');
     ok(kb && kb.ev < 0.05, `and its own EV with it: ${kb && (100 * kb.ev).toFixed(1)}%`);
 
     fs.writeFileSync(LOG, '');
     r = await call('POST', '/api/nba/kalshi-bet', { league: 'kalshinfl', wide: false, key: kal.key, stake: 50, x: 2.68 });
-    ok(r.s === 409 && r.j.legMoved && /moved from −107 to \+144/.test(r.j.error || ''), 'Kalshi\'s Bet is refused: ' + (r.j.error || r.s));
-    const asked = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8') : '';
-    ok(!/--bet/.test(asked), 'and nothing was sent to buy it');
+    ok(r.s !== 409 || !/moved/.test(r.j.error || ''), 'Kalshi\'s Bet is not held for the move (' + r.s + ' ' + (r.j.error || '') + ')');
+    const sent = (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8') : '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).find(x => (x.args || []).includes('--bet'));
+    ok(sent && Math.abs(sent.ps[0] - np[0]) < 1e-12 && Math.abs(sent.j - want) < 2e-4 && !sent.legfair,
+      'the bet process gets the slip at the newer read: ' + JSON.stringify(sent && { ps: sent.ps, j: sent.j }));
 
     await sleep(6000);   // a save, if any, has landed
     const disk = JSON.parse(fs.readFileSync(path.join(dir, 'novig_scan_boards.json'), 'utf8'));

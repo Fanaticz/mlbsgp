@@ -64,7 +64,10 @@ elif script == "scan_books.py" or "--requote" in args:
 elif "--bet" in args:
     got = json.load(sys.stdin)
     stake = got.get("stake")
-    note(stdin=stake, legs=[[L.get("id"), bool(L.get("sell"))] for L in (got.get("row") or {}).get("legs") or []])
+    brow = got.get("row") or {}
+    # ps / j: the slip as the server sent it (scripts/leg_fair_e2e.js: at its legs' newest reads)
+    note(stdin=stake, legs=[[L.get("id"), bool(L.get("sell"))] for L in brow.get("legs") or []],
+         ps=[L.get("p") for L in brow.get("legs") or []], j=brow.get("j"), legfair="legfair" in brow)
     if os.environ.get("STUB_BETS"):
         with open(os.environ["STUB_BETS"], "a") as f:
             f.write(f"{acct or 'owner'}\n")

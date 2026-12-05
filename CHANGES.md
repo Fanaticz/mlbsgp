@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-05 session (One fair value a leg: no hold, just the new numbers)
+
+(Max, 12-5, on the "⚠ leg moved" hold: "I don't like the yellow leg moved. Why can't we just update it if the FV
+changes?")
+
+- **No hold, no mark.** A slip whose leg has a newer read on another board is shown at that read, with its fair
+  value, EV and stake worked out again, and nothing else: no "⚠ leg moved", no "was −107", no Rescan note in place of
+  the Bet button (`best.html`), no "⚠ moved" / "↺" on the boards (`nba_scan.html`). `legFair.js` no longer sets
+  `legMoved` (its `GAP` is gone); `legfair.moved` stays on the served row as data only.
+- **The Bet routes no longer refuse it** (`nvLegMovedWhy` removed). `/api/nba/kalshi-bet` and `/api/nba/poly-bet` send
+  the bet process the slip at its legs' newest reads (new `nvBetRow`): the process reads each leg again off the books
+  as before, and a leg it holds where no book is tight keeps the newest fair value any board has, not the row's older
+  one.
+- `scripts/fixtures/kalshi_group_stub.py`: its `--bet` log line also has the slip's leg chances and joint as sent.
+
+Checked: `node scripts/leg_fair_check.js` (PASS), `node scripts/leg_fair_e2e.js` (ALL LEG FAIR E2E CHECKS PASS: the
+Kalshi slip at +144 and +2.3%, not held, its Bet sent with U4.5 REC at 0.410 and the joint 0.382).
+Not checked: the pages in a browser after the marks came out.
+
 ## 2026-12-05 session (One fair value a leg: the same leg reads the same on every board)
 
 (Max, 12-5, a Compare screenshot of Isaiah Likely's two slips: "This looks odd", "U4.5 different FVs", then "I'm

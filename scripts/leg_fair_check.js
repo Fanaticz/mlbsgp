@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // legFair.js: one fair value a leg (12-5). Max's screenshot as the case: Isaiah Likely U4.5 receptions on two
 // Compare slips, -107 on the Kalshi slip (priced first) and +144 on the Novig slip (priced 5 minutes later, after the
-// books moved). The Kalshi slip must come back at the newer read, its EV down from +21.5% and its Bet held; the
-// Novig slip as it was. No network, no server. Prints PASS.
+// books moved). The Kalshi slip must come back at the newer read, its EV down from +21.5%, nothing held (Max,
+// 12-5: "Why can't we just update it if the FV changes?"); the Novig slip as it was. No network, no server. Prints PASS.
 'use strict';
 const assert = require('assert');
 const F = require('../legFair.js');
@@ -32,11 +32,11 @@ ok(idx.get('nfl|isaiah likely|rec|4.5').under.board === 'nfl', 'the newer read o
 const k = F.reprice('nfl', kal, idx);
 ok(k.row !== kal && k.moved.length === 1 && k.moved[0].i === 0, 'the Kalshi slip\'s receptions leg is repriced');
 near(k.row.legs[0].p, pN[0], 1e-12, 'at the Novig slip\'s read');
-ok(k.row.legs[0].was === pK[0] && k.row.legs[1] === kal.legs[1], 'the old read is kept on the leg; the yards leg is the same object');
+ok(k.row.legfair.moved[0].was === pK[0] && k.row.legs[1] === kal.legs[1] && !('was' in k.row.legs[0]), 'what it was is on legfair only; the yards leg is the same object');
 const jWant = F.joint(0.87, pN[0], pK[1]);   // two legs: the r that gave the joint (0.87 here), at the new legs
 near(k.row.j, jWant, 2e-4, 'the joint moved at the slip\'s own r');
 ok(k.row.ev < 0.05 && kal.ev > 0.2, `EV ${kal.ev.toFixed(3)} -> ${k.row.ev.toFixed(3)}`);
-ok(k.row.legMoved === true && k.row.legfair.gap > F.GAP, 'moved over 3 points: held');
+ok(!('legMoved' in k.row), 'a big move is not held: just the new numbers');
 ok(kal.j === jK && kal.legs[0].p === pK[0] && !kal.legMoved, 'the stored row is never changed');
 near(k.row.wager / k.row.qk, kal.wager / kal.qk, 1e-9, 'the stake is the row\'s own unit');
 
@@ -46,7 +46,7 @@ ok(nv.row === nov && !nv.moved.length, 'the Novig slip (the newest read) is as i
 // 3. a small move: repriced, not held
 const nov2 = Object.assign({}, nov, { key: 'N2', legs: [recU(pK[0] - 0.01), ydsU(50.5, pN[1])] });
 const s = F.reprice('nfl', kal, F.build([{ league: 'kalshinfl', sport: 'nfl', row: kal }, { league: 'nfl', sport: 'nfl', row: nov2 }]));
-ok(s.moved.length === 1 && !s.row.legMoved, 'a 1-point move reprices without holding');
+ok(s.moved.length === 1 && s.row.j < kal.j, 'a 1-point move reprices too');
 
 // 4. what is not kept
 const wide = F.build([{ league: 'nfl', sport: 'nfl', row: nov, wide: true }]);
@@ -71,6 +71,6 @@ const tri = { player: 'X', at: t0, legs: [{ stat: 'pts', side: 'over', line: 20.
 const triN = { player: 'X', at: t0 + 100, legs: [{ stat: 'pts', side: 'over', line: 20.5, p: 0.4 }, { stat: 'stl', side: 'over', line: 0.5, p: 0.6 }] };
 const t3 = F.reprice('nba', tri, F.build([{ league: 'kalshinbaall', sport: 'nba', row: tri }, { league: 'nba', sport: 'nba', row: triN }]));
 near(t3.row.j, 0.3 * 0.4 / 0.5, 1e-12, 'three legs: the joint scaled by the leg\'s move');
-ok(t3.row.legMoved, 'a 10-point move on a three-leg slip is held');
+ok(t3.moved.length === 1, 'the three-leg slip\'s moved leg is noted');
 
 console.log(`leg_fair_check: ${n} checks · PASS`);

@@ -78,9 +78,7 @@
   .px.none b { color:var(--muted); font-weight:400; }
   .px.old { opacity:.6; }
   .oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line, #333); color:var(--accent); font-size:12px; }
-  .csub .stale { color:var(--accent); }
-  .csub .moved, .acts .held { color:var(--neg, #ef5b5b); }   /* a leg moved over 3 points since the slip was priced (legFair.js) */
-  .lg .was { opacity:.6; }   /* the best price over 30 minutes old (Max, 12-3: the age under the slip's name, not in the price box) */
+  .csub .stale { color:var(--accent); }   /* the best price over 30 minutes old (Max, 12-3: the age under the slip's name, not in the price box) */
   .c { text-align:right; font-variant-numeric:tabular-nums; }
   .c b { display:block; font-size:15px; font-weight:600; }
   .c small { display:block; color:var(--muted); font-size:11.5px; }
@@ -475,10 +473,6 @@ const tip = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "short" })
 // an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
 const later = ms => { if (!ms) return false; const d = new Date(ms), t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return d > t; };
 const warnDay = ms => SPORT !== "nfl" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
-// legFair.js (12-5): a leg's chance as American odds, and what moved on a slip ("U4.5 REC −107 → +144")
-const amOfP = p => (p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p));
-const movedTxt = c => (c.legfair && c.legfair.moved || []).map(m => { const L = (c.legs || [])[m.i] || {};
-  return `${L.text ? legText(L.text) : L.stat || "a leg"} ${am(amOfP(m.was))} → ${am(amOfP(m.now))}`; }).join("; ");
 const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);
 const qkAt = (p, x) => (p && x > 1 ? Math.max(0, (p * (x - 1) - (1 - p)) / (x - 1)) * KELLY : 0);
 const rk = c => c.board + "|" + c.key;
@@ -519,18 +513,14 @@ function legsOf(c) {
   // a leg with no text of its own as the slip says it (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
   const legTxt = L => { const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
     return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
-  // a leg read again on another board since the slip was priced shows the newer read, and what the slip had (L.was)
-  return [...(c.legs || [])].sort((a, b) => legRank(a.text || "") - legRank(b.text || "")).map(L => `<span class="lg">${esc(L.text ? legText(L.text) : legTxt(L))} <b>${am(L.fair)}</b>${L.was > 0 && L.was < 1 ? ` <small class="was" title="The newest read of this leg, from another board. This slip was priced with ${esc(am(amOfP(L.was)))}.">was ${esc(am(amOfP(L.was)))}</small>` : ""}${legBooks(L)}</span>`).join("");
+  return [...(c.legs || [])].sort((a, b) => legRank(a.text || "") - legRank(b.text || "")).map(L => `<span class="lg">${esc(L.text ? legText(L.text) : legTxt(L))} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
 }
 function slipRow(c) {
   const all = priced(c), best = all[0], top = best ? best.x : 0, p = fairP(c), k = rk(c), open = OPEN.has(k);
   const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT);
   // the bet: Kalshi and Polymarket buy from here (two presses), Novig and ProphetX open with the legs on the slip
   let act = "";
-  if (best && best.ev > 0 && open && c.legMoved) {
-    // a leg moved over 3 points since this slip was priced (legFair.js): no Bet until it is priced again
-    act = `<span class="held">A leg moved since this slip was priced: ${esc(movedTxt(c))}. Rescan it before betting.</span>`;
-  } else if (best && best.ev > 0 && open) {
+  if (best && best.ev > 0 && open) {
     // the stake box (Max, 12-3: "type bet amount into a box and bet on kalshi. vs just taking"): empty, the slip's QK $ less
     // what is already on the player, as the main tab's Bet button
     const room = roomOf(c), stake = stakeOf(c, k);
@@ -555,7 +545,7 @@ function slipRow(c) {
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
     `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${c.legfair ? ` · <span class="${c.legMoved ? "moved" : "rsq"}" title="${esc("A leg was read again on another board since this slip was priced; the fair value and EV are at that newer read: " + movedTxt(c) + (c.legMoved ? ". Over 3 points: Rescan before betting." : "."))}">${c.legMoved ? "⚠ leg moved" : "leg re-read"}</span>` : ""}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
+    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     bks().map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +

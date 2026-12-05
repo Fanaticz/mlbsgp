@@ -2909,8 +2909,8 @@ setInterval(() => {
 }, 20 * 1000).unref();
 // One fair value a leg (legFair.js; Max, 12-5: "We should be pretty tight on how we are calcing FV of individual
 // legs"): every leg the Compare boards have priced, by sport, player, stat, line and side, the newest read winning. A
-// row served with a leg older than that read is priced again at it (nvServe), and one whose leg moved more than 3
-// points is held (legMoved): the page holds its Bet button and the Bet routes refuse it until it is priced again.
+// row served with a leg older than that read is priced again at it (nvServe, and the Bet routes: nvBetRow). Nothing
+// is held or flagged (Max, 12-5: "I don't like the yellow leg moved. Why can't we just update it if the FV changes?").
 const LEG_FAIR = require('./legFair.js');
 let NV_LEGSPORT = null, NV_LEGIDX = { at: 0, idx: null };
 // The sport of a board on Compare (NV_BEST), or null: the Ladder and other boards keep their own fair values.
@@ -2937,14 +2937,13 @@ function nvLegFresh(league, row) {
   if (!sport || !row) return row;
   try { return LEG_FAIR.reprice(sport, row, nvLegIdx()).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
 }
-// Why a slip can't be bought now: a leg of it moved more than 3 points since it was priced (another board's newer
-// read of the same leg), or null. The page holds the Bet button on these rows; this is the server's own check.
-function nvLegMovedWhy(league, row) {
+// A slip as a bet process gets it: at its legs' newest reads, without the page's notes on what moved.
+function nvBetRow(league, row) {
   const f = nvLegFresh(league, row);
-  if (!f || !f.legMoved) return null;
-  const m = f.legfair.moved.reduce((a, b) => (Math.abs(b.now - b.was) > Math.abs(a.now - a.was) ? b : a));
-  const L = row.legs[m.i] || {}, am = p => (p >= 0.5 ? '−' + Math.round(100 * p / (1 - p)) : '+' + Math.round(100 * (1 - p) / p));
-  return `${L.text || L.stat || 'a leg'} moved from ${am(m.was)} to ${am(m.now)} since this slip was priced: Rescan it, then bet`;
+  if (f === row) return row;
+  const out = Object.assign({}, f, { legs: f.legs.map(L => { const M = Object.assign({}, L); delete M.was; return M; }) });
+  delete out.legfair;
+  return out;
 }
 // A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh) and the other books' last prices.
 function nvServe(league, row, all) {
@@ -4325,13 +4324,13 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   // (a row since taken off by someone else's Fetch: its kept copy, for a list still being read; the price is asked again anyway)
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
-  const moved = nvLegMovedWhy(league, row);
-  if (moved) return res.status(409).json({ error: moved, legMoved: true });
   // A Ladder row (Max, 11-27: the bet button for Kalshi if better on Kalshi): the same slip bought on
   // Kalshi, on the markets its last Kalshi look found (kalshi_legs). Its fair value is the Novig
   // scanner's, not re-read off Kalshi's books as a Kalshi row's is, so the row must be newly priced:
   // one more than NV_LBET_AGE_MS old is refused and wants its refresh first.
-  let betRow = row;
+  // the slip at its legs' newest reads (nvBetRow): the bet process reads each leg again off the books; one it holds
+  // where no book is tight now keeps the newest fair value any board has for it, not this row's older one
+  let betRow = nvBetRow(league, row);
   if (ladder) {
     const kl = row.kalshi_legs;
     if (!Array.isArray(kl) || kl.length !== (row.legs || []).length || !(row.kalshi_x > 1)) return res.status(409).json({ error: 'Kalshi has no price for this slip: press its refresh' });
@@ -4427,8 +4426,6 @@ app.post('/api/nba/poly-bet', (req, res) => {
   if (!penv) return res.status(409).json({ error: 'Your key can\'t be read: add it again on the Group page.' });
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = nvRowOf(league, wide, key);
   if (!row) return res.status(404).json({ error: 'that slip is no longer on the board' });
-  const moved = nvLegMovedWhy(league, row);
-  if (moved) return res.status(409).json({ error: moved, legMoved: true });
   if (!(stake >= 1) || !(x > 1)) return res.status(400).json({ error: 'a stake of $1 or more and the row\'s price are needed' });
   const first = !mem && !NV_PBET.ok;
   if (first) stake = Math.min(stake, 2);
@@ -4470,7 +4467,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off, now: Date.now() });
   });
   proc.stdin.on('error', () => {});
-  proc.stdin.end(JSON.stringify({ row, stake, min_x: x * 0.99, min_ev: 0 }));
+  proc.stdin.end(JSON.stringify({ row: nvBetRow(league, row), stake, min_x: x * 0.99, min_ev: 0 }));   // at its legs' newest reads
 });
 // GET /api/nba/poly-positions — the Polymarket account's open combo positions (scan_polymarket.py --positions),
 // for the Polymarket tab's player cards and row lines as kalshi-positions is the Kalshi tab's (Max, 12-2: "Poly
