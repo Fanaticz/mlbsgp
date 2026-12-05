@@ -417,10 +417,13 @@ function pkSaid(j) {
   if (j.updated) p.push(`${n(j.updated, "bet", "bets")} brought up to date`);
   if (j.dropped) p.push(`${n(j.dropped, "old imported bet", "old imported bets")} removed`);
   if (j.unnamed) p.push(`${n(j.unnamed, "bet", "bets")} on a book Pikkit did not name, left for the next sync`);
+  if (j.cut) p.push(`the rest at the next sync (Pikkit's limit on asks)`);
+  if (Number.isFinite(j.history)) p.push(`reading your Pikkit history, ${j.history.toLocaleString()} bets in`);
   if (j.nbad) { const b = (j.bad || [])[0]; p.push(`<span class="neg">${n(j.nbad, "bet", "bets")} not read</span>` + (b ? ` (${esc(b.why)})` : "")); }
   return p.length ? `Pikkit ${clock(Date.now())}: ${p.join(" · ")}.` : "";
 }
 // The bets of Pikkit kept in the ledger (POST /api/nba/pikkit-sync: at most once a minute on the server). true when it brought anything new.
+let PKAGAIN = 0;
 async function pkSync() {
   if (PKBUSY || !KEY || !KKEY) return false;
   PKBUSY = true;
@@ -430,7 +433,13 @@ async function pkSync() {
     const j = await r.json().catch(() => ({}));
     if (r.status === 409) PK = { connected: false };
     else if (!r.ok) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(j.error || `server answered ${r.status}`)}.`; if (r.status === 401) PK = Object.assign({}, PK, { refused: { why: j.error || "" } }); }
+    else if (j.pending) {
+      // (the server's sync is waiting on Pikkit's budget: it goes on there, and this page asks again in 30 s, up to 6 times)
+      MSG = `Pikkit is syncing: its bets come in as it reads them.`;
+      if (PKAGAIN < 6) { PKAGAIN++; setTimeout(() => pkSync().then(g => { if (g) load(); }), 30000); }
+    }
     else {
+      PKAGAIN = 0;
       PK = Object.assign({}, PK, { synced: j.synced || Date.now(), refused: false });
       if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j); }
     }

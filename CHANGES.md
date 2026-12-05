@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-05 session (Pikkit sync, part 2: a read cut short keeps what it read)
+Max, 12-5, after the change below was deployed: "Failed again" (My bets: "Pikkit not synced: Load failed.").
+
+The logs after the deploy (12:37 UTC) still showed every sync, the server's own and the page's, the owner's and
+Kshock's, refused "Pikkit's budget is used (60 asks in 5 min)". The line reads were held to 45, so the syncs
+themselves were filling the budget. With the sync's asks going first, that got worse.
+- **A sync refused part way kept nothing, and the next one started again at page one.** Kshock's session (connected
+  12-4 18:10) had never finished its first sync, which reads every bet Pikkit has, up to 500 pages, in one go. Every
+  try (each page load, now each timer run) read pages until the budget ran out, then threw them all away.
+- **Book and league names: up to 60 asks every sync.** A name a bet's detail never gives was asked again every sync.
+- **"Load failed"**: the page's sync now waited up to a minute an ask, and the phone gave up on the request.
+
+The fix (`server.js`, `public/open_bets.html`):
+- `nvPikkitPages`: a read the budget cuts short keeps the pages it read (`rows.cut`), and says where to go on (`rows.next`).
+- `nvPikkitSync`: the open bets and the last week first, at the sync's turn. If the week is cut short, what was read
+  is kept and the sync says `cut`. The whole history (a new session's first sync, or after a reconnect) is now read
+  8 pages a sync (`NV_PIKKIT_BACK_PAGES`) from where the last one stopped (`pikkit.backOff`, kept with the session),
+  at the line reads' turn, so it never holds the budget. Done when it reaches the last page (`pikkit.backfilled`).
+- `nvPikkitName`: at most 10 asks a sync (`NV_PIKKIT_NAMES`). A book or league asked and still not named is not
+  asked again for 12 hours (`pikkit.unnamed`). Running out of budget ends the asking, and the sync goes on.
+- `nvPikkitSyncAll` (the timer): a sync cut short, or still reading the history, is run again at the next turn (15 min).
+- `POST /api/nba/pikkit-sync` answers within 25 s (`PIKKIT_ROUTE_MS`). A longer sync goes on on the server and the
+  answer says `pending`. The page then says "Pikkit is syncing" and asks again in 30 s, up to 6 times. It also says
+  when a sync was cut short, and how far into the history it has read.
+- **Checked**: `node scripts/pikkit_sync_check.js`, extended. The page gets "pending" in 3 s while the sync waits
+  20 s on the budget, then keeps the bet. A new session's 25-page history with the budget running out on page 3
+  keeps the 40 bets read and offset 40. The next sync reads offsets 40 to 180 and keeps 200 bets.
+  `node scripts/bet_books_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_grade_check.js` and
+  `paper_check.js` pass. The page's script parses.
+- **Not checked**: against Pikkit itself. That Kshock's history read is what filled the budget is a reading of the
+  logs (the server does not log which kind of ask it sent). The sync now holds at most ~12 asks at the sync's turn,
+  plus up to 10 for names, whatever else is asking. Kshock's history comes in 160 bets a sync, so a long history
+  takes some hours.
+
 ## 2026-12-05 session (Pikkit sync starved: Novig and ProphetX bets with no result)
 Max, 12-5: ProphetX bets of 12-4 on My bets, "Aren't graded", then "Novig missing a lot of bets from Pikkit too".
 

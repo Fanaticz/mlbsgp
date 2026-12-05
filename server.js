@@ -6343,15 +6343,22 @@ function nvPikkitOpenFilter(filters) {
 // "I bet" note takes Pikkit's dollars and price; no Kalshi bet added, the account being read for those). A bet
 // names its book and league by Pikkit's ids: each new one is named once from a bet's detail (/bet/{id}: its
 // "institution" detail, its events' league) and kept with the session. At most once a minute.
-const NV_PIKKIT_PAGE = 20, NV_PIKKIT_WEEK = 7 * 24 * 3600 * 1000;
-async function nvPikkitPages(sid, filter, until, most) {
+const NV_PIKKIT_PAGE = 20, NV_PIKKIT_WEEK = 7 * 24 * 3600 * 1000, NV_PIKKIT_NAMES = 10, NV_PIKKIT_BACK_PAGES = 8;
+// The pages from offset `from` (newest first), at most `most` of them, back to `until`. rows.next: the offset to go
+// on from (null at the last page); rows.cut: Pikkit's budget ran out part way (12-5), the pages read before it kept.
+async function nvPikkitPages(sid, filter, until, most, from) {
   const rows = [];
+  rows.cut = false; rows.next = null;
   for (let page = 0; page < most; page++) {
-    const r = await nvPikkitGet('/user/bets', Object.assign({ offset: page * NV_PIKKIT_PAGE, limit: NV_PIKKIT_PAGE }, filter || {}), sid);
+    const off = (from || 0) + page * NV_PIKKIT_PAGE;
+    let r;
+    try { r = await nvPikkitGet('/user/bets', Object.assign({ offset: off, limit: NV_PIKKIT_PAGE }, filter || {}), sid); }
+    catch (e) { if (e.code === 429 && page > 0) { rows.cut = true; rows.next = off; return rows; } throw e; }
     if (r.status === 401 || r.status === 403) { const e = new Error('Pikkit refused the session (' + r.status + '): connect again'); e.code = 401; throw e; }
     if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('Pikkit answered ' + r.status + ' for the bets');
     rows.push(...r.data);
-    if (r.data.length < NV_PIKKIT_PAGE) break;
+    if (r.data.length < NV_PIKKIT_PAGE) { rows.next = null; break; }
+    rows.next = off + NV_PIKKIT_PAGE;
     const last = r.data[r.data.length - 1], at = /^[0-9a-f]{24}$/.test(String(last && last._id)) ? parseInt(last._id.slice(0, 8), 16) * 1000 : 0;
     if (until && at && at < until) break;
   }
@@ -6360,24 +6367,30 @@ async function nvPikkitPages(sid, filter, until, most) {
 async function nvPikkitName(sid, rows) {
   const books = nvLb().pikkit.books || (nvLb().pikkit.books = {}), leagues = nvLb().pikkit.leagues || (nvLb().pikkit.leagues = {});
   // One bet asked for each book or league not yet named (Max, 12-3: "what are most of the CFB and other????":
-  // asking six bets a sync left most of the history's leagues unnamed, so "Other"), at most 60 a sync.
+  // asking six bets a sync left most of the history's leagues unnamed, so "Other"), at most NV_PIKKIT_NAMES a sync
+  // (12-5: 60 a sync, every sync, for names a bet's detail never gives, used Pikkit's whole budget). A name asked
+  // and not found is not asked again for 12 hours (pikkit.unnamed), and the budget running out ends the asking.
   let asked = 0;
-  const tried = new Set();
+  const tried = new Set(), now = Date.now(), un = nvLb().pikkit.unnamed || (nvLb().pikkit.unnamed = {});
+  for (const k of Object.keys(un)) if (!(un[k] > now - 12 * 3600000)) delete un[k];
   for (const r of rows) {
-    if (asked >= 60) break;
+    if (asked >= NV_PIKKIT_NAMES) break;
     const lgs = (r.picks || []).map(p => p && p.linking_context && p.linking_context.league).filter(Boolean);
-    const want = [r.institution_id].filter(i => i && !books[i]).concat(lgs.filter(l => !leagues[l])).filter(k => !tried.has(k));
+    const want = [r.institution_id].filter(i => i && !books[i]).concat(lgs.filter(l => !leagues[l])).filter(k => !tried.has(k) && !un[k]);
     if (!want.length) continue;
     want.forEach(k => tried.add(k));
     asked++;
-    const d = await nvPikkitGet('/bet/' + encodeURIComponent(r._id), { tz: 'America/New_York', region_code: '' }, sid).catch(() => null);
+    let d = null;
+    try { d = await nvPikkitGet('/bet/' + encodeURIComponent(r._id), { tz: 'America/New_York', region_code: '' }, sid); }
+    catch (e) { if (e.code === 429 || e.code === 401) break; }
+    for (const k of want) un[k] = now;   // (taken off below when named)
     const data = d && d.status === 200 && d.data && typeof d.data === 'object' ? d.data : null;
     if (!data) continue;
     const inst = (data.bet_details || []).find(x => x && x.value === 'institution');
-    if (inst && inst.display_name && r.institution_id) books[r.institution_id] = String(inst.display_name).slice(0, 40);
+    if (inst && inst.display_name && r.institution_id) { books[r.institution_id] = String(inst.display_name).slice(0, 40); delete un[r.institution_id]; }
     for (const ev of (data.bet_info && data.bet_info.events) || []) {
       const lg = ev && ev.event_info && (ev.event_info.league || ev.event_info.sport);
-      for (const p of (ev && ev.picks) || []) { const id = p && p.linking_context && p.linking_context.league; if (id && lg) leagues[id] = String(lg).slice(0, 30); }
+      for (const p of (ev && ev.picks) || []) { const id = p && p.linking_context && p.linking_context.league; if (id && lg) { leagues[id] = String(lg).slice(0, 30); delete un[id]; } }
     }
   }
 }
@@ -6446,18 +6459,31 @@ async function nvPikkitSync() {
   const f = await nvPikkitGet('/user/bets/filters', null, sid);
   if (f.status === 401 || f.status === 403) { const e = new Error('Pikkit refused the session (' + f.status + '): connect again'); e.code = 401; throw e; }
   const open = f.status === 200 ? nvPikkitOpenFilter(f.data) : null;
+  // A read cut short by Pikkit's budget keeps what it read (12-5: a sync refused part way kept nothing, and the
+  // next one started again from the first page): the open bets, then the last week, then the history.
+  const pk = nvLb().pikkit, cutOk = e => { if (e.code === 429) { const a = []; a.cut = true; a.next = null; return a; } throw e; };
   const openRows = open ? await nvPikkitPages(sid, open, 0, 25) : [];
-  // (the first sync after the imports were retired reads every bet Pikkit has: the Novig history the
-  // imports held, now Pikkit's, to 10,000; after it, the last week)
-  // (and once more, every bet, when the leagues are named better: the kept bets take their league from it)
-  // (and once more when ProphetX's NHL came back, 12-4: the ones let go before are read again)
-  if (nvLb().pikkit.backfilled && (nvLb().pikkit.lgv || 0) < 5) nvLb().pikkit.backfilled = 0;
-  const full = !nvLb().pikkit.backfilled;
-  const recent = await nvPikkitPages(sid, null, full ? 0 : now - NV_PIKKIT_WEEK, full ? 500 : open ? 10 : 25);
+  const recent = openRows.cut ? [] : await nvPikkitPages(sid, null, now - NV_PIKKIT_WEEK, open ? 10 : 25).catch(cutOk);
+  let cut = !!(openRows.cut || recent.cut);
+  // Every bet Pikkit has, once (the Novig history the imports held, now Pikkit's; once more when the leagues were
+  // named better, and when ProphetX's NHL came back, 12-4): NV_PIKKIT_BACK_PAGES pages a sync from where the last
+  // stopped (pikkit.backOff), at the line reads' turn (12-5: read whole, to 500 pages, a new session's first sync
+  // used the budget and was refused, and started again from the first page each time).
+  if (pk.backfilled && (pk.lgv || 0) < 5) { pk.backfilled = 0; pk.backOff = 0; }
+  const full = !pk.backfilled;
+  let back = [];
+  if (full && !cut) {
+    back = await NV_PK_ALS.run('fg', () => nvPikkitPages(sid, null, 0, NV_PIKKIT_BACK_PAGES, pk.backOff || 0)).catch(cutOk);
+    if (back.length || !back.cut) {
+      if (back.next === null && !back.cut) { pk.backfilled = now; pk.lgv = 5; delete pk.backOff; }
+      else pk.backOff = back.next;
+    }
+    cut = cut || back.cut;
+  }
   const byId = new Map();
-  for (const r of [...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
+  for (const r of [...back, ...recent, ...openRows]) if (r && r._id) byId.set(String(r._id), r);
   const rows = [...byId.values()];
-  await nvPikkitName(sid, rows);
+  await nvPikkitName(sid, rows).catch(() => {});   // (at the sync's turn: a bet of a book not named is not kept; at most NV_PIKKIT_NAMES asks)
   const read = BET_EXPORT.readPikkit(rows, { books: nvLb().pikkit.books, leagues: nvLb().pikkit.leagues });
   // (a bet of a book never named is left for the next sync: kept with no book, it could not be told from Kalshi's)
   // Novig's bets only (Max, 12-3: "API for Kalshi and poly. Pikkit for Novig"): Kalshi's and Polymarket's are read
@@ -6477,11 +6503,10 @@ async function nvPikkitSync() {
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
   out.notSgp = read.bets.filter(b => NV_PK_SYNC.has(b.book) && !b.sgp).length;
   if (out.folded || out.dropped) nvLedgerSave();
-  if (full) { nvLb().pikkit.backfilled = now; nvLb().pikkit.lgv = 5; }
   out.pikkit = true; out.openRead = openRows.filter(r => (nvLb().pikkit.books || {})[r.institution_id] && NV_PK_SYNC.has(BET_EXPORT.bookOf(nvLb().pikkit.books[r.institution_id]))).length;
-  out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full;
+  out.elsewhere = read.bets.filter(b => !NV_PK_SYNC.has(b.book)).length; out.full = full; out.cut = cut; out.history = pk.backfilled ? null : pk.backOff || 0;
   delete out.kalshi; delete out.kalshiIn;
-  nvLb().pikkit.synced = now; nvLb().pikkit.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
+  nvLb().pikkit.synced = now; nvLb().pikkit.cut = cut; nvLb().pikkit.last = { saved: out.saved, updated: out.updated, notes: out.notes, open: out.open };
   nvPikkitSave();
   return out;
 }
@@ -6491,10 +6516,14 @@ app.post('/api/nba/pikkit-sync', async (req, res) => {
   if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
   if (!nvLb().pkBusy && nvLb().pikkit.synced && Date.now() - nvLb().pikkit.synced < 60000) return res.json({ ok: true, pikkit: true, recent: true, synced: nvLb().pikkit.synced });
   try {
-    const out = await nvPikkitSyncRun();
+    // (an answer within 25 s, 12-5: a sync waiting minutes on the budget was cut off on the phone, "Load failed".
+    // A longer one goes on, and the page asks again.)
+    const run = nvPikkitSyncRun(), out = await Promise.race([run, new Promise(ok => setTimeout(() => ok(null), NV_PK_ROUTE_MS).unref())]);
+    if (!out) { run.catch(e => console.log('[pikkit] not synced' + nvPkWho() + ': ' + e.message)); return res.json({ ok: true, pending: true, synced: nvLb().pikkit && nvLb().pikkit.synced }); }
     res.json(Object.assign({ ok: true, bets: Object.keys(nvLb().ledger).length, kept: NV_STATE_KEPT, synced: nvLb().pikkit && nvLb().pikkit.synced }, out));
   } catch (e) { console.log('[pikkit] not synced' + nvPkWho() + ': ' + e.message); res.status(e.code === 401 ? 401 : e.code === 409 ? 409 : 502).json({ error: e.message }); }
 });
+const NV_PK_ROUTE_MS = Math.max(1000, Number(process.env.PIKKIT_ROUTE_MS) || 25000);
 // This book's sync, or the one already under way: its asks go first on Pikkit's budget (nvPkPace, 'sync').
 function nvPikkitSyncRun() {
   const lb = nvLb();
@@ -6510,7 +6539,7 @@ function nvPikkitSyncAll() {
   nvLbEach(() => {
     const lb = nvLb();
     if (!lb.pikkit || lb.pkBusy || (lb.down && lb.down.sid === lb.pikkit.sid)) return;
-    if (lb.pikkit.synced && Date.now() - lb.pikkit.synced < NV_PK_SYNC_EVERY - 60000) return;
+    if (lb.pikkit.synced && Date.now() - lb.pikkit.synced < NV_PK_SYNC_EVERY - 60000 && !lb.pikkit.cut && lb.pikkit.backfilled) return;   // (one cut short, or still reading the history: again now)
     nvPikkitSyncRun().catch(e => console.log('[pikkit] not synced on its own' + nvPkWho() + ': ' + e.message));   // (a sync that ran says so: "[ledger] Pikkit read")
   });
 }
