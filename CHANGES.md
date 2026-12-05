@@ -1,5 +1,50 @@
 # Changes
 
+## 2026-12-05 session (Polymarket: 10+ lines held to Kalshi's double-double)
+
+Max, 12-5: a Discord alert, Zach Edey 10+ PTS · 10+ REB on Polymarket at 8.25x, fair +567, +23.6%; kshock: "That 567
+fair is definitely lower than every book FV". Asked whether to hold the Polymarket board's 10+ / 10+ slips to Kalshi's
+double-double market the way the Kalshi board does: "1) yes".
+
+**What was wrong.** kshock compared the fair with the Yes prices on Pikkit, which carry the vig. A fair should be longer
+than all of them, and +567 was. The real gap ran the other way. For a player who never gets 10 assists, 10+ points and
+10+ rebounds *is* the double-double. Edey's 10+ lines on Novig (41.1%, 22.7%, r +0.42) make 15.2%. Kalshi's
+double-double, 13 / 14 on a tight book that afternoon, says 13.3%. The Kalshi board holds its 10+ lines to the market
+(`price.dd_reconcile`, 11-30). The Polymarket board never did: it doesn't read Polymarket's double-double markets, so
+`scan_kalshi.candidates` had no double-double to hold to. And this row came off the Novig board through Fetch PM
+(`server.js nvPolyAdopt`), carrying the Novig row's fair. The Novig board holds nothing.
+
+- **`scan_kalshi.py`** `DD_OTHER` (None on Kalshi) and `dd_elsewhere`: a board with no double-double of its own reads
+  the other exchange's. It's the tighter of Novig's double-double book and Kalshi's (`pick_leg`), from `DD_OTHER_MIN`
+  (10%) rather than `--lo` (15%): it's no slip's leg, only what the 10+ lines are held to, and Edey's was 13%. Under
+  10%, a cent of the book is a tenth of the price or more: in a dry run Isaiah Stewart's 1.4% double-double held his
+  10+ points from +237 to +284. `candidates` holds the 10+ lines to it as on Kalshi (`dd_setup`, `held`, `dd_ref`,
+  `dd_held`) but builds no double-double slip from it. `dd_setup` keeps the market's ticker as `dd_id` and, for one
+  read off the other exchange, no `ten_ids` (this board's 10+ markets aren't Kalshi's). On the Kalshi board nothing
+  changes: `DD_OTHER` is None and `dd_id` is the same ticker `legs["dd"]["id"]` was.
+- **`scan_polymarket.py`** `main` sets `K.DD_OTHER` to one read of Kalshi's `KXNBA2D` a scan (public, no key).
+  `reprice` (the row's refresh, and the Bet button through `place`) holds the row again with `K.held_again`. A row that
+  came with no hold, such as one adopted off another board's slip, is held there for the first time: `holdable` (one
+  player's plain Overs, two legs with their r or three with their r's, a 10+ points, rebounds or assists leg) and
+  `dd_hold_ref` (Kalshi's double-double, his 10+ chances off Novig by `price.dd_parts`, the boards' own r's). So a Bet
+  is refused where the held fair leaves no edge. The alert and Compare still show an adopted row at the Novig board's
+  fair until the row is refreshed.
+
+**Checked**, live books about 1:30 PM CT, no keys:
+- The Polymarket NBA board, both ways in one process on one snapshot: 5 of 88 slips changed. Edey "10+ points · 8+
+  rebounds" +319 to +344 (double-double 13.3% against his lines' 15.2%), Queta "10+ points · 8+ rebounds" +279 to
+  +290 and "10+ points · 20+ PRA" +191 to +197, two Clingan rows unchanged (his market sits above his lines).
+- Refresh through `reprice`: Edey's held row stays +344 where an unheld refresh goes back to +319. As an adopted row
+  with no hold it goes +319 to +344. The alert's own slip, 10+ PTS · 10+ REB on Polymarket's markets, goes +572 to
+  +684: +5.3% at 8.25x, not +23.6%. A row with no 10+ leg isn't touched.
+- `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/poly_adopt_e2e.js`, `node scripts/poly_grade_check.js` pass; every Python file compiles.
+
+**Not checked**: a Polymarket pass with quotes asked, the Bet button, the page after a refresh. Most of Edey's gap is
+Kalshi's double-double falling since the alert (about 15.5c to buy at 1:23, 13 / 14 by 1:30). The hold at 1:06 would
+have moved the fair far less. The Novig board still prices 10+ / 10+ off its two lines alone. The Kalshi board reads its
+own double-double only from `--lo` (15%), so Edey at 13% isn't held there either. Neither was changed.
+
 ## 2026-12-05 session (Compare: Polymarket's Bet on a slip another book found)
 
 (Max, 12-5, after the link fix: "Still no link. Don't see a way to bet with poly either on that SGP", then "I refreshed

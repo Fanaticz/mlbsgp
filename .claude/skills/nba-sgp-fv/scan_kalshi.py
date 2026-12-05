@@ -1251,9 +1251,12 @@ def dd_setup(d, by, p, info, rows, legs, opts, a):
             raw[s] = round(o["p"], 4)
     mkt = legs["dd"]["p"]
     p_dd, tens, note = price.dd_reconcile(mkt, raw, rfun)
+    # a double-double read off the other exchange (DD_OTHER): this board's 10+ markets are not Kalshi's, so a
+    # refresh (held_again) has none of them to read on Kalshi and keeps the pass's 10+ chances
+    other = bool(legs["dd"].get("other"))
     return {"pair": pair, "rfun": rfun, "nmean": nmean, "tens_raw": raw, "tens": {s: round(x, 4) for s, x in tens.items()},
-            "p_dd": p_dd, "mkt": mkt, "note": note,
-            "ten_ids": {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}}
+            "p_dd": p_dd, "mkt": mkt, "note": note, "dd_id": legs["dd"]["id"],
+            "ten_ids": {} if other else {s: k["ticker"] for s in price.DD_PARTS for k in info["stats"].get(s, []) if k["line"] == 9.5}}
 
 
 SAME_TOL = 0.015   # a leg whose removal moves the slip's chance by less than this share adds nothing
@@ -1298,6 +1301,20 @@ def same_bet(c, p_dd, ddx):
     except (ValueError, ZeroDivisionError, OverflowError):
         return None
     return ",".join(f"{s_}{cur[s_][0]:g}" for s_ in price.DD_PARTS if s_ in cur) + ("|dd" if has_dd else "")
+
+
+def dd_elsewhere(there, info, rows, a):
+    """His double-double off the other exchange (DD_OTHER: Kalshi's, for the Polymarket board), as the Kalshi
+    board reads its own: the tighter of Novig's double-double book and Kalshi's (pick_leg). It is not a leg of
+    any slip here, only what his 10+ lines are held to, so it is read from DD_OTHER_MIN, not --lo (15%): Edey's
+    on 12-5 was 13%. None where his game there is not this one, or neither book is tight."""
+    if not there or not there["stats"].get("dd") or abs(there["starts"] - info["starts"]) > SAME_GAME_S * 1000:
+        return None
+    b = argparse.Namespace(**dict(vars(a), lo=DD_OTHER_MIN, hi=1 - 1e-6))
+    L = pick_leg("dd", there["stats"]["dd"], rows.get("dd", []), b)
+    if L:
+        L.update(other=True, src=L["src"] + " (Kalshi's double-double)")
+    return L
 
 
 def dd_ref(ddx, dd_id):
@@ -1432,6 +1449,12 @@ def candidates(a):
     ddm = a.league in ("nba", "nbatri") and getattr(a, "dd", True)   # double-doubles: two legs on the NBA board, three on the 3-Leg board
     board = kalshi_props(a.before, dict(SERIES, **(NEST_SERIES if nest else {}), **(DD_SERIES if ddm else {})))
     markets = novig.fetch("NBA", scan.STATS + (tuple(NEST_SERIES.values()) if nest else ()) + (("dd",) if ddm else ()))
+    dd_other = {}
+    if ddm and DD_OTHER:
+        try:
+            dd_other = DD_OTHER(a.before) or {}
+        except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi unread: the 10+ lines are priced off their own books, as before 12-5
+            print(f"Kalshi's double-double markets were not read ({e})", file=sys.stderr)
     nested, dds = [], []
     SEEN.update(kalshi=len(board), known=sum(1 for nm in board if nm in key), novig=len(markets))
     out, teams = [], {}
@@ -1467,7 +1490,10 @@ def candidates(a):
 
         # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
         # from (dd_rows), and what says two of his slips are one bet (same_bet).
-        ddx = dd_setup(d, by, p, info, rows, legs, opts, a) if ddm and legs.get("dd") else None
+        dd_mkt = legs.get("dd")
+        if ddm and not dd_mkt and dd_other:
+            dd_mkt = dd_elsewhere(dd_other.get(nm), info, rows, a)   # a board with no double-double of its own (Polymarket)
+        ddx = dd_setup(d, by, p, info, rows, {"dd": dd_mkt}, opts, a) if ddm and dd_mkt else None
         n0 = len(out)
         # One price for his double-double (price.dd_reconcile). held: a 10+ leg's chance inside a slip where
         # the double-double's market holds his 10+ lines under their own books; the leg is still shown at its
@@ -1478,7 +1504,7 @@ def candidates(a):
                 for o in opts.get(s_, []):
                     if o["line"] == 9.5 and ddx["tens"][s_] < o["p"] - 1e-6:
                         held[o["id"]] = ddx["tens"][s_]
-            if ddx["p_dd"] < legs["dd"]["p"] - 1e-6:
+            if "dd" in legs and ddx["p_dd"] < legs["dd"]["p"] - 1e-6:
                 legs["dd"] = dict(legs["dd"], p=ddx["p_dd"], fair=sgp.american(ddx["p_dd"]))
                 opts["dd"] = [legs["dd"]]
 
@@ -1499,7 +1525,7 @@ def candidates(a):
             if ddx and ddx["note"] and (hp(la) != la["p"] or hp(lb) != lb["p"]):
                 c["dd_held"] = ddx["note"]   # a 10+ leg held to the double-double's market: the page says so
             if ddx and not kind and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in (la, lb)):
-                c["dd_ref"] = dd_ref(ddx, legs["dd"]["id"])   # for a refresh to hold the 10+ leg the same way (held_again)
+                c["dd_ref"] = dd_ref(ddx, ddx["dd_id"])   # for a refresh to hold the 10+ leg the same way (held_again)
             return c
         def dd_rows(info=info, p=p, rows=rows, legs=legs, opts=opts, row_of=row_of, ddx=ddx):
             """His double-double with his other legs (D and D3 in the docstring)."""
@@ -1571,7 +1597,7 @@ def candidates(a):
                     got.append(c)
             return got
         def tag_same(p=p, legs=legs, ddx=ddx, n0=n0):
-            for c in ([c for c in out[n0:] if c.get("kind") != "mates"] + [c for c in dds if c["id"] == p["athlete_id"]]) if ddx else ():
+            for c in ([c for c in out[n0:] if c.get("kind") != "mates"] + [c for c in dds if c["id"] == p["athlete_id"]]) if ddx and "dd" in legs else ():
                 sig = same_bet(c, legs["dd"]["p"], ddx)
                 if sig:
                     c["same"] = f"{p['athlete_id']}|{sig}"
@@ -1607,7 +1633,7 @@ def candidates(a):
                     if any(L.get("from") is not None for L in ls):
                         c["model"] = True
                     if ddx and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in ls):
-                        c["dd_ref"] = dd_ref(ddx, legs["dd"]["id"])
+                        c["dd_ref"] = dd_ref(ddx, ddx["dd_id"])
                         if ddx["note"] and any(hp(L) != L["p"] for L in ls):
                             c["dd_held"] = ddx["note"]
                     out.append(c)
@@ -1714,6 +1740,14 @@ def candidates(a):
 # steals and blocks milestones inside 5c, and with the orders under 10 shares left out (scan_polymarket.book)
 # 1 of the first 25 was; Kalshi had 72.
 STOCK_OTHER = None
+# The double-double's market for a board that lists none of its own: None here; scan_polymarket.py sets it to a
+# read of Kalshi's KXNBA2D (before -> kalshi_props' shape). Max, 12-5, after Edey's "10+ PTS · 10+ REB" on the
+# Polymarket board at fair +567 (+23.6%) with Kalshi's double-double at 13 / 14: hold the Polymarket board's 10+
+# lines to it, as the Kalshi board holds its own (dd_reconcile). Only that: no double-double slip is built from it.
+DD_OTHER = None
+# Under 10% a double-double's market is a long shot whose book is a cent or two wide: a cent is a tenth of it or
+# more, and the worst case of it held Stewart's 10+ points (his double-double 1.4% on 12-5) from +237 to +284.
+DD_OTHER_MIN = 0.10
 SAME_GAME_S = 12 * 3600   # the two exchanges' start times for one game are within this (Kalshi's is worked out)
 
 

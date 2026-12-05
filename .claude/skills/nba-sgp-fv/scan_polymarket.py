@@ -79,6 +79,7 @@ The market data (--dry, --list) is public.
 import argparse
 import base64
 import calendar
+import itertools
 import json
 import math
 import os
@@ -708,9 +709,11 @@ def reprice(c, a):
     if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)
         why = poly_check(c) if a.league in COLLEGE else reprice_nfl(c, a)   # a college leg keeps Novig's fair value, as on Kalshi
         return why or rejoin(c)
-    _, by = sgp.load()
+    d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
     more = tuple(s for s in ("pra",) + K.price.STOCKS if any(L["stat"] == s for L in c["legs"]))
+    held = holdable(c)
+    more += ("dd",) if held and not c.get("dd_ref") else ()   # Novig's double-double book, for dd_hold_ref
     markets = novig.fetch("NBA", scan.STATS + more) if more else novig.fetch()
     for L, name in zip(c["legs"], _names(c)):
         m = market(L["id"])
@@ -732,7 +735,49 @@ def reprice(c, a):
             L.update(p=q, fair=sgp.american(q))
         if nv and nv["ids"].get("over") and "nv" in L:
             L["nv"] = nv["ids"]["over"]
-    return rejoin(c)
+    why = rejoin(c)
+    if why or not held:
+        return why
+    # A 10+ leg held to Kalshi's double-double on the pass (scan_kalshi.dd_elsewhere) is held again: Kalshi's
+    # double-double read again, the 10+ chances the legs' own as read above (scan_kalshi.held_again). A row that came
+    # with no hold (one put on this board off another board's slip) is held here for the first time.
+    try:
+        if not c.get("dd_ref"):
+            p = key.get(novig.norm(c["player"]))
+            ref = dd_hold_ref(c, d, by, p, novig.ladder(markets, p["name"])[1], a) if p else None
+            if not ref:
+                return None
+            c["dd_ref"] = ref
+        K.held_again(c, a)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError) as e:
+        return f"his 10+ lines could not be held to Kalshi's double-double again ({e}): press Fetch"
+    return None
+
+
+def holdable(c):
+    """A row whose 10+ points, rebounds or assists leg is held to his double-double: one player's plain props (no
+    combined-stat or game-line kind), two legs with their r or three with their three r's, every leg an Over, one
+    of them at 10+ of points, rebounds or assists."""
+    return (not c.get("kind") and c.get("r") is not None and " + " not in str(c.get("player") or "")
+            and (len(c["legs"]) == 2 or (len(c["legs"]) == 3 and c.get("rs")))
+            and all(L.get("side", "over") == "over" and not L.get("sell") for L in c["legs"])
+            and any(L["stat"] in K.price.DD_PARTS and L["line"] == 9.5 for L in c["legs"]))
+
+
+def dd_hold_ref(c, d, by, p, rows, a):
+    """What a row needs to be held to Kalshi's double-double (scan_kalshi.dd_ref), worked out for a row that came
+    with none: a row put on this board off another board's slip (server.js nvPolyAdopt). Edey's 10+ PTS · 10+ REB on
+    12-5 came off the Novig board, which holds nothing, at fair +567 with Kalshi's double-double at 13 / 14. His 10+
+    chances are Novig's (price.dd_parts), the r's of his three stats the boards' own (price.shrunk_r). None where
+    Kalshi's double-double for this game is under DD_OTHER_MIN or not tight, or an r is missing."""
+    there = kalshi_props(None, K.DD_SERIES).get(novig.norm(p["name"]))
+    L = K.dd_elsewhere(there, {"starts": c.get("starts") or 0}, rows, a)
+    if not L:
+        return None
+    pair = {",".join(k): K.price.shrunk_r(d, by, p, *k)[0] for k in itertools.combinations(K.price.DD_PARTS, 2)}
+    if any(r is None for r in pair.values()):
+        return None
+    return {"id": L["id"], "mkt": L["p"], "tens_raw": K.dd_tens(p, {"stats": {}}, rows, a), "ten_ids": {}, "pair": pair}
 
 
 def rejoin(c):
@@ -1431,6 +1476,16 @@ def main():
     K.nba_game_rows = lambda a_: nfl_line_rows(a_, league="nba")
     # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)
     K.STOCK_OTHER = lambda before: kalshi_props(before, K.STOCK_SERIES)
+    # Polymarket's double-double markets are not read here, so a player's 10+ points, rebounds and assists lines are
+    # held to Kalshi's double-double (public, no key), as the Kalshi board holds them to its own (Max, 12-5: Edey's
+    # "10+ PTS · 10+ REB" at fair +567 with Kalshi's double-double at 13 / 14). Read once a scan.
+    dd_memo = {}
+
+    def dd_other(before):
+        if before not in dd_memo:
+            dd_memo[before] = kalshi_props(before, K.DD_SERIES)
+        return dd_memo[before]
+    K.DD_OTHER = dd_other
     # The best players' builds read Polymarket's game lines (above), whose team codes are the line key's
     K.PROP_TEAM = lambda t: NBA_CODE.get(t, t)
     K.BOOK_OF_EV = "polymarket"   # its own record of what each slip paid (nba_builds.save_ev)
