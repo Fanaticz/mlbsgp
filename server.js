@@ -4270,6 +4270,7 @@ try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs'
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
 app.post('/api/nba/kalshi-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
   const x = Number((req.body || {}).x);
@@ -4371,6 +4372,7 @@ try { if (NV_PBET_FILE) NV_PBET = Object.assign(NV_PBET, JSON.parse(require('fs'
 const nvPbetSave = () => { if (NV_PBET_FILE) nvWriteWhole(NV_PBET_FILE, JSON.stringify(NV_PBET)); };
 app.post('/api/nba/poly-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
   const x = Number((req.body || {}).x);
@@ -5002,6 +5004,9 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
 }
 app.post('/api/nba/open-bets', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  // (Max, 12-5: "Fix everywhere": the phone gave up on this one at 7 to 34 s) with soon, pending at 25 s; the page asks
+  // again, and the pricing under way is the one it waits on (review.busy), or its answer, kept a minute
+  nvSoonRes(req, res, (req.body || {}).soon ? 'ob|' + require('crypto').randomBytes(6).toString('hex') : null);
   const kc0 = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
   // The Kalshi account on this page is the caller's: the owner's, or a Kalshi group member's own (their positions
   // and their own bets, in their book: nvLbRoute put the request there).
@@ -7133,11 +7138,42 @@ function nvReplySoon(req, res, tag) {
     if (!sent) { sent = true; res.status(code).json(body); }
   };
 }
+// The same for any route that answers with res.status(code).json(body) (Max, 12-5: "Fix everywhere"): with { soon: true }
+// in the request, a route still going at 25 s answers { pending: true } (202) and goes on, and its answer is kept in
+// NV_LATE under id. The phone gave up on these too, in Railway's request log: the ↻, the Bet buttons, My bets. keep:
+// the answer itself is kept (a bet's, read once by its maker at /api/nba/bet-late; nvLateNow never sends it).
+// Call it after the route's passcode check.
+function nvSoonRes(req, res, id, keep) {
+  if (!(req.body && req.body.soon) || !id) return;
+  NV_LATE.set(id, { at: Date.now(), busy: true, why: null });
+  for (const [k, v] of NV_LATE) if (Date.now() - v.at > 15 * 60000) NV_LATE.delete(k);
+  const status = res.status.bind(res), json = res.json.bind(res);
+  let sent = false, code = 200;
+  const t = setTimeout(() => { if (!sent) { sent = true; status(202); json({ pending: true }); } }, NV_PK_ROUTE_MS);
+  res.status = c => { code = c; return res; };
+  res.json = body => {
+    clearTimeout(t);
+    NV_LATE.set(id, Object.assign({ at: Date.now(), busy: false, why: code >= 400 ? String((body && body.error) || 'error ' + code).slice(0, 200) : null },
+      keep ? { code, body } : {}));
+    if (!sent) { sent = true; status(code); json(body); }
+    return res;
+  };
+}
+// (only the fetches' and refreshes' ends, which name a board's slip: never a bet's, nor My bets')
 function nvLateNow() {
   const out = {};
-  for (const [k, v] of NV_LATE) if (Date.now() - v.at < 10 * 60000) out[k] = { busy: v.busy, why: v.why };
+  for (const [k, v] of NV_LATE) if (/^(pm|pk|rq)\|/.test(k) && Date.now() - v.at < 10 * 60000) out[k] = { busy: v.busy, why: v.why };
   return out;
 }
+// A Bet the phone lost the answer to (Max, 12-5): the page names each press (ticket, made on the phone) and asks here
+// how it ended. Never bought again from here: what the server did is read back. GET /api/nba/bet-late?t=<ticket>.
+const nvBetTicket = t => (/^[A-Za-z0-9-]{12,48}$/.test(String(t || '')) ? 'bet|' + t : null);
+app.get('/api/nba/bet-late', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const id = nvBetTicket(req.query.t), e = id && NV_LATE.get(id);
+  if (!e) return res.status(404).json({ error: 'the server has no word of this bet' });
+  res.json(e.busy ? { busy: true } : { busy: false, code: e.code || 200, body: e.body || null });
+});
 // POST /api/nba/pikkit-sgp { league, wide, key, soon }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
 app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
@@ -7563,6 +7599,7 @@ app.get('/api/nba/pikkit-game-probe', async (req, res) => {
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
+  nvSoonRes(req, res, 'rq|' + String(league || '') + '|' + String(key || ''));
   let acct = null;
   if (nvKalshi(league) && !(acct = nvKalshiAuth(req, res))) return;
   // A Ladder row is behind the Kalshi passcode, and its refresh asks Kalshi too.

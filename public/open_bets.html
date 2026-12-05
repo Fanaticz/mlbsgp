@@ -195,6 +195,22 @@ $("lock").onsubmit = e => {
 };
 function busy(on) { $("again").disabled = on; $("again").className = on ? "spin" : ""; if (on) { $("upd").className = ""; $("upd").textContent = "updating…"; } }
 let AGAIN = false;   // asked for while a pricing was under way (a Pikkit sync that brought bets in): run once more after it
+// soon (Max, 12-5: "Fix everywhere"; Railway's log has the phone giving up on this at 7 to 34 s): the server answers
+// within 25 s, "pending" while the bets are still being priced, and goes on. The page then asks again every 3 s; the
+// server's pricing under way is the one each ask waits on, and its answer is kept a minute. A request the phone gave up
+// on is asked again the same way. Up to 3 minutes.
+async function openBets(headers) {
+  const t0 = Date.now();
+  for (;;) {
+    let r = null, j = {};
+    try { r = await fetch("/api/nba/open-bets", { method: "POST", cache: "no-store", headers, body: JSON.stringify({ bets: notes(), soon: true }) }); j = await r.json().catch(() => ({})); }
+    catch (e) { if (Date.now() - t0 > 3 * 60000) throw e; }
+    if (r && !j.pending) return { r, j };
+    if (Date.now() - t0 > 3 * 60000) throw new Error("the bets are still being priced: press Refresh in a minute");
+    $("upd").textContent = "pricing your bets…";
+    await new Promise(ok => setTimeout(ok, 3000));
+  }
+}
 async function load() {
   if (BUSY) { AGAIN = true; return; }
   if (!KEY) return lock("Private. Enter the passcode.");
@@ -202,8 +218,7 @@ async function load() {
   try {
     const headers = { "X-Scan-Key": KEY, "Content-Type": "application/json" };
     if (KKEY) headers["X-Kalshi-Key"] = KKEY;
-    const r = await fetch("/api/nba/open-bets", { method: "POST", cache: "no-store", headers, body: JSON.stringify({ bets: notes() }) });
-    const j = await r.json().catch(() => ({}));
+    const { r, j } = await openBets(headers);
     if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; busy(false); return lock("Wrong passcode."); }
     if (r.status === 503) { BUSY = false; busy(false); return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
@@ -444,7 +459,11 @@ async function pkSync() {
       PK = Object.assign({}, PK, { synced: j.synced || Date.now(), refused: false });
       if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j); }
     }
-  } catch (e) { MSG = `<b class="neg">Pikkit not synced</b>: ${esc(e.message)}.`; }
+  } catch (e) {
+    // the phone gave up on the request (Max, 12-5: "Fix everywhere"): the server's sync goes on, as when it said pending
+    MSG = `Pikkit is syncing: its bets come in as it reads them.`;
+    if (PKAGAIN < 6) { PKAGAIN++; setTimeout(() => pkSync().then(g => { if (g) load(); }), 30000); }
+  }
   PKBUSY = false;
   if ($("pk").style.display !== "none") pkDraw();
   if (D) render(); else drawTop();

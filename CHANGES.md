@@ -1,5 +1,56 @@
 # Changes
 
+## 2026-12-05 session (every slow button: the phone giving up no longer means "no connection")
+
+(Max, 12-5, after the Fetch PM fix below, offered the same for Fetch Pikkit: "Yes. Fix everywhere")
+
+Railway's request log (11-28 to 12-5, 295 requests the client closed) shows the phone giving up on more than Fetch PM:
+My bets' pricing (`open-bets`, up to 34 s, still on 12-5 after the Pikkit sync fix), the Bet button (`kalshi-bet`,
+8 to 12 s), the ↻ (`novig-requote`) and the scanner tabs' Fetch Pikkit (`pikkit-sgp`, 25 s). The ones under 2 s are
+pages left mid-load. Every long button now gets the same treatment as Fetch PM: the server answers within 25 s,
+goes on, and the page picks up how it ended.
+
+- **`server.js` `nvSoonRes(req, res, id, keep)`**: the general form of `nvReplySoon`, for a route that answers
+  with `res.status(code).json(body)`. With `soon` in the request, a route still going at 25 s (`NV_PK_ROUTE_MS`)
+  answers 202 `{ pending: true }`. Its later answer is kept in `NV_LATE` under `id` (with the body when `keep`).
+  Applied after the passcode check on `/api/nba/novig-requote` (`rq|board|key`), `/api/nba/kalshi-bet` and
+  `/api/nba/poly-bet` (`bet|ticket`, kept with the body), and `/api/nba/open-bets` (the page asks again; the pricing
+  under way is shared through `review.busy`, as before). `nvLateNow` now sends only `pm|`, `pk|` and `rq|` entries,
+  never a bet or My bets.
+- **Bets: read back, never pressed again.** New `GET /api/nba/bet-late?t=<ticket>`: `{ busy }`, or
+  `{ busy: false, code, body }` as the bet route answered. 404 if the server has no word of the ticket. On the
+  scanner tabs (`nba_scan.html`) and Compare (`best.html`), `betSend` names each press with a random ticket and
+  sends it with `soon`. On a pending answer, or one the phone lost, it asks `bet-late` every 3 s for up to 3
+  minutes ("placing $… the answer is taking a while: asking the server how it went"). It then shows what happened
+  ("Bought …", a refusal, WRONG SIDE) and notes the bet as before. No word after 30 s: "The server has no word of
+  this press: it most likely never got it, so nothing was bought, but look at your positions before betting again"
+  (a restart of the server also forgets). The bet routes themselves are unchanged.
+- **The scanner tabs' ↻ and Fetch Pikkit** ask with `soon`, as Fetch PM does. The wait is now one for all three
+  (`LWAIT`, `lateWait`, `lateCheck` on every board read; it replaces this session's `BWAIT`). `lateWait` is a
+  promise, so Rescan top 10 and a card's ↻, which `await requote()` slip by slip, still wait for each slip.
+- **My bets (`open_bets.html`)**: `openBets` asks with `soon` and asks again every 3 s while the bets are still
+  being priced ("pricing your bets…") or when the phone gave up, for up to 3 minutes. A Pikkit sync the phone gave
+  up on is treated as one still syncing (asked again in 30 s, up to 6 times) instead of "Pikkit not synced: Load failed".
+- **Paper (`paper.html`)**: ↻ and Reprice all no longer leave the button stuck on "…" when the answer is lost. The
+  reprice goes on on the server, and the page's 3-second read follows it.
+- **"I bet" notes to the ledger (`nba_scan.html` `ledgerNotes`)**: one the phone dropped or the server refused is
+  sent again at the next 30-second read. Before, it was marked sent and not tried again until the list changed.
+- Left alone: Bet history's notes POST (quick; the long times in the log are from 12-1 only), Auto-scan's switches,
+  the reads the pages poll anyway (`novig-scan`, `best`, the positions).
+
+Checked: `node scripts/fetch_pm_check.js`, extended: the ↻ pending, then ended on the board's read with its why; a
+3 s Polymarket bet with a ticket pending at 1 s, `bet-late` busy and then the bet, exactly one bet placed;
+unknown and malformed tickets 404; no bet on the board's read; My bets with `soon` answered at once when quick
+(ALL FETCH PM CHECKS PASS). The stand-in (`scripts/fixtures/kalshi_group_stub.py`) takes 3 s on `--bet` while
+`STUB_LOG.slowbet` exists. Also passing: `poly_adopt_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`kalshi_shard_check.py`, `bet_books_e2e.js` (no database part), `pikkit_sync_check.js`, `paper_check.js` (no database
+part), `compare_line_cap_check.js`, `py_compile`. In Chromium against the stand-in, each request reached the server
+and then its answer was dropped before the page (the phone giving up). The scanner page's Fetch PM showed "Still
+asking the books…", then "3 of 4 priced". Its ↻ ended with the server's reason. Compare's Bet showed "placing $264…
+asking the server how it went", then "Bought: $2 at +250 · 3.50x", with one bet placed. My bets loaded with no error.
+Not checked: Safari on the phone itself, the live books, Fetch Pikkit against a real Pikkit session (the stand-in
+has none; its route already answered within 25 s), the Paper page in a browser.
+
 ## 2026-12-05 session (Fetch PM: slow and often failing on the phone)
 
 (Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work." with a screenshot of a Novig Ligue 1 slip)

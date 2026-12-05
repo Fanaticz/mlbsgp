@@ -28,9 +28,10 @@ python3 scripts/nhl_tonight_check.py
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
 node scripts/compare_line_cap_check.js
 
-# Fetch PM (server.js nvBooksFetch, the books-fetch route, nba_scan.html booksFetch): the slip's own ↻ and the other
-# books asked at once, a slow fetch answered "pending" and ended on the board's read (late), a press again on the same
-# slip joining the running fetch. A real server, the Python stand-in, no network. Expected final line: "ALL FETCH PM CHECKS PASS"
+# Fetch PM and the other slow buttons (server.js nvBooksFetch, nvSoonRes, /api/nba/bet-late): the slip's own ↻ and the
+# other books asked at once, a slow fetch answered "pending" and ended on the board's read (late), a press again on the
+# same slip joining the running fetch, the ↻ pending, a Bet's ticket read back once (one bet placed), My bets with soon.
+# A real server, the Python stand-in, no network. Expected final line: "ALL FETCH PM CHECKS PASS"
 node scripts/fetch_pm_check.js
 
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...

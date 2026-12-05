@@ -1,11 +1,16 @@
-// Fetch PM on the scanner tabs (Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work."). A real server.js,
+// Fetch PM on the scanner tabs (Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work."), and the other slow
+// buttons answered the same way (Max, 12-5: "Fix everywhere"). A real server.js,
 // a stand-in for every Python script (scripts/fixtures/kalshi_group_stub.py), a Novig NBA board saved in a temporary
 // state directory. No network, no real key. Checks:
 //   - the slip's own ↻ and the other books are asked at once: a 3 s ↻ and 3 s books take about 3 s, not 6;
 //   - with soon, a fetch still going at PIKKIT_ROUTE_MS (1 s here) is answered pending, and the board's read
 //     (/api/nba/novig-scan, late) says it is busy, then how it ended;
 //   - a second press on the same slip while it runs waits for that fetch's answer (no "another slip's books" 429);
-//     a press on another slip meanwhile is still refused.
+//     a press on another slip meanwhile is still refused;
+//   - the ↻ with soon: pending at 1 s, its end (and why) on the board's read under rq|;
+//   - a Bet with a ticket and soon: pending at 1 s, /api/nba/bet-late says busy, then the bet as the route answered it;
+//     a ticket the server has no word of is a 404, and the board's read never carries a bet;
+//   - My bets with soon answers as before when it is quick.
 // Expected final line: "ALL FETCH PM CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -28,11 +33,12 @@ const nvRow = (key, player, n) => ({ key, type: 'row', player, team: 'MEM', labe
          { id: U(n + 1), stat: 'reb', line: 9.5, side: 'over', p: 0.22, fair: 354, text: '10+ REB' }] });
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
   'nba:0': { started: now, finished: now, total: 2, done: 2, rows: [nvRow('edey', 'Zach Edey', 1), nvRow('other', 'Pat Other', 3)] } }));
-fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 6.5, at: now / 1000 }, prophetx: { why: 'ProphetX: refused', at: now / 1000 } } }));
+fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 6.5, at: now / 1000 }, prophetx: { why: 'ProphetX: refused', at: now / 1000 },
+  polymarket: { x: 8.2, at: now / 1000, legs: [{ id: 'aec-nba-edey-pts-9pt5', sell: false }, { id: 'aec-nba-edey-reb-9pt5', sell: false }] } } }));
 
 function boot() {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', PIKKIT_ROUTE_MS: '1000',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETOK: '1', PIKKIT_ROUTE_MS: '1000',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '',
     POLYMARKET_KEY_ID: 'owner-poly', POLYMARKET_SECRET_KEY: 'owner-secret', DATABASE_URL: '', DISCORD_WEBHOOK_URL: '' });
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -88,6 +94,44 @@ const board = () => call('GET', '/api/nba/novig-scan?league=nba');
     // ---- 4. nothing running: the other slip is fetched ----
     r = await call('POST', '/api/nba/books-fetch', { league: 'nba', wide: false, key: 'other' });
     ok(r.s === 200, 'the other slip, once the first ended (' + r.s + ')');
+
+    // ---- 5. the ↻ with soon ----
+    r = await call('POST', '/api/nba/novig-requote', { league: 'nba', wide: false, key: 'edey', soon: true });
+    ok(r.s === 202 && r.j.pending === true, 'the ↻ with soon: pending at 1 s (' + r.s + ')');
+    b = await board();
+    ok(b.j.late && b.j.late['rq|nba|edey'] && b.j.late['rq|nba|edey'].busy === true, 'the board\'s read says the ↻ is going on');
+    await sleep(3000);
+    b = await board();
+    const q = b.j.late && b.j.late['rq|nba|edey'];
+    ok(q && q.busy === false && q.why === 'stub: no requote', 'then that it ended, and why it was not priced again: ' + JSON.stringify(q));
+
+    // ---- 6. a Bet with a ticket ----
+    b = await call('GET', '/api/nba/novig-scan?league=kalshipolynbaall&min=-100');
+    const pmRow = (b.j.rows || []).find(x => x.book === 'polymarket');
+    ok(!!pmRow, 'Fetch PM put the slip on the Polymarket board (nvPolyAdopt), to bet on');
+    fs.writeFileSync(LOG + '.slowbet', '');
+    const ticket = 'tkt-' + Math.random().toString(36).slice(2, 14);
+    r = await call('POST', '/api/nba/poly-bet', { league: 'kalshipolynbaall', wide: false, key: pmRow && pmRow.key, stake: 20, x: pmRow && pmRow.slip_x, soon: true, ticket });
+    ok(r.s === 202 && r.j.pending === true, 'a 3 s bet with soon: pending at 1 s (' + r.s + ' ' + (r.j.error || '') + ')');
+    let t = await call('GET', '/api/nba/bet-late?t=' + ticket);
+    ok(t.s === 200 && t.j.busy === true, 'bet-late: still going');
+    b = await board();
+    ok(!Object.keys(b.j.late || {}).some(k => k.startsWith('bet|')), 'the board\'s read carries no bet');
+    await sleep(3500);
+    t = await call('GET', '/api/nba/bet-late?t=' + ticket);
+    ok(t.s === 200 && t.j.busy === false && t.j.code === 200 && t.j.body && t.j.body.bet && t.j.body.bet.side === 'yes', 'bet-late: the bet as the route answered it: ' + JSON.stringify(t.j).slice(0, 120));
+    const bets = fs.readFileSync(LOG, 'utf8').split('\n').filter(l => l.includes('"--bet"')).length;
+    ok(bets === 1, 'one bet placed (' + bets + ')');
+    t = await call('GET', '/api/nba/bet-late?t=tkt-nobodyeverasked');
+    ok(t.s === 404, 'a ticket the server has no word of: 404 (' + t.s + ')');
+    t = await call('GET', '/api/nba/bet-late?t=..%2F..');
+    ok(t.s === 404, 'a malformed ticket: 404 (' + t.s + ')');
+    fs.unlinkSync(LOG + '.slowbet');
+
+    // ---- 7. My bets with soon, when quick: as before ----
+    r = await call('POST', '/api/nba/open-bets', { bets: [], soon: true });
+    ok(r.s === 200 && Array.isArray(r.j.bets), 'My bets with soon: answered at once when quick (' + r.s + ')');
+
     ok(!/KALSHI_PRIVATE_KEY|owner pem|owner-secret/.test(srv.out), 'the server log shows no key');
   } catch (e) {
     fails++; console.log('FAIL ' + (e && e.stack || e));
