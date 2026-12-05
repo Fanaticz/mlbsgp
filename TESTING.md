@@ -28,14 +28,24 @@ python3 scripts/nhl_tonight_check.py
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
 node scripts/compare_line_cap_check.js
 
-# One fair value a leg (legFair.js, 12-5): every board's newest read of a leg, slips repriced at it, a slip whose leg
-# moved over 3 points held (legMoved) and its Bet refused. Unit check, the server end to end (stand-in scripts, two
-# saved NFL boards: Max's Isaiah Likely case), and the Python leg rules (a Kalshi / Polymarket Under is its own
-# worst-case fair value; Polymarket's NFL refresh and the Novig NFL board on scan.two_books). No network.
+# One fair value a leg (legFair.js, 12-5): every board's newest read of a leg (props by player, game lines by Novig's
+# outcome id), slips repriced at it, nothing held. Unit check, the server end to end (stand-in scripts, two saved NFL
+# boards: Max's Isaiah Likely case), and the Python leg rules: one rule on every board and phase, Novig + Kalshi +
+# Polymarket pooled by depth (scan.two_books, live_books.py), ProphetX's own book never pricing. No network.
 # Expected final lines: "leg_fair_check: ... PASS", "ALL LEG FAIR E2E CHECKS PASS", "leg_fair_check.py: ... PASS"
 node scripts/leg_fair_check.js
 node scripts/leg_fair_e2e.js
 python3 scripts/leg_fair_check.py
+
+# The live books (12-5, docs/live_books_plan.md): Kalshi's and Polymarket's websockets against fakes on this machine
+# (keys made at run time), and every leg priced again every minute (leg_refresh.py; the server end to end with a
+# stand-in for it). No network.
+# Expected final lines: "ALL KALSHI LIVE CHECKS PASS", "ALL POLY LIVE CHECKS PASS", "ALL LEG REFRESH CHECKS PASS",
+# "ALL LEG REFRESH E2E CHECKS PASS"
+python3 scripts/kalshi_live_check.py
+python3 scripts/poly_live_check.py
+python3 scripts/leg_refresh_check.py
+node scripts/leg_refresh_e2e.js
 
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.

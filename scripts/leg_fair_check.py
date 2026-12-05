@@ -14,12 +14,25 @@ the sportsbooks off (SHARP_BLEND=0), Novig's ladder stood in for. Prints PASS.
      line and a college leg are read again off Novig on Kalshi's and Polymarket's refresh (line_books,
      college_again); Polymarket's NBA refresh prices a sold leg as the Under; Kalshi's NFL / NHL refresh reads a
      prop off Novig when Kalshi's book is wide (novig_leg); an NHL name goes through NHL_ALIAS (nhl_ladder).
+  5. One rule, Novig's, Kalshi's and Polymarket's books pooled by depth (12-5; docs/live_books_plan.md): two_books
+     is the old two-book rule to the digit with no feed (random inputs against a copy of the old function); three
+     books are averaged by depth over width; a thin book is dropped where a deep one prices the line; a ProphetX
+     book never prices; `more` is filled from the live feeds' files and stale ones are left out; live_books.find
+     reads an NHL name through NHL_ALIAS; a Kalshi board leg and a Polymarket board leg on one line, both books
+     live, get one fair value; the Novig board's refresh reads Kalshi off its feed with no REST call.
 """
 import argparse
+import json
 import os
+import random
 import sys
+import tempfile
+import time
 
 os.environ["SHARP_BLEND"] = "0"
+LIVE = tempfile.mkdtemp(prefix="leg-fair-live-")   # the live feeds' files (section 5): none until 5 writes them
+os.environ["NOVIG_LIVE_DIR"] = LIVE
+os.environ.pop("BOOK_LIVE", None)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv"))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp"))
@@ -191,4 +204,285 @@ try:
 finally:
     scan.novig.ladder, scan.novig.player_name = saved
 
+# 5. One rule: Novig's, Kalshi's and Polymarket's books, each by its depth over its width (two_books, live_books)
+import live_books  # noqa: E402
+
+
+def old_two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None):
+    """scan.two_books as it was before Polymarket's book and the live feeds (12-5, 8fb1ae0), copied whole."""
+    scan.LAST["note"] = None
+    who = (nv or {}).get("who") or who
+    books = []
+    if nv is not None and scan.usable(nv, max_spread):
+        books.append((nv["spread"], nv.get("xo", nv["fo"]), nv.get("xu", nv["fu"]), "novig"))
+    ks = scan.KALSHI["spread"] if kalshi_spread is None else kalshi_spread
+    if kbid is not None and kask is not None and 0 < kbid < kask < 1 and kask - kbid <= ks + 1e-9:
+        books.append((kask - kbid,) + tuple(sgp.devig_worst(kask, 1 - kbid)) + ("kalshi",))
+    if not books:
+        return None
+    thin = ksize is None or ksize < scan.KALSHI["size"]
+    if len(books) == 2 and thin:
+        books = books[:1]
+    if len(books) == 2:
+        nq = nv.get("qty")
+        wn = (1.0 if nq is None else min(nq, scan.DEPTH) / scan.DEPTH) / max(books[0][0], 0.005)
+        wk = min(ksize, scan.DEPTH) / scan.DEPTH / max(books[1][0], 0.005)
+        if wn + wk > 0:
+            fo, fu = (wn * books[0][1] + wk * books[1][1]) / (wn + wk), (wn * books[0][2] + wk * books[1][2]) / (wn + wk)
+            share = wk / (wn + wk)
+            width, src = (max(books)[0], "both") if 0.2 <= share <= 0.8 else (books[0][0], "novig") if share < 0.2 else (books[1][0], "kalshi")
+            return scan.sharpened(fo, fu, width, src, who)
+    width, fo, fu, src = min(books)
+    if src == "kalshi" and thin and nv is not None:
+        bid, ask = nv.get("bid"), nv.get("ask")
+        if ask is not None and 0 < ask < 1:
+            fo, fu = min(fo, ask), max(fu, 1 - ask)
+        if bid is not None and 0 < bid < 1:
+            fo, fu = max(fo, bid), min(fu, 1 - bid)
+    return scan.sharpened(fo, fu, width, src, who)
+
+
+# 5a. No feed: the old answer to the digit, on random books, for the old callers' arguments and with sport and kname
+# given (the sportsbooks stood in for by a fixed blend, so LAST["note"] and the blend are compared too)
+import sharp  # noqa: E402
+real_blend = sharp.blend
+sharp.blend = lambda fo, fu, name, stat, line, league=None: (
+    (0.9 * fo + 0.05, None if fu is None else 0.9 * fu + 0.04, {"ex": round(fo, 4), "who": [name, stat, line]}) if name != "nobooks" else (fo, fu, None))
+rng = random.Random(1205)
+
+
+def rnd_px():
+    r = rng.random()
+    if r < 0.08:
+        return None, None
+    if r < 0.14:
+        return 0.0, 1.0
+    if r < 0.18:
+        x = round(rng.uniform(0.05, 0.95), 2)
+        return x, x   # crossed / locked: no book
+    mid, w = rng.uniform(0.05, 0.95), rng.choice([0.005, 0.01, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.09])
+    return round(max(0.01, mid - w / 2), 3), round(min(0.99, mid + w / 2), 3)
+
+
+def rnd_nv():
+    if rng.random() < 0.2:
+        return None
+    b, a_ = rnd_px()
+    if b is None or not 0 < b < a_ < 1:
+        b, a_ = 0.4, 0.62
+    fo, fu = sgp.devig_worst(a_, 1 - b)
+    r = {"spread": None if rng.random() < 0.05 else a_ - b, "fo": fo, "fu": fu, "bid": b, "ask": a_,
+         "qty": rng.choice([None, 0, 20, 150, 499, 500, 900, 12000]), "line": 4.5}
+    if rng.random() < 0.5:
+        r["xo"], r["xu"] = fo + rng.uniform(-0.01, 0.01), fu + rng.uniform(-0.01, 0.01)
+    if rng.random() < 0.5:
+        r["who"] = (rng.choice(["Isaiah Likely", "nobooks"]), "rec", 4.5)
+    return r
+
+
+
+
+def must(c, m):
+    assert c, m
+
+
+same, srcs = 0, set()
+for _ in range(20000):
+    nv0, (kb, ka) = rnd_nv(), rnd_px()
+    ms, ksp = rng.choice([0.02, 0.04, 0.06]), rng.choice([None, 0.03, 0.05, 0.08])
+    kz = rng.choice([None, 0, 7, 100, 499, 500, 501, 3000])
+    who = rng.choice([None, ("Jalen Duren", "pts", 20.5), ("nobooks", "pts", 20.5)])
+    want = old_two_books(None if nv0 is None else dict(nv0), kb, ka, ms, ksp, kz, who)
+    note = scan.LAST["note"]
+    srcs.add(want and want[3])
+    got = scan.two_books(None if nv0 is None else dict(nv0), kb, ka, ms, ksp, kz, who)
+    must(got == want and scan.LAST["note"] == note, f"no feed, the old arguments: {got} != {want}")
+    got = scan.two_books(None if nv0 is None else dict(nv0), kb, ka, ms, ksp, kz, who,
+                         kname="kalshi", sport=rng.choice(["nba", "nfl", "nhl"]))
+    must(got == want and scan.LAST["note"] == note, f"no feed, with a sport: {got} != {want}")
+    got = scan.two_books(None if nv0 is None else dict(nv0), kb, ka, ms, ksp, kz, who, kname="polymarket", sport="nba")
+    must(got == (want if not want else want[:3] + (want[3].replace("kalshi", "polymarket"),)),
+       "Polymarket's book handed in: the same numbers, src naming Polymarket")
+    got = scan.two_books(None if nv0 is None else dict(nv0), kb, ka, ms, ksp, kz, who, kname="prophetx", sport="nba")
+    must(got == old_two_books(None if nv0 is None else dict(nv0), None, None, ms, ksp, None, who),
+       "ProphetX's book handed in: as if there were none")
+    same += 1
+ok(same == 20000 and srcs == {None, "novig", "kalshi", "both"},
+   "20,000 random lines (none priced, Novig's, Kalshi's and both): two_books as before with no feed, to the digit and the note")
+
+# 5b. three books by depth over width: Novig 300 bid at 2c, Kalshi 800 at 1c, Polymarket 2,000 at 2c
+nv3 = {"spread": 0.02, "fo": 0.55, "fu": 0.43, "bid": 0.54, "ask": 0.56, "qty": 300, "line": 4.5}
+k3, p3 = (0.56, 0.57, 800), (0.55, 0.57, 2000)
+got = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket",) + p3])
+wn, wk, wp = 0.6 / 0.02, 1 / 0.01, 1 / 0.02
+fk, fp = sgp.devig_worst(0.57, 1 - 0.56), sgp.devig_worst(0.57, 1 - 0.55)
+want_o = (wn * 0.55 + wk * fk[0] + wp * fp[0]) / (wn + wk + wp)
+ok(abs(got[0] - want_o) < 1e-12 and got[2] == 0.02 and got[3] == "both", f"three books by depth / width ({got})")
+# a book with over 0.8 of the weight names the leg: Kalshi deep at 1c, Novig 20 bid at 4c, Polymarket deep at 5c
+got = scan.two_books(dict(nv3, spread=0.04, bid=0.53, ask=0.57, qty=20), 0.56, 0.57, 0.04, 0.05, 5000, kname="kalshi",
+                     more=[("polymarket", 0.52, 0.57, 9000)])
+ok(got[3] == "kalshi" and abs(got[2] - 0.01) < 1e-12, f"Kalshi's book with over 0.8 of the weight is the src ({got[3]})")
+# the order books are handed in doesn't move the answer: the Polymarket board's call is the Kalshi board's
+a3 = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket",) + p3])
+b3 = scan.two_books(dict(nv3), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", more=[("kalshi",) + k3])
+ok(a3 == b3, "Kalshi's book handed in, Polymarket's beside it, or the other way round: one answer")
+
+# 5c. a thin book is left out where a deep one prices the line
+deep_only = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[])
+ok(scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket", 0.60, 0.61, 40)]) == deep_only,
+   "a thin Polymarket book beside Novig's and a deep Kalshi one: left out")
+ok(scan.two_books(None, 0.50, 0.51, 0.04, 0.05, 12, kname="kalshi", more=[("polymarket",) + p3])
+   == scan.two_books(None, *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", more=[]), "a thin Kalshi book beside a deep Polymarket one: left out")
+wide = {"spread": 0.12, "fo": 0.30, "fu": 0.60, "bid": 0.25, "ask": 0.37, "qty": 900, "line": 14.5}
+got = scan.two_books(dict(wide), 0.38, 0.41, 0.04, 0.05, 7, kname="kalshi", more=[("polymarket", 0.38, 0.42, 30)])
+ok(got[3] == "kalshi" and abs(got[0] - 0.37) < 1e-12, f"thin books alone: the tightest, held inside Novig's ask ({got[0]:.3f})")
+
+# 5d. a ProphetX book never prices a leg
+ok(scan.two_books(None, 0.50, 0.51, 0.04, 0.05, 5000, kname="prophetx", more=[]) is None, "ProphetX's book alone: no fair value")
+ok(scan.two_books(dict(nv3), 0.40, 0.41, 0.04, 0.05, 5000, kname="prophetx", more=[]) == scan.two_books(dict(nv3), None, None, 0.04, more=[]),
+   "ProphetX's book beside Novig's: Novig's alone")
+ok(scan.two_books(None, 0.5, 0.51, 0.04, 0.05, 5000, kname="kalshi", more=[("prophetx", 0.2, 0.21, 9000)])
+   == scan.two_books(None, 0.5, 0.51, 0.04, 0.05, 5000, kname="kalshi", more=[]), "ProphetX's book in `more`: left out")
+import scan_prophetx  # noqa: E402
+pxrows = [{"line": 4.5, "over": "ov", "market": "m", "po": 0.55, "pu": 0.50}]
+ok(scan_prophetx.pick_leg("ast", pxrows, [], [], 0.04, "Payton Pritchard") is None,
+   "the ProphetX NBA board: a line only ProphetX prices has no leg (its own offers were the fallback)")
+pxl = scan_prophetx.pick_leg("ast", pxrows, [dict(nv3, line=4.5, ids={"over": "o"})], [], 0.04, "Payton Pritchard")
+ok(pxl and pxl["src"] == "novig" and pxl["p"] == sharp.blend(0.55, 0.43, "Payton Pritchard", "ast", 4.5)[0],
+   "and with Novig's book on the line, Novig's (then the sportsbooks)")
+scan_prophetx.TICK["T"] = {"yes": "y", "no": "n", "market": "m", "oy": 1, "on": 2, "ly": 4.5, "ln": 4.5}
+ok(scan_prophetx.px_leg({"stat": "rec", "line": 4.5, "src": "kalshi", "id": "T"})["src"] == "kalshi"
+   and scan_prophetx.px_leg({"stat": "cover", "line": -3.5, "src": "kalshi", "id": "T"})["src"] == "prophetx",
+   "ProphetX NFL: a prop's src is two_books' own (\"kalshi\" is Kalshi's book), a game line's \"kalshi\" is ProphetX's")
+pxk = [{"line": 4.5, "bid": 0.50, "ask": 0.51, "size": 9000, "ticker": "T", "event": "E", "who": ("Isaiah Likely", "rec", 4.5),
+        "book": "prophetx", "sport": "nfl"}]
+ok(scan_kalshi.pick_leg("rec", pxk, [], a) is None, "ProphetX NFL through scan_kalshi.pick_leg: its own book prices nothing")
+
+# 5e. `more` off the live feeds' files: Kalshi's beside a Polymarket board's book
+MT = [time.time_ns()]
+
+
+def write(name, d):
+    path = os.path.join(LIVE, name)
+    with open(path + ".tmp", "w") as f:
+        json.dump(d, f)
+    os.replace(path + ".tmp", path)
+    MT[0] += 10_000_000   # a new mtime each write, however quick (live_books reads a file again when it changed)
+    os.utime(path, ns=(MT[0], MT[0]))
+
+
+def feed(src, m, props, at=None, state="live", gen=1):
+    write(f"{src}_live_index.{gen}.json", {"gen": gen, "props": props, "starts": {}})
+    write(f"{src}_live.json", {"book": src, "gen": gen, "index": f"{src}_live_index.{gen}.json", "at": time.time() if at is None else at,
+                               "state": state, "why": None, "n": len(m), "m": m})
+
+
+ok(live_books.book("kalshi", "KXNBAPTS-X-21") is None and live_books.find("kalshi", "nba", "Jalen Duren", "pts", 20.5) is None,
+   "no feed files: no book")
+feed("kalshi", {"KXNBAPTS-X-21": [0.56, 0.57, 800, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "KXNBAPTS-X-21"}}}})
+ok(live_books.find("kalshi", "nba", "Jalen Duren", "pts", 20.5) == ("KXNBAPTS-X-21", 0.56, 0.57, 800.0), "live_books.find on the index")
+nvd = dict(nv3, line=20.5, who=("Jalen Duren", "pts", 20.5))
+auto = scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", sport="nba")
+hand = scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", more=[("kalshi", 0.56, 0.57, 800)])
+ok(auto == hand and auto[3] == "both", f"Kalshi's book off its feed, as if handed in ({auto})")
+ok(scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket") != auto, "(no sport: the feed isn't asked)")
+ok(live_books.status("kalshi") is None, "no status file: status None")
+write("kalshi_live_status.json", {"book": "kalshi", "state": "live", "gen": 1})
+ok((live_books.status("kalshi") or {}).get("state") == "live", "live_books.status reads the status file")
+
+# 5f. a stale feed, or one that is down, or BOOK_LIVE=0: left out
+no_feed = scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", more=[])
+feed("kalshi", {"KXNBAPTS-X-21": [0.56, 0.57, 800, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "KXNBAPTS-X-21"}}}}, at=time.time() - 30)
+ok(scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", sport="nba") == no_feed, "a feed 30 s old: left out")
+feed("kalshi", {"KXNBAPTS-X-21": [0.56, 0.57, 800, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "KXNBAPTS-X-21"}}}}, at=time.time() * 1000 - 30000)
+ok(live_books.book("kalshi", "KXNBAPTS-X-21") is None, "(and one 30 s old written in milliseconds)")
+feed("kalshi", {"KXNBAPTS-X-21": [0.56, 0.57, 800, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "KXNBAPTS-X-21"}}}}, state="down")
+ok(scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", sport="nba") == no_feed, "a feed that is down: left out")
+feed("kalshi", {"KXNBAPTS-X-21": [0.56, 0.57, 800, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "KXNBAPTS-X-21"}}}})
+os.environ["BOOK_LIVE"] = "0"
+ok(scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", sport="nba") == no_feed, "BOOK_LIVE=0: left out")
+os.environ.pop("BOOK_LIVE")
+ok(scan.two_books(dict(nvd), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", sport="nba") == auto, "fresh again: taken")
+
+# 5g. NHL names through NHL_ALIAS: Kalshi's "Nicholas Paul" is Novig's "Nick Paul"; Novig's "Tim Stuetzle", Kalshi's "Tim Stutzle"
+feed("kalshi", {"KXNHLGOAL-A": [0.30, 0.31, 900, 1], "KXNHLPTS-B": [0.50, 0.52, 600, 1]},
+     {"nhl": {"nicholaspaul": {"g": {"0.5": "KXNHLGOAL-A"}}, "timstutzle": {"pts": {"0.5": "KXNHLPTS-B"}}}}, gen=2)
+ok((live_books.find("kalshi", "nhl", "Nick Paul", "g", 0.5) or [None])[0] == "KXNHLGOAL-A", "find: Novig's Nick Paul is Kalshi's Nicholas Paul")
+ok((live_books.find("kalshi", "nhl", "Tim Stuetzle", "pts", 0.5) or [None])[0] == "KXNHLPTS-B", "find: Novig's Tim Stuetzle is Kalshi's Tim Stutzle")
+ok(live_books.find("kalshi", "nba", "Nick Paul", "g", 0.5) is None, "(the NBA's index is another)")
+
+# 5h. a Kalshi board leg and a Polymarket board leg on one line, both books live: one fair value
+ka_ = argparse.Namespace(max_spread=0.04, kalshi_spread=0.05, lo=0.03, hi=0.97, league="nba")
+feed("kalshi", {"KXNBAPTS-X-21": [0.56, 0.57, 800, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "KXNBAPTS-X-21"}}}}, gen=3)
+feed("polymarket", {"aec-nba-det-pts-21": [0.55, 0.57, 2000, 1]}, {"nba": {"jalenduren": {"pts": {"20.5": "aec-nba-det-pts-21"}}}}, gen=3)
+nvrow = dict(nv3, line=20.5, who=("Jalen Duren", "pts", 20.5), ids={"over": "o", "under": "u"}, volume=1)
+kk = {"line": 20.5, "bid": 0.56, "ask": 0.57, "size": 800, "ticker": "KXNBAPTS-X-21", "event": "E", "who": ("Jalen Duren", "pts", 20.5),
+      "book": "kalshi", "sport": "nba"}
+pk = {"line": 20.5, "bid": 0.55, "ask": 0.57, "size": 2000, "ticker": "aec-nba-det-pts-21", "event": "E", "who": ("Jalen Duren", "pts", 20.5),
+      "book": "polymarket", "sport": "nba"}
+Lk = scan_kalshi.pick_leg("pts", [kk], [dict(nvrow)], ka_)
+Lp = scan_kalshi.pick_leg("pts", [pk], [dict(nvrow)], ka_)
+ok(Lk and Lp and Lk["p"] == Lp["p"] and Lk["no"] == Lp["no"] and Lk["src"] == Lp["src"] == "both",
+   f"the Kalshi board's leg and the Polymarket board's: one fair value ({Lk and Lk['p']}, {Lp and Lp['p']})")
+ok(abs(Lk["p"] - sharp.blend(a3[0], a3[1], "Jalen Duren", "pts", 20.5)[0]) < 1e-12, "and it is the three books' average, then the sportsbooks")
+saved_k = scan_kalshi.BOOK_OF_EV
+scan_kalshi.BOOK_OF_EV = "polymarket"   # the Polymarket pass: a milestone with no "book" is this pass's
+Lp2 = scan_kalshi.pick_leg("pts", [dict(pk, book=None)], [dict(nvrow)], ka_)
+scan_kalshi.BOOK_OF_EV = saved_k
+ok(Lp2["p"] == Lk["p"], "a milestone with no book named is the pass's (BOOK_OF_EV)")
+# the Polymarket refresh (reprice) reads its own book off the feed: no REST read
+saved = (pm.market, pm.firm, pm.novig.fetch, pm.novig.ladder, pm.sgp.load, pm.holdable)
+try:
+    pm.market = pm.firm = lambda *x, **k: (_ for _ in ()).throw(AssertionError("a REST read with the feed fresh"))
+    pm.novig.fetch = lambda *x, **k: []
+    pm.novig.ladder = lambda markets, name: (name, {"pts": [dict(nvrow)]})
+    pm.sgp.load = lambda: ({}, {"Jalen Duren": {"name": "Jalen Duren"}})
+    pm.holdable = lambda c: False
+    pc = {"player": "Jalen Duren", "kind": "over", "r": 0.2, "j": sgp.joint(0.2, 0.4, 0.5),
+          "legs": [{"stat": "pts", "line": 20.5, "p": 0.4, "id": "aec-nba-det-pts-21"}, {"stat": "pts", "line": 20.5, "p": 0.4, "id": "aec-nba-det-pts-21"}]}
+    ok(pm.reprice(pc, ka_) is None and pc["legs"][0]["p"] == Lk["p"] and pc["legs"][0]["src"] == "both",
+       "Polymarket's refresh: its book off the feed, Kalshi's beside it, the pass's fair value")
+finally:
+    pm.market, pm.firm, pm.novig.fetch, pm.novig.ladder, pm.sgp.load, pm.holdable = saved
+# Kalshi's refresh (both_books) on the same line: the same fair value
+saved = (scan_kalshi.novig.fetch, scan_kalshi.novig.ladder)
+try:
+    scan_kalshi.novig.fetch = lambda *x, **k: []
+    scan_kalshi.novig.ladder = lambda markets, name: (name, {"pts": [dict(nvrow)]})
+    km = {"yes_sub_title": "Jalen Duren: 21+", "yes_bid_dollars": "0.40", "yes_ask_dollars": "0.60", "yes_bid_size_fp": "1", "yes_ask_size_fp": "1"}
+    bb = scan_kalshi.both_books({}, 0, {"stat": "pts", "line": 20.5, "id": "KXNBAPTS-X-21"}, km, 0.40, 0.60, ka_, {})
+    ok(bb[0] == Lk["p"] and bb[2] == "both", "Kalshi's refresh: its book off the feed (not the REST 40 / 60), the pass's fair value")
+finally:
+    scan_kalshi.novig.fetch, scan_kalshi.novig.ladder = saved
+# the Novig board's refresh (refair): Kalshi's book off the feed, no REST call; Polymarket's beside it
+mr = mk("o9", "u9", 0.54, 0.44, qo=300, qu=300, strike=20.5, name="Jalen Duren 20.5 POINTS")
+mr["marketType"] = "POINTS"
+saved = (scan_kalshi.call, scan.novig.player_name)
+try:
+    scan_kalshi.call = lambda *x, **k: (_ for _ in ()).throw(AssertionError("a REST read with the feed fresh"))
+    scan.novig.player_name = lambda m: "Jalen Duren"
+    c = {"legs": [{"id": "o9", "stat": "pts", "line": 20.5, "p": 0.5, "width": 0.03, "kal": "KXNBAPTS-X-21"},
+                  {"id": "o9", "stat": "pts", "line": 20.5, "p": 0.5, "width": 0.03}], "j": sgp.joint(0.2, 0.5, 0.5)}
+    ok(scan.refair(c, "nba", 0.04, {"o9": (mr, 0)}) is None, "refair ran off the feeds")
+    t9 = scan.two_way(mr)
+    nvq = {"spread": t9["spread"], "fo": t9["p"][0], "fu": t9["p"][1], "qty": 300, "bid": 0.54, "ask": 0.56}
+    w9 = scan.two_books(dict(nvq), 0.56, 0.57, 0.04, ksize=800, who=("Jalen Duren", "pts", 20.5), more=[("polymarket", 0.55, 0.57, 2000)])
+    ok(abs(c["legs"][0]["p"] - w9[0]) < 1e-12, "the refresh: Novig's, Kalshi's and Polymarket's books")
+    ok(abs(c["legs"][1]["p"] - w9[0]) < 1e-12, "a line Kalshi didn't list on the pass: the feeds' books too")
+finally:
+    scan_kalshi.call, scan.novig.player_name = saved
+# kalshi_blend: a line only Polymarket's feed has is priced again; with no feed it stays Novig's
+scan.KALSHI["props"] = {}
+rowb = dict(nvrow)
+scan.kalshi_blend("Jalen Duren", {"pts": [rowb]}, 0.04)
+ok(rowb["src"] == "both" and "kal" not in rowb, "the Novig board: Polymarket's feed beside Novig's book, no Kalshi line")
+for f in os.listdir(LIVE):
+    os.remove(os.path.join(LIVE, f))
+rowc = dict(nvrow)
+scan.kalshi_blend("Jalen Duren", {"pts": [rowc]}, 0.04)
+ok(rowc == nvrow, "no feed: the row is Novig's as it was")
+sharp.blend = real_blend
+os.rmdir(LIVE)
+
 print(f"leg_fair_check.py: {n} checks · PASS")
+

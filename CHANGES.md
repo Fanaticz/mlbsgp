@@ -1,5 +1,60 @@
 # Changes
 
+## 2026-12-05 session (Live books: one fair value a leg off Novig, Kalshi and Polymarket, every minute)
+
+(Max, 12-5: "Should we average all 4 books for FV? Use depth and liquidity as well", then "I think we could just do
+Kalshi and Novig. Those are the 2 largest PMs", "I guess add poly websocket", and "What if we just updated every FV
+every 1 minute?". The plan: `docs/live_books_plan.md`.)
+
+- **Kalshi's live books** (`kalshi_live.py --stream`). The signed websocket, `orderbook_delta` on every open prop and
+  game-line market the boards read (46 series), relisted every `KALSHI_LIVE_REFRESH_S` (60). It writes
+  `kalshi_live.json` every second (`{ticker: [bid, ask, size, changed]}`), an index of the props by sport, player,
+  stat and line, and a status file. A missed message is mended by subscribing again; a dropped connection comes back
+  with backoff (300 s after a refused key, 60 s after a 429).
+- **Polymarket's live books** (`poly_live.py --stream`). The markets websocket (`/v1/ws/markets`, signed),
+  subscriptions of 100 markets, every prop and game line the boards read on NBA, NFL, CBB and CFB games, relisted
+  every `POLY_LIVE_REFRESH_S` (120: its listing is one call a game). Orders under 10 shares don't count, as
+  `scan_polymarket.book` reads them. The same three files, `polymarket_live*.json`.
+- **One rule for a leg's fair value, every board** (`scan.two_books`, `live_books.py`). Novig's book, Kalshi's and
+  Polymarket's, each inside its spread, weighted by what is bid on its thinner side (to 500) over its width; a thin
+  book left out where a deeper one prices the line; then the sportsbooks once. The two books a board doesn't hand in
+  are looked up in the feeds (`scan.feed_books`), so a Kalshi slip and a Polymarket slip on the same line read the
+  same, to the digit. With no feed up every call returns what it did (checked on 20,000 random inputs).
+  - `kalshi_blend`, `refair`, `pick_leg`, `both_books`, `novig_leg`, `scan_polymarket.reprice` / `nfl_two_books`,
+    and the ProphetX pick all pass the book they hand in (`kname`) and the sport.
+  - The refresh and Bet read Kalshi's and Polymarket's book off the feed when it is fresh (`kalshi_now`,
+    `live_books.book`), REST otherwise.
+  - **ProphetX's own book no longer prices a leg** (Max: Novig, Kalshi, Polymarket). Its NBA fallback to its own
+    book is gone: a line no other book prices is left out. Its NFL and NHL prop legs are Novig's (and Kalshi's and
+    Polymarket's from the feeds), now with the sportsbooks too. Its game lines are as they were.
+- **Every leg priced again every minute** (`leg_refresh.py --once`, server.js `nvLegRefresh`). Every
+  `LEG_REFRESH_S` (60) while a board has rows, the server writes the boards' legs (`leg_watch.json`) and the script
+  prices each one: a prop by the rule above (Novig's ladder off its live feed, Kalshi's and Polymarket's books off
+  theirs); a college line off Novig's book; an NBA or NFL line off the tightest of Novig's and the exchanges' books.
+  Its answers go into `legFair.js` as the newest reads (`addReads`), so every board, Compare and the Bet button show
+  each slip at its legs' price as of the last minute. A run is held to 40 s; a leg it can't price keeps the boards'
+  own read. The slip's price (the quote) is still the last pass's or refresh's: asking every slip every minute would
+  spend Kalshi's rate limit and Novig's quote budget.
+- **The server starts both feeds** when the book's keys are set (`KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off),
+  restarts them with backoff, and the Scanner page shows each one's state and the last refresh ("N of M legs, X s
+  ago"). With no keys and no boards nothing starts and nothing is written.
+
+Built by four agents at once (the two feeds, the rule, the server), each to `docs/live_books_plan.md`, then run
+together.
+
+**Checked** (all PASS on the combined tree): `python3 scripts/kalshi_live_check.py`, `poly_live_check.py` (each feed
+against a fake of its book on this machine, a key made at run time: signed upgrade, a wrong key refused, books from
+snapshots and changes, dust, gaps, relists, reconnects); `leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js`
+(a moved leg on Compare, the boards and the Kalshi Bet within a cycle); `python3 scripts/leg_fair_check.py` (63
+checks: the old rule to the digit with no feed, three books by depth, thin books, ProphetX never pricing, stale and
+down feeds ignored, NHL aliases, a Kalshi and a Polymarket leg the same), `node scripts/leg_fair_check.js`,
+`leg_fair_e2e.js`, and the rest of the CLAUDE.md list, all PASS: kalshi_group_e2e / _check, kalshi_shard_check, poly_adopt_e2e, bet_books_e2e, pikkit_sync_check, poly_grade_check, poly_history_check, novig_gate_check, novig_live_check, novig_live_server_check, novig_alerts_check, line_key_check (py and js), paper_check, the NBA EV / OCR / DK match / first dunk checks, nhl_tonight_check, compare_line_cap_check, smoke_fv_fallback, the DK TLS and price breaker smokes, the soccer smokes, and `py_compile` of every script. One fails, and failed before this work (the same with these changes set aside): `smoke_dk_proxy_mint.py`, 2 of its checks ("pinned engine honoured", "unknown engine name → auto order"), because Playwright is installed on this machine.
+
+**Not checked:** none of it against the real Kalshi or Polymarket websockets: the URLs, the message shapes, whether
+Polymarket acknowledges a subscribe or caps subscriptions a connection, and Kalshi's reply sequence numbers are as
+their docs describe them, copied by the fakes. How long a real one-minute run takes on a full slate (the
+sportsbooks' read can wait on Pikkit; the 40 s budget bounds it). The Scanner page in a browser.
+
 ## 2026-12-05 session (One rule a leg, every sport and every board)
 
 (Max, 12-5: "Don't just check nfl. Check everything. I want everything to be the same." Then: "Fix stuff like this.

@@ -12,9 +12,11 @@
 NFL (Max, 12-3: add nfl to prophetX): the Kalshi NFL boards' slips (scan_kalshi.nfl_candidates,
 nflline_candidates, nfltri_candidates) built on ProphetX's markets in place of Kalshi's, as
 scan_polymarket.py does for Polymarket: px_nfl_props and px_nfl_games put prophetx.co's public
-market data (no key) in the shape those read. A leg's fair value is the tighter of Novig's book
-on its line and ProphetX's own best offers both ways; a No leg is ProphetX's other side of the
-same line. --league nflline or nfltri asks one kind.
+market data (no key) in the shape those read. A prop leg's fair value is Novig's book on its line
+and Kalshi's and Polymarket's off their live feeds (scan.two_books), then the sportsbooks; ProphetX's
+own offers no longer price it (12-5), and a prop no other book prices is left out. A game line is
+priced as before, off Novig's book and ProphetX's own (scan_kalshi.nfl_games). --league nflline or
+nfltri asks one kind.
 
 NHL (Max, 12-4: "Add nhl to prophetx too"): the Kalshi NHL board's slips (scan_kalshi.nhl_candidates: two
 linemates' goal, assist and point legs, Yes + Yes) built on ProphetX's NHL markets the same way: px_nhl_props
@@ -45,10 +47,10 @@ has not started, every leg an Over:
 Lines and fair value: ProphetX lists a ladder of Over / Under lines a stat (assists 0.5 to
 12.5). Each of those lines is priced off Novig's and Kalshi's books on the same line, by
 the rule every NBA board uses (scan.two_books: the tighter book, devigged worst case; Max,
-12-2: use Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money.
-Where neither has a book on any of his lines, the leg is on ProphetX's own line nearest
-even money and priced off its best Over and Under offers, devigged the same way; the row
-is marked rough (~) when those two are wider apart than --max-spread. The legs are
+12-2: use Novig / Kalshi for 20+ PRA), Polymarket's off its live feed too, and the leg sits on
+the one nearest even money. Where none has a book on any of his lines there is no leg: ProphetX's
+own offers are only what a slip pays, not a fair value (Max, 12-5: "I think we could just do
+Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket"). The legs are
 joined with the same Gaussian copula as the Novig board.
 
 Lines are read with the Trading API (PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY:
@@ -301,6 +303,13 @@ def px_nhl(before=None):
     return px_nfl(before, NHL, NHL_AHEAD_S, _NHLD)
 
 
+def _whose(sport, name, stat, line):
+    """What a ProphetX prop row carries for scan.two_books (through scan_kalshi.pick_leg): whose book it is, so it
+    doesn't price the leg, the sport, and the line, (player, stat, line), so Novig's, Kalshi's and Polymarket's books
+    on it (the exchanges' off their live feeds) and the sportsbooks' price it, as on every other board."""
+    return {"book": "prophetx", "sport": sport, "who": (name.strip(), stat, line)}
+
+
 def px_nhl_props(before=None, series=None):
     """ProphetX's NHL skater goal, assist and point markets on games that have not started, in the shape of
     scan_kalshi.kalshi_props for scan_kalshi.nhl_candidates: {normalised name: {"name", "team", "starts", "game",
@@ -336,7 +345,8 @@ def px_nhl_props(before=None, series=None):
                     oc = {o["id"]: o for o in m.get("outcomes") or []}
                     if YES in oc and NO in oc:
                         bid, ask = _two(m.get("selections"), YES, NO)
-                        rows.append({"line": 0.5, "ticker": _ntick(eid, m["id"], oc[YES], oc[NO], code), "event": str(eid), "bid": bid, "ask": ask, "size": None})
+                        rows.append({"line": 0.5, "ticker": _ntick(eid, m["id"], oc[YES], oc[NO], code), "event": str(eid), "bid": bid, "ask": ask, "size": None,
+                                     **_whose("nhl", name, stat, 0.5)})
                     continue
                 for ml in m.get("marketLines") or []:
                     oc = {o["id"]: o for o in ml.get("outcomes") or []}
@@ -345,7 +355,7 @@ def px_nhl_props(before=None, series=None):
                     ln = float(oc[OVER]["line"])
                     bid, ask = _two(ml.get("selections"), OVER, UNDER)
                     rows.append({"line": ln, "ticker": _ntick(eid, m["id"], oc[OVER], oc[UNDER], code, ln, ln), "event": str(eid),
-                                 "bid": bid, "ask": ask, "size": None})
+                                 "bid": bid, "ask": ask, "size": None, **_whose("nhl", name, stat, ln)})
         for who in out.values():
             for rows in who["stats"].values():
                 rows.sort(key=lambda r: r["line"])
@@ -369,7 +379,8 @@ def px_nhl_teams(game, codes):
 
 def nhl_candidates(a):
     """The Kalshi NHL board's slips (scan_kalshi.nhl_candidates) read off ProphetX's NHL markets in place of
-    Kalshi's: each leg priced off the tighter of Novig's book on the same line and ProphetX's own. ([slip], the data)."""
+    Kalshi's: each leg priced off Novig's book on the same line and Kalshi's and Polymarket's off their live feeds
+    (scan.two_books; ProphetX's own never prices a leg since 12-5). ([slip], the data)."""
     import argparse as ap_
     kal.kalshi_props, kal.nhl_kalshi_teams = px_nhl_props, px_nhl_teams
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
@@ -407,7 +418,8 @@ def px_nfl_props(before=None, series=None):
                     oc = {o["id"]: o for o in m.get("outcomes") or []}
                     if YES in oc and NO in oc:
                         bid, ask = _two(m.get("selections"), YES, NO)
-                        rows.append({"line": 0.5, "ticker": _tick(eid, m["id"], oc[YES], oc[NO]), "event": str(eid), "bid": bid, "ask": ask, "size": None})
+                        rows.append({"line": 0.5, "ticker": _tick(eid, m["id"], oc[YES], oc[NO]), "event": str(eid), "bid": bid, "ask": ask, "size": None,
+                                     **_whose("nfl", name, stat, 0.5)})
                     continue
                 for ml in m.get("marketLines") or []:
                     oc = {o["id"]: o for o in ml.get("outcomes") or []}
@@ -416,7 +428,7 @@ def px_nfl_props(before=None, series=None):
                     ln = float(oc[OVER]["line"])
                     bid, ask = _two(ml.get("selections"), OVER, UNDER)
                     rows.append({"line": ln, "ticker": _tick(eid, m["id"], oc[OVER], oc[UNDER], ln, ln), "event": str(eid),
-                                 "bid": bid, "ask": ask, "size": None})
+                                 "bid": bid, "ask": ask, "size": None, **_whose("nfl", name, stat, ln)})
         for who in out.values():
             for rows in who["stats"].values():
                 rows.sort(key=lambda r: r["line"])
@@ -508,15 +520,18 @@ def px_leg(L):
     t = TICK[L["id"]]
     y = L.get("yes", True)
     L.update(id=t["yes"] if y else t["no"], market=t["market"], outcome=t["oy"] if y else t["on"], qline=t["ly"] if y else t["ln"])
-    if L.get("src") == "kalshi":
+    if L.get("src") == "kalshi" and kal.is_line(L):
+        # a game line's "kalshi" is the book handed in, ProphetX's. A prop's src is scan.two_books' own: "kalshi"
+        # there is Kalshi's book (ProphetX's never prices a prop leg now).
         L["src"] = "prophetx"
     return L
 
 
 def nfl_candidates(a):
     """The Kalshi NFL boards' slips (scan_kalshi.nfl_candidates, nflline_candidates, nfltri_candidates) read off
-    ProphetX's markets in place of Kalshi's: each leg priced off the tighter of Novig's book on the same line and
-    ProphetX's own (scan.two_books), on the line beside Novig's main line. ([slip], the NFL data)."""
+    ProphetX's markets in place of Kalshi's: each prop leg priced off Novig's book on the same line and Kalshi's and
+    Polymarket's off their live feeds (scan.two_books; ProphetX's own never prices one since 12-5), on the line
+    beside Novig's main line. ([slip], the NFL data)."""
     import argparse as ap_
     kal.kalshi_props, kal.nfl_game_rows, kal.nfl_on_team = px_nfl_props, px_nfl_games, px_on_team
     build = {"nfl": kal.nfl_candidates, "nflline": kal.nflline_candidates, "nfltri": kal.nfltri_candidates}
@@ -542,40 +557,31 @@ def nfl_candidates(a):
 
 
 def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None):
-    """The leg for this stat. Each line ProphetX lists is priced off Novig's and Kalshi's
-    books on that same line (scan.two_books, the rule every NBA board uses; Max, 12-2: use
-    Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money. Where
-    neither has a book on any of its lines, on ProphetX's own line nearest even money with
-    offers both ways. None when there is nothing to price it from.
+    """The leg for this stat. Each line ProphetX lists is priced off Novig's, Kalshi's and
+    Polymarket's books on that same line (scan.two_books, the rule every board uses; Max, 12-2:
+    use Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money. None when
+    no book prices any of its lines: ProphetX's own no longer does (12-5).
     The leg carries the sportsbooks' note on its line (L["sharp"]: their price blended in, or their nearest lines
     shown; Max, 12-3, Hield's 14+ points with no books on the ProphetX row, the same line with them on Kalshi's).
-    name: the player, for the books where Novig has no row on the line, and for ProphetX's own line."""
+    name: the player, for the books where Novig has no row on the line."""
     nv, ks, best = {r["line"]: r for r in nv_rows}, {k["line"]: k for k in kal_rows}, None
     for row in rows:
         n, k = nv.get(row["line"]), ks.get(row["line"])
+        # Novig's book, Kalshi's (kal_rows: REST, or its live feed), Polymarket's off its live feed, then the sportsbooks
         b = scan.two_books(n, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None,
-                           who=(name, stat, row["line"]) if name else None)
+                           who=(name, stat, row["line"]) if name else None, kname="kalshi", sport="nba")
         note = scan.LAST["note"]
         if b and (best is None or abs(b[0] - 0.5) + b[2] < abs(best[1][0] - 0.5) + best[1][2]):
             best = (row, b, n, note)
-    if best:
-        row, (fo, _, width, src), n, note = best
-        return {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
-                "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
-                **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
-    two = [r for r in rows if r["po"] and r["pu"] and r["po"] + r["pu"] > 1]
-    if not two:
+    if not best:
+        # ProphetX's own book no longer prices a leg: a line no other book prices is left out. It used to fall back
+        # to ProphetX's best Over and Under offers here (Max, 12-5: "I think we could just do Kalshi and Novig.
+        # Those are the 2 largest PMs", then "I guess add poly websocket": Novig, Kalshi and Polymarket).
         return None
-    fair = lambda r: sgp.devig_worst(r["po"], r["pu"])[0]   # noqa: E731
-    row = min(two, key=lambda r: (abs(fair(r) - 0.5) + (r["po"] + r["pu"] - 1), r["line"]))
-    po, note = fair(row), None
-    if name:   # the books on ProphetX's own line, as two_books blends them; their nearest lines only shown
-        import sharp
-        pb, _, note = sharp.blend(po, sgp.devig_worst(row["po"], row["pu"])[1], name, stat, row["line"])
-        if note and not note.get("near"):
-            po = pb
-    return {"stat": stat, "side": "over", "line": row["line"], "p": po, "fair": sgp.american(po), "width": row["po"] + row["pu"] - 1,
-            "id": row["over"], "market": row["market"], "src": "prophetx", **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
+    row, (fo, _, width, src), n, note = best
+    return {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
+            "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
+            **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
 
 
 def leg_text(L):
@@ -658,7 +664,7 @@ def candidates(a):
 def requote(a):
     """One slip priced again, as every other board's --requote does (Max, 12-3: "dont treat any board different than
     the other"): the row on stdin, the row on stdout (its key kept), or {"error"}. NBA: each leg on its own line, priced
-    as a pass prices it (pick_leg: Novig's and Kalshi's books on the line, or ProphetX's own, and the sportsbooks), the
+    as a pass prices it (pick_leg: Novig's, Kalshi's and Polymarket's books on the line, and the sportsbooks), the
     slip's chance at the r it was priced with, then ProphetX's price for it. NFL: the slip as a pass would list it now
     (nfl_candidates), found by its key, then ProphetX's price."""
     c = json.load(sys.stdin)

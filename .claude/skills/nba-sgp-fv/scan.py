@@ -307,6 +307,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import nba_builds  # noqa: E402  the NBA builds list
 import novig  # noqa: E402
+import live_books  # noqa: E402  Kalshi's and Polymarket's books off their live feeds (two_books)
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import price  # noqa: E402  shrunk_r
 import sgp  # noqa: E402  joint, american, prob, load
@@ -762,56 +763,97 @@ DEPTH = 500.0   # what is bid on a book's thinner side for it to count in full (
 LAST = {"note": None}   # the sportsbooks' note on the line two_books priced last (sharp.blend), for the leg built from it
 
 
-def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None):
-    """One line's fair value from the two exchanges' books on it: (Over, Under,
-    width, "novig" | "kalshi" | "both"), or None when neither has a book tight
-    enough. The tighter book, each side devigged worst case; where the two are
-    within a cent of each other in width, the average of their fair values.
-    nv: Novig's row on the line (novig.quote) or None. kbid, kask: Kalshi's
-    Yes bid and ask on the same milestone. The one rule for every NBA board,
-    Novig's and Kalshi's (Max, 11-22: the same slip read +132 on one and +125
-    on the other, the Novig board having priced off Novig's book alone).
-    ksize: the contracts on the thinner side of Kalshi's best bid and ask.
-    Under KALSHI["size"] (or not known), Novig's book is used where it has
-    one: Kalshi's cent-wide books are mostly a few contracts (11-22: Klay
-    15+ points 50 / 51 with 7 contracts bid and 150 traded, against 9,500 bid
-    and 87,000 traded on Novig; the slate's median 23 contracts against
-    3,700). A thin Kalshi book still prices a line Novig has no tight book on,
-    held inside Novig's bid and ask on that line where it has them. nv may be
-    a Novig row of any width: it is a book only inside max_spread.
+EXCHANGES = ("kalshi", "polymarket")   # the exchanges whose books price a leg beside Novig's (Max, 12-5)
 
-    By depth, and then the sportsbooks (Max, 12-3: "should we consider liquidity at every level",
-    and the blend): two books that both count are averaged by weight, each book's weight being what
-    is bid on its thinner side (to DEPTH, 500) over its width, in place of "the tighter one". The
-    result is then blended with the sportsbooks' two-way price on the line (sharp.blend), once:
-    Novig's row carries its own book as xo / xu and the line as "who"; `who`, (player, stat, line),
-    names it where there is no Novig row. LAST["note"] is that blend's note, or None."""
+
+def feed_books(sport, who, skip=None):
+    """[(name, bid, ask, size)]: Kalshi's and Polymarket's books on the line `who` names, (player, stat, line),
+    off their live feeds (live_books.find), each but `skip`. [] where no feed is fresh or none lists the line."""
+    if not sport or not who:
+        return []
+    out = []
+    for name in EXCHANGES:
+        if name == skip:
+            continue
+        got = live_books.find(name, sport, who[0], who[1], who[2])
+        if got:
+            out.append((name,) + tuple(got[1:]))
+    return out
+
+
+def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=None, kname="kalshi", sport=None, more=None):
+    """One line's fair value from the exchanges' books on it: (Over, Under, width, src), src "novig", "kalshi",
+    "polymarket" or "both", or None when no book is tight enough.
+    nv: Novig's row on the line (novig.quote) or None. kbid, kask, ksize: the Yes bid and ask on the same
+    milestone of the exchange `kname` ("kalshi", "polymarket" or "prophetx"), and what is on the thinner side of
+    its best bid and ask. more: other exchanges' books, [(name, bid, ask, size)]. Where more is None and both
+    `sport` ("nba", "nfl", "nhl") and the line (`who`, or Novig's row's) are known, they are Kalshi's and
+    Polymarket's books off their live feeds, each but kname's (feed_books); no feed up, none. The one rule for
+    every board, sport and phase (Max, 11-22: the same slip read +132 on one board and +125 on the other, the Novig
+    board having priced off Novig's book alone).
+
+    The books: Novig's, inside max_spread (nv may be a row of any width), and Novig's, Kalshi's and Polymarket's
+    only (Max, 12-5: "I think we could just do Kalshi and Novig. Those are the 2 largest PMs", then "I guess add
+    poly websocket"). A ProphetX book never prices a leg: it is only what a ProphetX slip pays. Each exchange's
+    book counts inside kalshi_spread (KALSHI["spread"], 0.05).
+    A thin exchange book (size under KALSHI["size"], 500, or not known) is left out where Novig's or a deep
+    exchange's book prices the line: Kalshi's cent-wide books are mostly a few contracts (11-22: Klay 15+ points
+    50 / 51 with 7 contracts bid and 150 traded, against 9,500 bid and 87,000 traded on Novig; the slate's median
+    23 contracts against 3,700). A thin book that prices the line alone (the tightest, where there are two) is
+    held inside Novig's bid and ask on that line where it has them.
+
+    By depth, and then the sportsbooks (Max, 12-3: "should we consider liquidity at every level", and the blend):
+    the books that count are averaged by weight, each book's weight being what is bid on its thinner side (to
+    DEPTH, 500; Novig's not known: in full) over its width. src names a book with over 0.8 of the weight, else
+    "both"; the width is that book's, or the widest of those averaged. The result is then blended with the
+    sportsbooks' two-way price on the line (sharp.blend), once: Novig's row carries its own book as xo / xu and
+    the line as "who"; `who`, (player, stat, line), names it where there is no Novig row. LAST["note"] is that
+    blend's note, or None. With no feed and no `more`, the answer is the two-book rule's to the digit."""
     LAST["note"] = None
     who = (nv or {}).get("who") or who
+    if more is None:
+        more = feed_books(sport, who, skip=kname)
     books = []
     if nv is not None and usable(nv, max_spread):
         books.append((nv["spread"], nv.get("xo", nv["fo"]), nv.get("xu", nv["fu"]), "novig"))
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
-    if kbid is not None and kask is not None and 0 < kbid < kask < 1 and kask - kbid <= ks + 1e-9:
-        books.append((kask - kbid,) + tuple(sgp.devig_worst(kask, 1 - kbid)) + ("kalshi",))
-    if not books:
+    ex, seen = [], set()   # (width, fo, fu, name, size), each exchange once, in EXCHANGES' order (the same sum on every board)
+    for name, bid, ask, size in [(kname, kbid, kask, ksize)] + list(more):
+        if name == "prophetx" or name in seen or bid is None or ask is None:
+            continue
+        seen.add(name)
+        if 0 < bid < ask < 1 and ask - bid <= ks + 1e-9:
+            ex.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
+    ex.sort(key=lambda e: EXCHANGES.index(e[3]) if e[3] in EXCHANGES else len(EXCHANGES))
+    if not books and not ex:
         return None
-    thin = ksize is None or ksize < KALSHI["size"]
-    if len(books) == 2 and thin:
-        books = books[:1]
-    if len(books) == 2:
+    thin = lambda e: e[4] is None or e[4] < KALSHI["size"]   # noqa: E731
+    deep = [e for e in ex if not thin(e)]
+    # a thin book is left out where Novig's or a deep one prices the line; thin books alone: the tightest
+    ex = deep if books or deep else [min(ex, key=lambda e: e[:3])]
+    allb = books + [e[:4] for e in ex]
+    if len(allb) >= 2:
         # each book by what is bid on its thinner side (to DEPTH) over its width; Novig's size not known: in full
-        nq = nv.get("qty")
-        wn = (1.0 if nq is None else min(nq, DEPTH) / DEPTH) / max(books[0][0], 0.005)
-        wk = min(ksize, DEPTH) / DEPTH / max(books[1][0], 0.005)
-        if wn + wk > 0:
-            fo, fu = (wn * books[0][1] + wk * books[1][1]) / (wn + wk), (wn * books[0][2] + wk * books[1][2]) / (wn + wk)
-            share = wk / (wn + wk)
-            width, src = (max(books)[0], "both") if 0.2 <= share <= 0.8 else (books[0][0], "novig") if share < 0.2 else (books[1][0], "kalshi")
+        ws = []
+        if books:
+            nq = nv.get("qty")
+            ws.append((1.0 if nq is None else min(nq, DEPTH) / DEPTH) / max(books[0][0], 0.005))
+        ws += [min(e[4], DEPTH) / DEPTH / max(e[0], 0.005) for e in ex]
+        wn = ws[0] if books else 0.0
+        wx = sum(ws[1:] if books else ws)
+        tot = wn + wx
+        if tot > 0:
+            fo = sum(w * b[1] for w, b in zip(ws, allb)) / tot
+            fu = sum(w * b[2] for w, b in zip(ws, allb)) / tot
+            if books and wx / tot < 0.2:
+                width, src = books[0][0], "novig"
+            else:
+                top = next((i for i, w in enumerate(ws) if w / tot > 0.8 and allb[i][3] != "novig"), None)
+                width, src = (allb[top][0], allb[top][3]) if top is not None else (max(allb)[0], "both")
             return sharpened(fo, fu, width, src, who)
-    width, fo, fu, src = min(books)
-    if src == "kalshi" and thin and nv is not None:
-        # A thin Kalshi book pricing the line alone is held inside Novig's own
+    width, fo, fu, src = min(allb)
+    if src != "novig" and thin(next(e for e in ex if e[3] == src)) and nv is not None:
+        # A thin exchange book pricing the line alone is held inside Novig's own
         # bid and ask there, however wide (Max, 11-22: Stirtz 15+ points read
         # 0.395 off a Kalshi book 38 / 41 minutes after it opened, Novig's
         # wider one on 14.5 offering it near 0.29; the slip showed +487, the
@@ -860,19 +902,29 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
             KALSHI[at] = {}
     key = novig.norm(nm)
     who = KALSHI[at].get(NHL_ALIAS.get(key, key) if nhl else key)
-    for stat, rs in rows.items() if who else ():
-        ks = {k["line"]: k for k in who["stats"].get(stat, [])}
+    sport = "nhl" if nhl else "nfl" if nfl else "nba"
+    for stat, rs in rows.items():
+        ks = {k["line"]: k for k in (who or {}).get("stats", {}).get(stat, [])}
         for r in rs:
             k = ks.get(r["line"])
-            if not k or r.get("spread") is None or not 0 < r["bid"] < r["ask"] < 1:
+            if r.get("spread") is None or not 0 < r["bid"] < r["ask"] < 1:
                 continue
-            b = two_books(r, k["bid"], k["ask"], max_spread, ksize=k.get("size"))
+            # Polymarket's book too, off its live feed where it is up (two_books: Novig, Kalshi, Polymarket; Max,
+            # 12-5). A line Kalshi doesn't list is priced again only where the feed has Polymarket's book on it:
+            # with no feed the row stays Novig's, as before.
+            more = feed_books(sport, r.get("who") or (nm, stat, r["line"]), skip="kalshi")
+            if not k and not more:
+                continue
+            b = two_books(r, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None,
+                          kname="kalshi", sport=sport, more=more)
             # Taken whatever two_books calls its source: a deep Kalshi book with under a fifth of the weight is
             # still in the average ("novig"), and the Kalshi, Polymarket and ProphetX boards price the leg at
             # that average; this board used to keep Novig's alone there (12-5: "I want everything to be the
             # same"). Kalshi's ticker is kept on every line Kalshi lists, so the refresh reads both books again.
             if b:
-                r.update(fo=b[0], fu=b[1], spread=b[2], src=b[3], kal=k["ticker"])
+                r.update(fo=b[0], fu=b[1], spread=b[2], src=b[3])
+                if k:
+                    r["kal"] = k["ticker"]
                 r.pop("sharp", None)
                 if LAST["note"]:
                     r["sharp"] = LAST["note"]
@@ -3026,14 +3078,26 @@ def refair(c, league, max_spread, where=None, read=None):
         note = None
         t = two_way(m) if L.get("from") is None and not L.get("src") and L.get("sharp") is not True else None
         b = None
-        if t and L.get("kal") and over_first(m):   # a line Kalshi lists too: both books again, by the same rule (two_books)
-            import scan_kalshi
-            st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
-            try:
-                kb, ka = float(d["market"]["yes_bid_dollars"]), float(d["market"]["yes_ask_dollars"])
-                kz = min(float(d["market"]["yes_bid_size_fp"]), float(d["market"]["yes_ask_size_fp"]))
-            except (KeyError, TypeError, ValueError):
-                kb = ka = kz = None
+        sport = str(league).lower() if str(league).lower() in ("nba", "nfl", "nhl") else None
+        who = (novig.player_name(m), L["stat"], t["strike"]) if t and L.get("stat") in novig.ALL_TYPES and sport else None
+        # the exchanges' books on a line Kalshi didn't list on the pass, off their live feeds (Polymarket's; Kalshi's
+        # if it lists it now), as kalshi_blend weighs them: none without a feed, and the line is Novig's as before
+        more = feed_books(sport, who) if t and who and not L.get("kal") and over_first(m) else []
+        if t and (L.get("kal") or more) and over_first(m):   # a line an exchange lists too: the books again, by the same rule (two_books)
+            st, kb, ka, kz = 200, None, None, None
+            if L.get("kal"):
+                # Kalshi's book off its live feed while it is fresh; else one REST read, as before
+                got = live_books.book("kalshi", L["kal"])
+                if got:
+                    kb, ka, kz = got
+                else:
+                    import scan_kalshi
+                    st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
+                    try:
+                        kb, ka = float(d["market"]["yes_bid_dollars"]), float(d["market"]["yes_ask_dollars"])
+                        kz = min(float(d["market"]["yes_bid_size_fp"]), float(d["market"]["yes_ask_size_fp"]))
+                    except (KeyError, TypeError, ValueError):
+                        kb = ka = kz = None
             # Novig's own row on the line as a pass hands it over (kalshi_blend): its real bid and ask, at any
             # width. two_books takes it as a book only inside max_spread, and holds a thin Kalshi book inside
             # that bid and ask (a refresh used to pass none: Novig 25 / 31 with Kalshi a thin 38 / 41 read
@@ -3047,7 +3111,8 @@ def refair(c, league, max_spread, where=None, read=None):
                 qty = None
             nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": qty,
                   "bid": float(o[0]["bid"]["price"]), "ask": 1 - float(o[1]["bid"]["price"])}
-            b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"])) if st == 200 else None
+            b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"]),
+                          kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:
                 t, note = dict(t, p=(b[0], b[1]), spread=b[2]), LAST["note"]
         if t and not b and L.get("stat") in novig.ALL_TYPES and t["spread"] <= novig.SHARP_SPREAD and over_first(m):

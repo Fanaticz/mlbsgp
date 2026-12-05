@@ -330,7 +330,8 @@ def poly_props(before=None, series=None, sizes=True, league="nba", stocks=False)
             # bid 0 / ask 1 where a side is empty: no book to scan.two_books, as an unquoted Kalshi market reads
             who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["slug"], "event": slug,
                                                       "bid": bid or 0.0, "ask": ask or 1.0, "size": None,
-                                                      "who": (name, stat, line)})   # for the sportsbooks' price on it, as Kalshi's (scan.two_books)
+                                                      "who": (name, stat, line),   # for the sportsbooks' price on it, as Kalshi's (scan.two_books)
+                                                      "book": "polymarket", "sport": league})   # whose book, for two_books
     if sizes:
         # the listing's quote may be dust: each tight market's book, read BOOK_WORKERS at a time and kept for the
         # run (12-3: one at a time, a full slate's ~2,700 books took minutes, read twice with the Steals + Blocks
@@ -718,22 +719,29 @@ def reprice(c, a):
     more += ("dd",) if held and not c.get("dd_ref") else ()   # Novig's double-double book, for dd_hold_ref
     markets = novig.fetch("NBA", scan.STATS + more) if more else novig.fetch()
     for L, name in zip(c["legs"], _names(c)):
-        m = market(L["id"])
-        if not m or m.get("closed") or m.get("status") != "MARKET_STATUS_OPEN":
-            return "a leg is no longer open on Polymarket"
-        got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
+        # Polymarket's book off its live feed (poly_live.py) while it is fresh: the feed drops a market that closed
+        # or started, and counts no order under DUST shares, as book() reads it. Else the market and its book by REST.
+        got = scan.live_books.book("polymarket", L["id"])
+        if not got:
+            m = market(L["id"])
+            if not m or m.get("closed") or m.get("status") != "MARKET_STATUS_OPEN":
+                return "a leg is no longer open on Polymarket"
+            got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
         if not got:
             return "Polymarket's book on a leg could not be read"
         bid, ask_, size = got
         p = key.get(novig.norm(name))
         rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
         nv = next((r for r in rows if r["line"] == L["line"]), None)
-        b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]))
+        # Novig's book, Polymarket's, Kalshi's off its live feed where it is up, then the sportsbooks (scan.two_books)
+        b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]),
+                           kname="polymarket", sport="nba")
         if b and L.get("from") is None:
             # A sold leg (an Under on a star build) is the Under's own worst-case fair value, as the pass and the NFL
             # refresh price it; it used to come back at the Over's (12-5: "Make it all tight under the hood").
+            # src is two_books' own: it names each exchange ("kalshi" is Kalshi's book, no longer this one's).
             q = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
-            L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3].replace("kalshi", "polymarket"))
+            L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3])
             scan.noted(L)   # the sportsbooks' price on the line, as on the pass
         else:
             lo, hi = (1 - ask_, 1 - bid) if L.get("sell") else (bid, ask_)   # the sold side's own bid and ask
@@ -809,7 +817,8 @@ def reprice_nfl(c, a):
         m = market(L["id"])
         if not m or not _open(m):
             return "a leg is no longer open on Polymarket"
-        got = firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
+        # the book off the live feed while it is fresh (no order under DUST shares there either), else by REST
+        got = scan.live_books.book("polymarket", L["id"]) or firm(m, L["id"])   # not the listing's bid and ask: those count orders under DUST shares
         if not got:
             return "Polymarket's book on a leg could not be read"
         bid, offer, size = got
@@ -824,7 +833,7 @@ def reprice_nfl(c, a):
             # calcing FV of individual legs"). It read Polymarket's book alone and kept Novig's from the pass.
             # A sold leg (an Under) is the Under's own worst-case fair value, not 1 - the Over.
             p = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
-            L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3].replace("kalshi", "polymarket"))
+            L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
             scan.noted(L)
             continue
         got = K.line_books(L, bid, offer, a, memo, not L.get("sell")) if K.is_line(L) else None
@@ -867,8 +876,13 @@ def nfl_two_books(c, L, name, bid, offer, size, a, memo):
     except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Polymarket's book and the sportsbooks
         print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
         nv = None
-    # the market's own Yes book: the Over's (a sold leg is that same market sold, so its book is the Over's too)
-    return scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]))
+    # the market's own Yes book: the Over's (a sold leg is that same market sold, so its book is the Over's too),
+    # off the live feed while it is fresh. Kalshi's book on the line off its own feed, where it is up (two_books).
+    got = scan.live_books.book("polymarket", L.get("id")) if L.get("id") else None
+    if got:
+        bid, offer, size = got
+    return scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]),
+                          kname="polymarket", sport="nfl")
 
 
 def market(slug):
@@ -909,7 +923,11 @@ def tidy(c):
     """A row of scan_kalshi's made Polymarket's: each leg's side in the combo ("sell": its Yes on a row turned
     round, or its No on one that is not), its id the market's slug, and the game's page."""
     for L in c["legs"]:
-        if c.get("kind") != "game":   # (a game line's src names every book it was priced off: game_lines.price)
+        # A game line's leg off scan_kalshi's builders says "kalshi" for the book handed in, which here is this
+        # one. A prop's src is two_books' own, which names each exchange ("kalshi": Kalshi's book, off its feed or
+        # Kalshi's double-double), so it is left as it is. (A game-line slip's src names every book it was priced
+        # off: game_lines.price.)
+        if c.get("kind") != "game" and K.is_line(L):
             L["src"] = L["src"].replace("kalshi", "polymarket")
         if "sell" not in L:
             inv = L["id"].endswith(INV)

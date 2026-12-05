@@ -399,6 +399,7 @@ def kalshi_props(before=None, series=SERIES):
     and tomorrow's), a leg from one is never put beside a leg from the other."""
     games, now = {}, time.time() * 1000   # (normalised name, the game's part of the ticker) -> his markets in that game
     for series, stat in series.items():
+        sport = "nfl" if series.startswith("KXNFL") else "nhl" if series.startswith("KXNHL") else "nba"
         cursor = None
         for _ in range(20):
             q = {"series_ticker": series, "status": "open", "limit": 1000}
@@ -426,7 +427,8 @@ def kalshi_props(before=None, series=SERIES):
                                                                       "game": parts[1], "stats": {}})
                 who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["ticker"], "event": m["event_ticker"],
                                                           "bid": bid, "ask": ask, "size": size,
-                                                          "who": (name, stat, line)})   # for the sportsbooks' price on it (scan.two_books)
+                                                          "who": (name, stat, line),   # for the sportsbooks' price on it (scan.two_books)
+                                                          "book": "kalshi", "sport": sport})   # whose book, for two_books
             cursor = d.get("cursor")
             if not cursor or not d.get("markets"):
                 break
@@ -449,7 +451,11 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     nv = {r["line"]: r for r in nv_rows}   # wide ones too: two_books holds a thin Kalshi book inside them
     priced, notes = [], {}
     for k in kal:
-        b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"))   # the Novig boards' rule too
+        # The exchange whose book k is: the milestone's own "book" (kalshi_props, poly_props, ProphetX's NFL and NHL
+        # props), else this pass's (BOOK_OF_EV: "polymarket" on scan_polymarket.py's pass). two_books takes the other
+        # exchanges' books on the line off their live feeds, by its sport, and never prices off ProphetX's.
+        b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
+                           kname=k.get("book") or BOOK_OF_EV, sport=k.get("sport"))   # the Novig boards' rule too
         if b:
             fo, fu, width, src = b
             if a.lo <= fo <= a.hi:
@@ -1226,7 +1232,8 @@ def dd_tens(p, info, rows, a):
     for s in price.DD_PARTS:
         k = next((k for k in info["stats"].get(s, []) if k["line"] == 9.5), None)
         nv = next((r for r in rows.get(s, []) if r["line"] == 9.5), None)
-        b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who")) if k else None
+        b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
+                           kname=k.get("book") or BOOK_OF_EV, sport=k.get("sport")) if k else None
         if b:
             parts[s], how[s] = b[0], "book"
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
@@ -1811,10 +1818,12 @@ def stock_candidates(a):
         for stat in price.STOCKS:
             nv = {r["line"]: r for r in rows.get(stat, [])}
             for k in info["stats"].get(stat, []):
-                b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"))
+                b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"),
+                                   kname=k.get("book") or BOOK_OF_EV, sport="nba")
                 o = None if b else next((x for x in there.get("stats", {}).get(stat, []) if x["line"] == k["line"]), None)
-                if o:
-                    b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"))
+                if o:   # Kalshi's (STOCK_OTHER)
+                    b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"),
+                                       kname=o.get("book") or "kalshi", sport="nba")
                     if b:
                         ok = lambda x: x if 0 < x < 1 else None   # noqa: E731
                         b = (scan.inside(b[0], ok(k["bid"]), ok(k["ask"])), None, b[2], "Kalshi's book")
@@ -3100,6 +3109,22 @@ def finish(c, yes, unit, kelly):
 HELD_S = 20 * 60     # how long after it was priced a row's leg may keep its fair value when no book on it is tight any more
 
 
+def kalshi_now(ticker, m):
+    """(bid, ask, size) of a Kalshi market as it is now: off the live feed (kalshi_live.py) while it is fresh, else
+    off `m`, the market as REST read it (size None where it isn't there). The refresh and the Bet read the book
+    the feed has, a second old, where the REST read can be seconds older (Max, 12-5: "What if we just updated
+    every FV every 1 minute?")."""
+    got = scan.live_books.book("kalshi", ticker)
+    if got:
+        return got
+    bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+    try:
+        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+    except (KeyError, TypeError, ValueError):
+        size = None
+    return bid, ask, size
+
+
 def novig_leg(c, i, L, m, a, memo):
     """A refreshed row's leg whose Kalshi book is no longer tight (Max, 11-29: Williams 5+ points,
     49 / 68 on Kalshi with Novig 51 / 55 on 5.5: use Novig's line for it, and show the slip if it is
@@ -3113,9 +3138,10 @@ def novig_leg(c, i, L, m, a, memo):
         # An NFL or NHL prop: Novig's book on the same line (and the sportsbooks), by the pass's own rule
         # (both_books: scan.two_books, which leaves a wide Kalshi book out). It used to be held 20 minutes and
         # then fail, though Novig's book had priced it on the pass (12-5: "Make it all tight under the hood").
-        bid, offer = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+        bid, offer, _ = kalshi_now(L.get("id"), m)
         p, width, src, note, no = both_books(c, i, L, m, bid, offer, a, memo)
-        if src == "kalshi":   # both_books' Kalshi-alone answer: no tight book on either exchange
+        if src == "kalshi" and not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):
+            # both_books' Kalshi-alone answer: no tight book on any exchange (a tight Kalshi book off the feed is one)
             return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
         p = p if L.get("yes", True) else no
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
@@ -3132,12 +3158,9 @@ def novig_leg(c, i, L, m, a, memo):
     if stat not in memo:
         memo[stat] = novig.fetch("NBA", (stat,))
     rows = novig_game(novig.ladder(memo[stat], name)[1], c)   # his game on Novig must be this row's
-    try:
-        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
-    except (KeyError, TypeError, ValueError):
-        size = None
+    bid, ask, size = kalshi_now(L["id"], m)
     k = {"line": L["line"], "ticker": L["id"], "event": L["event"], "size": size, "who": (name, stat, L["line"]),
-         "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
+         "bid": bid, "ask": ask, "book": "kalshi", "sport": "nba"}
     who = memo["by"].get(novig.norm(name)) if stat in SERIES.values() and a.league != "nbaline" else None
     n = pick_leg(stat, [k], rows.get(stat, []), a, who)
     if not n:
@@ -3247,6 +3270,14 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
     (read once a stat, kept in memo), Kalshi's as it is now, and the sportsbooks' two-way price
     (sharp.blend). A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
+    live = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
+    if live:   # Kalshi's book off its live feed while it is fresh, else as REST read it (bid, offer and m)
+        bid, offer, size = live
+    else:
+        try:
+            size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+        except (KeyError, TypeError, ValueError):
+            size = None
     alone = sgp.devig_worst(offer, 1 - bid)
     alone = (alone[0], offer - bid, "kalshi", None, alone[1])   # each side its own worst case (pick_leg)
     stat = L.get("stat")
@@ -3266,11 +3297,9 @@ def both_books(c, i, L, m, bid, offer, a, memo):
         print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
         rows = {}
     nv = next((r for r in rows.get(stat, []) if r["line"] == L["line"]), None)
-    try:
-        size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
-    except (KeyError, TypeError, ValueError):
-        size = None
-    b = scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]))
+    # Novig's book, Kalshi's, Polymarket's off its live feed where it is up, then the sportsbooks (scan.two_books)
+    b = scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]),
+                       kname="kalshi", sport=lg.lower())
     if not b:
         return alone
     note = scan.LAST["note"]
@@ -3295,8 +3324,8 @@ def reprice(c, a, read=None, memo=None):
         return "a leg is no longer open on Kalshi"
     old, memo = [L["p"] for L in c["legs"]], {} if memo is None else memo
     for i, L in enumerate(c["legs"]):
-        try:
-            bid, offer = float(book[L["id"]]["yes_bid_dollars"]), float(book[L["id"]]["yes_ask_dollars"])
+        try:   # off the live feed while it is fresh (kalshi_now), else as REST read it
+            bid, offer, _ = kalshi_now(L["id"], book[L["id"]])
         except (KeyError, TypeError, ValueError):
             return "Kalshi's book on a leg could not be read"
         if c.get("hold"):

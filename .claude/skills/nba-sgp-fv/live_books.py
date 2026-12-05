@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Kalshi's and Polymarket's order books as the live feeds keep them (kalshi_live.py, poly_live.py), for
+scan.two_books and the refreshes.
+
+  python3 live_books.py                  # each feed's status
+  python3 live_books.py kalshi <ticker>  # one market's (bid, ask, size) off the feed
+
+Why (Max, 12-5: "Should we average all 4 books for FV? Use depth and liquidity as well", then "I think we could
+just do Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket"): a leg's fair value is
+Novig's book, Kalshi's and Polymarket's, each that is tight weighted by its depth over its width (scan.two_books),
+then the sportsbooks. A board that reads one exchange gets the other's book here, as of a second ago, with no
+request. docs/live_books_plan.md has the files' format.
+
+Files, in novig.live_dir() (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir), <src> "kalshi"
+or "polymarket":
+  <src>_live.json            {"book", "gen", "index", "at" (seconds), "state", "why", "n",
+                              "m": {market id: [bid, ask, size, changed ms]}}   every second
+  <src>_live_index.<gen>.json {"gen", "props": {sport: {novig.norm(name): {stat: {str(float(line)): market id}}}},
+                              "starts": {market id: starts ms}}                 a new gen when the market list changes
+  <src>_live_status.json     <src>_live.json without "m"
+
+A feed is taken only while its "at" is under BOOK_LIVE_MAX_AGE_S (10) old and its state is "live"; else None, and
+the caller reads the book as it did before (REST). BOOK_LIVE=0 turns the reading off. Each file is read again only
+when it changed (its mtime and size), as novig._live_load reads Novig's.
+"""
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import novig  # noqa: E402  live_dir, norm (novig imports neither scan nor this)
+
+BOOK_LIVE_MAX_AGE_S = 10.0
+SOURCES = ("kalshi", "polymarket")
+# per source: the live file as last read (stamp: mtime and size), the index it names (by file name), and the NHL
+# names of that index through scan.NHL_ALIAS (made once a gen)
+_C = {s: {"stamp": None, "live": None, "iname": None, "index": None, "nhl": None, "sstamp": None, "status": None}
+      for s in SOURCES}
+
+
+def _on():
+    return os.environ.get("BOOK_LIVE") != "0"
+
+
+def _max_age():
+    try:
+        v = float(os.environ.get("BOOK_LIVE_MAX_AGE_S") or BOOK_LIVE_MAX_AGE_S)
+        return v if v > 0 else BOOK_LIVE_MAX_AGE_S
+    except ValueError:
+        return BOOK_LIVE_MAX_AGE_S
+
+
+def _read(path, c, key, skey):
+    """The JSON at path, read again only when its mtime or size changed; None when it isn't there or can't be read."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        c[key], c[skey] = None, None
+        return None
+    stamp = (st.st_mtime_ns, st.st_size)
+    if c[skey] != stamp:
+        try:
+            with open(path) as f:
+                c[key] = json.load(f)
+        except (OSError, ValueError):
+            c[key] = None   # half a file (a writer that didn't rename): no book this time, read again next time
+            return None
+        c[skey] = stamp
+    return c[key]
+
+
+def _live(src):
+    """The feed's live file when it is on, live and fresh; else None."""
+    if not _on() or src not in _C:
+        return None
+    c = _C[src]
+    b = _read(os.path.join(novig.live_dir(), f"{src}_live.json"), c, "live", "stamp")
+    if not isinstance(b, dict) or b.get("state") != "live":
+        return None
+    try:
+        at = float(b.get("at") or 0)
+    except (TypeError, ValueError):
+        return None
+    if at > 1e11:   # written in milliseconds, as novig_live.json is: the same age either way
+        at /= 1000.0
+    if time.time() - at > _max_age():
+        return None
+    return b
+
+
+def _index(src, b):
+    """The index file the live file names, read once a gen (it is never rewritten), or None."""
+    c, name = _C[src], b.get("index")
+    if not name:
+        return None
+    if c["iname"] != name:
+        try:
+            with open(os.path.join(novig.live_dir(), os.path.basename(str(name)))) as f:
+                c["index"] = json.load(f)
+        except (OSError, ValueError):
+            return None
+        c["iname"], c["nhl"] = name, None
+    return c["index"]
+
+
+def _nhl_alias():
+    """scan.NHL_ALIAS, without importing scan a second time where it is the script being run (scan imports novig,
+    and scan_kalshi imports scan: this module is imported by scan, so it doesn't import scan at its top)."""
+    for mod in (sys.modules.get("scan"), sys.modules.get("__main__")):
+        alias = getattr(mod, "NHL_ALIAS", None)
+        if isinstance(alias, dict):
+            return alias
+    import scan
+    return scan.NHL_ALIAS
+
+
+def book(src, mid):
+    """(bid, ask, size) of one market off the feed: Yes bid and ask in dollars (0.0 / 1.0 where a side is empty),
+    size on the thinner side (None where a side is empty). None where the feed is off, stale or down, or doesn't
+    have the market (closed, started, or not watched)."""
+    b = _live(src)
+    if b is None or mid is None:
+        return None
+    q = (b.get("m") or {}).get(str(mid))
+    if not q or len(q) < 2:
+        return None
+    try:
+        bid, ask = float(q[0]), float(q[1])
+        size = None if len(q) < 3 or q[2] is None else float(q[2])
+    except (TypeError, ValueError):
+        return None
+    return bid, ask, size
+
+
+def find(src, sport, name, stat, line):
+    """(market id, bid, ask, size) of a player's prop on the feed's index: sport "nba", "nfl" or "nhl", the stat by
+    the scanners' names, the Over line (4.5 for 5+). None where the feed has no such market or isn't fresh.
+    An NHL name goes through scan.NHL_ALIAS on both sides, as the Kalshi NHL board reads Kalshi's (Kalshi's
+    "Nicholas Paul" is Novig's "Nick Paul")."""
+    b = _live(src)
+    if b is None or not name or stat is None or line is None or not sport:
+        return None
+    ix = _index(src, b)
+    if not isinstance(ix, dict):
+        return None
+    sport = str(sport).lower()
+    props = (ix.get("props") or {}).get(sport) or {}
+    key = novig.norm(str(name))
+    if sport == "nhl":
+        alias = _nhl_alias()
+        c = _C[src]
+        if c["nhl"] is None:
+            c["nhl"] = {alias.get(k, k): v for k, v in props.items()}
+        props, key = c["nhl"], alias.get(key, key)
+    try:
+        ln = str(float(line))
+    except (TypeError, ValueError):
+        return None
+    mid = ((props.get(key) or {}).get(stat) or {}).get(ln)
+    got = book(src, mid) if mid else None
+    return (mid,) + got if got else None
+
+
+def status(src):
+    """The feed's status file as written (state, why, gen, at, n), or None where there is none. Not held to the
+    age rule: it says how the feed is, stale or not."""
+    if src not in _C:
+        return None
+    s = _read(os.path.join(novig.live_dir(), f"{src}_live_status.json"), _C[src], "status", "sstamp")
+    return s if isinstance(s, dict) else None
+
+
+def main():
+    if len(sys.argv) >= 3:
+        print(json.dumps(book(sys.argv[1], sys.argv[2])))
+        return
+    for s in SOURCES:
+        print(s, json.dumps(status(s)), "fresh" if _live(s) else "not read")
+
+
+if __name__ == "__main__":
+    main()
