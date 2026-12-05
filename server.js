@@ -2636,7 +2636,10 @@ function bookLiveStart(book) {
   if (!F.on() || F.proc) return;
   const t0 = Date.now();
   let p;
-  try { p = require('child_process').spawn(PYTHON, [path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', F.py), '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' }) }); }
+  // Polymarket's feed reads its games every two minutes on the address Fetch PM asks from: it waits while one runs
+  // (NV_HOLD_FILE, hold.py), as the passes do. Its listing runs in a thread of its own, so the websocket doesn't wait.
+  const extra = book === 'polymarket' ? { NV_HOLD_FILE } : {};
+  try { p = require('child_process').spawn(PYTHON, [path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', F.py), '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' }, extra) }); }
   catch (e) { console.log(`[${F.tag}] could not start: ${e.message}`); F.timer = setTimeout(() => bookLiveStart(book), 60000); return; }
   F.proc = p;
   p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log(`[${F.tag}] ` + l.trim().slice(0, 300)); });

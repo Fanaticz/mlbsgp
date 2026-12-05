@@ -101,14 +101,16 @@ def top(md):
     return (b[0] if b else 0.0, o[0] if o else 1.0, min(b[1], o[1]) if b and o else None)
 
 
-def listing(leagues):
+def listing(leagues, gap=None):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
     that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh."""
     out = {}
     for lg in leagues:
         P._EVENTS.pop(lg, None)   # (events() keeps one read a run: a relist must read again)
         try:
-            evs = P.events(lg)
+            # One game at a time, a quarter second apart (POLY_LIVE_LIST_GAP_S): the four at once the scanners use was
+            # a burst near Polymarket's whole 25 a second, every two minutes, on the address Fetch PM asks from.
+            evs = P.events(lg, workers=1, gap=_num("POLY_LIVE_LIST_GAP_S", 0.25) if gap is None else gap)
         except (SystemExit, Exception) as e:  # noqa: BLE001  a league not read: its markets stay as they were
             out[lg] = None
             print(f"poly_live: Polymarket's {lg} games could not be read: {_said(e)}", file=sys.stderr, flush=True)
@@ -157,6 +159,7 @@ class Feed:
         self.errors = []      # (requestId, error) refusals, for the main loop
         self.bad = {}         # slug -> when its subscribe was refused alone
         self.nreq, self.resync, self.listed = 0, True, 0.0
+        self.got, self.listing_t = None, None   # a listing read in its thread, not yet taken; that thread
         self.state, self.why, self.dirty, self.up, self.beat, self.written = "connecting", None, True, None, None, 0.0
         self.odd, self.list_why = 0, None
         # Each heartbeat answered with one (the WebSocket overview: "Clients should respond to heartbeats"; on 12-5 a
@@ -223,9 +226,23 @@ class Feed:
             pass
 
     # -- the market list
-    def relist(self):
+    def lister(self):
+        """The games read in a thread of their own (paced, and held while a Fetch PM runs: hold.py), so the websocket's
+        loop never waits on them; the main loop takes the answer (relist) when it comes."""
+        def go():
+            try:
+                got = listing(self.leagues)
+            except Exception as e:  # noqa: BLE001  (a listing that broke: the markets stay as they were)
+                print(f"poly_live: the games could not be read: {e}", file=sys.stderr, flush=True)
+                got = {}
+            with self.lock:
+                self.got = got
+        self.listing_t = threading.Thread(target=go, daemon=True)
+        self.listing_t.start()
+
+    def relist(self, got=None):
         """Read the games again. A league not read keeps what was watched for it. A new index when the list changed."""
-        got = listing(self.leagues)
+        got = listing(self.leagues) if got is None else got
         watch, props, starts, missed = {}, {s: {} for s in SPORTS}, {}, []
         with self.lock:
             for lg in self.leagues:
@@ -407,8 +424,15 @@ class Feed:
         refresh, ping_s, pinged = _num("POLY_LIVE_REFRESH_S", 120), _num("POLY_LIVE_PING_S", 15), time.time()
         try:
             while not self.stop.is_set() and rt.is_alive():
-                if time.time() - self.listed >= refresh:
-                    self.relist()
+                if not self.listed:
+                    self.relist()   # (the first listing: nothing to subscribe without it)
+                elif time.time() - self.listed >= refresh and not (self.listing_t and self.listing_t.is_alive()):
+                    self.listed = time.time()   # (the next one counted from this start)
+                    self.lister()
+                with self.lock:
+                    got, self.got = self.got, None
+                if got is not None:
+                    self.relist(got)
                 if self.errors:
                     self.refused()
                 if self.resync and rt.is_alive():

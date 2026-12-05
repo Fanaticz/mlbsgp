@@ -251,9 +251,10 @@ def _open(m):
 _EVENTS = {}
 
 
-def events(league, before=None):
+def events(league, before=None, workers=4, gap=0.0):
     """[(start ms, slug, the event with its markets)] for the league's games that have not started,
-    soonest first. One read of each a run. No key needed."""
+    soonest first. One read of each a run. No key needed. poly_live reads the games one at a time, `gap` s apart
+    (workers=1): its read every two minutes must leave room in the 25 a second Polymarket allows an address."""
     if league in _EVENTS:
         return _EVENTS[league]
     st, d = call("GET", f"/v2/leagues/{league}/events", query={"limit": 250}, signed=False)
@@ -276,13 +277,15 @@ def events(league, before=None):
     def one(x):
         # One game that can't be read is left out of the pass, not the end of it (it used to raise from
         # inside pool.map and take every other game with it).
+        if gap:
+            time.sleep(gap)
         st, e = call("GET", f"/v1/events/slug/{x[1]}", signed=False)
         if st != 200 or not isinstance(e, dict):
             failed.append(f"{x[1]}: {st} {e.get('message') or '' if isinstance(e, dict) else ''}".strip())
             return None
         return x[0], x[1], e.get("event", e)
     import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(workers) as pool:
         got = [x for x in pool.map(one, sorted(want)) if x]
     SEEN[league + "_unread"] = len(failed)
     if want and not got:

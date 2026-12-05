@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-05 session (Polymarket's feed: its game list no longer crowds Fetch PM)
+
+(Max, 12-5, from the Fetch PM session: "It's a web socket though". The prices come over the websocket and cost
+nothing; the list of markets to watch does not. `poly_live.py` read every game again every two minutes, four at a
+time, one REST call a game: ~150 calls in a burst near Polymarket's whole 25 a second, which Polymarket counts by
+address, the address Fetch PM and the Polymarket scan ask from.)
+
+- `scan_polymarket.events` takes `workers` and `gap` (the scanners keep 4 and 0). `poly_live.listing` reads one game
+  at a time, a quarter second apart (`POLY_LIVE_LIST_GAP_S`): at most 4 calls a second.
+- `poly_live.Feed.lister`: after the first listing, the games are read in a thread of their own; the main loop takes
+  the answer when it comes (`relist(got)`), so the websocket never waits on the slower read.
+- server.js `bookLiveStart` gives Polymarket's feed `NV_HOLD_FILE`: its listing waits while a Fetch PM runs, as the
+  passes do (hold.py). The websocket doesn't wait. Kalshi's feed is not held: its listing is Kalshi's read budget,
+  not what a Fetch PM spends.
+- The last deploy's logs: Kalshi's feed is live ("live, 11136 markets subscribed"). Polymarket's still closes every
+  45-95 s ("up 46 s, 1942 messages, no heartbeat"): Polymarket sent no JSON heartbeat at all, so answering one is not
+  the cure. It opens again in 10-30 s; while it is down the readers use Polymarket's REST read, as before. Not fixed.
+
+**Checked:** `py_compile`, `node -c server.js`, `poly_live_check.py`, `scan_hold_check.py`, `books_busy_check.py`,
+`fetch_pm_check.js`, `leg_fair_check.py`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `leg_fair_e2e.js`,
+`kalshi_group_e2e.js`, `poly_adopt_e2e.js`, `kalshi_shard_check.py`: all PASS. **Not checked:** that Fetch PM's 429s
+stop on the live server (the next Fetch PM's log will say); why Polymarket closes the feed's connection.
+
 ## 2026-12-05 session (Live books: the first deploy's logs)
 
 (Max, 12-5: "Yes. Merge.") The first run on Railway: all three feeds started; Polymarket's listed 12,324 markets.
