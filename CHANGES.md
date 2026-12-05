@@ -18,7 +18,9 @@ the same books on the same keys from the same address. Now a pressed Fetch PM ho
   pass's next one waits.
 - Only the passes wait: the file's name is given only where a pass starts (the two `NV_QUOTES: '1'` spawns). The Fetch
   PM's own scripts, a Bet, a ↻, My bets, Compare's rescans, and everything else are not given it and never wait.
-- Compare's rescans (one slip after another) don't hold the passes; only the button does.
+- Compare's rescans (one slip after another) don't hold the passes; only the button does. The minute's leg refresh
+  (`leg_refresh.py`, new today) isn't held either: it reads Kalshi and Polymarket off their feeds, not the request
+  endpoints that turned the Fetch PM away, and holding it would leave the fair values a minute older.
 - A pass runs that much longer: each Fetch PM adds its 5 s and its own length (well inside a pass's 90 minutes). A
   Kalshi pass held with a request for quote open may find it expired and ask again.
 
