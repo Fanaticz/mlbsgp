@@ -1,5 +1,96 @@
 # Changes
 
+## 2026-12-05 session (One rule a leg, every sport and every board)
+
+(Max, 12-5: "Don't just check nfl. Check everything. I want everything to be the same." Then: "Fix stuff like this.
+Make it all tight under the hood", and "And cbb. And cfb. Stop saying just one sport.")
+
+Every path that prices a leg was read: NBA, NFL, NHL, CBB and CFB, on the Novig, Kalshi, Polymarket and ProphetX
+boards, on the pass, the refresh and the Bet button. These are the places where the same leg was priced by a
+different rule, and what each does now.
+
+- **Novig board refresh weighs Novig's book by its depth** (`scan.refair`). The pass weighs Novig's book by what is
+  bid on its thinner side (`two_books`, to 500); the refresh built Novig's row without `qty`, so Novig counted in
+  full. It now carries the thinner bid. A leg's Over is checked to be the market's first outcome (`over_first`).
+- **Novig board refresh keeps the sportsbooks when Kalshi isn't read** (`scan.refair`). A leg with a Kalshi ticker
+  whose Kalshi read failed came back at Novig's raw price, with no sportsbook blend. It now falls to the
+  Novig-alone path, blend and all, as a leg with no Kalshi line does.
+- **The Novig board keeps the two books' average when Kalshi has under a fifth of the weight**
+  (`scan.kalshi_blend`). `two_books` calls that source "novig" but the value is still the average. The Kalshi,
+  Polymarket and ProphetX boards priced the leg at it; the Novig board kept Novig's book alone. Every line Kalshi
+  lists now carries Kalshi's ticker (`kal`), so the refresh reads both books again there too.
+- **NHL single-skater slips weigh Kalshi's book** (`scan.nhl_candidates` calls `kalshi_blend(..., nhl=True)`), as
+  the NHL teammates slips and the Kalshi NHL board did. The same skater's 1+ goals read two values on one pass.
+- **NHL no longer takes the NBA sportsbook lines** (`scan.main`: `sharp.ON = False` for `--league nhl`). The
+  sportsbook blend is NBA and NFL only: an NHL "points" was being looked up as an NBA "points". Kalshi and
+  ProphetX had turned it off for NHL; the Novig board now does too, on the pass, refresh and review.
+- **NHL names through `NHL_ALIAS` on the Kalshi and ProphetX boards** (`scan.nhl_ladder`, used by
+  `scan_kalshi.nhl_candidates` and `both_books`). Kalshi's "Nicholas Paul" found no Novig book under Novig's
+  "Nick Paul", so his leg was priced off Kalshi alone; the Novig board already read Kalshi through the alias.
+- **A game line's No leg is its own fair value on the pass** (`scan_kalshi.nfl_games` and `nfl_line_leg`; the NBA
+  game-line book and its line leg in `nbaline_candidates`). An underdog covering, an Under, a team-total Under were
+  `1 - the Yes`; the Novig board prices them at their own worst-case devig, and so do the Kalshi refreshes. Each
+  book's Yes and No are kept (`q` on the row). NFL and NBA; the Polymarket and ProphetX boards share this code.
+- **CBB underdog and Under at their own devig** (`scan_kalshi.cbb_candidates`), on Kalshi and Polymarket. They were
+  `1 - the favourite` / `1 - the Over`; the Novig and ProphetX CBB boards used Novig's own side.
+- **Kalshi's review prices a No leg off Kalshi's own book at its own devig** (`outside_fair`), not `1 - the Yes`.
+- **Game lines on Kalshi's and Polymarket's refresh and Bet read Novig again** (`scan_kalshi.line_books`,
+  `is_line`; called from `scan_kalshi.reprice` and `scan_polymarket.reprice_nfl`). The pass prices a game line off
+  the tighter of Novig's book on that outcome and the exchange's (their average within a cent). The refresh read
+  the exchange's book alone, and held or failed a leg the pass had priced off Novig. It now uses the pass's rule,
+  finding Novig's market by the leg's own Novig outcome id (`L.nv`). NBA and NFL lines, Yes and No.
+- **College legs are read again on every board** (Max: "And cbb. And cfb."):
+  - The Novig CBB and CFB boards are in `scan.REFAIR`, so their refresh, review and the pass's above-fair re-read
+    price a spread, total or moneyline leg off Novig's book now. They used to keep the pass's value. A leg priced
+    off Pinnacle (a first half, a team total: `L.sharp is True`) keeps its value. `scan.open_outcomes` reads a
+    board's Novig league (`catalog_leagues`: cbb is NCAAB) instead of upper-casing the board's name.
+  - Kalshi and Polymarket college slips: `scan_kalshi.college_again` reads each leg's Novig outcome again (the pass's
+    rule: Novig's book inside `--max-spread`), moves the joint at the r that gave it, and renews `fv_at` when every
+    leg was read. `reprice` calls it for cbb and cfb; Polymarket's `reprice` calls it before `poly_check`. On Bet
+    (`place` in both scripts) the legs are read first, then the 20-minute `fv_at` check, which now stops only a
+    slip with a leg that could not be read (a Pinnacle leg, a wide book). ProphetX already re-ran the pass.
+- **Kalshi's NFL and NHL refresh and Bet read a prop off Novig when Kalshi's book is wide** (`novig_leg`). It said
+  "press Fetch" after a 20-minute hold, though the pass had priced the leg off Novig. It now uses `both_books`
+  (`two_books` leaves the wide Kalshi book out), as the NBA boards already did through `pick_leg`.
+- **Polymarket's NBA refresh prices a sold leg as the Under** (`scan_polymarket.reprice`). A star build's Under (or
+  a sold game-line side) came back at the Over's fair value; the hold clamps it inside the sold side's own bid and
+  ask. The NFL path already did this.
+- **Polymarket's NFL refresh reads a QB's stack leg under the QB** (`reprice_nfl` takes the market's own
+  `metadata.playerName`). It used the receiver's name, so the QB's leg was skipped and left at Polymarket's book
+  alone. Kalshi's refresh already read it by `yes_sub_title`.
+- **Compare and the boards join game lines too** (`legFair.js`). A spread, total, team total or moneyline is kept by
+  Novig's outcome id (one side of one line): a Novig board's leg is that outcome (`L.id`), the other boards carry
+  it as `L.nv`. The newest read wins, as for props. NBA, NFL, CBB and CFB; no server change was needed
+  (`nvLegSport` already covers every Compare sport).
+
+Still different on purpose, or not yet changed (told to Max, not changed here):
+- The second exchange in a leg's average: the Novig and Kalshi boards average Novig's book with Kalshi's, the
+  Polymarket board with Polymarket's, ProphetX with ProphetX's (whose book sizes are never known, so it never gets
+  depth weight). `legFair.js` shows the newest read on Compare, but a pass on each board starts from its own pair.
+- Game lines on the Novig board are Novig's book alone; the other boards take the tighter of Novig's and their own.
+- Which line a board shows (the Novig board's main line, Kalshi's milestone beside it, ProphetX's nearest even
+  money) and each board's leg floors are unchanged: those choose a leg, they don't price one.
+- A leg modelled off another line (Novig's Ladder `shifted`, Kalshi's `shift_leg`) still uses two different models.
+
+**Checked:**
+- `python3 scripts/leg_fair_check.py`: 25 checks, PASS. New ones cover the depth on refresh, the blend with Kalshi
+  unread, `kalshi_blend`'s "novig" average, the game-line Under, `line_books` (Novig alone and the average),
+  `college_again` (Pinnacle leg kept, joint moved, `fv_at` kept), Polymarket's sold leg, Kalshi's NFL refresh with
+  a wide book, and `nhl_ladder`.
+- `node scripts/leg_fair_check.js`: 25 checks, PASS (a CBB spread joined by Novig's outcome id).
+- `node scripts/leg_fair_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`,
+  `bet_books_e2e.js`, `novig_live_server_check.js`, `paper_check.js`, `compare_line_cap_check.js`,
+  `novig_alerts_check.js`, `nba_ev_formula_check.js`, `nba_null_ev_sort_check.js`, `line_key_check.js`,
+  `poly_grade_check.js`; `python3 scripts/kalshi_shard_check.py`, `novig_gate_check.py`, `novig_live_check.py`,
+  `nhl_tonight_check.py`, `poly_history_check.py`, `line_key_check.py`, `nba_dk_match_tests.py`,
+  `smoke_soccer_epl.py`, `smoke_soccer_sweep.py`: all PASS. `py_compile` on every script: clean.
+
+**Not checked:** none of this against the live books. Not checked:
+- Novig's catalog for NCAAB and NCAAF on a refresh (college now pulls it on refresh, Bet and the above-fair re-read).
+- Kalshi's and Polymarket's real markets on the game-line and college refresh.
+- Polymarket's `metadata.playerName` on a single market's read (assumed from the listing, which has it).
+- Novig's prop outcomes being listed Over first: `over_first` checks it rather than assuming it.
+
 ## 2026-12-05 session (One fair value a leg: no hold, just the new numbers)
 
 (Max, 12-5, on the "⚠ leg moved" hold: "I don't like the yellow leg moved. Why can't we just update it if the FV

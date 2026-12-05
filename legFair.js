@@ -10,9 +10,10 @@
 // more by the legs' move, never above the least likely leg). It is simply shown at the new fair value and EV, with
 // nothing held (Max, 12-5: "I don't like the yellow leg moved. Why can't we just update it if the FV changes?").
 //
-// What is kept: a player's own prop on a line (points, rebounds, ... receptions, yards), from a board that isn't a
-// wide-book one. Not a leg read off another line (L.from: scan_kalshi.shift_leg), nor one held at an old price
-// (src "held"), nor a teammate's leg named by last name alone, nor a game line. Those are priced as they were.
+// What is kept: a player's own prop on a line (points, rebounds, ... receptions, yards), and a game line (spread,
+// total, team total, moneyline; NBA, NFL, CBB, CFB) by Novig's outcome id, from a board that isn't a wide-book one.
+// Not a leg read off another line (L.from: scan_kalshi.shift_leg), nor one held at an old price (src "held"), nor
+// a teammate's leg named by last name alone. Those are priced as they were.
 'use strict';
 
 const MOVE = 0.0005;       // under this a leg is the same price (rounding)
@@ -41,13 +42,22 @@ function legPlayer(L, row, i) {
   return null;
 }
 
-// A leg's key without its side ('' where it isn't kept): sport|player|stat|line.
+// Novig's outcome id for a game-line leg (a spread, total, team total or moneyline: one side of one line): the
+// Kalshi, Polymarket and ProphetX boards carry it as L.nv, the Novig boards' legs are Novig's outcomes (L.id).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const outcome = L => (typeof L.nv === 'string' && UUID.test(L.nv) ? L.nv : typeof L.id === 'string' && UUID.test(L.id) ? L.id : '');
+
+// A leg's key ('' where it isn't kept), and the side it is kept under. A player's prop: sport|player|stat|line, its
+// side over or under. A game line, every sport (Max, 12-5: "And cbb. And cfb. Stop saying just one sport"):
+// sport|o|Novig's outcome id, which is one side of one line, kept as side "x".
 function legKey(sport, L, row, i) {
   const st = String(L.stat || ''), ln = Number(L.line);
-  if (!sport || !STATS.has(st) || L.line == null || !Number.isFinite(ln)) return '';
+  if (!sport || L.line == null || !Number.isFinite(ln)) return '';
+  if (!STATS.has(st)) { const o = outcome(L); return o ? `${sport}|o|${o}` : ''; }
   const who = legPlayer(L, row, i);
   return who ? `${sport}|${norm(who)}|${st}|${ln}` : '';
 }
+const keySide = (k, L) => (k.includes('|o|') ? 'x' : side(L));
 
 // When a leg was read (seconds): its own read time (a Kalshi refresh's read_at), else its row's.
 const legAt = (L, row) => Number(L.read_at) || Number(row.at) || 0;
@@ -67,7 +77,7 @@ function build(items) {
       if (!L || L.from != null || L.src === 'held') return;
       const k = legKey(sport, L, row, i);
       if (!k) return;
-      const sd = side(L), at = legAt(L, row);
+      const sd = keySide(k, L), at = legAt(L, row);
       put(k, sd, Number(L.p), at, league);
       // a Kalshi Yes leg carries its No's own fair value (scan_kalshi.pick_leg: L.no), read off the same books
       if (sd === 'over' && L.no != null) put(k, 'under', Number(L.no), at, league);
@@ -121,7 +131,7 @@ function reprice(sport, row, idx) {
   const moved = [];
   const now = row.legs.map((L, i) => {
     const p = Number(L.p), k = L.from == null ? legKey(sport, L, row, i) : '';
-    const e = k && (idx.get(k) || {})[side(L)];
+    const e = k && (idx.get(k) || {})[keySide(k, L)];
     if (!e || !(e.at > legAt(L, row) + 1) || !(Math.abs(e.p - p) > MOVE)) return p;
     moved.push({ i, was: p, now: e.p, board: e.board, at: e.at });
     return e.p;

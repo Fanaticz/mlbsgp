@@ -59,7 +59,18 @@ ok(!mi.has('nfl|isaiah likely|ptd|1.5') && mi.has('nfl|isaiah likely|td|0.5'), '
 const named = { player: 'Rasheen Ali + Isaiah Likely', kind: 'mates', at: t0, legs: [{ stat: 'rec', side: 'over', line: 2.5, p: 0.5, text: 'Ali 3+ receptions' }, { stat: 'yds', side: 'over', line: 30.5, p: 0.5, text: 'Likely 31+ receiving yards' }] };
 const ni = F.build([{ league: 'nfl', sport: 'nfl', row: named }]);
 ok(ni.has('nfl|rasheen ali|rec|2.5') && ni.has('nfl|isaiah likely|yds|30.5'), 'a teammates slip\'s legs are each player\'s');
-ok(!F.build([{ league: 'nfl', sport: 'nba', row: Object.assign({}, nov, { legs: [{ stat: 'spread', side: 'over', line: -3.5, p: 0.5 }, recU(0.4)] }) }]).has('nba|isaiah likely|spread|-3.5'), 'a game line is not kept');
+ok(!F.build([{ league: 'nfl', sport: 'nba', row: Object.assign({}, nov, { legs: [{ stat: 'spread', side: 'over', line: -3.5, p: 0.5 }, recU(0.4)] }) }]).has('nba|isaiah likely|spread|-3.5'), 'a game line with no Novig outcome is not kept');
+
+// 4b. a game line, every sport: kept by Novig's outcome id (a Novig board's leg is the outcome; the others carry it as nv)
+const OC = '11111111-2222-4333-8444-555555555555';
+const cbbK = { key: 'KC', player: 'Duke at UNC', at: t0, j: F.joint(0.3, 0.52, 0.5), r: 0.3, slip_x: 4.2, qk: 10, wager: 25,
+  legs: [{ stat: 'cover', side: 'over', yes: true, line: 7.5, p: 0.52, id: 'KXNCAAMBSPREAD-X-DUKE7', nv: OC }, { stat: 'over', side: 'over', line: 150.5, p: 0.5, id: 'KXNCAAMBTOTAL-X-150' }] };
+const cbbN = { key: 'NC', player: 'Duke at UNC', at: t0 + 120, legs: [{ stat: 'cover', side: 'over', line: 7.5, p: 0.47, id: OC }, { stat: 'over', side: 'under', line: 150.5, p: 0.49, id: '99999999-2222-4333-8444-555555555555' }] };
+const gi = F.build([{ league: 'kalshicbb', sport: 'cbb', row: cbbK }, { league: 'cbb', sport: 'cbb', row: cbbN }]);
+ok(gi.get(`cbb|o|${OC}`).x.board === 'cbb', 'a CBB spread is kept by Novig\'s outcome id, the newer read the Novig board\'s');
+const gk = F.reprice('cbb', cbbK, gi);
+ok(gk.moved.length === 1 && gk.row.legs[0].p === 0.47 && gk.row.j < cbbK.j, 'the Kalshi CBB slip\'s spread leg is repriced at it');
+ok(!gi.has('cbb|o|undefined') && F.reprice('cbb', cbbN, gi).row === cbbN, 'the Novig slip (the newer read) is as it was');
 
 // 5. a Kalshi Yes leg carries its No (pick_leg's L.no): the Under is kept off the same read
 const yes = { player: 'Isaiah Likely', at: t0 + 900, legs: [{ stat: 'rec', side: 'over', yes: true, line: 4.5, p: 0.58, no: 0.41 }, ydsU(50.5, 0.5)] };

@@ -708,7 +708,8 @@ def reprice(c, a):
     if len(c["legs"]) == 3 and not c.get("rs"):
         return "this slip can't be priced again one at a time: press Fetch"
     if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)
-        why = poly_check(c) if a.league in COLLEGE else reprice_nfl(c, a)   # a college leg keeps Novig's fair value, as on Kalshi
+        # a college leg: Novig's book on it read again, as on Kalshi and the Novig board (K.college_again), then checked
+        why = (K.college_again(c, a) or poly_check(c)) if a.league in COLLEGE else reprice_nfl(c, a)
         return why or rejoin(c)
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -729,10 +730,14 @@ def reprice(c, a):
         nv = next((r for r in rows if r["line"] == L["line"]), None)
         b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]))
         if b and L.get("from") is None:
-            L.update(p=b[0], fair=sgp.american(b[0]), width=b[2], src=b[3].replace("kalshi", "polymarket"))
+            # A sold leg (an Under on a star build) is the Under's own worst-case fair value, as the pass and the NFL
+            # refresh price it; it used to come back at the Over's (12-5: "Make it all tight under the hood").
+            q = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
+            L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3].replace("kalshi", "polymarket"))
             scan.noted(L)   # the sportsbooks' price on the line, as on the pass
         else:
-            q = min(max(L["p"], bid), ask_)
+            lo, hi = (1 - ask_, 1 - bid) if L.get("sell") else (bid, ask_)   # the sold side's own bid and ask
+            q = min(max(L["p"], lo), hi)
             L.update(p=q, fair=sgp.american(q))
         if nv and nv["ids"].get("over") and "nv" in L:
             L["nv"] = nv["ids"]["over"]
@@ -808,6 +813,10 @@ def reprice_nfl(c, a):
         if not got:
             return "Polymarket's book on a leg could not be read"
         bid, offer, size = got
+        # the leg's own player as Polymarket's market names him: a QB's leg on a receiver's stack slip is the
+        # QB's line, read off Novig under his name, as Kalshi's refresh reads it (yes_sub_title). It was left at
+        # Polymarket's book alone (12-5: "Make it all tight under the hood").
+        name = ((m.get("metadata") or {}).get("playerName") or name) if isinstance(m, dict) else name
         b = nfl_two_books(c, L, name, bid, offer, size, a, memo)
         if b:
             # Novig's book on the line, Polymarket's, and the sportsbooks: the pass's rule (scan.two_books), so the
@@ -817,6 +826,13 @@ def reprice_nfl(c, a):
             p = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3].replace("kalshi", "polymarket"))
             scan.noted(L)
+            continue
+        got = K.line_books(L, bid, offer, a, memo, not L.get("sell")) if K.is_line(L) else None
+        if got:
+            # A game line: Novig's book on the leg's own outcome or Polymarket's, the tighter, as the pass reads it
+            # (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read Polymarket's alone, and held
+            # a leg the pass had priced off Novig.
+            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2].replace("kalshi", "polymarket"))
             continue
         if L.get("sell"):
             bid, offer = 1 - offer, 1 - bid
@@ -1007,18 +1023,18 @@ def place(c, a, stake, min_x, min_ev):
     Returns ({"bet": {...}, "row": c}, None) or (None, why)."""
     if K.started(c, a.league):
         return None, "not bet: the game has started"
+    why = reprice(c, a)   # a college row's legs read again off Novig (K.college_again renews fv_at when every one was)
+    if why:
+        return None, why
     if a.league in COLLEGE:
-        # A college row's fair values are Novig's as read on the pass, and reprice keeps them: one read
-        # more than HELD_S ago is not bet on (as on the Kalshi college board).
+        # A college leg that could not be read again (a Pinnacle leg, a wide book) keeps the pass's fair value:
+        # one read more than HELD_S ago is not bet on (as on the Kalshi college board).
         try:
             age = time.time() - float(c["fv_at"]) if c.get("fv_at") else None
         except (TypeError, ValueError):
             age = None
         if age is not None and age > K.HELD_S:
             return None, (f"not bet: this slip's fair values were read {age / 60:.0f} minutes ago: press ↻ for today's, then bet")
-    why = reprice(c, a)
-    if why:
-        return None, why
     c["_repriced"] = True   # a refusal from here sends the row back (--bet): K.refused_row
     _pace("post", POST_S)
     st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]})

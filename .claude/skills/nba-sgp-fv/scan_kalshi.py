@@ -774,34 +774,38 @@ def nfl_games(a):
                 for i, n in enumerate(t["names"]):   # "DAL -3.5" is Kalshi's "Dallas wins by over 3.5"
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
                     if x:
-                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i])
+                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i], t["p"][1 - i])
             elif kind == "win":
                 for i, n in enumerate(t["names"]):
-                    book[(kind, n, 0.0)] = (t["p"][i], t["spread"], t["ids"][i], None)
+                    book[(kind, n, 0.0)] = (t["p"][i], t["spread"], t["ids"][i], None, t["p"][1 - i])
             elif kind == "tt":
                 tm = sub.get(m["outcomes"][0].get("subjectId"))
                 if tm:
-                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1])
+                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
             else:
-                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1])
+                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
     for g in games.values():
         g["teams"] = {r["team"] for k in ("win", "cover", "tt") for r in g.get(k, [])}
         book = nv.get(frozenset(g["teams"]), {})
         g["starts"] = book.get("starts", g["starts"])
         for kind in NFL_LINE_SERIES.values():
             for r in g.get(kind, []):
+                # each book's Yes and No, each its own worst-case devig: the No leg (an underdog covering, an Under)
+                # is the No's own fair value, as on the Novig board, not 1 - the Yes (12-5: "I want everything to
+                # be the same"; the No read a cent or two richer here than there)
                 books, n = [], book.get((kind, r.get("team"), r["line"]))
                 if n:
-                    books.append((n[1], n[0], "novig"))
+                    books.append((n[1], n[0], n[4], "novig"))
                 if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
-                    books.append((r["ask"] - r["bid"], sgp.devig_worst(r["ask"], 1 - r["bid"])[0], "kalshi"))
+                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
                 if not books:
                     r["nv"] = book.get("ids", {}).get((kind, r.get("team"), r["line"]))
                     continue
-                width, pr, src = min(books)
+                width, pr, q, src = min(books)
                 if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-                    width, pr, src = max(books)[0], (books[0][1] + books[1][1]) / 2, "both"
-                r.update(p=pr, width=width, src=src, nv=(n and (n[2], n[3])) or book.get("ids", {}).get((kind, r.get("team"), r["line"])))
+                    width, pr, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
+                r.update(p=pr, q=min(q, 1 - pr), width=width, src=src,
+                         nv=(n and (n[2], n[3])) or book.get("ids", {}).get((kind, r.get("team"), r["line"])))
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:
@@ -831,7 +835,7 @@ def nfl_line_leg(a, g, kind, team, yes):
             y, text = yes, f"{team} team total {'Over' if yes else 'Under'} {r['line']:g}"
         else:
             y, text = yes, f"{'Over' if yes else 'Under'} {r['line']:g}{half}"
-        pr = r["p"] if y else 1 - r["p"]
+        pr = r["p"] if y else r.get("q", 1 - r["p"])   # a No leg: the No's own fair value (nfl_games)
         if a.lo <= pr <= a.hi:
             L = {"stat": kind, "side": "over" if y else "under", "yes": y, "line": r["line"], "p": pr, "fair": sgp.american(pr),
                  "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
@@ -1997,10 +2001,14 @@ def cbb_candidates(a):
             continue
         r = scan.cbb_r(shapes, "fav_cover+over", ks["line"])["r"]
         fav, dog = name[ks["team"]], next(x for x in n if x != name[ks["team"]])
+        # The underdog and the Under at their own worst-case devig off Novig's book, as the Novig CBB board prices
+        # them, not 1 - the favourite / the Over (12-5: "I want everything to be the same")
+        pd = e["spread"].get((dog, ks["line"]), (None,))[0]
+        pd = min(pd, 1 - pf) if pd is not None else 1 - pf
         legs = {"fav": {"stat": "cover", "side": "over", "yes": True, "p": pf, "text": f"{fav} -{ks['line']:g}"},
-                "dog": {"stat": "cover", "side": "under", "yes": False, "p": 1 - pf, "text": f"{dog} +{ks['line']:g}"},
+                "dog": {"stat": "cover", "side": "under", "yes": False, "p": pd, "text": f"{dog} +{ks['line']:g}"},
                 "over": {"stat": "over", "side": "over", "yes": True, "p": po, "text": f"Over {kt_['line']:g}"},
-                "under": {"stat": "over", "side": "under", "yes": False, "p": 1 - po, "text": f"Under {kt_['line']:g}"}}
+                "under": {"stat": "over", "side": "under", "yes": False, "p": min(t["p"][1], 1 - po), "text": f"Under {kt_['line']:g}"}}
         nv_dog = e["spread"].get((next(x for x in n if x != name[ks["team"]]), ks["line"]), (0, 0, None))[2]
         for k, nid in (("fav", nv_fav), ("dog", nv_dog), ("over", t["ids"][0]), ("under", t["ids"][1])):
             if nid:
@@ -2200,7 +2208,7 @@ def nhl_candidates(a):
         if len(keys) != 1:   # not in the data (no teammate with 15 games beside him), or two skaters of that name
             continue
         code = next(k["ticker"].split("-")[2] for v in info["stats"].values() for k in v)
-        rows = novig_game(novig.ladder(markets, info["name"])[1], info) if markets else {}
+        rows = novig_game(scan.nhl_ladder(markets, info["name"])[1], info) if markets else {}   # through NHL_ALIAS
         legs = {}
         for stat, kal in info["stats"].items():
             for line in (0.5, 1.5):
@@ -2339,30 +2347,31 @@ def nbaline_candidates(a):
                 for i, n in enumerate(t["names"]):   # "LAL -3.5" is Kalshi's "LAL wins by over 3.5"
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
                     if x:
-                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i])
+                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i], t["p"][1 - i])
             elif kind == "tt":
                 tm = sub.get(m["outcomes"][0].get("subjectId"))
                 if tm:
-                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1])
+                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
             else:
-                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1])
+                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
     for code, g in games.items():
         teams = {r["team"] for k in ("cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
         book = next((b for ts, b in nv.items() if ts == teams or (len(teams) < 2 and all(t in code for t in ts))), {})
         g["starts"], g["teams"] = book.get("starts", g["starts"]), teams
         for kind in LINE_SERIES.values():
             for r in g.get(kind, []):
+                # each book's Yes and No, each its own worst-case devig (as nfl_games): a No leg is the No's own fair value
                 books, n = [], book.get((kind, r.get("team"), r["line"]))
                 if n:
-                    books.append((n[1], n[0], "novig"))
+                    books.append((n[1], n[0], n[4], "novig"))
                 if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
-                    books.append((r["ask"] - r["bid"], sgp.devig_worst(r["ask"], 1 - r["bid"])[0], "kalshi"))
+                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
                 if not books:
                     continue
-                width, p, src = min(books)
+                width, p, q, src = min(books)
                 if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-                    width, p, src = max(books)[0], (books[0][1] + books[1][1]) / 2, "both"
-                r.update(p=p, width=width, src=src, nv=n and (n[2], n[3]))
+                    width, p, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
+                r.update(p=p, q=min(q, 1 - p), width=width, src=src, nv=n and (n[2], n[3]))
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:
@@ -2386,7 +2395,7 @@ def nbaline_candidates(a):
                 y, text = yes, f"{team} team total {'Over' if yes else 'Under'} {r['line']:g}"
             else:
                 y, text = yes, f"{'Over' if yes else 'Under'} {r['line']:g}{half}"
-            p = r["p"] if y else 1 - r["p"]
+            p = r["p"] if y else r.get("q", 1 - r["p"])   # a No leg: the No's own fair value
             if abs(p - 0.5) <= NEAR_EVEN:
                 L = {"stat": kind, "side": "over" if y else "under", "yes": y, "line": r["line"], "p": p, "fair": sgp.american(p),
                      "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
@@ -3100,6 +3109,20 @@ def novig_leg(c, i, L, m, a, memo):
     carries `from` and the row is marked *). A combined stat is read off a book or not at all, as on a
     pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
     text, stat = L.get("text") or "a leg", L.get("stat")
+    if a.league not in NBA_PLAYER_BOARDS and stat in novig.ALL_TYPES and a.league not in OUTSIDE:
+        # An NFL or NHL prop: Novig's book on the same line (and the sportsbooks), by the pass's own rule
+        # (both_books: scan.two_books, which leaves a wide Kalshi book out). It used to be held 20 minutes and
+        # then fail, though Novig's book had priced it on the pass (12-5: "Make it all tight under the hood").
+        bid, offer = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+        p, width, src, note, no = both_books(c, i, L, m, bid, offer, a, memo)
+        if src == "kalshi":   # both_books' Kalshi-alone answer: no tight book on either exchange
+            return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
+        p = p if L.get("yes", True) else no
+        L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
+        L.pop("sharp", None)
+        if note:
+            L["sharp"] = note
+        return None
     if a.league not in NBA_PLAYER_BOARDS or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
     names = c["player"].split(" + ")
@@ -3134,6 +3157,87 @@ def novig_leg(c, i, L, m, a, memo):
 NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # sharp.league_of(stat) -> Novig's league
 
 
+def line_books(L, bid, offer, a, memo, yes=True):
+    """A game-line leg (a spread, total, team total or moneyline) read again as a pass reads it (nfl_games,
+    nba_game_rows' pricing): Novig's book on the leg's own outcome (L["nv"], two_way: each side its own worst
+    case) where it is inside --max-spread, the exchange's (bid, offer: the Yes market's) where it is inside
+    --kalshi-spread, the tighter of the two, or their average where the widths are within a cent. A No leg is
+    the No's own fair value. (chance, width, src) or None where neither book is tight. Kalshi's and
+    Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was wide,
+    though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood")."""
+    lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else None
+    books = []
+    if lg and L.get("nv"):
+        if ("outcomes", lg) not in memo:
+            try:
+                memo[("outcomes", lg)] = scan.open_outcomes(lg)
+            except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: the exchange's book alone
+                print(f"Novig's game lines were not read for the refresh ({e})", file=sys.stderr)
+                memo[("outcomes", lg)] = {}
+        hit = memo[("outcomes", lg)].get(L["nv"])
+        t = scan.two_way(hit[0]) if hit else None
+        if t and t["spread"] <= a.max_spread + 1e-9:
+            books.append((t["spread"], t["p"][hit[1]], "novig"))
+    if 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
+        books.append((offer - bid, sgp.devig_worst(offer, 1 - bid)[0 if yes else 1], "kalshi"))
+    if not books:
+        return None
+    width, p, src = min(books)
+    if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
+        width, p, src = max(books)[0], (books[0][1] + books[1][1]) / 2, "both"
+    return p, width, src
+
+
+def is_line(L):
+    """A game-line leg (not a player's prop): what line_books reads."""
+    return L.get("stat") not in novig.ALL_TYPES and L.get("stat") != "dd" and L.get("stat") not in price.STOCKS
+
+
+COLLEGE = ("cbb", "cfb")
+
+
+def college_again(c, a, read=None, memo=None):
+    """A college slip's legs read again off Novig's book, as the Novig CBB / CFB board's refresh reads them (12-5,
+    Max: "And cbb. And cfb. Stop saying just one sport"). Each spread, total or moneyline leg is Novig's book on
+    its own outcome (L["nv"]), each side its own worst case (scan.two_way), where the book is inside --max-spread,
+    the pass's rule; a leg Novig has no tight book on now, or one priced off Pinnacle, keeps its fair value. The
+    joint is moved at the r that gave it. fv_at is renewed when every leg was read (place's HELD_S check). For
+    Kalshi's and Polymarket's college boards; they used to keep the pass's fair values to the Bet.
+    None, or why it can't be done."""
+    memo = {} if memo is None else memo
+    if ("where", a.league) not in memo:
+        memo[("where", a.league)] = scan.open_outcomes(a.league)
+    where = memo[("where", a.league)]
+    old, n = [L["p"] for L in c["legs"]], 0
+    for i, L in enumerate(c["legs"]):
+        if L.get("src") == "pinnacle" or L.get("sharp") is True or not L.get("nv"):
+            continue
+        if L["nv"] not in where:
+            return "a leg is no longer open on Novig (the game has started or the line closed)"
+        m, k = where[L["nv"]]
+        t = scan.two_way(m)
+        if not t or t["spread"] > max(a.max_spread, L.get("width") or 0) + 1e-9:
+            continue   # no tight book now: its fair value stands (Novig's own refresh keeps it too)
+        L.update(p=t["p"][k], fair=sgp.american(t["p"][k]), width=t["spread"], src="novig", read_at=time.time())
+        n += 1
+        if read is not None:
+            read.append(i)
+    if n == len(c["legs"]):
+        c["fv_at"] = time.time()
+    new = [L["p"] for L in c["legs"]]
+    if new != old:
+        if len(new) == 2 and all(0 < p < 1 for p in old + new) and 0 < c["j"] < 1:
+            lo, hi = -0.99, 0.99   # the r that gave this row's joint
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if sgp.joint(mid, *old) < c["j"] else (lo, mid)
+            c["j"] = sgp.joint((lo + hi) / 2, *new)
+        else:
+            c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
+        c["legs_x"] = 1 / math.prod(new)
+    return None
+
+
 def both_books(c, i, L, m, bid, offer, a, memo):
     """A refreshed leg with a tight Kalshi book, priced as a pass prices it: (chance of the Over, width,
     src, the sportsbooks' note). Max, 12-3: Rattler 2+ passing TDs + Olave's touchdown read +9.7% on the
@@ -3156,7 +3260,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     try:
         if (lg, stat) not in memo:
             memo[(lg, stat)] = novig.fetch(lg, (stat,))
-        rows = novig_game(novig.ladder(memo[(lg, stat)], name)[1], c)   # his game on Novig must be this row's
+        lad = scan.nhl_ladder if lg == "NHL" else novig.ladder   # an NHL name through NHL_ALIAS, as on the pass
+        rows = novig_game(lad(memo[(lg, stat)], name)[1], c)   # his game on Novig must be this row's
     except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Kalshi's book and the sportsbooks
         print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
         rows = {}
@@ -3180,6 +3285,8 @@ def reprice(c, a, read=None, memo=None):
     `read`, a list, is given the place of each leg read off a book again
     (the others kept their fair value, held inside Kalshi's bid and ask);
     `memo`, a dict, keeps what novig_leg reads of Novig from one row to the next."""
+    if a.league in COLLEGE:
+        return college_again(c, a, read, memo)
     if a.league in OUTSIDE:
         return None
     _, d = call("GET", "/markets", query={"tickers": ",".join(L["id"] for L in c["legs"]), "limit": 10}, signed=False)
@@ -3207,6 +3314,14 @@ def reprice(c, a, read=None, memo=None):
             p = min(max(L["p"], bid), offer)
             L.update(p=p, fair=sgp.american(p))
             continue
+        if is_line(L):
+            got = line_books(L, bid, offer, a, memo, L.get("yes", True))
+            if got:   # the pass's rule for a game line: Novig's book or Kalshi's, the tighter (line_books)
+                if read is not None:
+                    read.append(i)
+                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time())
+                L.pop("sharp", None)
+                continue
         if not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):
             # No Kalshi book to price the leg from now. An NBA prop is priced as a pass would price it (novig_leg:
             # Novig's book on the line, or its main line shifted); with neither, an old fair value under a new
@@ -3330,6 +3445,12 @@ def place(c, a, stake, min_x, min_ev):
     stops the button."""
     if started(c, a.league):
         return None, "not bet: the game has started"
+    if a.league in COLLEGE:
+        # A college row's legs are read again off Novig first (college_again renews fv_at when every one was);
+        # the HELD_S check below then stops only a row with a leg that could not be (a Pinnacle leg, a wide book).
+        why = reprice(c, a)
+        if why:
+            return None, why
     if a.league in OUTSIDE:
         # A college or soccer row's fair values are another book's as read on the pass (fv_at), and reprice
         # leaves them as they are: one read more than HELD_S ago is not bet on. A row from before rows
@@ -3341,7 +3462,7 @@ def place(c, a, stake, min_x, min_ev):
         if age is not None and age > HELD_S:
             return None, (f"not bet: this slip's fair values were read {age / 60:.0f} minutes ago and are not read again "
                           "by the Bet button: press Fetch for today's, then bet")
-    why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
+    why = (None if a.league in COLLEGE else reprice(c, a)) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
         return None, why
     c["_repriced"] = True   # the legs are today's: a refusal from here sends the row back (--bet), so the page shows why
@@ -3588,8 +3709,8 @@ def outside_fair(c, read):
         except (KeyError, TypeError, ValueError):
             return "Kalshi's book on a leg could not be read", None
         lo, hi = (bid, offer) if yes else (1 - offer, 1 - bid)
-        p = sgp.devig_worst(offer, 1 - bid)[0] if 0 < bid < offer < 1 else None
-        own.append(None if p is None else p if yes else 1 - p)   # the leg off Kalshi's own book, where it has both sides
+        p = sgp.devig_worst(offer, 1 - bid)[0 if yes else 1] if 0 < bid < offer < 1 else None
+        own.append(p)   # the leg off Kalshi's own book, where it has both sides: a No at its own worst-case devig (12-5)
         if lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
             new.append(min(max(L["p"], lo), hi) if 0 <= lo < hi <= 1 else L["p"])
             continue

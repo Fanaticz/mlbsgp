@@ -350,6 +350,22 @@ NHL_ALIAS = {"nicholaspaul": "nickpaul", "timstuetzle": "timstutzle", "yurovdani
              "yegorchinakhov": "egorchinakhov"}
 
 
+def nhl_ladder(markets, name):
+    """novig.ladder for an NHL skater named as another site names him: through NHL_ALIAS where Novig spells him
+    otherwise (Kalshi's "Nicholas Paul" is Novig's "Nick Paul"). The Kalshi and ProphetX NHL boards found no
+    Novig book for those skaters where this board, reading Kalshi through the alias, did (12-5)."""
+    got = novig.ladder(markets, name)
+    if got[0]:
+        return got
+    key = novig.norm(name)
+    want = NHL_ALIAS.get(key, key)
+    for n in sorted({novig.player_name(m) for m in markets}):
+        k = novig.norm(n)
+        if k != key and NHL_ALIAS.get(k, k) == want:
+            return novig.ladder(markets, n)
+    return got
+
+
 def nhl_find(d):
     """A lookup from Novig's name to the one skater it means, or None: the
     full name, else the same surname with one first name a short form of the
@@ -398,6 +414,9 @@ def nhl_candidates(markets, d, a):
         if not p:   # not in the data (under 40 games), or two skaters of that name
             continue
         _, rows = novig.ladder(markets, nm)
+        # Kalshi's book on the lines it lists too, as the NHL teammates slips and the Kalshi NHL board price them
+        # (12-5: "I want everything to be the same"; one skater's leg read off Novig alone here, off both books there)
+        kalshi_blend(nm, rows, a.max_spread, nhl=True)
         tight = {s: [r for r in rows.get(s, []) if usable(r, a.max_spread)] for s in NHL_STATS}
         main = {s: main_line(v) for s, v in tight.items() if v}
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
@@ -848,7 +867,11 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
             if not k or r.get("spread") is None or not 0 < r["bid"] < r["ask"] < 1:
                 continue
             b = two_books(r, k["bid"], k["ask"], max_spread, ksize=k.get("size"))
-            if b and b[3] != "novig":
+            # Taken whatever two_books calls its source: a deep Kalshi book with under a fifth of the weight is
+            # still in the average ("novig"), and the Kalshi, Polymarket and ProphetX boards price the leg at
+            # that average; this board used to keep Novig's alone there (12-5: "I want everything to be the
+            # same"). Kalshi's ticker is kept on every line Kalshi lists, so the refresh reads both books again.
+            if b:
                 r.update(fo=b[0], fu=b[1], spread=b[2], src=b[3], kal=k["ticker"])
                 r.pop("sharp", None)
                 if LAST["note"]:
@@ -2924,7 +2947,11 @@ def outcome_events(league):
             for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME"}) for o in m["outcomes"]}
 
 
-REFAIR = ("nba", "nfl", "nhl")   # the boards whose legs are re-read off Novig's book (refair)
+# The boards whose legs are re-read off Novig's book (refair). College since 12-5 (Max: "And cbb. And cfb. Stop
+# saying just one sport"): a CBB or CFB slip's spread, total and moneyline legs are Novig's book on the line, and
+# are read again on the refresh and before a quote above fair as every other board's are; it used to keep the
+# pass's. A leg priced off Pinnacle (a first half, a team total: L["sharp"] is True) keeps its fair value.
+REFAIR = ("nba", "nfl", "nhl", "cbb", "cfb")
 # A pass reads its legs' fair values once, before the first quote, and then asks for quotes for up to 50
 # minutes. A slip quoted above fair on legs read more than REREAD_AFTER_S ago has them read again before
 # it goes out (scan's reread), off one catalog pull the whole pass shares, made at most once every
@@ -2970,8 +2997,19 @@ def save_asked(league, asked):
 
 def open_outcomes(league):
     """{outcome id: (its market, the outcome's place in it)} for the league's open pregame markets: one catalog pull."""
-    return {o["outcomeId"]: (m, i) for m in novig.catalog({"league": league.upper(), "eventStatus": "OPEN_PREGAME"})
+    try:   # a board's own name ("cbb": Novig's NCAAB), else Novig's league as given ("NFL")
+        lgs = catalog_leagues(league.lower())
+    except KeyError:
+        lgs = (league.upper(),)
+    return {o["outcomeId"]: (m, i) for lg in lgs for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME"})
             for i, o in enumerate(m["outcomes"])}
+
+
+def over_first(m):
+    """A player prop's market lists its Over first (two_way's p[0] is the Over). A market with no Over / Under
+    names (a game line) is taken as it comes."""
+    names = [str(o.get("name") or "").split(" ")[0].lower() for o in m.get("outcomes") or []]
+    return "over" not in names or names[0] == "over"
 
 
 def refair(c, league, max_spread, where=None, read=None):
@@ -2986,8 +3024,9 @@ def refair(c, league, max_spread, where=None, read=None):
     for n, L in enumerate(c["legs"]):
         m, i = where[L["id"]]
         note = None
-        t = two_way(m) if L.get("from") is None and not L.get("src") else None
-        if t and L.get("kal"):   # a line Kalshi lists too: both books again, by the same rule (two_books)
+        t = two_way(m) if L.get("from") is None and not L.get("src") and L.get("sharp") is not True else None
+        b = None
+        if t and L.get("kal") and over_first(m):   # a line Kalshi lists too: both books again, by the same rule (two_books)
             import scan_kalshi
             st, d = scan_kalshi.call("GET", "/markets/" + L["kal"], signed=False)
             try:
@@ -2999,13 +3038,21 @@ def refair(c, league, max_spread, where=None, read=None):
             # width. two_books takes it as a book only inside max_spread, and holds a thin Kalshi book inside
             # that bid and ask (a refresh used to pass none: Novig 25 / 31 with Kalshi a thin 38 / 41 read
             # 0.310 on the pass and 0.394 on the refresh). two_way checked both bids are there.
+            # And what is bid on its thinner side, as novig.quote has it on the pass: without it Novig's book
+            # counted in full on the refresh and by its depth on the pass (12-5, "I want everything to be the same").
             o = m["outcomes"]
-            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1],
+            try:
+                qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
+            except (KeyError, TypeError, ValueError):
+                qty = None
+            nv = {"spread": t["spread"], "fo": t["p"][0], "fu": t["p"][1], "qty": qty,
                   "bid": float(o[0]["bid"]["price"]), "ask": 1 - float(o[1]["bid"]["price"])}
             b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"])) if st == 200 else None
             if b:
                 t, note = dict(t, p=(b[0], b[1]), spread=b[2]), LAST["note"]
-        elif t and L.get("stat") in novig.ALL_TYPES and t["spread"] <= novig.SHARP_SPREAD:
+        if t and not b and L.get("stat") in novig.ALL_TYPES and t["spread"] <= novig.SHARP_SPREAD and over_first(m):
+            # Novig's book alone (no Kalshi line, or Kalshi not read): with the sportsbooks' price on the line, as
+            # its ladder row had on the pass (novig.sharpen). Kalshi unread used to leave Novig's raw price here.
             # Novig's book alone: with the sportsbooks' price on the line, as its ladder row had on the pass (novig.sharpen)
             import sharp
             fo, fu, note = sharp.blend(t["p"][0], t["p"][1], novig.player_name(m), L["stat"], t["strike"])
@@ -3190,8 +3237,8 @@ def requote(c, league, max_spread, unit, kelly):
     legs the r that gave the row's joint, for three legs with pair r's the
     same three-way joint, otherwise the joint scaled by the legs' move. A
     leg modelled from another line, or whose book has gone wider than it
-    was (and than --max-spread), keeps its fair value. Soccer and college
-    rows keep theirs too: only the quote is new."""
+    was (and than --max-spread), keeps its fair value, as does a college
+    leg priced off Pinnacle. Soccer rows keep theirs: only the quote is new."""
     if league in REFAIR:
         read, t = [], time.time()
         why = refair(c, league, max_spread, novig.live_where([L["id"] for L in c["legs"]]), read=read)   # (None: the catalog)
@@ -3417,8 +3464,8 @@ def scan(a, emit):
     # The legs read again in the middle of a pass. A quote is Novig's price now; the legs' fair values are
     # from the start of the pass, so a line that has moved since leaves a slip that looks above fair and
     # new (a QB's passing yards 50% -> 42% twenty minutes in: about +15% on a two-leg slip, none of it
-    # there). Only a slip quoted above fair is read again, and only on NBA, NFL and NHL (REFAIR: soccer
-    # and the college boards take their fair values from another book, and stay as they were). The
+    # there). Only a slip quoted above fair is read again, on the boards in REFAIR (soccer takes its fair
+    # values from another book and stays as it was). The
     # catalog is one pull for every worker, behind its own lock: the worker that finds it old pulls it
     # and the others wait for that pull, so a burst of slips above fair costs one. A pull that fails is
     # not tried again inside the same REREAD_EVERY_S, and the slips that needed it are not shown.
@@ -3682,6 +3729,12 @@ def main():
     ap.add_argument("--kalshi-max", type=int, default=KALSHI_LOOK["max"], help="--kalshi: Kalshi asks a pass, best Novig EV first (default 150)")
     ap.add_argument("--kalshi-stake", type=float, default=KALSHI_LOOK["stake"], help="--kalshi: dollars each Kalshi request is sized at")
     a = ap.parse_args()
+    if a.league == "nhl":
+        # The sportsbooks' blend is NBA and NFL lines only: an NHL "points" was looked up as the NBA's. The Kalshi
+        # and ProphetX NHL boards turned it off; this board now does too, on the pass, the refresh and the review
+        # (12-5: "I want everything to be the same").
+        import sharp
+        sharp.ON = False
     a.events = set(a.events) if a.events else None
     novig.ONLY_EVENTS = a.events   # a player's props are read from a picked game (novig.one_event)
     if a.games:
