@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-05 session (Compare: a slip's bets on one line)
+
+(Max, 12-5, a screenshot of Clingan's 13+ PTS · 12+ REB slip with four "In:" lines: "it's busy. To many bets. Looks bad")
+
+- `public/best.html`: a slip's bets are one line now, `mineLine()`: the total in, the average price (stake-weighted
+  decimal, so it pays what the bets pay together), the books, and how many bets. Clingan's four ($213, $100, $100,
+  $130 on ProphetX) read `In: $543 at +231 · ProphetX · 4 bets`. One bet reads as before but without the decimal
+  (`In: $213 at +246 · ProphetX`). Each bet, with its price and legs, is in the line's title. `betText` (one line a
+  bet) is gone. The card's header line (`$543 in · $230 over QK $313`) is unchanged.
+
+Checked: the page's script parses (`node --check` on the extracted `<script>`); `mineLine` run in node on Clingan's
+four bets, on one bet and on none. Not checked: the page on a phone (no check script covers Compare's slip rows).
+
 ## 2026-12-05 session (ProphetX CBB, on its tab and on Compare)
 Max, 12-5, a screenshot of Compare's CBB (EMU @ BALL, both team totals Under, a Novig price and dashes under Kalshi and
 Polymarket): "Add px for cbb. Same scans".

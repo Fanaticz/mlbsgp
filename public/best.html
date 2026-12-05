@@ -324,7 +324,17 @@ const noteHit = (b, c) => !!b.key && ((c.board === b.board && c.key === b.key) |
 const fileHit = (b, c) => !!b.label && plain(legText(b.label)) === plain(legText(c.label));
 // Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
 const ONSLIP = new Map();
-const betText = ([v, x, bk]) => `<b>${usd(v)}</b>${x > 1 ? ` at ${ax(x)}` : ""} · ${bk}`;
+// A slip's bets on one line (Max, 12-5: "it's busy. To many bets. Looks bad": four "In:" lines on Clingan's slip):
+// the total, the average price (stake-weighted, so it pays what the bets pay together), the books, how many.
+// Each bet is in the line's title.
+function mineLine(ls) {
+  if (!ls.length) return "";
+  const v = ls.reduce((t, l) => t + l[0], 0), px = ls.filter(l => l[1] > 1), pv = px.reduce((t, l) => t + l[0], 0);
+  const x = pv > 0 ? px.reduce((t, l) => t + l[0] * l[1], 0) / pv : 0;
+  const bks = [...new Set(ls.map(l => l[2]))].join(" + ");
+  const each = ls.map(l => `${usd(l[0])}${l[1] > 1 ? " at " + ax(l[1]) : ""} · ${l[2]} · ${legText(l[3] || "")}`).join("\n");
+  return `<small class="mine" title="${esc(each)}">In: <b>${usd(v)}</b>${x > 1 ? ` at ${ax(x).split(" · ")[0]}` : ""} · ${esc(bks)}${ls.length > 1 ? ` · ${ls.length} bets` : ""}</small>`;
+}
 const sizeOf = c => { const b = c._best || priced(c)[0]; return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
 // the card's line, in the main tab's words (nba_scan.html ncard)
 // Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
@@ -454,7 +464,7 @@ function slipRow(c) {
   }
   const busy = BUSY.has(k);
   // what is already in on this slip (moneyLine put it here, off the player's header)
-  const mine = (ONSLIP.get(k) || []).map(l => `<small class="mine" title="${esc(legText(l[3] || ""))}">In: ${betText(l)}</small>`).join("");
+  const mine = mineLine(ONSLIP.get(k) || []);
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
     `<div class="books4">${bks().map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
