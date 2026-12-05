@@ -2934,7 +2934,7 @@ function nvBooksOf(league, row, all) {
       if (!out[b] || e.at > out[b].at) out[b] = e;
     }
   }
-  for (const b of Object.keys(out)) { const e = out[b]; out[b] = { x: e.x, why: e.why, at: e.at, ids: e.ids, combo: e.combo, url: e.url, from: e.league }; }
+  for (const b of Object.keys(out)) { const e = out[b]; out[b] = { x: e.x, why: e.why, again: e.again || undefined, at: e.at, ids: e.ids, combo: e.combo, url: e.url, from: e.league }; }
   return out;
 }
 function nvBooksTrim() {
@@ -3975,10 +3975,10 @@ app.get('/api/nba/novig-scan', (req, res) => {
     if (group) {
       const mine = boards.some(b => b.scanning || b.queued);
       return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, tab: nvTabState(req.query.league, wide, acct), busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
-                        boards, rows, out, cycle: nvCycleState(), ...nvGroupBits(group.map(l => `${l}:${wide ? 1 : 0}`), kRun(req.query.league), acct, stopRefused, ownerOnly) });
+                        boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), ...nvGroupBits(group.map(l => `${l}:${wide ? 1 : 0}`), kRun(req.query.league), acct, stopRefused, ownerOnly) });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
-                      boards, rows, out, cycle: nvCycleState(), ...(peek === null ? {} : { peek }) });
+                      boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), ...(peek === null ? {} : { peek }) });
   }
   // events=id,id: only those games (the page's game picker).
   const events = String(req.query.events || '').split(',').filter(x => /^[0-9a-f-]{16,40}$/i.test(x)).slice(0, 40);
@@ -3999,7 +3999,7 @@ app.get('/api/nba/novig-scan', (req, res) => {
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
     started: B.started, finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done, players: B.players, data: B.data,
     seconds: B.seconds, error: B.error, books: B.books || null, builds: B.builds && B.builds.at === B.started ? B.builds.counts : null, events: B.events || [], before: B.before || 0, rows: shown,
-    out: B.rows.size - shown.length, cycle: nvCycleState(), why: B.why || {}, ...(peek === null ? {} : { peek }),
+    out: B.rows.size - shown.length, cycle: nvCycleState(), late: nvLateNow(), why: B.why || {}, ...(peek === null ? {} : { peek }),
     ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
     ...(nvKalshi(league) ? { tab: nvTabState(league, wide, acct) } : {}),
     ...(kalshiOk ? nvGroupBits([key], RUN, acct, stopRefused, ownerOnly) : {}),
@@ -4137,14 +4137,19 @@ app.get('/api/nba/best', (req, res) => {
     const books = {};
     // the prices kept for these legs, then each board's own row (newer wins)
     for (const o of g.rows) {
-      for (const [b, e] of Object.entries(nvBooksOf(o.league, o.r, true))) if (e.x > 1 && (!books[b] || e.at > books[b].at)) books[b] = Object.assign({}, e);
+      for (const [b, e] of Object.entries(nvBooksOf(o.league, o.r, true))) {
+        if (e.x > 1) { if (!books[b] || !(books[b].x > 1) || e.at > books[b].at) books[b] = Object.assign({}, e); }
+        // a book that has the legs but turned the last ask away (again: a 429, a refusal) is "busy" on the line, not the
+        // plain dash that reads as "doesn't have it" (Max, 12-5: "Px has it"); any price kept for it comes first
+        else if (e.again && !books[b]) books[b] = { why: e.why, again: true, at: e.at };
+      }
     }
     for (const o of g.rows) {
       const b = nvBook4(o.league), at = Math.round((o.r.at || 0) * 1000);
       if (!b) continue;
       if (!b || (books[b] && books[b].board && books[b].at >= at)) continue;
       // a newer price kept for these legs (a Fetch PM since the pass) keeps its price; the row gives what a bet needs
-      const kept = books[b] && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
+      const kept = books[b] && books[b].x > 1 && books[b].at > at ? books[b] : { x: o.r.slip_x, at };
       books[b] = Object.assign({}, kept, { board: o.league, key: o.r.key, combo: o.r.combo || kept.combo, url: o.r.url || kept.url },
         b === 'novig' || b === 'prophetx' ? { ids: o.r.legs.map(L => L.id) } : {},
         // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
@@ -4425,6 +4430,7 @@ try { if (NV_KBET_FILE) NV_KBET = Object.assign(NV_KBET, JSON.parse(require('fs'
 const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.stringify(NV_KBET)); };
 app.post('/api/nba/kalshi-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
   const x = Number((req.body || {}).x);
@@ -4528,6 +4534,7 @@ try { if (NV_PBET_FILE) NV_PBET = Object.assign(NV_PBET, JSON.parse(require('fs'
 const nvPbetSave = () => { if (NV_PBET_FILE) nvWriteWhole(NV_PBET_FILE, JSON.stringify(NV_PBET)); };
 app.post('/api/nba/poly-bet', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  nvSoonRes(req, res, nvBetTicket((req.body || {}).ticket), true);
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
   const x = Number((req.body || {}).x);
@@ -5159,6 +5166,9 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
 }
 app.post('/api/nba/open-bets', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
+  // (Max, 12-5: "Fix everywhere": the phone gave up on this one at 7 to 34 s) with soon, pending at 25 s; the page asks
+  // again, and the pricing under way is the one it waits on (review.busy), or its answer, kept a minute
+  nvSoonRes(req, res, (req.body || {}).soon ? 'ob|' + require('crypto').randomBytes(6).toString('hex') : null);
   const kc0 = nvCheck(req, 'kalshi');   // refused (even for too many guesses): the notes are still priced, without the Kalshi account
   // The Kalshi account on this page is the caller's: the owner's, or a Kalshi group member's own (their positions
   // and their own bets, in their book: nvLbRoute put the request there).
@@ -7272,7 +7282,9 @@ function nvPkFv(xs) {
 // phone gives up on a request that long ("Load failed", as Pikkit's sync did 12-5): the page said "no connection"
 // while the server went on and the prices came in after. With { soon: true } a fetch still going at 25 s is answered
 // { pending: true } and goes on; how it ended is kept here, and /api/nba/best gives it (late) for the page to show.
-// Without soon (the scanner tabs) the route answers when done, as before.
+// The scanner tabs' Fetch PM asks the same way since 12-5 (Max: "takes a time. Often doesn't work": the phone dropped
+// one press in three, 7 to 52 s in, in Railway's request log), and /api/nba/novig-scan gives late too. Without soon
+// (the scanner tabs' Fetch Pikkit) the route answers when done, as before.
 const NV_LATE = new Map();   // 'pm|' or 'pk|' + league + '|' + key -> { at, busy, why }
 function nvReplySoon(req, res, tag) {
   const b = req.body || {};
@@ -7288,11 +7300,42 @@ function nvReplySoon(req, res, tag) {
     if (!sent) { sent = true; res.status(code).json(body); }
   };
 }
+// The same for any route that answers with res.status(code).json(body) (Max, 12-5: "Fix everywhere"): with { soon: true }
+// in the request, a route still going at 25 s answers { pending: true } (202) and goes on, and its answer is kept in
+// NV_LATE under id. The phone gave up on these too, in Railway's request log: the ↻, the Bet buttons, My bets. keep:
+// the answer itself is kept (a bet's, read once by its maker at /api/nba/bet-late; nvLateNow never sends it).
+// Call it after the route's passcode check.
+function nvSoonRes(req, res, id, keep) {
+  if (!(req.body && req.body.soon) || !id) return;
+  NV_LATE.set(id, { at: Date.now(), busy: true, why: null });
+  for (const [k, v] of NV_LATE) if (Date.now() - v.at > 15 * 60000) NV_LATE.delete(k);
+  const status = res.status.bind(res), json = res.json.bind(res);
+  let sent = false, code = 200;
+  const t = setTimeout(() => { if (!sent) { sent = true; status(202); json({ pending: true }); } }, NV_PK_ROUTE_MS);
+  res.status = c => { code = c; return res; };
+  res.json = body => {
+    clearTimeout(t);
+    NV_LATE.set(id, Object.assign({ at: Date.now(), busy: false, why: code >= 400 ? String((body && body.error) || 'error ' + code).slice(0, 200) : null },
+      keep ? { code, body } : {}));
+    if (!sent) { sent = true; status(code); json(body); }
+    return res;
+  };
+}
+// (only the fetches' and refreshes' ends, which name a board's slip: never a bet's, nor My bets')
 function nvLateNow() {
   const out = {};
-  for (const [k, v] of NV_LATE) if (Date.now() - v.at < 10 * 60000) out[k] = { busy: v.busy, why: v.why };
+  for (const [k, v] of NV_LATE) if (/^(pm|pk|rq)\|/.test(k) && Date.now() - v.at < 10 * 60000) out[k] = { busy: v.busy, why: v.why };
   return out;
 }
+// A Bet the phone lost the answer to (Max, 12-5): the page names each press (ticket, made on the phone) and asks here
+// how it ended. Never bought again from here: what the server did is read back. GET /api/nba/bet-late?t=<ticket>.
+const nvBetTicket = t => (/^[A-Za-z0-9-]{12,48}$/.test(String(t || '')) ? 'bet|' + t : null);
+app.get('/api/nba/bet-late', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const id = nvBetTicket(req.query.t), e = id && NV_LATE.get(id);
+  if (!e) return res.status(404).json({ error: 'the server has no word of this bet' });
+  res.json(e.busy ? { busy: true } : { busy: false, code: e.code || 200, body: e.body || null });
+});
 // POST /api/nba/pikkit-sgp { league, wide, key, soon }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
 app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
@@ -7718,6 +7761,7 @@ app.get('/api/nba/pikkit-game-probe', async (req, res) => {
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};
+  nvSoonRes(req, res, 'rq|' + String(league || '') + '|' + String(key || ''));
   let acct = null;
   if (nvKalshi(league) && !(acct = nvKalshiAuth(req, res))) return;
   // A Ladder row is behind the Kalshi passcode, and its refresh asks Kalshi too.
@@ -7734,8 +7778,12 @@ app.post('/api/nba/novig-requote', (req, res) => {
 // none, is kept with the slip (nvBookPut) and shows on every tab that lists it. Needs the Kalshi passcode: three
 // of the four are asked with the owner's keys. Nothing is bought. One slip at a time.
 const NV_BOOKS_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_books.py');
-let NV_BFETCH = false;
-// One slip's Fetch PM: priced again on its own board, then the other three books asked (reply(code, body)). The
+let NV_BFETCH = null;   // the slip being fetched: league + '|' + key
+// A second press on the slip being fetched waits for that fetch's answer (Max, 12-5: "When I hit fetch PM, takes a time.
+// Often doesn't work."): the phone had given up on the first request while the server went on, and the press again
+// was refused "another slip's books are being fetched".
+const NV_BJOIN = [];
+// One slip's Fetch PM: priced again on its own board while the other three books are asked (reply(code, body)). The
 // opened row's button, and the Compare tab's rescans (nvRescan).
 function nvBooksFetch(league, wide, key, reply, acct) {
   // (a price-only ask: the group's pooled keys, nvPriceEnv; Polymarket left out only when nobody has a Polymarket key)
@@ -7746,14 +7794,29 @@ function nvBooksFetch(league, wide, key, reply, acct) {
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row0 = B && B.rows.get(String(key));
   if (!book || !row0) return reply(404, { error: 'that slip is no longer on the board' });
   if (row0.starts && row0.starts <= Date.now()) return reply(409, { error: 'the game has started' });
+  const id = league + '|' + String(key);
+  if (NV_BFETCH === id) return void NV_BJOIN.push(reply);
   if (NV_BFETCH) return reply(429, { error: 'another slip\'s books are being fetched' });
-  NV_BFETCH = true;
+  NV_BFETCH = id;
   const ladder = NV_LADDERS.includes(league);
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);   // a board with no ↻ of its own (DK's, off every tab): its book is asked with the others
   const own = cb => (noOwn || (noPoly && book === 'polymarket') ? cb(noOwn ? null : 'nobody in the group has added a Polymarket key')
     : nvRequote(league, wide, key, why => cb(why || null), ladder, acct));
-  own(ownWhy => {
-    const row = B.rows.get(String(key)) || row0;
+  // The slip's own ↻ and the other books at once (Max, 12-5: "takes a time"): one after the other, a Kalshi slip waited
+  // on Kalshi's request for quote before Novig, Polymarket and ProphetX were even asked. The others are asked on the
+  // row's legs, which a ↻ does not change. A Ladder row still goes one after the other: its ↻ asks Kalshi, and Kalshi
+  // is asked again only if that found no price.
+  let ownWhy = null, done = false, timer = null;
+  const ownDone = new Promise(ok => own(w => { ownWhy = w; ok(); }));
+  const procs = [];
+  const finish = (code, body) => {
+    if (done) return;
+    done = true; NV_BFETCH = null; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} });
+    const more = NV_BJOIN.splice(0);
+    reply(code, body);
+    more.forEach(f => f(code, body));
+  };
+  const books = row => {
     // a Ladder row's ↻ has just asked Kalshi for it
     const ask = NV_BOOKS4.filter(b => (b !== book || noOwn) && !(ladder && b === 'kalshi' && !ownWhy) && !(noPoly && b === 'polymarket'));
     // The same slip on another book's board (Max, 12-3: a Novig NFL row's Kalshi and Polymarket "—", the slip
@@ -7771,9 +7834,6 @@ function nvBooksFetch(league, wide, key, reply, acct) {
       if (!bk || bk === book || alt[bk] || !ask.includes(bk) || b.res || !x || !Array.isArray(x.legs) || !x.legs.length || x.book !== bk || (x.starts && x.starts <= Date.now()) || nvSlipSig(x) !== sig) continue;
       alt[bk] = { league: String(b.board || ''), row: x };
     }
-    let done = false, timer = null;
-    const procs = [];
-    const finish = (code, body) => { if (done) return; done = true; NV_BFETCH = false; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); reply(code, body); };
     const run = input => new Promise(ok => {
       let out = '', err = '', proc;
       try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'], env }); }
@@ -7788,17 +7848,21 @@ function nvBooksFetch(league, wide, key, reply, acct) {
     });
     timer = setTimeout(() => finish(504, { error: 'the books did not answer' }), 100 * 1000);
     const rest = ask.filter(b => !alt[b]);
-    Promise.all([rest.length ? run({ row, book, league: NV_PY_LEAGUE(league), ask: rest }) : Promise.resolve({ r: { books: {} } })]
+    return Promise.all([rest.length ? run({ row, book, league: NV_PY_LEAGUE(league), ask: rest }) : Promise.resolve({ r: { books: {} } })]
       .concat(Object.entries(alt).map(([b, a]) => run({ row: a.row, book: b, league: NV_PY_LEAGUE(a.league), ask: [b] }).then(o => {
         // (asked on its own board's row: what it said, or why not, is this book's answer)
         if (o.r && o.r.books && o.r.books[b] && o.r.books[b].x > 1) o.r.books[b].via = a.league;
         return o;
-      })))).then(outs => {
+      })))).then(outs => ({ outs, ask, alt, rest, sig }));
+  };
+  (ladder ? ownDone.then(() => books(B.rows.get(String(key)) || row0)) : Promise.all([books(row0), ownDone]).then(([o]) => o))
+    .then(({ outs, ask, alt, rest, sig }) => {
       if (done) return;
+      const row = B.rows.get(String(key)) || row0;   // (the row its ↻ has just priced)
       const first = outs[0];
       if (!first.r && !Object.keys(alt).length) return finish(502, { error: first.err });
       const r = { books: Object.assign({}, ...outs.map(o => (o.r && o.r.books) || {})) };
-      for (const b of rest) if (!r.books[b] && first.err) r.books[b] = { why: first.err.slice(0, 200), at: Date.now() / 1000, soft: true };
+      for (const b of rest) if (!r.books[b] && first.err) r.books[b] = { why: first.err.slice(0, 200), at: Date.now() / 1000, soft: true, again: true };
       console.log('[books] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ' (sig ' + (sig || 'none') + '): ' +
         ask.map(b => b + (alt[b] ? ' via ' + alt[b].league : '') + ' = ' + (r.books[b] ? (r.books[b].x > 1 ? r.books[b].x.toFixed(2) + 'x' : String(r.books[b].why || 'no price')) : 'no answer')).join(' | '));
       const sigs = nvSigs(league, row);
@@ -7807,7 +7871,7 @@ function nvBooksFetch(league, wide, key, reply, acct) {
         const e = r.books[b];
         if (!e) continue;
         const at = Math.round((e.at || Date.now() / 1000) * 1000);
-        nvBookPut(sigs, b, Object.assign({ at, starts: row.starts || 0, league, key: row.key }, e.x > 1 ? { x: e.x, ids: e.ids, combo: e.combo, url: e.url } : { why: String(e.why || 'no price').slice(0, 200) }), !!e.soft);
+        nvBookPut(sigs, b, Object.assign({ at, starts: row.starts || 0, league, key: row.key }, e.x > 1 ? { x: e.x, ids: e.ids, combo: e.combo, url: e.url } : Object.assign({ why: String(e.why || 'no price').slice(0, 200) }, e.again ? { again: true } : {})), !!e.soft);
         if (b === book && e.x > 1 && row.j > 0 && row.j < 1) {   // its own book, on a board with no ↻: the row's price and EV at the fair value it has
           const j = row.j, x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25;
           Object.assign(row, { slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at: at / 1000 });
@@ -7817,10 +7881,9 @@ function nvBooksFetch(league, wide, key, reply, acct) {
       if (book !== 'polymarket') nvPolyAdopt(league, row, r.books.polymarket);
       // a slip with no signature (a leg Novig has no id for, on a slip that is not one player's props) keeps nothing: the answer still shows now
       const served = Object.assign({}, nvServe(league, row, true));
-      if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
+      if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, again: e.again || undefined, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
       finish(200, { row: served, own: ownWhy, asked: ask, now: Date.now() });
-    });
-  });
+    }).catch(e => finish(500, { error: 'the fetch stopped: ' + String((e && e.message) || e).slice(0, 160) }));
 }
 // A Polymarket price asked off another book's NBA slip (Fetch PM on a Novig, Kalshi or ProphetX row), put on the
 // Polymarket NBA board as a row of its own, so Compare's Bet button can buy it (Max, 12-5: "Don't see a way to bet with

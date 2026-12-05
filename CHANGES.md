@@ -231,6 +231,138 @@ refresh against Polymarket's API; the boards page's "⚠ moved" in a browser (th
 often a live leg moves over 3 points between two boards' passes is not known yet: the hold may show on many slips
 right after a line moves, until their next pass.
 
+## 2026-12-05 session (Fetch PM: a book that turns the ask away is "busy", not "doesn't have it")
+
+(Max, 12-5, a Compare screenshot of Jonah Coleman's NFL slip, Nix 20+ CMP · 3+ REC, Novig +243, Kalshi +210, Polymarket and
+ProphetX dashes: "I would think all books had this"; then ProphetX's own slip for the same legs at 3.52x: "Px has it")
+
+The server log for that Fetch PM (23:29): `kalshi = 3.10x | polymarket = Polymarket: the combo was not created: 429 The
+server was unable to process your request. | prophetx = ProphetX: refused`. Both books had the legs. Polymarket turned
+the combo away as too many requests while its own pass (Auto-scan) was running on the same key. ProphetX's quote
+endpoint refused it. Both drew the same dash as "this book has no price". ProphetX was "refused" on about half of the
+Fetch PMs in the log since 12-4, NBA included; the log doesn't say whether that was a 403 or a 429.
+
+- **`scan_books.py` `Busy`** (a soft `Unasked`): a Polymarket ask ending in a 429 (after `scan_polymarket.call`'s
+  own retries), or a ProphetX quote `refused` (a 403, or a 429 still there after `scan_prophetx.ask`'s 5/15/30 s
+  waits), is asked again up to `RETRIES` (2) more times, `RETRY_GAP` (10 s) apart, while under `RETRY_BEFORE` (45 s)
+  from the start. That keeps it inside the server's 100 s. Still turned away: soft (any price kept for the slip
+  stays) and marked `again`. The reason now names ProphetX's status ("ProphetX turned the quote away (403): press
+  Fetch PM again in a minute"), so the next log says which it is. A book that did not answer, or could not be
+  asked, is marked `again` too. "No maker answered", "won't combine" and "does not list" are unchanged: plain no price.
+- **`server.js`**: `again` is kept with the book's answer (`nvBooksFetch` → `nvBookPut`) and sent on (`nvBooksOf`, a
+  slip with no signature's `served.books`). Compare (`/api/nba/best`) now puts a book's `again` answer on the line
+  when no price is kept for that book; a kept price, or the board's own row, still comes first.
+- **Pages**: the scanner tabs' panel (`nba_scan.html` `booksPanel`) shows "busy: Fetch PM again · 2m ago" under that
+  book's dash, and Compare's cell (`best.html` `cell`) shows "busy". The full reason is on hover. A book with no
+  price is still a plain dash (Max, 12-2: no need to say "Kalshi doesn't have").
+- Not done: the ProphetX quote is sent to its public site endpoint (`www.prophetx.co/parlay/public/...`, not in its
+  published API) with Python's default user agent. I did not make it pose as a browser to get past the refusals: if
+  ProphetX blocks the server there, that is ProphetX's call. A test request to it from this session was refused by
+  the session's permission check, so whether the refusals are 403s or 429s is still unknown until the next log.
+
+Checked: new `python3 scripts/books_busy_check.py` (ALL BOOKS BUSY CHECKS PASS: Polymarket 429 then priced on the
+second ask; still 429: three asks, soft, again; no time left: one ask; no maker: one ask, plain; ProphetX refused
+then 3.52x; still refused: three asks, the 403 named; won't combine: one ask, plain). The first version of the
+retry was bounded by time only and asked 895 times with the check's 0.05 s gap. It now stops at `RETRIES`.
+`node scripts/fetch_pm_check.js`: a ProphetX `again` answer is on the board's row and on Compare's line. Also
+passing: `poly_adopt_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `compare_line_cap_check.js`,
+`bet_books_e2e.js`, `py_compile`.
+Not checked: the live books; whether two more asks 10 s apart get Polymarket's or ProphetX's price while
+Auto-scan runs; the two pages' "busy" text in a browser.
+
+## 2026-12-05 session (every slow button: the phone giving up no longer means "no connection")
+
+(Max, 12-5, after the Fetch PM fix below, offered the same for Fetch Pikkit: "Yes. Fix everywhere")
+
+Railway's request log (11-28 to 12-5, 295 requests the client closed) shows the phone giving up on more than Fetch PM:
+My bets' pricing (`open-bets`, up to 34 s, still on 12-5 after the Pikkit sync fix), the Bet button (`kalshi-bet`,
+8 to 12 s), the ↻ (`novig-requote`) and the scanner tabs' Fetch Pikkit (`pikkit-sgp`, 25 s). The ones under 2 s are
+pages left mid-load. Every long button now gets the same treatment as Fetch PM: the server answers within 25 s,
+goes on, and the page picks up how it ended.
+
+- **`server.js` `nvSoonRes(req, res, id, keep)`**: the general form of `nvReplySoon`, for a route that answers
+  with `res.status(code).json(body)`. With `soon` in the request, a route still going at 25 s (`NV_PK_ROUTE_MS`)
+  answers 202 `{ pending: true }`. Its later answer is kept in `NV_LATE` under `id` (with the body when `keep`).
+  Applied after the passcode check on `/api/nba/novig-requote` (`rq|board|key`), `/api/nba/kalshi-bet` and
+  `/api/nba/poly-bet` (`bet|ticket`, kept with the body), and `/api/nba/open-bets` (the page asks again; the pricing
+  under way is shared through `review.busy`, as before). `nvLateNow` now sends only `pm|`, `pk|` and `rq|` entries,
+  never a bet or My bets.
+- **Bets: read back, never pressed again.** New `GET /api/nba/bet-late?t=<ticket>`: `{ busy }`, or
+  `{ busy: false, code, body }` as the bet route answered. 404 if the server has no word of the ticket. On the
+  scanner tabs (`nba_scan.html`) and Compare (`best.html`), `betSend` names each press with a random ticket and
+  sends it with `soon`. On a pending answer, or one the phone lost, it asks `bet-late` every 3 s for up to 3
+  minutes ("placing $… the answer is taking a while: asking the server how it went"). It then shows what happened
+  ("Bought …", a refusal, WRONG SIDE) and notes the bet as before. No word after 30 s: "The server has no word of
+  this press: it most likely never got it, so nothing was bought, but look at your positions before betting again"
+  (a restart of the server also forgets). The bet routes themselves are unchanged.
+- **The scanner tabs' ↻ and Fetch Pikkit** ask with `soon`, as Fetch PM does. The wait is now one for all three
+  (`LWAIT`, `lateWait`, `lateCheck` on every board read; it replaces this session's `BWAIT`). `lateWait` is a
+  promise, so Rescan top 10 and a card's ↻, which `await requote()` slip by slip, still wait for each slip.
+- **My bets (`open_bets.html`)**: `openBets` asks with `soon` and asks again every 3 s while the bets are still
+  being priced ("pricing your bets…") or when the phone gave up, for up to 3 minutes. A Pikkit sync the phone gave
+  up on is treated as one still syncing (asked again in 30 s, up to 6 times) instead of "Pikkit not synced: Load failed".
+- **Paper (`paper.html`)**: ↻ and Reprice all no longer leave the button stuck on "…" when the answer is lost. The
+  reprice goes on on the server, and the page's 3-second read follows it.
+- **"I bet" notes to the ledger (`nba_scan.html` `ledgerNotes`)**: one the phone dropped or the server refused is
+  sent again at the next 30-second read. Before, it was marked sent and not tried again until the list changed.
+- Left alone: Bet history's notes POST (quick; the long times in the log are from 12-1 only), Auto-scan's switches,
+  the reads the pages poll anyway (`novig-scan`, `best`, the positions).
+
+Checked: `node scripts/fetch_pm_check.js`, extended: the ↻ pending, then ended on the board's read with its why; a
+3 s Polymarket bet with a ticket pending at 1 s, `bet-late` busy and then the bet, exactly one bet placed;
+unknown and malformed tickets 404; no bet on the board's read; My bets with `soon` answered at once when quick
+(ALL FETCH PM CHECKS PASS). The stand-in (`scripts/fixtures/kalshi_group_stub.py`) takes 3 s on `--bet` while
+`STUB_LOG.slowbet` exists. Also passing: `poly_adopt_e2e.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`kalshi_shard_check.py`, `bet_books_e2e.js` (no database part), `pikkit_sync_check.js`, `paper_check.js` (no database
+part), `compare_line_cap_check.js`, `py_compile`. In Chromium against the stand-in, each request reached the server
+and then its answer was dropped before the page (the phone giving up). The scanner page's Fetch PM showed "Still
+asking the books…", then "3 of 4 priced". Its ↻ ended with the server's reason. Compare's Bet showed "placing $264…
+asking the server how it went", then "Bought: $2 at +250 · 3.50x", with one bet placed. My bets loaded with no error.
+Not checked: Safari on the phone itself, the live books, Fetch Pikkit against a real Pikkit session (the stand-in
+has none; its route already answered within 25 s), the Paper page in a browser.
+
+## 2026-12-05 session (Fetch PM: slow and often failing on the phone)
+
+(Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work." with a screenshot of a Novig Ligue 1 slip)
+
+Railway's request log for `/api/nba/books-fetch` (12-3 to 12-5) shows why. From the iPhone, about one press in three
+ended 499: Safari gave up 7 to 52 s in while the server went on. The page said "Could not fetch: no connection.", and
+a press again got 429 "another slip's books are being fetched" because the first fetch still held the lock. The ones
+that finished took 3 to 79 s. A slip was priced again on its own board first, and only then were the other books
+asked. Compare's Fetch PM had the 25 s "pending" fix (12-5); the scanner tabs' button did not.
+
+- **Own ↻ and the other books at once.** `server.js` `nvBooksFetch`: the slip's own ↻ (`nvRequote`) and
+  `scan_books.py` now run side by side; the books are asked on the row's legs, which a ↻ doesn't change. The answer
+  is written onto the row as it stands once both end. A Ladder row still goes one after the other (its ↻ asks
+  Kalshi, and Kalshi is asked again only when that found nothing). With the stand-in, a 3 s ↻ and 3 s books now take
+  3.0 s, against 6.1 s before.
+- **A press again on the same slip waits for the running fetch.** `NV_BFETCH` now names the slip (`league|key`).
+  A second request for it goes into `NV_BJOIN` and gets the same answer when the fetch ends. Another slip
+  meanwhile is still refused (one slip at a time). Before, the second press's 429 also overwrote Compare's
+  `late` note for the slip with that error.
+- **The scanner tabs ask with `soon`.** `public/nba_scan.html` `booksFetch` sends `soon: true`. If the fetch is
+  still going at 25 s (or the phone drops the request), the button stays "Fetching PM…" with "Still asking the
+  books…". `bLateCheck`, run on every board read, ends it: "N of 4 priced", or why not. The prices come in with
+  the board's row. With no word from the server after 30 s it says to press again; after 3 minutes it lets go.
+  `/api/nba/novig-scan` now gives `late` (`nvLateNow`) on all three of its answers, as `/api/nba/best` does.
+- **`scan_books.py` `price`:** the 75 s wait is for all the books together. Before it was `join(75)` on each
+  thread in turn.
+- The button's hover text says 5 to 30 seconds and that the prices come in even with the phone locked.
+- Unchanged: which books are asked for which sport. In the screenshot's soccer slip, Kalshi, Polymarket and ProphetX
+  are dashes because `scan_books` only looks up NBA player props and NFL props and game lines. Other slips get those
+  books only through another board's row of the same legs. Fetch Pikkit on the scanner tabs still waits for its
+  whole answer (no `soon`).
+
+Checked: new `node scripts/fetch_pm_check.js` (ALL FETCH PM CHECKS PASS: at once in 3.0 s, pending at 1 s with
+`late` busy then ended, the same slip's press joined, another slip 429). Run against the old `server.js` it fails 5
+checks (6.1 s, the 429). `scripts/fixtures/kalshi_group_stub.py` takes 3 s on `--requote` while `STUB_LOG.slowown`
+exists. Also `node scripts/poly_adopt_e2e.js`, `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`python3 scripts/kalshi_shard_check.py` (all PASS), and `py_compile` on `scan_books.py`. In Chromium against the
+stand-in, the scanner page's Fetch PM on a 3 s fetch showed "Still asking the books…" at 1.8 s, then "3 of 4 priced"
+with Kalshi's and Polymarket's prices in the panel.
+Not checked: the live books, and Safari on the phone itself. The time a real fetch takes is still set by Kalshi's
+and Polymarket's requests for quote.
+
 ## 2026-12-05 session (Paper bets: open and settled as sortable tables)
 
 (Max, 12-5: "I want to be able to sort paper trader bets. Like in a table. To see big wins, etc. right now, too much

@@ -500,7 +500,8 @@ function hrefOf(c, b, e) {
 const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`} title="Open on ${BK[b]}">${text}</a>` : text; };
 function cell(c, b, top) {
   const e = c.books && c.books[b], p = fairP(c);
-  if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small></small></div>`;
+  // (a book that has the legs but turned the ask away for now, a 429 or a refusal, says "busy": Max, 12-5, "Px has it")
+  if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small>${e && e.again ? "busy" : ""}</small></div>`;
   // On a phone the best price is its price alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m
   // doesn't belong there either"): its EV is the Best EV column's. On a PC every box has its EV (Max, 12-3: "on PC, its fine to show the EV % for each book under"). The others keep their EV under the price. How long
   // ago a price was asked is on hover; one over 30 minutes old is dimmed.
@@ -695,6 +696,32 @@ function lateCheck() {
     else if (age > 5 * 60000) end((pm ? "Fetch PM" : "Pikkit") + ": still going after 5 minutes: the prices come in when it ends");
   }
 }
+// A Bet whose answer the phone lost (Max, 12-5: "Fix everywhere"; Railway's log has the Bet request dropped 8 to 12 s
+// in). Each press is named (betTicket) and sent with soon: the server answers within 25 s, "pending" if the bet is
+// still going. A pending press, or one the phone gave up on, is never sent again: the page asks the server how that
+// press ended (GET /api/nba/bet-late), every 3 s for up to 3 minutes. { code, body } as the bet route answered, or
+// { lost: "never" } (the server has no word of it after 30 s: the press never reached it) or { lost: "unknown" }.
+const betTicket = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12));
+async function betSend(url, H, body, onWait) {
+  const ticket = betTicket();
+  try {
+    const r = await fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, H), body: JSON.stringify(Object.assign({}, body, { ticket, soon: true })) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.pending) return { code: r.status, body: j };
+  } catch (_) { /* the phone gave up on the request: the server may well be placing it */ }
+  if (onWait) onWait();
+  const t0 = Date.now();
+  while (Date.now() - t0 < 3 * 60000) {
+    await new Promise(ok => setTimeout(ok, 3000));
+    try {
+      const r = await fetch("/api/nba/bet-late?t=" + encodeURIComponent(ticket), { cache: "no-store", headers: H });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 404 && Date.now() - t0 > 30000) return { lost: "never" };
+      if (r.ok && !j.busy) return { code: j.code || 200, body: j.body || {} };
+    } catch (_) { /* no connection for now: ask again */ }
+  }
+  return { lost: "unknown" };
+}
 // Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.
 async function bet(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
@@ -706,14 +733,16 @@ async function bet(k) {
   if (!(stake >= 1)) { MSG.set(k, `The QK $ is already on ${c.player || "this player"}. To add more, type a stake in the box.`); render(); return; }
   BETTING = true; MSG.set(k, `placing $${stake}…`); render();
   try {
-    const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
-      body: JSON.stringify({ league: best.board, wide: false, key: best.key, stake, x: best.x }) });
-    const j = await r.json().catch(() => ({}));
+    // (named and sent with soon: an answer the phone lost is asked for, never bet again; betSend)
+    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", hdr(), { league: best.board, wide: false, key: best.key, stake, x: best.x },
+                              () => { MSG.set(k, `placing $${stake}… the answer is taking a while: asking the server how it went`); render(); });
+    if (got.lost) throw new Error(got.lost);
+    const r = { ok: got.code >= 200 && got.code < 300, status: got.code }, j = got.body || {};
     // noted in the main tab's list as its own Bet button notes one (the slip's row kept with it)
     if (r.ok && j.bet && j.bet.side !== "no") { STK.delete(k); noteBet({ key: best.key, board: best.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
     MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${ax(j.bet.x)}`) :
       r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
-  } catch (_) { MSG.set(k, `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
+  } catch (e) { MSG.set(k, e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BK[best.b]} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
   BETTING = false;
   await poll();
   setTimeout(posLoad, 2500);

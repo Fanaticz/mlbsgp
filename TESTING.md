@@ -47,6 +47,17 @@ python3 scripts/poly_live_check.py
 python3 scripts/leg_refresh_check.py
 node scripts/leg_refresh_e2e.js
 
+# Fetch PM and the other slow buttons (server.js nvBooksFetch, nvSoonRes, /api/nba/bet-late): the slip's own ↻ and the
+# other books asked at once, a slow fetch answered "pending" and ended on the board's read (late), a press again on the
+# same slip joining the running fetch, the ↻ pending, a Bet's ticket read back once (one bet placed), My bets with soon.
+# A real server, the Python stand-in, no network. Expected final line: "ALL FETCH PM CHECKS PASS"
+node scripts/fetch_pm_check.js
+
+# A book that has the legs but turns the ask away (scan_books.py Busy: Polymarket's 429, ProphetX's refusal): asked again
+# up to twice, then soft and marked "again" (the pages say "busy"). Stand-ins for the books' asks, no network.
+# Expected final line: "ALL BOOKS BUSY CHECKS PASS"
+python3 scripts/books_busy_check.py
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

@@ -649,26 +649,47 @@ const OPEN = new Set();    // expanded rows, by key
 const BUSY = new Set();    // rows being priced again (their refresh button)
 const BFETCH = new Set();  // rows whose four books are being fetched (the opened row's button)
 const BMSG = new Map();    // row -> what its last fetch of the books said, for a few seconds
+// A slow fetch or refresh (Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work" and "Fix everywhere"):
+// the ↻, Fetch PM and Fetch Pikkit ask with soon, so the server answers within 25 s, and one still going then is
+// answered "pending" and goes on there. The phone had been giving up on the long ones ("no connection") while the
+// server went on. A pending one, or one the phone gave up on, is waited for here: the board's read says when it ended
+// (S.late, by the server's name for it), and its prices come in with the board's row. end(why): why is null when it
+// went through. One the server has no word of after 30 s (the request never reached it), or still going after 3
+// minutes, is let go with a note.
+const LWAIT = new Map();   // the server's name for it ("pm|", "pk|" or "rq|" + board + "|" + key) -> { at, end }
+// (a promise, ended with it: Rescan top 10 and a card's ↻ wait for each slip's before the next)
+const lateWait = (id, end) => new Promise(ok => LWAIT.set(id, { at: Date.now(), end: why => { end(why); ok(); } }));
+function lateCheck() {
+  const late = (S && S.late) || {};
+  for (const [id, w] of LWAIT) {
+    const e = late[id], age = Date.now() - w.at;
+    const why = e && !e.busy ? e.why || null : !e && age > 30000 ? "no answer from the server: press it again" : age > 3 * 60000 ? "still going after 3 minutes: it comes in when it ends" : undefined;
+    if (why === undefined) continue;
+    LWAIT.delete(id);
+    w.end(why);
+  }
+}
 // One slip again: the server re-reads its legs' books and asks Novig for a
 // new quote on it alone. The row is replaced in place.
 async function requote(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BUSY.size || !c) return;
   BUSY.add(key); render();
-  const tab = LEAGUE, wide = WIDE;
+  const tab = LEAGUE, wide = WIDE, league = c.board || tab;
+  const no = why => { NOTE = `Could not refresh that slip: ${why}.`; setTimeout(() => { NOTE = ""; render(); }, 6000); };
+  let wait = false;
   try {
     const r = await fetch("/api/nba/novig-requote", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
-                                                      body: JSON.stringify({ league: c.board || tab, wide, key: c.key }) });
+                                                      body: JSON.stringify({ league, wide, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.row && S && tab === LEAGUE) {
+    if (j.pending) wait = true;
+    else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
       if (i >= 0) S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row);
       S.now = j.now; GOT = Date.now();
-    } else if (!r.ok) {
-      NOTE = `Could not refresh that slip: ${j.error || r.status}.`;
-      setTimeout(() => { NOTE = ""; render(); }, 6000);
-    }
-  } catch (_) { NOTE = "Could not refresh that slip: no connection."; setTimeout(() => { NOTE = ""; render(); }, 6000); }
+    } else if (!r.ok) no(j.error || r.status);
+  } catch (_) { wait = true; }   // the phone gave up on the request: the server may well be going on with it
+  if (wait) return lateWait("rq|" + league + "|" + c.key, why => { BUSY.delete(key); render(); if (why) no(why); });
   BUSY.delete(key); render();
 }
 // The four books (Max, 12-2: "add all 4 books under all scans ... so that I know I'm taking the highest book").
@@ -773,7 +794,9 @@ function booksPanel(c) {
     // A book with no price for these legs is a dash and nothing more (Max, 12-2: no need to say "Kalshi doesn't have"):
     // when it was last asked, if it was, and the reason only as the line's hover text.
     if (!e) return `<div class="bkr" title="Not asked for these legs yet"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small></small></div>`;
-    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small>${ago(serverNow() - e.at)}</small></div>`;
+    // One that has the legs but turned the ask away for now (again: a 429, a refusal, no answer) says so (Max, 12-5: "I would
+    // think all books had this" / "Px has it"): the plain dash reads as "this book doesn't have it".
+    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small>${e.again ? "busy: Fetch PM again · " : ""}${ago(serverNow() - e.at)}</small></div>`;
     return `<div class="bkr${e.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${bookMark(b)}</span><b>${bookLink(c, b, e, axc(e.x))}</b><span>${p ? pct(p * e.x - 1) : ""}</span>` +
       `<small>${e.own ? "this slip" : ""}${e.own ? " · " : ""}${ago(serverNow() - e.at)}${e.x >= top - 1e-9 && Object.values(got).filter(o => o.x > 1).length > 1 ? " · best" : ""}</small></div>`;
   };
@@ -811,7 +834,7 @@ function fetchRow(c, pm) {
   if (c.ghost) return "";
   const k = rk(c), bb = BFETCH.has(k), pb = PKBUSY.has(k), msg = [pm ? BMSG.get(k) : "", PKMSG.get(k)].filter(Boolean).join(" · ");
   return `<div class="bkf">` +
-    (pm ? `<button type="button" data-bf="${esc(k)}"${bb || BFETCH.size ? " disabled" : ""} title="Prices this slip again here, then asks the other prediction markets for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. About 10 seconds. Nothing is bought.">${bb ? "Fetching PM…" : "Fetch PM"}</button>` : "") +
+    (pm ? `<button type="button" data-bf="${esc(k)}"${bb || BFETCH.size ? " disabled" : ""} title="Prices this slip again here while it asks the other prediction markets for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. Usually 5 to 30 seconds; the prices come in when it ends even if you lock the phone. Nothing is bought.">${bb ? "Fetching PM…" : "Fetch PM"}</button>` : "") +
     `<button type="button" data-pk="${esc(k)}"${pb ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit's bet slip what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides (4 for two legs), for each book's hold and its own fair value. About 10 seconds. Nothing is bet.">${pb ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     `<span>${esc(msg)}</span></div>`;
 }
@@ -819,12 +842,15 @@ async function pkFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (!c || PKBUSY.has(key)) return;
   PKBUSY.add(key); PKMSG.delete(key); render();
-  const tab = LEAGUE;
+  const tab = LEAGUE, league = c.board || tab;
+  const say = t => { PKMSG.set(key, t); setTimeout(() => { if (PKMSG.get(key) === t) { PKMSG.delete(key); render(); } }, 12000); };
+  let wait = false;
   try {
     const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
-                                                   body: JSON.stringify({ league: c.board || tab, wide: WIDE, key: c.key }) });
+                                                   body: JSON.stringify({ league, wide: WIDE, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.pikkit && S && tab === LEAGUE) {
+    if (j.pending) wait = true;
+    else if (r.ok && j.pikkit && S && tab === LEAGUE) {
       // the slip priced again beside it (its legs with every book Pikkit has), then Pikkit's sportsbooks on it
       const i = S.rows.findIndex(r => rk(r) === key);
       if (i >= 0 && j.row) { S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row); S.now = j.now; GOT = Date.now(); }
@@ -832,33 +858,43 @@ async function pkFetch(key) {
       if (j.legsWhy) { PKMSG.set(key, "Legs not priced again: " + j.legsWhy); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
       if (j.seen) console.log("Pikkit's markets for this player:", j.seen);
     }
-    else if (!r.ok) { PKMSG.set(key, String(j.error || r.status)); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
-  } catch (_) { PKMSG.set(key, "no connection"); }
+    else if (!r.ok) say(String(j.error || r.status));
+  } catch (_) { wait = true; }
+  if (wait) { PKMSG.set(key, "Still asking Pikkit…"); render(); return lateWait("pk|" + league + "|" + c.key, why => { PKBUSY.delete(key); PKMSG.delete(key); if (why) say(why); }); }
   PKBUSY.delete(key); render();
 }
 // ProphetX's ↻ (Max, 12-3: no refresh button): the board has no requote of its own, so it runs the slip's
 // "Fetch all 4 books", which asks ProphetX for the slip's price again (and the other three books beside it).
+// soon: a slow fetch is waited for (lateWait); its prices come in with the board's row.
+const booksSaid = c => `${Object.values(booksOf(c)).filter(e => e.x > 1).length} of 4 priced`;
 async function booksFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BFETCH.size || !c) return;
   BFETCH.add(key); BMSG.delete(key); render();
-  const tab = LEAGUE, wide = WIDE;
+  const tab = LEAGUE, wide = WIDE, league = c.board || tab;
   const say = t => { BMSG.set(key, t); setTimeout(() => { if (BMSG.get(key) === t) { BMSG.delete(key); render(); } }, 15000); };
+  let wait = false;
   try {
     const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
-                                                    body: JSON.stringify({ league: c.board || tab, wide, key: c.key }) });
+                                                    body: JSON.stringify({ league, wide, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.row && S && tab === LEAGUE) {
+    if (j.pending) wait = true;
+    else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
       if (i >= 0) S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row);
       S.now = j.now; GOT = Date.now();
-      const n = Object.values(booksOf(S.rows[i] || j.row)).filter(e => e.x > 1).length;
-      say(`${n} of 4 priced` + (j.own ? ` · this slip was not priced again here: ${j.own}` : ""));
+      say(booksSaid(S.rows[i] || j.row) + (j.own ? ` · this slip was not priced again here: ${j.own}` : ""));
     } else if (!r.ok) say(`Could not fetch: ${j.error || r.status}`);
-  } catch (_) { say("Could not fetch: no connection."); }
+  } catch (_) { wait = true; }   // the phone gave up on the request: the server may well be going on with it
+  if (wait) {
+    BMSG.set(key, "Still asking the books…"); render();
+    return lateWait("pm|" + league + "|" + c.key, why => {
+      const x = S && (S.rows || []).find(r => rk(r) === key);
+      BFETCH.delete(key); BMSG.delete(key); say(why ? `Could not fetch: ${why}` : x ? booksSaid(x) : "Fetched");
+    });
+  }
   BFETCH.delete(key); render();
 }
-
 // The Discord button on a slip (Max, 11-30: a "push to Discord" button on Novig and Kalshi): that slip, as the
 // board has it now, is posted to the alerts' channel as one message. Nothing is priced again and nothing is
 // bet. The button says what happened for a few seconds; pressing it again posts again.
@@ -1235,6 +1271,32 @@ async function kposLoad() {
 }
 setTimeout(kposLoad, 1500);
 setInterval(kposLoad, 60 * 1000);
+// A Bet whose answer the phone lost (Max, 12-5: "Fix everywhere"; Railway's log has the Bet request dropped 8 to 12 s
+// in). Each press is named (betTicket) and sent with soon: the server answers within 25 s, "pending" if the bet is
+// still going. A pending press, or one the phone gave up on, is never sent again: the page asks the server how that
+// press ended (GET /api/nba/bet-late), every 3 s for up to 3 minutes. { code, body } as the bet route answered, or
+// { lost: "never" } (the server has no word of it after 30 s: the press never reached it) or { lost: "unknown" }.
+const betTicket = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12));
+async function betSend(url, H, body, onWait) {
+  const ticket = betTicket();
+  try {
+    const r = await fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, H), body: JSON.stringify(Object.assign({}, body, { ticket, soon: true })) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.pending) return { code: r.status, body: j };
+  } catch (_) { /* the phone gave up on the request: the server may well be placing it */ }
+  if (onWait) onWait();
+  const t0 = Date.now();
+  while (Date.now() - t0 < 3 * 60000) {
+    await new Promise(ok => setTimeout(ok, 3000));
+    try {
+      const r = await fetch("/api/nba/bet-late?t=" + encodeURIComponent(ticket), { cache: "no-store", headers: H });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 404 && Date.now() - t0 > 30000) return { lost: "never" };
+      if (r.ok && !j.busy) return { code: j.code || 200, body: j.body || {} };
+    } catch (_) { /* no connection for now: ask again */ }
+  }
+  return { lost: "unknown" };
+}
 // The Bet button on a Kalshi row: the server places it (POST /api/nba/kalshi-bet) and says what was bought.
 // One press stakes the row's QK $ (quarter Kelly at $250 a unit) unless a stake is typed (Max, 11-18; it was a flat $25).
 // No cap on one bet (Max, 11-24); the server refuses a stake over KALSHI_BET_MAX only if that is set.
@@ -1493,9 +1555,11 @@ async function kalshiBet(b) {
   KBETTING = true; b.disabled = true; KMSG.set(id, `placing $${stake}…`); render();
   let msg = "";
   try {
-    const r = await fetch(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" },
-                                                    body: JSON.stringify({ league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: shownX > 1 ? shownX : c.book === "kalshi" ? c.slip_x : c.kalshi_x }) });
-    const j = await r.json().catch(() => ({}));
+    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY },
+                              { league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: shownX > 1 ? shownX : c.book === "kalshi" ? c.slip_x : c.kalshi_x },
+                              () => { KMSG.set(id, `placing $${stake}… the answer is taking a while: asking the server how it went`); render(); });
+    if (got.lost) throw new Error(got.lost);
+    const r = { ok: got.code >= 200 && got.code < 300, status: got.code }, j = got.body || {};
     if (r.ok && j.bet) {
       const t = j.bet;
       msg = t.side === "yes" ? `Bought: $${t.stake} at ${ax(t.x)}` + (t.contracts ? ` (${t.contracts.toFixed(2)} contracts)` : "") +
@@ -1510,7 +1574,7 @@ async function kalshiBet(b) {
       msg = r.status >= 500 && !/may or may not/.test(j.error || "")   // the server failed or was restarting: the bet's fate is not known
       ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your ${BKN} positions.` : j.error || `not placed (${r.status})`;
     }
-  } catch (e) { msg = `No answer from the server. The bet may or may not have gone in: look at your ${BKN} positions.`; }
+  } catch (e) { msg = e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BKN} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BKN} positions.`; }
   KBETTING = false; KMSG.set(id, msg); render();
   setTimeout(kposLoad, 2500);
 }
@@ -1628,15 +1692,17 @@ function ledger(body) {
   if (!KEY || !k) return;
   // (refused on the Novig page: the Kalshi passcode kept here is not the server's, and is not sent again
   // until the page is reloaded, as with the positions read: a wrong one counts against the connection)
-  fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) })
-    .then(r => { if (r.status === 423 && !(KPAGE || LPAGE || XPAGE)) KPKEY = ""; }).catch(() => {});
+  return fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(r => { if (r.status === 423 && !(KPAGE || LPAGE || XPAGE)) KPKEY = ""; return r.ok; }).catch(() => false);
 }
 function ledgerNotes() {
   const notes = BETS.filter(b => b.via !== "button");
   const sig = notes.map(b => `${b.id}:${b.stake}:${b.x}`).join("|");
   if (!notes.length || sig === LEDGER_SENT || !KEY || !(KKEY || KPKEY)) return;
   LEDGER_SENT = sig;
-  ledger({ notes });
+  // (one the phone gave up on, or the server refused, is sent again at the next change or poll: Max, 12-5, "Fix everywhere")
+  const p = ledger({ notes });
+  if (p) p.then(ok => { if (!ok && LEDGER_SENT === sig) LEDGER_SENT = ""; });
 }
 // A bet keeps the row it was made on (Max, 11-25: bets went away after an
 // update). A bet shows on its own row only, so when the board lost that row
@@ -2360,6 +2426,7 @@ async function poll() {
     S = j;
     if (S.rows) S.rows.forEach(adapt);
     GOT = Date.now();
+    lateCheck();
     if (Date.now() - BETS_AT > 30000) { BETS_AT = Date.now(); bets(); } else keepRows();
     if (S.scanning) NOW = false;
     // While a pass runs the button stops it: this board's own, or another

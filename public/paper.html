@@ -286,19 +286,25 @@ async function send(body) {
   const j = await r.json().catch(() => ({}));
   if (r.ok) { S = j; render(); } else alert(j.error || `Not changed (${r.status})`);
 }
+// A reprice the phone lost the answer to (Max, 12-5: "Fix everywhere") goes on on the server: the page's read follows it.
+const rpLost = () => { $("upd").textContent = "No answer yet: the reprice goes on, and comes in here."; clearTimeout(TIMER); TIMER = setTimeout(poll, 3000); };
 $("rpall").onclick = async () => {
   $("rpall").disabled = true;
-  const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: "{}" });
-  const j = await r.json().catch(() => ({}));
-  if (r.ok) { S = j; render(); clearTimeout(TIMER); TIMER = setTimeout(poll, 3000); } else { alert(j.error || `Not repriced (${r.status})`); render(); }
+  try {
+    const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { S = j; render(); clearTimeout(TIMER); TIMER = setTimeout(poll, 3000); } else { alert(j.error || `Not repriced (${r.status})`); render(); }
+  } catch (_) { render(); rpLost(); }
 };
 $("open").onclick = async e => {
   const b = e.target.closest("[data-rp]");
   if (!b) return tableClick(e);
   b.disabled = true; b.textContent = "…";
-  const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ id: b.dataset.rp }) });
-  const j = await r.json().catch(() => ({}));
-  if (r.ok) { S = j; render(); } else { alert(j.error || `Not repriced (${r.status})`); b.disabled = false; b.textContent = "↻"; }
+  try {
+    const r = await fetch("/api/paper/reprice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ id: b.dataset.rp }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { S = j; render(); } else { alert(j.error || `Not repriced (${r.status})`); b.disabled = false; b.textContent = "↻"; }
+  } catch (_) { b.disabled = false; b.textContent = "↻"; rpLost(); }
 };
 $("csv").onclick = async () => {
   const r = await fetch("/api/paper.csv", { cache: "no-store", headers: hdr() });

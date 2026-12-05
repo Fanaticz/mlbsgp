@@ -11,6 +11,8 @@
 #                                begins, given STUB_POS_SECS seconds later (a slow read, to have one under way when a bet goes in)
 #   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x);
 #                                scan_books.py takes 3 s while the file STUB_LOG + ".slow" is there (a slow Fetch PM),
+#                                --requote 3 s while STUB_LOG + ".slowown" is there, and --bet 3 s while STUB_LOG + ".slowbet"
+#                                is (scripts/fetch_pm_check.js),
 #                                and answers that file's contents while STUB_LOG + ".books" is there (scripts/poly_adopt_e2e.js)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a build (the NBA scan is one board since 12-4: its events name no
@@ -60,12 +62,16 @@ elif script == "scan_books.py" or "--requote" in args:
     note()
     if script == "scan_books.py" and log and os.path.exists(log + ".slow"):
         time.sleep(3)
+    if script != "scan_books.py" and log and os.path.exists(log + ".slowown"):   # (scripts/fetch_pm_check.js) a slow ↻
+        time.sleep(3)
     if script == "scan_books.py" and log and os.path.exists(log + ".books"):
         print(open(log + ".books").read().strip())
         sys.exit(0)
     print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))
 elif "--bet" in args:
     got = json.load(sys.stdin)
+    if log and os.path.exists(log + ".slowbet"):   # (scripts/fetch_pm_check.js) a bet that takes 3 s
+        time.sleep(3)
     stake = got.get("stake")
     brow = got.get("row") or {}
     # ps / j: the slip as the server sent it (scripts/leg_fair_e2e.js: at its legs' newest reads)
