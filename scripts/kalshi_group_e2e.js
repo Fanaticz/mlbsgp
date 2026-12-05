@@ -166,9 +166,11 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     // ---- 3c. Compare's CBB and NHL (12-4): only the books that have the sport; a one-board Kalshi tab split across the keys ----
     fs.writeFileSync(LOG, '');
     r = await call('GET', '/api/nba/best?sport=cbb&now=1', OWNER);
-    ok(r.s === 200 && r.j.sport === 'cbb' && JSON.stringify(r.j.books) === '["novig","kalshi","polymarket"]' && r.j.status.length === 3, 'Compare CBB: Novig, Kalshi and Polymarket (no ProphetX)');
-    ok(['novig', 'kalshi', 'polymarket'].every(b => r.j.started.includes(b)) && !r.j.started.includes('prophetx'), 'Compare CBB Fetch starts the three: ' + r.j.started.join(', '));
+    // ProphetX CBB since 12-5 (Max: "Add px for cbb. Same scans"): all four books.
+    ok(r.s === 200 && r.j.sport === 'cbb' && JSON.stringify(r.j.books) === '["novig","kalshi","polymarket","prophetx"]' && r.j.status.length === 4, 'Compare CBB: Novig, Kalshi, Polymarket and ProphetX');
+    ok(['novig', 'kalshi', 'polymarket', 'prophetx'].every(b => r.j.started.includes(b)), 'Compare CBB Fetch starts the four: ' + r.j.started.join(', '));
     await idle();
+    ok(runs().some(x => x.script === 'scan_prophetx.py' && x.args[x.args.indexOf('--league') + 1] === 'cbb'), 'ProphetX CBB runs scan_prophetx.py --league cbb');
     const cbbParts = runs().filter(x => x.args.includes('--json') && x.args[x.args.indexOf('--league') + 1] === 'cbb' && x.script === 'scan_kalshi.py');
     ok(cbbParts.length === 3 && new Set(cbbParts.map(x => x.account)).size === 3 && cbbParts.every(x => x.args.includes('--shard')), 'Kalshi CBB (one board) split across the three pooled keys: ' + cbbParts.length);
     r = await call('GET', '/api/nba/best?sport=cbb', OWNER);

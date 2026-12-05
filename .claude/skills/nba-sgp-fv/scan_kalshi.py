@@ -2017,7 +2017,7 @@ def cfb_games(a):
     return games
 
 
-def cfb_candidates(a):
+def cfb_candidates(a, sport="cfb"):
     """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
     the underdog's moneyline with the Under, spread + total, team totals, the first half),
     asked as Kalshi combos. The model, its r's and every leg's fair value are that board's:
@@ -2026,7 +2026,9 @@ def cfb_candidates(a):
     "X wins by over 7.5", "Over 50.5" and "X over 24.5 points", for the game and for the first
     half: a favourite's spread, an Over and a moneyline are Yes legs; the underdog's spread
     is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
-    by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name."""
+    by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name.
+    sport "cbb": the Novig CBB board's slips instead, the same way (scan_prophetx.py's ProphetX CBB board; Max, 12-5:
+    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates."""
     games = cfb_games(a)
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
@@ -2076,7 +2078,7 @@ def cfb_candidates(a):
             return bool(k)
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
-    rows, _ = scan.cfb_candidates(argparse.Namespace(league="cfb", max_spread=a.max_spread, alts=False, max=0), listed)
+    rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)
     out = []
     for c in rows:
         if a.before and c["starts"] >= a.before:
@@ -2084,12 +2086,12 @@ def cfb_candidates(a):
         legs = []
         for L in c["legs"]:
             k = kmap[L["id"]]
-            legs.append(dict(L, nv=L["id"], id=k["ticker"], event=k["event"], yes=k["yes"], src="novig"))
+            legs.append(dict(L, nv=L["id"], id=k["ticker"], event=k["event"], yes=k["yes"], src="pinnacle" if L.get("sharp") else "novig"))   # CBB: a first-half leg is Pinnacle's
         code = kmap[c["legs"][0]["id"]]["code"]
         p = 1.0
         for L in legs:
             p *= L["p"]
-        out.append(dict(c, key=",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in legs), tier=1, id=code, team="CFB",
+        out.append(dict(c, key=",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in legs), tier=1, id=code, team=sport.upper(),
                         legs=legs, book="kalshi", event=code, legs_x=1 / p, fv_at=fv_at))
     return (out[:a.max] if a.max else out), {"generated_at": time.strftime("%Y-%m-%d", time.gmtime())}
 

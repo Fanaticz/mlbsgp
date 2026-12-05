@@ -7,6 +7,7 @@
   python3 scan_prophetx.py --league nfl [--dry]   # NFL (the ProphetX NFL board): see "NFL" at the end
   python3 scan_prophetx.py --league nhl [--dry]   # NHL (the ProphetX NHL board): see "NHL" below
   python3 scan_prophetx.py --league cfb [--dry]   # college football (the ProphetX CFB board)
+  python3 scan_prophetx.py --league cbb [--dry]   # college basketball (the ProphetX CBB board)
 
 NFL (Max, 12-3: add nfl to prophetX): the Kalshi NFL boards' slips (scan_kalshi.nfl_candidates,
 nflline_candidates, nfltri_candidates) built on ProphetX's markets in place of Kalshi's, as
@@ -23,6 +24,10 @@ don't name a skater's team: it is the teammates file's (the pairs are 15+ games 
 College football (Max, 12-4: "Add cfb everywhere and to compare tab"): the Novig CFB board's slips, as the Kalshi
 and Polymarket CFB boards ask them (scan_kalshi.cfb_candidates), on ProphetX's college lines (px_cfb_games). Every
 leg's fair value is Novig's; a game is matched by day and both teams.
+
+College basketball (Max, 12-5: "Add px for cbb. Same scans"): the Novig CBB board's slips the same way, on ProphetX's
+college basketball lines (px_cbb_games). ProphetX lists no college team totals, so those slips are left out: a spread
+with the total, and the first-half spread with the game's (that leg's fair value Pinnacle's, as on the CBB tab).
 
 It began with a slip (Max, 12-2: Pritchard Over 3.5 assists + Over 19.5 PRA at +187 on
 ProphetX; can we do ProphetX). What it asks, per player with ProphetX props on a game that
@@ -669,7 +674,8 @@ def requote(a):
         c = dict(n, key=c["key"])
     elif a.league != "nba":
         a.before = before
-        cands, _ = nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a) if a.league == "cfb" else nfl_candidates(a)
+        cands, _ = (nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")
+                    else nfl_candidates(a))
         n = next((x for x in cands if x["key"] == c["key"]), None) or next((x for x in cands if x["player"] == c["player"] and x["label"] == c["label"]), None)
         if not n:
             return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
@@ -818,11 +824,12 @@ CFB_KIND = {"win": "ml", "cover": "cover", "over": "tot", "tt": "tt", "h1cover":
 _CFBD = {}           # one read of ProphetX's college games a run
 
 
-def px_cfb_games(a):
+def px_cfb_games(a, tid=CFB, ahead_s=CFB_AHEAD_S, cache=_CFBD):
     """ProphetX's college games in the shape of scan_kalshi.cfb_games: {event id: {"day" (US Eastern), "teams"
     {code: name}, "mk" {(kind, team code, line): {"ticker", "event"}}}}. Each row is px_nfl_games's (a spread row is
-    "team wins by over line", its No the other side), so a leg's No is the market's other outcome (px_leg)."""
-    read = lambda before: px_nfl(before, CFB, CFB_AHEAD_S, _CFBD)   # noqa: E731
+    "team wins by over line", its No the other side), so a leg's No is the market's other outcome (px_leg).
+    tid, ahead_s, cache: college basketball's (px_cbb_games)."""
+    read = lambda before: px_nfl(before, tid, ahead_s, cache)   # noqa: E731
     lines = px_nfl_games(a, read, CFB_SUB)
     out = {}
     for starts, eid, teams, names, _ in read(a.before):
@@ -839,13 +846,14 @@ def px_cfb_games(a):
     return out
 
 
-def cfb_candidates(a):
+def cfb_candidates(a, sport="cfb"):
     """The college football slips (scan_kalshi.cfb_candidates: the model, r's and fair values are the Novig CFB board's)
-    on ProphetX's lines, each leg its side's line id (px_leg)."""
+    on ProphetX's lines, each leg its side's line id (px_leg). sport "cbb": the Novig CBB board's, on ProphetX's
+    college basketball games (px_cbb_games)."""
     import argparse as ap_
-    kal.cfb_games = px_cfb_games
+    kal.cfb_games = px_cbb_games if sport == "cbb" else px_cfb_games
     b = ap_.Namespace(before=a.before, max_spread=a.max_spread, max=a.max or 0)
-    cs, d = kal.cfb_candidates(b)
+    cs, d = kal.cfb_candidates(b, sport)
     out = []
     for c in cs:
         try:
@@ -857,6 +865,20 @@ def cfb_candidates(a):
     return out, d
 
 
+# College basketball (Max, 12-5: "Add px for cbb. Same scans"): the Novig CBB board's slips (scan.cfb_candidates with
+# --league cbb, the CBB tab's and Compare's), asked as ProphetX parlays the way ProphetX CFB asks the CFB tab's. ProphetX
+# lists each college game's spread, total, moneyline and the first half's; no team totals (12-5, 112 games). So the CBB
+# tab's team-total slips have no ProphetX price: what it asks is a spread with the total and the first-half spread with
+# the game's. Its markets are read under the same names as college football's (CFB_SUB).
+CBB = 648            # ProphetX's tournament id for college basketball games
+CBB_AHEAD_S = 36 * 3600   # a college basketball slate is 100+ games a day, as on Polymarket CBB
+_CBBD = {}
+
+
+def px_cbb_games(a):
+    return px_cfb_games(a, CBB, CBB_AHEAD_S, _CBBD)
+
+
 GAME_MAX = 200   # game-line slips a pass asks (beside the prop slips' --max)
 
 
@@ -865,8 +887,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--requote", action="store_true", help="price the one row on stdin again (server.js: a row's Fetch, Fetch PM, Fetch Pikkit, Rescan)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask ProphetX for no price")
-    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl", "cfb") + NFL_KINDS,
-                    help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs; cfb: the Novig CFB board's slips")
+    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl", "cfb", "cbb") + NFL_KINDS,
+                    help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs; cfb, cbb: the Novig CFB or CBB board's slips")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all; NBA 300, NFL 150 / 150 / 100 a kind)")
     ap.add_argument("--no-games", action="store_true", help="NBA: no game-line slips (game_candidates)")
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
@@ -893,7 +915,7 @@ def main():
     def emit(e):
         if a.json:
             print(json.dumps(e), flush=True)
-    nfl, nhl, cfb = a.league not in ("nba", "nhl", "cfb"), a.league == "nhl", a.league == "cfb"
+    nfl, nhl, cfb = a.league not in ("nba", "nhl", "cfb", "cbb"), a.league == "nhl", a.league in ("cfb", "cbb")   # cfb: either college board
     if not nfl and not nhl and not cfb and a.max is None:
         a.max = 300
     if a.requote:
@@ -901,7 +923,7 @@ def main():
     if nhl:
         import sharp
         sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only
-    cands, d = nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else cfb_candidates(a) if cfb else candidates(a)
+    cands, d = nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else cfb_candidates(a, a.league) if cfb else candidates(a)
     nba = not (nfl or nhl or cfb)
     if nba and not a.no_games:
         cands += game_candidates(a)
@@ -917,6 +939,11 @@ def main():
                          if not _NHLD.get("props") else
                          f"No slip to ask: ProphetX lists goal, assist or point markets on {len(_NHLD['props'])} NHL skaters in the data, "
                          "and no two linemates make a slip with a tight book on each leg.")
+    if a.league == "cbb" and not cands and a.json and not a.dry:
+        raise SystemExit("Nothing listed yet: ProphetX lists no college basketball game in the next 36 hours with open lines."
+                         if not _CBBD.get("games") else
+                         f"No slip to ask: ProphetX lists {len(_CBBD['games'])} college basketball games, and none was found on "
+                         "Novig's CBB board with a tight book on a spread and total both list.")
     if cfb and not cands and a.json and not a.dry:
         raise SystemExit("Nothing listed yet: ProphetX lists no college football game in the next 8 days with open lines."
                          if not _CFBD.get("games") else
@@ -927,7 +954,7 @@ def main():
                          if not _NFL.get("props") else
                          f"No slip to ask: ProphetX lists props on {len(_NFL['props'])} NFL players in games that have not started, "
                          "and none makes a slip with a tight book on each leg.")
-    emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnfl" if nfl else "pxnhl" if nhl else "pxcfb" if cfb else "pxnba",
+    emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnfl" if nfl else "pxnhl" if nhl else ("px" + a.league) if cfb else "pxnba",
           "data": d["generated_at"][:10], "at": t0})
     if a.dry:
         for c in cands:

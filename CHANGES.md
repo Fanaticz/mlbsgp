@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-05 session (ProphetX CBB, on its tab and on Compare)
+Max, 12-5, a screenshot of Compare's CBB (EMU @ BALL, both team totals Under, a Novig price and dashes under Kalshi and
+Polymarket): "Add px for cbb. Same scans".
+
+- **ProphetX CBB, a new board** (`pxcbb`): the Novig CBB board's slips (`scan.cfb_candidates` with `--league cbb`, the
+  CBB tab's and Compare's), asked as ProphetX parlays, the way ProphetX CFB asks the CFB tab's.
+  - `scan_prophetx.py`: `px_cbb_games` reads ProphetX's college basketball games (tournament 648, its public market
+    data, no key, the next 36 hours) through `px_cfb_games`, which now takes the tournament, window and cache.
+    `cfb_candidates(a, sport)` builds either college board. `--league cbb`; `--requote` reads the slip again by its key.
+  - `scan_kalshi.py` `cfb_candidates(a, sport="cfb")`: `sport` names the Novig board whose slips are matched to the
+    other site's lines. Kalshi and Polymarket call it as before (CFB). A leg the Novig board priced off Pinnacle keeps
+    `src` "pinnacle" (only CBB's first-half legs are).
+  - **ProphetX lists no college team totals** (12-5: spread, total, moneyline and the first half's on all 112 games, no
+    team total). So the CBB tab's team-total slips, like the EMU @ BALL ones in the screenshot, still have no ProphetX
+    price. What it asks: the favourite's spread with the Over, the underdog's with the Under, and the first-half spread
+    with the game's (none today: Novig's own CBB board has no first-half slip on today's slate either).
+- **Server** (`server.js`): `pxcbb` in `nvPx`, `NV_PY_LEAGUE`, `NV_OWN_SCRIPT`, `NV_LEAGUES`. Compare's CBB lists
+  ProphetX (`NV_BEST.cbb`), so Fetch all is 4 there. Auto-scan can run ProphetX CBB (`NV_CYCLE_MARKETS.prophetx`,
+  `NV_AUTO_SPORTS.prophetx`); pick the CBB chip under ProphetX on the Scanner tab. A ProphetX CBB bet from Pikkit is filed
+  under `pxcbb` (`nvExportBoard`).
+- **Pages**: the ProphetX CBB tab with its footer and the CBB filters less "With a team total" (`public/nba_scan.html`);
+  the board name (`boardnames.js`, `open_bets.html`, `bet_review.html`); Compare's and the Scanner tab's text.
+- **Small fix** (`public/best.html`): Compare's empty board read "Press Fetch all ${bks().length}" as written. It
+  shows the number now.
+- **Checked**:
+  - `scan_prophetx.py --league cbb --dry` on the live slate: 222 slips on 111 of Novig's 112 games, every leg priced off
+    Novig. Six were asked of ProphetX's public quote for $100, nothing bought: each came back a little under fair
+    (PROV −5.5 + Over 142.5: fair +316, ProphetX +291; HC +7.5 + Under 141.5: +316 / +287), so the sides are right.
+  - After the change, Kalshi CFB dry: 51 slips; ProphetX CFB dry: 56.
+  - `node scripts/kalshi_group_e2e.js` (its CBB check now expects four books, and a `scan_prophetx.py --league cbb`
+    pass), `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/bet_books_e2e.js`,
+    `node scripts/pikkit_sync_check.js`, `node scripts/paper_check.js`, `node scripts/novig_alerts_check.js` all pass.
+    `py_compile` passes.
+  - In a phone-sized browser (Playwright): the ProphetX page shows the CBB tab, its filter and footer. Compare's CBB shows
+    the ProphetX column and "Fetch all 4". No page errors.
+- **Not checked**: a live ProphetX CBB pass on the server, and that Compare puts a live ProphetX row on the same line as
+  Novig's (it should: each leg keeps Novig's outcome id, as on CFB).
+
 ## 2026-12-05 session ("I bet" notes Pikkit never had, let go after 24 hours)
 Max, 12-5: "So if I click I bet and after 24 hours it can't find a match, you can delete it. I prob didn't bet it.
 Is it smart enough to understand that". It was not: a note Pikkit never matched stayed in the ledger with no result.
