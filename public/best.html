@@ -220,6 +220,9 @@ try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
 const pkAm = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
 const PKBUSY = new Set(), PKMSG = new Map();
+// A Fetch PM or Fetch Pikkit the server is still doing after its 25 s answer (Max, 12-5: "No connection?"): "pm|" or
+// "pk|" + the slip's key -> when asked. Each read of the board (late) says when it ended, and why not if it failed.
+const WAIT = new Map();
 function pkPanel(c) {
   const e = c.pikkit, x = c._best ? c._best.x : null, p = fairP(c);
   const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
@@ -561,10 +564,11 @@ async function poll(extra) {
     else if (j.sport === SPORT) {
       S = j; GOT = Date.now();
       document.getElementById("lock").style.display = "none"; document.getElementById("controls").style.display = "";
+      lateCheck();
       render();
     }
   } catch (_) { document.getElementById("status").textContent = "No connection: trying again."; }
-  TIMER = setTimeout(poll, S && (S.status.some(s => s.scanning) || rsRunning()) ? 4000 : 20000);
+  TIMER = setTimeout(poll, WAIT.size || (S && (S.status.some(s => s.scanning) || rsRunning())) ? 4000 : 20000);
 }
 function lock(msg) {
   document.getElementById("lock").style.display = ""; document.getElementById("controls").style.display = "none";
@@ -578,30 +582,49 @@ document.getElementById("lock").onsubmit = e => {
   try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
   poll();
 };
+// Each message names its button (Max, 12-5: "No connection?" sat beside the Discord button, but was Fetch PM's).
+// soon: the server answers within 25 s; a fetch still going then is answered "pending" and the page waits for it
+// on the board's reads (WAIT, lateCheck). A request the phone gave up on is waited for the same way.
 async function fetchPm(k) {
   const c = S && S.rows.find(r => rk(r) === k);
   if (!c || BUSY.has(k)) return;
   BUSY.add(k); MSG.delete(k); render();
+  let wait = false;
   try {
-    const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key }) });
+    const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) MSG.set(k, j.error || `not fetched (${r.status})`);
-  } catch (_) { MSG.set(k, "no connection"); }
-  BUSY.delete(k);
+    if (j.pending) wait = true;
+    else if (!r.ok) MSG.set(k, "Fetch PM: " + (j.error || `not fetched (${r.status})`));
+  } catch (_) { wait = true; }
+  if (wait) WAIT.set("pm|" + k, Date.now()); else BUSY.delete(k);
   await poll();
 }
 async function fetchPk(k) {
   const c = S && S.rows.find(r => rk(r) === k);
   if (!c || PKBUSY.has(k)) return;
   PKBUSY.add(k); PKMSG.delete(k); render();
+  let wait = false;
   try {
-    const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key }) });
+    const r = await fetch("/api/nba/pikkit-sgp", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ league: c.board, wide: false, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.pikkit) { c.pikkit = j.pikkit; if (j.legsWhy) PKMSG.set(k, "Legs not priced again: " + j.legsWhy); }   // (the legs priced again come in with the poll below)
-    else PKMSG.set(k, String(j.error || r.status));
-  } catch (_) { PKMSG.set(k, "no connection"); }
-  PKBUSY.delete(k);
+    if (j.pending) wait = true;
+    else if (r.ok && j.pikkit) { c.pikkit = j.pikkit; if (j.legsWhy) PKMSG.set(k, "Pikkit: legs not priced again: " + j.legsWhy); }   // (the legs priced again come in with the poll below)
+    else PKMSG.set(k, "Pikkit: " + String(j.error || r.status));
+  } catch (_) { wait = true; }
+  if (wait) WAIT.set("pk|" + k, Date.now()); else PKBUSY.delete(k);
   await poll();
+}
+// A waited-for fetch the board's read says has ended: its button back, and why not if it failed. One the server has no
+// word of after 30 s (the request never reached it), or still going after 5 minutes, is let go with a note.
+function lateCheck() {
+  const late = (S && S.late) || {};
+  for (const [id, at] of WAIT) {
+    const pm = id.startsWith("pm|"), k = id.slice(3), e = late[id], age = Date.now() - at;
+    const end = msg => { WAIT.delete(id); (pm ? BUSY : PKBUSY).delete(k); msg ? (pm ? MSG : PKMSG).set(k, msg) : (pm ? MSG : PKMSG).delete(k); };
+    if (e && !e.busy) end(e.why ? (pm ? "Fetch PM: " : "Pikkit: ") + e.why : null);
+    else if (!e && age > 30000) end((pm ? "Fetch PM" : "Pikkit") + ": no answer from the server: press it again");
+    else if (age > 5 * 60000) end((pm ? "Fetch PM" : "Pikkit") + ": still going after 5 minutes: the prices come in when it ends");
+  }
 }
 // Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.
 async function bet(k) {

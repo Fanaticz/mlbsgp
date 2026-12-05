@@ -61,7 +61,7 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     srv.kill(); await sleep(500); fs.writeFileSync(LOG, '');
 
     // ---- 2. the group on ----
-    srv = boot({ KALSHI_VAULT_KEY: 'v'.repeat(40) });
+    srv = boot({ KALSHI_VAULT_KEY: 'v'.repeat(40), PIKKIT_ROUTE_MS: '1000' });
     await up();
     r = await tab(OWNER);
     ok(r.j.tab && r.j.tab.group === true && !('me' in r.j), 'vault key, no member yet: the Group link shows, nothing else changes');
@@ -249,6 +249,19 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     const rq = asked.find(x => x.args.includes('--requote')), bk = asked.find(x => x.script === 'scan_books.py');
     ok(rq && rq.kid === 'KEY-CCCC-3333' && rq.account === sid, 'kshock\'s Fetch all 4 books: the row asked again on sam\'s key (the most left), not kshock\'s');
     ok(bk && bk.kid === 'KEY-CCCC-3333' && bk.poly === 'poly-sam-1', 'and the other books asked with sam\'s Kalshi and Polymarket keys (kshock has no Polymarket key)');
+    // Compare's Fetch PM answers within PIKKIT_ROUTE_MS (1 s here, 25 s on the server) and goes on (Max, 12-5: "No
+    // connection?", the phone giving up on a fetch of minutes); the board's read says when it ended (late)
+    fs.writeFileSync(LOG + '.slow', '');
+    const lateId = 'pm|kalshinbaall|' + prow.key;
+    r = await call('POST', '/api/nba/books-fetch', 'kshock-pass', { league: 'kalshinbaall', wide: false, key: prow.key, soon: true });
+    ok(r.s === 202 && r.j.pending === true, 'a slow Fetch PM asked with soon is answered pending (' + r.s + ')');
+    r = await call('GET', '/api/nba/best?sport=nba', OWNER);
+    ok(r.j.late && r.j.late[lateId] && r.j.late[lateId].busy === true, 'and the board\'s read says it is still going');
+    const ended = await until(async () => { const b = await call('GET', '/api/nba/best?sport=nba', OWNER); return b.j.late && b.j.late[lateId] && !b.j.late[lateId].busy ? b.j.late[lateId] : null; }, 10000);
+    ok(ended && ended.why == null, 'then that it ended, with no error');
+    fs.unlinkSync(LOG + '.slow');
+    r = await call('POST', '/api/nba/books-fetch', 'kshock-pass', { league: 'kalshinbaall', wide: false, key: prow.key });
+    ok(r.s === 200 && !r.j.pending, 'without soon (the scanner tabs) Fetch PM answers when done, as before');
 
     // ---- 5. Bet: the caller's own key ----
     fs.writeFileSync(LOG, '');

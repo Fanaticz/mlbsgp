@@ -4015,7 +4015,7 @@ app.get('/api/nba/best', (req, res) => {
              done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
              finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
   });
-  res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, status, started, rescan: nvRescanState(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
+  res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, status, started, rescan: nvRescanState(), late: nvLateNow(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
 const NV_ALL_BOARDS = ['nba', 'nfl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
@@ -7110,7 +7110,33 @@ function nvPkFv(xs) {
   const [worst, fv] = ok.reduce((w, e) => (e[1] > w[1] ? e : w), ['mult', m.mult]);
   return { hold: Math.round((S - 1) * 10000) / 10000, fv, fvBy: worst, fvs: m, fvPow: m.pow };
 }
-// POST /api/nba/pikkit-sgp { league, wide, key }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
+// Compare's Fetch PM and Fetch Pikkit answer within 25 s (Max, 12-5: "No connection?" under a slip, after Fetch PM).
+// A slip's fetch can take a minute or three (its own book asked again, then the others, each up to 90 s), and the
+// phone gives up on a request that long ("Load failed", as Pikkit's sync did 12-5): the page said "no connection"
+// while the server went on and the prices came in after. With { soon: true } a fetch still going at 25 s is answered
+// { pending: true } and goes on; how it ended is kept here, and /api/nba/best gives it (late) for the page to show.
+// Without soon (the scanner tabs) the route answers when done, as before.
+const NV_LATE = new Map();   // 'pm|' or 'pk|' + league + '|' + key -> { at, busy, why }
+function nvReplySoon(req, res, tag) {
+  const b = req.body || {};
+  if (!b.soon) return (code, body) => res.status(code).json(body);
+  const id = tag + '|' + String(b.league || '') + '|' + String(b.key || '');
+  NV_LATE.set(id, { at: Date.now(), busy: true, why: null });
+  for (const [k, v] of NV_LATE) if (Date.now() - v.at > 15 * 60000) NV_LATE.delete(k);
+  let sent = false;
+  const t = setTimeout(() => { sent = true; res.status(202).json({ pending: true }); }, NV_PK_ROUTE_MS);
+  return (code, body) => {
+    clearTimeout(t);
+    NV_LATE.set(id, { at: Date.now(), busy: false, why: code >= 400 ? String((body && body.error) || 'error ' + code).slice(0, 200) : (body && body.legsWhy ? 'Legs not priced again: ' + String(body.legsWhy).slice(0, 200) : null) });
+    if (!sent) { sent = true; res.status(code).json(body); }
+  };
+}
+function nvLateNow() {
+  const out = {};
+  for (const [k, v] of NV_LATE) if (Date.now() - v.at < 10 * 60000) out[k] = { busy: v.busy, why: v.why };
+  return out;
+}
+// POST /api/nba/pikkit-sgp { league, wide, key, soon }: the opened row's "Sportsbooks (Pikkit)" button, and "Fetch all 4 books" beside it.
 app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
@@ -7121,6 +7147,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   if (!row || !Array.isArray(row.legs) || !row.legs.length) return res.status(404).json({ error: 'that slip is no longer on the board' });
   if (NV_PK_BUSY) return res.status(429).json({ error: 'Pikkit is pricing another slip' });
   NV_PK_BUSY = true;
+  const reply = nvReplySoon(req, res, 'pk');
   // The legs priced again too, beside it (Max, 12-3: "why does fetch PM reprice the FVs? i think pikkit button should do
   // that"): the slip's ↻ on its own board, whose legs now carry every book Pikkit has (sharp.py). A board with no ↻ of
   // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
@@ -7134,7 +7161,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   NV_PKSGP.set(league + ':' + row.key, e);
   console.log('[pikkit-sgp] ' + league + ' ' + String(row.player || '') + ' · ' + String(row.label || '') + ': ' + (r.books ? r.books.map(b => b.book + ' ' + (b.x ? b.x + 'x' : b.why)).join(' | ') : r.why));
   const now = B.rows.get(String(key));
-  res.json(Object.assign({ pikkit: e, now: Date.now() }, now ? { row: nvServe(league, now, true) } : {}, legsWhy ? { legsWhy } : {}, r.seen ? { seen: r.seen } : {}));
+  reply(200, Object.assign({ pikkit: e, now: Date.now() }, now ? { row: nvServe(league, now, true) } : {}, legsWhy ? { legsWhy } : {}, r.seen ? { seen: r.seen } : {}));
 });
 function nvPkOf(league, row) {
   const e = NV_PKSGP.get(league + ':' + row.key);
@@ -7642,7 +7669,7 @@ app.post('/api/nba/books-fetch', (req, res) => {
   const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
   const { league, wide, key } = req.body || {};
-  nvBooksFetch(league, wide, key, (code, out) => res.status(code).json(out), kc.acct || KA.owner);
+  nvBooksFetch(league, wide, key, nvReplySoon(req, res, 'pm'), kc.acct || KA.owner);
 });
 
 // The Compare tab's rescans (Max, 12-3: "Add a rescan top 10 button. And a rescan player button"): slips queued here and

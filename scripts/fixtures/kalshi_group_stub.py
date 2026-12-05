@@ -9,7 +9,8 @@
 #   scan_polymarket.py --history / --positions   [] (nothing held)
 #   scan_kalshi.py --positions   [] (nothing held); with STUB_BETS (a file), one combo per --bet run when it
 #                                begins, given STUB_POS_SECS seconds later (a slow read, to have one under way when a bet goes in)
-#   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x)
+#   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x);
+#                                scan_books.py takes 3 s while the file STUB_LOG + ".slow" is there (a slow Fetch PM)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a build (the NBA scan is one board since 12-4: its events name no
 #                                board, its rows their build; keys still start with the old board's name), keyed by the
@@ -53,6 +54,8 @@ elif "--requote" in args and os.environ.get("STUB_REQUOTE"):   # (scripts/paper_
     print(json.dumps(row))
 elif script == "scan_books.py" or "--requote" in args:
     note()
+    if script == "scan_books.py" and log and os.path.exists(log + ".slow"):
+        time.sleep(3)
     print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))
 elif "--bet" in args:
     stake = json.load(sys.stdin).get("stake")

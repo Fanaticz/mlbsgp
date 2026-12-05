@@ -358,6 +358,9 @@ def on_polymarket(row, own, gen, find):
         games = P.nfl_line_rows(NO_ARGS, ids_only=True) if g_any else {}
         legs = []
         for t, k, sd in lookup(gen, row, props, games, "polymarket"):
+            # the game's page, the price's link on Compare (Max, 12-5: "poly isn't a link"): a slip asked here off
+            # another book's row had none, only one off Polymarket's own board did
+            url = url or P.game_url(k.get("event"))
             if t == "prop":
                 legs.append({"id": k["ticker"], "sell": sd != "over"})
             else:   # a line row's Yes may be the market's short side (scan_polymarket.tidy)

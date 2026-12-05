@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-05 session (Compare: "no connection" after Fetch PM; Polymarket's price as a link)
+
+(Max, 12-5, Compare, Zach Edey 10+ PTS · 10+ REB opened: "No connection? Also, poly isn't a link".)
+
+**"no connection"** was not the Discord button's: it is the message beside it, from Fetch PM (or Fetch Pikkit).
+A slip's fetch can take one to three minutes (its own book asked again, up to 90 s, then the other books, up to
+100 s; Novig was busy with another board). The phone gives up on a request that long ("Load failed", as Pikkit's
+sync did earlier today) and the page said "no connection", while the server went on: the Polymarket price on the
+screenshot came in a minute later.
+
+- **`server.js`**: `nvReplySoon(req, res, tag)`. A Fetch PM (`/api/nba/books-fetch`) or Fetch Pikkit
+  (`/api/nba/pikkit-sgp`) asked with `soon: true` that is still going after `PIKKIT_ROUTE_MS` (25 s) is answered
+  `202 { pending: true }` and goes on. How it ended is kept in `NV_LATE` ("pm|" or "pk|" + board + key: still going,
+  or the error) and `/api/nba/best` gives it as `late` (`nvLateNow`, the last 10 minutes). Without `soon` (the
+  scanner tabs) both answer when done, as before.
+- **`public/best.html`**: `fetchPm` / `fetchPk` send `soon`. A pending answer, or a request the phone gave up on,
+  keeps the button at "Fetching…" and the page reads the board every 4 s (`WAIT`); `lateCheck` gives the button
+  back when `late` says it ended, with its error if any. The server having no word of it after 30 s: "no answer
+  from the server: press it again". Each message now names its button ("Fetch PM: …", "Pikkit: …").
+
+**Polymarket not a link.** A Polymarket price asked off another book's slip (Fetch PM on a Novig row,
+`scan_books.on_polymarket`) carried no URL; only one off Polymarket's own board did (`scan_polymarket.tidy`). Now
+the game's page from the first leg's event slug: `scan_polymarket.game_url(slug)` (also used by `tidy`). The link is
+the game's page, not the slip: Polymarket has no link that opens a combo. Prices already kept without one stay
+plain text until the slip is fetched again.
+
+**Checked**: `node scripts/kalshi_group_e2e.js` (new: a slow Fetch PM asked with `soon` is answered pending, `late`
+says still going, then ended with no error; without `soon` it answers when done; the stub's `scan_books.py` takes
+3 s while `STUB_LOG.slow` is there), `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+`node scripts/bet_books_e2e.js`, all PASS. `on_polymarket` run by hand with Polymarket's calls stubbed: the price
+comes back with `https://polymarket.us/sports/nba/<event slug>`. `best.html`'s script parses (`node --check`).
+**Not checked**: on the phone, against the live server; that Polymarket's game page opens at the event slug read
+from a prop market (the same URL shape the Polymarket board already links to); the Discord button itself was not
+touched.
+
 ## 2026-12-05 session (NHL teammates: the r by how much a pair plays together)
 
 (Max, 12-5, after Compare's Lafreniere + Zibanejad and Arvidsson + Finnie cards, on two lines tonight but on one

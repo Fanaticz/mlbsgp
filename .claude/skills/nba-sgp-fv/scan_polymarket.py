@@ -814,8 +814,13 @@ def tidy(c):
         if "sell" not in L:
             inv = L["id"].endswith(INV)
             L.update(id=L["id"][:-len(INV)] if inv else L["id"], sell=L.get("yes", True) == inv)
-    c.update(book="polymarket", url=f"https://polymarket.us/sports/{c['event'].split('-')[0]}/{c['event']}")
+    c.update(book="polymarket", url=game_url(c["event"]))
     return c
+
+
+def game_url(slug):
+    """The game's page on Polymarket, from its event slug ("nba-mem-det-2026-12-05"): the link on a slip's price."""
+    return f"https://polymarket.us/sports/{slug.split('-')[0]}/{slug}" if slug else None
 
 
 def poly_check(c):
