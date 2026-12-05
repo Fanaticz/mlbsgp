@@ -68,13 +68,14 @@
   };
   // An NHL teammates slip's note on tonight's lines (row.tonight, written by nhl_tonight.py: "F2 tonight · Daily Faceoff,
   // 5h ago (Andre Leal)"; Max, 12-5: "They play together?"). {text, full, ok}: text is short for under the slip, full
-  // the whole note for its title. ok (row.tonight_ok) is false when the pair was not judged: the lines were not read,
+  // the whole note for its title (with the r moved to tonight's share of ice time together, scan.nhl_share_r:
+  // "r +0.38 → +0.12, 21% of ice time together tonight (usually 63%)"). ok (row.tonight_ok) is false when the pair was not judged: the lines were not read,
   // or a forward with a defenceman not on one power-play unit (kept as before). null: no note.
   window.nhlTonight = function (c) {
     if (!c || !c.tonight) return null;
     var full = String(c.tonight), head = full.split(" · ")[0];
     var ok = c.tonight_ok === undefined ? / tonight/.test(head) : c.tonight_ok === true;
-    var text = / tonight/.test(head) ? head.replace(/ \(.*\)/, "").replace(/ tonight.*$/, "").replace(/ \+ /g, "+") + (ok ? " tonight" : " tonight?") +
+    var text = /^(F|D|PP)\d/.test(head) && / tonight/.test(head) ? head.replace(/ \(.*\)/, "").replace(/ tonight.*$/, "").replace(/ \+ /g, "+") + (ok ? " tonight" : " tonight?") +
       (/game-time/.test(full) ? " (GTD)" : "") : "lines ?";
     return { text: text, full: full, ok: ok };
   };

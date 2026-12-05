@@ -187,6 +187,44 @@ def together(team, a, b, now=None):
     return False, f"apart tonight: {(pa['ev'] or '-').upper()}/{(pb['ev'] or '-').upper()} · {src}"
 
 
+# What share of the lighter one's ice time a pair spends together, by tonight's status: the middle 80% of
+# each pair's share in its last game, against Daily Faceoff's lines for it (12-5, all 32 teams; mostly the
+# last game's lines). Keyed (positions, sorted: "DD", "DF", "FF"; same line or pair; same power-play unit).
+# A pair's own recent share is held inside its status's range (Max, 12-5: Lafreniere and Zibanejad, 79% of
+# 5-on-5 together this season, both on PP1 but on two lines tonight: their linemates' r is too high).
+SHARE_RANGE = {("FF", True, True): (0.72, 0.94), ("FF", True, False): (0.50, 0.88),
+               ("FF", False, True): (0.05, 0.38), ("FF", False, False): (0.0, 0.15),
+               ("DD", True, True): (0.56, 0.97), ("DD", True, False): (0.56, 0.94),
+               ("DD", False, True): (0.02, 0.45), ("DD", False, False): (0.0, 0.18),
+               ("DF", False, True): (0.26, 0.66), ("DF", False, False): (0.16, 0.48)}
+
+
+def unit(team, a, b, now=None):
+    """(same line or defence pair, same power-play unit) for a and b on tonight's lines, or None: the lines not
+    read or too old, or either skater not on them."""
+    L = lines(team)
+    now = now or time.time()
+    if not L or (L.get("updated") and now - L["updated"] > STALE_H * 3600):
+        return None
+    pa, pb = _who(L, a), _who(L, b)
+    if not pa or not pb or not (pa["ev"] or pa["pp"]) or not (pb["ev"] or pb["pp"]):
+        return None
+    return bool(pa["ev"] and pa["ev"] == pb["ev"]), bool(pa["pp"] and pa["pp"] == pb["pp"])
+
+
+def share_tonight(grps, u, recent, usual):
+    """The share of ice time together to price tonight at: the pair's recent share (else its usual one) held
+    inside the range for tonight's status u (unit()), or that range's middle with no share of its own.
+    With u None (lines not read): the recent share, else the usual one, else None."""
+    own = recent if recent is not None else usual
+    if u is None:
+        return own
+    rng = SHARE_RANGE.get(("".join(sorted(grps)), u[0], u[1]))
+    if not rng:
+        return own
+    return (rng[0] + rng[1]) / 2 if own is None else min(max(own, rng[0]), rng[1])
+
+
 if __name__ == "__main__":
     for t in sys.argv[1:]:
         L = lines(t)

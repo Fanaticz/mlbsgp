@@ -753,7 +753,143 @@ def moneypuck_lines(season: int) -> dict:
     return shared, own
 
 
-def build_teammates(logs: dict, this_season: int) -> dict:
+# --- who is on the ice together: the NHL's shift charts ------------------------------------------
+# (Max, 12-5, Compare's NHL cards: "They play together?", then "yes" to weighting the r toward recent games
+# and giving pairs who share only the power play a lower r.) A pair's own r rises with the share of his ice
+# time spent beside the other: two forwards with 40+ games together, goal + assist, run about 0.00 under 5%
+# of their time together and 0.45 over 70% (2025-26 and 2026-27, every situation). MoneyPuck's lines file
+# is 5-on-5 only; the shift charts have every shift, the power play included, and a forward with a
+# defenceman too. Each finished game's chart is read once; what is kept is each pair's seconds together
+# and the lighter one's seconds, by season, and his last SHIFT_RECENT games together.
+
+SHIFTS = os.path.join(DATA, "nhl_shift_shares.json")
+SHIFT_URL = "https://api.nhle.com/stats/rest/en/shiftcharts?cayenneExp=gameId={gid}"
+SCHED_URL = "https://api-web.nhle.com/v1/club-schedule-season/{team}/{season}"
+NHL_API_TEAMS = ("ANA", "BOS", "BUF", "CGY", "CAR", "CHI", "COL", "CBJ", "DAL", "DET", "EDM", "FLA", "LAK", "MIN",
+                 "MTL", "NSH", "NJD", "NYI", "NYR", "OTT", "PHI", "PIT", "SJS", "SEA", "STL", "TBL", "TOR", "UTA",
+                 "VAN", "VGK", "WSH", "WPG")
+SHIFT_RECENT = 10     # a pair's last games together, for "lately"
+SHIFT_RETRY_DAYS = 7  # a game whose chart the NHL has not posted is asked again for this long (about 30% of
+                      # 2026-27's games had none on 12-5), then left out: the share is a sample
+
+
+def _secs(t: str) -> int:
+    m, s = t.split(":")
+    return int(m) * 60 + int(s)
+
+
+def game_shares(rows: list, mp: dict) -> list:
+    """[(key a, key b, seconds together, the lighter one's seconds)] for every two skaters of one team in one
+    game's shift chart, both on the ice 10+ minutes (the games the r's are measured on)."""
+    by: dict = {}
+    for r in rows:
+        if r.get("typeCode") != 517 or not r.get("startTime") or not r.get("endTime"):
+            continue
+        k = mp.get(str(r.get("playerId")))
+        if k:
+            by.setdefault(r.get("teamAbbrev"), {}).setdefault(k, []).append(
+                (r["period"], _secs(r["startTime"]), _secs(r["endTime"])))
+    out = []
+    for skaters in by.values():
+        toi = {k: sum(e - s for _, s, e in v) for k, v in skaters.items()}
+        ks = sorted(k for k in skaters if toi[k] >= MIN_TOI)
+        for i, a in enumerate(ks):
+            for b in ks[i + 1:]:
+                t = sum(min(e, e2) - max(s, s2) for p, s, e in skaters[a] for q, s2, e2 in skaters[b]
+                        if p == q and e2 > s and e > s2)
+                out.append((a, b, t, min(toi[a], toi[b])))
+    return out
+
+
+def shift_shares(logs: dict, this_season: int, fetch: bool = True) -> dict:
+    """The shares file, brought up to date with every finished regular-season game of this season and last
+    whose chart the NHL has posted. {"games": {game id: "ok" or "none <first asked, YYYYMMDD>"},
+    "pairs": {"a|b": {"s": {season: [seconds together, lighter's seconds, games]}, "r": [[game id, together,
+    lighter's], ...]}}}. With fetch False, or the NHL not answering, the file as it is."""
+    SH = {"games": {}, "pairs": {}}
+    if os.path.exists(SHIFTS):
+        with open(SHIFTS, encoding="utf-8") as f:
+            SH = json.load(f)
+    if not fetch:
+        return SH
+    mp = {p["mp_id"]: k for k, p in logs["players"].items() if p.get("mp_id")}
+    today = int(dt.datetime.now(ET).strftime("%Y%m%d"))
+    sess = requests.Session()
+    sess.headers["User-Agent"] = "mlbsgp-nhl-correlations (personal, non-commercial)"
+    want = set()
+    for season in (this_season - 1, this_season):
+        for team in NHL_API_TEAMS:
+            try:
+                r = sess.get(SCHED_URL.format(team=team, season=f"{season}{season + 1}"), timeout=30)
+                r.raise_for_status()
+                want |= {str(g["id"]) for g in r.json().get("games", [])
+                         if g.get("gameType") == 2 and g.get("gameState") in ("OFF", "FINAL")}
+            except Exception as e:  # noqa: BLE001  that team's games wait for the next run
+                print(f"NHL schedule {team} {season} not read ({e})", file=sys.stderr)
+    todo = []
+    for gid in sorted(want):
+        st = SH["games"].get(gid)
+        if st == "ok" or (st and st.startswith("none ") and today - int(st[5:]) > SHIFT_RETRY_DAYS):
+            continue
+        todo.append(gid)
+
+    def one(gid):
+        try:
+            r = sess.get(SHIFT_URL.format(gid=gid), timeout=30)
+            r.raise_for_status()
+            return gid, r.json().get("data") or []
+        except Exception:  # noqa: BLE001
+            return gid, None
+    from concurrent.futures import ThreadPoolExecutor
+    got = none = 0
+    with ThreadPoolExecutor(8) as ex:
+        for gid, rows in ex.map(one, todo):
+            if rows is None:
+                continue   # not answered: asked again next run
+            if not rows:
+                SH["games"].setdefault(gid, f"none {today}")
+                none += 1
+                continue
+            season = gid[:4]
+            for a, b, t, m in game_shares(rows, mp):
+                e = SH["pairs"].setdefault(f"{a}|{b}", {"s": {}, "r": []})
+                x = e["s"].setdefault(season, [0, 0, 0])
+                x[0] += t
+                x[1] += m
+                x[2] += 1
+                e["r"] = sorted(e["r"] + [[int(gid), t, m]])[-SHIFT_RECENT:]
+            SH["games"][gid] = "ok"
+            got += 1
+    keep = {str(this_season - 1), str(this_season)}   # older seasons out
+    for e in SH["pairs"].values():
+        e["s"] = {k: v for k, v in e["s"].items() if k in keep}
+    SH["pairs"] = {k: e for k, e in SH["pairs"].items() if e["s"]}
+    SH["games"] = {g: v for g, v in SH["games"].items() if g[:4] in keep}
+    SH["updated_at"] = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    SH["credit"] = "NHL shift charts (api.nhle.com)"
+    print(f"NHL shift charts: {got} games read, {none} not posted yet; {sum(v == 'ok' for v in SH['games'].values())} "
+          f"games, {len(SH['pairs'])} pairs in the file", file=sys.stderr)
+    return SH
+
+
+def pair_share(SH: dict, a: str, b: str, this_season: int):
+    """(share over both seasons, weighted as the r's games are; share over his last SHIFT_RECENT games together;
+    games) for skaters a and b, or None with no chart of them together. A share is seconds together over the
+    lighter one's seconds."""
+    e = SH["pairs"].get(f"{min(a, b)}|{max(a, b)}")
+    if not e:
+        return None
+    t = m = n = 0.0
+    for season, (st, sm, sn) in e["s"].items():
+        w = SEASON_WEIGHT.get(this_season - int(season), 0.5)
+        t, m, n = t + w * st, m + w * sm, n + sn
+    if not m:
+        return None
+    rt, rm = sum(x[1] for x in e["r"]), sum(x[2] for x in e["r"])
+    return round(t / m, 3), round(rt / rm, 3) if rm else None, int(n)
+
+
+def build_teammates(logs: dict, this_season: int, SH: dict | None = None) -> dict:
     """Two teammates' legs in the same game: skater A's points, goal or shots
     with skater B's points or shots. Same r as build(): the copula correlation
     of the two legs' hit / miss record at exact lines, over the games both
@@ -762,7 +898,14 @@ def build_teammates(logs: dict, this_season: int) -> dict:
     pair's ice time (the lower of the two averages: first-line skaters share
     more of the same goals), since box scores don't say who skates together.
     Pairs on the same team today with MATE_MIN_GAMES+ shared games get their own r; the
-    position averages are fitted on pairs with MIN_GAMES+ only."""
+    position averages are fitted on pairs with MIN_GAMES+ only.
+
+    SH, the shift charts' shares (shift_shares): the average is then a line in the pair's share of ice
+    time together, a + b x share, fitted per kind, lines and positions (12-5: ice time adds nothing once
+    the share is in), and each pair is shrunk toward the line at its own share. A pair with no chart
+    together keeps the ice-time average. Each pair's "share" is [both seasons, lately, games]."""
+    SH = SH or {"pairs": {}}
+    shares: dict = {}
     by_game: dict = {}
     for key, p in logs["players"].items():
         for g in p["games"]:
@@ -808,8 +951,11 @@ def build_teammates(logs: dict, this_season: int) -> dict:
                     p11 = p1 * p2 + float((w * c1 * c2).sum() / w.sum())
                     eps = 0.25 / len(v)
                     p11 = min(max(p11, max(0.0, p1 + p2 - 1) + eps), min(p1, p2) - eps)
+                    if (ka, kb) not in shares:
+                        shares[ka, kb] = pair_share(SH, ka, kb, this_season)
+                    sh = shares[ka, kb]
                     est.setdefault((f"{x}_{y}", f"{lx}|{ly}", P[ka]["grp"] + P[kb]["grp"]), []).append(
-                        [(ka, kb), p1, p2, p11, neff, cov, len(v)])
+                        [(ka, kb), p1, p2, p11, neff, cov, len(v), sh[0] if sh else None])
     priors: dict = {}
     pairs: dict = {}
     for (kind, lines, grps), pool in sorted(est.items()):
@@ -826,22 +972,36 @@ def build_teammates(logs: dict, this_season: int) -> dict:
         for i in range(MATE_BINS):
             b = fit[i * len(fit) // MATE_BINS:(i + 1) * len(fit) // MATE_BINS]
             knots.append((round(b[len(b) // 2][5], 2), round(statistics.mean(e[3] for e in b), 4)))
-        v = [noise(e[1], e[2], _interp(knots, e[5]), e[4]) for e in pool]
-        spread = statistics.mean((e[3] - _interp(knots, e[5])) ** 2 for e in fit)
+        # the line in the share of ice time together, where enough of the fitted pairs have a chart together
+        withs = [e for e in fit if e[7] is not None]
+        line = None
+        if len(withs) >= 3 * POOL_MIN:
+            b, a0 = np.polyfit([e[7] for e in withs], [e[3] for e in withs], 1)
+            line = (round(float(a0), 4), round(max(float(b), 0.0), 4))
+
+        def avg(e):
+            m = line[0] + line[1] * e[7] if line and e[7] is not None else _interp(knots, e[5])
+            return min(max(m, -0.2), 0.8)
+        v = [noise(e[1], e[2], avg(e), e[4]) for e in pool]
+        spread = statistics.mean((e[3] - avg(e)) ** 2 for e in fit)
         noise_fit = statistics.mean(x for e, x in zip(pool, v) if e[6] >= MIN_GAMES)   # the true spread: from the same pairs
         tau2 = min(max(spread - noise_fit, MATE_TAU[0] ** 2), MATE_TAU[1] ** 2)
-        priors.setdefault(grps, {}).setdefault(kind, {})[lines] = {
-            "knots": knots, "tau": round(math.sqrt(tau2), 4), "pool_n": len(fit)}
+        priors.setdefault(grps, {}).setdefault(kind, {})[lines] = dict(
+            {"knots": knots, "tau": round(math.sqrt(tau2), 4), "pool_n": len(fit)},
+            **({"share": list(line), "share_n": len(withs)} if line else {}))
         if kind not in MATE_OWN:
             continue
         for e, nz in zip(pool, v):
             ka, kb = e[0]
             if now.get(ka) != now.get(kb):
                 continue   # no longer teammates
-            m = _interp(knots, e[5])
+            m = avg(e)
             wt = tau2 / (tau2 + nz)
             # [shrunk r, own r, weight on own, hit rate leg 1, hit rate leg 2]
-            pairs.setdefault(f"{ka}>{kb}", {"n": e[6], "toi": round(e[5], 1)}).setdefault(kind, {})[lines] = [
+            pe = pairs.setdefault(f"{ka}>{kb}", {"n": e[6], "toi": round(e[5], 1)})
+            if shares.get((ka, kb)) and "share" not in pe:
+                pe["share"] = list(shares[ka, kb])
+            pe.setdefault(kind, {})[lines] = [
                 round(wt * e[3] + (1 - wt) * m, 4), round(e[3], 3), round(wt, 3), round(e[1], 3), round(e[2], 3)]
     # Who skates together this season: 5-on-5 minutes on one line or pair (MoneyPuck), and that as a
     # share of the lighter of the two's 5-on-5 minutes. "line": [shared minutes, share].
@@ -856,7 +1016,7 @@ def build_teammates(logs: dict, this_season: int) -> dict:
              for pk in pairs for k in pk.split(">")}
     return {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
-        "credit": "Data: MoneyPuck.com",
+        "credit": "Data: MoneyPuck.com; NHL shift charts",
         "scope": f"two skaters on the same team today, {MATE_MIN_GAMES}+ games together of {MIN_TOI // 60}+ minutes each "
                  f"(the position averages from pairs with {MIN_GAMES}+)",
         "kinds": {"pts_pts": "A's points with B's points", "g_pts": "A's goal with B's points",
@@ -864,9 +1024,13 @@ def build_teammates(logs: dict, this_season: int) -> dict:
                   "sog_ast": "A's shots on goal with B's assists",
                   "sog_pts": "A's shots on goal with B's points", "sog_sog": "A's shots on goal with B's"},
         "pair_values": "[shrunk r, own r, weight on own, hit rate leg 1, hit rate leg 2]; key 'A>B', lines 'A's|B's'",
+        "share": "a pair's 'share': [its share of ice time together, every situation, this season and last weighted as "
+                 "the r's games are; the same over its last 10 games together; games] (NHL shift charts). An average's "
+                 "'share': [a, b], the average r being a + b x share",
         "line": "a pair's 'line': [5-on-5 minutes together this season on one line or defence pair, that as a share of the "
                 "lighter skater's 5-on-5 minutes] (MoneyPuck lines.csv); none for a forward with a defenceman",
-        "priors": {"by": "the two positions (A's then B's), then the lower of the two skaters' average ice time "
+        "priors": {"by": "the two positions (A's then B's), then the pair's share of ice time together ('share': "
+                         "a + b x share); without a chart of the pair, the lower of the two skaters' average ice time "
                          "(minutes): knots are (ice time, r)", "values": priors},
         "skaters": names, "n_pairs": len(pairs), "pairs": pairs,
     }
@@ -996,13 +1160,18 @@ def main() -> None:
         top = [e for e in lines["game"] if e["grp"] == grp and e["max"] is None and e["stat"] == "pts" and e["line"] == 0.5]
         print(f"  {grp}, most ice time, 1+ point: " + "  ".join(
             f"{e['ev']}{'' if e['strike'] is None else ' ' + format(e['strike'], 'g')} {e['r']:+.2f}" for e in top))
-    mates = build_teammates(logs, season_of(out["through"]))
+    this = season_of(out["through"])
+    SH = shift_shares(logs, this, fetch=not a.no_fetch and a.moneypuck is None)
+    if not a.no_fetch and a.moneypuck is None:
+        write_json(SHIFTS, SH, separators=(",", ":"))
+    mates = build_teammates(logs, this, SH)
     write_json(MATE_OUT, mates, separators=(",", ":"))
     mp = mates["priors"]["values"]
     print(f"NHL teammates: {mates['n_pairs']} ordered pairs with their own r")
     for grps in ("FF", "FD", "DF", "DD"):
         print(f"  {grps}: " + "  ".join(
-            f"{k} {ln} " + "/".join(f"{r:+.2f}" for _, r in mp[grps][k][ln]["knots"]) + f" (tau {mp[grps][k][ln]['tau']:.2f})"
+            f"{k} {ln} " + ("{:+.2f} + {:.2f} x share".format(*mp[grps][k][ln]["share"]) if "share" in mp[grps][k][ln] else
+                            "/".join(f"{r:+.2f}" for _, r in mp[grps][k][ln]["knots"])) + f" (tau {mp[grps][k][ln]['tau']:.2f})"
             for k, ln in (("pts_pts", "0.5|0.5"), ("g_ast", "0.5|0.5"), ("ast_ast", "0.5|0.5"), ("sog_pts", "2.5|0.5"))
             if ln in mp.get(grps, {}).get(k, {})))
     pri = out["shrinkage"]["priors"]

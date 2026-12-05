@@ -2202,14 +2202,21 @@ def nhl_candidates(a):
                         if (x, lx) not in Ma or (y, ly) not in Mb or (x == y and lx == ly and pa == kb):
                             continue   # points + points at the same lines: once a pair
                         got = (pr.get(f"{x}_{y}") or {}).get(f"{lx}|{ly}")
-                        if not got or got[0] < a.mate_r or got[1] < a.nhl_own:
+                        if not got or got[1] < a.nhl_own:
+                            continue
+                        # the r at tonight's share of ice time together (scan.nhl_share_r; Max, 12-5: "yes" to the r
+                        # weighted toward recent games and a lower r for pairs who share only the power play)
+                        sa, sb = M["skaters"][pa], M["skaters"][pb]
+                        rt, rnote = scan.nhl_share_r(M, pa, pb, sa["grp"] + sb["grp"], f"{x}_{y}", f"{lx}|{ly}", got[0],
+                                                     sa["team"], sa["name"], sb["name"], getattr(a, "tonight", True))
+                        if rt < a.mate_r:
                             continue
                         L1, L2 = Ma[x, lx], Mb[y, ly]
-                        j = sgp.joint(got[0], L1["p"], L2["p"])
-                        mine.append((j / (L1["p"] * L2["p"]), pa, pb, L1, L2, got[0], got[1], j))
+                        j = sgp.joint(rt, L1["p"], L2["p"])
+                        mine.append((j / (L1["p"] * L2["p"]), pa, pb, L1, L2, rt, got[1], j, rnote))
                 if not mine:
                     SEEN_NHL["weak"] += 1
-                for lift, pa, pb, L1, L2, r, own, j in sorted(mine, key=lambda m: -m[0])[:a.per_pair]:
+                for lift, pa, pb, L1, L2, r, own, j, rnote in sorted(mine, key=lambda m: -m[0])[:a.per_pair]:
                     A, B = M["skaters"][pa]["name"], M["skaters"][pb]["name"]
                     last = lambda nm_: nm_.split()[-1]   # noqa: E731
                     # each leg names its skater, as the label does (Max, 12-4, Compare: this row's chips "1+ G", "1+ AST"
@@ -2218,7 +2225,8 @@ def nhl_candidates(a):
                     out.append({"key": f"{L1['id']},{L2['id']}", "tier": 1, "player": f"{A} + {B}", "id": f"{pa}+{pb}",
                                 "team": M["skaters"][pa]["team"], "starts": starts, "legs": [N1, N2],
                                 "label": f"{N1['text']} · {N2['text']}", "r": r, "own_r": own,
-                                "games": pair["n"], "together": why, "tonight": tonight, "tonight_ok": tn, "j": j, "forced": False,
+                                "games": pair["n"], "together": why, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None,
+                                "tonight_ok": tn, "j": j, "forced": False,
                                 "devig_r": sgp.devig_r(j, L1["p"], L2["p"]), "book": "kalshi", "event": game, "kind": "mates",
                                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})
     if a.nhl_max_fair:   # long shots: the r's least sure there, and a scan spent on them

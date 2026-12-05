@@ -1,5 +1,58 @@
 # Changes
 
+## 2026-12-05 session (NHL teammates: the r by how much a pair plays together)
+
+(Max, 12-5, after Compare's Lafreniere + Zibanejad and Arvidsson + Finnie cards, on two lines tonight but on one
+power-play unit: "yes" to weighting the r toward recent games and giving pairs who share only the power play a
+lower r.)
+
+**What was wrong.** A pair's r was shrunk toward one average for its positions and ice time, the same for
+linemates and for two skaters who are never on together. The NHL's shift charts (both seasons, every situation)
+show how much that matters: two forwards' own r (goal + assist, 40+ games together) runs 0.00 under 5% of their
+ice time together and 0.45 over 70%, about `0.60 x share`. Ice time adds nothing once the share is in (R² 0.212
+with or without it). On 2026-27's games the old r's put both legs hitting 7-10% too often for pairs rarely
+together and 13-22% too rarely for linemates; the new ones are within about 5% (goal + assist, 1+ point each),
+still a little low for heavy linemates. At 2+ points each: old +25% / -17%, new +7% / -6%. Not out of sample:
+both models were fitted on these seasons; the new one adds two numbers per kind of slip.
+
+- **`scripts/nhl_fetch_correlations.py`**: `shift_shares` reads each finished regular-season game's shift chart
+  (api.nhle.com, this season and last) once, and keeps each pair's seconds together and the lighter one's
+  seconds by season, and its last 10 games together, in `public/data/nhl_shift_shares.json` (new, about 4 MB;
+  the daily job adds the day's games). A game the NHL has posted no chart for (140 of 2026-27's first 463 on
+  12-5) is asked again for 7 days, then left out. `game_shares` (one chart), `pair_share` (both seasons weighted
+  as the r's games are, and lately). `build_teammates(logs, season, SH)`: each average is now `a + b x share`,
+  fitted per kind, lines and positions (`priors.values[..]["share"]`); each pair is shrunk toward it at its own
+  share, and carries `"share": [both seasons, last 10 games, games]`. A pair with no chart together keeps the
+  ice-time average. With the share in, the leftover spread between pairs (tau) falls to about 0.03, so a pair's
+  own games count for less than before. `--no-fetch` and `--moneypuck` read no charts.
+- **Tonight** (`nhl_tonight.py`): `unit(team, a, b)` gives (same line, same power-play unit) off Daily Faceoff's
+  page; `SHARE_RANGE`, the middle 80% of a pair's share in its last game by that status (12-5, all 32 teams: two
+  forwards on one line 50-88%, one line and one unit 72-94%, one unit only 5-38%, neither 0-15%; a forward with a
+  defenceman on one unit 26-66%, not 16-48%); `share_tonight` holds the pair's last-10-games share inside
+  tonight's range (the range's middle with none of its own), or, with the lines not read, takes the last 10
+  games as they are.
+- **`scan.py nhl_share_r`**: moves a pair's r by `b x (tonight's share - its usual share)`; a pair with no r of
+  its own gets `a + b x tonight's share`. Used by `nhl_mate_r` (Novig NHL teammates) and `scan_kalshi.py
+  nhl_candidates` (Kalshi and ProphetX NHL), before the `--mate-r` cut, so a pair on one power-play unit only now
+  usually falls under it. The note is added to the row's `tonight` ("r +0.43 → +0.35, 59% of ice time together
+  tonight (usually 72%)"), shown in the title of the slip's lines tag (`legtext.js nhlTonight`). A teammates file
+  without the share averages (before the daily job has run) leaves the r as it was.
+- What it does to 12-5's boards (live, the new file built here, not committed): the Kalshi NHL board 158 slips
+  (was 99); r's of established lines up (Nylander + Tavares were 0.27 at the old file, Laferriere + Kempe 0.24 →
+  0.57 on one line and unit tonight, Scheifele + Connor 2+ points each 0.67), pairs together lately but not over
+  the season up (Raymond + Copp 0.14 → 0.48, F1 tonight), Nylander + Tavares 0.43 → 0.35 (59% together lately).
+  The Novig NHL board's teammates 259 → 607 slips, median r 0.31: more linemate pairs clear the 0.20 cut, so its
+  pass asks Novig for more quotes. Brand-new line combinations (no games together) are priced at the linemates'
+  average for tonight's status (about 0.56 for one line and unit, points + points).
+
+Checked: `python3 scripts/nhl_tonight_check.py` (29 checks, new among them: `share_tonight`'s ranges, `nhl_share_r` with the
+lines read, one unit only, not read, an old file; `game_shares` on a stand-in chart, `pair_share`'s weights; the
+Kalshi board with share averages, one unit only under the cut, one line noted), PASS. `python -m py_compile` on
+every script. The calibration above (a script in the session's scratchpad, not in the repo). Live dry runs of the
+Kalshi and Novig NHL boards on the new file. Not checked: the daily job's own run (it builds the new file and the
+shares file on its first run, about 1,800 charts, about a minute); the tonight adjustment against results (there
+is no record of Daily Faceoff's past lines to test it on).
+
 ## 2026-12-05 session (NHL teammates: tonight's lines)
 
 (Max, 12-5, Compare's NHL card, Nylander + Tavares, Slafkovsky + Caufield, Landeskog + Nelson, Reinhart + Verhaeghe,

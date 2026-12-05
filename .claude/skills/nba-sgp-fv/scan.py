@@ -534,17 +534,54 @@ def nhl_line_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
-def nhl_mate_r(M, a, b, x, lx, y, ly):
-    """(r, games together) for A's leg with teammate B's: the pair's own
-    shrunk r when they have 40+ games together, else the average for their
-    positions at the lower of their ice times. (None, 0) with neither."""
+def nhl_share_r(M, ka, kb, grps, kind, lines, r, team, na, nb, tonight=True):
+    """(r, note) for skater ka's leg with kb's (data keys; names na, nb; positions grps, A's then B's) at
+    tonight's share of ice time together. A pair's r rises with that share (nhl_teammate_correlations.json's
+    averages: a + b x share, from the NHL's shift charts): r is moved by b x (tonight's share - the share
+    its games had). Tonight's share: the pair's last 10 games together, held inside the range for tonight's
+    lines (nhl_tonight.share_tonight); with the lines not read, the last 10 games alone (Max, 12-5: "yes" to
+    weighting the r toward recent games and giving pairs who share only the power play a lower r). r None:
+    the average at tonight's share, for a pair with no r of its own. The r as given, and no note, without
+    a share average in the file (a file from before 12-5) or a share to move from."""
+    prior = ((M["priors"]["values"].get(grps) or {}).get(kind) or {}).get(lines) or {}
+    if "share" not in prior:
+        return r, None
+    a0, b = prior["share"]
+    usual, recent, _ = (M["pairs"].get(f"{ka}>{kb}") or {}).get("share") or (None, None, 0)
+    u = nhl_tonight.unit(team, na, nb) if tonight else None
+    st = nhl_tonight.share_tonight(grps, u, recent, usual)
+    if st is None:
+        return r, None
+    if r is None:
+        new = a0 + b * st
+    elif usual is None:
+        return r, None
+    else:
+        new = r + b * (st - usual)
+    new = round(min(max(new, -0.2), 0.8), 4)
+    was = "" if r is None else f"r {r:+.2f} → {new:+.2f}, "
+    note = f"{was}{st:.0%} of ice time together tonight" + (f" (usually {usual:.0%})" if usual is not None else "")
+    return new, note
+
+
+def nhl_mate_r(M, a, b, x, lx, y, ly, team=None, tonight=True):
+    """(r, games together, note) for A's leg with teammate B's: the pair's own
+    shrunk r when they have 15+ games together, else the average for their
+    positions, each at tonight's share of ice time together (nhl_share_r). Without
+    a share average in the file: the average at the lower of their ice times, as
+    before 12-5. (None, 0, None) with neither."""
     kind, lines = f"{x}_{y}", f"{lx}|{ly}"
+    grps = a["grp"] + b["grp"]
     pair = M["pairs"].get(f"{a['key']}>{b['key']}") or {}
     own = (pair.get(kind) or {}).get(lines)
+    r, note = nhl_share_r(M, a["key"], b["key"], grps, kind, lines, own[0] if own else None, team or a.get("team_abbr"),
+                          a["name"], b["name"], tonight)
     if own:
-        return own[0], pair["n"]
-    prior = ((M["priors"]["values"].get(a["grp"] + b["grp"]) or {}).get(kind) or {}).get(lines)
-    return (price.interp(prior["knots"], min(a["toi_mean"], b["toi_mean"])), 0) if prior else (None, 0)
+        return r, pair["n"], note
+    if r is not None:
+        return r, 0, note
+    prior = ((M["priors"]["values"].get(grps) or {}).get(kind) or {}).get(lines)
+    return (price.interp(prior["knots"], min(a["toi_mean"], b["toi_mean"])), 0, None) if prior else (None, 0, None)
 
 
 def nhl_mate_candidates(markets, d, a):
@@ -594,7 +631,7 @@ def nhl_mate_candidates(markets, d, a):
                 for x, y in NHL_MATE_KINDS:
                     if x not in ma or y not in mb or (x == y and k < i):
                         continue
-                    r, n = nhl_mate_r(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"])
+                    r, n, rnote = nhl_mate_r(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"], tonight=getattr(a, "tonight", True))
                     if r is None or r < a.mate_r:
                         continue
                     la, lb = leg(x, ma[x], 1), leg(y, mb[y], 1)
@@ -606,7 +643,7 @@ def nhl_mate_candidates(markets, d, a):
                                  "id": pa["athlete_id"], "team": pa.get("team_abbr") or "", "starts": starts,
                                  "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
                                  "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                                 "games": n, "tonight": tonight, "tonight_ok": tn,
+                                 "games": n, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None, "tonight_ok": tn,
                                  "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
             out += sorted(mine, key=lambda c: -c["r"])[:a.per]
     out.sort(key=lambda c: -c["r"])

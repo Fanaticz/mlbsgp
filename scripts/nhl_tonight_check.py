@@ -150,11 +150,81 @@ else:
     cs, _ = scan_kalshi.nhl_candidates(A)
     ok(cs and all(c["tonight"] == "tonight's lines not read" for c in cs), f"lines not read: kept as before ({len(cs)} slips)")
 
+    # with the 12-5 share averages in the file: one power-play unit only tonight moves the r under the cut
+    import scan  # noqa: E402
+    Ms = json.loads(json.dumps(M))
+    for g in Ms["priors"]["values"].values():
+        for k in g.values():
+            for v in k.values():
+                v["share"] = [0.0, 0.6]
+    for pk in (f"{keys['William Nylander']}>{keys['John Tavares']}", f"{keys['John Tavares']}>{keys['William Nylander']}"):
+        Ms["pairs"][pk]["share"] = [0.72, 0.75, 80]
+    tmpf = os.path.join(os.environ["NBA_DATA_DIR"], "mates.json")
+    json.dump(Ms, open(tmpf, "w"))
+    old_path, scan.NHL_MATES = scan.NHL_MATES, tmpf
+    reset()
+    PAGES[TOR] = page({"f1": ["John Tavares"], "f2": ["William Nylander"], "pp1": ["John Tavares", "William Nylander"]})
+    cs, _ = scan_kalshi.nhl_candidates(A)
+    ok(cs == [], f"one power-play unit only, r moved to 38% together: under the cut ({len(cs)} slips)")
+    reset()
+    PAGES[TOR] = page({"f2": ["John Tavares", "William Nylander"]})
+    cs, _ = scan_kalshi.nhl_candidates(A)
+    ok(cs and all("% of ice time together tonight (usually 72%)" in c["tonight"] for c in cs),
+       f"one line tonight: the r moved to their last 10 games' share, noted ({cs[0]['tonight'] if cs else ''})")
+    scan.NHL_MATES = old_path
+
     A.tonight = False
     PAGES[TOR] = page({"f1": ["John Tavares"], "f2": ["William Nylander"]})
     reset()
     cs, _ = scan_kalshi.nhl_candidates(A)
     ok(cs and all(c["tonight"] is None for c in cs), f"--no-tonight: the season's lines alone ({len(cs)} slips)")
+
+# 4. tonight's share of ice time together, and the r moved to it (scan.nhl_share_r)
+import scan  # noqa: E402
+st = nhl_tonight.share_tonight
+ok(st("FF", (True, False), 0.95, 0.7) == 0.88, "a pair's recent share held inside tonight's range (line, above it)")
+ok(st("FF", (False, True), 0.75, 0.7) == 0.38, "linemates lately on one power-play unit only tonight: held down to its range")
+ok(st("FF", (True, True), 0.80, 0.7) == 0.80, "inside the range: the pair's own recent share")
+ok(abs(st("DF", (False, True), None, None) - 0.46) < 1e-9, "no share of its own: the middle of tonight's range")
+ok(st("FF", None, 0.55, 0.7) == 0.55 and st("FF", None, None, 0.7) == 0.7, "lines not read: the last 10 games, else the usual share")
+Mf = {"priors": {"values": {"FF": {"g_ast": {"0.5|0.5": {"knots": [[15, 0.12]], "share": [0.0, 0.6]}}}}},
+      "pairs": {"a|F>b|F": {"n": 60, "share": [0.70, 0.75, 60], "g_ast": {"0.5|0.5": [0.40, 0.5, 0.1, 0.3, 0.4]}}}}
+reset()
+PAGES[TOR] = page({"f1": ["Al A"], "f2": ["Bo B"], "pp1": ["Al A", "Bo B"]})
+r, note = scan.nhl_share_r(Mf, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B")
+ok(abs(r - (0.40 + 0.6 * (0.38 - 0.70))) < 1e-4 and "38% of ice time together tonight (usually 70%)" in note,
+   f"power-play unit only tonight: r 0.40 -> {r} ({note})")
+PAGES[TOR] = page({"f1": ["Al A", "Bo B"]})
+reset()
+r, note = scan.nhl_share_r(Mf, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B")
+ok(abs(r - (0.40 + 0.6 * (0.75 - 0.70))) < 1e-4, f"one line tonight: their last 10 games' share: r {r}")
+reset()
+PAGES.pop(TOR, None)
+r, _ = scan.nhl_share_r(Mf, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B")
+ok(abs(r - 0.43) < 1e-4, f"lines not read: the last 10 games: r {r}")
+r, note = scan.nhl_share_r(Mf, "c|F", "d|F", "FF", "g_ast", "0.5|0.5", None, "TOR", "Cy C", "Di D")
+ok(r is None and note is None, "no r of its own, no share and no lines: left to the ice-time average")
+Mold = {"priors": {"values": {"FF": {"g_ast": {"0.5|0.5": {"knots": [[15, 0.12]]}}}}}, "pairs": Mf["pairs"]}
+ok(scan.nhl_share_r(Mold, "a|F", "b|F", "FF", "g_ast", "0.5|0.5", 0.40, "TOR", "Al A", "Bo B") == (0.40, None),
+   "a teammates file from before 12-5 (no share averages): the r as it was")
+
+# 5. the nightly script's shares off a shift chart (nhl_fetch_correlations.game_shares, pair_share)
+sys.path.insert(0, HERE)
+try:
+    import nhl_fetch_correlations as NF
+except ImportError as e:   # numpy / requests missing here: CI has them
+    print(f"skip the shift-chart part ({e})")
+else:
+    sh = lambda pid, team, per, a_, b_: {"typeCode": 517, "playerId": pid, "teamAbbrev": team, "period": per,  # noqa: E731
+                                        "startTime": a_, "endTime": b_}
+    rows = [sh(1, "TOR", 1, "00:00", "06:00"), sh(1, "TOR", 2, "00:00", "06:00"),      # A: 12 minutes
+            sh(2, "TOR", 1, "03:00", "09:00"), sh(2, "TOR", 2, "00:00", "08:00"),      # B: 14, 3 + 6 with A
+            sh(3, "TOR", 1, "10:00", "15:00"), sh(3, "BOS", 1, "00:00", "20:00")]     # C: 5 (under 10), a BOS skater
+    got = NF.game_shares(rows, {"1": "a|F", "2": "b|F", "3": "c|F"})
+    ok(got == [("a|F", "b|F", 540, 720)], f"one game: seconds together and the lighter one's seconds {got}")
+    SHk = {"pairs": {"a|F|b|F": {"s": {"2026": [540, 720, 1], "2025": [0, 720, 1]}, "r": [[2026020001, 540, 720]]}}}
+    ps = NF.pair_share(SHk, "b|F", "a|F", 2026)   # either order: the key is the two sorted
+    ok(ps == (round(540 / (720 + 0.7 * 720), 3), 0.75, 2), f"both seasons weighted as the r's games are, and lately: {ps}")
 
 print("FAIL: " + "; ".join(FAILS) if FAILS else "PASS")
 sys.exit(1 if FAILS else 0)
