@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-05 session (Paper bets: open and settled as sortable tables)
+
+(Max, 12-5: "I want to be able to sort paper trader bets. Like in a table. To see big wins, etc. right now, too much
+data. Open bets and settled")
+
+The paper page showed each ticket as a card: its label, a line of figures, and the EV trail, newest settled first
+and no way to reorder. Now Open and Settled are tables, one row a ticket.
+
+- **`public/paper.html`** only. `tables()` builds both, called from `render`; the old `tk` card builder is gone.
+- **Columns.** Open: Slip, Start, Pays, EV (taken), Now (EV at the last price, with the ▲/▼ move chip), Stake, To
+  win, ↻. Settled: Slip, Settled, Pays, EV, Stake, Profit (won green, lost red, void grey), CLV. The slip cell holds
+  the book tag, the player, the sport, the label, and the game, start and payout in small type. On a phone (under
+  600px) Start / Settled, Pays, To win and CLV are hidden; the slip cell still says the start and payout.
+- **Sort.** Tap a column head (first tap sorts the way you'd want: biggest first for money and EV, soonest first
+  for Start; a second tap flips it), or use the Sort box and ▲/▼ beside each table's heading. Open's default is
+  Start, soonest first; Settled's is Settled, newest first. Profit, biggest first, is the big wins. The choice is
+  kept in the browser (`paperSort` in localStorage). A ticket with no value for the column (no reprice yet, no CLV)
+  goes last either way.
+- **Filter.** A bar above Open: book, sport (the sports there are tickets for), and a search on player, leg or game.
+  It narrows both tables. Settled also has All results / Won / Lost / Void. Each heading sums what is shown: open
+  count, at risk, to win; settled count, W–L–V and profit.
+- **Less on screen.** The trail, the floor, when it was taken and settled, the box-score figures and the note are in
+  `detail(k)`, opened by tapping the row (kept open across the 30-second refresh). Settled shows 50 rows, then
+  "Show all N".
+- Unchanged: the server, `paperTrade.js`, the cards, the book/sport split, the passes, the rules, ↻ and Reprice all.
+  The page still gets the latest 300 tickets from `view()`; the CSV has every ticket of the run.
+
+Checked: `node scripts/paper_check.js` (ALL PAPER CHECKS PASS; no database part, no PAPER_PG). The page in Chromium
+at 900px and 390px wide with 70 stand-in tickets (`/api/paper` answered by the script): Profit sorts +$1,702,
++$1,662, +$1,400 first; a row tap opens its detail; Lost only, a player search, Show all (62) and Open by EV now all
+work; no console errors. Not checked: on Max's phone with the live account.
+
 ## 2026-12-05 session (Compare: one NHL card per line)
 
 (Max, 12-5, after the cap per line below: "Group them like that. Like the headers.")
