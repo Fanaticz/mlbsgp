@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-05 session (Compare: Polymarket's Bet on a slip another book found)
+
+(Max, 12-5, after the link fix: "Still no link. Don't see a way to bet with poly either on that SGP", then "I refreshed
+and it worked. But doesn't let me bet through site".)
+
+**Why there was no Bet button.** Compare's Bet button for Kalshi and Polymarket buys a row on that book's own board
+(`/api/nba/poly-bet` takes the board and the row's key). Zach Edey's 10+ PTS · 10+ REB had a Polymarket price only
+from Fetch PM on the Novig slip (`scan_books.on_polymarket`), kept by the legs' signature with no Polymarket row
+behind it. The Polymarket board's own pass hadn't found that slip, so the page fell back to the "I bet" note.
+
+- **`scan_books.py`** `on_polymarket`: the price comes back with `legs`, the Polymarket markets and sides it asked.
+- **`server.js`** `nvPolyAdopt(league, row, e)`, called from `nvBooksFetch`: a Polymarket price asked off another
+  book's NBA slip puts that slip on the Polymarket NBA board (`kalshipolynbaall`) as a row of its own. Its key is
+  `pm:` plus the market slugs, and the row is marked `adopted` with the board it came from. The row is the asking row
+  with Polymarket's markets for its legs (each leg keeps its Novig id as `nv`, so the line on Compare stays one
+  line), and its price and EV are worked out at the asking row's fair value. Compare's Polymarket price then names
+  that board and key (`/api/nba/best`), and the usual Bet button shows. Only slips that `scan_polymarket.place`
+  re-reads the way it re-reads its own NBA rows are added: one player's props, every leg an Over (its NBA re-read has
+  no Under), two legs with their r or three with their three r's, and a fair value. Others keep the price and link
+  with no Bet button. A row the board's own pass priced is never replaced. The next pass of that board that runs to
+  its end takes the added row off unless the pass finds the slip itself. Not added to `seen`, so the paper account
+  doesn't count it.
+- The Bet itself is unchanged: `scan_polymarket.place` reads every leg again and buys only at the price shown or
+  better (within 1%) and above fair. The server's wrong-side switch still applies.
+
+**Checked**: new `node scripts/poly_adopt_e2e.js`. It runs a real server with the stand-in scripts and a saved
+Novig NBA board. Fetch PM on the Novig slip puts it on the Polymarket board. Compare's Polymarket price names that
+board and key, keeps the game's link, and the fair value stays the Novig row's. Polymarket's Bet passes
+`scan_polymarket.py --bet` the Polymarket markets, both bought. An Under slip keeps its price with no board row.
+The stand-in (`scripts/fixtures/kalshi_group_stub.py`) answers `scan_books.py` with a file's contents and logs a
+bet's legs. `scan_polymarket.reprice` ran by hand on a row built this way, with Polymarket and Novig faked: it
+re-reads both legs and the slip's chance. Also PASS: `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`kalshi_shard_check.py`, `bet_books_e2e.js`, `paper_check.js`, `pikkit_sync_check.js`, `py_compile`.
+**Not checked**: a real Polymarket bet on such a row; the live server. NFL, CBB and CFB slips are not added: their
+Polymarket re-read keeps each leg's source and side, which another book's row does not carry in the same form.
+
 ## 2026-12-05 session (Compare: "no connection" after Fetch PM; Polymarket's price as a link)
 
 (Max, 12-5, Compare, Zach Edey 10+ PTS · 10+ REB opened: "No connection? Also, poly isn't a link".)

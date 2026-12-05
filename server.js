@@ -7657,12 +7657,43 @@ function nvBooksFetch(league, wide, key, reply, acct) {
           nvSaveBoards();
         }
       }
+      if (book !== 'polymarket') nvPolyAdopt(league, row, r.books.polymarket);
       // a slip with no signature (a leg Novig has no id for, on a slip that is not one player's props) keeps nothing: the answer still shows now
       const served = Object.assign({}, nvServe(league, row, true));
       if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
       finish(200, { row: served, own: ownWhy, asked: ask, now: Date.now() });
     });
   });
+}
+// A Polymarket price asked off another book's NBA slip (Fetch PM on a Novig, Kalshi or ProphetX row), put on the
+// Polymarket NBA board as a row of its own, so Compare's Bet button can buy it (Max, 12-5: "Don't see a way to bet with
+// poly either on that SGP ... doesn't let me bet through site"). The Bet button needs a row on a Polymarket board: before
+// this only a slip that board's own pass had found could be bought. The row is the asking row with Polymarket's
+// markets for its legs (scan_books.on_polymarket's legs), at the price just asked. Only what scan_polymarket's Bet
+// re-reads the same way as its own NBA rows: one player's props, every leg an Over (its NBA re-read has no Under), two
+// legs with their r or three with their three r's, and a fair value. The Bet still reads every leg again and buys only
+// at the price shown or better and above fair (scan_polymarket.place). The board's next pass that runs to its end takes
+// it off unless it finds the slip itself.
+function nvPolyAdopt(league, row, e) {
+  if (!e || !(e.x > 1) || e.via || !Array.isArray(e.legs) || nvPoly(league) || NV_PY_LEAGUE(league) !== 'nba' || !row) return;
+  const legs = row.legs || [], n = legs.length, j = row.j;
+  if (e.legs.length !== n || !e.legs.every(L => L && typeof L.id === 'string' && L.id && !L.sell)) return;
+  if (['mates', 'mate', 'game'].includes(row.kind) || String(row.player || '').includes(' + ') || !(j > 0 && j < 1)) return;
+  if (!legs.every(L => NV_XPROPS.has(L.stat) && Number.isFinite(L.line) && nvLegSide(L) !== 'under')) return;
+  if (n === 2 ? !Number.isFinite(row.r) : !(n === 3 && Array.isArray(row.rs) && row.rs.length === 3)) return;
+  const board = NV_BEST.nba.polymarket, B = nvBoard(`${board}:0`), own = nvBook4(league);
+  const key = 'pm:' + e.legs.map(L => L.id).join(','), had = B.rows.get(key);
+  const at = (e.at || Date.now() / 1000);
+  if (had && !had.adopted) return;   // the board's own pass has this slip: its row is the one bought
+  const x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25;
+  const pm = Object.assign({}, row, {
+    key, type: 'row', book: 'polymarket', adopted: league,
+    legs: legs.map((L, i) => Object.assign({}, L, { id: e.legs[i].id, sell: false, nv: own === 'novig' ? L.id : L.nv })),
+    slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at, url: e.url || null, fair_x: 1 / j,
+    novig_x: own === 'novig' ? row.slip_x : row.novig_x });
+  for (const k of ['combo', 'kalshi_x', 'kalshi_ev', 'kalshi_qk', 'kalshi_why', 'kalshi_url', 'kalshi_at', 'quote']) delete pm[k];
+  B.rows.set(key, pm);
+  nvSaveBoards();
 }
 app.post('/api/nba/books-fetch', (req, res) => {
   if (!nvBetsAuth(req, res)) return;

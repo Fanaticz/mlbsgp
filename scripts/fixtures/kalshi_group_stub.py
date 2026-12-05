@@ -10,7 +10,8 @@
 #   scan_kalshi.py --positions   [] (nothing held); with STUB_BETS (a file), one combo per --bet run when it
 #                                begins, given STUB_POS_SECS seconds later (a slow read, to have one under way when a bet goes in)
 #   --requote, scan_books.py     a refusal, and no other book's price (with STUB_REQUOTE=x: --requote prices the slip at x);
-#                                scan_books.py takes 3 s while the file STUB_LOG + ".slow" is there (a slow Fetch PM)
+#                                scan_books.py takes 3 s while the file STUB_LOG + ".slow" is there (a slow Fetch PM),
+#                                and answers that file's contents while STUB_LOG + ".books" is there (scripts/poly_adopt_e2e.js)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a build (the NBA scan is one board since 12-4: its events name no
 #                                board, its rows their build; keys still start with the old board's name), keyed by the
@@ -56,10 +57,14 @@ elif script == "scan_books.py" or "--requote" in args:
     note()
     if script == "scan_books.py" and log and os.path.exists(log + ".slow"):
         time.sleep(3)
+    if script == "scan_books.py" and log and os.path.exists(log + ".books"):
+        print(open(log + ".books").read().strip())
+        sys.exit(0)
     print(json.dumps({"books": {}} if script == "scan_books.py" else {"error": "stub: no requote"}))
 elif "--bet" in args:
-    stake = json.load(sys.stdin).get("stake")
-    note(stdin=stake)
+    got = json.load(sys.stdin)
+    stake = got.get("stake")
+    note(stdin=stake, legs=[[L.get("id"), bool(L.get("sell"))] for L in (got.get("row") or {}).get("legs") or []])
     if os.environ.get("STUB_BETS"):
         with open(os.environ["STUB_BETS"], "a") as f:
             f.write(f"{acct or 'owner'}\n")

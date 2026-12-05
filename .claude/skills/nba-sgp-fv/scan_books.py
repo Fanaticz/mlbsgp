@@ -374,7 +374,9 @@ def on_polymarket(row, own, gen, find):
     p, why = P.ask({"legs": legs}, argparse.Namespace(stake=ASK.stake, wait=ASK.wait, polls=1))
     if not p:
         raise No("Polymarket: " + str(why or "no maker answered"))
-    return dict({"x": P.slip_x(p)}, **({"url": url} if url else {}))
+    # legs: the markets and sides asked, so the server can put a slip asked off another book's row on Polymarket's own
+    # board, where the Bet button buys it (Max, 12-5: "doesn't let me bet through site")
+    return dict({"x": P.slip_x(p), "legs": legs}, **({"url": url} if url else {}))
 
 
 def on_prophetx(row, own, gen, find):
