@@ -199,6 +199,24 @@ SHARE_RANGE = {("FF", True, True): (0.72, 0.94), ("FF", True, False): (0.50, 0.8
                ("DF", False, True): (0.26, 0.66), ("DF", False, False): (0.16, 0.48)}
 
 
+def line_of(team, a, b, now=None):
+    """The line a and b play on together tonight, as Compare groups slips by it (Max, 12-5: "Group by lines"):
+    "TB F2" for one forward line or defence pair, else "TB PP1" for one power-play unit, else None (the lines not
+    read or too old, a skater not on them, or the two on neither together)."""
+    L = lines(team)
+    now = now or time.time()
+    if not L or (L.get("updated") and now - L["updated"] > STALE_H * 3600):
+        return None
+    pa, pb = _who(L, a), _who(L, b)
+    if not pa or not pb:
+        return None
+    if pa["ev"] and pa["ev"] == pb["ev"]:
+        return f"{team} {pa['ev'].upper()}"
+    if pa["pp"] and pa["pp"] == pb["pp"]:
+        return f"{team} {pa['pp'].upper()}"
+    return None
+
+
 def unit(team, a, b, now=None):
     """(same line or defence pair, same power-play unit) for a and b on tonight's lines, or None: the lines not
     read or too old, or either skater not on them."""

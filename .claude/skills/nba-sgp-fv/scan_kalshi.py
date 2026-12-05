@@ -2236,6 +2236,9 @@ def nhl_candidates(a):
                     SEEN_NHL["split"] += 1
                     print(f"NHL: {M['skaters'][ka]['name']} + {M['skaters'][kb]['name']} dropped: {tonight}", file=sys.stderr)
                     continue
+                # the line they share tonight ("TB F2"): Compare caps the stake of a line's slips together (Max, 12-5)
+                tline = (nhl_tonight.line_of(M["skaters"][ka]["team"], M["skaters"][ka]["name"], M["skaters"][kb]["name"])
+                         if getattr(a, "tonight", True) and tn is not None else None)
                 mine = []
                 for (pa, Ma), (pb, Mb) in (((ka, la_), (kb, lb_)), ((kb, lb_), (ka, la_))):
                     pr = M["pairs"].get(f"{pa}>{pb}") or {}
@@ -2267,7 +2270,7 @@ def nhl_candidates(a):
                                 "team": M["skaters"][pa]["team"], "starts": starts, "legs": [N1, N2],
                                 "label": f"{N1['text']} · {N2['text']}", "r": r, "own_r": own,
                                 "games": pair["n"], "together": why, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None,
-                                "tonight_ok": tn, "j": j, "forced": False,
+                                "tonight_ok": tn, "nhl_line": tline, "j": j, "forced": False,
                                 "devig_r": sgp.devig_r(j, L1["p"], L2["p"]), "book": "kalshi", "event": game, "kind": "mates",
                                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})
     if a.nhl_max_fair:   # long shots: the r's least sure there, and a scan spent on them

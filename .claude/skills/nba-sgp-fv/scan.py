@@ -628,6 +628,9 @@ def nhl_mate_candidates(markets, d, a):
                 tn, tonight = apart[pk]
                 if tn is False:
                     continue
+                # the line they share tonight ("TB F2"): Compare caps the stake of a line's slips together (Max, 12-5)
+                tline = (nhl_tonight.line_of(pa.get("team_abbr"), pa["name"], pb["name"])
+                         if getattr(a, "tonight", True) and tn is not None else None)
                 for x, y in NHL_MATE_KINDS:
                     if x not in ma or y not in mb or (x == y and k < i):
                         continue
@@ -644,7 +647,7 @@ def nhl_mate_candidates(markets, d, a):
                                  "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
                                  "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
                                  "games": n, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None, "tonight_ok": tn,
-                                 "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+                                 "nhl_line": tline, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
             out += sorted(mine, key=lambda c: -c["r"])[:a.per]
     out.sort(key=lambda c: -c["r"])
     return out[:a.max] if a.max else out

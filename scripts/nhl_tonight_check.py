@@ -81,6 +81,11 @@ t, why = nhl_tonight.together("TOR", "Nobody Here", "John Tavares")
 ok(t is False and "not in the lineup" in why, f"one not on the page: {why}")
 t, why = nhl_tonight.together("TOR", "Juraj Slafkovský", "John Tavares")
 ok(t is False, "accents read as the page's spelling would be (not on this page: False)")
+lo = nhl_tonight.line_of
+ok(lo("TOR", "William Nylander", "John Tavares") == "TOR F2", "line_of: one line, 'TOR F2'")
+ok(lo("TOR", "Auston Matthews", "Morgan Rielly") == "TOR PP1", "line_of: one power-play unit only, 'TOR PP1'")
+ok(lo("TOR", "Auston Matthews", "William Nylander") is None and lo("TOR", "Nobody Here", "John Tavares") is None,
+   "line_of: apart, or one not on the page: None")
 t, why = nhl_tonight.together("XXX", "A B", "C D")
 ok(t is None, f"an unknown team is not judged: {why}")
 
@@ -139,6 +144,8 @@ else:
     PAGES[TOR] = page({"f2": ["John Tavares", "William Nylander"], "pp1": ["John Tavares"], "pp2": ["William Nylander"]})
     cs, _ = scan_kalshi.nhl_candidates(A)
     ok(cs and all(c["tonight"].startswith("F2 tonight") and c["tonight_ok"] is True for c in cs), f"together tonight: {len(cs)} slips, '{cs[0]['tonight'] if cs else ''}'")
+    # the line they share, for Compare's cap per line (Max, 12-5: "Group by lines")
+    ok(cs and all(c["nhl_line"] == "TOR F2" for c in cs), f"each slip names its line: {[c.get('nhl_line') for c in cs]}")
 
     reset()
     PAGES[TOR] = page({"f1": ["John Tavares"], "f2": ["William Nylander"], "pp1": ["John Tavares"], "pp2": ["William Nylander"]})
@@ -148,7 +155,8 @@ else:
     reset()
     PAGES.pop(TOR, None)
     cs, _ = scan_kalshi.nhl_candidates(A)
-    ok(cs and all(c["tonight"] == "tonight's lines not read" for c in cs), f"lines not read: kept as before ({len(cs)} slips)")
+    ok(cs and all(c["tonight"].startswith("tonight's lines not read") and c["nhl_line"] is None for c in cs),
+       f"lines not read: kept as before, no line ({len(cs)} slips) {[c['tonight'] for c in cs]}")
 
     # with the 12-5 share averages in the file: one power-play unit only tonight moves the r under the cut
     import scan  # noqa: E402
@@ -159,13 +167,17 @@ else:
                 v["share"] = [0.0, 0.6]
     for pk in (f"{keys['William Nylander']}>{keys['John Tavares']}", f"{keys['John Tavares']}>{keys['William Nylander']}"):
         Ms["pairs"][pk]["share"] = [0.72, 0.75, 80]
+        for kind, v in Ms["pairs"][pk].items():
+            if isinstance(v, dict):
+                for ln in v:
+                    v[ln][0], v[ln][1] = 0.30, 0.30
     tmpf = os.path.join(os.environ["NBA_DATA_DIR"], "mates.json")
     json.dump(Ms, open(tmpf, "w"))
     old_path, scan.NHL_MATES = scan.NHL_MATES, tmpf
     reset()
     PAGES[TOR] = page({"f1": ["John Tavares"], "f2": ["William Nylander"], "pp1": ["John Tavares", "William Nylander"]})
     cs, _ = scan_kalshi.nhl_candidates(A)
-    ok(cs == [], f"one power-play unit only, r moved to 38% together: under the cut ({len(cs)} slips)")
+    ok(cs == [], f"one power-play unit only, r moved to 38% together: under the cut ({len(cs)} slips) {[(c['tonight'], round(c['r'], 2)) for c in cs]}")
     reset()
     PAGES[TOR] = page({"f2": ["John Tavares", "William Nylander"]})
     cs, _ = scan_kalshi.nhl_candidates(A)
@@ -177,7 +189,8 @@ else:
     PAGES[TOR] = page({"f1": ["John Tavares"], "f2": ["William Nylander"]})
     reset()
     cs, _ = scan_kalshi.nhl_candidates(A)
-    ok(cs and all(c["tonight"] is None for c in cs), f"--no-tonight: the season's lines alone ({len(cs)} slips)")
+    ok(cs and all(c["tonight_ok"] is None and c["nhl_line"] is None and "Daily Faceoff" not in (c["tonight"] or "") for c in cs),
+       f"--no-tonight: Daily Faceoff not read, no line ({len(cs)} slips) {[c['tonight'] for c in cs]}")
 
 # 4. tonight's share of ice time together, and the r moved to it (scan.nhl_share_r)
 import scan  # noqa: E402

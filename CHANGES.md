@@ -1,5 +1,59 @@
 # Changes
 
+## 2026-12-05 session (Compare: NHL stakes capped per line)
+
+(Max, 12-5, Compare's NHL cards at +16% to +67%: "All of these hockey plays seem to good to be true", then, on two
+fixes offered, "#2 - yes" to capping the total stake per forward line, then "Group by lines. L1 (or whatever it's
+called, not a hockey guy) - whatever the line.")
+
+**Why the plays look so good.** Checked before changing anything, live on 12-5's Kalshi NHL board (60 slips):
+- The legs are not the gap. Each leg's fair value (Novig's book, devigged worst case) against Kalshi's own price on
+  the same leg alone, all 120 legs: 0.1 points apart on average, +0.5% a slip. Kalshi's fee is in the EV already.
+- The correlation is the gap, and it holds up. Our joint chance is about 1.6x "unrelated" on the median slip;
+  Kalshi's combo prices sit much nearer 1.0x. Against every forward pair's games, both seasons (about 240,000 pair
+  games): how often both legs hit came out at 1.00-1.03x the model's figure in every band of r (r 0.6 and up: 1.03x,
+  the model a little low), 2026-27's games alone the same. Not out of sample: the r's are fitted on these games,
+  though each pair's own games carry 1-5% of its r (the rest is the a + b x share average).
+- The soft spot: depth skaters' legs. The exchanges price Girgensons 27%, Mikheyev 30%, Gourde 31% for a point and
+  J.T. Miller 28% for a goal. Their games say 18% (22 games), 22% (27), 20% (10) and 21% (96, both seasons).
+  Girgensons + Mikheyev is +66% at the exchanges' legs, about +15% at their own rates. Not changed (Max took #2 only).
+- The real risk: one line, several slips. TB's second line had three cards (Girgensons + Mikheyev $448, Girgensons
+  + Gourde $331, Mikheyev + Gourde $245), each sized as if it were the only bet: $1,024 on one line's night.
+
+**What changed.**
+- **`nhl_tonight.py line_of(team, a, b)`**, new: the line two skaters share tonight on Daily Faceoff's page,
+  "TB F2" (one forward line or defence pair), else "TB PP1" (one power-play unit only), else None (lines not read or
+  over 5 days old, a skater not on them, apart).
+- **`scan_kalshi.py nhl_candidates`** (Kalshi and ProphetX NHL) and **`scan.py nhl_mate_candidates`** (Novig NHL
+  teammates) put it on each slip as `nhl_line` (None with `--no-tonight`). 12-5 live: 59 of the Kalshi board's 60
+  slips have one (Fiala + Clarke, a forward with a defenceman on two units, has none).
+- **`public/best.html`** (Compare, NHL only): `setLines` makes each line a group: the cards whose slips carry the same
+  `nhl_line`. A card with no line joins the cards it shares a skater with on its team (the lines not read, a row
+  from before this change). A group of two or more cards may hold, in all, `LINE_CAP` (1.25) x its largest QK.
+  `onAny` counts what is in on the group: every Kalshi / Polymarket position, noted bet and imported bet that names
+  two of its skaters (so Point + Carlson, PP1, is not counted on TB's F1, though Point is on both). `roomOf` (the
+  stake box and Bet button) and `moneyLine` (the card's header) take the smaller of the card's own room and the
+  line's: "Nothing in yet · QK $111 · F2 line $443 of $554", or "line full" once the line is spent. The line tag's
+  title lists the cards' skaters and the cap. The Bet size column still shows each slip's own QK.
+- Why 1.25: Kelly growth with the slips bought together (2M simulated games off the pairs' r's and the legs'
+  chances). TB F2's three: $513 together against $437 for the best alone and $975 for the three each alone (1.17x).
+  WPG's Scheifele + Vilardi with Scheifele + Connor (one leg shared): 1.12-1.17x. Two slips that only swap the goal
+  and the assist (Dvorak + Foerster both ways) share less, about 1.85x, so 1.25 is tight there. The r between two
+  skaters who are not a slip's pair (Vilardi's assists with Connor's, 0.40) was assumed, not measured.
+- The Kalshi, Novig and ProphetX NHL tabs (`nba_scan.html`) are not changed: their QK is each slip's own.
+
+Checked: `node scripts/compare_line_cap_check.js` (new: Compare in Chromium off stand-in boards and positions: each
+card's QK and its line's cap, a card with no line joining F2 through Mikheyev, F1 and PP1 apart, the lines-not-read
+fallback by shared skater and team, $100 / a full QK / over the cap on F2 and what the other cards may still take, the
+stake box and Bet button at what is left, a PP1 bet leaving F1 alone, NBA untouched), ALL COMPARE LINE CAP CHECKS PASS.
+`python3 scripts/nhl_tonight_check.py`, PASS: new, `line_of` on the stand-in page and `nhl_line` on the board's slips.
+Three of its checks failed before this change too: they read the live teammates file, and since the daily job added
+the ice-time shares the r moves to the last 10 games even with the lines unread (as designed), and Nylander +
+Tavares's r rose 0.27 -> 0.43, over the power-play-only cut. The checks now expect the note after "lines not read",
+and pin the pair's r in the stand-in file. `kalshi_group_e2e.js`, `kalshi_group_check.js`, `kalshi_shard_check.py`,
+`poly_adopt_e2e.js`: PASS (the two e2e checks need `npm ci` first). `python -m py_compile` on every script. Live,
+12-5 afternoon: `scan_kalshi.py --league nhl --dry` with the lines tagged (above). Not checked: Compare on a phone; the
+Novig NHL board's `nhl_line` live (same function, its check is the Kalshi board's); the 1.25 against results.
 ## 2026-12-05 session (Novig and Kalshi boards: 10+ lines held to the double-double too)
 
 Max, 12-5, after the Polymarket hold below: asked whether the Novig board and the Kalshi board's 15% floor should
