@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""leg_refresh.py, every leg priced again each minute (Max, 12-5: "What if we just updated every FV every 1 minute?").
+No network, no key: Novig's catalog stood in for (novig.fetch / novig.catalog), the sportsbooks off (SHARP_BLEND=0),
+Kalshi's and Polymarket's feeds as files in a temp NOVIG_LIVE_DIR, in the shape docs/live_books_plan.md gives them.
+Where live_books.py isn't there yet, a stand-in reads those files the same way.
+
+  1. A prop on Novig alone: Novig's book on the line, each side its own worst case (as scan.two_books has it).
+  2. A prop Novig has no row on, with a deep Kalshi book in its feed: Kalshi's book.
+  3. A prop on Novig and Kalshi: the two weighed by depth over width (two_books' rule).
+  4. An NHL skater named as Kalshi names him (Nicholas Paul, Novig's Nick Paul): found through NHL_ALIAS.
+  5. An NBA game line: the tightest of Novig's book on the outcome and the exchanges', averaged with any within a
+     cent; a wider one left out. A No (yes: false) is the No's own fair value.
+  6. A CBB line: Novig's book inside --max-spread; a wide one left out; an exchange ticker on it not read.
+  7. A leg whose game has started is skipped; one on a player Novig and the feeds don't list is left out.
+  8. Novig's catalog is read once a league a run; leg_fv.json is written whole; one JSON summary line on stdout.
+  9. Time-boxed: with no time left nothing is priced, the file is still written and the summary says so.
+ 10. A Polymarket-only prop: priced where scan.two_books takes the feeds (sport=, more=); else left out.
+Expected final line: "ALL LEG REFRESH CHECKS PASS"
+"""
+import contextlib
+import inspect
+import io
+import json
+import os
+import sys
+import tempfile
+import time
+import types
+
+D = tempfile.mkdtemp(prefix="leg-refresh-")
+os.environ.update(NOVIG_LIVE_DIR=D, SHARP_BLEND="0", NOVIG_LIVE="0", NV_QUOTES="0")
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
+sys.path.insert(0, SKILL)
+sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp"))
+import novig  # noqa: E402
+import scan  # noqa: E402
+import sgp  # noqa: E402
+
+n = 0
+
+
+def ok(c, m):
+    global n
+    assert c, m
+    n += 1
+    print("ok  ", m)
+
+
+def near(a, b, tol=1e-6):
+    return a is not None and b is not None and abs(a - b) <= tol
+
+
+NOW = time.time()
+LATER = int((NOW + 5 * 3600) * 1000)
+U = lambda i: f"0000000{i}-aaaa-4bbb-8ccc-00000000000{i}"   # noqa: E731
+
+# ---- the exchanges' feeds, as kalshi_live.py and poly_live.py write them
+feeds = {
+    "kalshi": {"index": {"gen": 3, "props": {
+        "nfl": {"isaiahlikely": {"rec": {"4.5": "KXNFLREC-LIKELY-5"}}, "zayflowers": {"rec": {"5.5": "KXNFLREC-FLOWERS-6"}}},
+        "nhl": {"nicholaspaul": {"pts": {"0.5": "KXNHLPTS-PAUL-1"}}}}, "starts": {}},
+        "m": {"KXNFLREC-LIKELY-5": [0.44, 0.46, 900, 0], "KXNFLREC-FLOWERS-6": [0.55, 0.57, 2000, 0],
+              "KXNHLPTS-PAUL-1": [0.10, 0.80, 5, 0],   # (wide: not a book)
+              "KXNBASPREAD-BOS-3": [0.50, 0.52, 2000, 0]}},
+    "polymarket": {"index": {"gen": 4, "props": {"nfl": {"markandrews": {"yds": {"30.5": "pm-andrews-31"}}}}, "starts": {}},
+                   "m": {"pm-andrews-31": [0.40, 0.42, 3000, 0], "pm-bos-3": [0.48, 0.52, 3000, 0]}},
+}
+for book, f in feeds.items():
+    idx = f"{book}_live_index.{f['index']['gen']}.json"
+    with open(os.path.join(D, idx), "w") as fh:
+        json.dump(f["index"], fh)
+    live = {"book": book, "gen": f["index"]["gen"], "index": idx, "at": NOW, "state": "live", "why": None, "n": len(f["m"]), "m": f["m"]}
+    with open(os.path.join(D, f"{book}_live.json"), "w") as fh:
+        json.dump(live, fh)
+    with open(os.path.join(D, f"{book}_live_status.json"), "w") as fh:
+        json.dump({k: v for k, v in live.items() if k != "m"}, fh)
+
+# live_books.py (section 2) where it is there; else a stand-in reading the same files
+if not os.path.exists(os.path.join(SKILL, "live_books.py")):
+    lb = types.ModuleType("live_books")
+
+    def _feed(src):
+        try:
+            with open(os.path.join(D, f"{src}_live.json")) as fh:
+                b = json.load(fh)
+            if b.get("state") != "live" or time.time() - float(b.get("at") or 0) > 10:
+                return None, None
+            with open(os.path.join(D, os.path.basename(b["index"]))) as fh:
+                return b, json.load(fh)
+        except (OSError, ValueError, KeyError):
+            return None, None
+
+    def _book(src, mid):
+        b, _ = _feed(src)
+        v = (b or {}).get("m", {}).get(mid)
+        return (v[0], v[1], v[2]) if v else None
+
+    def _find(src, sport, name, stat, line):
+        b, ix = _feed(src)
+        if not b:
+            return None
+        key, by = novig.norm(name), ((ix.get("props") or {}).get(sport) or {})
+        who = by.get(key) or (by.get(scan.NHL_ALIAS.get(key, key)) if sport == "nhl" else None) or {}
+        mid = who.get(stat, {}).get(str(float(line)))
+        v = b["m"].get(mid) if mid else None
+        return (mid, v[0], v[1], v[2]) if v else None
+
+    lb.book, lb.find, lb.status = _book, _find, lambda src: None
+    sys.modules["live_books"] = lb
+    print("(live_books.py not there yet: a stand-in reads the feed files)")
+
+import leg_refresh  # noqa: E402
+
+NEW = {"sport", "more"} <= set(inspect.signature(scan.two_books).parameters)
+print(f"(scan.two_books {'takes the feeds (sport=, more=)' if NEW else 'is the old one: the Kalshi feed is its Kalshi book'})")
+
+
+# ---- Novig's catalog, stood in for
+def prop(mid, name, typ, line, ob, ub, oq=800, uq=900, ev="E1", subj="s1", starts=LATER):
+    return {"marketId": mid, "eventId": ev, "marketType": typ, "strike": line, "description": f"{name} {line} {typ}",
+            "volume": 1000, "startsTs": starts,
+            "outcomes": [{"outcomeId": mid + "-o", "name": f"Over {line}", "subjectId": subj, "bid": {"price": ob, "qty": oq}},
+                         {"outcomeId": mid + "-u", "name": f"Under {line}", "subjectId": subj, "bid": {"price": ub, "qty": uq}}]}
+
+
+def line(mid, typ, strike, b0, b1, o0, o1, starts=LATER):
+    return {"marketId": mid, "eventId": "G" + mid, "marketType": typ, "strike": strike, "description": f"{mid} {typ}",
+            "volume": 5000, "startsTs": starts,
+            "outcomes": [{"outcomeId": o0, "name": "A", "bid": {"price": b0, "qty": 1000}},
+                         {"outcomeId": o1, "name": "B", "bid": {"price": b1, "qty": 1000}}]}
+
+
+PROPS = {"NFL": [prop("m1", "Isaiah Likely", "RECEPTIONS", 4.5, 0.45, 0.52),          # 45 / 48: Novig alone... and Kalshi's
+                 prop("m2", "Isaiah Likely", "RECEIVING_YARDS", 49.5, 0.40, 0.57, 300, 400),
+                 prop("m3", "Mark Andrews", "RECEPTIONS", 3.5, 0.50, 0.47, subj="s2")],
+         "NHL": [prop("h1", "Nick Paul", "POINTS", 0.5, 0.38, 0.59, subj="s3")]}
+LINES = {"NBA": [line("g1", "SPREAD", -3.5, 0.50, 0.47, U(1), U(2))],
+         "NCAAB": [line("c1", "TOTAL", 141.5, 0.49, 0.48, U(3), U(4)), line("c2", "SPREAD", -7.5, 0.40, 0.40, U(5), U(6))]}
+CALLS = []
+
+
+def fake_fetch(league="NBA", stats=()):
+    CALLS.append(("fetch", league, tuple(stats)))
+    types_ = {novig.ALL_TYPES[s] for s in stats}
+    return [m for m in PROPS.get(league, []) if m["marketType"] in types_]
+
+
+def fake_catalog(query):
+    CALLS.append(("catalog", query.get("league")))
+    return list(LINES.get(query.get("league"), []))
+
+
+novig.fetch, novig.catalog = fake_fetch, fake_catalog
+
+WATCH = {"at": NOW, "legs": {
+    "nfl|isaiah likely|yds|49.5": {"sport": "nfl", "player": "Isaiah Likely", "stat": "yds", "line": 49.5, "sides": ["under"], "starts": LATER},
+    "nfl|isaiah likely|rec|4.5": {"sport": "nfl", "player": "Isaiah Likely", "stat": "rec", "line": 4.5, "sides": ["under"], "starts": LATER},
+    "nfl|zay flowers|rec|5.5": {"sport": "nfl", "player": "Zay Flowers", "stat": "rec", "line": 5.5, "sides": ["over"], "starts": LATER},
+    "nfl|mark andrews|yds|30.5": {"sport": "nfl", "player": "Mark Andrews", "stat": "yds", "line": 30.5, "sides": ["over"], "starts": LATER},
+    "nfl|nobody here|rec|2.5": {"sport": "nfl", "player": "Nobody Here", "stat": "rec", "line": 2.5, "sides": ["over"], "starts": LATER},
+    "nfl|mark andrews|rec|3.5": {"sport": "nfl", "player": "Mark Andrews", "stat": "rec", "line": 3.5, "sides": ["over"],
+                                 "starts": int((NOW - 60) * 1000)},
+    "nhl|nicholas paul|pts|0.5": {"sport": "nhl", "player": "Nicholas Paul", "stat": "pts", "line": 0.5, "sides": ["over"], "starts": LATER},
+    f"nba|o|{U(1)}": {"sport": "nba", "stat": "cover", "line": -3.5, "sides": ["x"], "starts": LATER, "nv": U(1),
+                      "kalshi": {"id": "KXNBASPREAD-BOS-3", "yes": True}, "polymarket": {"id": "pm-bos-3", "yes": True}},
+    f"nba|o|{U(2)}": {"sport": "nba", "stat": "cover", "line": 3.5, "sides": ["x"], "starts": LATER, "nv": U(2),
+                      "kalshi": {"id": "KXNBASPREAD-BOS-3", "yes": False}},
+    f"cbb|o|{U(3)}": {"sport": "cbb", "stat": "over", "line": 141.5, "sides": ["x"], "starts": LATER, "nv": U(3),
+                      "kalshi": {"id": "KXNBASPREAD-BOS-3", "yes": True}},
+    f"cbb|o|{U(5)}": {"sport": "cbb", "stat": "cover", "line": -7.5, "sides": ["x"], "starts": LATER, "nv": U(5)},
+}}
+with open(os.path.join(D, "leg_watch.json"), "w") as fh:
+    json.dump(WATCH, fh)
+
+
+def run(*argv):
+    sys.argv = ["leg_refresh.py", "--once"] + list(argv)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        leg_refresh.main()
+    lines = [x for x in buf.getvalue().splitlines() if x.strip()]
+    with open(os.path.join(D, "leg_fv.json")) as fh:
+        return json.load(fh), lines
+
+
+t0 = time.time()
+fv, out = run()
+legs = fv["legs"]
+print(json.dumps(legs, indent=1))
+
+# 8. the summary, the file, the catalog reads
+ok(len(out) == 1 and json.loads(out[0])["type"] == "done", f"one JSON summary line on stdout: {out[-1] if out else None}")
+done = json.loads(out[-1])
+ok(done["legs"] == len(WATCH["legs"]) and done["priced"] == len(legs) and done["started"] == 1 and done["timed_out"] is False
+   and done["left"] == done["legs"] - done["priced"] - 1 and isinstance(done["seconds"], (int, float)) and done["errors"] == [],
+   f"... with its counts and seconds ({done['priced']} of {done['legs']} priced, 1 started, {done['seconds']} s)")
+ok(t0 - 1 <= fv["at"] <= time.time(), "leg_fv.json's at is when the run began")
+ok(not [x for x in os.listdir(D) if x.endswith(".tmp")], "written whole: no temp file left")
+fetches = [c for c in CALLS if c[0] == "fetch"]
+ok(sorted(c[1] for c in fetches) == ["NFL", "NHL"], f"Novig's props read once a league: {fetches}")
+ok(set(fetches[[c[1] for c in fetches].index("NFL")][2]) == {"rec", "yds"}, "... every stat the league's legs ask in that one read")
+cats = sorted(c[1] for c in CALLS if c[0] == "catalog")
+ok(cats == ["NBA", "NCAAB"], f"Novig's game lines read once a sport: {cats}")
+
+# 1. Novig alone: yards 40 / 43 (Kalshi doesn't list it)
+fo, fu = sgp.devig_worst(1 - 0.57, 1 - 0.40)
+y = legs.get("nfl|isaiah likely|yds|49.5") or {}
+ok(near(y.get("over"), fo) and near(y.get("under"), fu), f"a prop on Novig alone: its book, each side its own worst case ({y})")
+ok(fv["src"].get("nfl|isaiah likely|yds|49.5") == "novig", "... its source Novig")
+
+# 3. Novig 45 / 48 (qty 800) and Kalshi 44 / 46 (900): by depth over width
+nfo, nfu = sgp.devig_worst(0.48, 0.55)
+kfo, kfu = sgp.devig_worst(0.46, 1 - 0.44)
+wn, wk = (800 / 500 if 800 < 500 else 1.0) / 0.03, 1.0 / 0.02
+r = legs.get("nfl|isaiah likely|rec|4.5") or {}
+ok(near(r.get("over"), (wn * nfo + wk * kfo) / (wn + wk)) and near(r.get("under"), (wn * nfu + wk * kfu) / (wn + wk)),
+   f"a prop on Novig and Kalshi: the two by depth over width ({r})")
+ok(fv["src"].get("nfl|isaiah likely|rec|4.5") == "both", "... its source both")
+
+# 2. no Novig row, Kalshi 55 / 57 with 2,000 contracts
+z = legs.get("nfl|zay flowers|rec|5.5") or {}
+zo, zu = sgp.devig_worst(0.57, 1 - 0.55)
+ok(near(z.get("over"), zo) and near(z.get("under"), zu), f"a prop Novig doesn't list, Kalshi's deep book in its feed: Kalshi's ({z})")
+
+# 4. NHL through the alias: Novig 38 / 41, Kalshi's book too wide to count
+h = legs.get("nhl|nicholas paul|pts|0.5") or {}
+ho, hu = sgp.devig_worst(0.41, 1 - 0.38)
+ok(near(h.get("over"), ho) and near(h.get("under"), hu), f"an NHL skater as Kalshi names him, Novig's Nick Paul ({h})")
+
+# 5. NBA spread: Novig 50 / 47 (3c), Kalshi 50 / 52 (2c), Polymarket 48 / 52 (4c, over a cent wider than the tightest)
+nv0, nv1 = sgp.devig_worst(1 - 0.47, 1 - 0.50)
+k0, k1 = sgp.devig_worst(0.52, 1 - 0.50)
+g = legs.get(f"nba|o|{U(1)}") or {}
+ok(near(g.get("x"), (nv0 + k0) / 2), f"an NBA line: Novig's and Kalshi's within a cent averaged, Polymarket's wider left out ({g})")
+ok(fv["src"].get(f"nba|o|{U(1)}") == "kalshi+novig", f"... its sources ({fv['src'].get(f'nba|o|{U(1)}')})")
+g2 = legs.get(f"nba|o|{U(2)}") or {}
+ok(near(g2.get("x"), (nv1 + k1) / 2), f"... the other side, a No on Kalshi: each its own fair value ({g2})")
+ok(set(g) == {"x"}, "a game line is kept as side x")
+
+# 6. CBB
+c0, _ = sgp.devig_worst(1 - 0.48, 1 - 0.49)
+c = legs.get(f"cbb|o|{U(3)}") or {}
+ok(near(c.get("x"), c0) and fv["src"].get(f"cbb|o|{U(3)}") == "novig", f"a CBB line: Novig's book alone, the ticker on it not read ({c})")
+ok(f"cbb|o|{U(5)}" not in legs, "a CBB line on a 20c Novig book is left out (the boards' read stands)")
+
+# 7.
+ok("nfl|mark andrews|rec|3.5" not in legs, "a leg whose game has started is skipped")
+ok("nfl|nobody here|rec|2.5" not in legs, "a leg no book lists is left out")
+
+# 10. Polymarket alone
+a = legs.get("nfl|mark andrews|yds|30.5")
+if NEW:
+    po, pu = sgp.devig_worst(0.42, 1 - 0.40)
+    ok(a is not None and near(a.get("over"), po), f"a Polymarket-only prop: Polymarket's book ({a})")
+else:
+    ok(a is None, "a Polymarket-only prop: left out by the old two_books (it reads no Polymarket)")
+
+# the feeds off (stale): props on Novig alone, the exchanges' books not read
+for book in feeds:
+    p = os.path.join(D, f"{book}_live.json")
+    b = json.load(open(p))
+    b["at"] = NOW - 3600
+    json.dump(b, open(p, "w"))
+CALLS.clear()
+fv2, _ = run()
+z2, g3 = fv2["legs"].get("nfl|zay flowers|rec|5.5"), fv2["legs"].get(f"nba|o|{U(1)}") or {}
+ok(z2 is None and near(g3.get("x"), nv0), f"feeds stale: a Kalshi-only prop left out, the NBA line Novig's alone ({g3})")
+
+# 9. time-boxed
+CALLS.clear()
+fv3, out3 = run("--budget", "0")
+d3 = json.loads(out3[-1])
+ok(d3["timed_out"] is True and d3["priced"] == 0 and fv3["legs"] == {} and not CALLS,
+   f"no time left: nothing read or priced, the file still written, the summary says so ({d3})")
+
+# a missing watch file: an empty answer and the reason
+os.remove(os.path.join(D, "leg_watch.json"))
+fv4, out4 = run()
+d4 = json.loads(out4[-1])
+ok(fv4["legs"] == {} and d4["legs"] == 0 and d4["errors"] and "watch" in d4["errors"][0], f"no watch file: nothing priced, the reason said ({d4['errors']})")
+
+import shutil  # noqa: E402
+shutil.rmtree(D, ignore_errors=True)
+print(f"\n{n} checks")
+print("ALL LEG REFRESH CHECKS PASS")

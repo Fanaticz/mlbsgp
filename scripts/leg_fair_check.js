@@ -84,4 +84,44 @@ const t3 = F.reprice('nba', tri, F.build([{ league: 'kalshinbaall', sport: 'nba'
 near(t3.row.j, 0.3 * 0.4 / 0.5, 1e-12, 'three legs: the joint scaled by the leg\'s move');
 ok(t3.moved.length === 1, 'the three-leg slip\'s moved leg is noted');
 
+// 7. every leg each minute (leg_refresh.py; Max, 12-5: "What if we just updated every FV every 1 minute?"): its answers
+// are the newest reads (board "live"), a board's later read still wins, and the stored rows are not touched
+const live = F.build([{ league: 'kalshinfl', sport: 'nfl', row: kal }, { league: 'nfl', sport: 'nfl', row: nov }]);
+const before = JSON.stringify(kal);
+F.addReads(live, { 'nfl|isaiah likely|rec|4.5': { over: 0.45, under: 0.56 }, 'nfl|isaiah likely|yds|50.5': { under: 2 },
+  [`cbb|o|${OC}`]: { x: 0.5 } }, t0 + 1000);
+ok(live.get('nfl|isaiah likely|rec|4.5').under.board === 'live' && live.get('nfl|isaiah likely|rec|4.5').under.p === 0.56 &&
+   live.get('nfl|isaiah likely|rec|4.5').over.p === 0.45, 'addReads: the run\'s Over and Under are the newest reads, board "live"');
+ok(live.get('nfl|isaiah likely|yds|50.5').under.p === pN[1], '... a value outside 0..1 is not taken');
+ok(live.get(`cbb|o|${OC}`).x.p === 0.5, '... a game line\'s x');
+const lk = F.reprice('nfl', kal, live), ln = F.reprice('nfl', nov, live);
+ok(lk.row.legs[0].p === 0.56 && ln.row.legs[0].p === 0.56 && ln.moved[0].board === 'live', 'both slips are repriced at the live read');
+ok(JSON.stringify(kal) === before && nov.legs[0].p === pN[0], '... the stored rows unchanged');
+F.addReads(live, { 'nfl|isaiah likely|rec|4.5': { under: 0.3 } }, t0 + 100);
+ok(live.get('nfl|isaiah likely|rec|4.5').under.p === 0.56, 'an older run does not replace a newer read');
+const later = Object.assign({}, nov, { at: t0 + 2000, legs: [recU(0.61), ydsU(50.5, pN[1])] });
+const li = F.build([{ league: 'nfl', sport: 'nfl', row: later }]);
+F.addReads(li, { 'nfl|isaiah likely|rec|4.5': { under: 0.56 } }, t0 + 1000);
+ok(li.get('nfl|isaiah likely|rec|4.5').under.p === 0.61, 'a board that read the leg after the run keeps its own read');
+ok(F.addReads(li, null, t0) === li && F.addReads(li, {}, 0) === li, 'nothing to add: the index as it was');
+
+// 8. the watch: distinct legs of the non-wide rows, each with what leg_refresh.py needs to price it
+const gK = { key: 'G1', player: 'BOS at NYK', at: t0, starts: 1796100000000, legs: [
+  { stat: 'cover', side: 'over', yes: false, line: 3.5, p: 0.49, id: 'KXNBASPREAD-X-BOS3', nv: OC }, recU(0.5)] };
+const gP = { key: 'G2', player: 'BOS at NYK', at: t0, starts: 1796090000000, legs: [
+  { stat: 'cover', side: 'over', sell: true, line: 3.5, p: 0.49, id: 'nba-bos-nyk-spread-3pt5', nv: OC }, ydsU(50.5, 0.5)] };
+const w = F.watch([{ league: 'kalshinbaall', sport: 'nba', row: gK, book: 'kalshi' }, { league: 'kalshipolynbaall', sport: 'nba', row: gP, book: 'polymarket' },
+  { league: 'nfl', sport: 'nfl', row: nov, book: 'novig' }, { league: 'kalshinfl', sport: 'nfl', row: kal, book: 'kalshi' },
+  { league: 'nfl', sport: 'nfl', row: Object.assign({}, nov, { legs: [recU(0.4, { line: 9.5 }), ydsU(50.5, 0.5)] }), wide: true, book: 'novig' },
+  { league: 'cbb', sport: 'cbb', row: cbbN, book: 'novig' }]);
+const g = w[`nba|o|${OC}`];
+ok(g && g.nv === OC && g.sides.join() === 'x' && g.kalshi.id === 'KXNBASPREAD-X-BOS3' && g.kalshi.yes === false &&
+   g.polymarket.id === 'nba-bos-nyk-spread-3pt5' && g.polymarket.yes === false && g.starts === 1796090000000,
+   'watch: a game line by Novig\'s outcome, with the Kalshi ticker and Polymarket slug and their side, the soonest start');
+const wr = w['nfl|isaiah likely|rec|4.5'];
+ok(wr && wr.player === 'Isaiah Likely' && wr.stat === 'rec' && wr.line === 4.5 && wr.sides.join() === 'under' && wr.sport === 'nfl',
+   'watch: a prop by sport, player, stat, line and side, once for the two slips');
+ok(w['nfl|isaiah likely|yds|49.5'] && w['nfl|isaiah likely|yds|50.5'] && !w['nfl|isaiah likely|rec|9.5'], '... every distinct line; a wide board\'s legs left out');
+ok(w[`cbb|o|${OC}`] && !w[`cbb|o|${OC}`].kalshi, '... a Novig board\'s game line is its outcome, no exchange market');
+
 console.log(`leg_fair_check: ${n} checks · PASS`);

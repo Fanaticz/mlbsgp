@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Every leg on the boards priced again, once a minute (Max, 12-5: "What if we just updated every FV every 1 minute?").
+
+  python3 leg_refresh.py --once           # read leg_watch.json, price each leg, write leg_fv.json (server.js, every 60 s)
+  python3 leg_refresh.py --loop [--every 60]   # the same over and over, for a run at home
+
+Why: a board prices its legs on its own pass, and a pass can be an hour old. The legs' books move in between.
+server.js writes the legs its boards hold (leg_watch.json, beside the feeds: novig.live_dir()) and this prices
+each one as it is now, off the same books and by the same rule as a pass (docs/live_books_plan.md, section 3).
+server.js puts the answers into legFair.js's index as the newest reads, so every served row, Compare and the Bet
+button use them. The stored rows are not changed.
+
+How a leg is priced:
+  a player's prop    Novig's ladder row on the line (novig.fetch + novig.ladder, which read Novig's live feed;
+                     scan.nhl_ladder for an NHL skater), with Kalshi's and Polymarket's books on it from their
+                     feeds (live_books.find), by scan.two_books: each book that is tight, weighed by depth over
+                     width, then the sportsbooks. The Over and the Under each their own value.
+  an NBA / NFL line  the tightest of Novig's book on the leg's own outcome (scan.two_way) and the exchanges' books
+                     on it (by Kalshi ticker / Polymarket slug, from the feeds), averaged with any within a cent
+                     of it in width (scan_kalshi.line_books' rule, for more books).
+  a CBB / CFB line   Novig's book on the outcome inside --max-spread (the rule every college board has).
+A leg it can't price is left out: the boards' own read of it stands. A leg whose game has started is skipped.
+Novig's catalog is read once a league a run. The run stops pricing at --budget seconds (40) and writes what it has.
+
+Files (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir):
+  leg_watch.json  {"at", "legs": {key: {"sport", "player", "stat", "line", "sides", "starts",
+                                        "nv", "kalshi": {"id", "yes"}, "polymarket": {"id", "yes"}}}}
+                  key as legFair.js keys a leg: "nfl|isaiah likely|rec|4.5", or "nba|o|<Novig outcome id>"
+  leg_fv.json     {"at", "legs": {key: {"over": p, "under": p} | {"x": p}}, "src": {key: "novig" | ...}}
+                  written whole to a temp name, then renamed. "at" is when the run began (seconds).
+stdout: one JSON line, {"type": "done", "legs", "priced", "props", "lines", "left", "started", "seconds",
+"timed_out", "errors"}.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
+import novig  # noqa: E402
+import scan  # noqa: E402
+import sgp  # noqa: E402  devig_worst
+
+try:   # the exchanges' feeds (kalshi_live.py, poly_live.py); without them a leg is priced off Novig's book alone
+    import live_books  # noqa: E402
+except ImportError:
+    live_books = None
+
+WATCH, FV = "leg_watch.json", "leg_fv.json"
+LEAGUE = {"nba": "NBA", "nfl": "NFL", "nhl": "NHL"}   # a sport's props on Novig
+EXCHANGE_LINES = ("nba", "nfl")   # the sports whose game lines the exchanges' books also price
+COLLEGE = ("cbb", "cfb")
+EXCHANGES = ("kalshi", "polymarket")
+NEAR = 0.01   # books within a cent of the tightest in width are averaged with it (scan_kalshi.line_books)
+
+
+class Run:
+    """One run's reads: Novig's markets once a league, ladders once a player, outcomes once a sport."""
+
+    def __init__(self, max_spread, deadline):
+        self.max_spread, self.deadline = max_spread, deadline
+        self.markets, self.ladders, self.outcomes, self.errors = {}, {}, {}, []
+
+    def err(self, what):
+        if len(self.errors) < 20:
+            self.errors.append(str(what)[:200])
+
+    def market_list(self, sport, stats):
+        """Novig's open pregame markets of these stats in the sport's league ([] where they could not be read)."""
+        if sport not in self.markets:
+            try:
+                self.markets[sport] = novig.fetch(LEAGUE[sport], tuple(sorted(stats)))
+            except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: the exchanges' books alone
+                self.err(f"Novig's {sport} props were not read: {e}")
+                self.markets[sport] = []
+        return self.markets[sport]
+
+    def ladder(self, sport, player, stats):
+        """Novig's rows for the player ({stat: rows}), {} where Novig lists none for him."""
+        k = (sport, novig.norm(player))
+        if k not in self.ladders:
+            ms = self.market_list(sport, stats)
+            try:
+                got = (scan.nhl_ladder if sport == "nhl" else novig.ladder)(ms, player) if ms else (None, {})
+            except Exception as e:  # noqa: BLE001
+                self.err(f"{player}: {type(e).__name__}: {e}")
+                got = (None, {})
+            self.ladders[k] = got[1] or {}
+        return self.ladders[k]
+
+    def outcome(self, sport, oid):
+        """(Novig's market as now, the outcome's place in it), or None: the live feed first, else one catalog pull
+        a sport a run (scan.open_outcomes)."""
+        try:
+            got = novig.live_where([oid])
+        except Exception:  # noqa: BLE001
+            got = None
+        if got and oid in got:
+            return got[oid]
+        if sport not in self.outcomes:
+            try:
+                self.outcomes[sport] = scan.open_outcomes(sport)
+            except (SystemExit, Exception) as e:  # noqa: BLE001
+                self.err(f"Novig's {sport} lines were not read: {e}")
+                self.outcomes[sport] = {}
+        return self.outcomes[sport].get(oid)
+
+
+def more_books(sport, player, stat, line):
+    """The exchanges' books on a prop from their feeds: [(name, bid, ask, size)], or None with no feed reader."""
+    if live_books is None:
+        return None
+    out = []
+    for src in EXCHANGES:
+        try:
+            got = live_books.find(src, sport, player, stat, line)
+        except Exception:  # noqa: BLE001  a feed that can't be read adds nothing
+            got = None
+        if got:
+            out.append((src, got[1], got[2], got[3]))
+    return out
+
+
+def two_books(row, max_spread, who, sport, more):
+    """scan.two_books on Novig's row and the exchanges' books. A scan.py from before the live books (no sport= or
+    more=) is called the old way, with Kalshi's feed book as its Kalshi book."""
+    try:
+        return scan.two_books(row, None, None, max_spread, who=who, sport=sport, more=more)
+    except TypeError:
+        k = next((m for m in more or () if m[0] == "kalshi"), None)
+        return scan.two_books(row, k[1] if k else None, k[2] if k else None, max_spread,
+                              ksize=k[3] if k else None, who=who)
+
+
+def price_prop(leg, run, stats):
+    """{"over": p, "under": p} and the source, or None."""
+    sport, player, stat = leg.get("sport"), leg.get("player"), leg.get("stat")
+    try:
+        line = float(leg.get("line"))
+    except (TypeError, ValueError):
+        return None
+    if sport not in LEAGUE or not player or stat not in novig.ALL_TYPES:
+        return None
+    rows = run.ladder(sport, player, stats)
+    row = next((r for r in rows.get(stat, []) if abs(r["line"] - line) < 1e-9), None)
+    b = two_books(row, run.max_spread, (player, stat, line), sport, more_books(sport, player, stat, line))
+    if not b or not (0 < b[0] < 1) or not (b[1] is None or 0 < b[1] < 1):
+        return None
+    out = {"over": round(b[0], 6)}
+    if b[1] is not None:
+        out["under"] = round(b[1], 6)
+    return out, b[3]
+
+
+def price_line(leg, run, kalshi_spread):
+    """{"x": p} and the source, or None: the leg's own outcome (one side of one line)."""
+    sport, nv = leg.get("sport"), leg.get("nv")
+    if sport not in EXCHANGE_LINES and sport not in COLLEGE:
+        return None
+    books = []
+    hit = run.outcome(sport, nv) if nv else None
+    t = scan.two_way(hit[0]) if hit else None
+    if t and t["spread"] <= run.max_spread + 1e-9:
+        books.append((t["spread"], t["p"][hit[1]], "novig"))
+    if sport in EXCHANGE_LINES and live_books is not None:
+        for src in EXCHANGES:
+            e = leg.get(src) or {}
+            if not e.get("id"):
+                continue
+            try:
+                got = live_books.book(src, e["id"])
+            except Exception:  # noqa: BLE001
+                got = None
+            if not got:
+                continue
+            bid, ask = got[0], got[1]
+            if bid is not None and ask is not None and 0 < bid < ask < 1 and ask - bid <= kalshi_spread + 1e-9:
+                books.append((ask - bid, sgp.devig_worst(ask, 1 - bid)[0 if e.get("yes", True) else 1], src))
+    if not books:
+        return None
+    w = min(b[0] for b in books)
+    near = [b for b in books if b[0] - w <= NEAR + 1e-9]
+    p = sum(b[1] for b in near) / len(near)
+    if not 0 < p < 1:
+        return None
+    return {"x": round(p, 6)}, near[0][2] if len(near) == 1 else "+".join(sorted({b[2] for b in near}))
+
+
+def write_whole(path, obj):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, separators=(",", ":"))
+    os.replace(tmp, path)
+
+
+def once(a):
+    t0 = time.time()
+    d = novig.live_dir()
+    try:
+        with open(os.path.join(d, WATCH)) as f:
+            legs = (json.load(f) or {}).get("legs") or {}
+    except (OSError, ValueError) as e:
+        legs = {}
+        why = f"no watch file: {e}"
+    else:
+        why = None
+    run = Run(a.max_spread, t0 + a.budget)
+    if why:
+        run.err(why)
+    now_ms = t0 * 1000
+    # every stat the sport's props are asked in, so its catalog is one read
+    stats = {}
+    for leg in legs.values():
+        if leg.get("player") and leg.get("stat") in novig.ALL_TYPES:
+            stats.setdefault(leg.get("sport"), set()).add(leg["stat"])
+    out, src, n = {}, {}, {"props": 0, "lines": 0, "started": 0}
+    timed_out = False
+    # lines first (a read or two a sport), then props grouped by player (one ladder each)
+    order = sorted(legs.items(), key=lambda kv: ("|o|" not in kv[0], kv[0]))
+    for key, leg in order:
+        if time.time() > run.deadline:
+            timed_out = True
+            break
+        if not isinstance(leg, dict):
+            continue
+        if leg.get("starts") and float(leg["starts"]) <= now_ms:
+            n["started"] += 1
+            continue
+        try:
+            got = price_line(leg, run, a.kalshi_spread) if "|o|" in key else price_prop(leg, run, stats.get(leg.get("sport")) or ())
+        except Exception as e:  # noqa: BLE001  one leg's trouble is not the run's
+            run.err(f"{key}: {type(e).__name__}: {e}")
+            got = None
+        if got:
+            out[key], src[key] = got
+            n["lines" if "|o|" in key else "props"] += 1
+    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src})
+    done = {"type": "done", "legs": len(legs), "priced": len(out), "props": n["props"], "lines": n["lines"],
+            "left": len(legs) - len(out) - n["started"], "started": n["started"],
+            "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors}
+    print(json.dumps(done), flush=True)
+    return done
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--once", action="store_true", help="one run (server.js)")
+    ap.add_argument("--loop", action="store_true", help="run every --every seconds, for a run at home")
+    ap.add_argument("--every", type=float, default=60.0)
+    ap.add_argument("--budget", type=float, default=float(os.environ.get("LEG_REFRESH_BUDGET_S") or 40),
+                    help="seconds a run prices for before it writes what it has")
+    ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg is read from")
+    ap.add_argument("--kalshi-spread", type=float, default=scan.KALSHI["spread"], help="widest exchange book a line is read from")
+    a = ap.parse_args()
+    if a.loop:
+        while True:
+            t = time.time()
+            try:
+                once(a)
+            except Exception as e:  # noqa: BLE001  a bad minute is not the end of the loop
+                print(json.dumps({"type": "error", "error": f"{type(e).__name__}: {e}"}), flush=True)
+            time.sleep(max(1.0, a.every - (time.time() - t)))
+    once(a)
+
+
+if __name__ == "__main__":
+    main()

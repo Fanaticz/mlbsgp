@@ -86,6 +86,56 @@ function build(items) {
   return idx;
 }
 
+// Every leg priced again each minute (leg_refresh.py; Max, 12-5: "What if we just updated every FV every 1 minute?").
+// What it is told to price (leg_watch.json): the distinct legs of the same rows build() reads, by the same key, each
+// with what is needed to read it again. A prop: sport, player, stat, line, the sides seen. A game line: Novig's
+// outcome id, and the Kalshi ticker / Polymarket slug and Yes or No side a Kalshi or Polymarket board has it on.
+// starts: the soonest game a row with the leg starts (ms), so a leg is not priced once its game is on.
+// items: [{ league, sport, row, wide, book }], book 'novig' | 'kalshi' | 'polymarket' | 'prophetx' (the board's).
+function watch(items) {
+  const out = {};
+  for (const { sport, row, wide, book } of items) {
+    if (wide || !row || !Array.isArray(row.legs)) continue;
+    row.legs.forEach((L, i) => {
+      if (!L || L.from != null || L.src === 'held') return;
+      const k = legKey(sport, L, row, i);
+      if (!k) return;
+      const sd = keySide(k, L);
+      let e = out[k];
+      if (!e) {
+        e = out[k] = { sport, stat: String(L.stat || ''), line: Number(L.line), sides: [] };
+        if (sd === 'x') e.nv = outcome(L);
+        else e.player = legPlayer(L, row, i);
+      }
+      if (!e.sides.includes(sd)) e.sides.push(sd);
+      if (sd === 'over' && L.no != null && !e.sides.includes('under')) e.sides.push('under');   // (its No is kept too: build)
+      const st = Number(row.starts) || 0;
+      if (st > 0 && (!e.starts || st < e.starts)) e.starts = st;
+      // the exchange's own market for a game line: Kalshi's ticker (L.yes false: the No), Polymarket's slug (L.sell: the No)
+      if (sd === 'x' && (book === 'kalshi' || book === 'polymarket') && typeof L.id === 'string' && L.id && !UUID.test(L.id) && !e[book])
+        e[book] = { id: L.id, yes: book === 'kalshi' ? L.yes !== false : !L.sell };
+    });
+  }
+  return out;
+}
+
+// leg_refresh.py's answers (leg_fv.json's legs: { key: { over?, under?, x? } }) put in the index as reads at `at`
+// (seconds), board "live". The newest read still wins: a board that read a leg after the run keeps its own.
+function addReads(idx, reads, at, board = 'live') {
+  if (!idx || !reads || !(at > 0)) return idx;
+  for (const [k, v] of Object.entries(reads)) {
+    if (!v || typeof v !== 'object') continue;
+    for (const sd of ['over', 'under', 'x']) {
+      const p = Number(v[sd]);
+      if (!(p > 0 && p < 1)) continue;
+      const e = idx.get(k) || {};
+      if (!e[sd] || at > e[sd].at) e[sd] = { p, at, board };
+      idx.set(k, e);
+    }
+  }
+  return idx;
+}
+
 // ---- the joint, as sgp.py has it (a Gaussian copula; Plackett's identity, Simpson in rho)
 function ncdf(x) {   // Abramowitz-Stegun 7.1.26 erfc, to about 1e-7
   const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z);
@@ -159,4 +209,4 @@ function reprice(sport, row, idx) {
   return { row: out, moved };
 }
 
-module.exports = { build, reprice, legKey, legPlayer, joint, moveJoint };
+module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, moveJoint };

@@ -17,6 +17,9 @@
 #                                board, its rows their build; keys still start with the old board's name), keyed by the
 #                                account, a "builds" event, then done (STUB_SECS between). A single board (--league cbb,
 #                                nhl, polycbb) is the same with no build.
+#   leg_refresh.py --once        (scripts/leg_refresh_e2e.js) the watch the server wrote is noted (its legs); with
+#                                STUB_LEGFV (a file, {key: {side: p}}), leg_fv.json is written with those of its legs
+#                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait)
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
 import json, os, sys, time
@@ -127,5 +130,30 @@ elif "--json" in args and arg("--league"):
     for b in boards if not single else []:   # (a single board's pass: its one "done" below)
         print(json.dumps({"type": "done", "board": b, "seconds": 1}), flush=True)
     print(json.dumps({"type": "done", "quoted": 2, "priced": 2, "seconds": 1}), flush=True)
+elif script == "leg_refresh.py" and "--once" in args:
+    t0 = time.time()
+    d = os.environ.get("NOVIG_LIVE_DIR") or ""
+    try:
+        with open(os.path.join(d, "leg_watch.json")) as f:
+            watch = json.load(f).get("legs") or {}
+    except (OSError, ValueError):
+        watch = {}
+    moves = {}
+    if os.environ.get("STUB_LEGFV"):
+        try:
+            with open(os.environ["STUB_LEGFV"]) as f:
+                moves = json.load(f)
+        except (OSError, ValueError):
+            moves = {}
+        note(watch=watch, t=t0)
+    legs = {k: v for k, v in moves.items() if k in watch}
+    if os.environ.get("STUB_LEGFV"):
+        tmp = os.path.join(d, "leg_fv.json.stub.tmp")
+        with open(tmp, "w") as f:
+            json.dump({"at": t0, "legs": legs, "src": {k: "novig" for k in legs}}, f)
+        os.replace(tmp, os.path.join(d, "leg_fv.json"))
+    time.sleep(float(os.environ.get("STUB_LEGSECS") or 0))   # a slow run: the server must not start another meanwhile
+    print(json.dumps({"type": "done", "legs": len(watch), "priced": len(legs), "props": len(legs), "lines": 0,
+                      "left": len(watch) - len(legs), "started": 0, "seconds": 0.01, "timed_out": False, "errors": []}))
 else:
     print("{}")

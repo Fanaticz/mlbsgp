@@ -2599,6 +2599,50 @@ function nvLiveStatus() {
            cover: Object.keys(j.cover || {}), up: j.up || null, age };
 }
 setTimeout(nvLiveStart, 3000);
+// Kalshi's and Polymarket's live feeds (kalshi_live.py, poly_live.py; docs/live_books_plan.md). Max, 12-5: "I think we
+// could just do Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket". One process a book
+// keeps its order books in files beside Novig's (NOVIG_LIVE_DIR); scan.two_books weighs them beside Novig's book on
+// every board. Started as novig_live.py is: 3 s after boot, again with backoff when it stops, killed on exit.
+//   Kalshi: KALSHI_KEY_ID and KALSHI_PRIVATE_KEY set; KALSHI_LIVE=0 turns it off.
+//   Polymarket: POLYMARKET_KEY_ID and POLYMARKET_SECRET_KEY set; POLY_LIVE=0 turns it off.
+// With the keys unset nothing starts, and every board reads each book as it did before (REST).
+const BOOK_LIVE = {
+  kalshi: { py: 'kalshi_live.py', tag: 'kalshi-live', proc: null, wait: 5000, timer: null,
+    on: () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim() && process.env.KALSHI_LIVE !== '0') },
+  polymarket: { py: 'poly_live.py', tag: 'poly-live', proc: null, wait: 5000, timer: null,
+    on: () => !!((process.env.POLYMARKET_KEY_ID || '').trim() && (process.env.POLYMARKET_SECRET_KEY || '').trim() && process.env.POLY_LIVE !== '0') },
+};
+function bookLiveStart(book) {
+  const F = BOOK_LIVE[book];
+  F.timer = null;
+  if (!F.on() || F.proc) return;
+  const t0 = Date.now();
+  let p;
+  try { p = require('child_process').spawn(PYTHON, [path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', F.py), '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' }) }); }
+  catch (e) { console.log(`[${F.tag}] could not start: ${e.message}`); F.timer = setTimeout(() => bookLiveStart(book), 60000); return; }
+  F.proc = p;
+  p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log(`[${F.tag}] ` + l.trim().slice(0, 300)); });
+  p.on('error', e => console.log(`[${F.tag}] ` + e.message));
+  p.on('exit', code => {
+    F.proc = null;
+    F.wait = Date.now() - t0 > 120000 ? 5000 : Math.min(300000, F.wait * 2);
+    console.log(`[${F.tag}] stopped (${code}); again in ${Math.round(F.wait / 1000)} s`);
+    if (!F.timer) F.timer = setTimeout(() => bookLiveStart(book), F.wait);
+  });
+}
+process.on('exit', () => { for (const F of Object.values(BOOK_LIVE)) if (F.proc) try { F.proc.kill('SIGTERM'); } catch (_) {} });
+// A book's feed as the Scanner page shows it, beside Novig's (its status file: <book>_live_status.json).
+function bookLiveStatus(book) {
+  const F = BOOK_LIVE[book];
+  if (!F.on()) return { on: false };
+  let j = null;
+  try { j = JSON.parse(fs.readFileSync(path.join(NV_LIVE_DIR, `${book}_live_status.json`), 'utf8')); } catch (_) {}
+  if (!j) return { on: true, state: F.proc ? 'starting' : 'down' };
+  const at = Number(j.at) > 1e11 ? Number(j.at) : Number(j.at) * 1000 || 0;   // (seconds, as the feeds write it)
+  const age = Date.now() - at;
+  return { on: true, state: age > 15000 ? 'stale' : j.state, why: j.why || null, n: Number(j.n) || 0, age };
+}
+setTimeout(() => { for (const b of Object.keys(BOOK_LIVE)) bookLiveStart(b); }, 3000);
 // Every quote is a live auction sent to all of Novig's parlay pricers, so
 // nothing here scans on its own unless auto-scan is on: a pass runs when the
 // page's Fetch button asks for one (?now=1), at most once a minute for the
@@ -2913,23 +2957,95 @@ setInterval(() => {
 // is held or flagged (Max, 12-5: "I don't like the yellow leg moved. Why can't we just update it if the FV changes?").
 const LEG_FAIR = require('./legFair.js');
 let NV_LEGSPORT = null, NV_LEGIDX = { at: 0, idx: null };
+// The last minute's refresh of every leg (nvLegRefresh, below): its answers (reads), when it began (at, seconds), each
+// leg's start (starts, ms, from its watch) and its summary line (last, for the Scanner page).
+const NV_LEGLIVE = { proc: null, reads: null, at: 0, starts: {}, last: null, ran: 0 };
 // The sport of a board on Compare (NV_BEST), or null: the Ladder and other boards keep their own fair values.
 function nvLegSport(league) {
   if (!NV_LEGSPORT) { NV_LEGSPORT = new Map(); for (const [sp, v] of Object.entries(NV_BEST)) for (const l of nvBestBoards(v)) NV_LEGSPORT.set(l, sp); }
   return NV_LEGSPORT.get(league) || null;
 }
-// The newest read of every leg, built again at most every 3 seconds (a page asks a few times a minute).
-function nvLegIdx() {
-  const now = Date.now();
-  if (NV_LEGIDX.idx && now - NV_LEGIDX.at < 3000) return NV_LEGIDX.idx;
+// The Compare boards' rows whose game hasn't started, as legFair reads them.
+function nvLegItems(now) {
   const items = [];
   for (const [k, B] of NV_BOARDS) {
     const [league, w] = k.split(':'), sport = nvLegSport(league);
     if (!sport || !B || !B.rows) continue;
-    for (const r of B.rows.values()) if (!(r.starts && r.starts <= now)) items.push({ league, sport, row: r, wide: w === '1' });
+    for (const r of B.rows.values()) if (!(r.starts && r.starts <= now)) items.push({ league, sport, row: r, wide: w === '1', book: nvBook4(league) });
   }
-  NV_LEGIDX = { at: now, idx: LEG_FAIR.build(items) };
+  return items;
+}
+// The newest read of every leg, built again at most every 3 seconds (a page asks a few times a minute), with the
+// last minute's refresh (NV_LEGLIVE) put in after: its reads are kept across the rebuilds, not lost in them.
+function nvLegIdx() {
+  const now = Date.now();
+  if (NV_LEGIDX.idx && now - NV_LEGIDX.at < 3000) return NV_LEGIDX.idx;
+  const idx = LEG_FAIR.build(nvLegItems(now));
+  if (NV_LEGLIVE.reads) {
+    const keep = {};   // a leg whose game has started is not repriced from the refresh
+    for (const [k, v] of Object.entries(NV_LEGLIVE.reads)) { const st = NV_LEGLIVE.starts[k]; if (!(st > 0 && st <= now)) keep[k] = v; }
+    LEG_FAIR.addReads(idx, keep, NV_LEGLIVE.at, 'live');
+  }
+  NV_LEGIDX = { at: now, idx };
   return NV_LEGIDX.idx;
+}
+// Every leg priced again every minute (leg_refresh.py; Max, 12-5: "What if we just updated every FV every 1 minute?").
+// While a board has rows, the server writes their distinct legs to leg_watch.json (beside the feeds), runs
+// leg_refresh.py --once (one at a time), and puts what it writes back (leg_fv.json) into legFair's index as the newest
+// reads, board "live". So every served row, Compare and the Bet button price a leg off its books as of the last
+// minute. The stored rows are never changed. A leg the run can't price keeps the boards' own read.
+//   LEG_REFRESH_S: how often (60). LEG_REFRESH=0 turns it off. LEG_REFRESH_BUDGET_S: a run's time box (40).
+const LEG_REFRESH_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'leg_refresh.py');
+const LEG_REFRESH_MS = Math.max(1, Number(process.env.LEG_REFRESH_S) || 60) * 1000;
+function nvLegRefresh() {
+  if (process.env.LEG_REFRESH === '0' || NV_LEGLIVE.proc) return;
+  const now = Date.now(), legs = LEG_FAIR.watch(nvLegItems(now));
+  if (!Object.keys(legs).length) return;
+  const wfile = path.join(NV_LIVE_DIR, 'leg_watch.json'), ffile = path.join(NV_LIVE_DIR, 'leg_fv.json');
+  try {
+    const tmp = wfile + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ at: now / 1000, legs }));
+    fs.renameSync(tmp, wfile);
+  } catch (e) { console.log('[leg-refresh] could not write the watch: ' + e.message); return; }
+  const starts = {};
+  for (const [k, v] of Object.entries(legs)) if (v.starts) starts[k] = v.starts;
+  const env = Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' });
+  delete env.NV_QUOTES;
+  let p, out = '', err = '';
+  try { p = require('child_process').spawn(PYTHON, [LEG_REFRESH_PY, '--once'], { stdio: ['ignore', 'pipe', 'pipe'], env }); }
+  catch (e) { console.log('[leg-refresh] could not start: ' + e.message); return; }
+  NV_LEGLIVE.proc = p;
+  // a run is time-boxed in itself (40 s); one that hangs is stopped before the next is due
+  const kill = setTimeout(() => { try { p.kill('SIGKILL'); } catch (_) {} }, Math.max(LEG_REFRESH_MS * 1.5, 90000));
+  p.stdout.on('data', d => { out = (out + d).slice(-20000); });
+  p.stderr.on('data', d => { err = (err + d).slice(-2000); });
+  p.on('error', e => console.log('[leg-refresh] ' + e.message));
+  p.on('close', code => {
+    clearTimeout(kill);
+    NV_LEGLIVE.proc = null;
+    NV_LEGLIVE.ran = Date.now();
+    const line = out.trim().split('\n').reverse().find(l => l.trim().startsWith('{'));
+    let sum = null;
+    try { sum = line ? JSON.parse(line) : null; } catch (_) {}
+    NV_LEGLIVE.last = sum ? Object.assign({ code, ran: NV_LEGLIVE.ran }, sum) : { code, ran: NV_LEGLIVE.ran, errors: [err.trim().split('\n').pop() || 'no answer'] };
+    if (code !== 0) console.log(`[leg-refresh] exited ${code}: ${err.trim().split('\n').pop() || ''}`.slice(0, 300));
+    let fv = null;
+    try { fv = JSON.parse(fs.readFileSync(ffile, 'utf8')); } catch (_) {}
+    // this run's answers only (begun after it was started): an old file left by a run that failed is not taken
+    if (fv && fv.legs && Number(fv.at) >= now / 1000 - 1 && Number(fv.at) > NV_LEGLIVE.at) {
+      Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), starts });
+      NV_LEGIDX.at = 0;   // the index is built again on its next read, with these in it
+    }
+  });
+}
+setInterval(nvLegRefresh, LEG_REFRESH_MS).unref();
+// The refresh as the Scanner page shows it.
+function nvLegRefreshState() {
+  if (process.env.LEG_REFRESH === '0') return { on: false };
+  const L = NV_LEGLIVE.last;
+  return { on: true, every: LEG_REFRESH_MS / 1000, running: !!NV_LEGLIVE.proc, at: NV_LEGLIVE.at || null,
+           last: L ? { ran: L.ran, legs: L.legs || 0, priced: L.priced || 0, seconds: L.seconds || null, timed_out: !!L.timed_out,
+                       errors: (L.errors || []).slice(0, 3), code: L.code } : null };
 }
 // A row at its legs' newest reads (the row itself where none is newer).
 function nvLegFresh(league, row) {
@@ -4141,7 +4257,8 @@ function nvScannerState(acct) {
              resume: NV_RESUME[book].map(e => ({ league: e.key.split(':')[0], auto: !!e.auto })) }, pw || {});
   });
   // me: a Kalshi group's caller (only the owner switches Auto-scan: it runs on everyone's keys)
-  return Object.assign({ now, wide: A.wide, tz: A.tz, since: A.since, books, live: nvLiveStatus() },
+  return Object.assign({ now, wide: A.wide, tz: A.tz, since: A.since, books, live: nvLiveStatus(),
+    feeds: { kalshi: bookLiveStatus('kalshi'), polymarket: bookLiveStatus('polymarket') }, legs: nvLegRefreshState() },
     KA.count() && acct ? { me: { id: acct.id, name: acct.owner ? KA.owner.name : acct.name, owner: !!acct.owner } } : {});
 }
 app.get('/api/nba/scanner', (req, res) => {
