@@ -811,7 +811,7 @@ function fetchRow(c, pm) {
   if (c.ghost) return "";
   const k = rk(c), bb = BFETCH.has(k), pb = PKBUSY.has(k), msg = [pm ? BMSG.get(k) : "", PKMSG.get(k)].filter(Boolean).join(" · ");
   return `<div class="bkf">` +
-    (pm ? `<button type="button" data-bf="${esc(k)}"${bb || BFETCH.size ? " disabled" : ""} title="Prices this slip again here, then asks the other prediction markets for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. About 10 seconds. Nothing is bought.">${bb ? "Fetching PM…" : "Fetch PM"}</button>` : "") +
+    (pm ? `<button type="button" data-bf="${esc(k)}"${bb || BFETCH.size ? " disabled" : ""} title="Prices this slip again here while it asks the other prediction markets for the same legs: a Novig quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. Usually 5 to 30 seconds; the prices come in when it ends even if you lock the phone. Nothing is bought.">${bb ? "Fetching PM…" : "Fetch PM"}</button>` : "") +
     `<button type="button" data-pk="${esc(k)}"${pb ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit's bet slip what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides (4 for two legs), for each book's hold and its own fair value. About 10 seconds. Nothing is bet.">${pb ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     `<span>${esc(msg)}</span></div>`;
 }
@@ -838,25 +838,48 @@ async function pkFetch(key) {
 }
 // ProphetX's ↻ (Max, 12-3: no refresh button): the board has no requote of its own, so it runs the slip's
 // "Fetch all 4 books", which asks ProphetX for the slip's price again (and the other three books beside it).
+// soon (Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work"): the server answers within 25 s, and a
+// fetch still going then is answered "pending" and goes on. The phone had been giving up on the long ones ("no
+// connection") while the server went on, so a press again was refused. A pending fetch, or one the phone gave up
+// on, is waited for on the board's reads (BWAIT, bLateCheck): its prices come in with the board's row.
+const BWAIT = new Map();   // the row's key -> { id: the server's name for the fetch, at }
+const booksSaid = c => `${Object.values(booksOf(c)).filter(e => e.x > 1).length} of 4 priced`;
 async function booksFetch(key) {
   const c = S && S.rows.find(r => rk(r) === key);
   if (BFETCH.size || !c) return;
   BFETCH.add(key); BMSG.delete(key); render();
-  const tab = LEAGUE, wide = WIDE;
+  const tab = LEAGUE, wide = WIDE, league = c.board || tab;
   const say = t => { BMSG.set(key, t); setTimeout(() => { if (BMSG.get(key) === t) { BMSG.delete(key); render(); } }, 15000); };
+  let wait = false;
   try {
     const r = await fetch("/api/nba/books-fetch", { method: "POST", headers: Object.assign({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY, "Content-Type": "application/json" }, peekKey() ? { "X-Kalshi-Peek": peekKey() } : {}),
-                                                    body: JSON.stringify({ league: c.board || tab, wide, key: c.key }) });
+                                                    body: JSON.stringify({ league, wide, key: c.key, soon: true }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.row && S && tab === LEAGUE) {
+    if (j.pending) wait = true;
+    else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
       if (i >= 0) S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row);
       S.now = j.now; GOT = Date.now();
-      const n = Object.values(booksOf(S.rows[i] || j.row)).filter(e => e.x > 1).length;
-      say(`${n} of 4 priced` + (j.own ? ` · this slip was not priced again here: ${j.own}` : ""));
+      say(booksSaid(S.rows[i] || j.row) + (j.own ? ` · this slip was not priced again here: ${j.own}` : ""));
     } else if (!r.ok) say(`Could not fetch: ${j.error || r.status}`);
-  } catch (_) { say("Could not fetch: no connection."); }
+  } catch (_) { wait = true; }   // the phone gave up on the request: the server may well be going on with it
+  if (wait) { BWAIT.set(key, { id: "pm|" + league + "|" + c.key, at: Date.now() }); BMSG.set(key, "Still asking the books…"); render(); return; }
   BFETCH.delete(key); render();
+}
+// A waited-for Fetch PM the board's read says has ended: the button back, and what came of it. One the server has no
+// word of after 30 s (the request never reached it), or still going after 3 minutes, is let go with a note.
+function bLateCheck() {
+  const late = (S && S.late) || {};
+  for (const [key, w] of BWAIT) {
+    const e = late[w.id], age = Date.now() - w.at;
+    let msg = null;
+    if (e && !e.busy) { const c = (S.rows || []).find(r => rk(r) === key); msg = e.why ? `Could not fetch: ${e.why}` : c ? booksSaid(c) : "Fetched"; }
+    else if (!e && age > 30000) msg = "Could not fetch: no answer from the server: press it again";
+    else if (age > 3 * 60000) msg = "Still going after 3 minutes: the prices come in when it ends";
+    if (msg == null) continue;
+    BWAIT.delete(key); BFETCH.delete(key); BMSG.set(key, msg);
+    setTimeout(() => { if (BMSG.get(key) === msg) { BMSG.delete(key); render(); } }, 15000);
+  }
 }
 
 // The Discord button on a slip (Max, 11-30: a "push to Discord" button on Novig and Kalshi): that slip, as the
@@ -2360,6 +2383,7 @@ async function poll() {
     S = j;
     if (S.rows) S.rows.forEach(adapt);
     GOT = Date.now();
+    bLateCheck();
     if (Date.now() - BETS_AT > 30000) { BETS_AT = Date.now(); bets(); } else keepRows();
     if (S.scanning) NOW = false;
     // While a pass runs the button stops it: this board's own, or another

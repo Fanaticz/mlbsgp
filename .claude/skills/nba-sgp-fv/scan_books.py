@@ -438,8 +438,9 @@ def price(row, own, league, ask, find=False):
     ts = [threading.Thread(target=one, args=(b,), daemon=True) for b in ask if b in ON]
     for t in ts:
         t.start()
+    end = time.time() + 75   # 75 s for all of them, not each in turn (the server gives up on them at 100)
     for t in ts:
-        t.join(75)
+        t.join(max(0.0, end - time.time()))
     for b in ask:
         if b in ON and b not in out:
             out[b] = {"why": f"{NAME[b]} did not answer", "at": time.time(), "soft": True}

@@ -1,5 +1,47 @@
 # Changes
 
+## 2026-12-05 session (Fetch PM: slow and often failing on the phone)
+
+(Max, 12-5: "When I hit fetch PM, takes a time. Often doesn't work." with a screenshot of a Novig Ligue 1 slip)
+
+Railway's request log for `/api/nba/books-fetch` (12-3 to 12-5) shows why. From the iPhone, about one press in three
+ended 499: Safari gave up 7 to 52 s in while the server went on. The page said "Could not fetch: no connection.", and
+a press again got 429 "another slip's books are being fetched" because the first fetch still held the lock. The ones
+that finished took 3 to 79 s. A slip was priced again on its own board first, and only then were the other books
+asked. Compare's Fetch PM had the 25 s "pending" fix (12-5); the scanner tabs' button did not.
+
+- **Own ↻ and the other books at once.** `server.js` `nvBooksFetch`: the slip's own ↻ (`nvRequote`) and
+  `scan_books.py` now run side by side; the books are asked on the row's legs, which a ↻ doesn't change. The answer
+  is written onto the row as it stands once both end. A Ladder row still goes one after the other (its ↻ asks
+  Kalshi, and Kalshi is asked again only when that found nothing). With the stand-in, a 3 s ↻ and 3 s books now take
+  3.0 s, against 6.1 s before.
+- **A press again on the same slip waits for the running fetch.** `NV_BFETCH` now names the slip (`league|key`).
+  A second request for it goes into `NV_BJOIN` and gets the same answer when the fetch ends. Another slip
+  meanwhile is still refused (one slip at a time). Before, the second press's 429 also overwrote Compare's
+  `late` note for the slip with that error.
+- **The scanner tabs ask with `soon`.** `public/nba_scan.html` `booksFetch` sends `soon: true`. If the fetch is
+  still going at 25 s (or the phone drops the request), the button stays "Fetching PM…" with "Still asking the
+  books…". `bLateCheck`, run on every board read, ends it: "N of 4 priced", or why not. The prices come in with
+  the board's row. With no word from the server after 30 s it says to press again; after 3 minutes it lets go.
+  `/api/nba/novig-scan` now gives `late` (`nvLateNow`) on all three of its answers, as `/api/nba/best` does.
+- **`scan_books.py` `price`:** the 75 s wait is for all the books together. Before it was `join(75)` on each
+  thread in turn.
+- The button's hover text says 5 to 30 seconds and that the prices come in even with the phone locked.
+- Unchanged: which books are asked for which sport. In the screenshot's soccer slip, Kalshi, Polymarket and ProphetX
+  are dashes because `scan_books` only looks up NBA player props and NFL props and game lines. Other slips get those
+  books only through another board's row of the same legs. Fetch Pikkit on the scanner tabs still waits for its
+  whole answer (no `soon`).
+
+Checked: new `node scripts/fetch_pm_check.js` (ALL FETCH PM CHECKS PASS: at once in 3.0 s, pending at 1 s with
+`late` busy then ended, the same slip's press joined, another slip 429). Run against the old `server.js` it fails 5
+checks (6.1 s, the 429). `scripts/fixtures/kalshi_group_stub.py` takes 3 s on `--requote` while `STUB_LOG.slowown`
+exists. Also `node scripts/poly_adopt_e2e.js`, `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`python3 scripts/kalshi_shard_check.py` (all PASS), and `py_compile` on `scan_books.py`. In Chromium against the
+stand-in, the scanner page's Fetch PM on a 3 s fetch showed "Still asking the books…" at 1.8 s, then "3 of 4 priced"
+with Kalshi's and Polymarket's prices in the panel.
+Not checked: the live books, and Safari on the phone itself. The time a real fetch takes is still set by Kalshi's
+and Polymarket's requests for quote.
+
 ## 2026-12-05 session (Paper bets: open and settled as sortable tables)
 
 (Max, 12-5: "I want to be able to sort paper trader bets. Like in a table. To see big wins, etc. right now, too much
