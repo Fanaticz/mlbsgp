@@ -1,6 +1,7 @@
 // Compare's NHL line cap (Max, 12-5: "yes" to capping the total stake per forward line, then "Group by lines"). The
-// cards on one line tonight (the slip's nhl_line, "TB F2") are one group; a card with no line joins the cards it shares
-// a skater with. What is in on any card of a group counts against 1.25x the group's largest QK.
+// pairs on one line tonight (the slip's nhl_line, "TB F2") are one card, headed by the line's skaters ("Group them like
+// that. Like the headers"); a pair with no line joins the pairs it shares a skater with. What is in on two of the line's
+// skaters counts against 1.25x its largest QK.
 // public/best.html in Chromium, served from public/, with every /api/ call answered here: no server.js, no network,
 // no key. Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
 'use strict';
@@ -77,49 +78,63 @@ const srv = http.createServer((req, res) => {
     };
     const d = v => '$' + Math.round(v).toLocaleString();
 
-    // 1. nothing in: each card its own QK, and its line's cap beside it
+    const F2 = 'Zemgus Girgensons · Ilya Mikheyev · Yanni Gourde · J.J. Moser', F1 = 'Brayden Point · Jake Guentzel · Dominic James';
+    const VAN = 'Ilya Mikheyev · Someone Else · Other Guy', PP1 = 'Brayden Point + John Carlson';
+    // the slips under a card: the .slip rows after its header, up to the next header
+    const under = (page, n) => page.evaluate(n => { const out = []; let e = [...document.querySelectorAll('.pc')].find(h => h.dataset.n === n);
+      if (!e) return null; e = e.nextElementSibling; while (e && !e.classList.contains('pc')) { if (e.classList.contains('slip')) out.push(e.dataset.k); e = e.nextElementSibling; } return out; }, n);
+
+    // 1. nothing in: one card per line, headed by its skaters, the line under them, the line's cap in the header
     let { page, head, errs } = await open('nhl', []);
     ok(!errs.length, 'NHL: no page error ' + errs.join(' '));
-    const GM = 'Zemgus Girgensons + Ilya Mikheyev', GG = 'Zemgus Girgensons + Yanni Gourde';
-    ok(head[GM] === `Nothing in yet · QK ${d(QGM)} · F2 line max ${d(CAP)}`, `G + M: own QK, F2's cap ${d(CAP)}: ${head[GM]}`);
-    ok(head['Ilya Mikheyev + Yanni Gourde'] === `Nothing in yet · QK ${d(QMG)} · F2 line max ${d(CAP)}`, `M + G: own QK: ${head['Ilya Mikheyev + Yanni Gourde']}`);
-    ok(/F2 line max/.test(head['Ilya Mikheyev + J.J. Moser'] || ''), 'Mikheyev + Moser (no line of its own) on F2 with Mikheyev: ' + head['Ilya Mikheyev + J.J. Moser']);
-    ok(head['Brayden Point + Jake Guentzel'] === `Nothing in yet · QK ${d(qk(0.2, 6))} · F1 line max ${d(F1CAP)}`, 'TB F1 its own group: ' + head['Brayden Point + Jake Guentzel']);
-    ok(head['Brayden Point + John Carlson'] && !/line/.test(head['Brayden Point + John Carlson']), 'TB PP1, one card: no cap, though Point is on F1: ' + head['Brayden Point + John Carlson']);
-    ok(head['Taylor Hall + Logan Stankoven'] && !/line/.test(head['Taylor Hall + Logan Stankoven']), 'Hall + Stankoven, alone on CAR F1: no line cap');
-    ok(head['Ilya Mikheyev + Someone Else'] === `Nothing in yet · QK ${d(qk(0.15, 8))} · line max ${d(VANCAP)}`, 'lines not read: shared skater on one team, not TB\'s Mikheyev: ' + head['Ilya Mikheyev + Someone Else']);
-    const tip = await page.$eval(`[data-n="${GM}"] .pln`, e => e.title);
-    ok(/^4 cards on TB F2 tonight \(Girgensons, Mikheyev, Gourde, Moser\)/.test(tip), 'the line\'s title names it and its skaters: ' + tip);
+    ok(head[F2] === `Nothing in yet · line max ${d(CAP)}`, `TB F2's card, its cap ${d(CAP)}: ${head[F2]}`);
+    ok(JSON.stringify(await under(page, F2)) === JSON.stringify(['kalshinhl|k1', 'kalshinhl|k2', 'kalshinhl|k3', 'kalshinhl|k4']),
+       'its four slips under it (Moser\'s with no line of its own, through Mikheyev): ' + JSON.stringify(await under(page, F2)));
+    ok(!('Zemgus Girgensons + Ilya Mikheyev' in head) && !(await page.$('.pc[data-n="Zemgus Girgensons + Ilya Mikheyev"]')), 'no card of its own for a pair on a line');
+    const sub = await page.$eval(`.pc[data-n="${F2}"] small`, e => e.textContent);
+    ok(/^TB · F2 line · /.test(sub), 'under the names: the team and the line: ' + sub);
+    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'TB F1, its own card: ' + head[F1]);
+    ok(head[PP1] === `Nothing in yet · QK ${d(qk(0.18, 7))}`, 'TB PP1, one pair: a pair\'s card as before, though Point is on F1: ' + head[PP1]);
+    ok(head['Taylor Hall + Logan Stankoven'] === `Nothing in yet · QK ${d(qk(0.1364, 8.5))}`, 'Hall + Stankoven, alone on CAR F1: a pair\'s card');
+    ok(head[VAN] === `Nothing in yet · line max ${d(VANCAP)}`, 'lines not read: one card for the pairs sharing a skater, VAN\'s Mikheyev not TB\'s: ' + head[VAN]);
+    const vsub = await page.$eval(`.pc[data-n="${VAN}"] small`, e => e.textContent);
+    ok(/^VAN · one line \(shared skaters\)/.test(vsub), 'its line unknown: ' + vsub);
+    const tip = await page.$eval(`.p2[data-n="${F2}"] .pln`, e => e.title);
+    ok(/^4 pairs on TB F2 tonight/.test(tip), 'the cap\'s title: ' + tip);
+    await page.click('.slip[data-k="kalshinhl|k1"]');
+    ok(await page.$eval('input[data-stk="kalshinhl|k1"]', e => e.placeholder) === d(QGM), 'a slip\'s stake: its own QK while the line has room');
     await page.close();
 
-    // 2. $100 on Girgensons + Mikheyev: the others may take the line's cap less it; F1 untouched
+    // 2. $100 on Girgensons + Mikheyev: the line's header counts it; F1 untouched
     const gm = t => [{ title: 'yes Zemgus Girgensons: 1+ points,yes Ilya Mikheyev: 1+ points', contracts: 10, cost: t, fees: 0, ticker: 'KX1' }];
     ({ page, head } = await open('nhl', gm(100)));
-    ok(head[GM] === `$100 in of QK ${d(QGM)} · ${d(QGM - 100)} to go · F2 line $100 of ${d(CAP)}`, '$100 in: ' + head[GM]);
-    ok(head[GG] === `Nothing in yet · QK ${d(Math.min(QGG, CAP - 100))} · F2 line $100 of ${d(CAP)}`, 'G + G beside it: ' + head[GG]);
-    ok(head['Brayden Point + Jake Guentzel'] === `Nothing in yet · QK ${d(qk(0.2, 6))} · F1 line max ${d(F1CAP)}`, 'F1 not touched by F2\'s bet');
+    ok(head[F2] === `$100 in of line max ${d(CAP)} · ${d(CAP - 100)} to go`, '$100 in: ' + head[F2]);
+    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'F1 not touched by F2\'s bet');
     await page.close();
 
-    // 3. the best slip's whole QK in: the others get what is left of the line, and the stake box says so
+    // 3. the best slip's whole QK in: the others' stake is what is left of the line
     ({ page, head } = await open('nhl', gm(QGM)));
     const left = CAP - QGM;
-    ok(head[GG] === `Nothing in yet · QK ${d(left)} · F2 line ${d(QGM)} of ${d(CAP)}`, `G + G: ${d(left)} left on the line: ` + head[GG]);
+    ok(head[F2] === `${d(QGM)} in of line max ${d(CAP)} · ${d(left)} to go`, 'G + M\'s QK in: ' + head[F2]);
     await page.click('.slip[data-k="kalshinhl|k2"]');
     const box = await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder);
     const btn = await page.$eval('button[data-bet="kalshinhl|k2"]', e => e.textContent);
-    ok(box === '$' + left && btn.startsWith(`Bet $${left} on Kalshi`), `stake box and Bet at what is left: ${box} · ${btn}`);
+    ok(box === '$' + left && btn.startsWith(`Bet $${left} on Kalshi`), `G + Gourde's stake box and Bet at what is left: ${box} · ${btn}`);
     await page.close();
 
-    // 4. over the line's cap: the other cards say the line is full and offer nothing
-    ({ page, head } = await open('nhl', gm(CAP + 50)));
-    ok(head[GG] === `Nothing in yet · line full · F2 line ${d(CAP + 50)} of ${d(CAP)}`, 'line full: ' + head[GG]);
-    ok(head['Taylor Hall + Logan Stankoven'] && !/line/.test(head['Taylor Hall + Logan Stankoven']), 'another team\'s card is untouched');
+    // 4. over the line's cap
+    const OVER = Math.round(CAP * 1.3);   // "over" past 15% above the cap, as a pair's QK
+    ({ page, head } = await open('nhl', gm(OVER)));
+    ok(head[F2] === `${d(OVER)} in · ${d(OVER - CAP)} over line max ${d(CAP)}`, 'over: ' + head[F2]);
+    await page.click('.slip[data-k="kalshinhl|k2"]');
+    ok(await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder) === '$0', 'nothing offered on the line\'s other slips');
+    ok(head['Taylor Hall + Logan Stankoven'] === `Nothing in yet · QK ${d(qk(0.1364, 8.5))}`, 'another team\'s card is untouched');
     await page.close();
 
     // 5. a bet on Point + Carlson (PP1): not F1's, though Point is on F1
     ({ page, head } = await open('nhl', [{ title: 'yes Brayden Point: 1+ goals,yes John Carlson: 1+ assists', contracts: 10, cost: 200, fees: 0, ticker: 'KX2' }]));
-    ok(head['Brayden Point + Jake Guentzel'] === `Nothing in yet · QK ${d(qk(0.2, 6))} · F1 line max ${d(F1CAP)}`, 'a PP1 bet leaves F1 alone: ' + head['Brayden Point + Jake Guentzel']);
-    ok(/^\$200 in/.test(head['Brayden Point + John Carlson'] || ''), 'and is on its own card: ' + head['Brayden Point + John Carlson']);
+    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'a PP1 bet leaves F1 alone: ' + head[F1]);
+    ok(/^\$200 in/.test(head[PP1] || ''), 'and is on its own card: ' + head[PP1]);
     await page.close();
 
     // 6. NBA: two cards sharing Brunson are left as they were

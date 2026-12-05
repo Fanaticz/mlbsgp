@@ -300,15 +300,18 @@ window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
 // Robert Thomas") is never in Kalshi's words for the combo whole ("yes Robert Thomas: 2+ …,yes Dylan Holloway: 1+ …"),
 // and its bets were counted nowhere (Max, 12-4: "Bought: $100 at +672", the header "Nothing in yet").
 const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };
-function onName(n) {
-  const name = plain(n || "");
-  if (name.length < 5) return { on: 0, lines: [] };
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, n));
+// names (an NHL line's skaters, setLines): the bets that name two of them, in place of the card's name
+function onName(n, names) {
+  const name = plain(n || ""), ps = names ? names.map(plain).filter(x => x.length >= 5) : null;
+  // a bet on two of the line's skaters: one on a skater with someone off the line (Point + Carlson, PP1) is not the line's
+  const two = t => { const x = plain(t || ""); return ps.filter(p => x.includes(p)).length >= 2; };
+  if (ps ? ps.length < 2 : name.length < 5) return { on: 0, lines: [] };
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : inTitle(x, n)));
   // the notes of Novig, ProphetX and Polymarket bets, and of a Kalshi or Polymarket Bet button's until the account has
   // been read since (pending): from then the bet is its position
-  const notes = myBets().filter(b => b.stake > 0 && plain(b.player).includes(name) &&
+  const notes = myBets().filter(b => b.stake > 0 && (ps ? two(b.player) : plain(b.player).includes(name)) &&
     (b.via === "button" && isKal(b.board) ? pending(b) : !isKal(b.board) || isPoly(b.board)));
-  const file = FBETS.filter(b => plain(b.player).includes(name));
+  const file = FBETS.filter(b => (ps ? two(b.player) : plain(b.player).includes(name)));
   const bkOf = b => (isPoly(b.board) ? "Polymarket" : isKal(b.board) ? "Kalshi" : /^px/.test(b.board || "") ? "ProphetX" : "Novig");
   // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
   const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c)])
@@ -325,19 +328,12 @@ function onName(n) {
 // (1.17x); the two Scheifele slips, 1.12-1.17x. Two slips that only swap the goal and the assist (Dvorak + Foerster
 // both ways) share less, about 1.85x, so the cap is a little tight there.
 const LINE_CAP = 1.25;
-let LINES = new Map();   // an NHL card's name -> { names, cap, on, cards, line }, set by render
+let LINES = new Map();   // an NHL pair's name -> its line { names, cap, on, cards, line, title, sub }, set by render
+let LCARD = new Map();   // a line card's title -> the same
 const mates = n => String(n || "").split(" + ").map(s => s.trim()).filter(Boolean);
-function onAny(names) {
-  const ps = names.map(plain).filter(s => s.length >= 5);
-  if (!ps.length) return 0;
-  // a bet on two of the line's skaters: one on a skater with someone off the line (Point + Carlson, PP1) is not the line's
-  const hit = t => { const s = plain(t || ""); return ps.filter(p => s.includes(p)).length >= 2; };
-  return KPOS.concat(PPOS).filter(x => x.contracts > 0 && hit(x.title)).reduce((t, x) => t + x.cost, 0) +
-    myBets().filter(b => b.stake > 0 && hit(b.player) && (b.via === "button" && isKal(b.board) ? pending(b) : !isKal(b.board) || isPoly(b.board))).reduce((t, b) => t + b.stake, 0) +
-    FBETS.filter(b => hit(b.player)).reduce((t, b) => t + b.stake, 0);
-}
+const onAny = names => onName(null, names).on;
 function setLines(rows) {
-  LINES = new Map();
+  LINES = new Map(); LCARD = new Map();
   if (SPORT !== "nhl") return;
   const cards = new Map();
   for (const c of rows) if (mates(c.player).length > 1) { const n = c.player; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
@@ -360,16 +356,18 @@ function setLines(rows) {
     if (ns.length < 2) continue;
     const names = [...new Set(ns.flatMap(mates))];
     const top = Math.max(0, ...ns.flatMap(n => cards.get(n).map(sizeOf)));
-    const L = { names, cap: Math.round(top * LINE_CAP), on: onAny(names), cards: ns, line: ns.map(lineOf).find(Boolean) || null };
+    const line = ns.map(lineOf).find(Boolean) || null;
+    // the card's header (Max, 12-5: "Group them like that. Like the headers"): the line's skaters, as a pair's card
+    // is headed by its two; the line ("F2 line") goes under it beside the team
+    const title = names.join(" · ");
+    const L = { names, cap: Math.round(top * LINE_CAP), on: onAny(names), cards: ns, line, title,
+      sub: line ? line.split(" ").slice(1).join(" ") + " line" : "one line (shared skaters)" };
     for (const n of ns) LINES.set(n, L);
+    LCARD.set(title, L);
   }
 }
 // what the card may still take on its line: the line's cap less what is in on it (every card of it), or null
 const lineRoom = n => { const L = LINES.get(n); return L ? Math.max(0, L.cap - L.on) : null; };
-const lineTag = (n, d) => { const L = LINES.get(n); if (!L) return "";
-  const who = L.names.map(s => s.split(" ").slice(-1)[0]).join(", "), nm = (L.line ? L.line.split(" ").slice(1).join(" ") + " " : "") + "line";
-  const tip = `${L.cards.length} cards on ${L.line ? L.line + " tonight" : "one line (shared skaters)"} (${who}): their stakes together are capped at ${LINE_CAP}x the largest QK, $${Math.round(L.cap)}. They win and lose together. Counted: every bet on any of them.`;
-  return ` · <span class="pln" title="${esc(tip)}">${esc(nm)}${L.on > 0 ? " " + d(L.on) + " of " : " max "}${d(L.cap)}</span>`; };
 // The slip a bet was made on (Max, 12-4: "Don't show the bets I took for him under him if the card is below it. Let me
 // see it on that card"). A Kalshi or Polymarket position: that book's combo on the slip, by its ticker or its markets
 // (the server's lk). A note of the main tab's or of this page: its board and key, the slip's own or a book's row of it.
@@ -403,20 +401,25 @@ try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 function moneyLine(n, cs) {
   if (HIDEBETS) return "";
-  const k = onName(n), d = v => "$" + Math.round(v).toLocaleString();
-  const first = cs.find(c => sizeOf(c) - k.on >= 1);
-  // an NHL line's cap (setLines): this card may hold what it holds now plus what is left on the line
-  const lr = lineRoom(n), fit = v => (lr === null ? v : Math.min(v, Math.round(k.on + lr)));
-  const cap = fit(first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf)));
-  const togo = first && k.on > 0 ? Math.max(0, Math.min(Math.round(sizeOf(first) - k.on), lr === null ? Infinity : Math.round(lr))) : 0;
-  const over = cap > 0 && k.on > cap * 1.15;
-  // the line's cap used up by the other cards of it: said, so an empty card does not just go quiet
-  const full = lr !== null && lr < 1 && first ? ` · <b class="pov">line full</b>` : "";
-  const pin = `<span class="pin">${usd(k.on)}</span> in`;
-  const t0 = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : full ? "Nothing in yet" : "") :
-    over ? `${pin} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
-    togo > 0 ? `${pin} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` : cap > 0 ? `${pin} · QK ${d(cap)} is on` : `${pin} · no slip here is above fair now`;
-  const t = t0 ? t0 + full + lineTag(n, d) : "";
+  const d = v => "$" + Math.round(v).toLocaleString(), L = LCARD.get(n);
+  const pin = on => `<span class="pin">${usd(on)}</span> in`;
+  let k, t;
+  if (L) {
+    // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
+    k = onName(null, L.names);
+    const tip = `${L.cards.length} pairs on ${L.line ? L.line + " tonight" : "one line (shared skaters)"}: their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together. Counted: every bet on two of these skaters.`;
+    const mx = `<span class="pln" title="${esc(tip)}">line max ${d(L.cap)}</span>`;
+    t = k.on <= 0 ? (L.cap > 0 ? `Nothing in yet · ${mx}` : "") :
+      k.on > L.cap * 1.15 ? `${pin(k.on)} · <b class="pov">${d(k.on - L.cap)} over</b> ${mx}` :
+      L.cap - k.on >= 1 ? `${pin(k.on)} of ${mx} · <b class="pgo">${d(L.cap - k.on)} to go</b>` : `${pin(k.on)} · ${mx} is on`;
+  } else {
+    k = onName(n);
+    const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
+    const togo = first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0, over = cap > 0 && k.on > cap * 1.15;
+    t = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
+      over ? `${pin(k.on)} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
+      togo > 0 ? `${pin(k.on)} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` : cap > 0 ? `${pin(k.on)} · QK ${d(cap)} is on` : `${pin(k.on)} · no slip here is above fair now`;
+  }
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
   if (!isShut(n)) for (const l of k.lines) { const c = cs.find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
@@ -568,8 +571,11 @@ function render() {
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
     .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!BUILD || SPORT !== "nba" || c.build === BUILD) && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+  // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
+  // or more pairs goes on the line's card
+  setLines(S.rows.filter(c => c._best && c._best.ev > 0));
   const cards = new Map();
-  for (const c of rows) { const n = c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
+  for (const c of rows) { const L = LINES.get(c.player), n = L ? L.title : c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
   // A slip whose best price is over 30 minutes old goes below every fresh one, and a card headed by one below
   // every fresh card (Max, 12-3: an NFL pass running, and 7-hour-old prices at the top). The pass that reaches
   // it brings it back up. A divider marks where the old ones start.
@@ -577,8 +583,6 @@ function render() {
   const byFresh = (a, b) => isOld(a) - isOld(b) || b._best.ev - a._best.ev;
   const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort(byFresh) })).sort((a, b) => byFresh(a.cs[0], b.cs[0]));
   TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
-  // the NHL lines' caps, off every priced slip of the sport (not only those the filters show)
-  setLines(S.rows.filter(c => c._best && c._best.ev > 0));
   ONSLIP.clear();
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
@@ -588,7 +592,7 @@ function render() {
     list.map(({ n, cs }, i) => { const shut = isShut(n);
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
-      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small></span><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small></span><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
@@ -786,7 +790,7 @@ buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +
   `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks every book. <b>Fetch all</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (the books that have it: NHL is on Novig, Kalshi and ProphetX, NBA, NFL, CBB and CFB on all four; Kalshi’s and Polymarket’s games are split between the group’s keys), ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
-  `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab.`;
+  `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab. NHL: the pairs on one line tonight (Daily Faceoff) share one card, headed by the line’s skaters, and their stakes together are capped at ${LINE_CAP}x the largest QK: they win and lose together.`;
 poll();
 setTimeout(posLoad, 1500);
 </script>

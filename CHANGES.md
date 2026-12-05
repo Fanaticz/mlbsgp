@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-05 session (Compare: one NHL card per line)
+
+(Max, 12-5, after the cap per line below: "Group them like that. Like the headers.")
+
+The pairs on one line were still each their own card, with the line's cap as a tag beside each one's QK. Now the line
+is the card.
+
+- **`public/best.html`** (Compare, NHL only). `render` calls `setLines` before it builds the cards. A pair that is
+  in a line group (two or more pairs on one line tonight, or sharing a skater with the lines unread) goes on the
+  line's card. The card is headed by the line's skaters ("Zemgus Girgensons · Ilya Mikheyev · Yanni Gourde"), with
+  the team and the line under them ("TB · F2 line"; "one line (shared skaters)" with the lines unread), and its slips
+  underneath. A pair alone on its line keeps its own card, as before.
+- The line card's header is the line's: "Nothing in yet · line max $554", "$100 in of line max $554 · $454 to go",
+  "... over line max", or "... line max is on". `moneyLine` counts it with `onName(null, names)`: every bet naming two
+  of the line's skaters (Point + Carlson, PP1, is not on TB's F1). Each slip's stake box and Bet button are still the
+  smaller of its own room and the line's (`roomOf`), and its Bet size column is still its own QK.
+- `lineTag` and the line tag beside a pair's QK are gone; `onAny` is `onName` on the names. The page's foot says how
+  NHL cards are grouped.
+
+Checked: `node scripts/compare_line_cap_check.js`, rewritten for the cards (the F2 card with its four slips under it
+and no pair card of its own, its header and sub-line, F1 and the VAN shared-skater card apart, the PP1 and CAR pairs
+on cards of their own, $100 / a full QK / 30% over on F2, the stake box and Bet button at what is left, $0 once over,
+a PP1 bet leaving F1 alone, NBA untouched): ALL COMPARE LINE CAP CHECKS PASS. A screenshot at iPhone size off the same
+stand-in boards. Not checked: on Max's phone, with tonight's live board.
+
 ## 2026-12-05 session (Compare: NHL stakes capped per line)
 
 (Max, 12-5, Compare's NHL cards at +16% to +67%: "All of these hockey plays seem to good to be true", then, on two

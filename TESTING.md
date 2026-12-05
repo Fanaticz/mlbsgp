@@ -23,7 +23,7 @@ node scripts/line_key_check.js
 # (scan.nhl_share_r), and the shift charts' shares (nhl_fetch_correlations.py). No network. Expected final line: "PASS"
 python3 scripts/nhl_tonight_check.py
 
-# Compare's NHL stake cap per line (best.html setLines): the cards on one line tonight (the slip's nhl_line) share
+# Compare's NHL cards per line (best.html setLines): the pairs on one line tonight (the slip's nhl_line) are one card and share
 # 1.25x the largest QK. Chromium (pre-installed Playwright), stand-in boards, no server, no network.
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
 node scripts/compare_line_cap_check.js
