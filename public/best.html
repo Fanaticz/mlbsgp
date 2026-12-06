@@ -222,6 +222,16 @@ try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
 const pkAm = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
 const PKBUSY = new Set(), PKMSG = new Map();
+// A Bet refused for its price ("not bet: Kalshi now pays 3.71x ...") keeps when it was said and on which book (MSGAT, server ms). The card's
+// price is the one the refusal found (the server puts that row on the board); once the slip has been priced again
+// since, the refusal is about an older price and is dropped (Max, 12-6: "'Now pays'. Change the slip then. Don't just
+// leave it": a refusal of 11:30 sat for 22 minutes under the 5.43x a later pass had asked). Other messages stay.
+const MSGAT = new Map();
+function msgOf(k, c) {
+  const m = MSG.get(k), t = MSGAT.get(k), e = t && c.books && c.books[t.b];
+  if (m && e && /^not bet:/.test(m) && e.at > t.at) { MSG.delete(k); MSGAT.delete(k); return ""; }
+  return m || "";
+}
 // A Fetch PM or Fetch Pikkit the server is still doing after its 25 s answer (Max, 12-5: "No connection?"): "pm|" or
 // "pk|" + the slip's key -> when asked. Each read of the board (late) says when it ended, and why not if it failed.
 const WAIT = new Map();
@@ -547,7 +557,7 @@ function slipRow(c) {
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
-    `<span>${esc([MSG.get(k), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
+    `<span>${esc([msgOf(k, c), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
@@ -748,6 +758,12 @@ async function bet(k) {
     if (r.ok && j.bet && j.bet.side !== "no") { STK.delete(k); if (!alt) noteBet({ key: best.key, board: best.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
     MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought${alt ? " on " + alt + "’s Kalshi" : ""}: $${j.bet.stake} at ${ax(j.bet.x)}`) :
       r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
+    if (!r.ok && j.row) {
+      // the row the refusal found, on the card at once (poll() below brings the whole list)
+      const i = S ? S.rows.findIndex(r => rk(r) === k) : -1;
+      if (i >= 0 && S.rows[i].books && S.rows[i].books[best.b] && j.row.slip_x > 1) S.rows[i].books[best.b] = Object.assign({}, S.rows[i].books[best.b], { x: j.row.slip_x, at: (j.row.at || 0) * 1000 });
+    }
+    MSGAT.set(k, { at: serverNow(), b: best.b });
   } catch (e) { MSG.set(k, e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BK[best.b]} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
   BETTING = false;
   await poll();

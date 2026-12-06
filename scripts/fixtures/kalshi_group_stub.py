@@ -5,6 +5,7 @@
 #   scan_polymarket.py --check   "key accepted", or a refusal for a key ID that starts with BAD
 #   scan_kalshi.py --bet         {"error": "stub: not bet"}; with STUB_BETOK=1 a bet on the Yes side, its combo
 #                                ticker naming the account (KXMVE-<account or owner>-B1)
+#                                (with STUB_BETREFUSE=x: refused as "Kalshi now pays x", the row sent back priced at x)
 #   scan_kalshi.py --settlements one settled combo of the account's (KXMVE-<account or owner>-H1, two NBA legs, won)
 #   scan_polymarket.py --history / --positions   [] (nothing held)
 #   scan_kalshi.py --positions   [] (nothing held); with STUB_BETS (a file), one combo per --bet run when it
@@ -57,10 +58,10 @@ elif "--check" in args:
     if os.environ.get("POLYMARKET_KEY_ID", "").startswith("BAD"):
         raise SystemExit("Polymarket refused the key: 401")
     print("key accepted")
-elif "--requote" in args and os.environ.get("STUB_REQUOTE"):   # (scripts/paper_check.js) the slip priced again at STUB_REQUOTE x
+elif "--requote" in args and (os.environ.get("STUB_REQUOTE") or (log and os.path.exists(log + ".requote"))):   # (scripts/paper_check.js) the slip priced again at STUB_REQUOTE x (or the x in STUB_LOG + ".requote": scripts/bet_refused_check.js)
     row = json.load(sys.stdin)
     note()
-    x = float(os.environ["STUB_REQUOTE"])
+    x = float(os.environ.get("STUB_REQUOTE") or open(log + ".requote").read().strip())
     p = 1 / row["fair_x"] if row.get("fair_x") else row.get("j", 0.3)
     row.update(slip_x=x, ev=p * x - 1, at=time.time())
     print(json.dumps(row))
@@ -86,7 +87,12 @@ elif "--bet" in args:
     if os.environ.get("STUB_BETS"):
         with open(os.environ["STUB_BETS"], "a") as f:
             f.write(f"{acct or 'owner'}\n")
-    if os.environ.get("STUB_BETOK") == "1":
+    if os.environ.get("STUB_BETREFUSE"):   # (scripts/bet_refused_check.js) refused: Kalshi now pays STUB_BETREFUSE x, the row sent back at it
+        x = float(os.environ["STUB_BETREFUSE"])
+        p = brow.get("j") or 0.3
+        brow.update(quote=1 / x, slip_x=x, ev=p * x - 1, at=time.time())
+        print(json.dumps({"error": f"not bet: Kalshi now pays {x:.2f}x for ${stake:g}, under the asked for", "row": brow}))
+    elif os.environ.get("STUB_BETOK") == "1":
         print(json.dumps({"bet": {"ticker": f"KXMVE-{acct or 'owner'}-B1", "side": "yes", "x": 3.5, "contracts": 10, "stake": stake, "at": time.time()}}))
     else:
         print(json.dumps({"error": "stub: not bet"}))

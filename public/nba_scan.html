@@ -1229,7 +1229,7 @@ function nslip(c, on, last) {
   const pmBtn = pm && !c.ghost && !c.stub && c.ev > 0 && c.slip_x > 1 ? (amt => `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-pm="1" data-x="${c.slip_x}" data-stake="${amt}"${amt > 0 ? "" : ` data-need="1"`}` +
     ` title="Buys this combo on Polymarket now: the QK $ left on this name, or the stake typed in the box. Not placed if Polymarket's price is more than 1% worse than shown or the slip is no longer above fair.">` +
     `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : amt > 0 ? `Bet $${amt.toLocaleString()}` : "Bet a typed $"} at ${ax(c.slip_x)}</button>`) : null;
-  const pmMsg = pm && KMSG.get(rk(c)) ? `<span class="kmsg">${esc(KMSG.get(rk(c)))}</span>` : "";
+  const pmMsg = pm && kmsgOf(c) ? `<span class="kmsg">${esc(kmsgOf(c))}</span>` : "";
   // No green "BET $272 ↗" tag on a book this page can't bet (Max, 12-3: "I can't bet through Novig"): the price
   // already opens the book with the legs on the slip, and the size column says the room left ("$272 left").
   const tag = pmBtn ? pmBtn(left) + pmMsg : pmMsg;
@@ -1302,6 +1302,15 @@ async function betSend(url, H, body, onWait) {
 // One press stakes the row's QK $ (quarter Kelly at $250 a unit) unless a stake is typed (Max, 11-18; it was a flat $25).
 // No cap on one bet (Max, 11-24); the server refuses a stake over KALSHI_BET_MAX only if that is set.
 const KMSG = new Map();
+// A Bet refused for its price ("not bet: Kalshi now pays 3.71x ...") keeps when it was said (KMSGAT, server ms). The row
+// shows the price the refusal found; once the row has been priced again since, the refusal is about an older price and
+// is dropped (Max, 12-6: "'Now pays'. Change the slip then. Don't just leave it"). Other messages stay.
+const KMSGAT = new Map();
+function kmsgOf(c) {
+  const k = rk(c), m = KMSG.get(k), t = KMSGAT.get(k);
+  if (m && t && /^not bet:/.test(m) && (c.kalshi_at || c.at || 0) * 1000 > t) { KMSG.delete(k); KMSGAT.delete(k); return ""; }
+  return m || "";
+}
 const KSTAKE = new Map();   // a stake typed in a Kalshi row's box, by row, until it is bet
 // Less what is already on the slip (Max, 11-25): the larger of what Kalshi says is held (dollars in) and this
 // device's own note of it, so a bet Kalshi's list hasn't caught up with is not placed twice. 0 once the QK $ is on.
@@ -1444,7 +1453,7 @@ function kcard(head, slips, card) {
 // line (L.nv, what the pass asks Novig's price with), so the link opens Novig with the slip built, as a Novig
 // row's price does: the app on a phone, /n/<ids> on a computer. The text alone when a leg has no Novig id.
 function kslip(c, first, last) {
-  const on = kbetOn(c), r = on > 0 ? riskOn(c) : null, msg = KMSG.get(rk(c)) || "";
+  const on = kbetOn(c), r = on > 0 ? riskOn(c) : null, msg = kmsgOf(c);
   const stake = !c.ghost && c.ev > 0 ? kbetStake(c) : 0;
   const d0 = v => "$" + Math.round(v).toLocaleString();
   const inn = on > 0 ? `<b>${d0(on)}${r.pays > 0 && r.in > 0 ? ` at ${ax(r.pays / r.in)}` : ""}</b>` + (r.pays > 0 ? `<small>pays ${d0(r.pays)}</small>` : "") :
@@ -1580,7 +1589,7 @@ async function kalshiBet(b) {
       ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your ${BKN} positions.` : j.error || `not placed (${r.status})`;
     }
   } catch (e) { msg = e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BKN} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BKN} positions.`; }
-  KBETTING = false; KMSG.set(id, msg); render();
+  KBETTING = false; KMSG.set(id, msg); KMSGAT.set(id, serverNow()); render();
   setTimeout(kposLoad, 2500);
 }
 const bookHead = () => { document.getElementById("bookhead").textContent = POLY(LEAGUE) ? "Polymarket" : KALSHI(LEAGUE) ? "Kalshi" : LPAGE ? "Novig · Kalshi" : ALL() ? "Price" : "Novig"; };
@@ -1769,7 +1778,7 @@ const total = list => list.reduce((s, b) => s + b.stake, 0);
 // edge on the row), or, on a player's first row, on his other slips (grey).
 // A Kalshi row above fair carries its Bet button on the row, open or not: one press buys it.
 function kbetLine(c) {
-  const msg = KMSG.get(rk(c)) || "";
+  const msg = kmsgOf(c);
   if ((c.book !== "kalshi" && c.book !== "polymarket") || c.ghost || !(c.ev > 0 || msg)) return "";
   return `<div class="betform kbetrow" style="grid-column:1 / -1">` + (c.ev > 0 ? `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${kbetStake(c)}"` +
     ` title="Buys this combo on Kalshi now: the row's QK $ less what is already on this slip, or the stake typed beside it. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
@@ -1887,7 +1896,7 @@ const priceCell = c => !LPAGE || c.book === "kalshi" || c.stub ? null :
 // Novig where Novig does. Shown on a row above fair at its better price.
 function lbetLine(c) {
   if (!LPAGE || c.book === "kalshi" || c.stub || c.ghost) return "";
-  const msg = KMSG.get(rk(c)) || "";
+  const msg = kmsgOf(c);
   if (!(c.ev > 0 || msg)) return "";
   const other = c.best === "kalshi" ? `Novig pays ${ax(c.slip_x)} (${pct(c.nv_ev)})` :
     c.kalshi_x ? `Kalshi pays ${ax(c.kalshi_x)} (${pct(c.kalshi_ev)})` : c.kalshi_why ? kwhy(c) : "";

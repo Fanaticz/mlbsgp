@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-06 session (a Bet refused for its price: the card shows the new price, and the refusal goes once it is priced again)
+
+(Max, 12-6: "\"Now pays\". Change the slip then. Don't just leave it", with a screenshot of Compare: Jayden Daniels
+30+ pass attempts · 20+ completions · 200+ passing yards at Kalshi +443 / 5.43x, +41.6%, "Bet $150 on Kalshi at +443",
+and under it "not bet: Kalshi now pays 3.71x for $150, under the 5.44x asked for (nor for $100)".)
+
+What happened, from Railway's log: the press was refused at 11:30 (17:30:47 UTC). The screenshot is from 11:52, and the
+slip there reads "3m ago": a Kalshi pass about 11:49 asked $100 again and got 5.43x. So the slip had changed (the server
+has put a refused press's row on the board since 12-3: `scan_kalshi.refused_row`, the `/api/nba/kalshi-bet` 409). What
+did not change was the message. Compare kept a Bet's message on the card until Fetch PM was pressed, so a 22-minute-old
+"now pays 3.71x" sat under a newer 5.43x.
+
+- `public/best.html` (Compare): `MSGAT` keeps when a Bet's answer came and on which book. `msgOf(k, c)` drops a
+  "not bet: …" message once that book's price on the card is newer than it. Every other message stays as before
+  (bought, wrong side, "may or may not have gone in"). After a refusal that carries the row, `bet()` puts its price on the
+  card at once, before the `poll()` that follows.
+- `public/nba_scan.html` (the Kalshi and Polymarket tabs): the same for `KMSG` (`KMSGAT`, `kmsgOf(c)`), against the
+  row's `kalshi_at` (a Ladder row's Kalshi price) or else its `at`.
+- `scripts/fixtures/kalshi_group_stub.py`: `STUB_BETREFUSE=x` refuses `--bet` as "Kalshi now pays x" and sends the row back
+  at x. `--requote` also prices at the x in `STUB_LOG + ".requote"` while that file is there.
+- `scripts/bet_refused_check.js` (new): a real server.js and the stub, a Daniels slip saved at 5.43x. The press is refused
+  at 3.71x. Compare's list and the Kalshi NFL tab show 3.71x and its EV right after and a second later. Then in Chromium:
+  the card shows the refusal at 3.71x, 5.43x is gone, and there is no Bet button (the slip is now under fair). A later
+  price (the row's ↻ at 5.43x) takes the refusal off the card. Run against the old `best.html`, the last check fails.
+
+Not changed: why Kalshi's makers answered 5.43x to the pass's $100 ask 19 minutes after they answered under 5.44x to
+the Bet's $150 and $100. That may simply be the market moving back, or makers answering a bet's request differently from
+a scan's. Nothing in the log tells which. If a refused slip keeps coming back at the old price, that is the next thing to
+look at.
+
+Checked: `node scripts/bet_refused_check.js` (ALL BET REFUSED CHECKS PASS), `node scripts/leg_fair_e2e.js`,
+`node scripts/fetch_pm_check.js`, `node scripts/kalshi_group_e2e.js`, `node scripts/poly_adopt_e2e.js`,
+`node scripts/kalshi_wife_check.js`, `node scripts/paper_check.js`: all pass. Not checked: the Kalshi and Polymarket tabs'
+message in a browser (same rule as Compare's, read but not run), and real Kalshi.
+
 ## 2026-12-06 session (Novig's "Kevin Concepcion" is KC Concepcion)
 
 (Max, 12-6: "Name not matching", with Novig's slip for K.C. Concepcion 4+ receptions + 40+ receiving yards at 2.42x
