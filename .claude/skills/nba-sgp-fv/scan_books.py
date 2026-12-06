@@ -386,6 +386,8 @@ def on_polymarket(row, own, gen, find):
         raise Unasked("Polymarket's key is not on the server")
     for n in range(RETRIES + 1):
         p, why = P.ask({"legs": legs}, argparse.Namespace(stake=ASK.stake, wait=ASK.wait, polls=1))
+        if not p and why and why == getattr(P, "WEEK_FULL", None):   # the week's new combos used (Max, 12-6): asking again won't help
+            raise Busy(why)
         busy = not p and bool(re.search(r"\b429\b", str(why or "")))   # (scan_polymarket.call has retried it already)
         if not busy or n == RETRIES or time.time() - T0 + RETRY_GAP > RETRY_BEFORE:
             break
@@ -437,7 +439,10 @@ def on_prophetx(row, own, gen, find):
     if not got and why == "refused":
         raise Busy(f"ProphetX turned the quote away ({X._LAST.get('st') or 'refused'}): press Fetch PM again in a minute")
     if not got:
-        raise No("ProphetX: " + str(why or "no maker answered"))
+        # ProphetX's own words with a 400 (Max, 12-6: "won't combine" on Coleman's slip while its app quoted it 3.52x)
+        S = getattr(X, "_SAID", {})
+        said = f" ({S.get('st')}: {S.get('body')})" if S.get("st") == 400 and S.get("body") else ""
+        raise No(("ProphetX: " + str(why or "no maker answered") + said)[:300])
     return {"x": X.slip_x(got[0]), "ids": ids}
 
 

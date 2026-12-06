@@ -1,5 +1,59 @@
 # Changes
 
+## 2026-12-06 session (Polymarket's week of new combos: counted from Monday, paused when used, 200 kept for Fetch PM)
+
+(Max, 12-6, after Polymarket still said "busy" on Jonah Coleman's NFL slip with the scans paused, and the Scanner tab
+showed "Combo creations (7d) 2,051 / 3,000": "I think we started counting after scans already"; then his own Polymarket
+app's "Quote failed" on a new two-leg combo, Coleman 3+ REC and Dulcich 3+ REC: "That's for sure it"; asked whether it
+is 1,000 or 3,000: "Let's stick to 3,000. Go ahead and change the count to 3,000 and add a pause on all new combos",
+the pause "Auto: until Monday reset")
+
+The server log for the held Fetch PM (00:05): `polymarket = Polymarket was busy (too many requests)`, a 429 on making
+the combo that lasted the whole ~45 s of asks, while the passes were paused. Slips whose combo already existed kept
+pricing (Bijan Robinson's at 5.08x a minute earlier). Polymarket allows a set number of **new** combos a week, reset
+Monday 00:00 UTC; asking for one that exists costs none. Its docs disagree on the number (the Combos overview pages say
+3,000, the Create Combo page 1,000); Max: 3,000. The passes had used the week, so a new combo was refused to Fetch PM
+and to Max's own bets in the app.
+
+- **`scan_polymarket.py`**:
+  - `CAP` 3,000, `week_start()` (Monday 00:00 UTC), `week_made()` (this week's from `polymarket_created.json`).
+  - `known()` / `remember()`: a new record, `polymarket_combos[.<account>].json`, of every combo Polymarket gave this
+    account by its legs (`leg_key`), kept 8 days.
+  - `kept_back()`: an Auto-scan pass (`NV_POLY_ROOM`) asks no slip whose combo would be new once the week's made reach
+    `NV_POLY_CAP - NV_POLY_ROOM` (2,800); a slip whose combo it has had is still asked. It holds nothing back until the
+    record has seen a whole week (`since` before Monday), so this week the passes run as before.
+  - **The pause** (`pause()`, `paused()`, `polymarket_paused[.<account>].json`): a 429 on making a combo this account has
+    never had is `WEEK_FULL` ("the week's new combos look used up. They come back Monday 00:00 UTC"), and it pauses new
+    combos for every Polymarket scan (`NV_POLY_PASS`) until next Monday 00:00 UTC. A paused scan still asks each slip's
+    combo once, with no waits (`call(..., patient=False)`): one that exists comes back and is priced; a new one is turned
+    away at once (`PAUSED`), instead of `call`'s ~36 s of waits on every new slip. Fetch PM and Bet are not paused.
+- **`scan_books.py`** (Fetch PM): `WEEK_FULL` is shown at once (soft, marked again), not asked twice more. It also
+  starts the pause.
+- **`server.js`**: `NV_COMBO_CAP.polymarket` 3,000 (`POLY_COMBO_CAP` sets another), now counted from Monday 00:00 UTC
+  (`nvPolyWeek`; `nvCreated`, `kalshiAccounts.createdByAccount(..., since)`), not 7 days back. `nvCycleHeld` no longer
+  stops Polymarket's Auto-scan near the cap: its pass runs (on the key with the most left, or any key) with
+  `NV_POLY_ROOM` (200) and `NV_POLY_CAP`. Every Polymarket pass is given `NV_POLY_PASS` (`startKalshiGroup`).
+  `nvPolyPaused()`: the Scanner tab's `paused`. Kalshi is unchanged.
+- **Pages**: "Combo creations (since Mon)" for Polymarket (`scanner.html`, the tab header in `nba_scan.html`), and
+  "new combos paused till Mon 6:00 PM" on the Scanner tab while paused; the books panel says "week's new combos used"
+  and Compare's cell "week's limit" for that answer, in place of "busy"; the Polymarket tab's note says so.
+- **ProphetX** (the same press got past ProphetX's 429 with the scans paused, then "won't combine these legs" while its app
+  quoted the slip at 3.52x): `scan_prophetx.ask` keeps a no-price answer's status and words (`_SAID`, apart from `_LAST`,
+  which a pass's "refusing" error reads), and Fetch PM's reason names a 400's words, so the next log says why.
+
+Checked: new `python3 scripts/poly_week_check.py` (ALL POLY WEEK CHECKS PASS: Monday's start; this week's made only; a
+record begun mid-week holds nothing back; at the room a new combo is held back and not one it has had; no
+`NV_POLY_ROOM`, nothing held; held back before any call; CAP 3,000; a 429 on a new combo is the week's limit and pauses
+the scans until next Monday 00:00 UTC, ending then; on one it has had it is busy; paused, a scan's new combo is asked
+once with no waits and turned away, one that exists still comes back; Fetch PM is not paused; a combo given is
+remembered; Fetch PM shows the limit after one ask; ProphetX's 400 words in the reason). `books_busy_check.py` caught
+a price being taken for the limit (an empty reason): fixed. `node scripts/kalshi_group_e2e.js`: a Fetch's Polymarket
+pass is given no room, Auto-scan's is given 200 and `NV_POLY_PASS`, the cap shown is 3,000 a key, no pause shown with
+none written. The stub logs each run's `room` and `pass`. Also passing: `books_busy_check.py`, `scan_hold_check.py`, `fetch_pm_check.js`, `kalshi_group_check.js`, `kalshi_shard_check.py`, `poly_adopt_e2e.js`, `bet_books_e2e.js`, `paper_check.js`, `poly_live_check.py`, `leg_fair_check.py`, `leg_refresh_e2e.js`, `poly_history_check.py`, `poly_grade_check.js`, `novig_gate_check.py`, `py_compile`.
+Not checked: that Polymarket answers a 429 on every new combo past the week's allowance, and nothing else with it (the
+pause trusts that a 429 lasting through `call`'s waits on a combo never had is the limit); this week's real count (the
+counter began after the passes had made some); the pages' new words in a browser; ProphetX's 400 on Coleman's slip.
+
 ## 2026-12-06 session (Polymarket's feed: several connections, at most 10 subscriptions on each)
 
 (Max, 12-6: "Yes", to "Polymarket allows only 10 subscriptions per connection, so the feed needs about 5

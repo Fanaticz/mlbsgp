@@ -591,7 +591,7 @@ const NBA_FOOT = () => {
     `each team’s top scorer (by tonight’s points line) with his team’s spread; and its top two with the game total or their team’s total. ` +
     `Every leg’s fair value is the same on every book: the tighter of Novig’s book and the exchanges’ on that line, devigged worst case, blended with the sportsbooks’. ` +
     (book === "Novig" ? `Novig has no weekly limit, so the scan asks every slip it builds. ` :
-      `${book} allows each account a set number of new combos a week (${book === "Kalshi" ? "5,000 a key" : "3,000"}), so the scan asks the best of what it builds first: each slip by what it paid against its fair value on its last ask here (kept 3 days), a slip never asked by its build’s average here, ` +
+      `${book} allows each account a set number of new combos a week (${book === "Kalshi" ? "5,000 a key" : "3,000, from Monday 00:00 UTC; Auto-scan keeps the last 200 for Fetch PM, and once Polymarket says the week’s are used the scans make no new one until Monday"}), so the scan asks the best of what it builds first: each slip by what it paid against its fair value on its last ask here (kept 3 days), a slip never asked by its build’s average here, ` +
       `up to ${book === "Kalshi" ? "1,500 slips a key a scan, 600 of them new" : "400 slips a key a scan, 100 of them new (Max, 12-4: “Well prob have to skip some for poly”)"}; new slips take turns across the builds, so each one earns a record. A build that keeps coming up short sinks by itself. `) +
     (got ? `This scan asked: ${got}. ` : "");
 };
@@ -796,7 +796,7 @@ function booksPanel(c) {
     if (!e) return `<div class="bkr" title="Not asked for these legs yet"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small></small></div>`;
     // One that has the legs but turned the ask away for now (again: a 429, a refusal, no answer) says so (Max, 12-5: "I would
     // think all books had this" / "Px has it"): the plain dash reads as "this book doesn't have it".
-    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small>${e.again ? "busy: Fetch PM again · " : ""}${ago(serverNow() - e.at)}</small></div>`;
+    if (!(e.x > 1)) return `<div class="bkr" title="${esc(e.why || "no price")}"><span class="bn">${bookMark(b)}</span><b>—</b><span></span><small>${e.again ? (/new combos/.test(e.why || "") ? "week's new combos used · " : "busy: Fetch PM again · ") : ""}${ago(serverNow() - e.at)}</small></div>`;
     return `<div class="bkr${e.x >= top - 1e-9 ? " top" : ""}"><span class="bn">${bookMark(b)}</span><b>${bookLink(c, b, e, axc(e.x))}</b><span>${p ? pct(p * e.x - 1) : ""}</span>` +
       `<small>${e.own ? "this slip" : ""}${e.own ? " · " : ""}${ago(serverNow() - e.at)}${e.x >= top - 1e-9 && Object.values(got).filter(o => o.x > 1).length > 1 ? " · best" : ""}</small></div>`;
   };
@@ -1925,7 +1925,7 @@ function autoLine() {
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 function tabLine(noPass) {
   const t = S.tab, now = S.now + (Date.now() - GOT), out = [];
-  if (t.created != null) out.push(`Combo creations (7d) <b class="${t.created >= t.cap * 0.9 ? "hot" : ""}">${t.created.toLocaleString()}</b> / ${t.cap.toLocaleString()}`);
+  if (t.created != null) out.push(`Combo creations (${t.book === "polymarket" ? "since Mon" : "7d"}) <b class="${t.created >= t.cap * 0.9 ? "hot" : ""}">${t.created.toLocaleString()}</b> / ${t.cap.toLocaleString()}`);
   // A Kalshi group: the pooled keys, the caller's own key's week, and whose keys the next pass runs on.
   if (t.keys > 1) out.push(`${t.keys} keys`);
   if (t.mine) out.push(`yours <b class="${t.mine.created >= t.mine.cap * 0.9 ? "hot" : ""}">${t.mine.created.toLocaleString()}</b> / ${t.mine.cap.toLocaleString()}`);

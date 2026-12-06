@@ -63,6 +63,11 @@ python3 scripts/books_busy_check.py
 # Expected final line: "ALL SCAN HOLD CHECKS PASS"
 python3 scripts/scan_hold_check.py
 
+# Polymarket's week of new combos (scan_polymarket CAP, kept_back, WEEK_FULL, pause): Auto-scan's passes keep the last 200
+# for Fetch PM; a 429 on a new combo is the week's limit, and the scans make no new one until Monday. Also ProphetX's 400 words in Fetch PM's reason. No network.
+# Expected final line: "ALL POLY WEEK CHECKS PASS"
+python3 scripts/poly_week_check.py
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"

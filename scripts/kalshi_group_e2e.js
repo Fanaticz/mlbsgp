@@ -204,6 +204,21 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(autoNhl.length === 3 && autoNhl.every(x => x.args.includes('--shard')), 'split across the three keys: ' + autoNhl.length);
     await call('POST', '/api/nba/scanner', OWNER, { book: 'kalshi', on: false });
     await idle();
+    // Polymarket's Auto-scan pass keeps the week's last new combos for Fetch PM (Max, 12-6): it is given NV_POLY_ROOM; a Fetch's is not
+    ok(runs().length === 0 || !runs().some(x => x.script === 'scan_polymarket.py' && x.room), 'no Polymarket pass so far was given a room');
+    fs.writeFileSync(LOG, '');
+    r = await call('POST', '/api/nba/scanner', OWNER, { book: 'polymarket', on: true, sports: ['cfb'] });   // (CBB was priced above: it rests ten minutes)
+    ok(r.s === 200, 'the owner switches Polymarket\'s Auto-scan on (CFB)');
+    await until(async () => runs().some(x => x.script === 'scan_polymarket.py' && x.args.includes('--json')), 20000);
+    const autoPm = runs().filter(x => x.script === 'scan_polymarket.py' && x.args.includes('--json'));
+    ok(autoPm.length && autoPm.every(x => x.pass === '1'), 'and it is a scan (NV_POLY_PASS): new combos pause there once the week\'s are used');
+    ok(autoPm.length && autoPm.every(x => x.room === '200'), 'Auto-scan\'s Polymarket pass keeps 200 back (NV_POLY_ROOM): ' + autoPm.map(x => x.room).join(','));
+    sv = await scanner(OWNER);
+    const pmb = sv.j.books.find(b => b.book === 'polymarket');
+    ok(pmb.cap === 3000 * (pmb.keys || 1), 'Polymarket\'s weekly cap is 3,000 a key: ' + pmb.cap + ' for ' + (pmb.keys || 1));
+    ok(pmb.paused == null, 'no pause on new combos shown with none written');
+    await call('POST', '/api/nba/scanner', OWNER, { book: 'polymarket', on: false });
+    await idle();
     fs.writeFileSync(LOG, '');
     r = await call('GET', '/api/nba/novig-scan?league=kalshicfb&now=1', 'sam-pass-12');   // (another one-board tab: Kalshi NHL has just been priced)
     await until(async () => !(await call('GET', '/api/nba/novig-scan?league=kalshicfb', OWNER)).j.scanning);

@@ -108,6 +108,7 @@ DUST = -2000          # an offer at a longer price-on than this is a placeholder
 _SESSION = {}
 WAIT_429 = (5, 15, 30)  # seconds waited on a 429 before the same slip is asked again
 _LAST = {}              # the last refused quote's status and the start of its answer, for the board's error
+_SAID = {}              # the last quote answered with no price (a 400, ...): its status and the start of its answer
 # Slips asked at once (Max, 12-3: "PX scans really slow"). One at a time a slip took ~4-5 s (two asks 1.5 s apart, the
 # Novig quote, the pace), so 415 slips were half an hour. PX_WORKERS sets it; a 429 to any of them pauses them all (_HOLD).
 WORKERS = max(1, min(12, int(os.environ.get("PX_WORKERS") or 8)))
@@ -757,6 +758,7 @@ def ask(c, stake):
             why = "refused"
             break
         if st != 200 or not isinstance(j, dict):
+            _SAID.update(st=st, body=str(j)[:160] if j is not None else "not JSON")   # (scan_books names it for a 400)
             why = ("ProphetX won't combine these legs" if st == 400 else
                    "no maker answered" if st == 412 and (j or {}).get("error") == "no_offers_found" else f"no price ({st})")
             break

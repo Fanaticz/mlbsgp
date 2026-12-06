@@ -3254,7 +3254,10 @@ function startKalshiGroup(name, wide, auto, who) {
   try {
     parts.forEach((P, i) => {
       const args = (poly ? [PM_PY] : [NV_KALSHI_PY]).concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
-      P.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }) });
+      // Auto-scan's Polymarket pass keeps the week's last new combos for Fetch PM (scan_polymarket.kept_back)
+      // and every Polymarket scan pauses new combos once the week's are used (scan_polymarket.pause: NV_POLY_PASS)
+      const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {});
+      P.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }, room) });
       delete P.env;
     });
   } catch (e) {
@@ -3579,9 +3582,27 @@ const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', c
 // four books has its own switch and its own sports, set on the Scanner tab. The sports each can run.
 const NV_AUTO_BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
 const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb', 'cfb'], prophetx: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'] };
-// The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no pass on a book once the
+// The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no Kalshi pass once the
 // last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
-const NV_COMBO_CAP = { kalshi: 5000, polymarket: 3000 }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };
+// Polymarket (Max, 12-6: its own app's "Quote failed" on a new combo, "That's for sure it"; "Let's stick to 3,000"):
+// 3,000 new combos a week, counted from Monday 00:00 UTC as Polymarket counts them (it was 7 days back here). Its
+// Auto-scan passes are not stopped near it: they run with NV_POLY_ROOM and price only the slips whose combo they have
+// had before, making no new one (scan_polymarket.kept_back), so the boards stay filled and the last 200 are kept for
+// Fetch PM and Max's own bets in the app. Once Polymarket says the week's are used, every Polymarket scan pauses new
+// combos until Monday (scan_polymarket.pause; nvPolyPaused shows it). POLY_COMBO_CAP sets another allowance.
+const NV_COMBO_CAP = { kalshi: 5000, polymarket: Math.max(1, Number(process.env.POLY_COMBO_CAP) || 3000) }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };
+// Until when Polymarket's scans make no new combo (ms; scan_polymarket.pause after Polymarket said the week's are used),
+// any key's, or 0.
+function nvPolyPaused() {
+  if (!NV_SCAN_FILE) return 0;
+  const dir = path.dirname(NV_SCAN_FILE);
+  let u = 0, names = [];
+  try { names = fs.readdirSync(dir).filter(n => /^polymarket_paused(\.[a-z0-9]{6,24})?\.json$/.test(n)); } catch (_) {}
+  for (const n of names) { try { u = Math.max(u, Number(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).until) * 1000 || 0); } catch (_) {} }
+  return u > Date.now() ? u : 0;
+}
+// Monday 00:00 UTC of this week (ms): where Polymarket's week of new combos starts.
+const nvPolyWeek = now => { const d = new Date(now || Date.now()); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (d.getUTCDay() + 6) % 7); };
 const nvCycleBoards = () => (nvAutoOn('novig') ? NV_CYCLE_BOARDS.filter(b => NV_AUTO.books.novig.sports.includes(NV_CYCLE_SPORT[b])) : []);
 // The boards of a Kalshi or Polymarket tab (a group's boards, or the one board).
 const nvTabBoards = name => NV_KGROUPS[name] || [name];
@@ -3593,15 +3614,15 @@ let NV_CREATED = { at: 0, kalshi: null, polymarket: null, byAcct: {}, byPoly: {}
 function nvCreated() {
   const now = Date.now();
   if (now - NV_CREATED.at < 30000 || !NV_SCAN_FILE) return NV_CREATED;
-  const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE), cut = now / 1000 - 7 * 86400;
+  const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE), cut7 = now / 1000 - 7 * 86400;
   const read = f => { try { return JSON.parse(fsx.readFileSync(path.join(dir, f), 'utf8')) || {}; } catch (_) { return {}; } };
   const count = book => {
-    const seen = new Set();
+    const seen = new Set(), cut = book === 'polymarket' ? nvPolyWeek(now) / 1000 : cut7;
     for (const [t, at] of Object.entries(read(book + '_created.json'))) if (Number(at) > cut) seen.add(t);
-    if (book === 'kalshi') for (const v of Object.values(read('kalshi_combos.json'))) if (Array.isArray(v) && Number(v[1]) > cut) seen.add(v[0]);
+    if (book === 'kalshi') for (const v of Object.values(read('kalshi_combos.json'))) if (Array.isArray(v) && Number(v[1]) > cut7) seen.add(v[0]);
     return seen.size;
   };
-  const byAcct = require('./kalshiAccounts').createdByAccount(dir, now), byPoly = require('./kalshiAccounts').createdByAccount(dir, now, 'polymarket');
+  const byAcct = require('./kalshiAccounts').createdByAccount(dir, now), byPoly = require('./kalshiAccounts').createdByAccount(dir, now, 'polymarket', nvPolyWeek(now) / 1000);
   // With no member: the one key's count, as before (its tickers across both files, once each).
   NV_CREATED = { at: now, kalshi: KA.count() ? Object.values(byAcct).reduce((s, n) => s + n, 0) : count('kalshi'), polymarket: KA.count() ? Object.values(byPoly).reduce((s, n) => s + n, 0) : count('polymarket'), byAcct, byPoly };
   return NV_CREATED;
@@ -3771,7 +3792,7 @@ function nvTabState(name, wide, acct) {
 }
 // Auto-scan holds a book's passes near the week's limit: with a Kalshi group, until a pooled key has NV_CYCLE_ROOM left.
 const nvCycleHeld = book => {
-  if (!NV_COMBO_CAP[book]) return false;
+  if (!NV_COMBO_CAP[book] || book === 'polymarket') return false;   // (Polymarket's passes hold back new combos themselves)
   if (KA.count()) return !nvPassAccts(book, NV_CYCLE_ROOM[book]).length;
   const n = nvCreated()[book]; return n != null && n >= NV_COMBO_CAP[book] - NV_CYCLE_ROOM[book];
 };
@@ -3790,7 +3811,9 @@ function nvCycleMarkets() {
     if (!pick) continue;
     // on the pooled key with the most of its week left (a Kalshi group), the owner's otherwise
     // (a Kalshi group: split between every pooled key with Auto-scan's room left; one of them for a single board)
-    const accts = book === 'prophetx' ? [] : nvPassAccts(book, NV_CYCLE_ROOM[book]), who = book === 'prophetx' ? null : { accts, acct: accts[0], by: null };   // (ProphetX asks with no key)
+    let accts = book === 'prophetx' ? [] : nvPassAccts(book, NV_CYCLE_ROOM[book]);
+    if (book === 'polymarket' && !accts.length) accts = nvPassAccts(book, -Infinity);   // every key near its week: they still price the combos they have
+    const who = book === 'prophetx' ? null : { accts, acct: accts[0], by: null };   // (ProphetX asks with no key)
     if (NV_KGROUPS[pick.t] || nvKalshi(pick.t)) startKalshiGroup(pick.t, C.wide, true, who);   // (a single Kalshi or Polymarket board is split between the keys too)
     else startNovigScan(pick.t, C.wide, [], true, 0, 0, false, who);
   }
@@ -4280,6 +4303,7 @@ function nvScannerState(acct) {
     const pw = nvPoolWeek(book);
     return Object.assign({ book, on, sports, all: NV_AUTO_SPORTS[book], running: nvRunInfo(R, acct), next, held: nvCycleHeld(book),
              created: book === 'kalshi' || book === 'polymarket' ? nvCreated()[book] : null, cap: NV_COMBO_CAP[book] || null,
+             paused: book === 'polymarket' ? nvPolyPaused() || null : null,
              resume: NV_RESUME[book].map(e => ({ league: e.key.split(':')[0], auto: !!e.auto })) }, pw || {});
   });
   // me: a Kalshi group's caller (only the owner switches Auto-scan: it runs on everyone's keys)

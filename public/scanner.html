@@ -132,7 +132,7 @@ function render() {
       });
       return `<div class="sp${sp.picked ? "" : " dim"}"><span>${esc(SPORT[sp.sport])}</span><span>${parts.join(" · ")}</span></div>`;
     }).join("");
-    const cap = b.cap ? `<div class="cap">Combo creations (7d) <b class="${b.created >= b.cap * 0.9 ? "hot" : ""}">${b.created == null ? "?" : b.created.toLocaleString()}</b> / ${b.cap.toLocaleString()}${b.keys > 1 ? ` · ${b.keys} keys` : ""}</div>` : "";
+    const cap = b.cap ? `<div class="cap">Combo creations (${b.book === "polymarket" ? "since Mon" : "7d"}) <b class="${b.created >= b.cap * 0.9 ? "hot" : ""}">${b.created == null ? "?" : b.created.toLocaleString()}</b> / ${b.cap.toLocaleString()}${b.keys > 1 ? ` · ${b.keys} keys` : ""}${b.paused ? ` · <b class="hot" title="Polymarket said this week’s new combos are used: the scans price only slips whose combo exists until Monday 00:00 UTC. Fetch PM and Bet still ask.">new combos paused till ${new Date(b.paused).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</b>` : ""}</div>` : "";
     // a Kalshi group: only the owner switches Auto-scan (it runs on everyone's keys)
     const lockd = S.me && !S.me.owner ? ` disabled title="Only the owner switches Auto-scan: it runs on everyone’s keys."` : "";
     return `<div class="card${b.on ? "" : " off"}">

@@ -67,7 +67,7 @@ account's position in the combo (GET /v1/portfolio/positions).
 
 Limits (docs.polymarket.us/api-reference/rate-limits, combos/overview): creating
 combos and requests share 1 a second, reading quotes is 1 a second, and an account may
-create 3,000 new combos a week (an existing combo does not count). So a slip is two
+create 3,000 new combos a week, reset Monday 00:00 UTC (an existing combo does not count; CAP, kept_back, pause). So a slip is two
 seconds of calls: --workers slips are in flight at once so their waits overlap, the
 calls themselves stay a second apart, and a board asks at most MAX slips a pass.
 
@@ -178,7 +178,7 @@ def _signer():
     return _KEY
 
 
-def call(method, path, body=None, query=None, signed=True, retry=True):
+def call(method, path, body=None, query=None, signed=True, retry=True, patient=True):
     """(status, parsed JSON or {}) for one call: signed ones to the trading API,
     the rest to the public gateway. 429 and dropped connections are retried;
     401 / 403 on a signed call raise Refused. retry=False (an acceptance): a
@@ -216,7 +216,7 @@ def call(method, path, body=None, query=None, signed=True, retry=True):
                 err = err["error"]
             elif err.get("error") is not None and not err.get("message"):   # {"error": "some text"}: the text is the message
                 err["message"] = str(err["error"])[:200]
-            if e.code == 429 and attempt < 5:
+            if e.code == 429 and attempt < 5 and patient:   # (patient=False: a 429 is the answer, at once)
                 try:   # Retry-After in seconds, 20 at most; a date, or none: the usual wait
                     wait = min(20.0, max(0.0, float(e.headers.get("Retry-After") or "")))
                 except (TypeError, ValueError):
@@ -599,6 +599,129 @@ def _pace(kind, gap):
     time.sleep(max(0.0, at - time.time()))
 
 
+# Polymarket's weekly allowance of new combos (Max, 12-6, his own app's "Quote failed" on a new two-leg combo: "That's
+# for sure it"; "Let's stick to 3,000"). docs.polymarket.us: 3,000 new combo instruments a week a participant (the
+# Combos overview; its Create Combo page says 1,000), reset Monday 00:00 UTC; asking for a combo that already exists
+# costs none. Past it, the create answers 429 ("The server was unable to process your request") however long one
+# waits. So:
+#   - Auto-scan's passes keep the week's last NV_POLY_ROOM for Fetch PM and Max's own bets in the app: past CAP - room
+#     they price only slips whose combo they have had before (known()), and make no new one (kept_back).
+#   - Once Polymarket turns a new combo away like that (WEEK_FULL), the scans pause new combos until Monday 00:00 UTC
+#     (Max, 12-6: "add a pause on all new combos", "Auto: until Monday reset"; pause(), paused()). A scan (NV_POLY_PASS)
+#     still asks each slip's combo once, with no waits: one that exists comes back and is priced, a new one is turned
+#     away at once (Polymarket makes none past the week's limit). A Fetch PM and a Bet are not paused.
+# A Fetch, Fetch PM and a Bet are never held back.
+CAP = 3000
+WEEK_FULL = ("Polymarket made no new combo (429): the week's new combos look used up. "
+             "They come back Monday 00:00 UTC (Sunday evening in the US)")
+PAUSED = "a new combo: the scans make none until Monday 00:00 UTC (Polymarket said the week's new combos are used)"
+
+
+def week_start(now=None):
+    """Monday 00:00 UTC of this week (seconds): when Polymarket's allowance of new combos starts again."""
+    import datetime as dt
+    d = dt.datetime.fromtimestamp(now or time.time(), dt.timezone.utc)
+    return (d - dt.timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def _known_file():
+    d = os.path.dirname(K._combo_file())
+    return os.path.join(d, f"polymarket_combos.{K.ACCOUNT}.json" if K.ACCOUNT else "polymarket_combos.json")
+
+
+def leg_key(legs):
+    return "|".join(sorted(f"{L['id']}:{'s' if L.get('sell') else 'b'}" for L in legs))
+
+
+def known():
+    """{"since": when this record began, "legs": {leg_key: [combo, when]}}: every combo Polymarket gave this account,
+    made or found, kept 8 days. "since" says whether it has seen the whole week (a record begun mid-week doesn't know
+    the combos made before it, so it holds nothing back until the next week)."""
+    try:
+        with open(_known_file()) as f:
+            k = json.load(f)
+        if isinstance(k, dict) and isinstance(k.get("legs"), dict) and isinstance(k.get("since"), (int, float)):
+            return k
+    except (OSError, ValueError):
+        pass
+    return {"since": time.time(), "legs": {}}
+
+
+def remember(key, sym):
+    k, now = known(), time.time()
+    if (k["legs"].get(key) or [None])[0] == sym:
+        return
+    k["legs"] = {x: v for x, v in k["legs"].items() if isinstance(v, list) and len(v) >= 2 and now - v[1] < 8 * 86400}
+    k["legs"][key] = [sym, now]
+    try:
+        tmp = _known_file() + f".{os.getpid()}.{threading.get_ident()}"
+        with open(tmp, "w") as f:
+            json.dump(k, f)
+        os.replace(tmp, _known_file())
+    except OSError:
+        pass
+
+
+def week_made(now=None):
+    """New combos this account made since Monday 00:00 UTC (note_created's record; a combo found, not made, the first
+    time it was seen counts too, so this is never under the truth)."""
+    d = os.path.dirname(K._combo_file())
+    f = os.path.join(d, f"polymarket_created.{K.ACCOUNT}.json" if K.ACCOUNT else "polymarket_created.json")
+    try:
+        with open(f) as h:
+            seen = json.load(h)
+    except (OSError, ValueError):
+        return 0
+    cut = week_start(now)
+    return sum(1 for v in (seen.values() if isinstance(seen, dict) else ()) if isinstance(v, (int, float)) and v >= cut)
+
+
+def _pause_file():
+    d = os.path.dirname(K._combo_file())
+    return os.path.join(d, f"polymarket_paused.{K.ACCOUNT}.json" if K.ACCOUNT else "polymarket_paused.json")
+
+
+def pause(now=None):
+    """The week's new combos are used (a WEEK_FULL answer): the scans make none until next Monday 00:00 UTC."""
+    now = now or time.time()
+    try:
+        tmp = _pause_file() + f".{os.getpid()}"
+        with open(tmp, "w") as f:
+            json.dump({"at": now, "until": week_start(now) + 7 * 86400}, f)
+        os.replace(tmp, _pause_file())
+    except OSError:
+        pass
+
+
+def paused(now=None):
+    """Until when the scans make no new combo (seconds), or 0."""
+    try:
+        with open(_pause_file()) as f:
+            u = float(json.load(f).get("until") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+    return u if u > (now or time.time()) else 0
+
+
+def kept_back(key):
+    """Why an Auto-scan pass (NV_POLY_ROOM set) does not ask this slip, or None. Only a slip whose combo would be new,
+    only once this week's new combos reach CAP - room, and only with a record that has seen the whole week."""
+    room = os.environ.get("NV_POLY_ROOM")
+    if not room:
+        return None
+    k = known()
+    if key in k["legs"] or k["since"] > week_start():
+        return None
+    try:
+        cap, room = int(os.environ.get("NV_POLY_CAP") or CAP), int(room)
+    except ValueError:
+        return None
+    made = week_made()
+    if made < cap - room:
+        return None
+    return f"a new combo: {made} of the week's {cap} are made, and the last {room} are kept for Fetch PM"
+
+
 def ask(c, a):
     """(price a contract before the fee, None) for the slip, or (None, why).
     Creates the combo and one request for quote, reads the answers, closes
@@ -608,12 +731,25 @@ def ask(c, a):
     what $1 pays after the fee, best first (c["quotes"])."""
     c.pop("makers", None)   # a row priced again carries the last pass's count: none until this ask has one
     c.pop("quotes", None)
+    key = leg_key(c["legs"])
+    held = kept_back(key)
+    if held:
+        return None, held
+    unknown = key not in known()["legs"]
+    hold_new = unknown and bool(os.environ.get("NV_POLY_PASS")) and bool(paused())   # a scan, new combos paused
     _pace("post", POST_S)
-    st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]})
+    st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]},
+                 patient=not hold_new)
     combo = d.get("combo") or {}
     sym = combo.get("id") or combo.get("symbol")
+    if st == 429 and unknown:   # (call() has waited it out already, unless paused: past the allowance it stays)
+        if hold_new:
+            return None, PAUSED
+        pause()
+        return None, WEEK_FULL
     if st not in (200, 201) or not sym:
         return None, f"the combo was not created: {st} {d.get('message') or d.get('error') or ''}".strip()
+    remember(key, sym)
     if combo.get("state") not in (None, "INSTRUMENT_STATE_OPEN"):
         return None, f"the combo is not open ({combo.get('state')})"
     K.note_created("polymarket", sym)

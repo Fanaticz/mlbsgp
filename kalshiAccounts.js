@@ -219,9 +219,10 @@ function create(opts) {
 // scripts' ledgers: kalshi_created.json (the owner), kalshi_created.<id>.json (a member), and the combo cache
 // kalshi_combos.json ({ legs: [ticker, when(, account)] }; no account is the owner's). A ticker is counted once
 // an account.
-function createdByAccount(dir, nowMs, book) {
+// since: count from then (seconds) in place of 7 days back (Polymarket's week starts Monday 00:00 UTC).
+function createdByAccount(dir, nowMs, book, since) {
   book = book === 'polymarket' ? 'polymarket' : 'kalshi';
-  const cut = (nowMs || Date.now()) / 1000 - 7 * 86400, by = {};
+  const cut = since != null ? since : (nowMs || Date.now()) / 1000 - 7 * 86400, by = {};
   const add = (acct, t) => { (by[acct] = by[acct] || new Set()).add(t); };
   const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) || {}; } catch (_) { return {}; } };
   let names = [];
