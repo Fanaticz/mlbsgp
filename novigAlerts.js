@@ -130,6 +130,17 @@ function heading(row) {
     }
     return leg;
   }).join(', ');
+  // A QB stack's row is the receiver's, its QB leg named by his last name alone: "Rudolph 16+ CMP · 3+ REC". Read as
+  // "Jaylen Warren: Rudolph 16+ Cmp, 3+ Rec", the receiver looked like the one throwing (12-6, asked in the channel:
+  // "Have it read Rudolph 16+ comp, Warren 3+ recs"). When one leg names another player, each leg names its own:
+  // the row's player by his last name, and no "Name:" up front.
+  const other = leg => { const m = /^([A-Z][a-z][\w'.-]*(?: [A-Z][\w'.-]+)*) U?\d/.exec(leg); return m && !/^(Over|Under|Total)$/.test(m[1]); };
+  const bare = leg => /^(U?\d|Double-double|No double-double)/.test(leg);
+  const parts = legs.split(', ');
+  if (names.length === 1 && parts.some(other) && parts.some(bare)) {
+    const own = names[0].split(' ').slice(1).join(' ') || names[0];
+    return parts.map(leg => (bare(leg) ? `${own} ${leg}` : leg)).join(', ');
+  }
   return legs.startsWith(names[0] + ' ') ? legs : `${names[0]}: ${legs}`;
 }
 

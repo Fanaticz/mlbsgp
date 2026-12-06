@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-06 session (Discord titles: each leg names its own player)
+
+(12-6, in the channel, on "Jaylen Warren: Rudolph 16+ Cmp, 3+ Rec": "these titles could use a little adjusting …
+Have it read Rudolph 16+ comp, Warren 3+ recs"; Max passed it on.)
+
+A QB stack's row is the receiver's, and its QB leg carries the QB's last name ("Rudolph 16+ CMP · 3+ REC"), so the
+heading put the receiver's name in front of both legs. `novigAlerts.js` `heading()`: when the row has one player and
+one leg names another player while another leg names nobody, each leg now names its own player, the row's by his last
+name, and the "Name:" in front goes. "Rudolph 16+ Cmp, Warren 3+ Rec". Every book's alert uses it (Novig, Kalshi,
+Polymarket, ProphetX). A leg starting "Over"/"Under"/"Total", or a team code ("PIT -3.5"), is not taken for a player,
+so those headings read as before. Two-player rows and same-player rows are unchanged.
+
+**Checked:** `node scripts/novig_alerts_check.js` (all checks passed), with three new cases: the stack Over, the stack
+Under, and a leg with a game total.
+**Not checked:** a live post to Discord.
+
 ## 2026-12-06 session (a split Kalshi or Polymarket pass builds its slate once)
 
 (Max, 12-6: "Yes. Don't rebuild the slate. Push", after "What do we do about the CPU maxing out")

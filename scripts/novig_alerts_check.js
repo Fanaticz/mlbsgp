@@ -42,6 +42,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'C.J. Stroud: 230+ Pass Yds, Nico Collins 70+ Rec Yds');
   assert.strictEqual(a.heading({ player: 'Luka Doncic + Austin Reaves', label: 'Doncic 35+ points · Reaves 20+ points' }), 'Luka Doncic 35+ points, Austin Reaves 20+ points');
   assert.strictEqual(a.heading({ player: 'Nene', label: '10+ PTS · 8+ REB' }), 'Nene: 10+ PTS, 8+ REB');
+  // a QB stack: each leg names its own player (12-6: "Rudolph 16+ comp, Warren 3+ recs")
+  assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC' }), 'Rudolph 16+ Cmp, Warren 3+ Rec');
+  assert.strictEqual(a.heading({ player: 'Nico Collins', label: 'Stroud U230.5 PASS YDS · U60.5 YDS' }), 'Stroud U230.5 Pass Yds, Collins U60.5 Rec Yds');
+  assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: '3+ REC · Over 44.5' }), 'Jaylen Warren: 3+ Rec, Over 44.5');
   assert.strictEqual(a.heading({ player: 'TA&M @ TCU (NCAAB)', label: 'TA&M team total Under 80.5 · TCU team total Under 81.5' }), 'TA&M team total Under 80.5, TCU team total Under 81.5');
   const two = '11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
