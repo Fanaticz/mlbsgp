@@ -132,6 +132,22 @@ const all = [];   // every answer's text, to look for a session ID in
     r = await call('POST', '/api/nba/open-bets', 'amy-pass-1', { bets: [] }); all.push(r.t);
     ok(r.s === 200 && r.j.kalshi && r.j.kalshi.asked && r.j.bets.some(b => b.pk) && !r.j.bets.some(b => b.in === 10), 'amy\'s Open bets: her Pikkit bet, her account, none of the owner\'s');
 
+    // ---- "I bet" notes on a Kalshi card that the Kalshi account never had: let go after 24 hours ----
+    {
+      const H = 3600000, t = Date.now(), kn = (id, ago, combo) => ({ id, board: 'kalshinbaall', key: 'kk-' + id, player: 'Kal Player', label: '15+ points · 4+ assists', stake: 10, x: 5.32, fair: 369, at: t - ago * H, starts: t - (ago - 10) * H, row: combo ? { combo } : {} });
+      r = await call('POST', '/api/nba/bet-ledger', OWNER, { notes: [kn('kalgone01', 30, 'KXMVE-NOT-ON-THE-ACCOUNT'), kn('kalgone02', 30, null), kn('kalheld01', 30, 'KXMVE-owner-H1'), kn('kalnew001', 20, 'KXMVE-NOT-ON-THE-ACCOUNT-2')] });
+      ok(r.s === 200 && r.j.changed === 4, 'four "I bet" notes made on a Kalshi card are kept (' + r.j.changed + ')');
+      await call('GET', '/api/nba/bet-ledger?settle=1', OWNER);
+      const l2 = await ledger(OWNER), has = id => l2.some(b => b.id === 'n:' + id);
+      ok(!has('kalgone01') && !has('kalgone02'), 'the two made 30 hours ago that the Kalshi account never had are let go');
+      ok(l2.some(b => b.id === 'n:kalheld01' && b.res === 'won' && b.graded === 'kalshi'), 'the one whose combo Kalshi settled stays, with Kalshi\'s result');
+      ok(has('kalnew001'), 'the one made 20 hours ago stays');
+      ok((await ledger('ben-pass-1')).some(b => b.id.startsWith('kb:')), 'ben\'s Bet button buy is still in his ledger');
+      r = await call('POST', '/api/nba/bet-ledger', OWNER, { notes: [kn('kalgone01', 30, 'KXMVE-NOT-ON-THE-ACCOUNT')] });
+      ok(r.s === 200 && !(await ledger(OWNER)).some(b => b.id === 'n:kalgone01'), 'sent again by the device, a note let go does not come back');
+      ok(fs.existsSync(path.join(dir, 'bet_unbet.json')), '... and it is remembered in its own file');
+    }
+
     // ---- the files ----
     const fo = path.join(dir, 'bet_ledger.json'), fa = path.join(dir, 'bet_ledger.m_' + amy + '.json'), sa = path.join(dir, 'pikkit_session.m_' + amy + '.json');
     await sleep(500);

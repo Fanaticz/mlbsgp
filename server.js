@@ -5080,8 +5080,8 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
   for (const x of board) { const k = slipSig(x.row), had = k && newestOf.get(k); if (k && (x.row.fair_x > 1 || (x.row.j > 0 && x.row.j < 1)) && (!had || (x.row.at || 0) > (had.row.at || 0))) newestOf.set(k, x); }
   const onBoard = (league, key) => { const hit = board.filter(x => x.league === league && x.row.key === key).sort((a, b) => (b.row.at || 0) - (a.row.at || 0))[0]; return hit ? hit.row : null; };
   // A note is open until about five hours after its game starts (a day after it was saved where it has no start), as on the scanner page.
-  const unbet = (nvLb().pikkit && nvLb().pikkit.unbet) || {};   // (a note let go, Pikkit never having had it: nvPikkitUnbet)
-  const live = (Array.isArray(notes) ? notes : []).filter(b => b && typeof b === 'object' && Number(b.stake) > 0 && !unbet['n:' + b.id] &&
+  const live = (Array.isArray(notes) ? notes : []).filter(b => b && typeof b === 'object' && Number(b.stake) > 0 && !nvUnbetHas('n:' + b.id) &&   // (a note let go: nvPikkitUnbet, nvKalshiUnbet)
+   
     (Number(b.starts) > 0 ? Number(b.starts) + 5 * 3600000 : Number(b.at) + 86400000) > now).slice(0, 400);
   let kalshi = { read: false, error: null, at: 0 };
   const taken = new Set();   // notes that are a Kalshi position's own record
@@ -5308,12 +5308,14 @@ function nvLbLoad(id) {
   const owner = id === 'owner', sfx = owner ? '' : '.m_' + id;
   const lb = { id, owner, ledger: Object.create(null),   // id -> bet (no prototype: an id sent by the page, "__proto__" say, finds nothing)
     file: NV_LB_DIR ? path.join(NV_LB_DIR, 'bet_ledger' + sfx + '.json') : null, pkFile: NV_LB_DIR ? path.join(NV_LB_DIR, 'pikkit_session' + sfx + '.json') : null,
+    unbetFile: NV_LB_DIR ? path.join(NV_LB_DIR, 'bet_unbet' + sfx + '.json') : null, unbet: {},   // unbet: Kalshi notes let go (nvKalshiUnbet), id -> when
     write: Promise.resolve(), dirty: false, pikkit: null, pkBusy: null,   // pikkit: { sid, at, ... } (never sent to a page)
     review: { key: '', at: 0, body: null, busy: null }, hist: { at: 0, busy: null, last: null }, psync: { busy: false, at: 0 },
     settling: false, settleAt: 0, backfilling: false, grading: false, filling: false, closing: false,
     down: null, downN: 0, downAt: 0, downT: null };   // down: { sid, at, status, route, body, retry }, the session refused
   try { if (lb.file) Object.assign(lb.ledger, JSON.parse(fs.readFileSync(lb.file, 'utf8')) || {}); } catch (_) { /* no bet kept yet */ }
   try { if (lb.pkFile) { const j = JSON.parse(fs.readFileSync(lb.pkFile, 'utf8')); if (j && typeof j.sid === 'string') lb.pikkit = j; } } catch (_) { /* not connected */ }
+  try { if (lb.unbetFile) { const j = JSON.parse(fs.readFileSync(lb.unbetFile, 'utf8')); if (j && typeof j === 'object') Object.assign(lb.unbet, j); } } catch (_) { /* none let go */ }
   NV_LBS.set(id, lb);
   // A member's ledger with no file (a rebuild with no volume): read back from the database, as the owner's is (below)
   if (!owner && SCAN_DB.on && !Object.keys(lb.ledger).length) SCAN_DB.loadBets(id).then(list => nvLbRun(lb, () => {
@@ -5340,7 +5342,7 @@ function nvLbDrop(id) {
   if (!KA.ID_RE.test(String(id))) return;
   SCAN_DB.dropAcct(id).then(n => { if (n) console.log('[db] member ' + id + ': ' + n + ' bets removed with them'); });
   if (!NV_LB_DIR) return;
-  for (const f of ['bet_ledger.m_' + id + '.json', 'pikkit_session.m_' + id + '.json']) try { fs.rmSync(path.join(NV_LB_DIR, f), { force: true }); } catch (_) { /* gone */ }
+  for (const f of ['bet_ledger.m_' + id + '.json', 'pikkit_session.m_' + id + '.json', 'bet_unbet.m_' + id + '.json']) try { fs.rmSync(path.join(NV_LB_DIR, f), { force: true }); } catch (_) { /* gone */ }
 }
 for (const b of Object.values(nvLb().ledger)) if (b && b.row && !b.legkey && b.book === 'kalshi') { const k = nvRowLegKey(b.row); if (k) b.legkey = k; }
 // Written whole, to a second file that then takes the first one's place, one write at a time: a redeploy
@@ -5358,6 +5360,9 @@ function nvLedgerSave() {
 }
 // A bet let go from the database too (this book's)
 const nvDbDrop = ids => { if (ids.length) SCAN_DB.dropBets(ids, nvLb().id); };
+// A note let go, which the device sending it again does not bring back: Pikkit never had it (nvPikkitUnbet), or
+// the Kalshi account never had its combo (nvKalshiUnbet).
+const nvUnbetHas = id => { const lb = nvLb(); return !!((lb.pikkit && lb.pikkit.unbet && lb.pikkit.unbet[id]) || (lb.unbet && lb.unbet[id])); };
 // The environment a book's account reads run with: the server's own for the owner (undefined), a member's own keys
 // (nvAcctEnv), or null where a member's key can't be read (then nothing is asked).
 const nvLbEnv = () => { const lb = nvLb(); if (lb.owner) return undefined; const a = nvLbAcct(lb); return a ? nvAcctEnv(a) : null; };
@@ -5427,7 +5432,7 @@ function nvLedgerNote(b) {
   const flag = b.flag === true && stake === 0;
   if (!((stake > 0 || flag) && stake < 1e6) || !(at > 1.6e12 && at < Date.now() + 60000) || !b.player) return false;
   const had = nvLb().ledger[id];
-  if (!had && nvLb().pikkit && nvLb().pikkit.unbet && nvLb().pikkit.unbet[id]) return false;   // let go: Pikkit never had it (nvPikkitUnbet)
+  if (!had && nvUnbetHas(id)) return false;   // let go: Pikkit never had it (nvPikkitUnbet), or the Kalshi account (nvKalshiUnbet)
   // a Bet button note from before the notes said so: the same bet, to the minute, is already in from the button
   // (on any board: a Ladder row's Kalshi buy is a button entry too)
   if (!had && Object.values(nvLb().ledger).some(o => o.via === 'button' && o.key === String(b.key || '') && Math.abs(o.at - at) < 90000)) return false;
@@ -5878,7 +5883,7 @@ async function nvLedgerClose() {
 function nvLedgerSettle(force) {
   const now = Date.now();
   // (three weeks at most: a position sold before its game never settles, and is not asked about for good)
-  const open = Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  const open = Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey || (b.via === 'note' && !b.res)) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
   const env = nvLbEnv();
   if (nvLb().settling || !open.length || !NV_KALSHI_ON || env === null || (!force && now - nvLb().settleAt < 10 * 60 * 1000)) return Promise.resolve();
   nvLb().settling = true; nvLb().settleAt = now;
@@ -5908,11 +5913,33 @@ function nvLedgerSettle(force) {
         b.pnl = b.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : b.res === 'lost' ? -b.stake : 0;
         b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; delete b.gradeNote; n++;
       }
-      if (n || sold || same) nvLedgerSave();
-      console.log('[ledger] settlements read: ' + list.length + ' settled on Kalshi, ' + open.length + ' bets waiting, ' + n + ' given a result' + (sold ? ', ' + sold + ' sold before settling' : '') + (same ? ', ' + same + ' of Kalshi\'s history were bets already kept' : ''));
+      const gone = nvKalshiUnbet(open, by, byLegs, now);
+      if (n || sold || same || gone) nvLedgerSave();
+      console.log('[ledger] settlements read: ' + list.length + ' settled on Kalshi, ' + open.length + ' bets waiting, ' + n + ' given a result' + (gone ? ', ' + gone + ' "I bet" notes the account never had let go' : '') + (sold ? ', ' + sold + ' sold before settling' : '') + (same ? ', ' + same + ' of Kalshi\'s history were bets already kept' : ''));
       done();
     });
   });
+}
+// "I bet" notes the Kalshi account never had (Max, 12-6, of five Isaiah Joe notes made on a Kalshi card that sat
+// at "no result yet": "I don't see that bet in Kalshi. So yes"). A note is the book of the board it was pressed on.
+// One on a Kalshi board, made over 24 hours ago (NV_UNBET_MS, as Pikkit's), its game two hours or more behind it,
+// with no result and no combo among the account's settlements since an hour before it was made (`open`'s read),
+// is let go from the ledger and the database. A Bet button buy is never let go: the account has it. The id is
+// kept two weeks (bet_unbet*.json), so the device sending the note again does not bring it back.
+function nvKalshiUnbet(open, by, byLegs, now) {
+  const lb = nvLb(), un = lb.unbet, ids = [];
+  let aged = false;
+  for (const k of Object.keys(un)) if (!(un[k] > now - NV_UNBET_KEEP)) { delete un[k]; aged = true; }
+  for (const b of open) {
+    if (b.via !== 'note' || b.res || b.xid || !(b.at < now - NV_UNBET_MS) || lb.ledger[b.id] !== b) continue;
+    if ((b.ticker && by.get(b.ticker)) || (b.legkey && byLegs.get(b.legkey))) continue;   // settled on Kalshi: the account had it (sold first, say)
+    console.log('[ledger] "I bet" note not on the Kalshi account after 24 h, let go' + (lb.owner ? '' : ' (member ' + lb.id + ')') + ': ' + b.player + ' · ' + (b.label || '') + ' · $' + b.stake + ' · ' + new Date(b.at).toISOString());
+    un[b.id] = now; ids.push(b.id);
+    delete lb.ledger[b.id];
+  }
+  if (ids.length) { nvDbDrop(ids); lb.review.at = 0; }
+  if ((ids.length || aged) && lb.unbetFile) try { fs.writeFileSync(lb.unbetFile, JSON.stringify(un), { mode: 0o600 }); } catch (_) { /* kept in memory */ }
+  return ids.length;
 }
 // The bets made before the ledger was kept (Max, 12-1): every combo the Kalshi account has had settled, with
 // Kalshi's own words for it and its legs (scan_kalshi.py --settlements --legs). One entry a combo, as Kalshi

@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-06 session ("I bet" notes on a Kalshi card the Kalshi account never had, let go after 24 hours)
+Max, 12-6, of five Isaiah Joe "15+ points · 4+ assists" cards tagged Kalshi that sat at "no result yet" the morning
+after the game: "Those were px plays", then "I don't see that bet in Kalshi. So yes". A note is the book of the
+board it was pressed on. A Kalshi one only gets a result from the account's settlements, and the account never had
+the combo, so it waited for good. The 12-5 let-go rule covered Novig and ProphetX notes only.
+
+- `server.js` `nvKalshiUnbet` (run by `nvLedgerSettle` after each read of the settlements): an "I bet" note on a
+  Kalshi board, made over 24 hours ago (`NV_UNBET_MS`), its game two hours or more behind it, with no result and
+  no combo among the account's settlements, is let go from the ledger and the database. The log names each one.
+  A Bet button buy is never let go. A note whose combo Kalshi did settle stays (it gets Kalshi's result, or
+  "sold before it settled").
+- `nvLedgerSettle`: a Kalshi note with no ticker and no legs to match by is now among the bets waiting, so it is
+  let go too. It could never have been given a result.
+- The ids let go are kept two weeks in `bet_unbet*.json` beside each ledger (`nvUnbetHas`, which also reads
+  Pikkit's list), so the device sending the note again doesn't bring it back, and My bets doesn't show it. A
+  member's file goes with them (`nvLbDrop`).
+- **Checked**: `node scripts/bet_books_e2e.js`, new part: of four Kalshi-card notes, the two made 30 hours ago that
+  the account never had go (one with a ticker, one with none), the one whose combo Kalshi settled stays and is
+  won, the one made 20 hours ago stays, and a note let go doesn't come back when sent again. `pikkit_sync_check.js`,
+  `kalshi_group_e2e.js`, `kalshi_group_check.js`, `kalshi_wife_check.js`, `poly_grade_check.js` pass.
+- **Not checked**: against Kalshi itself, or the five notes on the live ledger (they go at the first settlements
+  read after the deploy). Whether those five were "I bet" notes or Bet button buys was not seen in the logs: if
+  they were buys, they stay. A real Kalshi bet noted with "I bet" whose combo Kalshi has not settled 24 hours
+  after the note would be let go; the account's history brings it back once settled, without its fair value.
+
 ## 2026-12-06 session (the owner's Kalshi key out of the scans' pool)
 
 (Max, 12-6: "Turn my scans off too. Just use the ones that have been added"; "For Kalshi")
