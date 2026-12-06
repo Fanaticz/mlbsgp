@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-06 session (Polymarket's feed: no resubscribing on a relist; the log says what a connection sent)
+
+(Max, 12-6: "Okay. Check".) On the deploy with the filter the connection held 119 s and 122 s, then: a relist dropped
+723 markets, the feed unsubscribed nearly every subscription that held one and asked for the rest again (~90
+messages), and Polymarket closed the connection a minute later; the next one lasted 11 s. The request ids were past
+1,280 in five minutes. No refusal was logged, but `refused` only logs one that comes down to a single market.
+
+- `poly_live.Feed.sync`: a subscription some of whose markets are no longer watched is left as it is (`apply` already
+  ignores those markets); only one with none left is unsubscribed. A new connection subscribes only what is watched.
+- `refused` logs the first three refusals a connection gets, in Polymarket's words; the line for a closed connection
+  says how many subscribe requests it sent and how many were turned away.
+- `{"requestId", "unsubscribed": true}`, Polymarket's answer to an unsubscribe, is no longer logged as unexpected.
+- Fetch PM's Polymarket "busy" on Coleman's slip is not the feed: the combo POST was refused for over a minute with
+  the scans held. The Fetch PM session's finding (Polymarket's weekly cap on new combos: 3,000 on its combos page,
+  1,000 on its create-combo page) fits; that fix is in that session.
+
+**Checked:** `python3 scripts/poly_live_check.py` (part 7 now: the new market subscribed, no unsubscribe for a
+dropped one, its book not served): PASS. **Not checked:** whether the connection now stays up (the next "connection
+closed" line will say what was sent and refused).
+
 ## 2026-12-06 session (Polymarket's feed watches only the markets a fair value uses)
 
 (Max, 12-6: "Could we use Novig and Kalshi to help select markets we need??") The feed watched every Polymarket

@@ -234,6 +234,7 @@ class Feed:
         # Each heartbeat answered with one (the WebSocket overview: "Clients should respond to heartbeats"; on 12-5 a
         # connection that only sent Pings was closed every ~95 s). Turned off if Polymarket calls the answer an error.
         self.echo, self.echoed, self.nmsg, self.said_live = os.environ.get("POLY_LIVE_ECHO", "1") != "0", 0.0, 0, False
+        self.nsub, self.nerr = 0, 0
         self.gen = self._last_gen()
 
     # -- files
@@ -346,6 +347,7 @@ class Feed:
     # -- subscriptions
     def subscribe(self, slugs):
         self.nreq += 1
+        self.nsub += 1
         rid = f"md-{self.nreq}"
         self.subs[rid] = list(slugs)
         for s in slugs:
@@ -362,20 +364,22 @@ class Feed:
         self.ws.send_json({"unsubscribe": {"requestId": rid}})
 
     def sync(self):
-        """Subscribe what is watched and not subscribed; a subscription holding a market no longer watched is
-        unsubscribed and the rest of its markets asked for again (a subscription is dropped whole, by requestId)."""
+        """Subscribe what is watched and not subscribed. A subscription some of whose markets are no longer watched is
+        left as it is (apply() ignores them); one with none left is unsubscribed. On 12-6 a relist that dropped 723
+        markets unsubscribed nearly every subscription and asked for the rest again, ~90 messages at once, and
+        Polymarket closed the connection. A new connection subscribes only what is watched."""
         self.resync = False
         now = time.time()
         self.bad = {s: t for s, t in self.bad.items() if now - t < BAD_S}
         with self.lock:
             want = {s for s in self.watch if s not in self.bad}
-        for rid in [r for r, ss in self.subs.items() if any(s not in want for s in ss)]:
+        for rid in [r for r, ss in self.subs.items() if not any(s in want for s in ss)]:
             self.unsubscribe(rid)
         with self.lock:
             for s in [s for s in self.books if s not in want]:
                 self.books.pop(s)
             self.dirty = True
-        todo = sorted(s for s in want if s not in self.sub_of)
+        todo = sorted(s for s in want if s not in self.sub_of or self.sub_of[s] not in self.subs)
         for i in range(0, len(todo), MAX_SUB):
             if self.stop.is_set():
                 return
@@ -387,6 +391,9 @@ class Feed:
         with self.lock:
             errs, self.errors = self.errors, []
         for rid, err in errs:
+            self.nerr += 1
+            if self.nerr <= 3:   # (what Polymarket says when it turns a subscription away: the first few a connection)
+                print(f"poly_live: Polymarket turned away {rid}: {err}", file=sys.stderr, flush=True)
             slugs = self.subs.pop(rid, None)
             if not slugs:
                 print(f"poly_live: Polymarket said: {err}", file=sys.stderr, flush=True)
@@ -454,6 +461,8 @@ class Feed:
                     with self.lock:
                         self.errors.append((rid, str(msg["error"])[:200]))
                     continue
+                if msg.get("unsubscribed") is not None or msg.get("subscribed") is not None:
+                    continue   # (Polymarket's answer to an unsubscribe: {"requestId", "unsubscribed": true})
                 md = msg.get("marketData") or msg.get("market_data")
                 if isinstance(md, dict):
                     self.apply(md)
@@ -470,6 +479,7 @@ class Feed:
         ws = LiveWS(self.url, signed_headers(path))
         ws.last = time.time()
         self.ws, self.why_closed, self.odd, self.nmsg, self.said_live = ws, None, 0, 0, False
+        self.nsub, self.nerr = 0, 0   # subscribe requests sent, and turned away, this connection
         self.subs, self.sub_of, self.errors, self.resync = {}, {}, [], True
         with self.lock:
             self.books = {}
@@ -558,7 +568,8 @@ class Feed:
                 self.set_state("down", why[:200])
                 # how long it lasted and what came: the reason a connection ends is not always said
                 beat = f", last heartbeat {time.time() - self.beat:.0f} s before" if self.beat else ", no heartbeat"
-                print(f"poly_live: {why} (up {time.time() - t0:.0f} s, {self.nmsg} messages{beat})",
+                print(f"poly_live: {why} (up {time.time() - t0:.0f} s, {self.nmsg} messages{beat}, "
+                      f"{self.nsub} subscribe requests, {self.nerr} turned away)",
                       file=sys.stderr, flush=True)
             if time.time() - t0 > 120:
                 wait = base   # it was up a while: try again soon

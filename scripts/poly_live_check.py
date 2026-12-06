@@ -236,8 +236,10 @@ try:
     ok(ix["props"]["nba"].get("victorwembanyama", {}).get("blk", {}).get("2.5") == "nba-wemby-blk-3"
        and "14.5" not in ix["props"]["nba"].get("player5", {}).get("pts", {}), "... a new index generation says the same")
     subd, open_sizes = fake.subscribed()
-    ok(len(fake.stats["unsubscribe"]) > nun and "nba-p5-pts-15" not in subd and "nba-wemby-blk-3" in subd and max(open_sizes) <= 100,
-       "... the subscription that held the dropped market was unsubscribed and the rest asked for again")
+    ok(len(fake.stats["unsubscribe"]) == nun and "nba-wemby-blk-3" in subd and max(open_sizes) <= 100,
+       "... the new market subscribed; the subscription that held the dropped market left as it is (12-6: the churn of "
+       "asking for the rest again closed Polymarket's connection)")
+    ok("nba-p5-pts-15" not in live()["m"], "... and the dropped market's book is not served")
     ok(not os.path.exists(os.path.join(d, f"polymarket_live_index.{live()['gen'] - 3}.json")) or live()["gen"] < 4, "old index files are removed")
     LIVE2 = (LIVE - {"nba-p5-pts-15", "nba-jokic-ast-10"}) | {"nba-wemby-blk-3"}
     nref = fake.stats["refused"]
