@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for Polymarket US, for scripts/poly_live_check.py: the public listing scan_polymarket.events reads
 (GET /v2/leagues/{league}/events, GET /v1/events/slug/{slug}, on the gateway) and the signed markets websocket
-(GET /v1/ws/markets) as docs.polymarket.us describes it: subscribe by requestId, at most 100 markets each, one
+(GET /v1/ws/markets) as docs.polymarket.us describes it: subscribe by requestId, at most 100 markets each and
+10 subscriptions a connection, one
 market-data message per market with its whole top of book, heartbeats, unsubscribe by requestId. The handshake's
 Ed25519 signature is checked against one public key the check makes at run time (never a real key).
 
@@ -25,7 +26,7 @@ OPEN = "MARKET_STATE_OPEN"
 
 
 class FakePoly:
-    def __init__(self, events, key_id, public_key, beat_s=0.5, unknown=()):
+    def __init__(self, events, key_id, public_key, beat_s=0.5, unknown=(), max_subs=10):
         self.events = events
         self.key_id, self.pub = key_id, public_key
         self.beat_s = beat_s
@@ -33,6 +34,7 @@ class FakePoly:
         self.lock = threading.Lock()
         self.books = {}               # slug -> {"bids", "offers", "state"}
         self.conns = []
+        self.max_subs = max_subs
         self.stats = {"connections": 0, "subscribe": [], "unsubscribe": [], "pings": 0, "bad_sig": 0, "refused": 0,
                       "listing": 0, "keys": set()}
 
@@ -210,13 +212,18 @@ class FakePoly:
             with self.lock:
                 self.stats["subscribe"].append(len(slugs))
                 self.stats["keys"] |= set(s)
+                full = len(conn["subs"]) >= self.max_subs   # (Polymarket, 12-6: the 11th on a connection is turned away)
                 bad = (len(slugs) > 100 or not rid or typ not in ("SUBSCRIPTION_TYPE_MARKET_DATA", 1)
                        or rid in conn["subs"] or any(self.market(x) is None or x in self.unknown for x in slugs))
-                if bad:
+                if full:
+                    self.stats["full"] = self.stats.get("full", 0) + 1
+                elif bad:
                     self.stats["refused"] += 1
                 else:
                     conn["subs"][rid] = list(slugs)
                     mds = [self.md(x) for x in slugs]
+            if full:
+                return self.send(conn, {"requestId": rid, "error": "max subscriptions per connection reached"})
             if bad:
                 return self.send(conn, {"requestId": rid, "error": "subscription refused"})
             for md in mds:   # each market's book as it is now
