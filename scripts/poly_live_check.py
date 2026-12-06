@@ -12,6 +12,7 @@ No network, no real key: the check makes an Ed25519 key when it runs, and the fa
   7. a relist adds and drops markets; a quiet connection (no heartbeat, no Pong) and a dropped one come back
   8. a key Polymarket doesn't take: down, and why; a stopped feed says so; the key is never in the log
   9. only the markets a fair value uses: props Novig or Kalshi also has, legs on the boards; POLY_LIVE_ALL=1 all
+ 10. several connections: at most 10 subscriptions on one (2 in the check), told or learnt from the refusals
 Expected final line: "ALL POLY LIVE CHECKS PASS"
 """
 import base64
@@ -309,6 +310,42 @@ os.environ["POLY_LIVE_ALL"] = "1"
 ok({s for v in PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0, want=PL.wanted(d3)).values() for s in v[0]} == ALL,
    "POLY_LIVE_ALL=1: every market")
 os.environ.pop("POLY_LIVE_ALL")
+
+# ----------------------------------------------------------------------------------- 10. several connections
+# (12-6) Polymarket takes 10 subscriptions on a connection and turns the 11th away ("max subscriptions per connection
+# reached"), so the markets go over several connections. A fake that takes 2: told so (POLY_LIVE_CONN_SUBS=2), the
+# feed never asks for a 3rd; not told, it learns it from the refusals and gives the rest to another connection.
+LIVE10 = ALL - {GHOST}
+for told in (True, False):
+    f2 = FakePoly(EVENTS, kid, pub, beat_s=0.5, unknown=[GHOST], max_subs=2)
+    p2 = f2.start()
+    d4 = tempfile.mkdtemp(prefix="polylive-conns-")
+    e2 = dict(env, POLYMARKET_GATEWAY=f"http://127.0.0.1:{p2}", POLY_WS_URL=f"ws://127.0.0.1:{p2}/v1/ws/markets", NOVIG_LIVE_DIR=d4,
+              POLY_LIVE_REFRESH_S="60")
+    if told:
+        e2["POLY_LIVE_CONN_SUBS"] = "2"
+    lf = open(os.path.join(d4, "feed.log"), "w")
+    f3 = subprocess.Popen([sys.executable, PY, "--stream"], env=e2, stderr=lf)
+    try:
+        lv = lambda: json.load(open(os.path.join(d4, "polymarket_live.json")))   # noqa: E731
+        st = wait(lambda: lv()["state"] == "live" and set(lv()["m"]) == LIVE10 and lv(), 60)
+        what = "told 2 a connection" if told else "not told, learnt from the refusals"
+        ok(bool(st), f"{what}: every market's book, over {len((st or {}).get('conns') or [])} connections "
+                     f"({(st or {}).get('n')} of {len(LIVE10)}; {f2.stats['connections']} opened)")
+        subd, sizes = f2.subscribed()
+        ok(subd >= LIVE10 and max(sizes) <= 100 and all(len(c["subs"]) <= 2 for c in f2.conns if c.get("alive", True)),
+           f"{what}: every market subscribed, at most 2 subscriptions a connection")
+        if told:
+            ok(f2.stats.get("full", 0) == 0 and len(st["conns"]) >= 2, f"{what}: no subscription turned away for a full connection")
+        else:
+            ok(0 < f2.stats.get("full", 0) <= 10, f"{what}: a few turned away, then no more ({f2.stats.get('full', 0)})")
+        n0 = f2.stats["connections"]
+        time.sleep(3)
+        ok(f2.stats["connections"] == n0 and lv()["state"] == "live", f"{what}: the connections stay up")
+    finally:
+        f3.terminate()
+        f3.wait(10)
+        lf.close()
 
 print(f"({time.time() - T0:.0f} s)")
 print(f"{fails} POLY LIVE CHECK(S) FAILED" if fails else "ALL POLY LIVE CHECKS PASS")

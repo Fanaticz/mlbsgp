@@ -1,5 +1,49 @@
 # Changes
 
+## 2026-12-06 session (Polymarket's feed: several connections, at most 10 subscriptions on each)
+
+(Max, 12-6: "Yes", to "Polymarket allows only 10 subscriptions per connection, so the feed needs about 5
+connections ... Want me to finish it?") The deploy with the filter watched ~4,600 markets in 47 subscriptions on one
+connection. Polymarket turned the 11th away ("max subscriptions per connection reached"; not in its docs), the feed
+halved each refused subscription and asked again, and the connection dropped every 30-80 s.
+
+- `poly_live.py` is split in two. `Feed` keeps the market list, the books, the files and the listing thread. `Conn`
+  is one websocket: its own reader, Pings, reconnects with backoff, and its own subscriptions. Its log lines read
+  `poly_live[n]: ...`.
+- `Feed.assign` gives every watched market to one connection. A connection keeps what it has that is still watched.
+  New markets go where there is room (10 subscriptions x 100). A new connection is opened for the rest, up to
+  `POLY_LIVE_MAX_CONNS` (10). A connection left with nothing is closed. It runs after each listing that changed.
+- `POLY_LIVE_CONN_SUBS` (10) is the subscriptions a connection may hold. `Conn.sync` never asks for more. With no room
+  for new markets it makes its subscriptions again, packed.
+- `Conn.refused`: "max subscriptions" is not halved any more. The connection's cap drops to what it holds, and the
+  markets go back to the feed for another connection (`give_back`). That connection takes no new markets until it
+  reconnects, so they are not handed straight back. Any other refusal is still halved down to the one market, if
+  the connection has room for the two halves; else the markets go back the same way.
+- A refused market is asked for again after `BAD_S` (10 min). The split had lost that; the main loop now does it.
+- A connection that goes down takes its markets' books out of the file (`drop_books`). The feed stays live while
+  any connection is up. Its why then says "k of n connections not up: ...". It is down only when all of them are.
+- `polymarket_live.json` adds `conns` (each connection's state). `subs` is the total over the connections. `beat`
+  is the latest heartbeat on any connection.
+- `scripts/fixtures/fake_polymarket.py` (committed earlier) turns the 11th subscription on a connection away, as
+  Polymarket does. `max_subs` sets the number.
+- `scripts/poly_live_check.py` part 10 uses a fake that takes 2 a connection. Told so (`POLY_LIVE_CONN_SUBS=2`): every
+  book, over 9 connections, none turned away. Not told: every book, over 5 connections, 7 turned away and then none.
+  Both runs stay up.
+  - With a cap of 2, finding the one bad market opens a connection at each halving. That is why the first run
+    needs 9.
+  - At Polymarket's 10, a halving fits in one connection.
+
+**Checked:**
+- `python3 scripts/poly_live_check.py` (all parts, the new 10 included);
+- `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js`;
+- `python3 scripts/leg_fair_check.py`, `node scripts/leg_fair_e2e.js`;
+- `python3 scripts/kalshi_live_check.py`;
+- py_compile over every script.
+
+**Not checked:** Polymarket itself. Whether its limit of 10 is per connection or per key (if per key, more
+connections won't help, and the log will say "max subscriptions" again on the second connection). Read the
+Railway log after this deploys: each `poly_live[n]: live, ...` line, and no "turned away".
+
 ## 2026-12-06 session (Polymarket's feed: no resubscribing on a relist; the log says what a connection sent)
 
 (Max, 12-6: "Okay. Check".) On the deploy with the filter the connection held 119 s and 122 s, then: a relist dropped
