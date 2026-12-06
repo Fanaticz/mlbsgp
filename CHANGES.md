@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-06 session (Polymarket's feed watches only the markets a fair value uses)
+
+(Max, 12-6: "Could we use Novig and Kalshi to help select markets we need??") The feed watched every Polymarket
+market of the types the scanners read: 12,500 on 12-5, in 126 subscriptions, and the connection was closed every
+45-95 s. A Polymarket book only counts in a leg's fair value beside Novig's or Kalshi's on the same player, stat and
+line (`scan.two_books`), and a game line only for a leg on a board (`leg_refresh`, by its slug).
+
+- `poly_live.wanted(dir)` reads what is already on disk: Novig's feed's market file (`novig_live.json` names it),
+  Kalshi's feed's index (`kalshi_live.json` names it) and the boards' legs (`leg_watch.json`). No call to anyone.
+- `poly_live.listing(..., want=)` keeps a prop only where Novig or Kalshi has the same player, stat and line, or a
+  board holds it; a game line only where a board holds it; and doesn't list a college league (CBB, CFB: game lines
+  only) unless a board holds one of its Polymarket legs. The index holds only what is watched.
+- With neither the Novig nor the Kalshi file, every prop is watched; with no `leg_watch.json`, every game line: as
+  before. `POLY_LIVE_ALL=1` watches everything.
+- On 12-6's real lists (read from here: Polymarket's, Novig's and Kalshi's): 3,780 markets, NBA 1,518 and NFL 2,262,
+  down from 12,500 (38 subscriptions, not 126). Novig has 1,266 of Polymarket's 1,902 NBA prop lines and Kalshi
+  1,094; NFL 2,015 and 2,108 of 2,617.
+- College lines (Max: "Why not college lines??"): college fair value is Novig's book alone on every board, a rule
+  older than the feeds, so Polymarket's college lines never move one. A Polymarket college slip's own legs are on a
+  board and stay watched.
+
+**Checked:** `python3 scripts/poly_live_check.py` (new part 9: no files, every market; Novig's line, Kalshi's line and
+the boards' legs and nothing else; a college league not listed; the index; `POLY_LIVE_ALL`), `leg_refresh_check.py`,
+`leg_fair_check.py`, `node scripts/leg_refresh_e2e.js`: all PASS. The filter run on the real lists, as above.
+**Not checked:** whether the smaller feed stays connected on Railway (the next deploy's "up N s" lines will say).
+
 ## 2026-12-05 session (Polymarket's feed: its game list no longer crowds Fetch PM)
 
 (Max, 12-5, from the Fetch PM session: "It's a web socket though". The prices come over the websocket and cost

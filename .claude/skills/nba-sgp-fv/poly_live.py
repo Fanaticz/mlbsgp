@@ -101,11 +101,75 @@ def top(md):
     return (b[0] if b else 0.0, o[0] if o else 1.0, min(b[1], o[1]) if b and o else None)
 
 
-def listing(leagues, gap=None):
+def _load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def wanted(d):
+    """What Polymarket's books are needed for (Max, 12-6: "Could we use Novig and Kalshi to help select markets we
+    need??"). A Polymarket book counts in a leg's fair value only beside Novig's or Kalshi's on the same player, stat
+    and line (scan.two_books), and a game line only for a leg on a board (leg_refresh, by its slug). On 12-5 the feed
+    watched all 12,500 Polymarket markets and the connection was closed every 45-95 s; this is ~4,000.
+
+    {"props": {(sport, name, stat, line)} or None, "slugs": {slug} or None, "sports": {sport}}:
+      props   Novig's (its feed's market file) and Kalshi's (its feed's index) props; None when neither file is there.
+      slugs   the Polymarket legs on the boards (leg_watch.json); None when there is no such file.
+      sports  the sports of those legs (a college league is not listed at all without one).
+    POLY_LIVE_ALL=1: everything, as before."""
+    if os.environ.get("POLY_LIVE_ALL") == "1":
+        return {"props": None, "slugs": None, "sports": set()}
+    props, seen = set(), False
+    nl = _load(os.path.join(d, "novig_live.json")) or {}
+    nm = _load(os.path.join(d, os.path.basename(nl["markets"]))) if nl.get("markets") else None
+    if isinstance(nm, dict):
+        seen = True
+        for lg, items in (nm.get("leagues") or {}).items():
+            sport = str(lg).lower()
+            for m in items or []:
+                stat = novig.STAT.get(m.get("marketType"))
+                try:
+                    line = str(float(m["strike"]))
+                    desc = m.get("description") or ""
+                    name = desc[:desc.index(" " + str(m["strike"]) + " ")]
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if stat and name:
+                    props.add((sport, novig.norm(name), stat, line))
+    kl = _load(os.path.join(d, "kalshi_live.json")) or {}
+    ki = _load(os.path.join(d, os.path.basename(kl["index"]))) if kl.get("index") else None
+    if isinstance(ki, dict):
+        seen = True
+        for sport, names in (ki.get("props") or {}).items():
+            for name, stats in (names or {}).items():
+                for stat, lines in (stats or {}).items():
+                    for line in lines or {}:
+                        props.add((sport, name, stat, line))
+    lw = _load(os.path.join(d, "leg_watch.json"))
+    slugs, sports = None, set()
+    if isinstance(lw, dict):
+        slugs = set()
+        for L in (lw.get("legs") or {}).values():
+            pm = (L or {}).get("polymarket") or {}
+            if pm.get("id"):
+                slugs.add(pm["id"])
+                sports.add(str(L.get("sport") or "").lower())
+    return {"props": props if seen else None, "slugs": slugs, "sports": sports}
+
+
+def listing(leagues, gap=None, want=None):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
-    that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh."""
+    that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh.
+    `want` (wanted()): only the markets a fair value can use; None: every market of the types the scanners read."""
     out = {}
+    wp, ws = (want or {}).get("props"), (want or {}).get("slugs")
     for lg in leagues:
+        if want and ws is not None and lg not in PROPS and lg not in want["sports"]:
+            out[lg] = ({}, {}, {})   # (a college league: game lines only, and no board holds one of its legs)
+            continue
         P._EVENTS.pop(lg, None)   # (events() keeps one read a run: a relist must read again)
         try:
             # One game at a time, a quarter second apart (POLY_LIVE_LIST_GAP_S): the four at once the scanners use was
@@ -123,6 +187,7 @@ def listing(leagues, gap=None):
                 if not s or s in watch or not P._open(m) or (t not in props and t not in kinds):
                     continue
                 stat = props.get(t)
+                board = ws is not None and s in ws
                 if stat:   # a prop: the Over line in the scanners' terms ("25+" is 24.5), the name as Novig's key
                     try:
                         line, name = str(float(m["line"]) - 0.5), novig.norm((m.get("metadata") or {})["playerName"])
@@ -130,7 +195,11 @@ def listing(leagues, gap=None):
                         continue
                     if not name:
                         continue
+                    if wp is not None and (lg, name, stat, line) not in wp and not board:
+                        continue   # (neither Novig nor Kalshi has this line: it never joins a fair value)
                     idx.setdefault(name, {}).setdefault(stat, {}).setdefault(line, s)
+                elif ws is not None and not board:
+                    continue   # (a game line no board holds)
                 watch[s], starts[s] = lg, st
         out[lg] = (watch, idx, starts)
     return out
@@ -231,7 +300,7 @@ class Feed:
         loop never waits on them; the main loop takes the answer (relist) when it comes."""
         def go():
             try:
-                got = listing(self.leagues)
+                got = listing(self.leagues, want=wanted(self.dir))
             except Exception as e:  # noqa: BLE001  (a listing that broke: the markets stay as they were)
                 print(f"poly_live: the games could not be read: {e}", file=sys.stderr, flush=True)
                 got = {}
@@ -242,7 +311,7 @@ class Feed:
 
     def relist(self, got=None):
         """Read the games again. A league not read keeps what was watched for it. A new index when the list changed."""
-        got = listing(self.leagues) if got is None else got
+        got = listing(self.leagues, want=wanted(self.dir)) if got is None else got
         watch, props, starts, missed = {}, {s: {} for s in SPORTS}, {}, []
         with self.lock:
             for lg in self.leagues:

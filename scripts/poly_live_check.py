@@ -11,6 +11,7 @@ No network, no real key: the check makes an Ed25519 key when it runs, and the fa
   6. the files: polymarket_live.json every second, the status file without "m", --status
   7. a relist adds and drops markets; a quiet connection (no heartbeat, no Pong) and a dropped one come back
   8. a key Polymarket doesn't take: down, and why; a stopped feed says so; the key is never in the log
+  9. only the markets a fair value uses: props Novig or Kalshi also has, legs on the boards; POLY_LIVE_ALL=1 all
 Expected final line: "ALL POLY LIVE CHECKS PASS"
 """
 import base64
@@ -272,6 +273,40 @@ finally:
     for p in (feed, bad):
         if p is not None and p.poll() is None:
             p.kill()
+
+# ----------------------------------------------------------------------------------- 9. only the markets a fair value uses
+# (Max, 12-6: "Could we use Novig and Kalshi to help select markets we need??") A prop watched only where Novig's feed
+# or Kalshi's index has the same player, stat and line, or a board holds it; a game line only where a board holds it;
+# a college league not listed without a board leg of its own. No Novig or Kalshi file: every prop, as before.
+import poly_live as PL  # noqa: E402
+import scan_polymarket as P  # noqa: E402
+P.events = lambda lg, before=None, workers=4, gap=0.0: [(1, ev["slug"], ev) for ev in EVENTS.get(lg, []) if ev["startTime"] == SOON]
+d3 = tempfile.mkdtemp(prefix="polylive-want-")
+ALL = {s for v in PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0).values() for s in v[0]}   # (as the relist in 7 left them)
+w0 = PL.wanted(d3)
+got = PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0, want=w0)
+ok(w0["props"] is None and w0["slugs"] is None and {s for v in got.values() for s in v[0]} == ALL and len(ALL) > 100,
+   f"no Novig, Kalshi or board file: every market, as before ({len(ALL)})")
+json.dump({"gen": 1, "leagues": {"NBA": [{"description": "Player 1 14.5 POINTS", "marketType": "POINTS", "strike": "14.5"}]}},
+          open(os.path.join(d3, "novig_live_markets.1.json"), "w"))
+json.dump({"state": "live", "markets": "novig_live_markets.1.json"}, open(os.path.join(d3, "novig_live.json"), "w"))
+json.dump({"props": {"nfl": {"traviskelce": {"rec": {"4.5": "KXNFLREC-X"}}}}}, open(os.path.join(d3, "kalshi_live_index.3.json"), "w"))
+json.dump({"index": "kalshi_live_index.3.json"}, open(os.path.join(d3, "kalshi_live.json"), "w"))
+json.dump({"at": 0, "legs": {"nba|o|x": {"sport": "nba", "polymarket": {"id": "nba-spread", "yes": True}},
+                             "nba|lebron james|pts|24.5": {"sport": "nba", "polymarket": {"id": "nba-lebron-pts-25", "yes": True}}}},
+          open(os.path.join(d3, "leg_watch.json"), "w"))
+w1 = PL.wanted(d3)
+got = PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0, want=w1)
+watched = {s for v in got.values() for s in v[0]}
+ok(watched == {"nba-p1-pts-15", "nfl-kelce-rec-5", "nba-spread", "nba-lebron-pts-25"},
+   f"Novig's line, Kalshi's line and the boards' legs, nothing else: {sorted(watched)}")
+ok(got["cbb"] == ({}, {}, {}) and got["cfb"] == ({}, {}, {}), "a college league with no board leg is not listed")
+ok(got["nba"][1].get("player1", {}).get("pts") == {"14.5": "nba-p1-pts-15"} and "player2" not in got["nba"][1],
+   "the index holds only what is watched")
+os.environ["POLY_LIVE_ALL"] = "1"
+ok({s for v in PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0, want=PL.wanted(d3)).values() for s in v[0]} == ALL,
+   "POLY_LIVE_ALL=1: every market")
+os.environ.pop("POLY_LIVE_ALL")
 
 print(f"({time.time() - T0:.0f} s)")
 print(f"{fails} POLY LIVE CHECK(S) FAILED" if fails else "ALL POLY LIVE CHECKS PASS")
