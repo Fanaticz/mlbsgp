@@ -2812,6 +2812,14 @@ function nvNameNhlMate(r) {
   return did;
 }
 for (const [k, b] of NV_BOARDS) if (['nhl', 'kalshinhl', 'pxnhl'].includes(k.split(':')[0])) for (const r of b.rows.values()) nvNameNhlMate(r);
+// The Novig NFL board's two-teammates slips (neither the QB; kind 'mate') are no longer built (Max, 12-6: "Let's remove
+// those from builds"). Ones saved before that come off at boot: a board shared by the Kalshi group keeps rows a pass
+// didn't reach, so they would otherwise sit there until kickoff.
+{
+  let dropped = 0;
+  for (const [k, b] of NV_BOARDS) if (k.split(':')[0] === 'nfl') for (const [key, r] of [...b.rows]) if (r && r.kind === 'mate') { b.rows.delete(key); dropped++; }
+  if (dropped) { console.log(`[novig] ${dropped} NFL two-teammates slip(s) taken off the board (no longer built)`); nvSaveBoards(); }
+}
 
 const NV_PY_LEAGUE = league => ({ kalshinbaall: 'nba', kalshipolynbaall: 'nba', kalshinbagame: 'nba', kalshipolynbagame: 'nba', ladder: 'nba', nbateam: 'nba', nbastk: 'nba', kalshinbastk: 'nba', kalshipolynbastk: 'nba', dknba: 'nba', pxnba: 'nba', pxnfl: 'nfl', pxnhl: 'nhl', pxcfb: 'cfb', pxcbb: 'cbb', kalshinba: 'nba', kalshinba3: 'nba', kalshipolynba3: 'nba', kalshipolynba: 'nba', kalshipolynbatri: 'nba', kalshipolynfl: 'nfl', kalshipolynflline: 'nfl', kalshipolynfltri: 'nfl', kalshipolycbb: 'cbb', kalshipolycfb: 'cfb', kalshinbatri: 'nba', kalshinbaline: 'nba', kalshinfl: 'nfl', kalshinflline: 'nfl', kalshinfltri: 'nfl', kalshicbb: 'cbb', kalshicfb: 'cfb', kalshisoccer: 'soccer', kalshinhl: 'nhl', nflladder: 'nfl', nhllines: 'nhl' }[league] || league);
 // The DK NBA board: the NBA slips priced on DraftKings (scan_dk.py). Its own script; same events.

@@ -176,8 +176,7 @@ three-leg Gaussian copula on the three pair r's (the player's own for his
 two props, role r's across players and with lines). Each player leads his
 --per (3) best by lift, at most two of a shape and one of each line kind.
 
-NFL teammates (the same pass; --kind mates for these alone; --no-mates
-leaves them out): two of a team's players, neither the QB, Over + Over at
+NFL teammates (not in a pass since 12-6; only --kind mates asks them): two of a team's players, neither the QB, Over + Over at
 main lines (nfl_mate_candidates). The top three receivers' yards,
 receptions and touchdowns pair by pair, the lead back's rushing yards and
 touchdown with a receiver's, the top two backs' rushing yards and
@@ -3345,7 +3344,9 @@ def scan(a, emit):
             cands = cands + nflx_candidates(a, True)
         if a.kind in ("all", "tri"):   # three legs, asked with the rest of the NFL tab
             cands = cands + nfl_tri_candidates(a)
-        if a.kind in ("all", "mates") and a.mates:   # two teammates, neither the QB
+        # Two teammates, neither the QB: off the board since 12-6 (Max: "Let's remove those from builds").
+        # Asked only with --kind mates, by hand.
+        if a.kind == "mates" and a.mates:
             cands = cands + nfl_mate_candidates(a)
         stats, rfun = NFL_STATS, nfl_r
     elif a.league == "nhl":

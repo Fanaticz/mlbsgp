@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-06 session (Novig NFL: two-teammates slips off the board)
+
+- **NFL slips of two teammates, neither the QB, are no longer built** (Max, 12-6, a screenshot of Compare's "Romeo Doubs + Mack Hollins", "Rhamondre Stevenson + Romeo Doubs" and "Romeo Doubs + Hunter Henry" cards, all r about 0: "When did teammates get added", then "Let's remove those from builds"). They came in on 11-28 (`nfl_mate_candidates`): two receivers, a lead back with a receiver, or two backs, Over + Over, priced at the league-wide r for the two roles less one standard error.
+  - `.claude/skills/nba-sgp-fv/scan.py`: the NFL pass (`--kind all`) no longer asks them. `--kind mates` still does, by hand. `nfl_mate_candidates` and `public/data/nfl_mate_correlations.json` stay as they are.
+  - `server.js`, at boot: rows of kind `mate` on the Novig NFL boards (`nfl:0`, `nfl:1`) are taken off, and the boards are saved. A board the Kalshi group shares keeps rows a pass didn't reach, so they would otherwise stay until kickoff. The log says how many went. Kind `mate` on NFL comes only from `nfl_mate_candidates`. NHL's teammates rows (also `mate`) are left alone.
+  - `public/nba_scan.html`: "Two teammates (no QB)" is out of the NFL filter, and its paragraph is out of the NFL note.
+  - Not changed: the QB + teammate stacks, the three-leg slips, NBA and NHL teammates, and the other books (none of them built these).
+- **Checked**: `node scripts/leg_fair_e2e.js` and `node scripts/kalshi_group_check.js` pass. The server was booted on a saved board file with an NFL `mate` row, an NFL `stack` row and an NHL `mate` row: only the NFL `mate` row came off, and the file was rewritten. `py_compile` on `scan.py`.
+- **Not checked**: a live Novig NFL pass. Compare may still show what other books last paid for such a slip until its prices age out (3 hours).
+
 ## 2026-12-06 session (Novig's "Kevin Concepcion" is KC Concepcion)
 
 (Max, 12-6: "Name not matching", with Novig's slip for K.C. Concepcion 4+ receptions + 40+ receiving yards at 2.42x
