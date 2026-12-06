@@ -78,6 +78,8 @@
   .px.none b { color:var(--muted); font-weight:400; }
   .px.old { opacity:.6; }
   .oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line, #333); color:var(--accent); font-size:12px; }
+  /* inside a card: the card's fresh slips, then its old ones under this line (Max, 12-6: "Weird order on this") */
+  .oldin { background:var(--row); border-top:1px solid var(--line); padding:5px 10px; color:var(--accent); font-size:11px; }
   .csub .stale { color:var(--accent); }   /* the best price over 30 minutes old (Max, 12-3: the age under the slip's name, not in the price box) */
   .c { text-align:right; font-variant-numeric:tabular-nums; }
   .c b { display:block; font-size:15px; font-weight:600; }
@@ -594,7 +596,7 @@ function render() {
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
       const m2 = moneyLine(n, cs);
       return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small></span><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-        (shut ? "" : cs.map(slipRow).join("")); }).join("");
+        (shut ? "" : cs.map((c, j) => (j > 0 && isOld(c) && !isOld(cs[j - 1]) ? `<div class="oldin">Below: priced over 30 minutes ago, so under the fresh ones whatever their EV. Fetch or rescan before betting</div>` : "") + slipRow(c)).join("")); }).join("");
   CARDS = list.map(x => x.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
   el.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });

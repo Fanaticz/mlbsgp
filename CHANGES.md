@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-06 session (Compare: a line inside a card where its old slips start)
+
+- Compare (`public/best.html`, `render`, new `.oldin` style): inside a player's card, a line now marks where its slips
+  priced over 30 minutes ago begin (Max, 12-6, a phone screenshot of Scoot Henderson's card: "Weird order on this").
+  The order itself is unchanged. Since 12-3 (`byFresh`) a card's fresh slips come first by EV, then its old ones by
+  EV, and the card's EV and place are its best fresh slip's. So Scoot's card read +3.4% (15+ PTS · 4+ REB, 15m ago)
+  with +13.2% (2h ago) and +12.5% (31m ago) under it, and nothing said why. The page already had such a line between
+  cards (`.oldcut`), not inside one.
+- **Checked:** `node scripts/compare_line_cap_check.js` (PASS). A throwaway Chromium run of the page with a card like
+  Scoot's (one slip 15 minutes old, two at 31 minutes and 2 hours): the line sits between the fresh slip and the two
+  old ones, no page error; screenshot looked at.
+- **Not checked:** on the phone, against the live board.
+
 ## 2026-12-06 session (Polymarket's feed: several connections, at most 10 subscriptions on each)
 
 (Max, 12-6: "Yes", to "Polymarket allows only 10 subscriptions per connection, so the feed needs about 5
