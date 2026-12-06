@@ -105,7 +105,23 @@ def exchanges(before=None, books=PM):
                     rows[(k, t if k not in ("over", "h1over") else None, float(r["line"]))] = r
             if rows:
                 out.append({"book": b, "teams": teams, "starts": g.get("starts"), "rows": rows})
+    _firm_all(out)
     return out
+
+
+FIRM_WORKERS = 8   # Polymarket books read at once by _firm_all (its public gateway; poly_props reads 16 at once)
+
+
+def _firm_all(ex):
+    """Every Polymarket row's order book that _one would read (the listing near enough), read side by side now,
+    so _firm finds it kept. They were read one at a time as each leg was priced: 570 reads, about 50 s of every
+    NBA Team pass (Max, 12-6: "Look now", the two minutes each Kalshi pass spent before its first ask)."""
+    rows = [r for g in ex if g["book"] == "polymarket" for r in g["rows"].values() if "firm" not in r
+            and r.get("bid") is not None and r.get("ask") is not None and 0 < r["bid"] < r["ask"] < 1
+            and r["ask"] - r["bid"] <= PM_SPREAD + 0.02]
+    if len(rows) > 1:
+        with concurrent.futures.ThreadPoolExecutor(FIRM_WORKERS) as pool:
+            list(pool.map(lambda r: _firm("polymarket", r), rows))
 
 
 def for_game(ex, teams, starts):

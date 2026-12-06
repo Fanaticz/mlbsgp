@@ -1,5 +1,35 @@
 # Changes
 
+## 2026-12-06 session (every Kalshi pass's two minutes before its first ask: 234 s to 82 s here)
+
+(Max, 12-6: told every key's pass spent ~129 s before asking a slip, "Look now")
+
+The first passes after the speed split (01:06 to 01:09 UTC): Max's key 159 s with 30 s asking, Kshock's 161 s with
+32, Gordon's 321 with 192, Jimmy's 352 with 223. Every part spent about 129 s building the slate before its first
+ask. A dry run here (`scan_kalshi.py --league nbaall --dry`, profiled) took 234 s, 171 s of it CPU:
+- `sgp.nppf` solved the normal quantile by 100 halvings, each an `ncdf`: 765,000 calls and 81 million `ncdf`s,
+  about 66 s, under `price.tri_joint` (three-leg slips) and `price.dd_exact` (double-doubles).
+- `sgp.joint`'s Simpson loop: 44 s.
+- `game_lines._firm` read Polymarket's game-line books one at a time as each NBA Team leg was priced: 570 reads, 52 s.
+All five key passes build the whole slate, then each keeps its share.
+
+- **`sgp.nppf`** (`.claude/skills/nba-ast-pts-sgp/sgp.py`): `statistics.NormalDist().inv_cdf`, held to [-10, 10].
+  At p of 0 or 1, or not a number, it keeps the old halvings (`_nppf_halved`; p of 1 gave 8.29, not 10).
+- **`sgp.joint`**: the same sum with the terms that don't change along rho taken out of the loop (`_W`, Simpson's
+  weights).
+- **`game_lines._firm_all`** (called by `exchanges`): every Polymarket row `_one` would read is read now,
+  `FIRM_WORKERS` (8) at once, and kept on the row as `_firm` keeps it.
+
+Checked: 20,000 random `joint(r, a, b)` against the old code: within 2.2e-16. 20,000 `nppf` (tails and edges included):
+within 1.2e-8, the old halvings being the less exact in the far tails; 0, 1, -1, 2 and NaN give the old answers. The
+same dry run: 81.6 s (61 s CPU), 600 slips both times. `joint` alone runs 2.5x as fast. `leg_fair_check.py`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `line_key_check.py`, `line_key_check.js`, `leg_refresh_check.py`,
+`kalshi_shard_check.py`, `poly_week_check.py`, `nba_ev_formula_check.js`, `py_compile`: pass.
+`nba_dk_match_tests.py` was not run (no `curl_cffi` here).
+Not checked: the server's own timing. Its parts ran 129 s against this container's 234 s, so expect about 40 to 50 s
+there. Eight Polymarket reads at once from each of five parts may meet the gateway's per-IP limit; `call` waits out
+a 429, so that would slow it, not drop a book. The parts still each build the whole slate, which they could share.
+
 ## 2026-12-06 session (Polymarket while paused: a combo that exists is no longer taken for a new one)
 
 (Max, 12-6, a Polymarket tab with "No price for 89 of 145 asked: 85 × a new combo: the scans make none": "Poly seems to

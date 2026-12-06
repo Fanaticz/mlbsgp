@@ -46,7 +46,20 @@ def ncdf(x):
     return 0.5 * math.erfc(-x / math.sqrt(2))
 
 
+_ND = __import__("statistics").NormalDist()
+
+
 def nppf(p):
+    """The normal quantile, held to [-10, 10] (p at or past 0 or 1, or not a number: the end). It was 100 halvings
+    of [-10, 10], each an ncdf: a scan's 760,000 calls were 81 million ncdfs and about a minute (Max, 12-6: "Look
+    now", the two minutes every Kalshi pass spent before its first ask). NormalDist.inv_cdf (Wichura's AS241) is the
+    same number to ~1e-15, in one step."""
+    if not (0.0 < p < 1.0):   # the ends as the halvings gave them (p of 1: where ncdf rounds to 1, 8.29)
+        return _nppf_halved(p)
+    return min(10.0, max(-10.0, _ND.inv_cdf(p)))
+
+
+def _nppf_halved(p):
     lo, hi = -10.0, 10.0
     for _ in range(100):
         mid = (lo + hi) / 2
@@ -57,6 +70,9 @@ def nppf(p):
     return (lo + hi) / 2
 
 
+_W = [1.0] + [4.0 if i % 2 else 2.0 for i in range(1, 200)] + [1.0]   # Simpson's weights, n = 200
+
+
 def joint(r, a, b):
     """P(U < a-quantile, V < b-quantile) under a Gaussian copula with margin
     corr r. Plackett: d/drho Phi2(x,y;rho) = phi2(x,y;rho); Simpson in rho."""
@@ -64,11 +80,12 @@ def joint(r, a, b):
     n = 200
     h = r / n
     tot = 0.0
-    for i in range(n + 1):
+    # (the same sum as before, with what doesn't change along rho taken out of the loop)
+    s2, xy, exp, sqrt, tp = x * x + y * y, 2 * x * y, math.exp, math.sqrt, 2 * math.pi
+    for i, w in enumerate(_W):
         rho = i * h
         q = 1 - rho * rho
-        f = math.exp(-(x * x - 2 * rho * x * y + y * y) / (2 * q)) / (2 * math.pi * math.sqrt(q))
-        tot += f * (1 if i in (0, n) else 4 if i % 2 else 2)
+        tot += w * exp(-(s2 - rho * xy) / (2 * q)) / (tp * sqrt(q))
     # Never outside what any two events allow (the sum can land a hair past
     # it: joint(-0.9, 0.05, 0.05) came to -3.4e-15).
     return min(max(a * b + tot * h / 3, 0.0, a + b - 1), a, b)
