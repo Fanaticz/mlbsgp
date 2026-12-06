@@ -63,8 +63,11 @@ ALL_TYPES = {**TYPES, **NFL_TYPES, **NHL_TYPES, **EXTRA_TYPES, **DD_TYPES, **STO
 STAT = {v: k for k, v in ALL_TYPES.items()}
 MAX_SPREAD = 0.04  # ask - bid on the Over, in probability
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
-# Novig's full name -> ESPN's short one, where they differ (same table in nba.html).
-ALIAS = {"alexandresarr": "alexsarr"}
+# Novig's full name -> ESPN's short one, where they differ (same table in nba.html and server.js's nvNorm).
+# NFL (Max, 12-6, "Name not matching": Novig's catalog has "Kevin Concepcion", its app "K.C.", Kalshi and the
+# game logs "KC Concepcion", so the Kalshi row's legs had no Novig ids and Compare's Novig column was a dash).
+ALIAS = {"alexandresarr": "alexsarr", "kevinconcepcion": "kcconcepcion", "kennethgainwell": "kennygainwell",
+         "irvincharles": "irvcharles"}
 
 
 def norm(name):

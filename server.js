@@ -2864,9 +2864,11 @@ const nvSlipSig = row => (row && row.player && Array.isArray(row.legs) && row.le
   ? nvNorm(String(row.player)) + ':' + row.legs.map(nvLegSig).sort().join(',') : '');
 const NV_XPROPS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk']);
 const NV_XSAME_MS = 12 * 3600 * 1000;   // two books' start times for one game are within this (Kalshi's is worked out)
-// novig.norm in novig.py: "P.J. Washington" and "PJ Washington Jr." are one key.
+// novig.norm in novig.py: "P.J. Washington" and "PJ Washington Jr." are one key. NV_ALIAS is novig.py's ALIAS
+// (Novig's full name -> the short one the other books and the data use: "Kevin Concepcion" is "KC Concepcion").
+const NV_ALIAS = { alexandresarr: 'alexsarr', kevinconcepcion: 'kcconcepcion', kennethgainwell: 'kennygainwell', irvincharles: 'irvcharles' };
 const nvNorm = name => { const k = String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '').replace(/[^a-z0-9 ]/g, ' ')
-  .split(/\s+/).filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(w)).join(''); return k === 'alexandresarr' ? 'alexsarr' : k; };
+  .split(/\s+/).filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv', 'v'].includes(w)).join(''); return NV_ALIAS[k] || k; };
 const nvLegSide = L => L.side || (L.yes === false || L.sell ? 'under' : 'over');
 const NV_SIGS = new WeakMap();   // row -> its signatures (a row is replaced, not changed, when its legs change)
 function nvSigs(league, row) {
