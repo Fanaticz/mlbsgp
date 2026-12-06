@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-06 session (Polymarket while paused: a combo that exists is no longer taken for a new one)
+
+(Max, 12-6, a Polymarket tab with "No price for 89 of 145 asked: 85 × a new combo: the scans make none": "Poly seems to
+be scanning nothing"; then "Poly can still run combos if has built. It seems to have completely stop. Invest all of
+this and push")
+
+What the log said: the Polymarket NBA passes before the pause asked about 266 slips each and priced about 166, in
+about 1,500 s. The first one paused (00:51) asked 145 and priced 56. 85 of its 89 misses were "a new combo". Polymarket
+allows one combo-or-quote create a second for the whole server (per IP, its rate-limits page), so 429s on making a
+combo are common. That's why the pass took 1,500 s; `call` waited them out. While paused, a scan asked a combo with
+no record of it (`known()`, begun 12-6 00:34, so most slips) once with no waits, and took any 429 as the week's
+limit. A combo that exists but met the once-a-second limit was dropped as new.
+
+- **`scan_polymarket.ask`**: paused, a scan asks a combo it has no record of up to `PAUSED_TRIES` (3) times,
+  `PAUSED_GAP_S` (1.5 s) apart, each in its turn (`_pace`). It's `PAUSED` only when every try is a 429. A combo
+  that comes back is priced and recorded (`remember`), so later passes ask it as known.
+- **`turned()` / `turn_away()`**, `polymarket_turned[.<account>].json`: a combo called new that way isn't asked
+  again for `TURNED_S` (an hour), so the next passes don't spend the shared second on it. After the hour it's
+  asked again.
+- Fetch PM, Bet and the unpaused path are unchanged.
+
+Checked: `python3 scripts/poly_week_check.py` (ALL POLY WEEK CHECKS PASS; changed: paused, a new combo is asked 3 times
+before it's turned away; new: not asked again within the hour, asked again after it; a combo that answers 429 then 200
+is found and recorded, not called new). Also passing: `books_busy_check.py`, `scan_hold_check.py`,
+`kalshi_shard_check.py`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `kalshi_group_e2e.js`, `py_compile`. After the
+00:54 deploy the log shows Polymarket passes running again (CFB, 11 of 13 priced at 00:55).
+Not checked: the real passes. Whether three tries 1.5 s apart are enough to get past the per-second limit while
+Fetch PMs share it is a guess. The 429 Polymarket gives past the week's limit may have different wording ("The server
+was unable to process your request" against the docs' "Too Many Requests"), which could tell the two apart at the
+first answer. That wasn't confirmed, so it isn't used.
+
 ## 2026-12-06 session (Kalshi group passes: games split by each key's speed, not evenly by slips)
 
 (Max, 12-6, 6:44 PM, a screenshot of Compare at Kalshi 564/582 and Novig 93/252: "Can we check scans? Seems slow")

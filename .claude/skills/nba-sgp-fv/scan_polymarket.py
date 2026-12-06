@@ -608,13 +608,55 @@ def _pace(kind, gap):
 #     they price only slips whose combo they have had before (known()), and make no new one (kept_back).
 #   - Once Polymarket turns a new combo away like that (WEEK_FULL), the scans pause new combos until Monday 00:00 UTC
 #     (Max, 12-6: "add a pause on all new combos", "Auto: until Monday reset"; pause(), paused()). A scan (NV_POLY_PASS)
-#     still asks each slip's combo once, with no waits: one that exists comes back and is priced, a new one is turned
-#     away at once (Polymarket makes none past the week's limit). A Fetch PM and a Bet are not paused.
+#     still asks each slip's combo, with short waits (PAUSED_TRIES): one that exists comes back and is priced, a new one
+#     is turned away (Polymarket makes none past the week's limit). A Fetch PM and a Bet are not paused.
 # A Fetch, Fetch PM and a Bet are never held back.
 CAP = 3000
 WEEK_FULL = ("Polymarket made no new combo (429): the week's new combos look used up. "
              "They come back Monday 00:00 UTC (Sunday evening in the US)")
 PAUSED = "a new combo: the scans make none until Monday 00:00 UTC (Polymarket said the week's new combos are used)"
+# Paused, a 429 is not proof a combo is new (Max, 12-6: "Poly can still run combos if has built. It seems to have
+# completely stop"). Polymarket allows one combo-or-quote create a second for the whole server (per IP, docs'
+# rate limits), and the pass before the pause needed ~1,500 s for 268 slips because of those 429s. Asked once
+# with no waits, a combo that exists but met that limit was taken for a new one: the first paused NBA pass priced 56
+# of 145 where the pass before priced 166 of 268, with 85 "a new combo". So a paused scan asks a combo it has no
+# record of up to PAUSED_TRIES times, PAUSED_GAP_S apart, each in its turn (_pace), and calls it new only when all
+# are 429. One called new is not asked again for TURNED_S, so the later passes don't spend the second on it (the
+# record, known(), began 12-6 and doesn't hold the combos made before it, so most slips start unknown).
+PAUSED_TRIES = 3
+PAUSED_GAP_S = 1.5
+TURNED_S = 3600
+_turned_lock = threading.Lock()
+
+
+def _turned_file():
+    d = os.path.dirname(K._combo_file())
+    return os.path.join(d, f"polymarket_turned.{K.ACCOUNT}.json" if K.ACCOUNT else "polymarket_turned.json")
+
+
+def turned(key=None, now=None):
+    """{leg_key: when} of the combos a paused scan was turned away on within TURNED_S; with key, whether it is one."""
+    now = now or time.time()
+    try:
+        with open(_turned_file()) as f:
+            t = json.load(f)
+        t = {k: v for k, v in t.items() if isinstance(v, (int, float)) and now - v < TURNED_S} if isinstance(t, dict) else {}
+    except (OSError, ValueError):
+        t = {}
+    return (key in t) if key is not None else t
+
+
+def turn_away(key, now=None):
+    with _turned_lock:
+        t = turned(now=now)
+        t[key] = now or time.time()
+        try:
+            tmp = _turned_file() + f".{os.getpid()}.{threading.get_ident()}"
+            with open(tmp, "w") as f:
+                json.dump(t, f)
+            os.replace(tmp, _turned_file())
+        except OSError:
+            pass
 
 
 def week_start(now=None):
@@ -737,13 +779,21 @@ def ask(c, a):
         return None, held
     unknown = key not in known()["legs"]
     hold_new = unknown and bool(os.environ.get("NV_POLY_PASS")) and bool(paused())   # a scan, new combos paused
-    _pace("post", POST_S)
-    st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]},
-                 patient=not hold_new)
+    if hold_new and turned(key):   # turned away within the hour: not asked again yet
+        return None, PAUSED
+    for t in range(PAUSED_TRIES if hold_new else 1):
+        if t:
+            time.sleep(PAUSED_GAP_S)
+        _pace("post", POST_S)
+        st, d = call("POST", "/v1/combos", {"legs": [{"symbol": L["id"], "side": "SIDE_SELL" if L.get("sell") else "SIDE_BUY"} for L in c["legs"]]},
+                     patient=not hold_new)
+        if st != 429:
+            break
     combo = d.get("combo") or {}
     sym = combo.get("id") or combo.get("symbol")
     if st == 429 and unknown:   # (call() has waited it out already, unless paused: past the allowance it stays)
-        if hold_new:
+        if hold_new:   # every try a 429: a new combo
+            turn_away(key)
             return None, PAUSED
         pause()
         return None, WEEK_FULL

@@ -115,8 +115,23 @@ p, why = P.ask({"legs": legs_had}, A)
 ok(p is None and why.startswith("the combo was not created: 429"), "a 429 on a combo it has had: busy, as before")
 os.environ["NV_POLY_PASS"] = "1"
 pat.clear()
+P.PAUSED_GAP_S = 0
 p, why = P.ask({"legs": [{"id": "e", "sell": False}, {"id": "f", "sell": False}]}, A)
-ok(p is None and why == P.PAUSED and pat == [False], "paused, a scan's new combo: asked once with no waits, turned away as paused")
+ok(p is None and why == P.PAUSED and pat == [False] * P.PAUSED_TRIES, f"paused, a scan's new combo: asked {len(pat)} times with no long waits, turned away as paused")
+pat.clear()
+p, why = P.ask({"legs": [{"id": "e", "sell": False}, {"id": "f", "sell": False}]}, A)
+ok(p is None and why == P.PAUSED and pat == [], "and within the hour it is not asked again")
+ok(not P.turned(P.leg_key([{"id": "e"}, {"id": "f"}]), now=time.time() + P.TURNED_S + 1), "after the hour it is asked again")
+# (Max, 12-6: "Poly can still run combos if has built"): a combo that exists, met by the once-a-second limit first
+seq = [(429, {"message": "Too Many Requests"}), (200, {"combo": {"id": "SYMBUSY", "state": "INSTRUMENT_STATE_OPEN"}})]
+def call_busy(method, path, body=None, query=None, signed=True, retry=True, patient=True):
+    pat.append(patient)
+    return seq.pop(0) if path == "/v1/combos" and seq else (500, {})
+P.call = call_busy
+pat.clear()
+p, why = P.ask({"legs": [{"id": "x", "sell": False}, {"id": "y", "sell": False}]}, A)
+ok(why != P.PAUSED and P.known()["legs"].get(P.leg_key([{"id": "x"}, {"id": "y"}]), [None])[0] == "SYMBUSY",
+   f"paused, a combo that exists but met the once-a-second limit: asked again and found ({why})")
 pat.clear()
 stub({"/v1/combos": (200, {"combo": {"id": "SYMOLD", "state": "INSTRUMENT_STATE_OPEN"}})})
 p, why = P.ask({"legs": [{"id": "g", "sell": False}, {"id": "h", "sell": False}]}, A)
