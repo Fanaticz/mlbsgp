@@ -1873,7 +1873,8 @@ CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x sprea
 # own: the same slips, and the first-half total's, on Novig's own team-total
 # and first-half books (tight in college football).
 LINE_BOARDS = {"cfb": {"league": "NCAAF", "sd": (14.6, 15.0), "dogml": True, "pin": False, "own": True},
-               "cbb": {"league": "NCAAB", "sd": (12.0, 16.5), "dogml": False, "pin": True, "own": False}}
+               "cbb": {"league": "NCAAB", "sd": (12.0, 16.5), "dogml": False, "pin": True, "own": False},
+               "nhlgame": {"league": "NHL"}}   # NHL Game lines: its own builder (nhlgame_candidates), listed here for the catalog and the refresh
 CBB_LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "cbb_line_correlations.json")
 CFB_MIN_DOG = 0.10         # no underdog-moneyline slips on a longer shot than this
 CFB_MAX_FAIR = 500         # a CFB slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500")
@@ -1918,6 +1919,8 @@ def cfb_candidates(a, listed=None):
     listed (scan_kalshi.py's college football board): called once a game with its name and
     Novig markets, it returns None to leave the game out, or a test a leg must pass to be put
     on a slip (the line is on the other site too). The model is still fitted to every line."""
+    if a.league == "nhlgame":
+        return nhlgame_candidates(a, listed)
     board = LINE_BOARDS[a.league]
     items = novig.catalog({"league": board["league"], "eventStatus": "OPEN_PREGAME",
                            "marketType": "MONEY,SPREAD,TOTAL" + (",TEAM_TOTAL" if board["dogml"] or board["pin"] else "")
@@ -2140,6 +2143,134 @@ def cfb_candidates(a, listed=None):
     out = out[:a.max] if a.max else out
     keys = {c["key"] for c in out}
     return out + [v for v in alts if v["alt"] in keys and v["key"] not in keys], {}
+
+
+# ---- NHL Game lines (--league nhlgame) -------------------------------------------------------------------------
+NHL_GAME = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_game_correlations.json")
+NHLG_MIN_R = 0.30          # a pair of game lines is asked where the score model's r is at least this
+NHLG_P = (0.25, 0.75)      # each leg's fair chance is inside this
+NHLG_PER_LEG = 2           # a team total or game total leg: its lines nearest even money, this many
+NHLG_KINDS = {"ml_tt": "moneyline + team total", "pl_tt": "puck line + team total", "tot_tt": "team total + game total",
+              "tt_tt": "the two team totals"}
+
+
+def nhlgame_candidates(a, listed=None):
+    """NHL slips across one game's own lines (Max, 12-6: "Let's build a nhl correlation. Team total and ML, etc."):
+    a team's moneyline or puck line with its own total Over or the other team's Under, a team's total with the
+    game total, one team's Over with the other's Under. Two legs, each on a line whose fair chance is inside
+    NHLG_P; a team total and a game total on their NHLG_PER_LEG lines nearest even.
+
+    Each leg's fair value is Novig's two-sided book on the line inside --max-spread, else Pinnacle's no-vig price
+    (Novig's NHL team-total books are 5 to 8 cents wide, 12-6). How two legs go together is the hockey score
+    model's (nhl_game.py, fitted by scripts/nhl_game_correlations.py): the two regulation rates are solved from
+    the moneyline and the total nearest even, and the pair's r is the one that reproduces the model's chance of
+    both. It moves with the prices: a team's Over 3.5 with its moneyline is 0.79, the two teams' Overs go against
+    each other. A pair under NHLG_MIN_R is not asked.
+
+    listed: as cfb_candidates takes it (the Kalshi and ProphetX NHL Game lines boards): called once a game with
+    its name and Novig markets, it returns None to leave the game out, or a test a leg must pass."""
+    import nhl_game
+    G = json.load(open(NHL_GAME)) if os.path.exists(NHL_GAME) else {}
+    P, fam = G.get("model") or nhl_game.DEFAULT, G.get("families") or {}
+    full = {}
+    if os.path.exists(NHL_LINES):
+        full = json.load(open(NHL_LINES)).get("teams") or {}
+    items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
+    pin = []
+    try:
+        import pinnacle
+        pin = pinnacle.lines("NHL")
+    except Exception as e:
+        print(f"Pinnacle didn't answer ({type(e).__name__}): only legs on Novig's tight books", file=sys.stderr)
+    games = {}
+    for m in items:
+        games.setdefault(m["eventId"], []).append(m)
+    out = []
+    for eid, ms in games.items():
+        name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
+        money = next((m for m in ms if m["marketType"] == "MONEY"), None)
+        if not name or not money:
+            continue
+        on = listed(name, ms) if listed else None
+        if listed and not on:
+            continue
+        away, _, home = name.partition(" @ ")
+        sub = {o.get("subjectId"): o["name"] for o in money["outcomes"]}   # Novig's subject id -> the team's code
+        names = lambda t: [t, NHL_TEAM.get(t, t)] + ([full[NHL_TEAM.get(t, t)]] if NHL_TEAM.get(t, t) in full else [])   # noqa: E731
+        pg = pinnacle.college_match(pin, names(away), names(home), ms[0]["startsTs"] / 1000) if pin else None
+        legs = []
+        for m in ms:
+            t, typ = two_way(m), m["marketType"]
+            for i, o in enumerate(m["outcomes"]):
+                L = {"id": o["outcomeId"], "line": float(m["strike"]), "side": "over", "half": False}
+                if typ == "MONEY":
+                    L.update(stat="ml", team=o["name"], text=f"{o['name']} ML")
+                    key, des = (0, "moneyline", None, 0.0), "home" if o["name"] == home else "away"
+                elif typ == "SPREAD":
+                    tm, _, ln = o["name"].rpartition(" ")
+                    L.update(stat="cover", team=tm, line=float(ln), text=o["name"])
+                    des = "home" if tm == home else "away"
+                    key = (0, "spread", None, float(ln) if des == "home" else -float(ln))
+                elif typ == "TOTAL":
+                    L.update(stat="tot", team=None, side="over" if i == 0 else "under", text=f"{'Over' if i == 0 else 'Under'} {L['line']:g}")
+                    key, des = (0, "total", None, L["line"]), L["side"]
+                elif typ == "TEAM_TOTAL" and o.get("subjectId") in sub:
+                    tm = sub[o["subjectId"]]
+                    L.update(stat="tt", team=tm, side="over" if i == 0 else "under",
+                             text=f"{tm} team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
+                    key, des = (0, "team_total", "home" if tm == home else "away", L["line"]), L["side"]
+                else:
+                    continue
+                if L["line"] % 1 == 0 and typ != "MONEY":
+                    continue   # a whole-number line can push
+                if t and t["spread"] <= a.max_spread + 1e-9:
+                    L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
+                else:
+                    sharp = (pg["mk"].get(key) or {}).get(des) if pg else None
+                    if not sharp:
+                        continue
+                    L.update(p=sharp[0], fair=sgp.american(sharp[0]), sharp=True, width=t["spread"] if t else 1.0,
+                             books=f"Pinnacle {sharp[1]:+d}" + (f", Novig's book says {sgp.american(t['p'][i]):+d}" if t else ""))
+                legs.append(L)
+        mls = {L["team"]: L for L in legs if L["stat"] == "ml"}
+        tots = [L for L in legs if L["stat"] == "tot" and L["side"] == "over"]
+        if len(mls) != 2 or not tots:
+            continue
+        fav, dog = sorted(mls, key=lambda t: -mls[t]["p"])
+        main = min(tots, key=lambda L: abs(L["p"] - 0.5))
+        dist, _ = nhl_game.final(*nhl_game.solve(mls[fav]["p"], main["line"], main["p"], P), P)
+
+        def model_leg(L):
+            side = "fav" if L["team"] == fav else "dog"
+            return (("ml", side) if L["stat"] == "ml" else ("pl", side, L["line"]) if L["stat"] == "cover"
+                    else ("tot", L["side"], L["line"]) if L["stat"] == "tot" else ("tt", side, L["side"], L["line"]))
+        ok = [L for L in legs if NHLG_P[0] <= L["p"] <= NHLG_P[1] and (not on or on(L))]
+
+        def pick(stat, team=None, side="over", n=NHLG_PER_LEG):
+            v = [L for L in ok if L["stat"] == stat and L["team"] == team and L["side"] == side]
+            return sorted(v, key=lambda L: abs(L["p"] - 0.5))[:n]
+        pairs = []
+        for me, other in ((away, home), (home, away)):
+            for side_leg in pick("ml", me, n=1) + pick("cover", me, n=1):
+                pairs += [(side_leg, y) for y in pick("tt", me, "over") + pick("tt", other, "under")]
+            for sd in ("over", "under"):
+                pairs += [(x, y) for x in pick("tt", me, sd) for y in pick("tot", None, sd)]
+            pairs += [(x, y) for x in pick("tt", me, "over") for y in pick("tt", other, "under")]
+        for x, y in pairs:
+            mx, my = model_leg(x), model_leg(y)
+            r = nhl_game.board_r(dist, mx, my, fam)
+            if r is None or r < NHLG_MIN_R:
+                continue
+            j = sgp.joint(r, x["p"], y["p"])
+            ls = [x, y]
+            out.append({"key": ",".join(L["id"] for L in ls), "tier": 9, "player": name, "id": eid, "team": "NHL",
+                        "starts": ms[0]["startsTs"], "legs": [dict(L) for L in ls], "kind": nhl_game.family(mx, my),
+                        "shape": f"{mx[1] if mx[0] != 'tot' else ''}_{mx[0]}+{my[1] if my[0] != 'tot' else ''}_{my[0]}".replace("+_", "+").lstrip("_"),
+                        "label": " · ".join(L["text"] for L in ls), "forced": False, "r": round(r, 3), "j": j,
+                        "devig_r": sgp.devig_r(j, x["p"], y["p"]), "sharp": sum(1 for L in ls if L.get("sharp")),
+                        "games": G.get("lined"), "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls if not L.get("sharp"))})
+    out.sort(key=lambda c: (c["starts"], c["player"], -c["r"]))
+    return (out[:a.max] if a.max else out), {}
 
 
 NBA_LINES = os.path.join(HERE, "..", "..", "..", "public", "data", "nba_line_correlations.json")
@@ -3003,7 +3134,7 @@ def outcome_events(league):
 # saying just one sport"): a CBB or CFB slip's spread, total and moneyline legs are Novig's book on the line, and
 # are read again on the refresh and before a quote above fair as every other board's are; it used to keep the
 # pass's. A leg priced off Pinnacle (a first half, a team total: L["sharp"] is True) keeps its fair value.
-REFAIR = ("nba", "nfl", "nhl", "cbb", "cfb")
+REFAIR = ("nba", "nfl", "nhl", "cbb", "cfb", "nhlgame")
 # A pass reads its legs' fair values once, before the first quote, and then asks for quotes for up to 50
 # minutes. A slip quoted above fair on legs read more than REREAD_AFTER_S ago has them read again before
 # it goes out (scan's reread), off one catalog pull the whole pass shares, made at most once every
@@ -3680,7 +3811,7 @@ def scan_kalshi_series():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb"))
+    ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb", "nhlgame"))
     ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
@@ -3860,7 +3991,7 @@ def main():
     if a.kind == "tri" and (a.league != "nfl" or a.scope == "ladder"):
         raise SystemExit("--kind tri is NFL only (and not with --scope ladder)")
     if a.scope == "ladder":
-        if a.league in ("soccer", "cfb", "cbb"):
+        if a.league in ("soccer", "cfb", "cbb", "nhlgame"):
             raise SystemExit("--scope ladder is NBA and NFL only")
         if a.league == "nhl":
             raise SystemExit("--scope ladder is NBA and NFL only")

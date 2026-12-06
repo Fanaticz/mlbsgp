@@ -53,7 +53,7 @@ const on = v => /^(1|true|yes|on)$/i.test(String(v || '').trim());
 const list = (v, d) => (String(v || '').trim() ? String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean) : d);
 
 const BOARD_NAME = { nba: 'NBA', ladder: 'NBA Ladder', nbateam: 'NBA Team', nfl: 'NFL', nflladder: 'NFL Ladder',
-                     nhl: 'NHL', nhllines: 'NHL Lines', soccer: 'Soccer', cfb: 'CFB', cbb: 'CBB' };
+                     nhl: 'NHL', nhllines: 'NHL Lines', nhlgame: 'NHL Game lines', soccer: 'Soccer', cfb: 'CFB', cbb: 'CBB' };
 
 // A time zone Intl knows, else the East's (a US game's date is the same there as where it is played).
 function zone(v) {

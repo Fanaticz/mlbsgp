@@ -1,5 +1,60 @@
 # Changes
 
+## 2026-12-06 session (NHL Game lines: a team correlation, and boards on Novig, Kalshi and ProphetX)
+
+(Max, 12-6: "Let's build a nhl correlation. Team total and ML, etc. and run scans vs all 4. (Poly will have to
+wait, since no more scans). We have points/goals now but no team stuff." and then "Use moneypuck too".)
+
+**What it is.** A hockey score is two small counts, so one r a pair won't do. `nhl_game.py` gives the chance of
+every final score from tonight's fair moneyline and total, and each pair of legs takes its r from that.
+- The model: two Poisson regulation rates; teams' goals lean a little against each other (`neg`); a team a goal
+  or two down pulls its goalie (`e1`/`t1`, `e2`/`t2`: the empty-net goal, or the tie); overtime gives one goal
+  to the winner (`ot`). Six numbers, fitted by `scripts/nhl_game_correlations.py` on 4,398 finals with ESPN's
+  closing moneyline and total (2023-10-10 on).
+- What the games say: a team's total with its own moneyline r 0.82 (model 0.79 to 0.82). With the puck line
+  0.83. With the game total 0.62 to 0.68. Both teams' Overs −0.33. Moneyline with the game total about 0.
+- MoneyPuck: `--moneypuck` seeds 13,974 regular-season finals since 2015-16 from its `all_teams.csv`. They carry
+  no closing line, so they check the shape by season (team total + win r 0.81 to 0.83 every season) and don't
+  fit the model. ESPN adds the games since, with the lines.
+- Legs it wasn't fitted to come out right: favourite −1.5 hit 37.5% against the model's 37.6%; favourite over
+  3.5 45.3% against 46.5%; overtime 22.0% against 21.8%.
+
+**Files.**
+- `scripts/nhl_game_correlations.py` (new): `moneypuck`, `fetch` (ESPN finals and closing lines), `fit`,
+  `measure`, `build`. Writes `public/data/nhl_game_lines.json` and `public/data/nhl_game_correlations.json`.
+  `.github/workflows/refresh-data.yml` runs it with `--fetch` daily.
+- `.claude/skills/nba-sgp-fv/nhl_game.py` (new): `solve`, `final`, `chance`, `pair_r`, `board_r` (the model's r,
+  pulled toward 0 where a family of pairs went together less than the model says).
+- `scan.py`: `nhlgame_candidates` and `--league nhlgame`. Two legs of one game: moneyline or puck line with a
+  team total, game total with a team total, two team totals. r 0.30 or more, each leg 25% to 75%. A leg's fair
+  value is Novig's book when it is 4c wide or less, else Pinnacle (`pinnacle.py`: NHL is league 1456). Novig's
+  team-total books are often 5c to 8c wide.
+- `scan_kalshi.py`, `scan_prophetx.py`: `--league nhlgame`, the college boards' way: the Novig slips, matched to
+  the book's own lines (`nhlgame_games`, `px_nhlgame_games`). `leg_refresh.py` reads these legs off Novig.
+- `server.js`: boards `nhlgame`, `kalshinhlgame`, `pxnhlgame`; Auto-scan and Compare sport `nhlgame`
+  ("NHL lines"). Polymarket is `null` there: it has no NHL board and its week of combos is spent.
+- Pages: `nba_scan.html` (three tabs), `best.html`, `scanner.html`, `open_bets.html`, `bet_review.html`,
+  `utils/boardnames.js`; `nhl.html` has a Team view of the measured and model r. `novigAlerts.js` names the board.
+
+**The scans, live, tonight's six games.**
+- Novig: 101 slips priced, none +EV. Median −8.6%, best −5.4% (STL team total Under 3.5 with Under 6.5: fair
+  +133, Novig +120).
+- ProphetX: 118 of 135 answered, none +EV. Median −20%, best −4.6% (PIT ML with PIT Over 3.5: fair +140, +129).
+- Kalshi: the builder matched all 202 slips to Kalshi's markets and 51 sampled rows passed `kalshi_check`. No
+  price was asked: there is no Kalshi key here.
+- Polymarket: not built.
+
+**Checked.** `py_compile` on every script. `kalshi_group_e2e`, `kalshi_group_check`, `kalshi_shard_check`,
+`bet_books_e2e`, `leg_fair_check` (js and py), `leg_fair_e2e`, `leg_refresh_check`, `leg_refresh_e2e`,
+`novig_alerts_check`, `paper_check`, `line_key_check.py`, `poly_adopt_e2e`, `fetch_pm_check`, `scan_hold_check`,
+`novig_gate_check`, `novig_live_server_check`: all pass. The server here ran a live `nhlgame` Fetch and served
+its rows. `nhl.html`'s Team view, Compare and Auto-scan load in Chromium with no page error.
+
+**Not checked.** Kalshi has never priced one of these combos for us, so whether it takes NHL game-line parlays
+is unknown. The Kalshi and ProphetX boards through the server, Compare joining the three books, and Auto-scan's
+"NHL lines" need the Kalshi passcode and were not run. The three tabs on `nba_scan.html` were not seen behind
+the passcode. No bet was placed; NHL bets file as they did (Kalshi's under `kalshinhl`). No new check script.
+
 ## 2026-12-06 session (ProphetX passes in the log)
 
 (Max, 12-6: "Juts seems like prophetX isn't getting any plays")

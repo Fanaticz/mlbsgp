@@ -79,6 +79,7 @@
     <button data-v="skaters" class="on">Skaters</button>
     <button data-v="mates">Teammates</button>
     <button data-v="lines">Game lines</button>
+    <button data-v="team" title="A game's own lines with each other: a team's total with its moneyline, the puck line, the game total">Team</button>
   </div>
   <div class="toggle" id="grp">
     <button data-g="" class="on">All</button>
@@ -119,6 +120,7 @@ const LOADS = {
   logs: () => load("logs", "data/nhl_game_logs.json", j => { LOGS = j; }),
   mates: () => load("mates", "data/nhl_teammate_correlations.json", j => { M = j; }),
   lines: () => load("lines", "data/nhl_line_correlations.json", j => { GL = j; }),
+  team: () => load("team", "data/nhl_game_correlations.json", j => { TM = j; }),
 };
 function load(what, url, set) {
   delete FAIL[what];
@@ -259,8 +261,47 @@ function renderLines() {
     }).join("") + `</tr>`).join("")).join("");
 }
 
+// Team: a game's own lines with each other (public/data/nhl_game_correlations.json, scripts/nhl_game_correlations.py).
+// Each pair of legs on the finals with a closing moneyline and total: how often each hit, how often both did, the r
+// that reproduces that, and the hockey score model's r for the same games (the NHL Game lines boards price with the
+// model's, at tonight's prices). By how big a favourite the closing line made one side.
+let TM = null;
+function teamLeg(L) {
+  const who = L[1] === "fav" ? "Favourite" : "Underdog";
+  if (L[0] === "ml") return `${who} ML`;
+  if (L[0] === "pl") return `${who} ${L[2] > 0 ? "+" : "−"}${Math.abs(L[2])}`;
+  if (L[0] === "tot") return `Game ${L[1] === "over" ? "Over" : "Under"}`;
+  return `${who} total ${L[2] === "over" ? "Over" : "Under"} ${L[3]}`;
+}
+function renderTeam() {
+  const el = document.getElementById("body");
+  const pr = document.getElementById("priors");
+  if (!TM) { pr.style.display = "none"; el.innerHTML = `<tr><td class="l muted">${FAIL.team ? retry("team") : "Loading team lines…"}</td></tr>`; return; }
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const m = TM.model, c = TM.calibration;
+  pr.style.display = "";
+  pr.innerHTML = `<span style="border:0;background:none;padding-left:0;white-space:normal">${TM.lined.toLocaleString()} finals with a closing moneyline and total ` +
+    `(${TM.lined_days[0].replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")} to ${TM.lined_days[1].replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")}), of ${TM.games.toLocaleString()} since 2015-16. ` +
+    `The model: two regulation goal counts solved from the moneyline and the total; an empty-net goal for the leader (${(100 * m.e1).toFixed(0)}% of one-goal games late, ${(100 * m.e2).toFixed(0)}% two goals apart), ` +
+    `the trailer tying it (${(100 * m.t1).toFixed(0)}%), and overtime. Checks on legs it was not fitted to (hit / model):</span>` +
+    Object.entries(c).map(([k, v]) => `<span>${esc(k)} <b>${(100 * v.hit).toFixed(1)}%</b> / <b>${(100 * v.model).toFixed(1)}%</b></span>`).join("");
+  const bands = TM.bands.map(([lo, hi]) => hi > 1 ? `Fav ${(100 * lo).toFixed(0)}%+` : `Fav ${(100 * lo).toFixed(0)}–${(100 * hi).toFixed(0)}%`);
+  document.getElementById("head").innerHTML = `<th class="l">Leg</th><th class="l">Leg</th><th>Games</th><th>Hit</th><th>Hit</th><th>Both</th><th>r</th><th>Range</th><th>Model r</th>` +
+    bands.map(b => `<th title="Measured r, and the model's under it, in games where the favourite's closing chance was in this band">${b}</th>`).join("");
+  const rows = Object.entries(TM.shapes).map(([k, v]) => ({ k, v, a: teamLeg(v.legs[0]), b: teamLeg(v.legs[1]) }))
+    .filter(x => !q || (x.a + " " + x.b).toLowerCase().includes(q)).sort((x, y) => y.v.all.r - x.v.all.r);
+  document.getElementById("count").textContent = `${rows.length} pairs`;
+  el.innerHTML = rows.map(({ v, a, b }) => {
+    const t = v.all;
+    return `<tr><td class="l name">${a}</td><td class="l name">${b}</td><td>${t.n.toLocaleString()}</td><td>${(100 * t.pa).toFixed(1)}%</td><td>${(100 * t.pb).toFixed(1)}%</td>` +
+      `<td>${(100 * t.both).toFixed(1)}%</td><td class="r ${cls(t.r)}">${sg(t.r)}</td><td class="muted">${sg(t.r_lo)} to ${sg(t.r_hi)}</td><td class="r ${cls(t.model_r)}">${sg(t.model_r)}</td>` +
+      v.by_fav.map(x => x ? `<td class="r ${cls(x.r)}">${sg(x.r)}<small>model ${sg(x.model_r)} · ${x.n.toLocaleString()}</small></td>` : `<td class="muted">—</td>`).join("") + `</tr>`;
+  }).join("");
+}
+
 function render() {
   if (!D) return;
+  if (VIEW === "team") return renderTeam();
   if (VIEW === "mates") return renderMates();
   if (VIEW === "lines") return renderLines();
   document.getElementById("priors").style.display = "";
@@ -314,6 +355,7 @@ fetch("data/nhl_correlations.json").then(r => { if (!r.ok) throw new Error(r.sta
     `Pairs where one leg forces the other (1+ goal with 1+ point or 1+ shot) are left out. ` +
     `Teammates: two skaters’ legs in the games both played for the same team, shrunk toward the average for their positions and ice time; r is the shrunk value, own is the pair’s games alone. ` +
     `Game lines: a skater’s leg with his team winning, the puck line, the game total and his team’s total, league-wide by position and ice time (scores from ESPN). ` +
+    `Team: a game’s own lines with each other (a team’s total with its moneyline, the puck line, the game total), on finals with a closing line; the game total is the closing one. ` +
     `Data: <a href="https://moneypuck.com" target="_blank" rel="noopener">MoneyPuck.com</a>; games since the last MoneyPuck load from ESPN box scores.`;
   priors(); head(); render();
 }).catch(e => { document.querySelector(".wrap").innerHTML = `<div class="err">Couldn’t load the NHL data (${esc(e.message)}).</div>`; });
@@ -322,6 +364,7 @@ document.querySelectorAll("#view button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#view button").forEach(o => o.classList.toggle("on", o === b));
   if (VIEW === "mates" && !M) LOADS.mates();
   if (VIEW === "lines" && !GL) LOADS.lines();
+  if (VIEW === "team" && !TM) LOADS.team();
   if (VIEW === "skaters") head();
   render();
 });

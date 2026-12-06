@@ -32,6 +32,7 @@ Fair value is the same idea everywhere:
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
 | `dk_api.py` | DraftKings client (`curl_cffi` TLS impersonation, cookie mint, proxy, circuit breaker). MLB, NBA, soccer, tennis, World Cup. |
 | `pinnacleSoccer.js`, `nbaLineups.js` | Pinnacle soccer parsing; NBA lineups. |
+| `.claude/skills/nba-sgp-fv/nhl_game.py`, `scripts/nhl_game_correlations.py` | The NHL Game lines boards (`nhlgame`, `kalshinhlgame`, `pxnhlgame`): a hockey score model from the moneyline and total, fitted to ESPN closing lines, with MoneyPuck's finals since 2015-16 as the long history. A pair's r comes from the model at tonight's prices. |
 | `lineKey.js`, `.claude/skills/nba-sgp-fv/line_key.json` | The one key every book's NBA game-line wording is matched on (Novig, Kalshi, Polymarket, ProphetX, Pinnacle, Pikkit; every team's names). `game_lines.py` prices the NBA Team board's game-line legs off every book; `python3 game_lines.py --cover` lists what each book has and what the key can't read. |
 | `build_*.py` | MLB pitcher and teammate aggregates from the `.xlsx` box scores → `public/data/`. |
 | `scripts/` | Data fetchers (`*_fetch_*`, `*_correlations.py`, run daily by CI), and the checks (`*_check.*`, `*_e2e.js`, `smoke_*`, `*_tests.*`). `scripts/fixtures/` holds stand-ins for Novig, Kalshi and the Python scripts. `scripts/_write.py` writes data files only when the content changed. |

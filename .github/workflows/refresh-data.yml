@@ -140,6 +140,14 @@ jobs:
         continue-on-error: true
         run: python scripts/nhl_fetch_correlations.py
 
+      # New NHL finals with their closing moneyline, total and puck line (ESPN;
+      # the history before the lines is seeded from MoneyPuck.com), then the
+      # hockey score model behind the NHL Game lines boards fitted again and
+      # the team-line pairs measured (public/data/nhl_game_correlations.json).
+      - name: Refresh NHL game-line correlations
+        continue-on-error: true
+        run: python scripts/nhl_game_correlations.py --fetch
+
       - name: Commit and push if data changed
         run: |
           git add espn-2026-pitcher-supplement.json public/data/*.json

@@ -15,6 +15,7 @@
   python3 scan_kalshi.py --league nfltri    # NFL: three legs, props alone or two with a game line (the Kalshi NFL 3-Leg board)
   python3 scan_kalshi.py --league nhl       # NHL: two linemates' goal / assist / points legs (nhl_candidates)
   python3 scan_kalshi.py --league cfb       # college football: the Novig CFB board's slips (cfb_candidates)
+  python3 scan_kalshi.py --league nhlgame   # NHL Game lines: a team's total with its moneyline, puck line, the game total
   python3 scan_kalshi.py --league soccer    # soccer: the Novig soccer board's corner slips, legs priced off Pinnacle (soccer_candidates)
 
 Two boards share these slips (Max, 11-18): --league nba3 asks 1 alone, --league nba asks 2 and T.
@@ -132,7 +133,7 @@ TRI_STATS = ("pts", "reb", "ast", "tpm")   # the three-leg board: points with tw
 # (0.99), points + assists + threes 755 against 787 (0.96); 0.97 together. The joint is scaled by this.
 TRI_FIX = 0.96
 # The collections a same-game sports combo can be made in, the one the tape shows first.
-OUTSIDE = ("cbb", "cfb", "soccer")   # boards whose legs are priced off another book (Novig, Pinnacle): kalshi_check reads them, reprice leaves them
+OUTSIDE = ("cbb", "cfb", "soccer", "nhlgame")   # boards whose legs are priced off another book (Novig, Pinnacle): kalshi_check reads them, reprice leaves them
 COLLECTIONS = ("KXMVECROSSCATEGORY-R", "KXMVESPORTSMULTIGAMEEXTENDED-R")
 TIP_S = 3 * 3600      # a market's occurrence_datetime is about this long after the game starts
 SECOND_S, SECOND_GAP_S, SECOND_ROW = 90, 1.0, 10   # the pass's second go at combos not made: how long, how far apart, and the run of refusals that ends it
@@ -2057,11 +2058,21 @@ def cfb_same(x, y, code):
     return 1.0 if x == y else 0.8 * difflib.SequenceMatcher(None, x, y).ratio()
 
 
-def cfb_games(a):
+NHLG_SERIES = {"KXNHLGAME": "ml", "KXNHLSPREAD": "cover", "KXNHLTOTAL": "tot", "KXNHLTEAMTOTAL": "tt"}
+
+
+def nhlgame_games(a):
+    """Kalshi's NHL games in cfb_games' shape: the winner, "wins by over 1.5 goals", "Over 6.5 goals scored" and
+    "Winnipeg over 3.5". scan_prophetx puts ProphetX's in its place."""
+    return cfb_games(a, NHLG_SERIES)
+
+
+def cfb_games(a, series=None):
     """Kalshi's college football games: {game code: {"day" (26DEC05, US Eastern), "teams" {code: name},
-    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place."""
+    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place.
+    series: another league's (nhlgame_games)."""
     games = {}
-    for series, kind in CFB_SERIES.items():
+    for series, kind in (series or CFB_SERIES).items():
         for m in _markets(series):
             code = m["event_ticker"].split("-", 1)[1]
             g = games.setdefault(code, {"day": code[:7], "teams": {}, "mk": {}})
@@ -2090,8 +2101,12 @@ def cfb_candidates(a, sport="cfb"):
     is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
     by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name.
     sport "cbb": the Novig CBB board's slips instead, the same way (scan_prophetx.py's ProphetX CBB board; Max, 12-5:
-    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates."""
-    games = cfb_games(a)
+    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates.
+    sport "nhlgame" (--league nhlgame; Max, 12-6: "Team total and ML, etc. and run scans vs all 4"): the Novig NHL
+    Game lines board's slips (scan.nhlgame_candidates) on Kalshi's NHL markets (nhlgame_games). A team is matched
+    by its code, Novig's put as Kalshi's first (scan.NHL_TEAM: LAK is LA, TBL is TB)."""
+    games = nhlgame_games(a) if sport == "nhlgame" else cfb_games(a)
+    code_of = (lambda t: scan.NHL_TEAM.get(t, t)) if sport == "nhlgame" else (lambda t: t)   # noqa: E731
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):
@@ -2111,7 +2126,7 @@ def cfb_candidates(a, sport="cfb"):
             if g["day"] not in days or len(g["teams"]) != 2:
                 continue
             (k0, n0), (k1, n1) = g["teams"].items()
-            same = lambda t, k, n: max([cfb_same(t, k, True)] + [cfb_same(x, n, False) for x in names[t][1:]])   # noqa: E731
+            same = lambda t, k, n: max([cfb_same(code_of(t), code_of(k), True)] + [cfb_same(x, n, False) for x in names[t][1:]])   # noqa: E731
             for x, y in ((away, home), (home, away)):
                 s0, s1 = same(x, k0, n0), same(y, k1, n1)
                 if min(s0, s1) >= CFB_MATCH:
@@ -2153,7 +2168,7 @@ def cfb_candidates(a, sport="cfb"):
         p = 1.0
         for L in legs:
             p *= L["p"]
-        out.append(dict(c, key=",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in legs), tier=1, id=code, team=sport.upper(),
+        out.append(dict(c, key=",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in legs), tier=1, id=code, team="NHL" if sport == "nhlgame" else sport.upper(),
                         legs=legs, book="kalshi", event=code, legs_x=1 / p, fv_at=fv_at))
     return (out[:a.max] if a.max else out), {"generated_at": time.strftime("%Y-%m-%d", time.gmtime())}
 
@@ -3269,7 +3284,7 @@ def is_line(L):
     return L.get("stat") not in novig.ALL_TYPES and L.get("stat") != "dd" and L.get("stat") not in price.STOCKS
 
 
-COLLEGE = ("cbb", "cfb")
+COLLEGE = ("cbb", "cfb", "nhlgame")   # and the NHL Game lines board, built and read again the same way (12-6)
 
 
 def college_again(c, a, read=None, memo=None):
@@ -3941,7 +3956,7 @@ def settled_legs(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
+    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nhl", "nhlgame", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
@@ -4034,13 +4049,13 @@ def main():
         b = copy.copy(a)
         b.league = league
         b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
-        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60, "nbagame": 300}.get(league, 200)
+        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60, "nbagame": 300, "nhlgame": 300}.get(league, 200)
         return b
 
     def build(b):
         lg = b.league
         return (nhl_candidates(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
-                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
+                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else cfb_candidates(b, "nhlgame") if lg == "nhlgame" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
         a.per, a.max = board_args(a.league).per, board_args(a.league).max
@@ -4162,7 +4177,7 @@ def main():
             boards.append(("kalshi" + lg, cs))
         cands += cs
     # Each row links to its game's page on Kalshi, where the combo is built (no link fills the slip in).
-    game = "kxncaambgame" if a.league == "cbb" else "kxncaafgame" if a.league == "cfb" else "kxnflgame" if a.league.startswith("nfl") else "kxnhlgame" if a.league == "nhl" else "kxnbagame"
+    game = "kxncaambgame" if a.league == "cbb" else "kxncaafgame" if a.league == "cfb" else "kxnflgame" if a.league.startswith("nfl") else "kxnhlgame" if a.league in ("nhl", "nhlgame") else "kxnbagame"
     if a.league.startswith(("nba", "nfl")):
         # One player at once (Max, 11-27: so I know which of his SGPs is best): his slips are asked together,
         # players in the order of their first slip, so his prices are seconds apart, not a pass apart.

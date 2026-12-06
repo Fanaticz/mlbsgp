@@ -52,7 +52,7 @@ except ImportError:
 WATCH, FV = "leg_watch.json", "leg_fv.json"
 LEAGUE = {"nba": "NBA", "nfl": "NFL", "nhl": "NHL"}   # a sport's props on Novig
 EXCHANGE_LINES = ("nba", "nfl")   # the sports whose game lines the exchanges' books also price
-COLLEGE = ("cbb", "cfb")
+COLLEGE = ("cbb", "cfb", "nhlgame")   # and NHL Game lines: Novig's book on the leg's own outcome, as a college line
 EXCHANGES = ("kalshi", "polymarket")
 NEAR = 0.01   # books within a cent of the tightest in width are averaged with it (scan_kalshi.line_books)
 
