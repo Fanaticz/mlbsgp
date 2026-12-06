@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-06 session (Novig's "Kevin Concepcion" is KC Concepcion)
+
+(Max, 12-6: "Name not matching", with Novig's slip for K.C. Concepcion 4+ receptions + 40+ receiving yards at 2.42x
+beside Compare's Kalshi row for the same two legs, Novig's column a dash.)
+
+Novig's catalog calls him "Kevin Concepcion" (its app shows "K.C."); Kalshi and `nfl_correlations.json` say "KC
+Concepcion". The names are matched on `novig.norm`, which makes "kevinconcepcion" and "kcconcepcion", so the Kalshi
+NFL pass (`scan_kalshi.nfl_legs` → `novig.ladder`) found no Novig ladder for him: his legs carried no Novig ids
+(`nv`), Novig's price for the slip was never asked, and Compare could not join the row to a Novig one. The Novig NFL
+board had no game-log data for him either, so it had no rows of his.
+
+- `novig.py` `ALIAS` (Novig's full name → the short one): adds `kevinconcepcion` → `kcconcepcion`. Two more found the
+  same way, every open Novig NFL name checked against the game-log data: `kennethgainwell` → `kennygainwell`,
+  `irvincharles` → `irvcharles`.
+- `server.js` `nvNorm`: the same table (`NV_ALIAS`), so Compare's signatures and leg matching agree with the scripts.
+  It held only Alexandre Sarr's alias before.
+
+**Checked:** against Novig's live NFL catalog, `novig.ladder(markets, "KC Concepcion")` now finds "Kevin Concepcion"
+(receptions 3.5, 4.5; receiving yards 35.5 to 51.5) and "Kenny Gainwell" finds "Kenneth Gainwell"; `nvNorm` gives
+"kcconcepcion" for "K.C. Concepcion", "KC Concepcion" and "Kevin Concepcion". `python3 scripts/novig_gate_check.py`,
+`novig_live_check.py`, `leg_fair_check.py`, `node scripts/leg_fair_check.js`, `leg_fair_e2e.js`,
+`kalshi_group_check.js`, `kalshi_group_e2e.js`, `novig_live_server_check.js`: PASS.
+**Not checked:** a Kalshi NFL pass on the server with the change (the slip should now show Novig's price after the
+next pass or a Fetch PM). Irv Charles had no Novig receptions or yards open, so his alias is untried. Other leagues'
+names were not swept.
+
 ## 2026-12-06 session (Kalshi "I bet" notes matched to the account each night; no 24 hours)
 Max, 12-6: "I don't don't think we need the 24 hour rule. You shouldn't see them pending because they aren't
 there. Every night, just pull all open/closed Kalshi bets and match them". This replaces the rule of the entry
