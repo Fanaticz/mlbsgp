@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-06 session (Kalshi "I bet" notes matched to the account each night; no 24 hours)
+Max, 12-6: "I don't don't think we need the 24 hour rule. You shouldn't see them pending because they aren't
+there. Every night, just pull all open/closed Kalshi bets and match them". This replaces the rule of the entry
+below (24 hours, game over, settlements only).
+
+- `server.js` `nvLedgerSettle(force, recon)`: with `recon`, every "I bet" note on a Kalshi board with no result
+  (made over ten minutes ago, `NV_KUNBET_GRACE`, so a buy has time to show) is matched to the account, whenever
+  its game is. The account's open positions are read first (`nvKposRead`), then its settlements since an hour
+  before the oldest note. `nvKalshiUnbet` lets go a note that is on neither, by ticker or by legs.
+- When: once a night, in the hour after 10:00 UTC (`NV_KRECON_HOUR`), for the owner and each member; and when
+  Bet history's "read again" asks for the results (`?settle=1`). The half-hour reads only settle, as before.
+- No note is let go when the positions could not be read, or the read is not a fresh one. The log line says how
+  many notes were checked and how many went, or that the positions were not read.
+- A Bet button buy is never let go. A let-go note is still remembered two weeks (`bet_unbet*.json`).
+- `scripts/fixtures/kalshi_group_stub.py`: `STUB_POS`, the account's open positions as given.
+- **Checked**: `node scripts/bet_books_e2e.js`, the part rewritten: of six Kalshi-card notes, three the account
+  never had go (two from yesterday, one made an hour ago with its game to come), the one Kalshi settled stays and
+  is won, the one held as an open position stays, the one made three minutes ago stays, and a note let go doesn't
+  come back when sent again. `pikkit_sync_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+  `kalshi_wife_check.js`, `kalshi_owner_pool_check.js`, `poly_grade_check.js` pass.
+- **Not checked**: against Kalshi itself; the nightly timer firing (only the forced read was run); a failed
+  positions read keeping every note (read in the code, not run). A real Kalshi order noted with "I bet" that is
+  still resting unfilled at the nightly match is let go: an unfilled order is not a position. A note of a bet on
+  the Wife account is let go too: only the owner's account is read.
+
 ## 2026-12-06 session (Compare: a price over 3 hours old is not shown)
 
 (Max, 12-6, Compare's NFL on the phone, George Kittle's card: "5+ REC · 51+ YDS" at Novig's +146 "8h ago" under a

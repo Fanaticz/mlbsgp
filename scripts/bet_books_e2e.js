@@ -49,7 +49,7 @@ const pk = http.createServer((req, res) => {
 
 function boot(extra) {
   fs.chmodSync(STUB, 0o755);
-  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETOK: '1',
+  const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: LOG, STUB_SECS: '1', STUB_BETOK: '1', STUB_POS: JSON.stringify([{ ticker: 'KXMVE-HELD-OPEN', contracts: 10, cost: 3.0, fees: 0.1, title: 'stub', legs: [] }]),
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_OWNER_NAME: 'Max', KALSHI_VAULT_KEY: 'v'.repeat(40),
     POLYMARKET_KEY_ID: 'owner-poly', POLYMARKET_SECRET_KEY: 'owner-secret', DATABASE_URL: PG, PIKKIT_API: 'http://127.0.0.1:' + pk.address().port, PIKKIT_GAP_MS: '100', PIKKIT_BG_GAP_MS: '100' }, extra);
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
@@ -132,16 +132,19 @@ const all = [];   // every answer's text, to look for a session ID in
     r = await call('POST', '/api/nba/open-bets', 'amy-pass-1', { bets: [] }); all.push(r.t);
     ok(r.s === 200 && r.j.kalshi && r.j.kalshi.asked && r.j.bets.some(b => b.pk) && !r.j.bets.some(b => b.in === 10), 'amy\'s Open bets: her Pikkit bet, her account, none of the owner\'s');
 
-    // ---- "I bet" notes on a Kalshi card that the Kalshi account never had: let go after 24 hours ----
+    // ---- "I bet" notes on a Kalshi card, matched to the Kalshi account: one on neither its positions nor its settlements is let go ----
     {
-      const H = 3600000, t = Date.now(), kn = (id, ago, combo) => ({ id, board: 'kalshinbaall', key: 'kk-' + id, player: 'Kal Player', label: '15+ points · 4+ assists', stake: 10, x: 5.32, fair: 369, at: t - ago * H, starts: t - (ago - 10) * H, row: combo ? { combo } : {} });
-      r = await call('POST', '/api/nba/bet-ledger', OWNER, { notes: [kn('kalgone01', 30, 'KXMVE-NOT-ON-THE-ACCOUNT'), kn('kalgone02', 30, null), kn('kalheld01', 30, 'KXMVE-owner-H1'), kn('kalnew001', 20, 'KXMVE-NOT-ON-THE-ACCOUNT-2')] });
-      ok(r.s === 200 && r.j.changed === 4, 'four "I bet" notes made on a Kalshi card are kept (' + r.j.changed + ')');
+      const H = 3600000, t = Date.now(), kn = (id, ago, combo) => ({ id, board: 'kalshinbaall', key: 'kk-' + id, player: 'Kal Player', label: '15+ points · 4+ assists', stake: 10, x: 5.32, fair: 369, at: t - ago * H, starts: t + (4 - ago) * H, row: combo ? { combo } : {} });
+      r = await call('POST', '/api/nba/bet-ledger', OWNER, { notes: [kn('kalgone01', 30, 'KXMVE-NOT-ON-THE-ACCOUNT'), kn('kalgone02', 30, null), kn('kalgone03', 1, 'KXMVE-NOT-ON-THE-ACCOUNT-2'),
+        kn('kalsettled', 30, 'KXMVE-owner-H1'), kn('kalheld01', 1, 'KXMVE-HELD-OPEN'), kn('kalnew001', 0.05, 'KXMVE-NOT-ON-THE-ACCOUNT-3')] });
+      ok(r.s === 200 && r.j.changed === 6, 'six "I bet" notes made on a Kalshi card are kept (' + r.j.changed + ')');
       await call('GET', '/api/nba/bet-ledger?settle=1', OWNER);
       const l2 = await ledger(OWNER), has = id => l2.some(b => b.id === 'n:' + id);
-      ok(!has('kalgone01') && !has('kalgone02'), 'the two made 30 hours ago that the Kalshi account never had are let go');
-      ok(l2.some(b => b.id === 'n:kalheld01' && b.res === 'won' && b.graded === 'kalshi'), 'the one whose combo Kalshi settled stays, with Kalshi\'s result');
-      ok(has('kalnew001'), 'the one made 20 hours ago stays');
+      ok(!has('kalgone01') && !has('kalgone02'), 'two from yesterday that the Kalshi account never had are let go');
+      ok(!has('kalgone03'), 'one made an hour ago, its game still to come, is let go too (no 24 hours)');
+      ok(l2.some(b => b.id === 'n:kalsettled' && b.res === 'won' && b.graded === 'kalshi'), 'the one whose combo Kalshi settled stays, with Kalshi\'s result');
+      ok(has('kalheld01'), 'the one the account holds as an open position stays');
+      ok(has('kalnew001'), 'the one made three minutes ago stays (ten minutes for a buy to show)');
       ok((await ledger('ben-pass-1')).some(b => b.id.startsWith('kb:')), 'ben\'s Bet button buy is still in his ledger');
       r = await call('POST', '/api/nba/bet-ledger', OWNER, { notes: [kn('kalgone01', 30, 'KXMVE-NOT-ON-THE-ACCOUNT')] });
       ok(r.s === 200 && !(await ledger(OWNER)).some(b => b.id === 'n:kalgone01'), 'sent again by the device, a note let go does not come back');

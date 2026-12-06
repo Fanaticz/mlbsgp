@@ -5889,15 +5889,21 @@ async function nvLedgerClose() {
 }
 // A Kalshi bet's result: the account's settlements (scan_kalshi.py --settlements), read while a kept Kalshi
 // bet has a game two hours or more behind it and no result. A combo that settled Yes won.
-function nvLedgerSettle(force) {
+function nvLedgerSettle(force, recon) {
   const now = Date.now();
   // (three weeks at most: a position sold before its game never settles, and is not asked about for good)
-  const open = Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey || (b.via === 'note' && !b.res)) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  const open = Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && (b.ticker || b.legkey) && (!b.res || b.graded === 'box') && b.via !== 'history' && b.at > now - 21 * 86400000 && (b.starts ? b.starts + 2 * 3600000 : b.at + 6 * 3600000) < now);
+  // recon (each night, and the page's own read): every "I bet" note on a Kalshi board with no result is checked
+  // against the account, whenever its game is (nvKalshiUnbet). Ten minutes' grace, for a buy to show.
+  const notes = recon ? Object.values(nvLb().ledger).filter(b => b.book === 'kalshi' && b.via === 'note' && !b.res && !b.xid && b.at > now - 21 * 86400000 && b.at < now - NV_KUNBET_GRACE) : [];
   const env = nvLbEnv();
-  if (nvLb().settling || !open.length || !NV_KALSHI_ON || env === null || (!force && now - nvLb().settleAt < 10 * 60 * 1000)) return Promise.resolve();
+  if (nvLb().settling || !(open.length || notes.length) || !NV_KALSHI_ON || env === null || (!force && now - nvLb().settleAt < 10 * 60 * 1000)) return Promise.resolve();
   nvLb().settling = true; nvLb().settleAt = now;
-  const since = Math.floor(Math.min(...open.map(b => b.at)) / 1000) - 3600;
-  return new Promise(done => {
+  const since = Math.floor(Math.min(...open.concat(notes).map(b => b.at)) / 1000) - 3600;
+  // the account's open positions, read first: a note is let go only when the read is a fresh one that did not fail
+  const lb0 = nvLb(), acct = nvLbAcct(lb0);
+  const heldRead = !notes.length || !acct ? Promise.resolve(null) : nvKposRead(acct).then(() => { const P = nvKposOf(acct); return !P.error && Date.now() - P.at < 5 * 60 * 1000 ? P.list : null; }, () => null);
+  return heldRead.then(held => new Promise(done => nvLbRun(lb0, () => {
     // --legs: each settled combo with the markets it was on, for the bets that have no ticker of their own
     require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs', '--since', String(since)], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
       nvLb().settling = false;
@@ -5922,27 +5928,32 @@ function nvLedgerSettle(force) {
         b.pnl = b.res === 'won' ? Math.round((b.stake * b.x - b.stake) * 100) / 100 : b.res === 'lost' ? -b.stake : 0;
         b.settled = s.at ? s.at * 1000 : now; b.graded = 'kalshi'; delete b.gradeNote; n++;
       }
-      const gone = nvKalshiUnbet(open, by, byLegs, now);
+      const gone = held ? nvKalshiUnbet(notes, by, byLegs, held, now) : 0;
       if (n || sold || same || gone) nvLedgerSave();
-      console.log('[ledger] settlements read: ' + list.length + ' settled on Kalshi, ' + open.length + ' bets waiting, ' + n + ' given a result' + (gone ? ', ' + gone + ' "I bet" notes the account never had let go' : '') + (sold ? ', ' + sold + ' sold before settling' : '') + (same ? ', ' + same + ' of Kalshi\'s history were bets already kept' : ''));
+      console.log('[ledger] settlements read: ' + list.length + ' settled on Kalshi, ' + open.length + ' bets waiting, ' + n + ' given a result' + (notes.length ? ', ' + notes.length + ' "I bet" notes checked against the account' + (held ? ' (' + gone + ' not on it, let go)' : ' (its positions not read: none let go)') : '') + (sold ? ', ' + sold + ' sold before settling' : '') + (same ? ', ' + same + ' of Kalshi\'s history were bets already kept' : ''));
       done();
     });
-  });
+  })));
 }
-// "I bet" notes the Kalshi account never had (Max, 12-6, of five Isaiah Joe notes made on a Kalshi card that sat
-// at "no result yet": "I don't see that bet in Kalshi. So yes"). A note is the book of the board it was pressed on.
-// One on a Kalshi board, made over 24 hours ago (NV_UNBET_MS, as Pikkit's), its game two hours or more behind it,
-// with no result and no combo among the account's settlements since an hour before it was made (`open`'s read),
-// is let go from the ledger and the database. A Bet button buy is never let go: the account has it. The id is
-// kept two weeks (bet_unbet*.json), so the device sending the note again does not bring it back.
-function nvKalshiUnbet(open, by, byLegs, now) {
+// "I bet" notes the Kalshi account never had. A note is the book of the board it was pressed on, and a Kalshi one
+// only gets a result from the account. (Max, 12-6, of five Isaiah Joe notes made on a Kalshi card that sat at "no
+// result yet": "I don't see that bet in Kalshi", then "I don't think we need the 24 hour rule. You shouldn't see
+// them pending because they aren't there. Every night, just pull all open/closed Kalshi bets and match them".)
+// So each night (NV_KRECON_HOUR), and when Bet history asks for the results itself, every Kalshi note with no
+// result is matched to the account: its open positions (`held`) and its settlements since an hour before the
+// note. One on neither is let go from the ledger and the database, whenever its game is. A Bet button buy is never
+// let go: the account has it. The id is kept two weeks (bet_unbet*.json), so the device sending the note again
+// does not bring it back.
+const NV_KUNBET_GRACE = 10 * 60 * 1000, NV_KRECON_HOUR = 10;   // 10:00 UTC: the night's games are over everywhere
+function nvKalshiUnbet(notes, by, byLegs, held, now) {
   const lb = nvLb(), un = lb.unbet, ids = [];
   let aged = false;
   for (const k of Object.keys(un)) if (!(un[k] > now - NV_UNBET_KEEP)) { delete un[k]; aged = true; }
-  for (const b of open) {
-    if (b.via !== 'note' || b.res || b.xid || !(b.at < now - NV_UNBET_MS) || lb.ledger[b.id] !== b) continue;
-    if ((b.ticker && by.get(b.ticker)) || (b.legkey && byLegs.get(b.legkey))) continue;   // settled on Kalshi: the account had it (sold first, say)
-    console.log('[ledger] "I bet" note not on the Kalshi account after 24 h, let go' + (lb.owner ? '' : ' (member ' + lb.id + ')') + ': ' + b.player + ' · ' + (b.label || '') + ' · $' + b.stake + ' · ' + new Date(b.at).toISOString());
+  const heldT = new Set(held.map(h => h && h.ticker).filter(Boolean)), heldL = new Set(held.filter(h => h && Array.isArray(h.legs) && h.legs.length).map(h => nvLegKey(h.legs)));
+  for (const b of notes) {
+    if (lb.ledger[b.id] !== b || b.res) continue;   // (given a result by this read)
+    if ((b.ticker && (heldT.has(b.ticker) || by.get(b.ticker))) || (b.legkey && (heldL.has(b.legkey) || byLegs.get(b.legkey)))) continue;   // held, or settled (sold first, say)
+    console.log('[ledger] "I bet" note not on the Kalshi account, let go' + (lb.owner ? '' : ' (member ' + lb.id + ')') + ': ' + b.player + ' · ' + (b.label || '') + ' · $' + b.stake + ' · ' + new Date(b.at).toISOString());
     un[b.id] = now; ids.push(b.id);
     delete lb.ledger[b.id];
   }
@@ -6299,6 +6310,9 @@ if (NV_LEDGER_FILE) {
   }), 4 * 60 * 1000).unref();
   const nvLedgerResults = () => nvLbEach(() => { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); nvLedgerFill().catch(() => {}); nvLedgerTrim(); });
   setInterval(nvLedgerResults, 30 * 60 * 1000).unref();
+  // Each night, every Kalshi "I bet" note against the account (nvKalshiUnbet): once a day, in the hour after NV_KRECON_HOUR.
+  let nvReconDay = '';
+  setInterval(() => { const d = new Date(); if (d.getUTCHours() !== NV_KRECON_HOUR || nvReconDay === d.toISOString().slice(0, 10)) return; nvReconDay = d.toISOString().slice(0, 10); nvLbEach(() => { nvLedgerSettle(true, true); }); }, 10 * 60 * 1000).unref();
   // ... and a minute after start: on a day of many deploys the half hour never came round, and no bet got its result (12-1).
   setTimeout(nvLedgerResults, 60 * 1000).unref();
 }
@@ -6396,7 +6410,7 @@ function nvLedgerHistory(force) {
 }
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
-  if (req.query.settle === '1') { await nvLedgerSettle(true); nvLb().psync.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
+  if (req.query.settle === '1') { await nvLedgerSettle(true, true); nvLb().psync.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
   else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
   // Kalshi's history, and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well"): read on
   // its own, at most hourly, when the page is opened (Max, 12-3: "Why do I need a bring in poly history button")
