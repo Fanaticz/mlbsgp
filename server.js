@@ -4094,6 +4094,12 @@ const NV_BEST = {
 // A book's boards for the sport ([] where it has none).
 const nvBestOf = (sp, b) => (b === 'novig' ? sp.novig : !sp[b] ? [] : b === 'prophetx' ? [sp.prophetx] : nvTabBoards(sp[b]));
 const nvBestBoards = sp => NV_BOOKS4.flatMap(b => nvBestOf(sp, b));
+// Compare does not list a price over 3 hours old (Max, 12-6, a Novig price "8h ago" still under a fresh one: "Old bets
+// are hanging out"). A row leaves its board only when a pass runs to its end without it, and a pass that is stopped
+// (Compare's Fetch on another sport, Stop, a redeploy) takes nothing off, so a row no pass reaches again can stay for
+// hours. A slip with no newer price from any book is left off; the page says how many. The boards' own tabs are as
+// they were. COMPARE_MAX_AGE_H changes the 3.
+const NV_BEST_OLD_H = Number(process.env.COMPARE_MAX_AGE_H) > 0 ? Number(process.env.COMPARE_MAX_AGE_H) : 3;
 // Clear all (Max, 12-3: "can we add a 'clear all bets' button that removes all fetched bets"): empties the priced slips
 // of Compare's sport (all four books' boards) or of one scanner tab (its board, or a group's boards). A board whose
 // pass is running keeps what this pass has priced. Bets are not touched: they are kept on the device and in the
@@ -4177,7 +4183,7 @@ app.get('/api/nba/best', (req, res) => {
   }
   // every live row of the sport's boards, one line a slip
   const groups = [], bySig = new Map();
-  let out = 0;
+  let out = 0, old = 0;
   for (const league of nvBestBoards(sp)) {
     const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`);
     if (!B) continue;
@@ -4217,6 +4223,9 @@ app.get('/api/nba/best', (req, res) => {
         // lk: the row's markets, so Compare can put a Kalshi or Polymarket position on its own slip (Max, 12-4)
         b === 'kalshi' && nvRowLegKey(o.r) ? { lk: nvRowLegKey(o.r) } : b === 'polymarket' && nvPolyLegKey(o.r) ? { lk: nvPolyLegKey(o.r) } : {});
     }
+    // a price over NV_BEST_OLD_H hours old is not given, and a slip left with none is not listed
+    for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
+    if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
     const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
     // a leg with no sportsbooks' price on its board's row takes the same leg's from another book's row of the slip (L.sharp: sharp.py)
     const legId = L => [L.stat, L.line, nvLegSide(L), nvNorm(L.who || '')].join('|');
@@ -4226,7 +4235,7 @@ app.get('/api/nba/best', (req, res) => {
       return L;
     });
     return row;
-  });
+  }).filter(Boolean);
   const status = NV_BOOKS4.filter(has).map(b => {
     const boards = nvBestOf(sp, b);
     const Bs = boards.map(l => NV_BOARDS.get(`${l}:${wide ? 1 : 0}`) || {});
@@ -4236,7 +4245,7 @@ app.get('/api/nba/best', (req, res) => {
              done: Bs.reduce((t, B) => t + (B.done || 0), 0), total: Bs.reduce((t, B) => t + (B.total || 0), 0),
              finished: Math.max(0, ...Bs.map(B => B.finished || 0)), error: Bs.map(B => B.error).find(Boolean) || null };
   });
-  res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, status, started, rescan: nvRescanState(), late: nvLateNow(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
+  res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, old, oldH: NV_BEST_OLD_H, status, started, rescan: nvRescanState(), late: nvLateNow(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
 const NV_ALL_BOARDS = ['nba', 'nfl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18

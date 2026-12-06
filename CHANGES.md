@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-06 session (Compare: a price over 3 hours old is not shown)
+
+(Max, 12-6, Compare's NFL on the phone, George Kittle's card: "5+ REC · 51+ YDS" at Novig's +146 "8h ago" under a
+slip priced 7 minutes ago, and two Kalshi slips "2h ago": "Old bets are hanging out")
+
+A row leaves its board only when a pass runs to its end without pricing it. A pass that is stopped (Compare's Fetch
+on another sport, Stop, a redeploy; an NFL Novig pass is about 50 minutes) takes nothing off. The old best rows are
+asked first in a pass (`scan.py --first`), but one that is no longer a slip the pass builds is neither priced nor
+missed, so it waits for a pass to end. Compare then kept showing its old price, with an EV worked out at this
+minute's fair value.
+- **`server.js`** (`/api/nba/best`, new `NV_BEST_OLD_H`): a book's price over 3 hours old is not given, and a slip
+  left with no price is not listed. The answer says how many (`old`, `oldH`). `COMPARE_MAX_AGE_H` changes the 3.
+  The boards are not changed: the row is still on its book's own tab, and a Fetch or a pass that prices it again
+  brings it back to Compare.
+- **`public/best.html`**: the status line says "N over 3h old not shown". With nothing else to list, the page says
+  "Every price here is over 3 hours old. Press Fetch all".
+- The two Kalshi slips at 2 hours are from the Kalshi NFL pass that ended at 13:31 UTC (the Railway log), the last
+  one before the screenshot. They stay, in amber, as before.
+- **Checked**: `node scripts/leg_fair_e2e.js` with two new cases (a Novig NFL slip priced 8 hours ago is not on
+  Compare and is counted; one priced 2 hours ago is). Also passing: `leg_fair_check.js`, `leg_refresh_e2e.js`,
+  `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`, `compare_line_cap_check.js`.
+- **Not checked**: the live Compare tab; the page's new line in a browser. Why no Novig NFL pass took the 8-hour row
+  off is not known for sure: Novig's passes are not in the server log. Not done: taking such rows off the boards.
 ## 2026-12-06 session ("I bet" notes on a Kalshi card the Kalshi account never had, let go after 24 hours)
 Max, 12-6, of five Isaiah Joe "15+ points · 4+ assists" cards tagged Kalshi that sat at "no result yet" the morning
 after the game: "Those were px plays", then "I don't see that bet in Kalshi. So yes". A note is the book of the

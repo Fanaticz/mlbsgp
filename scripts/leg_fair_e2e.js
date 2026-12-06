@@ -34,8 +34,12 @@ const nov = { key: `${U(1)},${U(2)}`, type: 'row', player: 'Isaiah Likely', team
   r: 0.87, j: nj, fair: 172, fair_x: 1 / nj, slip_x: 2.99, ev: nj * 2.99 - 1, qk: 120, wager: 301, at: now / 1000 - 600, starts,
   legs: [{ id: U(1), stat: 'rec', line: 4.5, side: 'under', p: np[0], fair: 144, text: 'U4.5 REC' },
          { id: U(2), stat: 'yds', line: 50.5, side: 'under', p: np[1], fair: -103, text: 'U50.5 YDS' }] };
+// Compare's 3 hours (Max, 12-6: "Old bets are hanging out"): the same kind of slip for two other players, one priced
+// 8 hours ago and one 2 hours ago. The first must not be listed (and is counted), the second must.
+const aged = (who, h, n) => Object.assign({}, nov, { key: 'nv-' + who, player: who, at: now / 1000 - h * 3600,
+  legs: nov.legs.map((L, i) => Object.assign({}, L, { id: U(n + i) })) });
 const saved = JSON.stringify({
-  'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] },
+  'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov, aged('Old Eight', 8, 3), aged('Old Two', 2, 5)] },
   'kalshinfl:0': { started: now, finished: now, total: 1, done: 1, rows: [kal] } });
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), saved);
 
@@ -67,6 +71,8 @@ async function call(method, url, body) {
     let r = await call('GET', '/api/nba/best?sport=nfl');
     ok(r.s === 200, 'Compare NFL answered (' + r.s + ')');
     const rows = (r.j.rows || []).filter(x => x.player === 'Isaiah Likely');
+    ok(!(r.j.rows || []).some(x => x.player === 'Old Eight') && r.j.old === 1 && r.j.oldH === 3, `a slip priced 8 hours ago is not on Compare, and is counted (old ${r.j.old}, over ${r.j.oldH} h)`);
+    ok((r.j.rows || []).some(x => x.player === 'Old Two'), 'a slip priced 2 hours ago still is');
     const k = rows.find(x => x.books && x.books.kalshi), n = rows.find(x => x.board === 'nfl');
     ok(rows.length === 2 && k && n, 'two lines for Likely: the Kalshi slip and the Novig slip');
     const rec = k && k.legs.find(L => L.stat === 'rec');

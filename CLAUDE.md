@@ -66,6 +66,7 @@ Feature switches are environment variables. With one unset, its feature is off a
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
   `BOOK_LIVE=0` stops the scanners reading them. `LEG_REFRESH_S` (60) is how often every leg is priced again;
   `LEG_REFRESH=0` turns that off.
+- `COMPARE_MAX_AGE_H` (3): Compare does not show a price older than this many hours.
 - `DATABASE_URL` turns on Postgres. `ANTHROPIC_API_KEY` turns on screenshot OCR and insights.
 - `DK_PROXY`, `DK_COOKIES` and other `DK_*` variables steer DraftKings access (see `LOCAL_RUN.md`).
 - `PIKKIT_*` tune the Pikkit sync.

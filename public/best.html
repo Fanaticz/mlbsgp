@@ -563,7 +563,7 @@ function render() {
     const b = s.book, run = s.scanning;
     const t = run ? `<b>${s.done}/${s.total || "…"}</b>${s.after ? ` <small title="When this pass is done, ${BK[b]} goes back to the pass Fetch stopped">then ${esc(String(window.BOARD_NAMES[s.after] || s.after).replace(/^(Kalshi|Polymarket|ProphetX) /, ""))}</small>` : ""}` : s.busy ? `busy (another board)` : s.error ? `<span class="err" title="${esc(s.error)}">error</span>` : s.finished ? `${ago(serverNow() - s.finished)} ago` : "not fetched";
     return `<span class="st${run ? " run" : ""}">${logo(b)} ${t}</span>`;
-  }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}</span>` + rsLine();
+  }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}${S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} over ${S.oldH}h old not shown</span>` : ""}</span>` + rsLine();
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
   const hb = document.getElementById("hidebets"); hb.textContent = HIDEBETS ? "Bets hidden · show" : "Hide my bets"; hb.classList.toggle("on", HIDEBETS);
@@ -591,7 +591,7 @@ function render() {
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
-  if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : `Nothing priced yet for this sport. Press <b>Fetch all ${bks().length}</b>.`}</div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`; return; }
   el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${bks().map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
     list.map(({ n, cs }, i) => { const shut = isShut(n);
       const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
