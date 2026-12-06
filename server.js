@@ -3869,7 +3869,11 @@ if (!NV_KALSHI_ON) console.log('[kalshi] boards off: ' + (NV_KALSHI_KEY ? 'KALSH
 // KALSHI_VAULT_KEY (16+ characters) encrypts the members' keys; without it there is no group.
 const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null, vaultKey: process.env.KALSHI_VAULT_KEY,
   ownerPass: NV_KALSHI_KEY, scanPass: NV_SCAN_KEY, ownerName: (process.env.KALSHI_OWNER_NAME || 'Owner').trim(), ownerKeyId: process.env.KALSHI_KEY_ID || '',
-  ownerPolyKeyId: process.env.POLYMARKET_KEY_ID || '', ownerPolyKeyed: !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY) });
+  ownerPolyKeyId: process.env.POLYMARKET_KEY_ID || '', ownerPolyKeyed: !!(process.env.POLYMARKET_KEY_ID && process.env.POLYMARKET_SECRET_KEY),
+  // The owner's second Kalshi account (Max, 12-6: "a button that says Wife at the top ... Just Kalshi. I don't want to
+  // ever scan with it"): only /api/nba/kalshi-bet uses its key, when the owner's press names it (X-Kalshi-As).
+  alt: { keyId: process.env.KALSHI_WIFE_KEY_ID, pem: process.env.KALSHI_WIFE_PRIVATE_KEY, name: process.env.KALSHI_WIFE_NAME } });
+if (KA.alt) console.log('[kalshi] second account for the Bet button: ' + KA.alt.name);
 console.log(`[kalshi] group: ${KA.enabled ? 'on' : 'off, ' + KA.vaultWhy}; ${KA.count()} member(s)`);
 const nvOwnerKeyed = () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim());
 // A child process asking Kalshi as this account: its environment (the owner's is the server's own), or null when a
@@ -4491,9 +4495,18 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   const ladder = NV_LADDERS.includes(league);
   if (!nvKalshi(league) && !ladder) return res.status(423).json({ error: 'locked' });
   if (nvPoly(league)) return res.status(400).json({ error: 'A Polymarket slip is not bought from here: open it on Polymarket.' });
-  const acct = nvKalshiAuth(req, res);
+  let acct = nvKalshiAuth(req, res);
   if (!acct) return;
-  const mem = !acct.owner;   // a member of the Kalshi group: bought on their own account
+  // The owner's press with the Wife button on (X-Kalshi-As): bought on the second account's key. Nothing else uses
+  // that key: no pass, no price ask, no positions, no results (Max, 12-6: "I don't care about results or positions
+  // for hers"), and the bet is kept in no ledger.
+  const as = String(req.get('X-Kalshi-As') || '');
+  if (as) {
+    if (!acct.owner || !KA.alt || as !== KA.alt.id) return res.status(403).json({ error: 'There is no second Kalshi account to bet on here: nothing was bought.' });
+    acct = KA.alt;
+  }
+  const alt = !!acct.alt;
+  const mem = !acct.owner;   // a member of the Kalshi group (or the second account): bought on their own account
   const off = mem ? KA.betOff(acct) : NV_KBET.off;
   if (off) return res.status(409).json({ error: 'Betting is off: ' + off });
   const benv = nvAcctEnv(acct);
@@ -4555,8 +4568,8 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     nvKposStale(acct);   // the next read of positions is fresh
     console.log('[kalshi-bet]', JSON.stringify({ label: row.label, player: row.player, bet: r.bet, from: req.ip, ...(mem ? { who: acct.name } : {}) }));
     // The Open bets and Bet history pages are each account's own: a member's bet goes in their own book.
-    nvKlogAdd(r.bet, league, ladder ? row : r.row || row, acct);   // for the Open bets page: the slip as it was priced when bought (by its ticker)
-    nvLbRun(nvLbFor(acct), () => nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row));   // and for the Bet history page: kept for good
+    if (!alt) nvKlogAdd(r.bet, league, ladder ? row : r.row || row, acct);   // for the Open bets page: the slip as it was priced when bought (by its ticker)
+    if (!alt) nvLbRun(nvLbFor(acct), () => nvLedgerKalshi(r.bet, league, ladder ? row : r.row || row));   // and for the Bet history page: kept for good
     if (ladder) {
       // The Ladder row stays Novig's row: only Kalshi's price on it is new (what the bet was taken at).
       if (r.bet.x > 1 && row.fair_x > 1) {
@@ -4567,7 +4580,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
       }
       return finish(200, { bet: r.bet, row, first, off: mem ? KA.betOff(acct) : NV_KBET.off, now: Date.now() });
     }
-    if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count()) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
+    if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count() && !alt) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct) : NV_KBET.off, now: Date.now() });
   });
   proc.stdin.on('error', () => {});
@@ -4592,6 +4605,7 @@ app.post('/api/nba/poly-bet', (req, res) => {
   const { league, wide, key } = req.body || {};
   let stake = Math.round(Number((req.body || {}).stake) * 100) / 100;
   const x = Number((req.body || {}).x);
+  if (req.get('X-Kalshi-As')) return res.status(409).json({ error: 'The second account is Kalshi only: switch it off to bet on Polymarket. Nothing was bought.' });
   if (!nvPoly(league)) return res.status(400).json({ error: 'not a Polymarket board' });
   const acct = nvKalshiAuth(req, res);
   if (!acct) return;
@@ -4765,6 +4779,13 @@ const nvKTier = upgrade => (req, res) => {
     res.status(d ? 200 : 502).json(d || { error: (String(err || (e && e.message) || 'no answer').trim().split('\n').pop()).slice(0, 300) });
   });
 };
+// GET /api/nba/kalshi-alt — the name of the owner's second Kalshi account ('' with none, or for anyone else): the
+// pages show its button with it. The Bet press sends its id back as X-Kalshi-As.
+app.get('/api/nba/kalshi-alt', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const c = nvCheck(req, 'kalshi', true), a = c.ok && c.acct.owner ? KA.alt : null;
+  res.json({ name: a ? a.name : '', id: a ? a.id : '' });
+});
 app.get('/api/nba/kalshi-tier', nvKTier(false));
 app.post('/api/nba/kalshi-tier', nvKTier(true));
 

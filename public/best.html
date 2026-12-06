@@ -203,6 +203,7 @@
 <script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
+<script src="utils/kalshialt.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -427,7 +428,9 @@ function moneyLine(n, cs) {
 }
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
 const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
-const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : roomOf(c));
+// (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
+const altOn = c => { const b = KALT.on && priced(c)[0]; return !!b && b.b === "kalshi"; };
+const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? sizeOf(c) : roomOf(c));
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
 const rsWhere = k => { const R = S && S.rescan; return !R || R.done ? null : R.cur === k ? "now" : (R.queued || []).includes(k) ? "queued" : null; };
@@ -528,7 +531,7 @@ function slipRow(c) {
     const box = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">`;
     if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
       const armed = ARM && ARM.k === k;
-      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
     } else {
       const h = hrefOf(c, best.b, best);
       // Novig and ProphetX are bet in their own app: "I bet" notes the stake in the main tab's list, so it counts on the player there and here
@@ -625,6 +628,7 @@ const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let TIMER = null;
 async function poll(extra) {
   clearTimeout(TIMER);
+  KALT.change = render; KALT.load(KEY, KKEY);
   if (!KEY || !KKEY) return lock("");
   try {
     const r = await fetch(`/api/nba/best?sport=${SPORT}${extra || ""}`, { cache: "no-store", headers: hdr() });
@@ -730,17 +734,19 @@ async function bet(k) {
   if (Date.now() - ARM.at < 350) return;
   ARM = null;
   const stake = stakeOf(c, k), pm = best.b === "polymarket";
+  const alt = KALT.on ? KALT.name : "";   // the Wife button: bought on her Kalshi account, and no note of it kept here
+  if (alt && pm) { MSG.set(k, `${alt} is Kalshi only: switch ${alt} off at the top to bet on Polymarket. Nothing was bought.`); render(); return; }
   if (!(stake >= 1)) { MSG.set(k, `The QK $ is already on ${c.player || "this player"}. To add more, type a stake in the box.`); render(); return; }
   BETTING = true; MSG.set(k, `placing $${stake}…`); render();
   try {
     // (named and sent with soon: an answer the phone lost is asked for, never bet again; betSend)
-    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", hdr(), { league: best.board, wide: false, key: best.key, stake, x: best.x },
+    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", KALT.head(hdr()), { league: best.board, wide: false, key: best.key, stake, x: best.x },
                               () => { MSG.set(k, `placing $${stake}… the answer is taking a while: asking the server how it went`); render(); });
     if (got.lost) throw new Error(got.lost);
     const r = { ok: got.code >= 200 && got.code < 300, status: got.code }, j = got.body || {};
     // noted in the main tab's list as its own Bet button notes one (the slip's row kept with it)
-    if (r.ok && j.bet && j.bet.side !== "no") { STK.delete(k); noteBet({ key: best.key, board: best.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
-    MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought: $${j.bet.stake} at ${ax(j.bet.x)}`) :
+    if (r.ok && j.bet && j.bet.side !== "no") { STK.delete(k); if (!alt) noteBet({ key: best.key, board: best.board, player: c.player, team: c.team, label: c.label, stake: j.bet.stake, x: j.bet.x, fair: c.fair, starts: c.starts, row: c, via: "button" }); }
+    MSG.set(k, r.ok && j.bet ? (j.bet.side === "no" ? `WRONG SIDE on ${BK[best.b]}: close it there.` : `Bought${alt ? " on " + alt + "’s Kalshi" : ""}: $${j.bet.stake} at ${ax(j.bet.x)}`) :
       r.status >= 500 ? `${j.error || "no answer"}. The bet may or may not have gone in: look at your ${BK[best.b]} positions.` : (j.error || `not placed (${r.status})`));
   } catch (e) { MSG.set(k, e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BK[best.b]} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
   BETTING = false;

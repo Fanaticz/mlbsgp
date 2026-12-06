@@ -16,7 +16,7 @@ const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 function create(opts) {
-  const o = Object.assign({ dir: null, vaultKey: '', ownerPass: '', scanPass: '', ownerName: 'Owner', ownerKeyId: '', ownerPolyKeyId: '', ownerPolyKeyed: false, now: () => Date.now() }, opts || {});
+  const o = Object.assign({ dir: null, vaultKey: '', ownerPass: '', scanPass: '', ownerName: 'Owner', ownerKeyId: '', ownerPolyKeyId: '', ownerPolyKeyed: false, alt: null, now: () => Date.now() }, opts || {});
   const file = o.dir ? path.join(o.dir, 'kalshi_members.json') : null;
   const vault = String(o.vaultKey || '').trim();
   const enabled = vault.length >= 16;
@@ -24,8 +24,8 @@ function create(opts) {
   const vaultWhy = enabled ? '' : !vault ? 'KALSHI_VAULT_KEY is not set on the server'
     : `KALSHI_VAULT_KEY is too short (${vault.length} character${vault.length === 1 ? '' : 's'}; it needs 16 or more)`;
   const vkey = enabled ? crypto.scryptSync(vault, 'kalshi-members-vault', 32) : null;
-  let S = { members: [], invites: [] };
-  try { if (file) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.members)) S = { members: d.members, invites: Array.isArray(d.invites) ? d.invites : [] }; } } catch (_) { /* none yet */ }
+  let S = { members: [], invites: [], alt: null };
+  try { if (file) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.members)) S = { members: d.members, invites: Array.isArray(d.invites) ? d.invites : [], alt: d.alt || null }; } } catch (_) { /* none yet */ }
   const PASS = new Map();   // sha256(passcode) -> member id, for passcodes already checked (scrypt is slow; pages poll)
   const save = () => {
     if (!file) return;
@@ -35,6 +35,15 @@ function create(opts) {
   };
   const owner = Object.freeze({ id: 'owner', name: String(o.ownerName || 'Owner').slice(0, 40), owner: true });
   const pub = m => (m ? { id: m.id, name: m.name, owner: false } : null);
+  // The owner's second Kalshi account (Max, 12-6: "my wife wants me to set up her on the scanner too ... a button that
+  // says Wife at the top and a toggle it on and then can place a bet that way. Just Kalshi. I don't want to ever scan
+  // with it"). Its key is the server's own (KALSHI_WIFE_KEY_ID / KALSHI_WIFE_PRIVATE_KEY), not the vault's. It is no
+  // member: it is in no pool, has no passcode and no book, and the group's count is not changed by it. Only the
+  // owner's Bet press can name it.
+  const altKey = o.alt && String(o.alt.keyId || '').trim() && String(o.alt.pem || '').trim() && String(o.alt.keyId).trim() !== String(o.ownerKeyId || '').trim()
+    ? { kid: String(o.alt.keyId).trim(), pem: String(o.alt.pem).trim() } : null;
+  const alt = altKey ? Object.freeze({ id: 'spouse', name: String(o.alt.name || 'Wife').replace(/[^\w .'-]/g, '').trim().slice(0, 40) || 'Wife', owner: false, alt: true }) : null;
+  const isAlt = acct => !!alt && !!acct && acct.id === alt.id;
 
   // ---- the vault: a member's Kalshi key, encrypted ----
   function seal(obj) {
@@ -85,7 +94,7 @@ function create(opts) {
     keyId = String(keyId || '').trim(); pem = String(pem || '').trim();
     if (!/^[A-Za-z0-9-]{8,80}$/.test(keyId)) return 'the key ID is the one Kalshi shows beside the key (letters, numbers and dashes)';
     if (pem.length < 100 || pem.length > 10000 || !/PRIVATE KEY|^[A-Za-z0-9+/=\s]+$/.test(pem)) return 'paste the whole private key Kalshi downloaded, from -----BEGIN to -----END';
-    if (o.ownerKeyId && keyId === String(o.ownerKeyId).trim()) return 'that is the owner\'s key: add a key from your own Kalshi account';
+    if ((o.ownerKeyId && keyId === String(o.ownerKeyId).trim()) || (altKey && keyId === altKey.kid)) return 'that is the owner\'s key: add a key from your own Kalshi account';
     for (const m of S.members) { const k = open(m.key); if (k && k.kid === keyId) return 'that key is already in the group'; }
     return '';
   }
@@ -169,8 +178,12 @@ function create(opts) {
     return S.members.length !== n;
   }
   // A member's Bet button's off switch, a book ('kalshi' or 'polymarket'), set when a bet is seen on the wrong side.
-  const betOff = (acct, book) => (!acct || acct.owner ? null : ((byId(acct.id) || {}).bet || {})[book === 'polymarket' ? 'poly' : 'off'] || '');
-  function setBetOff(acct, why, book) { const m = acct && !acct.owner && byId(acct.id); if (!m) return; m.bet = Object.assign({}, m.bet, { [book === 'polymarket' ? 'poly' : 'off']: String(why || '') }); save(); }
+  // (the second account's is kept beside the members, under `alt`)
+  const betOff = (acct, book) => (!acct || acct.owner ? null : isAlt(acct) ? (book === 'polymarket' ? '' : (S.alt && S.alt.off) || '') : ((byId(acct.id) || {}).bet || {})[book === 'polymarket' ? 'poly' : 'off'] || '');
+  function setBetOff(acct, why, book) {
+    if (isAlt(acct)) { if (book !== 'polymarket') { S.alt = { off: String(why || '') }; save(); } return; }
+    const m = acct && !acct.owner && byId(acct.id); if (!m) return; m.bet = Object.assign({}, m.bet, { [book === 'polymarket' ? 'poly' : 'off']: String(why || '') }); save();
+  }
 
   // The environment a child process asking Kalshi as this account gets: the owner's is the server's own. null:
   // the member's key can't be read (another vault key, or removed).
@@ -179,6 +192,11 @@ function create(opts) {
   function env(acct, base) {
     base = base || process.env;
     if (!acct || acct.owner) return Object.assign({}, base, { KALSHI_ACCOUNT: '' });
+    if (isAlt(acct)) {   // the second account: its own Kalshi key, and no Polymarket key at all
+      const e = Object.assign({}, base, { KALSHI_KEY_ID: altKey.kid, KALSHI_PRIVATE_KEY: altKey.pem, KALSHI_ACCOUNT: alt.id });
+      delete e.POLYMARKET_KEY_ID; delete e.POLYMARKET_SECRET_KEY;
+      return e;
+    }
     const m = byId(acct.id), k = m && open(m.key);
     if (!k) return null;
     const e = Object.assign({}, base, { KALSHI_KEY_ID: k.kid, KALSHI_PRIVATE_KEY: k.pem, KALSHI_ACCOUNT: m.id });
@@ -205,13 +223,13 @@ function create(opts) {
     return best && left >= (room || 0) ? best : room ? null : best;
   }
   // A display name for an account id ('owner', a member's id, or '' for none).
-  const nameOf = id => (!id ? '' : id === 'owner' ? owner.name : (byId(id) || {}).name || 'a former member');
+  const nameOf = id => (!id ? '' : id === 'owner' ? owner.name : alt && id === alt.id ? alt.name : (byId(id) || {}).name || 'a former member');
 
   // Every key of the pool with at least `room` of its week left, the most left first.
   const pickAll = (counts, cap, ownerKeyed, room, book) => pool(ownerKeyed, book).map(a => ({ a, left: cap - ((counts || {})[a.id] || 0) }))
     .filter(x => x.left >= (room || 0)).sort((x, y) => y.left - x.left || (x.a.id < y.a.id ? -1 : 1)).map(x => x.a);
 
-  return { enabled, vaultWhy, owner, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
+  return { enabled, vaultWhy, owner, alt, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
            env, pool, pick, nameOf, byId: id => pub(byId(id)), count: () => S.members.length, ID_RE, _state: () => S };
 }
 

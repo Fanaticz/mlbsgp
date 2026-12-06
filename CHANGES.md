@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-06 session (Wife button: Kalshi bets on a second account)
+
+(Max, 12-6: "my wife wants me to set up her on the scanner too so we are going to add that. I want access to both so
+maybe a button that says Wife at the top and a toggle it on and then can place a bet that way. Just Kalshi. I don't
+want to ever scan with it"; then "I don't care about results or positions for hers")
+
+The owner's second Kalshi account. Its key is used by one thing: a Bet press with the Wife button on.
+- **Setup:** `KALSHI_WIFE_KEY_ID` and `KALSHI_WIFE_PRIVATE_KEY` on the server (her own Kalshi API key).
+  `KALSHI_WIFE_NAME` changes the button's word (default "Wife"). With these unset there is no button and nothing changes.
+- **`kalshiAccounts.js`** (`create`: `alt`, `isAlt`, `env`, `betOff`, `setBetOff`, `nameOf`, `keyWhy`): the account is
+  `KA.alt` (`id: 'spouse'`). It is no member: no passcode, no vault, not in `pool`/`pick`/`pickAll`, and `count()` is
+  unchanged, so a server with no group still behaves as one with no group. Its `env` carries her Kalshi key and no
+  Polymarket key. A bet seen on the No side turns her button off, kept under `alt` in `kalshi_members.json`. Her key
+  can't also be joined as a member's.
+- **`server.js`**: `POST /api/nba/kalshi-bet` with `X-Kalshi-As: spouse` from the owner's passcode buys on her key
+  (anyone else, a wrong name, or no second account: 403, nothing bought). Her buy is kept in no ledger and no Open
+  bets row, and no positions, settlements or history are ever read for her. `POST /api/nba/poly-bet` refuses a press
+  that carries the header (409). `GET /api/nba/kalshi-alt` gives the owner her name for the button. No other route
+  reads the header, so every pass, refresh, Fetch PM and Auto-scan stays on the owner's (or the pool's) keys.
+- **`public/utils/kalshialt.js`** (new), **`public/nba_scan.html`**, **`public/best.html`** (Compare): the **Wife**
+  button in the header, shown only to the owner. On, it is red and says where bets go; a Kalshi Bet button reads
+  "Wife: Bet $250" and stakes the slip's whole QK $ (what is on the player on Max's account is not taken off), or
+  the typed stake. Her buy is not noted in My bets and does not count against Max's stake on the player. A Polymarket
+  Bet with it on is refused on the page. It is off again at every load of the page.
+- Not built, on purpose: her positions, results, My bets, Bet history. The page can't tell what she already holds, so
+  pressing twice bets twice.
+
+**Checked:** `node scripts/kalshi_wife_check.js` (new; a real `server.js` on the stand-in scripts: her key ran the one
+bet and nothing else, the Fetch, refresh, positions and review ran on the owner's key, no ledger entry or file of
+hers, Polymarket refuses, no button without the variables), `node scripts/kalshi_group_e2e.js`,
+`node scripts/kalshi_group_check.js`, `node scripts/bet_books_e2e.js`, `node scripts/fetch_pm_check.js`,
+`node scripts/poly_adopt_e2e.js`: all pass. The Kalshi tab in Chromium on the stand-in server: the button shows,
+toggles, and the Bet buttons read "Wife: Bet $250".
+**Not checked:** a real bet on her real Kalshi account. Compare's Bet button label with it on (the stand-in gave
+Compare no rows; the button itself showed and toggled there).
+
 ## 2026-12-06 session (ProphetX passes in the log)
 
 (Max, 12-6: "Juts seems like prophetX isn't getting any plays")

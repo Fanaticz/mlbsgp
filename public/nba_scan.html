@@ -512,6 +512,7 @@
 <script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
+<script src="utils/kalshialt.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
 // .claude/skills/nba-sgp-fv/scan.py (one pass at a time) and returns what it
@@ -1322,8 +1323,10 @@ const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
   return S.rows.concat(GHOSTS).filter(o => o !== c && rk(o) !== rk(c) && o.book === (c.book === "polymarket" ? "polymarket" : "kalshi") && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
     .reduce((t, o) => t + kbetOn(o), 0) + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c); };
-const kbetStake = c => { const on = kbetOn(c) + kbetOther(c); return on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c); };
-const kbetText = c => kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
+// (the Wife button on: her account's stake is the slip's whole QK $, whatever is on it on yours)
+const kbetAlt = c => KALT.on && c.book !== "polymarket";
+const kbetStake = c => { if (kbetAlt(c)) return kbetFull(c); const on = kbetOn(c) + kbetOther(c); return on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c); };
+const kbetText = c => kbetAlt(c) ? `${KALT.name}: Bet $${kbetStake(c)}` : kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
   kbetOn(c) >= kbetFull(c) ? `QK $${kbetFull(c)} is on · bet a typed stake` : `QK $ is on ${c.player.split(" ").slice(-1)[0]} · bet a typed stake`) : `Bet $${kbetStake(c)}`;
 // What is at risk on a slip, as the page shows it: what Kalshi says is held (dollars in, and a dollar a
 // contract if it hits), or, while Kalshi's list has none of it, this device's own note of the bet.
@@ -1456,7 +1459,7 @@ function kslip(c, first, last) {
     ` title="Type a stake to bet that amount on this slip. Empty: the button bets the room left on him." />`;
   const bet = cls => `<button type="button" class="kb${cls}" data-kbet="${esc(rk(c))}" data-x="${c.slip_x}" data-stake="${stake}"${stake > 0 ? "" : ` data-need="1"`}` +
     ` title="Buys this combo on ${c.book === "polymarket" ? "Polymarket" : "Kalshi"} now: the stake typed in the box, or with the box empty this slip's QK $ less what is already on him. Not placed if the price is more than 1% worse than shown or the slip is no longer above fair.">` +
-    `${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>`;
+    `${kbetAlt(c) ? KALT.name + ": " : ""}${parseFloat(typed) > 0 ? `Bet $${parseFloat(typed).toLocaleString()}` : stake > 0 ? `Bet $${stake.toLocaleString()}` : "Bet"}</button>`;
   const busy = BUSY.has(rk(c)), hold = !can && !c.ghost && !c.stub && stayed(c);
   const btn = hold ? `<button type="button" class="kb main stayre" data-re="${esc(rk(c))}" title="No longer above fair. Press to price it again; the Bet button comes back here if it is."${busy ? " disabled" : ""}>` +
       `${busy ? "Pricing…" : `${pct(c.ev)} · refresh`}</button><input type="number" class="stake" disabled placeholder="other $" />` :
@@ -1547,6 +1550,8 @@ async function kalshiBet(b) {
   // than 1% worse" was then measured from a price that was never on screen.
   const shownX = parseFloat(b.dataset.x), shownStake = parseFloat(b.dataset.stake);
   const pm = c.book === "polymarket", BKN = pm ? "Polymarket" : "Kalshi";
+  const alt = KALT.on ? KALT.name : "";   // the Wife button: bought on her Kalshi account, and no note of it kept here
+  if (alt && pm) { KMSG.set(id, `${alt} is Kalshi only: switch ${alt} off at the top to bet on Polymarket. Nothing was bought.`); render(); return; }
   const stake = typed > 0 ? typed : shownStake > 0 ? Math.min(kbetStake(c), shownStake) : kbetStake(c);
   if (!(stake > 0)) { KMSG.set(id, "The QK $ is already on this slip or this player. To add more, type a stake beside the button."); render(); return; }
   // The typed stake is this bet's: empty the box so the "I bet this" form doesn't save it a second time.
@@ -1555,18 +1560,18 @@ async function kalshiBet(b) {
   KBETTING = true; b.disabled = true; KMSG.set(id, `placing $${stake}…`); render();
   let msg = "";
   try {
-    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY },
+    const got = await betSend(pm ? "/api/nba/poly-bet" : "/api/nba/kalshi-bet", KALT.head({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY }),
                               { league: c.board || LEAGUE, wide: WIDE, key: c.key, stake, x: shownX > 1 ? shownX : c.book === "kalshi" ? c.slip_x : c.kalshi_x },
                               () => { KMSG.set(id, `placing $${stake}… the answer is taking a while: asking the server how it went`); render(); });
     if (got.lost) throw new Error(got.lost);
     const r = { ok: got.code >= 200 && got.code < 300, status: got.code }, j = got.body || {};
     if (r.ok && j.bet) {
       const t = j.bet;
-      msg = t.side === "yes" ? `Bought: $${t.stake} at ${ax(t.x)}` + (t.contracts ? ` (${t.contracts.toFixed(2)} contracts)` : "") +
+      msg = t.side === "yes" ? `Bought${alt ? " on " + alt + "’s Kalshi" : ""}: $${t.stake} at ${ax(t.x)}` + (t.contracts ? ` (${t.contracts.toFixed(2)} contracts)` : "") +
           (j.first ? `. That was the $2 test of the button and it landed on the ${pm ? "bought" : "Yes"} side: the next press bets the full amount.` : "")
         : t.side === "no" ? `WRONG SIDE: this landed on the ${pm ? "sold" : "No"} side of the combo. Close it on ${BKN}. The button is now off.`
         : `Accepted at ${ax(t.x)}, but no position showed in time: look at your ${BKN} positions before betting again.`;
-      if (t.side !== "no") bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
+      if (t.side !== "no" && !alt) bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
       if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); }
     } else {
       // A refusal after the legs were read again carries the row as the press found it: shown at once, where it was.
@@ -2379,6 +2384,7 @@ const nowText = () => noStop() ? `Scanning (${S.run.byName || "someone"})…` :
 
 async function poll() {
   if (!shown()) return;
+  KALT.change = render; KALT.load(KEY, KKEY);
   if ((KPAGE || LPAGE || XPAGE) && KEY && !KKEY) return kalshiNote();
   if (!KEY) {   // keep a "Wrong passcode" message up until the next try
     if (document.getElementById("lock").style.display === "none") lock("Private. Enter the passcode.");
