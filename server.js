@@ -3213,6 +3213,15 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
       B.error = (why || err.trim().split('\n').pop() || 'scan stopped early').slice(0, 500);
     }
     nvSaveBoards();
+    // A ProphetX pass in the log, as a Kalshi pass is (Max, 12-6: "seems like prophetX isn't getting any plays", and
+    // nothing in the log said whether its passes ran, priced, or were turned away): slips priced, how many +EV, the
+    // commonest reasons a slip got no price, and the error a pass ended on.
+    if (nvPx(league)) {
+      const mine = [...B.rows.values()].filter(r => B.seen.has(r.key));
+      console.log('[prophetx] pass', JSON.stringify({ league, auto: !!auto, total: B.total, priced: mine.length, plus: mine.filter(r => r.ev > 0).length,
+        seconds: Math.round((Date.now() - B.started) / 1000), why: Object.entries(B.why || {}).sort((a, b) => b[1] - a[1]).slice(0, 4),
+        ...(ok ? {} : stopped ? { stopped: true } : { error: B.error }) }));
+    }
     if (onKalshi && (ok || stopped)) nvPaperPass(league, wide, B);   // the paper account's decision on what this pass priced
     if (onKalshi) nvKNext();
     setImmediate(nvResume);   // a pass Compare's Fetch stopped on this slot starts again

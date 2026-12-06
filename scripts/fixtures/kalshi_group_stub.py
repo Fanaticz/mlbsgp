@@ -19,6 +19,8 @@
 #                                board, its rows their build; keys still start with the old board's name), keyed by the
 #                                account, a "builds" event, then done (STUB_SECS between). A single board (--league cbb,
 #                                nhl, polycbb) is the same with no build.
+#   scan_prophetx.py --json      the same pass (a ProphetX board's); with STUB_PXFAIL, a start and then an exit with
+#                                ProphetX's refusal (scripts/px_pass_log_check.js)
 #   leg_refresh.py --once        (scripts/leg_refresh_e2e.js) the watch the server wrote is noted (its legs); with
 #                                STUB_LEGFV (a file, {key: {side: p}}), leg_fv.json is written with those of its legs
 #                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait)
@@ -106,6 +108,10 @@ elif "--positions" in args and script == "scan_kalshi.py" and os.environ.get("ST
 elif "--history" in args or "--positions" in args:
     note()
     print("[]")
+elif "--json" in args and script == "scan_prophetx.py" and os.environ.get("STUB_PXFAIL"):   # (scripts/px_pass_log_check.js) a pass turned away
+    note()
+    print(json.dumps({"type": "start", "total": 4, "players": 2}), flush=True)
+    sys.exit("ProphetX is refusing the quotes (403). It is rate-limiting: wait a few minutes and Fetch again.")
 elif "--json" in args and arg("--league"):
     note()
     league, shard = arg("--league"), arg("--shard")

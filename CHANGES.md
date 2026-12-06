@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-06 session (ProphetX passes in the log)
+
+(Max, 12-6: "Juts seems like prophetX isn't getting any plays")
+
+Nothing in the server's log said whether a ProphetX pass ran, priced anything, or was turned away. Kalshi's and
+Polymarket's passes each leave a `[kalshi] pass` line; ProphetX's left none, and a pass that ended on ProphetX's
+refusal kept its error on the board only. Run here, `scan_prophetx.py --league nflline --max 8` priced 8 of 8 slips in
+14 s, two of them +EV, so the script and ProphetX's prices work. The server's Fetch PM lines show ProphetX answering it
+"refused" (403/429) at times; a pass refused four times in a row ends with nothing priced.
+- **`server.js`** (`startNovigScan`'s `end`): a ProphetX board's pass is logged as `[prophetx] pass {league, auto,
+  total, priced, plus, seconds, why, error | stopped}`: the slips it priced, how many at +EV, the four commonest reasons
+  a slip got no price, and the error it ended on. Nothing else about a pass changes.
+- **`scripts/fixtures/kalshi_group_stub.py`**: with `STUB_PXFAIL`, a ProphetX pass that starts and then exits on
+  ProphetX's refusal.
+
+Checked: new `node scripts/px_pass_log_check.js` (ALL PX PASS LOG CHECKS PASS: a ProphetX NFL Fetch is logged with its
+board, 1 priced, 1 +EV, its one miss's reason counted, no error; a pass ProphetX turned away is logged with 0 priced and
+its error; no key in the log; no Kalshi line for it). Also passing: `kalshi_group_e2e.js`, `fetch_pm_check.js`,
+`poly_adopt_e2e.js`, `leg_refresh_e2e.js`.
+Not checked: why the live boards have no plays. That is what the new line is for; the next passes will say.
+
 ## 2026-12-06 session (Fetch PM's ProphetX NFL asks: the game id sent as a number)
 
 (Max, 12-6, a Kalshi Cousins 34+ PASS ATT · CAR +6.5 slip with ProphetX a dash: "Why do none of these have PX??")
