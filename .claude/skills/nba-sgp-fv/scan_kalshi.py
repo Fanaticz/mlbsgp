@@ -2912,6 +2912,71 @@ def nba_queue(a, cands, book, emit):
     return sorted(kept, key=lambda c: (tip[c["id"]], first[c["id"]]))
 
 
+# Every part of a split pass built the whole slate before cutting it to its own games: the same 2 to 3 minutes of work
+# once a key, all at the same time (Max, 12-6: "Don't rebuild the slate"). On 12-6 the server's CPU went past its 8
+# cores during a Fetch, the page stalled for seconds at a time, and three of the five parts built the slate only to get
+# no game. Now part 1 builds it and writes it beside the shard lists (shard_<id>_slate.pkl, pickled so every slip comes
+# back as it was built); the other parts wait for it and read it. A part 1 that ends with "nothing to ask" ends the
+# others the same way. One that fails, or a slate that doesn't come within SLATE_WAIT_S, and a part builds its own, as
+# before. seen: the dicts the build fills that the pass reads after it (SEEN, for the reason an empty pass gives).
+SLATE_WAIT_S = 480
+
+
+def shard_slate(a, build_fn, seen=()):
+    m = re.fullmatch(r"(\d+)/(\d+)", str(getattr(a, "shard", None) or ""))
+    sid = str(getattr(a, "shard_id", None) or "")
+    if not m or not re.fullmatch(r"[A-Za-z0-9_-]{4,40}", sid) or int(m.group(2)) < 2 or getattr(a, "dry", False):
+        return build_fn()
+    import pickle
+    i = int(m.group(1))
+    f = os.path.join(os.path.dirname(_combo_file()), f"shard_{sid}_slate.pkl")
+
+    def put(obj, again=True):
+        try:
+            tmp = f + f".{os.getpid()}"
+            with open(tmp, "wb") as h:
+                pickle.dump(obj, h, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, f)
+        except (OSError, pickle.PicklingError, TypeError, AttributeError, RecursionError) as e:
+            print(f"slate not shared: {e!r}", file=sys.stderr, flush=True)
+            try:
+                os.remove(f + f".{os.getpid()}")
+            except OSError:
+                pass
+            if again:   # a slate that can't be written: the others are told at once to build their own, not left waiting
+                put({"fail": True}, False)
+    if i == 1:
+        try:
+            got = build_fn()
+        except SystemExit as e:
+            put({"exit": e.code if isinstance(e.code, str) else None})
+            raise
+        except BaseException:
+            put({"fail": True})
+            raise
+        put({"ok": got, "seen": [dict(x) for x in seen]})
+        return got
+    until = time.time() + SLATE_WAIT_S
+    while time.time() < until:
+        try:
+            with open(f, "rb") as h:
+                obj = pickle.load(h)
+        except (OSError, EOFError, pickle.UnpicklingError, ValueError):
+            time.sleep(0.5)
+            continue
+        if "ok" in obj:
+            for x, y in zip(seen, obj.get("seen") or []):
+                x.clear()
+                x.update(y)
+            print("slate read from part 1", file=sys.stderr, flush=True)
+            return obj["ok"]
+        if obj.get("exit"):
+            raise SystemExit(obj["exit"])
+        break   # part 1 failed (or ended with no message): this part builds its own
+    print("slate not read from part 1: built here", file=sys.stderr, flush=True)
+    return build_fn()
+
+
 def shard_args(ap):
     ap.add_argument("--shard", default=None, metavar="I/N", help="ask only this pass's share of the games: the I-th of N (server.js: the Kalshi group)")
     ap.add_argument("--shard-id", default=None, help="the token the N passes of one Fetch share")
@@ -4148,19 +4213,23 @@ def main():
     # A group (--league nbaall, nflall; Max, 11-27: do everything at the same time): every board of the tab
     # in one pass, each board's slips cut at its own --max as on a pass of its own, then all of them asked
     # player by player. Each event carries its board ("kalshinba3", ...) for server.js to file it under.
-    cands, d, boards = [], None, []
-    for lg in group or (a.league,):
-        cs, d = build(board_args(lg) if group else a)
-        if lg.startswith(("nba", "nfl")) and a.max_fair:   # every NBA and NFL board (Max, 12-1: the same cutoff for the NFL); candidates() cuts its own
-            cs = [c for c in cs if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
-        if group and a.league in ONE_BOARD:
-            for c in cs:
-                nba_builds.tag(c)
-        elif group:
-            for c in cs:
-                c["board"] = "kalshi" + lg
-            boards.append(("kalshi" + lg, cs))
-        cands += cs
+    def build_all():
+        cands, d, boards = [], None, []
+        for lg in group or (a.league,):
+            cs, d = build(board_args(lg) if group else a)
+            if lg.startswith(("nba", "nfl")) and a.max_fair:   # every NBA and NFL board (Max, 12-1: the same cutoff for the NFL); candidates() cuts its own
+                cs = [c for c in cs if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
+            if group and a.league in ONE_BOARD:
+                for c in cs:
+                    nba_builds.tag(c)
+            elif group:
+                for c in cs:
+                    c["board"] = "kalshi" + lg
+                boards.append(("kalshi" + lg, cs))
+            cands += cs
+        return cands, {"generated_at": (d or {}).get("generated_at") or ""}, boards
+    # (a split pass: built once, by part 1, and read by the others: shard_slate)
+    cands, d, boards = shard_slate(a, build_all, (SEEN, SOCCER_SEEN))
     # Each row links to its game's page on Kalshi, where the combo is built (no link fills the slip in).
     game = "kxncaambgame" if a.league == "cbb" else "kxncaafgame" if a.league == "cfb" else "kxnflgame" if a.league.startswith("nfl") else "kxnhlgame" if a.league == "nhl" else "kxnbagame"
     if a.league.startswith(("nba", "nfl")):

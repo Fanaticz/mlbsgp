@@ -3356,7 +3356,7 @@ function startKalshiGroup(name, wide, auto, who) {
       else if (okSome) { B.finished = Date.now(); B.error = ('part of the games were not priced: ' + failed).slice(0, 500); }
       else B.error = failed.slice(0, 500);
     }
-    if (token && NV_SCAN_FILE) { const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE); for (let i = 1; i <= n; i++) fsx.unlink(path.join(dir, `shard_${token}_${i}.json`), () => {}); }
+    if (token && NV_SCAN_FILE) { const fsx = require('fs'), dir = path.dirname(NV_SCAN_FILE); for (let i = 1; i <= n; i++) fsx.unlink(path.join(dir, `shard_${token}_${i}.json`), () => {}); fsx.unlink(path.join(dir, `shard_${token}_slate.pkl`), () => {}); }
     nvSaveBoards();
     if (okSome || stopped) for (const [l, B] of Bs) nvPaperPass(l, wide, B);   // the paper account's decision on each board's rows
     nvKNext();

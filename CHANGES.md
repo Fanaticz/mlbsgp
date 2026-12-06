@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-06 session (a split Kalshi or Polymarket pass builds its slate once)
+
+(Max, 12-6: "Yes. Don't rebuild the slate. Push", after "What do we do about the CPU maxing out")
+
+What Railway showed at 19:16 UTC, during a Fetch: CPU at 10.3 of the service's 8 cores, `[lag] the server was held`
+1 to 2.6 s every few seconds (5.5 s once), and the Kalshi tab at "0/…" for minutes. Each of the five parts of a Kalshi
+group pass built the whole NBA slate (2 to 3 minutes each, all at once) before cutting it to its own games; three of
+them then had no game (Jimmy's: 186 s, nothing asked). Compare's own route took 40 to 100 ms locally on boards of
+the live size (6.5 MB, about 1,900 NBA slips on four books), so the page's stalls were the CPU, not the route.
+
+- `scan_kalshi.py` `shard_slate` (new): under `--shard i/n`, part 1 builds the slate and pickles it beside the shard
+  lists (`shard_<id>_slate.pkl`, with `SEEN` and `SOCCER_SEEN`). The other parts wait for it (up to `SLATE_WAIT_S`,
+  480 s) and read it in place of building. Part 1 ending with "nothing to ask" ends them the same way. Part 1 failing,
+  or a slate that can't be written, writes a marker and the others build their own at once, as before. No `--shard`,
+  one part, or `--dry`: as before. The split itself (`shard_take`) and the asks are unchanged.
+- `scan_kalshi.py` `main` and `scan_polymarket.py` `main`: the build loop is `build_all()`, run through
+  `shard_slate`. Only `generated_at` of the build's data is kept: nothing after the build read anything else of it.
+  The globals the build sets for itself (`DD_OTHER`, `STOCK_OTHER`) are only read while building; Polymarket's book
+  caches fill on demand when asking.
+- `server.js`: the slate file is removed with the shard lists when the pass ends.
+
+Railway: the workspace moved to the Pro plan (Max, 12-6). The service's limit read 8 vCPU / 8 GB before this deploy.
+
+Checked: `python3 scripts/kalshi_shard_check.py` (three new: part 1 builds and parts 2 and 3 read it, the same slips
+with the same types, part 1's SEEN; "nothing to ask" ends all three; a failed part 1 and the others build), and a
+slate pickle can't write (a lambda in a slip): part 2 built at once. `scan_hold_check.py`, `poly_week_check.py`,
+`books_busy_check.py`, `leg_fair_check.py`, `novig_gate_check.py`, `kalshi_group_e2e.js`,
+`kalshi_owner_pool_check.js`, `fetch_pm_check.js`, `py_compile`: all PASS.
+Not checked: a real split pass against Kalshi and Polymarket (whether every real slip pickles, and the CPU and time
+saved). After the deploy the log should show the parts' passes with part 1 alone taking the build's time.
+
 ## 2026-12-06 session (the owner's Kalshi key off the scans by default)
 
 (Max, 12-6: "Keep owner (me) off scans. And wife")

@@ -36,6 +36,38 @@ def part(i, n, token, d, miss, wait, q):
     q.put((i, sorted({K.shard_game(c) for c in keep}), len(keep), sum(len(cs) for _, cs in bds), K.SHARD["n"]))
 
 
+def slate_part(i, n, token, d, mode, q):
+    os.environ["NBA_DATA_DIR"] = d
+    import time as T
+    import scan_kalshi as K
+    ap = argparse.ArgumentParser()
+    K.shard_args(ap)
+    a = ap.parse_args(["--shard", f"{i}/{n}", "--shard-id", token])
+    a.dry = False
+    did = []
+
+    def build():
+        did.append(1)
+        T.sleep(1.0)
+        if mode == "exit":
+            raise SystemExit("Nothing listed yet")
+        if mode == "fail" and i == 1:
+            raise RuntimeError("part 1 broke")
+        K.SEEN["kalshi"] = 7
+        c = slate()
+        for x in c:
+            x["key"] = ("tuple", x["player"])
+        return c, {"generated_at": "2026-12-06"}, [(None, c)]
+    seen = {} if i == 1 else K.SEEN
+    try:
+        c, _, _ = K.shard_slate(a, build, (K.SEEN,))
+        q.put((i, ("built" if did else "read", [(type(x["key"]).__name__, x["key"]) for x in c], dict(K.SEEN))))
+    except SystemExit as e:
+        q.put((i, ("exit", e.code)))
+    except RuntimeError:
+        q.put((i, ("failed",)))
+
+
 def run(n, miss_of=None, only=None, wait=20, speeds=None):
     d = tempfile.mkdtemp(prefix="kshard-")
     import json, time
@@ -132,6 +164,28 @@ if __name__ == "__main__":
     ok(len(keep) == len(c), "no --shard: every slip")
     keep, _ = K.shard_take(ap.parse_args(["--shard", "1/1", "--shard-id", "abcdef"]), c, [(None, c)])
     ok(len(keep) == len(c), "--shard 1/1: every slip")
+
+    # the slate built once, by part 1, and read by the others (shard_slate, Max 12-6: "Don't rebuild the slate")
+    for mode in ("ok", "exit", "fail"):
+        tok = "slate" + mode
+        q2 = mp.Queue()
+        ps = [mp.Process(target=slate_part, args=(i, 3, tok, d, mode, q2)) for i in (1, 2, 3)]
+        for x in ps:
+            x.start()
+        got = {}
+        for _ in ps:
+            i, r = q2.get(timeout=60)
+            got[i] = r
+        for x in ps:
+            x.join()
+        if mode == "ok":
+            ok(got[1][0] == "built" and got[2][0] == "read" and got[3][0] == "read", f"part 1 builds, parts 2 and 3 read it: {[got[i][0] for i in (1, 2, 3)]}")
+            ok(all(got[i][1] == got[1][1] for i in (2, 3)), "every part has the same slips, the same types (a tuple stays a tuple)")
+            ok(all(got[i][2] == {"kalshi": 7} for i in (2, 3)), "and part 1's SEEN")
+        elif mode == "exit":
+            ok(all(got[i] == ("exit", "Nothing listed yet") for i in (1, 2, 3)), f"part 1's \"nothing to ask\" ends every part the same way: {got}")
+        else:
+            ok(got[2][0] == "built" and got[3][0] == "built", f"part 1 failed: parts 2 and 3 build their own: {[got[i][0] for i in (2, 3)]}")
 
     print(f"{fails} SHARD CHECK(S) FAILED" if fails else "ALL SHARD CHECKS PASS")
     sys.exit(1 if fails else 0)

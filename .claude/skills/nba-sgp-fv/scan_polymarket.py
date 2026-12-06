@@ -1758,21 +1758,25 @@ def main():
              "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}
     import copy
     group = a.league in GROUPS
-    cands, d, boards = [], None, []
-    for lg in GROUPS.get(a.league, (a.league,)):
-        b = copy.copy(a)
-        b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
-        b.per = raw_per if raw_per is not None else 3 if lg == "nfltri" else 2
-        cs, d = build.get(lg, K.candidates)(b)
-        for c in cs:
-            tidy(c)
-            if one:
-                nba_builds.tag(c)
-            elif group:
-                c["board"] = "kalshipoly" + lg
-        if not one:
-            boards.append(("kalshipoly" + lg, cs))
-        cands += cs
+    def build_all():
+        cands, d, boards = [], None, []
+        for lg in GROUPS.get(a.league, (a.league,)):
+            b = copy.copy(a)
+            b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
+            b.per = raw_per if raw_per is not None else 3 if lg == "nfltri" else 2
+            cs, d = build.get(lg, K.candidates)(b)
+            for c in cs:
+                tidy(c)
+                if one:
+                    nba_builds.tag(c)
+                elif group:
+                    c["board"] = "kalshipoly" + lg
+            if not one:
+                boards.append(("kalshipoly" + lg, cs))
+            cands += cs
+        return cands, {"generated_at": (d or {}).get("generated_at") or ""}, boards
+    # (a split pass: built once, by part 1, and read by the others: scan_kalshi.shard_slate)
+    cands, d, boards = K.shard_slate(a, build_all, (SEEN, K.SEEN))
     # A player's slips together, players in the order their games start (as the Kalshi tabs ask); a college
     # game's two slips are a "player's".
     first, tip = {}, {}
