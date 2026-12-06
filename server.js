@@ -3284,9 +3284,9 @@ function startKalshiGroup(name, wide, auto, who) {
     // no board, as Novig's, and kept)
     const bd = e.board || (single ? name : '');
     if (!B) {
-      if (e.type === 'limits' && !poly) NV_KLIMIT = e;
+      if (e.type === 'limits') { P.limits = e; if (!poly) NV_KLIMIT = e; }   // (its own part's, for its log line)
       if (e.type === 'done' && single) { const B1 = Bs.get(name); B1.seconds = Math.max(B1.seconds || 0, e.seconds || 0); }
-      if (e.type === 'done') { P.ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, ...(n > 1 ? { part: `${parts.indexOf(P) + 1}/${n}`, key: P.acct.name } : {}), quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
+      if (e.type === 'done') { P.ok = true; console.log('[kalshi] pass', JSON.stringify({ league: name, ...(n > 1 ? { part: `${parts.indexOf(P) + 1}/${n}`, key: P.acct.name } : {}), quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), ask_seconds: e.ask_seconds, waited_429: e.waited_429, novig: e.novig, limits: P.limits || NV_KLIMIT })); }
       return;
     }
     if (e.type === 'start') { B.total += e.total || 0; B.players = (B.players || 0) + (e.players || 0); B.data = e.data; B.books = null; }   // (each part says its own share)

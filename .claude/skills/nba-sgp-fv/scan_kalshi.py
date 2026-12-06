@@ -2834,13 +2834,58 @@ ACCOUNT = os.environ.get("KALSHI_ACCOUNT", "").strip()
 # games so it knows proper split ... Don't want to scan same thing from multiple accounts"): server.js starts one pass
 # a pooled key, each with --shard i/n and the same --shard-id, and each asks only its own games' slips. Every pass
 # writes the games it would ask (with how many slips each) beside the boards, waits for the others' lists, and all of
-# them then split the same union of games: the game with the most slips first, each to the share with the fewest
-# slips so far. So no game is asked on two keys, and each key gets about the same number of slips. A pass whose
+# them then split the same union of games: the game with the most slips first, each to the share that would be done
+# with it soonest at its key's speed (below). So no game is asked on two keys, and the keys finish at about the same time. A pass whose
 # partners' lists don't come within SHARD_WAIT_S splits by a hash of each game alone (still the same split on every
 # pass that has to do it). SHARD["n"] also spaces each pass's keyless Novig quotes n times further apart, since all
 # n share the server's one Novig quote a second.
 SHARD = {"i": 1, "n": 1}
 SHARD_WAIT_S = 120
+# The keys do not ask at the same speed (Max, 12-6: "Can we check scans? Seems slow"). Kalshi charges an RFQ 10 tokens
+# on some accounts and 100 on others, against a bucket of 100 or 300 a second: the evening of 12-5, Max's and Kshock's
+# keys asked about a slip a second, Ninja's, Jimmy's and Gordon's one every 2.5 seconds with a 429 on nearly every
+# slip. The split by slips gave the 212-slip game to part 1 (Ninja), and every NBA pass waited about 9 minutes on it
+# while Max's key was done in 2 or 3. So each pass now notes how many slips a second its key asked (shard_speed_note,
+# a file per key and book beside the boards, the last passes averaged), and the split gives each game to the part
+# that would be done with it soonest at its own speed: the biggest game to the fastest key. A key with no note yet
+# counts as the middle of the others; with none at all, every part is the same speed and the split is as before.
+SPEED_MIN = 30        # a pass of fewer slips says little about its key's speed: not noted
+SPEED_DAYS = 3        # a note older than this is not used
+
+
+def _speed_file():
+    d = os.path.dirname(_combo_file())
+    return os.path.join(d, f"{BOOK_OF_EV}_speed.{ACCOUNT}.json" if ACCOUNT else f"{BOOK_OF_EV}_speed.json")
+
+
+def shard_speed():
+    """This key's slips a second on its recent passes on this book, or None."""
+    try:
+        with open(_speed_file()) as h:
+            s = json.load(h)
+        rate, at = float(s["rate"]), float(s["at"])
+        if rate > 0 and time.time() - at < SPEED_DAYS * 86400:
+            return rate
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def shard_speed_note(n, seconds):
+    """After a pass's asks: n slips asked in seconds, averaged with the key's last note."""
+    if n < SPEED_MIN or not seconds or seconds <= 0:
+        return
+    rate, old = n / seconds, shard_speed()
+    if old:
+        rate = (rate + old) / 2
+    f = _speed_file()
+    try:
+        tmp = f + f".{os.getpid()}"
+        with open(tmp, "w") as h:
+            json.dump({"rate": round(rate, 4), "at": time.time()}, h)
+        os.replace(tmp, f)
+    except OSError:
+        pass
 
 
 def shard_game(c):
@@ -2889,7 +2934,7 @@ def shard_take(a, cands, boards):
     try:
         tmp = path_of(i) + f".{os.getpid()}"
         with open(tmp, "w") as h:
-            json.dump(mine, h)
+            json.dump({"games": mine, "speed": shard_speed()}, h)   # its games, and how fast its key asks
         os.replace(tmp, path_of(i))
     except OSError:
         pass
@@ -2906,16 +2951,22 @@ def shard_take(a, cands, boards):
             break
         time.sleep(0.5)
     if len(lists) == n:
+        of = {k: (v.get("games") or {}) for k, v in lists.items()}
         games = {}
-        for g in lists.values():
+        for g in of.values():
             for k, v in g.items():
                 games[k] = max(games.get(k, 0), int(v))
-        # Each game, the biggest first, to the part with the fewest slips so far among the parts that listed it (a
-        # game one part's slate read late is not given to a part that has no slips for it, which would leave it unasked).
+        # each part's speed: its own note, else the middle of the others' (every part 1 with none), held within 5x
+        said = {k: float(v["speed"]) for k, v in lists.items() if isinstance(v.get("speed"), (int, float)) and v["speed"] > 0}
+        mid = sorted(said.values())[len(said) // 2] if said else 1.0
+        speed = [min(5 * mid, max(mid / 5, said.get(k, mid))) for k in range(1, n + 1)]
+        # Each game, the biggest first, to the part that would be done with it soonest at its speed, among the parts
+        # that listed it (a game one part's slate read late is not given to a part that has no slips for it, which
+        # would leave it unasked). All at one speed: the part with the fewest slips so far, as before.
         load, owner = [0] * n, {}
         for g, cnt in sorted(games.items(), key=lambda x: (-x[1], x[0])):
-            have = [k - 1 for k in range(1, n + 1) if g in lists[k]] or list(range(n))
-            j = min(have, key=lambda x: (load[x], x))
+            have = [k - 1 for k in range(1, n + 1) if g in of[k]] or list(range(n))
+            j = min(have, key=lambda x: ((load[x] + cnt) / speed[x], load[x], x))
             owner[g] = j + 1
             load[j] += cnt
     else:
@@ -4238,6 +4289,7 @@ def main():
                          "legs_seen": len(legs_), "legs_never": sum(1 for v in legs_.values() if v[1] and not v[0])},
                 "eg": {k: egs[k] for k, _ in sorted(whys.items(), key=lambda x: -x[1])[:6]}, "costs": {k: B["cost"] for k, B in PACED.items() if B["cost"]},
                 "per": {k: round(v / TIMES["n"], 2) for k, v in TIMES.items() if k != "n"} if TIMES["n"] else None, "seconds": round(time.time() - t0), "at": time.time()}
+    t_ask = time.time()
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, yes, why, ref in pool.map(one, cands):
             if ref:
@@ -4273,6 +4325,8 @@ def main():
             said[0] += 1
             if said[0] % 20 == 5:
                 emit(limits())
+    ask_s = time.time() - t_ask
+    shard_speed_note(len(cands), ask_s)   # how fast this key asked, for the next split
     # A second go at the combos Kalshi would not make. The 429 it answers them with is no limit its pages
     # describe: the bucket has the tokens, the same leg is in combos it made and combos it did not, and a
     # pass with twenty workers gets about twenty new combos made whatever it asks (12-1: 19 made, 133
@@ -4311,7 +4365,7 @@ def main():
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     if a.league in ONE_BOARD:
         nba_builds.save_ev(BOOK_OF_EV, rows)   # what each priced slip paid, for the next scan's queue
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
+    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:

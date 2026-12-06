@@ -1790,6 +1790,7 @@ def main():
             K.flag_too_good(c, "Polymarket")
             others(c, a, kboard, nv_lock, nv_last)
         return c, p, why, None
+    t_ask = time.time()
     with concurrent.futures.ThreadPoolExecutor(max(1, a.workers)) as pool:
         for c, p, why, ref in pool.map(one, cands):
             if ref:
@@ -1807,11 +1808,13 @@ def main():
                           **({"board": c["board"]} if c.get("board") else {})))
                 if not a.json:
                     print(f"   --   {c['player'][:26]} {c['label'][:34]}: {why}", file=sys.stderr)
+    ask_s = time.time() - t_ask
+    K.shard_speed_note(len(cands), ask_s)   # how fast this key asked, for the next split (scan_kalshi.shard_take)
     if one:
         nba_builds.save_ev(K.BOOK_OF_EV, rows)   # what each priced slip paid, for the next scan's queue
     for board, cs in boards if group and not one else ():
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
+    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "at": time.time()})
     if a.json:
         return
     rows.sort(key=lambda c: -c["ev"])

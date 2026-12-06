@@ -2,7 +2,8 @@
 """The split of one group pass between the pooled keys (scan_kalshi.shard_take; docs/kalshi_group_plan.md):
 N processes, each with the slate it read itself, agree on who asks which game. Every game is asked by exactly
 one, a game's slips on every board stay together, the shares are near even by slips, and a part whose partners
-never write their lists still takes a share (sha1 of the game) rather than all of it or none.
+never write their lists still takes a share (sha1 of the game) rather than all of it or none. With each key's speed
+noted (shard_speed_note, 12-6), a faster key takes the biggest game and a bigger share.
 No network, no key. Expected final line: "ALL SHARD CHECKS PASS"
 """
 import argparse, multiprocessing as mp, os, sys, tempfile
@@ -25,6 +26,7 @@ def part(i, n, token, d, miss, wait, q):
     os.environ["NBA_DATA_DIR"] = d
     import scan_kalshi as K
     K.SHARD_WAIT_S = wait
+    K.ACCOUNT = f"acct{i:02d}"   # each part on its own key (its own speed note)
     ap = argparse.ArgumentParser()
     K.shard_args(ap)
     a = ap.parse_args(["--shard", f"{i}/{n}", "--shard-id", token])
@@ -34,8 +36,12 @@ def part(i, n, token, d, miss, wait, q):
     q.put((i, sorted({K.shard_game(c) for c in keep}), len(keep), sum(len(cs) for _, cs in bds), K.SHARD["n"]))
 
 
-def run(n, miss_of=None, only=None, wait=20):
+def run(n, miss_of=None, only=None, wait=20, speeds=None):
     d = tempfile.mkdtemp(prefix="kshard-")
+    import json, time
+    for i, rate in (speeds or {}).items():   # each key's note, as its last passes left it
+        with open(os.path.join(d, f"kalshi_speed.acct{i:02d}.json"), "w") as h:
+            json.dump({"rate": rate, "at": time.time()}, h)
     q, ps = mp.Queue(), []
     token = os.urandom(6).hex()
     for i in range(1, n + 1):
@@ -47,6 +53,10 @@ def run(n, miss_of=None, only=None, wait=20):
     for p in ps:
         p.join()
     return {i: (games, k, kb, sn) for i, games, k, kb, sn in out}
+
+
+def biggest():
+    return max(slate(), key=lambda c: int(c["event"][-2:]))
 
 
 fails = 0
@@ -78,6 +88,42 @@ if __name__ == "__main__":
     # partners that never write their lists: a share by sha1, not the whole slate
     r = run(3, only={2}, wait=1)
     ok(0 < len(r[2][0]) < len(every), f"no partners: this part takes a share ({len(r[2][0])} of {len(every)} games)")
+
+    # speeds noted: 12-5's keys, one 2.5x the others' speed (a slip a second against one every 2.5)
+    r = run(3, speeds={1: 0.4, 2: 0.4, 3: 1.0})
+    games = [g for v in r.values() for g in v[0]]
+    ok(sorted(games) == sorted(every) and len(games) == len(set(games)), "speeds noted: every game still asked once")
+    big = K.shard_game(biggest())
+    ok(big in r[3][0], "the biggest game goes to the fastest key (part 3), not part 1")
+    secs = {i: v[1] / s for (i, v), s in zip(sorted(r.items()), (0.4, 0.4, 1.0))}
+    ok(r[3][1] > 1.8 * max(r[1][1], r[2][1]), f"the fast key takes the bigger share: {[r[i][1] for i in (1, 2, 3)]} slips")
+    ok(max(secs.values()) <= 1.25 * min(secs.values()), f"the parts finish near together: {[round(secs[i]) for i in (1, 2, 3)]} s")
+    # the slowest part now: before, the slips split evenly, the slow keys took 26 each at 0.4 a second
+    ok(max(secs.values()) < 26 / 0.4, f"the pass is shorter than an even split's {26 / 0.4:.0f} s: {max(secs.values()):.0f} s")
+
+    # one key noted, the others not: they count as it, so the split is even
+    r = run(3, speeds={2: 0.7})
+    loads = sorted(v[1] for v in r.values())
+    ok(loads[-1] - loads[0] <= 12, f"one note only: still near even {loads}")
+
+    # the note itself: too few slips is not noted; a note is averaged with the one before; an old one is not used
+    import json, time
+    d = tempfile.mkdtemp(prefix="kspeed-")
+    os.environ["NBA_DATA_DIR"] = d
+    K.ACCOUNT = "acct09"
+    K.shard_speed_note(10, 5)
+    ok(K.shard_speed() is None, "a pass of 10 slips: not noted")
+    K.shard_speed_note(100, 100)
+    ok(abs(K.shard_speed() - 1.0) < 1e-9, "100 slips in 100 s: 1 a second")
+    K.shard_speed_note(100, 250)
+    ok(abs(K.shard_speed() - 0.7) < 1e-9, f"then 100 in 250 s: averaged to 0.7 ({K.shard_speed()})")
+    ok(os.path.exists(os.path.join(d, "kalshi_speed.acct09.json")), "one file a key and book")
+    with open(os.path.join(d, "kalshi_speed.acct09.json"), "w") as h:
+        json.dump({"rate": 2.0, "at": time.time() - 4 * 86400}, h)
+    ok(K.shard_speed() is None, "a note 4 days old: not used")
+    K.ACCOUNT = ""
+    K.shard_speed_note(50, 50)
+    ok(os.path.exists(os.path.join(d, "kalshi_speed.json")), "the owner's key: kalshi_speed.json")
 
     # one part, or no --shard: everything, unsplit
     import argparse as A

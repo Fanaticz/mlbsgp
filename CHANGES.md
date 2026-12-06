@@ -1,5 +1,47 @@
 # Changes
 
+## 2026-12-06 session (Kalshi group passes: games split by each key's speed, not evenly by slips)
+
+(Max, 12-6, 6:44 PM, a screenshot of Compare at Kalshi 564/582 and Novig 93/252: "Can we check scans? Seems slow")
+
+What the server log said (every `[kalshi] pass` line from 18:30 to 00:45 UTC, 12-5 to 12-6):
+- A Kalshi NBA pass took about 9 minutes, every time, and NFL about 6. Each one waited on its slowest key.
+- The keys don't ask at the same speed. Max's key and Kshock's waited 0 to 80 s on 429s in a pass and asked about a
+  slip a second. Ninja's, Jimmy's and Gordon's waited 1,500 to 7,700 s (20 workers' waits added up), with a 429 on
+  nearly every slip, and asked one every 2.5 s. Kalshi charges their RFQs 100 tokens against a bucket of 100 a second.
+- The split was even by slips, biggest game first to the lowest part number. So part 1 (Ninja) got the 212-slip game
+  and part 2 (Jimmy) the next, about 205 each, while Max's and Kshock's keys had 60 to 130 and were done in 2 to 3
+  minutes. On one pass alone, Max's key asked 308 slips in 315 s.
+- Polymarket NBA (one key): 266 slips in about 1,500 s before the pause. After the pause (00:51) it asked 145 and
+  priced 56; the other 89 needed a new combo, which the pause holds back until Monday 00:00 UTC (last session).
+- Six deploys between 23:53 and 00:34 each restarted every pass. The screenshot was 10 minutes after the last one.
+
+- **`scan_kalshi.py`**: `shard_speed_note(n, seconds)` keeps how many slips a second the key asked
+  (`kalshi_speed[.<account>].json` beside the boards; `polymarket_speed…` for Polymarket's). It is averaged with the
+  last note, not noted for a pass under `SPEED_MIN` (30) slips, and not used after `SPEED_DAYS` (3). `shard_take`
+  writes each part's speed with its games (`{"games", "speed"}`). Each game, biggest first, goes to the part that
+  would be done with it soonest at its own speed. So the biggest game goes to the fastest key. A key with no note
+  counts as the middle of the others, held within 5x of it. With no notes at all, the split is as before. The
+  asking loop is timed (`t_ask` to the end of `pool.map`, not the second go at combos or the Novig tail), and
+  `done` carries `ask_seconds`.
+- **`scan_polymarket.py`**: the same note after its asks, and `ask_seconds` in `done`.
+- **`server.js`** (`startKalshiGroup`): a part's `[kalshi] pass` log line has its own `limits` (`P.limits`), not the
+  last `limits` any part sent (`NV_KLIMIT`, which made every key's line show the same costs). It also logs `ask_seconds`.
+  `NV_KLIMIT` is set as before.
+
+Expected: once each key has a note (its first pass after the deploy), an NBA pass with 12-5's keys should take about
+4 to 5 minutes instead of 9. The biggest game is one key's, so it can't go below that game's time on Max's key.
+
+Checked: `python3 scripts/kalshi_shard_check.py` (ALL SHARD CHECKS PASS; new: with speeds 0.4, 0.4, 1.0 every game
+is still asked once, the biggest goes to the fast key, it takes 43 of 78 slips against 18 and 17, the parts finish
+within 45 s of each other where an even split's slow parts took 65; one key noted alone still splits evenly; a
+10-slip pass is not noted, 1.0 then 0.4 averages to 0.7, a 4-day-old note is not used, the owner's file is
+`kalshi_speed.json`). Also passing: `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`,
+`fetch_pm_check.js`, `scan_hold_check.py`, `poly_week_check.py`, `books_busy_check.py`, `py_compile`.
+Not checked: the real passes. The speeds and the 4 to 5 minutes are from 12-5's logs, not a pass run here. Why the
+cost-100 keys get a 429 on nearly every slip when the pacer (`_turn`) should space them is not looked into. Novig's
+and ProphetX's passes log no line, so how long they take wasn't measured.
+
 ## 2026-12-06 session (Polymarket's week of new combos: counted from Monday, paused when used, 200 kept for Fetch PM)
 
 (Max, 12-6, after Polymarket still said "busy" on Jonah Coleman's NFL slip with the scans paused, and the Scanner tab
