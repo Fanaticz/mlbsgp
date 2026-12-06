@@ -1,3 +1,36 @@
+## 2026-12-06 session (Novig NFL: two players on opposite teams, measured and tested, no board yet)
+
+(Max, 12-6, Rachaad White 10+ rushing yards + Xavier Restrepo 2+ receptions, WAS vs TEN, Novig 4.55x after the fee where
+Hard Rock, Fanatics and BetMGM had +210 to +215: "How could we scan for this type of play"; then "Just test 4 pm games".)
+The Novig NFL board pairs players on one team only (stacks, lines, three legs, teammates). This slip was across the two
+teams. Novig's quote (+395 before the fee) was longer than the two legs unrelated: it priced them at about r -0.25.
+
+- **Measured** (`scripts/nfl_opp_correlations.py`, new → `public/data/nfl_opp_correlations.json`; added to
+  `refresh-data.yml` after the teammates). Ten seasons of nflverse, roles as the teammates have them plus Q (the game's
+  QB). Two players on opposite teams meet once or twice a season, so each leg is cut at the player's own season median
+  (TD at 1+) and the r is the one copula r that reproduces how often both hit across every pair-game of a cell. `r` has
+  the closing spread and total taken out of each stat first; `r_raw` does not. Back + receiver and back + back are also
+  split by the back's team's side of the spread.
+  - A back's rushing yards with the other team's receiver's catches or yards: about unrelated over all games (-0.05 to
+    +0.02 for 13+ carry backs; -0.14 for a 2-to-6-carry back with a 7+ target receiver). When the back's team is
+    favoured by 3.5+: +0.08 to +0.16 for 13+ carry backs. Those split cells are about 900 to 1,900 games each and noisy
+    (a 2-to-6-carry back as a favourite with a 7+ target receiver is -0.37).
+  - Two receivers: -0.07 to +0.05. The two QBs' passing yards +0.13 ± 0.06, passing TDs +0.23 ± 0.08. The two
+    teams' 6+ carry backs' rushing yards -0.16 to -0.20.
+- **Tested on Novig** (`nfl_opp_probe.py` in the skill, new; `--within 4` for the 4 PM games). 117 slips on 8 teams
+  (DEN-MIA, BUF-NE, PHI-ARI, MIN-CAR), all quoted. Each pairing's median EV after the fee was -6% to -10%, and Novig's
+  median implied r sat near ours (back + receiver -0.01 / -0.03, receivers -0.01 / -0.03, QBs +0.06). The spread is wide
+  slip to slip (back + receiver yards -0.21 to +0.25), as with the teammates on 11-28. 9 slips above fair, 4 at +3% or
+  better, all Coleman (DEN, favoured) rushing yards with a MIA receiver: Coleman 77+ rushing + Bell 18+ yards 4.06x,
+  +11.9% (+6.1% at r 0), Coleman 77+ + Douglas 4+ receptions 4.95x, +10.8% (+3.4% at r 0). All four held on two more
+  asks at the same price (EV 0.6 to 0.8 points lower each time as the legs were re-read).
+- **Not built**: no `--kind opp` on the NFL board yet. One slate's four plays came from one back. More slates are
+  needed before deciding.
+
+**Checked**: `python -m py_compile` on both new scripts; the fit run on 2017-2026 (5,126 team-games, 145 rows, 28 s);
+the test run against Novig's live quotes (117 asks, 4 x 2 re-asks). **Not checked**: the split cells' r's out of sample;
+the CI job (it runs the new step on its next refresh).
+
 # Changes
 
 ## 2026-12-06 session (Novig's "Kevin Concepcion" is KC Concepcion)
