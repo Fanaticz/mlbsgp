@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-06 session (Compare's three-leg slips: priced again at their pair r's when a leg moves, not at the old lift)
+
+(Max, 12-6, Isaiah Likely 5+ REC · 50+ YDS · 1+ TD on Compare at fair +362, Kalshi +466 at +22.3%: "Can we check FV.
+Looks high", then "We can't have problems like this")
+
+Since 12-5 Compare prices every leg again each minute and moves the slip's joint with it (`legFair.moveJoint`). Two
+legs: the r that gave the joint, at the new legs. Three legs: the joint scaled by the product of the legs' move, which
+keeps the slip's old lift. Lift is not fixed: it falls as a leg gets more likely. Likely's legs shortened after the
+pass (TD to +259); the slip kept the lift it had at the longer prices, about 2.8x the legs' product, where his r's
+(rec-yds 0.868, rec-TD 0.427, yds-TD 0.410) give 2.35x at -121, -103, +259. Fair +362 should have been +449: EV at
+Kalshi's 5.66x about +3%, not +22%; DK's +425 and Fanatics' +435 below zero. The Bet button sizes off the same
+repriced row (`nvBetRow`), so it staked on the high number too. The Python refresh (`scan.refair`, `scan_kalshi`'s,
+`scan_polymarket`'s) already built a three-leg row again from its `rs`; only legFair.js cut the corner. A three-leg
+slip whose legs lengthened read low the same way. Two-leg slips were right.
+
+The model itself checks out on this slip: P(TD | 5+ rec and 50+ yds) is 0.41 at his r's; every TE game in
+`nfl_correlations.json` with 5+ catches and 50+ yards (331, 2024-2026) had a TD 40% of the time.
+
+- **`legFair.triJoint`, `legFair.triSafe`**: `price.tri_joint` and `scan.tri_safe` in JS (r's shrunk together until
+  possible, never above the tightest pair's joint), kept by legs and r's (up to 5,000).
+- **`legFair.moveJoint`**: three legs with `rs`, not forced, not a double-double (`kind: dd`, a different model):
+  `triSafe(new legs) x row.j / triSafe(old legs)`. Any cut the row carried over the three-way joint (`tri_fix`, a
+  stackline's 0.95) is kept as it was. Anything else moves with its legs, as before.
+- **`scripts/leg_fair_check.js`** 6b: Likely's case. Priced at older legs, refreshed to -121, -103, +259: +449 (the
+  old rule gave about +366); `triJoint` and `triSafe` against `price.py` / `scan.py`'s numbers; a stackline's cut kept;
+  a double-double moved as before.
+
+Checked: `triSafe` matches `scan.tri_safe` to 1e-8 on Likely's legs; `triJoint` matches `price.tri_joint` to 1e-8;
+a 2-million-draw simulation gives 0.1817 for his slip against 0.1823. About 1.5 ms a slip, kept after the first ask.
+`leg_fair_check.js` (44 checks), `leg_fair_e2e.js`, `leg_fair_check.py`, `leg_refresh_e2e.js`,
+`leg_refresh_check.py`: pass.
+Not checked: the slip's leg prices when the Kalshi pass priced it. The +362 was reproduced from assumed older legs
+(0.50, 0.45, 0.22), not the board's own. Not checked on the live server. Bets made since 12-5 on three-leg Compare
+slips whose legs had moved were sized off the old number; they have not been listed.
+
 ## 2026-12-06 session (every Kalshi pass's two minutes before its first ask: 234 s to 82 s here)
 
 (Max, 12-6: told every key's pass spent ~129 s before asking a slip, "Look now")

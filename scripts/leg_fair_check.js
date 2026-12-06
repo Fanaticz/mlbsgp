@@ -84,6 +84,25 @@ const t3 = F.reprice('nba', tri, F.build([{ league: 'kalshinbaall', sport: 'nba'
 near(t3.row.j, 0.3 * 0.4 / 0.5, 1e-12, 'three legs: the joint scaled by the leg\'s move');
 ok(t3.moved.length === 1, 'the three-leg slip\'s moved leg is noted');
 
+// 6b. three legs with their pair r's (Max, 12-6, Isaiah Likely 5+ rec, 50+ yds, TD at +362 on Compare: "Can we check
+// FV. Looks high"): the three-way copula again at the new legs, not the old lift. Priced at longer legs, then the
+// legs shortened to -121, -103, +259: his r's (0.868, 0.427, 0.410) give +449 there; the old rule gave about +366.
+near(F.triJoint([0.5, 0.4, 0.3], 0.5, 0.3, 0.2), 0.11649864, 1e-6, 'triJoint is price.tri_joint (0.11649864 from price.py)');
+const LR = [0.868, 0.427, 0.41], lOld = [0.5, 0.45, 0.22], lNow = [prob(-121), prob(-103), prob(259)];
+near(F.triSafe(lNow, LR), 0.1822963, 1e-6, 'triSafe is scan.tri_safe (0.1822963 from scan.py)');
+const lk3 = { player: 'Isaiah Likely', kind: 'own3', at: t0, rs: LR, tri_fix: 1, j: F.triSafe(lOld, LR), slip_x: 5.66, qk: 1, wager: 250,
+  legs: [{ stat: 'rec', side: 'over', line: 4.5, p: lOld[0] }, { stat: 'yds', side: 'over', line: 49.5, p: lOld[1] }, { stat: 'td', side: 'over', line: 0.5, p: lOld[2] }] };
+const lkLive = F.build([{ league: 'kalshinfl', sport: 'nfl', row: lk3 }]);
+F.addReads(lkLive, { 'nfl|isaiah likely|rec|4.5': { over: lNow[0] }, 'nfl|isaiah likely|yds|49.5': { over: lNow[1] }, 'nfl|isaiah likely|td|0.5': { over: lNow[2] } }, t0 + 60);
+const lr = F.reprice('nfl', lk3, lkLive);
+ok(lr.moved.length === 3, 'all three of Likely\'s legs are repriced');
+near(lr.row.j, F.triSafe(lNow, LR), 1e-9, 'the joint is the three-way copula at the new legs');
+ok(lr.row.fair === 449 && lr.row.ev < 0.05, `+449, EV at 5.66x ${(lr.row.ev * 100).toFixed(1)}% (was +366 and 22%)`);
+const cut = Object.assign({}, lk3, { kind: 'stackline', tri_fix: 0.95, j: 0.95 * F.triSafe(lOld, LR) });
+near(F.moveJoint(cut, lOld, lNow), 0.95 * F.triSafe(lNow, LR), 1e-9, 'a row\'s cut over the three-way joint is kept');
+const dd = Object.assign({}, lk3, { kind: 'dd' });
+near(F.moveJoint(dd, lOld, lNow), Math.min(dd.j * lNow.reduce((x, y) => x * y) / lOld.reduce((x, y) => x * y), Math.min(...lNow)), 1e-12, 'a double-double slip is moved with its legs, as before');
+
 // 7. every leg each minute (leg_refresh.py; Max, 12-5: "What if we just updated every FV every 1 minute?"): its answers
 // are the newest reads (board "live"), a board's later read still wins, and the stored rows are not touched
 const live = F.build([{ league: 'kalshinfl', sport: 'nfl', row: kal }, { league: 'nfl', sport: 'nfl', row: nov }]);
