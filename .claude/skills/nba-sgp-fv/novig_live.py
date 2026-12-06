@@ -442,7 +442,9 @@ class Feed:
             obj = {"v": 1, "gen": self.gen, "markets": f"novig_live_markets.{self.gen}.json" if self.gen else None,
                    "at": now_ms(), "up": self.up, "pid": os.getpid(), "state": self.state,
                    "why": self.why, "watched": len(self.items), "cover": self.cover() if live else {},
-                   "m": {mid: [s["t"], s["bids"]] for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
+                   # each market's bids copied here, under the lock: the reader changes them while the file is
+                   # written, and json.dump then stopped the writer for good ("dictionary changed size", 12-6)
+                   "m": {mid: [s["t"], dict(s["bids"])] for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
             obj["live"] = len(obj["m"])
             self.dirty = False
         self._write("novig_live.json", obj)
@@ -704,8 +706,8 @@ class Feed:
                 if self.dirty or time.time() - self.written >= 2:
                     try:
                         self.write_live()
-                    except OSError as e:
-                        print(f"novig_live: could not write the feed file: {e}", file=sys.stderr, flush=True)
+                    except Exception as e:   # any error, not only a disk one: a dead writer left the file stale until a redeploy
+                        print(f"novig_live: could not write the feed file: {e!r}", file=sys.stderr, flush=True)
                 done.wait(0.5)
         wt = threading.Thread(target=writer, daemon=True)
         wt.start()

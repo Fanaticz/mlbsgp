@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-06 session (the boards slow to answer; the Novig live feed's file stopped)
+
+(Max, 12-6: "I feel like board is slow today. Esp nba")
+
+What Railway showed, 12-6:
+- The server was not short of CPU (about 1 of 8 cores on average over two days) or memory.
+- The Kalshi NBA passes were not slower: 210–245 s a pass at 18:20–18:42 UTC, against 250–510 s on 12-5 at the same
+  hours. Three of the six keys got no slips in each pass (`quoted: 0`) and took about 125 s anyway.
+- The pages were. Between 18:32 and 18:43 UTC, Compare (`/api/nba/best`, two phones, every 4 s while anything scans)
+  answered in about 0.4 s at the median, but at 18:35:19 and 18:42:19–21 a dozen requests on different routes
+  (`best`, `kalshi-positions`, `scanner`, `novig-scan`) all came back together after 4–6 s. That is the server held,
+  and it fell when Kalshi parts ended (18:35:27, 18:42:28).
+- `novig_live.py`'s writer thread died at 17:46 UTC ("RuntimeError: dictionary changed size during iteration") and
+  also on 12-5 at 22:43. With it dead `novig_live.json` is not written again. After 10 s (`novig.LIVE_MAX_AGE_S`) the
+  scans stop trusting it and ask Novig's REST API for every leg instead, until the next redeploy (18:02 this time).
+- ProphetX NBA passes take 32–35 minutes (14:55 and 15:53 UTC). Not changed here.
+
+Changes:
+- `server.js` `nvSaveBoards`: it turned every board of every sport into one JSON at each call (pass start and end, Bet,
+  ↻, Fetch PM, and once a book a row in a Fetch PM's loop). That holds the server while it runs. Now a call asks for
+  a save and one is made at most every 2 s (`NV_SAVE_MS`, `nvSaveBoardsNow`). The boards in memory are as before; only
+  the copy on disk can be up to 2 s behind. On SIGTERM or SIGINT (Railway's redeploy) a save still waiting is written
+  at once before the server exits.
+- `server.js`: `[boards] saved: N MB in M ms` in the log when a save takes over 250 ms, and `[lag] the server was held
+  N ms` when the server is held over a second. These say next time whether the saves were the cause.
+- `novig_live.py` `write_live`: each market's bids are copied under the lock. The reader changes them while the file
+  is written, which is what killed the writer. The writer now catches any error and goes on, not only a disk error.
+
+Checked: `node scripts/kalshi_group_e2e.js`, `kalshi_group_check.js`, `bet_books_e2e.js`, `poly_adopt_e2e.js`,
+`fetch_pm_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `novig_live_server_check.js`, `kalshi_wife_check.js`,
+`kalshi_owner_pool_check.js`, `paper_check.js`, `python3 scripts/novig_live_check.py`, `py_compile`: all PASS.
+`bet_refused_check.js` failed once, then passed three runs in a row with the change; the old code passed once.
+Not checked: that the saves were what held the server. That is a reading of the log's timings, not a measurement;
+the new `[boards]` and `[lag]` lines will show it. The board file's size on the volume is not known here. The
+writer fix was not run against Novig's live websocket.
+
 ## 2026-12-06 session (Doubs 29+ yards: a line that moved)
 
 (Max, 12-6: "Doubs FV wrong", with Compare's Romeo Doubs 29+ YDS + Mack Hollins 26+ YDS at +433 on Novig, +30.8%,

@@ -2781,12 +2781,33 @@ function nvRowOf(league, wide, key) {
   const g = NV_GONE.get(k + '|' + String(key));
   return g && Date.now() - g.at < NV_GONE_MS ? g.row : null;
 }
-function nvSaveBoards() {
+// The boards file is every board of every sport in one JSON. Turning it into text holds the server: nothing else is
+// answered meanwhile. It was done at every call (each pass's start and end, each Bet, ↻ and Fetch PM price, once a
+// book a row in a Fetch PM), so when a few Kalshi parts ended together the pages waited 4–6 s (Max, 12-6: "I feel like
+// board is slow today. Esp nba"; Railway's log at 18:42 UTC: a dozen requests answered together after 4–6 s). Now a
+// call asks for a save, and one is made at most every NV_SAVE_MS (2 s). The boards in memory are as before; only the
+// copy on disk can be up to 2 s behind, and a redeploy's SIGTERM saves first (nvSaveBoardsNow).
+const NV_SAVE_MS = 2000;
+let NV_SAVE_T = null;
+function nvSaveBoardsNow(sync) {
+  if (NV_SAVE_T) { clearTimeout(NV_SAVE_T); NV_SAVE_T = null; }
   if (!NV_SCAN_FILE) return;
-  const out = {};
+  const t0 = Date.now(), out = {};
   for (const [k, b] of NV_BOARDS) out[k] = Object.assign({}, b, { rows: [...b.rows.values()], seen: undefined });
-  nvWriteWhole(NV_SCAN_FILE, JSON.stringify(out));
+  const text = JSON.stringify(out);
+  const ms = Date.now() - t0;
+  if (ms > 250) console.log(`[boards] saved: ${(text.length / 1e6).toFixed(1)} MB in ${ms} ms`);
+  if (sync) { try { const fsx = require('fs'); fsx.writeFileSync(NV_SCAN_FILE + '.tmp', text); fsx.renameSync(NV_SCAN_FILE + '.tmp', NV_SCAN_FILE); } catch (_) {} }
+  else nvWriteWhole(NV_SCAN_FILE, text);
 }
+function nvSaveBoards() {
+  if (!NV_SCAN_FILE || NV_SAVE_T) return;
+  NV_SAVE_T = setTimeout(() => { NV_SAVE_T = null; nvSaveBoardsNow(false); }, NV_SAVE_MS);
+}
+// Railway stops the old server with SIGTERM on a redeploy: a save still waiting is made first.
+for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (NV_SAVE_T) nvSaveBoardsNow(true); process.exit(0); });
+// The server held up for over a second is said in the log, with how long, so a slow spell shows when it happened.
+(() => { let last = Date.now(); setInterval(() => { const now = Date.now(), lag = now - last - 500; last = now; if (lag > 1000) console.log(`[lag] the server was held ${lag} ms`); }, 500).unref(); })();
 try {
   const saved = JSON.parse(require('fs').readFileSync(NV_SCAN_FILE, 'utf8'));
   for (const [k, b] of Object.entries(saved)) {
