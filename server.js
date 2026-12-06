@@ -3792,7 +3792,7 @@ function nvTabState(name, wide, acct) {
   if (KA.enabled) t.group = true;   // the page's Group link (the owner's invites, before anyone has joined)
   if (KA.count() && NV_COMBO_CAP[book]) {
     const cap = NV_COMBO_CAP[book], by = book === 'polymarket' ? nvCreated().byPoly : nvCreated().byAcct;
-    const pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerKeyed(), book), next = nvPassAccts(book, 1);
+    const pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerPooled(), book), next = nvPassAccts(book, 1);
     Object.assign(t, { created: pool.reduce((s, a) => s + (by[a.id] || 0), 0), cap: cap * pool.length, keys: pool.length,
                        mine: acct && pool.some(a => a.id === acct.id) ? { created: by[acct.id] || 0, cap } : null,
                        split: next.map(a => a.name) });   // the keys the next pass is split between
@@ -3876,6 +3876,11 @@ const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname
 if (KA.alt) console.log('[kalshi] second account for the Bet button: ' + KA.alt.name);
 console.log(`[kalshi] group: ${KA.enabled ? 'on' : 'off, ' + KA.vaultWhy}; ${KA.count()} member(s)`);
 const nvOwnerKeyed = () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim());
+// Is the owner's Kalshi key one the scans run on? Not once the owner has taken it out of the pool on the Group page
+// (Max, 12-6: "Turn my scans off too. Just use the ones that have been added"; "For Kalshi"): the passes and the
+// price asks then run on the members' pooled keys. It stays in while no member's key is in the pool, so the boards
+// are never left with no key at all. Polymarket's pool is not changed by it.
+const nvOwnerPooled = () => nvOwnerKeyed() && (KA.ownerPool() || !KA.pool(false, 'kalshi').length);
 // A child process asking Kalshi as this account: its environment (the owner's is the server's own), or null when a
 // member's key can't be read.
 const nvAcctEnv = (acct, extra) => { const e = KA.env(acct || KA.owner); return e ? Object.assign(e, extra || {}) : null; };
@@ -3883,7 +3888,7 @@ const nvAcctEnv = (acct, extra) => { const e = KA.env(acct || KA.owner); return 
 // Auto-scan). The owner's when there is no member.
 const nvPassAcct = (room, book) => (!KA.count() ? KA.owner : book === 'polymarket'
   ? KA.pick(nvCreated().byPoly, NV_COMBO_CAP.polymarket, nvPolyKeyed(), room || 0, 'polymarket')
-  : KA.pick(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerKeyed(), room || 0));
+  : KA.pick(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerPooled(), room || 0));
 // The keys a price-only ask runs on (a row's ↻, Fetch all 4 books, rescans, the Pikkit button's ↻; Max, 12-4: "why
 // can't fetch all 4 books use everyone's keys?"): nothing is bought, so any key gives the same price. Kalshi's from
 // the pooled key with the most of its week left, Polymarket's from the pooled Polymarket key with the most left (a
@@ -3903,7 +3908,7 @@ function nvPriceEnv(acct) {
 // is split between. The owner's alone when there is no member.
 const nvPassAccts = (book, room) => (!KA.count() ? [KA.owner] : book === 'polymarket'
   ? KA.pickAll(nvCreated().byPoly, NV_COMBO_CAP.polymarket, nvPolyKeyed(), room || 0, 'polymarket')
-  : KA.pickAll(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerKeyed(), room || 0));
+  : KA.pickAll(nvCreated().byAcct, NV_COMBO_CAP.kalshi, nvOwnerPooled(), room || 0));
 // May this caller stop this pass? Anyone, as before, when there is no member; else the one who started it, or the owner.
 const nvMayStop = (R, acct) => !KA.count() || !R || !R.own || (!!acct && (acct.owner || (!!R.by && R.by === acct.id)));
 // Wrong passcodes are counted per caller address and per passcode: after 5 in 15 minutes that
@@ -4292,7 +4297,7 @@ function nvRunInfo(R, acct) {
 // A Kalshi group: a book's week across the pooled keys (as the scanner tabs' line), or null.
 function nvPoolWeek(book) {
   if (!KA.count() || !NV_COMBO_CAP[book]) return null;
-  const by = book === 'polymarket' ? nvCreated().byPoly : nvCreated().byAcct, pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerKeyed(), book);
+  const by = book === 'polymarket' ? nvCreated().byPoly : nvCreated().byAcct, pool = KA.pool(book === 'polymarket' ? nvPolyKeyed() : nvOwnerPooled(), book);
   return { created: pool.reduce((t, a) => t + (by[a.id] || 0), 0), cap: NV_COMBO_CAP[book] * pool.length, keys: pool.length };
 }
 function nvScannerState(acct) {
@@ -4874,8 +4879,18 @@ app.get('/api/kalshi/group/members', (req, res) => {
   if (!acct) return;
   const C = nvCreated();
   res.json({ enabled: KA.enabled, cap: NV_COMBO_CAP.kalshi, polyCap: NV_COMBO_CAP.polymarket,
-    owner: { id: 'owner', name: KA.owner.name, keyOk: nvOwnerKeyed(), polyOk: nvPolyKeyed(), created: C.byAcct.owner || 0, polyCreated: C.byPoly.owner || 0 },
+    owner: { id: 'owner', name: KA.owner.name, keyOk: nvOwnerKeyed(), pool: KA.ownerPool(), pooled: nvOwnerPooled(), polyOk: nvPolyKeyed(), created: C.byAcct.owner || 0, polyCreated: C.byPoly.owner || 0 },
     members: KA.list(C.byAcct).map(m => Object.assign(m, { polyCreated: C.byPoly[m.id] || 0 })) });
+});
+// POST /api/kalshi/group/owner-pool { pool } — the owner's own Kalshi key in or out of the scans' pool.
+app.post('/api/kalshi/group/owner-pool', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const acct = nvOwnerAuth(req, res);
+  if (!acct) return;
+  KA.setOwnerPool(!!(req.body || {}).pool);
+  NV_CREATED.at = 0;
+  console.log('[kalshi] group: the owner\'s Kalshi key is ' + (KA.ownerPool() ? 'in' : 'out of') + ' the scans\' pool');
+  res.json({ pool: KA.ownerPool(), pooled: nvOwnerPooled() });
 });
 // DELETE /api/kalshi/group/members/:id — the owner takes a member out (their keys are deleted).
 app.delete('/api/kalshi/group/members/:id', (req, res) => {

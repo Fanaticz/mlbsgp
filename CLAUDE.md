@@ -81,6 +81,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | --- | --- |
 | Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos) |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
+| The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |

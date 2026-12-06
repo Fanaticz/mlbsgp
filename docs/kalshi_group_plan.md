@@ -16,7 +16,7 @@ is updating the board, that can only be a good thing").
 2. **Scans are pooled and split.** A group tab's pass (Kalshi NBA, Kalshi NFL, Polymarket NBA,
    Polymarket NFL; Fetch or Auto-scan) is split between every key in the pool, one process a key,
    so no game is asked from two keys. A single board's pass runs on the key with the most of its
-   week left. A member can leave their key out of the pool. A combo any key has made is never made
+   week left. A member can leave their key out of the pool. So can the owner, for Kalshi (12-6, the Group page). A combo any key has made is never made
    again by another.
 3. **The board is shared and only grows.** A Fetch, anyone's, adds slips and prices them again.
    It isn't emptied at the start, so someone else's Fetch never empties your list. A slip a pass

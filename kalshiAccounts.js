@@ -24,8 +24,8 @@ function create(opts) {
   const vaultWhy = enabled ? '' : !vault ? 'KALSHI_VAULT_KEY is not set on the server'
     : `KALSHI_VAULT_KEY is too short (${vault.length} character${vault.length === 1 ? '' : 's'}; it needs 16 or more)`;
   const vkey = enabled ? crypto.scryptSync(vault, 'kalshi-members-vault', 32) : null;
-  let S = { members: [], invites: [], alt: null };
-  try { if (file) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.members)) S = { members: d.members, invites: Array.isArray(d.invites) ? d.invites : [], alt: d.alt || null }; } } catch (_) { /* none yet */ }
+  let S = { members: [], invites: [], alt: null, ownerPool: true };
+  try { if (file) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.members)) S = { members: d.members, invites: Array.isArray(d.invites) ? d.invites : [], alt: d.alt || null, ownerPool: d.ownerPool !== false }; } } catch (_) { /* none yet */ }
   const PASS = new Map();   // sha256(passcode) -> member id, for passcodes already checked (scrypt is slow; pages poll)
   const save = () => {
     if (!file) return;
@@ -213,6 +213,11 @@ function create(opts) {
     for (const m of S.members) if (m.pool && !!open(m.key) && (book !== 'polymarket' || !!open(m.poly))) out.push(pub(m));
     return out;
   }
+  // The owner's Kalshi key in the pool (Max, 12-6: "Turn my scans off too. Just use the ones that have been added",
+  // "For Kalshi"): off, the Kalshi passes and price asks run on the members' pooled keys only. The owner's bets stay
+  // on the owner's key. Kept with the members.
+  const ownerPool = () => S.ownerPool !== false;
+  function setOwnerPool(v) { S.ownerPool = !!v; save(); }
   // The pool's key with the most of its week left, or null. room: what it must have left (Auto-scan's margin).
   function pick(counts, cap, ownerKeyed, room, book) {
     let best = null, left = -Infinity;
@@ -229,7 +234,7 @@ function create(opts) {
   const pickAll = (counts, cap, ownerKeyed, room, book) => pool(ownerKeyed, book).map(a => ({ a, left: cap - ((counts || {})[a.id] || 0) }))
     .filter(x => x.left >= (room || 0)).sort((x, y) => y.left - x.left || (x.a.id < y.a.id ? -1 : 1)).map(x => x.a);
 
-  return { enabled, vaultWhy, owner, alt, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
+  return { enabled, vaultWhy, owner, alt, ownerPool, setOwnerPool, identify, passWhy, keyWhy, polyWhy, hasPoly, pickAll, invite, inviteName, join, list, update, remove, betOff, setBetOff,
            env, pool, pick, nameOf, byId: id => pub(byId(id)), count: () => S.members.length, ID_RE, _state: () => S };
 }
 

@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-06 session (the owner's Kalshi key out of the scans' pool)
+
+(Max, 12-6: "Turn my scans off too. Just use the ones that have been added"; "For Kalshi")
+
+The owner's Kalshi key was always in the pool. It now has the switch a member's key has.
+- **`kalshiAccounts.js`** (`ownerPool`, `setOwnerPool`): kept in `kalshi_members.json` (`ownerPool`, on when not said).
+- **`server.js`** (`nvOwnerPooled`, used by `nvPassAcct`, `nvPassAccts`, `nvTabState`, `nvPoolWeek` for Kalshi;
+  `POST /api/kalshi/group/owner-pool { pool }`, owner only): off, the Kalshi passes (Fetch, Auto-scan) and the
+  price-only asks (a row's refresh, Fetch all 4 books, rescans) run on the members' pooled keys alone, and the tab's
+  line counts those keys. The owner's Bet, positions and results stay on the owner's key. While no member's key is in
+  the pool the owner's is used after all, so the boards are never left with no key. Polymarket's pool is unchanged.
+  With no member nothing changes.
+- **`public/kalshi_group.html`** (`ownerPage`): the owner's row of the Members table has the "In pool" checkbox.
+- It starts **on**, as before: untick it on the Group page to turn the owner's scans off.
+
+**Checked:** `node scripts/kalshi_owner_pool_check.js` (new; a real `server.js` on the stand-in scripts with one
+member: in the pool a Fetch ran on both keys; out of it the Fetch and the owner's row refresh ran on the member's key
+alone, the owner's Bet on the owner's key; the switch outlived a restart; a member's press is refused; with the
+member's key out too the owner's was used), `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`node scripts/kalshi_wife_check.js`, `node scripts/bet_books_e2e.js`, `node scripts/fetch_pm_check.js`,
+`node scripts/poly_adopt_e2e.js`, `python3 scripts/kalshi_shard_check.py`: all pass.
+**Not checked:** the Group page's checkbox in a browser; the live server with the five real keys.
+
 ## 2026-12-06 session (Wife button: Kalshi bets on a second account)
 
 (Max, 12-6: "my wife wants me to set up her on the scanner too so we are going to add that. I want access to both so

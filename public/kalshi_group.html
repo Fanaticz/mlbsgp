@@ -133,7 +133,7 @@ async function ownerPage(me) {
   const line = (m, own) => `<tr><td><b>${esc(m.name)}</b>${own ? ` <span class="muted">(owner)</span>` : ""}</td>
     <td class="${m.keyOk ? "ok" : "no"}">${m.keyOk ? "OK" : "can’t read"}</td>
     <td>${m.polyOk ? `<span class="ok">yes</span>` : `<span class="muted">no</span>`}</td>
-    <td>${own ? "yes" : m.pool ? "yes" : `<span class="muted">no</span>`}</td>
+    <td>${own ? `<label title="Off: Kalshi scans and price asks run on the members’ keys only. Your bets stay on your own key."><input type="checkbox" id="opool" ${m.pool ? "checked" : ""} /> ${m.pool ? "yes" : m.pooled ? "no (in until a member’s key is)" : "no"}</label>` : m.pool ? "yes" : `<span class="muted">no</span>`}</td>
     <td>${num(m.created)} / ${num(cap)}</td>
     <td>${own ? "" : day(m.joined)}</td>
     <td>${own ? "" : `<button type="button" class="bad" data-rm="${esc(m.id)}" data-name="${esc(m.name)}">Remove</button>`}</td></tr>`;
@@ -150,6 +150,12 @@ async function ownerPage(me) {
     if (!r2.ok) return msg(m, r2.j.error || "error " + r2.status);
     msg(m, `Invite for ${r2.j.name}, good until ${new Date(r2.j.until).toLocaleString()}. Only this page shows the link, so copy it now:`, true);
     document.getElementById("ilink").innerHTML = `<div class="link">${esc(location.origin + r2.j.link)}</div>`;
+  };
+  // The owner's own Kalshi key in or out of the scans' pool (Max, 12-6: "Turn my scans off too. Just use the ones that have been added")
+  document.getElementById("opool").onchange = async e => {
+    const r2 = await api("POST", "/api/kalshi/group/owner-pool", { pool: e.target.checked });
+    if (!r2.ok) return msg(document.getElementById("rmm"), r2.j.error || "error " + r2.status);
+    ownerPage(me);
   };
   app.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
     if (!confirm(`Remove ${b.dataset.name}? Their keys are deleted from the server.`)) return;
