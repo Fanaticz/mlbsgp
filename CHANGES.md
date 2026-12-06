@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-06 session (the owner's Kalshi key off the scans by default)
+
+(Max, 12-6: "Keep owner (me) off scans. And wife")
+
+The Group page's switch (12-6, `setOwnerPool`) was on: every Kalshi NBA pass today had an "Owner" part (6,539 of the
+day's slips asked on Max's key). `kalshiAccounts.js`: the owner's key is now out of the scans unless the owner turns it
+on. The choice is kept as `ownerScans` (default off). The `ownerPool: true` saved before was the old default, not a
+choice, so it is not read. As before, the owner's key is still used when no member's key is in the pool, so a server
+with no group behaves as it did. The owner's Bets stay on the owner's key.
+The wife's key (`KALSHI_WIFE_*`, `alt`) was never in the pool (`pool()` is the owner and the members only), so
+nothing changed for it.
+
+Today's per-key stats from Railway's log (Kalshi parts 12:00–18:45 UTC), for "are we being flagged":
+Owner 6,539 asked / 48 no maker answered; Johnny 5,450 / 0; Ninja 1,746 / 53; Gordon 1,358 / 0; Kshock 819 / 0;
+Jimmy 111 / 0. Makers took about 3.3 s to answer on every key. This shows no key being refused or answered
+differently. It does not show whether the prices differ between keys: no slip was asked on two keys at once.
+
+`scripts/kalshi_owner_pool_check.js`: the key starts out, a Fetch runs on the member's key alone, the owner can put it
+in. `scripts/kalshi_group_e2e.js`: the owner puts their key in before the three-key split.
+Checked: `kalshi_owner_pool_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `kalshi_wife_check.js`,
+`bet_books_e2e.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`: all PASS.
+Not checked: the live server after the deploy (its log should say "the owner's Kalshi key is out of the scans' pool"
+only on a switch; the next passes should have no "Owner" part).
+
 ## 2026-12-06 session (the boards slow to answer; the Novig live feed's file stopped)
 
 (Max, 12-6: "I feel like board is slow today. Esp nba")

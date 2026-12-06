@@ -61,8 +61,13 @@ async function fetchTab() {
     let r = await call('POST', '/api/kalshi/group/join', null, { code: inv.j.code, name: 'kshock', pass: MEM, keyId: 'KEY-AAAA-1111', pem: PEM });
     ok(r.s === 200 && r.j.member, 'kshock joins with a key of his own');
     r = await call('GET', '/api/kalshi/group/members', OWNER);
-    ok(r.j.owner && r.j.owner.pool === true && r.j.owner.pooled === true, 'the owner\'s key starts in the pool, as before');
+    // (Max, 12-6: "Keep owner (me) off scans": out unless the owner turns it on)
+    ok(r.j.owner && r.j.owner.pool === false && r.j.owner.pooled === false, 'the owner\'s key starts out of the pool');
     let f = await fetchTab();
+    ok(f.kids.length === 1 && f.kids[0] === 'KEY-AAAA-1111', 'out of it from the start: a Fetch runs on the member\'s key alone (' + f.kids.join(', ') + ')');
+    r = await call('POST', '/api/kalshi/group/owner-pool', OWNER, { pool: true });
+    ok(r.s === 200 && r.j.pool === true && r.j.pooled === true, 'the owner can put it in');
+    f = await fetchTab();
     ok(f.kids.includes('OWNERKEY-1234') && f.kids.includes('KEY-AAAA-1111'), 'in the pool: a Fetch runs on both keys (' + f.kids.join(', ') + ')');
 
     r = await call('POST', '/api/kalshi/group/owner-pool', MEM, { pool: false });

@@ -99,6 +99,9 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(r.s === 403, 'an owner-only route (the bet database) is refused to a member');
 
     // ---- 3. a group Fetch: split across the three pooled keys ----
+    // (the owner's key is out of the scans unless turned on, Max 12-6: "Keep owner (me) off scans"; on here, for three keys)
+    r = await call('POST', '/api/kalshi/group/owner-pool', OWNER, { pool: true });
+    ok(r.s === 200 && r.j.pool === true, 'the owner puts their key in the scans');
     fs.writeFileSync(LOG, '');
     r = await tab('kshock-pass', '&now=1');
     ok(r.s === 200, 'kshock presses Fetch');
