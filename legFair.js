@@ -160,6 +160,34 @@ function joint(r, a, b) {
 const american = p => (p >= 0.5 ? Math.round(-100 * p / (1 - p)) : Math.round(100 * (1 - p) / p));
 const prob = o => (o > 0 ? 100 / (o + 100) : -o / (-o + 100));
 
+// Three legs (price.tri_joint): P(all three hit) under a Gaussian copula, the first leg integrated out (Simpson) and
+// joint() for the other two at each value.
+function triJoint(ps, rab, rac, rbc) {
+  const a = nppf(1 - ps[0]), b = nppf(1 - ps[1]), c = nppf(1 - ps[2]);
+  const sy = Math.sqrt(1 - rab * rab), sz = Math.sqrt(1 - rac * rac), rc = (rbc - rab * rac) / (sy * sz);
+  const n = 200, hi = Math.max(a, 0) + 9, step = (hi - a) / n;
+  let tot = 0;
+  for (let i = 0; i <= n; i++) {
+    const x = a + i * step, h = (b - rab * x) / sy, k = (c - rac * x) / sz;
+    const up = joint(rc, ncdf(-h), ncdf(-k));
+    tot += Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI) * up * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2);
+  }
+  return tot * step / 3;
+}
+// scan.tri_safe: three pair r's shrunk together until they are a possible set; never above the tightest pair's joint.
+// Kept by legs and r's (a page asks for the same rows every few seconds; the legs move once a minute at most).
+const TRI_MEMO = new Map();
+function triSafe(ps, rs) {
+  const key = ps.join(',') + '|' + rs.join(',');
+  if (TRI_MEMO.has(key)) return TRI_MEMO.get(key);
+  let [rab, rac, rbc] = rs.map(Number);
+  while (1 + 2 * rab * rac * rbc - rab * rab - rac * rac - rbc * rbc < 0.02) { rab *= 0.97; rac *= 0.97; rbc *= 0.97; }
+  const j = Math.min(triJoint(ps, rab, rac, rbc), joint(rab, ps[0], ps[1]), joint(rac, ps[0], ps[2]), joint(rbc, ps[1], ps[2]));
+  if (TRI_MEMO.size > 5000) TRI_MEMO.clear();
+  TRI_MEMO.set(key, j);
+  return j;
+}
+
 // The slip's joint at the new leg chances, moved as scan.refair moves a refreshed row's.
 function moveJoint(row, old, now) {
   const j = Number(row.j), lo = Math.min(...now);
@@ -170,7 +198,19 @@ function moveJoint(row, old, now) {
     for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (joint(mid, old[0], old[1]) < j) a = mid; else b = mid; }
     return joint((a + b) / 2, now[0], now[1]);
   }
-  // three legs or more: the joint moved with its legs (scan.refair's own rule for a shape it can't rebuild)
+  // Three legs with their pair r's (rs): the same three-way joint at the new legs, times whatever cut the row carried
+  // over it (its joint over the three-way joint at its old legs: tri_fix, a stackline's 0.95). Max, 12-6, on Isaiah
+  // Likely 5+ rec, 50+ yds, TD at +362 on Compare: "Can we check FV. Looks high". Scaling the joint by the legs' move
+  // kept the old lift: the TD leg shortened and the slip kept the lift it had at the longer price, +362 where its
+  // r's give +449. A double-double slip (kind dd) is not a three-way copula: moved with its legs as before.
+  if (now.length === 3 && !row.forced && row.kind !== 'dd' && Array.isArray(row.rs) && row.rs.length === 3 &&
+      row.rs.every(r => Number.isFinite(Number(r)) && Math.abs(r) < 1)) {
+    try {
+      const was = triSafe(old, row.rs), at = triSafe(now, row.rs);
+      if (was > 0 && at > 0) return Math.min(at * j / was, lo);
+    } catch (_) { /* moved with its legs, below */ }
+  }
+  // otherwise: the joint moved with its legs (scan.refair's own rule for a shape it can't rebuild)
   return Math.min(j * now.reduce((x, y) => x * y, 1) / old.reduce((x, y) => x * y, 1), lo);
 }
 
@@ -209,4 +249,4 @@ function reprice(sport, row, idx) {
   return { row: out, moved };
 }
 
-module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, moveJoint };
+module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, moveJoint };
