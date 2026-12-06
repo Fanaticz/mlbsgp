@@ -737,7 +737,12 @@ def ask(c, stake):
     c.pop("offers", None)   # a row priced again carries the last pass's count: none until this ask has one
     c.pop("offer_list", None)
     c.pop("quotes", None)
-    body = {"marketLines": [{"sportEventId": c["event"], "marketId": L["market"],
+    # The event id as a number: ProphetX answers a 400 "invalid_params" to one sent as text. Its NFL lookups keep it
+    # as text ("event": str(eid)); the boards turned it back with int(), Fetch PM's NFL slips did not (Max, 12-6:
+    # "Why do none of these have PX??": every NFL slip Fetch PM built for ProphetX was that 400, "won't combine").
+    ev = c["event"]
+    ev = int(ev) if isinstance(ev, str) and ev.isdigit() else ev
+    body = {"marketLines": [{"sportEventId": ev, "marketId": L["market"],
                              "outcomeId": L.get("outcome") or (OVER if L["side"] == "over" else UNDER),
                              "lineId": L["id"], "line": L.get("qline", L["line"])} for L in c["legs"]], "stake": stake}
     best, why = None, "no maker answered"

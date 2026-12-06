@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-06 session (Fetch PM's ProphetX NFL asks: the game id sent as a number)
+
+(Max, 12-6, a Kalshi Cousins 34+ PASS ATT · CAR +6.5 slip with ProphetX a dash: "Why do none of these have PX??")
+
+Two reasons, one a bug:
+- **Never asked.** A Kalshi pass asks Novig for each slip beside its own price, not ProphetX. ProphetX's price for a
+  Kalshi slip comes only from Fetch PM, or from the ProphetX NFL board (Fetch only) when it built the same slip. The
+  Cousins slips had neither: the panel's dash with no time under it is "not asked yet". Unchanged.
+- **Asked, always a 400.** Every NFL slip Fetch PM built for ProphetX tonight came back "won't combine these legs (400:
+  invalid_params)": Diggs, Waddle, Coleman, any mix of props and game lines. ProphetX's NFL readers (`px_nfl_props`,
+  `px_nfl_games`, the NHL ones) keep each row's event id as text (`str(eid)`). The boards turn it back
+  (`nfl_candidates`: `int(c["event"])`); `scan_books.on_prophetx` handed the text on, and ProphetX refuses a text
+  `sportEventId`. NBA was fine: `px_lines` keeps it as a number. Now `scan_prophetx.ask` sends a numeric id as a
+  number, whoever built the slip. ProphetX's NBA, NFL and NHL boards send what they did before.
+
+Checked: new `python3 scripts/px_event_check.py` (ALL PX EVENT CHECKS PASS: the Cousins slip read through Fetch PM's
+ProphetX path, its attempts Over and CAR's side of the spread on their own quote lines, the id sent as a number and
+priced; a number unchanged). Without the fix the same check ends in the log's own words, "won't combine these legs
+(400: ... invalid_params ...)". Also passing: `books_busy_check.py`, `leg_fair_check.py`, `py_compile`.
+Not checked: ProphetX's live answer. That the text id is what it refused is read off the code and the log (every NFL
+lookup a 400, every NBA one and every board's ask priced), not off a request from here. The next Fetch PM on an NFL
+slip will tell.
 ## 2026-12-06 session (Compare's three-leg slips: priced again at their pair r's when a leg moves, not at the old lift)
 
 (Max, 12-6, Isaiah Likely 5+ REC · 50+ YDS · 1+ TD on Compare at fair +362, Kalshi +466 at +22.3%: "Can we check FV.
