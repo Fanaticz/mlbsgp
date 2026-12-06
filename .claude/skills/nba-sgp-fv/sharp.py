@@ -36,6 +36,12 @@ The note names the books (note["nm"]), for the page: "books -128 (FD, Pinny, DK)
 
 A leg is matched on the player's name, the stat and the exact line. Read once a league and
 kept CACHE_S on disk (a refresh is a process of its own). SHARP_BLEND=0 turns it all off.
+
+Two checks for a line that moved (Max, 12-6, Doubs 29+ receiving yards at +103 with the books on 19.5 and 20.5):
+  moved     Pikkit's read of a player can be 45 minutes old. Where Pinnacle's or FanDuel's own feed is newer and
+            has that book on other lines of the stat, Pikkit's read of the stat is left out.
+  shifted   an NFL yards leg no book posts: each book's nearest line carried to the leg's on nfl_shift's curve.
+            Where that is over GAP from the exchanges', the leg takes the lower of the two (note["shift"], warn).
 """
 import concurrent.futures
 import json
@@ -66,6 +72,8 @@ PK_URL, PK_KEY = os.environ.get("SHARP_PK_URL"), os.environ.get("SHARP_PK_KEY")
 PK_WAIT = 8000   # ms a price waits on Pikkit for a player it hasn't read (once a player)
 PK_SLOW = {"n": 0}   # answers that came back unread: past 3 in a process, it stops waiting (Pikkit slow or down)
 _PKM, _PK_NAMES = {}, {}   # norm(name) -> (when asked, {stat: {line: {book: [q over, q under]}}} or None); book -> its name
+_PK_AT = {}    # norm(name) -> when the server read him off Pikkit (seconds): its answer can be up to 45 minutes old
+_AT = {}       # (league, norm(name), book) -> when Pinnacle's or FanDuel's own feed read him (seconds)
 PIN_LEAGUE = {"nba": 487, "nfl": 889}
 PIN_STATS = {"nba": {"Points": "pts", "Rebounds": "reb", "Assists": "ast", "Threes Made": "tpm", "3 Point FG": "tpm",
                      "Pts & Rebs & Asts": "pra", "Pts+Rebs+Asts": "pra"},
@@ -225,6 +233,7 @@ def load(league, name=None):
         if lg != league or "players" not in v or now - v["at"] > OLD_S:   # an old read is not a price
             continue
         for nm, stats in v["players"].items():
+            _AT[(league, nm, book)] = max(v["at"], _AT.get((league, nm, book), 0))
             for stat, lines in stats.items():
                 for line, pair in lines.items():
                     out.setdefault(nm, {}).setdefault(stat, {}).setdefault(line, {})[book] = pair
@@ -260,6 +269,8 @@ def pikkit(name, league):
             got = {st: {str(float(ln)): {b: q for b, q in bk.items() if b not in EXCH} for ln, bk in ls.items()}
                    for st, ls in j["lines"].items()}
             _PK_NAMES.update(j.get("names") or {})
+            if j.get("at"):
+                _PK_AT[nm] = float(j["at"]) / 1000
     except Exception as e:  # noqa: BLE001  the server being busy must not stop a price
         ERRORS["pikkit"] = f"{type(e).__name__}: {e}"[:160]
     _PKM[nm] = (time.time(), got)
@@ -272,11 +283,27 @@ def _all(name, stat, league):
     nm = novig.norm(name)
     own = (load(league, nm).get(nm) or {}).get(stat, {})
     pk = pikkit(name, league).get(stat, {})
+    if pk and moved(league, nm, own, pk):
+        pk = {}
     out = {ln: dict(bk) for ln, bk in pk.items()}
     for ln, bk in own.items():
         for b, q in bk.items():
             out.setdefault(ln, {}).setdefault(b, q)
     return out
+
+
+def moved(league, nm, own, pk):
+    """True where Pikkit's read of a stat is older than Pinnacle's or FanDuel's own feed and that feed has the book
+    on other lines now: the line moved since Pikkit was read, so none of that read's books are a price on it (Max,
+    12-6, Doubs 29+ receiving yards: Pikkit's books on 28.5 at +100, read before his line went to 19.5 at FanDuel and
+    20.5 at Pinnacle; the leg priced at +103 with FanDuel's own 30+ at +172)."""
+    at = _PK_AT.get(nm)
+    for b in ("pin", "fd"):
+        mine = {ln for ln, bk in own.items() if b in bk}
+        theirs = {ln for ln, bk in pk.items() if b in bk}
+        if mine and theirs and not theirs & mine and (at is None or _AT.get((league, nm, b), 0) > at):
+            return True
+    return False
 
 
 def book_name(b):
@@ -303,6 +330,13 @@ def blend(fo, fu, name, stat, line, league=None):
     got = {b: q for b, q in got.items() if b not in EXCH and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1}
     if not got:
         near = nearest(name, stat, line, league) if fo is not None else {}
+        chk = shifted(name, stat, line, league) if fo is not None and 0 < fo < 1 else None
+        if chk and (abs(fo - chk["bk"]) > GAP or (fu is not None and abs(fu - chk["bu"]) > GAP)):
+            # the books' lines, carried to the leg's, are over GAP from the exchanges': priced at the lower of the
+            # two on each side, as a line the books post is (blend's warn), and flagged
+            nm = {b: book_name(b) for b in set(near) | set(chk["from"])}
+            return (min(fo, chk["bk"]), None if fu is None else min(fu, chk["bu"]),
+                    {"ex": round(fo, 4), "warn": True, "near": near, "shift": chk, "nm": nm})
         return fo, fu, ({"warn": False, "near": near, "nm": {b: book_name(b) for b in near}} if near else None)
     # every book alike: the books' fair value is the average of each one's own (Max, 12-3: "just do average FV")
     w = W_BOOKS if len(got) > 1 else W_ONE
@@ -323,6 +357,35 @@ def blend(fo, fu, name, stat, line, league=None):
 
 
 NEAR = 3.0   # how far from the leg's line a book's line is still shown beside it (nearest)
+
+
+def shifted(name, stat, line, league=None):
+    """The books' chance on a yards leg's own line where none posts it: each book's line nearest the leg's, its
+    fair value carried to the leg's line on nfl_shift's curve, the books averaged. {"bk": Over, "bu": Under,
+    "from": {book: {"line", "fv": [Over, Under] on its own line]}}, or None (not a yards stat, no book on the stat).
+    Only a check on the exchanges' price, never blended in (Max, 12-6, Doubs 29+ receiving yards: Novig's book on
+    28.5 near even after the books had gone to 19.5 and 20.5, where 29+ is about +190)."""
+    import nfl_shift
+    league = league or league_of(stat)
+    if not ON or league != "nfl" or stat not in nfl_shift.CV or line is None:
+        return None
+    try:
+        ls = _all(name, stat, league)
+    except Exception:  # noqa: BLE001
+        return None
+    each = {}
+    for ln, bk in ls.items():
+        d = abs(float(ln) - float(line))
+        for b, q in bk.items():
+            if b not in EXCH and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1 and float(ln) > 0 and \
+                    (b not in each or d < abs(each[b]["line"] - float(line))):
+                f = sgp.devig_worst(q[0], q[1])
+                each[b] = {"line": float(ln), "fv": [round(f[0], 4), round(f[1], 4)]}
+    if not each:
+        return None
+    o = [nfl_shift.over(stat, e["line"], e["fv"][0], float(line)) for e in each.values()]
+    u = [1 - nfl_shift.over(stat, e["line"], 1 - e["fv"][1], float(line)) for e in each.values()]
+    return {"bk": round(sum(o) / len(o), 4), "bu": round(sum(u) / len(u), 4), "from": each}
 
 
 def nearest(name, stat, line, league=None):

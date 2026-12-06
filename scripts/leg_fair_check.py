@@ -484,5 +484,27 @@ ok(rowc == nvrow, "no feed: the row is Novig's as it was")
 sharp.blend = real_blend
 os.rmdir(LIVE)
 
+# A line that moved (Max, 12-6, Doubs 29+ receiving yards at +103 with the books on 19.5 and 20.5), books stood in for
+saved = (sharp.ON, sharp.load, sharp.pikkit, dict(sharp._PK_AT), dict(sharp._AT))
+try:
+    sharp.ON = True
+    own = {"19.5": {"fd": [0.53, 0.53]}, "20.5": {"pin": [0.524, 0.524]}}
+    pk = {"28.5": {"fd": [0.51, 0.51], "pin": [0.51, 0.51], "dk": [0.52, 0.5]}}
+    sharp.load = lambda league, name=None: {"romeodoubs": {"yds": own}}
+    sharp.pikkit = lambda name, league: {"yds": pk}
+    sharp._PK_AT["romeodoubs"], sharp._AT[("nfl", "romeodoubs", "fd")] = 100.0, 200.0
+    ok(sharp.lines("Romeo Doubs", "yds", 28.5, "nfl") == {}, "Pikkit read before FanDuel's feed moved the line: left out")
+    fo, fu, note = sharp.blend(0.49, 0.49, "Romeo Doubs", "yds", 28.5, "nfl")
+    ok(note and note["warn"] and note["shift"] and 0.3 < fo < 0.38, f"29+ off books on 19.5 / 20.5: about +190 ({fo:.3f})")
+    fo2, _, note2 = sharp.blend(0.35, 0.64, "Romeo Doubs", "yds", 28.5, "nfl")
+    ok(note2 is None and fo2 == 0.35, "an exchange price that agrees with the books' curve stands, no note")
+    sharp._AT[("nfl", "romeodoubs", "fd")] = 50.0
+    ok("fd" in sharp.lines("Romeo Doubs", "yds", 28.5, "nfl"), "Pikkit read after the feed: kept")
+    fo3, _, note3 = sharp.blend(0.49, 0.49, "Romeo Doubs", "pts", 28.5, "nba")
+    ok(fo3 == 0.49, "not a yards stat: no shift")
+finally:
+    sharp.ON, sharp.load, sharp.pikkit = saved[:3]
+    sharp._PK_AT.clear(); sharp._PK_AT.update(saved[3]); sharp._AT.clear(); sharp._AT.update(saved[4])
+
 print(f"leg_fair_check.py: {n} checks · PASS")
 

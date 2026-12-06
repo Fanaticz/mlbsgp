@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-06 session (Doubs 29+ yards: a line that moved)
+
+(Max, 12-6: "Doubs FV wrong", with Compare's Romeo Doubs 29+ YDS + Mack Hollins 26+ YDS at +433 on Novig, +30.8%,
+Doubs's leg at +103 "· books +100" (Pinny, FD), beside FanDuel's own slip: Romeo Doubs 30+ Yards +172.)
+
+Doubs was a game-time decision and his line had moved. Read at 18:00 UTC, the books had him at 19.5 (FanDuel
+−113 / −113) and 20.5 (Pinnacle −110 / −110), where 29+ is about +190. Novig's book was still on 28.5 near even, and
+the leg's "books +100" was Pikkit's read of 28.5 from before the move (the server serves a Pikkit read up to 45
+minutes old, `NV_PKL_OLD`), so the blend agreed with Novig and nothing was flagged.
+
+`sharp.py`, two checks:
+- `moved`: where Pinnacle's or FanDuel's own feed (`load`, now stamping `_AT` per player and book) is newer than
+  Pikkit's read (`_PK_AT`, from the server's `at`) and has that book on other lines of the stat, Pikkit's read of
+  the stat is left out (`_all`). Its other books came from the same old read.
+- `shifted`: an NFL yards leg (`yds`, `ryds`, `pyds`) no book posts: each book's nearest line, whatever the
+  distance, carried to the leg's on `nfl_shift.over`'s curve, the books averaged. In `blend`, where that is over
+  GAP (3 points) from the exchanges', the leg takes the lower on each side and is flagged (`warn`), as for a line
+  the books post. The note carries `shift` (`bk`, `bu`, each book's line and fair value). Within GAP it is not
+  blended in and the leg is as before.
+`public/utils/legbooks.js`: a leg with `L.sharp.shift` shows "· books 20+ / 21+ → +191 ⚠" with the books' logos;
+hover gives each book's line and why.
+
+Doubs 29+ now: +191 (was +103). With Hollins 26+ at about even, the slip is about −9% at +433, not +30.8%.
+
+Checked: `python3 sharp.py "Romeo Doubs"` and `sharp.blend(0.49, 0.49, …, "yds", 28.5)` against the live books
+(Pinnacle and FanDuel feeds, not Pikkit: no key here) → +191, warn. `scripts/leg_fair_check.py` (68, five new:
+the stale Pikkit read left out and kept, the shift, an agreeing price untouched, NBA untouched),
+`node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_refresh_check.py`,
+`node scripts/leg_refresh_e2e.js`, `py_compile`: all PASS.
+Not checked: the live server with Pikkit (whether its read of Doubs was in fact on 28.5 and how old); the page's new
+text on a phone. NBA legs and lines the books post are as they were.
 ## 2026-12-06 session (a Bet refused for its price: the card shows the new price, and the refusal goes once it is priced again)
 
 (Max, 12-6: "\"Now pays\". Change the slip then. Don't just leave it", with a screenshot of Compare: Jayden Daniels

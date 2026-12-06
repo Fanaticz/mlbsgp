@@ -34,6 +34,16 @@
         ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".");
       return ' <small class="lgsh" title="' + esc(tip) + '">\u00b7 books ' + esc(amTxt(amOf(avg))) + " " + logos(bks) + (s.warn ? " \u26a0" : "") + "</small>";
     }
+    if (s.shift && s.shift.from) {
+      // an NFL yards leg no book posts, the books' own lines carried to it and over 3 points from the exchanges'
+      // (Max, 12-6, Doubs 29+ yards at +103 with the books on 19.5 and 20.5): priced at the lower, flagged
+      var sh = s.shift, fb = order(sh.from), q = i ? sh.bu : sh.bk;
+      var from = fb.map(function (b) { return nm(b) + " " + lineTxt(sh.from[b].line) + " " + amTxt(amOf(sh.from[b].fv[i])); }).join(", ");
+      var lns = Array.from(new Set(fb.map(function (b) { return lineTxt(sh.from[b].line); }))).join(" / ");
+      return q > 0 && q < 1 ? ' <small class="lgsh" title="' + esc("No sportsbook posts this line. Their own lines (" + from + "), carried to this one on the yards curve, put it at " +
+        amTxt(amOf(q)) + ", over 3 points from the exchanges' " + amTxt(amOf(i ? 1 - s.ex : s.ex)) + ": the leg is priced at the lower of the two. The line has likely moved (news, a role).") +
+        '">\u00b7 books ' + esc(lns) + " \u2192 " + esc(amTxt(amOf(q))) + " " + logos(fb) + " \u26a0</small>" : "";
+    }
     if (s.near) {
       // the leg's line is L.line (Over x.5 is "x+1+"); the books' nearest lines, each line's books averaged: o / u that line
       var by = {};
