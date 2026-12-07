@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-07 session (NFL: a back's r goes by today's attempts line)
+
+(Max, 12-7, on Emanuel Wilson 1+ TD · SEA team total Over 29.5, fair +532 at r 0.43 on the Novig board: "Can you
+check this FV", "He's a back up RB", then "Can't you use his FV of his attempts this game".)
+
+The r for a back's TD, rushing yards or carries with a game line or his QB is read by his carries a game
+(`role_r`'s buckets: 8-13 and 13+). That number was this season's mean. Wilson's is 13.9 (21, 20, 24 carries in
+weeks 2-7), so he got the lead back's 0.43, but his last game in the data (11-3) had 0 carries and he is the
+backup now. Re-pricing by hand: at r 0.30-0.35 the fair is +571 to +599, and Novig's +587 is -2% to +2%, not +8.7%.
+
+- **Now** (`scan.carries_today`, `scan.with_carries`): where Novig has a tight book (8c or less) on his rushing
+  attempts, the carries he gets in this game are read off it: the 50% point between the two lines either side of
+  it, or with one line, the line moved by a normal (sd 1.5 + 0.3 x the line). That number (`car_game`) is used in
+  place of the season's carries a game by `vol()` in `scan.nfl_slate` (Novig NFL and NFL Lines boards, the 3-leg
+  ones) and `scan_kalshi.nfl_vol` / `nfl_legs` (Kalshi, and the Polymarket and ProphetX NFL boards, which run the
+  same builders). With no attempts book, nothing changes. Targets are untouched (no targets market).
+- A back whose line says under 8 carries has no row in the table (none was fitted below 8), so his slips by carries
+  are not built, as for any back under 8 carries a game before. Wilson at a 6.5 attempts line: no slip.
+- **Checked**: Wilson off the data, no ladder: 13.9 carries, r 0.429 (the board's 0.43). Stand-in ladders: 5.5 at
+  55% / 7.5 at 38% gives 6.1 carries, no r; 9.5 at 50%, 0.382; 11.5 at 62%, 13.0 and 0.417; 14.5 / 16.5, 15.2 and
+  0.446. `py_compile` on every script; `python3 scripts/leg_fair_check.py`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/kalshi_group_check.js`, `node scripts/leg_fair_check.js`: PASS.
+- **Not checked**: Novig's live NFL attempts ladders (no network here): whether Wilson has one tonight, and how many
+  slips on a slate move. The sd for one line is a guess, not fitted. An attempts line is a median and the table's
+  buckets are season means; for a back that is close but not the same.
+
 ## 2026-12-07 session (NHL game lines: correlations, and on the Novig, Kalshi and ProphetX NHL boards)
 
 (Max, 12-7: "I didn't see any non nhl player plays. We added those, correct?", "Like ml and over", then "Make

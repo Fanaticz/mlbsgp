@@ -1303,6 +1303,34 @@ TD_PER = {"WR": (0.0385, 0.0486), "TE": (0.0781, 0.0547)}
 RUSH_TYPICAL = 0.03
 
 
+def carries_today(rows, spread=0.08):
+    """The carries his rushing-attempts ladder on Novig says he gets in this
+    game (where the fair Over crosses 50%), or None with no tight book on it.
+    Max, 12-7: a back who lost his job kept the r of a lead back off this
+    season's 13.9 carries a game ("Can't you use his FV of his attempts this
+    game"). Between two lines the 50% point is read off the straight line
+    through them; with one line it is moved off by a normal with an sd of
+    1.5 + 0.3 x the line (a back's carries)."""
+    v = [r for r in (rows or {}).get("car", []) if r.get("fo") is not None and r["spread"] is not None
+         and r["spread"] <= spread + 1e-9]
+    if not v:
+        return None
+    v.sort(key=lambda r: r["line"])
+    for a, b in zip(v, v[1:]):
+        if a["fo"] >= 0.5 >= b["fo"] and a["fo"] > b["fo"]:
+            return a["line"] + (a["fo"] - 0.5) / (a["fo"] - b["fo"]) * (b["line"] - a["line"])
+    m = main_line(v)
+    q = min(max(m["fo"], 0.02), 0.98)
+    return max(0.0, m["line"] + (1.5 + 0.3 * m["line"]) * sgp.nppf(q))
+
+
+def with_carries(p, rows):
+    """The player with today's carries (car_game) when his ladder has them: vol()
+    reads them in place of his season's carries a game."""
+    c = carries_today(rows)
+    return p if c is None else dict(p, car_game=round(c, 2))
+
+
 def rush_share(p, vol):
     """The share of a receiver's scoring that is on the ground beyond a
     typical receiver's, from his carries and targets a game (0 for one who is
@@ -1390,6 +1418,8 @@ def nfl_slate(a, game):
             ev["lines"].setdefault(m["marketType"], []).append(t)
 
     def vol(p, k):
+        if k == "car_mean" and p.get("car_game") is not None:
+            return p["car_game"]   # his attempts line on Novig for this game (with_carries)
         s = (p.get("by_season") or {}).get(cur) or {}
         return (s if s.get("games", 0) >= 3 else p).get(k)
 
@@ -1400,6 +1430,7 @@ def nfl_slate(a, game):
             continue
         _, rows = novig.ladder(props, nm)
         kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
+        p = with_carries(p, rows)   # the r's by carries go by today's attempts line, where Novig has one
         main = {s: main_line(v) for s in STACK_PROPS
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
         eid = novig.event_of(props, nm)   # the game his ladder is read from (the sooner of two)
