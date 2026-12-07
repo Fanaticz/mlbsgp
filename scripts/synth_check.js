@@ -41,6 +41,17 @@ ok(SY.owner({ text: 'Mahomes 22+ completions' }) === 'Mahomes' && SY.owner({ tex
   const half = SY.pairs([E([rec('over'), yds('under')], 0.20, { kalshi: { x: 5, at: now } })], { norm, now }).find(x => x.focus.stat === 'yds');
   ok(half && half.missing === 'b' && near(half.b.fair, 0.55) && near(half.need, 1 / 0.55), 'a half pair: the missing piece\'s fair value is the focus less the priced one\'s, and its break-even price is given');
   ok(SY.pairs([E([rec('over'), yds('under')], 0.20, {})], { norm, now }).length === 0, 'a pair with neither piece priced is not listed');
+  ok(half && near(half.if_fair, 0.75 / (1 / 5 + 0.55) - 1) && !half.asked, 'a half pair\'s EV if the other piece came in at fair: +0.0% here (Kalshi\'s piece is at fair)');
+  // ranking (Max, 12-7: "It should just show the highest 2-leg EV plays first", then "just sort by EV"): full pairs by
+  // synth EV, then half pairs by the priced piece's own EV
+  const K = (pl, legs2, j, books) => Object.assign(E(legs2, j, books), { player: pl, sig: SY.sig(norm, pl, starts, legs2) });
+  const mix = SY.pairs([K('A', [rec('over'), yds('under')], 0.20, { novig: { x: 5.5, at: now } }),
+                        K('B', [rec('over'), yds('under')], 0.20, { novig: { x: 5, at: now } }), K('B', [rec('under'), yds('under')], 0.55, { kalshi: { x: 1.9, at: now } })], { norm, now });
+  ok(mix[0].x && mix[0].player === 'B' && mix.slice(1).every(x => !x.x) && mix.slice(1).every((x, i, a) => i === 0 || (a[i - 1].lead ?? -9) >= (x.lead ?? -9)) && mix[1].player === 'A',
+     'the full pair is first, the half pairs under it by the priced bet\'s EV (A\'s 5.50x first)');
+  const asked = SY.pairs([E([rec('over'), yds('under')], 0.20, { kalshi: { x: 5, at: now } }), Object.assign(E([rec('under'), yds('under')], null, { novig: { why: 'no', at: now - 60e3 } }), { fetched: true })], { norm, now })
+    .find(x => x.focus.stat === 'yds');
+  ok(asked && !asked.x && asked.asked, 'a half pair whose other piece was asked in the last hour and not priced is marked asked');
   const three = SY.pairs([E([rec('over'), yds('under'), { stat: 'td', line: 0.5, side: 'over', p: 0.4 }], 0.1, { novig: { x: 9, at: now } })], { norm, now });
   ok(three.length === 0, 'a three-leg slip is not paired');
   const old = SY.pairs([E([rec('over'), yds('under')], 0.20, { kalshi: { x: 5, at: now - 4 * 3600e3 } })], { norm, now, oldMs: 3 * 3600e3 });

@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-07 session (Synth: plays first, by EV)
+
+(Max, 12-7, a screenshot: "0 full pairs · 340 with one piece priced", Charbonnet's two half pairs on top: "What is this
+now? Weird pair on top"; "It should just show the highest 2-leg EV plays first. Right??"; then "I think it should just
+sort by EV. Those have the best chance to be plays")
+
+- `public/synth.html`: the list is the plays (both bets priced), best synth EV first. Half pairs (one bet priced, no
+  synth EV yet) are hidden by default (Show half pairs; kept as `showHalf`, so the old saved "on" does not carry over),
+  and when shown sit under a "Waiting on the other bet" line. With no plays, the page says how many wait and that Fetch
+  top 10 asks for them. The status line reads "N plays (both bets priced) · M waiting on the other bet". A half pair's
+  card also gives its synth EV if the other bet came in at fair.
+- Fetch top 10 asks for the 10 best half pairs whether they are shown or not, passing over a pair whose other bet was
+  asked in the last hour and not priced (`asked`), so the same refused pairs are not asked again and again.
+- `synth.js`: half pairs are sorted by the priced bet's own EV (`lead`), as before; `if_fair` and `asked` are new.
+
+**Checked:** `node scripts/synth_check.js` (new checks: the sort, `if_fair`, `asked`; all pass); the page in Chromium on
+fixture NFL boards.
+**Not checked:** against the live boards and books.
+
 ## 2026-12-07 session (the Synth tab)
 
 (Max, 12-7: "Lamb over 4.5 and under 100 yards +400 and Lamb under 4.5 and under 100 yards +200. Focus on under 100

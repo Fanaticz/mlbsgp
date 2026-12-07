@@ -45,6 +45,9 @@ function stakes(p, x, xa, xb) {
   return { qk, wager, a: wager * x / xa, b: wager * x / xb };
 }
 
+// A half pair's synth EV with the missing piece at its fair value f (1/f a $1 bet on it), or null.
+const ifFair = (p, got, f) => (got && got.x > 1 && f > 0 ? p / (1 / got.x + f) - 1 : null);
+
 // The best price a piece has: { book, x, at, link } or null. books: { book: { x, at, ... } }.
 function best(books, oldMs, now) {
   let top = null;
@@ -100,10 +103,16 @@ function pairs(entries, opts) {
         qk: st ? st.qk : 0, wager: st ? st.wager : 0, stake_a: st ? st.a : 0, stake_b: st ? st.b : 0,
         // the priced piece's own EV at its fair value (a lead for the one not priced yet)
         lead: [a, b].filter(x => x.best && x.fair).map(x => x.fair * x.best.x - 1).sort((m, n) => n - m)[0] ?? null,
+        // a half pair's synth EV if the missing piece came in at its fair value (shown on the card; not the sort)
+        if_fair: X ? null : ifFair(p, a.best || b.best, a.best ? b.fair : a.fair),
+        // the missing piece was asked in the last hour and no book priced it: Fetch top 10 passes it over
+        asked: X ? false : Object.values((a.best ? b : a).books || {}).some(e => e && e.at > now - 3600e3),
       });
     }
   }
+  // full pairs by synth EV, then half pairs by the priced bet's own EV (Max, 12-7: "I think it should just sort by EV.
+  // Those have the best chance to be plays")
   return [...seen.values()].sort((m, n) => (n.x ? 1 : 0) - (m.x ? 1 : 0) || (n.x ? n.ev - m.ev : (n.lead ?? -9) - (m.lead ?? -9)));
 }
 
-module.exports = { sig, owner, sideOf, flip, legKey, synthX, needX, stakes, best, pairs, KELLY, UNIT };
+module.exports = { ifFair, sig, owner, sideOf, flip, legKey, synthX, needX, stakes, best, pairs, KELLY, UNIT };
