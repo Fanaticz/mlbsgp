@@ -925,6 +925,8 @@ def reprice(c, a):
     None, or why it can't be done."""
     if len(c["legs"]) == 3 and not c.get("rs"):
         return "this slip can't be priced again one at a time: press Fetch"
+    if c.get("shape") == "q1ftd":   # NFL 1Q + first TD: both exchanges' books again, combined (scan_kalshi.q1_again)
+        return K.q1_again(c, a, poly_q1_rows, K.kalshi_q1_rows, ("polymarket", "kalshi"))
     if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)
         # a college leg: Novig's book on it read again, as on Kalshi and the Novig board (K.college_again), then checked
         why = (K.college_again(c, a) or poly_check(c)) if a.league in COLLEGE else reprice_nfl(c, a)

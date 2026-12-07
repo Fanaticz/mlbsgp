@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-07 session (NFL 1Q + first TD: both books' fair values combined)
+
+(Max, 12-7: "can you use the FV of the 2 books combined at least?") Each leg of the NFL 1Q + first TD board was the
+tighter of Kalshi's and Polymarket's devigged books, averaged only when their widths were within a cent.
+- `scan_kalshi.q1_leg`: the two books' worst-case devigs are now averaged whenever both are inside `--kalshi-spread`
+  (5 cents), whatever their widths. Where only one book is tight, that book alone is used.
+- Refresh (↻) and Bet read both books again (new `scan_kalshi.q1_again`, from `reprice` on Kalshi and
+  `scan_polymarket.reprice` on Polymarket). Until now they used the game-line path, which reads only the book being
+  bet. The joint is rebuilt at the row's own r. A row whose leg is no longer listed, or is not tight on either book,
+  is refused.
+- `nflq1_candidates` takes the two books' readers and names (`rows`, `other_rows`, `books`) so Polymarket's refresh
+  can call it before its scan's swaps are made. The board's footer text says so.
+
+**Checked:**
+- `python3 scripts/nfl_q1_check.py` (ALL NFL Q1 CHECKS PASS) with new cases:
+  - books 1c and 4c wide are averaged;
+  - a refresh reads both books and raises the joint with the leg;
+  - a leg gone from the book is refused.
+- Live, no key: the scans on both books and a refresh of a row on each. SEA 1Q 0.477 and first TD 0.595, both off
+  both books, +136. DAL's first TD is Kalshi's alone right now: Polymarket's book is wider than 5 cents.
+- `node scripts/kalshi_group_e2e.js`, `node scripts/poly_adopt_e2e.js`, `node scripts/leg_fair_e2e.js`.
+
+**Not checked:** a real Bet press (no key here).
+
 ## 2026-12-07 session (NFL: first quarter + first touchdown on Kalshi and Polymarket)
 
 (Max, 12-7, a Polymarket screenshot of DAL @ SEA, 1st Quarter Winner and First Team to Score a TD: "can you model this
