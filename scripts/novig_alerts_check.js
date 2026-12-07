@@ -35,7 +35,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   await a.flush();
   assert.strictEqual(posts.length, 1);
   const e = posts[0].embeds[0];
-  assert.strictEqual(e.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');   // the heading: who and what, not just the name
+  assert.strictEqual(e.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · MEM @ DAL · 3.75x · +7.1%');   // the heading: who and what and the game (12-7), not just the name
   assert.strictEqual(a.heading({ player: 'Emari Demercado', label: '22+ RUSH YDS · 1+ TD' }), 'Emari Demercado: 22+ Rush, 1+ TD');
   assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: '60+ YDS · 5+ REC' }), 'Terrence Shannon Jr.: 60+ Rec Yds, 5+ Rec');
   assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Jokic 27+ PTS, Murray 22+ PTS');
@@ -164,7 +164,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
   assert.deepStrictEqual(await a.push('nba', row({ ev: -0.02 }), 'MEM @ DAL'), { ok: true, dry: false });
   assert.strictEqual(posts.length, 2);
-  assert.strictEqual(posts[0].embeds[0].title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · -2.0%');
+  assert.strictEqual(posts[0].embeds[0].title, 'Cam Spencer: 13+ PTS, 3+ 3PM · MEM @ DAL · 3.75x · -2.0%');
   assert.strictEqual(a.verdict('nba', row({})), null);   // a push is not kept as an alert sent
   // a Kalshi slip: names Kalshi, links to its game on Kalshi, the team where no game name is known
   const kal = row({ book: 'kalshi', key: 'KXA,KXB', player: 'Trae Young', team: 'WSH', label: '15+ points · double-double', slip_x: 5.34, ev: 0.144, fair: 367, fair_x: 4.67,
@@ -192,6 +192,11 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(kx.url === kal.url && !/Open|combos/.test(kx.description));
   // the game on every message (Max, 12-2: the grading bot could not tell which game). A Kalshi row names it
   // by Kalshi's own code, the date and then the away and home teams run together, cut at the player's team.
+  // the game in the heading too (12-7): a Kalshi stack by its code, and none on a slip on a game's own lines
+  const ST = A.embed(A.settings({}), 'kalshinfl', Object.assign({}, kal, { player: 'Rashid Shaheed', team: 'SEA', event: '26DEC07DALSEA', label: 'Darnold 3+ passing TDs · anytime touchdown', slip_x: 8.05, ev: 0.043 }));
+  assert.strictEqual(ST.title, 'Darnold 3+ passing TDs, Shaheed anytime touchdown · DAL @ SEA · 8.05x · +4.3%');
+  const GL = A.embed(A.settings({}), 'cbb', Object.assign({}, kal, { book: 'novig', player: 'TA&M @ TCU', label: 'TA&M team total Under 80.5 · TCU team total Under 81.5' }));
+  assert.ok(!/TCU ·.*TA&M @ TCU/.test(GL.title) && /^TA&M team total Under 80.5, TCU team total Under 81.5 · 5.34x/.test(GL.title));
   const G = A.gameName, NV = [{ id: 'uuid-1', name: 'TOR @ SAS', starts: T + 3600e3 }, { id: 'uuid-2', name: 'MIA v WAS', starts: T + 90000e3 }];
   assert.strictEqual(G({ event: '26DEC02LALNOP', team: 'LAL' }), 'LAL @ NOP');
   assert.strictEqual(G({ event: '26DEC02LALNOP', team: 'NOP' }), 'LAL @ NOP');
