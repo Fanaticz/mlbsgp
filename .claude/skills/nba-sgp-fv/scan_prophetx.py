@@ -396,6 +396,59 @@ def nhl_candidates(a):
     return cs, d
 
 
+def px_nhl_game_candidates(a):
+    """NHL game lines on ProphetX (Max, 12-7: "Make correlations and let's add to scans with players"): the Novig
+    NHL board's game-line slips (scan.nhl_game_candidates: a team's total with its moneyline or the game total, the
+    puck line with a team total, both teams' totals...) on ProphetX's markets for the same lines, each leg at
+    Novig's fair value (ProphetX's own book never prices a leg). ProphetX lists team totals, which Kalshi's combos
+    don't take. Its period markets (1P, 2P, 3P, the 60-minute line, overtime) are not asked: on 12-7 its parlay
+    makers answered none of them ("no_offers_found", with each other or with a full-game line), while full-game
+    pairs got prices."""
+    novig_rows = scan.nhl_game_candidates(a)
+    games = {}
+    for starts, eid, teams, names, ms in px_nhl(a.before):
+        code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
+        full = {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}
+        games[frozenset(code.values())] = (eid, code, full, ms)
+    out = []
+    for c in novig_rows:
+        g = games.get(frozenset(c.get("teams") or ()))
+        if not g:
+            continue
+        eid, code, full, ms = g
+        legs = []
+        for L in c["legs"]:
+            hit = None
+            for m in ms:
+                if m.get("status") != "active":
+                    continue
+                sub, stat = m.get("subType"), L["stat"]
+                if stat == "win" and sub == "moneyline":
+                    o = next((o for o in m.get("outcomes") or [] if code.get(o.get("competitorId")) == L["team"]), None)
+                    hit = o and (m, o, 0.0)
+                elif stat in ("m15", "p15") and sub == "spread":
+                    want = -1.5 if L["text"].endswith("-1.5") else 1.5
+                    hit = next(((m, o, want) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
+                                if code.get(o.get("competitorId")) == L["team"] and float(o.get("line") or 0) == want), None)
+                elif stat in ("over", "tt") and sub == ("total" if stat == "over" else "team_total_goals"):
+                    if stat == "tt" and full.get((m.get("name") or "").split(":", 1)[0].strip()) != L["team"]:
+                        continue
+                    oid = OVER if L["side"] == "over" else UNDER
+                    hit = next(((m, o, L["line"]) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
+                                if o.get("id") == oid and float(o.get("line") or 0) == L["line"]), None)
+                if hit:
+                    break
+            if not hit:
+                break
+            m, o, ln = hit
+            legs.append(dict(L, id=o["lineID"], market=m["id"], outcome=o["id"], qline=ln, nv=L["id"], src="novig"))
+        if len(legs) != len(c["legs"]):
+            continue
+        out.append(dict(c, legs=legs, key=",".join(L["id"] for L in legs), book="prophetx", event=int(eid), game=c["player"]))
+    print(f"NHL game lines: {len(novig_rows)} Novig game-line slips, {len(out)} on ProphetX's markets", file=sys.stderr)
+    return out
+
+
 def px_nfl_props(before=None, series=None):
     """ProphetX's open NFL player props on games that have not started, in the shape of
     scan_kalshi.kalshi_props: {normalised name: {"name", "team", "teams", "starts", "game",
@@ -683,8 +736,11 @@ def requote(a):
         c = dict(n, key=c["key"])
     elif a.league != "nba":
         a.before = before
-        cands, _ = (nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")
-                    else nfl_candidates(a))
+        if a.league == "nhl" and c.get("kind") == "game":   # a game-line slip (px_nhl_game_candidates)
+            cands = px_nhl_game_candidates(a)
+        else:
+            cands, _ = (nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")
+                        else nfl_candidates(a))
         n = next((x for x in cands if x["key"] == c["key"]), None) or next((x for x in cands if x["player"] == c["player"] and x["label"] == c["label"]), None)
         if not n:
             return out({"error": "ProphetX's lines for this slip have moved: it is not listed as it was"})
@@ -906,7 +962,7 @@ def main():
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl", "cfb", "cbb") + NFL_KINDS,
                     help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs; cfb, cbb: the Novig CFB or CBB board's slips")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all; NBA 300, NFL 150 / 150 / 100 a kind)")
-    ap.add_argument("--no-games", action="store_true", help="NBA: no game-line slips (game_candidates)")
+    ap.add_argument("--no-games", action="store_true", help="NBA, NHL: no game-line slips (game_candidates, px_nhl_game_candidates)")
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes")
@@ -943,6 +999,11 @@ def main():
     nba = not (nfl or nhl or cfb)
     if nba and not a.no_games:
         cands += game_candidates(a)
+    if nhl and not a.no_games:   # the game's lines with each other (12-7), after the linemates' slips
+        try:
+            cands += px_nhl_game_candidates(a)
+        except Exception as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
+            print(f"ProphetX's NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
     if nba:
         import nba_builds
         for c in cands:

@@ -2236,6 +2236,7 @@ def nhl_candidates(a):
     except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi's own books still price the legs
         print(f"Novig's NHL book was not read ({e}): legs off Kalshi's books alone", file=sys.stderr)
         markets = []
+    NHL_READ.update(board=board, markets=markets)   # the game-line slips (nhlline_candidates) read them again
     games = {}   # Kalshi's game code -> [(data key, his Kalshi code, {(stat, line): leg}, starts)]
     for nm, info in board.items():
         keys = names.get(scan.NHL_ALIAS.get(nm, nm)) or []
@@ -2330,6 +2331,196 @@ def nhl_candidates(a):
     print(f"NHL: {SEEN_NHL['pairs']} teammate pairs with Kalshi legs tonight, {SEEN_NHL['apart']} not on one line, "
           f"{SEEN_NHL['split']} apart on tonight's lines, {SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
     return (kept[:a.max] if a.max else kept), M
+
+
+NHL_READ = {}   # this pass's Kalshi NHL props and Novig's NHL book, as nhl_candidates read them
+NHL_LINE_SERIES = {"KXNHLGAME": "win", "KXNHLSPREAD": "cover", "KXNHLTOTAL": "over"}   # what Kalshi's NHL combos take
+NHL_LINE_NOVIG = {"MONEY": "win", "SPREAD": "cover", "TOTAL": "over"}
+
+
+def nhl_games(a):
+    """Kalshi's NHL moneyline, puck line (1.5 only: the line the data measures) and total markets on games
+    that have not started, each priced as nfl_games prices the NFL's: Novig's book on the same line inside
+    --max-spread, Kalshi's own inside --kalshi-spread, the tighter (their average within a cent); a No leg is
+    the No's own fair value. {Kalshi's game code: {"starts", "teams", kind: [row with p, q, width, src, nv]}}.
+    Kalshi's team codes are the data's; Novig's go through scan.NHL_TEAM (NJD, LAK...)."""
+    games = nfl_game_rows(a, NHL_LINE_SERIES, {})
+    nv = {}
+    for m in novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NHL_LINE_NOVIG)}):
+        o, kind = m.get("outcomes") or [], NHL_LINE_NOVIG[m["marketType"]]
+        if len(o) != 2 or not all(x.get("outcomeId") for x in o):
+            continue
+        code = lambda n: scan.NHL_TEAM.get(n.split()[0], n.split()[0])   # noqa: E731
+        book = nv.setdefault(m["eventId"], {"teams": set(), "starts": m.get("startsTs"), "ids": {}})
+        t = scan.two_way(m)
+        keys = []
+        if kind == "win":
+            book["teams"] |= {code(x["name"]) for x in o}
+            keys = [((kind, code(o[i]["name"]), 0.0), i) for i in (0, 1)]
+        elif kind == "cover":
+            keys = [((kind, code(o[i]["name"]), 1.5), i) for i in (0, 1) if str(o[i]["name"]).endswith(" -1.5")]
+        else:
+            try:
+                keys = [((kind, None, float(m["strike"])), 0)]
+            except (TypeError, ValueError):
+                keys = []
+        for k, i in keys:
+            book["ids"][k] = (o[i]["outcomeId"], None if kind == "win" else o[1 - i]["outcomeId"])
+            if t and t["spread"] <= a.max_spread + 1e-9:
+                book[k] = (t["p"][i], t["spread"], t["p"][1 - i])
+    by_teams = {frozenset(b["teams"]): b for b in nv.values() if len(b["teams"]) == 2}
+    for g in games.values():
+        g["cover"] = [r for r in g.get("cover", []) if r["line"] == 1.5]
+        g["teams"] = {r["team"] for k in ("win", "cover") for r in g.get(k, [])}
+        book = by_teams.get(frozenset(g["teams"]), {})
+        g["starts"] = book.get("starts") or g["starts"]
+        for kind in NHL_LINE_SERIES.values():
+            for r in g.get(kind, []):
+                k = (kind, r.get("team"), r["line"])
+                books = []
+                if k in book:
+                    books.append((book[k][1], book[k][0], book[k][2], "novig"))
+                if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
+                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
+                r["nv"] = book.get("ids", {}).get(k)
+                if not books:
+                    continue
+                width, pr, q, src = min(books)
+                if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
+                    width, pr, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
+                r.update(p=pr, q=min(q, 1 - pr), width=width, src=src)
+    return games
+
+
+def nhl_line_legs(g, me):
+    """A game's priced Kalshi line legs, each read from team `me`'s side as (event in the data, strike, +1 / -1,
+    leg): Yes on "X wins" (the other team winning is Yes on its own market); Yes on "X wins by over 1.5" (X -1.5)
+    and its No (the other team +1.5); Yes and No on the total (Over, Under)."""
+    out = []
+    for kind in ("win", "cover", "over"):
+        for r in g.get(kind, []):
+            if "p" not in r:
+                continue
+            for yes in ((True,) if kind == "win" else (True, False)):
+                t = r.get("team")
+                if kind == "win":
+                    ev, sign, text = "win", 1 if t == me else -1, f"{t} ML"
+                elif kind == "cover":
+                    other = next((x for x in g["teams"] if x != t), "?")
+                    text = f"{t} -1.5" if yes else f"{other} +1.5"
+                    ev, sign = ("m15", 1 if yes else -1) if t == me else ("p15", -1 if yes else 1)
+                else:
+                    ev, sign, text = "over", 1 if yes else -1, f"{'Over' if yes else 'Under'} {r['line']:g}"
+                pr = r["p"] if yes else r["q"]
+                L = {"stat": kind, "side": "over" if yes else "under", "yes": yes, "line": r["line"], "p": pr,
+                     "fair": sgp.american(pr), "width": r["width"], "id": r["ticker"], "event": r["event"],
+                     "src": r["src"], "text": text}
+                if r.get("nv") and r["nv"][0 if yes else 1]:
+                    L["nv"] = r["nv"][0 if yes else 1]
+                out.append((ev, None if kind != "over" else r["line"], sign, L))
+    return out
+
+
+def nhlline_candidates(a):
+    """NHL game lines on Kalshi (Max, 12-7: "Make correlations and let's add to scans with players"), on the
+    Kalshi NHL board's pass with the teammates' slips: what Kalshi's combos take of the NHL (moneyline, puck line,
+    total, goals, assists, points; one market of each game line a combo; no team totals, no periods).
+
+    A skater's leg (1+ point, 1+ goal, 1+ assist, 2+ points where he is a high scorer) with his team's
+    moneyline, its puck line (-1.5, or the other team's +1.5 where they go the other way) or the game total, on
+    the side that goes with it, at the role r of nhl_line_correlations.json (forwards and defencemen by ice
+    time) where it is --line-r or more: his --per best. And the game's lines with each other at the measured r
+    ("lines": a team -1.5 with the Over runs +0.17, so --nhl-game-r 0.15; the moneyline with the total is about
+    0 and is not asked). Legs on the line nearest even money of each kind, inside --lo to --hi; skater legs as
+    nhl_candidates prices them (pick_leg)."""
+    import sharp
+    sharp.ON = False
+    T = json.load(open(scan.NHL_LINES))
+    rof, fam = scan.nhl_line_pair_r(T)
+    d = json.load(open(scan.NHL_DATA))
+    find = scan.nhl_find(d)
+    games = nhl_games(a)
+    board = NHL_READ.get("board") or kalshi_props(a.before, NHL_SERIES)
+    markets = NHL_READ.get("markets")
+    if markets is None:
+        try:
+            markets = novig.fetch("NHL", tuple(NHL_SERIES.values()))
+        except (SystemExit, Exception):  # noqa: BLE001
+            markets = []
+
+    def role(p, stat, line, ev, strike):
+        for e in T["game"]:
+            if (e["grp"] == p["grp"] and e["stat"] == stat and e["line"] == line and e["ev"] == ev and e["strike"] == strike
+                    and e["min"] <= p["toi_mean"] and (e["max"] is None or p["toi_mean"] < e["max"])):
+                return e["r"]
+        return None
+
+    def near(legs):   # of each (event family, strike-less kind) the leg nearest even money
+        best = {}
+        for x in legs:
+            k = (x[0] if x[0] != "over" else "over", x[2] if x[0] != "over" else x[3]["yes"], x[3]["text"].split()[0] if x[0] == "win" else "")
+            if a.lo <= x[3]["p"] <= a.hi and (k not in best or abs(x[3]["p"] - 0.5) + x[3]["width"] < abs(best[k][3]["p"] - 0.5) + best[k][3]["width"]):
+                best[k] = x
+        return list(best.values())
+
+    def slip(c_player, c_id, team, starts, game, ls, r, kind, shape=None):
+        j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
+        return {"key": ",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in ls), "tier": 1, "player": c_player,
+                "id": c_id, "team": team, "starts": starts, "legs": [dict(L) for L in ls], "kind": kind, "shape": shape,
+                "label": " · ".join(L["text"] for L in ls), "r": r, "j": j, "forced": False, "role": True,
+                "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]), "book": "kalshi", "event": game, "games": 0,
+                "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / (ls[0]["p"] * ls[1]["p"])}
+
+    out, n_game, n_mine = [], 0, 0
+    for code, g in games.items():   # the game's lines with each other
+        if len(g["teams"]) != 2:
+            continue
+        away = next((t for t in g["teams"] if code[7:].startswith(t)), None) or sorted(g["teams"])[0]   # 26DEC13CBJNYR: away first
+        home = next(t for t in g["teams"] if t != away)
+        legs = near(nhl_line_legs(g, away))
+        mine = []
+        for i, (e1, s1, g1, L1) in enumerate(legs):
+            for e2, s2, g2, L2 in legs[i + 1:]:
+                if fam.get(e1) == fam.get(e2) or L1["id"] == L2["id"]:
+                    continue
+                r = rof(e1, s1, e2, s2)
+                if r is None or g1 * g2 * r < a.nhl_game_r:
+                    continue
+                mine.append(slip(f"{away} @ {home}", code, "NHL", g["starts"], code, (L1, L2), g1 * g2 * r, "game", f"{e1}+{e2}"))
+        mine.sort(key=lambda c: -c["j"] * c["legs_x"])
+        out += mine[:scan.NHL_GAME_PER]
+        n_game += len(mine[:scan.NHL_GAME_PER])
+    for nm, info in board.items():   # a skater's leg with a line
+        p = find(info["name"])
+        g = games.get(info["game"])
+        if not p or not g or p.get("team_abbr") not in g["teams"]:
+            continue
+        rows = novig_game(scan.nhl_ladder(markets, info["name"])[1], info) if markets else {}
+        legs = near(nhl_line_legs(g, p["team_abbr"]))
+        mine = []
+        for stat, kal in info["stats"].items():
+            for line in (0.5, 1.5):
+                k = [k for k in kal if k["line"] == line]
+                L = pick_leg(stat, k, rows.get(stat, []), a) if k and (stat == "pts" or line == 0.5) else None
+                if not L or (line > 1 and L["p"] < a.nhl_two):
+                    continue
+                L.update(yes=True, text=f"{info['name'].split()[-1]} {int(line + 0.5)}+ {NHL_WORD[stat]}{'s' if line > 1 else ''}")
+                for ev, strike, sign, LL in legs:
+                    r = role(p, stat, line, ev, strike)
+                    if r is None or sign * r < a.line_r:
+                        continue
+                    mine.append(slip(p["name"], p["athlete_id"], p["team_abbr"], g["starts"], info["game"], (L, LL), sign * r, LL["stat"]))
+        mine.sort(key=lambda c: -c["r"])
+        kinds, keep = set(), []
+        for c in mine:   # his best with each kind of line (moneyline, puck line, total), --per in all
+            if c["kind"] not in kinds and len(keep) < a.per:
+                kinds.add(c["kind"])
+                keep.append(c)
+        out += keep
+        n_mine += len(keep)
+    out.sort(key=lambda c: -c["j"] * c["legs_x"])
+    print(f"NHL game lines: {len(games)} Kalshi games, {n_game} slips of a game's lines, {n_mine} of a skater with a line", file=sys.stderr)
+    return out[:a.nhl_line_max] if a.nhl_line_max else out
 
 
 LINE_SERIES = {"KXNBASPREAD": "cover", "KXNBATOTAL": "tot", "KXNBATEAMTOTAL": "tt", "KXNBA1HSPREAD": "h1cover",
@@ -3329,7 +3520,7 @@ def line_books(L, bid, offer, a, memo, yes=True):
     the No's own fair value. (chance, width, src) or None where neither book is tight. Kalshi's and
     Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was wide,
     though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood")."""
-    lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else None
+    lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else "NHL" if str(a.league).startswith("nhl") else None
     books = []
     if lg and L.get("nv"):
         if ("outcomes", lg) not in memo:
@@ -4078,6 +4269,10 @@ def main():
     ap.add_argument("--line-share", type=float, default=0.50,
                     help="nhl: two forwards' (or two defencemen's) share of the lighter one's 5-on-5 minutes on one line or pair, this season (MoneyPuck)")
     ap.add_argument("--per-pair", type=int, default=2, help="nhl: slips asked a pair of teammates, the most lift first")
+    ap.add_argument("--no-nhl-lines", dest="nhl_lines", action="store_false",
+                    help="nhl: the teammates' slips only, no game lines (nhlline_candidates)")
+    ap.add_argument("--nhl-game-r", type=float, default=0.15, help="nhl: smallest r of two game lines (a team -1.5 with the Over: +0.17)")
+    ap.add_argument("--nhl-line-max", type=int, default=80, help="nhl: game-line slips a pass at most (0: all)")
     ap.add_argument("--nhl-two", type=float, default=0.25, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
     ap.add_argument("--nhl-max-fair", type=float, default=1000.0, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
     ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
@@ -4134,9 +4329,19 @@ def main():
         # soonest games' first. Kalshi's own listing is read whole, with no window.
         return b
 
+    def nhl_all(b):
+        """The Kalshi NHL board: the teammates' slips, then the game lines' (nhlline_candidates; --no-nhl-lines: not)."""
+        cs, d = nhl_candidates(b)
+        if b.nhl_lines:
+            try:
+                cs = cs + nhlline_candidates(b)
+            except (SystemExit, Exception) as e:  # noqa: BLE001  the teammates' slips still go
+                print(f"NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        return cs, d
+
     def build(b):
         lg = b.league
-        return (nhl_candidates(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
+        return (nhl_all(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
                 else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
