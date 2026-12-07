@@ -135,7 +135,8 @@ function heading(row) {
   // "Have it read Rudolph 16+ comp, Warren 3+ recs"). When one leg names another player, each leg names its own:
   // the row's player by his last name, and no "Name:" up front.
   const other = leg => { const m = /^([A-Z][a-z][\w'.-]*(?: [A-Z][\w'.-]+)*) U?\d/.exec(leg); return m && !/^(Over|Under|Total)$/.test(m[1]); };
-  const bare = leg => /^(U?\d|Double-double|No double-double)/.test(leg);
+  // A leg of the row's own player: a number ("3+ Rec", "U60.5 Rec Yds"), Kalshi's words ("anytime touchdown"), a double-double.
+  const bare = leg => /^(U?\d|[a-z]|Double-double|No double-double)/.test(leg);
   const parts = legs.split(', ');
   if (names.length === 1 && parts.some(other) && parts.some(bare)) {
     const own = names[0].split(' ').slice(1).join(' ') || names[0];

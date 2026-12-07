@@ -46,6 +46,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC' }), 'Rudolph 16+ Cmp, Warren 3+ Rec');
   assert.strictEqual(a.heading({ player: 'Nico Collins', label: 'Stroud U230.5 PASS YDS · U60.5 YDS' }), 'Stroud U230.5 Pass Yds, Collins U60.5 Rec Yds');
   assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: '3+ REC · Over 44.5' }), 'Jaylen Warren: 3+ Rec, Over 44.5');
+  // Kalshi's wording (12-7: "Rashid Shaheed: Darnold 3+ passing TDs, anytime touchdown", "Not much better")
+  assert.strictEqual(a.heading({ player: 'Rashid Shaheed', label: 'Darnold 3+ passing TDs · anytime touchdown' }), 'Darnold 3+ passing TDs, Shaheed anytime touchdown');
+  assert.strictEqual(a.heading({ player: 'Rashid Shaheed', label: 'Darnold 250+ passing yards · 60+ receiving yards' }), 'Darnold 250+ passing yards, Shaheed 60+ receiving yards');
   assert.strictEqual(a.heading({ player: 'TA&M @ TCU (NCAAB)', label: 'TA&M team total Under 80.5 · TCU team total Under 81.5' }), 'TA&M team total Under 80.5, TCU team total Under 81.5');
   const two = '11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link

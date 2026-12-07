@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-07 session (Discord titles: Kalshi's stacks too)
+
+(Max, 12-7: "Not much better", on "Rashid Shaheed: Darnold 3+ passing TDs, anytime touchdown")
+
+Yesterday's fix in `novigAlerts.js` `heading()` only knew a leg of the row's own player by a number at its front
+("3+ Rec"). Kalshi words his touchdown leg "anytime touchdown", so that slip still read the old way. A leg that starts
+with a small letter is now his too. That slip now reads "Darnold 3+ passing TDs, Shaheed anytime touchdown".
+
+**Checked:** `node scripts/novig_alerts_check.js` (all checks passed), with two new Kalshi cases.
+**Not checked:** a live post to Discord.
+
 ## 2026-12-07 session (CFB: the whole bowl season on all four books)
 
 (Max, 12-7: "Let's turn on CFb on all 4 books. Don't do just next game or whatever. It's bowl season. So open it all the
