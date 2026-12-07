@@ -1,5 +1,80 @@
 # Changes
 
+## 2026-12-07 session (NHL game lines: correlations, and on the Novig, Kalshi and ProphetX NHL boards)
+
+(Max, 12-7: "I didn't see any non nhl player plays. We added those, correct?", "Like ml and over", then "Make
+correlations and let's add to scans with players. 1P, etc." and "See what combos you can make on novig and Kalshi".)
+
+No: NHL game lines had never been scanned. The NHL Lines board (a skater's points with a line) is hidden and Fetch
+only, and 11-16 tested team-only slips once and stopped.
+
+**What each book takes (12-7, NJD @ NYR and COL @ NYI):**
+- Novig (keyless quotes): every NHL pairing tried, ML + total, puck line + total, a team total with the ML or the
+  game total, both teams' totals, three legs, a skater with any line, two skaters, first goal scorer, two games'
+  moneylines. Not a moneyline with a puck line, either side ("400 Invalid parlay combination"). No period markets.
+- Kalshi (its combo collection, no key here): moneyline, spread, total, goals, assists, points, first goal. One market
+  of each game line a combo (size_max 1), Yes or No. No team totals (no series) and no periods: its 1P winner, 1P
+  total, 1P spread, overtime and goal in 10 minutes are single bets only.
+- ProphetX (its public parlay quote): full-game pairs priced (COL ML + Over 5.5 at +181; COL team total o3.5 + COL
+  ML +144; with the Over +134). Every period leg (1P winner 3-way and 2-way, 1P spread, 1P total, the 60-minute line,
+  overtime, 3P total), with each other or with a full-game line: `412 no_offers_found`. So no book prices a 1P
+  parlay today.
+
+**Correlations** (`scripts/nhl_fetch_correlations.py`):
+- `note_scores` also keeps each game's goals by period and how it ended (`logs["periods"][date][team]`: three
+  [for, against] and 0 / 1 OT / 2 shootout), off the scoreboard's linescores. `backfill_scores` reads every date that
+  has scores but no periods (230 dates the first time).
+- `LINE_EVENTS` (with families) adds the 60-minute win (`reg`), overtime (`ot`), the other team's total (`ott`), and
+  for each period won, not lost (+0.5), won by 2+ (-1.5), lost by 1 or less (+1.5), its total and the team's goals.
+  The skater table (`game` in `nhl_line_correlations.json`) has them all: a top forward's 1+ point runs +0.27 with his
+  team's 1P goal, +0.22 with winning the 1P.
+- `build_line_pairs`, new: two game lines of one game, every game from both teams' sides, each result centred on the
+  team's season (the price already carries who is better), r the copula r at the league's rates; pairs inside one
+  family left out. Written as `lines` beside `families` in the same file. On 1,788 games: ML + Over 5.5 -0.00, team
+  -1.5 + Over 5.5 +0.17, team total o2.5 + Over 5.5 +0.61, team total o2.5 + ML +0.78, both teams' totals -0.26, 1P
+  winner + ML +0.47, 1P total o1.5 + game Over 5.5 +0.57, 3P winner + ML +0.63.
+
+**Novig NHL board** (`scan.py`): `nhl_game_candidates`, new: a game's moneyline, puck line (1.5), total and team totals
+two at a time, on the sides that go together where the r is `--line-r` (0.25) or more, the two lines of each kind
+nearest even, eight a game (`NHL_GAME_PER`), the most lift first. The NHL pass (`--kind all`) now also asks
+`nhl_line_candidates` (a skater's points with a line, the NHL Lines board's slips) and these; `--kind games` asks the
+game lines alone. `nhl_line_pair_r`, `nhl_game_legs`: the data's r and a Novig market's two sides read from the away
+team's side.
+
+**Kalshi NHL board** (`scan_kalshi.py`): `nhlline_candidates`, on the same pass as the teammates (`nhl_all`;
+`--no-nhl-lines` turns it off): a skater's 1+ point, goal, assist or 2+ points with his team's moneyline, puck line
+(-1.5, or the other team's +1.5) or the game total, at the role r where it is `--line-r` (0.30) or more, his best with
+each kind of line, three at most; and a team -1.5 with the Over / +1.5 with the Under (`--nhl-game-r` 0.15).
+`--nhl-line-max` 80. `nhl_games` prices Kalshi's KXNHLGAME / KXNHLSPREAD (1.5) / KXNHLTOTAL markets off Novig's book on
+the same line and Kalshi's, as `nfl_games` does; `line_books` reads Novig's NHL book on a refresh too.
+
+**ProphetX NHL board** (`scan_prophetx.py`): `px_nhl_game_candidates`: the Novig board's game-line slips on ProphetX's
+markets (it has team totals), each leg at Novig's fair value; `requote` finds them again. `--no-games` leaves them out.
+Period slips are not asked (above).
+
+**Page** (`public/nba_scan.html`): the NHL, Kalshi NHL and ProphetX NHL boards' pair menus have the new kinds; their
+notes say what is asked. The Novig NHL tab is still hidden (11-13); its slips show on Compare's NHL view.
+
+**What tonight's prices said** (12-7, live): all 32 Novig game-line slips under fair, -6% to -19% (TB team total o3.5 +
+TB ML the best). On ProphetX 30 of the same 32 priced, all under fair, -2% (TB team total o3.5 + TB ML) to -21%. Kalshi
+listed no NHL skater props at the time, and two games with a spread and total; Kalshi's makers weren't asked (no key).
+
+**Checked:** each piece against live books: Novig's quotes on every pairing above; `scan.py --league nhl --json --max 4`
+(35 slips: 32 game lines, 3 skater + line); `scan_kalshi.py --league nhl --dry --json` (6 game-line slips; the skater
+part on a made-up Kucherov entry: 2+ points with TB -1.5, TB ML, TB +1.5, Kalshi tickers and sides right);
+`scan_prophetx.py --league nhl --json` (32 mapped, 30 priced by its makers). The correlations: a full run of
+`nhl_fetch_correlations.py` (periods read for all 230 dates). `kalshi_group_e2e`, `kalshi_group_check`,
+`kalshi_shard_check`, `poly_adopt_e2e`, `fetch_pm_check`, `leg_fair_check` (js, py), `leg_fair_e2e`,
+`leg_refresh_check`, `leg_refresh_e2e`, `nhl_tonight_check`, `compare_line_cap_check`, `novig_alerts_check`,
+`books_busy_check`, `scan_hold_check`: PASS; `py_compile` of every script. `bet_refused_check.js` failed once in six
+runs, and passed without these changes on the one run tried; it doesn't touch these files.
+
+**Not checked:** a Kalshi ask on any NHL game-line combo (needs a key), and whether Kalshi refuses a moneyline with a
+spread (not asked: they share a family). Compare's NHL view with a game-line row, in a browser. The generated data is
+not committed: the daily job writes the periods and the `lines` table on its next run. Until then the Novig and
+ProphetX game-line slips find no line pairs and ask none (it says so on stderr); the skater + line slips work off the
+old table.
+
 ## 2026-12-06 session (Discord titles: each leg names its own player)
 
 (12-6, in the channel, on "Jaylen Warren: Rudolph 16+ Cmp, 3+ Rec": "these titles could use a little adjusting …

@@ -423,6 +423,18 @@ def note_scores(logs: dict, events: list) -> int:
         day = logs.setdefault("scores", {}).setdefault(date, {})
         n += ta not in day
         day[ta], day[tb] = [sa, sb], [sb, sa]
+        # Goals by period (the 1P, 2P and 3P lines), and how it ended: logs['periods'][date][team] =
+        # [[for, against] in each of the three periods, 0 regulation / 1 overtime / 2 shootout].
+        try:
+            la, lb = ([int(x.get("value") or 0) for x in c.get("linescores") or []] for c in comp)
+        except (TypeError, ValueError):
+            continue
+        if len(la) < 3 or len(la) != len(lb):
+            continue
+        how = 2 if "SO" in str(((e.get("status") or {}).get("type") or {}).get("shortDetail") or "") else int(len(la) > 3)
+        per = logs.setdefault("periods", {}).setdefault(date, {})
+        per[ta] = [[la[i], lb[i]] for i in range(3)] + [how]
+        per[tb] = [[lb[i], la[i]] for i in range(3)] + [how]
     return n
 
 
@@ -431,7 +443,8 @@ def backfill_scores(logs: dict) -> None:
     scoreboard request a date; a first run reads about 230)."""
     import concurrent.futures as cf
     have = logs.get("scores") or {}
-    want = sorted({str(g[D]) for p in logs["players"].values() for g in p["games"]} - set(have))
+    want = sorted({str(g[D]) for p in logs["players"].values() for g in p["games"]} - set(have)
+                  | (set(have) - set(logs.get("periods") or {})))   # and dates read before periods were kept
     if not want:
         return
     sess = requests.Session()
@@ -440,7 +453,7 @@ def backfill_scores(logs: dict) -> None:
         boards = list(ex.map(lambda ds: get_json(sess, f"{ESPN}/scoreboard?dates={ds}&limit=100"), want))
     n = sum(note_scores(logs, [e for e in (sb or {}).get("events") or [] if (e.get("season") or {}).get("type") == 2])
             for sb in boards)
-    print(f"Scores: {n} games on {len(want)} dates ({sum(b is None for b in boards)} dates failed)", file=sys.stderr)
+    print(f"Scores: {n} new games on {len(want)} dates ({sum(b is None for b in boards)} dates failed)", file=sys.stderr)
 
 
 def espn(logs: dict, since: str | None, until: str | None) -> dict:
@@ -1042,11 +1055,43 @@ LINE_OUT = os.path.join(DATA, "nhl_line_correlations.json")
 LINE_STATS = {"pts": (0.5, 1.5), "g": (0.5,), "ast": (0.5,), "sog": (1.5, 2.5, 3.5)}
 # A game-line outcome, from his team's side: win (overtime and shootout
 # included, as the moneyline is), the puck line both ways, the game total and
-# his team's total.
-LINE_EVENTS = ([("win", None, lambda f, a: f > a), ("m15", None, lambda f, a: f - a >= 2),
-                ("p15", None, lambda f, a: f - a >= -1)]
-               + [("over", L, (lambda L: lambda f, a: f + a > L)(L)) for L in (4.5, 5.5, 6.5, 7.5)]
-               + [("tt", L, (lambda L: lambda f, a: f > L)(L)) for L in (1.5, 2.5, 3.5, 4.5)])
+# his team's total; in regulation (the 60-minute line), overtime, the other
+# team's total; and each period's (1P, 2P, 3P): won, not lost (+0.5), won by 2+
+# (-1.5), lost by 1 or less (+1.5), its total, his team's goals in it. Each is
+# fn(goals for, against, for by period [n x 3], against by period, how it ended
+# 0 / 1 OT / 2 shootout) over arrays. FAMILY: legs of one family are one number
+# read twice (a win and a win by two), never paired with each other.
+def _ev(n, L, fn, fam):
+    return (n, L, fn, fam)
+
+
+LINE_EVENTS = ([_ev("win", None, lambda f, a, pf, pa, x: f > a, "res"),
+                _ev("m15", None, lambda f, a, pf, pa, x: f - a >= 2, "res"),
+                _ev("p15", None, lambda f, a, pf, pa, x: f - a >= -1, "res"),
+                _ev("reg", None, lambda f, a, pf, pa, x: (f > a) & (x == 0), "res"),
+                _ev("ot", None, lambda f, a, pf, pa, x: x > 0, "res")]
+               + [_ev("over", L, (lambda L: lambda f, a, pf, pa, x: f + a > L)(L), "tot") for L in (4.5, 5.5, 6.5, 7.5)]
+               + [_ev("tt", L, (lambda L: lambda f, a, pf, pa, x: f > L)(L), "tt") for L in (1.5, 2.5, 3.5, 4.5)]
+               + [_ev("ott", L, (lambda L: lambda f, a, pf, pa, x: a > L)(L), "ott") for L in (1.5, 2.5, 3.5, 4.5)])
+for _k in range(3):
+    _P = f"p{_k + 1}"
+    LINE_EVENTS += [_ev(_P + "win", None, (lambda k: lambda f, a, pf, pa, x: pf[:, k] > pa[:, k])(_k), _P + "res"),
+                    _ev(_P + "nl", None, (lambda k: lambda f, a, pf, pa, x: pf[:, k] >= pa[:, k])(_k), _P + "res"),
+                    _ev(_P + "m15", None, (lambda k: lambda f, a, pf, pa, x: pf[:, k] - pa[:, k] >= 2)(_k), _P + "res"),
+                    _ev(_P + "p15", None, (lambda k: lambda f, a, pf, pa, x: pf[:, k] - pa[:, k] >= -1)(_k), _P + "res")]
+    LINE_EVENTS += [_ev(_P + "over", L, (lambda k, L: lambda f, a, pf, pa, x: pf[:, k] + pa[:, k] > L)(_k, L), _P + "tot")
+                    for L in (0.5, 1.5, 2.5)]
+    LINE_EVENTS += [_ev(_P + "tt", L, (lambda k, L: lambda f, a, pf, pa, x: pf[:, k] > L)(_k, L), _P + "tt")
+                    for L in (0.5, 1.5)]
+EVENT_TEXT = {"win": "his team wins (overtime and shootout included)", "m15": "his team wins by 2 or more (-1.5)",
+              "p15": "his team wins or loses by 1 (+1.5)", "reg": "his team wins in regulation (60-minute line)",
+              "ot": "the game goes to overtime", "over": "game total over the strike",
+              "tt": "his team's goals over the strike", "ott": "the other team's goals over the strike"}
+for _k in (1, 2, 3):
+    EVENT_TEXT.update({f"p{_k}win": f"his team wins period {_k}", f"p{_k}nl": f"his team doesn't lose period {_k} (+0.5)",
+                       f"p{_k}m15": f"his team wins period {_k} by 2+ (-1.5)",
+                       f"p{_k}p15": f"his team loses period {_k} by 1 or less, or better (+1.5)",
+                       f"p{_k}over": f"period {_k} total over the strike", f"p{_k}tt": f"his team's period {_k} goals over the strike"})
 LINE_MIN_GAMES = 20
 LINE_BINS = 3
 
@@ -1059,11 +1104,12 @@ def build_lines(logs: dict) -> dict:
     that season (his team's, for the line), so a good team's season of wins
     and points can't pass for a same-game correlation. Thresholds are the raw
     result (won, won by 2+, more than 5.5 goals), not against a closing line."""
-    scores = logs.get("scores") or {}
+    scores, periods = logs.get("scores") or {}, logs.get("periods") or {}
     roles: dict = {"F": [], "D": []}
     for p in logs["players"].values():
-        games = [(g, scores.get(str(g[D]), {}).get(g[TM])) for g in p["games"] if g[TOI] >= MIN_TOI]
-        games = [(g, sc) for g, sc in games if sc]
+        games = [(g, scores.get(str(g[D]), {}).get(g[TM]), periods.get(str(g[D]), {}).get(g[TM]))
+                 for g in p["games"] if g[TOI] >= MIN_TOI]
+        games = [(g, sc + [pr]) for g, sc, pr in games if sc and pr]
         if len(games) >= LINE_MIN_GAMES:
             roles[p["grp"]].append((sum(g[TOI] for g, _ in games) / len(games) / 60, games))
     table = []
@@ -1079,6 +1125,9 @@ def build_lines(logs: dict) -> dict:
             for _, games in part:
                 yrs = np.array([season_of(g[D]) for g, _ in games])
                 f = np.array([sc[0] for _, sc in games]); a = np.array([sc[1] for _, sc in games])
+                pf = np.array([[sc[2][k][0] for k in range(3)] for _, sc in games])
+                pa = np.array([[sc[2][k][1] for k in range(3)] for _, sc in games])
+                x = np.array([sc[2][3] for _, sc in games])
                 vals = {"g": np.array([g[G] for g, _ in games]), "ast": np.array([g[A] for g, _ in games]),
                         "sog": np.array([g[S] for g, _ in games])}
                 vals["pts"] = vals["g"] + vals["ast"]
@@ -1090,7 +1139,7 @@ def build_lines(logs: dict) -> dict:
                         c[m] -= c[m].mean()
                     return c
                 legs = {(s, ln): vals[s] > ln for s, lns in LINE_STATS.items() for ln in lns}
-                evs = {(n, L): fn(f, a) for n, L, fn in LINE_EVENTS}
+                evs = {(n, L): fn(f, a, pf, pa, x) for n, L, fn, _ in LINE_EVENTS}
                 cl = {k: cen(v) for k, v in legs.items()}
                 ce = {k: cen(v) for k, v in evs.items()}
                 for lk in legs:
@@ -1110,12 +1159,55 @@ def build_lines(logs: dict) -> dict:
         "credit": "Data: MoneyPuck.com; scores from ESPN",
         "scope": f"games of {MIN_TOI // 60}+ minutes with a final score, skaters with {LINE_MIN_GAMES}+ of them; "
                  "league-wide by position and ice time (minutes, min <= his average < max)",
-        "events": {"win": "his team wins (overtime and shootout included)", "m15": "his team wins by 2 or more (-1.5)",
-                   "p15": "his team wins or loses by 1 (+1.5)", "over": "game total over the strike",
-                   "tt": "his team's goals over the strike"},
+        "events": EVENT_TEXT,
+        "families": {n: fam for n, _, _, fam in LINE_EVENTS},
         "teams": logs.get("teams") or {},
         "game": table,
+        "lines": build_line_pairs(logs),
     }
+
+
+def build_line_pairs(logs: dict) -> list:
+    """Two game lines of one game (the moneyline with the total, a team's total
+    with the game's, a period's with the game's...), from one team's side:
+    every completed game twice, once for each team. Each outcome is centred on
+    that team's rate that season, as the skater table's are, so a good team's
+    season can't pass for a same-game correlation; the market's price already
+    carries who is better. r is the copula r of the two outcomes at the
+    league's rates (tetrachoric), with n team-games. Pairs inside one family
+    (a win and a win by two, two total strikes) are left out."""
+    scores, periods = logs.get("scores") or {}, logs.get("periods") or {}
+    rows = [(int(d), t, sc, periods[d][t]) for d, day in scores.items() for t, sc in day.items()
+            if t in (periods.get(d) or {})]
+    if not rows:
+        return []
+    f = np.array([r[2][0] for r in rows]); a = np.array([r[2][1] for r in rows])
+    pf = np.array([[r[3][k][0] for k in range(3)] for r in rows]); pa = np.array([[r[3][k][1] for k in range(3)] for r in rows])
+    x = np.array([r[3][3] for r in rows])
+    grp = np.array([f"{season_of(r[0])}|{r[1]}" for r in rows])
+    evs = {(n, L): fn(f, a, pf, pa, x).astype(float) for n, L, fn, _ in LINE_EVENTS}
+    fam = {n: fm for n, _, _, fm in LINE_EVENTS}
+
+    def cen(v):
+        c = v.copy()
+        for gk in set(grp.tolist()):
+            m = grp == gk
+            c[m] -= c[m].mean()
+        return c
+    ce = {k: cen(v) for k, v in evs.items()}
+    out, keys, N = [], list(evs), len(rows)
+    for i, ka in enumerate(keys):
+        for kb in keys[i + 1:]:
+            if fam[ka[0]] == fam[kb[0]]:
+                continue
+            p1, p2 = evs[ka].mean(), evs[kb].mean()
+            if not (0.03 <= p1 <= 0.97 and 0.03 <= p2 <= 0.97):
+                continue
+            cov = float((ce[ka] * ce[kb]).sum()) / N
+            r = float(tetrachoric([p1], [p2], [p1 * p2 + cov])[0])
+            out.append({"a": ka[0], "sa": ka[1], "b": kb[0], "sb": kb[1], "r": round(r, 4), "n": N,
+                        "pa": round(float(p1), 3), "pb": round(float(p2), 3)})
+    return out
 
 
 def main() -> None:
@@ -1155,7 +1247,12 @@ def main() -> None:
     write_json(OUT, out, separators=(",", ":"))
     lines = build_lines(logs)
     write_json(LINE_OUT, lines, separators=(",", ":"))
-    print(f"NHL game lines: {len(lines['game'])} role r's")
+    print(f"NHL game lines: {len(lines['game'])} role r's, {len(lines['lines'])} line pairs")
+    show = {("win", None, "over", 5.5), ("m15", None, "over", 5.5), ("tt", 2.5, "over", 5.5), ("win", None, "tt", 2.5),
+            ("tt", 2.5, "ott", 2.5), ("win", None, "p1win", None), ("over", 5.5, "p1over", 1.5), ("win", None, "ott", 2.5)}
+    print("  " + "  ".join(f"{e['a']}{'' if e['sa'] is None else ' ' + format(e['sa'], 'g')} + {e['b']}"
+                           f"{'' if e['sb'] is None else ' ' + format(e['sb'], 'g')} {e['r']:+.2f}"
+                           for e in lines["lines"] if (e["a"], e["sa"], e["b"], e["sb"]) in show))
     for grp in ("F", "D"):
         top = [e for e in lines["game"] if e["grp"] == grp and e["max"] is None and e["stat"] == "pts" and e["line"] == 0.5]
         print(f"  {grp}, most ice time, 1+ point: " + "  ".join(

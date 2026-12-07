@@ -554,6 +554,123 @@ def nhl_line_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
+NHL_GAME_PER = 8   # game-line slips a game at most, the most lift over unrelated legs first
+
+
+def nhl_line_pair_r(T):
+    """The line pairs of nhl_line_correlations.json as r(event a, strike a, event b, strike b), either order,
+    and each event's family. None for a pair the data doesn't have (one family, or a rate under 3%)."""
+    tab = {}
+    for e in T.get("lines") or []:
+        tab[(e["a"], e["sa"], e["b"], e["sb"])] = tab[(e["b"], e["sb"], e["a"], e["sa"])] = e["r"]
+    return (lambda ea, sa, eb, sb: tab.get((ea, sa, eb, sb))), T.get("families") or {}
+
+
+def nhl_game_legs(m, t, away, full):
+    """One Novig NHL game-line market (two_way t) as its two sides, each read from the away team's side as
+    (event in the data, strike, +1 the event / -1 its complement, text, the team the side names or None): the moneyline (win), the puck line at
+    1.5 (m15 / p15: the home team -1.5 is the away team not inside +1.5), the game total (over), a team's total
+    (tt for the away team, ott for the home team's). [] for anything else (other puck lines)."""
+    typ, home = m["marketType"], None
+    out = []
+    for i, n in enumerate(t["names"]):
+        w = n.split()
+        if typ == "MONEY":
+            tm = NHL_TEAM.get(w[0], w[0])
+            out.append(("win", None, 1 if tm == away else -1, f"{tm} ML", tm))
+        elif typ == "SPREAD":
+            tm, ln = NHL_TEAM.get(w[0], w[0]), (w[1] if len(w) > 1 else "")
+            if ln not in ("-1.5", "+1.5"):
+                return []
+            ev = ("m15" if ln == "-1.5" else "p15") if tm == away else ("p15" if ln == "-1.5" else "m15")
+            out.append((ev, None, 1 if tm == away else -1, f"{tm} {ln}", tm))
+        elif typ == "TOTAL":
+            over = n.lower().startswith("over")
+            out.append(("over", t["strike"], 1 if over else -1, f"{'Over' if over else 'Under'} {t['strike']:g}", None))
+        elif typ == "TEAM_TOTAL":
+            tm = full.get(novig.norm(t["desc"].rsplit(" ", 2)[0]))
+            if not tm:
+                return []
+            over = n.lower().startswith("over")
+            out.append(("tt" if tm == away else "ott", t["strike"], 1 if over else -1,
+                        f"{tm} team total {'Over' if over else 'Under'} {t['strike']:g}", tm))
+    return out if len(out) == 2 else []
+
+
+def nhl_game_candidates(a):
+    """NHL game lines with each other (Max, 12-7: "Make correlations and let's add to scans with players"): one
+    game's moneyline, puck line (1.5), total and team totals, two at a time, on the sides that go together where
+    the measured r (nhl_line_correlations.json "lines": every game from both teams' sides, each outcome centred on
+    the team's season) is at least --line-r. A team's total Over with the game's Over, or with its moneyline;
+    the puck line -1.5 with its team total; both teams' totals the same way... The moneyline with the total
+    measures about 0 and is not asked. A moneyline with a puck line is not asked either: Novig refuses it
+    ("Invalid parlay combination", 12-7). Each leg off Novig's book (two_way), the two lines of each kind nearest
+    even money; a game's NHL_GAME_PER slips with the most lift over unrelated legs."""
+    T = json.load(open(NHL_LINES))
+    rof, fam = nhl_line_pair_r(T)
+    if not fam:
+        print("NHL game lines: the correlations file has no line pairs yet (scripts/nhl_fetch_correlations.py)", file=sys.stderr)
+        return []
+    full = {novig.norm(v): k for k, v in T["teams"].items()}
+    items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
+    events = {}
+    for m in items:
+        ev = events.setdefault(m["eventId"], {"teams": None, "ms": [], "starts": m.get("startsTs")})
+        if m["marketType"] == "TOTAL" and " @ " in m["description"]:
+            ev["teams"] = tuple(NHL_TEAM.get(t, t) for t in m["description"].rsplit(" t", 1)[0].split(" @ "))
+        ev["ms"].append(m)
+    out = []
+    for eid, ev in events.items():
+        if not ev["teams"] or (a.before and ev["starts"] and ev["starts"] >= a.before):
+            continue
+        away, home = ev["teams"]
+        name = f"{away} @ {home}"
+        mk = {}   # (kind, whose) -> [(two_way, sides)]
+        for m in ev["ms"]:
+            t = two_way(m)
+            if not t or t["spread"] > a.max_spread + 1e-9:
+                continue
+            sides = nhl_game_legs(m, t, away, full)
+            if sides:
+                mk.setdefault((m["marketType"], sides[0][0] if m["marketType"] == "TEAM_TOTAL" else None), []).append((t, sides))
+        mkts = []
+        for k, v in mk.items():   # the two lines of each kind nearest even money (one moneyline, one puck line market)
+            v.sort(key=lambda x: abs(x[0]["p"][0] - 0.5) + x[0]["spread"])
+            mkts += v[:1 if k[0] in ("MONEY", "SPREAD") else 2]
+        mine = []
+        for i, (t1, s1) in enumerate(mkts):
+            for t2, s2 in mkts[i + 1:]:
+                if fam.get(s1[0][0]) == fam.get(s2[0][0]):
+                    continue
+                r = rof(s1[0][0], s1[0][1], s2[0][0], s2[0][1])
+                if r is None:
+                    continue
+                for x in (0, 1):
+                    for y in (0, 1):
+                        rr = s1[x][2] * s2[y][2] * r
+                        if rr < a.line_r:
+                            continue
+                        ls = []
+                        for t, si, sd in ((t1, x, s1), (t2, y, s2)):
+                            ev_, strike, sign, text, tm = sd[si]
+                            ls.append({"stat": ev_ if ev_ != "ott" else "tt", "side": "over" if si == 0 else "under",
+                                       "line": t["strike"], "p": t["p"][si], "fair": sgp.american(t["p"][si]),
+                                       "width": t["spread"], "id": t["ids"][si], "text": text, "team": tm})
+                        if not all(0.15 <= L["p"] <= 0.85 for L in ls):   # the r's are measured near the middle
+                            continue
+                        j = sgp.joint(rr, ls[0]["p"], ls[1]["p"])
+                        mine.append({"key": ",".join(L["id"] for L in ls), "tier": 2, "player": name, "id": eid,
+                                     "team": "NHL", "teams": [away, home], "starts": ev["starts"], "legs": ls, "kind": "game",
+                                     "shape": f"{s1[x][0]}+{s2[y][0]}", "label": " · ".join(L["text"] for L in ls),
+                                     "r": rr, "j": j, "forced": False, "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]),
+                                     "games": T["lines"][0]["n"], "role": True,
+                                     "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls)})
+        mine.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+        out += mine[:NHL_GAME_PER]
+    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    return out
+
+
 def nhl_share_r(M, ka, kb, grps, kind, lines, r, team, na, nb, tonight=True):
     """(r, note) for skater ka's leg with kb's (data keys; names na, nb; positions grps, A's then B's) at
     tonight's share of ice time together. A pair's r rises with that share (nhl_teammate_correlations.json's
@@ -3356,8 +3473,13 @@ def scan(a, emit):
         cands, ctx = nhl_candidates(markets, d, a) if a.kind in ("all", "props") else ([], {})
         if a.kind in ("all", "mates"):
             cands = cands + nhl_mate_candidates(markets, d, a)
-        if a.kind == "lines":
+        # Game lines (Max, 12-7: "let's add to scans with players"): a skater's points with a game line, and the
+        # game's lines with each other, on the same pass as the props since 12-7 (the NHL Lines board, --kind
+        # lines, still asks the first kind alone).
+        if a.kind in ("all", "lines"):
             cands = cands + nhl_line_candidates(markets, d, a)
+        if a.kind in ("all", "games"):
+            cands = cands + nhl_game_candidates(a)
         stats, rfun, a.tri = (), None, 0
     elif a.kind == "team":
         d, by = sgp.load()
@@ -3681,7 +3803,7 @@ def scan_kalshi_series():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb"))
-    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks"),
+    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
                          "NHL: props (a skater's own goals + shots), mates (two teammates) or lines (points + a game line). "
