@@ -47,11 +47,10 @@ const RULES = {
   perGame: 3,            // open tickets on one game, both books, every board
   perGameRisk: 300,      // dollars open on one game; a stake past it is cut to what is left
   slateShare: 0.06,      // of the bankroll, open on one sport's day (the start's day in New York); cut the same way
-  // Sports the account does not take (12-7, Max: "rewrite whatever rules you want"). Read off the database with the
-  // box scores' stack fix: NHL slips the boards called +5% or better won 10 of 18.1 expected on Novig and the paper
-  // account's 54 NHL tickets 4 of 9.2, where NBA's and NFL's won at or above the model (1.02-1.29). College football's
-  // slips win at half the model's chance, and most of its paper tickets were void. Back on once their numbers hold.
-  offSports: ['nhl', 'cfb'],
+  // Sports the account does not take: none. NHL and college football were off for an hour on 12-7 on thin numbers
+  // (NHL's +EV slips 4 won of 9.2 on paper, 10 of 18.1 on Novig, but 7 of 7.2 on Kalshi); back on (Max, 12-7: "why
+  // not? that seems important"): paper costs nothing, and its point is to measure every sport, these two included.
+  offSports: [],
   openShare: 0.25,       // at most this share of the bankroll at risk at once
   voidAfterDays: 4,      // a ticket the box scores can't settle in this many days is void
 };

@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-07 session (paper account: NHL and college football back on)
+
+(Max, 12-7: "'the paper account no longer takes NHL or college football slips' why not? that seems important....")
+The hour-old rule that passed NHL and college football slips is undone: `paperTrade.js` `RULES.offSports` is `[]`.
+The numbers behind it were thin (NHL's +EV slips: 4 won of 9.2 on paper, 10 of 18.1 on Novig, but 7 of 7.2 on Kalshi;
+slips on one game move together, so that is weaker than its two standard deviations), and college football's results
+are still partly the grader's. A paper account costs nothing, and its point is to measure every sport. The rule's
+switch stays, empty, with its reason on the page ("a sport not taken") for an older decision's count. The box-score
+fix and the regrading in the entry below are unchanged.
+- `scripts/paper_check.js`: NHL and NFL slips taken; a sport put in `offSports` is passed.
+
+**Checked**: `node scripts/paper_check.js` (ALL PAPER CHECKS PASS), `node scripts/box_stack_check.js`.
+**Not checked**: a live pass.
+
 ## 2026-12-07 session (NHL line cards on the Novig, Kalshi and ProphetX tabs)
 
 (Max, 12-7, the Novig tab with "Timo Meier + Connor Brown" and "Connor Brown + Timo Meier" as two cards, each with

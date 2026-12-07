@@ -51,8 +51,11 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   ok(one(row(), { others: { novig: { x: 4.5, at: NOW } } }).took === 1, 'a better Novig price does not stop it (Novig is not auto-bet)');
   ok(one(row({ legs: [leg('goals', 0.5), leg('points', 20.5)] })).why === 'ungradable', 'a slip the box scores can\'t settle is passed');
   ok(one(row(), {}, { wide: true }).why === 'wide', 'the wide board is passed');
-  ok(one(row(), {}, { sport: 'nhl', board: 'kalshinhl' }).why === 'sport' && one(row(), {}, { sport: 'cfb', board: 'kalshicfb' }).why === 'sport', 'NHL and college football slips are not taken (12-7)');
-  ok(one(row(), {}, { sport: 'nfl', board: 'kalshinfl' }).took === 1, 'an NFL slip still is');
+  { const box0 = Object.assign({}, box.SPORT); box.SPORT.nhl = 1;
+    ok(one(row(), {}, { sport: 'nhl', board: 'kalshinhl' }).took === 1 && one(row(), {}, { sport: 'nfl', board: 'kalshinfl' }).took === 1, 'NHL and NFL slips are taken (no sport off)');
+    P.RULES.offSports.push('nhl');
+    ok(one(row(), {}, { sport: 'nhl', board: 'kalshinhl' }).why === 'sport', 'a sport put in offSports is passed');
+    P.RULES.offSports.length = 0; box.SPORT = box0; }
   const small = one(row({ ev: 0.051, slip_x: 11, fair_x: 11 / 1.051 }));
   ok(small.took === 0, 'a long slip just over its floor: passed (8% needed at 11x)');
 
