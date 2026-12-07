@@ -339,6 +339,27 @@ async function paperHistory() {
       passes: p.rows.map(r => ({ run: Number(r.run), at: Number(r.at), board: r.board, book: r.book, sport: r.sport, priced: r.priced, took: r.took, off: r.off || undefined, why: r.why || {} })) };
   } catch (e) { say('paper history not read', e); return null; }
 }
+// Every real bet, every account's (GET /api/bets/history; Max, 12-7: "Can you get every trade? Not just paper"):
+// [{ acct, ...the bet as kept }], oldest first. Reads only.
+async function betsHistory() {
+  if (!(await init())) return null;
+  try { return (await pool.query('SELECT acct, data FROM bets ORDER BY at NULLS LAST, id')).rows.map(r => Object.assign({ acct: r.acct }, r.data)); }
+  catch (e) { say('bets not read', e); return null; }
+}
+// Every slip the scans priced in the last `days` days that the box scores settled, with each board's last reading before
+// the start (GET /api/slips/history): what the boards said against what happened, taken or not. Reads only.
+async function slipsHistory(days) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(60, Math.round(Number(days) || 7)));
+  try {
+    const r = await pool.query(`SELECT s.id, s.lg, s.day, s.player, s.label, s.kind, s.legs, extract(epoch FROM s.starts) * 1000 AS starts, s.res, s.got, s.note,
+        (SELECT jsonb_agg(jsonb_build_object('board', c.board, 'book', c.book, 'at', extract(epoch FROM c.at) * 1000, 'p', c.p, 'x', c.x, 'r', c.r,
+                'novig_x', c.novig_x, 'kalshi_x', c.kalshi_x, 'legs_p', c.legs_p))
+           FROM (SELECT DISTINCT ON (board) * FROM scans WHERE slip = s.id AND at < s.starts ORDER BY board, at DESC) c) AS last
+      FROM slips s WHERE s.res IS NOT NULL AND s.starts > now() - make_interval(days => $1) ORDER BY s.starts`, [days]);
+    return r.rows.map(x => Object.assign(x, { starts: Number(x.starts), last: (x.last || []).map(c => Object.assign(c, { at: Number(c.at) })) }));
+  } catch (e) { say('slips not read', e); return null; }
+}
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
@@ -350,4 +371,4 @@ async function stats() {
     q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
   return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

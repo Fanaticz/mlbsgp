@@ -217,6 +217,15 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
       ok((await call('GET', '/api/paper/history', both)).s === 200, 'GET /api/paper/history with both passcodes');
       ok((await call('GET', '/api/paper/history', { 'X-Paper-Key': READKEY + 'x' })).s === 403 && (await call('GET', '/api/paper/history', {})).s === 403, 'GET /api/paper/history: a wrong key or none, refused');
       ok((await call('GET', '/api/nba/novig-scan?league=kalshinbaall', { 'X-Paper-Key': READKEY })).s === 403, 'the read key opens nothing else');
+      await pg.query(`INSERT INTO bets (acct, id, book, at, stake, x, res, pnl, data) VALUES ('owner', 'b1', 'kalshi', now(), 100, 3, 'lost', -100, '{"id":"b1","book":"kalshi","stake":100}'),
+        ('m1', 'b2', 'polymarket', now(), 50, 2, 'won', 50, '{"id":"b2","book":"polymarket","stake":50}')`);
+      h = await call('GET', '/api/bets/history', { 'X-Paper-Key': READKEY });
+      ok(h.s === 200 && h.j.bets.length === 2 && h.j.bets.some(b => b.acct === 'm1' && b.book === 'polymarket'), 'GET /api/bets/history with the read key: every account\'s bets');
+      const sl = (await pg.query(`INSERT INTO slips (sig, day, lg, player, label, legs, starts, res) VALUES ('s1', '20261206', 'nba', 'A B', 'A 20+ Pts', '[]', now() - interval '1 day', 'won') RETURNING id`)).rows[0].id;
+      await pg.query(`INSERT INTO scans (slip, at, board, book, p, x) VALUES ($1, now() - interval '2 days', 'kalshinbaall', 'kalshi', 0.3, 3.2), ($1, now() - interval '30 hours', 'kalshinbaall', 'kalshi', 0.31, 3.5), ($1, now(), 'kalshinbaall', 'kalshi', 0.9, 1.1)`, [sl]);
+      h = await call('GET', '/api/slips/history?days=3', both);
+      ok(h.s === 200 && h.j.slips.length === 1 && h.j.slips[0].res === 'won' && h.j.slips[0].last.length === 1 && Math.abs(h.j.slips[0].last[0].x - 3.5) < 1e-6, 'GET /api/slips/history: the settled slip, its board\'s last reading before the start');
+      ok((await call('GET', '/api/bets/history', {})).s === 403 && (await call('GET', '/api/slips/history', {})).s === 403, 'bets and slips history refused with no key');
       // a redeploy with no volume: the file is gone, the account comes back from the database
       srv.kill(); await sleep(800);
       const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-'));

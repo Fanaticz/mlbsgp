@@ -1,6 +1,6 @@
 # Changes
 
-## 2026-12-07 session (paper account: every run read back from the database)
+## 2026-12-07 session (the paper account, every real bet and every settled slip read back from the database)
 
 (Max, 12-7: "Review paper trader and see why it's getting crushed"; then, on reading the database, "You may do it. Always.")
 The paper account's results are in Postgres, but nothing outside the server could read them: Railway's tools run no SQL,
@@ -13,13 +13,20 @@ and the CSV has only this run and no legs.
 - It opens with both passcodes, as the Paper tab does, or with `PAPER_READ_KEY` (16+ characters, new) in an
   `x-paper-key` header. That key can read this and nothing else, so the account can be looked at from outside the browser.
   Unset, only the passcodes open it.
+- **`GET /api/bets/history`** (Max, 12-7: "Can you get every trade? Not just paper"): every real bet in the `bets` table,
+  every account's (owner, wife, group members), each as kept with its `acct`. `scanDb.js` `betsHistory()`.
+- **`GET /api/slips/history?days=`** (7; at most 60): every slip the scans priced that the box scores settled, with each
+  board's last reading before the start (fair chance, payout, r, each leg's chance). What the boards said against
+  what happened, taken or not. `scanDb.js` `slipsHistory()`.
+- The three share one guard (`nvHistory` in `server.js`): both passcodes or the read key, which opens these three only.
 - `scripts/paper_check.js`: the route with the read key, with both passcodes, refused with a wrong key or none, and the
-  read key refused elsewhere. The database part also expected three decisions for the NBA stand-in scan. Since a split
+  read key refused elsewhere; bets and slips with the read key, a slip's last reading taken before its start, both refused with no key. The database part also expected three decisions for the NBA stand-in scan. Since a split
   pass builds its slate once, it makes one (the part without the database already said one). Those three lines now
   expect one.
 - **Checked**: `node scripts/paper_check.js` (ALL PAPER CHECKS PASS), and with `PAPER_PG` against a local Postgres 16
   (ALL PAPER CHECKS PASS; before the fix to the three lines, two checks failed there on the old code too).
-  **Not checked**: the route against the real database (next, once deployed).
+  `node scripts/bet_books_e2e.js` passes. **Not checked**: the routes against the real database (next, once deployed),
+  and how long `/api/slips/history` takes there with 60 days.
 
 ## 2026-12-06 session (Discord titles: each leg names its own player)
 
