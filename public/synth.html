@@ -100,7 +100,7 @@
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" title="Show full pairs (both pieces priced) at this synth EV or better. Pairs with one piece priced are shown under them.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
-  <button type="button" class="btn" id="half" title="Show or hide pairs with only one bet priced. They have no synth EV yet: each shows the price the other bet needs, and is ranked by the priced bet's own EV. Fetch top 10 asks the books for the 10 best of them, shown or not.">Half pairs: off</button>
+  <button type="button" class="btn" id="half" title="Show or hide pairs with only one bet priced. They have no synth EV yet: each shows the price the other bet needs, and is ranked by the priced bet's own EV. Fetch top 10 asks the books for the 10 best of them, shown or not.">Hide potential plays</button>
   <button type="button" class="btn" id="fetchtop" title="Asks every book (Novig, Kalshi, Polymarket, ProphetX) for both pieces of the 10 pairs at the top of the list as filtered, one pair after another on the server, so it goes on with your phone locked. Each Kalshi and Polymarket ask is a new combo on the week's allowance.">Fetch top 10</button>
 </div>
 <form class="lock" id="lock" style="display:none">
@@ -125,9 +125,9 @@
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
 const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
-let SPORT = "nba", MINEV = 0, Q = "", HALF = false, S = null, GOT = 0, TIMER = null, MSG = "";
-try { const v = JSON.parse(localStorage.getItem("synthBoard") || "{}"); if (v.sport === "nfl") SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; if (v.showHalf === true) HALF = true; } catch (_) {}
-const save = () => { try { localStorage.setItem("synthBoard", JSON.stringify({ sport: SPORT, minev: MINEV, showHalf: HALF })); } catch (_) {} };
+let SPORT = "nba", MINEV = 0, Q = "", HALF = true, S = null, GOT = 0, TIMER = null, MSG = "";
+try { const v = JSON.parse(localStorage.getItem("synthBoard") || "{}"); if (v.sport === "nfl") SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; if (v.potential === false) HALF = false; } catch (_) {}
+const save = () => { try { localStorage.setItem("synthBoard", JSON.stringify({ sport: SPORT, minev: MINEV, potential: HALF })); } catch (_) {} };
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
@@ -177,12 +177,12 @@ function render() {
   TOPKEYS = halves.filter(r => !r.asked).slice(0, 10).map(r => r.key);
   list = full.concat(half);
   const st = document.getElementById("status");
-  st.innerHTML = `<b>${full.length}</b> play${full.length === 1 ? "" : "s"} (both bets priced) · <b>${halves.length}</b> waiting on the other bet` +
+  st.innerHTML = `<b>${full.length}</b> play${full.length === 1 ? "" : "s"} (both bets priced) · <b>${halves.length}</b> potential (other bet not priced)` +
     (busy ? ` · fetching ${run.i + (run.cur ? 1 : 0)} of ${run.total}${run.by ? " (" + esc(run.by) + ")" : ""}` : run && run.done ? ` · last fetch: ${run.ok} done, ${run.fail} not` : "") +
     (run && run.why && run.why.length ? ` · <span class="err">${esc(run.why[run.why.length - 1])}</span>` : "") + (MSG ? ` · <span class="err">${esc(MSG)}</span>` : "");
   const ft = document.getElementById("fetchtop");
   ft.textContent = busy ? "Stop" : "Fetch top 10"; ft.classList.toggle("stop", !!busy);
-  document.getElementById("half").textContent = (HALF ? "Hide" : "Show") + " half pairs";
+  document.getElementById("half").textContent = (HALF ? "Hide" : "Show") + " potential plays";
   document.getElementById("half").classList.toggle("on", HALF);
   const el = document.getElementById("rows");
   if (!list.length) {
@@ -196,7 +196,7 @@ function render() {
   const queued = new Set(busy ? run.queued : []), cur = busy ? run.cur : null;
   el.innerHTML = `<div class="grid shead"><div>Focus</div><div>Bet 1 (split Over)</div><div>Bet 2 (split Under)</div><div>Synth vs FV</div><div></div></div>` +
     list.map((r, i) => {
-      const cut = !r.x && (i === 0 || list[i - 1].x) ? `<div class="divh">Waiting on the other bet · best priced bet's EV first</div>` : "";
+      const cut = !r.x && (i === 0 || list[i - 1].x) ? `<div class="divh">Potential plays · highest SGP EV first · the other bet not priced yet</div>` : "";
       const k = esc(r.key), q2 = r.gtd ? `<span class="tag q" title="${esc(r.gtd)}">Q</span>` : "";
       const label = cur === r.key ? "Asking…" : queued.has(r.key) ? "Queued" : "Fetch";
       return cut + `<div class="grid pair"><div class="cell who"><b>${esc(r.player)}</b>${q2}<small>${esc(r.team)}${r.team ? " · " : ""}${esc(when(r.starts))}</small>` +

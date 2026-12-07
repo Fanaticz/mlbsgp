@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-07 session (Synth: potential plays shown, highest SGP EV first)
+
+(Max, 12-7: "Sort the potential plays for highest EV SGP. That's key to finding these")
+
+`public/synth.html`: the pairs with one bet priced are "potential plays" and are shown again by default, under the plays
+(both bets priced, by synth EV), sorted by the priced SGP's own EV, highest first (`synth.js` `lead`, unchanged).
+"Hide potential plays" hides them (kept as `potential`). Fetch top 10 asks for the top 10 of that list, as before.
+
+**Checked:** `node scripts/synth_check.js` (all pass). **Not checked:** the live boards.
+
 ## 2026-12-07 session (Synth: plays first, by EV)
 
 (Max, 12-7, a screenshot: "0 full pairs · 340 with one piece priced", Charbonnet's two half pairs on top: "What is this
