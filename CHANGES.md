@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-07 session (Compare: the NFL builds of 12-7 on the combined tab)
+
+(Max, 12-7: "Yes. Push to combined tab too".) Compare's NFL already reads every board the new slips are on:
+`NV_BEST.nfl` takes Novig's `nfl` (its stacks, now with a QB's passing TDs with the other QB's attempts), and
+`kalshinflall` / `kalshipolynflall` (each group's `nfl` and `nflq1` boards) and `pxnfl`. The same slip on two books
+is one line: the QB-vs-QB slip by Novig's leg ids (the Kalshi, Polymarket and ProphetX legs carry them as `nv` where
+Novig lists the same line), and a 1Q / 1H slip by its `q:` signature (`nvSigs`). No code change was needed. New
+`scripts/nfl_compare_e2e.js` holds it: a real `server.js` with the boards saved as a pass leaves them.
+Not joined: a leg whose line differs between books (Kalshi's Darnold 31+ attempts against Novig's 30+ main line) is
+another bet, and stays its own line.
+
+Checked: `node scripts/nfl_compare_e2e.js` (the QB-vs-QB slip one line with Novig's and Kalshi's prices; SEA 1Q + first
+TD one line with Kalshi's and Polymarket's; a 2Q + 1H slip its own line, Polymarket alone; ALL NFL COMPARE CHECKS PASS).
+Not checked: on Railway with real passes.
+
 ## 2026-12-07 session (NFL: a QB's passing TDs with the other team's QB's attempts)
 
 (Max, 12-7, with a DraftKings slip of Dak 38+ attempts, SEA 1Q Over 6.5 and Darnold Over 1.5 passing TDs: "lets add

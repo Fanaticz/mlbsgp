@@ -86,6 +86,10 @@ python3 scripts/nfl_q1_check.py
 # Made-up players, no network. Expected final line: "ALL NFL VERSUS CHECKS PASS"
 python3 scripts/nfl_versus_check.py
 
+# The NFL builds of 12-7 on Compare: a QB-vs-QB slip on Novig and Kalshi, a 1Q / 1H slip on Kalshi and Polymarket,
+# each one line with both books' prices. A real server.js, no network. Expected final line: "ALL NFL COMPARE CHECKS PASS"
+node scripts/nfl_compare_e2e.js
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"
