@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-07 session (Kalshi NBA: second milestones back, pairs at r 0.15; the missing combos measured)
+
+(Max, 12-7: "We have 25k Kalshi combos", then of turning back the 12-2 cuts: "1) do it 2) do i", and of the combos
+no board builds: "4) test it.")
+
+25,000 is the pool's week: 5,000 a key, which `server.js` already counts (`NV_COMBO_CAP.kalshi` times the pool's keys).
+
+- `scan_kalshi.py`: **second milestones on again**. Each leg is asked on the milestone nearest his main line and the one
+  the other side of it (every pair on up to four slips), on Pts + 3s, Pairs and 3-Leg. `--alts` is now `--no-alts`.
+  Off since 12-2.
+- `scan_kalshi.py`: **NBA pairs at r 0.15 or better** (`--min-r`, was 0.25; what `nba_builds` already said). NFL
+  stacks keep 0.25: the default is set by league after parsing.
+- Left as they were: the +700 longest fair value, the 30% leg floor, the 10+ points floor. Polymarket has its own
+  `--min-r` (0.25) and no second milestone; Novig's NBA scan is unchanged.
+
+### The combos no board builds, measured (`scripts/nba_combo_r.py`, new)
+
+Off `public/data/nba_game_boxes.json` (4,272 games; 349 players averaging 10+ points, games of 20+ minutes). Each
+player's stat is measured against his own games. "Lift" is how often both legs hit at each player's median line,
+over two unrelated legs.
+
+- **One player, Under + Over: worse than unrelated legs.** Points/assists r -0.12 (lift 0.91 to 0.93), points/rebounds
+  -0.21 (0.85 to 0.88), rebounds/assists -0.16 (0.90). 1% to 4% of players reach r 0.15 the other way. Not a build;
+  the slip is worth asking only where a book prices it as if the legs were unrelated or better.
+- **One player, Under + Under: the Over + Over pairs' own r.** Points + threes +0.61 (lift 1.30), points + rebounds
+  +0.21 (1.11), rebounds + assists +0.16 (1.07), points + assists +0.12 (1.06). The model prices these the same way
+  it prices the Overs; whether a book pays them well is not known from box scores.
+- **Teammates: about zero.** Points + points -0.02 (as the 11-16 note found), rebounds + rebounds +0.01, assists +
+  assists 0.00. One exception: **a passer's assists Over with his teammate's points Over**, +0.08 over all pairs, and
+  by how often one assists the other (`nba_teammate_logs.json` "assists"): the top 50 pairs +0.18 (68% at 0.15+),
+  51 to 200 +0.12, the rest +0.05. Murray to Jokic +0.24, Jokic to Braun +0.30, Nembhard to Siakam +0.20. A pair's own
+  r does not repeat from one half of its games to the other (agreement +0.05), so a build would use the tier's r,
+  not the pair's.
+- **Opponents: about zero.** Points + points +0.05, rebounds + rebounds +0.07, the rest under 0.03 (151 to 302 pairs
+  with 15+ games, few each).
+
+**Checked:** `python -m py_compile` (`scan_kalshi.py`, the new script); `python3 nba_builds.py --check`,
+`python3 scripts/kalshi_shard_check.py`, `node scripts/kalshi_group_check.js`, `node scripts/kalshi_group_e2e.js`
+(all pass). **Not checked:** a live Kalshi pass (no key here): how many slips the second milestones and the 0.15
+floor add on a slate, and how fast they use the week. No new build was written.
+
 ## 2026-12-07 session (Kalshi NBA: twice the slips a pass)
 
 (Max, 12-7, of Compare showing one Giannis slip: "Why only one Giannis build? ... We could expand them for Novig and

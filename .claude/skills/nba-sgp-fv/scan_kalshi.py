@@ -1488,8 +1488,9 @@ def candidates(a):
             who = p if stat in SERIES.values() else None   # a combined leg is read off a book or not taken: nothing shifts one from another line
             L = pick_leg(stat, kal, rows.get(stat, []), a, who)
             if L:
-                # The second milestone is asked with --alts only (Max, 12-2: cut on big milestones too, stay around
-                # main lines; each slip is a new combo against Kalshi's 5,000 a week).
+                # The second milestone: off from 12-2 (Max: cut on big milestones too, stay around main lines; each
+                # slip is a new combo against Kalshi's 5,000 a week), on again from 12-7 (25,000 a week across the
+                # keys). --no-alts turns it off.
                 L2 = pick_leg(stat, kal, rows.get(stat, []), a, who, skip=(L["line"],)) if getattr(a, "alts", False) else None
                 opts[stat] = [L] + ([L2] if L2 else [])
                 for o in opts[stat]:
@@ -4038,9 +4039,10 @@ def main():
                          "+1000 from 12-1 (remove long shots), no limit from --leg-min until then")
     ap.add_argument("--pts-floor", type=float, default=0.30,
                     help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
-    ap.add_argument("--alts", action="store_true",
-                    help="nba, nba3, nbatri: also ask each leg on the milestone the other side of his main line (every pair on up to four slips, as until 12-2)")
-    ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes, and for an NFL stack")
+    # On again since 12-7 (Max, with 25,000 combos a week across the keys: "do it"); off from 12-2 to 12-7.
+    ap.add_argument("--no-alts", dest="alts", action="store_false",
+                    help="nba, nba3, nbatri: don't ask each leg on the milestone the other side of his main line (every pair on up to four slips)")
+    ap.add_argument("--min-r", type=float, default=None, help="smallest r for a pair other than Points + Threes (NBA 0.15 since 12-7, was 0.25), and for an NFL stack (0.25)")
     # 0.15 and two a player since 12-1 (Max: cut down on combos; the board was the fifth of a pass and 35 of its 37 new combos
     # were refused, 429). At 0.10 and three it was 125 slips on the 12-1 slate, a fifth of the tab's 660; now about 45. A slip
     # under 0.15 has about 6% of lift over unrelated legs, less than a maker's margin and the fee.
@@ -4089,6 +4091,8 @@ def main():
     shard_args(ap)
     a = ap.parse_args()
     raw_per, raw_max = a.per, a.max
+    if a.min_r is None:   # NBA pairs at r 0.15 or better (Max, 12-7: "do it"; 0.25 until then); NFL stacks keep 0.25
+        a.min_r = 0.15 if a.league.startswith("nba") else 0.25
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
     if a.league == "nhl":
