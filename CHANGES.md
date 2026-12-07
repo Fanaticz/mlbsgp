@@ -19,6 +19,10 @@ sort by EV. Those have the best chance to be plays")
 fixture NFL boards.
 **Not checked:** against the live boards and books.
 
+Later the same day: a piece the Synth tab fetched (no board's row, so no joint of its own) now says "(worked out)" by
+its FV, as the page meant (it keyed on the piece being known, not on its having a joint). `node scripts/synth_check.js`
+passes.
+
 ## 2026-12-07 session (the Synth tab)
 
 (Max, 12-7: "Lamb over 4.5 and under 100 yards +400 and Lamb under 4.5 and under 100 yards +200. Focus on under 100

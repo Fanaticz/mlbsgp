@@ -148,7 +148,7 @@ function piece(r, x, stake) {
   const others = Object.entries(x.books).filter(([b]) => !x.best || b !== x.best.book).map(([b, e]) =>
     e.x > 1 ? `<span>${logo(b)} ${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${amx(e.x)}</a>` : amx(e.x)}</span>`
             : `<span class="why" title="${esc(e.why || "")}">${logo(b)} ${e.again ? "busy" : "—"}</span>`).join("");
-  const fv = x.fair ? `FV ${amx(1 / x.fair)}${x.best ? ` · ${pct(x.fair * x.best.x - 1)}` : ""}${x.have ? "" : " (worked out)"}` : "";
+  const fv = x.fair ? `FV ${amx(1 / x.fair)}${x.best ? ` · ${pct(x.fair * x.best.x - 1)}` : ""}${x.j ? "" : " (worked out)"}` : "";
   if (!x.best) return `<div class="pc miss">${lab}<div class="pr"><b>—</b><small>${r.need ? `needs ${amx(r.need)} or better` : "no price can make it"}</small></div>` +
     (fv ? `<div class="fv">${fv}</div>` : "") + (others ? `<div class="oth">${others}</div>` : `<div class="oth">not asked yet: press Fetch</div>`) + `</div>`;
   const b = x.best, old = b.at ? ago(serverNow() - b.at) : "";
