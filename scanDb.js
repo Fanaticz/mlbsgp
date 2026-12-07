@@ -322,6 +322,23 @@ async function loadPaper() {
       off: x.off || undefined, why: x.why || {}, near: x.near || [], took: x.tickets || [] })) };
   } catch (e) { say('paper account not read', e); return null; }
 }
+// Every run, for a look back (GET /api/paper/history; Max, 12-7: "review paper trader and see why it's getting crushed"):
+// the tickets as kept (legs, the box-score numbers, the trail), every price after each, and the decisions without their
+// lists. Reads only. { runs: [{ run, tickets }], marks: [...], passes: [...] }, or null without a database.
+async function paperHistory() {
+  if (!(await init())) return null;
+  try {
+    const t = await pool.query('SELECT extract(epoch FROM run) * 1000 AS run, data FROM paper_tickets ORDER BY run, at');
+    const m = await pool.query(`SELECT ticket, extract(epoch FROM at) * 1000 AS at, src, x, ev, fair_x, why FROM paper_marks ORDER BY ticket, at`);
+    const p = await pool.query(`SELECT extract(epoch FROM run) * 1000 AS run, extract(epoch FROM at) * 1000 AS at, board, book, sport, priced, took, off, why
+      FROM paper_passes ORDER BY at`);
+    const runs = new Map();
+    for (const r of t.rows) { const k = Number(r.run); if (!runs.has(k)) runs.set(k, []); runs.get(k).push(r.data); }
+    return { runs: [...runs].map(([run, tickets]) => ({ run, tickets })),
+      marks: m.rows.map(r => ({ ticket: r.ticket, at: Number(r.at), src: r.src, x: r.x, ev: r.ev, fx: r.fair_x, why: r.why || undefined })),
+      passes: p.rows.map(r => ({ run: Number(r.run), at: Number(r.at), board: r.board, book: r.book, sport: r.sport, priced: r.priced, took: r.took, off: r.off || undefined, why: r.why || {} })) };
+  } catch (e) { say('paper history not read', e); return null; }
+}
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
@@ -333,4 +350,4 @@ async function stats() {
     q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
   return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

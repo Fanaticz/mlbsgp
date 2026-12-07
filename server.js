@@ -4425,6 +4425,20 @@ app.get('/api/paper.csv', (req, res) => {
   res.set('Content-Disposition', `attachment; filename="paper_${new Date().toISOString().slice(0, 10)}.csv"`);
   res.send([head.join(',')].concat(lines).join('\n') + '\n');
 });
+// GET /api/paper/history: every run of the paper account from the database (tickets with their legs and box-score
+// numbers, every later price, every decision), to look back at what it took and how it went. Reads only. Behind both
+// passcodes, or PAPER_READ_KEY (16+ chars) in an x-paper-key header: a key that can only read this, for a look from
+// outside the browser (Max, 12-7: "You may do it. Always.").
+const PAPER_READ_KEY = process.env.PAPER_READ_KEY || '';
+app.get('/api/paper/history', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const k = req.get('x-paper-key');
+  if (!(PAPER_READ_KEY.length >= 16 && k && nvSame(k, PAPER_READ_KEY)) && !nvPaperAuth(req, res)) return;
+  if (!SCAN_DB.on) return res.status(503).json({ error: 'no database' });
+  const h = await SCAN_DB.paperHistory();
+  if (!h) return res.status(503).json({ error: 'the database did not answer' });
+  res.json(Object.assign({ now: Date.now(), rules: PAPER.RULES }, h));
+});
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {

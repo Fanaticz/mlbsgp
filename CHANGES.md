@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-07 session (paper account: every run read back from the database)
+
+(Max, 12-7: "Review paper trader and see why it's getting crushed"; then, on reading the database, "You may do it. Always.")
+The paper account's results are in Postgres, but nothing outside the server could read them: Railway's tools run no SQL,
+and the CSV has only this run and no legs.
+
+- **`GET /api/paper/history`**: every run from the database. Each ticket as kept (legs, the box-score numbers it was
+  graded on, its trail), every later price (`paper_marks`), and every decision with its skip counts (`paper_passes`,
+  without the "best passed" lists), plus the rules. Reads only. `scanDb.js` `paperHistory()`; `server.js`, beside
+  `/api/paper.csv`.
+- It opens with both passcodes, as the Paper tab does, or with `PAPER_READ_KEY` (16+ characters, new) in an
+  `x-paper-key` header. That key can read this and nothing else, so the account can be looked at from outside the browser.
+  Unset, only the passcodes open it.
+- `scripts/paper_check.js`: the route with the read key, with both passcodes, refused with a wrong key or none, and the
+  read key refused elsewhere. The database part also expected three decisions for the NBA stand-in scan. Since a split
+  pass builds its slate once, it makes one (the part without the database already said one). Those three lines now
+  expect one.
+- **Checked**: `node scripts/paper_check.js` (ALL PAPER CHECKS PASS), and with `PAPER_PG` against a local Postgres 16
+  (ALL PAPER CHECKS PASS; before the fix to the three lines, two checks failed there on the old code too).
+  **Not checked**: the route against the real database (next, once deployed).
+
 ## 2026-12-06 session (Discord titles: each leg names its own player)
 
 (12-6, in the channel, on "Jaylen Warren: Rudolph 16+ Cmp, 3+ Rec": "these titles could use a little adjusting …

@@ -143,7 +143,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
 
   // ---- 4. the server ----
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-')), PORT = 20000 + Math.floor(Math.random() * 20000), SCAN = 'scan-pass-1', OWNER = 'owner-pass-1', READKEY = 'paper-read-key-0123456789';
   fs.chmodSync(STUB, 0o755);
   let PG = '', pgAdmin = null, pgName = '';
   if (process.env.PAPER_PG) {
@@ -154,7 +154,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     const u = new URL(process.env.PAPER_PG); u.pathname = '/' + pgName; PG = u.toString();
   }
   const boot = d => { const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: d, PYTHON: STUB,
-    STUB_SECS: '1', STUB_REQUOTE: '3.3', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: PG }) });
+    STUB_SECS: '1', STUB_REQUOTE: '3.3', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', KALSHI_VAULT_KEY: '', DATABASE_URL: PG, PAPER_READ_KEY: READKEY }) });
     p.out = ''; p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; }); return p; };
   const up = async () => { for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${PORT}/`); return; } catch (_) { await sleep(200); } } };
   let srv = boot(dir);
@@ -164,6 +164,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     return { s: r.status, j: await r.json().catch(() => ({})) };
   };
   const both = { 'X-Scan-Key': SCAN, 'X-Kalshi-Key': OWNER };
+  // GET /api/paper/history: both passcodes, or the read key alone
   try {
     await up();
     ok((await call('GET', '/api/paper', { 'X-Scan-Key': SCAN })).s === 423, 'GET /api/paper without the Kalshi passcode: refused');
@@ -201,21 +202,28 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
         q = { t: (await pg.query('SELECT * FROM paper_tickets WHERE run = $1', [run])).rows };
         q.m = (await pg.query('SELECT m.* FROM paper_marks m JOIN paper_tickets t ON t.id = m.ticket WHERE t.run = $1', [run])).rows;
         q.p = (await pg.query('SELECT * FROM paper_passes WHERE run = $1', [run])).rows;
-        if (q.t.length === 2 && q.m.length === 3 && q.p.length === 3) break;
+        if (q.t.length === 2 && q.m.length === 3 && q.p.length === 1) break;
         await sleep(500);
       }
       ok(q.t.length === 2 && q.t.every(t => t.book === 'kalshi' && t.stake > 0 && t.x === 3.6 && t.close_x === 3.3 && t.data && !t.data.row), 'paper_tickets: both tickets, their close, without the row copy');
       ok(q.m.length === 3 && q.m.every(m => m.src === 'reprice' && m.x === 3.3), 'paper_marks: every reprice (three)');
-      ok(q.p.length === 3 && q.p.reduce((t, p) => t + p.took, 0) === 2 && q.p.some(p => p.why && p.why.leg === 2), 'paper_passes: every decision, with why');
+      ok(q.p.length === 1 && q.p[0].took === 2 && q.p[0].why && q.p[0].why.leg === 4, 'paper_passes: the decision, with why (one pass for the NBA scan since 12-4; it was three): ' + JSON.stringify(q.p.map(p => [p.board, p.took, p.why])));
       const ev = (await pg.query('SELECT * FROM paper_ev WHERE run = $1', [run])).rows;
       ok(ev.length === 2 && ev.every(e => Math.abs(e.clv - (3.6 / 3.3 - 1)) < 1e-9 && e.prices >= 1), 'paper_ev: CLV per ticket');
+      // GET /api/paper/history: every run from the database, with the read key or both passcodes; nothing else gets in
+      let h = await call('GET', '/api/paper/history', { 'X-Paper-Key': READKEY });
+      ok(h.s === 200 && h.j.runs.length === 1 && h.j.runs[0].tickets.length === 2 && h.j.runs[0].tickets.every(k => Array.isArray(k.legs) && k.legs.length)
+        && h.j.marks.length === 3 && h.j.passes.length === 1 && h.j.passes[0].took === 2 && h.j.rules.unit === 100, 'GET /api/paper/history with the read key: the run, its tickets with legs, 3 prices, the decision: ' + JSON.stringify([h.s, h.j.runs && h.j.runs.length, h.j.marks && h.j.marks.length, h.j.passes && h.j.passes.map(p => p.board + ':' + p.took)]));
+      ok((await call('GET', '/api/paper/history', both)).s === 200, 'GET /api/paper/history with both passcodes');
+      ok((await call('GET', '/api/paper/history', { 'X-Paper-Key': READKEY + 'x' })).s === 403 && (await call('GET', '/api/paper/history', {})).s === 403, 'GET /api/paper/history: a wrong key or none, refused');
+      ok((await call('GET', '/api/nba/novig-scan?league=kalshinbaall', { 'X-Paper-Key': READKEY })).s === 403, 'the read key opens nothing else');
       // a redeploy with no volume: the file is gone, the account comes back from the database
       srv.kill(); await sleep(800);
       const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-check-'));
       srv = boot(dir2);
       await up();
       for (let i = 0; i < 40; i++) { r = await call('GET', '/api/paper', both); if (r.j.all && r.j.all.n) break; await sleep(250); }
-      ok(r.j.all.n === 2 && r.j.since === new Date(run).getTime() && r.j.passes.length === 3 && r.j.tickets.every(k => k.marks.length >= 1) && r.j.kept.db, 'its file gone: the run read back from the database (tickets, trails, decisions)');
+      ok(r.j.all.n === 2 && r.j.since === new Date(run).getTime() && r.j.passes.length === 1 && r.j.tickets.every(k => k.marks.length >= 1) && r.j.kept.db, 'its file gone: the run read back from the database (tickets, trails, decisions)');
       // a Reset, then a redeploy with no volume: the file is there, so the old run is not brought back
       r = await call('POST', '/api/paper', both, { reset: true });
       await sleep(600);
