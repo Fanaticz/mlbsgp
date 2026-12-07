@@ -923,17 +923,24 @@ def nflline_candidates(a):
 # a team's first-half points, keyed (team, line); the game's totals, keyed by line.
 NFL_Q1_SERIES = {"KXNFL1Q": "q1win", "KXNFL1H": "h1win", "KXNFLFIRSTTDTEAM": "ftd", "KXNFL1QSPREAD": "q1cov", "KXNFL1HSPREAD": "h1cov",
                  "KXNFL1QTOTAL": "q1tot", "KXNFL1HTOTAL": "h1tot", "KXNFL1HTEAMTOTAL": "h1tt"}
-NFL_Q1_THREE, NFL_Q1_COVER, NFL_Q1_TOTAL = ("q1win", "h1win", "ftd"), ("q1cov", "h1cov"), ("q1tot", "h1tot")
+# Every kind the board reads (Polymarket lists them all; Kalshi the first quarter's and half's and the first TD team):
+# each period's winner, spread and total (q1-q4, h1, h2), the team to score first, and a team's own lines (POINTS:
+# its first-half, second-half and game points, its touchdowns, offensive yards and field goals). The second half and
+# a team's game lines count overtime, as Polymarket settles them.
+NFL_Q1_PERIODS = {"q1": "1Q", "q2": "2Q", "q3": "3Q", "q4": "4Q", "h1": "1H", "h2": "2H"}
+NFL_Q1_THREE = tuple(f"{p}win" for p in NFL_Q1_PERIODS) + ("ftd",)   # a team, or TIE / NONE
+NFL_Q1_COVER = tuple(f"{p}cov" for p in NFL_Q1_PERIODS)
+NFL_Q1_TOTAL = tuple(f"{p}tot" for p in NFL_Q1_PERIODS)
+NFL_Q1_POINTS = {"h1tt": "1H {} {:g}", "h2tt": "2H {} {:g}", "tt": "{} {:g} pts", "tds": "{} {:g} TDs", "oyds": "{} {:g} yds", "fgs": "{} {:g} FGs"}
 NFL_Q1_DATA = os.path.join(os.path.dirname(scan.STACK_DATA), "nfl_q1_td.json")   # scripts/nfl_q1_td_correlations.py
 NFL_Q1_CODE = {"JAC": "JAX", "WAS": "WSH", "LA": "LAR"}   # either book's team code -> one code, for matching the two books' games
-# The pairs asked: the same team's two legs (each for that team: it wins, covers, goes Over, scores first), and the
-# game's totals with each other or with a team's first-half points, Over + Over and Under + Under. A winner with its
-# own spread (r 0.99: one bet) and a total with a team winning or scoring first (r about 0) are not asked.
-NFL_Q1_TEAM_PAIRS = (("q1win", "ftd"), ("q1cov", "ftd"), ("h1win", "ftd"), ("h1cov", "ftd"), ("h1tt", "ftd"),
-                     ("q1win", "h1win"), ("q1win", "h1cov"), ("q1win", "h1tt"), ("q1cov", "h1win"), ("q1cov", "h1cov"),
-                     ("q1cov", "h1tt"), ("h1win", "h1tt"), ("h1cov", "h1tt"))
-NFL_Q1_TOTAL_PAIRS = (("q1tot", "h1tot"), ("q1tot", "h1tt"), ("h1tt", "h1tot"))
-NFL_Q1_MIN_R = 0.30
+# The pairs asked are the data file's (scripts/nfl_q1_td_correlations.py, `pairs`) at r NFL_Q1_MIN_R up to
+# NFL_Q1_MAX_R: the same team's two legs (each for that team: it wins, covers, goes Over, scores first; two of its own
+# lines also Under + Under), and the game's totals with each other or with a team's line, Over + Over and Under +
+# Under. A period's winner with its own spread (one bet) is not fitted; a total with a team winning (r about 0) falls
+# under the floor; team touchdowns with team points (0.94) is over the ceiling, the same bet twice.
+NFL_Q1_MIN_R, NFL_Q1_MAX_R = 0.30, 0.90
+NFL_Q1_PER_GAME = 40   # slips a game, the most lift first: a pass reaches more games before the board's cap
 NFL_Q1_BAND = (0.30, 0.70)   # a spread or total leg is the line nearest even money inside this
 
 
@@ -1013,16 +1020,13 @@ def q1_price(a, books, mine, other, yes):
     return got[0][1], got[0][0], got[0][2]
 
 
-Q1_HALF = {"q1": "1Q", "h1": "1H"}
-
-
 def q1_options(a, kind, team, them, g, o, books=None, over=True):
     """The legs of one kind on this book's markets, each priced (q1_price), for `team` (a total: the game's, Over or
     Under by `over`; a team's first-half points: Over or Under by `over`). A winner or first touchdown is one leg; a
     spread or a points line is the one line nearest even money inside NFL_Q1_BAND (a whole number is left out: it
     can push)."""
     rows, orows = g.get(kind, {}), {q1_norm(kind, k): v for k, v in o.get(kind, {}).items()}
-    half = Q1_HALF[kind[:2]] if kind[:2] in Q1_HALF else ""
+    half = NFL_Q1_PERIODS.get(kind[:2], "")
     opts = []
 
     def add(key, yes, text, line, side="over"):
@@ -1046,13 +1050,16 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True):
                 add((t, ln), True, f"{team} -{ln:g} {half}", -ln)
             elif t == them:   # the other team doesn't: No on its market, this team +line
                 add((t, ln), False, f"{team} +{ln:g} {half}", ln)
-    else:   # points: a team's first half, or the game's quarter or half
+    else:   # points: a team's own line, or a quarter's or half's total
         for k in rows:
             t, ln = k if isinstance(k, tuple) else (None, k)
-            if (kind == "h1tt" and t != team) or float(ln).is_integer():
+            if (kind in NFL_Q1_POINTS and t != team) or float(ln).is_integer():
                 continue
-            who = f"{team} " if kind == "h1tt" else ""
-            add(k, over, f"{who}{half} {'Over' if over else 'Under'} {ln:g}", ln, "over" if over else "under")
+            word = "Over" if over else "Under"
+            text = (f"{team} {NFL_Q1_POINTS[kind].format(word, ln)}" if kind in ("h1tt", "h2tt")   # "SEA 1H Over 14.5"
+                    else NFL_Q1_POINTS[kind].format(f"{team} {word}", ln) if kind in NFL_Q1_POINTS   # "SEA Over 2.5 TDs"
+                    else f"{half} {word} {ln:g}")   # "1Q Over 7.5"
+            add(k, over, text, ln, "over" if over else "under")
     if kind in NFL_Q1_THREE:
         return opts[:1]
     lo, hi = NFL_Q1_BAND
@@ -1061,8 +1068,9 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True):
 
 
 def nflq1_candidates(a, rows=None, other_rows=None, books=None):
-    """NFL quarters and halves (--league nflq1): on each game, every pair in NFL_Q1_TEAM_PAIRS for each team, and
-    NFL_Q1_TOTAL_PAIRS Over + Over and Under + Under, as this book's combos (Kalshi's here; Polymarket's in its scan,
+    """NFL quarters, halves and team lines (--league nflq1): on each game, every pair of the data file's at r
+    NFL_Q1_MIN_R to NFL_Q1_MAX_R (see NFL_Q1_POINTS), each team's and the game's totals, Over + Over and Under + Under,
+    the NFL_Q1_PER_GAME with the most lift, as this book's combos (Kalshi's here; Polymarket's in its scan,
     which puts its own markets in nfl_q1_rows). The first one asked (Max, 12-7) was a team winning the first quarter
     with the same team scoring the game's first touchdown.
 
@@ -1077,6 +1085,9 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
     T = json.load(open(NFL_Q1_DATA))
     R = dict(T.get("pairs") or {})
     R.setdefault("q1win+ftd", T.get("r"))
+    R = {k: r for k, r in R.items() if r is not None and NFL_Q1_MIN_R <= r <= NFL_Q1_MAX_R and k.count("+") == 1}
+    tot_pairs = [tuple(k.split("+")) for k in R if any(x in NFL_Q1_TOTAL for x in k.split("+"))]
+    team_pairs = [tuple(k.split("+")) for k in R if not any(x in NFL_Q1_TOTAL for x in k.split("+"))]
     games = (rows or nfl_q1_rows)(a)
     other = {}
     try:
@@ -1107,25 +1118,29 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
         up = code.upper()
         away, home = sorted(teams, key=lambda t: up.find(t) if t in up else 99)   # Kalshi's code and Polymarket's slug: away then home
         game = f"{away} @ {home}"
+        mine = []
         for t in teams:
             them = home if t == away else away
-            legs = {kd: q1_options(a, kd, t, them, g, o, books) for kd in NFL_Q1_THREE + NFL_Q1_COVER + ("h1tt",)}
-            for x, y in NFL_Q1_TEAM_PAIRS:
-                r = R.get(f"{x}+{y}")
-                if r is None or r < NFL_Q1_MIN_R or not legs[x] or not legs[y]:
-                    continue
-                out.append(slip(code, g, [legs[x][0], legs[y][0]], r, f"{x}+{y}", f"{t} vs {them}", t))
+            for over in (True, False):   # Under + Under: two of the team's own lines only
+                legs = {}
+                for x, y in team_pairs:
+                    if not over and not (x in NFL_Q1_POINTS and y in NFL_Q1_POINTS):
+                        continue
+                    for kd in (x, y):
+                        if kd not in legs:
+                            legs[kd] = q1_options(a, kd, t, them, g, o, books, over)
+                    if legs[x] and legs[y]:
+                        mine.append(slip(code, g, [legs[x][0], legs[y][0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}", t))
         for over in (True, False):
-            for x, y in NFL_Q1_TOTAL_PAIRS:
-                r = R.get(f"{x}+{y}")
-                if r is None or r < NFL_Q1_MIN_R:
-                    continue
-                for t in (teams if "h1tt" in (x, y) else (None,)):
+            for x, y in tot_pairs:
+                for t in (teams if x in NFL_Q1_POINTS or y in NFL_Q1_POINTS else (None,)):
                     them = (home if t == away else away) if t else None
                     lx = q1_options(a, x, t, them, g, o, books, over)
                     ly = q1_options(a, y, t, them, g, o, books, over)
                     if lx and ly:
-                        out.append(slip(code, g, [lx[0], ly[0]], r, f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game"))
+                        mine.append(slip(code, g, [lx[0], ly[0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game"))
+        mine.sort(key=lambda c: -c["j"] * c["legs_x"])
+        out += mine if getattr(a, "q1_all", False) else mine[:NFL_Q1_PER_GAME]   # q1_again: every slip, to find its own
     # soonest game first; within a game, the most lift over unrelated legs first
     out.sort(key=lambda c: (c["starts"], -c["j"] * c["legs_x"]))
     return (out[:a.max] if a.max else out), {"generated_at": T.get("generated_at") or ""}
@@ -1140,7 +1155,7 @@ def q1_again(c, a, rows=None, other_rows=None, books=None):
     Kalshi's (scan_polymarket.reprice). None, or why it can't be done."""
     import copy
     b = copy.copy(a)
-    b.max, b.before = None, None
+    b.max, b.before, b.q1_all = None, None, True
     cs, _ = nflq1_candidates(b, rows, other_rows, books)
     hit = next((x for x in cs if x["key"] == c["key"]), None)
     if not hit:

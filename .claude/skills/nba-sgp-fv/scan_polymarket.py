@@ -431,7 +431,16 @@ def _nfl_line_rows(a, games, league="nfl"):
 Q1_TYPES = {"football_team_first_quarter_winner": "q1win", "football_team_first_half_winner": "h1win",
             "football_game_first_touchdown": "ftd", "football_team_first_quarter_spread": "q1cov",
             "football_team_first_half_spread": "h1cov", "football_game_first_quarter_total": "q1tot",
-            "football_game_first_half_total": "h1tot", "football_team_first_half_total": "h1tt"}
+            "football_game_first_half_total": "h1tot", "football_team_first_half_total": "h1tt",
+            # the other quarters, the second half and a team's game lines (Max, 12-7, Polymarket's NFL page: "here are all
+            # the props on poly"); the second half and the team's lines count overtime
+            **{f"football_team_{w}_quarter_winner": f"q{k}win" for k, w in ((2, "second"), (3, "third"), (4, "fourth"))},
+            **{f"football_team_{w}_quarter_spread": f"q{k}cov" for k, w in ((2, "second"), (3, "third"), (4, "fourth"))},
+            **{f"football_game_{w}_quarter_total": f"q{k}tot" for k, w in ((2, "second"), (3, "third"), (4, "fourth"))},
+            "football_team_second_half_winner": "h2win", "football_team_second_half_spread": "h2cov",
+            "football_game_second_half_total": "h2tot", "football_team_second_half_total": "h2tt",
+            "football_team_points_full_game_total": "tt", "football_team_total_touchdowns": "tds",
+            "football_team_total_offensive_yards": "oyds", "football_team_total_field_goals_made": "fgs"}
 
 
 def poly_q1_rows(a):
@@ -458,7 +467,7 @@ def poly_q1_rows(a):
                 key = teams.get(tid) if tid is not None else ("TIE" if kind != "ftd" else "NONE")
             elif kind in K.NFL_Q1_TOTAL:
                 key = line
-            elif kind == "h1tt":
+            elif kind in K.NFL_Q1_POINTS:
                 key = (teams[tid], line) if tid in teams else None
             else:   # a spread: the row is "team wins by over |line|"
                 lt = _long(m, teams)

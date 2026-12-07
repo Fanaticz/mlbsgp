@@ -1,5 +1,46 @@
 # Changes
 
+## 2026-12-07 session (NFL 1Q / 1H: every quarter, the second half and a team's lines, on Polymarket)
+
+(Max, 12-7, with Polymarket's NFL page: "here are all the props on poly"; he picked "2H + 2Q/3Q/4Q" and "Team props".
+On pricing team touchdowns and yards off history where the book is empty: "No. Just don't do that marker".) The NFL
+1Q / 1H board (`kalshinflq1`, `kalshipolynflq1`) now reads every quarter and half and a team's own game lines.
+Kalshi's combos list none of the new markets (only KXNFL1Q, KXNFL1H, their spreads and totals, KXNFL1HTEAMTOTAL and
+KXNFLFIRSTTDTEAM), so the new slips are Polymarket's. Polymarket marks every one of them `comboEnabled`.
+- `scripts/nfl_q1_td_correlations.py`: rows gain each quarter's margin and total (`q2m`-`q4t`), the second half's
+  (overtime in), the team's game points, touchdowns, field goals made and offensive yards (pass, run, kneel and spike
+  plays, no two-point tries). `LEGS` covers every kind, and `PAIRS` is every pair: a team's two legs (not a period's
+  winner with its own spread) and the totals with each other or with a team's line. That is 216 fits, cached per group
+  (`_LEG_CACHE`, `_GROUPS`). 85 are at r 0.30 or more. The highest are team TDs + team points .941, then the 1Q
+  pairs (.80), 2Q win + 1H win .794, 4Q total + 2H total .777, 2H win + 2H team points .731 and 4Q win + 2H win .730.
+  Field goals pair with nothing at 0.30.
+- `scan_kalshi.py`: `NFL_Q1_PERIODS`, and `NFL_Q1_THREE` / `NFL_Q1_COVER` / `NFL_Q1_TOTAL` for every period.
+  `NFL_Q1_POINTS` holds a team's lines (h1tt, h2tt, tt, tds, oyds, fgs) and their text. `nflq1_candidates` now asks
+  the data file's pairs at r `NFL_Q1_MIN_R` 0.30 up to `NFL_Q1_MAX_R` 0.90 (the fixed pair lists are gone). Two of a
+  team's own lines are also asked Under + Under. A game keeps its `NFL_Q1_PER_GAME` (40) with the most lift
+  (j × legs_x), so a pass of 400 reaches about ten games instead of three. `q1_again` sets `q1_all` and so finds a
+  slip past that cap.
+- `scan_polymarket.py`: `Q1_TYPES` adds the second-to-fourth quarter winner, spread and total, the second half's
+  winner, spread, total and team total, and `football_team_points_full_game_total`, `football_team_total_touchdowns`,
+  `football_team_total_offensive_yards`, `football_team_total_field_goals_made`. `poly_q1_rows` reads any team line
+  as (team, line).
+- No leg is priced off anything but the books. Today Polymarket's team-touchdown and offensive-yards books are a cent
+  to 70-93 cents wide, so those legs are not asked until one is tight. The history-based price was written and then
+  taken out at Max's word before it was committed.
+- `server.js` comment and the board's footer and button text in `nba_scan.html`.
+- Dry run on 12-7 (no Bet): Polymarket gave 275 slips across the week's games (legs: 459 on Polymarket's book alone,
+  65 on both books, 26 on Kalshi's), including 2Q, 3Q, 4Q and 2H pairs and team points + 1H points. Kalshi still gave
+  36 on DAL @ SEA.
+
+Checked: `python3 scripts/nfl_q1_check.py` (new cases: the pairs asked and not, 2Q + 1H, team points Over + Over and
+Under + Under, no Under with a winner, the cap of a game, a refresh past it, the twenty-five Polymarket types; ALL NFL Q1
+CHECKS PASS). Also `kalshi_group_e2e.js`, `kalshi_group_check.js`, `kalshi_shard_check.py`, `poly_adopt_e2e.js`,
+`fetch_pm_check.js`, `books_busy_check.py`, `scan_hold_check.py`, `poly_week_check.py`, `leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_fair_check.py`, `py_compile`, and `node --check` on server.js and the scan page's script.
+Not checked: a real Polymarket combo price on the new pairs (no key here) and whether its makers quote them, how
+Polymarket settles a tied second half or a fourth quarter that goes to overtime (the fit takes the 4Q without
+overtime), and how much of the week's 3,000 new combos the wider board uses.
+
 ## 2026-12-07 session (Discord slip: no wide-book note)
 
 (Max, 12-7: "Remove \"a leg sits on a wide book, rough fair value\" from discord slip".) `novigAlerts.js`, the

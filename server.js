@@ -2711,8 +2711,9 @@ const kSet = (league, run) => { if (nvPx(league)) NV_XRUN = run; else if (String
 // rows and bets saved under them.
 const NV_ONE_NBA = ['kalshinbaall', 'kalshipolynbaall'];
 // 'kalshinflq1' / 'kalshipolynflq1': NFL quarters and halves (Max, 12-7: "can you model this build", "add this build to
-// scans", "build these into the scanner"): pairs of a game's first-quarter and first-half winner, spread and totals, a
-// team's first-half points and the team to score first. scan_kalshi.py --league nflq1, on each book's markets, at
+// scans", "build these into the scanner", "here are all the props on poly"): pairs of a game's quarter and half winner,
+// spread and totals, a team's half and game points, touchdowns and yards, and the team to score first (Polymarket has
+// all of them; Kalshi's combos only the first quarter's and half's and the first TD team). scan_kalshi.py --league nflq1, on each book's markets, at
 // nflverse's r (public/data/nfl_q1_td.json). Priced with the NFL tab's other boards, on Fetch and in Auto-scan.
 const NV_KGROUPS = { kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshinflq1'],
                      // The Polymarket boards (Max, 12-1: make it a board like the Kalshi tabs), priced by scan_polymarket.py.

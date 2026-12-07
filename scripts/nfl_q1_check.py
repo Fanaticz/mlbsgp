@@ -30,8 +30,12 @@ def row(t, bid, ask):
 T = json.load(open(K.NFL_Q1_DATA))
 P = T.get("pairs") or {}
 ok(0.7 <= T["r"] <= 0.9 and T["games"] >= 1000, f"the data file's r {T['r']} over {T['games']} games")
-ok(all(f"{x}+{y}" in P for x, y in K.NFL_Q1_TEAM_PAIRS + K.NFL_Q1_TOTAL_PAIRS), "the data file has an r for every pair asked")
-ok(all(0.3 <= P[k] <= 0.9 for k in P), f"each pair's r between 0.30 and 0.90: {min(P.values()):.3f} to {max(P.values()):.3f}")
+asked = {k: v for k, v in P.items() if K.NFL_Q1_MIN_R <= v <= K.NFL_Q1_MAX_R}
+ok(len(asked) >= 60 and all(k in P for k in ("q1win+ftd", "h1cov+h1tt", "ftd+h1tt", "q2win+h1win", "q4tot+h2tot", "h2tt+tt")),
+   f"the data file: {len(P)} pairs, {len(asked)} asked (0.30 to 0.90), the screenshots' among them")
+ok(P["tt+tds"] > K.NFL_Q1_MAX_R and all(P.get(f"{p}win+{p}cov") is None for p in K.NFL_Q1_PERIODS),
+   "not asked: team TDs with team points (the same bet), a winner with its own spread (not fitted)")
+ok(all(v < K.NFL_Q1_MIN_R for k, v in P.items() if "fgs" in k), "field goals pair with nothing at 0.30")
 
 a = types.SimpleNamespace(kalshi_spread=0.05, max_spread=0.04, max=None, before=None)
 G = "26DEC07DALSEA"
@@ -45,6 +49,8 @@ mine = {G: {"starts": 9e12,
                       ("SEA", 3.0): row(f"KXNFL1HSPREAD-{G}-SEA3", 0.52, 0.53)},
             "h1tt": {("SEA", 13.5): row(f"KXNFL1HTEAMTOTAL-{G}-SEA14", 0.52, 0.53), ("DAL", 10.5): row(f"KXNFL1HTEAMTOTAL-{G}-DAL11", 0.47, 0.49)},
             "q1tot": {9.5: row(f"KXNFL1QTOTAL-{G}-10", 0.48, 0.50)},
+            "q2win": {"SEA": row(f"q2-{G}-SEA", 0.55, 0.56), "DAL": row(f"q2-{G}-DAL", 0.30, 0.31), "TIE": row(f"q2-{G}-TIE", 0.13, 0.15)},
+            "tt": {("SEA", 27.5): row(f"tt-{G}-SEA27", 0.55, 0.56), ("SEA", 14.5): row(f"tt-{G}-SEA14", 0.93, 0.94)},
             "h1tot": {24.5: row(f"KXNFL1HTOTAL-{G}-25", 0.50, 0.51), 30.5: row(f"KXNFL1HTOTAL-{G}-31", 0.20, 0.21)}},
         # one team's first-touchdown book too wide on both books: no first-TD slip for that team
         "26DEC13LACLV": {"starts": 9.1e12,
@@ -76,8 +82,8 @@ ok(dal and dal["legs"][0]["src"] == "both" and abs(dal["legs"][0]["p"] - (dw(0.3
    "books 1c and 4c wide: the two combined (Max, 12-7: \"the FV of the 2 books combined\")")
 
 # the screenshots of 12-7: SEA 1H o13.5 with SEA first TD, and with SEA 1H -3.5
-tt_ftd = by.get("SEA 1H Over 13.5 · SEA scores first TD") or {}
-ok(tt_ftd.get("shape") == "nfl:h1tt+ftd" and tt_ftd["legs"][0]["src"] == "both", "SEA 1H Over 13.5 + SEA first TD, both books")
+tt_ftd = by.get("SEA scores first TD · SEA 1H Over 13.5") or {}
+ok(tt_ftd.get("shape") == "nfl:ftd+h1tt" and tt_ftd["legs"][1]["src"] == "both", "SEA 1H Over 13.5 + SEA first TD, both books")
 cov_tt = by.get("SEA -3.5 1H · SEA 1H Over 13.5") or {}
 ok(cov_tt.get("shape") == "nfl:h1cov+h1tt" and cov_tt["legs"][0]["line"] == -3.5 and cov_tt["legs"][0]["yes"],
    "SEA 1H -3.5 + SEA 1H Over 13.5: Yes on SEA4, the line nearest even (not -7.5, not the whole number 3)")
@@ -99,7 +105,14 @@ ok(sorted(c["label"] for c in tot) == ["1Q Over 9.5 · 1H Over 24.5", "1Q Under 
 un = next((c for c in tot if "Under" in c["label"]), {})
 ok(un and all(L["side"] == "under" and L["yes"] is False for L in un["legs"]) and abs(un["legs"][0]["p"] - dw(0.50, 0.52)[1]) < 1e-9,
    "an Under is a No on the Over market, Kalshi's book alone where Polymarket has none")
-ok(any(c["shape"] == "nfl:h1tt+h1tot" and c["label"] == "SEA 1H Over 13.5 · 1H Over 24.5" for c in cs), "a team's 1H points with the 1H total")
+ok(any(c["shape"] == "nfl:h1tot+h1tt" and c["label"] == "1H Over 24.5 · SEA 1H Over 13.5" for c in cs), "a team's 1H points with the 1H total")
+# Polymarket's other quarters, second half and a team's game points (12-7)
+q2 = by.get("SEA wins 2Q · SEA wins 1H") or {}
+ok(q2.get("shape") == "nfl:q2win+h1win" and abs(q2["r"] - P["q2win+h1win"]) < 1e-12, "SEA wins 2Q + SEA wins 1H, at its own r")
+ok("SEA 1H Over 13.5 · SEA Over 27.5 pts" in by and "SEA 1H Under 13.5 · SEA Under 27.5 pts" in by,
+   "two of a team's own lines: Over + Over and Under + Under")
+ok("SEA wins 1H · SEA Under 27.5 pts" not in by and not any("Under" in c["label"] and ("wins" in c["label"] or "first TD" in c["label"]) for c in cs),
+   "no Under with a winner or first TD")
 
 lv = [c for c in cs if c["event"] == "26DEC13LACLV"]
 ok([c["label"] for c in lv] == ["LV wins 1Q · LV scores first TD"] and all(L["src"] == "kalshi" for L in lv[0]["legs"]),
@@ -127,8 +140,19 @@ ok(any(L["src"] == "polymarket" for c in cs for L in c["legs"]), "on Polymarket'
 
 # the Polymarket reader's shape: its spread keys by the team laying points
 import scan_polymarket as PM  # noqa: E402
-ok(set(PM.Q1_TYPES.values()) == set(K.NFL_Q1_SERIES.values()) if isinstance(PM.Q1_TYPES, dict) else len(PM.Q1_TYPES) == 8,
-   "Polymarket's market types cover the same eight kinds")
+ok(set(K.NFL_Q1_SERIES.values()) < set(PM.Q1_TYPES.values()) and len(PM.Q1_TYPES) == 25,
+   "Polymarket's market types: Kalshi's eight kinds and seventeen more")
+ok(set(PM.Q1_TYPES.values()) <= set(K.NFL_Q1_THREE + K.NFL_Q1_COVER + K.NFL_Q1_TOTAL) | set(K.NFL_Q1_POINTS), "each a kind the board reads")
+
+# a game with more slips than NFL_Q1_PER_GAME: the most lift kept; a refresh still finds a slip past it
+K.NFL_Q1_BOOKS = ("kalshi", "polymarket")
+K.NFL_Q1_PER_GAME, keep = 5, K.NFL_Q1_PER_GAME
+few, _ = K.nflq1_candidates(a)
+dal_sea = [c for c in few if c["event"] == G]
+ok(len(dal_sea) == 5 and [c["j"] * c["legs_x"] for c in dal_sea] == sorted((c["j"] * c["legs_x"] for c in dal_sea), reverse=True), "five a game, the most lift first")
+past = next(c for c in cs if c["event"] == G and c["key"] not in {x["key"] for x in dal_sea})
+ok(K.q1_again(copy.deepcopy(past), a) is None, f"a refresh finds a slip past the cap: {past['label']}")
+K.NFL_Q1_PER_GAME = keep
 
 print("\n" + ("ALL NFL Q1 CHECKS PASS" if not fails else f"{len(fails)} NFL Q1 CHECK(S) FAILED"))
 sys.exit(1 if fails else 0)
