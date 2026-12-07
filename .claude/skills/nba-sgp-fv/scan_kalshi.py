@@ -588,7 +588,7 @@ def nfl_legs(a):
         if not p:
             continue
         rows = novig_game(novig.ladder(markets, p["name"])[1], info)
-        p = scan.with_carries(p, rows)   # the r's by carries go by today's attempts line, where Novig has one
+        p = scan.with_carries(p, rows, str(max(d["seasons"])))   # the r's by carries go by today's attempts or yards line, where Novig has one
         info["starts"] = next((r["starts"] for v in rows.values() for r in v), info["starts"])
         legs = {}
         for stat, kal in info["stats"].items():
@@ -643,7 +643,7 @@ def nfl_vol(d):
 
     def vol(p, k):
         if k == "car_mean" and p.get("car_game") is not None:
-            return p["car_game"]   # his attempts line on Novig for this game (scan.with_carries)
+            return p["car_game"]   # his attempts or yards line on Novig for this game (scan.with_carries)
         s = (p.get("by_season") or {}).get(cur) or {}
         return (s if s.get("games", 0) >= 3 else p).get(k)
     return vol

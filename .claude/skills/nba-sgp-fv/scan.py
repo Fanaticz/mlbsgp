@@ -1303,32 +1303,57 @@ TD_PER = {"WR": (0.0385, 0.0486), "TE": (0.0781, 0.0547)}
 RUSH_TYPICAL = 0.03
 
 
-def carries_today(rows, spread=0.08):
-    """The carries his rushing-attempts ladder on Novig says he gets in this
-    game (where the fair Over crosses 50%), or None with no tight book on it.
-    Max, 12-7: a back who lost his job kept the r of a lead back off this
-    season's 13.9 carries a game ("Can't you use his FV of his attempts this
-    game"). Between two lines the 50% point is read off the straight line
-    through them; with one line it is moved off by a normal with an sd of
-    1.5 + 0.3 x the line (a back's carries)."""
-    v = [r for r in (rows or {}).get("car", []) if r.get("fo") is not None and r["spread"] is not None
-         and r["spread"] <= spread + 1e-9]
+def ladder_median(v, sd, spread=0.08):
+    """Where the fair Over crosses 50% on one stat's ladder (rows with line and
+    fo), or None with no tight book. Between two lines it is read off the
+    straight line through them; with one line it is moved off by a normal
+    with an sd of sd(line)."""
+    v = sorted((r for r in v or [] if r.get("fo") is not None and r.get("spread") is not None
+                and r["spread"] <= spread + 1e-9), key=lambda r: r["line"])
     if not v:
         return None
-    v.sort(key=lambda r: r["line"])
     for a, b in zip(v, v[1:]):
         if a["fo"] >= 0.5 >= b["fo"] and a["fo"] > b["fo"]:
             return a["line"] + (a["fo"] - 0.5) / (a["fo"] - b["fo"]) * (b["line"] - a["line"])
     m = main_line(v)
     q = min(max(m["fo"], 0.02), 0.98)
-    return max(0.0, m["line"] + (1.5 + 0.3 * m["line"]) * sgp.nppf(q))
+    return max(0.0, m["line"] + sd(m["line"]) * sgp.nppf(q))
 
 
-def with_carries(p, rows):
-    """The player with today's carries (car_game) when his ladder has them: vol()
-    reads them in place of his season's carries a game."""
-    c = carries_today(rows)
-    return p if c is None else dict(p, car_game=round(c, 2))
+LEAGUE_YPC = 4.3   # a back's rushing yards a carry, for one with too few carries of his own
+
+
+def ypc(p, cur=None):
+    """His rushing yards a carry: this season's with 3+ games and 3+ carries a
+    game, else over the data's seasons, else the league's; held to 3 to 6."""
+    for s in ((p.get("by_season") or {}).get(cur) or {}, p):
+        if s.get("games", 3) >= 3 and (s.get("car_mean") or 0) >= 3 and s.get("ryds_mean"):
+            return min(max(s["ryds_mean"] / s["car_mean"], 3.0), 6.0)
+    return LEAGUE_YPC
+
+
+def carries_today(rows, p=None, cur=None):
+    """The carries his ladders on Novig say he gets in this game, or None.
+    Max, 12-7: a back who lost his job kept the r of a lead back off this
+    season's 13.9 carries a game ("Can't you use his FV of his attempts this
+    game", then "What about his yards instead of attempts? You can easily see
+    he's backup by his yard line this week"). His rushing-attempts ladder
+    first (sd 1.5 + 0.3 x the line with one line); with no tight book on it,
+    his rushing-yards ladder (sd 5 + 0.5 x the line) over his yards a carry."""
+    c = ladder_median((rows or {}).get("car"), lambda x: 1.5 + 0.3 * x)
+    if c is not None:
+        return c, "car"
+    y = ladder_median((rows or {}).get("ryds"), lambda x: 5 + 0.5 * x)
+    if y is not None:
+        return y / ypc(p or {}, cur), "ryds"
+    return None
+
+
+def with_carries(p, rows, cur=None):
+    """The player with today's carries (car_game, and car_from: "car" or "ryds")
+    when his ladders have them: vol() reads them in place of his season's."""
+    c = carries_today(rows, p, cur)
+    return p if c is None else dict(p, car_game=round(c[0], 2), car_from=c[1])
 
 
 def rush_share(p, vol):
@@ -1419,7 +1444,7 @@ def nfl_slate(a, game):
 
     def vol(p, k):
         if k == "car_mean" and p.get("car_game") is not None:
-            return p["car_game"]   # his attempts line on Novig for this game (with_carries)
+            return p["car_game"]   # his attempts or yards line on Novig for this game (with_carries)
         s = (p.get("by_season") or {}).get(cur) or {}
         return (s if s.get("games", 0) >= 3 else p).get(k)
 
@@ -1430,7 +1455,7 @@ def nfl_slate(a, game):
             continue
         _, rows = novig.ladder(props, nm)
         kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
-        p = with_carries(p, rows)   # the r's by carries go by today's attempts line, where Novig has one
+        p = with_carries(p, rows, cur)   # the r's by carries go by today's attempts or yards line, where Novig has one
         main = {s: main_line(v) for s in STACK_PROPS
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
         eid = novig.event_of(props, nm)   # the game his ladder is read from (the sooner of two)
