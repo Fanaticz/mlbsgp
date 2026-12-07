@@ -4409,6 +4409,10 @@ function nvSynthFetch(sport, key, acct, done) {
     }).catch(e => end('the fetch stopped: ' + String((e && e.message) || e).slice(0, 160)));
   }, NV_HOLD_MS);
 }
+// The tab is the owner's alone (Max, 12-7: "Keep this tab owner only"): a Kalshi group member's passcode is refused. With
+// no member, the Kalshi passcode is the owner's, as everywhere.
+const NV_SYNTH_OWNER = 'The Synth tab is the owner\'s only.';
+const nvSynthMay = acct => !KA.count() || !!(acct && acct.owner);
 app.get('/api/nba/synth', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
@@ -4416,6 +4420,7 @@ app.get('/api/nba/synth', (req, res) => {
   if (!sc.ok) return nvDeny(res, sc);
   const kc = nvCheck(req, 'kalshi');
   if (!kc.ok) return nvDeny(res, kc);
+  if (!nvSynthMay(kc.acct)) return res.status(403).json({ error: NV_SYNTH_OWNER });
   const sport = nvSynthStats(req.query.sport) ? req.query.sport : 'nba', now = Date.now();
   nvOutRefresh();
   const piece = x => ({ sig: x.sig, side: x.side, have: x.have, j: x.j, fair: x.fair, legs: x.legs,
@@ -4430,6 +4435,7 @@ app.post('/api/nba/synth-fetch', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
   if (!kc.ok) return nvDeny(res, kc);
+  if (!nvSynthMay(kc.acct)) return res.status(403).json({ error: NV_SYNTH_OWNER });
   const b = req.body || {}, acct = kc.acct || KA.owner;
   if (b.stop) { if (NV_SYNTH_RUN && !NV_SYNTH_RUN.done) NV_SYNTH_RUN.stop = true; return res.json({ run: nvSynthState() }); }
   const sport = nvSynthStats(b.sport) ? b.sport : null;

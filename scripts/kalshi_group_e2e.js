@@ -97,6 +97,13 @@ async function until(f, ms) { const t = Date.now(); while (Date.now() - t < (ms 
     ok(!/KEY-AAAA-1111|PRIVATE KEY|poly-sam-1|kshock-pass|salt/.test(r.t), 'the list carries no key or passcode');
     r = await call('GET', '/api/nba/db', 'kshock-pass');
     ok(r.s === 403, 'an owner-only route (the bet database) is refused to a member');
+    // the Synth tab is the owner's (Max, 12-7: "Keep this tab owner only")
+    r = await call('GET', '/api/nba/synth?sport=nfl', 'kshock-pass');
+    ok(r.s === 403 && /owner/.test(r.j.error), 'the Synth tab is refused to a member');
+    r = await call('POST', '/api/nba/synth-fetch', 'kshock-pass', { sport: 'nfl', keys: ['x'] });
+    ok(r.s === 403, 'a Synth Fetch is refused to a member');
+    r = await call('GET', '/api/nba/synth?sport=nfl', OWNER);
+    ok(r.s === 200 && Array.isArray(r.j.rows), 'the owner opens the Synth tab');
 
     // ---- 3. a group Fetch: split across the three pooled keys ----
     // (the owner's key is out of the scans unless turned on, Max 12-6: "Keep owner (me) off scans"; on here, for three keys)

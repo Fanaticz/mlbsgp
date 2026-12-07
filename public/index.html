@@ -3892,16 +3892,25 @@ function applyPF(){
   var pbtn = document.getElementById('sportBtnPolyScan');
   /* The Open bets button shows with the Novig scanner's: the same passcode opens it. */
   var obtn = document.getElementById('sportBtnOpenBets');
+  /* Synth is the owner's only: ask once whose Kalshi passcode this is, and hide the button for a group member. */
+  var synthProbe = function(){ try {
+    var k1 = localStorage.getItem('nbaScanKey') || '', k2 = localStorage.getItem('nbaScanKalshiKey') || '';
+    if(!k1 || !k2) return;
+    fetch('/api/kalshi/group/me', { cache: 'no-store', headers: { 'X-Scan-Key': k1, 'X-Kalshi-Key': k2 } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ if(j && j.me){ window.__synthOwner = !!j.me.owner; if(typeof sync === 'function') sync(); } }).catch(function(){});
+  } catch(_){} };
   var sync = function(){ if(btn) btn.style.display = (has() || document.body.classList.contains('sport-nbascan')) ? '' : 'none';
     if(obtn) obtn.style.display = (has() || document.body.classList.contains('sport-openbets')) ? '' : 'none';
     var bbtn = document.getElementById('sportBtnBestScan'); if(bbtn) bbtn.style.display = (khas() || document.body.classList.contains('sport-bestscan')) ? '' : 'none';   /* Compare: with the Kalshi passcode */
-    var sybtn = document.getElementById('sportBtnSynthScan'); if(sybtn) sybtn.style.display = (khas() || document.body.classList.contains('sport-synthscan')) ? '' : 'none';   /* Synth: with the Kalshi passcode, as Compare */
+    var sybtn = document.getElementById('sportBtnSynthScan'); if(sybtn) sybtn.style.display = ((khas() && window.__synthOwner !== false) || document.body.classList.contains('sport-synthscan')) ? '' : 'none';   /* Synth: the owner's only (Max, 12-7: "Keep this tab owner only"); a group member's passcode hides it (synthProbe) */
     var cbtn = document.getElementById('sportBtnScanCtl'); if(cbtn) cbtn.style.display = (khas() || document.body.classList.contains('sport-scanctl')) ? '' : 'none';   /* Scanner: with the Kalshi passcode, as Compare */
     var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (khas() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Kalshi passcode, as Polymarket (Max, 12-2) */
     if(pbtn) pbtn.style.display = (khas() || document.body.classList.contains('sport-polyscan')) ? '' : 'none';
     if(lbtn) lbtn.style.display = (khas() || document.body.classList.contains('sport-ladderscan')) ? '' : 'none';
     if(kbtn) kbtn.style.display = (khas() || document.body.classList.contains('sport-kalshiscan')) ? '' : 'none'; };
   sync();
+  synthProbe();
   window.addEventListener('storage', sync);
   setInterval(sync, 3000);
   var taps = [];

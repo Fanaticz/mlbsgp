@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-07 session (Synth: the owner's only)
+
+(Max, 12-7: "Keep this tab owner only")
+
+- `server.js`: `GET /api/nba/synth` and `POST /api/nba/synth-fetch` refuse a Kalshi group member's passcode (403, "The
+  Synth tab is the owner's only."; `nvSynthMay`). With no member, the Kalshi passcode is the owner's, as before.
+- `public/index.html`: the SYNTH button asks `/api/kalshi/group/me` once (`synthProbe`) and hides itself for a member.
+
+**Checked:** `node scripts/kalshi_group_e2e.js` (new: a member is refused the tab and its Fetch, the owner opens it; all
+pass), `node scripts/synth_check.js` (all pass). **Not checked:** the button's hiding in a member's browser.
+
 ## 2026-12-07 session (Synth: potential plays shown, highest SGP EV first)
 
 (Max, 12-7: "Sort the potential plays for highest EV SGP. That's key to finding these")
