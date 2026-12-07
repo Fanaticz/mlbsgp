@@ -26,8 +26,8 @@ No board read a QB's interceptions. All four books list them today: Novig `INTER
   the data has the rows. The three-leg boards keep to positive r's (attempts + INT with a line).
 - Pages: "INT" in `public/nba_scan.html` (stat labels, Kalshi series), `server.js` `NV_KSTAT`, `public/synth.html`,
   `public/utils/legtext.js` ("interceptions" reads "INT", ordered after PASS TD), `legFair.js` `STATS`.
-- The data files are not committed by hand: the daily job (`refresh-data.yml`) writes them. It was started by hand
-  after this push, so the boards have the new rows today.
+- The data files are not committed by hand: the daily job (`refresh-data.yml`) writes them, at 11:00 UTC or when
+  run by hand from GitHub's Actions tab. Until it runs, no board asks an INT slip: the r's are not in the data yet.
 
 **Checked:**
 - Both correlation scripts run in full to the scratchpad, numbers above.
