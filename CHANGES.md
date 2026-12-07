@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-07 session (Kalshi NBA: twice the slips a pass)
+
+(Max, 12-7, of Compare showing one Giannis slip: "Why only one Giannis build? ... We could expand them for Novig and
+Kalshi", then "yes" to raising Kalshi's limits)
+
+Why Compare showed one Giannis slip: the Fetch had just started (Novig 10 of 259 slips asked, Kalshi 32 of 328,
+ProphetX 14 of 115, Polymarket not yet), Compare lists only slips a book has priced, and a Fetch clears the Kalshi and
+Polymarket boards when it starts. His one row was ProphetX's. Every NBA build is already on Novig and Kalshi.
+
+- `scan_kalshi.py`: the one NBA pass (`--league nbaall`) asks up to 3,000 slips (`--allow`, was 1,500), of which 1,000
+  never asked on this key (`--new-max`, was 600). Each builder's own cap (`board_args`) doubled for NBA: Pairs 300 to
+  600, Points + 3s 400 to 800, game lines 300 to 600; three legs, best players + lines and steals + blocks 200 to 400
+  (they took the 200 default). Double-doubles `--dd-max` 200 to 400. NFL, NHL, CBB and CFB caps are unchanged, and
+  so is Polymarket (its own `MAX` and `--allow` in `scan_polymarket.py`).
+- The week is still held to 5,000 new combos a key: Auto-scan starts no Kalshi pass within 300 of it
+  (`NV_CYCLE_ROOM`), so Fetch keeps the rest. A key will reach that sooner on a big slate.
+- On a small slate this adds nothing: 12-7's pass built 328 slips, under every cap. What a player gets there is set
+  by the 12-2 filters (one milestone a leg, pairs at r 0.25 or better, legs at 30%+, +700 longest), left as they are.
+
+**Checked:** `python -m py_compile` on `scan_kalshi.py`; `python3 nba_builds.py --check`,
+`python3 scripts/kalshi_shard_check.py`, `node scripts/kalshi_group_check.js`, `node scripts/kalshi_group_e2e.js`
+(all pass; the e2e needed `npm ci` here first, and failed the same way before the change without it).
+**Not checked:** a live Kalshi pass at the new caps (no key here), or how fast a key's week fills at 1,000 new a pass.
+
 ## 2026-12-07 session (Synth: the owner's only)
 
 (Max, 12-7: "Keep this tab owner only")

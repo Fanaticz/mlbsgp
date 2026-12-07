@@ -45,7 +45,7 @@ What it asks, per player with open Kalshi props on a game that has not started:
      that leg's line (dd.py), and the slip is held inside what a double-double is
      (price.dd_two): a combined leg the double-double already decides (20+ PRA; 10+ of any
      two parts added) is one leg and not asked, and 10+ rebounds with a double-double is at
-     least 10+ rebounds with 10+ points. Their own allowance, --dd-max (200), going round
+     least 10+ rebounds with 10+ points. Their own allowance, --dd-max (400; 200 until 12-7), going round
      the players; which pairing leads moves on each hour. --no-dd leaves them out.
      Two slips can be one bet (a double-double that is always 10+ assists, asked with and
      without 8+ assists): each slip of his points, rebounds and assists is marked with the bet it
@@ -4026,10 +4026,12 @@ def main():
                     help="with --upgrade: first PLACES one order through the API, a 1-contract Yes bid at 1 cent that only rests, on an NBA points market "
                          "asking 20 cents or more, and leaves it there. Kalshi grants Advanced only to an account with such an order among its last 100")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
-    ap.add_argument("--allow", type=int, default=1500, help="nbaall: the most slips a scan asks, all builds together, best expected value first (0: all)")
-    ap.add_argument("--new-max", type=int, default=600, help="nbaall: of those, the most never asked on this book before (each makes a new combo)")
+    # 3,000 and 1,000 (Max, 12-7: "We could expand them for Novig and Kalshi", then "yes"; were 1,500 and 600). A key's
+    # week is still held to its 5,000 new combos: Auto-scan starts no Kalshi pass within 300 of it (server.js NV_CYCLE_ROOM).
+    ap.add_argument("--allow", type=int, default=3000, help="nbaall: the most slips a scan asks, all builds together, best expected value first (0: all)")
+    ap.add_argument("--new-max", type=int, default=1000, help="nbaall: of those, the most never asked on this book before (each makes a new combo)")
     ap.add_argument("--no-record", action="store_true", help="--dry: rank as if no scan had been recorded")
-    ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 400 on the Points + Threes board, 300 on the NBA board, 200 on the others)")
+    ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 800 on the Points + Threes board, 600 on the NBA board and NBA game lines, 400 on the other NBA builds, 200 on the others)")
     ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri, nbastk: every leg of a slip has a fair value of at least this (teammates slips too)")
     ap.add_argument("--max-fair", type=float, default=700.0,
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +700 since 12-2 (Max: cut down on +700 FVs), "
@@ -4066,7 +4068,7 @@ def main():
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
     ap.add_argument("--dd-min", type=float, default=0.25,
                     help="nba, nbatri: a double-double leg has a fair value of at least this (the leg beside it keeps --leg-min)")
-    ap.add_argument("--dd-max", type=int, default=200, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
+    ap.add_argument("--dd-max", type=int, default=400, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line)")
@@ -4099,7 +4101,9 @@ def main():
         b = copy.copy(a)
         b.league = league
         b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
-        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60, "nbagame": 300, "cfb": 0}.get(league, 200)
+        # The NBA builders' own caps doubled with the allowance above (Max, 12-7): Pairs 300 to 600, Points + 3s 400 to 800,
+        # game lines 300 to 600, three legs, best players + lines and steals + blocks 200 to 400. NFL, NHL and CBB as they were.
+        b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0}.get(league, 200)
         # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
         # soonest games' first. Kalshi's own listing is read whole, with no window.
         return b
