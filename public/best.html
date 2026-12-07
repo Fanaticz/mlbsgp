@@ -830,7 +830,7 @@ document.getElementById("search").oninput = e => { Q = e.target.value.trim(); re
 // The NBA builds (nba_builds.py; Max, 12-4: "They should be builds"): the same list on every book's NBA scan, so one
 // slip is one line here whichever book built it. NBA only: the other sports have no builds yet.
 const NBA_BUILDS = [["pts3", "Points + 3s"], ["pairs", "Player pairs"], ["combined", "Combined stats"], ["dd", "Double-doubles"],
-                    ["three", "Three of his own"], ["mates", "Top teammates"], ["stk", "Steals + blocks"], ["game", "Game lines"],
+                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["stk", "Steals + blocks"], ["game", "Game lines"],
                     ["star_spread", "Best player + spread"], ["star_total", "Best players + total"]];
 let BUILD = "";
 const bsel = document.getElementById("build");

@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-07 session (NBA build: Passer + scorer, on Novig and Kalshi)
+
+(Max, 12-7, after the teammates measurement: "Yes. Build")
+
+A new NBA build, `feed`, "Passer + scorer": a passer's assists Over with the points Over of a teammate he feeds.
+
+- **Which pairs** (`nba_builds.feed_pairs`): A to B where A has fed B 1.5+ assists a game (two- and three-point
+  assists, `public/data/nba_teammate_logs.json` "assists") over their 10+ games together this season and last. 39
+  pairs today (11 at 2+: Jokic and Murray both ways, Maxey to Embiid, Green to Curry, Mitchell to Antetokounmpo...).
+- **The r** (`nba_builds.FEED_TIERS`): 0.12 at 2+ assists a game, 0.08 at 1.5 to 2, the pairing's r measured on 11-24
+  from what was knowable before each game (`scripts/nba_mate_research.py`: +0.12 +/- 0.035 at 2+, +0.08 +/- 0.015 at
+  1 to 2). A pair's own r is not used (it does not carry from one half of its games to the other).
+- **A correction to the measurement above**: its "+0.18 for the top 50 passer-to-scorer pairs" ranked the pairs by
+  assists over the same games it measured, so it runs high. The 11-24 number (+0.12) is the one used.
+- **Novig** (`scan.nba_feed_candidates`, in the all-builds scan): each pair at both players' main lines, both in the
+  same game. On 11-24 Novig priced these at about the measured r (implied +0.10 to +0.115, medians -11% to -12% after
+  its fee), so few may come up +EV there.
+- **Kalshi** (`scan_kalshi.feed_rows`, from `candidates` on the Pairs builder): each pairing of the passer's assists
+  milestones with the scorer's points milestones (the main ones alt 0, the second ones alt 1), under the board's
+  30% leg floor and +700 like the rest. Ranked in the one queue like every build (`nba_builds.rank`): it sinks by itself
+  if it keeps coming up short.
+- **Not on Polymarket or ProphetX** (`nba_builds.CANT`). Polymarket runs Kalshi's builder; it builds these only when
+  the book is Kalshi (`BOOK_OF_EV`).
+- A refresh of a leg names the right player on these two-player slips (`scan_kalshi` and `scan_polymarket`: kind
+  `feed` with `mates`).
+- **Pages**: "Passer + scorer" in the build menu on Compare (`best.html`) and the NBA tabs (`nba_scan.html`). The NBA
+  footer describes it and Kalshi's 3,000 / 1,000 a scan.
+- `scripts/nba_feed_check.py` (new; in CLAUDE.md's table).
+
+**Checked:** `python3 scripts/nba_feed_check.py` (Novig's and Kalshi's builders on made-up lines; the pair list off
+the real logs; both menus), `python3 nba_builds.py --check` (the build, its tiers and books), `python -m py_compile`
+on every script, and `kalshi_shard_check.py`, `poly_week_check.py`, `leg_fair_check.py`, `novig_gate_check.py`,
+`scan_hold_check.py`, `books_busy_check.py`, `kalshi_group_check.js`, `kalshi_group_e2e.js`, `poly_adopt_e2e.js`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `nba_null_ev_sort_check.js` (all pass).
+**Not checked:** a live pass on either book (no key, no network here): how many slips a slate gets, whether Novig and
+Kalshi quote them, what they pay. The teammate logs are a day old (12-6); a pair whose passer was traded since keeps
+its old link until the daily job rebuilds them on current rosters.
+
 ## 2026-12-07 session (Kalshi NBA: second milestones back, pairs at r 0.15; the missing combos measured)
 
 (Max, 12-7: "We have 25k Kalshi combos", then of turning back the 12-2 cuts: "1) do it 2) do i", and of the combos

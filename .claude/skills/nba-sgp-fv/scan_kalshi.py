@@ -1457,6 +1457,23 @@ def ten_plus(info, opts, rank):
     return 1.0 if rank is not None and rank >= 9.5 else 0.0
 
 
+def feed_rows(ps, feeds):
+    """Passer + scorer slips among one team's players in one game. ps: (player, points rank, his points legs, his
+    row maker, his assists legs) a player, as candidates() keeps them; feeds: nba_builds.feed_pairs(). Each slip on
+    every pairing of the passer's assists legs with the scorer's points legs (the second milestones are alt 1)."""
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+    out = []
+    for pa, _, _, mk, aa in ps:
+        for pb, _, pp, _, _ in ps:
+            fr = feeds.get((str(pa["athlete_id"]), str(pb["athlete_id"]))) if pa is not pb else None
+            if not fr or not aa or not pp:
+                continue
+            out += [dict(mk(2, fr[0], la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
+                            label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="feed"),
+                         build="feed", feeds=fr[1], alt=0 if la is aa[0] and lb is pp[0] else 1) for la in aa for lb in pp]
+    return out
+
+
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -1713,16 +1730,21 @@ def candidates(a):
         # (11-18: Adebayo, main 17.5, had none, so Thompson was asked with
         # Antetokounmpo).
         if not only3 and rank is not None:
-            teams.setdefault((info["game"], info["team"]), []).append((p, rank, opts.get("pts"), row_of))
+            teams.setdefault((info["game"], info["team"]), []).append((p, rank, opts.get("pts"), row_of, opts.get("ast")))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
     for ps in teams.values():
         ps.sort(key=lambda x: -x[1])
         # the team's top two, or no slip: a top-two scorer with no priced leg is not replaced by the next man
         if len(ps) >= 2 and ps[1][1] >= scan.NBA_MATE_MIN and ps[0][2] and ps[1][2]:
-            (pa, _, oa, mk), (pb, _, ob, _) = ps[0], ps[1]
+            (pa, _, oa, mk, _), (pb, _, ob, _, _) = ps[0], ps[1]
             out += [dict(mk(0, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
                             label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="mates"),
                          alt=0 if la is oa[0] and lb is ob[0] else 1) for la in oa for lb in ob]
+        # Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): his assists Over with the points Over of a
+        # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board only: not
+        # built on Polymarket yet (nba_builds.CANT), whose pass runs this same builder.
+        if a.league == "nba" and BOOK_OF_EV == "kalshi":
+            out += feed_rows(ps, nba_builds.feed_pairs())
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;
     # then the rest), and after all of those the slips on the other milestones, so a cut at --max drops those.
     # Every leg at --leg-min or better (Max, 11-18). Kalshi's milestones are 5 points apart, so a
@@ -3271,7 +3293,7 @@ def novig_leg(c, i, L, m, a, memo):
     if a.league not in NBA_PLAYER_BOARDS or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
     names = c["player"].split(" + ")
-    name = names[i] if c.get("kind") == "mates" and i < len(names) else names[0]
+    name = names[i] if c.get("kind") in ("mates", "feed") and i < len(names) else names[0]
     if "by" not in memo:
         memo["by"] = {novig.norm(n): p for n, p in sgp.load()[1].items()}
     if stat not in memo:

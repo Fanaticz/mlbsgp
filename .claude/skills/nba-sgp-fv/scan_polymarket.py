@@ -891,7 +891,7 @@ def show_list(board, a):
 
 def _names(c):
     """The player each leg is on: one name, or the two of a teammates slip in leg order."""
-    who = c["player"].split(" + ") if c.get("kind") == "mates" else [c["player"]]
+    who = c["player"].split(" + ") if c.get("kind") in ("mates", "feed") else [c["player"]]
     return who if len(who) == len(c["legs"]) else [who[0]] * len(c["legs"])
 
 

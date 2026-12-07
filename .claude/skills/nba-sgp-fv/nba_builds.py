@@ -21,6 +21,7 @@ BUILDS = (
     ("dd", "Double-doubles", "his double-double with another of his legs", "a double-double at 25% or better"),
     ("three", "Three of his own", "points with two of rebounds, assists and threes", "main points line 19.5 or higher"),
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
+    ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
     ("game", "Game lines", "team totals, the game total, the spread and the moneyline with each other", "every game"),
     ("star_spread", "Best player + spread", "a team's best player's points or PRA with his team's spread", "each team's top scorer"),
@@ -33,9 +34,9 @@ NAME = {b[0]: b[1] for b in BUILDS}
 CANT = {
     "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of"},
     # (12-4: its NBA scan builds Points + 3s, pairs, combined stats, teammates and game lines; the rest are to come)
-    "prophetx": {b: "not built on ProphetX yet" for b in ("dd", "three", "stk", "star_spread", "star_total")},
+    "prophetx": {b: "not built on ProphetX yet" for b in ("dd", "three", "stk", "star_spread", "star_total", "feed")},
     "kalshi": {},
-    "polymarket": {},
+    "polymarket": {"feed": "not built on Polymarket yet"},   # (Max, 12-7: Novig and Kalshi)
 }
 
 # A team's best players, by tonight's points line (Max, 12-4: "By tonight's points line"): the top scorer for the
@@ -66,6 +67,8 @@ def tag(c):
         b = "game"
     elif any(s in GAME_STATS for s in stats):
         b = "star_spread" if any(s in SPREAD_STATS for s in stats) else "star_total"
+    elif kind == "feed":
+        b = "feed"
     elif kind in ("mates", "mate") or " + " in str(c.get("player") or ""):
         b = "mates"
     elif any(s in STOCK_STATS for s in stats) or kind == "stocks":
@@ -82,6 +85,46 @@ def tag(c):
         b = "pairs"
     c["build"] = b
     return b
+
+
+# Passer + scorer (Max, 12-7: "Yes. Build"): A's assists Over with teammate B's points Over, where A has fed B 1.5+
+# assists a game in their games together this season and last (10+ of them). The r is the pairing's, by how much A
+# feeds B, measured on what was knowable before each game (scripts/nba_mate_research.py, 11-24: +0.12 +/- 0.035 at 2+
+# a game, +0.08 +/- 0.015 at 1 to 2). A pair's own r is not used: it does not carry from one half of its games to the
+# other. Novig priced these at about the same r on 11-24 (implied +0.10 to +0.115; -11% to -12% after its fee), so
+# the build is for a book whose makers price them as unrelated legs; nba_builds.rank sinks it on a book where it loses.
+FEED_TIERS = ((2.0, 0.12), (1.5, 0.08))   # (assists a game to him, at least; r)
+FEED_GAMES = 10
+_FEED = {}
+
+
+def feed_pairs(path=None):
+    """{(passer id, scorer id): (r, assists a game)} from the teammate logs (public/data/nba_teammate_logs.json;
+    ESPN ids, the players' athlete_id). Read once a process; {} where the file can't be read."""
+    import json
+    import os
+    if path is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "nba_teammate_logs.json")
+    if path in _FEED:
+        return _FEED[path]
+    out = {}
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        games = {pid: {row[0] for row in rows} for pid, rows in (d.get("logs") or {}).items()}
+        for k, v in (d.get("assists") or {}).items():
+            a, _, b = k.partition(">")
+            n = len(games.get(a, set()) & games.get(b, set()))
+            if n < FEED_GAMES:
+                continue
+            rate = (v[0] + v[1]) / n
+            r = next((r for lo, r in FEED_TIERS if rate >= lo - 1e-9), None)
+            if r is not None:
+                out[(a, b)] = (r, round(rate, 2))
+    except (OSError, ValueError, TypeError, IndexError, AttributeError) as e:
+        print(f"passer + scorer: the teammate logs were not read ({e!r})", file=sys.stderr)
+    _FEED[path] = out
+    return out
 
 
 def best_players(lines, n):
@@ -214,7 +257,22 @@ def _check():
     ok(tag({"legs": [L("pts"), L("tpm")], "build": "pairs"}) == "pairs", "a build the builder set is kept")
     b = best_players([("DAL", 1, 24.5), ("DAL", 2, 18.5), ("DAL", 3, 26.5), ("SAS", 4, 22.5), ("SAS", 5, None)], 2)
     ok(b == {"DAL": [3, 1], "SAS": [4]}, "best players: the highest points lines, a player with none left out")
-    ok(len(IDS) == 10 and len(set(IDS)) == 10, "ten builds, each once")
+    ok(len(IDS) == 11 and len(set(IDS)) == 11, "eleven builds, each once")
+    ok(tag({"legs": [L("ast"), L("pts")], "player": "A + B", "kind": "feed"}) == "feed", "a passer's assists with his teammate's points: Passer + scorer")
+    import json
+    import os
+    import tempfile
+    # 20 games together: 50 assists A to B is 2.5 a game (0.12), 32 C to B is 1.6 (0.08), 20 B to A is 1.0 (none);
+    # D shares 5 games with A (too few)
+    logs = {"A": [[i] for i in range(20)], "B": [[i] for i in range(20)], "C": [[i] for i in range(20)], "D": [[i] for i in range(5)]}
+    f = os.path.join(tempfile.mkdtemp(), "logs.json")
+    with open(f, "w") as h:
+        json.dump({"logs": logs, "assists": {"A>B": [40, 10], "C>B": [30, 2], "B>A": [20, 0], "D>A": [30, 0]}}, h)
+    fp = feed_pairs(f)
+    ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
+    ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
+    ok("feed" in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" not in CANT["novig"] and "feed" not in CANT["kalshi"],
+       "Passer + scorer on Novig and Kalshi only")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%

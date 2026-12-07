@@ -578,7 +578,7 @@ PAIR_OPTS.pxcbb = PAIR_OPTS.cbb.filter(o => o[0] !== "k:tt");   // the CBB tab's
 // this picks one. A row names its build ("build"); a book that can't build one (Novig won't combine a stat with a
 // combined stat it is part of) just has none of it.
 const NBA_BUILDS = [["pts3", "Points + 3s"], ["pairs", "Player pairs"], ["combined", "Combined stats"], ["dd", "Double-doubles"],
-                    ["three", "Three of his own"], ["mates", "Top teammates"], ["stk", "Steals + blocks"], ["game", "Game lines"],
+                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["stk", "Steals + blocks"], ["game", "Game lines"],
                     ["star_spread", "Best player + spread"], ["star_total", "Best players + total"]];
 for (const t of ["nba", "kalshinbaall", "kalshipolynbaall", "pxnba"]) PAIR_OPTS[t] = NBA_BUILDS.map(([b, n]) => ["b:" + b, n]);
 // What an NBA tab's scan is, the same words on every book (the footer): its builds, and how much it asks.
@@ -587,13 +587,13 @@ const NBA_FOOT = () => {
   const got = S && S.builds ? Object.entries(S.builds).map(([b, [k, n]]) => `${(NBA_BUILDS.find(x => x[0] === b) || [b, b])[1]} ${k}${k !== n ? ` of ${n}` : ""}`).join(", ") : "";
   return `${book === "Novig" ? "NBA" : book + " NBA"}: one scan, every build (pick one in the dropdown beside the name filter): Points + 3s; ` +
     `his other pairs of points, rebounds, assists and threes (r 0.15 or better); ${book === "Novig" ? "" : "a stat with a combined stat it is part of (points with PRA; Novig won’t take these); "}` +
-    `his double-double with another of his legs; three of his own for a scorer at 19.5+ points; each team’s two top scorers, Over + Over; ` +
+    `his double-double with another of his legs; three of his own for a scorer at 19.5+ points; each team’s two top scorers, Over + Over; ${book === "Polymarket" ? "" : "a passer’s assists with the points of a teammate he feeds 1.5+ assists a game, Over + Over; "}` +
     `steals, blocks or both with another of his stats; a game’s own lines with each other (team totals, the game total, the spread, the moneyline); ` +
     `each team’s top scorer (by tonight’s points line) with his team’s spread; and its top two with the game total or their team’s total. ` +
     `Every leg’s fair value is the same on every book: the tighter of Novig’s book and the exchanges’ on that line, devigged worst case, blended with the sportsbooks’. ` +
     (book === "Novig" ? `Novig has no weekly limit, so the scan asks every slip it builds. ` :
       `${book} allows each account a set number of new combos a week (${book === "Kalshi" ? "5,000 a key" : "3,000, from Monday 00:00 UTC; Auto-scan keeps the last 200 for Fetch PM, and once Polymarket says the week’s are used the scans make no new one until Monday"}), so the scan asks the best of what it builds first: each slip by what it paid against its fair value on its last ask here (kept 3 days), a slip never asked by its build’s average here, ` +
-      `up to ${book === "Kalshi" ? "1,500 slips a key a scan, 600 of them new" : "400 slips a key a scan, 100 of them new (Max, 12-4: “Well prob have to skip some for poly”)"}; new slips take turns across the builds, so each one earns a record. A build that keeps coming up short sinks by itself. `) +
+      `up to ${book === "Kalshi" ? "3,000 slips a key a scan, 1,000 of them new" : "400 slips a key a scan, 100 of them new (Max, 12-4: “Well prob have to skip some for poly”)"}; new slips take turns across the builds, so each one earns a record. A build that keeps coming up short sinks by itself. `) +
     (got ? `This scan asked: ${got}. ` : "");
 };
 // A Kalshi or Polymarket group tab: its boards' kinds together, plus three legs (Max, 12-3: "why does Novig

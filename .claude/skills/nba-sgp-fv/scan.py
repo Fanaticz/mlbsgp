@@ -2859,6 +2859,36 @@ def nba_mate_candidates(markets, ctx):
     return out
 
 
+def nba_feed_candidates(markets, ctx, pairs=None):
+    """Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): a passer's assists Over with the points Over of a
+    teammate he feeds 1.5+ assists a game (nba_builds.feed_pairs), each at his main line, at the pairing's r
+    (nba_builds.FEED_TIERS: 0.12 at 2+ a game, 0.08 at 1.5 to 2). Both must be in tonight's same game, as teammates."""
+    pairs = nba_builds.feed_pairs() if pairs is None else pairs
+    if not pairs:
+        return []
+    event = {}   # the game each player's ladder was read from, as nba_mate_candidates
+    for nm in sorted({novig.player_name(m) for m in markets}):
+        event.setdefault(novig.norm(nm), novig.event_of(markets, nm))
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+    out = []
+    for (a_id, b_id), (r, rate) in pairs.items():
+        if a_id not in ctx or b_id not in ctx:
+            continue
+        (pa, ma, starts), (pb, mb, _) = ctx[a_id], ctx[b_id]
+        ev = event.get(novig.norm(pa["name"]))
+        if "ast" not in ma or "pts" not in mb or not ev or ev != event.get(novig.norm(pb["name"])):
+            continue
+        la, lb = leg("ast", ma["ast"], 1), leg("pts", mb["pts"], 1)
+        j = sgp.joint(r, la["p"], lb["p"])
+        out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
+                    "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
+                    "legs": [la, lb], "kind": "feed", "build": "feed", "feeds": rate,
+                    "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": r, "j": j, "forced": False,
+                    "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                    "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+    return out
+
+
 def triples(rows, ctx, stats, rfun, a):
     """Three-leg combos: the best two-leg Over + Over rows, each with one more
     stat's main-line Over. rfun(player, stat, stat) is the pair's r (or None)."""
@@ -3386,6 +3416,7 @@ def scan(a, emit):
         if a.scope != "ladder" and a.mates:   # not under --tier: the NBA board runs at --tier 1
             cands = cands + nba_mate_candidates(markets, ctx)
         if builds:
+            cands = cands + nba_feed_candidates(markets, ctx)   # Passer + scorer (12-7)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
             per, a.per = a.per, 2   # each player's two best steals / blocks slips, as on its own scan
