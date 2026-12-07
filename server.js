@@ -3602,8 +3602,9 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // just the Thursday game, and CFB's Saturday): from the soonest open game to
 // the end of that Sunday (NFL), when it is at most (CFB ran through Saturday until 12-7; now NV_CYCLE_OPEN)
 // NV_CYCLE_REACH days on. A Monday night game is still priced alone.
-// Soccer runs through the weekend the same way (Max, 11-19): to the end of
-// Sunday, from Thursday on.
+// Soccer ran through the weekend the same way (Max, 11-19): to the end of
+// Sunday, from Thursday on. Since 12-7 it looks 48 hours ahead instead
+// (NV_CYCLE_AHEAD).
 // Novig's CFB board was off from 11-27 (Max: turn off CFB until I tell you, they aren't very good) to 12-4 (Max: "Let's
 // add cfb back too"): in Auto-scan (a sport of its own on Novig), the All tab and its tab again. Then on every book
 // (12-4: "Add cfb everywhere and to compare tab"): Kalshi CFB in Auto-scan, Polymarket CFB and ProphetX CFB (NV_CYCLE_MARKETS).
@@ -3672,12 +3673,16 @@ function nvCreated() {
   return NV_CREATED;
 }
 const nvBook = name => (nvPoly(name) ? 'polymarket' : 'kalshi');   // NFL Ladder 11-18, out again 11-19 (Max: Fetch only, like NBA Ladder), to leave the time to the NFL's Sunday
-const NV_CYCLE_THROUGH = { nfl: 0, soccer: 0 };   // board -> the weekday its window runs through (0 = Sunday)
+const NV_CYCLE_THROUGH = { nfl: 0 };   // board -> the weekday its window runs through (0 = Sunday)
 // Boards Auto-scan prices whole, every open game however far off. CFB in bowl season (Max, 12-7: "Don't do just next
 // game or whatever. It's bowl season. So open it all the away up"): bowls are spread over a month, not one Saturday. It
 // ran through Saturday (NV_CYCLE_THROUGH 6) before.
 const NV_CYCLE_OPEN = ['cfb'];
-const NV_CYCLE_REACH_DAYS = { soccer: 3 }, NV_CYCLE_REACH = 4;   // soccer: a midweek match day is priced alone
+const NV_CYCLE_REACH_DAYS = {}, NV_CYCLE_REACH = 4;
+// Boards whose Auto-scan window is a fixed look-ahead, not a day (Max, 12-7: "for soccer, turn on a 48 hour look
+// ahead"): every match starting in the next 48 hours. When the soonest open match is further off than that (a quiet
+// midweek), the 48 hours run from its start, so the board is never left with nothing, as the day windows do.
+const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3 };
 // Boards priced in full only from the day before a game (Max, 11-20: Novig's
 // NFL limits are too small earlier): a game starting after tomorrow's
 // midnight gets its QB 2+ passing TDs + teammate TD slip and nothing else.
@@ -3705,6 +3710,7 @@ function nvDayEnd(tz, now) {
 // Where a board's auto-scan pass ends: the midnight after its soonest game's
 // day, or after its main day (NV_CYCLE_THROUGH) when that is near enough.
 function nvCycleEnd(league, tz, t) {
+  if (NV_CYCLE_AHEAD[league]) return t + NV_CYCLE_AHEAD[league];   // t: now, or the soonest match when that is later
   const end = nvDayEnd(tz, t), through = NV_CYCLE_THROUGH[league];
   if (through === undefined) return end;
   const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(t));

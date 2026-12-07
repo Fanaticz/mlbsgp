@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-07 session (soccer Auto-scan: 48 hours ahead)
+
+(Max, 12-7: "for soccer, turn on a 48 hour look ahead.")
+
+- `server.js`: new `NV_CYCLE_AHEAD = { soccer: 48 h }`. `nvCycleEnd` returns `t + 48 h` for soccer, where `t` is now,
+  or the soonest open match's start when that is later (a quiet midweek still gets its next 48 hours, never an
+  empty pass). Soccer is out of `NV_CYCLE_THROUGH` (it ran to the end of Sunday from Thursday on, 11-19) and
+  `NV_CYCLE_REACH_DAYS`. Only Novig's soccer board in Auto-scan changes; Fetch still prices every open match, and
+  the NFL, NBA, CBB, NHL and CFB windows are as they were.
+- `public/nba_scan.html`, `public/scanner.html`: the Auto-scan text says soccer takes the next 48 hours. The
+  "Last pass" line shows the day and time the pass ran up to when that is not a midnight (a soccer pass), else the
+  day as before.
+
+**Checked:** `node --check server.js`; `nvCycleEnd` pulled out of `server.js` and run on 12-7 15:00 UTC: soccer ends
+12-9 15:00 UTC, soccer with its soonest match four days off ends 48 h after that, NFL and NBA end at tonight's
+Eastern midnight as before.
+**Not checked:** a live Auto-scan pass against Novig, and the page's "Last pass" line in a browser.
+
 ## 2026-12-07 session (NFL 1Q / 1H: every quarter, the second half and a team's lines, on Polymarket)
 
 (Max, 12-7, with Polymarket's NFL page: "here are all the props on poly"; he picked "2H + 2Q/3Q/4Q" and "Team props".
