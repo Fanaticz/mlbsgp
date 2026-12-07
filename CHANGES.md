@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-07 session (Discord titles: the game out of the heading again)
+
+(Max, 12-7: "No, just add a new line. Not in title")
+
+The last change (the game after the legs in the heading) is reverted (`git revert`): the heading is as it was. The
+message's own game line (`🏈 DAL @ SEA · Mon, Dec 7 · 7:15 PM`) is unchanged.
+
+**Checked:** `node scripts/novig_alerts_check.js` (all checks passed).
+
 ## 2026-12-07 session (Discord titles: one rule on every book and sport)
 
 (Max, 12-7: "Do all the books", "And all sports", after the stack titles of 12-6 and this morning.)
