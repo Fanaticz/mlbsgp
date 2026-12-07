@@ -79,7 +79,7 @@ const srv = http.createServer((req, res) => {
     const d = v => '$' + Math.round(v).toLocaleString();
 
     const F2 = 'Zemgus Girgensons · Ilya Mikheyev · Yanni Gourde · J.J. Moser', F1 = 'Brayden Point · Jake Guentzel · Dominic James';
-    const VAN = 'Ilya Mikheyev · Someone Else · Other Guy', PP1 = 'Brayden Point + John Carlson';
+    const VAN = 'Ilya Mikheyev · Someone Else · Other Guy', PP1 = 'Brayden Point · John Carlson', HS = 'Taylor Hall · Logan Stankoven';
     // the slips under a card: the .slip rows after its header, up to the next header
     const under = (page, n) => page.evaluate(n => { const out = []; let e = [...document.querySelectorAll('.pc')].find(h => h.dataset.n === n);
       if (!e) return null; e = e.nextElementSibling; while (e && !e.classList.contains('pc')) { if (e.classList.contains('slip')) out.push(e.dataset.k); e = e.nextElementSibling; } return out; }, n);
@@ -94,8 +94,14 @@ const srv = http.createServer((req, res) => {
     const sub = await page.$eval(`.pc[data-n="${F2}"] small`, e => e.textContent);
     ok(/^TB · F2 line · /.test(sub), 'under the names: the team and the line: ' + sub);
     ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'TB F1, its own card: ' + head[F1]);
-    ok(head[PP1] === `Nothing in yet · QK ${d(qk(0.18, 7))}`, 'TB PP1, one pair: a pair\'s card as before, though Point is on F1: ' + head[PP1]);
-    ok(head['Taylor Hall + Logan Stankoven'] === `Nothing in yet · QK ${d(qk(0.1364, 8.5))}`, 'Hall + Stankoven, alone on CAR F1: a pair\'s card');
+    // a pair alone on its line is a line card too (12-7: a lone Kalshi slip showed no line), its max its own QK
+    ok(head[PP1] === `Nothing in yet · line max ${d(qk(0.18, 7))}`, 'TB PP1, one pair: its own line card, though Point is on F1: ' + head[PP1]);
+    ok(head[HS] === `Nothing in yet · line max ${d(qk(0.1364, 8.5))}`, 'Hall + Stankoven, alone on CAR F1: a line card at its QK: ' + head[HS]);
+    const hsub = await page.$eval(`.pc[data-n="${HS}"] small`, e => e.textContent);
+    ok(/^CAR · F1 line · /.test(hsub), 'its line under the names: ' + hsub);
+    ok(!('Taylor Hall + Logan Stankoven' in head), 'no plain pair card for it');
+    const htip = await page.$eval(`.p2[data-n="${HS}"] .pln`, e => e.title);
+    ok(/^1 pair on CAR F1 tonight: capped at its QK\./.test(htip), 'its title says one pair: ' + htip);
     ok(head[VAN] === `Nothing in yet · line max ${d(VANCAP)}`, 'lines not read: one card for the pairs sharing a skater, VAN\'s Mikheyev not TB\'s: ' + head[VAN]);
     const vsub = await page.$eval(`.pc[data-n="${VAN}"] small`, e => e.textContent);
     ok(/^VAN · one line \(shared skaters\)/.test(vsub), 'its line unknown: ' + vsub);
@@ -128,7 +134,7 @@ const srv = http.createServer((req, res) => {
     ok(head[F2] === `${d(OVER)} in · ${d(OVER - CAP)} over line max ${d(CAP)}`, 'over: ' + head[F2]);
     await page.click('.slip[data-k="kalshinhl|k2"]');
     ok(await page.$eval('input[data-stk="kalshinhl|k2"]', e => e.placeholder) === '$0', 'nothing offered on the line\'s other slips');
-    ok(head['Taylor Hall + Logan Stankoven'] === `Nothing in yet · QK ${d(qk(0.1364, 8.5))}`, 'another team\'s card is untouched');
+    ok(head[HS] === `Nothing in yet · line max ${d(qk(0.1364, 8.5))}`, 'another team\'s card is untouched');
     await page.close();
 
     // 5. a bet on Point + Carlson (PP1): not F1's, though Point is on F1

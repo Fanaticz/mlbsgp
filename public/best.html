@@ -364,14 +364,17 @@ function setLines(rows) {
   const groups = new Map();
   for (const n of cards.keys()) { const g = find("c|" + n); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(n); }
   for (const ns of groups.values()) {
-    if (ns.length < 2) continue;
+    // a pair alone on its line tonight is a line card too (Max, 12-7: "Kalshi isn't showing lines. Can we fix so all
+    // books group the same way"): Johnson + Knies, CBJ F1, a Kalshi slip, showed no line because no other card was on
+    // F1. Alone, its line max is its own QK. A lone card with no line read stays a plain card.
+    if (ns.length < 2 && !lineOf(ns[0])) continue;
     const names = [...new Set(ns.flatMap(mates))];
     const top = Math.max(0, ...ns.flatMap(n => cards.get(n).map(sizeOf)));
     const line = ns.map(lineOf).find(Boolean) || null;
     // the card's header (Max, 12-5: "Group them like that. Like the headers"): the line's skaters, as a pair's card
     // is headed by its two; the line ("F2 line") goes under it beside the team
     const title = names.join(" · ");
-    const L = { names, cap: Math.round(top * LINE_CAP), on: onAny(names), cards: ns, line, title,
+    const L = { names, cap: Math.round(top * (ns.length > 1 ? LINE_CAP : 1)), on: onAny(names), cards: ns, line, title,
       sub: line ? line.split(" ").slice(1).join(" ") + " line" : "one line (shared skaters)" };
     for (const n of ns) LINES.set(n, L);
     LCARD.set(title, L);
@@ -418,7 +421,7 @@ function moneyLine(n, cs) {
   if (L) {
     // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
     k = onName(null, L.names);
-    const tip = `${L.cards.length} pairs on ${L.line ? L.line + " tonight" : "one line (shared skaters)"}: their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together. Counted: every bet on two of these skaters.`;
+    const tip = `${L.cards.length} pair${L.cards.length > 1 ? "s" : ""} on ${L.line ? L.line + " tonight" : "one line (shared skaters)"}: ${L.cards.length > 1 ? `their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together.` : "capped at its QK."} Counted: every bet on two of these skaters.`;
     const mx = `<span class="pln" title="${esc(tip)}">line max ${d(L.cap)}</span>`;
     t = k.on <= 0 ? (L.cap > 0 ? `Nothing in yet · ${mx}` : "") :
       k.on > L.cap * 1.15 ? `${pin(k.on)} · <b class="pov">${d(k.on - L.cap)} over</b> ${mx}` :

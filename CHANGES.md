@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-07 session (Compare: a pair alone on its NHL line shows the line)
+
+(Max, 12-7, Compare's NHL view: Kent Johnson + Matthew Knies, a Kalshi slip noted "F1, PP1 tonight", had no line under
+its name while Fantilli + Nichushkin read "F2 line": "Kalshi isn't showing lines. Can we fix so all books group the same
+way")
+
+Kalshi's slips did carry their line (`scan_kalshi.nhl_candidates` sets `nhl_line`, as `scan.nhl_mate_candidates` does
+on Novig). Compare dropped it: `setLines` made a line card only for two or more cards on one line, and Johnson + Knies
+was the only CBJ F1 card. The Novig cards that showed a line were two cards (the pair both ways).
+
+- `public/best.html` `setLines`: a card alone on its line tonight is a line card too: headed by its skaters
+  ("Kent Johnson · Matthew Knies"), "CBJ · F1 line" under them, the line's header. Alone, its line max is its own QK
+  (not 1.25x), so nothing about its stake changes. A lone card with no line read stays a plain pair card. The cap's
+  title says "1 pair on CBJ F1 tonight: capped at its QK." for one pair.
+- `scripts/compare_line_cap_check.js`: Hall + Stankoven (alone on CAR F1) and Point + Carlson (alone on TB PP1) are now
+  line cards at their QK, with the line under the names and a one-pair title; the rest as before.
+- Also in this session, no code changed: an out-of-sample test of the NHL teammate r's (rebuilt from games before 11-1
+  and before 11-15, graded on the games after). How often both legs hit over "unrelated" came out where the model said
+  in every band of r and of ice time together (goal + assist at r 0.40+: 1.48 real, 1.52 model; same line and PP1,
+  about 1.44-1.53 against 1.44-1.52). Top line against second line: no edge either way the model misses.
+
+**Checked:** `node scripts/compare_line_cap_check.js` (ALL COMPARE LINE CAP CHECKS PASS), `node scripts/kalshi_group_e2e.js`,
+`node scripts/kalshi_group_check.js` (PASS). **Not checked:** Compare on a phone with the live boards.
+
 ## 2026-12-07 session (NFL board failed; NHL on the Novig tab)
 
 **NFL failed** (Max, 12-7: a screenshot of the Novig All tab, "NFL failed"). The change below (a back's carries off
