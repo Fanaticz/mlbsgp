@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-07 session (paper account: a limit on a game and on a sport's day, back)
+
+(Max, 12-7: "Update rules however you think", after the review of the paper account: 258 settled, -$1,382 against
++$1,795 expected. NBA +$1,669, NFL -$2,356, NHL -$620. The whole NFL loss was one Sunday, 12-6: 71 tickets, 13 on CIN @
+CLE, most on the passing game (12 won where 20.8 were expected). The edges were real: the books' price came in about 8%
+toward ours by the start while our fair value moved under 1%, and 30,000 settled scan slips and Max's own 588 bets with
+a fair value land where the model said. So the change is in how much rides on one game and one slate, not in the edge.)
+
+- `paperTrade.js` `RULES`: `perGame` 3 (open tickets on one game, both books, every board), `perGameRisk` $300 (open on
+  one game), `slateShare` 6% (of the bankroll open on one sport's day, the start's day in New York, `etDay`). A stake
+  past the game's or the day's room is cut to what is left, and passed under $5. New skip reason `slate`; `game` reads
+  again (it said "none since 12-4"). Every other rule is unchanged. The game limit was off from 12-4 (Max, 12-4: "Same
+  with limiting a game").
+- Replayed on the 313 tickets so far, in the order taken: 107 settled under the new rules (was 258), $7,136 staked (was
+  $18,603), expected +$692 (was +$1,795), actual -$1,003 (was -$1,382). The swing, counting each game's tickets as one
+  bet, falls from about $6,900 to $2,200. Expected profit per unit of swing goes from 0.26 to 0.32. 4 tickets/$400/8%
+  and 5/$500/10% came out the same (0.32, 0.31), so the tighter one was kept.
+- `public/paper.html`: the rules' text, and "sport's day limit" in the passes' reasons.
+- `GET /api/bets/history`: each bet carries `name`, the group's name for its account (`KA.nameOf`).
+- `scripts/paper_check.js`: the game limit (two +20% slips, $192 then $108 cut to the room, then passed; three +6% slips
+  and no more; a +34% slip cut from $327 to $300), a sport's day held to $3,000 across games, another sport and the next
+  day with their own room; the open-risk check runs with the day's limit lifted. The old "no limit on a game" check is
+  gone. The bets history's names.
+- **Checked**: `node scripts/paper_check.js` and with `PAPER_PG` against a local Postgres 16, ALL PAPER CHECKS PASS;
+  `node scripts/kalshi_group_e2e.js`, `node scripts/bet_books_e2e.js` pass. **Not checked**: a real night under the new
+  limits; the replay takes tickets in the order they came, not best-first within a pass as the account does.
+
 ## 2026-12-07 session (the paper account, every real bet and every settled slip read back from the database)
 
 (Max, 12-7: "Review paper trader and see why it's getting crushed"; then, on reading the database, "You may do it. Always.")

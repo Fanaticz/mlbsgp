@@ -4430,7 +4430,7 @@ app.get('/api/paper.csv', (req, res) => {
 // just paper"). Reads only. Behind both passcodes, as the Paper tab, or PAPER_READ_KEY (16+ chars) in an x-paper-key
 // header: a key that reads these three and nothing else, for a look from outside the browser ("You may do it. Always.").
 //   paper: every run (tickets with legs and box-score numbers, every later price, every decision) and the rules.
-//   bets: every real bet in the ledgers, every account's ({ acct, ... }).
+//   bets: every real bet in the ledgers, every account's ({ acct, name, ... }; name: the group's name for the account).
 //   slips: every slip the scans priced and the box scores settled in the last days (7; at most 60), each board's last
 //   reading before the start.
 const PAPER_READ_KEY = process.env.PAPER_READ_KEY || '';
@@ -4444,7 +4444,7 @@ const nvHistory = read => async (req, res) => {
   res.json(Object.assign({ now: Date.now() }, h));
 };
 app.get('/api/paper/history', nvHistory(async () => { const h = await SCAN_DB.paperHistory(); return h && Object.assign({ rules: PAPER.RULES }, h); }));
-app.get('/api/bets/history', nvHistory(async () => { const b = await SCAN_DB.betsHistory(); return b && { bets: b }; }));
+app.get('/api/bets/history', nvHistory(async () => { const b = await SCAN_DB.betsHistory(); return b && { bets: b.map(x => Object.assign({ name: KA.nameOf(x.acct) }, x)) }; }));
 app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.slipsHistory(req.query.days); return s && { slips: s }; }));
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.

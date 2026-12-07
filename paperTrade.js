@@ -40,6 +40,13 @@ const RULES = {
   evMax: 0.35,           // over this, the likelier story is a wrong fair value (a stale leg, news), not the edge
   betterMin: 30,         // the other book paid more for the same slip within this many minutes: taken there, not here
   perPlayer: 2,          // open tickets on one player in one game
+  // A game and a sport's day (Max, 12-7: "Update rules however you think", after the review of 12-6's NFL Sunday: 71
+  // tickets on one slate, 13 on CIN @ CLE, most of them on the passing game, 12 won where 20.8 were expected). Slips on
+  // one game win and lose together, and quarter Kelly sizes each as if alone; the edges were real (the books' price came
+  // in 8% to ours by the start), so the fix is in how much rides on one game and one slate, not in the edge.
+  perGame: 3,            // open tickets on one game, both books, every board
+  perGameRisk: 300,      // dollars open on one game; a stake past it is cut to what is left
+  slateShare: 0.06,      // of the bankroll, open on one sport's day (the start's day in New York); cut the same way
   openShare: 0.25,       // at most this share of the bankroll at risk at once
   voidAfterDays: 4,      // a ticket the box scores can't settle in this many days is void
 };
@@ -60,13 +67,16 @@ const WHY = {
   held: 'already a ticket on this slip',
   player: 'player limit',
   leg: 'same stat and side already held on this player or game',
-  game: 'a game limit (none since 12-4)',   // (kept so an older decision's count still reads)
+  game: `game limit (${RULES.perGame} tickets, $${RULES.perGameRisk} open)`,
+  slate: `a sport's day over ${RULES.slateShare * 100}% of the bankroll`,
   open: 'open-risk limit',
   pass: 'a pass limit (none since 12-4)',   // (kept so an older decision's count still reads)
   stake: 'stake under $5',
 };
 const BOOKS = ['kalshi', 'polymarket'];
 const r2 = v => Math.round(v * 100) / 100;
+// a game's start as its sport's day, in New York (a 7 pm ET Sunday game is Sunday's, though it is Monday in UTC)
+const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms || 0));
 
 function create(opt) {
   const box = opt.box, write = opt.write || (() => {}), log = opt.log || (() => {}), db = opt.db || {};
@@ -163,10 +173,17 @@ function create(opt) {
       // "Don't do at most $100 ticket")
       const p = row.fair_x > 1 ? 1 / row.fair_x : row.j, x = row.slip_x;
       const kelly = Math.max(0, (p * x - 1) / (x - 1)) * 0.25 * 100 * RULES.unit;
-      const stake = Math.round(kelly);
+      let stake = Math.round(kelly);
       if (stake < RULES.minStake) { skip(c, 'stake'); continue; }
-      // No limit on a game (Max, 12-4: "Same with limiting a game"): slips on one game move together (a blowout, overtime,
-      // the pace), but the strongest tie is within a player, which the two rules above still hold; open risk caps the rest.
+      // A game, then a sport's day (12-7): a stake past either is cut to what is left, and passed if under $5. The game
+      // limit was off from 12-4 to 12-7 (Max, 12-4: "Same with limiting a game"); 12-6's NFL slate is why it is back.
+      const inGame = mine.filter(k => k.game === game);
+      if (inGame.length >= RULES.perGame) { skip(c, 'game'); continue; }
+      const gameLeft = RULES.perGameRisk - inGame.reduce((t, k) => t + k.stake, 0);
+      if (gameLeft < RULES.minStake) { skip(c, 'game'); continue; }
+      const day = etDay(row.starts), slateLeft = RULES.slateShare * B - mine.filter(k => k.sport === P.sport && etDay(k.starts) === day).reduce((t, k) => t + k.stake, 0);
+      if (slateLeft < RULES.minStake) { skip(c, 'slate'); continue; }
+      stake = Math.round(Math.min(stake, gameLeft, slateLeft));
       if (mine.reduce((t, k) => t + k.stake, 0) + stake > RULES.openShare * B) { skip(c, 'open'); continue; }
       const k = { id: `${P.book}:${now}:${S.tickets.length}`, at: now, book: P.book, board: P.board, sport: P.sport, key: row.key, sigs, player: row.player, label: row.label,
         legs, game, gameName: c.game || null, starts: row.starts, names: ns, owners, x: Math.round(x * 1000) / 1000, p, ev: row.ev, need: need(legs.length, x), stake,

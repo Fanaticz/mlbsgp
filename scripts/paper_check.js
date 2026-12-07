@@ -71,7 +71,18 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   A = fresh();
   const others = ['Bo', 'Cy', 'Di', 'Ed', 'Fa'].map((p, i) => C(row({ key: 'g' + i, player: p + ' Q', ev: 0.20, fair_x: 3.6 / 1.2 })));
   rec = pass(A, others);
-  ok(rec.took.length === 5 && !rec.why.game, 'no limit on a game: five players\' slips on one game all taken: ' + JSON.stringify(rec.why));
+  ok(rec.took.length === 2 && rec.why.game === 3 && rec.took.map(k => k.stake).join() === '192,108' && A.view(NOW).all.risk === 300, 'a game holds $300: five players\' +20% slips ($192 each by Kelly) on one game: $192, then $108 (cut to the room left), then passed: ' + JSON.stringify([rec.why, rec.took.map(k => k.stake)]));
+  A = fresh();
+  rec = pass(A, ['Bo', 'Cy', 'Di', 'Ed', 'Fa'].map((p, i) => C(row({ key: 'h' + i, player: p + ' Q', ev: 0.06, fair_x: 3.6 / 1.06 }))));
+  ok(rec.took.length === 3 && rec.why.game === 2 && rec.took.every(k => k.stake === 58), 'three tickets on a game, no more (+6% slips at $58 each): ' + JSON.stringify([rec.why, rec.took.map(k => k.stake)]));
+  A = fresh();
+  rec = pass(A, [C(row({ key: 'i1', player: 'Bo Q', ev: 0.34, fair_x: 3.6 / 1.34 })), C(row({ key: 'i2', player: 'Cy Q', ev: 0.06, fair_x: 3.6 / 1.06 }))]);
+  ok(rec.took.length === 1 && rec.took[0].stake === 300 && rec.why.game === 1, 'a +34% slip ($327 by Kelly) cut to the game\'s $300; the next slip on the game passed: ' + JSON.stringify([rec.took.map(k => k.stake), rec.why]));
+  A = fresh();
+  rec = pass(A, Array.from({ length: 20 }, (_, i) => C(row({ key: 'sl' + i, player: 'S' + i, ev: 0.2, fair_x: 3.6 / 1.2 }), { game: 'SG' + i })));
+  ok(Math.round(A.view(NOW).all.risk) <= 3000 && rec.why.slate > 0 && A.view(NOW).all.risk > 2900, 'a sport\'s day holds 6% of the bankroll ($3,000) across games: $' + A.view(NOW).all.risk + ' ' + JSON.stringify(rec.why));
+  ok(pass(A, [C(row({ key: 'sl-nfl', player: 'N Fl', ev: 0.2, fair_x: 3.6 / 1.2 }), { game: 'NFLG' })], { sport: 'nfl' }).took.length === 1, 'another sport the same day has its own 6%');
+  ok(pass(A, [C(row({ key: 'sl-tmw', player: 'T Mw', ev: 0.2, fair_x: 3.6 / 1.2, starts: NOW + 30 * 3600000 }), { game: 'TMW' })]).took.length === 1, 'the same sport tomorrow has its own 6%');
   A = fresh();
   const many = Array.from({ length: 10 }, (_, i) => C(row({ key: 'm' + i, player: 'P' + i, ev: 0.06 + i / 100, fair_x: 3.6 / (1.06 + i / 100) }), { game: 'G' + i }));
   rec = pass(A, many);
@@ -79,8 +90,10 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   rec = pass(A, [C(row({ key: 'nr', player: 'Nora Near', ev: 0.03, fair_x: 3.6 / 1.03 }), { game: 'GN' })]);
   ok(rec.near.length === 1 && rec.near[0].player === 'Nora Near' && rec.near[0].why === P.WHY.edge, 'the best ones passed over are listed with why');
   A = fresh();
+  const slate0 = P.RULES.slateShare; P.RULES.slateShare = 1;   // (the day's cap out of the way: this is the open-risk rule alone)
   for (let i = 0; i < 10; i++) pass(A, Array.from({ length: 15 }, (_, j) => C(row({ key: `o${i}-${j}`, player: `P${i}-${j}`, ev: 0.3, fair_x: 3.6 / 1.3 }), { game: `G${i}-${j}` })));
   ok(A.view(NOW).all.risk <= 0.25 * 50000 && A.view(NOW).passes[0].why.open > 0, 'open risk held to a quarter of the bankroll: $' + A.view(NOW).all.risk);
+  P.RULES.slateShare = slate0;
 
   // ---- 3. CLV, grading, off, reset ----
   A = fresh();
@@ -220,7 +233,7 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
       await pg.query(`INSERT INTO bets (acct, id, book, at, stake, x, res, pnl, data) VALUES ('owner', 'b1', 'kalshi', now(), 100, 3, 'lost', -100, '{"id":"b1","book":"kalshi","stake":100}'),
         ('m1', 'b2', 'polymarket', now(), 50, 2, 'won', 50, '{"id":"b2","book":"polymarket","stake":50}')`);
       h = await call('GET', '/api/bets/history', { 'X-Paper-Key': READKEY });
-      ok(h.s === 200 && h.j.bets.length === 2 && h.j.bets.some(b => b.acct === 'm1' && b.book === 'polymarket'), 'GET /api/bets/history with the read key: every account\'s bets');
+      ok(h.s === 200 && h.j.bets.length === 2 && h.j.bets.some(b => b.acct === 'm1' && b.book === 'polymarket' && b.name === 'a former member') && h.j.bets.some(b => b.acct === 'owner' && b.name), 'GET /api/bets/history with the read key: every account\'s bets, each with its name: ' + JSON.stringify(h.j.bets.map(b => [b.acct, b.name])));
       const sl = (await pg.query(`INSERT INTO slips (sig, day, lg, player, label, legs, starts, res) VALUES ('s1', '20261206', 'nba', 'A B', 'A 20+ Pts', '[]', now() - interval '1 day', 'won') RETURNING id`)).rows[0].id;
       await pg.query(`INSERT INTO scans (slip, at, board, book, p, x) VALUES ($1, now() - interval '2 days', 'kalshinbaall', 'kalshi', 0.3, 3.2), ($1, now() - interval '30 hours', 'kalshinbaall', 'kalshi', 0.31, 3.5), ($1, now(), 'kalshinbaall', 'kalshi', 0.9, 1.1)`, [sl]);
       h = await call('GET', '/api/slips/history?days=3', both);
