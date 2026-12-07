@@ -64,7 +64,10 @@ allows one a second, so the order is the scan's budget):
      as unrelated legs (nba_mate_candidates: that is what four seasons of
      box scores say, and Novig often prices them as if they pulled against
      each other). Not gated: one slip a team.
-Under + Under is never asked: Novig rejects it for one player. Legs on books
+One player's Under + Under is never asked: Novig rejects it ("400 Invalid parlay
+combination", checked again 12-7 on four pairs). Two players' Unders it prices, so the
+builds scan asks teammates and passer + scorer Under + Under too, at the Overs' r
+(Max, 12-7; nba_builds.UNDER_BUILDS, --no-unders leaves them out). Legs on books
 wider than --max-spread are skipped, not guessed.
 
 NBA Team (--league nba --kind team): slips with a game line in them
@@ -3028,7 +3031,13 @@ NBA_MATE_R = -0.05
 NBA_MATE_MIN = 14.5    # the second scorer's points line is at least this
 
 
-def nba_mate_candidates(markets, ctx):
+def two_sides(ra, rb, unders):
+    """The sides a two-player slip is asked on: Over + Over, and Under + Under with unders where both lines have an
+    Under (Max, 12-7: NBA player props Unders; Novig prices two players' Unders, not one player's)."""
+    return (1, -1) if unders and ra["ids"].get("under") and rb["ids"].get("under") else (1,)
+
+
+def nba_mate_candidates(markets, ctx, unders=False):
     """NBA teammates: each team's two highest points lines, Over + Over.
     Measured on four seasons of box scores (each player's line his median
     over his previous 15 games, 20+ minutes): a team's top two scorers both
@@ -3057,18 +3066,19 @@ def nba_mate_candidates(markets, ctx):
         if len(ps) < 2 or ps[1][1]["line"] < NBA_MATE_MIN:
             continue
         (pa, ra, starts), (pb, rb, _) = ps[0], ps[1]
-        la, lb = leg("pts", ra, 1), leg("pts", rb, 1)
         last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
-        j = sgp.joint(NBA_MATE_R, la["p"], lb["p"])
-        out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                    "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts, "legs": [la, lb], "kind": "mates",
-                    "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": NBA_MATE_R, "j": j, "forced": False,
-                    "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                    "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+        for side in two_sides(ra, rb, unders):   # Under + Under at the same r: the copula's r gives both
+            la, lb = leg("pts", ra, side), leg("pts", rb, side)
+            j = sgp.joint(NBA_MATE_R, la["p"], lb["p"])
+            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
+                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts, "legs": [la, lb], "kind": "mates",
+                        "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": NBA_MATE_R, "j": j, "forced": False,
+                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, **({"under": True} if side < 0 else {})})
     return out
 
 
-def nba_feed_candidates(markets, ctx, pairs=None):
+def nba_feed_candidates(markets, ctx, pairs=None, unders=False):
     """Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): a passer's assists Over with the points Over of a
     teammate he feeds 1.5+ assists a game (nba_builds.feed_pairs), each at his main line, at the pairing's r
     (nba_builds.FEED_TIERS: 0.12 at 2+ a game, 0.08 at 1.5 to 2). Both must be in tonight's same game, as teammates."""
@@ -3087,14 +3097,15 @@ def nba_feed_candidates(markets, ctx, pairs=None):
         ev = event.get(novig.norm(pa["name"]))
         if "ast" not in ma or "pts" not in mb or not ev or ev != event.get(novig.norm(pb["name"])):
             continue
-        la, lb = leg("ast", ma["ast"], 1), leg("pts", mb["pts"], 1)
-        j = sgp.joint(r, la["p"], lb["p"])
-        out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                    "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
-                    "legs": [la, lb], "kind": "feed", "build": "feed", "feeds": rate,
-                    "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": r, "j": j, "forced": False,
-                    "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                    "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+        for side in two_sides(ma["ast"], mb["pts"], unders):   # his assists Under with the scorer's points Under, same r
+            la, lb = leg("ast", ma["ast"], side), leg("pts", mb["pts"], side)
+            j = sgp.joint(r, la["p"], lb["p"])
+            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
+                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
+                        "legs": [la, lb], "kind": "feed", "build": "feed", "feeds": rate,
+                        "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": r, "j": j, "forced": False,
+                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, **({"under": True} if side < 0 else {})})
     return out
 
 
@@ -3628,9 +3639,11 @@ def scan(a, emit):
         if a.scope != "ladder" and getattr(a, "dd_hold", True):
             dd_hold(cands, markets, d, by, a)
         if a.scope != "ladder" and a.mates:   # not under --tier: the NBA board runs at --tier 1
-            cands = cands + nba_mate_candidates(markets, ctx)
+            # Unders on the builds Novig prices them for (nba_builds.CANT_UNDER: two players' legs, not one's; Max,
+            # 12-7: "lets add NBA player props unders"). On the NBA builds scan only; --no-unders leaves them out.
+            cands = cands + nba_mate_candidates(markets, ctx, unders=builds and a.unders and "mates" not in nba_builds.CANT_UNDER["novig"])
         if builds:
-            cands = cands + nba_feed_candidates(markets, ctx)   # Passer + scorer (12-7)
+            cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
             per, a.per = a.per, 2   # each player's two best steals / blocks slips, as on its own scan
@@ -3979,7 +3992,8 @@ def main():
     ap.add_argument("--no-mates", dest="mates", action="store_false", help="NBA: skip the teammates' points slips. NFL: skip the teammates slips")
     ap.add_argument("--no-alts", dest="alts", action="store_false", help="CBB: skip the moved-line versions")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
-                    help="NFL: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line)")
+                    help="NFL: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line). "
+                         "NBA builds: ask no teammates' or passer + scorer Under + Under")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="skip the build-your-own double-doubles")
     ap.add_argument("--no-dd-hold", dest="dd_hold", action="store_false",
                     help="NBA: don't hold 10+ points / rebounds / assists legs to his double-double's market (dd_hold)")

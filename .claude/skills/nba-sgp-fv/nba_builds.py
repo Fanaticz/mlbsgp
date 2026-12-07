@@ -39,6 +39,40 @@ CANT = {
     "polymarket": {"feed": "not built on Polymarket yet"},   # (Max, 12-7: Novig and Kalshi)
 }
 
+# Unders (Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px. not for poly (yet). should
+# be same builds just other way around"). Each Over + Over slip of these builds is asked again as Under + Under, on
+# the same legs' other sides, at the same r: the Gaussian copula's chance of both Unders at r is the joint of the
+# Unders' own chances at that r (scripts/nba_combo_r.py, 12-7: one player's Under + Under pairs carry the Overs' r).
+# Left as Overs: double-doubles (a model of their own), combined stats (Kalshi's 0.005 off), steals + blocks, the game
+# lines and the best players with a line (those builds already take the Under where it goes with the line).
+UNDER_BUILDS = ("pts3", "pairs", "three", "mates", "feed")
+ONE_PLAYER = ("pts3", "pairs", "three")
+# What a book can't build as Unders, and why.
+CANT_UNDER = {
+    # 12-7, Novig's keyless quote: one player's Under + Under is "400 Invalid parlay combination" on every pair tried
+    # (points + threes, points + rebounds, rebounds + assists, points + assists); two players' points Unders priced.
+    "novig": {b: "Novig refuses one player's Under + Under" for b in ONE_PLAYER},
+    "kalshi": {},
+    "prophetx": {},
+    "polymarket": {b: "Unders not on Polymarket yet" for b in UNDER_BUILDS},
+}
+
+
+def under_ok(c, book):
+    """May this Over + Over slip be asked again as Under + Under on this book? Its build takes Unders there, every leg
+    is an Over, and no leg's chance is a model's (a leg moved from another line, a 10+ leg held to a double-double)."""
+    b = tag(c)
+    return (b in UNDER_BUILDS and b not in CANT_UNDER.get(book, {}) and not c.get("under") and not c.get("model")
+            and not c.get("dd_held") and not c.get("forced")
+            and all(L.get("side", "over") == "over" and L.get("yes", True) and L.get("from") is None for L in c.get("legs") or []))
+
+
+def track(c):
+    """The build a slip's EV is kept under for the queue (rank): its build, with ":u" for an Under + Under slip, so the
+    Unders earn their own place and an Over build's record doesn't decide when its Unders are asked."""
+    return tag(c) + (":u" if c.get("under") else "")
+
+
 # A team's best players, by tonight's points line (Max, 12-4: "By tonight's points line"): the top scorer for the
 # spread, the top two for the total.
 STAR_SPREAD_N, STAR_TOTAL_N = 1, 2
@@ -174,7 +208,7 @@ def save_ev(book, rows):
     import json
     import os
     import time
-    got = {c["key"]: [time.time(), round(float(c["ev"]), 4), tag(c)] for c in rows if c.get("key") and isinstance(c.get("ev"), (int, float))}
+    got = {c["key"]: [time.time(), round(float(c["ev"]), 4), track(c)] for c in rows if c.get("key") and isinstance(c.get("ev"), (int, float))}
     if not got:
         return
     d = load_ev(book)
@@ -206,12 +240,12 @@ def rank(book, cands, cap=0, new_max=None, seen=None):
     turn, n_new = {}, {}
     for c in sorted(cands, key=lift, reverse=True):
         if c.get("key") not in seen:
-            b = tag(c)
+            b = track(c)
             turn[id(c)] = n_new.get(b, 0)
             n_new[b] = turn[id(c)] + 1
 
     def value(c):
-        b = tag(c)
+        b = track(c)
         v = seen.get(c.get("key"))
         return (v[1], 0, lift(c)) if v else (mean.get(b, 0.0), -turn[id(c)], lift(c))
     order = sorted(cands, key=value, reverse=True)
@@ -286,6 +320,26 @@ def _check():
     ok([c["key"] for c in kept] == ["g0", "s"], "no record: new slips take turns across builds, the low-lift build too")
     kept, n = rank("test", cs, cap=3, new_max=1, seen=seen)
     ok([c["key"] for c in kept] == ["a", "d", "b"] and n["game"] == [1, 1] and n["pairs"] == [1, 2], "cap 3, one new slip: the second new one waits")
+    # Unders (12-7)
+    O = lambda s, **k: dict({"stat": s, "side": "over"}, **k)   # noqa: E731
+    pts3 = {"legs": [O("pts"), O("tpm")]}
+    mates = {"legs": [O("pts"), O("pts")], "kind": "mates", "player": "A + B"}
+    ok(under_ok(pts3, "kalshi") and under_ok(pts3, "prophetx"), "Unders: Points + 3s on Kalshi and ProphetX")
+    ok(not under_ok(pts3, "novig") and under_ok(mates, "novig"), "Unders on Novig: two players' legs, not one player's")
+    ok(not any(under_ok(c, "polymarket") for c in (pts3, mates)), "no Unders on Polymarket yet")
+    ok(not under_ok({"legs": [O("dd"), O("pts")], "kind": "dd"}, "kalshi"), "no double-double Unders")
+    ok(not under_ok({"legs": [O("pts"), O("pra")], "kind": "nest"}, "kalshi"), "no combined-stat Unders")
+    ok(not under_ok({"legs": [O("stl"), O("pts")]}, "kalshi"), "no steals + blocks Unders")
+    ok(not under_ok({"legs": [O("pts"), O("cover")]}, "kalshi"), "no best player + line Unders (that build has its own)")
+    ok(not under_ok({"legs": [O("pts"), O("tpm", **{"from": 22.5})]}, "kalshi"), "no Under of a leg moved off another line")
+    ok(not under_ok({"legs": [O("pts"), O("reb")], "dd_held": "held"}, "kalshi"), "no Under of a 10+ leg held to the double-double")
+    ok(not under_ok({"legs": [O("pts"), dict(O("reb"), side="under")]}, "kalshi"), "an Over + Under slip is not flipped")
+    ok(not under_ok({"legs": [O("pts"), O("tpm")], "forced": True}, "novig"), "a forced slip is not flipped")
+    ok(under_ok({"legs": [O("pts"), O("reb"), O("ast")]}, "kalshi"), "three of his own on Kalshi")
+    ok(track(pts3) == "pts3" and track(dict(pts3, under=True)) == "pts3:u", "the queue keeps the Unders' record apart")
+    kept, n = rank("test", [{"key": "u", "legs": [O("pts"), O("tpm")], "under": True, "j": 0.3, "legs_x": 4},
+                            {"key": "o", "legs": [O("pts"), O("tpm")], "j": 0.3, "legs_x": 4}], seen={"x": [0, -0.2, "pts3"]})
+    ok([c["key"] for c in kept] == ["u", "o"], "a losing Points + 3s record doesn't sink its Unders (no record: 0)")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
     return bad
 

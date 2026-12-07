@@ -88,6 +88,7 @@ import hold  # noqa: E402  a pass makes way for a Fetch PM
 import novig  # noqa: E402
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
+import nba_builds  # noqa: E402  which builds take Unders (UNDER_BUILDS, under_ok)
 import scan_kalshi as kal  # noqa: E402  the combined-stat r (nest_r), nothing of Kalshi's is asked
 import sgp  # noqa: E402  joint, american, devig_worst, prob, load
 
@@ -635,14 +636,57 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None):
         # to ProphetX's best Over and Under offers here (Max, 12-5: "I think we could just do Kalshi and Novig.
         # Those are the 2 largest PMs", then "I guess add poly websocket": Novig, Kalshi and Polymarket).
         return None
-    row, (fo, _, width, src), n, note = best
-    return {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
-            "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
-            **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
+    row, (fo, fu, width, src), n, note = best
+    L = {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
+         "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
+         **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
+    if row.get("under") and fu is not None and 0 < fu < 1:
+        # The Under on the same line, for an Under + Under slip (under_leg): its own line id and its own worst-case
+        # fair value off the same books, as every board's Under is.
+        L["u"] = {"id": row["under"], "p": fu, **({"nv": n["ids"].get("under")} if n and n["ids"].get("under") else {})}
+    return L
+
+
+def under_leg(L):
+    """A leg's Under on the same ProphetX line (pick_leg's "u"), or None where there is none."""
+    u = L.get("u")
+    if not u or L.get("side") != "over":
+        return None
+    U = {k: v for k, v in L.items() if k not in ("u", "nv", "sharp")}
+    U.update(side="under", p=u["p"], fair=sgp.american(u["p"]), id=u["id"], **({"nv": u["nv"]} if u.get("nv") else {}))
+    return U
 
 
 def leg_text(L):
+    if L.get("side") == "under":
+        return f"U{L['line']:g} {WORD[L['stat']]}"
     return f"{math.floor(L['line']) + 1}+ {WORD[L['stat']]}"
+
+
+def unders(rows, a):
+    """Each Over + Over slip of an Under build (nba_builds.UNDER_BUILDS) again as Under + Under on the same ProphetX
+    lines, at the same r (Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px").
+    --no-unders leaves them out."""
+    if not a.unders:
+        return []
+    out = []
+    for c in rows:
+        if not nba_builds.under_ok(c, "prophetx"):
+            continue
+        legs = [under_leg(L) for L in c["legs"]]
+        if not all(legs) or not all(a.leg_min <= L["p"] <= 1 - a.leg_min for L in legs):
+            continue
+        j = sgp.joint(c["r"], legs[0]["p"], legs[1]["p"])
+        if not scan.priceable(j):
+            continue
+        label = c["label"]
+        for L, U in zip(c["legs"], legs):
+            label = label.replace(leg_text(L), leg_text(U))
+        u = dict(c, key=f"{legs[0]['id']},{legs[1]['id']}", legs=legs, label=label, j=j, under=True,
+                 devig_r=sgp.devig_r(j, legs[0]["p"], legs[1]["p"]), build=nba_builds.tag(c))
+        u.pop("main", None)
+        out.append(u)
+    return out
 
 
 def candidates(a):
@@ -714,7 +758,9 @@ def candidates(a):
                           label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates"))
     out.sort(key=lambda c: (c["tier"], c["starts"], -c["r"]))
     nested.sort(key=lambda c: (c["starts"], c["player"]))
-    out = (out[:a.max] if a.max else out) + (nested[:a.nest_max] if a.nest_max else nested)
+    # The Unders have an allowance of their own, --max again, so the Overs asked are the ones asked before (12-7)
+    under = unders(out, a)
+    out = (out[:a.max] if a.max else out) + (under[:a.max] if a.max else under) + (nested[:a.nest_max] if a.nest_max else nested)
     return out, d
 
 
@@ -764,6 +810,8 @@ def requote(a):
                 return out({"error": f"ProphetX no longer lists {name} {leg_text(L)}"})
             _, nv = novig.ladder(markets, name)
             n = pick_leg(L["stat"], rows, nv.get(L["stat"], []), ((kprops.get(nm) or {}).get("stats") or {}).get(L["stat"], []), a.max_spread, name)
+            if n and L.get("side") == "under":
+                n = under_leg(n)   # an Under + Under slip's leg: the same line's Under
             if not n:
                 return out({"error": f"nothing prices {name} {leg_text(L)} now"})
             legs.append(n)
@@ -973,7 +1021,7 @@ def main():
     ap.add_argument("--lo", type=float, default=0.15, help="NFL: a leg's fair value is at least this")
     ap.add_argument("--hi", type=float, default=0.85, help="NFL: and at most this")
     ap.add_argument("--line-r", type=float, default=0.30, help="NFL: smallest |r| between a prop and a game line")
-    ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders")
+    ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders. NBA: ask no Under + Under slips (unders)")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")
     ap.add_argument("--fee", type=float, default=None, help="a flat fee, as a share added to the price's implied chance (default: ProphetX's parlay fee schedule)")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")

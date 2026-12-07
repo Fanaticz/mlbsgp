@@ -497,6 +497,8 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     same = next((r for r in nv_rows if r["line"] == k["line"] and r["ids"].get("over")), None)
     if same:   # Novig's Over on this same line, for its price on the same slip (novig_price)
         L["nv"] = same["ids"]["over"]
+        if same["ids"].get("under"):
+            L["nv_u"] = same["ids"]["under"]   # and its Under, for an Under + Under slip's (nba_unders)
     return L
 
 
@@ -1743,6 +1745,54 @@ def ten_plus(info, opts, rank):
     return 1.0 if rank is not None and rank >= 9.5 else 0.0
 
 
+def nba_under_leg(L):
+    """An NBA prop leg's Under: a No on the same market, at its own worst-case fair value (no_p), with Novig's Under
+    on the same line for Novig's price on the slip. None for a leg with no market of its own to say No on."""
+    if L.get("stat") not in SERIES.values() or not L.get("id"):
+        return None
+    q = no_p(L)
+    if not 0 < q < 1:
+        return None
+    U = dict(L, side="under", yes=False, p=q, fair=sgp.american(q), text=f"under {int(L['line'] + 0.5)} {WORD[L['stat']]}")
+    for k in ("nv", "nv_u", "sharp"):
+        U.pop(k, None)
+    if L.get("nv_u"):
+        U["nv"] = L["nv_u"]
+    return U
+
+
+def nba_unders(rows, a):
+    """Each Over + Over NBA prop slip of an Under build (nba_builds.UNDER_BUILDS: Points + 3s, pairs, three of his
+    own, teammates, passer + scorer) again as Under + Under: No on the same markets, at the same r (Max, 12-7: "should
+    be same builds just other way around"). Not on a book that can't (nba_builds.CANT_UNDER: Polymarket, whose pass
+    runs this same builder, not yet). --no-unders leaves them out."""
+    if not getattr(a, "unders", True):
+        return []
+    out = []
+    for c in rows:
+        if not nba_builds.under_ok(c, BOOK_OF_EV):
+            continue
+        legs = [nba_under_leg(L) for L in c["legs"]]
+        if not all(legs):
+            continue
+        ps = [L["p"] for L in legs]
+        try:
+            j = sgp.joint(c["r"], *ps) if len(legs) == 2 else scan.tri_safe(ps, c["rs"]) * TRI_FIX
+        except (ValueError, ZeroDivisionError, OverflowError, KeyError, TypeError):
+            continue
+        if not scan.priceable(j):
+            continue
+        label = c["label"]
+        for L, U in zip(c["legs"], legs):
+            label = label.replace(L["text"], U["text"])
+        u = dict(c, key=",".join(L["id"] + ":n" for L in legs), legs=legs, label=label, j=j, under=True,
+                 devig_r=sgp.devig_r(j, *ps) if len(legs) == 2 else None, legs_x=1 / math.prod(ps), build=nba_builds.tag(c))
+        for k in ("same", "dd_ref", "main"):
+            u.pop(k, None)
+        out.append(u)
+    return out
+
+
 def feed_rows(ps, feeds):
     """Passer + scorer slips among one team's players in one game. ps: (player, points rank, his points legs, his
     row maker, his assists legs) a player, as candidates() keeps them; feeds: nba_builds.feed_pairs(). Each slip on
@@ -2037,6 +2087,8 @@ def candidates(a):
     # leg can be stranded well over a player's line, where its fair value and the r are least sure.
     # It replaced a +300 limit on the slip's fair value the same evening: that also cut slips of two
     # legs beside the player's lines (Zubac 15+ points with 10+ rebounds, +392) and needed teammates exempt.
+    if a.league in ("nba", "nba3", "nbatri"):
+        out += nba_unders(out, a)
     out = [c for c in out if all(L["p"] >= a.leg_min - 1e-9 for L in c["legs"])]
     if a.max_fair:
         out = [c for c in out if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
@@ -4580,7 +4632,8 @@ def main():
     ap.add_argument("--dd-max", type=int, default=400, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
-                    help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line)")
+                    help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line); "
+                         "nba: ask no Under + Under player-prop slips (nba_unders)")
     ap.add_argument("--lo", type=float, default=0.15, help="a leg's fair value is at least this")
     ap.add_argument("--hi", type=float, default=0.85, help="and at most this")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")

@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-07 session (NBA player props: Unders on Kalshi, ProphetX and Novig)
+
+(Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px. not for poly (yet). should be same
+builds just other way around")
+
+Each Over + Over slip of Points + 3s, Player pairs, Three of his own, Top teammates and Passer + scorer is asked again
+as Under + Under: the same legs' other sides, at the same r. The Gaussian copula's chance of both Unders at r is the
+joint of the Unders' own chances at that r, and the game logs say one player's Under + Under pairs carry the Overs' r
+(`scripts/nba_combo_r.py`, 12-7). Each Under leg is its own worst-case fair value, as every board's Under already is.
+
+- `nba_builds.py`: `UNDER_BUILDS`, `CANT_UNDER` (by book), `under_ok(c, book)`, `track(c)`. Left as Overs: double-
+  doubles, combined stats, steals + blocks, and the best players with a line (that build already takes a prop's Under
+  with the line's other side). Not flipped: a leg moved off another line, a 10+ leg held to the double-double, a
+  forced slip. The queue (`rank`, `save_ev`) keeps the Unders' EV record apart ("pts3:u"), so a losing Over build
+  doesn't sink its Unders, and new Under slips take their own turns.
+- `scan_kalshi.py`: `nba_under_leg`, `nba_unders` (nba, nba3, nbatri, so the `nbaall` pass). An Under is a No on the
+  same market (`yes: False`, key `TICKER:n`, as the NFL boards' No legs), at `no_p`; `pick_leg` keeps Novig's Under id
+  (`nv_u`) for Novig's price on the slip. The refresh and Bet already handle No legs. Polymarket's pass runs the same
+  builder and gets none (`CANT_UNDER["polymarket"]`).
+- `scan_prophetx.py`: `pick_leg` keeps the line's Under (`u`: its line id, fair value, Novig's id); `under_leg`,
+  `unders`; `leg_text` reads "U19.5 PTS". The price is asked on the Under outcome (13). The Unders have their own
+  `--max` (300), so the Overs asked are the same as before. `requote` prices an Under leg again as the line's Under.
+- `scan.py` (Novig): **one player's Under + Under is still refused.** Checked 12-7 on Novig's keyless quote: points +
+  threes (three players), points + rebounds, rebounds + assists, points + assists all "400 Invalid parlay
+  combination"; two players' points Unders priced (3.35x, 2.91x). So on Novig only teammates and passer + scorer get
+  Unders (`two_sides`, `nba_mate_candidates(..., unders)`, `nba_feed_candidates(..., unders)`), on the builds scan.
+- `--no-unders` on each script leaves the NBA Unders out too.
+
+**Checked:** `python3 scripts/nba_unders_check.py` (new: each book's builder on made-up rows, ProphetX's Under outcome
+in the body sent; ALL PASS); `nba_builds.py --check` (new Under rules; PASS); `nba_feed_check.py`,
+`kalshi_shard_check.py`, `leg_fair_check.py`, `nfl_versus_check.py`, `kalshi_group_check.js`, `leg_fair_check.js`,
+`kalshi_group_e2e.js`, `leg_fair_e2e.js` (all pass); `py_compile`. A dry Kalshi `nbaall` pass on tonight's real
+markets (no key): 363 of its 1,000 slips Under + Under (e.g. White under 4 rebounds · under 6 assists, legs 0.49 /
+0.68, fair +182). A dry Polymarket pass: no new Unders (its 15 "under" rows are the best-player + line slips it had).
+**Not checked:** a real Kalshi or ProphetX price on an NBA Under + Under (no key here): whether Kalshi's makers quote
+No + No player combos for NBA as they do for NFL, and whether ProphetX takes the Under outcome on its player lines. A
+Novig builds pass with the teammate Unders (only quotes were tried by hand). How many more combos a Kalshi week uses:
+the Unders share each pass's 1,000 new.
 ## 2026-12-07 session (Compare: the NFL builds of 12-7 on the combined tab)
 
 (Max, 12-7: "Yes. Push to combined tab too".) Compare's NFL already reads every board the new slips are on:
