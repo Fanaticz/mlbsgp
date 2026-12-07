@@ -86,6 +86,16 @@ ok(lo("TOR", "William Nylander", "John Tavares") == "TOR F2", "line_of: one line
 ok(lo("TOR", "Auston Matthews", "Morgan Rielly") == "TOR PP1", "line_of: one power-play unit only, 'TOR PP1'")
 ok(lo("TOR", "Auston Matthews", "William Nylander") is None and lo("TOR", "Nobody Here", "John Tavares") is None,
    "line_of: apart, or one not on the page: None")
+# line_names: everyone on the shared line or unit, the page's spelling (12-7: "list the whole line. All 3 players")
+ln = nhl_tonight.line_names
+f2 = ln("TOR", "William Nylander", "John Tavares")
+want = [q["name"] for q in nhl_tonight.lines("TOR")["players"].values() if q["ev"] == "f2"]
+ok(f2 == want and "William Nylander" in f2 and "John Tavares" in f2, f"line_names: everyone on TOR F2 on the page: {f2}")
+pp = ln("TOR", "Auston Matthews", "Morgan Rielly")
+wpp = [q["name"] for q in nhl_tonight.lines("TOR")["players"].values() if q["pp"] == "pp1"]
+ok(pp == wpp and "Auston Matthews" in pp and "Morgan Rielly" in pp, f"line_names: everyone on TOR PP1 on the page: {pp}")
+ok(ln("TOR", "Auston Matthews", "John Tavares") == [] or lo("TOR", "Auston Matthews", "John Tavares") is not None,
+   "line_names: [] when line_of is None")
 t, why = nhl_tonight.together("XXX", "A B", "C D")
 ok(t is None, f"an unknown team is not judged: {why}")
 

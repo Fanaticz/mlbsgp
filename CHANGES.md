@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-07 session (Compare: an NHL line's card names the whole line)
+
+(Max, 12-7, Compare's NYR F2 card headed "J.T. Miller · Tye Kartye": "I want to list the whole line. All 3 players. So
+I don't overbet on one line", "Like group by all 3 lines.")
+
+- `nhl_tonight.py` `line_names(team, a, b)`, new: everyone on the line or unit a and b share tonight, in Daily
+  Faceoff's order. Live, 12-7: NYR F2 Kartye, Miller, Lafrenière; COL PP1 Landeskog, Kadri, Necas, Roy, Makar. [] when
+  `line_of` is None.
+- `scan.py` `nhl_mate_candidates` (Novig) and `scan_kalshi.py` `nhl_candidates` (Kalshi and ProphetX) put it on each
+  NHL teammates slip as `nhl_line_names`.
+- `public/best.html` `setLines`: a line card is headed by the whole line ("Tye Kartye · J.T. Miller · Alexis
+  Lafrenière"), a skater with a slip in the slip's spelling. The line's "in" counts a bet on any two of them, so a bet
+  on Lafrenière + Miller, with no slip of theirs on the board, now counts against F2's max. The max is unchanged (1.25x
+  the largest QK, or the QK for one pair). Slips from before this change (no names) head the card with the skaters
+  with slips, as before.
+- Checks: `compare_line_cap_check.js` (CAR F1 headed Jarvis · Stankoven · Hall, a $90 bet on Jarvis + Hall counted on
+  it and not on TB F1, a line without names as before), `nhl_tonight_check.py` (`line_names` on the stand-in page).
+
+**Checked:** `node scripts/compare_line_cap_check.js` (ALL COMPARE LINE CAP CHECKS PASS), `python3 scripts/nhl_tonight_check.py`
+(PASS), `kalshi_group_e2e`, `kalshi_group_check`, `leg_fair_e2e`, `kalshi_shard_check.py` (PASS), `py_compile` of every
+script; `line_names` live against Daily Faceoff for NYR and COL. **Not checked:** a whole live NHL pass with the new
+field, and Compare on a phone. The boards carry the names from their next NHL pass.
+
 ## 2026-12-07 session (Compare: a pair alone on its NHL line shows the line)
 
 (Max, 12-7, Compare's NHL view: Kent Johnson + Matthew Knies, a Kalshi slip noted "F1, PP1 tonight", had no line under

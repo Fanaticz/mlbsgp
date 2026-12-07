@@ -368,7 +368,15 @@ function setLines(rows) {
     // books group the same way"): Johnson + Knies, CBJ F1, a Kalshi slip, showed no line because no other card was on
     // F1. Alone, its line max is its own QK. A lone card with no line read stays a plain card.
     if (ns.length < 2 && !lineOf(ns[0])) continue;
-    const names = [...new Set(ns.flatMap(mates))];
+    // the whole line, as Daily Faceoff has it tonight (the slips' nhl_line_names), not only the skaters with a slip
+    // (Max, 12-7: "I want to list the whole line. All 3 players. So I don't overbet on one line"): a bet on any two of
+    // them counts against the line (onAny). A skater with a slip keeps the slip's spelling; one without, the page's.
+    const own = [...new Set(ns.flatMap(mates))];
+    const last = v => plain(v).split(" ").pop();
+    const full = (ns.map(n => cards.get(n).find(c => Array.isArray(c.nhl_line_names) && c.nhl_line_names.length))
+      .find(Boolean) || {}).nhl_line_names || [];
+    const names = full.map(m => own.find(o => last(o) === last(m)) || m);
+    for (const o of own) if (!names.includes(o)) names.push(o);
     const top = Math.max(0, ...ns.flatMap(n => cards.get(n).map(sizeOf)));
     const line = ns.map(lineOf).find(Boolean) || null;
     // the card's header (Max, 12-5: "Group them like that. Like the headers"): the line's skaters, as a pair's card

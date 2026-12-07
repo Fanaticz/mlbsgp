@@ -14,8 +14,8 @@ const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else
 
 const now = Date.now(), starts = now + 3 * 3600e3;
 let n = 0;
-const row = (player, team, j, x, label, line) => ({ board: 'kalshinhl', key: 'k' + (++n), player, team, label, j, r: 0.5, starts, at: now / 1000,
-  nhl_line: line || null,
+const row = (player, team, j, x, label, line, names) => ({ board: 'kalshinhl', key: 'k' + (++n), player, team, label, j, r: 0.5, starts, at: now / 1000,
+  nhl_line: line || null, ...(names ? { nhl_line_names: names } : {}),
   legs: [{ id: 'L' + n + 'a', text: label.split(' · ')[0], fair: 200 }, { id: 'L' + n + 'b', text: label.split(' · ')[1], fair: 200 }],
   books: { kalshi: { x, at: now, board: 'kalshinhl', key: 'k' + n } } });
 const NHL = [
@@ -30,7 +30,8 @@ const NHL = [
   row('Jake Guentzel + Dominic James', 'TB', 0.2, 6.5, 'Guentzel 1+ goal · James 1+ assist', 'TB F1'),
   // one power-play unit only, the one card there: no cap
   row('Brayden Point + John Carlson', 'TB', 0.18, 7.0, 'Point 1+ goal · Carlson 1+ assist', 'TB PP1'),
-  row('Taylor Hall + Logan Stankoven', 'CAR', 0.1364, 8.5, 'Hall 1+ goal · Stankoven 1+ assist', 'CAR F1'),
+  // the whole line off Daily Faceoff (nhl_line_names, 12-7): Jarvis has no slip but heads the card with them
+  row('Taylor Hall + Logan Stankoven', 'CAR', 0.1364, 8.5, 'Hall 1+ goal · Stankoven 1+ assist', 'CAR F1', ['Seth Jarvis', 'Logan Stankoven', 'Taylor Hall']),
   // the lines not read (no nhl_line): the cards that share a skater are one group; the team is part of the key
   row('Ilya Mikheyev + Someone Else', 'VAN', 0.15, 8.0, 'Mikheyev 1+ goal · Else 1+ assist', null),
   row('Someone Else + Other Guy', 'VAN', 0.15, 7.6, 'Else 1+ goal · Guy 1+ assist', null),
@@ -79,7 +80,7 @@ const srv = http.createServer((req, res) => {
     const d = v => '$' + Math.round(v).toLocaleString();
 
     const F2 = 'Zemgus Girgensons · Ilya Mikheyev · Yanni Gourde · J.J. Moser', F1 = 'Brayden Point · Jake Guentzel · Dominic James';
-    const VAN = 'Ilya Mikheyev · Someone Else · Other Guy', PP1 = 'Brayden Point · John Carlson', HS = 'Taylor Hall · Logan Stankoven';
+    const VAN = 'Ilya Mikheyev · Someone Else · Other Guy', PP1 = 'Brayden Point · John Carlson', HS = 'Seth Jarvis · Logan Stankoven · Taylor Hall';
     // the slips under a card: the .slip rows after its header, up to the next header
     const under = (page, n) => page.evaluate(n => { const out = []; let e = [...document.querySelectorAll('.pc')].find(h => h.dataset.n === n);
       if (!e) return null; e = e.nextElementSibling; while (e && !e.classList.contains('pc')) { if (e.classList.contains('slip')) out.push(e.dataset.k); e = e.nextElementSibling; } return out; }, n);
@@ -102,6 +103,7 @@ const srv = http.createServer((req, res) => {
     ok(!('Taylor Hall + Logan Stankoven' in head), 'no plain pair card for it');
     const htip = await page.$eval(`.p2[data-n="${HS}"] .pln`, e => e.title);
     ok(/^1 pair on CAR F1 tonight: capped at its QK\./.test(htip), 'its title says one pair: ' + htip);
+    ok(head[F1] !== undefined && !/Jarvis/.test(F1), 'a line with no names from the page: the skaters with slips, as before');
     ok(head[VAN] === `Nothing in yet · line max ${d(VANCAP)}`, 'lines not read: one card for the pairs sharing a skater, VAN\'s Mikheyev not TB\'s: ' + head[VAN]);
     const vsub = await page.$eval(`.pc[data-n="${VAN}"] small`, e => e.textContent);
     ok(/^VAN · one line \(shared skaters\)/.test(vsub), 'its line unknown: ' + vsub);
@@ -141,6 +143,12 @@ const srv = http.createServer((req, res) => {
     ({ page, head } = await open('nhl', [{ title: 'yes Brayden Point: 1+ goals,yes John Carlson: 1+ assists', contracts: 10, cost: 200, fees: 0, ticker: 'KX2' }]));
     ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'a PP1 bet leaves F1 alone: ' + head[F1]);
     ok(/^\$200 in/.test(head[PP1] || ''), 'and is on its own card: ' + head[PP1]);
+    await page.close();
+
+    // 5b. a bet on Jarvis + Hall (no slip of theirs on the board): on CAR F1's card, since both are on the line
+    ({ page, head } = await open('nhl', [{ title: 'yes Seth Jarvis: 1+ goals,yes Taylor Hall: 1+ assists', contracts: 10, cost: 90, fees: 0, ticker: 'KX3' }]));
+    ok(/^\$90 in of line max /.test(head[HS] || ''), 'a bet on the line\'s third skater and one of the pair counts on the line: ' + head[HS]);
+    ok(head[F1] === `Nothing in yet · line max ${d(F1CAP)}`, 'and not on TB F1: ' + head[F1]);
     await page.close();
 
     // 6. NBA: two cards sharing Brunson are left as they were

@@ -217,6 +217,24 @@ def line_of(team, a, b, now=None):
     return None
 
 
+def line_names(team, a, b, now=None):
+    """Everyone on the line a and b share tonight (line_of's), in the page's order: ["Vincent Trocheck", "J.T. Miller",
+    "Tye Kartye"] for a forward line, the unit's five for a power play. Compare heads a line's card with them and counts
+    a bet on any two of them against the line (Max, 12-7: "I want to list the whole line. All 3 players. So I don't
+    overbet on one line"). [] when line_of is None."""
+    L = lines(team)
+    now = now or time.time()
+    if not L or (L.get("updated") and now - L["updated"] > STALE_H * 3600):
+        return []
+    pa, pb = _who(L, a), _who(L, b)
+    if not pa or not pb:
+        return []
+    for k in ("ev", "pp"):
+        if pa[k] and pa[k] == pb[k]:
+            return [p["name"] for p in L["players"].values() if p[k] == pa[k]]
+    return []
+
+
 def unit(team, a, b, now=None):
     """(same line or defence pair, same power-play unit) for a and b on tonight's lines, or None: the lines not
     read or too old, or either skater not on them."""
