@@ -1153,8 +1153,61 @@ function nameOn(c) {
 // QK $173"). The bet itself moves the price a tick (4.14x to 4.11x), the QK $ follows the price down, and the
 // stake the button offered a second ago reads as too much. Inside 15% the header says the QK $ is on.
 const QK_OVER = 1.15;
+// NHL line cards on the book tabs (Max, 12-7: "Make NHL lines everywhere", "Line cards on every tab"), as Compare has
+// them since 12-5: the teammates slips on one line tonight (the slip's nhl_line off Daily Faceoff, "NJ F1") are one
+// card, headed by the whole line (nhl_line_names: "I want to list the whole line. All 3 players. So I don't overbet on
+// one line"). What is in on any two of its skaters, every book and account, counts against LINE_CAP x the card's
+// largest QK (its QK for one pair), and each slip's stake and Bet button are held to the room left on the line.
+// The Novig, Kalshi and ProphetX NHL tabs only; a slip with no line read keeps its pair's card.
+const LINE_CAP = 1.25;
+const NHLTAB = () => LEAGUE === "nhl" || LEAGUE === "kalshinhl" || LEAGUE === "pxnhl";
+const lineKeyOf = c => (NHLTAB() && c && c.nhl_line && String(c.player || "").includes(" + ") ? "L|" + c.nhl_line : null);
+let LINECARD = new Map();   // a line card's key -> { names, line, team, cap, on }, set by render
+const lineOf = c => { const k = lineKeyOf(c); return k ? LINECARD.get(k) || null : null; };
+const lineRoom = c => { const L = lineOf(c); return L ? Math.max(0, L.cap - L.on) : Infinity; };
+function lineOnNames(names) {
+  const ps = names.map(plain).filter(x => x.length >= 5);
+  if (ps.length < 2) return 0;
+  const two = t => { const x = plain(t || ""); return ps.filter(q => x.includes(q)).length >= 2; };
+  return KPOS.concat(PPOS).filter(x => x.contracts > 0 && two(x.title)).reduce((t, x) => t + x.cost, 0) +
+    total(liveBets().filter(b => b.stake > 0 && COUNTED(b) && two(b.player))) + total(FBETS.filter(b => two(b.player)));
+}
+function setLineCards(groups, qkOf) {
+  LINECARD = new Map();
+  for (const [k, g] of groups) {
+    if (!String(k).startsWith("L|")) continue;
+    const own = [...new Set(g.flatMap(c => String(c.player || "").split(" + ").map(x => x.trim()).filter(Boolean)))];
+    const last = v => plain(v).split(" ").pop();
+    const full = (g.find(c => Array.isArray(c.nhl_line_names) && c.nhl_line_names.length) || {}).nhl_line_names || [];
+    const names = full.map(m => own.find(o => last(o) === last(m)) || m);
+    for (const o of own) if (!names.includes(o)) names.push(o);
+    const pairs = new Set(g.map(c => plain(c.player || ""))).size;
+    const top = Math.max(0, ...g.map(qkOf));
+    const line = g[0].nhl_line;
+    LINECARD.set(k, { names, line, team: g[0].team || "", pairs, cap: Math.round(top * (pairs > 1 ? LINE_CAP : 1)), on: lineOnNames(names) });
+  }
+}
+// a line card's header money line, in Compare's words
+function lineP2(L) {
+  const d = v => "$" + Math.round(v).toLocaleString();
+  const tip = `${L.pairs} pair${L.pairs > 1 ? "s" : ""} on ${L.line} tonight: ${L.pairs > 1 ? `their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together.` : "capped at its QK."} Counted: every bet on two of these skaters.`;
+  const mx = `<span class="pln" title="${esc(tip)}">line max ${d(L.cap)}</span>`;
+  return L.on <= 0 ? (L.cap > 0 ? `Nothing in yet · ${mx}` : "") :
+    L.on > L.cap * QK_OVER ? `<span class="pin">${usd(L.on)}</span> in · <b class="pov">${d(L.on - L.cap)} over</b> ${mx}` :
+    L.cap - L.on >= 1 ? `<span class="pin">${usd(L.on)}</span> in of ${mx} · <b class="pgo">${d(L.cap - L.on)} to go</b>` : `<span class="pin">${usd(L.on)}</span> in · ${mx} is on`;
+}
+const lineWho = (L, head) => `<b>${esc(L.names.join(" · "))}</b><small>${esc(L.team)}${L.line ? " · " + esc(L.line.split(" ").slice(1).join(" ")) + " line" : ""}${head.starts ? " · " + tip(head.starts) : ""}</small>`;
 const nqk = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? Math.max(1, Math.round(c.qk * UNIT)) : 0;
 function ncard(head, slips, card) {
+  const L = LINECARD.get(card);
+  if (L) {
+    placeBets(head, slips, card);
+    const room = Math.max(0, L.cap - L.on);
+    return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
+      `<div class="p1"><span class="pwho">${lineWho(L, head)}</span>${pcChev(card, slips)}</div>` +
+      (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
+      (isShut(card) ? "" : slips.map((c, i) => nslip(c, Math.max(0, nqk(c) - room), i === slips.length - 1)).join(""));
+  }
   const k = nameOn(head), d = v => "$" + Math.round(v).toLocaleString();
   const first = slips.find(c => nqk(c) - k.on >= 1);
   const cap = first ? nqk(first) : Math.max(0, ...slips.map(nqk));
@@ -1335,7 +1388,8 @@ const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
     .reduce((t, o) => t + kbetOn(o), 0) + koff(c).reduce((t, h) => t + h.cost, 0) + novigOn(c); };
 // (the Wife button on: her account's stake is the slip's whole QK $, whatever is on it on yours)
 const kbetAlt = c => KALT.on && c.book !== "polymarket";
-const kbetStake = c => { if (kbetAlt(c)) return kbetFull(c); const on = kbetOn(c) + kbetOther(c); return on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c); };
+const kbetStake = c => { if (kbetAlt(c)) return kbetFull(c); const on = kbetOn(c) + kbetOther(c);
+  return Math.min(on > 0 ? Math.max(0, Math.round(kbetFull(c) - on)) : kbetFull(c), Math.round(lineRoom(c))); };   // an NHL line's slips: the line's room too
 const kbetText = c => kbetAlt(c) ? `${KALT.name}: Bet $${kbetStake(c)}` : kbetOn(c) + kbetOther(c) > 0 ? (kbetStake(c) > 0 ? `Bet $${kbetStake(c)} more` :
   kbetOn(c) >= kbetFull(c) ? `QK $${kbetFull(c)} is on · bet a typed stake` : `QK $ is on ${c.player.split(" ").slice(-1)[0]} · bet a typed stake`) : `Bet $${kbetStake(c)}`;
 // What is at risk on a slip, as the page shows it: what Kalshi says is held (dollars in, and a dollar a
@@ -1417,6 +1471,7 @@ const pcUnpriced = slips => slips.length > 0 && slips.every(c => c.ghost || c.st
 // Maxed out (Max, 12-2: "hide maxed out players"): money in on the name and no slip on the card with room
 // left under its QK $, as the card's header works it out: QK $ on, over it, or no slip above fair now.
 function cardMaxed(head, slips) {
+  if (lineOf(head)) { const L = lineOf(head); return L.on > 0 && L.cap - L.on < 1; }
   if (NC()) { const k = nameOn(head); return k.on > 0 && !slips.some(c => nqk(c) - k.on >= 1); }
   const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
   return !first && kbetOn(head) + kbetOther(head) > 0;
@@ -1433,6 +1488,15 @@ function toolCards(maxed) {
   hm.textContent = HIDEMAX ? `${maxed} maxed hidden · show` : `Hide maxed${maxed ? ` (${maxed})` : ""}`;
 }
 function kcard(head, slips, card) {
+  const L = LINECARD.get(card);
+  if (L) {
+    const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
+    placeBets(head, slips, card);
+    return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
+      `<div class="p1"><span class="pwho">${lineWho(L, head)}</span>${pcChev(card, slips)}</div>` +
+      (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
+      (isShut(card) ? "" : slips.map((c, i) => kslip(c, c === first, i === slips.length - 1)).join(""));
+  }
   const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
   const ref = first || head, on = kbetOn(ref) + kbetOther(ref);
   const cap = first ? kbetFull(first) : Math.max(0, ...slips.filter(c => !c.ghost && c.ev > 0 && c.qk > 0).map(kbetFull));
@@ -2062,8 +2126,9 @@ function render() {
   const rankW = c => (stayed(c) ? stayed(c).worth : worth(c)), rankE = c => (stayed(c) ? stayed(c).ev : c.ev);
   const cardW = d => Math.max(rankW(d.head), ...d.others.filter(stayed).map(rankW));
   const cardE = d => Math.max(rankE(d.head), ...d.others.filter(stayed).map(rankE));
-  const cardOf = c => NC() ? "n|" + plain(c.player || "") : KNBA() && !c.stub ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id;
+  const cardOf = c => lineKeyOf(c) || (NC() ? "n|" + plain(c.player || "") : KNBA() && !c.stub ? "p|" + c.id : ALL() ? shape(c) : LEAGUE === "nfl" || LEAGUE === "nbateam" || LEAGUE.startsWith("nhl") ? c.key : c.id);
   for (const c of rows) (byId.get(cardOf(c)) || byId.set(cardOf(c), []).get(cardOf(c))).push(c);
+  setLineCards(byId, c => (c.ghost || c.stub || !(c.ev > 0) ? 0 : NC() ? nqk(c) : kbetFull(c)));
   const mainOf = g => g.find(c => c.main) ||
     g.filter(c => c.tier === 1).sort((a, b) => Math.abs(a.legs[1].p - 0.5) - Math.abs(b.legs[1].p - 0.5))[0];
   const cards = [];

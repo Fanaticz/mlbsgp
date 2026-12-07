@@ -1,0 +1,129 @@
+// NHL line cards on the book tabs (Max, 12-7: "Make NHL lines everywhere", "Line cards on every tab"): on the Novig,
+// Kalshi and ProphetX NHL tabs the teammates slips on one line tonight (nhl_line) are one card, headed by the whole
+// line (nhl_line_names), and what is in on any two of its skaters counts against 1.25x its largest QK (its QK for one
+// pair). Each slip's stake and Bet are held to what is left on the line.
+// public/nba_scan.html in Chromium, served from public/, every /api/ call answered here: no server.js, no network,
+// no key. Expected final line: "ALL TAB LINE CARD CHECKS PASS"
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+
+const PUB = path.join(__dirname, '..', 'public');
+let fails = 0;
+const ok = (c, what) => { if (!c) { fails++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+
+const now = Date.now(), starts = now + 3 * 3600e3;
+const NJ = ['Jesper Bratt', 'Timo Meier', 'Connor Brown'];
+let n = 0;
+// a teammates slip: qk in units, x the price, ev its EV
+const row = (board, book, player, team, qk, x, ev, line, names) => ({ board, book, key: 'k' + (++n), id: player.replace(/ /g, '').toLowerCase(), player, team,
+  label: player.split(' + ').map((p, i) => p.split(' ').pop() + (i ? ' 1+ AST' : ' 1+ G')).join(' · '), tier: 1, kind: 'mates',
+  legs: [{ id: 'L' + n + 'a', text: '1+ G', p: 0.3, fair: 233 }, { id: 'L' + n + 'b', text: '1+ AST', p: 0.4, fair: 150 }],
+  ev, qk, slip_x: x, kalshi_x: x, j: (1 + ev) / x, r: 0.45, starts, at: now / 1000, nhl_line: line || null, ...(names ? { nhl_line_names: names } : {}) });
+const BOARDS = {
+  nhl: () => [row('nhl', 'novig', 'Timo Meier + Connor Brown', 'NJ', 0.6, 6.67, 0.135, 'NJ F1', NJ),
+    row('nhl', 'novig', 'Connor Brown + Timo Meier', 'NJ', 0.5, 6.9, 0.14, 'NJ F1', NJ),
+    row('nhl', 'novig', 'Zemgus Girgensons + Ilya Mikheyev', 'TB', 0.4, 9.0, 0.25, null)],
+  kalshinhl: () => [row('kalshinhl', 'kalshi', 'Timo Meier + Connor Brown', 'NJ', 0.6, 6.67, 0.135, 'NJ F1', NJ),
+    row('kalshinhl', 'kalshi', 'Connor Brown + Timo Meier', 'NJ', 0.5, 6.9, 0.14, 'NJ F1', NJ),
+    row('kalshinhl', 'kalshi', 'Zemgus Girgensons + Ilya Mikheyev', 'TB', 0.4, 9.0, 0.25, null)],
+  pxnhl: () => [row('pxnhl', 'prophetx', 'Timo Meier + Connor Brown', 'NJ', 0.6, 6.67, 0.135, 'NJ F1', NJ)],
+  nba: () => [Object.assign(row('nba', 'novig', 'Jalen Brunson + Josh Hart', 'NYK', 0.6, 6, 0.1, 'NJ F1', NJ), { label: 'Brunson 25+ PTS · Hart 10+ REB' })],
+};
+let POS = [];
+const srv = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/api/nba/novig-scan') {
+    const league = u.searchParams.get('league');
+    return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: 3, done: 3,
+      rows: (BOARDS[league] || (() => []))(), out: 0, events: [], why: {} });
+  }
+  if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: [], synced: {}, at: now, now });
+  if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
+  if (u.pathname.startsWith('/api/')) return json({});
+  const f = path.join(PUB, decodeURIComponent(u.pathname === '/' ? '/nba_scan.html' : u.pathname));
+  if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+(async () => {
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const browser = await chromium.launch();
+  const d = v => '$' + Math.round(v).toLocaleString();
+  try {
+    const open = async (q, ls, league, pos) => {
+      POS = pos || [];
+      const page = await browser.newPage({ viewport: { width: 900, height: 1400 } });
+      await page.addInitScript(([ls, league]) => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+        localStorage.setItem(ls, JSON.stringify({ league, minev: 3 })); }, [ls, league]);
+      const errs = [];
+      page.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 600)));
+      await page.goto(base + '/nba_scan.html' + q);
+      await page.waitForSelector('.pc', { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(2500);   // positions are read after the page opens, then it redraws
+      const cards = await page.$$eval('.pc', els => els.map(e => ({ c: e.dataset.c, who: (e.querySelector('.pwho b') || {}).textContent,
+        sub: (e.querySelector('.pwho small') || {}).textContent, p2: ((e.querySelector('.p2') || {}).textContent || '').replace(/\s+/g, ' ').trim() })));
+      return { page, cards, errs };
+    };
+    const NJCAP = Math.round(Math.max(0.6, 0.5) * 250 * 1.25);
+    const NJNAMES = 'Jesper Bratt · Timo Meier · Connor Brown';
+
+    // 1. Novig NHL: the two NJ slips (the pair both ways) are one card, headed by the whole line
+    let { page, cards, errs } = await open('', 'nbaNovigScan', 'nhl');
+    ok(!errs.length, 'Novig NHL: no page error ' + errs.join(' '));
+    let nj = cards.filter(c => c.c === 'L|NJ F1');
+    ok(nj.length === 1 && nj[0].who === NJNAMES, 'Novig: one NJ F1 card with the whole line: ' + JSON.stringify(nj));
+    ok(nj[0] && /^NJ · F1 line · /.test(nj[0].sub), 'under the names, the team and the line: ' + (nj[0] || {}).sub);
+    ok(nj[0] && nj[0].p2 === `Nothing in yet · line max ${d(NJCAP)}`, 'its line max, 1.25x the larger QK: ' + (nj[0] || {}).p2);
+    const tb = cards.find(c => c.who === 'Zemgus Girgensons + Ilya Mikheyev');
+    ok(tb && /QK \$100/.test(tb.p2), 'a pair with no line read keeps its own card and QK: ' + JSON.stringify(tb));
+    const slips = await page.$$eval('.row.slip', els => els.map(e => e.dataset.k));
+    ok(slips.filter(k => /^nhl\|k[12]$/.test(k)).length === 2, 'both NJ slips under the card: ' + slips);
+    await page.close();
+
+    // 2. Kalshi NHL with $120 in on Bratt + Meier (no slip of theirs): counted on the line; each Bet held to the room
+    ({ page, cards, errs } = await open('?kalshi', 'nbaKalshiScan', 'kalshinhl',
+      [{ title: 'yes Jesper Bratt: 1+ goals,yes Timo Meier: 1+ assists', contracts: 10, cost: 120, fees: 0, ticker: 'KX1', legs: [{ id: 'KXM1', side: 'yes' }, { id: 'KXM2', side: 'yes' }] }]));
+    ok(!errs.length, 'Kalshi NHL: no page error ' + errs.join(' '));
+    nj = cards.filter(c => c.c === 'L|NJ F1');
+    ok(nj.length === 1 && nj[0].who === NJNAMES, 'Kalshi: one NJ F1 card with the whole line: ' + JSON.stringify(nj));
+    ok(nj[0] && nj[0].p2 === `$120 in of line max ${d(NJCAP)} · ${d(NJCAP - 120)} to go`, 'a bet on Bratt + Meier counts on the line: ' + (nj[0] || {}).p2);
+    const stakes = await page.$$eval('button[data-kbet]', els => els.map(e => [e.dataset.kbet, +e.dataset.stake]));
+    const room = NJCAP - 120;
+    const njb = stakes.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
+    ok(njb.length >= 1 && njb.every(([, s]) => s <= room), `the NJ slips' Bet at most the line's room (${d(room)}): ` + JSON.stringify(njb));
+    ok(njb.some(([k, s]) => k.endsWith('k4') && s === Math.min(150, room)), 'the best slip offers min(its QK, the room): ' + JSON.stringify(njb));
+    const tbb = stakes.find(([k]) => k.endsWith('k6'));
+    ok(tbb && tbb[1] === 100, 'TB\'s slip (no line) its own QK: ' + JSON.stringify(tbb));
+    await page.close();
+
+    // 3. Kalshi NHL, the line full: no stake offered on the line's slips
+    ({ page, cards } = await open('?kalshi', 'nbaKalshiScan', 'kalshinhl',
+      [{ title: 'yes Connor Brown: 1+ goals,yes Jesper Bratt: 1+ assists', contracts: 10, cost: NJCAP, fees: 0, ticker: 'KX2', legs: [{ id: 'KXM3', side: 'yes' }, { id: 'KXM4', side: 'yes' }] }]));
+    nj = cards.filter(c => c.c === 'L|NJ F1');
+    ok(nj[0] && new RegExp(`line max \\${d(NJCAP)} is on`).test(nj[0].p2), 'the line full: ' + (nj[0] || {}).p2);
+    const full = await page.$$eval('button[data-kbet]', els => els.map(e => [e.dataset.kbet, +e.dataset.stake]));
+    ok(full.filter(([k]) => /^kalshinhl\|k[45]$/.test(k)).every(([, s]) => s === 0), 'nothing offered on its slips: ' + JSON.stringify(full));
+    await page.close();
+
+    // 4. ProphetX NHL: one pair alone on its line is a line card at its QK
+    ({ page, cards, errs } = await open('?px', 'nbaPxScan', 'pxnhl'));
+    ok(!errs.length, 'ProphetX NHL: no page error ' + errs.join(' '));
+    nj = cards.filter(c => c.c === 'L|NJ F1');
+    ok(nj.length === 1 && nj[0].who === NJNAMES && nj[0].p2 === `Nothing in yet · line max ${d(150)}`, 'ProphetX: the line card at its one QK: ' + JSON.stringify(nj));
+    await page.close();
+
+    // 5. NBA is untouched (a stray nhl_line on an NBA slip makes no line card)
+    ({ page, cards, errs } = await open('', 'nbaNovigScan', 'nba'));
+    ok(!errs.length && !cards.some(c => String(c.c).startsWith('L|')), 'NBA: no line cards: ' + JSON.stringify(cards.map(c => c.c)));
+    await page.close();
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+  console.log(fails ? `${fails} FAILED` : 'ALL TAB LINE CARD CHECKS PASS');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

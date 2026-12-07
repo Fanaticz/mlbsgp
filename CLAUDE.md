@@ -98,7 +98,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py` |
 | The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
-| Compare's NHL cap per line | `node scripts/compare_line_cap_check.js` (Chromium, no server) |
+| Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | MLB / DraftKings client | `node scripts/smoke_fv_fallback.js`, `python3 scripts/smoke_dk_tls_rotation.py`, `python3 scripts/smoke_dk_price_breaker.py`, `python3 scripts/smoke_dk_proxy_mint.py` |
 | Soccer | `python3 scripts/smoke_soccer_epl.py`, `python3 scripts/smoke_soccer_sweep.py` |
 | Any Python | `python -m py_compile scripts/*.py build_*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |

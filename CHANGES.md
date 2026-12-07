@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-07 session (NHL line cards on the Novig, Kalshi and ProphetX tabs)
+
+(Max, 12-7, the Novig tab with "Timo Meier + Connor Brown" and "Connor Brown + Timo Meier" as two cards, each with
+its own QK: "Make NHL lines everywhere", then "Line cards on every tab".)
+
+Compare has grouped NHL slips by line since 12-5. The book tabs drew one card a pair, each held to its own QK, so the
+same line could take two or three full QKs. Now they group as Compare does.
+
+- `public/nba_scan.html`, the NHL tabs only (`NHLTAB`: `nhl`, `kalshinhl`, `pxnhl`): `cardOf` keys a teammates slip
+  with a line read tonight (`nhl_line`) by its line (`lineKeyOf`, "L|NJ F1"). `setLineCards` (in `render`) gives each
+  line card its names (the whole line, `nhl_line_names`, a skater with a slip in the slip's spelling), its max
+  (`LINE_CAP` 1.25x the largest QK, its QK for one pair) and what is in on it (`lineOnNames`: Kalshi and Polymarket
+  positions, this device's notes and the tracker's bets naming any two of its skaters).
+- `ncard` (Novig, ProphetX) and `kcard` (Kalshi): a line card is headed by the line ("Jesper Bratt · Timo Meier ·
+  Connor Brown", "NJ · F1 line") with Compare's money line ("$120 in of line max $188 · $68 to go"). Each slip's
+  room is the smaller of its own and the line's: `kbetStake` (the Kalshi Bet button and box) and the Novig and
+  ProphetX size column. `cardMaxed` (Hide maxed) reads the line.
+- A pair with no line read (the lines not read, a forward with a defenceman) keeps its own card and QK, as before.
+  NBA, NFL and the other tabs are unchanged; so is the All tab.
+- `scripts/tab_line_cards_check.js`, new: the page in Chromium off stand-in boards and positions. Novig: the NJ pair
+  both ways on one card with the whole line and a $188 max, TB's pair with no line on its own card. Kalshi: $120 on
+  Bratt + Meier (no slip of theirs) counted on the line and both NJ Bet buttons held to the $68 left; the line full,
+  $0 offered; TB's slip at its own QK. ProphetX: one pair alone, a line card at its QK. NBA: no line cards.
+
+**Checked:** `node scripts/tab_line_cards_check.js` (ALL TAB LINE CARD CHECKS PASS), `kalshi_group_e2e`, `kalshi_group_check`,
+`bet_refused_check`, `fetch_pm_check`, `poly_adopt_e2e`, `leg_fair_e2e`, `compare_line_cap_check`, `kalshi_wife_check`,
+`nba_null_ev_sort_check` (PASS). **Not checked:** the tabs on a phone with live boards; a Novig "I bet" note on a line
+card (it counts by the bet's player names, as on Compare, not run here).
 ## 2026-12-07 session (paper account: NHL and college football off; the box scores read a stack's QB)
 
 (Max, 12-7: "Review paper trading and rewrite whatever rules you want".) Read off the database (`/api/paper/history`,
