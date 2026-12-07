@@ -914,19 +914,33 @@ def nflline_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
-# NFL first quarter + first touchdown (--league nflq1; Max, 12-7: "can you model this build", "add this build to scans",
-# "first find the correlation from historic NFL data"): a team winning the first quarter with the same team scoring the
-# game's first touchdown. Kalshi lists both as three-way events (each team and the tie; each team and no touchdown).
-NFL_Q1_SERIES = {"KXNFL1Q": "q1", "KXNFLFIRSTTDTEAM": "ftd"}
+# NFL quarters and halves (--league nflq1; Max, 12-7: "can you model this build", "add this build to scans", "first find
+# the correlation from historic NFL data", then "can we also model things like this? ... build these into the scanner",
+# with Kalshi's combo page: "here are all the potential props. forget 1st TD (JSN for example)"). Every pair of a game's
+# own first-quarter and first-half markets, and the team to score the first touchdown, that nflverse puts at r 0.30 or
+# more (scripts/nfl_q1_td_correlations.py, `pairs`). No player's first-touchdown market.
+# Kinds: three-way (each team, and TIE or NONE), keyed by team; spreads ("team wins by over line"), keyed (team, line);
+# a team's first-half points, keyed (team, line); the game's totals, keyed by line.
+NFL_Q1_SERIES = {"KXNFL1Q": "q1win", "KXNFL1H": "h1win", "KXNFLFIRSTTDTEAM": "ftd", "KXNFL1QSPREAD": "q1cov", "KXNFL1HSPREAD": "h1cov",
+                 "KXNFL1QTOTAL": "q1tot", "KXNFL1HTOTAL": "h1tot", "KXNFL1HTEAMTOTAL": "h1tt"}
+NFL_Q1_THREE, NFL_Q1_COVER, NFL_Q1_TOTAL = ("q1win", "h1win", "ftd"), ("q1cov", "h1cov"), ("q1tot", "h1tot")
 NFL_Q1_DATA = os.path.join(os.path.dirname(scan.STACK_DATA), "nfl_q1_td.json")   # scripts/nfl_q1_td_correlations.py
 NFL_Q1_CODE = {"JAC": "JAX", "WAS": "WSH", "LA": "LAR"}   # either book's team code -> one code, for matching the two books' games
-NFL_Q1_TEXT = {"q1": "{} wins 1Q", "ftd": "{} scores first TD"}
+# The pairs asked: the same team's two legs (each for that team: it wins, covers, goes Over, scores first), and the
+# game's totals with each other or with a team's first-half points, Over + Over and Under + Under. A winner with its
+# own spread (r 0.99: one bet) and a total with a team winning or scoring first (r about 0) are not asked.
+NFL_Q1_TEAM_PAIRS = (("q1win", "ftd"), ("q1cov", "ftd"), ("h1win", "ftd"), ("h1cov", "ftd"), ("h1tt", "ftd"),
+                     ("q1win", "h1win"), ("q1win", "h1cov"), ("q1win", "h1tt"), ("q1cov", "h1win"), ("q1cov", "h1cov"),
+                     ("q1cov", "h1tt"), ("h1win", "h1tt"), ("h1cov", "h1tt"))
+NFL_Q1_TOTAL_PAIRS = (("q1tot", "h1tot"), ("q1tot", "h1tt"), ("h1tt", "h1tot"))
+NFL_Q1_MIN_R = 0.30
+NFL_Q1_BAND = (0.30, 0.70)   # a spread or total leg is the line nearest even money inside this
 
 
 def kalshi_q1_rows(a):
-    """Kalshi's first-quarter winner and first-touchdown-team markets on NFL games that have not started:
-    {Kalshi's game code: {"starts", "q1": {team or "TIE": row}, "ftd": {team or "NONE": row}}}, each row
-    {"ticker", "event", "bid", "ask"}. scan_polymarket.py puts Polymarket's markets in this shape in its place."""
+    """Kalshi's NFL quarter and half markets (NFL_Q1_SERIES) on games that have not started: {Kalshi's game code:
+    {"starts", kind: {key: row}}}, each row {"ticker", "event", "bid", "ask"}. scan_polymarket.py puts Polymarket's
+    markets in this shape in its place."""
     now, games = time.time() * 1000, {}
     for series, kind in NFL_Q1_SERIES.items():
         for m in _markets(series):
@@ -934,13 +948,20 @@ def kalshi_q1_rows(a):
             try:
                 starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
                 row = {"ticker": m["ticker"], "event": m["event_ticker"], "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
+                line = float(m.get("floor_strike") or 0)
             except (KeyError, TypeError, ValueError):
                 continue
             if starts <= now or (a.before and starts >= a.before):
                 continue
-            who = tail if tail in ("TIE", "NONE") else NFL_TEAM.get(tail, tail)
+            if kind in NFL_Q1_THREE:
+                key = tail if tail in ("TIE", "NONE") else NFL_TEAM.get(tail, tail)
+            elif kind in NFL_Q1_TOTAL:
+                key = line
+            else:   # a spread or a team's first-half points: "SEA4" is Seattle, its line the market's strike
+                code = re.sub(r"\d+$", "", tail)
+                key = (NFL_TEAM.get(code, code), line)
             g = games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts})
-            g.setdefault(kind, {})[who] = row
+            g.setdefault(kind, {})[key] = row
     return games
 
 
@@ -949,57 +970,113 @@ NFL_Q1_BOOKS = ("kalshi", "polymarket")   # (this book, the other exchange): eac
 
 
 def nfl_q1_other(a):
-    """The other exchange's first-quarter and first-touchdown markets, for a second read of each leg: Polymarket's
-    here (public, no key), Kalshi's on Polymarket's scan."""
+    """The other exchange's quarter and half markets, for a second read of each leg: Polymarket's here (public, no
+    key), Kalshi's on Polymarket's scan."""
     import scan_polymarket
     return scan_polymarket.poly_q1_rows(a)
 
 
+def q1_code(t):
+    return NFL_Q1_CODE.get(t, t)
+
+
 def q1_teams(g):
     """The game's two teams by NFL_Q1_CODE, or None."""
-    ts = {NFL_Q1_CODE.get(t, t) for k in ("q1", "ftd") for t in g.get(k, {}) if t not in ("TIE", "NONE")}
+    ts = set()
+    for k, rows in g.items():
+        if k == "starts":
+            continue
+        for key in rows:
+            t = key if k in NFL_Q1_THREE else key[0] if isinstance(key, tuple) else None
+            if t and t not in ("TIE", "NONE"):
+                ts.add(q1_code(t))
     return frozenset(ts) if len(ts) == 2 else None
 
 
-def q1_leg(a, kind, team, mine, other, books=None):
-    """One leg, `team` winning the first quarter or scoring first: each exchange's book on the outcome where it is
-    inside --kalshi-spread, each its own worst-case devig of Yes against No, and the two averaged where both are
-    (Max, 12-7: "can you use the FV of the 2 books combined at least?"; it was the tighter of the two, averaged only
-    when their widths were within a cent). One book's alone where only it is tight. The leg's market is this book's.
-    None where this book does not list it or neither book is tight."""
-    r = mine.get(kind, {}).get(team)
-    if not r:
-        return None
+def q1_norm(kind, key):
+    """A row's key with the team code made one (the two books' rows are matched on it)."""
+    return q1_code(key) if kind in NFL_Q1_THREE else (q1_code(key[0]), key[1]) if isinstance(key, tuple) else key
+
+
+def q1_price(a, books, mine, other, yes):
+    """(chance, width, src) of a Yes (or, yes False, a No) on a market: each exchange's book where it is inside
+    --kalshi-spread, its own worst-case devig, and the two averaged where both are (Max, 12-7: "can you use the FV of
+    the 2 books combined at least?"). One book's alone where only it is tight. None where neither is."""
     got = []
-    for book, x in zip(books or NFL_Q1_BOOKS, (r, other)):
+    for book, x in zip(books or NFL_Q1_BOOKS, (mine, other)):
         if x and 0 < x["bid"] < x["ask"] < 1 and x["ask"] - x["bid"] <= a.kalshi_spread + 1e-9:
-            got.append((x["ask"] - x["bid"], sgp.devig_worst(x["ask"], 1 - x["bid"])[0], book))
+            got.append((x["ask"] - x["bid"], sgp.devig_worst(x["ask"], 1 - x["bid"])[0 if yes else 1], book))
     if not got:
         return None
-    width, p, src = got[0]
     if len(got) == 2:
-        width, p, src = max(got)[0], (got[0][1] + got[1][1]) / 2, "both"
-    if not 0 < p < 1:
-        return None
-    return {"stat": kind, "side": "over", "yes": True, "line": 0.0, "p": p, "fair": sgp.american(p), "width": width,
-            "id": r["ticker"], "event": r["event"], "src": src, "text": NFL_Q1_TEXT[kind].format(team)}
+        return (got[0][1] + got[1][1]) / 2, max(got)[0], "both"
+    return got[0][1], got[0][0], got[0][2]
+
+
+Q1_HALF = {"q1": "1Q", "h1": "1H"}
+
+
+def q1_options(a, kind, team, them, g, o, books=None, over=True):
+    """The legs of one kind on this book's markets, each priced (q1_price), for `team` (a total: the game's, Over or
+    Under by `over`; a team's first-half points: Over or Under by `over`). A winner or first touchdown is one leg; a
+    spread or a points line is the one line nearest even money inside NFL_Q1_BAND (a whole number is left out: it
+    can push)."""
+    rows, orows = g.get(kind, {}), {q1_norm(kind, k): v for k, v in o.get(kind, {}).items()}
+    half = Q1_HALF[kind[:2]] if kind[:2] in Q1_HALF else ""
+    opts = []
+
+    def add(key, yes, text, line, side="over"):
+        r = rows.get(key)
+        if not r:
+            return
+        f = q1_price(a, books, r, orows.get(q1_norm(kind, key)), yes)
+        if not f or not 0 < f[0] < 1:
+            return
+        opts.append({"stat": kind, "side": side, "yes": yes, "line": line, "p": f[0], "fair": sgp.american(f[0]), "width": f[1],
+                     "id": r["ticker"], "event": r["event"], "src": f[2], "text": text})
+    if kind == "ftd":
+        add(team, True, f"{team} scores first TD", 0.0)
+    elif kind in NFL_Q1_THREE:
+        add(team, True, f"{team} wins {half}", 0.0)
+    elif kind in NFL_Q1_COVER:
+        for (t, ln) in rows:
+            if float(ln).is_integer():
+                continue
+            if t == team:   # it wins by over the line: Yes
+                add((t, ln), True, f"{team} -{ln:g} {half}", -ln)
+            elif t == them:   # the other team doesn't: No on its market, this team +line
+                add((t, ln), False, f"{team} +{ln:g} {half}", ln)
+    else:   # points: a team's first half, or the game's quarter or half
+        for k in rows:
+            t, ln = k if isinstance(k, tuple) else (None, k)
+            if (kind == "h1tt" and t != team) or float(ln).is_integer():
+                continue
+            who = f"{team} " if kind == "h1tt" else ""
+            add(k, over, f"{who}{half} {'Over' if over else 'Under'} {ln:g}", ln, "over" if over else "under")
+    if kind in NFL_Q1_THREE:
+        return opts[:1]
+    lo, hi = NFL_Q1_BAND
+    opts = [L for L in opts if lo <= L["p"] <= hi]
+    return [min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"])] if opts else []
 
 
 def nflq1_candidates(a, rows=None, other_rows=None, books=None):
-    """NFL first quarter + first touchdown (--league nflq1): on each game, each team winning the first quarter with the
-    same team scoring the game's first touchdown, as this book's combo (Kalshi's here; Polymarket's in its scan, which
-    puts its own markets in nfl_q1_rows). Two slips a game.
+    """NFL quarters and halves (--league nflq1): on each game, every pair in NFL_Q1_TEAM_PAIRS for each team, and
+    NFL_Q1_TOTAL_PAIRS Over + Over and Under + Under, as this book's combos (Kalshi's here; Polymarket's in its scan,
+    which puts its own markets in nfl_q1_rows). The first one asked (Max, 12-7) was a team winning the first quarter
+    with the same team scoring the game's first touchdown.
 
-    The r is nflverse's, over every game since 2016: a team that wins the first quarter has almost always scored a
-    touchdown in it, and that is usually the game's first (scripts/nfl_q1_td_correlations.py, fitted within 3-point
-    bands of the closing spread: about 0.80, the same for favourites and underdogs, high and low totals). A tied first
-    quarter loses the first leg; a defensive or return touchdown is its team's.
+    Each pair's r is nflverse's, over every game since 2016 (scripts/nfl_q1_td_correlations.py, `pairs`): the rows
+    grouped by the closing spread and total, and a spread or points leg cut at the line nearest even money in its
+    group, the line a leg here is read at. A pair under NFL_Q1_MIN_R, or one the data file has no r for, is not
+    asked. A tied quarter or half loses a winner leg; a defensive or return touchdown is its team's.
 
-    Each leg's fair value is the exchanges' own (q1_leg): no sharp book posts either market two-way. Both legs' books
-    must be inside --kalshi-spread on one exchange at least. rows, other_rows, books: this book's reader, the other's,
-    and their names, where not the module's (q1_again)."""
+    Each leg's fair value is the exchanges' own (q1_price): no sharp book posts these markets two-way. Kalshi's and
+    Polymarket's books on it, each devigged worst case, averaged where both are tight. rows, other_rows, books: this
+    book's reader, the other's, and their names, where not the module's (q1_again)."""
     T = json.load(open(NFL_Q1_DATA))
-    r = float(T["r"])
+    R = dict(T.get("pairs") or {})
+    R.setdefault("q1win+ftd", T.get("r"))
     games = (rows or nfl_q1_rows)(a)
     other = {}
     try:
@@ -1008,44 +1085,66 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
             if k:
                 other[k] = g
     except (SystemExit, Exception) as e:  # noqa: BLE001  this book's own markets alone
-        print(f"The other exchange's first-quarter markets were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        print(f"The other exchange's quarter and half markets were not read ({type(e).__name__}: {e})", file=sys.stderr)
     out = []
+
+    def slip(code, g, ls, r, shape, player, who):
+        j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
+        return {"key": ",".join(L["id"] + ("" if L["yes"] else ":n") for L in ls), "tier": 1, "player": player, "id": f"{code}:{who}",
+                "team": who, "starts": g["starts"], "legs": [dict(L) for L in ls], "label": " · ".join(L["text"] for L in ls), "r": r, "j": j,
+                "forced": False, "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]), "book": "kalshi", "event": code, "kind": "game",
+                "shape": "nfl:" + shape, "game": game, "games": T.get("games"), "legs_x": 1 / (ls[0]["p"] * ls[1]["p"]),
+                "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls)}
     for code, g in games.items():
         k = q1_teams(g)
         if not k:
             continue
         o = other.get(k, {})
-        oth = lambda kind, t: next((x for tt, x in o.get(kind, {}).items() if NFL_Q1_CODE.get(tt, tt) == NFL_Q1_CODE.get(t, t)), None)   # noqa: E731
-        teams = [t for t in g.get("q1", {}) if t != "TIE"]
+        teams = sorted({key if kd in NFL_Q1_THREE else key[0] for kd in g if kd != "starts" for key in g[kd]
+                        if (kd in NFL_Q1_THREE and key not in ("TIE", "NONE")) or isinstance(key, tuple)})
+        if len(teams) != 2:
+            continue
         up = code.upper()
         away, home = sorted(teams, key=lambda t: up.find(t) if t in up else 99)   # Kalshi's code and Polymarket's slug: away then home
+        game = f"{away} @ {home}"
         for t in teams:
             them = home if t == away else away
-            la = q1_leg(a, "q1", t, g, oth("q1", t), books)
-            lb = q1_leg(a, "ftd", t, g, oth("ftd", t), books)
-            if not la or not lb:
-                continue
-            j = sgp.joint(r, la["p"], lb["p"])
-            out.append({"key": f"{la['id']},{lb['id']}", "tier": 1, "player": f"{t} vs {them}", "id": f"{code}:{t}", "team": t,
-                        "starts": g["starts"], "legs": [la, lb], "label": f"{la['text']} · {lb['text']}", "r": r, "j": j,
-                        "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi", "event": code,
-                        "kind": "game", "shape": "q1ftd", "game": f"{away} @ {home}", "games": T.get("games"),
-                        "legs_x": 1 / (la["p"] * lb["p"]), "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb))})
-    out.sort(key=lambda c: c["starts"])
+            legs = {kd: q1_options(a, kd, t, them, g, o, books) for kd in NFL_Q1_THREE + NFL_Q1_COVER + ("h1tt",)}
+            for x, y in NFL_Q1_TEAM_PAIRS:
+                r = R.get(f"{x}+{y}")
+                if r is None or r < NFL_Q1_MIN_R or not legs[x] or not legs[y]:
+                    continue
+                out.append(slip(code, g, [legs[x][0], legs[y][0]], r, f"{x}+{y}", f"{t} vs {them}", t))
+        for over in (True, False):
+            for x, y in NFL_Q1_TOTAL_PAIRS:
+                r = R.get(f"{x}+{y}")
+                if r is None or r < NFL_Q1_MIN_R:
+                    continue
+                for t in (teams if "h1tt" in (x, y) else (None,)):
+                    them = (home if t == away else away) if t else None
+                    lx = q1_options(a, x, t, them, g, o, books, over)
+                    ly = q1_options(a, y, t, them, g, o, books, over)
+                    if lx and ly:
+                        out.append(slip(code, g, [lx[0], ly[0]], r, f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game"))
+    # soonest game first; within a game, the most lift over unrelated legs first
+    out.sort(key=lambda c: (c["starts"], -c["j"] * c["legs_x"]))
     return (out[:a.max] if a.max else out), {"generated_at": T.get("generated_at") or ""}
 
 
+NFL_Q1_SHAPE = lambda c: str(c.get("shape") or "") == "q1ftd" or str(c.get("shape") or "").startswith("nfl:")   # noqa: E731  a row of this board
+
+
 def q1_again(c, a, rows=None, other_rows=None, books=None):
-    """A 1Q + first TD row's legs read again as a pass reads them (refresh and Bet): both exchanges' books, combined
-    (q1_leg), and the slip's chance at the r it was priced with. Its own book's reader where it is not Kalshi's
-    (scan_polymarket.reprice). None, or why it can't be done."""
+    """A quarter and half row's legs read again as a pass reads them (refresh and Bet): both exchanges' books,
+    combined (q1_price), and the slip's chance at the r it was priced with. Its own book's reader where it is not
+    Kalshi's (scan_polymarket.reprice). None, or why it can't be done."""
     import copy
     b = copy.copy(a)
     b.max, b.before = None, None
     cs, _ = nflq1_candidates(b, rows, other_rows, books)
     hit = next((x for x in cs if x["key"] == c["key"]), None)
     if not hit:
-        return "a leg is no longer open, or neither book is tight on it"
+        return "a leg is no longer open, or neither book is tight on it, or its line is no longer the one nearest even"
     for L, N in zip(c["legs"], hit["legs"]):
         L.update(p=N["p"], fair=N["fair"], width=N["width"], src=N["src"], read_at=time.time())
     ps = [L["p"] for L in c["legs"]]
@@ -3802,7 +3901,7 @@ def reprice(c, a, read=None, memo=None):
     `memo`, a dict, keeps what novig_leg reads of Novig from one row to the next."""
     if a.league in COLLEGE:
         return college_again(c, a, read, memo)
-    if c.get("shape") == "q1ftd":   # NFL 1Q + first TD: both exchanges' books again, combined
+    if NFL_Q1_SHAPE(c):   # NFL quarters and halves: both exchanges' books again, combined
         return q1_again(c, a)
     if a.league in OUTSIDE:
         return None
@@ -4480,7 +4579,7 @@ def main():
         b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
         # The NBA builders' own caps doubled with the allowance above (Max, 12-7): Pairs 300 to 600, Points + 3s 400 to 800,
         # game lines 300 to 600, three legs, best players + lines and steals + blocks 200 to 400. NFL, NHL and CBB as they were.
-        b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0}.get(league, 200)
+        b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0, "nflq1": 400}.get(league, 200)
         # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
         # soonest games' first. Kalshi's own listing is read whole, with no window.
         return b

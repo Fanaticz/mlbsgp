@@ -16,6 +16,15 @@ closing spread (3-point bands, from nflverse's schedules), each band's own hit r
 with J the bivariate-normal joint (sgp.joint). That is the r a slip priced off each leg's own fair value
 (the markets know the spread) needs. Bands with fewer than MIN_BAND rows are left out.
 
+The quarters and halves board's other pairs (Max, 12-7: "can we also model things like this? ... build these into the
+scanner", then Kalshi's combo page: "here are all the potential props. forget 1st TD"): a team's first-quarter and
+first-half winner, spread and first-half points with each other and with scoring first, and the first quarter's and
+half's game totals with each other and with a team's first-half points (PAIRS). No quarter or half line has a closing
+number in nflverse, so the rows are grouped by the closing spread and the closing total (3-point bands of each), and
+within a group a spread or points leg is cut at the half-point line nearest even money there (the line the board
+reads a leg at). r solves the same sum over the groups. These are in `pairs` ("q1win+ftd" is about the `r` above,
+whose bands are the spread's alone).
+
 A first-quarter tie loses the winner leg. A defensive or return touchdown counts as its team's first touchdown,
 as both books settle it. A game with no touchdown loses the touchdown leg.
 
@@ -88,19 +97,21 @@ def games_of(season: int, cache: str | None) -> list[dict]:
     except Exception as e:  # noqa: BLE001  a season not out yet
         print(f"{season}: not read ({type(e).__name__}: {e})", file=sys.stderr)
         return []
-    out, g = [], None
+    out, g = [], None   # h1, a1: after the first quarter; hh, ah: at the half
     for row in csv.DictReader(io.StringIO(raw.decode("utf-8", "replace"))):
         gid = row.get("game_id")
         if not g or g["game_id"] != gid:
             if g and g["qmax"] >= 4:
                 out.append(g)
-            g = {"game_id": gid, "home": row.get("home_team"), "away": row.get("away_team"), "h1": 0.0, "a1": 0.0,
+            g = {"game_id": gid, "home": row.get("home_team"), "away": row.get("away_team"), "h1": 0.0, "a1": 0.0, "hh": 0.0, "ah": 0.0,
                  "first": None, "qmax": 0, "season": season}
         q = int(_f(row.get("qtr")) or 0)
         g["qmax"] = max(g["qmax"], q)
         h, a = _f(row.get("total_home_score")), _f(row.get("total_away_score"))
         if q == 1 and h is not None and a is not None:
             g["h1"], g["a1"] = max(g["h1"], h), max(g["a1"], a)
+        if q in (1, 2) and h is not None and a is not None:
+            g["hh"], g["ah"] = max(g["hh"], h), max(g["ah"], a)
         if g["first"] is None and _f(row.get("touchdown")) == 1 and row.get("td_team") not in (None, "", "NA"):
             g["first"] = row["td_team"]
     if g and g["qmax"] >= 4:
@@ -116,8 +127,11 @@ def rows_of(games: list[dict], lines: dict) -> list[dict]:
         if not ln or ln[0] is None:
             continue
         sp, tot = ln
-        for me, them, m1, o1, s in ((g["home"], g["away"], g["h1"], g["a1"], -sp), (g["away"], g["home"], g["a1"], g["h1"], sp)):
+        for me, them, m1, o1, mh, oh, s in ((g["home"], g["away"], g["h1"], g["a1"], g["hh"], g["ah"], -sp),
+                                            (g["away"], g["home"], g["a1"], g["h1"], g["ah"], g["hh"], sp)):
             rows.append({"gid": g["game_id"], "season": g["season"], "sp": s, "tot": tot, "band": max(-4, min(4, round(s / 3))),
+                         "tband": round(tot / 3) if tot is not None else None, "pts": mh, "margin": mh - oh, "ht": mh + oh,
+                         "q1m": m1 - o1, "q1t": m1 + o1,
                          "win": m1 > o1, "tie": m1 == o1, "ftd": g["first"] == me, "oftd": g["first"] == them})
     return rows
 
@@ -142,6 +156,55 @@ def fit(rows: list[dict], x: str = "win", y: str = "ftd") -> dict | None:
     a_ = sum(r[x] for b in bands for r in b) / n
     b_ = sum(r[y] for b in bands for r in b) / n
     return {"r": round((lo + hi) / 2, 3), "rows": n, "a": round(a_, 3), "b": round(b_, 3), "both": round(both / n, 3)}
+
+
+# Each leg the quarters and halves board asks, as the row's value it is read off: a winner (a tie loses) and the first
+# touchdown as they are; a spread or a points line cut at its group's line nearest even money (the board's kinds:
+# scan_kalshi.NFL_Q1_SERIES).
+LEGS = {"q1win": ("q1m", "win"), "h1win": ("margin", "win"), "ftd": ("ftd", "as is"), "q1cov": ("q1m", "cut"),
+        "h1cov": ("margin", "cut"), "h1tt": ("pts", "cut"), "q1tot": ("q1t", "cut"), "h1tot": ("ht", "cut")}
+# the pairs the board asks (scan_kalshi.NFL_Q1_TEAM_PAIRS, NFL_Q1_TOTAL_PAIRS)
+PAIRS = (("q1win", "ftd"), ("q1cov", "ftd"), ("h1win", "ftd"), ("h1cov", "ftd"), ("h1tt", "ftd"),
+         ("q1win", "h1win"), ("q1win", "h1cov"), ("q1win", "h1tt"), ("q1cov", "h1win"), ("q1cov", "h1cov"),
+         ("q1cov", "h1tt"), ("h1win", "h1tt"), ("h1cov", "h1tt"), ("q1tot", "h1tot"), ("q1tot", "h1tt"), ("h1tt", "h1tot"))
+
+
+def half_fit(rows: list[dict], x: str, y: str) -> dict | None:
+    """A pair's r (see the top): groups of the closing spread and total; a spread or points leg cut at each group's
+    half-point line nearest even money; a winner (> 0: a tie loses) and the first touchdown as they are. x, y: LEGS'
+    keys, or the row's own fields ("pts", "margin", "ftd")."""
+    groups = {}
+    for r in rows:
+        if r["tband"] is not None:
+            groups.setdefault((r["band"], r["tband"]), []).append(r)
+
+    def legs(g, k):
+        field, how = LEGS.get(k, (k, "as is" if k == "ftd" else "cut"))
+        if how == "as is":
+            return [bool(r[field]) for r in g]
+        if how == "win":
+            return [r[field] > 0 for r in g]
+        v = [r[field] for r in g]
+        line = min((x_ + 0.5 for x_ in range(int(min(v)) - 1, int(max(v)) + 1)), key=lambda L: abs(sum(t > L for t in v) / len(v) - 0.5))
+        return [t > line for t in v]
+    ab, both, n = [], 0, 0
+    for g in groups.values():
+        if len(g) < 30:
+            continue
+        a_, b_ = legs(g, x), legs(g, y)
+        pa, pb = sum(a_) / len(g), sum(b_) / len(g)
+        if not (0 < pa < 1 and 0 < pb < 1):
+            continue
+        ab.append((len(g), pa, pb))
+        both += sum(1 for i, j in zip(a_, b_) if i and j)
+        n += len(g)
+    if not ab:
+        return None
+    lo, hi = -0.99, 0.99
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sum(k * sgp.joint(mid, p, q) for k, p, q in ab) < both else (lo, mid)
+    return {"r": round((lo + hi) / 2, 3), "rows": n, "groups": len(ab)}
 
 
 def main() -> None:
@@ -191,6 +254,9 @@ def main() -> None:
         "source": "nflverse-data (pbp, schedules)", "seasons": seasons, "games": len(games),
         "what": "r: a team wins the first quarter (a tie loses) with the same team scoring the game's first touchdown; fitted within 3-point bands of the team's closing spread",
         "r": main_fit["r"], "se": round(se, 3), "fit": main_fit,
+        # every pair the 1Q / 1H board (scan_kalshi.nflq1_candidates) asks, each the same team's legs
+        "pairs": {f"{x}+{y}": f["r"] for x, y in PAIRS for f in [half_fit(rows, x, y)] if f},
+        "pair_fits": {f"{x}+{y}": half_fit(rows, x, y) for x, y in PAIRS},
         "q1_tie": round(sum(1 for g in games if g["h1"] == g["a1"]) / len(games), 3),
         "no_td": round(sum(1 for g in games if g["first"] is None) / len(games), 4),
         "other": {"win_other_first_td": fit(rows, "win", "oftd"), "tie_first_td": fit(rows, "tie", "ftd")},
@@ -202,6 +268,7 @@ def main() -> None:
     print(f"r {out['r']:+.3f} (se {out['se']:.3f}) over {len(games)} games, {seasons[0]}-{seasons[-1]}; "
           f"first quarter tied {out['q1_tie']:.1%}, no touchdown {out['no_td']:.2%}")
     print(f"  win Q1 + the other team's first TD: {out['other']['win_other_first_td']['r']:+.3f}; tied Q1 + first TD: {out['other']['tie_first_td']['r']:+.3f}")
+    print("  pairs: " + ", ".join(f"{k} {v:+.3f}" for k, v in out["pairs"].items()))
     for k, v in out["by_spread"].items():
         if v:
             print(f"  spread {k:>4s}: {v['rows']:5d} rows  wins Q1 {v['a']:.3f}  first TD {v['b']:.3f}  both {v['both']:.3f}  r {v['r']:+.3f}")

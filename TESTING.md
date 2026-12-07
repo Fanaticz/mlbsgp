@@ -74,9 +74,10 @@ python3 scripts/scan_hold_check.py
 # Expected final line: "ALL POLY WEEK CHECKS PASS"
 python3 scripts/poly_week_check.py
 
-# The NFL 1Q + first TD board (scan_kalshi.nflq1_candidates, on Kalshi's and Polymarket's markets): the data file's r,
-# two slips a game, a team with a wide book left out, each leg off the two exchanges' books, the joint at the data's r.
-# Made-up markets, no network. (scripts/nfl_q1_td_correlations.py rewrites public/data/nfl_q1_td.json from nflverse.)
+# The NFL 1Q / 1H board (scan_kalshi.nflq1_candidates, on Kalshi's and Polymarket's markets): 1Q and 1H winner, spread
+# and totals, a team's 1H points and the team to score first, paired at each pair's r from the data file; the line
+# nearest even money, a No leg for the other side and an Under, a wide book left out, each leg off both exchanges'
+# books, the refresh. Made-up markets, no network. (scripts/nfl_q1_td_correlations.py rewrites public/data/nfl_q1_td.json.)
 # Expected final line: "ALL NFL Q1 CHECKS PASS"
 python3 scripts/nfl_q1_check.py
 

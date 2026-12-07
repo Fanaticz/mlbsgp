@@ -1,5 +1,49 @@
 # Changes
 
+## 2026-12-07 session (NFL 1Q / 1H: quarters, halves and the team to score first)
+
+(Max, 12-7, with screenshots of "SEA 1H o13.5 + SEA first TD" and "SEA 1H o13.5 + SEA 1H -3.5": "can we also model
+things like this? i think poly has these too. novig does not", then "build these into the scanner", and with Kalshi's
+combo page: "here are all the potential props. forget 1st TD (JSN for example)".) The NFL 1Q + first TD board
+(`kalshinflq1`, `kalshipolynflq1`; the keys are kept) now prices every pairing of a game's quarter and half markets.
+It is renamed "NFL 1Q / 1H". No player's first-touchdown market is asked.
+- `scripts/nfl_q1_td_correlations.py`: new `LEGS` / `PAIRS` and a general `half_fit`. Each pair's r is fitted over
+  every game since 2016 (nflverse, 2,953 games), grouped by the closing spread and total. A spread or points leg is
+  cut at the line nearest even money in its group. The results go in `public/data/nfl_q1_td.json` under `pairs`.
+  Same team: 1Q win + first TD .798, 1Q cover + first TD .799, 1H win + first TD .737, 1H cover + first TD .713,
+  1H team Over + first TD .564, 1Q win + 1H win .653, 1Q win + 1H cover .626, 1Q win + 1H team Over .551,
+  1Q cover + 1H win .644, 1Q cover + 1H cover .624, 1Q cover + 1H team Over .486, 1H win + 1H team Over .780,
+  1H cover + 1H team Over .752. Totals: 1Q + 1H total .663, 1Q total + 1H team points .408, 1H team points + 1H
+  total .658. Not asked: a winner with its own spread (.99, one bet) and a total with a winner or first TD (about 0).
+- `scan_kalshi.py`: `NFL_Q1_SERIES` adds KXNFL1H, KXNFL1QSPREAD, KXNFL1HSPREAD, KXNFL1QTOTAL, KXNFL1HTOTAL and
+  KXNFL1HTEAMTOTAL. The new `kalshi_q1_rows` keys rows by team (winner, first TD), by line (totals) or by (team, line)
+  (spreads, team points). `q1_options` picks a spread or points leg at the one line nearest even money between 30%
+  and 70%, with no whole numbers (they can push). A team getting points is a No on the other team's spread; an Under
+  is a No on the Over. `nflq1_candidates` builds each team's pairs and the totals, Over + Over and Under + Under,
+  with shape `nfl:<x>+<y>`. `q1_price` replaces `q1_leg`. `NFL_Q1_SHAPE` and `q1_again` handle refresh and Bet. The
+  cap goes from 2 a game to 400 a board.
+- `scan_polymarket.py`: `Q1_TYPES` holds the same eight kinds (football_team_first_quarter_winner,
+  football_team_first_half_winner, football_game_first_touchdown, football_team_first_quarter_spread,
+  football_team_first_half_spread, football_game_first_quarter_total, football_game_first_half_total,
+  football_team_first_half_total). `poly_q1_rows` reads their books in parallel. `MAX["nflq1"]` is 400.
+- `server.js`: the `q:` Compare signature now also carries each leg's kind, line and side, so a team's different
+  slips don't merge. `NV_KLINE` names the new series, and `nvHistoryBoard` sends any combo made only of them to
+  `kalshinflq1`.
+- Pages: "1Q / 1H" in the NFL picker, plus the board's footer and button text (`nba_scan.html`), and the names in
+  `boardnames.js`, `bet_review.html` and `open_bets.html`.
+- Dry runs on 12-7 (no Bet): Kalshi `--league nflq1 --dry` gave 36 slips on DAL @ SEA, with 66 of 72 legs read off
+  both books. Polymarket gave 178 slips across the week's games.
+
+Checked: `python3 scripts/nfl_q1_check.py` (rewritten: every pair has an r, the screenshots' two builds, the line
+nearest even, No legs and Unders, the pairs not asked, the two books averaged, refresh; ALL NFL Q1 CHECKS PASS).
+These also pass: `kalshi_group_e2e.js`, `kalshi_group_check.js`, `kalshi_shard_check.py`, `poly_adopt_e2e.js`,
+`fetch_pm_check.js`, `books_busy_check.py`, `scan_hold_check.py`, `poly_week_check.py`, `leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_fair_check.py`, `paper_check.js`, `bet_books_e2e.js`, both `line_key_check`s,
+`py_compile`, and `node --check` on server.js and the scan page's script. `bet_refused_check.js` times out on about
+one run in three or four, with or without this change (a page wait); it passed when run again.
+Not checked: a real combo price asked of Kalshi or Polymarket for the new pairs (no key here), whether their makers
+quote them, a whole Auto-scan pass on the server, and how many of Polymarket's weekly combos the 400 a pass will use.
+
 ## 2026-12-07 session (NFL: QB interceptions on every board)
 
 (Max, 12-7: "havent seen any QB interceptions as well", then "you mean all 4 books? lets build some builds w/ those.")

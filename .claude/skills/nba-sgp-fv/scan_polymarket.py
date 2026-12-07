@@ -145,7 +145,7 @@ BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflli
 # nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first and cut at
 # --allow (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"). Each builder is cut at its MAX first.
 GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri", "nflq1")}
-MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "nflq1": 0, "cbb": 120, "cfb": 0}   # slips a pass asks on each (3,000 new combos a week is the account's limit; 0: all)
+MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "nflq1": 400, "cbb": 120, "cfb": 0}   # slips a pass asks on each (3,000 new combos a week is the account's limit; 0: all)
 # CFB asks every slip, every bowl (Max, 12-7, bowl season; it was 120, the soonest games' first). The week's allowance
 # still holds it: near 3,000 an Auto-scan pass asks only combos it has made before (kept_back).
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
@@ -428,15 +428,19 @@ def _nfl_line_rows(a, games, league="nfl"):
     return games
 
 
-Q1_TYPES = {"football_team_first_quarter_winner": "q1", "football_game_first_touchdown": "ftd"}
+Q1_TYPES = {"football_team_first_quarter_winner": "q1win", "football_team_first_half_winner": "h1win",
+            "football_game_first_touchdown": "ftd", "football_team_first_quarter_spread": "q1cov",
+            "football_team_first_half_spread": "h1cov", "football_game_first_quarter_total": "q1tot",
+            "football_game_first_half_total": "h1tot", "football_team_first_half_total": "h1tt"}
 
 
 def poly_q1_rows(a):
-    """Polymarket's first-quarter winner and first-touchdown-team markets on NFL games that have not started, in the
-    shape of scan_kalshi.kalshi_q1_rows: {the game's slug: {"starts", "q1": {team or "TIE": row}, "ftd": {team or
-    "NONE": row}}}. The tie and "neither team" markets name no team. Public, no key (also read by Kalshi's scan for a
-    second price on each leg)."""
-    games = {}
+    """Polymarket's NFL quarter and half markets (Q1_TYPES) on games that have not started, in the shape of
+    scan_kalshi.kalshi_q1_rows: {the game's slug: {"starts", kind: {key: row}}}. A winner's tie and the first
+    touchdown's "neither team" name no team (TIE, NONE). A spread market ("DAL +3.5") is the row "SEA wins by over
+    3.5" with Yes on its short side, as nfl_line_rows reads it. The order books of the markets whose listing is
+    tight are read BOOK_WORKERS at a time. Public, no key (also read by Kalshi's scan for a second price)."""
+    games, want = {}, []
     for starts, slug, e in events("nfl", a.before):
         teams = {t.get("id"): _code("nfl", t) for t in e.get("teams") or []}
         g = games.setdefault(slug, {"starts": starts})
@@ -445,9 +449,29 @@ def poly_q1_rows(a):
             if not kind or not _open(m):
                 continue
             tid = (m.get("metadata") or {}).get("teamId")
-            who = teams.get(tid) if tid is not None else ("TIE" if kind == "q1" else "NONE")
-            if who:
-                g.setdefault(kind, {})[who] = _row(m, slug)
+            try:
+                line = float(m["line"]) if m.get("line") is not None else 0.0
+            except (TypeError, ValueError):
+                continue
+            inv = False
+            if kind in K.NFL_Q1_THREE:
+                key = teams.get(tid) if tid is not None else ("TIE" if kind != "ftd" else "NONE")
+            elif kind in K.NFL_Q1_TOTAL:
+                key = line
+            elif kind == "h1tt":
+                key = (teams[tid], line) if tid in teams else None
+            else:   # a spread: the row is "team wins by over |line|"
+                lt = _long(m, teams)
+                key = (teams[lt[0] if line < 0 else lt[1]], abs(line)) if lt and line else None
+                inv = line > 0
+            if key:
+                want.append((g, kind, key, m, slug, inv))
+    # each market's bid and ask off its book without the dust where its listing is tight (quote), read at once
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(BOOK_WORKERS) as ex:
+        rows = list(ex.map(lambda w: _row(w[3], w[4], inv=w[5]), want))
+    for (g, kind, key, _, _, _), r in zip(want, rows):
+        g.setdefault(kind, {})[key] = r
     return games
 
 
@@ -925,7 +949,7 @@ def reprice(c, a):
     None, or why it can't be done."""
     if len(c["legs"]) == 3 and not c.get("rs"):
         return "this slip can't be priced again one at a time: press Fetch"
-    if c.get("shape") == "q1ftd":   # NFL 1Q + first TD: both exchanges' books again, combined (scan_kalshi.q1_again)
+    if K.NFL_Q1_SHAPE(c):   # NFL 1Q + first TD: both exchanges' books again, combined (scan_kalshi.q1_again)
         return K.q1_again(c, a, poly_q1_rows, K.kalshi_q1_rows, ("polymarket", "kalshi"))
     if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)
         # a college leg: Novig's book on it read again, as on Kalshi and the Novig board (K.college_again), then checked

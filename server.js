@@ -2710,9 +2710,10 @@ const kSet = (league, run) => { if (nvPx(league)) NV_XRUN = run; else if (String
 // the scan's allowance. Its rows carry their build ("build"), not a board. The old board keys stay readable for the
 // rows and bets saved under them.
 const NV_ONE_NBA = ['kalshinbaall', 'kalshipolynbaall'];
-// 'kalshinflq1' / 'kalshipolynflq1': a team winning the first quarter with the same team scoring the game's first touchdown
-// (Max, 12-7: "can you model this build", "add this build to scans"): scan_kalshi.py --league nflq1, on each book's markets,
-// at nflverse's r (public/data/nfl_q1_td.json). Priced with the NFL tab's other boards, on Fetch and in Auto-scan.
+// 'kalshinflq1' / 'kalshipolynflq1': NFL quarters and halves (Max, 12-7: "can you model this build", "add this build to
+// scans", "build these into the scanner"): pairs of a game's first-quarter and first-half winner, spread and totals, a
+// team's first-half points and the team to score first. scan_kalshi.py --league nflq1, on each book's markets, at
+// nflverse's r (public/data/nfl_q1_td.json). Priced with the NFL tab's other boards, on Fetch and in Auto-scan.
 const NV_KGROUPS = { kalshinflall: ['kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshinflq1'],
                      // The Polymarket boards (Max, 12-1: make it a board like the Kalshi tabs), priced by scan_polymarket.py.
                      // Named kalshi... so they sit behind the Kalshi passcode and on the Kalshi slot (one priced board at a
@@ -2916,11 +2917,12 @@ function nvSigs(league, row) {
     const LK = require('./lineKey'), two = who.split(' @ ').map(x => LK.code(x.trim()) || LK.teamIn(x));   // (required here: LINE_KEY is set further down, and boards read at boot are signed before it)
     if (two.length === 2 && two.every(Boolean)) out.push('g:' + two.sort().join('@') + ':' + day + ':' + legs.map(L => L.lk).sort().join(','));
   }
-  // An NFL first quarter + first touchdown slip (scan_kalshi.nflq1_candidates), by its team and game ("SEA vs DAL") and the
-  // game's day: the same bet on Kalshi's and Polymarket's boards is one line on Compare. Its legs carry no line key.
-  if (row.shape === 'q1ftd' && who && Number(row.starts) > 0) {
+  // An NFL quarters and halves slip (scan_kalshi.nflq1_candidates: "SEA wins 1Q · SEA scores first TD"), by its team or
+  // game ("SEA vs DAL", "DAL @ SEA"), the game's day and each leg's kind, line and side: the same bet on Kalshi's and
+  // Polymarket's boards is one line on Compare. Its legs carry no line key.
+  if ((row.shape === 'q1ftd' || String(row.shape || '').startsWith('nfl:')) && who && Number(row.starts) > 0) {
     const day = new Date(Number(row.starts) - 5 * 3600e3).toISOString().slice(0, 10);
-    out.push('q:' + nvNorm(who) + ':' + day);
+    out.push('q:' + nvNorm(who) + ':' + day + ':' + legs.map(L => `${L.stat}|${Number(L.line) || 0}|${L.yes === false ? 'n' : 'y'}`).sort().join(','));
   }
   // An NHL two-skater slip, by its skaters, legs and game day (Max, 12-4, Compare: "Snuggerud 1+ G · Holloway 1+ AST"
   // on two lines, the Kalshi row's legs without Novig's ids, so it was not joined to the Novig row: "Why would they
@@ -6203,7 +6205,9 @@ function nvKalshiUnbet(notes, by, byLegs, held, now) {
 // has it: dollars in with fees, contracts, the result and the dollars back. There is no fair value for
 // these (the scanner's was not kept), so they count in the results and not in the edges, and their time
 // is when they settled, not when they were bought. A combo the ledger already has from the Bet button is left.
-const NV_KLINE = { KXNBASPREAD: 'spread', KXNBATEAMTOTAL: 'team total', KXNBATOTAL: 'total', KXNBAGAME: 'moneyline', KXNBA2D: 'double-double', KXNFLSPREAD: 'spread', KXNFLTEAMTOTAL: 'team total', KXNFLTOTAL: 'total', KXNFLGAME: 'moneyline', KXNFL1Q: '1st quarter winner', KXNFLFIRSTTDTEAM: 'first TD team' };
+const NV_KLINE = { KXNBASPREAD: 'spread', KXNBATEAMTOTAL: 'team total', KXNBATOTAL: 'total', KXNBAGAME: 'moneyline', KXNBA2D: 'double-double', KXNFLSPREAD: 'spread', KXNFLTEAMTOTAL: 'team total', KXNFLTOTAL: 'total', KXNFLGAME: 'moneyline', KXNFL1Q: '1st quarter winner', KXNFLFIRSTTDTEAM: 'first TD team', KXNFL1H: '1st half winner',
+                   KXNFL1QSPREAD: '1st quarter spread', KXNFL1HSPREAD: '1st half spread', KXNFL1QTOTAL: '1st quarter total', KXNFL1HTOTAL: '1st half total',
+                   KXNFL1HTEAMTOTAL: '1st half team total' };
 const nvKLeague = id => (/^KXNBA/.test(id) ? 'nba' : /^KXNFL/.test(id) ? 'nfl' : /^KX(NCAAMB|NCAAB|CBB)/.test(id) ? 'cbb' : /^KX(NCAAF|CFB)/.test(id) ? 'cfb' : /^KXNHL/.test(id) ? 'nhl' : /^KX(EPL|UCL|UEL|UECL|MLS|LALIGA|SERIEA|BUNDESLIGA|LIGUE1|EFL|SOCCER)/.test(id) ? 'soccer' : 'other');
 // The board a combo of Kalshi's history would have been bet from (Max, 12-1: why is $49k under "Kalshi" with no
 // grouping), worked out from its legs: the league by the markets' series, then a game line among the legs
@@ -6214,7 +6218,9 @@ function nvHistoryBoard(lg, legs) {
   if (lg === 'cbb' || lg === 'cfb' || lg === 'nhl') return 'kalshi' + lg;   // NHL: the Kalshi NHL board's teammates
   if (lg !== 'nba' && lg !== 'nfl') return '';
   const props = new Set(Object.values(NV_KSTAT).concat('double-double')), stats = legs.map(L => String(L.stat || ''));
-  if (lg === 'nfl' && stats.length && stats.every(t => t === '1st quarter winner' || t === 'first TD team')) return 'kalshinflq1';   // (12-7)
+  // the quarters and halves board's markets alone (12-7)
+  const NV_Q1H = ['1st quarter winner', 'first TD team', '1st half winner', '1st quarter spread', '1st half spread', '1st quarter total', '1st half total', '1st half team total'];
+  if (lg === 'nfl' && stats.length && stats.every(t => NV_Q1H.includes(t))) return 'kalshinflq1';
   if (stats.some(t => !props.has(t))) return lg === 'nba' ? 'kalshinbaline' : 'kalshinflline';
   if (legs.length >= 3) return lg === 'nba' ? 'kalshinbatri' : 'kalshinfltri';
   if (lg === 'nfl') return 'kalshinfl';
