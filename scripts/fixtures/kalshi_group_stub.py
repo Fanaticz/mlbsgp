@@ -14,7 +14,9 @@
 #                                scan_books.py takes 3 s while the file STUB_LOG + ".slow" is there (a slow Fetch PM),
 #                                --requote 3 s while STUB_LOG + ".slowown" is there, and --bet 3 s while STUB_LOG + ".slowbet"
 #                                is (scripts/fetch_pm_check.js),
-#                                and answers that file's contents while STUB_LOG + ".books" is there (scripts/poly_adopt_e2e.js)
+#                                and answers that file's contents while STUB_LOG + ".books" is there (scripts/poly_adopt_e2e.js);
+#                                while STUB_LOG + ".synth" is there ({legs: books}), it logs the row it was sent and answers
+#                                the books for its legs ("stat|line|side" sorted, comma-joined) (scripts/synth_check.js)
 #   scan_kalshi.py --json --league nbaall [--shard i/n --shard-id t]
 #                                a pass: two rows a build (the NBA scan is one board since 12-4: its events name no
 #                                board, its rows their build; keys still start with the old board's name), keyed by the
@@ -71,6 +73,12 @@ elif script == "scan_books.py" or "--requote" in args:
         time.sleep(3)
     if script != "scan_books.py" and log and os.path.exists(log + ".slowown"):   # (scripts/fetch_pm_check.js) a slow ↻
         time.sleep(3)
+    if script == "scan_books.py" and log and os.path.exists(log + ".synth"):   # (scripts/synth_check.js) the answer by the slip's legs
+        got = json.load(sys.stdin)
+        legs = ",".join(sorted(f"{L['stat']}|{L['line']:g}|{L['side']}" for L in got["row"]["legs"]))
+        note(row=got["row"], book=got.get("book"), ask=got.get("ask"), league=got.get("league"), legs=legs)
+        print(json.dumps({"books": json.load(open(log + ".synth")).get(legs, {})}))
+        sys.exit(0)
     if script == "scan_books.py" and log and os.path.exists(log + ".books"):
         print(open(log + ".books").read().strip())
         sys.exit(0)

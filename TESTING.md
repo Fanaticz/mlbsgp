@@ -53,6 +53,12 @@ node scripts/leg_refresh_e2e.js
 # A real server, the Python stand-in, no network. Expected final line: "ALL FETCH PM CHECKS PASS"
 node scripts/fetch_pm_check.js
 
+# The Synth tab (synth.js, server.js /api/nba/synth and /api/nba/synth-fetch, public/synth.html): Max's +400 and +200
+# making -114, the stakes that pay the same, which slips pair, and a real server's half pair on the NFL boards made whole
+# by its Fetch (both pieces sent to scan_books.py by name). The Python stand-in, no network.
+# Expected final line: "ALL SYNTH CHECKS PASS"
+node scripts/synth_check.js
+
 # A book that has the legs but turns the ask away (scan_books.py Busy: Polymarket's 429, ProphetX's refusal): asked again
 # up to twice, then soft and marked "again" (the pages say "busy"). Stand-ins for the books' asks, no network.
 # Expected final line: "ALL BOOKS BUSY CHECKS PASS"

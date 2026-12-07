@@ -1,5 +1,48 @@
 # Changes
 
+## 2026-12-07 session (the Synth tab)
+
+(Max, 12-7: "Lamb over 4.5 and under 100 yards +400 and Lamb under 4.5 and under 100 yards +200. Focus on under 100
+yards", then "Make a synth tab. Would need 2 columns with the 2 bets and then a 3rd showing the focused single vs FV of
+it. Etc. you get it. Go ahead and build it. It doesn't have to be the same book be you can bet both.")
+
+A new tab, **SYNTH** (beside Compare, behind both passcodes). Two slips that share a leg (the focus) and split another
+leg Over and Under can't both win, and one of them wins whenever the focus does. Staked to pay the same, they are one
+bet on the focus at `1 / (1/A + 1/B)`. Max's +400 and +200 make 1.875x (−114) on U99.5 yards.
+
+- `synth.js` (new): the pairing and the arithmetic. `pairs()` reads every two-leg, one-player slip both ways (each leg
+  in turn is the split), finds the other piece by its key (`sig`: player, game day, legs), takes each piece at its best
+  book, and gives the synth price, EV at the focus leg's fair value, quarter-Kelly stakes on the whole pair ($250 units)
+  split so both pieces pay the same, and, for a pair with one piece priced, the price the other needs to break even.
+  A piece's fair value is its row's joint, else the focus less the other piece's joint (exact under the same copula).
+- `server.js`: `nvSynthEntries` / `nvSynthPairs` read the sport's Compare boards (NBA and NFL; one player's own props,
+  no stack leg named for another player, no injured or past-start rows; Compare's 3-hour age limit), each row's own
+  price and the other books' kept prices (`nvServe`). `GET /api/nba/synth?sport=` lists the pairs. `POST
+  /api/nba/synth-fetch { sport, keys }` queues pairs; each pair's two pieces are sent to `scan_books.py` (book "synth":
+  every book looked up by name, as Fetch PM asks the other books), one pair at a time, sharing Fetch PM's lock
+  (`NV_BFETCH`) and making the scans wait (`nvHold`). Answers are kept in `NV_SYNTH` (`novig_synth.json` beside the
+  boards); a soft refusal (a book not asked) does not wipe a price kept. `{ stop: true }` ends the run.
+- `public/synth.html` (new): Focus | Bet 1 (split Over) | Bet 2 (split Under) | Synth vs FV | Fetch. Each piece shows
+  its best book's price (linked to Novig's slip, Kalshi's combo or Polymarket's game where known), its fair value and
+  EV, the stake, and the other books' prices or reasons. NBA / NFL, name filter, min EV (full pairs), Half pairs on/off,
+  Fetch top 10 / Stop. `public/index.html`: the SYNTH button and page, shown with the Kalshi passcode as Compare is.
+- `scripts/fixtures/kalshi_group_stub.py`: with `STUB_LOG.synth` there, `scan_books.py` logs the row it was sent and
+  answers by its legs.
+
+Nothing is bought from the tab: each piece is bet on its book by hand. No board's own pass or behaviour changed; the
+boards build mostly Over + Over, so most pairs start half priced and need Fetch for the other piece. Each Fetch asks
+Kalshi and Polymarket for two new combos (the week's allowance).
+
+**Checked:** `node scripts/synth_check.js` (new: all pass, with a real server and the stand-in); `node
+scripts/fetch_pm_check.js`, `node scripts/leg_fair_e2e.js`, `node scripts/poly_adopt_e2e.js`, `node
+scripts/kalshi_group_e2e.js`, `node scripts/leg_fair_check.js` (all pass); the page in Chromium at desktop and phone
+widths on fixture NFL boards.
+
+**Not checked:** the real books' answers to a Synth Fetch (no network or key here): whether each book takes an
+Over + Under piece for one player (Novig refuses one NBA player's Under + Under, so that piece will show Novig's
+reason); `novig_synth.json` surviving a restart (written every 20 s, not exercised by the check); a Kalshi group's
+pooled keys on a Synth Fetch (it uses `nvPriceEnv` as Fetch PM does).
+
 ## 2026-12-07 session (Discord titles: the game out of the heading again)
 
 (Max, 12-7: "No, just add a new line. Not in title")

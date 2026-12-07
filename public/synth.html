@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Synth</title>
+<!-- The Synth tab (Max, 12-7: "Make a synth tab. Would need 2 columns with the 2 bets and then a 3rd showing the focused
+     single vs FV of it ... It doesn't have to be the same book"). Two slips the same but for one leg, Over on one and
+     Under on the other (Lamb 5+ REC · U99.5 YDS and U4.5 REC · U99.5 YDS): one of them wins whenever the leg they share
+     does, so both together are that leg (the focus) at a price the two books' SGP prices make. Each piece is at its best
+     book; the third column is the focus at the synth price against its fair value. Fetch asks every book for both
+     pieces. Data: GET /api/nba/synth, POST /api/nba/synth-fetch (server.js; arithmetic in synth.js). Behind both
+     passcodes, as Compare is. -->
+<style>
+  :root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
+    --accent:#f7b13c; --pos:#3ecf6e; --neg:#ef5b5b; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
+  h1 { margin:0; font-size:18px; }
+  .sub { color:var(--muted); font-size:12.5px; }
+  .sub b { color:var(--txt); font-weight:600; } .sub .err { color:var(--neg); }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:center; padding:10px 22px; border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  .toggle { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .toggle button { background:transparent; color:var(--muted); border:0; padding:7px 13px; font-size:13px; cursor:pointer; }
+  .toggle button.on { background:var(--accent); color:#1a1a1a; font-weight:600; }
+  input[type=search], input[type=number], input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; }
+  input[type=search] { width:170px; } input[type=number] { width:62px; margin-left:4px; }
+  label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+  .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .btn.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #fetchtop { background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:600; }
+  #fetchtop.stop { background:none; color:var(--accent); }
+  .board { padding:0 12px 24px; }
+  /* focus | piece A (split Over) | piece B (split Under) | synth vs FV | fetch */
+  .grid { display:grid; grid-template-columns:minmax(170px,1.1fr) minmax(170px,1fr) minmax(170px,1fr) minmax(170px,1fr) 74px; gap:0 12px; align-items:stretch; }
+  .shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
+    letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
+  .pair { background:var(--row); padding:10px; border-bottom:1px solid var(--line); }
+  .pair:nth-child(even) { background:#202731; }
+  .cell { min-width:0; }
+  .who b { font-size:15.5px; } .who small { display:block; color:var(--muted); font-size:12px; }
+  .focus { margin-top:4px; font-size:15px; font-weight:600; }
+  .focus small { color:var(--muted); font-weight:400; font-size:12px; }
+  .tag.q { border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-left:4px; }
+  .pc { border:1px solid var(--line); border-radius:8px; padding:6px 8px; height:100%; }
+  .pc.miss { border-style:dashed; }
+  .pc .lab { font-size:12.5px; color:var(--muted); }
+  .pc .lab b { color:var(--txt); font-weight:600; }
+  .pc .pr { display:flex; align-items:center; gap:6px; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .pc .pr b { font-size:16px; } .pc .pr small { color:var(--muted); font-size:12px; }
+  .pc .oth { margin-top:3px; font-size:11.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:2px 8px; }
+  .pc .oth span { white-space:nowrap; }
+  .pc .oth .why { white-space:normal; }
+  .pc .fv { font-size:11.5px; color:var(--muted); margin-top:2px; }
+  .pc .stk { font-size:12px; color:var(--accent); margin-top:3px; font-weight:600; }
+  .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; flex:none; }
+  .sy { border:1px solid var(--line); border-radius:8px; padding:6px 8px; height:100%; font-variant-numeric:tabular-nums; }
+  .sy.pos { border-color:var(--pos); background:rgba(62,207,110,.08); }
+  .sy .vs { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+  .sy .vs b { font-size:16px; } .sy .vs small { color:var(--muted); font-size:12px; }
+  .evb { display:inline-block; border-radius:6px; padding:1px 7px; font-size:13.5px; font-weight:700; margin-top:3px; }
+  .evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
+  .sy .note { font-size:11.5px; color:var(--muted); margin-top:3px; }
+  .sy .note b { color:var(--txt); }
+  .go { display:flex; align-items:center; justify-content:center; }
+  .go button { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 8px; font-size:12px; font-weight:600; cursor:pointer; width:100%; }
+  .go button[disabled] { opacity:.55; cursor:default; }
+  .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
+  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+  .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
+  @media (max-width:860px) {
+    body { font-size:12.5px; }
+    header { padding:7px 10px 5px; } h1 { display:none; }
+    .controls { position:static; padding:6px 8px; gap:6px; }
+    input[type=search] { flex:1 1 40%; width:auto; min-width:0; font-size:16px; }
+    input[type=number] { font-size:16px; width:46px; }
+    .board { padding:0 5px 24px; }
+    .shead { display:none; }
+    /* a phone: the focus over the two pieces side by side, the synth under them */
+    .grid { grid-template-columns:1fr 1fr; gap:6px; }
+    .pair .who, .pair .sy, .pair .go { grid-column:1 / -1; }
+    .pc .pr b, .sy .vs b { font-size:14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Synth</h1>
+  <div class="sub" id="status">Starting…</div>
+</header>
+<div class="controls" id="controls" style="display:none">
+  <div class="toggle" id="sport">
+    <button data-sport="nba" class="on">NBA</button>
+    <button data-sport="nfl">NFL</button>
+  </div>
+  <input type="search" id="search" placeholder="Filter by name…" />
+  <label class="muted" title="Show full pairs (both pieces priced) at this synth EV or better. Pairs with one piece priced are shown under them.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
+  <button type="button" class="btn" id="half" title="Show or hide pairs with only one piece priced: the price the other piece needs is shown, and Fetch asks every book for it.">Half pairs: on</button>
+  <button type="button" class="btn" id="fetchtop" title="Asks every book (Novig, Kalshi, Polymarket, ProphetX) for both pieces of the 10 pairs at the top of the list as filtered, one pair after another on the server, so it goes on with your phone locked. Each Kalshi and Polymarket ask is a new combo on the week's allowance.">Fetch top 10</button>
+</div>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit" class="btn">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<div class="board" id="rows"></div>
+<div class="foot" id="foot">
+  <b>How a synth works.</b> Two slips that share a leg (the focus) and split another leg Over and Under can't both win, and
+  one of them wins whenever the focus does. Stake each piece so it pays the same (the amounts under each price) and the
+  pair is one bet on the focus at the synth price: 1 / (1/A + 1/B). EV is the focus's fair chance (its leg's devigged
+  fair value, as on every board) times the synth price, less 1. Stakes are quarter Kelly on the whole pair at $250 units.
+  The two pieces can be on different books. A piece's fair value is its slip's joint where a board has priced it, else
+  the focus less the other piece's joint. Prices come from the Compare boards (NBA and NFL, one player's own props) and
+  from this tab's Fetch; a price over the Compare age limit is not used. Check each piece's price on the book before
+  betting: a combo's price moves, and both have to be taken for the pair to be the focus.
+</div>
+<script>
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
+let SPORT = "nba", MINEV = 0, Q = "", HALF = true, S = null, GOT = 0, TIMER = null, MSG = "";
+try { const v = JSON.parse(localStorage.getItem("synthBoard") || "{}"); if (v.sport === "nfl") SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; if (v.half === false) HALF = false; } catch (_) {}
+const save = () => { try { localStorage.setItem("synthBoard", JSON.stringify({ sport: SPORT, minev: MINEV, half: HALF })); } catch (_) {} };
+const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
+const amx = x => (!(x > 1) ? "—" : x >= 2 ? "+" + Math.round(100 * (x - 1)) : "−" + Math.round(100 / (x - 1)));
+const money = v => "$" + (v >= 100 ? Math.round(v) : v.toFixed(2));
+const logo = b => `<img class="logo" src="logos/${b}.png" alt="${BK[b] || b}" title="${BK[b] || b}" />`;
+const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
+const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 60 ? m + "m" : Math.round(m / 60) + "h"; };
+const LAB = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA", pr: "PTS+REB", pa: "PTS+AST", ra: "REB+AST", stl: "STL", blk: "BLK", stk: "STL+BLK",
+  rec: "REC", yds: "YDS", td: "TD", att: "PASS ATT", cmp: "CMP", pyds: "PASS YDS", ptd: "PASS TD", car: "CAR", ryds: "RUSH YDS", rry: "RUSH+REC YDS" };
+const side = L => L.side || (L.yes === false || L.sell ? "under" : "over");
+const legLab = L => (side(L) === "over" ? Math.floor(Number(L.line)) + 1 + "+ " : "U" + Number(L.line) + " ") + (LAB[L.stat] || String(L.stat).toUpperCase());
+const when = ms => { if (!ms) return ""; const d = new Date(ms); return d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+
+function piece(r, x, stake) {
+  const split = x.legs.find(L => L.stat === r.split.stat && Number(L.line) === r.split.line) || { stat: r.split.stat, line: r.split.line, side: x.side };
+  const lab = `<div class="lab"><b>${esc(legLab(Object.assign({}, split, { side: x.side })))}</b> · ${esc(legLab(r.focus))}</div>`;
+  const others = Object.entries(x.books).filter(([b]) => !x.best || b !== x.best.book).map(([b, e]) =>
+    e.x > 1 ? `<span>${logo(b)} ${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${amx(e.x)}</a>` : amx(e.x)}</span>`
+            : `<span class="why" title="${esc(e.why || "")}">${logo(b)} ${e.again ? "busy" : "—"}</span>`).join("");
+  const fv = x.fair ? `FV ${amx(1 / x.fair)}${x.best ? ` · ${pct(x.fair * x.best.x - 1)}` : ""}${x.have ? "" : " (worked out)"}` : "";
+  if (!x.best) return `<div class="pc miss">${lab}<div class="pr"><b>—</b><small>${r.need ? `needs ${amx(r.need)} or better` : "no price can make it"}</small></div>` +
+    (fv ? `<div class="fv">${fv}</div>` : "") + (others ? `<div class="oth">${others}</div>` : `<div class="oth">not asked yet: press Fetch</div>`) + `</div>`;
+  const b = x.best, old = b.at ? ago(serverNow() - b.at) : "";
+  const p = b.link ? `<a href="${esc(b.link)}" target="_blank" rel="noopener">${amx(b.x)}</a>` : amx(b.x);
+  return `<div class="pc">${lab}<div class="pr">${logo(b.book)}<b>${p}</b><small>${b.x.toFixed(2)}x${old ? " · " + (old === "now" ? "now" : old + " ago") : ""}</small></div>` +
+    (fv ? `<div class="fv">${fv}</div>` : "") + (stake > 0 ? `<div class="stk">Bet ${money(stake)}</div>` : "") + (others ? `<div class="oth">${others}</div>` : "") + `</div>`;
+}
+function synth(r) {
+  if (!r.x) return `<div class="sy"><div class="vs"><b>—</b><small>FV ${amx(r.fair_x)}</small></div><div class="note">${esc(legLab(r.focus))} at the fair value. ` +
+    (r.need ? `The other piece needs <b>${amx(r.need)}</b> (${r.need.toFixed(2)}x) to break even.` : `The priced piece already costs more than the focus is worth.`) + `</div></div>`;
+  const pos = r.ev > 0;
+  return `<div class="sy${pos ? " pos" : ""}"><div class="vs"><b>${amx(r.x)}</b><small>vs FV ${amx(r.fair_x)} · ${(r.p * 100).toFixed(1)}%</small></div>` +
+    `<span class="evb ${pos ? "pos" : "neg"}">${pct(r.ev)}</span>` +
+    `<div class="note">${esc(legLab(r.focus))} at ${r.x.toFixed(2)}x` + (r.wager > 0 ? ` · QK <b>${money(r.wager)}</b> in all, pays ${money(r.wager * r.x)}` : "") + `</div></div>`;
+}
+function render() {
+  if (!S) return;
+  const run = S.run, busy = run && !run.done;
+  const q = Q.trim().toLowerCase();
+  let list = S.rows.filter(r => !q || String(r.player).toLowerCase().includes(q));
+  const full = list.filter(r => r.x && r.ev * 100 >= MINEV), half = HALF ? list.filter(r => !r.x) : [];
+  list = full.concat(half);
+  const st = document.getElementById("status");
+  st.innerHTML = `<b>${full.length}</b> full pair${full.length === 1 ? "" : "s"}${HALF ? ` · <b>${half.length}</b> with one piece priced` : ""}` +
+    (busy ? ` · fetching ${run.i + (run.cur ? 1 : 0)} of ${run.total}${run.by ? " (" + esc(run.by) + ")" : ""}` : run && run.done ? ` · last fetch: ${run.ok} done, ${run.fail} not` : "") +
+    (run && run.why && run.why.length ? ` · <span class="err">${esc(run.why[run.why.length - 1])}</span>` : "") + (MSG ? ` · <span class="err">${esc(MSG)}</span>` : "");
+  const ft = document.getElementById("fetchtop");
+  ft.textContent = busy ? "Stop" : "Fetch top 10"; ft.classList.toggle("stop", !!busy);
+  document.getElementById("half").textContent = "Half pairs: " + (HALF ? "on" : "off");
+  document.getElementById("half").classList.toggle("on", HALF);
+  const el = document.getElementById("rows");
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">No pairs yet. A pair comes from a two-leg slip of one player on the ${SPORT.toUpperCase()} Compare boards: ` +
+      `run Fetch all 4 on Compare, then come back. Pairs with one piece priced show here once there are some, and Fetch asks for the other.</div>`;
+    return;
+  }
+  const queued = new Set(busy ? run.queued : []), cur = busy ? run.cur : null;
+  el.innerHTML = `<div class="grid shead"><div>Focus</div><div>Bet 1 (split Over)</div><div>Bet 2 (split Under)</div><div>Synth vs FV</div><div></div></div>` +
+    list.map(r => {
+      const k = esc(r.key), q2 = r.gtd ? `<span class="tag q" title="${esc(r.gtd)}">Q</span>` : "";
+      const label = cur === r.key ? "Asking…" : queued.has(r.key) ? "Queued" : "Fetch";
+      return `<div class="grid pair"><div class="cell who"><b>${esc(r.player)}</b>${q2}<small>${esc(r.team)}${r.team ? " · " : ""}${esc(when(r.starts))}</small>` +
+        `<div class="focus">${esc(legLab(r.focus))} <small>split by ${esc(LAB[r.split.stat] || r.split.stat)} ${r.split.line}</small></div></div>` +
+        `<div class="cell">${piece(r, r.a, r.stake_a)}</div><div class="cell">${piece(r, r.b, r.stake_b)}</div><div class="cell">${synth(r)}</div>` +
+        `<div class="cell go"><button data-k="${k}"${cur === r.key || queued.has(r.key) ? " disabled" : ""} title="Asks every book for both pieces">${label}</button></div></div>`;
+    }).join("");
+  el.querySelectorAll("button[data-k]").forEach(b => { b.onclick = () => fetchPairs([b.dataset.k]); });
+  TOPKEYS = list.slice(0, 10).map(r => r.key);
+}
+let TOPKEYS = [];
+async function poll() {
+  clearTimeout(TIMER);
+  if (!KEY || !KKEY) return lock("");
+  try {
+    const r = await fetch(`/api/nba/synth?sport=${SPORT}`, { cache: "no-store", headers: hdr() });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (!r.ok) document.getElementById("status").textContent = j.error || `error ${r.status}`;
+    else if (j.sport === SPORT) {
+      S = j; GOT = Date.now();
+      document.getElementById("lock").style.display = "none"; document.getElementById("controls").style.display = "";
+      render();
+    }
+  } catch (_) { document.getElementById("status").textContent = "No connection: trying again."; }
+  TIMER = setTimeout(poll, S && S.run && !S.run.done ? 4000 : 20000);
+}
+async function fetchPairs(keys) {
+  MSG = "";
+  try {
+    const r = await fetch("/api/nba/synth-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ sport: SPORT, keys }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) MSG = j.error || `error ${r.status}`;
+  } catch (_) { MSG = "No connection: Fetch not sent."; }
+  poll();
+}
+function lock(msg) {
+  document.getElementById("lock").style.display = ""; document.getElementById("controls").style.display = "none";
+  document.getElementById("rows").innerHTML = ""; document.getElementById("status").textContent = "";
+  document.getElementById("lockmsg").textContent = msg || "";
+}
+document.getElementById("lock").onsubmit = e => {
+  e.preventDefault();
+  const a = document.getElementById("k1").value.trim(), b = document.getElementById("k2").value.trim();
+  if (a) KEY = a; if (b) KKEY = b;
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  poll();
+};
+document.querySelectorAll("#sport button").forEach(b => {
+  b.classList.toggle("on", b.dataset.sport === SPORT);
+  b.onclick = () => { SPORT = b.dataset.sport; S = null; save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b)); document.getElementById("rows").innerHTML = ""; poll(); };
+});
+document.getElementById("search").oninput = e => { Q = e.target.value; render(); };
+const mi = document.getElementById("minev"); mi.value = MINEV;
+mi.oninput = () => { const v = Number(mi.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
+document.getElementById("half").onclick = () => { HALF = !HALF; save(); render(); };
+document.getElementById("fetchtop").onclick = async () => {
+  if (S && S.run && !S.run.done) {
+    try { await fetch("/api/nba/synth-fetch", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ stop: true }) }); } catch (_) {}
+    return poll();
+  }
+  if (TOPKEYS.length) fetchPairs(TOPKEYS);
+};
+poll();
+</script>
+</body>
+</html>

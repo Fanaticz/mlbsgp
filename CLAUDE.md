@@ -27,6 +27,7 @@ Fair value is the same idea everywhere:
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
 | `novigAlerts.js` | Discord alerts for Novig plays. |
+| `synth.js` | The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
 | `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
 | `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view; the paper account's `paper_tickets`, `paper_marks`, `paper_passes`, `paper_ev`. Does nothing without the variable. |
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
@@ -35,7 +36,7 @@ Fair value is the same idea everywhere:
 | `lineKey.js`, `.claude/skills/nba-sgp-fv/line_key.json` | The one key every book's NBA game-line wording is matched on (Novig, Kalshi, Polymarket, ProphetX, Pinnacle, Pikkit; every team's names). `game_lines.py` prices the NBA Team board's game-line legs off every book; `python3 game_lines.py --cover` lists what each book has and what the key can't read. |
 | `build_*.py` | MLB pitcher and teammate aggregates from the `.xlsx` box scores → `public/data/`. |
 | `scripts/` | Data fetchers (`*_fetch_*`, `*_correlations.py`, run daily by CI), and the checks (`*_check.*`, `*_e2e.js`, `smoke_*`, `*_tests.*`). `scripts/fixtures/` holds stand-ins for Novig, Kalshi and the Python scripts. `scripts/_write.py` writes data files only when the content changed. |
-| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX/DK tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = MLB (pitcher + teammate SGP) and links out. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS. |
+| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX/DK tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `synth.html` = Synth. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = MLB (pitcher + teammate SGP) and links out. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS. |
 | `public/data/*.json` | Generated data (correlations, game logs, aggregates). Rewritten daily by `.github/workflows/refresh-data.yml`; don't hand-edit. |
 | `novig-kit/` | A standalone Points + Threes kit for Claude in Chrome. Not used by the server. |
 | `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`, `live_books_plan.md` (one fair value a leg off Novig, Kalshi and Polymarket, every minute). |
@@ -81,6 +82,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Touched | Run |
 | --- | --- |
 | Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos), `node scripts/bet_refused_check.js` (a Bet refused for its price: the new price on the card) |
+| The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |

@@ -4274,6 +4274,179 @@ app.get('/api/nba/best', (req, res) => {
   });
   res.json({ now, sport, wide, books: NV_BOOKS4.filter(has), rows, out, old, oldH: NV_BEST_OLD_H, status, started, rescan: nvRescanState(), late: nvLateNow(), ...(Object.keys(held).length ? { held } : {}) });   // held: a book busy with another member's Fetch (a Kalshi group)
 });
+// Synth (Max, 12-7: "Make a synth tab. Would need 2 columns with the 2 bets and then a 3rd showing the focused single vs
+// FV of it ... It doesn't have to be the same book"): two slips the same but for one leg, Over on one and Under on the
+// other, bet together as the legs they share (synth.js has the arithmetic). Each piece's price is its best book's, from
+// the sport's Compare boards (each row's own price and the other books' kept prices: nvServe) and from the Synth tab's
+// own Fetches (NV_SYNTH: a piece no board builds, asked of all four books by scan_books.py, as Fetch PM asks them).
+// Nothing is bought here. Page: public/synth.html. Behind both passcodes, as Compare is.
+const SYNTH = require('./synth');
+const NV_SYNTH = new Map();   // SYNTH.sig -> { sport, player, team, starts, legs, books: { book: { x | why, at, ids?, combo?, url?, again? } } }
+const NV_SYNTH_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'novig_synth.json') : null;
+let NV_SYNTH_DIRTY = false;
+try { for (const [s, m] of Object.entries(JSON.parse(fs.readFileSync(NV_SYNTH_FILE, 'utf8')))) NV_SYNTH.set(s, m); } catch (_) { /* none kept yet */ }
+setInterval(() => {
+  const now = Date.now();
+  for (const [s, m] of NV_SYNTH) if ((m.starts && m.starts <= now) || Math.max(0, ...Object.values(m.books || {}).map(e => e.at || 0)) < now - 36 * 3600e3) { NV_SYNTH.delete(s); NV_SYNTH_DIRTY = true; }
+  if (NV_SYNTH_DIRTY && NV_SYNTH_FILE) { NV_SYNTH_DIRTY = false; nvWriteWhole(NV_SYNTH_FILE, JSON.stringify(Object.fromEntries(NV_SYNTH))); }
+}, 20 * 1000).unref();
+// The sports Synth pairs, and their stats: one player's own props, which scan_books.py looks up on every book by name.
+const nvSynthStats = sport => (sport === 'nba' ? NV_XPROPS : sport === 'nfl' ? NV_NFL_PROPS : null);
+// Where a piece's price can be bet: Novig's slip link, Kalshi's combo, Polymarket's game page.
+function nvSynthLink(book, e) {
+  if (!e) return null;
+  if (book === 'novig' && Array.isArray(e.ids) && e.ids.length && e.ids.every(i => NV_UUID.test(i || ''))) return '/n/' + e.ids.join(',');
+  if (book === 'kalshi') return e.combo ? '/k/' + e.combo : e.url || null;
+  if (book === 'polymarket') return e.url || null;
+  return null;
+}
+// Every two-leg, one-player slip of the sport on its Compare boards, and every piece the Synth tab has fetched, as
+// synth.pairs reads them.
+function nvSynthEntries(sport, now) {
+  const sp = NV_BEST[sport], props = nvSynthStats(sport), by = new Map();
+  if (!sp || !props) return [];
+  const newer = (had, x) => !had || (x.x > 1 && !(had.x > 1)) || ((x.x > 1) === (had.x > 1) && (x.at || 0) > (had.at || 0));
+  for (const league of nvBestBoards(sp)) {
+    const B = NV_BOARDS.get(`${league}:0`), own = nvBook4(league);
+    if (!B || !own) continue;
+    for (const r of B.rows.values()) {
+      if ((r.starts && r.starts <= now) || nvLong(league, r) || nvOut(league, r)) continue;
+      const legs = r.legs || [], who = String(r.player || '');
+      if (legs.length !== 2 || !who || who.includes(' + ') || ['mates', 'mate', 'game'].includes(r.kind)) continue;
+      if (!legs.every(L => props.has(L.stat) && Number.isFinite(Number(L.line)) && !SYNTH.owner(L))) continue;
+      const s = SYNTH.sig(nvNorm, who, r.starts, legs), f = nvServe(league, r, true), at = Math.round((r.at || 0) * 1000);
+      const books = {};
+      if (r.slip_x > 1) books[own] = { x: r.slip_x, at, ids: own === 'novig' ? legs.map(L => L.id) : undefined, combo: r.combo, url: r.url };
+      for (const [b, e] of Object.entries(f.books || {})) if (e.x > 1 || e.why) books[b] = e;
+      const e = by.get(s) || { sig: s, books: {}, rows: [] };
+      if (!e.legs || at > (e.at || 0)) Object.assign(e, { player: who, team: r.team || '', starts: r.starts || 0, legs: f.legs, j: f.j, at, gtd: f.gtd || null });
+      for (const [b, x] of Object.entries(books)) if (newer(e.books[b], x)) e.books[b] = x;
+      e.rows.push({ league, key: r.key });
+      by.set(s, e);
+    }
+  }
+  for (const [s, m] of NV_SYNTH) {
+    if (m.sport !== sport || (m.starts && m.starts <= now)) continue;
+    const e = by.get(s);
+    if (e) { for (const [b, x] of Object.entries(m.books || {})) if (newer(e.books[b], x)) e.books[b] = x; }
+    else by.set(s, { sig: s, player: m.player, team: m.team || '', starts: m.starts || 0, legs: m.legs, j: null, books: Object.assign({}, m.books), rows: [], fetched: true });
+  }
+  return [...by.values()];
+}
+const nvSynthPairs = (sport, now) => SYNTH.pairs(nvSynthEntries(sport, now), { norm: nvNorm, now, oldMs: NV_BEST_OLD_H * 3600e3 });
+// The Fetches: pairs queued and asked one after another (both pieces at once, on all four books), so a run goes on with
+// the phone locked, as Compare's rescans do. One at a time with Fetch PM (NV_BFETCH), and the scans make way (nvHold).
+let NV_SYNTH_RUN = null;   // { sport, items: [pair key], i, cur, ok, fail, why: [], started, done, stop, acct }
+const NV_SYNTH_MAX = 20;
+function nvSynthState() {
+  const R = NV_SYNTH_RUN;
+  if (!R || (R.done && Date.now() - R.done > 10 * 60000)) return null;
+  return { sport: R.sport, total: R.items.length, i: R.i, ok: R.ok, fail: R.fail, why: R.why.slice(-3), cur: R.cur, done: R.done || null,
+           queued: R.done ? [] : R.items.slice(R.i + (R.cur ? 1 : 0)), by: KA.count() && R.acct ? KA.nameOf(R.acct.id) : null };
+}
+function nvSynthNext() {
+  const R = NV_SYNTH_RUN;
+  if (!R || R.done) return;
+  if (R.stop || R.i >= R.items.length) { R.done = Date.now(); R.cur = null; console.log(`[synth] ${R.ok} fetched, ${R.fail} not${R.stop ? ' (stopped)' : ''}`); return; }
+  if (NV_BFETCH) { R.cur = null; return setTimeout(nvSynthNext, 2000); }   // a Fetch PM goes first
+  const key = R.items[R.i];
+  R.cur = key;
+  nvSynthFetch(R.sport, key, R.acct, why => {
+    if (why) { R.fail++; R.why.push(why); } else R.ok++;
+    R.i++; R.cur = null;
+    setTimeout(nvSynthNext, 300);
+  });
+}
+// One pair's two pieces, each asked of every book (scan_books.py, as Fetch PM asks the other books: by the player's
+// name, stat, line and side). done(why or null).
+function nvSynthFetch(sport, key, acct, done) {
+  const P = nvSynthPairs(sport, Date.now()).find(p => p.key === key);
+  if (!P) return done('that pair is no longer listed');
+  if (P.starts && P.starts <= Date.now()) return done('the game has started');
+  const PE = nvPriceEnv(acct), env = PE && PE.env;
+  if (!env) return done('no key of the group can be read: add one again on the Group page');
+  const ask = NV_BOOKS4.filter(b => !(KA.count() > 0 && !PE.p && b === 'polymarket'));
+  NV_BFETCH = 'synth|' + key;
+  nvHold(true);
+  const procs = [];
+  let over = false;
+  const end = why => { if (over) return; over = true; clearTimeout(timer); procs.forEach(p => { try { p.kill(); } catch (_) {} }); NV_BFETCH = null; nvHold(false); done(why); };
+  const timer = setTimeout(() => end('the books did not answer'), NV_HOLD_MS + 100 * 1000);
+  const run = piece => new Promise(ok => {
+    const row = { player: P.player, team: P.team, starts: P.starts, legs: piece.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: SYNTH.sideOf(L) })) };
+    let out = '', err = '', proc;
+    try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'], env }); }
+    catch (e) { return ok({ piece, row, err: 'could not start: ' + e.message }); }
+    procs.push(proc);
+    proc.stdout.on('data', c => { out += c; });
+    proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
+    proc.on('error', e => ok({ piece, row, err: 'could not start: ' + e.message }));
+    proc.on('close', () => { let r = null; try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ } ok(r && r.books ? { piece, row, r } : { piece, row, err: err.trim().split('\n').pop() || 'no answer' }); });
+    proc.stdin.on('error', () => {});
+    // book "synth": no book's own markets are on these legs, so every book is looked up by name
+    proc.stdin.end(JSON.stringify({ row, book: 'synth', league: sport, ask }));
+  });
+  setTimeout(() => {
+    if (over) return;
+    Promise.all([P.a, P.b].map(run)).then(outs => {
+      if (over) return;
+      const whys = [];
+      for (const o of outs) {
+        if (!o.r) { whys.push(o.err); continue; }
+        const m = NV_SYNTH.get(o.piece.sig) || { sport, player: P.player, team: P.team, starts: P.starts, legs: o.row.legs, books: {} };
+        for (const b of ask) {
+          const e = o.r.books[b];
+          if (!e) continue;
+          const at = Math.round((e.at || Date.now() / 1000) * 1000);
+          if (e.x > 1) m.books[b] = { x: e.x, at, ids: e.ids, combo: e.combo, url: e.url };
+          else if (!(e.soft && m.books[b] && m.books[b].x > 1)) m.books[b] = Object.assign({ why: String(e.why || 'no price').slice(0, 200), at }, e.again ? { again: true } : {});
+        }
+        NV_SYNTH.set(o.piece.sig, m); NV_SYNTH_DIRTY = true;
+        console.log(`[synth] ${P.player} ${o.row.legs.map(L => `${L.side} ${L.line} ${L.stat}`).join(' + ')}: ` +
+          ask.map(b => b + ' = ' + (o.r.books[b] ? (o.r.books[b].x > 1 ? o.r.books[b].x.toFixed(2) + 'x' : String(o.r.books[b].why || 'no price')) : 'no answer')).join(' | '));
+      }
+      end(whys.length === outs.length ? `${P.player}: ${whys[0]}` : null);
+    }).catch(e => end('the fetch stopped: ' + String((e && e.message) || e).slice(0, 160)));
+  }, NV_HOLD_MS);
+}
+app.get('/api/nba/synth', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!NV_SCAN_KEY) return res.status(503).json({ error: 'scanner off' });
+  const sc = nvCheck(req, 'scan');
+  if (!sc.ok) return nvDeny(res, sc);
+  const kc = nvCheck(req, 'kalshi');
+  if (!kc.ok) return nvDeny(res, kc);
+  const sport = nvSynthStats(req.query.sport) ? req.query.sport : 'nba', now = Date.now();
+  nvOutRefresh();
+  const piece = x => ({ sig: x.sig, side: x.side, have: x.have, j: x.j, fair: x.fair, legs: x.legs,
+    books: Object.fromEntries(Object.entries(x.books).map(([b, e]) => [b, e.x > 1 ? { x: e.x, at: e.at, link: nvSynthLink(b, e) } : { why: e.why, at: e.at, again: e.again || undefined }])),
+    best: x.best ? { book: x.best.book, x: x.best.x, at: x.best.at, link: nvSynthLink(x.best.book, x.best) } : null });
+  const rows = nvSynthPairs(sport, now).map(p => Object.assign({}, p, { a: piece(p.a), b: piece(p.b) }));
+  res.json({ now, sport, books: NV_BOOKS4.filter(b => nvBestOf(NV_BEST[sport], b).length), rows, run: nvSynthState(), oldH: NV_BEST_OLD_H });
+});
+// POST /api/nba/synth-fetch { sport, keys: [pair key] } queues pairs (a run already going takes them at its end);
+// { stop: true } ends the run after the pair being asked. The same passcodes as Fetch PM.
+app.post('/api/nba/synth-fetch', (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const k0 = nvCheck(req, 'kalshi'), kc = k0.ok ? k0 : nvCheck(req, 'kalshi', false, 'X-Kalshi-Peek');
+  if (!kc.ok) return nvDeny(res, kc);
+  const b = req.body || {}, acct = kc.acct || KA.owner;
+  if (b.stop) { if (NV_SYNTH_RUN && !NV_SYNTH_RUN.done) NV_SYNTH_RUN.stop = true; return res.json({ run: nvSynthState() }); }
+  const sport = nvSynthStats(b.sport) ? b.sport : null;
+  const keys = Array.isArray(b.keys) ? b.keys.map(String).filter(k => k && k.length < 300).slice(0, NV_SYNTH_MAX) : [];
+  if (!sport || !keys.length) return res.status(400).json({ error: 'no pairs to fetch' });
+  const R = NV_SYNTH_RUN;
+  if (R && !R.done && R.sport === sport) {
+    const have = new Set(R.items.slice(R.i));
+    for (const k of keys) if (!have.has(k) && R.items.length - R.i < NV_SYNTH_MAX) R.items.push(k);
+    return res.json({ run: nvSynthState() });
+  }
+  if (R && !R.done) return res.status(409).json({ error: `Synth is fetching ${R.sport.toUpperCase()} pairs: wait for it or stop it` });
+  NV_SYNTH_RUN = { sport, items: [...new Set(keys)], i: 0, cur: null, ok: 0, fail: 0, why: [], started: Date.now(), done: 0, stop: false, acct };
+  nvSynthNext();
+  res.json({ run: nvSynthState() });
+});
+
 // The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
 const NV_ALL_BOARDS = ['nba', 'nfl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
 
