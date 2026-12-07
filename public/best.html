@@ -183,6 +183,7 @@
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <select id="build" title="Show one build (a kind of SGP): every book builds the same list on its NBA scan" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"></select>
+  <select id="side" title="NBA player props: Overs, Unders or both (Max, 12-7: Unders on Kalshi, ProphetX and Novig's two-player builds)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"><option value="">Overs + Unders</option><option value="over">Overs</option><option value="under">Unders</option></select>
   <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
   <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
@@ -595,7 +596,7 @@ function render() {
   // one card a player, his best slip's EV on it; cards by their best EV
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
-    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!BUILD || SPORT !== "nba" || c.build === BUILD) && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!BUILD || SPORT !== "nba" || c.build === BUILD) && (!SIDE || SPORT !== "nba" || sideOf(c) === SIDE) && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
   setLines(S.rows.filter(c => c._best && c._best.ev > 0));
@@ -847,7 +848,13 @@ let BUILD = "";
 const bsel = document.getElementById("build");
 bsel.innerHTML = `<option value="">All builds</option>` + NBA_BUILDS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
 bsel.onchange = () => { BUILD = bsel.value; render(); };
-const buildShown = () => { bsel.style.display = SPORT === "nba" ? "" : "none"; };
+// Overs or Unders (Max, 12-7: NBA player-prop Unders, "push to combined tab too"): a slip whose every leg is an Under
+// (or a No) is an Under slip; anything else (an Over + Over, a prop's Under with a line) shows under Overs.
+let SIDE = "";
+const sideOf = c => (Array.isArray(c.legs) && c.legs.length && c.legs.every(L => L && (L.side === "under" || L.yes === false))) ? "under" : "over";
+const ssel = document.getElementById("side");
+ssel.onchange = () => { SIDE = ssel.value; render(); };
+const buildShown = () => { bsel.style.display = ssel.style.display = SPORT === "nba" ? "" : "none"; };
 buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +

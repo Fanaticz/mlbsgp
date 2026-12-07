@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-07 session (Compare: Overs / Unders)
+
+(Max, 12-7, of the NBA player-prop Unders below: "Yes. Push to combined tab too")
+
+Compare (the combined tab) already lists an Under + Under slip as its own line beside its Over + Over: the server
+matches books' slips by player, stat, line and side (`nvSlipSig`), and the page writes an Under leg as one.
+
+- `public/best.html`: an **Overs + Unders / Overs / Unders** menu beside the build menu (`#side`, `SIDE`, `sideOf`),
+  NBA only. A slip whose every leg is an Under (or a No) is an Under slip; a prop's Under with a game line (the best
+  players' builds) stays under Overs, as it was built before the Unders.
+- `CLAUDE.md`: the new check in the Kalshi / Compare row.
+
+**Checked:** `node scripts/compare_unders_check.js` (new: Chromium on fixture rows, no server; ALL PASS),
+`compare_line_cap_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js` (all pass). **Not checked:** Compare with real
+Under slips from a live pass.
+
 ## 2026-12-07 session (NBA player props: Unders on Kalshi, ProphetX and Novig)
 
 (Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px. not for poly (yet). should be same
