@@ -269,13 +269,9 @@ function embed(S, board, row, extra) {
   const drop = S.betDrop > 0 ? Math.max(up(row.slip_x * (1 - S.betDrop / 100)), floor) : 0;
   const down = drop > 1 && floor > 1 && row.slip_x > drop ? drop : 0;
   // The game, always (gameName): the caller's, else what the row itself says. The team alone only when neither does.
-  const game = extra.game || gameName(row);
-  const where = [game || row.team, day, when].filter(Boolean).join(' · ');
+  const where = [extra.game || gameName(row) || row.team, day, when].filter(Boolean).join(' · ');
   return {
-    // The game in the heading too, after the legs (Max, 12-7: "Let's add the game to the slips"): the heading is the
-    // line a phone's notification shows. Left off a slip on a game's own lines, whose legs already name the teams,
-    // and off one whose game is not known (the team alone says too little there).
-    title: `${head}${heading(row)}${game && !isGame(row.player) ? ' · ' + game : ''} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
+    title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
     url,
     color: extra.test || extra.gone ? 0x8a8f98 : row.ev >= 0.10 ? 0x2ecc71 : 0xf1c40f,
     description: [

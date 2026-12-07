@@ -1,18 +1,5 @@
 # Changes
 
-## 2026-12-07 session (Discord titles: the game in the heading)
-
-(Max, 12-7: "Let's add the game to the slips")
-
-`novigAlerts.js` `embed()`: the heading (the line a phone's notification shows) now has the game after the legs,
-"Darnold 3+ passing TDs, Shaheed anytime touchdown · DAL @ SEA · 8.05x · +4.3%", on every book and sport. It is the
-same game the last line of the message already had (`gameName`, or the caller's). Left off a slip on a game's own
-lines, whose legs already name the teams, and off a slip whose game is not known (the line under it still has the team).
-
-**Checked:** `node scripts/novig_alerts_check.js` (all checks passed): the two Novig headings now end in "MEM @ DAL",
-and two new cases (a Kalshi stack by Kalshi's game code; a college game-line slip without the game twice).
-**Not checked:** a live post to Discord. Read as the Discord alerts' heading; the boards' own slips are unchanged.
-
 ## 2026-12-07 session (Discord titles: one rule on every book and sport)
 
 (Max, 12-7: "Do all the books", "And all sports", after the stack titles of 12-6 and this morning.)
