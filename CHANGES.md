@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-07 session (Discord slip: no wide-book note)
+
+(Max, 12-7: "Remove \"a leg sits on a wide book, rough fair value\" from discord slip".) `novigAlerts.js`, the
+message's `notes`: the line "A leg sits on a wide book: rough fair value." is gone. Nothing else changed: a rough row
+is still alerted or not by `ALERT_ROUGH` as before, and the other notes (modelled fair value, game-time decision,
+moved since sent) stay.
+- Checked: `node scripts/novig_alerts_check.js`.
+- Not checked: a real message in the Discord channel.
+
 ## 2026-12-07 session (NFL 1Q / 1H: quarters, halves and the team to score first)
 
 (Max, 12-7, with screenshots of "SEA 1H o13.5 + SEA first TD" and "SEA 1H o13.5 + SEA 1H -3.5": "can we also model

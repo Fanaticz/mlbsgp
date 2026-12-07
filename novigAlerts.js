@@ -256,7 +256,6 @@ function embed(S, board, row, extra) {
   const notes = [
     was ? `Same slip as sent <t:${Math.floor(was.at / 1000)}:R>, not a new one. ` + moved.join(' · ') : '',
     row.model ? 'Fair value modelled from the main line, not read off a book.' : '',
-    row.rough ? 'A leg sits on a wide book: rough fair value.' : '',
     row.gtd ? `Game-time decision: ${row.gtd}` : '',
   ].filter(Boolean);
   // "Bet down to" (11-30, asked in the channel: the price moves a little between the post and the bet, so
