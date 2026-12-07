@@ -125,7 +125,11 @@ QB_MIN_ATT = 10  # fewer pass attempts: a relief appearance, not a game of his
 PAIRS = (("rec_yds", "yds", "rec"), ("rec_td", "rec", "td"), ("yds_td", "yds", "td"))
 QB_PAIRS = (("att_cmp", "att", "cmp"), ("att_pyds", "pyds", "att"), ("cmp_pyds", "pyds", "cmp"),
             ("att_ptd", "att", "ptd"), ("cmp_ptd", "cmp", "ptd"), ("pyds_ptd", "pyds", "ptd"),
-            ("ryds_td", "ryds", "td"), ("pyds_ryds", "pyds", "ryds"))
+            ("ryds_td", "ryds", "td"), ("pyds_ryds", "pyds", "ryds"),
+            # Interceptions thrown (Max, 12-7: "havent seen any QB interceptions"): his INTs against his
+            # other passing props. INTs are the count kept as it is (1+ most weeks it happens at all).
+            ("att_int", "att", "int"), ("cmp_int", "cmp", "int"), ("pyds_int", "pyds", "int"),
+            ("ptd_int", "ptd", "int"))
 # Running backs, on top of PAIRS. rry = rushing + receiving yards.
 RUSH_PAIRS = (("ryds_td", "ryds", "td"), ("rry_td", "rry", "td"), ("car_td", "car", "td"),
               ("ryds_rec", "ryds", "rec"), ("ryds_yds", "ryds", "yds"))

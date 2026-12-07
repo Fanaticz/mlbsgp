@@ -47,7 +47,7 @@ NAME = {"novig": "Novig", "kalshi": "Kalshi", "polymarket": "Polymarket", "proph
 PROPS = ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra", "stl", "blk", "stk")   # one player's NBA props, by every script's own code
 NFL_PROPS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry")   # NFL player props, the same
 WORD_NFL = {"rec": "receptions", "yds": "receiving yards", "td": "touchdowns", "att": "pass attempts", "cmp": "completions",
-            "pyds": "passing yards", "ptd": "passing TDs", "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards"}
+            "pyds": "passing yards", "ptd": "passing TDs", "int": "interceptions", "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards"}
 WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "PRA", "pr": "points + rebounds",
         "pa": "points + assists", "ra": "rebounds + assists", "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 SAME_GAME_MS = 12 * 3600 * 1000   # the books' start times for one game are within this (Kalshi's is worked out)

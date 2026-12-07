@@ -314,18 +314,21 @@ import sgp  # noqa: E402  joint, american, prob, load
 
 STATS = ("pts", "reb", "ast", "tpm")
 LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
-         "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD",
+         "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD", "int": "INT",
          "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
          "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST", "stl": "STL", "stk": "STL+BLK"}
 PAIRS = [("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm")]
-NFL_STATS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry")
+NFL_STATS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry", "int")
 NFL_PAIRS = {("rec", "yds"): "rec_yds", ("rec", "td"): "rec_td", ("yds", "td"): "yds_td",
              # quarterbacks (the data has these pairs for QBs only)
              ("att", "cmp"): "att_cmp", ("att", "pyds"): "att_pyds", ("cmp", "pyds"): "cmp_pyds",
              ("att", "ptd"): "att_ptd", ("cmp", "ptd"): "cmp_ptd", ("pyds", "ptd"): "pyds_ptd",
              # running backs, and a QB's rushing yards with his anytime TD. Novig won't
              # parlay carries with rushing yards, or rushing yards with rushing + receiving.
-             ("ryds", "td"): "ryds_td", ("rry", "td"): "rry_td", ("car", "td"): "car_td"}
+             ("ryds", "td"): "ryds_td", ("rry", "td"): "rry_td", ("car", "td"): "car_td",
+             # a QB's interceptions (Max, 12-7: "lets build some builds w/ those"): with his attempts (+0.25),
+             # completions (+0.12) and passing TDs (-0.19, so one Over and the other Under). Passing yards is about 0.
+             ("att", "int"): "att_int", ("cmp", "int"): "cmp_int", ("ptd", "int"): "ptd_int"}
 NFL_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_correlations.json")
 
 
@@ -1154,12 +1157,19 @@ def nfl_candidates(markets, by, a):
         ctx[p["athlete_id"]] = (p, main, starts)
         for x, y in NFL_PAIRS:
             r = nfl_r(p, x, y)
-            if x not in main or y not in main or r is None or r < a.min_r:
+            if x not in main or y not in main or r is None or abs(r) < a.min_r:
                 continue
+            # A pair that goes against itself (passing TDs and interceptions, -0.19) is asked one Over and the
+            # other Under, both ways, at |r|: Unders, so only with them on.
+            flip = -1 if r < 0 else 1
+            if flip < 0 and not a.unders:
+                continue
+            r = abs(r)
             for side in (1, -1) if a.unders else (1,):   # Under + Under at the same r
-                if side < 0 and any(main[s]["line"] < 1 for s in (x, y) if s not in ("td", "ptd")):
+                sides = {x: side, y: side * flip}
+                if any(main[s]["line"] < 1 for s in (x, y) if sides[s] < 0 and s not in ("td", "ptd", "int")):
                     continue   # U0.5 receptions is U any yards: one leg, not two
-                la, lb = leg(x, main[x], side), leg(y, main[y], side)
+                la, lb = leg(x, main[x], sides[x]), leg(y, main[y], sides[y])
                 j = sgp.joint(r, la["p"], lb["p"])
                 out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
                             "team": p.get("team_abbr") or "", "starts": starts, "legs": [la, lb],

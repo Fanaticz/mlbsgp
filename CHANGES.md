@@ -1,5 +1,51 @@
 # Changes
 
+## 2026-12-07 session (NFL: QB interceptions on every board)
+
+(Max, 12-7: "havent seen any QB interceptions as well", then "you mean all 4 books? lets build some builds w/ those.")
+No board read a QB's interceptions. All four books list them today: Novig `INTERCEPTIONS_THROWN`, Kalshi
+`KXNFLPASSINT`, Polymarket `football_player_interceptions_thrown`, ProphetX `player_interceptions_thrown`
+("… Interceptions Thrown").
+- The r's. `scripts/nfl_fetch_correlations.py`: four more QB pairs (`QB_PAIRS`: `att_int`, `cmp_int`, `pyds_int`,
+  `ptd_int`), from the interceptions the ESPN game logs already gave it. Shrunk, over 62 QBs: attempts + INT +0.25
+  (0.22 to 0.27), completions + INT +0.12, passing yards + INT 0.00, passing TDs + INT -0.19.
+  `scripts/nfl_stack_correlations.py`: interceptions at 1+ against the game lines (`GAME`, `COLS`, `FIXED`), from
+  nflverse's `passing_interceptions`. 1+ INT goes with the other team: covering -0.37 (-0.44 as an underdog), winning
+  -0.40, his team total -0.29, the first half's spread and leader about -0.31; the total about 0. Nothing else in
+  that file moved by more than 0.02 (two WR receiving-yards rows, from this week's games).
+- `scan.py`: `int` in `NFL_STATS`, `LABEL` ("INT"), `NFL_PAIRS` (attempts, completions and passing TDs with INT). A
+  pair with a negative r (passing TDs + INT) is now asked one Over and the other Under, both ways, at |r|
+  (`nfl_candidates`), and only with Unders on. "U0.5 INT" is a real leg, so it is not dropped as U0.5 receptions is.
+- `scan_kalshi.py` (and through it Polymarket and ProphetX): `KXNFLPASSINT` in `NFL_SERIES`, "interceptions" in the
+  leg words, the same Over + Under for a negative pair in `nfl_candidates`. An interception pair is asked at |r| 0.15
+  (`INT_MIN_R`, the Novig board's floor), not these boards' 0.25, which would have left only some QBs' attempts + INT.
+- `novig.py` `NFL_TYPES`, `scan_polymarket.py` `NFL_TYPES` and leg words, `scan_prophetx.py` `NFL_SUB`,
+  `scan_books.py` leg words. The Kalshi and Polymarket live feeds read these same maps.
+- The game-lines boards (Novig's lines, `nflline`) and the three-leg boards need no code: they take every stat with
+  a row in the data, so they ask 1+ INT with the other team covering or winning, and no INT with his own team, once
+  the data has the rows. The three-leg boards keep to positive r's (attempts + INT with a line).
+- Pages: "INT" in `public/nba_scan.html` (stat labels, Kalshi series), `server.js` `NV_KSTAT`, `public/synth.html`,
+  `public/utils/legtext.js` ("interceptions" reads "INT", ordered after PASS TD), `legFair.js` `STATS`.
+- The data files are not committed by hand: the daily job (`refresh-data.yml`) writes them. It was started by hand
+  after this push, so the boards have the new rows today.
+
+**Checked:**
+- Both correlation scripts run in full to the scratchpad, numbers above.
+- Today's DAL @ SEA built off the live books (no quotes asked, the new data): the Novig board makes 10 INT slips
+  (Dak 37+ attempts + 1+ INT r 0.27; Darnold under 2 passing TDs + 1+ INT r 0.18; and their Unders), the Kalshi board
+  the same 10.
+- `python -m py_compile` on every script; `python3 scripts/nfl_q1_check.py`, `node scripts/leg_fair_check.js`,
+  `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py`, `node scripts/kalshi_group_check.js`,
+  `node scripts/kalshi_group_e2e.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/synth_check.js`,
+  `python3 scripts/poly_week_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js`,
+  `python3 scripts/poly_live_check.py`, `python3 scripts/kalshi_live_check.py`, `node scripts/poly_adopt_e2e.js`,
+  `node scripts/bet_refused_check.js`: all PASS (`bet_refused_check` failed once straight after `npm ci` and passed
+  twice after, as on the unchanged code).
+
+**Not checked:** a quote on any book for an INT slip (no keys here): whether Kalshi, Polymarket and ProphetX will
+make these combos, and at what price. Polymarket and ProphetX were built only through the Kalshi code they share.
+The lines boards' INT slips were not built here (they need the data file on the server).
+
 ## 2026-12-07 session (NFL 1Q + first TD: both books' fair values combined)
 
 (Max, 12-7: "can you use the FV of the 2 books combined at least?") Each leg of the NFL 1Q + first TD board was the

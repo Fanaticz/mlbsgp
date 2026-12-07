@@ -121,7 +121,9 @@ HOST = os.environ.get("KALSHI_HOST", "https://api.elections.kalshi.com")
 API = "/trade-api/v2"
 SERIES = {"KXNBAPTS": "pts", "KXNBAREB": "reb", "KXNBAAST": "ast", "KXNBA3PT": "tpm"}
 NFL_SERIES = {"KXNFLREC": "rec", "KXNFLRECYDS": "yds", "KXNFLTD": "td", "KXNFLPASSATT": "att", "KXNFLPASSCOMP": "cmp",
-              "KXNFLPASSYDS": "pyds", "KXNFLPASSTDS": "ptd", "KXNFLRSHATT": "car", "KXNFLRSHYDS": "ryds", "KXNFLRRYDS": "rry"}
+              "KXNFLPASSYDS": "pyds", "KXNFLPASSTDS": "ptd", "KXNFLRSHATT": "car", "KXNFLRSHYDS": "ryds", "KXNFLRRYDS": "rry",
+              "KXNFLPASSINT": "int"}   # a QB's interceptions (Max, 12-7)
+INT_MIN_R = 0.15   # a QB's interceptions with his other props: the smallest |r| asked (nfl_candidates)
 # Steals, blocks and steals + blocks ("stk"): the Steals + Blocks board (--league nbastk; Max, 12-1).
 STOCK_SERIES = {"KXNBASTL": "stl", "KXNBABLK": "blk", "KXNBASTOCK": "stk"}
 PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
@@ -557,7 +559,7 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
 
 
 WORD = {"dd": "double-double", "pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "rec": "receptions", "yds": "receiving yards",
-        "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards", "ptd": "passing TDs",
+        "td": "touchdowns", "att": "pass attempts", "cmp": "completions", "pyds": "passing yards", "ptd": "passing TDs", "int": "interceptions",
         "car": "carries", "ryds": "rushing yards", "rry": "rush + rec yards", "pra": "pts + reb + ast",
         "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 
@@ -669,11 +671,18 @@ def nfl_candidates(a):
             if x not in legs or y not in legs:
                 continue
             r = scan.nfl_r(p, x, y)
-            if r is None or r < a.min_r:
+            # A QB's interceptions go with his other props at 0.12 to 0.27 (attempts +0.25, passing TDs -0.19): asked
+            # at the Novig board's 0.15, not this board's 0.25, which would leave almost none (Max, 12-7: "lets build
+            # some builds w/ those").
+            if r is None or abs(r) < (min(a.min_r, INT_MIN_R) if "int" in (x, y) else a.min_r):
+                continue
+            if r < 0:   # goes against itself (passing TDs and interceptions): Yes + No both ways, at |r|
+                if a.unders:
+                    out += [nfl_row(a, p, info, legs[x][i], legs[y][1 - i], -r) for i in (0, 1)]
                 continue
             out.append(nfl_row(a, p, info, legs[x][0], legs[y][0], r))
             # Under 1 reception is under any yards: one leg, not two
-            if a.unders and not any(legs[s][0]["line"] < 1 for s in (x, y) if s not in ("td", "ptd")):
+            if a.unders and not any(legs[s][0]["line"] < 1 for s in (x, y) if s not in ("td", "ptd", "int")):
                 out.append(nfl_row(a, p, info, legs[x][1], legs[y][1], r))
     for ps in teams.values():
         qbs = [x for x in ps if x[0]["group"] == "QB"]

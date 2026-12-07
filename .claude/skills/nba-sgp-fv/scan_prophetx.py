@@ -143,7 +143,8 @@ NFL_SUB = {"player_total_receptions": ("rec", " Total Receptions"), "player_tota
            "to_score_a_touchdown": ("td", " To Score a Touchdown"), "player_total_passing_attempts": ("att", " Total Passing Attempts"),
            "player_total_pass_completions": ("cmp", " Total Pass Completions"), "player_total_passing_yards": ("pyds", " Passing Yards"),
            "player_total_passing_touchdowns": ("ptd", " Total Passing Touchdowns"), "player_total_rushing_attempts": ("car", " Total Rushing Attempts"),
-           "player_total_rushing_yards": ("ryds", " Rushing Yards"), "player_total_rushing_receiving_yards": ("rry", " Total Rushing & Receiving Yards")}
+           "player_total_rushing_yards": ("ryds", " Rushing Yards"), "player_total_rushing_receiving_yards": ("rry", " Total Rushing & Receiving Yards"),
+           "player_interceptions_thrown": ("int", " Interceptions Thrown")}   # a QB's interceptions (Max, 12-7)
 # A first-half moneyline is left out, as on the Kalshi boards' Novig side: a tie at the half settles it differently from book to book.
 NFL_GAME_SUB = {"spread": "cover", "total": "over", "team_total_points": "tt", "moneyline": "win",
                 "first_half_spread": "h1cover", "first_half_total": "h1over"}

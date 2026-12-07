@@ -19,7 +19,7 @@
 const MOVE = 0.0005;       // under this a leg is the same price (rounding)
 const KELLY = 0.25;        // the rows' own quarter Kelly (scan.finish, scan_kalshi.finish)
 const STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk',
-  'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'rry', 'g', 'sog']);
+  'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'int', 'rry', 'g', 'sog']);
 
 const norm = name => String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '')
   .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !/^(jr|sr|ii|iii|iv|v)$/.test(w)).join(' ');

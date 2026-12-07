@@ -12,7 +12,7 @@
   var WORD = [["pts + reb + ast", "PRA"], ["rush + rec yards", "RUSH+REC YDS"], ["steals + blocks", "STL+BLK"], ["receiving yards", "YDS"],
     ["passing yards", "PASS YDS"], ["rushing yards", "RUSH YDS"], ["pass attempts", "PASS ATT"], ["passing TDs", "PASS TD"], ["passing TD", "PASS TD"],
     ["pass yards", "PASS YDS"], ["rec yards", "YDS"], ["rush yards", "RUSH YDS"], ["pass att", "PASS ATT"], ["pass TD", "PASS TD"],
-    ["completions", "CMP"], ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"],
+    ["interceptions", "INT"], ["completions", "CMP"], ["receptions", "REC"], ["touchdowns", "TD"], ["pts + reb", "PTS+REB"], ["pts + ast", "PTS+AST"], ["reb + ast", "REB+AST"],
     ["carries", "CAR"], ["rebounds", "REB"], ["assists", "AST"], ["points", "PTS"], ["threes", "3PM"], ["steals", "STL"], ["blocks", "BLK"],
     // NHL: Kalshi's "1+ goal", "1+ assist", "2+ points" read as Novig's "1+ G", "1+ AST", "2+ PTS" (Max, 12-4, Compare's
     // Snuggerud + Holloway card: "Snuggerud 1+ goal · Holloway 1+ assist" over "Holloway 1+ AST · Snuggerud 1+ G": "Consistency
@@ -48,7 +48,7 @@
   // the game's lines. Legs of the same rank keep their order.
   // NHL's goal comes before its points and assists, so a goal with a linemate's assist reads "Snuggerud 1+ G · Holloway 1+ AST"
   // from either book.
-  var ORDER = ["PASS ATT", "CMP", "PASS YDS", "PASS TD", "CAR", "RUSH YDS", "RUSH+REC YDS", "REC", "YDS", "TD",
+  var ORDER = ["PASS ATT", "CMP", "PASS YDS", "PASS TD", "INT", "CAR", "RUSH YDS", "RUSH+REC YDS", "REC", "YDS", "TD",
     "G", "SOG", "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
   var NAME = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ /, NAMED = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ (?=\S*\d)/;
   function rank(t) {

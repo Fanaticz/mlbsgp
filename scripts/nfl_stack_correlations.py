@@ -118,12 +118,12 @@ SIM_GAMES = 100_000  # made-up games a fit is solved on (fit_groups)
 KEEP = (0.08, 0.92)  # a group counts when each leg hit in this share of its games
 
 # stat -> nflverse column(s)
-COLS = {"att": ("attempts",), "cmp": ("completions",), "pyds": ("passing_yards",), "ptd": ("passing_tds",),
+COLS = {"att": ("attempts",), "cmp": ("completions",), "pyds": ("passing_yards",), "ptd": ("passing_tds",), "int": ("passing_interceptions",),
         "car": ("carries",), "ryds": ("rushing_yards",), "rec": ("receptions",), "tgt": ("targets",),
         "yds": ("receiving_yards",), "td": ("rushing_tds", "receiving_tds"),
         "rry": ("rushing_yards", "receiving_yards")}
 # A leg's line inside a group: a fixed count, or the group's median.
-FIXED = {"td": 0.5, "ptd": 1.5, "over": 0.0, "cover": 0.0, "tt": 0.0,
+FIXED = {"td": 0.5, "int": 0.5, "ptd": 1.5, "over": 0.0, "cover": 0.0, "tt": 0.0,
          "win": 0.0, "h1over": 0.0, "h1cover": 0.0, "h1win": 0.0}
 # Passing TDs are also fitted at 3+. A good offence's main line is 2.5 (Purdy
 # 3+ at 35% against 2+ at 65%, 11-15), and the r fitted at 2+ said such a slip
@@ -138,7 +138,7 @@ STACKS = (("pyds", "yds", ("WR", "TE", "RB"), "tgt"), ("pyds", "rec", ("WR", "TE
           ("pyds", "ryds", ("RB",), "car"), ("att", "car", ("RB",), "car"), ("ptd", "td", ("RB",), "car"))
 # (stat, positions, role volume or None for the starting QB)
 GAME = (("pyds", ("QB",), None), ("ptd", ("QB",), None), ("att", ("QB",), None), ("cmp", ("QB",), None),
-        ("ryds", ("QB",), None),
+        ("ryds", ("QB",), None), ("int", ("QB",), None),   # interceptions thrown at 1+ (Max, 12-7)
         ("yds", ("WR", "TE", "RB"), "tgt"), ("rec", ("WR", "TE", "RB"), "tgt"), ("td", ("WR", "TE"), "tgt"),
         ("ryds", ("RB",), "car"), ("car", ("RB",), "car"), ("rry", ("RB",), "car"), ("td", ("RB",), "car"))
 LINES = ("over", "cover", "tt", "win", "h1over", "h1cover", "h1win")

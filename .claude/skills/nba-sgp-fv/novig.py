@@ -42,7 +42,8 @@ TYPES = {"pts": "POINTS", "reb": "REBOUNDS", "ast": "ASSISTS", "tpm": "THREE_POI
 NFL_TYPES = {"rec": "RECEPTIONS", "yds": "RECEIVING_YARDS", "td": "TOUCHDOWNS",
              "att": "PASSING_ATTEMPTS", "cmp": "PASSING_COMPLETIONS", "pyds": "PASSING_YARDS",
              "ptd": "PASSING_TOUCHDOWNS", "car": "RUSHING_ATTEMPTS", "ryds": "RUSHING_YARDS",
-             "rry": "RUSHING_AND_RECEIVING_YARDS"}
+             "rry": "RUSHING_AND_RECEIVING_YARDS",
+             "int": "INTERCEPTIONS_THROWN"}   # a QB's interceptions (Max, 12-7)
 # NHL skater props (scan.py --league nhl). Points and assists share the NBA's
 # market types, so they share its keys. Novig lists no blocked-shots market
 # for the NHL yet (11-12: PLAYER_GOALS, ASSISTS, POINTS, SHOTS_ON_GOAL,
