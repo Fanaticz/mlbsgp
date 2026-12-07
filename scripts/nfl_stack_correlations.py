@@ -141,6 +141,10 @@ GAME = (("pyds", ("QB",), None), ("ptd", ("QB",), None), ("att", ("QB",), None),
         ("ryds", ("QB",), None), ("int", ("QB",), None),   # interceptions thrown at 1+ (Max, 12-7)
         ("yds", ("WR", "TE", "RB"), "tgt"), ("rec", ("WR", "TE", "RB"), "tgt"), ("td", ("WR", "TE"), "tgt"),
         ("ryds", ("RB",), "car"), ("car", ("RB",), "car"), ("rry", ("RB",), "car"), ("td", ("RB",), "car"))
+# One QB's stat with the OTHER team's starting QB's (Max, 12-7, a slip of Darnold 2+ passing TDs with Dak 38+ attempts:
+# "qb TDs vs other team pass tempts"): when one throws touchdowns, the other team is behind and throws more. Fitted on
+# each QB's season of games against whoever started for the other side.
+VERSUS = (("ptd", "att"), ("pyds", "att"))
 LINES = ("over", "cover", "tt", "win", "h1over", "h1cover", "h1win")
 BANDED = ("win", "h1win")   # no closing number to cut at: fitted within bands of the closing spread
 # Lines whose r depends on whether his team is the underdog: one more fit per
@@ -270,18 +274,27 @@ def load(seasons: list[int], cache: str | None):
     return teams, lines
 
 
+def starters(teams):
+    """{(game_id, team): its starting QB}: the most attempts, at least QB_MIN_ATT."""
+    out = {}
+    for key, players in teams.items():
+        qbs = [p for p in players if p["pos"] == "QB" and p["att"] >= QB_MIN_ATT]
+        if qbs:
+            out[key] = max(qbs, key=lambda p: p["att"])
+    return out
+
+
 def groups_of(teams, lines):
     """Player-seasons with their games, each game carrying the team's starting
     QB's line and the game's lines: {(id, season): [row, ...]}."""
-    seasons = collections.defaultdict(list)
+    seasons, qbs = collections.defaultdict(list), starters(teams)
     for key, players in teams.items():
-        qbs = [p for p in players if p["pos"] == "QB" and p["att"] >= QB_MIN_ATT]
-        qb = max(qbs, key=lambda p: p["att"]) if qbs else None
+        qb = qbs.get(key)
         ln = lines.get(key)
         for p in players:
             if p["pos"] == "QB" and p is not qb:
                 continue
-            seasons[(p["id"], p["season"])].append({"p": p, "qb": qb, "ln": ln})
+            seasons[(p["id"], p["season"])].append({"p": p, "qb": qb, "ln": ln, "key": key})
     return seasons
 
 
@@ -549,6 +562,24 @@ def main() -> None:
                 for b in buckets(rows, EDGES[by], sx, sy, at=at):
                     stack.append({"qb": sx, "stat": sy, "pos": pos, "by": by, **extra, **b})
 
+    # One QB with the other team's starting QB (VERSUS): each QB-season's games against whoever started across from him
+    opp = {}
+    for (gid, team), q in starters(teams).items():
+        opp.setdefault(gid, {})[team] = q
+    versus = []
+    for sx, sy in VERSUS:
+        rows = []
+        for key, games in ps.items():
+            if games[0]["p"]["pos"] != "QB":
+                continue
+            d = [(g["qb"][sx], o[sy]) for g in games if g["qb"] is g["p"]
+                 for o in [next((q for t, q in opp.get(g["key"][0], {}).items() if t != g["key"][1]), None)] if o]
+            if len(d) >= MIN_GROUP:
+                rows.append((1.0, d))
+        for extra, at in ptd_lines(sx, sy):
+            for b in buckets(rows, (0.0,), sx, sy, at=at):
+                versus.append({"qb": sx, "opp": sy, "by": None, **extra, **b})
+
     game = []
     for sy, positions, by in GAME:
         for pos in positions:
@@ -604,6 +635,7 @@ def main() -> None:
                   "h1win": "his team leads at the half (ties left out)"},
         "stack": stack,
         "game": game,
+        "versus": versus,
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     write_json(args.out, payload, separators=(",", ":"))
@@ -620,6 +652,9 @@ def main() -> None:
     print("QB with a teammate (r, games, how often both hit; check: actual / model)")
     for b in stack:
         show(b, f"{b['qb']}{'@%g' % b['at'] if 'at' in b else ''}·{b['stat']} {b['pos']} {rng(b)} {b['by']}/g")
+    print("QB with the other team's QB")
+    for b in versus:
+        show(b, f"{b['qb']}{'@%g' % b['at'] if 'at' in b else ''}·other QB {b['opp']}")
     print("Prop with a game line")
     for b in game:
         show(b, f"{b['stat']}{'@%g' % b['at'] if 'at' in b else ''}·{b['line']} {b['pos']}" + (f" {rng(b)} {b['by']}/g" if b["by"] else "") + (f" {b['side']}" if b["side"] else ""))

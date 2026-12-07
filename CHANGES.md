@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-07 session (NFL: a QB's passing TDs with the other team's QB's attempts)
+
+(Max, 12-7, with a DraftKings slip of Dak 38+ attempts, SEA 1Q Over 6.5 and Darnold Over 1.5 passing TDs: "lets add
+bets like this", then "no, i just meant this type of build. qb TDs vs other team pass tempts", "i dont care about
+DK".) When one QB throws touchdowns, the other team is behind and throws more. No board paired the two QBs.
+- `scripts/nfl_stack_correlations.py`: new `VERSUS`, a `starters` helper (the team's most attempts, at least
+  `QB_MIN_ATT`) and a `versus` table in `public/data/nfl_stack_correlations.json`. Each QB-season's games are fitted
+  against whoever started for the other side, with the same `buckets` fit as the stacks (`groups_of` rows now carry
+  their game key). 2+ passing TDs with the other QB's attempts r +0.164 (se 0.030, 4,348 games); 3+ +0.154; his
+  passing yards with the other QB's attempts -0.026, so that pair is not asked. The data file was rewritten whole
+  by the script, as the daily job does, so it also takes this week's games (5,126 -> 5,150 team-games). Every r in
+  it moved a little.
+- `scan.py`: `STACK_VERSUS`, `VERSUS_MIN_R` (0.15, under the boards' floor, like the interceptions) and `versus_r`.
+  `nflx_candidates` (the Novig NFL stacks) asks each starter's passing TDs with the other starter's attempts, Over +
+  Over and Under + Under.
+- `scan_kalshi.nfl_candidates`: the same as Yes + Yes and No + No, for Kalshi's NFL board and, through it,
+  Polymarket's and ProphetX's. `nfl_order` reads a row's `order_r`; these carry 0.5, so a capped Sunday pass reaches
+  them instead of leaving them last at r 0.16.
+- Grading: the other QB's leg names him ("Prescott 37+ pass attempts"), and `boxScores.js` already reads a leg
+  by the last name in its text, in the row's game (`box_stack_check.js` passes).
+- Dry runs on 12-7 (no Bet, no quote): Kalshi's NFL board has "Darnold 2+ passing TDs · Prescott 37+ pass attempts"
+  (fair +192, legs 0.65 / 0.49), the reverse, and both Under + Unders. Novig's stack builder makes the same four,
+  "Darnold 2+ PASS TD · Prescott 37+ PASS ATT" joint 0.343.
+- The DraftKings slip itself, priced by hand: Dak 38+ attempts 43.6% (Novig), Darnold 2+ passing TDs 64.9% (Novig),
+  SEA 7+ first-quarter points about 50% (nflverse: no book lists it); r 0.30, 0.18, 0.17; joint 19.1% (+425), EV -4%
+  at the boosted +403. Not built: DraftKings has no NFL client here, and Max doesn't want one.
+
+Checked: new `python3 scripts/nfl_versus_check.py` (the data's r, the four slips, the other team's starter only, no
+yards pair, --no-unders, the order; ALL NFL VERSUS CHECKS PASS). Also `nfl_q1_check.py`, `kalshi_group_check.js`,
+`kalshi_shard_check.py`, `poly_adopt_e2e.js`, `poly_week_check.py`, `scan_hold_check.py`, `books_busy_check.py`,
+`leg_fair_check.js`, `leg_fair_check.py`, `box_stack_check.js` and `py_compile`.
+Not checked: a quote on any book for these slips (no keys here), whether makers price the two QBs' correlation, and
+a whole Novig pass (its scan asks Novig for quotes; only `nflx_candidates` was run).
+
 ## 2026-12-07 session (soccer Auto-scan: 48 hours ahead)
 
 (Max, 12-7: "for soccer, turn on a 48 hour look ahead.")

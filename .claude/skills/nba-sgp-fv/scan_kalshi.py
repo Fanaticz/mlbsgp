@@ -621,8 +621,9 @@ def nfl_on_team(p, info):
 
 def nfl_order(c):
     """The order slips are asked in, so a capped pass spends itself on the next day of games:
-    that day (US Eastern) first, and within it the highest r."""
-    return (int((c["starts"] / 1000 - 5 * 3600) // 86400), -c["r"])
+    that day (US Eastern) first, and within it the highest r. A QB with the other team's QB (r 0.16) is asked as if at
+    `order_r` 0.5, or a capped Sunday pass would never reach it."""
+    return (int((c["starts"] / 1000 - 5 * 3600) // 86400), -c.get("order_r", c["r"]))
 
 
 def nfl_row(a, p, info, la, lb, r, kind=None, **more):
@@ -710,6 +711,25 @@ def nfl_candidates(a):
                     unders += [nfl_row(a, p, info, named(ql[qs][i]), legs[ts][1 - i], -r, "stack") for i in (0, 1)]
             for mine in (overs, unders) if a.unders else (overs,):
                 out += sorted(mine, key=lambda c: -c["r"])[:a.per]
+    # a QB's passing with the other team's QB's (scan.STACK_VERSUS; Max, 12-7: "qb TDs vs other team pass tempts"):
+    # Yes + Yes and No + No, from scan.VERSUS_MIN_R (0.16 for 2+ passing TDs with the other QB's attempts)
+    starters = {k: max((x for x in ps if x[0]["group"] == "QB"), key=lambda x: x[0].get("att_mean") or 0)
+                for k, ps in teams.items() if any(x[0]["group"] == "QB" for x in ps)}
+    for (gm, team), (qb, info, ql) in starters.items():
+        other = next((v for (g2, t2), v in starters.items() if g2 == gm and t2 != team), None)
+        if not other:
+            continue
+        oq, _, ol = other
+        who, owho = qb["name"].split()[-1] + " ", oq["name"].split()[-1] + " "
+        for qs, os_ in scan.STACK_VERSUS:
+            if qs not in ql or os_ not in ol:
+                continue
+            r = scan.versus_r(S, qs, os_, scan.ptd_at(qs, ql[qs][0]["line"]))
+            if r is None or r < min(a.min_r, scan.VERSUS_MIN_R):
+                continue
+            out.append(nfl_row(a, qb, info, dict(ql[qs][0], text=who + ql[qs][0]["text"]), dict(ol[os_][0], text=owho + ol[os_][0]["text"]), r, "stack", order_r=0.5))
+            if a.unders:
+                out.append(nfl_row(a, qb, info, dict(ql[qs][1], text=who + ql[qs][1]["text"]), dict(ol[os_][1], text=owho + ol[os_][1]["text"]), r, "stack", order_r=0.5))
     out.sort(key=nfl_order)
     return (out[:a.max] if a.max else out), d
 

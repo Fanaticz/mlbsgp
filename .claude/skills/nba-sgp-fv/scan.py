@@ -1275,6 +1275,17 @@ STACK_MORE = (("pyds", "rec"), ("ptd", "yds"))
 # QB stat + his back's stat that go against each other (r by the back's
 # carries): asked Over + Under and Under + Over.
 STACK_AGAINST = (("att", "car"), ("pyds", "ryds"))
+# One QB's stat with the other team's QB's (Max, 12-7: "qb TDs vs other team pass tempts"): passing TDs 2+ with the
+# other QB's attempts goes at 0.16 (nflverse, 4,348 QB-games; his passing yards with them about 0). Asked Over + Over
+# and Under + Under, from VERSUS_MIN_R, under the boards' usual floor, as the interceptions are.
+STACK_VERSUS = (("ptd", "att"), ("pyds", "att"))
+VERSUS_MIN_R = 0.15
+
+
+def versus_r(S, qs, os_, at=None):
+    """The r of one QB's `qs` with the other team's QB's `os_` (nfl_stack_correlations.json, `versus`), at his
+    passing-TD line where it is one. None where the data file has none."""
+    return role_r(S.get("versus") or [], None, at=at, qb=qs, opp=os_)
 # Game lines a prop is asked with, and Novig's market type for each. "win" is
 # the moneyline; the h1 ones are the first half's total, spread and moneyline.
 LINE_TYPES = {"over": "TOTAL", "cover": "SPREAD", "win": "MONEY", "tt": "TEAM_TOTAL",
@@ -1585,7 +1596,7 @@ def nflx_candidates(a, game):
                 qbs = [x for x in ps if x[0]["group"] == "QB"]
                 if not qbs:
                     continue
-                qb, qmain, _ = max(qbs, key=lambda x: x[0].get("att_mean") or 0)
+                qb, qmain, qstart = max(qbs, key=lambda x: x[0].get("att_mean") or 0)
                 who = qb["name"].split()[-1] + " "
                 for p, main, starts in ps:
                     if p["group"] == "QB":
@@ -1604,6 +1615,18 @@ def nflx_candidates(a, game):
                     out += sorted(mine, key=lambda c: -c["r"])[:a.per]
                     if a.unders:   # his --per best with an Under in them, on top of the Overs
                         out += sorted(unders, key=lambda c: -c["r"])[:a.per]
+                # his passing with the other team's QB's (STACK_VERSUS): Over + Over, and Under + Under
+                them = [x for t, xs in sides.items() if t != team for x in xs if x[0]["group"] == "QB"]
+                if them:
+                    oq, omain, _ = max(them, key=lambda x: x[0].get("att_mean") or 0)
+                    owho = oq["name"].split()[-1] + " "
+                    for qs, os_ in STACK_VERSUS:
+                        r = versus_r(S, qs, os_, ptd_at(qs, qmain[qs]["line"]) if qs in qmain else None)
+                        if qs not in qmain or os_ not in omain or r is None or r < min(a.min_r, VERSUS_MIN_R):
+                            continue
+                        out.append(row(qb, qstart, prop_leg(qb, qs, qmain, who), prop_leg(oq, os_, omain, owho), r, "stack", 7))
+                        if a.unders:
+                            out.append(row(qb, qstart, prop_leg(qb, qs, qmain, who, -1), prop_leg(oq, os_, omain, owho, -1), r, "stack", 7))
                 continue
             side = side_of(ev, team)
             for p, main, starts in ps:

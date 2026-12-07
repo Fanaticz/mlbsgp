@@ -81,6 +81,11 @@ python3 scripts/poly_week_check.py
 # Expected final line: "ALL NFL Q1 CHECKS PASS"
 python3 scripts/nfl_q1_check.py
 
+# A QB's passing TDs with the other team's QB's attempts (scan.STACK_VERSUS, scan_kalshi.nfl_candidates): the data
+# file's r, Over + Over and Under + Under, the other team's starter only, the order a capped pass asks them in.
+# Made-up players, no network. Expected final line: "ALL NFL VERSUS CHECKS PASS"
+python3 scripts/nfl_versus_check.py
+
 # The paper account's rules, grading and routes (paperTrade.js, server.js /api/paper). PAPER_PG=postgres://...
 # adds its tables (scanDb.js paper_*): it makes and drops a database of its own there.
 # Expected final line: "ALL PAPER CHECKS PASS"
