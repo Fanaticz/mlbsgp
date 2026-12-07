@@ -51,6 +51,8 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
   ok(one(row(), { others: { novig: { x: 4.5, at: NOW } } }).took === 1, 'a better Novig price does not stop it (Novig is not auto-bet)');
   ok(one(row({ legs: [leg('goals', 0.5), leg('points', 20.5)] })).why === 'ungradable', 'a slip the box scores can\'t settle is passed');
   ok(one(row(), {}, { wide: true }).why === 'wide', 'the wide board is passed');
+  ok(one(row(), {}, { sport: 'nhl', board: 'kalshinhl' }).why === 'sport' && one(row(), {}, { sport: 'cfb', board: 'kalshicfb' }).why === 'sport', 'NHL and college football slips are not taken (12-7)');
+  ok(one(row(), {}, { sport: 'nfl', board: 'kalshinfl' }).took === 1, 'an NFL slip still is');
   const small = one(row({ ev: 0.051, slip_x: 11, fair_x: 11 / 1.051 }));
   ok(small.took === 0, 'a long slip just over its floor: passed (8% needed at 11x)');
 
@@ -152,7 +154,10 @@ const pass = (A, rows, o) => A.onPass(Object.assign({ board: 'kalshinba3', book:
     await A.grade(NOW); await sleep(5);
     ok(A.view(NOW).tickets.find(k => k.id === 'a').res === 'lost' && saved && JSON.parse(saved).regradedCodes, 'graded again: lost; and only once (marked in the file)');
     fs.writeFileSync(f, JSON.stringify(Object.assign(JSON.parse(saved), { tickets: [Object.assign({ id: 'c', note: 'a push, or a leg not found' }, base)] })));
-    ok(P.create({ box, file: f }).view(NOW).tickets[0].res === 'void', 'a later "leg not found" is left as it is'); GOT = {}; }
+    ok(P.create({ box, file: f }).view(NOW).tickets[0].res === 'void', 'a later "leg not found" is left as it is');
+    // 12-7: a file graded again for the team codes but not since the stack fix: its "leg not found" opens once more
+    fs.writeFileSync(f, JSON.stringify(Object.assign(JSON.parse(saved), { regradedStacks: undefined, tickets: [Object.assign({ id: 'd', note: 'a push, or a leg not found' }, base)] })));
+    ok(!P.create({ box, file: f }).view(NOW).tickets[0].res, 'a file from before the stack fix: its "leg not found" is open again, once'); GOT = {}; }
 
   // ---- 4. the server ----
   const ROOT = path.join(__dirname, '..'), STUB = path.join(__dirname, 'fixtures', 'kalshi_group_stub.py');

@@ -169,6 +169,16 @@ async function ungraded(lg) {
     WHERE res IS NULL AND lg = $1 AND starts < now() - interval '4 hours' AND starts > now() - interval '10 days' LIMIT 20000`, [lg]);
   return r.rows.map(s => ({ id: s.id, player: s.player, label: s.label || '', kind: s.kind || '', legs: s.legs || [], starts: Number(s.starts) }));
 }
+// Once (12-7): the slips put down as a push before boxScores.js read a stack's QB leg ("Rattler 22+ completions" on
+// the receiver's row) and a "1H" spread filed as a full game's. 988 NFL stacks, 263 three-leg stacks and 422 college
+// halves sat as pushes, most of them wins, so the scans' history read those slips as never winning. Graded again by
+// nvDbGrade: one graded after the cutoff is the new code's and is left alone.
+async function reopenPushes() {
+  if (!(await init())) return 0;
+  const r = await pool.query(`UPDATE slips SET res = NULL WHERE res = 'push' AND graded < '2026-12-08T00:00:00Z'
+    AND starts > now() - interval '10 days'`);
+  return r.rowCount || 0;
+}
 async function grade(list) {   // [{ id, res, note, got }]
   if (!list.length || !(await init())) return;
   await pool.query(`UPDATE slips s SET res = g.res, note = g.note, got = g.got, graded = now()
@@ -371,4 +381,4 @@ async function stats() {
     q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
   return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, ungraded, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

@@ -90,6 +90,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
+| Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | NBA EV tab, OCR, DK matching | `node scripts/nba_ev_formula_check.js`, `node scripts/nba_null_ev_sort_check.js`, `node scripts/nba_ocr_normalize_tests.js`, `python3 scripts/nba_dk_match_tests.py` |
 | The NBA builds list, Passer + scorer | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py` |

@@ -164,7 +164,7 @@ function render() {
   const R = S.rules;
   $("rules").innerHTML = [
     `After every <b>Kalshi or Polymarket</b> pass (Fetch, Auto-scan or Compare; one stopped part-way too), the rows it priced are put to these rules, and what clears them is a paper ticket at the price the pass quoted, after the fee. Nothing is bought. The account starts at <b>${d(R.bank0)}</b> and stakes in <b>$${R.unit} units</b>.`,
-    `<b>Passed over:</b> the wide board; a quote over ${R.freshMin} min old; a row the board hides (player out, a leg under the floor); a questionable player; a leg priced off a wide book or a shifted line; a game starting in under ${R.startMinMin} min or over ${R.startMaxH} h away; a payout outside ${R.minX}x–${R.maxX}x; a slip the box scores can't settle.`,
+    `<b>Passed over:</b> ${(R.offSports || []).length ? `every ${R.offSports.map(x => x.toUpperCase()).join(" and ")} slip (their +EV slips have won well under the model's chance so far); ` : ""}the wide board; a quote over ${R.freshMin} min old; a row the board hides (player out, a leg under the floor); a questionable player; a leg priced off a wide book or a shifted line; a game starting in under ${R.startMinMin} min or over ${R.startMaxH} h away; a payout outside ${R.minX}x–${R.maxX}x; a slip the box scores can't settle.`,
     `<b>Edge:</b> at least ${pct(R.evBase)} for two legs, ${pct(R.evPerLeg)} more for each leg past two, ${pct(R.evLong)} more for a payout over ${R.evLongX}x. Over ${pct(R.evMax)} is passed: the likelier story is a wrong fair value (a stale leg, news). If the other book paid more for the same slip in the last ${R.betterMin} min, it is taken there, not here.`,
     `<b>Limits:</b> one ticket per slip, ever, on either book. On one player in one game: ${R.perPlayer} tickets, and never the same stat and side twice. On one game: ${R.perGame} tickets and $${R.perGameRisk} open, across both books and every board. On one sport's day (the start's day in New York): ${Math.round(R.slateShare * 100)}% of the bankroll. A stake past either is cut to what is left. Everything open: ${Math.round(R.openShare * 100)}% of the bankroll. No cap on a pass's tickets: within a pass the slips furthest above their floor go first, so a limit reached passes the worst.`,
     `<b>Reprice:</b> each open ticket's slip is asked again on its book (as a board row's ↻) every 30 min, or now with ↻. Every later price, from a reprice or a pass, goes on its EV trail; the last one before the start is its close.`,
@@ -264,7 +264,7 @@ function tableClick(e) {
   tables();
 }
 $("settled").onclick = tableClick;
-const WHY = { wide: "on the wide board", stale: "quote too old", hidden: "hidden on the board", gtd: "questionable player", rough: "rough or shifted leg",
+const WHY = { sport: "a sport not taken", wide: "on the wide board", stale: "quote too old", hidden: "hidden on the board", gtd: "questionable player", rough: "rough or shifted leg",
   started: "starting too soon", far: "too far off", payout: "payout outside the window", edge: "under the edge floor", toogood: "edge too big to trust",
   better: "better on the other book", ungradable: "not gradable", held: "already held", player: "player limit", leg: "same leg already held",
   game: "game limit", slate: "sport's day limit", open: "open-risk limit", pass: "pass limit", stake: "stake too small" };

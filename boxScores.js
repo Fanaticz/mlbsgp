@@ -96,7 +96,7 @@ const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yo
 // A game leg's team and line, off its text where it says them ("LAR +1.5 1H", "SAS -15.5", "KC moneyline",
 // "NYG team total Under 19.5", "Lens win"), else off its team or who and its line.
 function legTeam(L) {
-  const t = String(L.text || '').trim();
+  const t = String(L.text || '').trim().replace(/^1H\s+/i, '');
   let m = t.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)(?:\s+1H)?(?:\s+spread)?$/i);
   if (m) return { team: m[1], line: Number(m[2]), fromText: true };
   m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|win|ML)\b/i) || t.match(/^(.+?)\s+team total\b/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
@@ -137,11 +137,24 @@ async function got(lg, slip) {
     if (names.length > 1 && parts.length === legs.length) { const k = names.filter(n => nm(parts[i]).includes(last(n))); return k.length === 1 ? k[0] : null; }
     return null;
   };
+  // A leg on another player that names him only by his last name in its text: a QB stack's "Rattler 22+ completions",
+  // "Rudolph under 16 completions" on the receiver's row (12-7: those legs were read off the receiver, found nothing,
+  // and the slip could only lose or be void, never win). He is found in the row's player's own game by that name.
+  const other = (L, i) => {
+    if (L.who || names.length !== 1) return null;
+    const m = String(L.text || '').match(/^([A-Z][A-Za-z.'-]+(?:\s[A-Z][A-Za-z.'-]+)?)\s+(?:(?:under|over)\s+)?\d/);
+    if (!m || nm(m[1]) === last(names[0]) || nm(m[1]) === nm(names[0])) return null;
+    const g = games.find(g => g.players.get(nm(names[0])));
+    if (!g) return null;
+    const ln = nm(m[1]), keys = SUMS[canon(L.stat)] || [];
+    const hits = [...g.players.entries()].filter(([k]) => k.endsWith(ln)).map(([, s]) => s);
+    return hits.find(s => keys.some(k => Number.isFinite(s[k]))) || (hits.length === 1 ? hits[0] : null);
+  };
   let gameOf = null;   // the slip's game, for a total that does not name its teams
   const out = legs.map((L, i) => {
     const st = canon(L.stat);
     if (!GAME.has(st)) {
-      const p = who(L, i), s = p && games.map(g => g.players.get(nm(p))).find(Boolean);
+      const p = who(L, i), s = other(L, i) || (p && games.map(g => g.players.get(nm(p))).find(Boolean));
       if (!s) return undefined;
       if (!s.played) return { v: null, hit: null, dnp: true };
       gameOf = gameOf || games.find(g => g.players.get(nm(p)));
@@ -150,7 +163,8 @@ async function got(lg, slip) {
       const v = SUMS[st].reduce((t, k) => t + (Number.isFinite(s[k]) ? s[k] : (['rtd', 'rectd', 'ryds', 'yds', 'g'].includes(k) && s.played ? 0 : NaN)), 0);
       return Object.assign(ou(v, L), { min });
     }
-    const h1 = st.startsWith('h1'), base = h1 ? st.slice(2) : st;
+    // a first half's leg filed under the full game's stat, its text saying so ("1H PFW -6.5" as a spread): the half
+    const h1 = st.startsWith('h1') || /^1H\s/i.test(String(L.text || '')), base = st.startsWith('h1') ? st.slice(2) : st;
     if (base === 'tot') {
       const g = gameOfTotal(games, L.text, slip.player) || null;
       if (!g) return g === null && gameOf ? total(gameOf) : undefined;

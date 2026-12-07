@@ -47,12 +47,18 @@ const RULES = {
   perGame: 3,            // open tickets on one game, both books, every board
   perGameRisk: 300,      // dollars open on one game; a stake past it is cut to what is left
   slateShare: 0.06,      // of the bankroll, open on one sport's day (the start's day in New York); cut the same way
+  // Sports the account does not take (12-7, Max: "rewrite whatever rules you want"). Read off the database with the
+  // box scores' stack fix: NHL slips the boards called +5% or better won 10 of 18.1 expected on Novig and the paper
+  // account's 54 NHL tickets 4 of 9.2, where NBA's and NFL's won at or above the model (1.02-1.29). College football's
+  // slips win at half the model's chance, and most of its paper tickets were void. Back on once their numbers hold.
+  offSports: ['nhl', 'cfb'],
   openShare: 0.25,       // at most this share of the bankroll at risk at once
   voidAfterDays: 4,      // a ticket the box scores can't settle in this many days is void
 };
 // Why a slip is passed over, as the page lists the counts.
 const WHY = {
   wide: 'the wide board',
+  sport: `a sport the account does not take (${RULES.offSports.join(', ').toUpperCase()})`,
   stale: `quote over ${RULES.freshMin} min old`,
   hidden: 'hidden on the board (player out, or a leg under the floor)',
   gtd: 'a player is questionable',
@@ -93,6 +99,12 @@ function create(opt) {
     for (const k of S.tickets) if (k.res === 'void' && k.note === 'a push, or a leg not found') Object.assign(k, { res: null, pnl: 0, settledAt: undefined, got: undefined, note: undefined });
     S.regradedCodes = true;
   }
+  // Once more (12-7): a stack's QB leg ("Rattler 22+ completions" on the receiver's row) was read off the receiver, so
+  // those tickets could only lose or be void. The void ones are graded again with boxScores.js's fix.
+  if (!S.regradedStacks) {
+    for (const k of S.tickets) if (k.res === 'void' && k.note === 'a push, or a leg not found') Object.assign(k, { res: null, pnl: 0, settledAt: undefined, got: undefined, note: undefined });
+    S.regradedStacks = true;
+  }
   let dirty = false;
   const save = () => { if (dirty || !opt.file) return; dirty = true; setImmediate(() => { dirty = false; write(opt.file, JSON.stringify(S)); }); };
 
@@ -118,6 +130,7 @@ function create(opt) {
   function rowWhy(c, now, wide) {
     const row = c.row;
     if (wide) return 'wide';
+    if (RULES.offSports.includes(c.sport)) return 'sport';
     if (!(row.at > 0) || now - row.at * 1000 > RULES.freshMin * 60000) return 'stale';
     if (c.hidden) return 'hidden';
     if (c.gtd) return 'gtd';

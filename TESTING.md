@@ -79,6 +79,10 @@ python3 scripts/poly_week_check.py
 # Expected final line: "ALL PAPER CHECKS PASS"
 node scripts/paper_check.js
 
+# The box scores' reading of a QB stack's QB leg and of a "1H" spread (boxScores.js got()). No network.
+# Expected final line: "ALL BOX STACK CHECKS PASS"
+node scripts/box_stack_check.js
+
 # The Pikkit sync's turn on Pikkit's budget, and the sync on its own (server.js nvPkPace, nvPikkitSyncAll): the
 # Novig and ProphetX results come only from it. Expected final line: "PIKKIT SYNC CHECKS PASS"
 node scripts/pikkit_sync_check.js

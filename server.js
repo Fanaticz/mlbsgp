@@ -6621,7 +6621,8 @@ if (SCAN_DB.on) {
     SCAN_DB.syncBets(nvLb().ledger, nvBetSig, 'owner');
   });
   setInterval(() => { nvDbGrade(); }, 30 * 60 * 1000).unref();
-  setTimeout(() => { nvDbGrade(); }, 90 * 1000).unref();
+  // the pushes graded before the box scores read a stack's QB leg (12-7), graded again first
+  setTimeout(() => { SCAN_DB.reopenPushes().then(n => { if (n) console.log(`[db] ${n} slip(s) put down as a push graded again`); }).catch(() => {}).then(() => nvDbGrade()); }, 90 * 1000).unref();
 }
 // GET /api/nba/db — what the database holds: bets, slips (and how many have a result), readings. Both passcodes.
 app.get('/api/nba/db', async (req, res) => {

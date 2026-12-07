@@ -1,5 +1,55 @@
 # Changes
 
+## 2026-12-07 session (paper account: NHL and college football off; the box scores read a stack's QB)
+
+(Max, 12-7: "Review paper trading and rewrite whatever rules you want".) Read off the database (`/api/paper/history`,
+`/api/slips/history?days=14`) with the read key.
+
+**The paper account so far**: 282 settled, -$1,773 against +$2,088 expected, 68 won where 77.4 were expected. NBA
++$1,324 (47 won, 41.9 expected), NFL -$2,302 (17, 25.9), NHL -$720 (4, 9.2). The price CLV is +8.5% and our fair value
+moves under 1.2% by the start, as this morning's review found.
+
+**A grading fault, found on the way.** `boxScores.js` `got()` read a QB stack's QB leg ("Rattler 22+ completions", on
+the receiver's row, no `who`) off the receiver, found nothing, and so a stack could only lose or come back void (a push
+in the scans' history), never win. A "1H PFW -6.5" leg filed as a spread was read as the full game's and not found.
+In the scans' history 988 NFL stacks, 263 three-leg stacks and 422 college halves sat as pushes; graded again here with
+the fix, 1,154 of 2,108 pushes are wins and 309 losses. The stacks had read as winning 5 of 939; they win at 0.96 of
+the model (1.9 for those the boards called +5% or better).
+- `boxScores.js`: `other()` finds a leg's player by the last name its text starts with, in the row's player's own
+  game, where he has a number for the stat. A leg whose text starts "1H " is the first half, and `legTeam` reads the
+  team past it.
+- `paperTrade.js`: once (`S.regradedStacks`), the tickets voided "a push, or a leg not found" are graded again. On the
+  live tickets that is 6: 2 won, 4 lost, about -$270. The paper loss is not the grader's.
+- `scanDb.js` `reopenPushes()`: the slips put down as a push before 12-8 00:00 UTC, in the last 10 days, are graded
+  again. Run once by `server.js` before the first `nvDbGrade` after a boot; one graded after the cutoff is left alone.
+
+**What the corrected history says.** Every slip settled in 14 days (38,836): NBA wins 1.04 times the model's chance,
+NFL 1.01, college basketball 1.01, NHL 0.95, college football 0.47. Only the slips the boards called +5% or better at
+their last reading: NBA 1.02-1.16 by book, NFL 0.97-1.29, NHL 0.55 on Novig (10 won, 18.1 expected) and 0.97 on Kalshi
+(7, 7.2). No winner's curse on NBA or NFL. NFL's paper loss is the one Sunday the game and slate limits (this morning)
+are for.
+
+**The rule.** `RULES.offSports` `['nhl', 'cfb']`: those slips are passed (`sport`, "a sport the account does not take").
+NHL: its +EV slips have won about 60% of the model's chance on two sources (the paper account's 4 of 9.2, Novig's 10 of
+18.1). College football: half the model's chance, and most of its paper tickets were void. Back on once their numbers
+hold. Every board, the alerts and Auto-scan are unchanged: this is the paper account only. Every other rule is as
+this morning left it. Looked at and left alone: the edge floor and the 35% cap (no bucket by edge or by payout is off
+by more than chance), how early a slip is taken (CLV says early is right), the cross-book game key (every ticket so far
+has a game name, so the book's own event id was never the key).
+- `public/paper.html`: the rules' text, and "a sport not taken" in the passes' reasons.
+- `scripts/box_stack_check.js` (new): a QB stack Over won and an Under lost off the QB's own line, a one-player slip
+  as before, a "1H" spread read off the first half. ESPN is a stand-in.
+- `scripts/paper_check.js`: NHL and college football passed, NFL taken; a file from before the stack fix opens its
+  "leg not found" tickets once.
+
+**Checked**: `node scripts/box_stack_check.js`; `node scripts/paper_check.js`, and with `PAPER_PG` against a local
+Postgres 16 (ALL PAPER CHECKS PASS); `scanDb.reopenPushes()` against the same Postgres (an old push reopened, a new one,
+a loss and one 20 days old left, a second run reopens nothing); `node scripts/bet_books_e2e.js`,
+`node scripts/kalshi_group_e2e.js`, `node scripts/leg_fair_e2e.js`; `py_compile`. The fixed grader run against ESPN on
+every settled paper ticket (the 6 above change, no other) and on the scans' 2,108 pushes and 2,442 losses with a leg
+unread (no loss changes). **Not checked**: the reopen on the real database (it runs 90 s after the deploy; the log
+says how many); college football's own grading, which still leaves many slips with no result.
+
 ## 2026-12-07 session (Compare: an NHL line's card names the whole line)
 
 (Max, 12-7, Compare's NYR F2 card headed "J.T. Miller · Tye Kartye": "I want to list the whole line. All 3 players. So
