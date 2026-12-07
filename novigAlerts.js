@@ -110,10 +110,9 @@ function typeOf(S, board, row) {
 // The message's heading: who and what, "Emari Demercado: 22+ Rush, 1+ TD" (Max,
 // 11-19: not just the name; it is the line a phone's notification shows).
 // Full names (Max, 11-30: add first names; it was the last name alone). One
-// player: his name, then the legs. Two players: a leg that names one of them
-// by his last name ("Collins 70+ Rec Yds", NBA teammates' two legs) gets his
-// full name, and the first player's name leads unless the legs already start
-// with it. A slip across a game's own lines: the legs alone, which name the teams.
+// player: his name, then the legs. Two players or more: each leg leads with its
+// own player's last name (12-7, below). A slip across a game's own lines: the
+// legs alone, which name the teams.
 const STAT_WORD = [['RUSH+REC YDS', 'Rush+Rec'], ['RUSH YDS', 'Rush'], ['PASS YDS', 'Pass Yds'], ['PASS ATT', 'Pass Att'],
                    ['PASS TD', 'Pass TD'], ['PTS+REB+AST', 'PRA'], ['YDS', 'Rec Yds'], ['REC', 'Rec'], ['CMP', 'Cmp'], ['CAR', 'Carries']];
 function heading(row) {
@@ -123,23 +122,26 @@ function heading(row) {
   if (/ v | @ /.test(who) || !who) return legs || who;
   const names = who.split(' + ').map(n => n.trim()).filter(Boolean);
   if (!legs) return who;
-  legs = legs.split(', ').map(leg => {
-    for (const name of names) {
-      const last = name.split(' ').slice(1).join(' ');
-      if (last && leg.startsWith(last + ' ')) return name + leg.slice(last.length);
-    }
-    return leg;
-  }).join(', ');
-  // A QB stack's row is the receiver's, its QB leg named by his last name alone: "Rudolph 16+ CMP · 3+ REC". Read as
-  // "Jaylen Warren: Rudolph 16+ Cmp, 3+ Rec", the receiver looked like the one throwing (12-6, asked in the channel:
-  // "Have it read Rudolph 16+ comp, Warren 3+ recs"). When one leg names another player, each leg names its own:
-  // the row's player by his last name, and no "Name:" up front.
-  const other = leg => { const m = /^([A-Z][a-z][\w'.-]*(?: [A-Z][\w'.-]+)*) U?\d/.exec(leg); return m && !/^(Over|Under|Total)$/.test(m[1]); };
-  // A leg of the row's own player: a number ("3+ Rec", "U60.5 Rec Yds"), Kalshi's words ("anytime touchdown"), a double-double.
+  // One rule on every book and every sport (Max, 12-7: "Do all the books", "And all sports"). A slip on more than one
+  // player names each leg's own player by his last name, and no "Name:" up front: "Rudolph 16+ Cmp, Warren 3+ Rec"
+  // (12-6, asked in the channel: "Have it read Rudolph 16+ comp, Warren 3+ recs"), "Jokic 27+ PTS, Murray 22+ PTS".
+  // Until then a QB stack (the receiver's row, the QB's leg named "Rudolph 16+ CMP") read "Jaylen Warren: Rudolph
+  // 16+ Cmp, 3+ Rec", the receiver seeming to throw, and two players' slips had full names. A slip on one player:
+  // his full name, then the legs, as before ("Cam Spencer: 13+ PTS, 3+ 3PM"; a game line beside it keeps its own words).
+  const SUFFIX = /^(jr|sr|ii|iii|iv|v)\.?$/i;
+  const lastOf = n => { const w = n.split(' '); const k = w.length > 2 && SUFFIX.test(w[w.length - 1]) ? w.length - 2 : w.length - 1; return k > 0 ? w[k] : n; };
+  const lasts = names.flatMap(n => [n.split(' ').slice(1).join(' '), lastOf(n)]).filter(Boolean);
+  // A leg another player leads: one of the row's names, or a capitalised name before a number or a small word
+  // ("Rudolph 16+ Cmp", "Darnold 3+ passing TDs", "Shaheed anytime touchdown"). Not a game line's words: "Over 44.5",
+  // "PIT -3.5", "Ohio State moneyline", "Arsenal team total Over 1.5".
+  const named = leg => lasts.some(l => leg.startsWith(l + ' ')) ||
+    /^(?!(Over|Under|Total) )[A-Z][a-z][\w'.-]*(?: [A-Z][\w'.-]+)* (?!(moneyline|team|win|to win|draw|ML)\b)(U?\d|[a-z])/.test(leg);
+  // A leg of the row's own player with no name on it: a number ("3+ Rec", "U60.5 Rec Yds"), a small word
+  // ("anytime touchdown", "under 25.5 points"), a double-double.
   const bare = leg => /^(U?\d|[a-z]|Double-double|No double-double)/.test(leg);
   const parts = legs.split(', ');
-  if (names.length === 1 && parts.some(other) && parts.some(bare)) {
-    const own = names[0].split(' ').slice(1).join(' ') || names[0];
+  if (parts.some(named) && (names.length > 1 || parts.some(bare))) {
+    const own = lastOf(names[0]);
     return parts.map(leg => (bare(leg) ? `${own} ${leg}` : leg)).join(', ');
   }
   return legs.startsWith(names[0] + ' ') ? legs : `${names[0]}: ${legs}`;

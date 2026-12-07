@@ -38,14 +38,22 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(e.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');   // the heading: who and what, not just the name
   assert.strictEqual(a.heading({ player: 'Emari Demercado', label: '22+ RUSH YDS · 1+ TD' }), 'Emari Demercado: 22+ Rush, 1+ TD');
   assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: '60+ YDS · 5+ REC' }), 'Terrence Shannon Jr.: 60+ Rec Yds, 5+ Rec');
-  assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Nikola Jokic 27+ PTS, Jamal Murray 22+ PTS');
-  assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'C.J. Stroud: 230+ Pass Yds, Nico Collins 70+ Rec Yds');
-  assert.strictEqual(a.heading({ player: 'Luka Doncic + Austin Reaves', label: 'Doncic 35+ points · Reaves 20+ points' }), 'Luka Doncic 35+ points, Austin Reaves 20+ points');
+  assert.strictEqual(a.heading({ player: 'Nikola Jokic + Jamal Murray', label: 'Jokic 27+ PTS · Murray 22+ PTS' }), 'Jokic 27+ PTS, Murray 22+ PTS');
+  assert.strictEqual(a.heading({ player: 'C.J. Stroud + Nico Collins', label: '230+ PASS YDS · Collins 70+ YDS' }), 'Stroud 230+ Pass Yds, Collins 70+ Rec Yds');
+  assert.strictEqual(a.heading({ player: 'Luka Doncic + Austin Reaves', label: 'Doncic 35+ points · Reaves 20+ points' }), 'Doncic 35+ points, Reaves 20+ points');
   assert.strictEqual(a.heading({ player: 'Nene', label: '10+ PTS · 8+ REB' }), 'Nene: 10+ PTS, 8+ REB');
   // a QB stack: each leg names its own player (12-6: "Rudolph 16+ comp, Warren 3+ recs")
   assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC' }), 'Rudolph 16+ Cmp, Warren 3+ Rec');
   assert.strictEqual(a.heading({ player: 'Nico Collins', label: 'Stroud U230.5 PASS YDS · U60.5 YDS' }), 'Stroud U230.5 Pass Yds, Collins U60.5 Rec Yds');
   assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: '3+ REC · Over 44.5' }), 'Jaylen Warren: 3+ Rec, Over 44.5');
+  // every book and sport (12-7: "Do all the books", "And all sports")
+  assert.strictEqual(a.heading({ player: 'Dylan Holloway + Jimmy Snuggerud', label: 'Holloway 1+ AST · Snuggerud 1+ G' }), 'Holloway 1+ AST, Snuggerud 1+ G');
+  assert.strictEqual(a.heading({ player: 'Rashid Shaheed + Jaxon Smith-Njigba', label: 'Shaheed anytime touchdown · Smith-Njigba anytime touchdown' }), 'Shaheed anytime touchdown, Smith-Njigba anytime touchdown');
+  assert.strictEqual(a.heading({ player: 'Terrence Shannon Jr.', label: 'Rudolph 16+ CMP · 3+ REC' }), 'Rudolph 16+ Cmp, Shannon 3+ Rec');
+  assert.strictEqual(a.heading({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC · PIT -3.5' }), 'Rudolph 16+ Cmp, Warren 3+ Rec, PIT -3.5');
+  assert.strictEqual(a.heading({ player: 'Jeremiyah Love', label: '80+ rushing yards · Notre Dame moneyline' }), 'Jeremiyah Love: 80+ rushing yards, Notre Dame moneyline');
+  assert.strictEqual(a.heading({ player: 'Erling Haaland', label: '1+ goals · Man City team total Over 1.5' }), 'Erling Haaland: 1+ goals, Man City team total Over 1.5');
+  assert.strictEqual(a.heading({ player: 'LeBron James', label: 'under 25.5 points · under 7.5 assists' }), 'LeBron James: under 25.5 points, under 7.5 assists');
   // Kalshi's wording (12-7: "Rashid Shaheed: Darnold 3+ passing TDs, anytime touchdown", "Not much better")
   assert.strictEqual(a.heading({ player: 'Rashid Shaheed', label: 'Darnold 3+ passing TDs · anytime touchdown' }), 'Darnold 3+ passing TDs, Shaheed anytime touchdown');
   assert.strictEqual(a.heading({ player: 'Rashid Shaheed', label: 'Darnold 250+ passing yards · 60+ receiving yards' }), 'Darnold 250+ passing yards, Shaheed 60+ receiving yards');

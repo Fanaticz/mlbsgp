@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-07 session (Discord titles: one rule on every book and sport)
+
+(Max, 12-7: "Do all the books", "And all sports", after the stack titles of 12-6 and this morning.)
+
+`novigAlerts.js` `heading()` now has one rule for every alert, Novig, Kalshi, Polymarket and ProphetX alike, and every
+sport. A slip on more than one player names each leg's own player by his last name, with no "Name:" up front:
+"Rudolph 16+ Cmp, Warren 3+ Rec", "Jokic 27+ PTS, Murray 22+ PTS", "Holloway 1+ AST, Snuggerud 1+ G",
+"Shaheed anytime touchdown, Smith-Njigba anytime touchdown". Teammates' slips (NBA, NFL, NHL) had full names until now
+("Nikola Jokic 27+ PTS, Jamal Murray 22+ PTS"); they now read as the stacks do, as kshock asked. A slip on one player is
+as before, his full name first (Max, 11-30). A game line beside a player's leg ("PIT -3.5", "Over 44.5", "Notre Dame
+moneyline", "Man City team total Over 1.5") is never taken for a player. "Jr."/"Sr."/"II" are skipped for the last name.
+Game-line slips and tennis (the row is the game) are unchanged.
+
+**Checked:** `node scripts/novig_alerts_check.js` (all checks passed): the three two-player cases changed to last
+names, and seven new ones (NHL teammates, Kalshi touchdowns, a Jr., a stack with a spread, a CFB moneyline, a soccer
+team total, Unders in small words).
+**Not checked:** a live post to Discord; each book's real labels beyond the wordings in the scanners' code.
+
 ## 2026-12-07 session (Discord titles: Kalshi's stacks too)
 
 (Max, 12-7: "Not much better", on "Rashid Shaheed: Darnold 3+ passing TDs, anytime touchdown")
