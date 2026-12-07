@@ -1,5 +1,75 @@
 # Changes
 
+## 2026-12-07 session (NFL: first quarter + first touchdown on Kalshi and Polymarket)
+
+(Max, 12-7, a Polymarket screenshot of DAL @ SEA, 1st Quarter Winner and First Team to Score a TD: "can you model this
+build", then a $10 combo paying $29.37, then "can you add this build to scans? i know poly and kalshi both have this
+market for 1st quarater and 1st TD", "add to app. first find the correlation from historic NFL data".)
+
+**The correlation, from nflverse.** New `scripts/nfl_q1_td_correlations.py` reads every play since 2016
+(`pbp/play_by_play_{season}.csv.gz`, 2,953 games through this week) and the closing lines (`schedules/games.csv`). Two
+rows a game, one a team: did it win the first quarter (a tie loses), and did it score the game's first touchdown (a
+defensive or return touchdown is its team's, as both books settle it). r is the Gaussian-copula r that reproduces how
+often both hit, fitted within 3-point bands of the team's closing spread, so a favourite doing both more often is not
+counted as correlation. **r = +0.797** (bootstrap se 0.014). It barely moves: spread bands 0.73 to 0.85, totals under 41
+0.79 / 41-44.5 0.80 / 45-48.5 0.78 / 49+ 0.84, 2016-20 0.81 / 2021+ 0.78. A team that scores first wins the quarter
+58-77% of the time against 23-59% for all teams. Also written: winning the quarter with the *other* team scoring first,
+-0.795; a tied quarter with the first TD, -0.01. The first quarter is tied in 21.3% of games, and 0.6% have no touchdown.
+Output: `public/data/nfl_q1_td.json` (written by the script here, not by hand; not on the daily job, since the number
+moves little in a season: run it again by hand). Stdlib only, as the other nflverse scripts.
+
+For tonight's game (SEA 1Q 47.7%, SEA first TD 60.3%, devigged off the screenshot), the r gives 42.6% (+135). That
+compares with 41.5% from a scoring simulation done by hand earlier and 28.8% if the two were unrelated. At 2.937x that is +25%.
+
+**New board on each book: NFL 1Q + first TD**, in the NFL tab's group, so it is priced on Fetch and in Auto-scan with
+the tab's other boards:
+- Kalshi: `scan_kalshi.py --league nflq1` (`nflq1_candidates`), the `kalshinflq1` board, in `GROUPS["nflall"]`.
+  Markets: `KXNFL1Q` (each team and TIE) and `KXNFLFIRSTTDTEAM` (each team and NONE), read by `kalshi_q1_rows`. Both
+  series are in the two combo collections `ask` uses (`KXMVECROSSCATEGORY-R`, `KXMVESPORTSMULTIGAMEEXTENDED-R`;
+  checked against Kalshi's collection listing).
+- Polymarket: `scan_polymarket.py --league nflq1`, the `kalshipolynflq1` board, in its `GROUPS["nflall"]`
+  (`MAX["nflq1"]` 0: every slip; it is two a game). Markets: `football_team_first_quarter_winner` and
+  `football_game_first_touchdown` (`poly_q1_rows`; the draw and "neither team" markets name no team). Both are
+  combo-enabled.
+- Slips: on each game, each team winning the first quarter with the same team scoring first. That is two a game. No other
+  pairing was added: the other team scoring first is the same r turned round and almost never pays.
+- Each leg's fair value is the exchanges' own (`q1_leg`): no sharp book posts either market two-way. Each book's Yes
+  against its No, devigged worst case, where the book is inside `--kalshi-spread`; the tighter of Kalshi's and
+  Polymarket's, or their average when they are within a cent (`nfl_games`' rule for a game line). The other book is
+  read for this (`nfl_q1_other`, public); without it a leg is this book's alone. The joint is `sgp.joint(r, …)`.
+- Rows: player "SEA vs DAL", label "SEA wins 1Q · SEA scores first TD", `kind` "game", `shape` "q1ftd". The same slip
+  on both books is one line on Compare (`nvSigs`: a new `q:` signature, the team, the game and its day). Refresh (↻)
+  and Bet read each leg off the book again through the existing game-line paths (`reprice` → `line_books` on Kalshi;
+  `reprice_nfl` on Polymarket) and rebuild the joint at the slip's r.
+- `server.js`: `NV_KGROUPS`, `NV_PY_LEAGUE`, `NV_OWN_SCRIPT`, `NV_LEAGUES`, `NV_ALL_BOARDS`. Kalshi's settled history
+  files a combo of only these two series under the new board (`NV_KLINE`, `nvHistoryBoard`).
+- Pages: the NFL tab's picker gets "1Q + first TD" (`KGROUPS`, now four boards), the board's footer text, and the names
+  ("Kalshi NFL 1Q + first TD", "Polymarket NFL 1Q + first TD") in `boardnames.js`, `bet_review.html`, `open_bets.html`.
+- The paper account passes these slips (`box.gradable` has no first-quarter or first-touchdown leg: "ungradable").
+
+**Checked:**
+- `scripts/nfl_q1_td_correlations.py` against nflverse. The same r came out of a separate pandas run.
+- Dry runs against the live books, 12-7 evening. Kalshi `--league nflq1 --dry` and Polymarket's built DAL @ SEA's two
+  slips (the only game listed with both markets now): SEA 1Q 0.48 and SEA first TD 0.60, both read off both books,
+  fair +136. DAL's, 0.30 / 0.39, +307.
+- A refresh of a dry-run row on each book (`reprice`), public reads, no key.
+- New `python3 scripts/nfl_q1_check.py` (ALL NFL Q1 CHECKS PASS).
+- `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`,
+  `node scripts/poly_adopt_e2e.js`, `node scripts/fetch_pm_check.js`, `python3 scripts/books_busy_check.py`,
+  `python3 scripts/scan_hold_check.py`, `python3 scripts/poly_week_check.py`, `node scripts/bet_refused_check.js` (it
+  failed once and passed when run again), `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`,
+  `python3 scripts/leg_fair_check.py`, `node scripts/paper_check.js`, `node scripts/bet_books_e2e.js`: all PASS.
+  The page's scripts parse (`node --check`), and `py_compile` passes on every script.
+
+**Not checked:**
+- No price was asked on either book: there is no Kalshi or Polymarket key here. Unverified until the first real pass:
+  whether makers quote these combos, and whether Kalshi's collection makes them. Its listing names both series, but no
+  combo was made.
+- The page in a browser.
+- A whole `--league nflall` pass with the new board in it.
+- Whether a defensive touchdown settles as its team's first touchdown on both books is read off the markets' wording,
+  not their rules pages.
+
 ## 2026-12-07 session (paper account: NHL and college football back on)
 
 (Max, 12-7: "'the paper account no longer takes NHL or college football slips' why not? that seems important....")

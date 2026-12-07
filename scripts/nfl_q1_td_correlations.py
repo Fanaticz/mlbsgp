@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""NFL: a team winning the first quarter with the same team scoring the game's first touchdown, from nflverse
+play-by-play (Max, 12-7: "can you model this build", then "add this build to scans ... first find the correlation
+from historic NFL data"). Kalshi (KXNFL1Q, KXNFLFIRSTTDTEAM) and Polymarket US (football_team_first_quarter_winner,
+football_game_first_touchdown) both list the two markets on every game and combine them.
+
+What r is
+---------
+The Gaussian-copula correlation that reproduces how often both legs hit, as scripts/nfl_stack_correlations.py
+fits its game lines. Each game gives two rows, one a team. A favourite wins the first quarter and scores first
+more often than an underdog, and that alone would read as correlation. So the rows are grouped by the team's
+closing spread (3-point bands, from nflverse's schedules), each band's own hit rates are its a and b, and r solves
+
+    sum over bands  n J(r; a, b) = rows where both hit
+
+with J the bivariate-normal joint (sgp.joint). That is the r a slip priced off each leg's own fair value
+(the markets know the spread) needs. Bands with fewer than MIN_BAND rows are left out.
+
+A first-quarter tie loses the winner leg. A defensive or return touchdown counts as its team's first touchdown,
+as both books settle it. A game with no touchdown loses the touchdown leg.
+
+Also written: the same fit for the team winning the first quarter with the other team scoring first (negative),
+a tied first quarter with either, and the fit split by season, by the game's closing total and by spread band,
+with a bootstrap standard error over games. The boards use `r` (scan_kalshi.nflq1_candidates).
+
+Sources (nflverse-data releases, public):
+  pbp/play_by_play_{season}.csv.gz   every play: quarter, score after the play, touchdown, td_team
+  schedules/games.csv                closing spread and total
+
+Usage:
+  python3 scripts/nfl_q1_td_correlations.py                    # 2016 through this season
+  python3 scripts/nfl_q1_td_correlations.py --seasons 2021 2022 2023 2024 2025
+  python3 scripts/nfl_q1_td_correlations.py --cache DIR        # keep the downloads
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import gzip
+import io
+import os
+import random
+import sys
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp"))
+import sgp  # noqa: E402  the boards' own joint
+from _write import write_json  # noqa: E402  keeps the old file when only the timestamp changed
+
+REL = "https://github.com/nflverse/nflverse-data/releases/download"
+OUT = os.path.join(HERE, "..", "public", "data", "nfl_q1_td.json")
+FIRST = 2016
+MIN_BAND = 40       # rows a spread band needs to count
+MIN_GAMES = 1000    # fewer games read: the file is not written
+BOOT = 100          # bootstrap draws for the standard error
+
+
+def fetch(path: str, cache: str | None) -> bytes:
+    if cache:
+        f = os.path.join(cache, path.replace("/", "_"))
+        if os.path.exists(f):
+            return open(f, "rb").read()
+    req = urllib.request.Request(f"{REL}/{path}", headers={"User-Agent": "mlbsgp-data"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        b = r.read()
+    if cache:
+        os.makedirs(cache, exist_ok=True)
+        open(os.path.join(cache, path.replace("/", "_")), "wb").write(b)
+    return b
+
+
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def games_of(season: int, cache: str | None) -> list[dict]:
+    """[{game_id, home, away, h1, a1 (the score after the first quarter), first (the first TD's team or None)}],
+    games that reached the fourth quarter. Plays are in the file's order, which is the game's."""
+    try:
+        raw = gzip.decompress(fetch(f"pbp/play_by_play_{season}.csv.gz", cache))
+    except Exception as e:  # noqa: BLE001  a season not out yet
+        print(f"{season}: not read ({type(e).__name__}: {e})", file=sys.stderr)
+        return []
+    out, g = [], None
+    for row in csv.DictReader(io.StringIO(raw.decode("utf-8", "replace"))):
+        gid = row.get("game_id")
+        if not g or g["game_id"] != gid:
+            if g and g["qmax"] >= 4:
+                out.append(g)
+            g = {"game_id": gid, "home": row.get("home_team"), "away": row.get("away_team"), "h1": 0.0, "a1": 0.0,
+                 "first": None, "qmax": 0, "season": season}
+        q = int(_f(row.get("qtr")) or 0)
+        g["qmax"] = max(g["qmax"], q)
+        h, a = _f(row.get("total_home_score")), _f(row.get("total_away_score"))
+        if q == 1 and h is not None and a is not None:
+            g["h1"], g["a1"] = max(g["h1"], h), max(g["a1"], a)
+        if g["first"] is None and _f(row.get("touchdown")) == 1 and row.get("td_team") not in (None, "", "NA"):
+            g["first"] = row["td_team"]
+    if g and g["qmax"] >= 4:
+        out.append(g)
+    return out
+
+
+def rows_of(games: list[dict], lines: dict) -> list[dict]:
+    """Two rows a game, one a team: its spread (negative: favoured), the game's total, and what happened."""
+    rows = []
+    for g in games:
+        ln = lines.get(g["game_id"])
+        if not ln or ln[0] is None:
+            continue
+        sp, tot = ln
+        for me, them, m1, o1, s in ((g["home"], g["away"], g["h1"], g["a1"], -sp), (g["away"], g["home"], g["a1"], g["h1"], sp)):
+            rows.append({"gid": g["game_id"], "season": g["season"], "sp": s, "tot": tot, "band": max(-4, min(4, round(s / 3))),
+                         "win": m1 > o1, "tie": m1 == o1, "ftd": g["first"] == me, "oftd": g["first"] == them})
+    return rows
+
+
+def fit(rows: list[dict], x: str = "win", y: str = "ftd") -> dict | None:
+    """r within the spread bands (see the top), with the rows' own rates."""
+    bands = {}
+    for r in rows:
+        bands.setdefault(r["band"], []).append(r)
+    bands = [b for b in bands.values() if len(b) >= MIN_BAND]
+    if not bands:
+        return None
+    n = sum(len(b) for b in bands)
+    both = sum(1 for b in bands for r in b if r[x] and r[y])
+    ab = [(len(b), sum(r[x] for r in b) / len(b), sum(r[y] for r in b) / len(b)) for b in bands]
+    if any(not 0 < a < 1 or not 0 < c < 1 for _, a, c in ab):
+        return None
+    lo, hi = -0.99, 0.99
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sum(k * sgp.joint(mid, a, c) for k, a, c in ab) < both else (lo, mid)
+    a_ = sum(r[x] for b in bands for r in b) / n
+    b_ = sum(r[y] for b in bands for r in b) / n
+    return {"r": round((lo + hi) / 2, 3), "rows": n, "a": round(a_, 3), "b": round(b_, 3), "both": round(both / n, 3)}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seasons", type=int, nargs="+", default=None)
+    ap.add_argument("--cache", default=None, help="directory to keep the nflverse downloads in")
+    ap.add_argument("--out", default=OUT)
+    a = ap.parse_args()
+    now = dt.date.today()
+    seasons = a.seasons or list(range(FIRST, (now.year if now.month >= 9 else now.year - 1) + 1))
+
+    lines = {}
+    for r in csv.DictReader(io.StringIO(fetch("schedules/games.csv", a.cache).decode("utf-8", "replace"))):
+        lines[r["game_id"]] = (_f(r.get("spread_line")), _f(r.get("total_line")))   # spread_line: the home side's points favoured by
+    games = []
+    for s in seasons:
+        got = games_of(s, a.cache)
+        print(f"{s}: {len(got)} games", file=sys.stderr)
+        games += got
+    if len(games) < MIN_GAMES:
+        sys.exit(f"Only {len(games)} games read from nflverse; refusing to overwrite the data file.")
+    rows = rows_of(games, lines)
+
+    main_fit = fit(rows)
+    gids = sorted({r["gid"] for r in rows})
+    by_gid = {}
+    for r in rows:
+        by_gid.setdefault(r["gid"], []).append(r)
+    rnd, boot = random.Random(7), []
+    for _ in range(BOOT):
+        f = fit([r for g in (rnd.choice(gids) for _ in gids) for r in by_gid[g]])
+        if f:
+            boot.append(f["r"])
+    mean = sum(boot) / len(boot)
+    se = (sum((b - mean) ** 2 for b in boot) / (len(boot) - 1)) ** 0.5
+
+    def band_of(r):
+        return "under 41" if r["tot"] is not None and r["tot"] < 41 else "41-44.5" if r["tot"] is not None and r["tot"] < 45 else "45-48.5" if r["tot"] is not None and r["tot"] < 49 else "49+"
+    totals = {}
+    for r in rows:
+        totals.setdefault(band_of(r), []).append(r)
+    by_band = {}
+    for r in rows:
+        by_band.setdefault(r["band"] * 3, []).append(r)
+    out = {
+        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "source": "nflverse-data (pbp, schedules)", "seasons": seasons, "games": len(games),
+        "what": "r: a team wins the first quarter (a tie loses) with the same team scoring the game's first touchdown; fitted within 3-point bands of the team's closing spread",
+        "r": main_fit["r"], "se": round(se, 3), "fit": main_fit,
+        "q1_tie": round(sum(1 for g in games if g["h1"] == g["a1"]) / len(games), 3),
+        "no_td": round(sum(1 for g in games if g["first"] is None) / len(games), 4),
+        "other": {"win_other_first_td": fit(rows, "win", "oftd"), "tie_first_td": fit(rows, "tie", "ftd")},
+        "by_total": {k: fit(v) for k, v in sorted(totals.items())},
+        "by_spread": {f"{k:+d}": fit([dict(r, band=0) for r in v]) for k, v in sorted(by_band.items())},
+        "by_season": {str(s): fit([r for r in rows if r["season"] == s]) for s in seasons if any(r["season"] == s for r in rows)},
+    }
+    write_json(a.out, out)
+    print(f"r {out['r']:+.3f} (se {out['se']:.3f}) over {len(games)} games, {seasons[0]}-{seasons[-1]}; "
+          f"first quarter tied {out['q1_tie']:.1%}, no touchdown {out['no_td']:.2%}")
+    print(f"  win Q1 + the other team's first TD: {out['other']['win_other_first_td']['r']:+.3f}; tied Q1 + first TD: {out['other']['tie_first_td']['r']:+.3f}")
+    for k, v in out["by_spread"].items():
+        if v:
+            print(f"  spread {k:>4s}: {v['rows']:5d} rows  wins Q1 {v['a']:.3f}  first TD {v['b']:.3f}  both {v['both']:.3f}  r {v['r']:+.3f}")
+    for k, v in out["by_total"].items():
+        if v:
+            print(f"  total {k:>8s}: {v['rows']:5d} rows  r {v['r']:+.3f}")
+
+
+if __name__ == "__main__":
+    main()

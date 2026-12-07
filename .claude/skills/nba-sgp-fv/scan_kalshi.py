@@ -143,7 +143,7 @@ PACE_S = 1.0          # between two slips
 # The builders a group's scan runs. NBA: every build (until 12-4 four boards; Lines and Steals + Blocks had left the
 # tab on 12-2 but were still built and asked, and the server dropped their rows). --league nbaline / nbastk ... still
 # run one builder alone.
-GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri", "nflq1")}
 # A group that is one board: the NBA scan, every build (nba_builds; Max, 12-4: "They should be builds"). Its slips carry
 # their build, not a board, and are asked best expected value first up to --allow (nba_builds.rank): Lines (now the
 # best players with the spread and the total) and Steals + Blocks are back, spent from the one allowance.
@@ -903,6 +903,125 @@ def nflline_candidates(a):
             out += [c for c in mine if c["key"] in keep]
     out.sort(key=nfl_order)
     return (out[:a.max] if a.max else out), d
+
+
+# NFL first quarter + first touchdown (--league nflq1; Max, 12-7: "can you model this build", "add this build to scans",
+# "first find the correlation from historic NFL data"): a team winning the first quarter with the same team scoring the
+# game's first touchdown. Kalshi lists both as three-way events (each team and the tie; each team and no touchdown).
+NFL_Q1_SERIES = {"KXNFL1Q": "q1", "KXNFLFIRSTTDTEAM": "ftd"}
+NFL_Q1_DATA = os.path.join(os.path.dirname(scan.STACK_DATA), "nfl_q1_td.json")   # scripts/nfl_q1_td_correlations.py
+NFL_Q1_CODE = {"JAC": "JAX", "WAS": "WSH", "LA": "LAR"}   # either book's team code -> one code, for matching the two books' games
+NFL_Q1_TEXT = {"q1": "{} wins 1Q", "ftd": "{} scores first TD"}
+
+
+def kalshi_q1_rows(a):
+    """Kalshi's first-quarter winner and first-touchdown-team markets on NFL games that have not started:
+    {Kalshi's game code: {"starts", "q1": {team or "TIE": row}, "ftd": {team or "NONE": row}}}, each row
+    {"ticker", "event", "bid", "ask"}. scan_polymarket.py puts Polymarket's markets in this shape in its place."""
+    now, games = time.time() * 1000, {}
+    for series, kind in NFL_Q1_SERIES.items():
+        for m in _markets(series):
+            tail = m["ticker"].rsplit("-", 1)[-1]
+            try:
+                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
+                row = {"ticker": m["ticker"], "event": m["event_ticker"], "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
+            except (KeyError, TypeError, ValueError):
+                continue
+            if starts <= now or (a.before and starts >= a.before):
+                continue
+            who = tail if tail in ("TIE", "NONE") else NFL_TEAM.get(tail, tail)
+            g = games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts})
+            g.setdefault(kind, {})[who] = row
+    return games
+
+
+nfl_q1_rows = kalshi_q1_rows   # this book's markets (scan_polymarket.py: Polymarket's)
+NFL_Q1_BOOKS = ("kalshi", "polymarket")   # (this book, the other exchange): each leg's src
+
+
+def nfl_q1_other(a):
+    """The other exchange's first-quarter and first-touchdown markets, for a second read of each leg: Polymarket's
+    here (public, no key), Kalshi's on Polymarket's scan."""
+    import scan_polymarket
+    return scan_polymarket.poly_q1_rows(a)
+
+
+def q1_teams(g):
+    """The game's two teams by NFL_Q1_CODE, or None."""
+    ts = {NFL_Q1_CODE.get(t, t) for k in ("q1", "ftd") for t in g.get(k, {}) if t not in ("TIE", "NONE")}
+    return frozenset(ts) if len(ts) == 2 else None
+
+
+def q1_leg(a, kind, team, mine, other):
+    """One leg, `team` winning the first quarter or scoring first: each exchange's book on the outcome where it is
+    inside --kalshi-spread, each its own worst-case devig of Yes against No, the tighter of the two, or their average
+    where the widths are within a cent (nfl_games' rule for a game line). The leg's market is this book's. None where
+    this book does not list it or neither book is tight."""
+    r = mine.get(kind, {}).get(team)
+    if not r:
+        return None
+    books = []
+    for book, x in zip(NFL_Q1_BOOKS, (r, other)):
+        if x and 0 < x["bid"] < x["ask"] < 1 and x["ask"] - x["bid"] <= a.kalshi_spread + 1e-9:
+            books.append((x["ask"] - x["bid"], sgp.devig_worst(x["ask"], 1 - x["bid"])[0], book))
+    if not books:
+        return None
+    width, p, src = min(books)
+    if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
+        width, p, src = max(books)[0], (books[0][1] + books[1][1]) / 2, "both"
+    if not 0 < p < 1:
+        return None
+    return {"stat": kind, "side": "over", "yes": True, "line": 0.0, "p": p, "fair": sgp.american(p), "width": width,
+            "id": r["ticker"], "event": r["event"], "src": src, "text": NFL_Q1_TEXT[kind].format(team)}
+
+
+def nflq1_candidates(a):
+    """NFL first quarter + first touchdown (--league nflq1): on each game, each team winning the first quarter with the
+    same team scoring the game's first touchdown, as this book's combo (Kalshi's here; Polymarket's in its scan, which
+    puts its own markets in nfl_q1_rows). Two slips a game.
+
+    The r is nflverse's, over every game since 2016: a team that wins the first quarter has almost always scored a
+    touchdown in it, and that is usually the game's first (scripts/nfl_q1_td_correlations.py, fitted within 3-point
+    bands of the closing spread: about 0.80, the same for favourites and underdogs, high and low totals). A tied first
+    quarter loses the first leg; a defensive or return touchdown is its team's.
+
+    Each leg's fair value is the exchanges' own (q1_leg): no sharp book posts either market two-way. Both legs' books
+    must be inside --kalshi-spread on one exchange at least."""
+    T = json.load(open(NFL_Q1_DATA))
+    r = float(T["r"])
+    games = nfl_q1_rows(a)
+    other = {}
+    try:
+        for g in nfl_q1_other(a).values():
+            k = q1_teams(g)
+            if k:
+                other[k] = g
+    except (SystemExit, Exception) as e:  # noqa: BLE001  this book's own markets alone
+        print(f"The other exchange's first-quarter markets were not read ({type(e).__name__}: {e})", file=sys.stderr)
+    out = []
+    for code, g in games.items():
+        k = q1_teams(g)
+        if not k:
+            continue
+        o = other.get(k, {})
+        oth = lambda kind, t: next((x for tt, x in o.get(kind, {}).items() if NFL_Q1_CODE.get(tt, tt) == NFL_Q1_CODE.get(t, t)), None)   # noqa: E731
+        teams = [t for t in g.get("q1", {}) if t != "TIE"]
+        up = code.upper()
+        away, home = sorted(teams, key=lambda t: up.find(t) if t in up else 99)   # Kalshi's code and Polymarket's slug: away then home
+        for t in teams:
+            them = home if t == away else away
+            la = q1_leg(a, "q1", t, g, oth("q1", t))
+            lb = q1_leg(a, "ftd", t, g, oth("ftd", t))
+            if not la or not lb:
+                continue
+            j = sgp.joint(r, la["p"], lb["p"])
+            out.append({"key": f"{la['id']},{lb['id']}", "tier": 1, "player": f"{t} vs {them}", "id": f"{code}:{t}", "team": t,
+                        "starts": g["starts"], "legs": [la, lb], "label": f"{la['text']} · {lb['text']}", "r": r, "j": j,
+                        "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi", "event": code,
+                        "kind": "game", "shape": "q1ftd", "game": f"{away} @ {home}", "games": T.get("games"),
+                        "legs_x": 1 / (la["p"] * lb["p"]), "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb))})
+    out.sort(key=lambda c: c["starts"])
+    return (out[:a.max] if a.max else out), {"generated_at": T.get("generated_at") or ""}
 
 
 def nbagame_candidates(a):
@@ -4225,7 +4344,7 @@ def settled_legs(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
+    ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nflq1", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
@@ -4346,7 +4465,7 @@ def main():
 
     def build(b):
         lg = b.league
-        return (nhl_all(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline"
+        return (nhl_all(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline" else nflq1_candidates(b) if lg == "nflq1"
                 else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:

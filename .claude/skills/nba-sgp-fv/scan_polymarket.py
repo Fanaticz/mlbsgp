@@ -141,11 +141,11 @@ SEEN = {}
 # --league nbaall is the NBA scan: every build in one pass (12-4; until then Points + Threes, the pairs, game lines).
 # NFL: one team's props and stacks, a prop with a game line, three legs (the Kalshi NFL boards); --league nflall
 # prices all three. CBB: a game's spread with its total.
-BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "cbb", "cfb")
+BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nflq1", "cbb", "cfb")
 # nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first and cut at
 # --allow (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"). Each builder is cut at its MAX first.
-GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
-MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120, "cfb": 0}   # slips a pass asks on each (3,000 new combos a week is the account's limit; 0: all)
+GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri", "nflq1")}
+MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "nflq1": 0, "cbb": 120, "cfb": 0}   # slips a pass asks on each (3,000 new combos a week is the account's limit; 0: all)
 # CFB asks every slip, every bowl (Max, 12-7, bowl season; it was 120, the soonest games' first). The week's allowance
 # still holds it: near 3,000 an Auto-scan pass asks only combos it has made before (kept_back).
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
@@ -425,6 +425,29 @@ def _nfl_line_rows(a, games, league="nfl"):
                     g.setdefault(kind, []).append(_row(m, slug, line, team=teams[md["teamId"]]))
             else:
                 g.setdefault(kind, []).append(_row(m, slug, line))
+    return games
+
+
+Q1_TYPES = {"football_team_first_quarter_winner": "q1", "football_game_first_touchdown": "ftd"}
+
+
+def poly_q1_rows(a):
+    """Polymarket's first-quarter winner and first-touchdown-team markets on NFL games that have not started, in the
+    shape of scan_kalshi.kalshi_q1_rows: {the game's slug: {"starts", "q1": {team or "TIE": row}, "ftd": {team or
+    "NONE": row}}}. The tie and "neither team" markets name no team. Public, no key (also read by Kalshi's scan for a
+    second price on each leg)."""
+    games = {}
+    for starts, slug, e in events("nfl", a.before):
+        teams = {t.get("id"): _code("nfl", t) for t in e.get("teams") or []}
+        g = games.setdefault(slug, {"starts": starts})
+        for m in e.get("markets") or []:
+            kind = Q1_TYPES.get(m.get("sportsMarketType"))
+            if not kind or not _open(m):
+                continue
+            tid = (m.get("metadata") or {}).get("teamId")
+            who = teams.get(tid) if tid is not None else ("TIE" if kind == "q1" else "NONE")
+            if who:
+                g.setdefault(kind, {})[who] = _row(m, slug)
     return games
 
 
@@ -1629,7 +1652,7 @@ def history(since=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbaline, nbastk, nbagame (nbaall: the NBA scan, every build, best expected value first up to --allow); nfl, nflline, nfltri (nflall); cbb, cfb (server.js sends them as polynba3 ...)")
+    ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbaline, nbastk, nbagame (nbaall: the NBA scan, every build, best expected value first up to --allow); nfl, nflline, nfltri, nflq1 (nflall); cbb, cfb (server.js sends them as polynba3 ...)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask for no price (no key needed)")
     ap.add_argument("--list", action="store_true", help="what is listed and how tight its books are (no key needed)")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
@@ -1741,6 +1764,8 @@ def main():
     K.kalshi_props, K.nfl_game_rows, K.cbb_games, K.cfb_games = props, nfl_line_rows, cbb_rows, cfb_rows
     # the NBA game-line board (K.nbagame_candidates) on Polymarket's NBA game markets
     K.nba_game_rows = lambda a_: nfl_line_rows(a_, league="nba")
+    # NFL first quarter + first touchdown (K.nflq1_candidates) on Polymarket's markets, each leg read off Kalshi's too
+    K.nfl_q1_rows, K.nfl_q1_other, K.NFL_Q1_BOOKS = poly_q1_rows, K.kalshi_q1_rows, ("polymarket", "kalshi")
     # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)
     K.STOCK_OTHER = lambda before: kalshi_props(before, K.STOCK_SERIES)
     # Polymarket's double-double markets are not read here, so a player's 10+ points, rebounds and assists lines are
@@ -1757,7 +1782,7 @@ def main():
     K.PROP_TEAM = lambda t: NBA_CODE.get(t, t)
     K.BOOK_OF_EV = "polymarket"   # its own record of what each slip paid (nba_builds.save_ev)
     one = a.league in K.ONE_BOARD
-    build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "cbb": K.cbb_candidates, "cfb": K.cfb_candidates,
+    build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "nflq1": K.nflq1_candidates, "cbb": K.cbb_candidates, "cfb": K.cfb_candidates,
              "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}
     import copy
     group = a.league in GROUPS
