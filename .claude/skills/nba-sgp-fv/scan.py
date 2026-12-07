@@ -1327,7 +1327,9 @@ def ypc(p, cur=None):
     """His rushing yards a carry: this season's with 3+ games and 3+ carries a
     game, else over the data's seasons, else the league's; held to 3 to 6."""
     for s in ((p.get("by_season") or {}).get(cur) or {}, p):
-        if s.get("games", 3) >= 3 and (s.get("car_mean") or 0) >= 3 and s.get("ryds_mean"):
+        # a season's "games" is a count; the player's own is his game list, with the count in n_games
+        n = s.get("n_games", s.get("games", 3))
+        if (len(n) if isinstance(n, list) else n or 0) >= 3 and (s.get("car_mean") or 0) >= 3 and s.get("ryds_mean"):
             return min(max(s["ryds_mean"] / s["car_mean"], 3.0), 6.0)
     return LEAGUE_YPC
 

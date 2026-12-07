@@ -4453,8 +4453,9 @@ app.post('/api/nba/synth-fetch', (req, res) => {
   res.json({ run: nvSynthState() });
 });
 
-// The boards the All tab gathers (the hidden NHL boards are left out; the Ladder boards have their own tab since 11-27).
-const NV_ALL_BOARDS = ['nba', 'nfl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
+// The boards the All tab gathers (NHL Lines is hidden and left out; the Ladder boards have their own tab since 11-27).
+// NHL is in since 12-7 (Max: "Add nhl to the Novig tab").
+const NV_ALL_BOARDS = ['nba', 'nfl', 'nhl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
 
 // GET /n/<outcome id,outcome id,...> — a slip's link into Novig, for the
 // scanner's rows (and for alerts sent off the page). Novig's own app routes

@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-07 session (NFL board failed; NHL on the Novig tab)
+
+**NFL failed** (Max, 12-7: a screenshot of the Novig All tab, "NFL failed"). The change below (a back's carries off
+his rushing-yards line) broke every NFL pass. `scan.py ypc` read `games` as a count of games; on a season it is,
+but on the player himself it is his list of games (the count is `n_games`), so `list >= 3` raised a TypeError at
+the first back with a yards line and no attempts book. `ypc` now reads `n_games` first, and a list's length. The
+Kalshi and ProphetX NFL boards call the same code (`scan_kalshi.py`) and would have failed the same way.
+
+**NHL on the Novig tab** (Max, 12-7: "Add nhl to the Novig tab"). `public/nba_scan.html`: the NHL button is shown
+(hidden since 11-13), and a page last left on it opens there again. Its pass has had the NHL Lines slips since
+12-7, so NHL Lines stays hidden. `server.js NV_ALL_BOARDS`: the All tab gathers the NHL board too, and Fetch on
+All prices it. Auto-scan already ran it.
+
+**Checked:** `scan.py --league nfl --json --max 5` against the live Novig book: it failed with the TypeError before
+the fix and finishes after it. `scan_kalshi.py --league nfl --dry` finishes. `ypc` on the real
+`nfl_correlations.json` backs (this season's and the data's). A Playwright look at the Novig page on a local
+server: the tabs read All, NBA, NFL, NHL, Soccer, CFB, CBB, NHL opens, and `/api/nba/novig-scan?league=all` lists
+the NHL board. `kalshi_group_e2e`, `kalshi_group_check`, `leg_fair_e2e`, `bet_books_e2e`,
+`novig_live_server_check`, `novig_alerts_check`: all pass; `py_compile` of the skill's scripts.
+**Not checked:** a whole live NFL pass on the server, and NHL rows on the All tab with real prices (no NHL pass
+was run here).
+
 ## 2026-12-07 session (NFL: a back's r goes by today's attempts or yards line)
 
 (Max, 12-7, on Emanuel Wilson 1+ TD · SEA team total Over 29.5, fair +532 at r 0.43 on the Novig board: "Can you
