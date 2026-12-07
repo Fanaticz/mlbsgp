@@ -4099,7 +4099,9 @@ def main():
         b = copy.copy(a)
         b.league = league
         b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
-        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60, "nbagame": 300}.get(league, 200)
+        b.max = raw_max if raw_max is not None else {"nba": 300, "nba3": 400, "nhl": 60, "nbagame": 300, "cfb": 0}.get(league, 200)
+        # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
+        # soonest games' first. Kalshi's own listing is read whole, with no window.
         return b
 
     def build(b):

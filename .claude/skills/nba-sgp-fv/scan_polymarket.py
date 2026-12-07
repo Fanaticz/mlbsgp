@@ -126,7 +126,8 @@ _KEY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 NBA_LINES = _KEY["books"]["polymarket"]
 NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupper() and a != c}
 CBB_LINES = {"basketball_team_full_game_spread": "spread", "basketball_team_full_game_total": "total"}
-AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 8 * 86400}   # games starting within this are read (a college basketball slate is 100+ games a day)
+AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400}   # games starting within this are read (a college basketball slate is 100+ games a day)
+# CFB: the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the way up"). It was 8 days.
 COLLEGE = ("cbb", "cfb")   # boards whose legs keep Novig's fair value, checked against Polymarket's own book (poly_check)
 INV = "~"             # ends the id of a row whose Yes is the market's short side (see lines_of): a sell leg in the combo
 THETA = 0.0695        # the taker coefficient for a trade sent by API
@@ -144,7 +145,9 @@ BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflli
 # nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first and cut at
 # --allow (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"). Each builder is cut at its MAX first.
 GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri")}
-MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120, "cfb": 120}   # slips a pass asks on each (3,000 new combos a week is the account's limit)
+MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "cbb": 120, "cfb": 0}   # slips a pass asks on each (3,000 new combos a week is the account's limit; 0: all)
+# CFB asks every slip, every bowl (Max, 12-7, bowl season; it was 120, the soonest games' first). The week's allowance
+# still holds it: near 3,000 an Auto-scan pass asks only combos it has made before (kept_back).
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
 
 kalshi_props = K.kalshi_props   # Kalshi's own, kept for --kalshi before candidates() is pointed at Polymarket's

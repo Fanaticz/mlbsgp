@@ -832,7 +832,8 @@ def game_candidates(a, cap=None):
 # ProphetX's college games, read off its public market data as the NFL's are. Its first-half moneyline is left out:
 # the college board asks none.
 CFB = 27653          # ProphetX's tournament id for college football games
-CFB_AHEAD_S = 8 * 86400
+CFB_AHEAD_S = 60 * 86400   # the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the
+#                            way up"). It was 8 days.
 CFB_SUB = {"spread": "cover", "total": "over", "team_total_points": "tt", "moneyline": "win",
            "first_half_spread": "h1cover", "first_half_total": "h1over"}
 CFB_KIND = {"win": "ml", "cover": "cover", "over": "tot", "tt": "tt", "h1cover": "h1cover", "h1over": "h1tot"}

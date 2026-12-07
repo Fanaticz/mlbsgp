@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-07 session (CFB: the whole bowl season on all four books)
+
+(Max, 12-7: "Let's turn on CFb on all 4 books. Don't do just next game or whatever. It's bowl season. So open it all the
+away up.") CFB was already on Novig, Kalshi, Polymarket and ProphetX (12-4). What held it to the next few days:
+
+- **Auto-scan** (`server.js`): the CFB board ran through Saturday only (`NV_CYCLE_THROUGH.cfb` 6). It is out of that, and
+  the new `NV_CYCLE_OPEN = ['cfb']` makes `nvCycleTick` send no `--before`: every open game, however far off. Fetch already
+  had no window. The Kalshi, Polymarket and ProphetX Auto-scan passes never had one.
+- **Polymarket** (`scan_polymarket.py`): `AHEAD_S["cfb"]` 8 days -> 60 days (through the title game). `MAX["cfb"]` 120 -> 0
+  (every slip; it took the soonest games' first). The week's 3,000 new combos still hold it (`kept_back` near the cap).
+- **ProphetX** (`scan_prophetx.py`): `CFB_AHEAD_S` 8 days -> 60 days. It already asked every slip.
+- **Kalshi** (`scan_kalshi.py` `board_args`): CFB's per-pass cap 200 -> 0 (every slip). Its listing is read whole, no window.
+- **Not changed**: the slips and their rules (no fair value of +500 or longer, `CFB_MIN_DOG`, up to ten a game), CBB.
+- `public/nba_scan.html`: the Auto-scan text, the CFB empty-board line and the Polymarket CFB footer say so.
+- What the books list today (live, read only): Novig 10 CFB games with lines, 8 slips on 4 (Army–Navy 12-12, IND @ BYU
+  12-18, IOWA @ TENN and TTU @ MIA 12-19); the rest have books too wide. ProphetX, dry: 8 slips on those 4 games (before,
+  its 8 days stopped at 12-15: Army–Navy only). Polymarket, dry: 13 games read (12-12 to 12-20; the 8 days stopped at
+  12-15), 3 slips, Army–Navy, because Polymarket lists only the winner on the bowls so far, no spread or total. Kalshi, dry:
+  bowls listed through 1-2, moneyline only but Army–Navy, so 3 slips. Those fill in as each book posts its lines.
+- **Checked**: `python -m py_compile` (all), `node --check server.js`, `node scripts/kalshi_group_e2e.js`,
+  `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `python3 scripts/poly_week_check.py`,
+  `python3 scripts/poly_live_check.py`, `python3 scripts/scan_hold_check.py`, `node scripts/poly_adopt_e2e.js`,
+  `node scripts/leg_refresh_e2e.js`: all pass. The dry passes above, against the live listings; nothing asked.
+  **Not checked**: a live Auto-scan pass on the deployed server; how many Polymarket combos a full bowl slate uses in a week.
+
 ## 2026-12-07 session (paper account: a limit on a game and on a sport's day, back)
 
 (Max, 12-7: "Update rules however you think", after the review of the paper account: 258 settled, -$1,382 against

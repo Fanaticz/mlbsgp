@@ -3588,7 +3588,7 @@ app.post('/api/nba/novig-alert-test', async (req, res) => {
 // it on (Eastern if the page sent none). Later games are priced with Fetch.
 // Football runs through its main day (Max, 11-19: the NFL's full Sunday, not
 // just the Thursday game, and CFB's Saturday): from the soonest open game to
-// the end of that Sunday (NFL) or Saturday (CFB), when it is at most
+// the end of that Sunday (NFL), when it is at most (CFB ran through Saturday until 12-7; now NV_CYCLE_OPEN)
 // NV_CYCLE_REACH days on. A Monday night game is still priced alone.
 // Soccer runs through the weekend the same way (Max, 11-19): to the end of
 // Sunday, from Thursday on.
@@ -3660,7 +3660,11 @@ function nvCreated() {
   return NV_CREATED;
 }
 const nvBook = name => (nvPoly(name) ? 'polymarket' : 'kalshi');   // NFL Ladder 11-18, out again 11-19 (Max: Fetch only, like NBA Ladder), to leave the time to the NFL's Sunday
-const NV_CYCLE_THROUGH = { nfl: 0, cfb: 6, soccer: 0 };   // board -> the weekday its window runs through (0 = Sunday)
+const NV_CYCLE_THROUGH = { nfl: 0, soccer: 0 };   // board -> the weekday its window runs through (0 = Sunday)
+// Boards Auto-scan prices whole, every open game however far off. CFB in bowl season (Max, 12-7: "Don't do just next
+// game or whatever. It's bowl season. So open it all the away up"): bowls are spread over a month, not one Saturday. It
+// ran through Saturday (NV_CYCLE_THROUGH 6) before.
+const NV_CYCLE_OPEN = ['cfb'];
 const NV_CYCLE_REACH_DAYS = { soccer: 3 }, NV_CYCLE_REACH = 4;   // soccer: a midweek match day is priced alone
 // Boards priced in full only from the day before a game (Max, 11-20: Novig's
 // NFL limits are too small earlier): a game starting after tomorrow's
@@ -3787,7 +3791,7 @@ function nvCycleTick(first) {
     // read: today's games, as before.
     if (games && !games.length) { B.idle = Date.now(); return; }
     const first = games ? games.find(g => g.starts > Date.now()) || games[0] : null;
-    startNovigScan(league, C.wide, [], true, nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
+    startNovigScan(league, C.wide, [], true, NV_CYCLE_OPEN.includes(league) ? 0 : nvCycleEnd(league, C.tz, Math.max(Date.now(), first ? first.starts : 0)),
       NV_CYCLE_DAY_BEFORE.includes(league) ? nvDayEnd(C.tz, Date.now()) + 86400000 : 0);
   });
 }
