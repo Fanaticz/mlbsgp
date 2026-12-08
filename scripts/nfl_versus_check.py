@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv"))
 import scan  # noqa: E402
 import scan_kalshi as K  # noqa: E402
+import builds  # noqa: E402  the builders (nfl_legs is theirs)
 
 fails = []
 
@@ -46,7 +47,7 @@ people = [({"name": "Sam Darnold", "group": "QB", "team_abbr": "SEA", "att_mean"
           # a backup with a book: not his team's QB
           ({"name": "Cooper Rush", "group": "QB", "team_abbr": "DAL", "att_mean": 3}, info("DAL"),
            {"att": leg(5, "att", 2.5, 0.2, "3+ pass attempts")})]
-K.nfl_legs = lambda a: (people, {"seasons": [2026]})
+builds.nfl_legs = lambda a: (people, {"seasons": [2026]})   # where nfl_candidates reads it (builds.py)
 K.nfl_on_team = lambda p, info: True
 a = types.SimpleNamespace(min_r=0.25, per=2, unders=True, max=None, max_spread=0.04)
 cs, _ = K.nfl_candidates(a)

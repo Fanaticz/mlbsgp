@@ -19,6 +19,7 @@ os.environ["NBA_DATA_DIR"] = tempfile.mkdtemp(prefix="nhl_tonight_")
 import nhl_tonight  # noqa: E402
 import novig  # noqa: E402
 import scan_kalshi  # noqa: E402
+import builds  # noqa: E402  the builders (pick_leg is theirs)
 
 FAILS = []
 
@@ -145,7 +146,7 @@ else:
     def no_novig(*_a, **_k):
         raise OSError("offline")
 
-    scan_kalshi.kalshi_props, scan_kalshi.pick_leg, novig.fetch = props, pick, no_novig
+    scan_kalshi.kalshi_props, builds.pick_leg, novig.fetch = props, pick, no_novig   # kalshi_props: the book's hook (scan_kalshi); pick_leg: builds.py's
     A = argparse.Namespace(league="nhl", before=None, max_spread=0.04, kalshi_spread=0.04, lo=1.5, hi=40.0, nhl_two=0.25,
                            line_share=0.50, mate_games=15, mate_r=0.20, nhl_own=0.25, per_pair=2, per=3, max=60,
                            nhl_max_fair=1000.0, tonight=True)

@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-08 session (NBA pairs, NBA three legs and NHL teammates on the shared builders; no slip changes)
+
+(Max, 12-8: "Yes. One app. One rule"; "keep going on original ask".) The last builds where Novig or ProphetX ran a
+copy of their own. Every slip is the same as before.
+
+- `builds.py`: the new cores every book runs: `nba_pairs` (the five pairs; Novig's `--pr` floors and `--tier` through
+  its arguments), `nba_pts_threes`, `nba_mates` (on `nba_top_two`), `nba_trios`, `threes_force` (k threes are 3k
+  points, in one place), `nhl_mate_pair` and `nhl_mate_slip` (the teammates' pair and slip tests). 2,582 lines to 2,698.
+- Onto them: Kalshi's and Polymarket's `builds.candidates` and `nhl_candidates`; Novig's `scan.candidates`,
+  `nba_mate_candidates`, `star_triples`, `nhl_mate_candidates`; ProphetX's `scan_prophetx.candidates`. `scan.py`
+  4,126 lines to 4,091.
+- `rules.py`: two numbers that were written in the code are rules: `game_near` 0.13 (a game line's distance from
+  even), `soccer_spread` 0.08. Where Novig differs, the difference has a name and its old value:
+  - `pair_cut` (Novig 1): Novig leaves out the pairs Max cut on 11-10 ("None has paid in any test"). Off, 9 pairs come
+    back on the test slate and 6 three-leg slips go.
+  - `threes_forced` (Novig 0), `tri_need_pts` (Novig 0), `tri_r` (Novig -1): UNEXPLAINED, for Max. Making Novig match
+    the others would drop 3 and 7 Novig NBA slips on the test slate for the last two; none for the first.
+- The `_Home` shim is out of `scan_kalshi.py`: five checks (`builders_snapshot_check`, `nfl_q1_check`,
+  `nfl_versus_check`, `book_lists_check`, `nhl_tonight_check`) now set their stand-ins on the module that owns them.
+- **Left separate:** college basketball. Kalshi's and Polymarket's builder makes 2 kinds of slip, Novig's (which
+  ProphetX runs) up to 9; joining them without changing slips would be a second builder inside the first. Whether
+  Kalshi and Polymarket CBB should run Novig's builder is Max's to say. Also Novig's own third-leg, ladder and
+  double-double slips, and Passer + scorer.
+- **Seen, not changed:** on Novig, `--nhl-two` applies to any NHL stat whose main line is over 1 (shots and assists
+  too); on Kalshi only to 2+ points.
+- **Changed outside the slips:** Novig's NHL teammates test tonight's lines after games together and line share, so
+  its "dropped" lines on stderr are fewer.
+
+**Checked:** applied onto `main` as it is now (after the day's other pushes), in a clean copy: `builders_snapshot_check`
+(46 runs, 5,151 slips, no difference, no `--update`), `rules_check` (8 overrides, 3 UNEXPLAINED), `scope_check`,
+`slip_rank_check`, `py_compile`, `nba_builds.py --check`, and all pass of `kalshi_shard_check`, `books_busy_check`,
+`books_ladder_check`, `books_cache_check`, `scan_hold_check`, `poly_week_check`, `poly_held_check`,
+`requote_price_only_check`, `novig_gate_check`, `novig_live_check`, `nfl_q1_check`, `nfl_versus_check`,
+`nba_feed_check`, `nba_unders_check`, `nhl_tonight_check`, `leg_fair_check.py`, `book_lists_check`, `px_list_check`,
+`leg_refresh_check`, `bet_poll_check`, `kalshi_live_check`, `poly_live_check`, `line_key_check.py`,
+`kalshi_group_e2e`, `kalshi_group_check`, `poly_adopt_e2e`, `fetch_pm_check`, `novig_live_server_check`,
+`leg_refresh_e2e`, `nfl_compare_e2e`, `soccer_compare_e2e`, `leg_fair_e2e`; each scanner's `--help`. By the change's
+author: 14 more runs with the floors opened (pairs at any r, `--pr`, `--tier`, three legs, NHL teammates on three
+books), the old code against the new, identical.
+**Not checked:** a live scan on any book. No check yet runs a scanner's `main` from end to end.
 ## 2026-12-08 session (ProphetX's NFL, NHL and college passes failing: a second import inside `main`; a check for it)
 
 (Max, 12-8: "Make this flawless and consistent".) The same mistake that stopped every Kalshi pass (the entry below),
