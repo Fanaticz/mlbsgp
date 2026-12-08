@@ -1776,10 +1776,10 @@ app.get('/api/nba/novig-scan', (req, res) => {
     if (group) {
       const mine = boards.some(b => b.scanning || b.queued);
       return res.json({ now, league: req.query.league, wide, klimit: nvPoly(req.query.league) ? null : NV_KLIMIT, scanning: mine, tab: nvTabState(req.query.league, wide, acct), busy: kRun(req.query.league) && !mine ? kRun(req.query.league).key.split(':')[0] : null,
-                        boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), ...nvGroupBits(group.map(l => `${l}:${wide ? 1 : 0}`), kRun(req.query.league), acct, stopRefused, ownerOnly) });
+                        boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), oldH: NV_BEST_OLD_H, ...nvGroupBits(group.map(l => `${l}:${wide ? 1 : 0}`), kRun(req.query.league), acct, stopRefused, ownerOnly) });
     }
     return res.json({ now, league: 'all', wide, scanning: false, busy: busyName(),
-                      boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), ...(peek === null ? {} : { peek }) });
+                      boards, rows, out, cycle: nvCycleState(), late: nvLateNow(), oldH: NV_BEST_OLD_H, ...(peek === null ? {} : { peek }) });
   }
   // events=id,id: only those games (the page's game picker).
   const events = String(req.query.events || '').split(',').filter(x => /^[0-9a-f-]{16,40}$/i.test(x)).slice(0, 40);
@@ -1800,7 +1800,8 @@ app.get('/api/nba/novig-scan', (req, res) => {
     now, league, wide, scanning: mine, busy: RUN && !mine ? busyName() : null,
     started: B.started, finished: B.finished, stopped: B.stopped || 0, total: B.total, done: B.done, players: B.players, data: B.data,
     seconds: B.seconds, error: B.error, books: B.books || null, builds: B.builds && B.builds.at === B.started ? B.builds.counts : null, events: B.events || [], before: B.before || 0, rows: shown,
-    out: B.rows.size - shown.length, cycle: nvCycleState(), late: nvLateNow(), why: B.why || {}, ...(peek === null ? {} : { peek }),
+    // oldH: the hours a book's price is shown for (COMPARE_MAX_AGE_H), the one rule Compare and these tabs use
+    out: B.rows.size - shown.length, cycle: nvCycleState(), late: nvLateNow(), why: B.why || {}, oldH: NV_BEST_OLD_H, ...(peek === null ? {} : { peek }),
     ...(nvKalshi(league) && !nvPoly(league) ? { klimit: NV_KLIMIT } : {}),
     ...(nvKalshi(league) ? { tab: nvTabState(league, wide, acct) } : {}),
     ...(kalshiOk ? nvGroupBits([key], RUN, acct, stopRefused, ownerOnly) : {}),
@@ -2951,7 +2952,8 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};
-  for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null };
+  // (and its book: a flagged slip is bet wherever Max chose, and Pikkit's record says which)
+  for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'note' && b.xid && b.stake > 0 && !b.res && String(b.id || '').startsWith('n:')) synced[b.id.slice(2)] = { stake: b.stake, x: b.x || null, book: b.book };
   nvKposRead(acct).then(() => { const P = nvKposOf(acct); res.json({ positions: P.list, error: P.error, at: P.at, now: Date.now(), file, synced }); });
 });
 
@@ -3551,9 +3553,16 @@ const NV_EXPORT_SAME_MS = 3 * 3600 * 1000;
 // Is a note (a, kept with its slip) the bet b of a file? The same book; then the same legs within three hours,
 // or, where either's legs can't be compared (a game line, a slip the file words its own way), made within five
 // minutes at the same price to 2%.
+// A flag is the slip's, not a book's (Max, 12-8: "I don't care what book I bet it on. Tag it as both and when Pikkit
+// sync comes through, match it"): a flagged note (an "I bet" with no dollars) is the bet of a book Pikkit's sync keeps
+// (NV_PK_SYNC) whatever board it was pressed on, by its legs alone. With no flag, the books must be the same.
+const nvFlagCross = (a, b) => (a.flag && !b.flag && NV_PK_SYNC.has(b.book)) || (b.flag && !a.flag && NV_PK_SYNC.has(a.book));
 function nvSameBet(a, b) {
-  if (!a || !b || a.book !== b.book) return false;
+  if (!a || !b) return false;
+  const cross = a.book !== b.book;
+  if (cross && !nvFlagCross(a, b)) return false;
   const sa = nvBetSig(a), sb = nvBetSig(b), dt = Math.abs(a.at - b.at);
+  if (cross && !(sa && sb)) return false;   // (another book's bet is known by its legs only, never by game and price)
   if (sa && sb) return sa === sb && (dt <= NV_EXPORT_SAME_MS || (a.starts > 0 && b.starts > 0 && Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 12 * 3600 * 1000));
   // Legs that can't be compared (a game line, a team total: Max, 12-3, a night of Novig CBB team-total notes
   // left with no result beside Pikkit's settled copies): the same game (starts within three hours), made within
@@ -3588,8 +3597,10 @@ function nvExportOnto(note, e) {
   const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = true; } };
   if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = true; }
   // (a Novig parlay's price in the file is Novig's quote before its parlay fee: the note's own, the slip's
-  // multiplier as Novig showed it, is the price where the note has one)
-  const x = e.rawX && note.x > 1 ? note.x : e.x;
+  // multiplier as Novig showed it, is the price where the note has one, and was made on that book's board)
+  const x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
+  // A flag pressed on another book's board takes the book it was really bet on (nvSameBet): the ledger says where.
+  if (note.flag && e.book) set('book', e.book);
   set('stake', e.stake); set('x', x); set('closeX', e.closeX);
   if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = true; }
   if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = true; } }
@@ -3936,6 +3947,9 @@ function nvKalshiUnbet(notes, by, byLegs, held, now) {
   const heldT = new Set(held.map(h => h && h.ticker).filter(Boolean)), heldL = new Set(held.filter(h => h && Array.isArray(h.legs) && h.legs.length).map(h => nvLegKey(h.legs)));
   for (const b of notes) {
     if (lb.ledger[b.id] !== b || b.res) continue;   // (given a result by this read)
+    // A flag may have been bet on another book (Max, 12-8: "I don't care what book I bet it on"): Pikkit's sync gets the
+    // same day to find it that its own notes get (NV_UNBET_MS) before the Kalshi account's word is final.
+    if (b.flag && b.at >= now - NV_UNBET_MS) continue;
     if ((b.ticker && (heldT.has(b.ticker) || by.get(b.ticker))) || (b.legkey && (heldL.has(b.legkey) || byLegs.get(b.legkey)))) continue;   // held, or settled (sold first, say)
     console.log('[ledger] "I bet" note not on the Kalshi account, let go' + (lb.owner ? '' : ' (member ' + lb.id + ')') + ': ' + b.player + ' · ' + (b.label || '') + ' · $' + b.stake + ' · ' + new Date(b.at).toISOString());
     un[b.id] = now; ids.push(b.id);
@@ -4803,7 +4817,7 @@ async function nvPikkitSync() {
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
   // result): matched now, the note taking Pikkit's dollars and result, and Pikkit's copy let go.
   const gone = [];
-  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && NV_PK_SYNC.has(b.book) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
+  for (const n of Object.values(nvLb().ledger).filter(b => b && b.via === 'note' && (NV_PK_SYNC.has(b.book) || b.flag) && !b.xid).sort((a, b) => a.at - b.at)) { const id = nvLedgerNoteOfExport(n); if (id) gone.push(id); }
   if (gone.length) { nvDbDrop(gone); nvLb().review.at = 0; nvLedgerSave(); console.log('[pikkit] ' + gone.length + ' Novig notes matched to Pikkit\'s bets'); }
   out.matched = gone.length;
   out.dropped = nvPikkitDrop(new Set(read.bets.filter(b => NV_PK_SYNC.has(b.book) && (!nvKeepLg(b.book).has(b.lg) || !b.sgp)).map(b => b.xid)));
@@ -4837,7 +4851,7 @@ function nvPikkitUnbet(bets, rows, recent, cut, now) {
   const ids = [];
   for (const n of Object.values(nvLb().ledger)) {
     if (!n || n.via !== 'note' || !NV_PK_SYNC.has(n.book) || n.xid || n.res || !(n.at >= from) || !(n.at < now - NV_UNBET_MS)) continue;
-    if (bets.some(e => nvSameBet(n, e))) continue;
+    if (bets.some(e => nvSameBet(n, e))) continue;   // (a flag: Pikkit's bet of the same legs on either of its books, nvSameBet)
     console.log('[pikkit] "I bet" note not found on Pikkit after 24 h, let go' + nvPkWho() + ': ' + n.book + ' ' + n.player + ' · ' + (n.label || '') + ' · $' + n.stake + ' · ' + new Date(n.at).toISOString());
     un[n.id] = now; ids.push(n.id);
     delete nvLb().ledger[n.id];

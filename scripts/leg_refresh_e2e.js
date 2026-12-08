@@ -286,6 +286,33 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     const sent5 = notes(dir5).slice(n5).find(x => (x.args || []).includes('--requote'));
     ok(q5.s === 200 && sent5 && !sent5.args.includes('--price-only') && sent5.ps[0] === kp[0] && /legs read again \(the live leg refresh is off\)/.test(s5.out),
       'LEG_REFRESH=0: no --price-only, the stored row sent');
+    s5.kill('SIGTERM');
+
+    // 8. The Novig tab's All view floors on the EV it serves, not the stored one (Max, 12-8: "Slip gets lost on novig
+    //    page": a slip stored at +2%, served at +5.7%, was left off All under a floor of 3). A row stored at +1% whose
+    //    O4.5 REC the refresh moves from 0.50 to 0.69 is listed under min=3; one stored at +5% whose U4.5 REC it moves
+    //    from 0.41 to 0.30 is not (server.js: nvLegFresh(league, r).ev >= floor).
+    const dir6 = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-refresh6-')); dirs.push(dir6);
+    const ju = F.joint(0.5, 0.5, 0.5), xu = 1.01 / ju;
+    const upRow = Object.assign({}, nov, { key: `${U(8)},${U(9)}`, label: 'O4.5 REC · O50.5 YDS', r: 0.5, j: ju, fair_x: 1 / ju, slip_x: xu, ev: ju * xu - 1,
+      legs: [{ id: U(8), stat: 'rec', line: 4.5, side: 'over', p: 0.5, fair: 100, text: 'O4.5 REC' }, { id: U(9), stat: 'yds', line: 50.5, side: 'over', p: 0.5, fair: 100, text: 'O50.5 YDS' }] });
+    const xd = 1.05 / nj;
+    const downRow = Object.assign({}, nov, { slip_x: xd, ev: nj * xd - 1 });
+    const s6 = boot(dir6, { 'nfl:0': { started: now, finished: now, total: 2, done: 2, rows: [upRow, downRow] } }); servers.push(s6);
+    await up(s6);
+    const all = await until(async () => {
+      const q = await call(s6, 'GET', '/api/nba/novig-scan?league=all&min=3');
+      const x = (q.j.rows || []).find(y => y.key === upRow.key);
+      return x && x.legs[0].p === 0.69 && q.j;
+    }, 15);
+    const upAll = all && all.rows.find(y => y.key === upRow.key);
+    ok(!!upAll && upAll.board === 'nfl' && upAll.ev >= 0.03 && upRow.ev < 0.03,
+      `All, min=3: the slip stored at +${(100 * upRow.ev).toFixed(1)}% that the refresh moved to +${upAll ? (100 * upAll.ev).toFixed(1) : '?'}% is listed`);
+    const one = await call(s6, 'GET', '/api/nba/novig-scan?league=nfl&min=-100');
+    const dn6 = (one.j.rows || []).find(y => y.key === downRow.key);
+    ok(all && dn6 && dn6.legs[0].p === 0.30 && dn6.ev < 0.03 && downRow.ev >= 0.03 && !all.rows.some(y => y.key === downRow.key),
+      `All, min=3: the slip stored at +${(100 * downRow.ev).toFixed(1)}% that the refresh moved to ${dn6 ? (100 * dn6.ev).toFixed(1) : '?'}% is not`);
+    ok(all && one.j.oldH === 3 && all.oldH === 3, `the Novig tab's answers carry Compare's hours (oldH ${one.j.oldH}, All ${all && all.oldH})`);
   } catch (e) {
     fails++; console.log('FAIL ' + e.stack);
     for (const s of servers) console.log(s.out.slice(-3000));

@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-08 session (the flag matched to Pikkit's bet on any book; the tabs take Compare's age limit; Novig's last three rules of its own gone)
+
+- **The flag, server side.** (Max, 12-8: "I don't care what book I bet it on. Tag it as both and when Pikkit sync
+  comes through, match it.") `server.js` `nvFlagCross`, used by `nvSameBet`: a flagged note (an "I bet" with no
+  dollars) is the bet Pikkit brings for Novig or ProphetX (`NV_PK_SYNC`) whatever board it was pressed on, by its
+  legs alone, never by game and price. With no flag the books must still be the same. `nvExportOnto` gives the note
+  the book it was really bet on, and that book's price. `nvPikkitSync`'s second pass takes flags from any board.
+  `/api/nba/kalshi-positions` `synced` now carries `book`. `nvKalshiUnbet` (the nightly check that lets go of a
+  Kalshi note the account doesn't hold) leaves a flag alone for its first day (`NV_UNBET_MS`), so Pikkit can find it.
+- **One age limit.** `/api/nba/novig-scan` sends `oldH: NV_BEST_OLD_H` in all three of its replies; the tabs now
+  hide slips at the same hours as Compare (3, `COMPARE_MAX_AGE_H`), not 1.
+- **Novig's rules.** (Max, 12-8: "Fix Novig. .25"; "Switch to 25%".) `rules.py`: the three `UNEXPLAINED` Novig
+  overrides are deleted, so Novig takes the shared values: NFL prop pairs and 3-leg slips from r 0.25 (was 0.15), NHL
+  pairs from 0.25 (was 0.10), double-double legs 25% to 75% (was 10% to 90%). NFL QB-versus pairs stay at 0.15
+  (`VERSUS_MIN_R`). Novig NBA stays at 0.15, the NBA rule. No override is unexplained now. `scan.py`: help and
+  comment text only. `scripts/rules_check.py`: its frozen table and `DECIDED` entry 10.
+- **A check for the lost slip.** `scripts/leg_refresh_e2e.js` section 8: in the All view a slip stored under the EV
+  floor that the leg refresh moves above it is listed, and one moved below it is not.
+- `scripts/pikkit_sync_check.js` case 7: a flag on Kalshi's board and Pikkit's Novig bet of the same legs become one
+  bet, Novig's, with Pikkit's dollars and price.
+
+**Checked:** `bet_books_e2e.js`, `pikkit_sync_check.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`,
+`flag_carry_check.js`, `tab_line_cards_check.js`, `compare_switch_check.js`, `kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `kalshi_wife_check.js`, `kalshi_owner_pool_check.js`, `fetch_pm_check.js`,
+`poly_adopt_e2e.js`, `nfl_compare_e2e.js`, `bet_refused_check.js`, `novig_live_server_check.js`,
+`poly_grade_check.js`, `box_stack_check.js`, `rules_check.py`, `builders_snapshot_check.py` (golden file unchanged:
+it does not hold Novig's boards yet), `nhl_tonight_check.py`, `nfl_versus_check.py`, `nba_unders_check.py`,
+`nfl_q1_check.py`, `leg_fair_check.py`, `nba_feed_check.py`, `py_compile`.
+
+**Not checked:** the real Pikkit sync, the real Kalshi account, a live Novig NFL or NHL scan (how many slips the
+higher floors leave). The day a flag is kept through the nightly Kalshi check has no case of its own. Two flags for
+one slip do not match each other, and the open-bets route's own match still goes by book until the ledger has the flag.
+
 ## 2026-12-08 session (Compare and the book tabs: no sideways scroll, one "I bet" flag, one row, one age limit)
 
 (Max, 12-8, Compare pushed off the side of his phone: "This hot messed up. Don't want to be able to scroll left or

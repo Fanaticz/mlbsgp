@@ -199,7 +199,7 @@ forces the other is moved up a line or dropped: 1+ goal is 1+ shot on goal,
 so goals go with 2+ shots. The r is the copula correlation of the two legs'
 hit / miss indicators at those exact lines, shrunk toward the skater's
 position. Goals + shots runs 0.3 to 0.6. Goals + assists and assists +
-shots on goal are about zero, under --min-r (NHL: 0.10), so they are not
+shots on goal are about zero, under --min-r (NHL: 0.25 since 12-8; 0.10 before), so they are not
 asked (Max, 11-12); --min-r -1 asks them. Stakes at $250 a unit, as every board (Max, 12-4; $500 before).
 
 The same NHL pass then asks teammates (--kind mates for these alone): one
@@ -4139,7 +4139,7 @@ def main():
                     help="NBA: that slip is asked where the double-double's fair value is at least this (and no more than 1 - this)")
     ap.add_argument("--no-ladder", dest="ladder", action="store_false", help="skip the higher-line combos")
     ap.add_argument("--min-r", type=float, default=None,
-                    help="smallest r for an Over + Over on the other pairs (0.15; NHL 0.10)")
+                    help="smallest r for an Over + Over on the other pairs (rules.py: NBA 0.15, else 0.25)")
     ap.add_argument("--no-pr", dest="pr", action="store_false",
                     help="NBA main scope: skip each player's main-line Points + Rebounds slip")
     ap.add_argument("--pr-r", type=float, default=None, help="NBA main scope: smallest r for that Points + Rebounds slip")
@@ -4240,7 +4240,7 @@ def main():
         a.per = 4 if a.league == "nhl" and a.kind == "lines" else 2 if a.kind == "stocks" else 3
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
-    # --min-r (0.15; NHL 0.10), --line-r (0.25; NBA Team 0.42: on 11-13, priced at the fit less one standard error,
+    # --min-r (NBA 0.15, else 0.25 since 12-8), --line-r (0.25; NBA Team 0.42: on 11-13, priced at the fit less one standard error,
     # prop + spread slips at a fitted r of 0.42 or better were above fair on 33 of 42 quotes (median +2.0%); at 0.30
     # to 0.42, 8 of 45 (median -4.0%)) and --max-fair (Max, 11-15: NFL only, +600) are set above, from rules.py.
     if a.gate is None:

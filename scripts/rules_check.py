@@ -41,7 +41,7 @@ PM_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'm
        'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': 0.03}
 PX_ = {'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pts_floor': 0.3,
        'pts_floor_line': 10}
-NV_ = {'dd_leg': 0.1, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.15, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
+NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
        'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_leg': 0.3, 'stock_r': 0.15, 'mate_games': 15, 'line_share': 0.5,
        'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0}
 ARGS = {
@@ -59,10 +59,10 @@ ARGS = {
         'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 2,
     },
     'NV': NV_,
-    'NV_NBA': dict(NV_, pts_floor_line=7),
-    'NV_TEAM': dict(NV_, pts_floor_line=7),
+    'NV_NBA': dict(NV_, pts_floor_line=7, min_r=0.15),
+    'NV_TEAM': dict(NV_, pts_floor_line=7, min_r=0.15),
     'NV_NFL': dict(NV_, max_fair=700.0),
-    'NV_NHL': dict(NV_, min_r=0.1),
+    'NV_NHL': NV_,
 }
 # What Max decided on 12-8, and where it shows above (the values before were the ones in each set less these)
 DECIDED = {
@@ -76,6 +76,9 @@ DECIDED = {
     9: "Novig NHL teammates take Kalshi's tests: mate_games 15, line_share 0.5, nhl_own 0.25, nhl_two 0.25, "
        "nhl_max_fair 1000 on every Novig set (new; read by scan.nhl_mate_candidates only)",
     5: "two props: ProphetX NBA min_r 0.15 (PX_OWN, was 0.25), as Kalshi and Novig; Polymarket NBA keeps 0.25",
+    10: "Novig on the shared values (Max, 12-8: \"Fix Novig. .25\", \"Switch to 25%\"): min_r 0.25 on every Novig set but "
+        "NBA's (NV, NV_NFL, NV_NHL; were 0.15, 0.15, 0.10; NV's CBB, CFB and soccer builders read none), dd_leg 0.25 on "
+        "every Novig set (was 0.10; read on the NBA only)",
 }
 FROZEN = {
     'kalshi': {

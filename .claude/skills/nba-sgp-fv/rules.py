@@ -95,12 +95,7 @@ OVERRIDES = [
      "Polymarket's weekly allowance of new combos (3,000, POLY_COMBO_CAP) is spent on the pairs at r 0.25 or better. "
      "Kalshi, Novig and ProphetX ask from 0.15; Max left Polymarket's as it is (12-8: \"Do whatever you think on the "
      "correlation floor\")."),
-    ("novig", None, None, "min_r", 0.15,
-     "UNEXPLAINED: Novig's --min-r is 0.15 on every league but the NHL, NFL included; Kalshi, Polymarket and ProphetX "
-     "ask NFL pairs and stacks from 0.25 (12-7: \"NFL stacks keep 0.25\")."),
-    ("novig", "nhl", None, "min_r", 0.10,
-     "UNEXPLAINED: Novig NHL pairs from r 0.10 (its --min-r help: \"0.15; NHL 0.10\"). Kalshi and ProphetX NHL read no "
-     "min_r (teammates: mate_r)."),
+    # (Novig's own min_r, 0.15 on the NFL and 0.10 on the NHL, is the shared 0.25 since 12-8, Max: "Fix Novig. .25")
     # --- a prop with a game line, two game lines
     # --- the longest fair value
     ("novig", "nba", None, "max_fair", 0.0,
@@ -110,9 +105,7 @@ OVERRIDES = [
      "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
     ("prophetx", "nba", None, "pts_floor_line", 7,
      "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
-    ("novig", None, None, "dd_min", 0.10,
-     "UNEXPLAINED: Novig's double-double legs from 10% (--dd-leg, and up to 90%); Kalshi and Polymarket from 25% "
-     "(12-2: \"For double double, raise floor as well\")."),
+    # (Novig's double-double legs from 10% until 12-8; the shared 25% since, Max: "Switch to 25%")
 ]
 
 # The rules that matter on each sport's boards (the printed table shows these). CBB, CFB and soccer slips are the Novig

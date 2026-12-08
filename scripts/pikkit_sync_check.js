@@ -173,6 +173,29 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
       body: JSON.stringify({ bets: [{ id: 'never1', at: now6 - 30 * H, starts: now6 + 48 * H, stake: 100, x: 4.35, player: 'Jalen Brunson', board: 'pxnba', key: 'k1', label: 'note never1' }] }) }).then(r => r.json()).catch(e => ({ error: e.message }));
     const shown = JSON.stringify(ob).includes('Jalen Brunson');
     ok(ob && !ob.error && !shown, 'nor on My bets, its game days off (' + (ob.error || (shown ? 'shown' : 'not shown')) + ')');
+    stop(p); p = null;
+
+    // 7. A flag is the slip's, not a book's (Max, 12-8: "I don't care what book I bet it on. Tag it as both and when
+    //    Pikkit sync comes through, match it"): "I bet" flagged with no dollars on Kalshi's board, the same legs bet on
+    //    Novig and brought by Pikkit's sync. One bet: the flag, now Novig's, at Pikkit's dollars; no second copy.
+    const now7 = Date.now(), game7 = new Date(now7 + 3 * H).toISOString();
+    const pick7 = name => ({ pick_name: name, pick_context: [{ type: 'string', value: 'PHX' }, { type: 'string', value: 'DEN' }, { type: 'time', value: game7 }], linking_context: { league: NBA, event: 'ev7' } });
+    FRONT = [{ _id: hex24(now7 - 2 * H + 5 * 60000, 'nvflag'), type: 'parlay', institution_id: 'inst-nv', odds: 4.2, is_sgp: true, status: 'PLACED', amount: 80, profit: null,
+      picks: [pick7('Over 22.5 · Devin Booker Points'), pick7('Over 2.5 · Devin Booker Threes')] }];
+    const L7 = {
+      'n:flag01': { id: 'n:flag01', book: 'kalshi', via: 'note', board: 'kalshinbaall', lg: 'nba', at: now7 - 2 * H, stake: 0, flag: true, x: 3.5, player: 'Devin Booker', label: 'flag01',
+        starts: now7 + 3 * H, legs: [{ stat: 'pts', line: 22.5, side: 'over' }, { stat: 'tpm', line: 2.5, side: 'over' }] },
+    };
+    p = boot(port0 + 6, [], {}, { ledger: L7, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [NBA]: 'NBA' } } });
+    await up(p);
+    const r7 = await call(p, 'POST', '/api/nba/pikkit-sync');
+    const all7 = ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.player === 'Devin Booker');
+    const f7 = all7.find(b => b.id === 'n:flag01');
+    ok(r7.s === 200 && all7.length === 1 && f7, `one bet for the flagged slip (${r7.s}, ${all7.length}: ${all7.map(b => b.id + ' ' + b.book).join(', ')})`);
+    ok(f7 && f7.book === 'novig' && f7.stake === 80 && f7.xid && f7.x > 1 && f7.x !== 3.5, `... the flag, now on Novig at Pikkit's $${f7 && f7.stake} and price ${f7 && f7.x} (not the 3.5 Kalshi showed)`);
+    const kp7 = await call(p, 'GET', '/api/nba/kalshi-positions');
+    const sy7 = kp7.j && kp7.j.synced && kp7.j.synced.flag01;
+    ok(kp7.s === 200 && sy7 && sy7.book === 'novig' && sy7.stake === 80, 'the positions reply\'s synced names its book: ' + JSON.stringify(sy7 || kp7.j));
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');
