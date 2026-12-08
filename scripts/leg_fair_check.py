@@ -347,7 +347,9 @@ import scan_prophetx  # noqa: E402
 pxrows = [{"line": 4.5, "over": "ov", "market": "m", "po": 0.55, "pu": 0.50}]
 ok(scan_prophetx.pick_leg("ast", pxrows, [], [], 0.04, "Payton Pritchard") is None,
    "the ProphetX NBA board: a line only ProphetX prices has no leg (its own offers were the fallback)")
-pxl = scan_prophetx.pick_leg("ast", pxrows, [dict(nv3, line=4.5, ids={"over": "o"})], [], 0.04, "Payton Pritchard")
+# (Novig's row with its volume, as novig.quote has it: the leg is picked by scan_kalshi.pick_leg's rule since 12-8, which
+# reads his main line off Novig's rows, scan.main_line)
+pxl = scan_prophetx.pick_leg("ast", pxrows, [dict(nv3, line=4.5, ids={"over": "o"}, volume=100)], [], 0.04, "Payton Pritchard")
 ok(pxl and pxl["src"] == "novig" and pxl["p"] == sharp.blend(0.55, 0.43, "Payton Pritchard", "ast", 4.5)[0],
    "and with Novig's book on the line, Novig's (then the sportsbooks)")
 scan_prophetx.TICK["T"] = {"yes": "y", "no": "n", "market": "m", "oy": 1, "on": 2, "ly": 4.5, "ln": 4.5}

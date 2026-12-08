@@ -11,6 +11,10 @@
 //   4. The Scanner page's state shows the run and Kalshi's feed (its status file) beside Novig's; Polymarket's,
 //      with no keys, is off.
 //   5. With no boards nothing is written and nothing runs.
+//   6. Faster runs while Novig's live feed is up.
+//   7. ↻ with the refresh fresh: each of the four books' boards sends the row at the refresh's reads with --price-only;
+//      the stored row takes the new price and a page read after it moves nothing twice. A Ladder or wide-book board,
+//      a stale refresh and LEG_REFRESH=0 send the stored row with no flag (server.js nvPriceOnly).
 // Expected final line: "ALL LEG REFRESH E2E CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -189,6 +193,99 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     const n0 = notes(dir3).filter(x => x.script === 'leg_refresh.py').length;
     await sleep(3000);
     ok(notes(dir3).filter(x => x.script === 'leg_refresh.py').length === n0, 'a stale feed: no more fast runs (the minute\'s cycle goes on)');
+    s3.kill('SIGTERM');
+
+    // 7. ↻ pulls a new price from the book and nothing else (Max, 12-8: "Refresh button should just pull new quote form
+    //    the PMs"; "PMs is all 4"). With the live refresh fresh, each of the four books' boards sends its scanner the
+    //    row at the refresh's reads (read_at stamped) with --price-only; the stored row takes the new price and EV, and
+    //    a page read after it moves nothing again. A board the refresh doesn't watch (a Ladder, a wide-book board), a
+    //    refresh gone stale and LEG_REFRESH=0 send the stored row without the flag, as before (server.js nvPriceOnly).
+    const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-refresh4-')); dirs.push(dir4);
+    const pmRow = Object.assign({}, kal, { key: 'pm:LIKELY', book: 'polymarket', combo: 'pm-combo',
+      legs: kal.legs.map(L => Object.assign({}, L, { id: 'pm-' + L.stat + '-' + L.line, sell: true, yes: undefined, no: undefined })) });
+    const pxRow = Object.assign({}, kal, { key: 'px:LIKELY', book: 'prophetx', event: 99, combo: undefined,
+      legs: kal.legs.map((L, i) => Object.assign({}, L, { id: 'pxline' + i, market: 'm' + i, outcome: 'u' + i, yes: undefined, no: undefined })) });
+    const lad = Object.assign({}, nov, { key: `${U(1)},${U(7)}` });
+    const saved4 = {
+      'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] },
+      'nfl:1': { started: now, finished: now, total: 1, done: 1, rows: [wide] },
+      'kalshinfl:0': { started: now, finished: now, total: 1, done: 1, rows: [kal] },
+      'kalshipolynfl:0': { started: now, finished: now, total: 1, done: 1, rows: [pmRow] },
+      'pxnfl:0': { started: now, finished: now, total: 1, done: 1, rows: [pxRow] },
+      'nflladder:0': { started: now, finished: now, total: 1, done: 1, rows: [lad] } };
+    const s4 = boot(dir4, saved4, { LEG_LIVE_MAX_S: '3', STUB_LEGSECS: '0.2' }); servers.push(s4);
+    await up(s4);
+    const LOG4 = path.join(dir4, 'stub.log');
+    const live = await until(async () => { const q = await call(s4, 'GET', '/api/nba/novig-scan?league=kalshinflall&min=-100'); const x = (q.j.rows || []).find(y => y.key === kal.key); return x && x.legs[0].p === 0.30; }, 15);
+    ok(!!live, 'the live refresh is running: the Kalshi slip is served at its read');
+    fs.writeFileSync(LOG4 + '.requote', '3.1');
+    const rq = async (league, key, wide) => {
+      const n0 = notes(dir4).length, o0 = s4.out.length;
+      const q = await call(s4, 'POST', '/api/nba/novig-requote', { league, wide: !!wide, key });
+      const sent = notes(dir4).slice(n0).find(x => (x.args || []).includes('--requote'));
+      return { q, sent, log: s4.out.slice(o0) };
+    };
+    const t4 = Date.now() / 1000;
+    const want = F.joint(0.87, 0.30, kp[1]);
+    const books4 = [['nfl', nov.key, 'scan.py', F.joint(0.87, 0.30, np[1])], ['kalshinfl', kal.key, 'scan_kalshi.py', want],
+                    ['kalshipolynfl', pmRow.key, 'scan_polymarket.py', want], ['pxnfl', pxRow.key, 'scan_prophetx.py', want]];
+    const got4 = {};
+    for (const [league, key, script, j] of books4) {
+      const { q, sent, log } = await rq(league, key);
+      got4[league] = { q, sent };
+      ok(q.s === 200 && sent && sent.script === script && sent.args.includes('--price-only'),
+        `${league}: ↻ runs ${script} --requote --price-only (${q.s} ${JSON.stringify(sent && sent.args)})`);
+      ok(sent && sent.ps[0] === 0.30 && Math.abs(sent.j - j) < 2e-4 && !sent.legfair && sent.reads[0] >= t4 - 5 && sent.reads[0] > kal.at + 600,
+        `${league}: the row sent is the refreshed one (the leg at 0.30, j ${sent && sent.j && sent.j.toFixed(4)}, read_at the run's read, no page notes)`);
+      ok(/\[requote\] \S+ .*price only, the legs at the live refresh's reads/.test(log), `${league}: the log says the ↻ was price only`);
+      const row = q.j && q.j.row;
+      ok(row && row.slip_x === 3.1 && Math.abs(row.ev - (row.j > 0 ? 1 / row.fair_x : 0) * 3.1 + 1) < 1e-9 && row.legs[0].p === 0.30 && !row.legfair,
+        `${league}: the page gets the new price and its EV at the refreshed fair value (${row && row.slip_x}x, ${row && (row.ev * 100).toFixed(1)}%), nothing moved on it again`);
+    }
+    // Fetch PM (and Compare's rescans, which are Fetch PMs one after another): its own book's ↻ is price only too
+    const nf = notes(dir4).length;
+    const fq = await call(s4, 'POST', '/api/nba/books-fetch', { league: 'kalshinfl', wide: false, key: kal.key });
+    const fsent = notes(dir4).slice(nf).find(x => (x.args || []).includes('--requote'));
+    ok(fq.s === 200 && fsent && fsent.args.includes('--price-only') && fsent.ps[0] === 0.30 && notes(dir4).slice(nf).some(x => x.script === 'scan_books.py'),
+      'Fetch PM: the slip\'s own ↻ is price only, the other books asked beside it: ' + JSON.stringify(fsent && fsent.args));
+    if (fsent) got4.kalshinfl.sent = fsent;   // (the stored row is now this one's)
+    await sleep(2600);   // the save (every 2 s)
+    const disk4 = JSON.parse(fs.readFileSync(path.join(dir4, 'novig_scan_boards.json'), 'utf8'));
+    for (const [league, key] of books4) {
+      const st = (disk4[league + ':0'].rows || []).find(x => x.key === key), sent = got4[league].sent;
+      ok(st && st.slip_x === 3.1 && st.at >= t4 - 1 && st.legs[0].p === 0.30 && st.legs[0].read_at === sent.reads[0] && st.j === sent.j && !st.legfair,
+        `${league}: the stored row records the new price, EV and at, from the refreshed row (leg 0.30, read_at kept)`);
+      const lg = league === 'kalshinfl' ? 'kalshinflall' : league === 'kalshipolynfl' ? 'kalshipolynflall' : league;
+      const pg = await call(s4, 'GET', `/api/nba/novig-scan?league=${lg}&min=-100`);
+      const sv = (pg.j.rows || []).find(x => x.key === key);
+      ok(sv && !sv.legfair && sv.j === st.j && sv.ev === st.ev && sv.legs[0].p === 0.30,
+        `${league}: the next page read moves nothing twice (j ${sv && sv.j && sv.j.toFixed(4)} as stored, no legfair)`);
+    }
+    // no live coverage: a Ladder board and a wide-book board keep today's path
+    let o = await rq('nflladder', lad.key);
+    ok(o.q.s === 200 && o.sent && !o.sent.args.includes('--price-only') && o.sent.ps[0] === np[0] && o.sent.at === lad.at,
+      'a Ladder row: no --price-only, the stored row sent (its leg as it was): ' + JSON.stringify(o.sent && o.sent.args));
+    ok(/legs read again \(the live leg refresh does not watch this board\)/.test(o.log), '... and the log says why');
+    o = await rq('nfl', wide.key, true);
+    ok(o.q.s === 200 && o.sent && !o.sent.args.includes('--price-only') && o.sent.args.includes('--max-spread'), 'a wide-book board: the same');
+    // the refresh gone stale: today's path
+    fs.writeFileSync(LOG4 + '.leghang', '');
+    await until(() => notes(dir4).some(x => x.hang), 10);
+    await sleep(3600);
+    o = await rq('kalshinfl', kal.key);
+    ok(o.q.s === 200 && o.sent && !o.sent.args.includes('--price-only'), 'the refresh stale (no answer for over LEG_LIVE_MAX_S): no --price-only');
+    ok(/legs read again \(the live leg refresh is \d+ s old\)/.test(o.log), '... and the log says how old: ' + (o.log.match(/\[requote\][^\n]*/) || [''])[0]);
+    s4.kill('SIGTERM');
+    // LEG_REFRESH=0: today's path
+    const dir5 = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-refresh5-')); dirs.push(dir5);
+    const s5 = boot(dir5, { 'kalshinfl:0': { started: now, finished: now, total: 1, done: 1, rows: [kal] } }, { LEG_REFRESH: '0' }); servers.push(s5);
+    await up(s5);
+    fs.writeFileSync(path.join(dir5, 'stub.log.requote'), '3.1');
+    const n5 = notes(dir5).length;
+    const q5 = await call(s5, 'POST', '/api/nba/novig-requote', { league: 'kalshinfl', wide: false, key: kal.key });
+    const sent5 = notes(dir5).slice(n5).find(x => (x.args || []).includes('--requote'));
+    ok(q5.s === 200 && sent5 && !sent5.args.includes('--price-only') && sent5.ps[0] === kp[0] && /legs read again \(the live leg refresh is off\)/.test(s5.out),
+      'LEG_REFRESH=0: no --price-only, the stored row sent');
   } catch (e) {
     fails++; console.log('FAIL ' + e.stack);
     for (const s of servers) console.log(s.out.slice(-3000));

@@ -42,13 +42,22 @@ python3 scripts/leg_fair_check.py
 
 # The live books (12-5, docs/live_books_plan.md): Kalshi's and Polymarket's websockets against fakes on this machine
 # (keys made at run time), and every leg priced again every minute (leg_refresh.py; the server end to end with a
-# stand-in for it). No network.
+# stand-in for it). No network. The e2e also has ↻ with the refresh fresh (server.js nvPriceOnly, 12-8): each of the
+# four books' boards sends the row at the refresh's reads with --price-only, the stored row takes the new price and a
+# page read after it moves nothing twice; a Ladder or wide board, a stale refresh and LEG_REFRESH=0 do as before.
 # Expected final lines: "ALL KALSHI LIVE CHECKS PASS", "ALL POLY LIVE CHECKS PASS", "ALL LEG REFRESH CHECKS PASS",
 # "ALL LEG REFRESH E2E CHECKS PASS"
 python3 scripts/kalshi_live_check.py
 python3 scripts/poly_live_check.py
 python3 scripts/leg_refresh_check.py
 node scripts/leg_refresh_e2e.js
+
+# ↻ --price-only in each scanner's requote (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): the book's
+# price asked once and nothing else read (every other call stood in for and counted); the legs and joint as they came,
+# the new price, EV, stake and at; the other books' prices carried at the row's fair value; a leg with no read_at given
+# the row's old at; without the flag, the legs read again as before. No network.
+# Expected final line: "ALL REQUOTE PRICE-ONLY CHECKS PASS (25)"
+python3 scripts/requote_price_only_check.py
 
 # Fetch PM and the other slow buttons (server.js nvBooksFetch, nvSoonRes, /api/nba/bet-late): the slip's own ↻ and the
 # other books asked at once, a slow fetch answered "pending" and ended on the board's read (late), a press again on the

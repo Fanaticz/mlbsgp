@@ -1,5 +1,48 @@
 # Changes
 
+## 2026-12-08 session (↻ asks the book for a new price and nothing else; ProphetX NBA builds as Kalshi does)
+
+**↻.** (Max, 12-8: "Refresh button should just pull new quote form the PMs"; "PMs is all 4".)
+
+A ↻ sent the stored row to Python, which read every leg's book again before it asked for the slip's price. The leg
+refresh already keeps every leg's fair value fresh, so that was slow and was where "no tight book" came from.
+
+- `server.js` `nvPriceOnly`, the one place the choice is made. A ↻ is price only where the leg refresh is on
+  (`LEG_REFRESH` not 0), its last answers are younger than `LEG_LIVE_MAX_S` (the larger of three refreshes and 180
+  seconds), the board is one of Compare's and not a wide-book one, and every leg is of a kind `leg_refresh.py`
+  prices (props on NBA, NFL, NHL; game lines on NBA, NFL, CBB, CFB). Otherwise the legs are read again, as before:
+  the Ladders, soccer, wide boards, NHL game lines, a refresh that is off or late. The log says which
+  (`[requote] ... price only` / `legs read again (why)`).
+- Price only: `nvRequote` sends the row the Bet would get (at its legs' newest reads, with their read times) and
+  `--price-only`. `requote` in `scan.py`, `scan_kalshi.py`, `scan_polymarket.py` and `scan_prophetx.py` has one
+  branch for it: ask its own book, `finish`, and work the other books' prices it carries out again
+  (`scan.carried`) without asking them. `scan.price_only` gives a leg with no read time the row's old one, so the
+  Bet's 20-minute hold never counts from a ↻.
+- All of these go through `nvRequote` and so change: ↻, Fetch PM, Rescan top 10, a card's Rescan (it asks each of
+  the card's slips again; it builds none), the paper account's reprice. "Fetch all 4" is a full pass and is as it
+  was. The Pikkit button always reads the legs again (Max, 12-3).
+- The Bet is not changed. On a college row the price-only ↻ skips `kalshi_check`; the Bet still runs it.
+
+**ProphetX NBA.** (Max, 12-8, on ProphetX taking the line nearest even money: "fix"; on its teammates: "Yes".)
+
+- `scan_prophetx.pick_leg` is `scan_kalshi.pick_leg`: the leg beside Novig's main line (the 11-18 fix), an Under at
+  `min(fu, 1 - fo)`. Where neither line beside the main one is priced ProphetX gets no leg; Kalshi would shift one.
+- Teammates: a team is ranked by each player's main points line (`pts_rank`), and no slip is built where either of
+  its real top two has no priced leg (the 11-18 fix on Kalshi). Before, #1 could be paired with #3 at an r measured
+  for #1 and #2.
+- `rough` (~) is any leg off a book wider than `--max-spread`. It had not fired since 12-5.
+- On the made-up slate ProphetX NBA goes from 260 slips to 246: six slips move a combined-stat leg to Novig's main
+  line, one teammates slip is gone (its team's #2 has no priced points line), two come out rough.
+
+- New: `scripts/requote_price_only_check.py` (25 checks, all four scanners; its row is in `CLAUDE.md`), a section in
+  `leg_refresh_e2e.js`. Changed: `kalshi_group_stub.py` (its requote note carries the row it was sent),
+  `leg_fair_check.py` (its stand-in Novig row has `volume`), `builders_snapshot_check.py` and its golden file.
+
+**Checked:** 40 checks on a clean copy of this commit, all PASS: the two above, `builders_snapshot_check.py`,
+`rules_check.py`, `kalshi_group_e2e.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `leg_fair_*`, `bet_poll_check.py`,
+`poly_held_check.py`, `paper_check.js`, `bet_books_e2e.js`, the page checks, `py_compile`. **Not checked:** a real ↻,
+live books, a real ProphetX slate.
+
 ## 2026-12-08 session (the Novig tab's All view lost a slip the refresh had moved above the floor)
 
 (Max, 12-8, with Compare showing two Aaron Wiggins slips and the Novig tab one: "Slip gets lost on novig page")

@@ -671,7 +671,8 @@ function nvLegIdx() {
 // While a board has rows, the server writes their distinct legs to leg_watch.json (beside the feeds), runs
 // leg_refresh.py --once (one at a time), and puts what it writes back (leg_fv.json) into legFair's index as the newest
 // reads, board "live". So every served row, Compare and the Bet button price a leg off its books as of the last
-// minute. The stored rows are never changed. A leg the run can't price keeps the boards' own read.
+// minute. The refresh never changes a stored row (a ↻ stores the row it priced, which starts from these reads:
+// nvPriceOnly). A leg the run can't price keeps the boards' own read.
 //   LEG_REFRESH_S: how often (60). LEG_REFRESH=0 turns it off. LEG_REFRESH_BUDGET_S: a run's time box (40).
 const LEG_REFRESH_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'leg_refresh.py');
 const LEG_REFRESH_MS = Math.max(1, Number(process.env.LEG_REFRESH_S) || 60) * 1000;
@@ -767,6 +768,41 @@ function nvBetRow(league, row) {
   const out = Object.assign({}, f, { legs: f.legs.map(L => { const M = Object.assign({}, L); delete M.was; return M; }) });
   delete out.legfair;
   return out;
+}
+// ↻ pulls a new price from the book and nothing else (Max, 12-8: "Refresh button should just pull new quote form the
+// PMs"; "PMs is all 4"), where the live refresh has the row's legs: the row goes to Python at its legs' newest reads, as
+// the Bet gets it (nvBetRow, stamped), with --price-only, and only the book is asked. Else the scanner reads every leg
+// again itself, as before. This is the one place the choice is made (nvRequote). Price only when all of these hold:
+//   - the refresh is on (not LEG_REFRESH=0) and its last run's answers began within LEG_LIVE_MAX_S (3 runs, at least
+//     3 minutes: LEG_REFRESH_S 60 gives 180 s). A run that fails or hangs writes nothing, so its time goes stale.
+//   - the board's sport is on Compare (nvLegSport) and it is not a wide-book board: the refresh watches those rows'
+//     legs only (legFair.watch). A board not on Compare (a Ladder, soccer) keeps the old path.
+//   - every leg legFair keys is of a kind leg_refresh.py prices (a prop in NBA, NFL or NHL; a game line in NBA, NFL,
+//     CBB or CFB), and there is at least one. An NHL game line, say, is not, and the row keeps the old path. A leg
+//     legFair does not key (read off another line: from; held; a double-double) keeps the row's value, as it does on
+//     every page.
+// opt.reread (the Pikkit button: Max, 12-3, "i think pikkit button should do that") always reads the legs again.
+const LEG_LIVE_MAX_S = Number(process.env.LEG_LIVE_MAX_S) > 0 ? Number(process.env.LEG_LIVE_MAX_S) : Math.max(180, 3 * LEG_REFRESH_MS / 1000);
+const LEG_LIVE_PROPS = ['nba', 'nfl', 'nhl'], LEG_LIVE_LINES = ['nba', 'nfl', 'cbb', 'cfb'];   // leg_refresh.py: LEAGUE; EXCHANGE_LINES + COLLEGE
+function nvPriceOnly(league, wide, row, opt) {
+  if (opt && opt.reread) return { on: false, why: 'the legs asked for again' };
+  if (process.env.LEG_REFRESH === '0') return { on: false, why: 'the live leg refresh is off' };
+  const sport = nvLegSport(league);
+  if (!sport || wide) return { on: false, why: 'the live leg refresh does not watch this board' };
+  const age = Date.now() / 1000 - (Number(NV_LEGLIVE.at) || 0);
+  if (!NV_LEGLIVE.reads || !NV_LEGLIVE.at) return { on: false, why: 'the live leg refresh has not run yet' };
+  if (!(age <= LEG_LIVE_MAX_S)) return { on: false, why: `the live leg refresh is ${Math.round(age)} s old` };
+  let keyed = 0;
+  for (const [i, L] of (row && Array.isArray(row.legs) ? row.legs : []).entries()) {
+    if (!L || L.from != null || L.src === 'held') continue;
+    const k = LEG_FAIR.legKey(sport, L, row, i);
+    if (!k) continue;
+    const line = k.includes('|o|');
+    if (!(line ? LEG_LIVE_LINES : LEG_LIVE_PROPS).includes(sport)) return { on: false, why: `the live leg refresh does not price ${sport.toUpperCase()} ${line ? 'game lines' : 'props'}` };
+    keyed++;
+  }
+  if (!keyed) return { on: false, why: 'no leg of this slip is one the live leg refresh prices' };
+  return { on: true, age };
 }
 // A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh) and the other books' last prices.
 function nvServe(league, row, all) {
@@ -2339,15 +2375,18 @@ function nvBetsAuth(req, res) {
   return c.ok || nvDeny(res, c);
 }
 // POST /api/nba/novig-requote { league, wide, key } — price one row of a
-// board again (the refresh button on a row): scan.py --requote re-reads the
-// legs' books and asks Novig for a new quote on that one slip. One at a time;
-// it may run beside a pass (one more quote inside Novig's per-IP limit).
+// board again (the refresh button on a row): the board's scanner --requote asks
+// its book for a new price on that one slip. With the live leg refresh fresh
+// (nvPriceOnly) the row is sent at its legs' newest reads with --price-only and
+// nothing else is read; else the scanner re-reads the legs' books first, as
+// before. One at a time; it may run beside a pass (one more quote inside Novig's per-IP limit).
 let NV_REQUOTE = false;
 // cb(error text or null, the new row, http status for the error)
 // kalshi: a Ladder row is also asked of Kalshi (the request carried the Kalshi passcode).
 // acct: the caller (a Kalshi group): a Kalshi or Polymarket row, and a Ladder row's Kalshi ask, are asked on their key.
 // rowIn: the row to price, where it is not the board's (a paper ticket's own copy of the row it was taken off).
-function nvRequote(league, wide, key, cb, kalshi, acct, rowIn) {
+// opt: { reread } reads the legs again whatever the live refresh (nvPriceOnly; the Pikkit button).
+function nvRequote(league, wide, key, cb, kalshi, acct, rowIn, opt) {
   const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = rowIn || nvRowOf(league, wide, key);   // (a row since taken off: its kept copy, for a list someone is still reading)
   if (!row) return cb('that slip is no longer on the board', null, 404);
   const onKalshi = nvKalshi(league), onPx = nvPx(league);   // ProphetX too since 12-3 (Max: "dont treat any board different than the other")
@@ -2355,8 +2394,11 @@ function nvRequote(league, wide, key, cb, kalshi, acct, rowIn) {
   if (NV_REQUOTE) return cb('another slip is being refreshed', null, 429);
   NV_REQUOTE = true;
   const lg = NV_PY_LEAGUE(league);
+  const po = nvPriceOnly(league, wide, row, opt);
   const args = [nvPoly(league) ? PM_PY : onKalshi ? NV_KALSHI_PY : onPx ? NV_PX_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
-    .concat(kalshi && NV_LADDERS.includes(league) ? ['--kalshi'] : []);
+    .concat(kalshi && NV_LADDERS.includes(league) ? ['--kalshi'] : []).concat(po.on ? ['--price-only'] : []);
+  console.log(`[requote] ${league} ${String(row.player || '')} · ${String(row.label || '')}: ` +
+    (po.on ? `price only, the legs at the live refresh's reads (${Math.round(po.age)} s old)` : `legs read again (${po.why})`));
   let out = '', err = '', done = false, timer = null;
   const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
   let proc;
@@ -2382,7 +2424,10 @@ function nvRequote(league, wide, key, cb, kalshi, acct, rowIn) {
     finish(null, r);
   });
   proc.stdin.on('error', () => {});
-  proc.stdin.end(JSON.stringify(row));
+  // price only: the row as the Bet would get it (nvBetRow: its legs' newest reads, read_at stamped). What comes back is
+  // stored as it is, so the stored row then starts from those reads (legFair moves a leg only to a newer read, and to a
+  // value, not by a difference: a page read after it moves nothing twice).
+  proc.stdin.end(JSON.stringify(po.on ? nvBetRow(league, row) : row));
 }
 // POST /api/nba/kalshi-bet { league, wide, key, stake, x } — the Bet button on
 // a Kalshi row (and on a Ladder row that pays more on Kalshi, x being its kalshi_x): scan_kalshi.py --bet re-prices the legs, asks Kalshi for
@@ -5443,7 +5488,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);
   const legs = noOwn ? Promise.resolve('this board prices its slips on a Fetch only')
-    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), NV_LADDERS.includes(league), kc.acct || KA.owner));
+    : new Promise(ok => nvRequote(league, wide, key, why => ok(why || null), NV_LADDERS.includes(league), kc.acct || KA.owner, null, { reread: true }));
   let r, legsWhy;
   try { [r, legsWhy] = await Promise.all([nvPkPrice(league, row).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })), legs]); }
   finally { NV_PK_BUSY = false; }

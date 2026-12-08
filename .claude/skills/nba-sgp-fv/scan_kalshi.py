@@ -4368,9 +4368,14 @@ def requote(c, a):
     theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
     if started(c, a.league):
         return None, "not priced again: the game has started"
-    why = reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
+    # --price-only (server.js nvPriceOnly): the row came at the live refresh's reads; only Kalshi's price is asked,
+    # and Novig's price the row carries is not asked again (scan.price_only). Else every leg read again, as before.
+    only = getattr(a, "price_only", False)
+    why = None if only else reprice(c, a) or (kalshi_check(c) if a.league in OUTSIDE else None)
     if why:
         return None, why
+    if only:
+        scan.price_only(c)
     try:
         yes, why = ask(c, a)
     except Refused as e:
@@ -4379,7 +4384,10 @@ def requote(c, a):
         return None, why
     finish(c, yes, a.unit, a.kelly)
     flag_too_good(c)
-    novig_price(c)
+    if only:
+        scan.carried(c, a.kelly)
+    else:
+        novig_price(c)
     return c, None
 
 
@@ -4610,6 +4618,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask Kalshi for no price (no key needed)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
+    ap.add_argument("--price-only", action="store_true",
+                    help="with --requote: the row's legs as they came (server.js: at the live refresh's reads), only Kalshi asked (scan.price_only)")
     ap.add_argument("--review", action="store_true",
                     help="re-price the rows given as a JSON list on stdin off Kalshi's public books, nothing asked or bought; print the answers as JSON (the page's Open bets)")
     ap.add_argument("--bet", action="store_true",

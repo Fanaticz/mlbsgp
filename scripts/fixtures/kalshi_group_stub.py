@@ -26,7 +26,8 @@
 #                                ProphetX's refusal (scripts/px_pass_log_check.js)
 #   leg_refresh.py --once        (scripts/leg_refresh_e2e.js) the watch the server wrote is noted (its legs); with
 #                                STUB_LEGFV (a file, {key: {side: p}}), leg_fv.json is written with those of its legs
-#                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait)
+#                                the watch names, at the run's start; a summary line on stdout (STUB_LEGSECS: after a wait).
+#                                While STUB_LOG + ".leghang" is there, a run writes nothing and hangs (the refresh gone stale).
 #   anything else                {}
 # STUB_MISS (a file): a row key the part that owns it says it got no price for.
 # Every run logs the NV_HOLD_FILE it was given (hold), the NV_POLY_ROOM (room: an Auto-scan Polymarket pass) and when it began (t) (scripts/fetch_pm_check.js: the scans make
@@ -62,7 +63,10 @@ elif "--check" in args:
     print("key accepted")
 elif "--requote" in args and (os.environ.get("STUB_REQUOTE") or (log and os.path.exists(log + ".requote"))):   # (scripts/paper_check.js) the slip priced again at STUB_REQUOTE x (or the x in STUB_LOG + ".requote": scripts/bet_refused_check.js)
     row = json.load(sys.stdin)
-    note()
+    # the row as it was sent, as the --bet note has it (scripts/leg_refresh_e2e.js: a ↻ with --price-only gets the
+    # row at the live refresh's reads, read_at stamped; without it, the stored row)
+    note(key=row.get("key"), ps=[L.get("p") for L in row.get("legs") or []], j=row.get("j"), legfair="legfair" in row,
+         reads=[L.get("read_at") for L in row.get("legs") or []], at=row.get("at"))
     x = float(os.environ.get("STUB_REQUOTE") or open(log + ".requote").read().strip())
     p = 1 / row["fair_x"] if row.get("fair_x") else row.get("j", 0.3)
     row.update(slip_x=x, ev=p * x - 1, at=time.time())
@@ -166,6 +170,10 @@ elif "--json" in args and arg("--league"):
         print(json.dumps({"type": "done", "board": b, "seconds": 1}), flush=True)
     print(json.dumps({"type": "done", "quoted": 2, "priced": 2, "seconds": 1}), flush=True)
 elif script == "leg_refresh.py" and "--once" in args:
+    if log and os.path.exists(log + ".leghang"):   # (scripts/leg_refresh_e2e.js) a run that hangs: nothing written
+        note(hang=True)
+        time.sleep(20)
+        sys.exit(1)
     t0 = time.time()
     d = os.environ.get("NOVIG_LIVE_DIR") or ""
     try:

@@ -135,11 +135,21 @@ def iso(ms):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000))
 
 
+# A Kalshi book five cents wide: inside Kalshi's limit (KALSHI["spread"], 0.05), wider than --max-spread (0.04), so a
+# leg priced off it alone makes its slip rough (~). McCollum's 25+ PTS+REB, where Novig's book is too wide to price
+# the line: ProphetX's rough flag is checked on it (its ProphetX lines are PX_LINES').
+KAL_FIVE = {("KXNBAPR", "CJ McCollum", 24.5)}
+
+
 def kal_market(series, game, team, who, line, p, word, starts):
-    """One Kalshi listing row ("N+" on a player), two cents wide, deep or thin by the key; one in seven 8c wide (no book)."""
+    """One Kalshi listing row ("N+" on a player), two cents wide, deep or thin by the key; one in seven 8c wide (no
+    book); KAL_FIVE's five."""
     w = wobble(series, who, line)
     half = 0.04 if w == 0 else 0.01
     bid, ask = max(0.01, round(p - half, 2)), min(0.99, round(p + half, 2))
+    if (series, who, line) in KAL_FIVE:
+        bid = round(p - 0.02, 2)
+        ask = round(bid + 0.05, 2)
     size = 1500 if w % 2 else 120
     return {"ticker": f"{series}-{game}-{team}{code(who)}-{int(line + 0.5)}", "event_ticker": f"{series}-{game}",
             "occurrence_datetime": iso(starts + 3 * H), "floor_strike": line, "yes_sub_title": f"{who}: {word}",
@@ -411,6 +421,14 @@ def am(p):
     return -round(100 * p / (1 - p)) if p >= 0.5 else round(100 * (1 - p) / p)
 
 
+# ProphetX's own NBA lines where they are not the five around his mean (12-8, the ProphetX fixes; Max: "fix", "Yes"):
+#   White's points only where no book prices them (Novig's 16.5 too wide, no Kalshi milestone; 20.5 and 21.5 past
+#   every book): Boston's second scorer has no priced points leg. Ranked by priced legs, Tatum was paired with
+#   Pritchard, the third, at NBA_MATE_R; ranked by main lines as on Kalshi, there is no Boston teammates slip.
+#   McCollum's PTS+REB only above his main line (22.5): the leg is 25+, off Kalshi's book alone (KAL_FIVE, 5c), rough.
+PX_LINES = {("Derrick White", "pts"): (16.5, 20.5, 21.5), ("CJ McCollum", "pr"): (24.5, 25.5)}
+
+
 def px_books():
     """{"nba_events", "nba_markets", "nfl_events", "nfl_markets"}: what ProphetX's APIs answer."""
     import scan_prophetx as X
@@ -422,7 +440,7 @@ def px_books():
         for j, (stat, (mu, sd)) in enumerate(nba_stats(base).items()):
             mid = 5000 + 20 * i + j
             strikes = []
-            for line in grid(mu, 1, 2):
+            for line in PX_LINES.get((who, stat)) or grid(mu, 1, 2):
                 p = over(mu, sd, line)
                 strikes.append({"strike": line, "status": "active", "selections": [
                     [{"outcome_id": X.OVER, "strike_id": f"px{mid}-{line:g}-o", "price": am(min(0.95, p + 0.03)) * (1 if p < 0.47 else 1), "quantity": 50}],

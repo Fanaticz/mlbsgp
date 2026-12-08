@@ -3635,7 +3635,39 @@ def price_slips(slips, a):
     return out
 
 
-def requote(c, league, max_spread, unit, kelly):
+def price_only(c):
+    """--price-only: a ↻ while the live leg refresh is fresh (server.js nvPriceOnly; Max, 12-8: "Refresh button should
+    just pull new quote form the PMs", "PMs is all 4"). The row on stdin is at its legs' newest reads already
+    (server.js nvBetRow: leg_refresh.py's, stamped read_at), so no leg and no book is read again here: each
+    scanner's requote asks its own book for the slip's price and works out EV and stake (finish) at the fair
+    value as it came. A leg with no read time of its own is given the row's "at" as it came, which is when it
+    was last read: finish() renews "at", and the Bet's hold (HELD_S) counts from read_at, so a price asked now
+    must not make an old leg look newly read. fv_at is kept as it came (place's age check on a college row)."""
+    at = c.get("at")
+    if at:
+        for L in c.get("legs") or []:
+            L.setdefault("read_at", at)
+    return c
+
+
+def carried(c, kelly):
+    """The other books' prices a row carries (novig_x on a Kalshi row, kalshi_x on Polymarket's ...), their EV and
+    quarter Kelly at the row's fair value as it is now. Nothing is asked of them (--price-only)."""
+    j = c.get("j")
+    if not (isinstance(j, (int, float)) and 0 < j < 1):
+        return c
+    for b in ("novig", "kalshi", "polymarket", "poly", "prophetx", "px"):
+        x = c.get(b + "_x")
+        if not (isinstance(x, (int, float)) and x > 1):
+            continue
+        if b + "_ev" in c:
+            c[b + "_ev"] = j * x - 1
+        if b + "_qk" in c:
+            c[b + "_qk"] = max(0.0, (j * (x - 1) - (1 - j)) / (x - 1)) * kelly * 100
+    return c
+
+
+def requote(c, league, max_spread, unit, kelly, price_only_=False):
     """One slip again (the page's refresh button; --requote): (the row with
     today's leg prices, a new Novig quote and EV, None), or (None, why).
     NBA, NFL and NHL legs read off a book are re-read from Novig's catalog
@@ -3644,8 +3676,11 @@ def requote(c, league, max_spread, unit, kelly):
     same three-way joint, otherwise the joint scaled by the legs' move. A
     leg modelled from another line, or whose book has gone wider than it
     was (and than --max-spread), keeps its fair value, as does a college
-    leg priced off Pinnacle. Soccer rows keep theirs: only the quote is new."""
-    if league in REFAIR:
+    leg priced off Pinnacle. Soccer rows keep theirs: only the quote is new.
+    price_only_ (--price-only): the legs as they came, only the quote is new (price_only)."""
+    if price_only_:
+        price_only(c)
+    elif league in REFAIR:
         read, t = [], time.time()
         why = refair(c, league, max_spread, novig.live_where([L["id"] for L in c["legs"]]), read=read)   # (None: the catalog)
         if why:
@@ -3658,7 +3693,7 @@ def requote(c, league, max_spread, unit, kelly):
     if not quote:
         return None, why
     kalshi_set(c, {})   # Kalshi's price from the last look does not stay beside a new Novig one
-    return finish(c, quote, unit, kelly), None
+    return carried(finish(c, quote, unit, kelly), kelly) if price_only_ else finish(c, quote, unit, kelly), None
 
 
 def scan(a, emit):
@@ -4141,6 +4176,9 @@ def main():
     ap.add_argument("--requote", action="store_true",
                     help="price one slip again: a board row (JSON) on stdin, the row with today's leg prices and "
                          "a new quote on stdout, or {\"error\": why}")
+    ap.add_argument("--price-only", action="store_true",
+                    help="with --requote: the row's legs as they came (server.js: at the live refresh's reads), only "
+                         "Novig's quote asked (price_only)")
     ap.add_argument("--events", nargs="+", default=None, metavar="ID",
                     help="only these games (Novig event ids, from --games): the page's game picker")
     ap.add_argument("--before", type=float, default=None, metavar="MS",
@@ -4186,7 +4224,7 @@ def main():
         return
     if a.requote:
         row, why = requote(json.load(sys.stdin), a.league, a.max_spread,
-                           a.unit or 250.0, a.kelly)
+                           a.unit or 250.0, a.kelly, a.price_only)
         if row and a.kalshi:   # a Ladder row: Kalshi's price for the same slip, whatever Novig's EV
             try:
                 kalshi_set(row, kalshi_look(row, a.league, a.kalshi_stake, a.kelly))

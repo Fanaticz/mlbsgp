@@ -658,36 +658,46 @@ def nfl_candidates(a):
     return out, d
 
 
-def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None):
-    """The leg for this stat. Each line ProphetX lists is priced off Novig's, Kalshi's and
-    Polymarket's books on that same line (scan.two_books, the rule every board uses; Max, 12-2:
-    use Novig / Kalshi for 20+ PRA), and the leg sits on the one nearest even money. None when
-    no book prices any of its lines: ProphetX's own no longer does (12-5).
+def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None, lo=0.0, hi=1.0):
+    """The leg for this stat, by Kalshi's rule (scan_kalshi.pick_leg; Max, 12-8, on ProphetX taking the line nearest
+    even money where Kalshi anchors to Novig's main line: "fix"). Each line ProphetX lists is priced off Novig's,
+    Kalshi's and Polymarket's books on that same line (scan.two_books, the rule every board uses; Max, 12-2: use
+    Novig / Kalshi for 20+ PRA). The leg sits on ProphetX's line just under or just over Novig's main line (the
+    nearer, if both are priced), or nearest even money where Novig lists nothing; with neither of the two priced
+    there is no leg. It used to be the priced line nearest even money wherever it was, so a leg could be stranded
+    far out when the lines beside his main line had no tight book (11-18 on Kalshi: Murray, main 22.5, asked at 30+).
+    Kalshi then shifts Novig's line above to the milestone (shift_leg); ProphetX does not: no leg. A line with a
+    chance outside lo to hi is not taken (Kalshi's --lo, --hi). None when no book prices a line.
+    The Under on the same line (L["u"], for an Under + Under slip) is its own worst-case fair value off the same
+    books, held at no more than 1 - the Over, as Kalshi's No is (L["no"] there); it was the books' Under alone.
     The leg carries the sportsbooks' note on its line (L["sharp"]: their price blended in, or their nearest lines
     shown; Max, 12-3, Hield's 14+ points with no books on the ProphetX row, the same line with them on Kalshi's).
     name: the player, for the books where Novig has no row on the line."""
-    nv, ks, best = {r["line"]: r for r in nv_rows}, {k["line"]: k for k in kal_rows}, None
+    import argparse as ap_
+    ks = {k["line"]: k for k in kal_rows}
+    # Each ProphetX line in the shape scan_kalshi.pick_leg reads a milestone: Kalshi's book on the same line (or
+    # none) is the exchange's, so two_books prices it exactly as this function did before (kname "kalshi").
+    mile = []
     for row in rows:
-        n, k = nv.get(row["line"]), ks.get(row["line"])
-        # Novig's book, Kalshi's (kal_rows: REST, or its live feed), Polymarket's off its live feed, then the sportsbooks
-        b = scan.two_books(n, k["bid"] if k else None, k["ask"] if k else None, max_spread, ksize=k.get("size") if k else None,
-                           who=(name, stat, row["line"]) if name else None, kname="kalshi", sport="nba")
-        note = scan.LAST["note"]
-        if b and (best is None or abs(b[0] - 0.5) + b[2] < abs(best[1][0] - 0.5) + best[1][2]):
-            best = (row, b, n, note)
-    if not best:
+        k = ks.get(row["line"])
+        mile.append({"line": row["line"], "bid": k["bid"] if k else None, "ask": k["ask"] if k else None,
+                     "size": k.get("size") if k else None, "ticker": row["over"], "event": None, "book": "kalshi",
+                     "who": (name, stat, row["line"]) if name else None, "sport": "nba"})
+    # (kalshi_spread None: two_books' own, as here before; no p: no shift_leg)
+    L = kal.pick_leg(stat, mile, nv_rows, ap_.Namespace(max_spread=max_spread, kalshi_spread=None, lo=lo, hi=hi))
+    if not L:
         # ProphetX's own book no longer prices a leg: a line no other book prices is left out. It used to fall back
         # to ProphetX's best Over and Under offers here (Max, 12-5: "I think we could just do Kalshi and Novig.
         # Those are the 2 largest PMs", then "I guess add poly websocket": Novig, Kalshi and Polymarket).
         return None
-    row, (fo, fu, width, src), n, note = best
-    L = {"stat": stat, "side": "over", "line": row["line"], "p": fo, "fair": sgp.american(fo), "width": width,
-         "id": row["over"], "market": row["market"], "src": src, **({"nv": n["ids"].get("over")} if n else {}),
-         **({"sharp": note} if note else {}), **({"pl": name} if name else {})}
-    if row.get("under") and fu is not None and 0 < fu < 1:
+    row = next(r for r in rows if r["line"] == L["line"])
+    no, nv_u = L.pop("no", None), L.pop("nv_u", None)
+    L.pop("event", None)
+    L.update(market=row["market"], **({"pl": name} if name else {}))
+    if row.get("under") and no is not None and 0 < no < 1:
         # The Under on the same line, for an Under + Under slip (under_leg): its own line id and its own worst-case
         # fair value off the same books, as every board's Under is.
-        L["u"] = {"id": row["under"], "p": fu, **({"nv": n["ids"].get("under")} if n and n["ids"].get("under") else {})}
+        L["u"] = {"id": row["under"], "p": no, **({"nv": nv_u} if nv_u else {})}
     return L
 
 
@@ -733,11 +743,19 @@ def unders(rows, a):
     return out
 
 
+def pts_rank(nv_rows, kal_rows):
+    """His main points line, to rank a team's scorers for a teammates slip (scan_kalshi.pts_main): Novig's main line,
+    else Kalshi's milestone nearest even money by the middle of its book, else None (not ranked)."""
+    nvp = [r for r in nv_rows if r.get("fo") is not None]
+    mids = [(abs((k["bid"] + k["ask"]) / 2 - 0.5), k["line"]) for k in kal_rows if 0 < k["bid"] < k["ask"] < 1]
+    return scan.main_line(nvp)["line"] if nvp else min(mids)[1] if mids else None
+
+
 def pts_short(a, p, nv_rows, kal_rows, L):
     """Whether his chance of 7+ points is under --pts-floor (rules.py; Max, 12-8: "Novig and px, use 7"): then no slip
     on him, teammates' included. The 7+ line (6.5) priced as pick_leg prices a line, off Novig's, Kalshi's and
     Polymarket's books on it (scan.two_books); where none does, shifted from his points leg (pick_leg's, the line
-    nearest even money) and held inside Novig's 6.5 book (scan.floor_chance). With neither, no floor for him."""
+    beside Novig's main line) and held inside Novig's 6.5 book (scan.floor_chance). With neither, no floor for him."""
     line = a.pts_floor_line - 0.5
     n = next((r for r in nv_rows if r["line"] == line), None)
     k = next((r for r in kal_rows if r["line"] == line), None)
@@ -766,7 +784,7 @@ def candidates(a):
         _, nv = novig.ladder(markets, p["name"])
         legs, picked = {}, {}
         for stat, rows in info["lines"].items():
-            L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread, p["name"])
+            L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread, p["name"], a.lo, a.hi)
             picked[stat] = L
             if L and a.leg_min - 1e-9 <= L["p"] <= a.hi:
                 legs[stat] = L
@@ -779,7 +797,7 @@ def candidates(a):
                  "team": p.get("team_abbr") or "", "starts": info["starts"], "game": info["game"], "legs": [dict(la), dict(lb)],
                  "label": label or f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
                  "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "prophetx", "event": event,
-                 "rough": any(L["src"] == "prophetx" and L["width"] > a.max_spread + 1e-9 for L in (la, lb))}
+                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb))}   # (~) a leg off a book wider than --max-spread, as on Kalshi
             if kind:
                 c["kind"] = kind
             return c
@@ -809,13 +827,20 @@ def candidates(a):
             c = row_of(2, r, la, lb, kind="nest")
             c.update(j=j, nest_r=r, nest_games=own[0] if own else 0, devig_r=sgp.devig_r(j, la["p"], lb["p"]), nest=f"{x}+{y}")
             nested.append(c)
-        if "pts" in legs and p.get("team_abbr"):
-            teams.setdefault((info["event"], p["team_abbr"]), []).append((p, legs["pts"], row_of))
+        # Teammates are ranked by each player's own main points line, priced leg or not, as on Kalshi (Max, 12-8:
+        # "Yes"; scan_kalshi.pts_main, the 11-18 Adebayo fix): ranked by priced legs alone, a second scorer with no
+        # tight book on a ProphetX line handed his place to the third, paired with the first at NBA_MATE_R, an r
+        # measured for a team's top two only. His main line is Novig's, else the middle of Kalshi's book on the
+        # milestone nearest even money.
+        rank = pts_rank(nv.get("pts", []), ((kprops.get(nm) or {}).get("stats") or {}).get("pts", []))
+        if rank is not None and p.get("team_abbr"):
+            teams.setdefault((info["event"], p["team_abbr"]), []).append((p, rank, legs.get("pts"), row_of))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
     for ps in teams.values():
-        ps.sort(key=lambda x: -x[1]["line"])
-        if len(ps) >= 2 and ps[1][1]["line"] >= scan.NBA_MATE_MIN:
-            (pa, la, mk), (pb, lb, _) = ps[0], ps[1]
+        ps.sort(key=lambda x: -x[1])
+        # the team's top two, or no slip: a top-two scorer with no priced leg is not replaced by the next man
+        if len(ps) >= 2 and ps[1][1] >= scan.NBA_MATE_MIN and ps[0][2] and ps[1][2]:
+            (pa, _, la, mk), (pb, _, lb, _) = ps[0], ps[1]
             out.append(mk(2, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
                           label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates"))
     out.sort(key=lambda c: (c["tier"], c["starts"], -c["r"]))
@@ -838,7 +863,12 @@ def requote(a):
     c = json.load(sys.stdin)
     out = lambda e: print(json.dumps(e))   # noqa: E731
     before = (c.get("starts") or 0) + 60000 or None
-    if a.league == "nba" and c.get("kind") == "game":
+    only = getattr(a, "price_only", False)
+    if only:
+        # --price-only (server.js nvPriceOnly): the row came at the live refresh's reads, on the ProphetX lines its
+        # pass found; nothing is read or built again, only ProphetX's price asked (scan.price_only)
+        scan.price_only(c)
+    elif a.league == "nba" and c.get("kind") == "game":
         # A game-line slip (game_candidates): the slip as a pass would list it now, found by its legs' line ids,
         # then ProphetX's price, as an NFL row is priced again. Its legs carry no player to look up one at a time.
         a.before = before
@@ -885,12 +915,14 @@ def requote(a):
         if j <= 0:
             return out({"error": "the slip's chance is no longer above zero at its r"})
         c.update(legs=legs, j=j, devig_r=sgp.devig_r(j, la["p"], lb["p"]),
-                 rough=any(L["src"] == "prophetx" and L["width"] > a.max_spread + 1e-9 for L in legs))
+                 rough=any(L["width"] > a.max_spread + 1e-9 for L in legs))
     got, why = ask(c, a.stake)
     if not got:
         return out({"error": f"ProphetX: {why}"})
     finish(c, got, a)
-    if c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
+    if only:
+        scan.carried(c, a.kelly)   # Novig's price the row carries, not asked again
+    elif c.get("kind") != "nest" and all(L.get("nv") for L in c["legs"]):
         kal.novig_price(c)
     out(c)
 
@@ -1083,6 +1115,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
     ap.add_argument("--requote", action="store_true", help="price the one row on stdin again (server.js: a row's Fetch, Fetch PM, Fetch Pikkit, Rescan)")
+    ap.add_argument("--price-only", action="store_true",
+                    help="with --requote: the row's legs as they came (server.js: at the live refresh's reads), only ProphetX asked (scan.price_only)")
     ap.add_argument("--dry", action="store_true", help="list the slips, ask ProphetX for no price")
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl", "cfb", "cbb") + NFL_KINDS,
                     help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs; cfb, cbb: the Novig CFB or CBB board's slips")

@@ -1251,10 +1251,16 @@ def poly_check(c):
 
 
 def requote(c, a, kboard):
-    """One slip again (the page's refresh button): (the row with today's leg prices and new answers, None), or (None, why)."""
-    why = reprice(c, a)
+    """One slip again (the page's refresh button): (the row with today's leg prices and new answers, None), or (None, why).
+    --price-only (server.js nvPriceOnly): the row came at the live refresh's reads; no leg is read again and only
+    Polymarket is asked; the prices of other books the row carries keep their x, their EV at its fair value
+    (scan.price_only, scan.carried). The hold rule in reprice is for the other path and the Bet."""
+    only = getattr(a, "price_only", False)
+    why = None if only else reprice(c, a)
     if why:
         return None, why
+    if only:
+        scan.price_only(c)
     try:
         p, why = ask(c, a)
     except Refused as e:
@@ -1263,7 +1269,10 @@ def requote(c, a, kboard):
         return None, why
     finish(c, p, a.unit, a.kelly)
     K.flag_too_good(c, "Polymarket")
-    others(c, a, kboard)
+    if only:
+        scan.carried(c, a.kelly)
+    else:
+        others(c, a, kboard)
     return tidy(c), None
 
 
@@ -1740,6 +1749,8 @@ def main():
     ap.add_argument("--kalshi", action="store_true", help="also ask Kalshi for the same slip where it lists every leg on the same line (needs the Kalshi key)")
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js: the Polymarket boards)")
     ap.add_argument("--requote", action="store_true", help="re-ask the one slip given as JSON on stdin; print it as JSON")
+    ap.add_argument("--price-only", action="store_true",
+                    help="with --requote: the row's legs as they came (server.js: at the live refresh's reads), only Polymarket asked (scan.price_only)")
     ap.add_argument("--positions", action="store_true", help="the account's open combo positions, as JSON (read only)")
     ap.add_argument("--history", action="store_true", help="every combo the account bought, with its result, as JSON (read only)")
     ap.add_argument("--since", type=float, default=None, help="--history: epoch seconds; activity before it is not read")
@@ -1829,7 +1840,7 @@ def main():
     if a.requote:
         c = json.load(sys.stdin)
         a.league = sport
-        kboard = kalshi_props(a.before) if a.kalshi and have_kalshi else None
+        kboard = kalshi_props(a.before) if a.kalshi and have_kalshi and not a.price_only else None   # (--price-only: none asked)
         row, why = requote(c, a, kboard)
         print(json.dumps(row if row else {"error": why}))
         return
