@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-08 session (one table of slip rules for every book: rules.py)
+
+(Max, 12-8: "Review all sports too for things like that. Not just nba. Hoping after this, any additions will be
+added to everything and no more patchwork.")
+
+Each scanner stated the slip rules as its own defaults, so one rule had drifted from book to book (the NBA leg floor
+was 30% on two books and 15% on a third). Now a rule is stated once. No value changed in this step.
+
+- `.claude/skills/nba-sgp-fv/rules.py` (new): `RULES`, the shared value of 25 rules by sport (leg floors and tops,
+  the r floors, longest fair, the points floor, the double-double floor, the NHL teammate rules, too good).
+  `OVERRIDES`: each place a book differs today, 13 of them, each with its reason; 9 have none on record and are
+  marked `UNEXPLAINED`. `ABSENT`: where a book has no code for a rule. `get(book, sport, key, build)`, `fill()`.
+  `python3 rules.py` prints the table, `--json` the same for a program.
+- `scan.py`, `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`: the rule options default to None and
+  `main()` fills them from `rules.py`; one typed on the command line still wins. Polymarket gets `--pts-floor` and
+  `--dd-min`, the values Kalshi's builder was already reading for it. ProphetX's copied NHL numbers come from the
+  table. `scan.nhl_game_candidates` reads `nhl_game_r`, else `line_r` as before.
+- Left as numbers in the scanners: the caps on how much a pass asks, Novig's own scan steps, and the CBB, CFB and
+  soccer limits (not in the table yet).
+- `scripts/rules_check.py` (new; rows in `CLAUDE.md` and `TESTING.md`): the options every board hands its builders,
+  against a table frozen from the scanners as they were.
+
+**Checked:** `rules_check.py` (128 boards) and `builders_snapshot_check.py` (1,336 slips, golden file untouched):
+PASS, run again by hand. Also `nba_unders_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`,
+`nhl_tonight_check.py`, `kalshi_shard_check.py`, `leg_fair_check.py`, `bet_poll_check.py`, `poly_held_check.py`,
+`px_event_check.py`, `novig_gate_check.py`, `nba_builds.py --check`, `kalshi_group_e2e.js`, `fetch_pm_check.js`,
+`nfl_compare_e2e.js`, `py_compile`: PASS, no check edited. **Not checked:** a live scan. For NHL, CBB, CFB, soccer
+and Novig's boards only the options are pinned, not the slips built.
+
 ## 2026-12-08 session (the Bet counts a live read of a leg as a read)
 
 (Max, 12-8, on the 20-minute hold: "I thought FV was updated all the time with the websockets")

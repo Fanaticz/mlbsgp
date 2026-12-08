@@ -313,6 +313,7 @@ import novig  # noqa: E402
 import live_books  # noqa: E402  Kalshi's and Polymarket's books off their live feeds (two_books)
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import price  # noqa: E402  shrunk_r
+import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import sgp  # noqa: E402  joint, american, prob, load
 
 STATS = ("pts", "reb", "ast", "tpm")
@@ -561,6 +562,7 @@ def nhl_line_candidates(markets, d, a):
 
 
 NHL_GAME_PER = 8   # game-line slips a game at most, the most lift over unrelated legs first
+NHL_GAME_BAND = (rules.get("novig", "nhl", "lo"), rules.get("novig", "nhl", "hi"))   # 0.15 to 0.85: each leg's fair value (ProphetX NHL runs this too)
 
 
 def nhl_line_pair_r(T):
@@ -611,7 +613,10 @@ def nhl_game_candidates(a):
     the puck line -1.5 with its team total; both teams' totals the same way... The moneyline with the total
     measures about 0 and is not asked. A moneyline with a puck line is not asked either: Novig refuses it
     ("Invalid parlay combination", 12-7). Each leg off Novig's book (two_way), the two lines of each kind nearest
-    even money; a game's NHL_GAME_PER slips with the most lift over unrelated legs."""
+    even money; a game's NHL_GAME_PER slips with the most lift over unrelated legs. The r is a.nhl_game_r where the
+    scan has one (rules.py), else --line-r as before."""
+    min_r = getattr(a, "nhl_game_r", None)
+    min_r = a.line_r if min_r is None else min_r
     T = json.load(open(NHL_LINES))
     rof, fam = nhl_line_pair_r(T)
     if not fam:
@@ -654,7 +659,7 @@ def nhl_game_candidates(a):
                 for x in (0, 1):
                     for y in (0, 1):
                         rr = s1[x][2] * s2[y][2] * r
-                        if rr < a.line_r:
+                        if rr < min_r:
                             continue
                         ls = []
                         for t, si, sd in ((t1, x, s1), (t2, y, s2)):
@@ -662,7 +667,7 @@ def nhl_game_candidates(a):
                             ls.append({"stat": ev_ if ev_ != "ott" else "tt", "side": "over" if si == 0 else "under",
                                        "line": t["strike"], "p": t["p"][si], "fair": sgp.american(t["p"][si]),
                                        "width": t["spread"], "id": t["ids"][si], "text": text, "team": tm})
-                        if not all(0.15 <= L["p"] <= 0.85 for L in ls):   # the r's are measured near the middle
+                        if not all(NHL_GAME_BAND[0] <= L["p"] <= NHL_GAME_BAND[1] for L in ls):   # the r's are measured near the middle
                             continue
                         j = sgp.joint(rr, ls[0]["p"], ls[1]["p"])
                         mine.append({"key": ",".join(L["id"] for L in ls), "tier": 2, "player": name, "id": eid,
@@ -1282,7 +1287,7 @@ STACK_AGAINST = (("att", "car"), ("pyds", "ryds"))
 # other QB's attempts goes at 0.16 (nflverse, 4,348 QB-games; his passing yards with them about 0). Asked Over + Over
 # and Under + Under, from VERSUS_MIN_R, under the boards' usual floor, as the interceptions are.
 STACK_VERSUS = (("ptd", "att"), ("pyds", "att"))
-VERSUS_MIN_R = 0.15
+VERSUS_MIN_R = rules.get(None, "nfl", "versus_r")   # 0.15
 
 
 def versus_r(S, qs, os_, at=None):
@@ -2935,6 +2940,7 @@ STOCK_WITH = ("pts", "reb", "ast", "tpm", "pra")
 # 1.02 and 0.98 times the three-way joint of the three pair r's (points + rebounds 0.34, blocks with each
 # 0.13 and 0.17). The joint is cut 3%, so the 2+ slips are not priced over what they hit.
 STOCK_TRI_FIX = 0.97
+STOCK_HI = rules.get("novig", "nba", "hi")   # 0.85: the top of a Steals + Blocks leg's fair value (its floor is --stock-leg)
 
 
 def stock_trios(d, by, p, stocks, others):
@@ -3004,7 +3010,7 @@ def stock_candidates(markets, d, by, a):
             two = [r for r in rows.get(s, []) if r.get("mid") is not None]
             if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
                 del main[s]
-        ok = lambda r: a.stock_leg - 1e-9 <= r["fo"] <= 0.85   # noqa: E731
+        ok = lambda r: a.stock_leg - 1e-9 <= r["fo"] <= STOCK_HI   # noqa: E731
         stocks = {s: [leg(s, r, 1) for r in tight[s] if ok(r)] for s in price.STOCKS}
         others = {s: [leg(s, main[s], 1)] for s in main if ok(main[s])}
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
@@ -3941,6 +3947,11 @@ def scan_kalshi_series():
     return dict(scan_kalshi.SERIES, **scan_kalshi.STOCK_SERIES)
 
 
+# The options whose default is rules.py's: {option: rule}
+RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "stock_r": "stock_r", "stock_leg": "stock_leg",
+             "pr_r": "pr_r", "pr_leg": "pr_leg", "mate_r": "mate_r", "dd_leg": "dd_min", "nhl_game_r": "nhl_game_r"}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb"))
@@ -4005,20 +4016,21 @@ def main():
     ap.add_argument("--ddm", action="store_true",
                     help="NBA: also ask each player's double-double market + points main line slip. Off: Novig's keyless "
                          "quote refuses every slip with a double-double in it (400 Invalid parlay combination, 11-30)")
-    ap.add_argument("--dd-leg", type=float, default=0.10,
+    ap.add_argument("--dd-leg", type=float, default=None,
                     help="NBA: that slip is asked where the double-double's fair value is at least this (and no more than 1 - this)")
     ap.add_argument("--no-ladder", dest="ladder", action="store_false", help="skip the higher-line combos")
     ap.add_argument("--min-r", type=float, default=None,
                     help="smallest r for an Over + Over on the other pairs (0.15; NHL 0.10)")
     ap.add_argument("--no-pr", dest="pr", action="store_false",
                     help="NBA main scope: skip each player's main-line Points + Rebounds slip")
-    ap.add_argument("--pr-r", type=float, default=0.25, help="NBA main scope: smallest r for that Points + Rebounds slip")
-    ap.add_argument("--pr-leg", type=float, default=0.30, help="NBA main scope: each leg of that slip has a fair value of at least this")
-    ap.add_argument("--stock-r", type=float, default=0.15, help="NBA --kind stocks: smallest r for a steals / blocks slip")
-    ap.add_argument("--stock-leg", type=float, default=0.30, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
+    ap.add_argument("--pr-r", type=float, default=None, help="NBA main scope: smallest r for that Points + Rebounds slip")
+    ap.add_argument("--pr-leg", type=float, default=None, help="NBA main scope: each leg of that slip has a fair value of at least this")
+    ap.add_argument("--stock-r", type=float, default=None, help="NBA --kind stocks: smallest r for a steals / blocks slip")
+    ap.add_argument("--stock-leg", type=float, default=None, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
-    ap.add_argument("--mate-r", type=float, default=0.20, help="NHL teammates: smallest r for a slip across two skaters")
+    ap.add_argument("--mate-r", type=float, default=None, help="NHL teammates: smallest r for a slip across two skaters")
+    ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (default: --line-r when given)")
     ap.add_argument("--no-tonight", dest="tonight", action="store_false",
                     help="NHL teammates: don't read tonight's lines off Daily Faceoff (nhl_tonight.py)")
     ap.add_argument("--nhl-points", action="store_true",
@@ -4058,6 +4070,11 @@ def main():
     ap.add_argument("--kalshi-max", type=int, default=KALSHI_LOOK["max"], help="--kalshi: Kalshi asks a pass, best Novig EV first (default 150)")
     ap.add_argument("--kalshi-stake", type=float, default=KALSHI_LOOK["stake"], help="--kalshi: dollars each Kalshi request is sized at")
     a = ap.parse_args()
+    # The slip rules (rules.py): every option left at None takes Novig's value for the league (and --kind: NBA Team's
+    # line r). Two NHL game lines were asked at --line-r, so a --line-r given here still sets them.
+    if a.nhl_game_r is None and a.line_r is not None:
+        a.nhl_game_r = a.line_r
+    rules.fill(a, "novig", a.league, RULE_OPTS, None if a.kind == "all" else a.kind)
     if a.league == "nhl":
         # The sportsbooks' blend is NBA and NFL lines only: an NHL "points" was looked up as the NBA's. The Kalshi
         # and ProphetX NHL boards turned it off; this board now does too, on the pass, the refresh and the review
@@ -4095,20 +4112,14 @@ def main():
         a.per = 4 if a.league == "nhl" and a.kind == "lines" else 2 if a.kind == "stocks" else 3
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
-    if a.min_r is None:
-        a.min_r = 0.10 if a.league == "nhl" else 0.15
-    if a.line_r is None:
-        # NBA Team, 11-13, priced at the fit less one standard error: prop +
-        # spread slips at a fitted r of 0.42 or better were above fair on 33 of
-        # 42 quotes (median +2.0%); at 0.30 to 0.42, 8 of 45 (median -4.0%).
-        a.line_r = 0.42 if a.kind == "team" else 0.25
+    # --min-r (0.15; NHL 0.10), --line-r (0.25; NBA Team 0.42: on 11-13, priced at the fit less one standard error,
+    # prop + spread slips at a fitted r of 0.42 or better were above fair on 33 of 42 quotes (median +2.0%); at 0.30
+    # to 0.42, 8 of 45 (median -4.0%)) and --max-fair (Max, 11-15: NFL only, +600) are set above, from rules.py.
     if a.gate is None:
         # Ladder scope asks down to a main line 10% under fair: on the ungated
         # pass of 11-11, players at -10% to 0% held 46 of the 81 ladder slips
         # at +10% or better; those under -10% held 4 (of 74 asked).
         a.gate = -10.0 if a.scope == "ladder" else 0.0
-    if a.max_fair is None:   # Max, 11-15: NFL only
-        a.max_fair = 600.0 if a.league == "nfl" else 0.0
     if a.ladder_fair is None and a.scope == "ladder":
         # Max, 11-11: the +2000 fairs are modelled too far from the main line
         # to trust. Keep the ladder to slips around +500 to +800.

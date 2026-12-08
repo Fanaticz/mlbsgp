@@ -115,6 +115,7 @@ import hold  # noqa: E402  a pass makes way for a Fetch PM
 import novig  # noqa: E402
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import quotelog  # noqa: E402  every quote read, for the server to keep
+import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
@@ -125,7 +126,7 @@ SERIES = {"KXNBAPTS": "pts", "KXNBAREB": "reb", "KXNBAAST": "ast", "KXNBA3PT": "
 NFL_SERIES = {"KXNFLREC": "rec", "KXNFLRECYDS": "yds", "KXNFLTD": "td", "KXNFLPASSATT": "att", "KXNFLPASSCOMP": "cmp",
               "KXNFLPASSYDS": "pyds", "KXNFLPASSTDS": "ptd", "KXNFLRSHATT": "car", "KXNFLRSHYDS": "ryds", "KXNFLRRYDS": "rry",
               "KXNFLPASSINT": "int"}   # a QB's interceptions (Max, 12-7)
-INT_MIN_R = 0.15   # a QB's interceptions with his other props: the smallest |r| asked (nfl_candidates)
+INT_MIN_R = rules.get(None, "nfl", "int_r")   # 0.15: a QB's interceptions with his other props: the smallest |r| asked (nfl_candidates)
 # Steals, blocks and steals + blocks ("stk"): the Steals + Blocks board (--league nbastk; Max, 12-1).
 STOCK_SERIES = {"KXNBASTL": "stl", "KXNBABLK": "blk", "KXNBASTOCK": "stk"}
 PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
@@ -3249,7 +3250,7 @@ def soccer_candidates(a):
     return (out[:a.max] if a.max else out), {"generated_at": scan.SOCCER_R.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())}
 
 
-TOO_GOOD = 1.0        # a slip Kalshi's makers price at over twice our fair payout: their fair value says ours is wrong (too_good)
+TOO_GOOD = rules.get(None, None, "too_good")   # 1.0: a slip Kalshi's makers price at over twice our fair payout: their fair value says ours is wrong (too_good)
 
 
 def too_good(ev, x):
@@ -4588,6 +4589,11 @@ def settled_legs(rows):
     return rows
 
 
+# The options whose default is rules.py's (scan_polymarket and scan_prophetx read the same rules for their own book).
+RULE_OPTS = ("leg_min", "max_fair", "pts_floor", "min_r", "stock_r", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair",
+             "nhl_game_r", "nhl_two", "nhl_max_fair", "tri_pts", "tri_r", "line_r", "dd_min", "lo", "hi")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nflq1", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
@@ -4616,11 +4622,11 @@ def main():
     ap.add_argument("--new-max", type=int, default=1000, help="nbaall: of those, the most never asked on this book before (each makes a new combo)")
     ap.add_argument("--no-record", action="store_true", help="--dry: rank as if no scan had been recorded")
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 800 on the Points + Threes board, 600 on the NBA board and NBA game lines, 400 on the other NBA builds, 200 on the others)")
-    ap.add_argument("--leg-min", type=float, default=0.30, help="nba, nba3, nbatri, nbastk: every leg of a slip has a fair value of at least this (teammates slips too)")
-    ap.add_argument("--max-fair", type=float, default=700.0,
+    ap.add_argument("--leg-min", type=float, default=None, help="nba, nba3, nbatri, nbastk: every leg of a slip has a fair value of at least this (teammates slips too)")
+    ap.add_argument("--max-fair", type=float, default=None,
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +700 since 12-2 (Max: cut down on +700 FVs), "
                          "+1000 from 12-1 (remove long shots), no limit from --leg-min until then")
-    ap.add_argument("--pts-floor", type=float, default=0.30,
+    ap.add_argument("--pts-floor", type=float, default=None,
                     help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
     # On again since 12-7 (Max, with 25,000 combos a week across the keys: "do it"); off from 12-2 to 12-7.
     ap.add_argument("--no-alts", dest="alts", action="store_false",
@@ -4629,41 +4635,41 @@ def main():
     # 0.15 and two a player since 12-1 (Max: cut down on combos; the board was the fifth of a pass and 35 of its 37 new combos
     # were refused, 429). At 0.10 and three it was 125 slips on the 12-1 slate, a fifth of the tab's 660; now about 45. A slip
     # under 0.15 has about 6% of lift over unrelated legs, less than a maker's margin and the fee.
-    ap.add_argument("--stock-r", type=float, default=0.15, help="nbastk: smallest r for a steals / blocks slip")
-    ap.add_argument("--mate-r", type=float, default=0.20, help="nhl: smallest shrunk r for two teammates' slip")
-    ap.add_argument("--nhl-own", type=float, default=0.25,
+    ap.add_argument("--stock-r", type=float, default=None, help="nbastk: smallest r for a steals / blocks slip")
+    ap.add_argument("--mate-r", type=float, default=None, help="nhl: smallest shrunk r for two teammates' slip")
+    ap.add_argument("--nhl-own", type=float, default=None,
                     help="nhl: smallest r the pair's own games give for the slip, before it is shrunk (they play together)")
-    ap.add_argument("--mate-games", type=int, default=15, help="nhl: games together, this season and last, a pair needs (15 at the least: the data's floor)")
+    ap.add_argument("--mate-games", type=int, default=None, help="nhl: games together, this season and last, a pair needs (15 at the least: the data's floor)")
     ap.add_argument("--no-tonight", dest="tonight", action="store_false",
                     help="nhl: don't read tonight's lines off Daily Faceoff (nhl_tonight.py); the season's line shares alone")
-    ap.add_argument("--line-share", type=float, default=0.50,
+    ap.add_argument("--line-share", type=float, default=None,
                     help="nhl: two forwards' (or two defencemen's) share of the lighter one's 5-on-5 minutes on one line or pair, this season (MoneyPuck)")
-    ap.add_argument("--per-pair", type=int, default=2, help="nhl: slips asked a pair of teammates, the most lift first")
+    ap.add_argument("--per-pair", type=int, default=None, help="nhl: slips asked a pair of teammates, the most lift first")
     ap.add_argument("--no-nhl-lines", dest="nhl_lines", action="store_false",
                     help="nhl: the teammates' slips only, no game lines (nhlline_candidates)")
-    ap.add_argument("--nhl-game-r", type=float, default=0.15, help="nhl: smallest r of two game lines (a team -1.5 with the Over: +0.17)")
+    ap.add_argument("--nhl-game-r", type=float, default=None, help="nhl: smallest r of two game lines (a team -1.5 with the Over: +0.17)")
     ap.add_argument("--nhl-line-max", type=int, default=80, help="nhl: game-line slips a pass at most (0: all)")
-    ap.add_argument("--nhl-two", type=float, default=0.25, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
-    ap.add_argument("--nhl-max-fair", type=float, default=1000.0, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
-    ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
-    ap.add_argument("--tri-r", type=float, default=0.03, help="nbatri: each of the three pair r's is at least this")
+    ap.add_argument("--nhl-two", type=float, default=None, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
+    ap.add_argument("--nhl-max-fair", type=float, default=None, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
+    ap.add_argument("--tri-pts", type=float, default=None, help="nbatri: a player's main points line is at least this")
+    ap.add_argument("--tri-r", type=float, default=None, help="nbatri: each of the three pair r's is at least this")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
     ap.add_argument("--kalshi-spread", type=float, default=0.05, help="widest Kalshi book a leg's fair value is read from when Novig has none")
-    ap.add_argument("--line-r", type=float, default=0.30, help="nbaline, nflline: smallest |r| between a prop and a game line")
+    ap.add_argument("--line-r", type=float, default=None, help="nbaline, nflline: smallest |r| between a prop and a game line")
     ap.add_argument("--per", type=int, default=None, help="nbaline, nflline: pairings asked per player, highest r first (each as its Over and its Under slip); nfl: stacks per receiver (2). nfltri: slips a player leads (3)")
     ap.add_argument("--team-lines", nargs="+", default=list(scan.NBA_PROP_LINES), choices=tuple(scan.NBA_PROP_LINES),
                     help="nbaline: the game lines a prop is asked with (default: all six)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="nba: no combined-stat slips (points + PRA and the like)")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
-    ap.add_argument("--dd-min", type=float, default=0.25,
+    ap.add_argument("--dd-min", type=float, default=None,
                     help="nba, nbatri: a double-double leg has a fair value of at least this (the leg beside it keeps --leg-min)")
     ap.add_argument("--dd-max", type=int, default=400, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line); "
                          "nba: ask no Under + Under player-prop slips (nba_unders)")
-    ap.add_argument("--lo", type=float, default=0.15, help="a leg's fair value is at least this")
-    ap.add_argument("--hi", type=float, default=0.85, help="and at most this")
+    ap.add_argument("--lo", type=float, default=None, help="a leg's fair value is at least this")
+    ap.add_argument("--hi", type=float, default=None, help="and at most this")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")
     ap.add_argument("--wait", type=float, default=3.0, help="seconds to wait for makers' answers")
     ap.add_argument("--polls", type=int, default=2, help="reads of the answers within --wait")
@@ -4678,9 +4684,11 @@ def main():
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
     shard_args(ap)
     a = ap.parse_args()
+    # The slip rules (rules.py): every option above left at None takes this book's value for the sport. NBA pairs at
+    # r 0.15 (Max, 12-7: "do it"; 0.25 until then), NFL stacks 0.25: rules.py's NBA min_r and its shared one.
+    rules.fill(a, "kalshi", "nba" if a.league.startswith("nba") else "nfl" if a.league.startswith("nfl") else a.league, RULE_OPTS,
+               None if a.league in GROUPS else a.league)
     raw_per, raw_max = a.per, a.max
-    if a.min_r is None:   # NBA pairs at r 0.15 or better (Max, 12-7: "do it"; 0.25 until then); NFL stacks keep 0.25
-        a.min_r = 0.15 if a.league.startswith("nba") else 0.25
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
     if a.league == "nhl":

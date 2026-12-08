@@ -9,6 +9,11 @@ Each check needs no network and no real key, and ends on the line given. Run the
 # Expected final line: "ALL BUILDERS SNAPSHOT CHECKS PASS"
 python3 scripts/builders_snapshot_check.py
 
+# The slip rules (rules.py): every book's main() hands its builders the rule values it did before they moved to
+# rules.py (each board, frozen in the check), a command-line value still wins, and every override has a reason
+# (the UNEXPLAINED ones are listed). No network. Expected final line: "ALL RULES CHECKS PASS"
+python3 scripts/rules_check.py
+
 # The one key every book's NBA game-line wording is matched on (line_key.json, lineKey.js, game_lines.py).
 # Expected final lines: "ALL LINE KEY CHECKS PASS" and "PASS"
 python3 scripts/line_key_check.py

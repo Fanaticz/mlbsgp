@@ -98,6 +98,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
 import quotelog  # noqa: E402  every quote read, for the server to keep
+import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
 from scan_kalshi import novig, scan, sgp  # noqa: E402
 import nba_builds  # noqa: E402  the NBA builds list
@@ -1726,6 +1727,10 @@ def history(since=None):
     return [h for h in out.values() if h["contracts"] > 0 or h["result"]]   # a settlement alone: a bet bought before `since`
 
 
+# The options whose default is rules.py's
+RULE_OPTS = ("leg_min", "max_fair", "pts_floor", "dd_min", "min_r", "stock_r", "tri_pts", "tri_r", "line_r", "lo", "hi")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", help="nba3, nba, nbatri, nbaline, nbastk, nbagame (nbaall: the NBA scan, every build, best expected value first up to --allow); nfl, nflline, nfltri, nflq1 (nflall); cbb, cfb (server.js sends them as polynba3 ...)")
@@ -1741,13 +1746,16 @@ def main():
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
     ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a board (0: all; default 120, 80 on the three-leg boards)")
-    ap.add_argument("--leg-min", type=float, default=0.30)
-    ap.add_argument("--max-fair", type=float, default=0.0)
-    ap.add_argument("--min-r", type=float, default=0.25)
-    ap.add_argument("--stock-r", type=float, default=0.15, help="nbastk: smallest r for a steals / blocks slip")
-    ap.add_argument("--tri-pts", type=float, default=19.5)
-    ap.add_argument("--tri-r", type=float, default=0.03)
-    ap.add_argument("--line-r", type=float, default=0.30, help="nflline, nfltri: smallest |r| between a prop and a game line")
+    ap.add_argument("--leg-min", type=float, default=None)
+    ap.add_argument("--max-fair", type=float, default=None)
+    # Read by scan_kalshi.candidates, which took 0 and 0.25 for them while this scanner had no such options (rules.py)
+    ap.add_argument("--pts-floor", type=float, default=None, help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
+    ap.add_argument("--dd-min", type=float, default=None, help="nba, nbatri: a double-double leg has a fair value of at least this")
+    ap.add_argument("--min-r", type=float, default=None)
+    ap.add_argument("--stock-r", type=float, default=None, help="nbastk: smallest r for a steals / blocks slip")
+    ap.add_argument("--tri-pts", type=float, default=None)
+    ap.add_argument("--tri-r", type=float, default=None)
+    ap.add_argument("--line-r", type=float, default=None, help="nflline, nfltri: smallest |r| between a prop and a game line")
     ap.add_argument("--per", type=int, default=None, help="pairings or slips a player (2; 3 on nfltri), as scan_kalshi.py")
     ap.add_argument("--no-unders", dest="unders", action="store_false", help="nfl, nflline: ask no player-prop Unders")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
@@ -1758,8 +1766,8 @@ def main():
     ap.add_argument("--allow", type=int, default=400, help="nbaall: the most slips a scan asks, all builds together, best expected value first (0: all)")
     ap.add_argument("--new-max", type=int, default=100, help="nbaall: of those, the most never asked on Polymarket before (each makes a new combo)")
     ap.add_argument("--no-record", action="store_true", help="--dry: rank as if no scan had been recorded")
-    ap.add_argument("--lo", type=float, default=0.15)
-    ap.add_argument("--hi", type=float, default=0.85)
+    ap.add_argument("--lo", type=float, default=None)
+    ap.add_argument("--hi", type=float, default=None)
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")
     ap.add_argument("--wait", type=float, default=3.0, help="seconds to wait for makers' answers")
     ap.add_argument("--polls", type=int, default=1, help="reads of the answers within --wait (reading quotes is 1 a second for the account)")
@@ -1774,6 +1782,8 @@ def main():
     if a.league not in BOARDS + tuple(GROUPS):   # --requote: server.js names the row's sport (nba, nfl, cbb)
         raise SystemExit("--league is one of " + ", ".join(BOARDS + tuple(GROUPS)))
     sport = "nfl" if a.league.startswith("nfl") else a.league if a.league in COLLEGE else "nba"
+    # The slip rules (rules.py): every option left at None takes Polymarket's value for the sport
+    rules.fill(a, "polymarket", sport, RULE_OPTS, None if a.league in GROUPS else a.league)
     a.kalshi = a.kalshi and sport == "nba"   # Kalshi's price for the same slip: the NBA boards only
     a.update, raw_max, raw_per = False, a.max, a.per
     if a.check:

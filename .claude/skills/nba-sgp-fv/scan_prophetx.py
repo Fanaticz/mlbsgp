@@ -92,6 +92,7 @@ import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import nba_builds  # noqa: E402  which builds take Unders (UNDER_BUILDS, under_ok)
 import scan_kalshi as kal  # noqa: E402  the combined-stat r (nest_r), nothing of Kalshi's is asked
+import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import sgp  # noqa: E402  joint, american, devig_worst, prob, load
 
 API = os.environ.get("PROPHETX_API") or "https://cash.api.prophetx.co/partner"   # PROPHETX_API: its sandbox, https://api.sandbox.prophetx.dev/partner
@@ -421,15 +422,19 @@ def px_nhl_teams(game, codes):
     return None if len(teams) > 2 else (teams[0], teams[1] if len(teams) > 1 else "\x00")
 
 
+NHL_MATE_RULES = ("nhl_two", "line_share", "mate_games", "mate_r", "nhl_own", "per_pair", "nhl_max_fair")
+
+
 def nhl_candidates(a):
     """The Kalshi NHL board's slips (scan_kalshi.nhl_candidates) read off ProphetX's NHL markets in place of
     Kalshi's: each leg priced off Novig's book on the same line and Kalshi's and Polymarket's off their live feeds
     (scan.two_books; ProphetX's own never prices a leg since 12-5). ([slip], the data)."""
     import argparse as ap_
     kal.kalshi_props, kal.nhl_kalshi_teams = px_nhl_props, px_nhl_teams
+    # The teammates' rules are rules.py's for ProphetX NHL (they were Kalshi's defaults, written out here)
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
-                      nhl_two=0.25, line_share=0.50, mate_games=15, mate_r=0.20, nhl_own=0.25, per_pair=2, per=3,
-                      max=a.max if a.max is not None else 60, nhl_max_fair=1000.0)
+                      **{k: rules.get("prophetx", "nhl", k) for k in NHL_MATE_RULES}, per=3,
+                      max=a.max if a.max is not None else 60)
     cs, d = kal.nhl_candidates(b)
     for c in cs:
         c["legs"] = [px_leg(L) for L in c["legs"]]
@@ -1042,6 +1047,10 @@ def px_cbb_games(a):
 GAME_MAX = 200   # game-line slips a pass asks (beside the prop slips' --max)
 
 
+# The options whose default is rules.py's
+RULE_OPTS = ("min_r", "leg_min", "lo", "hi", "line_r", "nhl_game_r")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
@@ -1053,15 +1062,16 @@ def main():
     ap.add_argument("--no-games", action="store_true", help="NBA, NHL: no game-line slips (game_candidates, px_nhl_game_candidates)")
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
-    ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes")
+    ap.add_argument("--min-r", type=float, default=None, help="smallest r for a pair other than Points + Threes")
     # 30%, as on Kalshi and Polymarket (Max, 12-8: "Use 30% across the board"); it was 15%. The top stays 85% (--hi):
     # it used to be 1 less the floor, and 70% would drop legs the other two books keep.
-    ap.add_argument("--leg-min", type=float, default=0.30, help="NBA: every leg of a slip has a fair value of at least this (and at most --hi)")
+    ap.add_argument("--leg-min", type=float, default=None, help="NBA: every leg of a slip has a fair value of at least this (and at most --hi)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest book a leg's fair value is read from")
     ap.add_argument("--px-spread", type=float, default=0.05, help="NFL: widest ProphetX book a leg's fair value is read from when Novig has none")
-    ap.add_argument("--lo", type=float, default=0.15, help="NFL: a leg's fair value is at least this")
-    ap.add_argument("--hi", type=float, default=0.85, help="and at most this (NFL, and NBA since 12-8)")
-    ap.add_argument("--line-r", type=float, default=0.30, help="NFL: smallest |r| between a prop and a game line")
+    ap.add_argument("--lo", type=float, default=None, help="NFL: a leg's fair value is at least this")
+    ap.add_argument("--hi", type=float, default=None, help="and at most this (NFL, and NBA since 12-8)")
+    ap.add_argument("--line-r", type=float, default=None, help="NFL: smallest |r| between a prop and a game line")
+    ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (scan.nhl_game_candidates; default: --line-r when given)")
     ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders. NBA: ask no Under + Under slips (unders)")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")
     ap.add_argument("--fee", type=float, default=None, help="a flat fee, as a share added to the price's implied chance (default: ProphetX's parlay fee schedule)")
@@ -1072,6 +1082,12 @@ def main():
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
     a = ap.parse_args()
+    # The slip rules (rules.py): every option left at None takes ProphetX's value for the sport. Two NHL game lines
+    # were asked at --line-r, so a --line-r given here still sets them.
+    if a.nhl_game_r is None and a.line_r is not None:
+        a.nhl_game_r = a.line_r
+    rules.fill(a, "prophetx", "nfl" if a.league in NFL_KINDS + ("nflall",) else a.league, RULE_OPTS,
+               a.league if a.league in ("nflline", "nfltri") else None)   # --league nfl is all three kinds
     t0 = time.time()
 
     def emit(e):
