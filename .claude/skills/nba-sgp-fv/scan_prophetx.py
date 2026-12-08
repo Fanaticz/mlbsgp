@@ -592,7 +592,7 @@ def px_book(board):
         # blocks read beside them (Kalshi's is already on each row).
         return Book("prophetx", kalshi_props=px_nba_props, nba_game_rows=px_nba_games, stock_other=None, dd_other=None)
     if board in ("cfb", "cbb"):
-        return Book("prophetx", cfb_games=px_cbb_games if board == "cbb" else px_cfb_games)
+        return Book("prophetx", cbb_games=px_cbb_games) if board == "cbb" else Book("prophetx", cfb_games=px_cfb_games)
     raise ValueError(f"px_book: no ProphetX book for {board!r}")
 
 
@@ -1221,13 +1221,14 @@ def candidates(a):
         if getattr(a, "pts_floor", 0) and pts_short(a, p, nv.get("pts", []), ((kprops.get(nm) or {}).get("stats") or {}).get("pts", []), picked.get("pts")):
             continue
 
-        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, event=info["event"], p=p, info=info):
+        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, forced=False, event=info["event"], p=p, info=info):
             if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
                 r = price.line_r(r, la, lb)
-            j = sgp.joint(r, la["p"], lb["p"])
+            # forced: the threes leg wins the points leg, the slip is the less likely leg (rules.py threes_forced 0, 12-8)
+            j = min(la["p"], lb["p"]) if forced else sgp.joint(r, la["p"], lb["p"])
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or "", "starts": info["starts"], "game": info["game"], "legs": [dict(la), dict(lb)],
-                 "label": label or f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
+                 "label": label or f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": forced,
                  "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "prophetx", "event": event,
                  "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb))}   # (~) a leg off a book wider than --max-spread, as on Kalshi
             if kind:
@@ -1238,7 +1239,7 @@ def candidates(a):
         opts = {s: [L] for s, L in legs.items()}
         if "pts" in legs and "tpm" in legs:
             out += builds.nba_pts_threes("prophetx", opts, price.shrunk_r(d, by, p, "pts", "tpm")[0],
-                                         lambda r, la, lb, first, forced, row_of=row_of: dict(row_of(1, r, la, lb), main=True))
+                                         lambda r, la, lb, first, forced, row_of=row_of: dict(row_of(1, r, la, lb, forced=forced), main=True))
         out += builds.nba_pairs("prophetx", p, opts, lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a,
                                 lambda r, la, lb, first, kind, row_of=row_of: row_of(2, r, la, lb))
         if "pts" in legs and "ast" in legs:   # Assists vs points (nba_builds "astpts"; Max, 12-8: "add that back")
@@ -1355,7 +1356,8 @@ def requote(a):
                 return out({"error": f"nothing prices {name} {leg_text(L)} now"})
             legs.append(n)
         la, lb = legs
-        j = sgp.joint(c["r"], la["p"], lb["p"]) - (kal.NEST_ERR if c.get("kind") == "nest" else 0)
+        j = (kal.forced_again(c, [L["p"] for L in c["legs"]], [la["p"], lb["p"]]) if c.get("forced")
+             else sgp.joint(c["r"], la["p"], lb["p"]) - (kal.NEST_ERR if c.get("kind") == "nest" else 0))
         if j <= 0:
             return out({"error": "the slip's chance is no longer above zero at its r"})
         c.update(legs=legs, j=j, devig_r=sgp.devig_r(j, la["p"], lb["p"]),

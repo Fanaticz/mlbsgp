@@ -15,11 +15,14 @@
   python3 scan_kalshi.py --league nfltri    # NFL: three legs, props alone or two with a game line (the Kalshi NFL 3-Leg board)
   python3 scan_kalshi.py --league nhl       # NHL: two linemates' goal / assist / points legs (nhl_candidates)
   python3 scan_kalshi.py --league cfb       # college football: the Novig CFB board's slips (cfb_candidates)
+  python3 scan_kalshi.py --league cbb       # college basketball: the Novig CBB board's slips (cfb_candidates, sport "cbb")
   python3 scan_kalshi.py --league soccer    # soccer: the Novig soccer board's corner and goals slips, legs priced off Pinnacle (soccer_candidates)
 
 Two boards share these slips (Max, 11-18): --league nba3 asks 1 alone, --league nba asks 2 and T.
 What it asks, per player with open Kalshi props on a game that has not started:
-  1  Points Yes + Threes Yes (the player's shrunk correlation, as on the Novig board).
+  1  Points Yes + Threes Yes (the player's shrunk correlation, as on the Novig board). Where the
+     threes leg wins the points leg (k threes are 3k points), the slip is the threes leg alone in
+     price (Novig's rule, every book's since 12-8: rules.py threes_forced 0).
   2  His other Yes + Yes pairs where r is at least --min-r: points + rebounds,
      points + assists, rebounds + assists, rebounds + threes, assists + threes.
   T  Teammates: each team's two highest main points lines, Yes + Yes, as unrelated
@@ -56,11 +59,13 @@ The three-leg board (--league nbatri; Max, 11-21) asks none of those, and adds:
      asked where the two legs are a double-double by themselves (12+ points with 10+
      rebounds). Fair value is the three-way joint inside the same logic (price.dd_three).
 Then its own slips:
-  3  For each player whose main points line is --tri-pts or higher: his points with
-     two of rebounds, assists and threes, Yes + Yes + Yes, where all three pair r's
-     are --tri-r or better (each leg goes with both others). Also asked with the
-     points leg on the milestone the other side of his main line. Fair value is the
-     three-way joint from the three pair r's (scan.tri_safe), scaled by TRI_FIX.
+  3  For each player whose main points line is --tri-pts or higher: any three of his
+     points, rebounds, assists and threes, Yes + Yes + Yes, where all three pair r's
+     are --tri-r or better (rules.py: -1, any r). Also asked with the points leg on the
+     milestone the other side of his main line. Fair value is the three-way joint from
+     the three pair r's (scan.tri_safe), scaled by TRI_FIX; a threes leg that wins the
+     points leg makes it the other two legs' joint. Novig's rules, every book's since
+     12-8 (Max: "add that everywhere (3s)"; points was always one of the three, at 0.03).
 Kalshi's props are milestones ("25+ points" is Over 24.5). Each leg sits on the
 milestone nearest Novig's main line where Novig has a tight book on that same
 line; where it has none, on Kalshi's own milestone nearest even money.
@@ -123,7 +128,7 @@ import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
 import book_util  # noqa: E402  the one ranking and the budgets every book asks by (12-8)
 # The book-neutral helpers (book_util.py), still read here as scan_kalshi.<name> by the other scanners and the checks
-from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, implied_r,  # noqa: E402,F401
+from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, forced_again, implied_r,  # noqa: E402,F401
                        is_line, line_fair, line_no, nest_devs, nest_own, nest_r, no_p, shard_game, under_way)
 # Kalshi's API client and account reads (kalshi_api.py: call, _markets, _signer, position, settlements ...), still read
 # here as scan_kalshi.<name>
@@ -372,7 +377,7 @@ def held_again(c, a):
     hp = [min(L["p"], fitted[L["stat"]]) if L["stat"] in price.DD_PARTS and L["line"] == 9.5 else L["p"] for L in c["legs"]]
     ps = [L["p"] for L in c["legs"]]
     if len(ps) == 2:
-        c["j"] = sgp.joint(c["r"], *hp)
+        c["j"] = min(hp) if c.get("forced") else sgp.joint(c["r"], *hp)   # forced: the less likely leg (book_util.forced_again)
         c["devig_r"] = sgp.devig_r(c["j"], *ps)
     else:
         c["j"] = scan.tri_safe(hp, c["rs"]) * c.get("tri_fix", TRI_FIX)
@@ -442,37 +447,11 @@ STOCK_OTHER = None
 DD_OTHER = None
 
 
-def cbb_games(a):
-    """Kalshi's open college basketball spreads and totals on games that have not started: {game
-    code: {"starts", "spread": [{"line", "ticker", "event", "team", "abbr"}], "total": [{"line",
-    "ticker", "event"}]}}. A spread row is "team wins by over line". scan_polymarket.py puts
-    Polymarket's markets in this shape in its place."""
-    now, games = time.time() * 1000, {}
-    for kind, series in (("spread", "KXNCAAMBSPREAD"), ("total", "KXNCAAMBTOTAL")):
-        for m in _markets(series):
-            try:
-                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
-                line = float(m["floor_strike"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if starts <= now or (a.before and starts >= a.before):
-                continue
-            g = games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts, "spread": [], "total": []})
-            row = {"line": line, "ticker": m["ticker"], "event": m["event_ticker"]}
-            if kind == "spread":
-                t, ab = re.match(r"(.+) wins by over", m.get("title") or ""), re.match(r"([A-Z]+)\d+$", m["ticker"].rsplit("-", 1)[-1])
-                if not t or not ab:
-                    continue
-                row["team"], row["abbr"] = t.group(1).strip(), ab.group(1)
-            g[kind].append(row)
-    return games
-
-
 CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "tot", "KXNCAAFTEAMTOTAL": "tt",
               "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot"}
 
 
-# Kalshi's men's college basketball lines for the Novig CBB board's other slips (cbb_lines; 12-8). Every one is in the
+# Kalshi's men's college basketball lines for the Novig CBB board's slips (cbb_games; 12-8). Every one is in the
 # KXMVECROSSCATEGORY-R combo collection (read 12-8; KXNCAAMB1HSPREAD had no open market that day). KXNCAAMB1H, the
 # first half's winner, is three-way (a tie): no slip reads it.
 CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": "tot", "KXNCAAMBTEAMTOTAL": "tt",
@@ -482,7 +461,7 @@ CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": 
 def cfb_games(a, series_map=None):
     """Kalshi's college football games: {game code: {"day" (26DEC05, US Eastern), "teams" {code: name},
     "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place.
-    series_map: CBB_SERIES for college basketball's (cbb_lines)."""
+    series_map: CBB_SERIES for college basketball's (cbb_games)."""
     games = {}
     for series, kind in (series_map or CFB_SERIES).items():
         for m in _markets(series):
@@ -502,9 +481,10 @@ def cfb_games(a, series_map=None):
     return games
 
 
-def cbb_lines(a):
-    """Kalshi's college basketball games in cfb_games' shape (BOOK.cbb_lines): the moneylines, spreads, totals, team
-    totals and first halves the Novig CBB board's other slips are put on (builds.cbb_candidates; 12-8)."""
+def cbb_games(a):
+    """Kalshi's college basketball games in cfb_games' shape (BOOK.cbb_games): the moneylines, spreads, totals, team
+    totals and first halves the Novig CBB board's slips are put on (builds.cfb_candidates with sport "cbb", the one
+    CBB builder on every book; Max, 12-8: "ONE builder")."""
     return cfb_games(a, CBB_SERIES)
 
 
@@ -843,7 +823,7 @@ OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and
 
 def kalshi_check(c):
     """Is each leg the market its fair value was read for? A college slip's fair values are Novig's,
-    put on a Kalshi market by matching the two sites' games (cbb_pairs, cfb_candidates), and a wrong
+    put on a Kalshi market by matching the two sites' games (cfb_candidates, CBB too), and a wrong
     match looks like a slip far above fair: 11-29, "USF +6.5" at 56% was No on "Florida St. wins by
     over 6.5", 1 to 15 cents on Kalshi's own book, shown at +361% and bought. So every leg is read off
     Kalshi again: None when each fair value is within OFF_BOOK of that market's own bid and ask (a
@@ -1619,6 +1599,10 @@ def reprice(c, a, read=None, memo=None):
             new = [L["p"] for L in c["legs"]]   # the double-double's leg may now be priced under its market
         elif plain_held:
             held_again(c, a)
+        elif c.get("forced"):   # a threes leg that wins the points leg: priced without it, as on the pass (every book's rule)
+            c["j"] = forced_again(c, old, new)
+            if len(new) == 2:
+                c["devig_r"] = sgp.devig_r(c["j"], *new)
         elif len(new) == 3 and c.get("rs"):   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
         elif len(new) == 3 and c.get("hold") and math.prod(old) > 0:
@@ -2063,7 +2047,7 @@ def main():
     ap.add_argument("--nhl-two", type=float, default=None, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
     ap.add_argument("--nhl-max-fair", type=float, default=None, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
     ap.add_argument("--tri-pts", type=float, default=None, help="nbatri: a player's main points line is at least this")
-    ap.add_argument("--tri-r", type=float, default=None, help="nbatri: each of the three pair r's is at least this")
+    ap.add_argument("--tri-r", type=float, default=None, help="nbatri: each of the three pair r's is at least this (rules.py: -1, any r)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
     ap.add_argument("--kalshi-spread", type=float, default=None, help="widest Kalshi book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--line-r", type=float, default=None, help="nbaline, nflline: smallest |r| between a prop and a game line")
@@ -2133,7 +2117,7 @@ def main():
     def build(b):
         lg = b.league
         return (nhl_all(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline" else nflq1_candidates(b) if lg == "nflq1"
-                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
+                else cfb_candidates(b, "cbb") if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
         a.per, a.max = board_args(a.league).per, board_args(a.league).max

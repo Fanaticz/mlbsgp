@@ -477,13 +477,13 @@
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: every build in one scan, asked as Polymarket combos, best expected value first up to the scan's allowance (smaller than Kalshi's), each slip with Novig’s price for the same legs.">Polymarket NBA</button>
     <button data-league="kalshipolynflall" hidden title="NFL on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NFL</button>
-    <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: a game's spread with its total, each slip with Novig's price for the same legs.">Polymarket CBB</button>
+    <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: the CBB tab's slips, asked as Polymarket combos where Polymarket lists every leg, each slip with Novig's price for the same legs.">Polymarket CBB</button>
     <button data-league="kalshipolycfb" hidden title="College football on Polymarket US: the CFB tab's slips (a game's own lines with each other), asked as Polymarket combos, each slip with Novig's price for the same legs. Auto-scan runs it when this book and sport are on in the Scanner tab.">Polymarket CFB</button>
     <button data-league="kalshinba3" hidden title="NBA: one player's Points + Threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi Pts + 3s</button>
     <button data-league="kalshinba" hidden title="NBA: a player's other pairs and each team's top two scorers, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Pairs</button>
     <button data-league="kalshinbagame" hidden title="NBA: a game's own lines with each other (a team total with the game total, its cover or moneyline, the other team's; the first half's with the game's; the first quarter's winner, spread and total and the first half's winner with the game's), asked as Kalshi combos. Priced with the tab's other boards, on Fetch and in Auto-scan.">Kalshi NBA Game lines</button>
     <button data-league="kalshipolynbagame" hidden title="NBA on Polymarket US: a game's own lines with each other, asked as Polymarket combos (no first-quarter or first-half winner legs here). Priced with the tab's other boards, on Fetch and in Auto-scan.">Polymarket NBA Game lines</button>
-    <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (points with two of rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
+    <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (any three of points, rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
     <button data-league="kalshinfl" hidden title="NFL: one player's own props, and a quarterback's with his teammate's, Overs and Unders, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL</button>
     <button data-league="kalshinflline" hidden title="NFL: a player's prop with a game line (total, spread, moneyline, team total, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL Lines</button>
     <button data-league="kalshinfltri" hidden title="NFL: three legs in one game (a player's own props, a quarterback's with his receiver's, or two props with a game line), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL 3-Leg</button>
@@ -589,7 +589,6 @@ const PAIR_OPTS = {
   kalshipolynflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
     ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
   kalshipolynfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
-  kalshipolycbb: [],
   kalshinba: [["k:nest", "Combined stats"], ["k:dd", "Double-doubles"], ["k:mates", "Teammates"]],
   kalshinbatri: [["k:dd", "Double-doubles"]],
   kalshinbagame: [], kalshipolynbagame: [],
@@ -608,6 +607,7 @@ const PAIR_OPTS = {
 PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;
 PAIR_OPTS.kalshipolycfb = PAIR_OPTS.pxcfb = PAIR_OPTS.kalshicfb;   // the CFB tab's slips on Polymarket and ProphetX (12-4)
 PAIR_OPTS.pxcbb = PAIR_OPTS.cbb.filter(o => o[0] !== "k:tt");   // the CBB tab's slips on ProphetX (12-5): no team totals there
+PAIR_OPTS.kalshipolycbb = PAIR_OPTS.cbb;   // the CBB tab's slips on Polymarket (12-8: one CBB builder, Max: "ONE builder")
 // The NBA builds (nba_builds.py; Max, 12-4: "They should be builds"): every book's one NBA tab lists every build, and
 // this picks one. A row names its build ("build"); a book that can't build one (Novig won't combine a stat with a
 // combined stat it is part of) just has none of it.

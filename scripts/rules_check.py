@@ -19,7 +19,8 @@ with Max's decisions of 12-8 applied (DECIDED), and every difference between the
     rule raises KeyError.
 (d) Those switches are read: builds.nfl_three, nhl_skater_lines and nba_star_lines, each run on made-up legs as Novig
     and as Kalshi, differ as the switch's rules.py line says. So do the NBA pair and three-leg builders' (builds.nba_pairs,
-    nba_pts_threes, nba_trios, 12-8): pair_cut, threes_forced, tri_need_pts and tri_r, where Novig's lines still differ.
+    nba_pts_threes, nba_trios, 12-8): pair_cut, where Novig's line still differs; threes_forced, tri_need_pts and tri_r,
+    Novig's alone until 12-8 and one value on every book since (DECIDED 12).
 
 The rules moved out of the scanners on 12-8 with no value changed (per, the spreads, Novig's ladder, gate and three-leg
 options, the constants above) are in FROZEN as the scanners handed them before the move, read off the unchanged code.
@@ -48,10 +49,10 @@ KEYS = ("lo", "hi", "leg_min", "min_r", "line_r", "max_fair", "pts_floor", "pts_
 # 12-8 applied (DECIDED says which). Each set is the one before it with what differs.
 K_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'line_share': 0.5, 'lo': 0.15, 'mate_games': 15, 'mate_r': 0.2,
       'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'nhl_max_fair': 1000.0, 'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 0,
-      'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': 0.03,
+      'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': -1.0,
       'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
 PM_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'pts_floor': 0.3,
-       'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': 0.03, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+       'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': -1.0, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
 PX_ = {'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pts_floor': 0.3,
        'pts_floor_line': 10, 'max_spread': 0.04, 'px_spread': 0.05}
 NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
@@ -74,7 +75,7 @@ ARGS = {
     # (12-8, new: the NBA builds ProphetX's own candidates don't make, on the shared builders, scan_prophetx.px_build_candidates:
     # ProphetX's own values for its NBA board, and rules.py's NBA values for the options only those builders read)
     'PX_BUILDS': dict({k: v for k, v in PX_.items() if k not in ('nhl_game_r', 'px_spread')}, max_fair=700.0, pts_floor_line=7, min_r=0.15, dd_min=0.25,
-                      tri_pts=19.5, tri_r=0.03, stock_r=0.15, per=0, kalshi_spread=0.05),
+                      tri_pts=19.5, tri_r=-1.0, stock_r=0.15, per=0, kalshi_spread=0.05),
     'PX_NHL_GAMES': PX_,
     'PX_NFL': PX_NFL,
     'PX_NFL_TRI': PX_NFL,
@@ -118,10 +119,15 @@ DECIDED = {
         "(8, 40) and game_per_leg 0 on every book (Novig 1, the others 2), checked in (c); the three switches one value on "
         "every book: tri_forced 1 (Novig's NFL was 0), line_each_kind 0 (the exchanges' was 1), line_zero_r 1 (the "
         "exchanges' was 0), checked in (c) and (d)",
+    12: "Novig's NBA three-leg and Points + Threes rules on every book (Max, 12-8: \"add that everywhere (3s), update "
+        "everything else\"): tri_r -1 (any pair r) on Kalshi's, Polymarket's and ProphetX's shared-builder sets (K_, PM_, PX_BUILDS; were 0.03), and the "
+        "switches threes_forced 0 and tri_need_pts 0 (the exchanges' were 1), checked in (c) and (d); and college "
+        "basketball's one builder (Max, 12-8: \"ONE builder\"): Kalshi's and Polymarket's CBB boards run "
+        "K.cfb_candidates, as ProphetX's does (they ran K.cbb_candidates, now gone), with the same options",
 }
 FROZEN = {
     'kalshi': {
-        'cbb': [('K.cbb_candidates', 'K_OTHER')],
+        'cbb': [('K.cfb_candidates', 'K_OTHER')],
         'cfb': [('K.cfb_candidates', 'K_OTHER')],
         'nba': [('K.candidates', 'K_NBA')],
         'nba3': [('K.candidates', 'K_NBA')],
@@ -145,7 +151,7 @@ FROZEN = {
         'soccer': [('K.soccer_candidates', 'K_OTHER')],
     },
     'polymarket': {
-        'cbb': [('K.cbb_candidates', 'PM_COLLEGE')],
+        'cbb': [('K.cfb_candidates', 'PM_COLLEGE')],
         'cfb': [('K.cfb_candidates', 'PM_COLLEGE')],
         'nba': [('K.candidates', 'PM')],
         'nba3': [('K.candidates', 'PM')],
@@ -230,7 +236,7 @@ def child(book, extra):
 
     def patch_k(K):
         for n in ("candidates", "nfl_candidates", "nflline_candidates", "nfltri_candidates", "nflq1_candidates", "nbaline_candidates",
-                  "nbagame_candidates", "stock_candidates", "nhl_candidates", "cbb_candidates", "cfb_candidates", "soccer_candidates"):
+                  "nbagame_candidates", "stock_candidates", "nhl_candidates", "cfb_candidates", "soccer_candidates"):
             setattr(K, n, rec("K." + n, empty))
         K.nhlline_candidates = rec("K.nhlline_candidates", lambda: [])
 
@@ -337,8 +343,9 @@ def switches():
     sides = {b: sorted((x[0]["id"], x[1]["id"]) for x in v) for b, v in made.items()}
     out.append((f"line_zero_r (Novig {got['novig']}, Kalshi {got['kalshi']}; Over with the fit's side)",
                 got == {"novig": 2, "kalshi": 2} and all(s_ == [("pts-1", "tot-1"), ("pts1", "tot1")] for s_ in sides.values())))
-    # The NBA pairs and three legs (builds.nba_pairs, nba_pts_threes, nba_trios: one builder every book, 12-8), where
-    # Novig's rules.py lines still differ: pair_cut 1, threes_forced 0, tri_need_pts 0, tri_r -1 (each read by book name)
+    # The NBA pairs and three legs (builds.nba_pairs, nba_pts_threes, nba_trios: one builder every book, 12-8), each rule
+    # read by book name: pair_cut, where Novig's line still differs (1); threes_forced 0, tri_need_pts 0, tri_r -1 on
+    # every book since 12-8 (Novig's alone before)
     four = {s: [dict(L(s, ln, 0.5, s), stat=s)] for s, ln in (("pts", 24.5), ("reb", 7.5), ("ast", 5.5), ("tpm", 2.5))}
     a = argparse.Namespace(min_r=0.15)
     got = {b: sorted(f"{x['stat']}+{y['stat']}" for _, x, y in builds.nba_pairs(b, {}, four, lambda x, y: 0.3, a, lambda r, la, lb, f, k: (r, la, lb)))
@@ -347,11 +354,11 @@ def switches():
                 got == {"novig": ["ast+tpm", "reb+tpm"], "kalshi": ["ast+tpm", "pts+ast", "pts+reb", "reb+ast", "reb+tpm"]}))
     forced = {"pts": [dict(L("pts", 6.5, 0.6, 1), stat="pts")], "tpm": [dict(L("tpm", 2.5, 0.4, 2), stat="tpm")]}   # 3+ threes is 9 points
     got = {b: len(builds.nba_pts_threes(b, forced, 0.5, lambda *x: x)) for b in ("novig", "kalshi")}
-    out.append((f"threes_forced (3+ threes with 7+ points: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 1, "kalshi": 0}))
+    out.append((f"threes_forced (3+ threes with 7+ points: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 1, "kalshi": 1}))
     tri = lambda b, r: builds.nba_trios(b, four, lambda x, y: r, rules.get(b, "nba", "tri_r"), lambda L: L["p"], lambda ls, *x: [L["stat"] for L in ls])  # noqa: E731
     got = {b: (len(tri(b, 0.3)), len(tri(b, 0.02))) for b in ("novig", "kalshi")}
     out.append((f"tri_need_pts and tri_r (three of four at r 0.3, at r 0.02: Novig {got['novig']}, Kalshi {got['kalshi']})",
-                got == {"novig": (4, 4), "kalshi": (3, 0)}))
+                got == {"novig": (4, 4), "kalshi": (4, 4)}))
     return out
 
 
@@ -434,13 +441,18 @@ def main():
     # The switches that kept Novig's builder and the exchanges' apart (UNEXPLAINED until 12-8): one value on every book
     for key, sport, v in (("tri_forced", "nfl", 1), ("line_each_kind", "nhl", 0), ("line_zero_r", "nba", 1)):
         ok(all(rules.get(b, sport, key) == v for b in rules.BOOKS), f"{key}: not {v} on every book (12-8: one value)")
+    # Novig's NBA three-leg and Points + Threes rules, every book's since 12-8 (DECIDED 12)
+    for key, v in (("threes_forced", 0), ("tri_need_pts", 0), ("tri_r", -1.0)):
+        ok(all(rules.get(b, "nba", key) == v for b in rules.BOOKS), f"{key}: not {v} on every book (12-8: Novig's everywhere)")
     ok(not [o for o in rules.OVERRIDES if o[3] in ("per", "tri_per", "per_pair", "nhl_game_per", "q1_per", "game_per_leg",
-                                                  "tri_forced", "line_each_kind", "line_zero_r")], "an override of a count rule or a switch is left")
+                                                  "tri_forced", "line_each_kind", "line_zero_r", "threes_forced", "tri_need_pts",
+                                                  "tri_r")], "an override of a count rule or a switch is left")
     ok(json.loads(subprocess.run([sys.executable, os.path.join(SKILL, "rules.py"), "--json"], capture_output=True, text=True).stdout)["rules"] == rules.RULES,
        "rules.py --json does not print the table")
     print("(c) the constants (two game lines from r 0: NBA_SHAPE_R, NFL_Q1_MIN_R; one too-good mark, scan.TOO_GOOD; the ones moved 12-8 as they were: "
           "CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H band; no count: NHL_GAME_PER, NFL_Q1_PER_GAME, "
-          "game_per_leg and every per 0 on every book; the switches tri_forced 1, line_each_kind 0, line_zero_r 1 on every book); "
+          "game_per_leg and every per 0 on every book; the switches tri_forced 1, line_each_kind 0, line_zero_r 1, threes_forced 0, "
+          "tri_need_pts 0 and tri_r -1 on every book); "
           "rules.get refuses an unknown rule; rules.py --json prints the table")
     # (d) the one-builder switches are read: each shared builder on made-up legs, under Novig's value and the others'
     d = switches()

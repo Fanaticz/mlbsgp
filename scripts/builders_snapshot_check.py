@@ -430,19 +430,19 @@ def pm_books():
             ef["markets"].append(pm_market(slug, qt[kind], key, p + 0.01, books))
     pm_lines("nba", ev, nba_t, books)
     out = {"nba": [ev], "nfl": [ef]}
-    # the college games: a spread is one market a line, long the favourite ("Duke -4.5"); a total; CFB's winner (long
-    # the favourite), team totals and first half too (scan_polymarket.CBB_LINES, CFB_LINES)
+    # the college games: a spread is one market a line, long the favourite ("Duke -4.5"); a total; the winner (long
+    # the favourite), team totals and first half too (scan_polymarket.CBB_LINES, CFB_LINES). CBB's winner, team totals
+    # and first-half spreads are on the slate since 12-8 (the CBB board on Polymarket is the Novig CBB board's slips,
+    # which take them); that Polymarket lists them on college games is not seen, only on its NBA games.
     for sport, base in (("cbb", 301), ("cfb", 401)):
         g = COLLEGE[sport]
         ids = {t: base + i for i, t in enumerate((g["away"], g["home"]))}
         e = {"slug": f"{sport}-{g['away']}-{g['home']}-{iso(g['start'])[:10]}".lower(), "startTime": iso(g["start"]),
              "teams": [{"id": ids[t], "abbreviation": g["kal"][t], "name": g["kal_name"][t]} for t in ids], "markets": []}
         typ = {v: k for k, v in (PM.CBB_LINES if sport == "cbb" else PM.CFB_LINES).items()}
-        typ.setdefault("cover", typ.get("spread"))
-        typ.setdefault("tot", typ.get("total"))
         typ.setdefault("win", typ.get("ml"))
         for kind, team, ln, p in college_lines(sport):
-            if kind == "tt" and sport == "cbb" or kind not in typ or not typ[kind]:
+            if kind not in typ or not typ[kind]:
                 continue
             slug = f"pm-{sport}-{kind}-{team or 'game'}-{ln:g}".lower().replace(".", "p")
             if kind == "win":
@@ -807,7 +807,7 @@ def college_books(sport):
                                            "floor_strike": ln, "yes_bid_dollars": f"{max(0.01, round(p - 0.04, 2)):.4f}",
                                            "yes_ask_dollars": f"{min(0.99, round(p + 0.04, 2)):.4f}", "yes_bid_size_fp": "300.00",
                                            "yes_ask_size_fp": "300.00"}, **more))
-    if sport == "cbb":   # Kalshi's own CBB board: spreads ("X wins by over") and totals
+    if sport == "cbb":   # Kalshi's college basketball lines (scan_kalshi.CBB_SERIES): the favourite's spreads ("X wins by over"), totals
         for ln in g["kal_covers"]:
             mk("KXNCAAMBSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["margin"], ln), title=f"{g['kal_name'][g['fav']]} wins by over {ln:g} Points?")
         for ln in g["kal_totals"]:

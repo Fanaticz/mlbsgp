@@ -52,8 +52,8 @@ __all__ = [
     "q1_norm", "q1_price", "q1_options", "nflq1_candidates", "nbagame_candidates", "nfl_forced", "nfltri_candidates",
     "NEST_SERIES", "DD_SERIES", "DD_WITH", "NEST_PAIRS", "NEST_ERR", "NEST_WORD", "dd_tens", "dd_setup", "SAME_TOL",
     "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows", "astpts_rows",
-    "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team", "_same", "CBB_OTHER", "cbb_pairs",
-    "cbb_candidates", "CBB_OWN", "cbb_more", "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
+    "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team",
+    "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
     "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
@@ -71,7 +71,7 @@ INT_MIN_R = rules.get(None, "nfl", "int_r")   # 0.15: a QB's interceptions with 
 # Steals, blocks and steals + blocks ("stk"): the Steals + Blocks board (--league nbastk; Max, 12-1).
 STOCK_SERIES = {"KXNBASTL": "stl", "KXNBABLK": "blk", "KXNBASTOCK": "stk"}
 PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
-TRI_STATS = ("pts", "reb", "ast", "tpm")   # the three-leg board: points with two of the others
+TRI_STATS = ("pts", "reb", "ast", "tpm")   # the three-leg board: any three of these (rules.py tri_need_pts 0 since 12-8)
 # TRI_FIX (0.96, three legs' cut, the same on every board): book_util.py, imported above.
 
 
@@ -1457,7 +1457,8 @@ def nba_top_two(ps):
 # built here for every book: Novig's NBA board (scan.candidates, scan.nba_mate_candidates, scan.star_triples), Kalshi's
 # and Polymarket's (candidates above), ProphetX's (scan_prophetx.candidates). Each book hands in its legs, {stat: [leg,
 # ...]} with the leg beside his main line first (Kalshi's second milestone after it), its r's and its slip; where the
-# books still differ, rules.py says so by the book's name (pair_cut, threes_forced, tri_need_pts, tri_r).
+# books still differ, rules.py says so by the book's name (pair_cut; threes_forced, tri_need_pts and tri_r were Novig's
+# alone until 12-8, one value on every book since).
 
 def nba_pairs(book, p, opts, rfun, a, row, big=False, pr=None, plain=True):
     """A player's two stats at --min-r or more (PAIRS), every pairing of the two stats' legs. rules.py's pair_cut: 1, no
@@ -1625,13 +1626,15 @@ def candidates(a):
         def hp(L, held=held):
             return held.get(L["id"], L["p"])
 
-        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p, hp=hp, ddx=ddx):
+        def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, forced=False, info=info, p=p, hp=hp, ddx=ddx):
             if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
                 r = price.line_r(r, la, lb)
-            j = sgp.joint(r, hp(la), hp(lb))
+            # forced: his threes leg wins his points leg (threes_force), so the slip is the less likely leg alone, as
+            # Novig's board prices it (scan.candidates' combo); asked on every book since 12-8 (rules.py threes_forced)
+            j = min(hp(la), hp(lb)) if forced else sgp.joint(r, hp(la), hp(lb))
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(la), dict(lb)],
-                 "label": label or f"{la['text']} · {lb['text']}", "r": r, "j": j, "forced": False,
+                 "label": label or f"{la['text']} · {lb['text']}", "r": r, "j": j, "forced": forced,
                  "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi", "event": info["game"],
                  "rough": any(L["width"] > a.max_spread + 1e-9 for L in (la, lb)), "legs_x": 1 / (la["p"] * lb["p"])}
             if kind:
@@ -1720,15 +1723,18 @@ def candidates(a):
         if ddm:
             dds += dd_rows()
         if a.league == "nbatri":
-            # Three legs on a high scorer, every pair of them going together (Max, 11-21: Wembanyama, Doncic).
-            # The points leg is always one of the three: without it (rebounds, assists and threes) the legs are close to unrelated.
+            # Three legs on a high scorer (Max, 11-21: Wembanyama, Doncic). Since 12-8 Novig's rules on every book (Max: "add
+            # that everywhere (3s)"): any three of points, rebounds, assists and threes, at any pair r, and a threes leg that
+            # wins the points leg priced as the other two (rules.py tri_need_pts 0, tri_r -1, threes_forced 0).
             def tri_row(ls, rs, j, forced, first, p=p, info=info, rank=rank, hp=hp, ddx=ddx):
                 c = {"key": ",".join(L["id"] for L in ls), "tier": 4, "player": p["name"], "id": p["athlete_id"],
                      "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(L) for L in ls],
-                     "label": " · ".join(L["text"] for L in ls), "r": min(rs), "rs": rs, "j": j, "forced": False,
+                     "label": " · ".join(L["text"] for L in ls), "r": min(rs), "j": j, "forced": forced,
                      "devig_r": None, "book": "kalshi", "event": info["game"], "pts_line": rank,
                      "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(L["p"] for L in ls),
                      "alt": 0 if first else 1}
+                if not forced:   # the pair r's, for a refresh; a forced slip is the other two legs and carries none (as on Novig)
+                    c["rs"] = rs
                 if any(L.get("from") is not None for L in ls):
                     c["model"] = True
                 if ddx and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in ls):
@@ -1745,7 +1751,7 @@ def candidates(a):
         only3 = a.league == "nba3"
         if only3 and "pts" in legs and "tpm" in legs:
             out += nba_pts_threes(BOOK.name, opts, price.shrunk_r(d, by, p, "pts", "tpm")[0],
-                                  lambda r, la, lb, first, forced, row_of=row_of: dict(row_of(1, r, la, lb), main=first, alt=0 if first else 1))
+                                  lambda r, la, lb, first, forced, row_of=row_of: dict(row_of(1, r, la, lb, forced=forced), main=first, alt=0 if first else 1))
         if not only3:
             out += nba_pairs(BOOK.name, p, opts, lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a,
                              lambda r, la, lb, first, kind, row_of=row_of: dict(row_of(2, r, la, lb), alt=0 if first else 1))
@@ -1947,157 +1953,6 @@ def _team(s):
     return " ".join({"st": "state", "u": "university"}.get(w, w) for w in s.split())
 
 
-def _same(a, b):
-    import difflib
-    a, b = _team(a), _team(b)
-    return 1.0 if a == b else difflib.SequenceMatcher(None, a, b).ratio()
-
-
-CBB_OTHER = 0.4       # with one team the same on both sites, the other's two spellings are at least this alike
-
-
-def cbb_pairs(games, nv):
-    """Each Kalshi college basketball game with its game on Novig: [(code, game)], the game given
-    "nv" (Novig's event) and "name" ({Kalshi's team name: Novig's}). The same game starts within
-    45 minutes on both sites, has one team spelt the same on both (its code, or its name once
-    "St." is written out) and the other at least CBB_OTHER alike, whichever site lists it first:
-    Kalshi's SLUUSF is Novig's "USF @ SLU". The two codes run together are never compared as one
-    word: UWFLFSU (West Florida at Florida St.) is 0.62 like USFSLU and was taken for that game,
-    its Florida St. spread priced as Saint Louis's. A game with two candidates as good as each
-    other, or a Novig game two Kalshi games claim equally, is left out."""
-    like = lambda x, y: difflib.SequenceMatcher(None, x.upper(), y.upper()).ratio()   # noqa: E731
-
-    def same(k, x):   # k: Kalshi's (code, name or None); x: Novig's code or name
-        if k[0].upper() == x.upper() or (k[1] and _team(k[1]) == _team(x)):
-            return 1.0
-        return 0.8 * max(like(k[0], x), _same(k[1], x) if k[1] else 0)
-    found = []
-    for code, g in games.items():
-        if not g["spread"] or not g["total"]:
-            continue
-        ks = sorted(g.get("teams") or {(r["abbr"], r["team"]) for r in g["spread"]})   # "teams": both, where the site names them (Polymarket)
-        letters = re.sub(r"^\d{2}[A-Z]{3}\d{2}", "", code)
-        if len(ks) == 1:   # only one team's spreads are open: the other's code is the rest of the game's
-            a = ks[0][0]
-            rest = letters[len(a):] if letters.startswith(a) else letters[:-len(a)] if letters.endswith(a) else ""
-            if not rest:
-                continue
-            ks.append((rest, None))
-        if len(ks) != 2:
-            continue
-        for e in nv.values():
-            if len(e["teams"]) != 2 or not e["desc"] or abs(e["starts"] - g["starts"]) > 45 * 60e3:
-                continue
-            x, y = sorted(e["teams"])
-            for n0, n1 in ((x, y), (y, x)):
-                s0, s1 = same(ks[0], n0), same(ks[1], n1)
-                if max(s0, s1) == 1.0 and min(s0, s1) >= 0.8 * CBB_OTHER:
-                    found.append((s0 + s1, code, id(e), e, {k[1]: n for k, n in ((ks[0], n0), (ks[1], n1)) if k[1]}))
-    best = {}   # (Kalshi game, Novig event) -> its better way round
-    for f in found:
-        if f[0] > best.get((f[1], f[2]), (0,))[0]:
-            best[(f[1], f[2])] = f
-    out = []
-    for (code, ev), f in best.items():   # the clear best for its Kalshi game and for its Novig game
-        if all(o[0] < f[0] for k, o in best.items() if k != (code, ev) and (k[0] == code or k[1] == ev)):
-            out.append((code, dict(games[code], nv=f[3], name=f[4])))
-    return out
-
-
-def cbb_candidates(a):
-    """College basketball: a game's spread with its total, the two pairings
-    that go together in the box scores (cbb_line_correlations.json, by size of
-    spread). Kalshi lists "X wins by over 7.5" and "Over 150.5": the favourite
-    covering and the Over are Yes legs, the underdog covering and the Under
-    are No legs on those same markets. Fair values are Novig's books on the
-    same lines; a game Novig doesn't list, or whose teams can't be matched
-    (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
-    shapes = json.load(open(scan.CBB_LINES))
-    games = BOOK.cbb_games(a)
-    nv, fv_at = {}, time.time()   # fv_at: when the fair values were read, here; kept on each row (place holds a bet to HELD_S of it)
-    for m in novig.catalog({"league": "NCAAB", "marketType": "SPREAD,TOTAL", "eventStatus": "OPEN_PREGAME"}):
-        t = scan.two_way(m)
-        if not t or t["spread"] > a.max_spread + 1e-9:
-            continue
-        e = nv.setdefault(m["eventId"], {"starts": m["startsTs"], "spread": {}, "total": {}, "teams": set(), "desc": ""})
-        if m["marketType"] == "TOTAL":
-            e["total"][t["strike"]] = t
-            e["desc"] = t["desc"].split(" t")[0]
-        else:
-            for i, n in enumerate(t["names"]):
-                x = re.match(r"(.+) ([+-]\d+(?:\.\d+)?)$", n)
-                if x:
-                    e["teams"].add(x.group(1))
-                    e["spread"][(x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i])
-    out = []
-    for code, g in cbb_pairs(games, nv):
-        e, name = g["nv"], g["name"]
-        n = sorted(e["teams"])
-        g["spread"] = [r for r in g["spread"] if r["team"] in name]
-        # the spread leg: "X wins by over L" is Novig's "X -L"; nearest even money on a book both list
-        sp = [(r, e["spread"][(name[r["team"]], -r["line"])]) for r in g["spread"] if (name[r["team"]], -r["line"]) in e["spread"]]
-        to = [(r, e["total"][r["line"]]) for r in g["total"] if r["line"] in e["total"]]
-        if not sp or not to:
-            continue
-        ks, (pf, ws, nv_fav) = min(sp, key=lambda x: abs(x[1][0] - 0.5))
-        kt_, t = min(to, key=lambda x: abs(x[1]["p"][0] - 0.5))
-        po, wt = t["p"][0], t["spread"]
-        if not (a.lo <= pf <= a.hi and a.lo <= po <= a.hi):
-            continue
-        r = scan.cbb_r(shapes, "fav_cover+over", ks["line"])["r"]
-        fav, dog = name[ks["team"]], next(x for x in n if x != name[ks["team"]])
-        # The underdog and the Under at their own worst-case devig off Novig's book, as the Novig CBB board prices
-        # them, not 1 - the favourite / the Over (12-5: "I want everything to be the same")
-        pd = e["spread"].get((dog, ks["line"]), (None,))[0]
-        pd = min(pd, 1 - pf) if pd is not None else 1 - pf
-        legs = {"fav": {"stat": "cover", "side": "over", "yes": True, "p": pf, "text": f"{fav} -{ks['line']:g}"},
-                "dog": {"stat": "cover", "side": "under", "yes": False, "p": pd, "text": f"{dog} +{ks['line']:g}"},
-                "over": {"stat": "over", "side": "over", "yes": True, "p": po, "text": f"Over {kt_['line']:g}"},
-                "under": {"stat": "over", "side": "under", "yes": False, "p": min(t["p"][1], 1 - po), "text": f"Under {kt_['line']:g}"}}
-        nv_dog = e["spread"].get((next(x for x in n if x != name[ks["team"]]), ks["line"]), (0, 0, None))[2]
-        for k, nid in (("fav", nv_fav), ("dog", nv_dog), ("over", t["ids"][0]), ("under", t["ids"][1])):
-            if nid:
-                legs[k]["nv"] = nid
-        for k, L in legs.items():
-            src = ks if k in ("fav", "dog") else kt_
-            L.update(line=src["line"], fair=sgp.american(L["p"]), width=ws if k in ("fav", "dog") else wt,
-                     id=src["ticker"], event=src["event"], src="novig")
-        # fav + over and dog + under share the measured r; the other two pairings have its opposite
-        pairs = (("fav", "over"), ("dog", "under")) if r >= 0 else (("fav", "under"), ("dog", "over"))
-        for x, y in pairs:
-            la, lb, rr = legs[x], legs[y], abs(r)
-            j = sgp.joint(rr, la["p"], lb["p"])
-            out.append({"key": f"{la['id']}:{x},{lb['id']}:{y}", "tier": 1, "player": e["desc"], "id": code,
-                        "team": "CBB", "starts": e["starts"], "legs": [dict(la), dict(lb)], "label": f"{la['text']} · {lb['text']}",
-                        "r": rr, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi",
-                        "event": code, "rough": False, "legs_x": 1 / (la["p"] * lb["p"]), "fv_at": fv_at,
-                        **({"kind": "cover"} if BOOK.cbb_lines else {})})   # the CBB tab's menu (Kalshi; not Polymarket's rows)
-    out.sort(key=lambda c: (c["starts"], -c["r"]))
-    out += cbb_more(a)
-    return (out[:a.max] if a.max else out), {"generated_at": shapes["generated_at"]}
-
-
-CBB_OWN = ("fav_cover+over", "dog_cover+under")   # the shapes cbb_candidates builds itself
-
-
-def cbb_more(a):
-    """The Novig CBB board's other slips (scan.cfb_candidates --league cbb: team totals, the first half, the underdog's
-    moneyline with his team total Over), on the book's college basketball lines (BOOK.cbb_lines) the way cfb_candidates
-    puts the CFB board's on Kalshi (Max, 12-8: "add what you can."). Each leg's fair value is that board's: Novig's book
-    on the game's spread, total and moneyline, Pinnacle's on a team total and the first half. Its spread + total slips
-    are left out: cbb_candidates asks those itself. None on a book with no cbb_lines (Polymarket: its CBB slips stay
-    spread + total). A read that fails leaves the spread + total slips to go."""
-    if not BOOK.cbb_lines:
-        return []
-    try:
-        games = BOOK.cbb_lines(a)
-        cs, _ = cfb_candidates(argparse.Namespace(before=a.before, max_spread=a.max_spread, max=0), "cbb", games=games)
-    except (SystemExit, Exception) as e:  # noqa: BLE001
-        print(f"CBB team totals and first halves were not read ({type(e).__name__}: {e})", file=sys.stderr)
-        return []
-    return [c for c in cs if c.get("shape") not in CBB_OWN]
-
-
 CFB_MATCH = 0.6       # a Novig game is a Kalshi game when each of its teams matches at least this well (cfb_same)
 CFB_CLEAR = 0.1       # and no other Kalshi game that day comes within this, on the two teams' average
 
@@ -2112,7 +1967,7 @@ def cfb_same(x, y, code):
     return 1.0 if x == y else 0.8 * difflib.SequenceMatcher(None, x, y).ratio()
 
 
-def cfb_candidates(a, sport="cfb", games=None):
+def cfb_candidates(a, sport="cfb"):
     """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
     the underdog's moneyline with the Under, spread + total, team totals, the first half),
     asked as Kalshi combos. The model, its r's and every leg's fair value are that board's:
@@ -2122,10 +1977,13 @@ def cfb_candidates(a, sport="cfb", games=None):
     half: a favourite's spread, an Over and a moneyline are Yes legs; the underdog's spread
     is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
     by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name.
-    sport "cbb": the Novig CBB board's slips instead, the same way (scan_prophetx.py's ProphetX CBB board; Max, 12-5:
-    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates, which since 12-8 asks the Novig CBB
-    board's other slips through here too, on games (BOOK.cbb_lines' read)."""
-    games = BOOK.cfb_games(a) if games is None else games
+    sport "cbb": the Novig CBB board's slips instead, the same way, on the book's college basketball games
+    (BOOK.cbb_games, in cfb_games' shape). The one college basketball builder on every book (Max, 12-8: "ONE
+    builder"): ProphetX's since 12-5 ("Add px for cbb. Same scans"), Kalshi's and Polymarket's since 12-8, which ran
+    a builder of their own until then (cbb_candidates: a game's spread with its total, and on Kalshi the board's
+    other slips beside it, cbb_more). A slip with a leg the book does not list is not made there (ProphetX lists no
+    college team totals; Polymarket's are not seen)."""
+    games = BOOK.cbb_games(a) if sport == "cbb" else BOOK.cfb_games(a)
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):

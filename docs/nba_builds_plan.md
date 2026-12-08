@@ -81,7 +81,7 @@ The same on every book, unless the book can't. (Higher lines, Novig's Ladder, wa
 | 2 | **Player pairs** | two of points, rebounds, assists, threes, both Over | every rotation player, at r ≥ 0.15 | his own, shrunk |
 | 3 | **Combined stats** | a stat with a combined stat it's part of (points with PRA) | every rotation player | nest_r (Kalshi, Polymarket, ProphetX: Novig won't combine them) |
 | 4 | **Double-doubles** | his double-double with another leg | double-double at 25%+ | dd.py (not Novig) |
-| 5 | **Three of his own** | points with two of rebounds, assists, threes | main points 19.5+ | three pair r's |
+| 5 | **Three of his own** | any three of points, rebounds, assists, threes (12-8: points no longer required; any pair r; threes that win the points leg priced as the other two) | main points 19.5+ | three pair r's |
 | 6 | **Top teammates** | each team's two top scorers, Over + Over | two a team | measured (−0.05) |
 | 7 | **Steals + blocks** | steals, blocks or both with another of his stats; a big's points + rebounds + blocks | players with a steals or blocks line at a usable price | his own, shrunk |
 | 8 | **Game lines** | team totals, game total, spread, moneyline with each other (29 shapes at r ≥ 0.30) | every game | the line data |

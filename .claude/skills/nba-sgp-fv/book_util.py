@@ -103,6 +103,25 @@ def implied_r(j, a, b):
     return (lo + hi) / 2
 
 
+def forced_again(c, old, new):
+    """A forced slip's chance at its legs' new chances. k threes are 3k points: its threes leg wins its points leg
+    (builds.threes_force), so the pass priced it without the points leg. Two legs: the less likely of the two. Three:
+    the other two legs' joint, at the r that gave the row's joint at their old chances. Any other shape: moved with
+    its legs, never above the least likely one. Every book's refresh moves one this way: Novig's (scan.refair) and,
+    since 12-8, when they began asking these slips too (Max: "add that everywhere (3s)"), Kalshi's, Polymarket's and
+    ProphetX's."""
+    if len(new) == 2:
+        return min(new)
+    rest = [n for n, L in enumerate(c["legs"]) if L["stat"] != "pts"]
+    if len(new) == 3 and len(rest) == 2:
+        lo, hi = -0.99, 0.99   # the r that gave this row's joint at the old chances
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if sgp.joint(mid, old[rest[0]], old[rest[1]]) < c["j"] else (lo, mid)
+        return sgp.joint((lo + hi) / 2, new[rest[0]], new[rest[1]])
+    return min(c["j"] * math.prod(new) / math.prod(old), min(new))
+
+
 def cut_long(cs, max_fair):
     """The slips whose fair value is +max_fair or shorter (0 or None: all of them). Every NBA and NFL board of every
     book that asks for a price (Max, 12-2: "Cut down on +700 FVs"; 12-8, for Polymarket and ProphetX: "+700 works")."""

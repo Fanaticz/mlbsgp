@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""College basketball's other slips (12-8; Max: "add what you can."): the shapes the Novig CBB board asks have a
-measured r, Kalshi's CBB board asks them through builds.cbb_more on Kalshi's lines, and Polymarket's doesn't.
+"""College basketball's slips (12-8; Max: "add what you can.", then "ONE builder"): the shapes the Novig CBB board asks
+have a measured r, and every book's CBB board is that board's builder (builds.cfb_candidates with sport "cbb") on the
+book's own college basketball lines (BOOK.cbb_games: Kalshi's CBB_SERIES, Polymarket's CBB_LINES, ProphetX's
+px_cbb_games). Kalshi's and Polymarket's own CBB builder (cbb_candidates, cbb_more) is gone.
 
   python3 scripts/cbb_lines_check.py     # last line: ALL CBB LINES CHECKS PASS
 
@@ -49,35 +51,54 @@ check(0.40 < data.get("first_half_share", 0) < 0.55, f"the first half's share of
 check(set(K.CBB_SERIES.values()) == set(K.CFB_SERIES.values()), "Kalshi's CBB series read every kind the CFB ones do")
 check(all(s.startswith("KXNCAAMB") for s in K.CBB_SERIES), "every CBB series is men's college basketball")
 
-# cbb_more: none on Polymarket's book; on Kalshi's, the Novig board's slips less the two cbb_candidates asks itself
-a = argparse.Namespace(before=None, max_spread=0.05, max=0)
-K.use(Book("polymarket", cbb_lines=None))
-check(builds.cbb_more(a) == [], "Polymarket: no team-total, first-half or moneyline CBB slips")
+# One builder (12-8): cbb_candidates, cbb_pairs, cbb_more and CBB_OWN are gone, and no hook but cbb_games reads CBB
+for name in ("cbb_candidates", "cbb_pairs", "cbb_more", "CBB_OWN", "CBB_OTHER"):
+    check(not hasattr(builds, name), f"builds.{name} is gone")
+import book  # noqa: E402
+check("cbb_games" in book.HOOKS and "cbb_lines" not in book.HOOKS, "one CBB hook: cbb_games (cbb_lines folded into it)")
+SK = os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv")
+k_src, pm_src, px_src = (open(os.path.join(SK, f)).read() for f in ("scan_kalshi.py", "scan_polymarket.py", "scan_prophetx.py"))
+check('cfb_candidates(b, "cbb") if lg == "cbb"' in k_src, "Kalshi's CBB board: cfb_candidates with sport \"cbb\"")
+check('"cbb": lambda b: K.cfb_candidates(b, "cbb")' in pm_src, "Polymarket's CBB board: the same builder")
+check('cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")' in px_src and 'cbb_games=px_cbb_games' in px_src,
+      "ProphetX's CBB board: the same builder, on px_cbb_games")
+
+# Kalshi's college basketball lines: cfb_games' read on CBB_SERIES (the winner, spreads, totals, team totals, first half)
+seen = []
+real_markets = K._markets
+K._markets = lambda series: seen.append(series) or []
+try:
+    check(K.cbb_games(argparse.Namespace(before=None)) == {} and seen == list(K.CBB_SERIES), f"Kalshi's cbb_games reads CBB_SERIES: {seen}")
+finally:
+    K._markets = real_markets
+
+# cfb_candidates with sport "cbb" reads the book's cbb_games (never cfb_games) and asks the Novig CBB board's builder
+# (scan.cfb_candidates --league cbb, no moved lines); with sport "cfb", cfb_games
 got = {}
 
 
-def fake_cfb(b, sport="cfb", games=None):
-    got.update(sport=sport, games=games, max=b.max)
-    return [{"shape": "fav_cover+over"}, {"shape": "dog_cover+under"}, {"shape": "fav_tt_over+over"},
-            {"shape": "1h_under+under"}, {"shape": "dog_ml+dog_tt_over"}], {}
+def fake_scan(b, listed):
+    got.update(league=b.league, alts=b.alts, max=b.max)
+    return [], {}
 
 
-real = builds.cfb_candidates
-builds.cfb_candidates = fake_cfb
+real = scan.cfb_candidates
+builds.scan.cfb_candidates = fake_scan
+a = argparse.Namespace(before=None, max_spread=0.05, max=0)
 try:
-    K.use(Book("kalshi", cbb_lines=lambda a_: {"G": "kalshi's games"}))
-    rows = builds.cbb_more(a)
-    check(got.get("sport") == "cbb" and got.get("games") == {"G": "kalshi's games"} and got.get("max") == 0,
-          "Kalshi: the Novig CBB board's slips on Kalshi's college basketball lines, uncut")
-    check([c["shape"] for c in rows] == ["fav_tt_over+over", "1h_under+under", "dog_ml+dog_tt_over"],
-          "Kalshi: spread + total left to cbb_candidates, the rest kept in order")
-
-    def boom(a_):
-        raise RuntimeError("no answer")
-    K.use(Book("kalshi", cbb_lines=boom))
-    check(builds.cbb_more(a) == [], "a read that fails leaves the spread + total slips to go")
+    for bk in ("kalshi", "polymarket", "prophetx"):
+        read = []
+        K.use(Book(bk, cbb_games=lambda a_: read.append("cbb") or {}, cfb_games=lambda a_: read.append("cfb") or {}))
+        got.clear()
+        builds.cfb_candidates(a, "cbb")
+        check(read == ["cbb"] and got == {"league": "cbb", "alts": False, "max": 0},
+              f"{bk}: the CBB board reads cbb_games and asks the Novig CBB board's slips, no moved lines ({read}, {got})")
+        read.clear()
+        builds.cfb_candidates(a)
+        check(read == ["cfb"], f"{bk}: the CFB board still reads cfb_games ({read})")
 finally:
-    builds.cfb_candidates = real
+    builds.scan.cfb_candidates = real
+    K.use(Book("kalshi"))
 
 print("ALL CBB LINES CHECKS PASS" if not FAILS else f"{len(FAILS)} CBB LINES CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)

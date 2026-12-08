@@ -19,7 +19,7 @@ BUILDS = (
     ("pairs", "Player pairs", "two of his points, rebounds, assists and threes", "every rotation player, r 0.15 or better"),
     ("combined", "Combined stats", "a stat with a combined stat it is part of (points with PRA)", "every rotation player"),
     ("dd", "Double-doubles", "his double-double with another of his legs", "a double-double at 25% or better"),
-    ("three", "Three of his own", "points with two of rebounds, assists and threes", "main points line 19.5 or higher"),
+    ("three", "Three of his own", "any three of his points, rebounds, assists and threes", "main points line 19.5 or higher"),
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("astpts", "Assists vs points", "his assists Under with his points Over, and his assists Over with his points Under",

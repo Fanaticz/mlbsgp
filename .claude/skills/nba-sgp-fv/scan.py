@@ -3549,17 +3549,10 @@ def refair(c, league, max_spread, where=None, read=None):
     if new != old:
         if c.get("forced"):
             # Threes that clear the points line by themselves: the row was priced without its points leg
-            # (candidates, triples, star_triples), and is again. Two legs: the less likely of the two, as
-            # on the pass. Three: the other two legs' joint, at the r that gave it.
-            rest = [n for n, L in enumerate(c["legs"]) if L["stat"] != "pts"]
-            if len(new) == 2:
-                c["j"] = min(new)
-                if c.get("devig_r") is not None:
-                    c["devig_r"] = sgp.devig_r(c["j"], *new)
-            elif len(new) == 3 and len(rest) == 2:
-                c["j"] = again([old[n] for n in rest], [new[n] for n in rest])
-            else:   # not a shape a pass builds: moved with its legs, never above the least likely one
-                c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
+            # (candidates, triples, star_triples), and is again (book_util.forced_again, every book's rule)
+            c["j"] = book_util.forced_again(c, old, new)
+            if len(new) == 2 and c.get("devig_r") is not None:
+                c["devig_r"] = sgp.devig_r(c["j"], *new)
         elif len(new) == 2:
             c["j"] = again(old, new)
             if c.get("devig_r") is not None:

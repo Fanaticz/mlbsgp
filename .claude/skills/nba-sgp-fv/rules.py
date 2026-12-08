@@ -58,7 +58,9 @@ RULES = {
         "pr_r": 0.25,        # Novig NBA: the main Points + Rebounds slip ("Kalshi NBA's bar" when it came, 11-19)
         "stock_r": 0.15,     # Steals + Blocks
         "tri_pts": 19.5,     # NBA 3-Leg: his main points line is at least this
-        "tri_r": 0.03,       # NBA 3-Leg: each of the three pair r's is at least this
+        "tri_r": -1.0,       # NBA three legs: each of the three pair r's is at least this (-1: any r, a negative one too).
+                             # Novig's since 11-12; every book's since 12-8 (Max: "add that everywhere (3s)"; the
+                             # exchanges' 3-Leg board asked 0.03)
         "versus_r": 0.15,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
         "int_r": 0.15,       # NFL: a QB's interceptions with his other props (scan_kalshi.INT_MIN_R; the same)
         # The longest fair value a slip is asked at, American (0: no limit)
@@ -120,11 +122,13 @@ RULES = {
                              # of 50% (a moneyline: any). Was the literal 0.13 in both, 12-8
         "pair_cut": 0,       # a player's two stats (builds.nba_pairs): 1, no points + assists or rebounds + assists, and points +
                              # rebounds for big men only (Max's cuts on Novig, 11-10); 0, every pair at --min-r
-        "threes_forced": 1,  # Points + Threes, and three legs with both (builds.nba_pts_threes, nba_trios): 1, a threes leg
+        "threes_forced": 0,  # Points + Threes, and three legs with both (builds.nba_pts_threes, nba_trios): 1, a threes leg
                              # that forces the points leg (k threes are 3k points) is one leg, not two: not asked; 0, asked,
-                             # priced as the legs without the points leg
-        "tri_need_pts": 1,   # NBA three legs (builds.nba_trios): 1, points is one of the three (rebounds, assists and threes
-                             # without it lift about 1.2 over unrelated legs, 11-21); 0, any three of the four
+                             # priced as the legs without the points leg. 0 on every book since 12-8 (Max: "add that
+                             # everywhere (3s)"; Novig's was 0, the others' 1)
+        "tri_need_pts": 0,   # NBA three legs (builds.nba_trios): 1, points is one of the three (rebounds, assists and threes
+                             # without it lift about 1.2 over unrelated legs, 11-21); 0, any three of the four. 0 on every
+                             # book since 12-8 (Max: "update everything else"; Novig's was 0, the exchanges' 1)
         "dd_other": 0.10,    # the lowest double-double market his 10+ points, rebounds or assists are held to (builds.DD_OTHER_MIN;
                              # every NBA board's hold, Novig's dd_hold too): under it a cent is a tenth of the price
         "star_pts": 26.5,    # Novig NBA --scope all: three of his own main lines for anyone whose points line is this or more
@@ -183,18 +187,9 @@ OVERRIDES = [
      "Max's cuts on Novig's NBA board (11-10): \"no Points + Assists or Rebounds + Assists, and Points + Rebounds only for "
      "big men. None has paid in any test.\" The exchanges' pairs came later (Kalshi 11-18, every pair at its --min-r) "
      "and were never cut."),
-    ("novig", "nba", None, "threes_forced", 0,
-     "UNEXPLAINED: Novig asks Points + Threes, and a star's three legs, where the threes leg forces the points leg "
-     "(priced as the threes leg alone, or the other two legs); Kalshi, Polymarket and ProphetX leave it out (\"one "
-     "leg, not two\"). No reason is given for the two."),
-    ("novig", "nba", None, "tri_need_pts", 0,
-     "UNEXPLAINED: Novig's star three legs (scan.STARS and --star-pts, 11-12) are every three of points, rebounds, "
-     "assists and threes; the exchanges' 3-Leg board (11-21) always has points in it (rebounds + assists + threes: lift "
-     "about 1.2). No reason is given for Novig's keeping the fourth."),
-    ("novig", "nba", None, "tri_r", -1.0,
-     "UNEXPLAINED: Novig's star three legs ask any pair r (-1: no floor, a negative r too); the exchanges' 3-Leg board "
-     "asks each of the three r's at 0.03 or more (--tri-r). No reason is given for the two. (Novig's other three legs, "
-     "scan.triples, a third leg on its best priced pairs, are its own build: each added r 0 or more.)"),
+    # (Novig's threes_forced 0, tri_need_pts 0 and tri_r -1, UNEXPLAINED until 12-8, are every book's since: Max, "add that
+    # everywhere (3s), update everything else". Novig's other three legs, scan.triples, a third leg on its best priced
+    # pairs, are its own build: each added r 0 or more.)
     # (How many slips: no override since 12-8. Novig's per 3, its NHL Lines' 4, its Steals + Blocks' 2 and its NBA Team
     # board's game_per_leg 1 went with the caps; its tri_forced 0, line_each_kind 0 and line_zero_r 1, the three
     # UNEXPLAINED ones, became one value on every book: see each rule above.)

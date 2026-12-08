@@ -1,5 +1,48 @@
 # Changes
 
+## 2026-12-08 session (college basketball on one builder on all four books; Novig's three NBA rules on every book)
+
+(Max, 12-8: "1) update it. ONE builder 2) add that everywhere (3s), update everything else")
+
+**One college basketball builder.** Kalshi and Polymarket had their own (`builds.cbb_candidates`, `cbb_pairs`,
+`cbb_more`, `CBB_OWN`, `CBB_OTHER`, `_same`). They are gone. Every book's college basketball slips now come from
+`builds.cfb_candidates(a, "cbb")`, the builder Novig and ProphetX already ran, off one hook, `cbb_games` (`book.py`).
+- `scan_kalshi.py`: the reader of the CBB series is `cbb_games` (was `cbb_lines`); `CBB_SERIES` is kept.
+- `scan_polymarket.py`: `CBB_LINES` (winner, spread, total, team total, first half) and `cfb_rows(a, "cbb")`.
+- `scan_prophetx.py`, `scan.py`: the same hook name.
+- What a pass asks, on the made-up slate: Kalshi 15 slips a game as before, 2 of them different. The old builder
+  paired the favourite with the Under and the underdog with the Over; the one builder pairs favourite + Over and
+  underdog + Under, as Novig and ProphetX always did. Polymarket goes from 2 slips a game to 15.
+- A failed read of one Kalshi CBB series now fails the CBB pass, as it does on college football.
+
+**Novig's three NBA rules, everywhere.** `rules.py`: `tri_r` -1.0, `threes_forced` 0, `tri_need_pts` 0 for every
+book, so Novig's three overrides marked UNEXPLAINED are gone (5 overrides left, none UNEXPLAINED). Kalshi,
+Polymarket and ProphetX now ask the three-leg slips Novig asked: any r, a forced Threes leg, no Points leg needed.
+- `builds.row_of` / `tri_row` mark a forced row and price it as the legs that matter; `book_util.forced_again`
+  prices it again the same way, and `scan.refair` uses it.
+- Counts on the made-up slate: kalshi:nbatri 18 to 30, kalshi:nbaall 534 to 546, polymarket:nbatri 4 to 8,
+  polymarket:nbaall 323 to 327, prophetx:nba 505 to 522. Additions only on the NBA boards.
+- `nba_builds.py`, `docs/nba_builds_plan.md`, `public/nba_scan.html` (board titles), `CLAUDE.md` (the checks table).
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`; `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (golden 5,450 to 5,512 slips, `--update` once, the differences read), `rules_check.py`,
+`slip_rank_check.py`, `cbb_lines_check.py`, `nba_astpts_check.py`, `nba_q1_check.py`, `nhl_saves_check.py`,
+`px_builds_check.py`, `px_partner_check.py`, `soccer_goals_check.py`, `kalshi_shard_check.py`,
+`books_ladder_check.py`, `books_cache_check.py`, `requote_price_only_check.py`, `nba_feed_check.py`,
+`nba_unders_check.py`, `leg_fair_check.py`, `book_lists_check.py`, `leg_refresh_check.py`, `poly_held_check.py`,
+`poly_week_check.py`, `px_list_check.py`, `line_key_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`,
+`nhl_tonight_check.py`, `nba_builds.py --check`; `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`poly_adopt_e2e.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`compare_switch_check.js`, `compare_unders_check.js`, `box_stack_check.js`, `novig_alerts_check.js`,
+`bet_books_e2e.js`, `tab_line_cards_check.js`, `soccer_compare_e2e.js`, `nfl_compare_e2e.js`,
+`flag_carry_check.js`. All pass.
+
+**Not checked:** no live book. Polymarket's college team totals and first halves: whether it lists them and under
+what names is unverified; a line it does not list makes no slip. Polymarket's CBB slips now count against the
+3,000 new combos a week; cutting `CBB_LINES` to winner, spread and total would hold that back. Kalshi's wording
+for the new CBB kinds. `legFair.js` `moveJoint` and `forced_again` may differ on a forced three-leg row between
+the minute refresh and a pass.
+
 ## 2026-12-08 session (the review of the six combo additions: three fixes)
 
 One review read the six additions together (wrong sides, wrong r signs, fair values, Polymarket kept off, a failure
