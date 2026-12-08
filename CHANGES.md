@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-08 session (My bets shows every open Novig bet; Novig's NHL kept again; the 13 settled times)
+
+(Max, 12-8: "i only see 3 bets", "if 49 are open, why does it say 3?", "we dont need to leave NHL out anymore. put
+those back in")
+
+- **Why 3.** The sync read 49 open Novig bets (9 NHL, dropped then; 40 already kept). Most were "I bet" notes made on
+  the phone, and Pikkit's copy had been folded into the note. `nvOpenBets` listed a note only when the device asking
+  sent it, so the PC showed just Pikkit's three plain imports. It now also lists the ledger's open Novig and
+  ProphetX notes the device did not send (same open rule as an import: no result, game not five hours gone).
+- **NHL.** `nvKeepLg`: Novig's NHL is kept, as every other book's. The history is read again once (`pk.lgv` 6) so
+  past Novig NHL bets come back; with the timer off that takes a few presses of ↻ (8 pages a sync).
+- **The 13.** `readPikkit` stamps a settled bet with the time it was read, and `nvExportOnto` copied it onto the note
+  each sync. A note's settled time is now set once.
+
+**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`, `fetch_pm_check.js`, `kalshi_group_e2e.js`: PASS.
+**Not checked:** the live page's count; how the extra notes look on the page.
+
 ## 2026-12-08 session (why Pikkit's open Novig bets are not on My bets: a log line)
 
 (Max, 12-8, two Pikkit screenshots: $5,723.99 at risk on Novig there, $569 and three bets on My bets)
