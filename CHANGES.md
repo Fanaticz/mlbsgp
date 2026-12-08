@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-08 session (NHL teammates: Under + Under on Novig, Kalshi and ProphetX)
+
+(Max, 12-8: "can we add hockey unders to NHL? under points, etc")
+
+Each NHL teammates slip (two linemates' goal, assist and point legs, Over + Over) is now also asked as Under + Under:
+the same two lines' other sides, at the same r, as the NBA Unders of 12-7. In the Gaussian copula two legs' Unders go
+together at the r their Overs do, so the game logs' r stands for both. Each Under leg is its own worst-case fair value
+(Kalshi's and ProphetX's `L["no"]`, Novig's `fu`), as every board's Under already is. A slip's Overs are the same as
+before: the Unders come on top, with their own allowance.
+
+- `scan_kalshi.py`: `nhl_under_leg`, `nhl_unders`, called at the end of `nhl_candidates` on the Overs kept. An Under is
+  a No on the same market (key `TICKER:n`), with Novig's Under id (`nv_u`) for Novig's price. Its text reads "Hischier
+  no goal", "Hagel no assist", "Point no points", "Kucherov under 2 points". An Under leg past `hi` (0.85) is not asked.
+  The log line adds "and N Under + Under". Kalshi's NHL cap (`--max`, 60) holds the Overs as before; the Unders are at
+  most as many again.
+- `scan_prophetx.py` `nhl_candidates`: passes `unders`; `px_leg` already turns a No leg into the line's No outcome.
+- `scan.py` `nhl_mate_candidates` (Novig): each pair at both sides (`two_sides`), the Unders with their own `--per` and
+  `--max`, an Under leg past the NHL's `hi` (rules.py) not asked; Under slips carry `under: True`.
+- `--no-unders` on each script leaves them out.
+- Not added: one skater's own Under + Under on Novig (`scan.nhl_candidates`). Novig refused one player's Under + Under on
+  every NBA pair tried 12-7; the NHL one was not tried.
+- `scripts/fixtures/builders/golden.json` rewritten (`--update`): 9 new slips on Kalshi NHL (45 to 54), 9 on ProphetX
+  (17 to 26), 20 on Novig (65 to 85); no slip gone or changed. The same Under slip has the same fair value on Kalshi
+  and Novig (Cirelli no goal + Hagel no assist, joint 0.486 on both).
+
+**Checked:** `builders_snapshot_check.py` (the diff above, then `--update`), `rules_check.py`, `nba_unders_check.py`,
+`nhl_tonight_check.py`, `kalshi_shard_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `px_list_check.py`,
+`nfl_versus_check.py`, `kalshi_group_check.js`, `compare_line_cap_check.js`, `tab_line_cards_check.js`,
+`leg_fair_check.js`, `compare_unders_check.js`: all PASS; `py_compile`. **Not checked:** a live NHL pass on any book
+(no key here). Whether Kalshi's makers quote No + No on NHL skater combos, whether ProphetX takes the No outcome on
+its NHL goal / point lines, and whether Novig prices two skaters' Unders together (it did two NBA players' 12-7).
+Compare's line cards put a line's Over and Under slips under one cap, as they are one line.
+
 ## 2026-12-08 session (`book.py`: one adapter a book, in place of writing over `scan_kalshi`'s globals)
 
 (Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles";

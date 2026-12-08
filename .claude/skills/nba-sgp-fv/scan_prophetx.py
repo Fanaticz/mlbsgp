@@ -453,7 +453,7 @@ def nhl_candidates(a):
     # The teammates' rules are rules.py's for ProphetX NHL (they were Kalshi's defaults, written out here)
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
                       **{k: rules.get("prophetx", "nhl", k) for k in NHL_MATE_RULES}, per=3,
-                      max=a.max if a.max is not None else 60)
+                      max=a.max if a.max is not None else 60, unders=a.unders)   # Under + Under on top (12-8)
     cs, d = kal.nhl_candidates(b)
     for c in cs:
         c["legs"] = [px_leg(L) for L in c["legs"]]
@@ -1161,7 +1161,7 @@ def main():
     ap.add_argument("--hi", type=float, default=None, help="and at most this (NFL, and NBA since 12-8)")
     ap.add_argument("--line-r", type=float, default=None, help="NFL: smallest |r| between a prop and a game line")
     ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (scan.nhl_game_candidates; default: --line-r when given)")
-    ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders. NBA: ask no Under + Under slips (unders)")
+    ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders. NBA: ask no Under + Under slips (unders). NHL: no teammates' Under + Under (scan_kalshi.nhl_unders)")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")
     ap.add_argument("--fee", type=float, default=None, help="a flat fee, as a share added to the price's implied chance (default: ProphetX's parlay fee schedule)")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")

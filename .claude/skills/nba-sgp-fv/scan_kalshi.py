@@ -2638,9 +2638,58 @@ def nhl_candidates(a):
             kept.append(c)
             for w in who:
                 seen[w] = seen.get(w, 0) + 1
+    kept = kept[:a.max] if a.max else kept
+    under = nhl_unders(kept, a)
     print(f"NHL: {SEEN_NHL['pairs']} teammate pairs with Kalshi legs tonight, {SEEN_NHL['apart']} not on one line, "
-          f"{SEEN_NHL['split']} apart on tonight's lines, {SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
-    return (kept[:a.max] if a.max else kept), M
+          f"{SEEN_NHL['split']} apart on tonight's lines, {SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips"
+          f" and {len(under)} Under + Under", file=sys.stderr)
+    return kept + under, M
+
+
+def nhl_under_leg(L):
+    """An NHL teammates leg's Under: a No on the same market ("Hischier no goal", "McDavid under 2 points"), at its own
+    worst-case fair value (no_p: pick_leg's L["no"]), with Novig's Under on the same line for Novig's price on the
+    slip. None where the leg has no market to say No on."""
+    if not L.get("id") or L.get("stat") not in NHL_WORD or not L.get("yes", True):
+        return None
+    q = no_p(L)
+    if not 0 < q < 1:
+        return None
+    n, word = int(L["line"] + 0.5), NHL_WORD[L["stat"]]
+    over = f"{n}+ {word}{'s' if n > 1 else ''}"
+    who = L["text"][:-len(over)].strip() if L["text"].endswith(over) else ""
+    # 0.5: "no goal", "no assist", "no points"; 1.5: "under 2 points"
+    under = f"no {word}{'s' if word == 'point' else ''}" if n == 1 else f"under {n} {word}s"
+    U = dict(L, side="under", yes=False, p=q, fair=sgp.american(q), text=f"{who} {under}".strip())
+    for k in ("nv", "nv_u", "sharp"):
+        U.pop(k, None)
+    if L.get("nv_u"):
+        U["nv"] = L["nv_u"]
+    return U
+
+
+def nhl_unders(rows, a):
+    """Each NHL teammates slip (Over + Over) again as Under + Under: No on the same two markets, at the same r (Max,
+    12-8: "can we add hockey unders to NHL? under points, etc"). In the Gaussian copula two linemates' Unders go
+    together at the r their Overs do, so the game logs' r stands for both. Each Under leg is at most --hi (a near-sure
+    leg adds nothing). The Unders come on top of the Overs kept, so the Overs asked are the same as before.
+    --no-unders leaves them out. On Kalshi and ProphetX (which runs this builder)."""
+    if not getattr(a, "unders", True):
+        return []
+    out = []
+    for c in rows:
+        if c.get("kind") != "mates" or c.get("under"):
+            continue
+        legs = [nhl_under_leg(L) for L in c["legs"]]
+        if not all(legs) or any(L["p"] > a.hi + 1e-9 for L in legs):
+            continue
+        j = sgp.joint(c["r"], legs[0]["p"], legs[1]["p"])
+        if not scan.priceable(j):
+            continue
+        out.append(dict(c, key=",".join(L["id"] + ":n" for L in legs), legs=legs, label=" · ".join(L["text"] for L in legs),
+                        j=j, under=True, devig_r=sgp.devig_r(j, legs[0]["p"], legs[1]["p"]),
+                        legs_x=1 / (legs[0]["p"] * legs[1]["p"])))
+    return out
 
 
 NHL_READ = {}   # this pass's Kalshi NHL props and Novig's NHL book, as nhl_candidates read them
@@ -4599,7 +4648,7 @@ def main():
     ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line); "
-                         "nba: ask no Under + Under player-prop slips (nba_unders)")
+                         "nba: ask no Under + Under player-prop slips (nba_unders); nhl: no teammates' Under + Under (nhl_unders)")
     ap.add_argument("--lo", type=float, default=None, help="a leg's fair value is at least this")
     ap.add_argument("--hi", type=float, default=None, help="and at most this")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars each request for quote is sized at")

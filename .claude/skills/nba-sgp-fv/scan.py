@@ -768,7 +768,7 @@ def nhl_mate_candidates(markets, d, a):
     out, apart = [], {}
     for group in sides.values():
         for i, (pa, ma, starts) in enumerate(group):
-            mine = []
+            mine, mine_u = [], []
             for k, (pb, mb, _) in enumerate(group):
                 if k == i:
                     continue
@@ -806,22 +806,36 @@ def nhl_mate_candidates(markets, d, a):
                     r, n, rnote = nhl_mate_r(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"], tonight=getattr(a, "tonight", True))
                     if r is None or r < a.mate_r:
                         continue
-                    la, lb = leg(x, ma[x], 1), leg(y, mb[y], 1)
-                    if getattr(a, "nhl_max_fair", None) and sgp.joint(r, la["p"], lb["p"]) < 100 / (a.nhl_max_fair + 100) - 1e-9:
-                        continue   # long shots: the r's least sure there (Kalshi NHL's +1000)
-                    # both skaters named (Max, 12-4, Compare's "Holloway 1+ AST · 1+ G": Snuggerud's goal read as
-                    # Holloway's own once the page put the named leg first), as Kalshi's NHL rows are
-                    la["text"], lb["text"] = f"{pa['name'].split()[-1]} {leg_text(la)}", f"{pb['name'].split()[-1]} {leg_text(lb)}"
-                    j = sgp.joint(r, la["p"], lb["p"])
-                    mine.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                                 "id": pa["athlete_id"], "team": pa.get("team_abbr") or "", "starts": starts,
-                                 "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
-                                 "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                                 "games": n, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None, "tonight_ok": tn,
-                                 "nhl_line": tline, "nhl_line_names": tnames, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
-            out += sorted(mine, key=lambda c: -c["r"])[:a.per]
+                    # Over + Over, and Under + Under at the same r (Max, 12-8: "can we add hockey unders to NHL? under
+                    # points, etc"; two_sides: both lines have an Under). The Unders are tested as the Overs are; an
+                    # Under past the NHL's hi (rules.py, 0.85: a near-sure leg) is not asked.
+                    for side in two_sides(ma[x], mb[y], getattr(a, "unders", True)):
+                        la, lb = leg(x, ma[x], side), leg(y, mb[y], side)
+                        if not all(L_["p"] is not None and 0 < L_["p"] < 1 for L_ in (la, lb)):
+                            continue
+                        if side < 0 and max(la["p"], lb["p"]) > rules.get("novig", "nhl", "hi") + 1e-9:
+                            continue
+                        if getattr(a, "nhl_max_fair", None) and sgp.joint(r, la["p"], lb["p"]) < 100 / (a.nhl_max_fair + 100) - 1e-9:
+                            continue   # long shots: the r's least sure there (Kalshi NHL's +1000)
+                        # both skaters named (Max, 12-4, Compare's "Holloway 1+ AST · 1+ G": Snuggerud's goal read as
+                        # Holloway's own once the page put the named leg first), as Kalshi's NHL rows are
+                        la["text"], lb["text"] = f"{pa['name'].split()[-1]} {leg_text(la)}", f"{pb['name'].split()[-1]} {leg_text(lb)}"
+                        j = sgp.joint(r, la["p"], lb["p"])
+                        (mine if side > 0 else mine_u).append({
+                            "key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
+                            "id": pa["athlete_id"], "team": pa.get("team_abbr") or "", "starts": starts,
+                            "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
+                            "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                            "games": n, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None, "tonight_ok": tn,
+                            "nhl_line": tline, "nhl_line_names": tnames, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9,
+                            **({"under": True} if side < 0 else {})})
+            # the Unders get their own --per, so the Overs asked are the same as before
+            out += sorted(mine, key=lambda c: -c["r"])[:a.per] + sorted(mine_u, key=lambda c: -c["r"])[:a.per]
     out.sort(key=lambda c: -c["r"])
-    return out[:a.max] if a.max else out
+    if not a.max:
+        return out
+    overs = [c for c in out if not c.get("under")][:a.max]   # --max for the Overs as before, and again for the Unders
+    return overs + [c for c in out if c.get("under")][:a.max]
 
 
 # actual / modelled hit rate of both legs, by (points above main rounded to 2, threes above main):
