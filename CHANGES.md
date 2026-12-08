@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-08 session (one palette: Compare's colours on every page)
+
+(Max, 12-8, asked which palette every page should take: "compare")
+
+- `public/utils/theme.css` (new): Compare's nine colours (`--bg`, `--panel`, `--row`, `--line`, `--txt`, `--muted`,
+  `--accent`, `--pos`, `--neg`). `best.html`, `nba_scan.html`, `scanner.html`, `synth.html`, `open_bets.html`,
+  `paper.html`, `bet_review.html` and `kalshi_group.html` link it and no longer carry a `:root` of their own.
+- What moves on screen: the book tabs, My bets, Paper, Bet history and the Kalshi group had a slightly different
+  grey, green and red (`#aeb8c5`, `#4cc963`, `#ff6b61`); they now have Compare's (`#9aa6b6`, `#3ecf6e`, `#ef5b5b`).
+  The grey is a little darker than the one the book tabs took on 11-28 ("I feel like it's too dark").
+  `open_bets.html`'s `.mv` badges follow. `index.html`: the active tab's green is Compare's.
+- Colours only: no layout, size or markup changed. The correlation viewers (`nba.html`, `nfl.html`, `nhl.html`,
+  `nba_quarters.html`, `nba_teammates.html`) keep their own darker palette.
+
+**Checked:** each of the eight pages loaded in headless Chromium with `/api` answering 503: no errors, and the nine
+colours read the same on every page; before-and-after pictures of the book tab at phone width show the same layout.
+`compare_switch_check.js`, `tab_line_cards_check.js`, `compare_line_cap_check.js`, `compare_unders_check.js`,
+`bet_refused_check.js`, `synth_check.js`, `fetch_pm_check.js`, `paper_check.js` (no database part),
+`kalshi_group_e2e.js`, `nba_feed_check.py`: all PASS. **Not checked:** the pages signed in, with rows, on a phone.
+
 ## 2026-12-08 session (Compare and the book tabs share their small helpers)
 
 (Max, 12-8, with screenshots of Compare and the Novig tab: "Another example. Things just aren't consistent.")

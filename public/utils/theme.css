@@ -1,0 +1,4 @@
+/* The one palette for the app's pages (Max, 12-8: use Compare's colours everywhere). A page links this before its
+   own <style> and keeps in its own :root only the variables it adds. --row is a slip inside a card. */
+:root { --bg:#1b212a; --panel:#2a323e; --row:#222933; --line:#3d4857; --txt:#f1f4f8; --muted:#9aa6b6;
+  --accent:#f7b13c; --pos:#3ecf6e; --neg:#ef5b5b; }
