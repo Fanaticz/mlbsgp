@@ -393,7 +393,7 @@ function embed(S, board, row, extra) {
     game: teamNames(board, game, row.team_names), when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
     // The price as American odds with the decimal beside it, "+475 (5.75)", and so no Odds box: four boxes,
     // EV, QK, bet down to, fair (Max, 12-8: "show +475 (5.75) so it's just 4 boxes below").
-    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), decimal: `(${row.slip_x.toFixed(2)})`, legs: pairs,
+    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), decimal: `(${row.slip_x.toFixed(2)}x)`, legs: pairs,
     stats: [['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], qk ? ['QK', `${qk.toFixed(2)}u`] : null,
             down ? ['Bet down to', `${down.toFixed(2)}x (${american(down)})`] : null, ['Fair', fairTxt]].filter(Boolean),
     // No game-time decision on the picture (Max, 12-8: "Don't say game time decision"). A modelled fair value

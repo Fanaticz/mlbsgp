@@ -265,7 +265,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(pe.description.includes('[Open app ↗](https://novig.onelink.me/') && !pe.description.includes('💰'));   // the numbers are in the picture
   assert.ok(!('spec' in JSON.parse(JSON.stringify(pe))));                              // the spec is not sent to Discord
   const sp = specs[0];
-  assert.deepStrictEqual([sp.book, sp.game, sp.badge, sp.count, sp.price, sp.decimal, sp.tag], ['Novig', 'MEM Grizzlies @ DAL Mavericks', 'SGP', '2 Pick Parlay', '+275', '(3.75)', '']);
+  assert.deepStrictEqual([sp.book, sp.game, sp.badge, sp.count, sp.price, sp.decimal, sp.tag], ['Novig', 'MEM Grizzlies @ DAL Mavericks', 'SGP', '2 Pick Parlay', '+275', '(3.75x)', '']);
   assert.deepStrictEqual(sp.legs, [['13+', 'Cam Spencer Points'], ['3+', 'Cam Spencer Threes']]);
   assert.deepStrictEqual(sp.stats, [['EV', '+7.1%', 'good'], ['QK', '0.60u'], ['Bet down to', '3.68x (+268)'], ['Fair', '+250']]);   // four boxes (Max, 12-8)
   assert.deepStrictEqual(A.embed(A.settings({}), 'nba', row({ gtd: 'Cam Spencer (knee)' })).spec.notes, []);   // no game-time decision on the picture

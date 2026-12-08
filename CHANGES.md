@@ -73,6 +73,7 @@ slip**, drawn fresh for each post.
   shows the codes until the next pass. Checked: `novig_alerts_check.js`, `python -m py_compile` on every script,
   `leg_fair_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`, `line_key_check.py`. Not checked: a live CBB pass
   (Novig's catalog was read once by hand to see the team-total wording).
+- Then (Max, 12-8: "Make it say 2.78x"): the picture's price reads "+178 (2.78x)". Checked: `novig_alerts_check.js`.
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,
