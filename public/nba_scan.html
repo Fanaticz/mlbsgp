@@ -1043,7 +1043,15 @@ let PPOS = [], PPOS_OK = false;
 // on the slip, "Nothing in yet" above it: "This takes a while to sync"); from then the account's position is it.
 let KPOS_AT = 0, PPOS_AT = 0;
 const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Date.now()) : 0);
-const pendingBtn = b => b.via === "button" && KALSHI(b.board) && b.at > (POLY(b.board) ? PPOS_AT : KPOS_AT);
+// It is counted until the account shows it (Max, 12-7: "Still happening", Compare's BKN @ CHI, "Bought: $100" and
+// "Nothing in yet"): Kalshi can list a new combo a while after the read that follows the bet. Let go once a read after
+// it holds a position that is its slip (held on the note's row; a Compare note's row, by its books' combo or markets)
+// or names its player.
+const btnShown = b => { const r = b.row || {}, e = r.books && r.books[POLY(b.board) ? "polymarket" : "kalshi"];
+  const mine = new Set(b.row ? held(b.row) : []);
+  return (POLY(b.board) ? PPOS : KPOS).some(x => x.contracts > 0 && (mine.has(x) || inTitle(x, b.player) ||
+    (!!e && ((!!e.combo && e.combo === x.ticker) || (!!e.lk && Array.isArray(x.legs) && x.legs.length > 0 && legKey(x.legs) === e.lk))))); };
+const pendingBtn = b => b.via === "button" && KALSHI(b.board) && (b.at > (POLY(b.board) ? PPOS_AT : KPOS_AT) || !btnShown(b));
 // the notes a header counts: Novig's, Polymarket's and ProphetX's, and a Bet button's until its account is read (pendingBtn)
 // A position is on a card when every name of the card is in its title: a two-player card's name ("Dylan Holloway +
 // Robert Thomas") is never in Kalshi's words for the combo whole, and its bets were counted nowhere (Max, 12-4).

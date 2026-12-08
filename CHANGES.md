@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-08 session (a Bet button's bet held until Kalshi lists it)
+
+(Max, 12-7, Compare, BKN @ CHI: "Still happening": "Bought: $100 at +351" on BKN moneyline + Under 226.5 and
+"Nothing in yet · QK $272" above it, with the fix below live.)
+
+A Bet button's note was let go at the first read of the account made after the bet. Kalshi can list a new combo a
+while after that read, so the note went and no position took its place: the header said "Nothing in yet" and the
+box offered the whole QK again. A note is now let go only once a read after it holds a position that is its slip.
+
+- `public/best.html`: `shown(b)` (a position `posHit` on the note's row, or one naming its player); `pending` needs it.
+- `public/nba_scan.html`: `btnShown(b)` (`held` on the note's row, a Compare note's row by its books' combo or
+  markets, or the player's name); `pendingBtn` needs it.
+
+A note no position ever matches counts until its game is over (5 hours after the start), as Novig's notes do. It is
+never counted twice: a position counts on a card only by the same matches.
+
+**Checked**: `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`,
+`bet_refused_check.js` (failed once run straight after the others, passed 3 of 3 on its own), `compare_unders_check.js`,
+`compare_line_cap_check.js`, `tab_line_cards_check.js`, `leg_fair_e2e.js`, `kalshi_wife_check.js`: all PASS.
+**Not checked**: against the live Kalshi account. Not known whether the BKN @ CHI position's legs match the slip's
+markets (`lk`) once Kalshi lists it; if they don't, the note keeps the bet on the card instead.
+
 ## 2026-12-08 session (a game card's Kalshi bet missing from its header)
 
 (Max, 12-7, Compare, MIA @ IND: "Missing bet. Says not in yet. But I have something on lines", $424 bought on Kalshi

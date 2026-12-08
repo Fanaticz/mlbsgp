@@ -267,7 +267,12 @@ let KPOS = [], PPOS = [], PPOS_OK = false, FBETS = [], SYNCED = {};
 // said "Nothing in yet": "This takes a while to sync"); from then on the account's position is it.
 let KPOS_AT = 0, PPOS_AT = 0;
 const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Date.now()) : 0);
-const pending = b => b.via === "button" && isKal(b.board) && b.at > (isPoly(b.board) ? PPOS_AT : KPOS_AT);
+// It is counted until the account shows it, not only until the first read after it (Max, 12-7: "Still happening",
+// BKN @ CHI, "Bought: $100 at +351" with "Nothing in yet" above it): Kalshi can list a new combo a while after the
+// read that follows the bet, and that read let the note go with nothing in its place. It is let go once a read
+// after it holds a position that is its slip (posHit on the note's row) or names its player.
+const shown = b => (isPoly(b.board) ? PPOS : KPOS).some(x => x.contracts > 0 && ((b.row && b.row.books && posHit(x, b.row)) || inTitle(x, b.player)));
+const pending = b => b.via === "button" && isKal(b.board) && (b.at > (isPoly(b.board) ? PPOS_AT : KPOS_AT) || !shown(b));
 const STK = new Map();   // a slip's typed stake, kept across redraws
 const BETSLS = "nbaScanMyBets";
 const isKal = l => String(l || "").startsWith("kalshi"), isPoly = l => String(l || "").startsWith("kalshipoly");
