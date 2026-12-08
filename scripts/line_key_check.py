@@ -57,17 +57,19 @@ ok(G.key_str(("tt", "DAL", 108.5)) == "tt|DAL|108.5" and G.key_str(("over", None
    and G.key_str(("win", "DAL", 0.0)) == "win|DAL|0", "the server's names of a line (as JS writes a number)")
 ok(G.cands("h1ml", "SAS", "DAL", 0, "over") == [], "a first-half winner: no exchange key (a tie at the half)")
 
-# a book's rows on the key: the leg's side, and a line between two of a book's lines
+# a book's rows on the key: the leg's side, each read as the one rule for a game line takes a book (book_util.line_fair)
 rows = {"kalshi": {("tt", "DAL", 107.5): {"bid": 0.50, "ask": 0.52}, ("tt", "DAL", 109.5): {"bid": 0.43, "ask": 0.45},
+                   ("tt", "SAS", 112.5): {"bid": 0.47, "ask": 0.49},
                    ("cover", "SAS", 8.5): {"bid": 0.50, "ask": 0.52}, ("win", "DAL", 0.0): {"bid": 0.25, "ask": 0.26}}}
-got = G.pm_books(rows, G.cands("tt", "DAL", "SAS", 108.5, "over"))
-ok(len(got) == 1 and got[0][4] == "107.5/109.5" and 0.47 < got[0][2] < 0.49, f"DAL Over 108.5 off Kalshi's 107.5 and 109.5: {got[0][2]:.3f}")
-got_u = G.pm_books(rows, G.cands("tt", "DAL", "SAS", 108.5, "under"))
-ok(abs(got_u[0][2] - got[0][3]) < 1e-9, "its Under: the other side of the same lines")
-dal = G.pm_books(rows, G.cands("cover", "DAL", "SAS", 8.5, "over"))
-ok(dal and abs(dal[0][2] - G.pm_books(rows, G.cands("cover", "SAS", "DAL", -8.5, "over"))[0][3]) < 1e-9, "DAL +8.5: SAS -8.5's No")
-sas = G.pm_books(rows, G.cands("ml", "SAS", "DAL", 0.0, "over"))
-ok(sas and 0.73 < sas[0][2] < 0.76, "SAS moneyline off a book that lists only \"DAL wins\": its No")
+fair = lambda bs: G.line_fair(bs, 0.04, G.PM_SPREAD)   # noqa: E731
+# (until 12-8 Novig's 108.5 was the average of Kalshi's 107.5 and 109.5: the one rule reads a book on the line itself)
+ok(G.exch_books(rows, G.cands("tt", "DAL", "SAS", 108.5, "over")) == [], "DAL Over 108.5: Kalshi lists 107.5 and 109.5, not 108.5: no book on it")
+o, u = (G.exch_books(rows, G.cands("tt", "SAS", "DAL", 112.5, s_)) for s_ in ("over", "under"))
+ok(o == [("kalshi", 0.47, 0.49)] and u and abs(fair(u)[0] - fair(o)[1]) < 1e-9, "SAS Over / Under 112.5: the Yes, and the No's own side of it")
+dal = G.exch_books(rows, G.cands("cover", "DAL", "SAS", 8.5, "over"))
+ok(dal and abs(fair(dal)[0] - fair(G.exch_books(rows, G.cands("cover", "SAS", "DAL", -8.5, "over")))[1]) < 1e-9, "DAL +8.5: SAS -8.5's No")
+sas = G.exch_books(rows, G.cands("ml", "SAS", "DAL", 0.0, "over"))
+ok(sas and 0.73 < fair(sas)[0] < 0.76, "SAS moneyline off a book that lists only \"DAL wins\": its No")
 
 # Pikkit's books on the key, either side
 pk = {"win|DAL|0": {"fd": [0.27, 0.76]}, "cover|SAS|8.5": {"fd": [0.52, 0.51]}, "tt|DAL|108.5": {"fd": [0.50, 0.54]}}

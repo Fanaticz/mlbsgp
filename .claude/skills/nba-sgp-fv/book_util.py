@@ -125,6 +125,57 @@ def is_line(L):
     return L.get("stat") not in novig.ALL_TYPES and L.get("stat") != "dd" and L.get("stat") not in price.STOCKS
 
 
+# A game line's fair value: one rule for every sport, board and book (Max, 12-8: "make one. yes", "One app. One rule",
+# "Not more patchwork"). Before it there were four: Novig's book alone (the Novig NFL, NHL and college boards), the
+# tighter of Novig's and the board's own exchange's (builds.nfl_games, nhl_games, nbaline_candidates and the ↻ in
+# scan_kalshi.line_books), the NBA blend (game_lines.book_fair: Novig's book, else Kalshi's, Polymarket's and
+# ProphetX's averaged by 1 / width and held inside Novig's bid and ask), and the two exchanges averaged on the NFL
+# quarters (builds.q1_price). The one kept is the rule the one-minute refresh already put on every NBA and NFL line
+# (leg_refresh.price_line), so a leg reads the same on the pass as a minute later.
+LINE_BOOKS = ("novig", "kalshi", "polymarket")   # the books whose own book on a line prices it; ProphetX's never does (as on a prop)
+LINE_NEAR = 0.01   # books within a cent of the tightest in width are averaged with it
+
+
+def line_fair(books, max_spread, ex_spread, names=None):
+    """(fair of the leg, fair of its other side, width, src) of one side of a game line (a spread, total, team total
+    or moneyline, a quarter's or half's too), or None where no book is tight on it. Every scanner and the refreshes
+    price a game-line leg here and nowhere else.
+
+    books: [(name, bid, ask)], each book's best bid and ask on the leg's own side (Novig's: the leg's own bid, and 1 -
+    the other side's; an exchange's No: 1 - the Yes ask, 1 - the Yes bid), in any order; None entries are skipped.
+    Each is devigged worst case (sgp.devig_worst), each side its own. Novig's counts inside max_spread, an exchange's
+    inside ex_spread; a book not in LINE_BOOKS (ProphetX) or a second entry of one book doesn't count. The tightest
+    book prices the leg, averaged with every other within LINE_NEAR (a cent) of its width. A book that doesn't list
+    the line is simply not in `books`: one book left is that book's price (Novig's alone on the Novig boards).
+    src: the book's name, or "both" where two or more are averaged; width the widest of those averaged. names, a
+    list, is given the names of the books averaged."""
+    got, seen = [], set()
+    for b in books:
+        if not b:
+            continue
+        name, bid, ask = b
+        if name not in LINE_BOOKS or name in seen or bid is None or ask is None:
+            continue
+        seen.add(name)
+        lim = max_spread if name == "novig" else ex_spread
+        if 0 < bid < ask < 1 and ask - bid <= lim + 1e-9:
+            got.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name,))
+    if not got:
+        return None
+    w = min(g[0] for g in got)
+    near = [g for g in got if g[0] - w <= LINE_NEAR + 1e-9]
+    if names is not None:
+        names[:] = [g[3] for g in near]
+    if len(near) == 1:
+        return near[0][1], near[0][2], near[0][0], near[0][3]
+    return (sum(g[1] for g in near) / len(near), sum(g[2] for g in near) / len(near), max(g[0] for g in near), "both")
+
+
+def line_no(bid, ask):
+    """(bid, ask) of a market's No from its Yes bid and ask (None where either is None): line_fair's book on a No leg."""
+    return (None, None) if bid is None or ask is None else (1 - ask, 1 - bid)
+
+
 def under_way(c):
     """Is the row's game past its start ("starts", epoch ms)? A row with none is not held back."""
     try:

@@ -123,7 +123,7 @@ import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
 # The book-neutral helpers (book_util.py), still read here as scan_kalshi.<name> by the other scanners and the checks
 from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, implied_r,  # noqa: E402,F401
-                       is_line, nest_devs, nest_own, nest_r, no_p, shard_game, under_way)
+                       is_line, line_fair, line_no, nest_devs, nest_own, nest_r, no_p, shard_game, under_way)
 # Kalshi's API client and account reads (kalshi_api.py: call, _markets, _signer, position, settlements ...), still read
 # here as scan_kalshi.<name>
 import kalshi_api  # noqa: E402
@@ -1242,16 +1242,15 @@ def novig_leg(c, i, L, m, a, memo):
 NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # sharp.league_of(stat) -> Novig's league
 
 
-def line_books(L, bid, offer, a, memo, yes=True):
-    """A game-line leg (a spread, total, team total or moneyline) read again as a pass reads it (nfl_games,
-    nba_game_rows' pricing): Novig's book on the leg's own outcome (L["nv"], two_way: each side its own worst
-    case) where it is inside --max-spread, the exchange's (bid, offer: the Yes market's) where it is inside
-    --kalshi-spread, the tighter of the two, or their average where the widths are within a cent. A No leg is
-    the No's own fair value. (chance, width, src) or None where neither book is tight. Kalshi's and
-    Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was wide,
-    though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood")."""
+def line_books(L, bid, offer, a, memo, yes=True, name="kalshi"):
+    """A game-line leg (a spread, total, team total or moneyline) read again as a pass reads it, by the one rule for a
+    game line (book_util.line_fair; nfl_games' line_price): Novig's book on the leg's own outcome (L["nv"], two_way)
+    and this exchange's (`name`'s: bid, offer are its Yes market's; a No leg is the No's own fair value), the tightest,
+    or their average where the widths are within a cent. (chance, width, src) or None where neither book is tight.
+    Kalshi's and Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was
+    wide, though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood")."""
     lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else "NHL" if str(a.league).startswith("nhl") else None
-    books = []
+    nv = None
     if lg and L.get("nv"):
         if ("outcomes", lg) not in memo:
             try:
@@ -1261,16 +1260,9 @@ def line_books(L, bid, offer, a, memo, yes=True):
                 memo[("outcomes", lg)] = {}
         hit = memo[("outcomes", lg)].get(L["nv"])
         t = scan.two_way(hit[0]) if hit else None
-        if t and t["spread"] <= a.max_spread + 1e-9:
-            books.append((t["spread"], t["p"][hit[1]], "novig"))
-    if 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
-        books.append((offer - bid, sgp.devig_worst(offer, 1 - bid)[0 if yes else 1], "kalshi"))
-    if not books:
-        return None
-    width, p, src = min(books)
-    if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-        width, p, src = max(books)[0], (books[0][1] + books[1][1]) / 2, "both"
-    return p, width, src
+        nv = scan.nv_side(t, hit[1]) if t else None
+    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer))], a.max_spread, a.kalshi_spread)
+    return (f[0], f[2], f[3]) if f else None
 
 
 COLLEGE = ("cbb", "cfb")

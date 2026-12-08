@@ -33,6 +33,7 @@ import scan  # noqa: E402
 import sgp  # noqa: E402
 from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  # noqa: E402
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
+from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule (book_util.py)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())
 
@@ -343,9 +344,23 @@ def nfl_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
+def line_price(r, n, ids, a):
+    """One of this book's game-line rows priced by the one rule (book_util.line_fair): Novig's book on the same line
+    (n: (Novig's book on the Yes, Yes id, No id), or None) and this book's own, the row's bid and ask (a ProphetX
+    board's own never counts). The row is given p (the Yes), q (the No: its own worst-case fair value, not 1 - the
+    Yes; 12-5: "I want everything to be the same"), width and src, where a book is tight; and nv, Novig's (Yes id, No
+    id) on the line, kept even where its book is too wide to price the leg off (the slip's Novig quote needs every
+    leg's id: 12-3, Goff 3+ pass TDs + DET team total Over 31.5 shown as Novig "—" for want of the team total's id)."""
+    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"))], a.max_spread, a.kalshi_spread)
+    r["nv"] = (n and (n[1], n[2])) or ids
+    if f:
+        r.update(p=f[0], q=min(f[1], 1 - f[0]), width=f[2], src=f[3])
+
+
 def nfl_games(a):
     """Kalshi's NFL game lines on games that have not started (nfl_game_rows), each row priced like
-    a prop leg (the tighter of Novig's book on the same line and Kalshi's own): {Kalshi's game code:
+    by the one rule for a game line (line_price: book_util.line_fair on Novig's book on the same line and this
+    book's own; ProphetX's own never counts): {this book's game code:
     {"starts", "teams", "fav" and "spread" where a spread is priced, kind: [row]}}."""
     games = BOOK.nfl_game_rows(a)
     # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
@@ -381,44 +396,31 @@ def nfl_games(a):
                     tm = sub.get(o[0].get("subjectId")) if kind == "tt" else None
                     if kind != "tt" or tm:
                         ids[(kind, tm, strike)] = (o[0]["outcomeId"], o[1]["outcomeId"])
-            if not t or t["spread"] > a.max_spread + 1e-9:
+            if not t:
                 continue
+            # Novig's book on each line as line_fair takes it (scan.nv_side), at any width: line_fair holds it to
+            # --max-spread. {key: (Novig's book on the Yes, Yes id, No id)}
             if kind.endswith("cover"):
                 for i, n in enumerate(t["names"]):   # "DAL -3.5" is Kalshi's "Dallas wins by over 3.5"
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
                     if x:
-                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i], t["p"][1 - i])
+                        book[(kind, x.group(1), float(x.group(2)))] = (scan.nv_side(t, i), t["ids"][i], t["ids"][1 - i])
             elif kind == "win":
                 for i, n in enumerate(t["names"]):
-                    book[(kind, n, 0.0)] = (t["p"][i], t["spread"], t["ids"][i], None, t["p"][1 - i])
+                    book[(kind, n, 0.0)] = (scan.nv_side(t, i), t["ids"][i], None)
             elif kind == "tt":
                 tm = sub.get(m["outcomes"][0].get("subjectId"))
                 if tm:
-                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
+                    book[(kind, tm, t["strike"])] = (scan.nv_side(t, 0), t["ids"][0], t["ids"][1])
             else:
-                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
+                book[(kind, None, t["strike"])] = (scan.nv_side(t, 0), t["ids"][0], t["ids"][1])
     for g in games.values():
         g["teams"] = {r["team"] for k in ("win", "cover", "tt") for r in g.get(k, [])}
         book = nv.get(frozenset(g["teams"]), {})
         g["starts"] = book.get("starts", g["starts"])
         for kind in NFL_LINE_SERIES.values():
             for r in g.get(kind, []):
-                # each book's Yes and No, each its own worst-case devig: the No leg (an underdog covering, an Under)
-                # is the No's own fair value, as on the Novig board, not 1 - the Yes (12-5: "I want everything to
-                # be the same"; the No read a cent or two richer here than there)
-                books, n = [], book.get((kind, r.get("team"), r["line"]))
-                if n:
-                    books.append((n[1], n[0], n[4], "novig"))
-                if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
-                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
-                if not books:
-                    r["nv"] = book.get("ids", {}).get((kind, r.get("team"), r["line"]))
-                    continue
-                width, pr, q, src = min(books)
-                if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-                    width, pr, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
-                r.update(p=pr, q=min(q, 1 - pr), width=width, src=src,
-                         nv=(n and (n[2], n[3])) or book.get("ids", {}).get((kind, r.get("team"), r["line"])))
+                line_price(r, book.get((kind, r.get("team"), r["line"])), book.get("ids", {}).get((kind, r.get("team"), r["line"])), a)
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:
@@ -470,8 +472,8 @@ def nflline_candidates(a):
 
     Kalshi lists "X wins", "X wins by over 7.5", "over 44.5 points" and "X over 24.5 points", and
     the same for the first half: the other team covering and an Under are No legs on those
-    markets; the other team winning is Yes on its own market. A line leg is priced like a prop
-    leg (the tighter of Novig's book on the same line and Kalshi's own) and is the one nearest
+    markets; the other team winning is Yes on its own market. A line leg is priced by the one rule
+    for a game line (nfl_games: Novig's book on the same line and this book's own) and is the one nearest
     even money, inside --lo to --hi."""
     people, d = nfl_legs(a)
     S, vol = json.load(open(scan.STACK_DATA)), nfl_vol(d)
@@ -560,18 +562,15 @@ def q1_norm(kind, key):
 
 
 def q1_price(a, books, mine, other, yes):
-    """(chance, width, src) of a Yes (or, yes False, a No) on a market: each exchange's book where it is inside
-    --kalshi-spread, its own worst-case devig, and the two averaged where both are (Max, 12-7: "can you use the FV of
-    the 2 books combined at least?"). One book's alone where only it is tight. None where neither is."""
-    got = []
-    for book, x in zip(books or BOOK.nfl_q1_books, (mine, other)):
-        if x and 0 < x["bid"] < x["ask"] < 1 and x["ask"] - x["bid"] <= a.kalshi_spread + 1e-9:
-            got.append((x["ask"] - x["bid"], sgp.devig_worst(x["ask"], 1 - x["bid"])[0 if yes else 1], book))
-    if not got:
+    """(chance, width, src) of a Yes (or, yes False, a No) on a market, by the one rule for a game line
+    (book_util.line_fair): this exchange's book and the other's, each inside --kalshi-spread and devigged worst case,
+    the tighter, the two averaged where their widths are within a cent (Max, 12-7: "can you use the FV of the 2 books
+    combined at least?"; 12-8, "One app. One rule": until then the two were averaged at any widths). Novig lists no
+    quarters or halves. None where neither book is tight."""
+    f = line_fair([(b, x["bid"], x["ask"]) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))], 0.0, a.kalshi_spread)
+    if not f:
         return None
-    if len(got) == 2:
-        return (got[0][1] + got[1][1]) / 2, max(got)[0], "both"
-    return got[0][1], got[0][0], got[0][2]
+    return f[0 if yes else 1], f[2], f[3]
 
 
 def q1_options(a, kind, team, them, g, o, books=None, over=True):
@@ -634,7 +633,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
     NFL_Q1_PROP_R with a team's props), or one the data file has no r for, is not asked. A tied quarter or half loses a winner leg; a defensive or return touchdown is its team's.
 
     Each leg's fair value is the exchanges' own (q1_price): no sharp book posts these markets two-way. Kalshi's and
-    Polymarket's books on it, each devigged worst case, averaged where both are tight. rows, other_rows, books: this
+    Polymarket's books on it by the one rule for a game line (book_util.line_fair). rows, other_rows, books: this
     book's reader, the other's, and their names, where not the module's (q1_again)."""
     T = json.load(open(NFL_Q1_DATA))
     R = dict(T.get("pairs") or {})
@@ -708,9 +707,8 @@ def nbagame_candidates(a):
     markets (BOOK.nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
     two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
 
-    A leg is priced by game_lines.price, as on the Novig board: Novig's book on the same line, else the prediction
-    markets' (Kalshi, Polymarket, ProphetX, the lines either side where one has no market on it), blended with the
-    sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
+    A leg is priced by game_lines.price, as on the Novig board: the one rule for a game line (book_util.line_fair) on
+    Novig's, Kalshi's and Polymarket's books on the same line, blended with the sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
     markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
     book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv)."""
     import game_lines
@@ -1942,9 +1940,8 @@ NHL_LINE_NOVIG = {"MONEY": "win", "SPREAD": "cover", "TOTAL": "over"}
 
 def nhl_games(a):
     """Kalshi's NHL moneyline, puck line (1.5 only: the line the data measures) and total markets on games
-    that have not started, each priced as nfl_games prices the NFL's: Novig's book on the same line inside
-    --max-spread, Kalshi's own inside --kalshi-spread, the tighter (their average within a cent); a No leg is
-    the No's own fair value. {Kalshi's game code: {"starts", "teams", kind: [row with p, q, width, src, nv]}}.
+    that have not started, each priced as nfl_games prices the NFL's (line_price: the one rule, book_util.line_fair,
+    on Novig's book on the same line and this book's own); a No leg is the No's own fair value. {Kalshi's game code: {"starts", "teams", kind: [row with p, q, width, src, nv]}}.
     Kalshi's team codes are the data's; Novig's go through scan.NHL_TEAM (NJD, LAK...)."""
     games = BOOK.nfl_game_rows(a, NHL_LINE_SERIES, {})
     nv = {}
@@ -1968,8 +1965,8 @@ def nhl_games(a):
                 keys = []
         for k, i in keys:
             book["ids"][k] = (o[i]["outcomeId"], None if kind == "win" else o[1 - i]["outcomeId"])
-            if t and t["spread"] <= a.max_spread + 1e-9:
-                book[k] = (t["p"][i], t["spread"], t["p"][1 - i])
+            if t:
+                book[k] = (scan.nv_side(t, i), None, None)   # (line_price's shape; the ids are book["ids"]')
     by_teams = {frozenset(b["teams"]): b for b in nv.values() if len(b["teams"]) == 2}
     for g in games.values():
         g["cover"] = [r for r in g.get("cover", []) if r["line"] == 1.5]
@@ -1979,18 +1976,8 @@ def nhl_games(a):
         for kind in NHL_LINE_SERIES.values():
             for r in g.get(kind, []):
                 k = (kind, r.get("team"), r["line"])
-                books = []
-                if k in book:
-                    books.append((book[k][1], book[k][0], book[k][2], "novig"))
-                if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
-                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
+                line_price(r, book.get(k), None, a)
                 r["nv"] = book.get("ids", {}).get(k)
-                if not books:
-                    continue
-                width, pr, q, src = min(books)
-                if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-                    width, pr, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
-                r.update(p=pr, q=min(q, 1 - pr), width=width, src=src)
     return games
 
 
@@ -2141,8 +2128,8 @@ def nbaline_candidates(a):
 
     Kalshi lists "X wins by over 7.5", "Over 231.5" and "X over 110.5": the
     other team covering and an Under are No legs on those markets. Every leg
-    is priced like a prop leg: the tighter of Novig's book on the same line
-    and Kalshi's own, and it sits within 13 points of 50%."""
+    is priced by the one rule for a game line (line_price: Novig's book on the same
+    line and this book's own), and it sits within 13 points of 50%."""
     T = json.load(open(scan.NBA_LINES))
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -2167,17 +2154,18 @@ def nbaline_candidates(a):
             kind, t = LINE_NOVIG.get(m["marketType"]), scan.two_way(m)
             if not kind or not t or t["spread"] > a.max_spread + 1e-9:
                 continue
+            # (line_price's shape: Novig's book on the Yes, Yes id, No id)
             if kind in ("cover", "h1cover"):
                 for i, n in enumerate(t["names"]):   # "LAL -3.5" is Kalshi's "LAL wins by over 3.5"
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
                     if x:
-                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i], t["p"][1 - i])
+                        book[(kind, x.group(1), float(x.group(2)))] = (scan.nv_side(t, i), t["ids"][i], t["ids"][1 - i])
             elif kind == "tt":
                 tm = sub.get(m["outcomes"][0].get("subjectId"))
                 if tm:
-                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
+                    book[(kind, tm, t["strike"])] = (scan.nv_side(t, 0), t["ids"][0], t["ids"][1])
             else:
-                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
+                book[(kind, None, t["strike"])] = (scan.nv_side(t, 0), t["ids"][0], t["ids"][1])
     for code, g in games.items():
         teams = {r["team"] for k in ("cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
         book = next((b for ts, b in nv.items() if ts == teams or (len(teams) < 2 and all(t in code for t in ts))), {})
@@ -2185,17 +2173,7 @@ def nbaline_candidates(a):
         for kind in LINE_SERIES.values():
             for r in g.get(kind, []):
                 # each book's Yes and No, each its own worst-case devig (as nfl_games): a No leg is the No's own fair value
-                books, n = [], book.get((kind, r.get("team"), r["line"]))
-                if n:
-                    books.append((n[1], n[0], n[4], "novig"))
-                if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
-                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
-                if not books:
-                    continue
-                width, p, q, src = min(books)
-                if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-                    width, p, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
-                r.update(p=p, q=min(q, 1 - p), width=width, src=src, nv=n and (n[2], n[3]))
+                line_price(r, book.get((kind, r.get("team"), r["line"])), None, a)
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:

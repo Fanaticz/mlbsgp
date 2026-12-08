@@ -316,6 +316,7 @@ import price  # noqa: E402  shrunk_r
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import sgp  # noqa: E402  joint, american, prob, load
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402  one copy, the shared builders' too (builds.py)
+from book_util import line_fair, line_no  # noqa: E402,F401  a game line's fair value: the one rule (book_util.py)
 
 STATS = ("pts", "reb", "ast", "tpm")
 LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
@@ -1496,10 +1497,18 @@ def two_way(m):
         strike = float(m["strike"])
     except (KeyError, TypeError, ValueError):   # no line on the market: it is skipped, as one with no bid is
         return None
-    f0, f1 = sgp.devig_worst(1 - b1, 1 - b0)
+    # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
+    # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
+    f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
     return {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
             "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-            "volume": m["volume"]}
+            "volume": m["volume"], "bids": (b0, b1)}
+
+
+def nv_side(t, i):
+    """Novig's book on outcome i of a two_way market as line_fair takes a book: ("novig", its bid, its ask), the ask
+    being 1 - the other side's bid. None without t."""
+    return ("novig", t["bids"][i], 1 - t["bids"][1 - i]) if t else None
 
 
 def nfl_slate(a, game):
