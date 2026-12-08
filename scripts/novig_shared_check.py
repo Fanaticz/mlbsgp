@@ -10,7 +10,7 @@ are those builders' (their pairs, floors and three-leg rule), each leg is Novig'
 quote (nba_builds.CANT, CANT_UNDER) is not built. Then the same for Novig's steals + blocks, Team and NFL boards,
 ProphetX's NBA board, college basketball on Kalshi and Polymarket (Novig's CBB board's slips on their markets), and
 the NHL on Novig and ProphetX (scan_kalshi.nhl_board: teammates only where they play together, one skater's pairs,
-game lines, a skater with a line, nothing past +700).
+game lines, a skater with a line, nothing past +700), and soccer on Novig and Kalshi (one builder).
 """
 import math
 import os
@@ -520,6 +520,81 @@ ok(all(not (c.get("kind") == "own" and {L["stat"] for L in c["legs"]} >= {"g", "
        for c in hp), "ProphetX NHL: a goal goes with 2+ points (a goal is a point)")
 ok((K.kalshi_props, K.nhl_game_rows, K.BOOK_OF_EV) == was, "ProphetX NHL: the shared module is as it was after the pass")
 novig.fetch, novig.catalog = real_fetch2, real_cat2
+
+
+# ---- Soccer: one builder for Novig and Kalshi (scan_kalshi.soccer_candidates; Max, 12-8: "Novig and Kalshi both
+# have soccer"). Two made-up EPL matches on Pinnacle, Novig and Kalshi; every leg is Pinnacle's price. ----
+import pinnacle  # noqa: E402
+T0 = int(time.time()) + 86400
+def pc(p, am=100):
+    return (p, am)
+def side_lines(lines):
+    return {x: {"over": pc(po), "under": pc(1 - po)} for x, po in lines.items()}
+PIN = []
+for home, away, ph, pa, hl, al, t in (("Arsenal", "Wolves", 0.62, 0.16, {4.5: 0.70, 5.5: 0.55, 6.5: 0.38}, {2.5: 0.66, 3.5: 0.48, 4.5: 0.30}, T0),
+                                      ("Lecce", "Sassuolo", 0.40, 0.32, {4.5: 0.52, 5.5: 0.36}, {3.5: 0.60, 4.5: 0.45}, T0 + 7200)):
+    cr = {("home", x): v for x, v in side_lines(hl).items()}
+    cr.update({("away", x): v for x, v in side_lines(al).items()})
+    PIN.append({"home": home, "away": away, "start": t, "ml": {"home": pc(ph), "away": pc(pa)}, "corners": cr,
+                "goals": {1.5: {"over": pc(0.76)}, 2.5: {"over": pc(0.52)}}})
+NV = []
+for n, g in enumerate(PIN):
+    eid, subj = f"SEV{n}", {g["home"]: f"S{n}h", g["away"]: f"S{n}a"}
+    def om(typ, desc, strike, p, sj=None):
+        k = len(NV) + 1   # one id a market across both matches
+        return {"eventId": eid, "marketType": typ, "description": desc, "strike": strike, "startsTs": g["start"] * 1000,
+                "outcomes": [{"outcomeId": f"o{k}y", "subjectId": sj, "bid": {"price": f"{p - 0.01:.4f}"}},
+                             {"outcomeId": f"o{k}n", "subjectId": sj, "bid": {"price": f"{1 - p - 0.01:.4f}"}}]}
+    for sd in ("home", "away"):
+        team = g[sd]
+        NV.append(om("MONEYLINE_3_WAY_WIN", f"{team} MONEYLINE_3_WAY_WIN", None, g["ml"][sd][0], subj[team]))
+        for (s2, x), v in g["corners"].items():
+            if s2 == sd:
+                NV.append(om("TEAM_TOTAL_CORNERS", f"{team} {x} TEAM_TOTAL_CORNERS", str(x), v["over"][0], subj[team]))
+    for x in (1.5, 2.5):
+        NV.append(om("TOTAL", f"{x} TOTAL", str(x), g["goals"][x]["over"][0]))
+real_board, real_cat3, real_markets = pinnacle.board, novig.catalog, K._markets
+pinnacle.board = lambda: PIN
+novig.catalog = lambda q: NV if q.get("league") == "EPL" else []
+was = K.soccer_rows
+sa = argparse.Namespace(alts=True, max=0, before=None, league="soccer")
+sn, _ = scan.soccer_candidates(sa)
+ok(K.soccer_rows is was, "Soccer: the shared module is as it was after Novig's pass")
+lab = lambda c: c["label"]  # noqa: E731
+ok(sn and all(L.get("src") == "pinnacle" and L["id"].startswith("o") for c in sn for L in c["legs"]),
+   f"Soccer, Novig: {len(sn)} slips, every leg Novig's outcome at Pinnacle's price")
+ok(all(c["key"] == ",".join(L["id"] for L in c["legs"]) and "book" not in c for c in sn), "Soccer, Novig: keyed on Novig's outcome ids, no book field")
+ok(any(lab(c) == "Arsenal win · Arsenal U5.5 corners · Wolves O3.5 corners" for c in sn), "Soccer, Novig: the favourite's slip on the lines nearest 50/50")
+ok(sum(len(c["legs"]) == 4 for c in sn if not c.get("alt")) == 4, "Soccer, Novig: with Over 1.5 and Over 2.5 on both matches")
+ok(any(lab(c).startswith("Sassuolo win") for c in sn) and not any(lab(c).startswith("Wolves win") for c in sn),
+   "Soccer, Novig: the mirror in the close match only")
+ok(any(c.get("alt") and "U6.5 corners" in lab(c) for c in sn) and any(c.get("alt") and "U4.5 corners" in lab(c) for c in sn),
+   "Soccer, Novig: a corner leg moved a line each way")
+# Kalshi: the same two matches on its markets
+def km(ev, tick, **kw):
+    return dict({"event_ticker": ev, "ticker": tick, "yes_bid_dollars": "0.30", "yes_ask_dollars": "0.33"}, **kw)
+KM = {"KXEPLGAME": [], "KXEPLTCORNERS": [], "KXEPLTOTAL": []}
+for n, g in enumerate(PIN):
+    code, occ = f"26DEC1{n}G{n}", time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(g["start"] + K.TIP_S))
+    for sd, ab in (("home", "H"), ("away", "A")):
+        p = g["ml"][sd][0]
+        KM["KXEPLGAME"].append(km(f"KXEPLGAME-{code}", f"KXEPLGAME-{code}-{ab}", yes_sub_title=g[sd], occurrence_datetime=occ,
+                                  yes_bid_dollars=f"{p - 0.02:.2f}", yes_ask_dollars=f"{p + 0.02:.2f}"))
+        for (s2, x) in g["corners"]:
+            if s2 == sd:
+                KM["KXEPLTCORNERS"].append(km(f"KXEPLTCORNERS-{code}", f"KXEPLTCORNERS-{code}-{ab}{int(x + 0.5)}",
+                                              floor_strike=int(x + 0.5), strike_type="greater_or_equal"))
+    for x in (1.5, 2.5):
+        KM["KXEPLTOTAL"].append(km(f"KXEPLTOTAL-{code}", f"KXEPLTOTAL-{code}-{x}", floor_strike=x, strike_type="greater"))
+K._markets = lambda series: KM.get(series, [])
+sk, _ = K.soccer_candidates(sa)
+ok(sk and all(c["book"] == "kalshi" and c["url"].startswith("https://kalshi.com/markets/kxeplgame") for c in sk), f"Soccer, Kalshi: {len(sk)} slips")
+ok(all(c["key"] == ",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in c["legs"]) for c in sk)
+   and all(L["yes"] == (L["side"] == "over") for c in sk for L in c["legs"]), "Soccer, Kalshi: a corners Under is No on the N+ market")
+ok(all(L.get("nv") for c in sk for L in c["legs"]), "Soccer, Kalshi: each leg carries Novig's outcome id (its price on the same slip)")
+ok(sorted((lab(c), round(c["j"], 9)) for c in sk) == sorted((lab(c), round(c["j"], 9)) for c in sn),
+   "Soccer: Kalshi builds the same slips as Novig, at the same fair values (moved lines too)")
+pinnacle.board, novig.catalog, K._markets = real_board, real_cat3, real_markets
 
 print("ALL NOVIG SHARED CHECKS PASS" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

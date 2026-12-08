@@ -3184,34 +3184,26 @@ SOCCER_KICK_S = 90 * 60   # Kalshi's kickoff (a game market's occurrence_datetim
 SOCCER_SEEN = {}          # what the last soccer pass read, for --dry and for the reason an empty pass gives
 
 
-def soccer_candidates(a):
-    """Soccer (--league soccer): the Novig soccer board's corner slips (scan.soccer_candidates),
-    asked as Kalshi combos. Per match with team-corners markets on Kalshi: favourite to win +
-    his corners Under + the underdog's corners Over, alone and with goals Over 1.5 and Over
-    2.5; in a close game (scan.SOCCER_DOG_MIN) the mirror, underdog to win + the favourite's
-    corners Over + the underdog's Under. Kalshi lists "X wins" (3-way: a draw loses), "X: 6+
-    corners" and "Over 2.5 goals scored": a win, a corners Over (6+ is Over 5.5) and a goals
-    Over are Yes legs, a corners Under is No on the "N+" market. Kalshi posts one corners
-    line a team; no slip is moved a line.
-    Every leg's fair value is Pinnacle's no-vig price on the same line (pinnacle.board), as on
-    the Novig board: a match Pinnacle doesn't list, or a corners line it doesn't price, is not
-    asked. Novig is read only for its price on the same slip, where it lists every leg on the same
-    line (novig_price): no fair value comes from it. The joint is that board's: the copula at the pair r's measured by
-    strength of favourite, times the shape's scale (soccer_corner_correlations.json). A match
-    is Pinnacle's by kickoff and both names, and by its 3-way price being within OFF_BOOK of
-    Kalshi's own book on each team to win; kalshi_check reads every leg again before a price is asked."""
-    try:
-        import pinnacle
-        fv_at = time.time()   # when the fair values were read, here (Pinnacle's); kept on each row for place
-        pin = pinnacle.board()
-    except Exception as e:
-        raise SystemExit(f"Pinnacle didn't answer ({type(e).__name__}): soccer fair values are Pinnacle's only, so nothing was priced")
-    bands = scan.SOCCER_R.get("by_fav") or []
-    if not bands:
-        raise SystemExit("soccer_corner_correlations.json could not be read: no soccer slip is priced without it")
+def soccer_rows(a, pin):
+    """This book's soccer matches for the shared builder (soccer_candidates), each matched to Pinnacle's game.
+    Kalshi's here; scan.py puts Novig's in its place (scan.novig_soccer_rows). A match:
+      {"lg", "code", "teams": {t: name}, "start" (seconds), "pg": Pinnacle's game, "side": {t: "home" | "away"},
+       "win": {t: leg}, "crn": {t: {line: {"over": leg, "under": leg}}}, "tot": {line: leg (the Over)},
+       "fields": what the book adds to each slip}
+    A leg here is the book's part of it: "id", "_key" (the slip's key is these joined), "width", "book" (its words
+    for the book's price), and whatever else the book keeps on a leg (Kalshi: "event", "yes", "nv")."""
+    return kalshi_soccer_rows(a, pin)
+
+
+def kalshi_soccer_rows(a, pin):
+    """Kalshi's soccer matches with team-corners markets (soccer_rows). Kalshi lists "X wins" (3-way: a draw loses),
+    "X: 6+ corners" and "Over 2.5 goals scored": a win, a corners Over (6+ is Over 5.5) and a goals Over are Yes
+    legs, a corners Under is No on the "N+" market. A match is Pinnacle's by kickoff and both names, and by its 3-way
+    price being within OFF_BOOK of Kalshi's own book on each team to win. Novig is read only for its outcome ids,
+    for its price on the same slip (novig_price): no fair value comes from it."""
+    import pinnacle
     seen = SOCCER_SEEN
-    seen.update(leagues=[], corners=0, matched=0, lined=0)
-    out, now = [], time.time()
+    rows, now = [], time.time()
 
     def book(m):
         try:
@@ -3223,10 +3215,7 @@ def soccer_candidates(a):
         if not crn:
             continue
         seen["leagues"].append(lg)
-        # Novig's markets for the league, for its price on the same slip beside Kalshi's (novig_price;
-        # Max, 11-29: add Novig compare). Only the outcome ids are taken: no fair value is read from
-        # Novig. If it doesn't answer, the rows carry no Novig price.
-        nv = {}      # Novig's event id -> its win, corners and goals markets
+        nv = {}      # Novig's event id -> its win, corners and goals markets (Max, 11-29: add Novig compare)
         try:
             for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS"}):
                 if len(m.get("outcomes") or []) == 2:
@@ -3284,28 +3273,16 @@ def soccer_candidates(a):
             if off(k0) or off(k1):
                 continue
             seen["matched"] += 1
-            fav, dog = sorted((k0, k1), key=lambda t: -pg["ml"][side[t]][0])
-
-            def line(t):
-                """The team's Kalshi corners line that Pinnacle prices, nearest 50/50 (Kalshi posts one)."""
-                both = [x for x in g["crn"][t] if (side[t], x) in pg["corners"]]
-                return min(both, key=lambda x: abs(pg["corners"][(side[t], x)]["over"][0] - 0.5)) if both else None
-            fl, dl = line(fav), line(dog)
-            if fl is None or dl is None:
-                continue
-            seen["lined"] += 1
             # The same match on Novig: kickoff and both names against Pinnacle's, one match only.
-            nteam, nms = {}, []   # Kalshi's team code -> Novig's id for the team
-            hits = []
+            nteam, nms, hits = {}, [], []   # Kalshi's team code -> Novig's win market for the team
             for ms in nv.values():
                 ws = [m for m in ms if m["marketType"] == "MONEYLINE_3_WAY_WIN"]
                 if len(ws) != 2 or abs(ws[0]["startsTs"] / 1000 - pg["start"]) > SOCCER_KICK_S:
                     continue
                 nm = [m["description"].replace(" MONEYLINE_3_WAY_WIN", "") for m in ws]
-                for i, t in ((0, k0), (1, k0)):
-                    u = k1
-                    if pinnacle.alike(nm[i], pg[side[t]]) + pinnacle.alike(nm[1 - i], pg[side[u]]) >= 1.3:
-                        hits.append((ms, {t: ws[i], u: ws[1 - i]}))
+                for i in (0, 1):
+                    if pinnacle.alike(nm[i], pg[side[k0]]) + pinnacle.alike(nm[1 - i], pg[side[k1]]) >= 1.3:
+                        hits.append((ms, {k0: ws[i], k1: ws[1 - i]}))
             if len(hits) == 1:
                 nms, nteam = hits[0]
 
@@ -3321,53 +3298,134 @@ def soccer_candidates(a):
                               and float(m.get("strike") or 0) == x), None)
                 return m["outcomes"][i]["outcomeId"] if m else None
 
-            def L(m, yes, stat, way, x, text, sharp, t=None):
+            def leg(m, yes, stat, x, t=None):
                 bid, offer = book(m)
-                return {"nv": nvid(stat, t, x, 0 if way == "over" else 1), "stat": stat, "side": way, "line": x, "p": sharp[0], "fair": sgp.american(sharp[0]), "width": offer - bid,
-                        "id": m["ticker"], "event": m["event_ticker"], "yes": yes, "text": text, "sharp": True, "src": "pinnacle",
-                        "books": f"Pinnacle {sharp[1]:+d}, Kalshi's book {bid if yes else 1 - offer:.2f} to {offer if yes else 1 - bid:.2f}"}
+                return {"id": m["ticker"], "_key": f"{m['ticker']}:{'yes' if yes else 'no'}", "event": m["event_ticker"], "yes": yes,
+                        "nv": nvid(stat, t, x, 0 if yes else 1), "width": offer - bid,
+                        "book": f"Kalshi's book {bid if yes else 1 - offer:.2f} to {offer if yes else 1 - bid:.2f}"}
+            rows.append({"lg": lg, "code": code, "teams": g["teams"], "start": g["start"], "pg": pg, "side": side,
+                         "win": {t: leg(g["win"][t], True, "ml", 0.0, t) for t in g["teams"]},
+                         "crn": {t: {x: {"over": leg(m, True, "crn", x, t), "under": leg(m, False, "crn", x, t)}
+                                     for x, m in g["crn"][t].items()} for t in g["teams"]},
+                         "tot": {x: leg(m, True, "tot", x) for x, m in g["tot"].items()},
+                         "fields": {"book": "kalshi", "event": code,
+                                    "url": f"https://kalshi.com/markets/{kx.lower()}game/game/{kx.lower()}game-{code.lower()}"}})
+    return rows
 
-            def win(t):
-                return L(g["win"][t], True, "ml", "over", 0.0, f"{g['teams'][t]} win", pg["ml"][side[t]], t)
 
-            def corners(t, x, way):
-                return L(g["crn"][t][x], way == "over", "crn", way, x, f"{g['teams'][t]} {'O' if way == 'over' else 'U'}{x} corners",
-                         pg["corners"][(side[t], x)][way], t)
-            base = [win(fav), corners(fav, fl, "under"), corners(dog, dl, "over")]
-            band = next((b for b in bands if b["fav"][0] <= base[0]["p"] < b["fav"][1] + 1e-9), None)
-            if not band:
-                continue
-            r = band["r"]
+def soccer_candidates(a):
+    """Soccer (--league soccer; Max, 11-29: build the soccer probe), one builder for every book that lists the
+    legs (Novig and Kalshi, 12-8: "Novig and Kalshi both have soccer"). The book's matches come from soccer_rows.
+    Per match: favourite to win + his corners Under + the underdog's corners Over, alone and with goals Over 1.5
+    and Over 2.5; in a close game (scan.SOCCER_DOG_MIN) the mirror, underdog to win + the favourite's corners Over
+    + the underdog's Under. Each three-leg slip is asked again with a corner leg moved one line either way, where
+    the book lists that line and Pinnacle prices it (--no-alts: not). A team's corners line is the one nearest 50/50
+    among the lines the book lists and Pinnacle prices. Every leg's fair value is Pinnacle's no-vig price on that
+    line (pinnacle.board), never a book's own: a match Pinnacle doesn't list, or a corners line it doesn't price, is
+    not asked. The joint is the copula at the pair r's measured by strength of favourite, times the shape's scale
+    (soccer_corner_correlations.json)."""
+    try:
+        import pinnacle
+        fv_at = time.time()   # when the fair values were read, here (Pinnacle's); kept on each row for place
+        pin = pinnacle.board()
+    except Exception as e:
+        raise SystemExit(f"Pinnacle didn't answer ({type(e).__name__}): soccer fair values are Pinnacle's only, so nothing was priced")
+    bands = scan.SOCCER_R.get("by_fav") or []
+    if not bands:
+        raise SystemExit("soccer_corner_correlations.json could not be read: no soccer slip is priced without it")
+    SOCCER_SEEN.update(leagues=[], corners=0, matched=0, lined=0)
+    out, alts, seen_alt = [], [], set()
+    for g in soccer_rows(a, pin):
+        pg, side, names = g["pg"], g["side"], g["teams"]
+        fav, dog = sorted(names, key=lambda t: -pg["ml"][side[t]][0])
 
-            def slip(shape, legs, goals=None):
-                ps = [x["p"] for x in legs]
-                gk = f"o{goals.replace('.', '')}" if goals else None
-                if shape == "dog":
-                    prs, name = {(0, 1): r["dw_fo"], (0, 2): r["dw_du"], (1, 2): r["fu_do"]}, "dog"
-                elif gk:
-                    prs, name = {(0, 1): r[f"fw_{gk}"], (0, 2): r["fw_fu"], (0, 3): r["fw_do"], (1, 2): r[f"fu_{gk}"],
-                                 (1, 3): r[f"do_{gk}"], (2, 3): r["fu_do"]}, f"fav_{gk}"
-                else:
-                    prs, name = {(0, 1): r["fw_fu"], (0, 2): r["fw_do"], (1, 2): r["fu_do"]}, "fav"
-                R = [[1.0 if i == k else prs[(min(i, k), max(i, k))] for k in range(len(ps))] for i in range(len(ps))]
-                j = (scan.price.tri_joint(ps, R) if len(ps) == 3 else scan.price.quad_joint(ps, R)) * band["check"][name]["scale"]
-                j, unrelated = min(j, 0.99, min(ps)), math.prod(ps)
-                return {"key": ",".join(f"{x['id']}:{'yes' if x['yes'] else 'no'}" for x in legs), "tier": 5,
-                        "player": f"{g['teams'][fav]} v {g['teams'][dog]}", "id": code, "event": code, "team": lg,
-                        "starts": g["start"] * 1000, "legs": [dict(x) for x in legs], "label": " · ".join(x["text"] for x in legs),
-                        "r": None, "j": j, "forced": False, "devig_r": None, "pair_rs": [round(v, 2) for v in prs.values()],
-                        "lift": j / unrelated, "unrelated_x": 1 / unrelated, "legs_x": 1 / unrelated, "sharp": len(legs),
-                        "rough": False, "book": "kalshi", "kind": name, "fv_at": fv_at,
-                        "url": f"https://kalshi.com/markets/{kx.lower()}game/game/{kx.lower()}game-{code.lower()}"}
-            out.append(slip("fav", base))
-            for x in ("1.5", "2.5"):
-                m, sharp = g["tot"].get(float(x)), pg["goals"].get(float(x), {}).get("over")
-                if m and sharp:
-                    out.append(slip("fav", [base[0], L(m, True, "tot", "over", float(x), f"Over {x}", sharp)] + base[1:], goals=x))
-            dw = win(dog)
-            if dw["p"] >= scan.SOCCER_DOG_MIN:
-                out.append(slip("dog", [dw, corners(fav, fl, "over"), corners(dog, dl, "under")]))
-    return (out[:a.max] if a.max else out), {"generated_at": scan.SOCCER_R.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())}
+        def sharp(t, x, way):
+            return pg["corners"].get((side[t], x), {}).get(way)
+
+        def line(t):
+            """The team's corners line nearest 50/50 among those the book lists and Pinnacle prices."""
+            both = [x for x in g["crn"][t] if sharp(t, x, "over")]
+            return min(both, key=lambda x: abs(sharp(t, x, "over")[0] - 0.5)) if both else None
+        fl, dl = line(fav), line(dog)
+        if fl is None or dl is None:
+            continue
+        SOCCER_SEEN["lined"] += 1
+
+        def L(sk, stat, way, x, text, sh):
+            return dict({k: v for k, v in sk.items() if k != "book"}, stat=stat, side=way, line=x, p=sh[0],
+                        fair=sgp.american(sh[0]), text=text, sharp=True, src="pinnacle",
+                        books=f"Pinnacle {sh[1]:+d}, {sk['book']}")
+
+        def win(t):
+            return L(g["win"][t], "ml", "over", 0.0, f"{names[t]} win", pg["ml"][side[t]])
+
+        def corners(t, x, way):
+            return L(g["crn"][t][x][way], "crn", way, x, f"{names[t]} {'O' if way == 'over' else 'U'}{x} corners", sharp(t, x, way))
+        base = [win(fav), corners(fav, fl, "under"), corners(dog, dl, "over")]
+        band = next((b for b in bands if b["fav"][0] <= base[0]["p"] < b["fav"][1] + 1e-9), None)
+        if not band:
+            continue
+        r = band["r"]
+
+        def slip(shape, legs, goals=None, alt=None):
+            ps = [x["p"] for x in legs]
+            gk = f"o{goals.replace('.', '')}" if goals else None
+            if shape == "dog":
+                prs, name = {(0, 1): r["dw_fo"], (0, 2): r["dw_du"], (1, 2): r["fu_do"]}, "dog"
+            elif gk:
+                prs, name = {(0, 1): r[f"fw_{gk}"], (0, 2): r["fw_fu"], (0, 3): r["fw_do"], (1, 2): r[f"fu_{gk}"],
+                             (1, 3): r[f"do_{gk}"], (2, 3): r["fu_do"]}, f"fav_{gk}"
+            else:
+                prs, name = {(0, 1): r["fw_fu"], (0, 2): r["fw_do"], (1, 2): r["fu_do"]}, "fav"
+            R = [[1.0 if i == k else prs[(min(i, k), max(i, k))] for k in range(len(ps))] for i in range(len(ps))]
+            j = (scan.price.tri_joint(ps, R) if len(ps) == 3 else scan.price.quad_joint(ps, R)) * band["check"][name]["scale"]
+            j, unrelated = min(j, 0.99, min(ps)), math.prod(ps)
+            c = dict(g["fields"], key=",".join(x["_key"] for x in legs), tier=5, player=f"{names[fav]} v {names[dog]}",
+                     id=g["code"], team=g["lg"], starts=g["start"] * 1000,
+                     legs=[{k: v for k, v in x.items() if k != "_key"} for x in legs], label=" · ".join(x["text"] for x in legs),
+                     r=None, j=j, forced=False, devig_r=None, pair_rs=[round(v, 2) for v in prs.values()],
+                     lift=j / unrelated, unrelated_x=1 / unrelated, legs_x=1 / unrelated, sharp=len(legs),
+                     rough=False, kind=name, fv_at=fv_at)
+            if alt:
+                c.update(alt=alt["key"], alt_of=alt["label"])
+            return c
+
+        def moved(shape, legs, c, spots):
+            """c again with one corner leg moved a line each way (one easier, one harder), where the book lists the
+            line and Pinnacle prices it, and the leg's chance stays inside scan.ALT_P: [(index in legs, team, way)]."""
+            for k, t, way in spots:
+                x0, p0, v = legs[k]["line"], legs[k]["p"], []
+                for x in g["crn"][t]:
+                    if x != x0 and sharp(t, x, way):
+                        y = corners(t, x, way)
+                        if scan.ALT_P[0] <= y["p"] <= scan.ALT_P[1]:
+                            v.append(y)
+                near = lambda xs: [min(xs, key=lambda y: abs(y["line"] - x0))] if xs else []   # noqa: E731
+                for y in near([y for y in v if y["p"] > p0]) + near([y for y in v if y["p"] < p0]):
+                    s = slip(shape, [y if n == k else z for n, z in enumerate(legs)], alt=c)
+                    if s["key"] not in seen_alt:
+                        seen_alt.add(s["key"])
+                        alts.append(s)
+        c = slip("fav", base)
+        out.append(c)
+        if getattr(a, "alts", True):
+            moved("fav", base, c, [(1, fav, "under"), (2, dog, "over")])
+        for x in ("1.5", "2.5"):
+            m, sh = g["tot"].get(float(x)), pg["goals"].get(float(x), {}).get("over")
+            if m and sh:
+                out.append(slip("fav", [base[0], L(m, "tot", "over", float(x), f"Over {x}", sh)] + base[1:], goals=x))
+        # The mirror (Max, 11-16): a favourite who is behind piles up corners. Close games only (Max, 11-20).
+        dw = win(dog)
+        if dw["p"] >= scan.SOCCER_DOG_MIN:
+            mirror = [dw, corners(fav, fl, "over"), corners(dog, dl, "under")]
+            c = slip("dog", mirror)
+            out.append(c)
+            if getattr(a, "alts", True):
+                moved("dog", mirror, c, [(1, fav, "over"), (2, dog, "under")])
+    out = out[:a.max] if a.max else out
+    keys = {c["key"] for c in out}
+    return (out + [v for v in alts if v["alt"] in keys and v["key"] not in keys],
+            {"generated_at": scan.SOCCER_R.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())})
 
 
 TOO_GOOD = 1.0        # a slip Kalshi's makers price at over twice our fair payout: their fair value says ours is wrong (too_good)

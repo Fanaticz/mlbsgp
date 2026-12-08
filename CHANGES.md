@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-08 session (soccer: one builder for Novig and Kalshi)
+
+(Max, 12-8: "Novig and Kalshi both have soccer"; on the NHL: "1) keep it" (skater + line slips on every stat),
+"2) sounds good" (shots slips left to the r cuts).)
+
+Novig's soccer board (`scan.soccer_candidates`) and Kalshi's (`scan_kalshi.soccer_candidates`) built the same
+slips with two copies of the code. Now there is one builder, `scan_kalshi.soccer_candidates`. Each book only reads
+its own matches.
+
+- `scan_kalshi.py`: new hook `soccer_rows(a, pin)` (a match: teams, Pinnacle's game and sides, the book's win,
+  corners and goals legs, the fields the book adds to a slip). `kalshi_soccer_rows` is Kalshi's old reading,
+  unchanged (Pinnacle by kickoff and names, OFF_BOOK, Novig's ids for `novig_price`). `soccer_candidates` is the
+  shared builder: favourite + corners, with Over 1.5 / 2.5, the mirror in a close game, and Novig's moved-line
+  slips (a corner leg a line each way, `scan.ALT_P`), which Kalshi now gets where it lists the next line.
+- `scan.py`: new `novig_soccer_rows` (Novig's old reading: two-sided win books, `pinnacle.match`, corners by
+  Novig's team id). `soccer_candidates(a)` swaps it into `K.soccer_rows` and restores it. `SOCCER_LIFT` (the old
+  fixed lifts for a missing correlations file) is gone: with no file, nothing is priced, as on Kalshi.
+- Differences from before, both the Kalshi rule (the newer): the favourite is Pinnacle's, not Novig's book's;
+  Novig legs carry `src: "pinnacle"`, `kind` and `fv_at`.
+- `public/nba_scan.html`: the Kalshi Soccer note (moved lines where Kalshi lists them).
+- `scripts/novig_shared_check.py`: a soccer section. Two made-up EPL matches on Pinnacle, Novig and Kalshi.
+
+Live, the same Pinnacle and Novig read through the old and new code (no price asked): Novig 165 slips both ways,
+the same fair values; one near-even match (Lecce v Sassuolo) flips its favourite, since Novig's book and Pinnacle
+disagreed. Kalshi 30 slips both ways, identical keys and fair values (no moved lines: one corners line a team).
+
+Checked: `python3 scripts/novig_shared_check.py` (ALL NOVIG SHARED CHECKS PASS; Kalshi builds the same slips as
+Novig, at the same fair values), and the full run of every check script, nba_builds `--check` and py_compile.
+Not checked: a price asked or a bet placed on either board. Kalshi's moved-line slips have not met a real
+second corners line.
+
 ## 2026-12-08 session (NHL: one set of builds on every book, linemates only, +700 cap)
 
 (Max, 12-8: "Just do lines for nhl. No short cuts, ever."; then "Fit nhl, cut off FV at line 700. That should
