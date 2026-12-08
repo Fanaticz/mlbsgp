@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-12-08 session (the "Hide placed bets" box says what it does: "Hide my bet marks")
+
+(Max, 12-8, with a picture of a slip he had bet showing no green: "make this the green if i already bet. hard to tell i
+have bet the top".) The slip was not green because the "Hide placed bets" box was ticked. That box (his 12-3 "add hide
+my bets button here") hides the marks of his own bets for a screenshot: the green edge, the In line. Its name read as
+if it hid the slips. A bet slip is green whenever the box is clear, as before.
+
+- `public/nba_scan.html`, `public/best.html` (the four book tabs and Compare): the box's label is "Hide my bet marks".
+  Nothing else changes; the setting kept on the device is the same one.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `flag_carry_check.js`, `compare_switch_check.js`.
+**Not checked:** that this box was the cause on Max's screen (read from his picture: the box ticked, "$279 left" on the row).
+
 ## 2026-12-08 session (the ticket does not scroll inside itself)
 
 (Max, 12-8, with two pictures of the Novig tab's ticket scrolled inside its box: "i dont tihnk this needs to be
