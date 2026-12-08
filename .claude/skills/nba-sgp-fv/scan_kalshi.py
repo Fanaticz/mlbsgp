@@ -487,9 +487,15 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     if not priced or (skip and main is None):
         return None
     k, fo, width, src = min(priced, key=lambda x: (abs(x[0]["line"] - main) if main is not None else 0, abs(x[1] - 0.5)))
+    note, fu = notes.get(k["line"]) or (None, None)
+    return leg_of(stat, k, fo, fu, width, src, note, nv_rows)
+
+
+def leg_of(stat, k, fo, fu, width, src, note, nv_rows):
+    """The leg on milestone k at fair value fo (its Under's, fu), priced off `src`'s book: pick_leg's and
+    line_leg's."""
     L = {"stat": stat, "side": "over", "line": k["line"], "p": fo, "fair": sgp.american(fo), "width": width,
          "id": k["ticker"], "event": k["event"], "src": src}
-    note, fu = notes.get(k["line"]) or (None, None)
     if note:
         L["sharp"] = note   # the sportsbooks' two-way price on the line, blended in (sharp.blend)
     if fu is not None and 0 < fu < 1:
@@ -503,6 +509,21 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
         if same["ids"].get("under"):
             L["nv_u"] = same["ids"]["under"]   # and its Under, for an Under + Under slip's (nba_unders)
     return L
+
+
+def line_leg(stat, kal, nv_rows, a, p, line):
+    """His leg on exactly this line (10+ for the build-your-own double-double and the triple-double): off the books
+    on the line, as pick_leg prices a milestone, else off the next tight Novig line up (shift_leg). None where the
+    book lists no such line or nothing prices it."""
+    k = next((k for k in kal if k["line"] == line), None)
+    if not k:
+        return None
+    nv = {r["line"]: r for r in nv_rows}
+    b = scan.two_books(nv.get(line), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
+                       kname=k.get("book") or BOOK_OF_EV, sport=k.get("sport"))
+    if b and a.lo <= b[0] <= a.hi:
+        return leg_of(stat, k, b[0], b[1], b[2], b[3], scan.LAST["note"], nv_rows)
+    return shift_leg(stat, kal, nv_rows, a, p, {"line": line}, {line}) if p else None
 
 
 def no_p(L):
@@ -1736,16 +1757,17 @@ def pts_main(info, rows):
     return scan.main_line(nvp)["line"] if nvp else min(mids)[1] if mids else None
 
 
-def ten_plus(info, opts, rank):
-    """His chance of 10+ points, for --pts-floor: his own 10+ leg's fair value, else the middle of Kalshi's
-    10+ book, else by his main line (10+ is not listed for a high scorer). 0 with no points line at all."""
+def ten_plus(info, opts, rank, line=9.5):
+    """His chance of `line` points or more (10+; 7+ on Novig and ProphetX: nba_builds.PTS_FLOOR_LINE), for
+    --pts-floor: his own leg's fair value on that line, else the middle of the book's own on it, else by his main
+    line (a low line is not listed for a high scorer). 0 with no points line at all."""
     for o in opts.get("pts", []):
-        if o["line"] == 9.5:
+        if o["line"] == line:
             return o["p"]
     for k in info["stats"].get("pts", []):
-        if k["line"] == 9.5 and 0 < k["bid"] < k["ask"] < 1:
+        if k["line"] == line and 0 < k["bid"] < k["ask"] < 1:
             return (k["bid"] + k["ask"]) / 2
-    return 1.0 if rank is not None and rank >= 9.5 else 0.0
+    return 1.0 if rank is not None and rank >= line else 0.0
 
 
 def nba_under_leg(L):
@@ -1793,6 +1815,69 @@ def nba_unders(rows, a):
         for k in ("same", "dd_ref", "main"):
             u.pop(k, None)
         out.append(u)
+    return out
+
+
+STAR_KEYS = {novig.norm(n) for n in nba_builds.STARS}
+TENS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"))
+TEN_MAIN = 5.5   # both his main lines at least this for a 10+ / 10+ slip (the Novig board's rule, 11-30)
+
+
+def main_of(rows, stat):
+    """His main line on a stat off Novig's ladder (scan.main_line), or None."""
+    q = [r for r in rows.get(stat, []) if r.get("fo") is not None]
+    return scan.main_line(q)["line"] if q else None
+
+
+def ten_rows(info, rows, legs, a, d, by, p, hold, hp, row_of, tri=False):
+    """The build-your-own double-double: 10+ with 10+ on two of his points, rebounds and assists, both main lines
+    5.5+ (two legs, the pairs build); and the triple-double: 10+ rebounds, 10+ assists and his points at the lowest
+    line from 10+, then the next two up, no higher than his main line (three legs, tri=True; Novig's board built
+    both until 12-8, and they are every book's since: Max, 12-8, "I don't want to lose any combos"). Each 10+ leg is
+    on that line, off its books (line_leg), and held to his double-double's market where there is one (hold). A
+    pair already built on the same two lines is not built again."""
+    mains = {s: main_of(rows, s) for s in ("pts", "reb", "ast")}
+    tens = {}
+    for s in ("pts", "reb", "ast"):
+        if s in info["stats"] and mains[s] is not None and mains[s] >= TEN_MAIN:
+            L = line_leg(s, info["stats"][s], rows.get(s, []), a, p, 9.5)
+            if L:
+                L["text"] = f"10+ {WORD[s]}"
+                tens[s] = L
+    out = []
+    if not tri:
+        for x, y in TENS:
+            if x in tens and y in tens and not (legs.get(x, {}).get("line") == 9.5 and legs.get(y, {}).get("line") == 9.5):
+                r = price.shrunk_r(d, by, p, x, y)[0]
+                if r is not None:
+                    out.append(dict(row_of(2, r, hold(tens[x]), hold(tens[y])), build="pairs", ten=True))
+        return out
+    if "reb" not in tens or "ast" not in tens or mains["pts"] is None:
+        return out
+    rpr, rpa, rra = (price.shrunk_r(d, by, p, x, y)[0] for x, y in TENS)
+    if None in (rpr, rpa, rra):
+        return out
+    kal = info["stats"].get("pts", [])
+    for line in sorted(k["line"] for k in kal if 9.5 <= k["line"] <= max(mains["pts"], 9.5))[:3]:
+        P = line_leg("pts", kal, rows.get("pts", []), a, p, line)
+        if not P:
+            continue
+        P["text"] = f"{int(line + 0.5)}+ {WORD['pts']}"
+        ls = [hold(P), hold(tens["reb"]), hold(tens["ast"])]
+        try:
+            j = price.tri_joint([hp(L) for L in ls], [[1, rpr, rpa], [rpr, 1, rra], [rpa, rra, 1]])
+        except (ValueError, ZeroDivisionError, OverflowError):
+            continue
+        if not 0 < j < 1:
+            continue
+        c = {"key": ",".join(L["id"] for L in ls), "tier": 4, "player": p["name"], "id": p["athlete_id"],
+             "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(L) for L in ls],
+             "label": " · ".join(L["text"] for L in ls), "r": min(rpr, rpa, rra), "j": j, "forced": False, "devig_r": None,
+             "book": "kalshi", "event": info["game"], "td": True, "build": "three", "alt": 0,
+             "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(L["p"] for L in ls)}
+        if any(L.get("from") is not None for L in ls):
+            c["model"] = True
+        out.append(c)
     return out
 
 
@@ -1860,7 +1945,7 @@ def candidates(a):
         # No slip on a player whose 10+ points is under --pts-floor (Max, 12-2: limit players without 10+ points,
         # those are heavy bench players; Stewart, 10+ at about 40% on a main line near 8.5, stays).
         rank = pts_main(info, rows)
-        if getattr(a, "pts_floor", 0) and ten_plus(info, opts, rank) < a.pts_floor - 1e-9:
+        if getattr(a, "pts_floor", 0) and ten_plus(info, opts, rank, nba_builds.PTS_FLOOR_LINE.get(BOOK_OF_EV, 9.5)) < a.pts_floor - 1e-9:
             continue
 
         # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
@@ -1889,6 +1974,12 @@ def candidates(a):
 
         def hp(L, held=held):
             return held.get(L["id"], L["p"])
+
+        def hold(L, held=held, ddx=ddx):
+            """A 10+ leg held to his double-double's market, as his other 10+ legs are (ten_rows)."""
+            if ddx and L["line"] == 9.5 and L["stat"] in price.DD_PARTS and ddx["tens"][L["stat"]] < L["p"] - 1e-6:
+                held[L["id"]] = ddx["tens"][L["stat"]]
+            return L
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p, hp=hp, ddx=ddx):
             j = sgp.joint(r, hp(la), hp(lb))
@@ -1983,11 +2074,12 @@ def candidates(a):
         if dd_slips:
             dds += dd_rows()
         if a.league == "nbatri":
-            # Three legs on a high scorer, every pair of them going together (Max, 11-21: Wembanyama, Doncic).
-            # The points leg is always one of the three: without it (rebounds, assists and threes) the legs are close to unrelated.
-            for trio in itertools.combinations([s for s in TRI_STATS if s in legs], 3) if rank is not None and rank >= a.tri_pts else ():
-                if "pts" not in trio:
-                    continue
+            # Three legs on a high scorer (Max, 11-21: Wembanyama, Doncic) and on the stars, whatever their points line
+            # (nba_builds.STARS; Max, 12-8: "Add the stars back in"). Every three of his four stats, points or not, at any
+            # r (--tri-r: none by default), as the Novig board's stars list built them (12-8: "I don't want to lose any
+            # combos"); until 12-8 the points leg was always one of the three, every r 0.03 or more.
+            star = novig.norm(p["name"]) in STAR_KEYS
+            for trio in itertools.combinations([s for s in TRI_STATS if s in legs], 3) if (rank is not None and rank >= a.tri_pts) or star else ():
                 rs = [price.shrunk_r(d, by, p, x, y)[0] for x, y in ((trio[0], trio[1]), (trio[0], trio[2]), (trio[1], trio[2]))]
                 if any(r is None or r < a.tri_r for r in rs):
                     continue
@@ -2016,6 +2108,7 @@ def candidates(a):
                         if ddx["note"] and any(hp(L) != L["p"] for L in ls):
                             c["dd_held"] = ddx["note"]
                     out.append(c)
+            out += ten_rows(info, rows, legs, a, d, by, p, hold, hp, row_of, tri=True)   # his triple-double
             tag_same()
             continue
         # Points + Threes has its own board (--league nba3, Max 11-18); the NBA board asks the rest.
@@ -2033,6 +2126,8 @@ def candidates(a):
                 r = price.shrunk_r(d, by, p, x, y)[0]
                 if r is not None and r >= a.min_r:
                     out += [dict(row_of(2, r, la, lb), alt=0 if la is legs[x] and lb is legs[y] else 1) for la in opts[x] for lb in opts[y]]
+        if a.league == "nba":
+            out += ten_rows(info, rows, legs, a, d, by, p, hold, hp, row_of)   # his build-your-own double-doubles
         # A stat with a combined stat it is part of, or two combined stats sharing a part (Max, 11-28:
         # every player, every such pairing), both Yes (Max, the same day: no No legs, just the
         # Overs). Each leg on the milestone beside his main line only. The lines must leave both ways
@@ -2096,6 +2191,8 @@ def candidates(a):
     if a.league in ("nba", "nba3", "nbatri"):
         out += nba_unders(out, a)
     out = [c for c in out if all(L["p"] >= a.leg_min - 1e-9 for L in c["legs"])]
+    keys = set()   # one slip a key (a 10+ / 10+ slip can be a pair already built on those lines)
+    out = [c for c in out if c["key"] not in keys and not keys.add(c["key"])]
     if a.max_fair:
         out = [c for c in out if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
     out.sort(key=lambda c: (c.get("alt", 0), c["tier"], c["starts"], -c["r"]))
@@ -4611,7 +4708,7 @@ def parser():
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +700 since 12-2 (Max: cut down on +700 FVs), "
                          "+1000 from 12-1 (remove long shots), no limit from --leg-min until then")
     ap.add_argument("--pts-floor", type=float, default=0.30,
-                    help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
+                    help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points (7+ on Novig and ProphetX: nba_builds.PTS_FLOOR_LINE) is under this (0: no floor)")
     # On again since 12-7 (Max, with 25,000 combos a week across the keys: "do it"); off from 12-2 to 12-7.
     ap.add_argument("--no-alts", dest="alts", action="store_false",
                     help="nba, nba3, nbatri: don't ask each leg on the milestone the other side of his main line (every pair on up to four slips)")
@@ -4636,7 +4733,7 @@ def parser():
     ap.add_argument("--nhl-two", type=float, default=0.25, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
     ap.add_argument("--nhl-max-fair", type=float, default=1000.0, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
     ap.add_argument("--tri-pts", type=float, default=19.5, help="nbatri: a player's main points line is at least this")
-    ap.add_argument("--tri-r", type=float, default=0.03, help="nbatri: each of the three pair r's is at least this")
+    ap.add_argument("--tri-r", type=float, default=-1.0, help="nbatri: each of the three pair r's is at least this (-1: any; 0.03 until 12-8)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
     ap.add_argument("--kalshi-spread", type=float, default=0.05, help="widest Kalshi book a leg's fair value is read from when Novig has none")
     ap.add_argument("--line-r", type=float, default=0.30, help="nbaline, nflline: smallest |r| between a prop and a game line")
@@ -4681,6 +4778,8 @@ def board_opts(a, league, raw_per=None, raw_max=None):
     b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0, "nflq1": 400}.get(league, 200)
     # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
     # soonest games' first. Kalshi's own listing is read whole, with no window.
+    if BOOK_OF_EV not in nba_builds.CAPPED:   # Novig, ProphetX: every slip built is asked (Max, 12-8: "I don't want to lose any combos")
+        b.max, b.dd_max, b.nest_max = 0, 0, 0
     return b
 
 

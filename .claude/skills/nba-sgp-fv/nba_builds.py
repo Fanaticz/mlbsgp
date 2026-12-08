@@ -19,7 +19,7 @@ BUILDS = (
     ("pairs", "Player pairs", "two of his points, rebounds, assists and threes", "every rotation player, r 0.15 or better"),
     ("combined", "Combined stats", "a stat with a combined stat it is part of (points with PRA)", "every rotation player"),
     ("dd", "Double-doubles", "his double-double with another of his legs", "a double-double at 25% or better"),
-    ("three", "Three of his own", "points with two of rebounds, assists and threes", "main points line 19.5 or higher"),
+    ("three", "Three of his own", "three of his points, rebounds, assists and threes; 10+ rebounds and assists with points", "main points line 19.5 or higher, and the stars"),
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
@@ -39,6 +39,21 @@ CANT = {
     "kalshi": {},
     "polymarket": {"feed": "not built on Polymarket yet"},   # (Max, 12-7: Novig and Kalshi)
 }
+
+# The points floor: no slip on a player whose chance of this many points or more is under --pts-floor (30%). The line
+# is each book's lowest points line that every player has (Max, 12-8: "for Novig, we can remove the 10 floor. Maybe 7.
+# Same for PX. You can't on poly and Kalshi": their lowest points milestone is 10+).
+PTS_FLOOR_LINE = {"novig": 6.5, "prophetx": 6.5, "kalshi": 9.5, "polymarket": 9.5}
+
+# The books whose NBA builds are cut at each board's --max (a weekly allowance of new combos): Kalshi's and
+# Polymarket's. Novig and ProphetX ask every slip built (Max, 12-8: "I don't want to lose any combos. Just might have
+# to limit builds on poly").
+CAPPED = ("kalshi", "polymarket")
+
+# Three of his own for these players whatever their points line (the Novig board's stars list, 11-12; Max, 12-8: "Add
+# the stars back in"), beside everyone whose main points line is --tri-pts (19.5) or more.
+STARS = ("Luka Doncic", "Stephen Curry", "Victor Wembanyama", "Shai Gilgeous-Alexander", "Ty Jerome",
+         "Jayson Tatum", "Nikola Jokic")
 
 # Unders (Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px. not for poly (yet). should
 # be same builds just other way around"). Each Over + Over slip of these builds is asked again as Under + Under, on

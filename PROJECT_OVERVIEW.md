@@ -70,8 +70,7 @@ The scanner answers only to the passcode in `NOVIG_SCAN_KEY`. The Kalshi boards 
 3. The script builds the candidate slips, prices each leg's fair value, asks the book for the slip's price, and
    prints one JSON line per row as quotes land.
 4. The server puts the rows on the board (`NV_BOARDS`, saved to `novig_scan_boards.json` on the volume). It also
-   writes each reading to Postgres (`scanDb.js`) and sends Discord alerts for the plays that pass the rules
-   (`novigAlerts.js`).
+   writes each reading to Postgres (`scanDb.js`).
 5. The page polls the board, filters by min EV, and offers ↻ (re-quote one slip) and Bet.
 
 Board rules differ on purpose. Search `CHANGES.md` for a board's key before changing one. Examples:
@@ -137,7 +136,7 @@ makes no commit. A Python script that doesn't parse stops the run.
 - Railway builds `main` with `nixpacks.toml`: Node 20, Python 3.11 and `requirements.txt`. The `Dockerfile` is an
   alternative.
 - State that must outlive a redeploy is kept in `NBA_DATA_DIR`, else `/data/nba`, else the temp dir. That covers
-  the boards, ledgers, the Bet button's off switch, the group vault and alerts already sent. Mount a volume at `/data`. The boot log says whether it is one.
+  the boards, ledgers, the Bet button's off switch, the group vault. Mount a volume at `/data`. The boot log says whether it is one.
 - Postgres (`DATABASE_URL`) holds every bet, every slip priced and every reading of it (`bets`, `slips`, `scans`,
   the `scan_ev` view), so a lost volume loses no history.
 - Each feature is switched on by its environment variables (list in `CLAUDE.md`). With them unset, that feature

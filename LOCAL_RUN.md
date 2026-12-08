@@ -10,7 +10,7 @@ everything related to DK. We don't need that anymore".)
 git clone https://github.com/Fanaticz/mlbsgp.git
 cd mlbsgp
 npm install
-pip install -r requirements.txt      # cryptography (Kalshi signing, the group vault) + Pillow (alert pictures)
+pip install -r requirements.txt      # cryptography (Kalshi signing, the group vault)
 npm start                            # → http://localhost:3000
 ```
 

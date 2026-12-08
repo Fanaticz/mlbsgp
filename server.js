@@ -304,8 +304,8 @@ const nvWriteWhole = (file, text) => { const fsx = require('fs'), tmp = file + '
 if (NV_SCAN_FILE) require('fs').readdir(path.dirname(NV_SCAN_FILE), (e, names) => {   // what a redeploy in the middle of a write left behind
   for (const n of names || []) if (/\.tmp$/.test(n)) require('fs').unlink(path.join(path.dirname(NV_SCAN_FILE), n), () => {});
 });
-// Said at start, so the log shows whether the boards, the Kalshi bet log, the Bet button's off switch, the
-// combos already made and the alerts already sent outlive a redeploy: they do only on a volume (/data).
+// Said at start, so the log shows whether the boards, the Kalshi bet log, the Bet button's off switch and the
+// combos already made outlive a redeploy: they do only on a volume (/data).
 const NV_STATE_KEPT = (() => {   // is the state directory on a disk of its own (a mounted volume), not the container's?
   try { const fsx = require('fs'); return !!NV_SCAN_FILE && fsx.statSync(path.dirname(NV_SCAN_FILE)).dev !== fsx.statSync('/').dev; } catch (_) { return false; }
 })();
@@ -782,7 +782,7 @@ function startNovigScan(league, wide, events, auto, before, full, who) {
     if (!live) return;
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
     else if (e.type === 'more') { B.total += e.add; if (e.players) B.players = e.players; }
-    else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); nvAlert(league, wide, e); }
+    else if (e.type === 'row') { B.done++; B.seen.add(e.key); if (keyed && KA.count()) e.via = acct.id; B.rows.set(e.key, e); nvBookNote(league, e); }
     // why a slip got no price, counted for the page (Max, 11-21: am I out of scans?)
     else if (e.type === 'miss') { B.done++; nvMiss(key, B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why = B.why || {}; B.why[w] = (B.why[w] || 0) + 1; }
     // A Kalshi row's Novig price, asked after the row is out (scan_kalshi.py's Novig thread).
@@ -912,7 +912,7 @@ function startKalshiGroup(name, wide, auto, who) {
       // filed without its board: a board's own rows carry none (the page keys a row by it only on a tab of several boards)
       const row = Object.assign({}, e); delete row.board;
       if (KA.count()) row.via = P.acct.id;   // whose key priced it (a Kalshi group)
-      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(bd, row); nvAlert(bd, wide, row);
+      B.done++; B.seen.add(row.key); B.rows.set(row.key, row); nvBookNote(bd, row);
     }
     else if (e.type === 'miss') { B.done++; nvMiss(keyOf(bd), B, e.key); const w = String(e.why || 'no reason given').slice(0, 120); B.why[w] = (B.why[w] || 0) + 1; }
     else if (e.type === 'novig') { const r = B.rows.get(e.key); if (r && e.set) { Object.assign(r, e.set); nvBookNote(bd, r); } }
@@ -1112,56 +1112,44 @@ function nvFlag(league, row) {
   const note = String(row.player || '').split(' + ').map(n => (O.league && O.league.maybe.get(nvKeyX(n))) || O.maybe.get(nvName(n))).find(Boolean);
   return note ? Object.assign({}, row, { gtd: note }) : row;
 }
-
-// Discord alerts (novigAlerts.js): while Auto-scan is on, every row a pass or
-// a refresh prices is offered to it, and it sends the ones worth a message. Nothing is priced
-// there and nothing is ever bet: a row carries its own fair value, EV and stake.
-// Wide-book passes and the Kalshi and DK boards don't alert.
-const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null });
-// One button for the page and for Discord (Max, 11-20): alerts go out only
-// while Auto-scan is on. With it off nothing is sent, a Fetch's or a
-// refresh's rows included.
-function nvAlert(league, wide, row) {
-  if (!nvAutoOn('novig') || wide || NV_OWN_SCRIPT[league]) return;
-  try {
-    NV_ALERTS.consider(league, nvFlag(league, row), { out: nvLong(league, row) || nvOut(league, row), game: nvGameName(league, row) });
-  } catch (e) { console.warn('Novig alert: ' + e.message); }
-}
-// The game a row is on, for a message's first line ("LAL @ NOP"; novigAlerts.js gameName): from Novig's
-// games as last read, else from the row itself (a Kalshi or Polymarket row's own game code). '' when neither says.
-const nvGameName = (league, row) => NV_ALERTS.gameName(row, (NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games);
-// The same for the Discord button, which can wait: when nothing at hand names the game (the server has
-// just restarted and Novig's games have not been read since), they are read first, for eight seconds at most.
-async function nvGameNameNow(league, row) {
-  const had = nvGameName(league, row);
-  if (had) return had;
-  const games = await new Promise(done => {
-    const t = setTimeout(() => done(null), 8000);
-    nvGames(NV_PY_LEAGUE(league), g => { clearTimeout(t); done(g); });
-  });
-  return NV_ALERTS.gameName(row, games || []);
-}
-{
-  const a = NV_ALERTS.status();
-  if (a.enabled && a.auto) console.log(`Novig alerts: on${a.dry ? ' (dry run: nothing is posted)' : a.webhook ? '' : ' but DISCORD_WEBHOOK_URL is not set'}; boards ${a.sports.join(', ')}; sent only while Auto-scan is on`);
-  else console.log(`Novig alerts: nothing is sent by itself (ALERTS_AUTO is not on); the page's Discord button posts${a.webhook ? '' : ' once DISCORD_WEBHOOK_URL is set'}`);
-}
-// POST /api/nba/novig-alert-test — one message marked TEST (the page's button
-// for it was taken off 11-19; the route is kept for a check by hand), with the numbers of the best row on the alert boards
-// when there is one. GET /api/nba/novig-alerts — the settings in force (never the webhook).
-app.get('/api/nba/novig-alerts', (req, res) => { if (nvBetsAuth(req, res)) res.json(NV_ALERTS.status()); });
-app.post('/api/nba/novig-alert-test', async (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
-  let best = null, board = null;
-  for (const lg of NV_ALERTS.S.sports) {
-    for (const r of ((NV_BOARDS.get(lg + ':0') || {}).rows || new Map()).values()) {
-      if ((!r.starts || r.starts > Date.now()) && (!best || r.ev > best.ev)) { best = r; board = lg; }
+// The game a row is on ("LAL @ NOP"), for the paper account's per-game limits: from Novig's games as last
+// read, else from the row itself (a Kalshi or Polymarket row's own game code). '' when neither says. In order:
+//   the row's own "game", if a pass ever puts one on it
+//   Novig's name for the row's event
+//   the row's "player" when that is the game (a slip on a game's lines: "TA&M @ TCU", "Arsenal v Chelsea")
+//   Kalshi's game code, "26DEC02LALNOP": the date, then the away team's code and the home team's run
+//     together, cut at the player's team (3 and 3 when his team is not in it and it is six letters)
+//   Polymarket's slug, "nba-den-phi-2026-12-02"
+//   Novig's one game with his team in its name that starts within three hours of the row
+const isGame = s => / v | @ /.test(String(s || ''));
+const KALSHI_CODE = { JAX: 'JAC', WSH: 'WAS' };   // the data's NFL code -> Kalshi's (scan_kalshi.NFL_TEAM, turned round)
+function nvGameOf(row, games) {
+  row = row || {};
+  if (isGame(row.game)) return String(row.game).trim();
+  const list = (Array.isArray(games) ? games : []).filter(g => g && g.name);
+  const byId = list.find(g => g.id && (g.id === row.event || g.id === row.id));
+  if (byId) return byId.name;
+  if (isGame(row.player)) return String(row.player).trim();
+  const ev = String(row.event || ''), team = String(row.team || '').trim().toUpperCase();
+  const k = /^\d{2}[A-Z]{3}\d{2}([A-Z0-9&]{4,})$/.exec(ev);
+  if (k) {
+    const tail = k[1], other = c => (c === 'JAC' ? 'JAX' : c);
+    for (const code of [team, KALSHI_CODE[team]].filter(Boolean)) {
+      if (tail.length > code.length && tail.startsWith(code)) return `${team} @ ${other(tail.slice(code.length))}`;
+      if (tail.length > code.length && tail.endsWith(code)) return `${other(tail.slice(0, -code.length))} @ ${team}`;
     }
+    if (tail.length === 6) return `${tail.slice(0, 3)} @ ${tail.slice(3)}`;
   }
-  try {
-    res.json(await NV_ALERTS.test(board, best, best ? await nvGameNameNow(board, best) : ''));
-  } catch (e) { res.status(502).json({ error: e.message }); }
-});
+  const p = /^[a-z0-9]+-([a-z0-9]+)-([a-z0-9]+)-\d{4}-\d{2}-\d{2}$/.exec(ev);
+  if (p) return `${p[1].toUpperCase()} @ ${p[2].toUpperCase()}`;
+  if (team && row.starts) {
+    const near = list.filter(g => Math.abs(g.starts - row.starts) < 3 * 3600e3 &&
+      String(g.name).split(/ @ | v /).some(t => t.trim().toUpperCase() === team));
+    if (near.length === 1) return near[0].name;
+  }
+  return '';
+}
+const nvGameName = (league, row) => nvGameOf(row, (NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games);
 
 // Auto-scan: while switched on (the page's Auto-scan button), the server runs
 // whole-board passes of NBA, NBA Team, NFL, CBB, CFB and soccer one after another, with or
@@ -1314,10 +1302,7 @@ try {
   if (nvAnyAuto()) console.log('Novig auto-scan: still on from before the restart (' + NV_AUTO_BOOKS.filter(nvAutoOn).join(', ') + ')');
 } catch (_) { /* it was off */ }
 // The Auto-scan button is the only thing that starts passes by itself (Max,
-// 11-20). The alert job used to keep its boards priced with Auto-scan off
-// (11-19): the page showed boards scanning with the button off, and those
-// passes asked Novig for the slips Max was about to build in the app. Alerts
-// go out only while Auto-scan is on (nvAlert).
+// 11-20).
 // A pass Compare's Fetch stopped, to start again once Compare's pass on that book is done (Max, 12-4: "if I hit fetch
 // nba, I want all 4 to stop what they are doing and do nba, then go back to what they were doing"). By book, the most
 // recently stopped first: { group, wide, auto } (a Kalshi or Polymarket tab) or { args } (startNovigScan's), with key.
@@ -2046,7 +2031,7 @@ app.post('/api/nba/synth-fetch', (req, res) => {
 const NV_ALL_BOARDS = ['nba', 'nfl', 'nhl', 'soccer', 'cbb', 'cfb', 'kalshinbaall', 'kalshinfl', 'kalshinflline', 'kalshinfltri', 'kalshinflq1', 'kalshicbb', 'kalshicfb'];   // DK NBA's tab was removed 11-18
 
 // GET /n/<outcome id,outcome id,...> — a slip's link into Novig, for the
-// scanner's rows (and for alerts sent off the page). Novig's own app routes
+// scanner's rows. Novig's own app routes
 // /events/<outcome ids> to the board with those legs on the slip (read from
 // its web bundle 11-16: path 'events/:orderslip_outcomes?/:partner_id?/:amount?',
 // link prefixes novigapp:// and novig.onelink.me/JHQQ). A computer goes
@@ -2288,7 +2273,6 @@ function nvRequote(league, wide, key, cb, acct, rowIn) {
     if (B && B.rows.has(r.key)) { if (KA.count() && PE) r.via = (nvPoly(league) ? PE.p : PE.k).id; B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
     else { const g = NV_GONE.get(`${league}:${wide ? 1 : 0}|${r.key}`); if (g) g.row = r; }
     nvBookNote(league, r);
-    nvAlert(league, wide, r);
     finish(null, r);
   });
   proc.stdin.on('error', () => {});
@@ -5956,33 +5940,6 @@ app.post('/api/nba/rescan', (req, res) => {
 });
 
 
-
-// POST /api/nba/novig-push { league, wide, key } — the Discord button on a slip (Max, 11-30: a "push to
-// Discord" button on Novig and Kalshi). The row as the board has it now goes to the alerts' channel as one
-// message, whatever its EV and whether or not alerts are on. Nothing is priced and nothing is bet. A Kalshi
-// or ProphetX row needs the Kalshi passcode too, as everything else on those boards does. The message names
-// the row's game on every board (Max, 12-2: the bot that grades the channel could not tell which game).
-app.post('/api/nba/novig-push', async (req, res) => {
-  if (!nvBetsAuth(req, res)) return;
-  const { league, wide, key } = req.body || {};
-  if ((nvKalshi(league) || nvKGated(league)) && !nvKalshiAuth(req, res)) return;
-  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
-  if (!row) return res.status(404).json({ error: 'not on the board now' });
-  // book: another of the four's price for the same slip (the Compare tab's best; Max, 12-3: "needs to pick the right
-  // book and odds"): its last price, with what its link needs, and the EV and quarter Kelly at that price
-  let post = nvFlag(league, row);
-  const bk = (req.body || {}).book;
-  if (bk && NV_BOOKS4.includes(bk) && bk !== nvBook4(league)) {
-    const e = nvBooksOf(league, row, true)[bk], p = row.j > 0 && row.j < 1 ? row.j : row.fair_x > 1 ? 1 / row.fair_x : null;
-    if (!e || !(e.x > 1) || !p) return res.status(409).json({ error: `no ${bk} price for this slip to post` });
-    const ids = Array.isArray(e.ids) && e.ids.length === (row.legs || []).length ? e.ids : null;
-    post = Object.assign({}, post, { book: bk, slip_x: e.x, ev: p * e.x - 1, qk: Math.max(0, (p * (e.x - 1) - (1 - p)) / (e.x - 1)) * 25,
-      combo: e.combo, url: e.url, at: e.at / 1000, legs: ids ? row.legs.map((L, i) => Object.assign({}, L, { id: ids[i] })) : row.legs });
-  }
-  try {
-    res.json(await NV_ALERTS.push(league, post, await nvGameNameNow(league, row)));
-  } catch (e) { res.status(502).json({ error: e.message }); }
-});
 
 // ProphetX relay (temporary, 12-2): the read-only event and market lists of ProphetX's Trading API, asked with
 // PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, for building the ProphetX board. GET only; four paths; behind a

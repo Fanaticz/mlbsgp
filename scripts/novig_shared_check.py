@@ -113,8 +113,27 @@ pairs = {tuple(sorted(L["stat"] for L in c["legs"])) for c in cands if nba_build
 ok(("ast", "pts") in pairs or ("ast", "reb") in pairs, f"Points + Assists / Rebounds + Assists are pairs again ({sorted(pairs)})")
 ok(all(c["r"] >= 0.15 - 1e-9 for c in cands if nba_builds.tag(c) == "pairs"), "every pair at r 0.15 or better")
 tri = [c for c in cands if len(c["legs"]) == 3]
-ok(all(any(L["stat"] == "pts" for L in c["legs"]) for c in tri), "three legs: points always one of them")
-ok(all(c.get("tri_fix") == K.TRI_FIX for c in tri), "three legs carry TRI_FIX for the refresh")
+ok(bool(tri), f"three of his own built ({len(tri)})")
+ok(all(c.get("tri_fix") == K.TRI_FIX for c in tri if c.get("rs")), "three legs on the pair r's carry TRI_FIX for the refresh")
+td = [c for c in tri if c.get("td")]
+ok(bool(td) and all(sorted(L["stat"] for L in c["legs"]) == ["ast", "pts", "reb"] for c in td)
+   and all(L["line"] == 9.5 for c in td for L in c["legs"] if L["stat"] != "pts"), f"triple-doubles: 10+ rebounds, 10+ assists and points ({len(td)})")
+tens = [c for c in cands if c.get("ten")]
+ok(all(len(c["legs"]) == 2 and all(L["line"] == 9.5 for L in c["legs"]) for c in tens), f"10+ / 10+ slips on the 10+ lines ({len(tens)})")
+ok(nba_builds.PTS_FLOOR_LINE["novig"] == 6.5 and nba_builds.PTS_FLOOR_LINE["kalshi"] == 9.5, "the points floor: 7+ on Novig, 10+ on Kalshi")
+ok("novig" not in nba_builds.CAPPED and "prophetx" not in nba_builds.CAPPED and "polymarket" in nba_builds.CAPPED, "no cap on Novig and ProphetX")
+K.BOOK_OF_EV = "novig"
+b = K.board_opts(K.parser().parse_args(["--league", "nba"]), "nba")
+K.BOOK_OF_EV = "kalshi"
+ok(b.max == 0 and K.board_opts(K.parser().parse_args(["--league", "nba"]), "nba").max == 600, "board caps: none on Novig, Kalshi's 600")
+# the stars: three legs whatever the points line (a star below --tri-pts)
+nba_builds.STARS, K.STAR_KEYS = (B_["name"],), {novig.norm(B_["name"])}
+low = argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, unders=True, mates=True)
+saved = K.parser
+K.parser = lambda: (lambda ap: (ap.set_defaults(tri_pts=99.0), ap)[1])(saved())
+star = [c for c in scan.shared_nba(low)[0] if len(c["legs"]) == 3 and not c.get("td")]
+K.parser = saved
+ok(star and {c["player"] for c in star} == {B_["name"]}, f"a star gets three of his own below --tri-pts ({len(star)})")
 ok(all(c["label"] == " · ".join(((n + " ") if n else "") + scan.leg_text(L) for n, L in zip([x.split(" ", 1)[-1] for x in c["player"].split(" + ")] if " + " in c["player"] else ["", "", ""], c["legs"])) for c in cands), "labels in Novig's words (13+ PTS · 2+ 3PM, Jokic U28.5 PTS)")
 ok(len({c["key"] for c in cands}) == len(cands), "no slip twice")
 ok(K.BOOK_OF_EV == "kalshi" and K.kalshi_props is not None, "the shared module is as it was after the pass")

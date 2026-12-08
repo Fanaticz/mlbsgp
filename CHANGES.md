@@ -1,5 +1,50 @@
 # Changes
 
+## 2026-12-08 session (Novig and ProphetX at 7+ points; the stars back; nothing capped on Novig; Discord alerts deleted)
+
+(Max, 12-8: "I think for Novig, we can remove the 10 floor. Maybe 7. Same for PX. You can't on poly and Kalshi. Add
+the stars back in. I don't want to lose any combos. Just might have to limit builds on poly. We don't do alerts
+anymore. Delete")
+
+Builds (`scan_kalshi.py`, `nba_builds.py`; every book that runs the shared NBA builders):
+- **Points floor per book.** `nba_builds.PTS_FLOOR_LINE`: Novig and ProphetX 6.5 (7+ points), Kalshi and Polymarket
+  9.5 (10+, the lowest those two list). `ten_plus()` takes the line; `candidates()` passes the book's.
+- **Stars.** `nba_builds.STARS` (Luka, Curry, Wembanyama, SGA, Ty Jerome, Tatum, Jokic) get every three-of-his-own
+  slip even under `--tri-pts`. Three-leg slips no longer need points as one leg, and `--tri-r` defaults to -1 (no r
+  floor), as Novig's old `star_triples` did.
+- **Combos Novig had that the shared code didn't:** `ten_rows()` adds the build-your-own 10+/10+ pairs (points,
+  rebounds, assists at 9.5, held to the double-double market as Novig's `dd_hold` did) and the triple-double as three
+  10+ legs (`td`, tier 4). `line_leg()` prices one exact line off every book (`scan.two_books`), else shifts the
+  nearest. `leg_of()` is `pick_leg`'s old tail, shared by both.
+- **No cap on Novig or ProphetX.** `nba_builds.CAPPED` = Kalshi, Polymarket. `board_opts()` (the per-board `--max`
+  options, now a function of its own, with `parser()`) sets max, dd_max and nest_max to 0 on any other book: every
+  slip built is asked. Kalshi and Polymarket keep their caps ("might have to limit builds on poly").
+- Slips are deduped by key after the leg floor (a 10+/10+ can also come out of PAIRS).
+
+Discord alerts deleted:
+- Gone: `novigAlerts.js`, `slip_image.py`, `fonts/` (only `slip_image.py` used them), `scripts/novig_alerts_check.js`,
+  Pillow from `requirements.txt`.
+- `server.js`: the require, `NV_ALERTS`, `nvAlert()` and its calls, the boot lines about `DISCORD_WEBHOOK_URL`, and
+  the routes `GET /api/nba/novig-alerts`, `POST /api/nba/novig-alert-test`, `POST /api/nba/novig-push`. The paper
+  account still names a slip's game for its per-game limit: `novigAlerts.gameName` moved into `server.js` as
+  `nvGameOf()`, the same code. The `/k/<ticker>` redirect stays for links in messages already sent.
+- Pages: the Discord button on each board slip (`nba_scan.html`, its space on the button line now sized for ↻
+  alone) and on Compare (`best.html`); the alerts sentence on Auto-scan (`scanner.html`).
+- `DISCORD_WEBHOOK_URL: ''` out of seven check scripts' env; CLAUDE.md, LOCAL_RUN.md, PROJECT_OVERVIEW.md updated.
+
+**Checked:** `python3 scripts/novig_shared_check.py` (ALL NOVIG SHARED CHECKS PASS: 7+ floor on Novig, a star under
+`tri_pts` gets trios, triple-doubles and a 10+/10+ built, `board_opts` max 0 on Novig and 600 on Kalshi),
+`nba_feed_check`, `nba_unders_check`, `nba_builds.py --check`, `kalshi_shard_check`, `leg_fair_check.py`,
+`poly_week_check`, `scan_hold_check`, `books_busy_check`, `leg_refresh_check`, py_compile on every script;
+`node --check server.js`, `kalshi_group_e2e`, `kalshi_group_check`, `bet_books_e2e`, `leg_fair_e2e`,
+`poly_adopt_e2e`, `fetch_pm_check`, `compare_switch_check`, `kalshi_wife_check`, `paper_check` (no database part),
+`synth_check`.
+
+**Not checked:** any live book. The 7+ floor and no-cap on Novig make a pass ask more quotes (about one a second),
+so a Novig NBA pass runs longer. `nvGameOf` (moved code) is run by no check. Novig still keeps the shared +700 max
+fair and the 30% leg floor; old Novig NBA had neither on its 10+/10+ legs. ProphetX's NBA board still runs its own
+builder (`scan_prophetx.candidates`), so its 7+ floor comes with the next change, which moves it onto the shared one.
+
 ## 2026-12-08 session (one set of slip rules for every book: Novig's NBA on the shared builders; Ladder boards out)
 
 (Max, 12-8: "What does 'Kalshi scanner' code mean? Isn't it all one big code. Don't want to use different code for
