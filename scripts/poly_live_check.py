@@ -299,7 +299,10 @@ json.dump({"at": 0, "legs": {"nba|o|x": {"sport": "nba", "polymarket": {"id": "n
                              "nba|lebron james|pts|24.5": {"sport": "nba", "polymarket": {"id": "nba-lebron-pts-25", "yes": True}}}},
           open(os.path.join(d3, "leg_watch.json"), "w"))
 w1 = PL.wanted(d3)
-got = PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0, want=w1)
+every = {}
+got = PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0, want=w1, every=every)
+ok("player2" in every.get("nba", {}) and "14.5" in every["nba"].get("player1", {}).get("pts", []) and "cbb" not in every,
+   "every open prop line read is listed (`every`), watched or not: what scan_books.off_ladder reads")
 watched = {s for v in got.values() for s in v[0]}
 ok(watched == {"nba-p1-pts-15", "nfl-kelce-rec-5", "nba-spread", "nba-lebron-pts-25"},
    f"Novig's line, Kalshi's line and the boards' legs, nothing else: {sorted(watched)}")

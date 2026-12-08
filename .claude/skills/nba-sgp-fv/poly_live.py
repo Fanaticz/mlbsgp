@@ -32,7 +32,10 @@ written whole to a temp name and renamed:
   polymarket_live.json           {"book": "polymarket", "gen", "index", "at" (s), "state", "why", "n",
                                   "m": {market slug: [bid, ask, size, changed ms]}}   every second
   polymarket_live_index.<gen>.json  {"gen", "props": {sport: {novig.norm(name): {stat: {line: slug}}}},
+                                  "lines": {sport: {novig.norm(name): {stat: [line, ...]}}},
                                   "starts": {slug: starts ms}}   a new one when the market list changes
+                                 "props" holds the watched markets; "lines" every open prop line read, watched or
+                                 not (scan_books.off_ladder: a Fetch PM is not asked for a line Polymarket lacks)
   polymarket_live_status.json    polymarket_live.json without "m", for the server's Scanner page
 """
 import base64
@@ -161,10 +164,12 @@ def wanted(d):
     return {"props": props if seen else None, "slugs": slugs, "sports": sports}
 
 
-def listing(leagues, gap=None, want=None):
+def listing(leagues, gap=None, want=None, every=None):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
     that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh.
-    `want` (wanted()): only the markets a fair value can use; None: every market of the types the scanners read."""
+    `want` (wanted()): only the markets a fair value can use; None: every market of the types the scanners read.
+    `every` (a dict): filled with {league: {name: {stat: [line, ...]}}}, every open prop line read, watched or not, for
+    scan_books.off_ladder (Max, 12-8: a Fetch PM is turned down at once for a line Polymarket doesn't list)."""
     out = {}
     wp, ws = (want or {}).get("props"), (want or {}).get("slugs")
     for lg in leagues:
@@ -181,7 +186,7 @@ def listing(leagues, gap=None, want=None):
             print(f"poly_live: Polymarket's {lg} games could not be read: {_said(e)}", file=sys.stderr, flush=True)
             continue
         props, kinds = PROPS.get(lg, {}), LINES.get(lg, {})
-        watch, idx, starts = {}, {}, {}
+        watch, idx, starts, seen = {}, {}, {}, {}
         for st, slug, e in evs:   # (soonest first: a line on two games keeps the sooner, as poly_props does)
             for m in e.get("markets") or []:
                 t, s = m.get("sportsMarketType"), m.get("slug")
@@ -196,6 +201,7 @@ def listing(leagues, gap=None, want=None):
                         continue
                     if not name:
                         continue
+                    seen.setdefault(name, {}).setdefault(stat, set()).add(line)
                     if wp is not None and (lg, name, stat, line) not in wp and not board:
                         continue   # (neither Novig nor Kalshi has this line: it never joins a fair value)
                     idx.setdefault(name, {}).setdefault(stat, {}).setdefault(line, s)
@@ -203,6 +209,8 @@ def listing(leagues, gap=None, want=None):
                     continue   # (a game line no board holds)
                 watch[s], starts[s] = lg, st
         out[lg] = (watch, idx, starts)
+        if every is not None and lg in PROPS:
+            every[lg] = {n: {k: sorted(v, key=float) for k, v in by.items()} for n, by in seen.items()}
     return out
 
 
@@ -226,6 +234,7 @@ class Feed:
         self.lock, self.stop = threading.Lock(), threading.Event()
         self.watch = {}       # slug -> league, the markets watched
         self.props = {s: {} for s in SPORTS}
+        self.lines = {s: {} for s in SPORTS}   # every open prop line read (listing's `every`), watched or not
         self.starts = {}      # slug -> starts ms
         self.books = {}       # slug -> [bid, ask, size, changed ms], the markets with a book now
         self.bad = {}         # slug -> when its subscribe was refused alone
@@ -268,7 +277,8 @@ class Feed:
         """A new index generation; the two before it kept a while for a reader still on one, older ones removed."""
         with self.lock:
             gen = self.gen + 1
-            obj = {"gen": gen, "at": round(time.time(), 3), "props": self.props, "starts": dict(self.starts)}
+            obj = {"gen": gen, "at": round(time.time(), 3), "props": self.props, "lines": self.lines,
+                   "starts": dict(self.starts)}
             self._write(f"{BOOK}_live_index.{gen}.json", obj)
             self.gen, self.dirty = gen, True
         for f in glob.glob(self.path(f"{BOOK}_live_index.*.json")):
@@ -312,7 +322,9 @@ class Feed:
         loop never waits on them; the main loop takes the answer (relist) when it comes."""
         def go():
             try:
-                got = listing(self.leagues, want=wanted(self.dir))
+                every = {}
+                got = listing(self.leagues, want=wanted(self.dir), every=every)
+                got = dict(got, **{"~every": every})
             except Exception as e:  # noqa: BLE001  (a listing that broke: the markets stay as they were)
                 print(f"poly_live: the games could not be read: {e}", file=sys.stderr, flush=True)
                 got = {}
@@ -323,8 +335,12 @@ class Feed:
 
     def relist(self, got=None):
         """Read the games again. A league not read keeps what was watched for it. A new index when the list changed."""
-        got = listing(self.leagues, want=wanted(self.dir)) if got is None else got
+        if got is None:
+            every = {}
+            got = dict(listing(self.leagues, want=wanted(self.dir), every=every), **{"~every": every})
+        every = got.get("~every") or {}
         watch, props, starts, missed = {}, {s: {} for s in SPORTS}, {}, []
+        lines = {s: {} for s in SPORTS}
         with self.lock:
             for lg in self.leagues:
                 if got.get(lg) is None:
@@ -334,15 +350,17 @@ class Feed:
                             watch[s], starts[s] = lg, self.starts.get(s)
                     if lg in PROPS:
                         props[lg] = self.props.get(lg, {})
+                        lines[lg] = self.lines.get(lg, {})
                     continue
                 w, idx, st = got[lg]
                 watch.update(w)
                 starts.update(st)
                 if lg in PROPS:
                     props[lg] = idx
-            changed = watch != self.watch or props != self.props or starts != self.starts
+                    lines[lg] = every.get(lg, {})
+            changed = watch != self.watch or props != self.props or starts != self.starts or lines != self.lines
             added, dropped = len(set(watch) - set(self.watch)), len(set(self.watch) - set(watch))
-            self.watch, self.props, self.starts = watch, props, starts
+            self.watch, self.props, self.starts, self.lines = watch, props, starts, lines
             for s in [s for s in self.books if s not in watch]:
                 self.books.pop(s)
             self.list_why = f"Polymarket's {', '.join(missed)} games could not be read; kept as they were" if missed else None

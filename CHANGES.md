@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-08 session (Fetch PM: Kalshi's and Polymarket's quick no for every prop, NBA and NFL)
+
+(Max, 12-8, after the NBA points rule below: "Do the same for everyone for those 2. Not just nba"; then, on "Polymarket's
+other stats: still asked as before": "This sounds like we took a short cut somewhere?")
+
+- `off_ladder` in `scan_books.py` now checks every prop leg Kalshi or Polymarket is asked for, NBA and NFL, the stack's
+  other player too ("Kelce 7+ receptions" on a Mahomes slip). Each book is checked off its own live feed's index
+  (`_feed_props`, `_feed_who`), where the feed is fresh; with none, the book is asked as before. The NBA points rule
+  (5 apart) stays. Game lines are in neither index: asked as before. Other leagues were already turned down at once
+  (`need`).
+- Yes, it was a short cut. `poly_live.listing` reads every Polymarket game every two minutes, but its index kept only
+  the lines it watches (those Novig or Kalshi also list, `wanted`). So it could not show that a line was missing. Now
+  `listing(..., every=)` also gives every open prop line it read. `LiveWS.relist` keeps that as `self.lines`, and the
+  index file gets it as `"lines": {sport: {name: {stat: [line, ...]}}}`. What is watched is unchanged. An index written
+  before this has no "lines": Polymarket is asked as before until the feed relists.
+- A player's lines from two games (the feed lists a few days ahead) are merged in "lines". At worst a line from his
+  next game lets the book be asked, as before; it never turns one down.
+
+**Checked**: `scripts/books_ladder_check.py` (new; stand-in feed files: NBA and NFL, a stack's other player, a stale
+feed, an index with no "lines", no feeds): PASS. `poly_live_check.py` (a new case: `every` lists an unwatched player's
+lines), `kalshi_live_check.py`, `leg_refresh_check.py`, `leg_fair_check.py`, `leg_fair_e2e.js`, `fetch_pm_check.js`:
+PASS; earlier this session `books_busy_check.py`, `poly_adopt_e2e.js`, `nfl_compare_e2e.js` passed on the first part of
+this; `py_compile`. **Not checked**: the feeds against Polymarket and Kalshi themselves, or a Fetch PM's time on the phone.
+
 ## 2026-12-08 session (Fetch PM: an NBA leg off Kalshi's and Polymarket's ladder is not asked)
 
 (Max, 12-8, Fetch PM on a ProphetX slip, Stephon Castle 17+ PTS · 2+ 3PM: "Fetch pm took a really long time. Also, skip

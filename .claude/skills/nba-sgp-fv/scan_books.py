@@ -331,34 +331,59 @@ def on_novig(row, own, gen, find):
 # Kalshi's and Polymarket's NBA points are milestones 5 apart (10+, 15+, 20+: scan_polymarket's docstring). A slip
 # with a leg off that ladder is not asked of them (Max, 12-8, Castle 17+ PTS · 2+ 3PM: "Fetch pm took a really long time.
 # Also, skip ask for nba if it doesn't fall on 10/15 etc"): each book's whole list of props was read, seconds of it, to
-# find no 17+ there. Kalshi's other stats are checked off its live feed's index, where that is fresh: it lists every
-# open line of the player's game. Polymarket's feed keeps only the lines Novig or Kalshi also have, so it can't say
-# a line is missing.
-STEP = {"pts": 5}
+# find no 17+ there. Then (Max, 12-8: "Do the same for everyone for those 2. Not just nba") every prop the two books are
+# asked for, NBA and NFL, the stack's other player too, is checked off the live feeds' indexes (live_books), where
+# they are fresh. Kalshi's lists every open line of a player's game. Polymarket's "lines" lists every open prop line
+# its feed read (poly_live.listing reads every game every two minutes), watched or not. A line missing from either,
+# on a stat the book has for that player, isn't on the book. Game lines are in neither index: asked as before.
+STEP = {("nba", "pts"): 5}
+
+
+def _feed_props(src, sport):
+    """{novig.norm(name): {stat: lines}} off a fresh live feed's index, or None: Kalshi's "props", Polymarket's "lines"
+    (an index written before "lines" was: None, and Polymarket is asked as before)."""
+    try:
+        import live_books as LB
+        b = LB._live(src)
+        ix = LB._index(src, b) if b else None
+    except Exception:  # noqa: BLE001  the feed is a shortcut; without it the book is asked as before
+        return None
+    got = ((ix or {}).get("lines" if src == "polymarket" else "props") or {}).get(sport) if isinstance(ix, dict) else None
+    return got if isinstance(got, dict) else None
+
+
+def _feed_who(props, row, w):
+    """The player's {stat: {line: id}} in a feed's props: the row's player, else the one whose name ends in w (none where
+    two do). Where it finds nobody, or another player, the real one isn't on the book's index: the book has no line for
+    him either way."""
+    if not props:
+        return None
+    if w is None:
+        return props.get(novig.norm(str(row.get("player") or "")))
+    k = novig.norm(w)
+    hits = [v for n, v in props.items() if n.endswith(k)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def off_ladder(gen, row, book):
-    """Raise No at once where an NBA prop leg is on a line this book does not list: by STEP, or (Kalshi) by its live
-    feed's index when that has the player's stat (live_books). Nothing is read over the network here."""
-    if not gen or any(g[0] != "prop" or g[1] is not None for g in gen) or prop_stats(gen) & set(NFL_PROPS):
+    """Raise No at once where a prop leg is on a line this book does not list: by STEP, or by the book's live feed's
+    index as above. Nothing is read over the network here."""
+    sport = "nfl" if prop_stats(gen or []) & set(NFL_PROPS) else "nba"   # (the two leagues' stat codes are apart)
+    props = [g for g in (gen or []) if g[0] == "prop"]
+    if not props:
         return
-    ix = None
-    if book == "kalshi":
-        try:
-            import live_books as LB
-            b = LB._live(book)
-            ix = LB._index(book, b) if b else None
-        except Exception:  # noqa: BLE001  the feed is a shortcut; without it the book is asked as before
-            ix = None
-    mine = ((ix or {}).get("props") or {}).get("nba", {}).get(novig.norm(str(row.get("player") or ""))) if isinstance(ix, dict) else None
-    for (_, _, s, line, _), L in zip(gen, row["legs"]):
-        n = line + 0.5
-        step = STEP.get(s)
+    feed = _feed_props(book, sport)
+    for g, L in zip(gen, row["legs"]):
+        if g[0] != "prop":
+            continue
+        _, w, s, line, _ = g
+        n, step, ln = line + 0.5, STEP.get((sport, s)), str(float(line))
         off = bool(step) and abs(n - round(n)) < 1e-6 and round(n) % step != 0
-        if not off and isinstance(mine, dict) and isinstance(mine.get(s), dict) and mine[s]:
-            off = str(float(line)) not in mine[s]
+        have = (_feed_who(feed, row, w) or {}).get(s)
+        if not off and isinstance(have, (dict, list)) and have:
+            off = ln not in have
         if off:
-            raise No(f"{NAME[book]} does not list {words(L)}")
+            raise No(f"{NAME[book]} does not list {(w + ' ') if w else ''}{words(L)}")
 
 
 def on_kalshi(row, own, gen, find):
