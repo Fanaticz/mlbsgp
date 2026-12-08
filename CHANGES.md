@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-08 session (the ticket draws no scroll bar)
+
+(Max, 12-8, with a picture of the Novig tab's ticket: "i dont think this needs a scroll bar".)
+
+- `public/nba_scan.html` (all four book tabs): the ticket pane (`body.split #ticket`) draws no scroll bar. A ticket
+  taller than the window still scrolls with the wheel or a finger. Compare's ticket takes the same rule with its redesign.
+
+**Checked:** `node scripts/tab_line_cards_check.js`. **Not checked:** Max's browser; why his ticket overflowed by a
+few pixels when it looked to fit.
+
 ## 2026-12-08 session (the Min EV box shows "-99" whole)
 
 (Max, 12-8, with a picture of the Novig tab: "-99 gets cut off. that is odd".)
