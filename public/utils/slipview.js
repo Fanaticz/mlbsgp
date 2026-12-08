@@ -59,6 +59,8 @@ function belowLine(low, shown) {
 // The legs, one line each: the leg, its fair value, and the sportsbooks' price with their logos (utils/legbooks.js),
 // each number labelled ("fair -111", "books -103": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket)
 // are not shown as logos. Where the books and the exchanges are over 3 points apart, the reason in words, not a ⚠.
+// o: { name(L), the leg's words; fair(L), the html of its number in place of "fair -111" (My bets: its fair when bet →
+// now) }.
 const LEG_WHY = { why: "3+ pts apart: priced at the lower", whyShift: "no book posts this line: priced at the lower" };
 function legList(legs, o) {
   o = o || {};
@@ -66,7 +68,7 @@ function legList(legs, o) {
   const rows = [...(legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => {
     const how = [L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "", L.books ? esc(L.books) : ""].filter(Boolean).join(" · ");
     const bk = window.legBooks ? window.legBooks(L, Object.assign({ bare: true }, LEG_WHY)) : "";
-    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf"><small class="lbl">fair</small> <b>${am(L.fair)}</b></span><span class="tlb">${bk}</span></div>`;
+    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}</span><span class="tlb">${bk}</span></div>`;
   }).join("");
   return rows ? `<div class="tlegs">${rows}</div>` : "";
 }

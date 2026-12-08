@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-08 session (Synth, Auto-scan, My bets, Bet history, Paper and the Kalshi group page on the shared look)
+
+(Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."; "keep going on original ask".) What each page
+does, asks and shows is unchanged; they now use the book tabs' pieces in place of their own copies.
+
+- New `public/utils/bar.css`: the Min EV box (`#minevl`, out of `nba_scan.html` and `best.html`), a page header
+  (`.pghead`), a toolbar (`.tbar`, `.toggle`, `.tbr`) and the plain outline button (`.tbtn`; `.main`, `.stop` and
+  `.on` amber for a run under way or a switch on, `.bad`, `.sm`). **A slip of this session:** the entry two below
+  (`e7f3e6f`) pushed `nba_scan.html` already linking this file before the file was pushed; for a few minutes the tabs'
+  Min EV box had no style on `main`. `fdcc54f` added the file.
+- `public/utils/fmt.js`: `amp`, `pctOr`, `cents` / `scents`, `dol` / `sdol`, which My bets, Bet history and Paper each
+  had a copy of. `public/utils/slipview.js` `legList` takes `o.fair(L)` (My bets: "fair +100 → −108").
+- `synth.html`: its own `esc`, `pct`, `amx`, `ago`, `money`, logo markup and toolbar styles gone. Fetch buttons are
+  outlines; a price's age reads "6m ago" and is amber over 30 minutes; "Min EV %" reads "Min EV". Fixed: on a phone
+  the synth box spanned half the row.
+- `scanner.html`: shared header, logos, `ago` ("12m ago"). Left as it was: a board's age is amber at 20 minutes, not
+  30; the sport chips and Auto are green when on.
+- `open_bets.html`: its own formatters gone; buttons are outlines (Connect and Open were filled amber); book logos
+  for the coloured tags; a bet's legs drawn by `legList`; the warning sign is the words "FV off".
+- `bet_review.html`, `paper.html`, `kalshi_group.html`: shared header, logos, outline buttons, tabular numbers.
+  Fixed: Paper's By book and sport table and the group's members table were clipped on a phone; each scrolls in its box.
+- Not done: the Ladder (`nba_scan.html?ladders`, hidden since 12-4) still draws the old table rows. `index.html`, the
+  tab bar, keeps its own palette and font.
+
+**Checked:** the four tabs' HTML at 1280 and 390px, and every element's computed style on the tabs and Compare at
+1440px and phone width, the same before and after (by the change's author). In a clean copy of `main` plus this:
+`synth_check`, `bet_books_e2e`, `pikkit_sync_check`, `paper_check`, `kalshi_group_e2e`, `kalshi_group_check`,
+`tab_line_cards_check`, `flag_carry_check`, `compare_switch_check`, `compare_unders_check`, `fetch_pm_check`,
+`leg_refresh_e2e`, `novig_live_server_check`, `bet_refused_check`, `poly_adopt_e2e`: all pass, none edited. Pictures
+of the six pages before and after at 1440px and 390px on made-up data; none scrolls sideways.
+**Not checked:** the live server and real data; the lock screens and the Pikkit connect panel; the group's join and
+member views; Safari or a real phone.
+
 ## 2026-12-08 session (a bet whose slip is not priced now is not drawn on the book tabs)
 
 (Max, 12-8: "I don't think I care to show my slips if they aren't priced out. It clogs up the board".)

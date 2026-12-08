@@ -5,28 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>Kalshi group</title>
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
   /* The Kalshi group (docs/kalshi_group_plan.md): the owner's members and invites, a member's own key, the join form. */
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   main { max-width:720px; margin:0 auto; padding:16px 18px 40px; }
-  h1 { margin:0 0 4px; font-size:18px; }
+  h1 { margin:0 0 4px; font-size:22px; }
   h2 { margin:22px 0 8px; font-size:15px; }
   .sub, .muted { color:var(--muted); font-size:12.5px; }
-  a { color:var(--accent); }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
+  a { color:var(--accent); text-decoration:none; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; overflow-x:auto; }   /* (the members table moves sideways in its card on a phone, never the page) */
   label { display:block; margin:10px 0 4px; font-size:12.5px; color:var(--muted); }
   input[type=text], input[type=password], textarea { width:100%; background:var(--row); color:var(--txt); border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; }
   textarea { min-height:110px; font:12px/1.35 ui-monospace,Menlo,monospace; }
-  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 14px; font-size:13px; cursor:pointer; margin-top:10px; }
-  button.quiet { background:transparent; color:var(--muted); border:1px solid var(--line); font-weight:400; }
-  button.bad { background:transparent; color:var(--neg); border:1px solid var(--neg); font-weight:400; }
-  button:disabled { opacity:.5; cursor:default; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  /* every button a neutral outline, as on the book tabs (utils/bar.css .tbtn); Remove and Leave in red */
+  button { background:none; border:1px solid var(--line); color:var(--txt); font-weight:600; border-radius:8px; height:36px; padding:0 14px; font-size:13px; font-family:inherit; cursor:pointer; margin-top:10px; }
+  button:hover { border-color:var(--muted); }
+  button.quiet { color:var(--muted); font-weight:500; }
+  button.bad { color:var(--neg); border-color:var(--neg); font-weight:500; }
+  button:disabled { opacity:.55; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; white-space:nowrap; }
+  th.n, td.n { text-align:right; }
   th { color:var(--muted); font-weight:500; font-size:12px; }
-  td button { margin:0; padding:3px 9px; font-size:12px; }
+  td label { display:inline; margin:0; color:inherit; font-size:inherit; }   /* the owner's In pool switch, on its row's line */
+  td button { margin:0; height:26px; padding:0 9px; font-size:12px; }
   .ok { color:var(--pos); } .no { color:var(--neg); }
   .msg { margin-top:10px; font-size:13px; }
   .msg.err { color:var(--neg); } .msg.good { color:var(--pos); }
@@ -134,11 +139,11 @@ async function ownerPage(me) {
     <td class="${m.keyOk ? "ok" : "no"}">${m.keyOk ? "OK" : "can’t read"}</td>
     <td>${m.polyOk ? `<span class="ok">yes</span>` : `<span class="muted">no</span>`}</td>
     <td>${own ? `<label title="Off: Kalshi scans and price asks run on the members’ keys only. Your bets stay on your own key."><input type="checkbox" id="opool" ${m.pool ? "checked" : ""} /> ${m.pool ? "yes" : m.pooled ? "no (in until a member’s key is)" : "no"}</label>` : m.pool ? "yes" : `<span class="muted">no</span>`}</td>
-    <td>${num(m.created)} / ${num(cap)}</td>
+    <td class="n">${num(m.created)} / ${num(cap)}</td>
     <td>${own ? "" : day(m.joined)}</td>
     <td>${own ? "" : `<button type="button" class="bad" data-rm="${esc(m.id)}" data-name="${esc(m.name)}">Remove</button>`}</td></tr>`;
   app.innerHTML = (d.enabled ? "" : `<div class="card no">The group is off: ${esc(d.why || "KALSHI_VAULT_KEY is not set on the server")}. In Railway, set it to 32 or more random characters (letters and numbers), then let it redeploy.</div>`) +
-    `<h2>Members</h2><div class="card"><table><tr><th>Name</th><th>Kalshi key</th><th>Polymarket</th><th>In pool</th><th>Combos (7d)</th><th>Joined</th><th></th></tr>
+    `<h2>Members</h2><div class="card"><table><tr><th>Name</th><th>Kalshi key</th><th>Polymarket</th><th>In pool</th><th class="n">Combos (7d)</th><th>Joined</th><th></th></tr>
     ${line(d.owner, true)}${d.members.map(m => line(m)).join("")}</table>
     ${d.members.length ? "" : `<div class="muted" style="margin-top:8px">No members yet.</div>`}<div class="msg" id="rmm"></div></div>
     <h2>Invite someone</h2><div class="card">

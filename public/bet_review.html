@@ -5,31 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>Bet history</title>
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
-  /* The scanner page's palette (nba_scan.html, open_bets.html). */
+  /* The app's palette (utils/theme.css), header and toolbar buttons (utils/bar.css .pghead, .tbtn). */
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt);
     font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
-  h1 { margin:0; font-size:18px; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:22px 0 6px; font-weight:600; }
   .sub { color:var(--muted); font-size:12.5px; }
-  .sub.err { color:var(--neg); }
   a { color:var(--accent); text-decoration:none; }
-  .back { margin-left:auto; font-size:13px; white-space:nowrap; }
-  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 16px; font-size:13px; cursor:pointer; }
-  button:disabled { opacity:.5; cursor:default; }
-  button.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); font-weight:500; padding:5px 10px; font-size:12px; }
+  /* every button a neutral outline, as on the book tabs; a result picked (.on) amber, as a switch that is on */
+  button { background:none; border:1px solid var(--line); color:var(--txt); font-weight:600; border-radius:8px; padding:0 14px; height:36px; font-size:13px; cursor:pointer; font-family:inherit; }
+  button:hover { border-color:var(--muted); }
+  button:disabled { opacity:.55; cursor:default; }
+  button.ghost { font-weight:500; height:28px; padding:0 10px; font-size:12px; }
   button.ghost.on { border-color:var(--accent); color:var(--accent); }
-  select, input[type=date] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:14px; }
-  .wrap { padding:0 22px 40px; max-width:1100px; }
+  select, input[type=date] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font-size:13px; font-family:inherit; }
+  .wrap { padding:0 24px 40px; max-width:1100px; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:6px 0 14px; }
   .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
   .tile .k { color:var(--muted); font-size:12px; }
   .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
   .tile .n { color:var(--muted); font-size:12px; margin-top:1px; }
-  .tile.main { border-color:var(--accent); }
+  .tile.main { border-color:var(--muted); }   /* the number to watch; amber is kept for stale, warning or selected */
   .pos { color:var(--pos); } .neg { color:var(--neg); } .dim { color:var(--muted); }
   .bar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:0 0 12px; }
   .note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
@@ -51,6 +50,7 @@
   .nums { grid-column:1 / -1; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
   .nums b { color:var(--txt); font-weight:600; }
   .grade { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center; }
+  .who .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; margin-right:7px; }   /* a book's logo (utils/booklogos.js) */
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; margin-right:6px; vertical-align:1px; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; }
   .tag { background:#4a5566; color:#e3e8ee; }
@@ -58,14 +58,15 @@
   .day { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
   .empty { padding:40px 22px; text-align:center; color:var(--muted); }
   input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:9px 12px; font-size:16px; width:220px; }
-  @media (max-width:560px) { header, .wrap { padding-left:12px; padding-right:12px; } .tile .v { font-size:19px; } }
+  @media (max-width:760px) { .wrap { padding-left:10px; padding-right:10px; } select, input[type=date] { font-size:16px; height:32px; } button { height:32px; padding:0 11px; font-size:12px; } }
+  @media (max-width:560px) { .tile .v { font-size:19px; } }
 </style>
 </head>
 <body>
-<header>
+<header class="pghead">
   <h1>Bet history</h1>
   <span class="sub" id="status"></span>
-  <a class="back" href="open_bets.html">← My bets</a>
+  <nav class="hlinks"><a class="back" href="open_bets.html">← My bets</a></nav>
 </header>
 <form class="empty" id="lock" style="display:none">
   <div id="lockmsg">Private. Enter the passcode.</div>
@@ -89,6 +90,9 @@
   <div id="rows"></div>
 </div>
 
+<script src="utils/booklogos.js"></script>
+<script src="utils/legtext.js"></script>
+<script src="utils/fmt.js"></script>
 <script>
 // Every bet kept, and where the edge was (Max, 12-1: save all the Kalshi and Novig bets, then review them to
 // understand the edges). GET /api/nba/bet-ledger is the server's ledger: each bet with the slip as it was
@@ -104,13 +108,10 @@ const KEYLS = "nbaScanKey", KKEYLS = "nbaScanKalshiKey";
 let KEY = "", KKEY = "", D = null, BUSY = false, ONLYOPEN = false, NOTED = false;
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
-const usd = v => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// The numbers as every page writes them (utils/fmt.js: esc, cents, scents, pctOr, amp).
 const usd0 = v => (v < 0 ? "−$" : "$") + Math.round(Math.abs(v)).toLocaleString();
-const sgn = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const pct = v => (v === null || !Number.isFinite(v) ? "—" : (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
+const sgn = scents;
 const cls = v => (v === null || !Number.isFinite(v) ? "dim" : v >= 0 ? "pos" : "neg");
-const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
 const LG = { nba:"NBA", nfl:"NFL", nhl:"NHL", cbb:"CBB", cfb:"CFB", soccer:"Soccer", mlb:"MLB", wnba:"WNBA", other:"Other" };
 const BOARD = { mlb:"MLB", wnba:"WNBA", ufc:"UFC", tennis:"Tennis", other:"Other", nba:"NBA", kalshinbaall:"NBA", kalshipolynbaall:"NBA", ladder:"NBA Ladder", nbateam:"NBA Team", nbastk:"NBA Stl + Blk", nfl:"NFL", nflladder:"NFL Ladder", nhl:"NHL", nhllines:"NHL Lines", soccer:"Soccer", cfb:"CFB", cbb:"CBB", dknba:"DK NBA", pxnba:"ProphetX NBA", pxnfl:"ProphetX NFL", pxnhl:"ProphetX NHL", pxcfb:"ProphetX CFB", pxcbb:"ProphetX CBB",
   kalshinba3:"NBA Pts + 3s", kalshinba:"NBA Pairs", kalshinbatri:"NBA 3-Leg", kalshinbagame:"NBA Game lines", kalshipolynbagame:"NBA Game lines", kalshinbaline:"NBA Lines", kalshinbastk:"NBA Stl + Blk", kalshinfl:"NFL Props", kalshinflline:"NFL Lines", kalshinfltri:"NFL 3-Leg", kalshinflq1:"NFL 1Q / 1H", kalshipolynflq1:"NFL 1Q / 1H", kalshicbb:"CBB", kalshicfb:"CFB", kalshisoccer:"Soccer", kalshinhl:"NHL",
@@ -235,11 +236,11 @@ function cutTable(name, key, ordered, list) {
   if (g.size < 2 && name !== "Book") return "";
   const rows = [...g.entries()].map(([k, l]) => [k, stats(l)]).sort((a, b) => (ordered ? String(a[0]).localeCompare(String(b[0])) : b[1].in - a[1].in));
   const tr = ([k, s]) => `<tr><td>${esc(ordered ? String(k).replace(/^\d /, "") : k)}</td><td>${s.n}</td><td>${usd0(s.in)}</td>` +
-    `<td class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pct(s.exp / s.ein) : "—"}</td>` +
-    `<td class="${s.cn ? cls(s.cexp / s.cin) : "dim"}" title="${s.cn} of ${s.n} bets have a close">${s.cn ? pct(s.cexp / s.cin) : "—"}</td>` +
+    `<td class="${s.en ? cls(s.exp / s.ein) : "dim"}" title="${s.en} of ${s.n} bets have a fair value kept">${s.en ? pctOr(s.exp / s.ein) : "—"}</td>` +
+    `<td class="${s.cn ? cls(s.cexp / s.cin) : "dim"}" title="${s.cn} of ${s.n} bets have a close">${s.cn ? pctOr(s.cexp / s.cin) : "—"}</td>` +
     `<td class="${s.cn ? "" : "dim"}">${s.cn ? Math.round(100 * s.beat / s.cn) + "%" : "—"}</td>` +
     `<td class="${s.sn ? "" : "dim"}">${s.sn ? s.w + "–" + s.l : "—"}</td>` +
-    `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? pct(s.pnl / s.sin) : "—"}</td>` +
+    `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? pctOr(s.pnl / s.sin) : "—"}</td>` +
     `<td class="${s.sn ? cls(s.pnl) : "dim"}">${s.sn ? sgn(s.pnl) : "—"}</td></tr>`;
   return `<h2>By ${esc(name.toLowerCase())}</h2><div class="scroll"><table><thead><tr><th>${esc(name)}</th><th>Bets</th><th>In</th><th title="Dollars in, weighted: fair chance when bought x price - 1">Edge when bet</th>` +
     `<th title="The same at the fair value in the last quarter hour before the game, over the bets that have one">Edge at close</th><th title="Share of the bets with a close whose fair chance rose after they were bought">Beat close</th>` +
@@ -265,16 +266,16 @@ function render() {
   const sd = Math.sqrt(s.svar), z = sd > 0 ? (s.spnl - s.sexp) / sd : null;
   $("tiles").innerHTML =
     tile("Bets", s.n, `${usd0(s.in)} in`) +
-    tile("Edge when bet", s.en ? pct(s.exp / s.ein) : "—", s.en ? `${sgn(s.exp)} expected` + (s.en < s.n ? ` · on the ${s.en} with a fair value kept` : "") : "no bet with a fair value kept", s.en ? cls(s.exp) : "dim") +
-    tile("Edge at close", s.cn ? pct(s.cexp / s.cin) : "—", s.cn ? `${s.cn} bets · bet at ${pct(s.cexp0 / s.cin)} · ${Math.round(100 * s.beat / s.cn)}% beat the close` : "no bet has a close yet", s.cn ? cls(s.cexp) : "dim", true) +
-    tile("Result", s.sn ? sgn(s.pnl) : "—", s.sn ? `${s.w}–${s.l} · ${pct(s.pnl / s.sin)} on ${usd0(s.sin)}` : "no bet has a result yet", s.sn ? cls(s.pnl) : "dim") +
+    tile("Edge when bet", s.en ? pctOr(s.exp / s.ein) : "—", s.en ? `${sgn(s.exp)} expected` + (s.en < s.n ? ` · on the ${s.en} with a fair value kept` : "") : "no bet with a fair value kept", s.en ? cls(s.exp) : "dim") +
+    tile("Edge at close", s.cn ? pctOr(s.cexp / s.cin) : "—", s.cn ? `${s.cn} bets · bet at ${pctOr(s.cexp0 / s.cin)} · ${Math.round(100 * s.beat / s.cn)}% beat the close` : "no bet has a close yet", s.cn ? cls(s.cexp) : "dim", true) +
+    tile("Result", s.sn ? sgn(s.pnl) : "—", s.sn ? `${s.w}–${s.l} · ${pctOr(s.pnl / s.sin)} on ${usd0(s.sin)}` : "no bet has a result yet", s.sn ? cls(s.pnl) : "dim") +
     tile("Against expected", s.ssn ? sgn(s.spnl - s.sexp) : "—", s.ssn ? `${s.ssn} settled with a fair value · expected ${sgn(s.sexp)} ± ${usd0(sd)}` + (z !== null ? ` · ${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)} sd` : "") : "no settled bet has a fair value kept", s.ssn ? cls(s.spnl - s.sexp) : "dim");
   const skipped = list.filter(b => ev0(b) === null && !off(b)).length, wrong = list.filter(off).length;
   // What the numbers say, in a sentence, once there is something to say.
   let read = "";
   if (s.cn >= 20) {
     const kept = s.cexp0 > 0 ? s.cexp / s.cexp0 : null;
-    read = `<b>The close:</b> on the ${s.cn} bets that have one, the edge was ${pct(s.cexp0 / s.cin)} when bet and ${pct(s.cexp / s.cin)} at the close` +
+    read = `<b>The close:</b> on the ${s.cn} bets that have one, the edge was ${pctOr(s.cexp0 / s.cin)} when bet and ${pctOr(s.cexp / s.cin)} at the close` +
       (kept !== null ? (kept >= 0.8 ? `: the fair values held up.` : kept >= 0.4 ? `: about ${Math.round(100 * kept)}% of the edge was still there at the start. The rest was the scanner's fair value being generous, or the line moving against the bets.` :
         kept > 0 ? `: only ${Math.round(100 * kept)}% of the edge was left at the start. On these bets the scanner's fair value was too generous.` : `: the bets were under fair by the start. On these bets the scanner's edge was not real.`) : ".") + " ";
   } else if (s.n) read = `<b>The close</b> is the number to watch: ${s.cn} of ${s.n} bets have one so far (it is read in the last quarter hour before each game, on the boards whose fair values can be read again). `;
@@ -289,15 +290,15 @@ function render() {
     const d = new Date(b.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     if (d !== day) { day = d; html += `<div class="day">${esc(d)}</div>`; }
     const e = ev0(b), c = evc(b);
-    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${usd(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :
+    const res = b.res === "won" ? `<span class="pos">Won ${sgn(b.pnl || 0)}</span>` : b.res === "lost" ? `<span class="neg">Lost ${cents(b.stake)}</span>` : b.res === "void" ? `<span class="dim">Void</span>` :
       b.starts && b.starts > Date.now() ? `<span class="dim">not started</span>` : `<span class="dim">no result yet</span>`;
     const hand = b.graded !== "kalshi" && b.graded !== "polymarket";   // Kalshi's and Polymarket's own results stand; a box-score or hand result can be changed
-    html += `<div class="bet"><div class="who"><span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>${esc(b.player || b.label || b.ticker || "")}` +
+    html += `<div class="bet"><div class="who">${window.bookLogo(BOOK[b.book] || b.book) || `<span class="tag ${esc(b.book)}">${esc((BOOK[b.book] || b.book).toUpperCase())}</span>`}${esc(b.player || b.label || b.ticker || "")}` +
       ` <span class="sub">${esc(BOARD[b.board] || b.board)}${b.team ? " · " + esc(b.team) : ""}</span></div><div class="res">${res}</div>` +
-      `<div class="lab">${esc(b.player ? b.label || shape(b) : shape(b))}</div><div></div>` +
-      `<div class="nums"><b>${usd(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` + (e !== null ? ` · fair ${am(b.p0)} when bet · edge <b class="${cls(e)}">${pct(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : ` · no fair value kept`) +
-      (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? usd(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">${b.src === "pikkit" ? "Pikkit's" : "the export file's"} numbers${b.noted.stake !== b.stake ? ` (typed ${usd(b.noted.stake || 0)})` : ""}</span>` : "") +
-      (c !== null ? ` · close ${am(b.close.p)}, edge <b class="${cls(c)}">${pct(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
+      `<div class="lab">${esc(b.player && b.label ? window.legText(b.label) : shape(b))}</div><div></div>` +
+      `<div class="nums"><b>${cents(b.stake)}</b> at <b>${b.x ? b.x.toFixed(2) + "x" : "no price kept"}</b>` + (e !== null ? ` · fair ${amp(b.p0)} when bet · edge <b class="${cls(e)}">${pctOr(e)}</b>` : b.via === "history" ? ` · from Kalshi's history: no fair value kept` : b.via === "export" ? ` · from ${b.src === "pikkit" ? "Pikkit" : "the export file"}: no fair value kept` : ` · no fair value kept`) +
+      (b.xid && b.noted ? ` · <span title="The dollars, the price and the result are ${b.src === "pikkit" ? "Pikkit's" : "the export file's"}. The note said ${b.noted.stake > 0 ? cents(b.noted.stake) : "no stake"}${b.noted.x > 1 ? " at " + b.noted.x.toFixed(2) + "x" : ""}.">${b.src === "pikkit" ? "Pikkit's" : "the export file's"} numbers${b.noted.stake !== b.stake ? ` (typed ${cents(b.noted.stake || 0)})` : ""}</span>` : "") +
+      (c !== null ? ` · close ${amp(b.close.p)}, edge <b class="${cls(c)}">${pctOr(c)}</b>` : b.starts && b.starts < Date.now() ? ` · no close read` : "") +
       (typeof b.r === "number" ? ` · r ${b.r.toFixed(2)}` : "") + (off(b) ? ` · <span class="neg">not counted: over twice the fair payout</span>` : "") +
       (b.unsure ? ` · <span class="neg">no position showed after the bet: check it on Kalshi</span>` : "") +
       (b.graded === "box" ? ` · graded off the box score` : b.graded === "polymarket" ? ` · Polymarket's result` : b.graded === "export" ? ` · result from ${b.src === "pikkit" ? "Pikkit" : "the export file"}` : "") + (b.gradeNote && !b.res ? ` · <span style="color:var(--accent)">${esc(b.gradeNote)}</span>` : "") +

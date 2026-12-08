@@ -5,16 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>My bets</title>
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/bar.css">
+<link rel="stylesheet" href="utils/slipview.css">
 <style>
-  /* The scanner page's palette (nba_scan.html). */
+  /* The app's palette (utils/theme.css); the bar's buttons (utils/bar.css .tbtn); a bet's legs as every tab lists a slip's (utils/slipview.css .tlegs). */
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt);
     font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   a { color:var(--accent); text-decoration:none; }
-  button { background:var(--accent); border:0; color:#1a1a1a; font-weight:600; border-radius:8px; padding:8px 16px; font-size:13px; cursor:pointer; font-family:inherit; }
-  button:disabled { opacity:.5; cursor:default; }
-  button.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); font-weight:500; }
+  /* every button a neutral outline, as on the book tabs (amber is for stale, warning or selected) */
+  button { background:none; border:1px solid var(--line); color:var(--txt); font-weight:600; border-radius:8px; padding:7px 14px; font-size:13px; cursor:pointer; font-family:inherit; }
+  button:hover { border-color:var(--muted); }
+  button:disabled { opacity:.55; cursor:default; }
+  button.ghost { font-weight:500; }
   .wrap { padding:0 16px 30px; max-width:760px; margin:0 auto; }
   .pos { color:var(--pos); } .neg { color:var(--neg); } .mut { color:var(--muted); }
 
@@ -22,7 +26,7 @@
   header { padding:12px 16px 4px; max-width:760px; margin:0 auto; }
   .links { display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px; }
   .top { display:flex; align-items:center; gap:10px; }
-  h1 { margin:0; font-size:20px; flex:1; }
+  h1 { margin:0; font-size:22px; flex:1; }
   #upd { color:var(--muted); font-size:12.5px; white-space:nowrap; }
   #upd.err { color:var(--neg); white-space:normal; text-align:right; }
   #again { background:transparent; border:1px solid var(--line); color:var(--txt); width:36px; height:36px; padding:0; font-size:18px; line-height:1; border-radius:50%; flex:none; }
@@ -88,12 +92,15 @@
   .stat .k { color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
   .stat .v { font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.25; }
   .stat .n { color:var(--muted); font-size:11.5px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .more .legs { font-size:12.5px; margin-bottom:6px; }
-  .more .legs div { margin-bottom:2px; }
-  .more .legs b { font-weight:600; } .more .legs b.pos { color:var(--pos); } .more .legs b.neg { color:var(--neg); }
+  /* the legs: utils/slipview.css .tlegs, each leg's fair when bet → now */
+  .more .tlegs { margin-bottom:8px; }
+  .more .tlegs b.pos { color:var(--pos); } .more .tlegs b.neg { color:var(--neg); }
+  .more .kept { color:var(--muted); font-size:12px; margin:-4px 0 6px; }
   .more .nums { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:6px; }
   .more .why { color:var(--muted); font-size:12px; margin-top:4px; }
   .more .why.warn { color:var(--neg); }
+  /* a book: its logo (utils/booklogos.js), its name where it has none */
+  .bet .h .logo { width:16px; height:16px; border-radius:4px; flex:none; align-self:center; }
   .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.03em; border-radius:4px; padding:1px 5px; background:#4a5566; color:#e3e8ee; flex:none; position:relative; top:-1px; }
   .tag.prophetx { background:#5a3f78; color:#e6d5fb; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.novig { background:#1d4f78; color:#c4e3fb; } .tag.dk { background:#3f5a22; color:#d9f3b8; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
@@ -125,6 +132,11 @@
   <div class="note">Expected profit = today's fair chance × what the bet pays − the stake. A bet on a game under way is held at its fair value from just before the start (its close), not priced off the live lines. Tap a bet for its fair value when bet, CLV and legs.</div>
 </div>
 
+<script src="utils/booklogos.js"></script>
+<script src="utils/legbooks.js"></script>
+<script src="utils/legtext.js"></script>
+<script src="utils/fmt.js"></script>
+<script src="utils/slipview.js"></script>
 <script>
 // Where every open bet stands (Max, 12-3: "completely redo open bets ... everything feels taped together").
 // Everything is read as the page opens and on the one Refresh: the Kalshi and Polymarket accounts (by the
@@ -144,19 +156,13 @@ let KEY = "", KKEY = "", D = null, BUSY = false, ERR = "", OPEN = new Set();
 let SHUT = { off: true };
 try { KEY = localStorage.getItem(KEYLS) || ""; KKEY = localStorage.getItem(KKEYLS) || ""; SHUT = Object.assign(SHUT, JSON.parse(localStorage.getItem(SECLS) || "{}")); } catch (_) {}
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
-const usd = v => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const sgn = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// Dollars as the eye reads them: whole from $100 up, cents under.
-const d = v => { const a = Math.abs(v); return (v < 0 ? "−$" : "$") + (a >= 100 ? Math.round(a).toLocaleString() : a.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })); };
-const sd = v => (v >= 0 ? "+" : "−") + d(Math.abs(v));
+// The numbers as every page writes them (utils/fmt.js: esc, clock, cents, scents, dol, sdol, amp, pct, ago).
+const sgn = scents, d = dol, sd = sdol, pct1 = pct;
 const cls = v => (v >= 0 ? "pos" : "neg");
-const am = p => { if (!(p > 0 && p < 1)) return "—"; const v = Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p); return (v > 0 ? "+" : "−") + Math.abs(v); };
 const pc = p => (100 * p).toFixed(1) + "%";
-const pct1 = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
-const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
-const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
-const short = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 90 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+// How long ago a time was: "12m ago"; and short, "12m".
+const agoT = ms => ago(Date.now() - ms, "ago");
+const short = ms => ago(Date.now() - ms);
 // A start time: the clock today, "Tmrw" and the weekday this week, else the date.
 const when = ms => { if (!ms) return ""; const t = new Date(ms), days = Math.round((new Date(ms).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
   return days === 0 ? clock(ms) : days === 1 ? "Tmrw " + clock(ms) : days > 1 && days < 7 ? t.toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : t.toLocaleDateString([], { month: "short", day: "numeric" }); };
@@ -266,7 +272,7 @@ function drawTop() {
   }
   // Novig, from Pikkit: the word opens Pikkit's panel (connect, history, test).
   const on = PK && PK.connected, good = on && !PK.refused;
-  const pkTip = !KKEY ? "needs the Kalshi passcode on this device" : !PK ? "…" : on ? (PK.refused ? (PK.refused.why || "Pikkit refused the session: connect again") : `connected${PK.synced ? ", synced " + ago(PK.synced) : ""}`) : "not connected: tap to connect";
+  const pkTip = !KKEY ? "needs the Kalshi passcode on this device" : !PK ? "…" : on ? (PK.refused ? (PK.refused.why || "Pikkit refused the session: connect again") : `connected${PK.synced ? ", synced " + agoT(PK.synced) : ""}`) : "not connected: tap to connect";
   const pkMark = !KKEY ? "–" : !PK ? "…" : good ? "✓" : on ? "✗" : "· connect";
   s.push(`<span><button type="button" id="pkb" title="${esc(pkTip)}"${good ? ' style="color:var(--pos)"' : on ? ' style="color:var(--neg)"' : ""}><u>Novig (Pikkit)</u> ${pkMark}</button></span>`);
   if (on && PK.refused) errs.push(PK.refused.why ? PK.refused.why + "." : "Pikkit refused the session at the last sync: tap Novig (Pikkit) and connect again.");
@@ -305,7 +311,7 @@ function render() {
   const fixed = bets.filter(b => b.warn);
   const m = errs.map(e => `<div><b class="neg">${esc(e)}</b></div>`);
   if (MSG) m.push(`<div>${MSG}</div>`);
-  if (fixed.length) m.push(`<div><b class="neg">${fixed.length} bet${fixed.length === 1 ? " has" : "s have"} a fair value that was not its market's</b> (marked ⚠: tap for the reason).</div>`);
+  if (fixed.length) m.push(`<div><b class="neg">${fixed.length} bet${fixed.length === 1 ? " has" : "s have"} a fair value that was not its market's</b> (marked “FV off”: tap for the reason).</div>`);
   $("msg").innerHTML = m.join("");
   $("msg").style.display = m.length ? "" : "none";
 
@@ -327,16 +333,17 @@ function render() {
 function card(b) {
   const key = keyOf(b), open = OPEN.has(key);
   const name = b.called ? "Not the board's game" : b.player || b.title || b.label || "Bet";
-  const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? b.label : "";
+  const sub = b.called ? `The board called it “${b.called}”` : (b.player || b.title) && b.label && b.label !== name ? window.legText(b.label) : "";
   const meta = [b.called ? "" : b.team, b.done ? "final" : b.begun ? "live" : when(b.starts)].filter(Boolean).join(" · ");
   const evPct = b.ok && b.in > 0 ? b.ev / b.in : null;
-  const badge = b.warn ? `<span class="badge bad">⚠</span>` : "";
+  // (the reason in words, not a ⚠: Max, 12-8, on the book tabs' legs, "Replace the warning triangle ... with its reason in text")
+  const badge = b.warn ? `<span class="badge bad" title="${esc(b.why || "")}">FV off</span>` : "";
   // EV% when bet → EV% now, and the move in points: what is going up or down at a glance.
   const then = b.ev0 !== null && b.in > 0 ? b.ev0 / b.in : null;
   const right = b.done ? `<span class="ev ${b.done === "won" ? "pos" : "neg"}">${b.done === "won" ? "Won" : "Lost"} ${sd(pnlOf(b))}</span>` : b.ok ? `<span class="ev ${cls(b.ev)}">${pct1(evPct)}</span>${chip(mvOf(b))}` : `<span class="ev mut">—</span>`;
   const under = b.done ? `<div class="was">by the box score · waiting on ${esc(bookName(b))} to settle</div>` : b.ok ? `<div class="was">${then !== null ? `${pct1(then)} when bet · ` : "no fair value kept when bet · "}<span class="${cls(b.ev)}">${sd(b.ev)}</span> expected</div>` : "";
   return `<div class="bet${open ? " open" : ""}${b.warn ? " warn" : ""}" data-k="${esc(key)}">` +
-    `<div class="h"><span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span><span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
+    `<div class="h">${window.bookLogo(bookName(b)) || `<span class="tag ${esc(b.book)}">${esc(bookName(b).toUpperCase())}</span>`}<span class="who">${esc(name)}</span><span class="when">${esc(meta)}</span></div>` +
     (sub ? `<div class="lab">${esc(sub)}</div>` : "") +
     (!b.ok && b.why && !open ? `<div class="lab" style="-webkit-line-clamp:1">${esc(b.why.charAt(0).toUpperCase() + b.why.slice(1))}</div>` : "") +
     `<div class="ln"><span class="mo">${d(b.in)} → ${b.pays > 0 ? d(b.pays) : "?"}</span>${badge}${right}<span class="chev">›</span></div>` + under +
@@ -349,25 +356,27 @@ function more(b) {
   const stats = `<div class="stats">` +
     cell("EV " + fairWord, b.ok ? sgn(b.ev) : "—", then === null ? "none when bet" : `was ${sgn(b.ev0)}`, b.ok ? cls(b.ev) : "",
       (b.closed ? "At the fair chance read just before the start" : "At today's fair chance") + "; under it, the same at the fair chance when the bet was made" + (b.p0r > 0 ? " (its legs' prices of that day, joined at today's correlation)" : "")) +
-    cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${am(1 / clv.x)} → ${am(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
-      clv === null ? "No price for this slip now: it is on no board." : `What $1 paid when bet (${am(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${am(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`) +
-    cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? am(b.p) : "—", b.p0 > 0 ? `${am(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
+    cell("CLV" + (old ? ` · ${short(clv.at)}` : ""), clv === null ? "—" : pct1(clv.v), clv === null ? "no price now" : `${amp(1 / clv.x)} → ${amp(1 / clv.now)}`, clv === null ? "" : cls(clv.v),
+      clv === null ? "No price for this slip now: it is on no board." : `What $1 paid when bet (${amp(1 / clv.x)}, ${clv.x.toFixed(2)}x) ÷ what $1 pays on the same slip now (${amp(1 / clv.now)}, ${clv.now.toFixed(2)}x) − 1`) +
+    cell("Fair " + fairWord, b.p !== null && b.p >= 0 ? amp(b.p) : "—", b.p0 > 0 ? `${amp(b.p0)} when bet` : b.p !== null && b.p >= 0 ? pc(b.p) : "", "",
       b.closed ? "The fair chance read in the last minutes before the game started" : "The slip's fair price at today's lines") + `</div>`;
-  // Each leg at its fair price when bet → now, coloured where it has moved half a point or more.
-  const legOf = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, dd = had && has ? L.p - L.p0 : 0;
-    return `<div>${esc(L.text)}` + (has ? ` <span class="mut">${had ? am(L.p0) + " →" : ""}</span> <b class="${Math.abs(dd) >= 0.005 ? cls(dd) : ""}">${am(L.p)}</b>` + (b.fresh && !L.read ? "*" : "") : had ? ` <span class="mut">${am(L.p0)} when bet</span>` : "") + `</div>`; };
+  // Each leg at its fair price when bet → now, coloured where it has moved half a point or more; listed as every tab
+  // lists a slip's legs (utils/slipview.js legList).
+  const legFair = L => { const had = L.p0 > 0 && L.p0 < 1, has = L.p !== null && L.p >= 0, dd = had && has ? L.p - L.p0 : 0;
+    return has ? `<small class="lbl">fair</small> ${had ? `<small class="lbl">${amp(L.p0)} →</small> ` : ""}<b class="${Math.abs(dd) >= 0.005 ? cls(dd) : ""}">${amp(L.p)}</b>` + (b.fresh && !L.read ? "*" : "")
+      : had ? `<small class="lbl">${amp(L.p0)} when bet</small>` : ""; };
   const legs = (b.legs || []).filter(L => L.text);
   const kept = b.fresh && !/Kalshi's book on the markets held/.test(b.why || "") && legs.some(L => L.p > 0 && !L.read);
   const x = b.pays > 0 && b.in > 0 ? b.pays / b.in : null;
-  const nums = [x ? `bet at ${am(1 / x)} (${x.toFixed(2)}x)` : null, b.fees > 0 ? `${usd(b.fees)} of it fees` : null, b.typed > 0 ? `typed ${usd(b.typed)} on the note` : null,
-    b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? `fair ${am(b.p0as)} at the correlation of the day` : null,
+  const nums = [x ? `bet at ${amp(1 / x)} (${x.toFixed(2)}x)` : null, b.fees > 0 ? `${cents(b.fees)} of it fees` : null, b.typed > 0 ? `typed ${cents(b.typed)} on the note` : null,
+    b.p0r > 0 && b.p0as > 0 && Math.abs(b.p0r - b.p0as) >= 0.002 ? `fair ${amp(b.p0as)} at the correlation of the day` : null,
     b.r !== null && b.r !== undefined && !b.called ? `r ${b.r >= 0 ? "+" : "−"}${Math.abs(b.r).toFixed(2)}` : null,
     BOARD[b.board] && BOARD[b.board] !== b.team ? BOARD[b.board] : null,
     b.pk ? "from Pikkit" : b.note && b.book === "kalshi" ? "this device's note" : b.file ? "from an import" : null,
     b.starts ? new Date(b.starts).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : null].filter(Boolean).join(" · ");
-  const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${ago(b.at)}.` : ".") : "";
+  const why = b.why ? b.why + (!b.fresh && !b.closed && b.at && b.p > 0 ? `. Fair value from ${agoT(b.at)}.` : ".") : "";
   return stats +
-    (legs.length ? `<div class="legs">${legs.map(legOf).join("")}${kept ? `<div class="mut">* no book of its own to read: kept its fair value</div>` : ""}</div>` : "") +
+    (legs.length ? legList(legs, { fair: legFair }) + (kept ? `<div class="kept">* no book of its own to read: kept its fair value</div>` : "") : "") +
     `<div class="nums">${esc(nums)}</div>` +
     (why ? `<div class="why${b.warn ? " warn" : ""}">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : "");
 }
@@ -477,7 +486,7 @@ function pkOpen() { $("pk").style.display = ""; $("wrap").style.display = ""; pk
 function pkDraw() {
   const on = PK && PK.connected;
   if (!KKEY) { $("pk").innerHTML = `<b>Novig (Pikkit)</b>: needs both passcodes on this device. Enter the Kalshi passcode on the Kalshi tab, then come back.`; return; }
-  $("pk").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1"><b>Novig, from Pikkit</b>: ${PK ? (on ? `connected ${ago(PK.at)}` + (PK.synced ? `, synced ${ago(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">${PK.refused.why ? "but " + esc(PK.refused.why) : "but refused at the last sync: connect again"}</b>` : "") : "not connected") : "…"}</span><a href="#" id="pkx">close</a></div>
+  $("pk").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span style="flex:1"><b>Novig, from Pikkit</b>: ${PK ? (on ? `connected ${agoT(PK.at)}` + (PK.synced ? `, synced ${agoT(PK.synced)}` : "") + (PK.refused ? ` <b class="neg">${PK.refused.why ? "but " + esc(PK.refused.why) : "but refused at the last sync: connect again"}</b>` : "") : "not connected") : "…"}</span><a href="#" id="pkx">close</a></div>
     ${on ? `<div style="margin-top:8px"><button type="button" class="ghost" id="pkhist">History</button> <button type="button" class="ghost" id="pktest">Test</button> <button type="button" class="ghost" id="pksgp">SGP test</button> <button type="button" class="ghost" id="pkoff">Disconnect</button></div>` : ""}
     <details style="margin-top:8px"${on && !PK.refused ? "" : " open"}><summary>${on ? "Connect again" : "How to connect"}</summary>
       <ol style="margin:6px 0 0 18px;padding:0">
@@ -541,7 +550,7 @@ async function pkHist() {
     if (!r.ok) throw new Error(j.error || `server answered ${r.status}`);
     // each book's bets by league, most first (a parlay across leagues counts under each)
     const lgOf = k => Object.entries((j.byLeague || {})[k] || {}).sort((a, b) => b[1] - a[1]).map(([l, n]) => `${esc(l)} ${n.toLocaleString()}`).join(" · ");
-    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<b>${esc(k)}</b>: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})` + (v.staked ? `<div style="font-size:12px;margin:1px 0 0 10px">Pikkit's profit ${sgn(v.profit || 0)} on ${usd(v.staked)} bet · same-game parlays ${(v.sgp || 0).toLocaleString()}, ${sgn(v.sgpProfit || 0)}</div>` : "") + (lgOf(k) ? `<div style="font-size:12px;margin:1px 0 4px 10px">${lgOf(k)}</div>` : "")).join("");
+    const books = Object.entries(j.byBook || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<b>${esc(k)}</b>: ${v.n.toLocaleString()} (${day(v.oldest)} to ${day(v.newest)}${v.open ? `, ${v.open} open` : ""})` + (v.staked ? `<div style="font-size:12px;margin:1px 0 0 10px">Pikkit's profit ${sgn(v.profit || 0)} on ${cents(v.staked)} bet · same-game parlays ${(v.sgp || 0).toLocaleString()}, ${sgn(v.sgpProfit || 0)}</div>` : "") + (lgOf(k) ? `<div style="font-size:12px;margin:1px 0 4px 10px">${lgOf(k)}</div>` : "")).join("");
     const months = Object.entries(j.byMonth || {}).sort().map(([m, n]) => `${m}: ${n}`).join(" · ");
     PKOUT = `<b>Pikkit has ${j.count.toLocaleString()} bets</b>${j.capped ? " (stopped at 10,000: there are more)" : ""}, the oldest made ${day(j.oldest)}.<br>${books}` +
       (j.ledgerNovig ? `<br>This server's oldest Novig bet: ${day(j.ledgerNovigOldest)} (${j.ledgerNovig.toLocaleString()} kept).` : "") +

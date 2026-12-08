@@ -9,36 +9,39 @@
      priced to the account's rules (paperTrade.js) and keeps what clears them as tickets at the quoted price. Nothing
      is bought. Data: GET / POST /api/paper (server.js). Behind both passcodes, as the Scanner tab. -->
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   a { color:var(--accent); text-decoration:none; }
-  button { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; font-family:inherit; }
+  /* every button a neutral outline, as on the book tabs (utils/bar.css .tbtn); the switch green while on */
+  button { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px; padding:0 12px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; }
+  button:hover { border-color:var(--muted); }
   button.on { background:var(--pos); border-color:var(--pos); color:#10261a; font-weight:700; }
   button:disabled { opacity:.5; cursor:default; }
   header, .wrap { max-width:820px; margin:0 auto; padding:12px 16px 4px; }
   .links { display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px; }
   .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  h1 { margin:0; font-size:20px; flex:1; }
+  h1 { margin:0; font-size:22px; flex:1; }
   h2 { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:22px 0 8px; font-weight:600; }
   .pos { color:var(--pos); } .neg { color:var(--neg); } .mut { color:var(--muted); }
   .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-top:10px; }
   .card { background:var(--panel); border-radius:9px; padding:9px 11px; }
   .card .k { color:var(--muted); font-size:11.5px; }
-  .card .v { font-size:18px; font-weight:700; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
+  .card .v { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  /* the book-and-sport table moves sideways in its own box on a phone, never the page */
+  #split { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  #split td, #split th { white-space:nowrap; }
+  td.slip .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; }   /* a book's logo (utils/booklogos.js) */
   th { text-align:left; color:var(--muted); font-weight:500; font-size:11.5px; padding:4px 6px; border-bottom:1px solid var(--line); }
   td { padding:6px; border-bottom:1px solid var(--row); vertical-align:top; }
   td.n, th.n { text-align:right; white-space:nowrap; }
-  .tk { background:var(--panel); border-radius:9px; padding:9px 11px; margin-bottom:6px; }
-  .tk .l1 { display:flex; gap:8px; align-items:baseline; }
-  .tk .who { font-weight:600; flex:1; }
-  .tk .l2 { color:var(--muted); font-size:12.5px; }
   .tag { font-size:11px; border-radius:5px; padding:1px 6px; }
   .tag.kalshi { background:#1f5b4d; color:#b9f3df; } .tag.polymarket { background:#3b3f86; color:#d5d8ff; }
   .res { font-size:12px; font-weight:700; }
-  .rp { padding:1px 8px; font-size:13px; border-radius:6px; }
+  .rp { height:26px; padding:0 8px; font-size:13px; border-radius:6px; }
   .trail { font-size:12px; margin-top:3px; color:var(--muted); }
   .trail b { color:var(--txt); font-weight:600; }
   .trail b.pos { color:var(--pos); } .trail b.neg { color:var(--neg); }
@@ -49,13 +52,14 @@
   .rules b { color:var(--txt); font-weight:600; }
   /* the ticket tables (Max, 12-5: "sort paper trader bets. Like in a table. To see big wins") */
   .bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:14px 0 0; font-size:13px; }
-  select, input[type=search] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:5px 8px; font-size:14px; font-family:inherit; }
+  select, input[type=search] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px; padding:0 8px; font-size:13px; font-family:inherit; }
+  @media (max-width:760px) { select, input[type=search] { font-size:16px; } }
   input[type=search] { flex:1; min-width:110px; }
   .hd { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:22px 0 8px; }
   .hd h2 { margin:0; }
   .hd .sm { font-size:12.5px; }
   .hd .srt { margin-left:auto; display:flex; gap:4px; align-items:center; }
-  .hd .srt button { padding:4px 9px; }
+  .hd .srt button { padding:0 9px; }
   table.tks th.s { cursor:pointer; user-select:none; -webkit-user-select:none; white-space:nowrap; }
   table.tks th.s.on { color:var(--accent); }
   table.tks tr.r { cursor:pointer; }
@@ -117,18 +121,19 @@
   <div class="rules" id="rules"></div>
 </div>
 <script src="utils/boardnames.js"></script>
+<script src="utils/booklogos.js"></script>
+<script src="utils/legtext.js"></script>
+<script src="utils/fmt.js"></script>
 <script>
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
 const $ = id => document.getElementById(id);
-const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const BK = { kalshi: "Kalshi", polymarket: "Polymarket" };
-const d = v => { const a = Math.abs(v); return (v < 0 ? "−$" : "$") + (a >= 100 ? Math.round(a).toLocaleString() : a.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })); };
-const sd = v => (v >= 0 ? "+" : "−") + d(Math.abs(v));
-const pct = v => v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
+// The numbers as every page writes them (utils/fmt.js: esc, dol, sdol, pctOr, ago).
+const d = dol, sd = sdol;
 const cls = v => (v == null ? "" : v >= 0 ? "pos" : "neg");
-const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
-const short = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 90 ? m + "m ago" : m < 2880 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
+// How long ago a time was: "12m ago".
+const agoT = ms => ago(Date.now() - ms, "ago"), short = agoT;
 const when = ms => new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let S = null, TIMER = null;
@@ -145,26 +150,26 @@ function render() {
   $("sw").className = S.on ? "on" : "";
   $("sw").disabled = $("reset").disabled = !S.owner;
   $("cards").innerHTML = card("Bankroll", d(S.bank), cls(S.bank - S.bank0)) + card("Profit", sd(A.pnl), cls(A.pnl)) +
-    card("ROI (settled)", pct(A.roi), cls(A.roi)) + card("Expected (settled)", sd(A.exp), cls(A.exp)) +
+    card("ROI (settled)", pctOr(A.roi), cls(A.roi)) + card("Expected (settled)", sd(A.exp), cls(A.exp)) +
     card("Record", `${A.w}–${A.l}${A.v ? `–${A.v}` : ""}`) + card("Open", `${A.open} · ${d(A.risk)}`) +
-    card("CLV", A.clvN ? `${pct(A.clv)} <span class="mut" style="font-size:12px">${A.clvBeat}/${A.clvN} beat</span>` : "—", cls(A.clv));
+    card("CLV", A.clvN ? `${pctOr(A.clv)} <span class="mut" style="font-size:12px">${A.clvBeat}/${A.clvN} beat</span>` : "—", cls(A.clv));
   const rows = [...Object.entries(S.byBook).map(([k, s]) => [BK[k] || k, s]), ...Object.entries(S.bySport).map(([k, s]) => [k.toUpperCase(), s])];
   $("split").innerHTML = rows.length ? `<table><tr><th></th><th class="n">Tickets</th><th class="n">W–L–V</th><th class="n">Staked</th><th class="n">Profit</th><th class="n">ROI</th><th class="n">Expected</th><th class="n">CLV</th></tr>` +
-    rows.map(([n, s]) => `<tr><td>${esc(n)}</td><td class="n">${s.n}</td><td class="n">${s.w}–${s.l}–${s.v}</td><td class="n">${d(s.staked)}</td><td class="n ${cls(s.pnl)}">${sd(s.pnl)}</td><td class="n ${cls(s.roi)}">${pct(s.roi)}</td><td class="n">${sd(s.exp)}</td><td class="n ${cls(s.clv)}">${s.clvN ? pct(s.clv) : "—"}</td></tr>`).join("") + `</table>`
+    rows.map(([n, s]) => `<tr><td>${esc(n)}</td><td class="n">${s.n}</td><td class="n">${s.w}–${s.l}–${s.v}</td><td class="n">${d(s.staked)}</td><td class="n ${cls(s.pnl)}">${sd(s.pnl)}</td><td class="n ${cls(s.roi)}">${pctOr(s.roi)}</td><td class="n">${sd(s.exp)}</td><td class="n ${cls(s.clv)}">${s.clvN ? pctOr(s.clv) : "—"}</td></tr>`).join("") + `</table>`
     : `<div class="empty">No tickets yet: the account decides after each Kalshi or Polymarket pass.</div>`;
   tables();
   $("passes").innerHTML = S.passes.length ? S.passes.map(p => {
     const why = Object.entries(p.why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${n} ${esc(WHY[w] || w)}`).join(" · ");
-    return `<div class="pass"><b>${esc(window.BOARD_NAMES && window.BOARD_NAMES[p.board] || p.board)}</b> · ${ago(p.at)} · ${p.priced} priced · ` +
+    return `<div class="pass"><b>${esc(window.BOARD_NAMES && window.BOARD_NAMES[p.board] || p.board)}</b> · ${agoT(p.at)} · ${p.priced} priced · ` +
       (p.off ? `<span class="mut">deciding was off</span>` : `<b class="${p.took.length ? "pos" : ""}">${p.took.length} taken</b>${p.took.length ? " (" + p.took.map(t => esc(t.player) + " " + d(t.stake)).join(", ") + ")" : ""}`) +
       (why ? `<div class="why">Passed: ${why}</div>` : "") +
-      (p.near.length ? `<div class="why">Best passed: ${p.near.map(n => `${esc(n.player)} ${pct(n.ev)} at ${Number(n.x).toFixed(2)}x (${esc(n.why)})`).join("; ")}</div>` : "") + `</div>`;
+      (p.near.length ? `<div class="why">Best passed: ${p.near.map(n => `${esc(n.player)} ${pctOr(n.ev)} at ${Number(n.x).toFixed(2)}x (${esc(n.why)})`).join("; ")}</div>` : "") + `</div>`;
   }).join("") : `<div class="empty">No pass yet.</div>`;
   const R = S.rules;
   $("rules").innerHTML = [
     `After every <b>Kalshi or Polymarket</b> pass (Fetch, Auto-scan or Compare; one stopped part-way too), the rows it priced are put to these rules, and what clears them is a paper ticket at the price the pass quoted, after the fee. Nothing is bought. The account starts at <b>${d(R.bank0)}</b> and stakes in <b>$${R.unit} units</b>.`,
     `<b>Passed over:</b> ${(R.offSports || []).length ? `every ${R.offSports.map(x => x.toUpperCase()).join(" and ")} slip (their +EV slips have won well under the model's chance so far); ` : ""}the wide board; a quote over ${R.freshMin} min old; a row the board hides (player out, a leg under the floor); a questionable player; a leg priced off a wide book or a shifted line; a game starting in under ${R.startMinMin} min or over ${R.startMaxH} h away; a payout outside ${R.minX}x–${R.maxX}x; a slip the box scores can't settle.`,
-    `<b>Edge:</b> at least ${pct(R.evBase)} for two legs, ${pct(R.evPerLeg)} more for each leg past two, ${pct(R.evLong)} more for a payout over ${R.evLongX}x. Over ${pct(R.evMax)} is passed: the likelier story is a wrong fair value (a stale leg, news). If the other book paid more for the same slip in the last ${R.betterMin} min, it is taken there, not here.`,
+    `<b>Edge:</b> at least ${pctOr(R.evBase)} for two legs, ${pctOr(R.evPerLeg)} more for each leg past two, ${pctOr(R.evLong)} more for a payout over ${R.evLongX}x. Over ${pctOr(R.evMax)} is passed: the likelier story is a wrong fair value (a stale leg, news). If the other book paid more for the same slip in the last ${R.betterMin} min, it is taken there, not here.`,
     `<b>Limits:</b> one ticket per slip, ever, on either book. On one player in one game: ${R.perPlayer} tickets, and never the same stat and side twice. On one game: ${R.perGame} tickets and $${R.perGameRisk} open, across both books and every board. On one sport's day (the start's day in New York): ${Math.round(R.slateShare * 100)}% of the bankroll. A stake past either is cut to what is left. Everything open: ${Math.round(R.openShare * 100)}% of the bankroll. No cap on a pass's tickets: within a pass the slips furthest above their floor go first, so a limit reached passes the worst.`,
     `<b>Reprice:</b> each open ticket's slip is asked again on its book (as a board row's ↻) every 30 min, or now with ↻. Every later price, from a reprice or a pass, goes on its EV trail; the last one before the start is its close.`,
     `<b>Stake:</b> quarter Kelly in $${R.unit} units (the boards' QK in this account's units), cut to what is left on its game or its sport's day.`,
@@ -201,19 +206,19 @@ function setSort(tb, k, flip) {
 const th = (tb, k, txt, c) => { const s = SORT[tb], on = s.k === k; return `<th class="s ${c || ""}${on ? " on" : ""}" data-tb="${tb}" data-s="${k}" title="Sort by ${KEYS[k][0]}">${txt}${on ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`; };
 const resTxt = k => k.res === "won" ? `<span class="res pos">${sd(k.pnl)}</span>` : k.res === "lost" ? `<span class="res neg">${sd(k.pnl)}</span>` : `<span class="res mut">void</span>`;
 function slip(k, settled) {
-  return `<td class="slip"><span class="tag ${k.book}">${BK[k.book] || k.book}</span> <b>${esc(k.player)}</b> <span class="sm">${esc(String(k.sport || "").toUpperCase())}</span>` +
-    `<div class="lb">${esc(k.label)}</div><div class="sm">${esc(k.gameName || "")}${k.gameName ? " · " : ""}${settled ? day(k.starts) + " " : ""}${when(k.starts)} · ${k.x.toFixed(2)}x</div></td>`;
+  return `<td class="slip">${window.bookLogo(k.book) || `<span class="tag ${k.book}">${BK[k.book] || k.book}</span>`} <b>${esc(k.player)}</b> <span class="sm">${esc(String(k.sport || "").toUpperCase())}</span>` +
+    `<div class="lb">${esc(window.legText(k.label))}</div><div class="sm">${esc(k.gameName || "")}${k.gameName ? " · " : ""}${settled ? day(k.starts) + " " : ""}${when(k.starts)} · ${k.x.toFixed(2)}x</div></td>`;
 }
 // what a tap opens: the line the old card had, the EV trail and the last reprice that found no price
 function detail(k) {
   const ms = k.marks || [], priced = ms.filter(m => m.x > 1);
   const lastMiss = ms.length && !(ms[ms.length - 1].x > 1) ? ms[ms.length - 1] : null;
-  const trail = ms.length ? `<div class="trail">EV <b>${pct(k.ev)}</b> taken → ` + priced.slice(-6).map(m => `<span title="${esc(m.src === "pass" ? "a later pass" : "repriced")} ${esc(ago(m.at))}, ${m.x.toFixed(2)}x"><b class="${cls(m.ev)}">${pct(m.ev)}</b> ${m.x.toFixed(2)}x <span class="mut">${esc(short(m.at))}</span></span>`).join(" → ") +
+  const trail = ms.length ? `<div class="trail">EV <b>${pctOr(k.ev)}</b> taken → ` + priced.slice(-6).map(m => `<span title="${esc(m.src === "pass" ? "a later pass" : "repriced")} ${esc(agoT(m.at))}, ${m.x.toFixed(2)}x"><b class="${cls(m.ev)}">${pctOr(m.ev)}</b> ${m.x.toFixed(2)}x <span class="mut">${esc(short(m.at))}</span></span>`).join(" → ") +
     (lastMiss ? ` · <span title="${esc(lastMiss.why)}">last reprice: no price (${esc(String(lastMiss.why).slice(0, 60))})</span>` : "") + `</div>` : "";
-  const clv = k.last && k.last.x > 1 ? ` · later ${k.last.x.toFixed(2)}x (<span class="${cls(k.x / k.last.x - 1)}">CLV ${pct(k.x / k.last.x - 1)}</span>)` : "";
+  const clv = k.last && k.last.x > 1 ? ` · later ${k.last.x.toFixed(2)}x (<span class="${cls(k.x / k.last.x - 1)}">CLV ${pctOr(k.x / k.last.x - 1)}</span>)` : "";
   const got = Array.isArray(k.got) ? " · " + k.got.map(g => (g && g.v != null ? g.v : "?") + (g && g.hit === true ? "✓" : g && g.hit === false ? "✗" : "")).join(" / ") : "";
-  return `<div>${k.x.toFixed(2)}x · stake ${d(k.stake)} to win ${d(k.stake * (k.x - 1))} · EV <span class="pos">${pct(k.ev)}</span> (floor ${pct(k.need)}) · taken ${ago(k.at)}` +
-    `${k.settledAt ? " · settled " + ago(k.settledAt) : ""}${clv}${got}${k.note ? " · " + esc(k.note) : ""}</div>${trail}`;
+  return `<div>${k.x.toFixed(2)}x · stake ${d(k.stake)} to win ${d(k.stake * (k.x - 1))} · EV <span class="pos">${pctOr(k.ev)}</span> (floor ${pctOr(k.need)}) · taken ${agoT(k.at)}` +
+    `${k.settledAt ? " · settled " + agoT(k.settledAt) : ""}${clv}${got}${k.note ? " · " + esc(k.note) : ""}</div>${trail}`;
 }
 function moveChip(k) {
   const n = evNow(k);
@@ -235,14 +240,14 @@ function tables() {
   $("opsum").textContent = op.length ? `${op.length} · ${d(op.reduce((t, k) => t + k.stake, 0))} at risk to win ${d(op.reduce((t, k) => t + k.stake * (k.x - 1), 0))}` : "";
   const row = (k, cells, n) => `<tr class="r${OPEN.has(k.id) ? " op" : ""}" data-id="${esc(k.id)}">${cells}</tr>` + (OPEN.has(k.id) ? `<tr class="dt"><td colspan="${n}">${detail(k)}</td></tr>` : "");
   $("open").innerHTML = op.length ? `<table class="tks"><tr>${th("open", "slip", "Slip")}${th("open", "start", "Start", "n w")}${th("open", "x", "Pays", "n w")}${th("open", "ev", "EV", "n")}${th("open", "now", "Now", "n")}${th("open", "stake", "Stake", "n")}${th("open", "win", "To win", "n w")}<th></th></tr>` +
-    op.map(k => row(k, slip(k) + `<td class="n w">${when(k.starts)}</td><td class="n w">${k.x.toFixed(2)}x</td><td class="n pos">${pct(k.ev)}</td><td class="n">${evNow(k) == null ? `<span class="mut">—</span>` : `<span class="${cls(evNow(k))}">${pct(evNow(k))}</span>`}${moveChip(k)}</td>` +
+    op.map(k => row(k, slip(k) + `<td class="n w">${when(k.starts)}</td><td class="n w">${k.x.toFixed(2)}x</td><td class="n pos">${pctOr(k.ev)}</td><td class="n">${evNow(k) == null ? `<span class="mut">—</span>` : `<span class="${cls(evNow(k))}">${pctOr(evNow(k))}</span>`}${moveChip(k)}</td>` +
       `<td class="n">${d(k.stake)}</td><td class="n w">${d(k.stake * (k.x - 1))}</td><td class="n">${k.canReprice ? `<button type="button" class="rp" data-rp="${esc(k.id)}" title="Ask ${BK[k.book] || ""} for this slip again now: the new EV goes on its trail">↻</button>` : ""}</td>`, 8)).join("") + `</table>`
     : `<div class="empty">${anyOpen ? "No open ticket matches." : "Nothing open."}</div>`;
   const w = st.filter(k => k.res === "won").length, l = st.filter(k => k.res === "lost").length, pnl = st.reduce((t, k) => t + (k.pnl || 0), 0);
   $("stsum").innerHTML = st.length ? `${st.length} · ${w}–${l}–${st.length - w - l} · <span class="${cls(pnl)}">${sd(pnl)}</span>` : "";
   const shown = ALL ? st : st.slice(0, 50);
   $("settled").innerHTML = st.length ? `<table class="tks"><tr>${th("settled", "slip", "Slip")}${th("settled", "settled", "Settled", "n w")}${th("settled", "x", "Pays", "n w")}${th("settled", "ev", "EV", "n")}${th("settled", "stake", "Stake", "n")}${th("settled", "pnl", "Profit", "n")}${th("settled", "clv", "CLV", "n w")}</tr>` +
-    shown.map(k => row(k, slip(k, true) + `<td class="n w">${day(k.settledAt || k.starts)}</td><td class="n w">${k.x.toFixed(2)}x</td><td class="n">${pct(k.ev)}</td><td class="n">${d(k.stake)}</td><td class="n">${resTxt(k)}</td><td class="n w ${cls(clvOf(k))}">${clvOf(k) == null ? "—" : pct(clvOf(k))}</td>`, 7)).join("") + `</table>` +
+    shown.map(k => row(k, slip(k, true) + `<td class="n w">${day(k.settledAt || k.starts)}</td><td class="n w">${k.x.toFixed(2)}x</td><td class="n">${pctOr(k.ev)}</td><td class="n">${d(k.stake)}</td><td class="n">${resTxt(k)}</td><td class="n w ${cls(clvOf(k))}">${clvOf(k) == null ? "—" : pctOr(clvOf(k))}</td>`, 7)).join("") + `</table>` +
     (st.length > shown.length ? `<div class="more"><button type="button" id="all">Show all ${st.length}</button></div>` : "")
     : `<div class="empty">${S.tickets.some(k => k.res) ? "No settled ticket matches." : "Nothing settled yet. Tickets are graded off the box scores about three hours after the start."}</div>`;
 }
