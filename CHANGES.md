@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-08 session (Novig's slip builders onto the shared ones in `builds.py`; no slip changes)
+
+(Max, 12-8: "Yes. One app. One rule"; "Not more patchwork"; "keep going".) Novig built its NFL, NHL and NBA game
+slips with its own copies of the code the other three books share. Now it runs the same builders. Every slip is the
+same as before.
+
+- `builds.py`: the cores every book now runs: `nfl_pairs`, `nfl_stacks`, `nfl_versus`, `nfl_prop_lines`, `nfl_three`,
+  `nhl_game_pairs`, `nhl_skater_lines`, `nba_star_lines`, `nba_top_two`. Moved here from `scan.py`:
+  `NBA_GAME_SHAPES`, `nba_shape_legs`, `nba_shapes`, `nba_game_shapes`, `STOCK_WITH`, `STOCK_TRI_FIX`, `stock_trios`,
+  `stock_trio_row`, `stock_pairs`. 2,289 lines to 2,576.
+- `scan.py`: its `*_candidates` for those boards are now a few lines each that call `builds` (imported when first
+  used). `_nfl_row` makes Novig's row. 4,337 lines to 4,100.
+- `book.py`: `NOVIG = Book("novig")`, so Novig is a book to the builders like the others.
+- `scan_prophetx.py`: its NBA `candidates` takes the top two scorers from `builds.nba_top_two`.
+- `rules.py`, `scripts/rules_check.py`: where Novig and the exchanges did a thing differently, the difference is now a
+  named rule, each marked UNEXPLAINED because the changelog gives no reason for it:
+  - `tri_forced` (NFL): the exchanges leave out a three-leg slip where one leg decides another; Novig keeps it.
+  - `line_each_kind` (NHL): Novig's skater + game line slips are each skater's highest r whatever the kind of line; the
+    others take one of each kind. Making Novig match would swap 9 of its 37 NHL Lines slips on the test slate.
+  - `line_zero_r` (NBA): Novig's Team board asks a best player + line slip whose r less its error is 0; the others don't.
+  - Already there: `per` (Novig 3 a player, the others 2) and `game_per_leg` (Novig 1 line a leg, the others 2).
+  None of these values changed. They wait on Max's answer about caps.
+- **Left separate:** NBA pairs (three versions), NBA three legs, NHL teammates and college basketball. Kalshi's ticker
+  codes stay in `builds.py`. The `_Home` shim in `scan.py` stays: four checks set names on it.
+
+**Checked:** in a clean copy of `main` plus this: `builders_snapshot_check.py` (46 runs, 3,130 slips, no difference,
+no `--update`), `rules_check.py`, `py_compile` of every script, `nba_builds.py --check`, `nba_feed_check`,
+`nba_unders_check`, `nfl_q1_check`, `nfl_versus_check`, `nhl_tonight_check`, `leg_fair_check.py`, `leg_refresh_check`,
+`kalshi_shard_check`, `leg_fair_e2e`, `leg_refresh_e2e`, `nfl_compare_e2e`, `kalshi_group_e2e`, `kalshi_group_check`,
+`fetch_pm_check`, `novig_live_server_check`: all pass. Each scanner's `--help` runs.
+**Not checked:** a live scan on any book. Two small things the test slate does not reach: `nfl_pairs` now applies the
+Under 0.5 test to a negative-r pair's Under leg on the exchanges too, and NHL game pairs with exactly equal lift may
+come out in a different order. `scan.py` run as a script was only tried with `--help`.
 ## 2026-12-08 session (dead code off the book tabs; TESTING.md, PROJECT_OVERVIEW.md and the live-books plan brought up to date)
 
 (Max, 12-8: "Not more patchwork"; "keep going".) Nothing a page draws changes.
