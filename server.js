@@ -3799,10 +3799,12 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
       // of truth always"): a bet of the file, or a note known as one, follows the file's numbers at every read.
       let changed = false;
       if (had.via === 'export') {
-        for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { had[k] = e[k]; changed = true; }
-        if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; }
-        if (e.got && JSON.stringify(had.got) !== JSON.stringify(e.got)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; }
-        if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
+        // (a bet given a board's row, nvExportAttach or nvExportPrice, takes that row's start and game: Pikkit's are not
+        // put back over them, 12-8: the two wrote over each other and every sync said "13 brought up to date")
+        for (const k of ['stake', 'x', 'closeX', 'rawX', 'lg', 'label', 'player', 'game', 'starts']) if (!(had.row && (k === 'game' || k === 'starts')) && e[k] !== undefined && e[k] !== null && e[k] !== '' && had[k] !== e[k]) { (out.why || (out.why = {}))[k] = ((out.why || {})[k] || 0) + 1; had[k] = e[k]; changed = true; }
+        if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; out.why = Object.assign(out.why || {}, { legs: ((out.why || {}).legs || 0) + 1 }); }
+        if (e.got && JSON.stringify(had.got) !== JSON.stringify(e.got)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { got: ((out.why || {}).got || 0) + 1 }); }
+        if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { out.why = Object.assign(out.why || {}, { res: ((out.why || {}).res || 0) + 1 }); had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
       } else if (had.via === 'note' || nvPolyBtn(had)) changed = nvExportOnto(had, e);
       else if (e.got && had.gotSrc !== 'pikkit' && nvGotFits(had, e)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; }   // a Kalshi buy known by its Pikkit row: Pikkit's legs' numbers
       out[changed ? 'updated' : 'same']++;
@@ -3834,7 +3836,7 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   out.kalshiIn = Math.round(out.kalshiIn * 100) / 100;
   if (out.saved || out.updated || out.notes || out.kalshiHad || out.slips || out.boards) nvLedgerSave();
   nvLb().review.at = 0;   // the Open bets page prices the new list, not the last minute's
-  console.log('[ledger] ' + (pre ? 'Pikkit' : 'export file') + ' read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date, ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
+  console.log('[ledger] ' + (pre ? 'Pikkit' : 'export file') + ' read: ' + out.rows + ' rows, ' + out.saved + ' kept, ' + out.updated + ' brought up to date' + (out.why ? ' (' + Object.entries(out.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ', ' + out.same + ' already kept, ' + out.notes + ' were notes (' + out.changed + ' given the file\'s numbers), ' +
     out.kalshiHad + ' Kalshi buys already kept, ' + out.kalshi + ' Kalshi rows left out, ' + out.nbad + ' not read');
   return out;
 }
@@ -4876,7 +4878,7 @@ app.post('/api/nba/pikkit-sync', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
   if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
   if (!NV_LEDGER_FILE) return res.status(503).json({ error: 'the server has nowhere to keep bets' });
-  if (!nvLb().pkBusy && nvLb().pikkit.synced && Date.now() - nvLb().pikkit.synced < 60000) return res.json({ ok: true, pikkit: true, recent: true, synced: nvLb().pikkit.synced });
+  if (!(req.body || {}).force && !nvLb().pkBusy && nvLb().pikkit.synced && Date.now() - nvLb().pikkit.synced < 60000) return res.json({ ok: true, pikkit: true, recent: true, synced: nvLb().pikkit.synced });
   try {
     // (an answer within 25 s, 12-5: a sync waiting minutes on the budget was cut off on the phone, "Load failed".
     // A longer one goes on, and the page asks again.)
@@ -4895,7 +4897,9 @@ function nvPikkitSyncRun() {
 // The sync on its own (Max, 12-5: ProphetX bets of 12-4 with no result the next morning): it ran only when Open bets
 // was opened, so a settled Novig or ProphetX bet waited for the page. Now every book with a Pikkit session is synced
 // each PIKKIT_SYNC_MIN minutes (15), unless the page synced it in that time or its session is refused.
-const NV_PK_SYNC_EVERY = Math.max(0.05, Number(process.env.PIKKIT_SYNC_MIN) || 15) * 60000;
+// Off unless PIKKIT_SYNC_MIN is set (Max, 12-8: "instead of an auto refresh, i rather tell it when to refresh"):
+// the page's refresh button syncs Novig's and ProphetX's bets from Pikkit.
+const NV_PK_SYNC_EVERY = Number(process.env.PIKKIT_SYNC_MIN) > 0 ? Math.max(0.05, Number(process.env.PIKKIT_SYNC_MIN)) * 60000 : 0;
 function nvPikkitSyncAll() {
   if (!NV_LEDGER_FILE) return;
   nvLbEach(() => {
@@ -4905,7 +4909,7 @@ function nvPikkitSyncAll() {
     nvPikkitSyncRun().catch(e => console.log('[pikkit] not synced on its own' + nvPkWho() + ': ' + e.message));   // (a sync that ran says so: "[ledger] Pikkit read")
   });
 }
-setTimeout(() => { nvPikkitSyncAll(); setInterval(nvPikkitSyncAll, NV_PK_SYNC_EVERY).unref(); }, Math.min(2 * 60000, NV_PK_SYNC_EVERY)).unref();
+if (NV_PK_SYNC_EVERY) setTimeout(() => { nvPikkitSyncAll(); setInterval(nvPikkitSyncAll, NV_PK_SYNC_EVERY).unref(); }, Math.min(2 * 60000, NV_PK_SYNC_EVERY)).unref();
 const NV_PIKKIT_SID = /^[A-Za-z0-9._~+\/=:-]{16,512}$/;
 app.post('/api/nba/pikkit-connect', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;

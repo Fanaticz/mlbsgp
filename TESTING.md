@@ -4,8 +4,10 @@ Each check needs no network and no real key, and ends on the line given. Run the
 (CLAUDE.md has the table).
 
 ```bash
-# The slip builders (scan_kalshi's) run as Kalshi, Polymarket and ProphetX off frozen books and data
-# (scripts/fixtures/builders), every slip held to golden.json. --update rewrites it when a change is meant.
+# The slip builders (builds.py's, which every book runs through book.py; Novig's own are in scan.py) run on every
+# board of every book off frozen books and data (scripts/fixtures/builders): 46 runs, about 3,100 slips (12-8), each
+# slip held to golden.json. Novig's boards run as server.js starts them, with a stand-in for novig.parlay. --update
+# rewrites the golden file when a change is meant. Any move or change in a builder: run it.
 # It also asserts Max's shape (12-8): the underdog's moneyline with the Under on kalshi:nbagame, at r under 0.10.
 # Expected final line: "ALL BUILDERS SNAPSHOT CHECKS PASS"
 python3 scripts/builders_snapshot_check.py
@@ -34,7 +36,10 @@ node scripts/compare_line_cap_check.js
 # One fair value a leg (legFair.js, 12-5): every board's newest read of a leg (props by player, game lines by Novig's
 # outcome id), slips repriced at it, nothing held. Unit check, the server end to end (stand-in scripts, two saved NFL
 # boards: Max's Isaiah Likely case), and the Python leg rules: one rule on every board and phase, Novig + Kalshi +
-# Polymarket pooled by depth (scan.two_books, live_books.py), ProphetX's own book never pricing. No network.
+# Polymarket pooled by depth (scan.two_books, live_books.py), ProphetX's own book never pricing. Since 12-8 also a
+# game line's one fair value (book_util.line_fair: Novig alone, two books, three books, ProphetX never, a No; and
+# scan.two_way, builds.line_price, builds.q1_price, game_lines.price and scan_kalshi.line_books all giving one number).
+# No network.
 # Expected final lines: "leg_fair_check: ... PASS", "ALL LEG FAIR E2E CHECKS PASS", "leg_fair_check.py: ... PASS"
 node scripts/leg_fair_check.js
 node scripts/leg_fair_e2e.js
@@ -42,7 +47,8 @@ python3 scripts/leg_fair_check.py
 
 # The live books (12-5, docs/live_books_plan.md): Kalshi's and Polymarket's websockets against fakes on this machine
 # (keys made at run time), and every leg priced again every minute (leg_refresh.py; the server end to end with a
-# stand-in for it). No network. The e2e also has ↻ with the refresh fresh (server.js nvPriceOnly, 12-8): each of the
+# stand-in for it). The two feed checks also check that the feeds save the market lists they read (book_lists.py).
+# No network. The e2e also has ↻ with the refresh fresh (server.js nvPriceOnly, 12-8): each of the
 # four books' boards sends the row at the refresh's reads with --price-only, the stored row takes the new price and a
 # page read after it moves nothing twice; a Ladder or wide board, a stale refresh and LEG_REFRESH=0 do as before.
 # Expected final lines: "ALL KALSHI LIVE CHECKS PASS", "ALL POLY LIVE CHECKS PASS", "ALL LEG REFRESH CHECKS PASS",
@@ -124,4 +130,55 @@ node scripts/compare_switch_check.js
 # waits the full --wait only when none does; keepalive.urlopen keeps one connection a host. Stubbed books, a local
 # server, no network. Expected final line: "ALL BET POLL CHECKS PASS"
 python3 scripts/bet_poll_check.py
+
+# The scanners' market lists off the feeds (book_lists.py, 12-8): the feeds save the lists they read; the scanners and
+# Fetch PM read those while they are under BOOK_LIST_MAX_AGE_S old, REST where one is stale, off or bypassed. REST
+# calls are stand-ins that count. Expected final line: "ALL BOOK LISTS CHECKS PASS"
+python3 scripts/book_lists_check.py
+
+# ProphetX's lists read once a minute (px_list.py, 12-8): one login within TOKEN_S, the scanners and Fetch PM reading
+# the saved copy with no call, a stale part read over the API, a missing line turned down. ProphetX's API is a
+# stand-in that counts calls. Expected final line: "ALL PX LIST CHECKS PASS"
+python3 scripts/px_list_check.py
+
+# Fetch PM turning down a line Kalshi or Polymarket do not list, at once (books_ladder_check), and their market lists
+# kept between asks (books_cache_check). Stand-ins, no network.
+# Expected final lines: "ALL BOOKS LADDER CHECKS PASS", "ALL BOOKS CACHE CHECKS PASS"
+python3 scripts/books_ladder_check.py
+python3 scripts/books_cache_check.py
+
+# Compare and the four book tabs (public/best.html, public/nba_scan.html, public/utils/slipview.js) in Chromium
+# against stand-in servers. No network.
+#   flag_carry_check: an "I bet" flag set on one book's tab shows on Compare and the other tabs; the 30-minute line is
+#     not on the tab, and an old row's age is amber (asserted since the 12-8 redesign).
+#   compare_unders_check: Compare's Under slips, each a line.
+#   tab_line_cards_check: NHL line cards on the book tabs (and none on the NBA tab).
+#   bet_refused_check: a Bet refused for its price shows the new price on the card, and the refusal is gone once the
+#     slip is priced again.
+#   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
+# Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
+# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS"
+node scripts/flag_carry_check.js
+node scripts/compare_unders_check.js
+node scripts/tab_line_cards_check.js
+node scripts/bet_refused_check.js
+node scripts/poly_adopt_e2e.js
+
+# The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across
+# keys (kalshi_shard_check.py). The Wife button and the owner's key in or out of the scans' pool have their own checks.
+# No network, no real key.
+# Expected final lines: "ALL KALSHI GROUP E2E CHECKS PASS", "ALL KALSHI GROUP CHECKS PASS", "ALL SHARD CHECKS PASS",
+# "ALL KALSHI WIFE CHECKS PASS", "ALL KALSHI OWNER POOL CHECKS PASS"
+node scripts/kalshi_group_e2e.js
+node scripts/kalshi_group_check.js
+python3 scripts/kalshi_shard_check.py
+node scripts/kalshi_wife_check.js
+node scripts/kalshi_owner_pool_check.js
+
+# Bets, ledgers and Bet history: the books' ledgers end to end. BETBOOKS_PG=postgres://... adds the database part.
+# Expected final line: "ALL BET BOOK E2E CHECKS PASS"
+node scripts/bet_books_e2e.js
+
+# Any Python: CI stops on a script that does not parse. It prints nothing when all parse.
+python -m py_compile scripts/*.py .claude/skills/*/*.py
 ```

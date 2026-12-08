@@ -13,8 +13,11 @@ with Max's decisions of 12-8 applied (DECIDED), and every difference between the
 (c) The rules that are constants, not options (scan.TOO_GOOD, which Kalshi's is; scan_kalshi.INT_MIN_R, NFL_Q1_MIN_R,
     NFL_Q1_MAX_R, NFL_Q1_PER_GAME, NFL_Q1_BAND, DD_OTHER_MIN, NEAR_EVEN; scan.VERSUS_MIN_R, NHL_GAME_BAND, STOCK_HI,
     NBA_SHAPE_R, NHL_GAME_PER, CFB_MAX_FAIR, CFB_MIN_DOG, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, NBA_MIN_MINUTES,
-    KALSHI["spread"]; novig.MAX_SPREAD; game_lines.PM_SPREAD; each book's game_per_leg); rules.get on an unknown rule
-    raises KeyError.
+    KALSHI["spread"]; novig.MAX_SPREAD; game_lines.PM_SPREAD; each book's game_per_leg; the switches that let Novig's
+    board and the exchanges' run one builder, 12-8: tri_forced, line_each_kind, line_zero_r); rules.get on an unknown
+    rule raises KeyError.
+(d) Those switches are read: builds.nfl_three, nhl_skater_lines and nba_star_lines, each run on made-up legs as Novig
+    and as Kalshi, differ as the switch's rules.py line says.
 
 The rules moved out of the scanners on 12-8 with no value changed (per, the spreads, Novig's ladder, gate and three-leg
 options, the constants above) are in FROZEN as the scanners handed them before the move, read off the unchanged code.
@@ -283,6 +286,42 @@ def runs(book, *extra):
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
+def switches():
+    """[(what, it holds)]: builds.nfl_three, nhl_skater_lines and nba_star_lines run on made-up legs as Novig and as Kalshi,
+    each switch making the difference its rules.py line says (no network: the builders are handed their legs)."""
+    import argparse
+    for p in (SKILL, SGP):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import builds
+
+    def L(stat, line, p, i):
+        return {"stat": stat, "side": "over", "yes": True, "line": line, "p": p, "id": f"{stat}{i}", "width": 0.01, "text": stat}
+    out = []
+    # tri_forced: 1+ reception with his yards and TD (one decides another): Novig asks it, Kalshi does not
+    a = argparse.Namespace(min_r=0.25, line_r=0.30, per=3)
+    pl = {"name": "X", "group": "TE", "rec_yds": {"shrunk": {"r": 0.6}}, "rec_td": {"shrunk": {"r": 0.3}}, "yds_td": {"shrunk": {"r": 0.3}}}
+    legs = {"rec": L("rec", 0.5, 0.8, 1), "yds": L("yds", 9.5, 0.7, 2), "td": L("td", 0.5, 0.3, 3)}
+    got = {b: len(builds.nfl_three(b, pl, legs, None, {}, None, None, {}, None, a, set(), lambda *x: x)) for b in ("novig", "kalshi")}
+    out.append((f"tri_forced (1+ rec + yds + TD: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 1, "kalshi": 0}))
+    # line_each_kind: three moneyline legs and one total, --per 3: Novig the three highest r, Kalshi one of each kind
+    a = argparse.Namespace(line_r=0.30, per=3)
+    lines = [("win", None, 1, dict(L("win", 0, 0.5, i), kind="win")) for i in range(3)] + [("over", 6.5, 1, dict(L("over", 6.5, 0.5, 9), kind="over"))]
+    rs = {"win": 0.5, "over": 0.35}
+    row = lambda la, lb, r: {"kind": lb["kind"], "r": r}   # noqa: E731
+    got = {b: sorted(c["kind"] for c in builds.nhl_skater_lines(b, {}, [("pts", 0.5, L("pts", 0.5, 0.5, 0))], lines,
+                                                                 lambda p, s, ln, ev, k: rs[ev], a, row)) for b in ("novig", "kalshi")}
+    out.append((f"line_each_kind (Novig {got['novig']}, Kalshi {got['kalshi']})",
+                got == {"novig": ["win", "win", "win"], "kalshi": ["over", "win"]}))
+    # line_zero_r: a fit of 0.12 whose error is as big (r 0): Novig asks it at r 0, Kalshi does not
+    T = {"props": [{"stat": "pts", "ev": "over", "min": 0, "max": 99, "all": {"n": 100},
+                    "fit": {"lo": -15, "hi": 15, "a": 0.12, "b": 0.0, "a_se": 0.2, "b_se": 0.0, "x0": 0.0}}]}
+    got = {b: len(builds.nba_star_lines(b, {}, {"pts": 25.0}, lambda s, o: L(s, 24.5, 0.5, o), ("over",), T, -3.0,
+                                         lambda ev, way: L("tot", 220.5, 0.5, way), lambda *x: x)) for b in ("novig", "kalshi")}
+    out.append((f"line_zero_r (Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 2, "kalshi": 0}))
+    return out
+
+
 def same(x, y):
     return x == y and type(x) is type(y)
 
@@ -356,11 +395,21 @@ def main():
         pass
     ok(rules.get("novig", "nba", "game_per_leg") == 1 and all(rules.get(b, "nba", "game_per_leg") == 2 for b in ("kalshi", "polymarket", "prophetx")),
        "game_per_leg: Novig's Team board 1, the exchanges' 2 (scan.nba_game_shapes per_leg as each called it before 12-8)")
+    # The switches that keep Novig's builder and the exchanges' one builder (12-8): each book's value as its own copy
+    # of the builder behaved before the merge
+    for key, sport, novig_v, others in (("tri_forced", "nfl", 0, 1), ("line_each_kind", "nhl", 0, 1), ("line_zero_r", "nba", 1, 0)):
+        ok(rules.get("novig", sport, key) == novig_v and all(rules.get(b, sport, key) == others for b in ("kalshi", "polymarket", "prophetx")),
+           f"{key}: Novig {novig_v}, the exchanges {others} (each book's own builder before 12-8)")
     ok(json.loads(subprocess.run([sys.executable, os.path.join(SKILL, "rules.py"), "--json"], capture_output=True, text=True).stdout)["rules"] == rules.RULES,
        "rules.py --json does not print the table")
     print("(c) the constants (two game lines from r 0: NBA_SHAPE_R, NFL_Q1_MIN_R; one too-good mark, scan.TOO_GOOD; the ones moved 12-8 as they were: "
-          "NHL_GAME_PER, CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H's, game_per_leg); rules.get refuses an "
-          "unknown rule; rules.py --json prints the table")
+          "NHL_GAME_PER, CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H's, game_per_leg; the one-builder "
+          "switches tri_forced, line_each_kind, line_zero_r); rules.get refuses an unknown rule; rules.py --json prints the table")
+    # (d) the one-builder switches are read: each shared builder on made-up legs, under Novig's value and the others'
+    d = switches()
+    for what, cond in d:
+        ok(cond, what)
+    print(f"(d) the shared builders read the switches by book: {'; '.join(w for w, _ in d)}")
     if fails:
         for f in fails[:40]:
             print("FAIL:", f)

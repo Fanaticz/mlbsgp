@@ -395,7 +395,7 @@ function noteBet(a) {
   list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), key: String(a.key || ""), board: String(a.board || ""),
     player: String(a.player || ""), team: String(a.team || ""), label: String(a.label || ""), stake: a.flag ? 0 : Math.round(a.stake * 100) / 100, flag: a.flag ? true : undefined, x: a.x > 1 ? a.x : null,
     fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
-    row: a.row ? Object.assign({}, a.row, { board: undefined, ghost: undefined, _best: undefined, pikkit: undefined }) : null });
+    row: a.row ? Object.assign({}, a.row, { board: undefined, _best: undefined, pikkit: undefined }) : null });
   try { localStorage.setItem(BETSLS, JSON.stringify(list)); } catch (_) {}
 }
 async function posLoad() {

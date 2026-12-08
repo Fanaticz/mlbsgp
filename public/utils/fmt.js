@@ -64,9 +64,8 @@ const ago = (ms, style) => {
 };
 
 // A price over 30 minutes old (Max, 12-3 on Compare, 12-8 "Yes" to the same on the book tabs): its box dimmed, its age
-// in amber, and its card below this line, under every card priced since.
+// in amber, and its card under every card priced since.
 const STALE_MS = 30 * 60000;
-const OLD_CUT = `<div class="oldcut">Priced over ${STALE_MS / 60000} minutes ago: fetch or rescan before betting</div>`;
 
 // "Over" a QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his QK
 // $173"). The bet itself moves the price a tick, the QK $ follows the price down, and the stake the button offered a

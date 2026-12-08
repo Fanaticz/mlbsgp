@@ -862,10 +862,9 @@ def candidates(a):
             teams.setdefault((info["event"], p["team_abbr"]), []).append((p, rank, legs.get("pts"), row_of))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
     for ps in teams.values():
-        ps.sort(key=lambda x: -x[1])
-        # the team's top two, or no slip: a top-two scorer with no priced leg is not replaced by the next man
-        if len(ps) >= 2 and ps[1][1] >= scan.NBA_MATE_MIN and ps[0][2] and ps[1][2]:
-            (pa, _, la, mk), (pb, _, lb, _) = ps[0], ps[1]
+        two = kal.nba_top_two(ps)   # the team's top two, or no slip (builds.nba_top_two: every book's rule)
+        if two:
+            (pa, _, la, mk), (pb, _, lb, _) = two
             out.append(mk(2, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
                           label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates"))
     out.sort(key=lambda c: (c["tier"], c["starts"], -c["r"]))

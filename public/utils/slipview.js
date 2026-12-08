@@ -5,12 +5,12 @@
 // utils/legtext.js and utils/legbooks.js. Its look is utils/slipview.css.
 
 // A play: priced, at fair or better, and at Min EV or better (Max, 12-8: "Green pill only on playable slips").
-const isPlayable = (c, minev) => !!c && !c.ghost && !c.stub && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
+const isPlayable = (c, minev) => !!c && !c.stub && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
 // Priced over 30 minutes ago (STALE_MS): its age in amber, and its bet becomes "Rescan first" (Max, 12-8).
-const isStale = (c, now) => !!c && !c.ghost && !c.stub && c.at > 0 && now - c.at * 1000 > STALE_MS;
+const isStale = (c, now) => !!c && !c.stub && c.at > 0 && now - c.at * 1000 > STALE_MS;
 
 // The line under a slip's name: pre (the r, tonight's line), then its age, then post (the board, the makers). keep: an
-// age that is a note ("not priced by the last Fetch"), always shown; any other age is hidden on a PC, where it has its
+// age that is a note ("saved bet, not priced"), always shown; any other age is hidden on a PC, where it has its
 // own column (.agein). old: the age in amber.
 function slipSub(pre, age, keep, old, post) {
   pre = pre.filter(Boolean); post = post.filter(Boolean);
@@ -21,10 +21,9 @@ function slipSub(pre, age, keep, old, post) {
 // The price box: green on a play only; a slip under Min EV has its price plain (Max, 12-8). o: { play, old, title, other }.
 const priceCellHtml = (c, price, o) => `<div class="px ${price ? (o.play ? "top" : "plain") : "none"}${o.old ? " old" : ""}" title="${esc(o.title || "")}"><b>${price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>`;
 // The EV: a play's in green (a pill on a phone, text on a PC); under Min EV in text, red under fair, grey above it.
-const evHtml = (c, play) => c.ghost ? `<span class="evb was" title="EV when last priced: the last Fetch did not price this slip">${pct(c.ev)}</span>` :
-  play ? `<span class="evb pos">${pct(c.ev)}</span>` : `<span class="evt ${c.ev < 0 ? "neg" : "lo"}">${pct(c.ev)}</span>`;
+const evHtml = (c, play) => play ? `<span class="evb pos">${pct(c.ev)}</span>` : `<span class="evt ${c.ev < 0 ? "neg" : "lo"}">${pct(c.ev)}</span>`;
 // The PRICED column (a PC): "20m", amber when stale.
-const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"${c.at ? ` title="Priced ${esc(ago(now - c.at * 1000, "ago"))}"` : ""}>${c.ghost || c.stub || !c.at ? "—" : ago(now - c.at * 1000)}</div>`;
+const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"${c.at ? ` title="Priced ${esc(ago(now - c.at * 1000, "ago"))}"` : ""}>${c.stub || !c.at ? "—" : ago(now - c.at * 1000)}</div>`;
 // Expected log bankroll growth, in dollars, of a stake of qk units at price x with fair chance p: bankroll x
 // (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll, f the stake's share of it. NaN where it can't be.
 const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
@@ -33,7 +32,7 @@ const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
 // named on the row in words (Max, 12-8: "Replace the warning triangle on a leg with its reason in text"). stat(L): the
 // leg's short name ("REB").
 const booksApart = (legs, stat) => { const w = (legs || []).filter(L => L.sharp && L.sharp.warn);
-  return w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">${esc(w.map(stat).join(" · "))} · books apart</span>` : ""; };
+  return w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">books disagree on ${esc([...new Set(w.map(stat))].join(", "))}</span>` : ""; };
 // A card's slips: those at Min EV or better, then the rest behind "Show N below min EV", dimmed and by EV when shown
 // (Max, 12-8: "Min EV filters per slip, not per player"). draw(c, last, below) draws one slip; every slip is drawn,
 // a folded card's too, so a page can keep each slip's pieces. o: { open (the below-min slips shown), shut (the card

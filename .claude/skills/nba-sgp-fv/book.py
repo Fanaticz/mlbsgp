@@ -80,3 +80,14 @@ class Book:
 
 
 KALSHI = Book("kalshi")   # Kalshi's board, the default: every hook scan_kalshi's own
+
+
+# Novig's board (scan.py), 12-8. The one-builder-a-kind builders (builds.nfl_pairs, nfl_stacks, nfl_versus,
+# nfl_prop_lines, nfl_three, nhl_game_pairs, nhl_skater_lines, nba_star_lines, nba_top_two, nba_game_shapes,
+# stock_pairs, stock_trios) are handed each book's legs and its slip, and read the book's rules (rules.py) by its name.
+# Novig hands them its own: legs off its catalog (novig.ladder's main lines, its game-line markets), rows in its
+# board's shape. It sets none of HOOKS: each hook is an exchange's market read that the milestone builders
+# (candidates, nfl_legs, nhl_candidates ...) ask for, and Novig's board does not run those (scan.py reads its own
+# catalog). It is never put in use with scan_kalshi.use.
+NOVIG = Book("novig")
+

@@ -55,7 +55,7 @@
 .tkh { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; margin:16px 0 6px; }
 .tkh span { letter-spacing:0; text-transform:none; font-weight:500; font-size:12px; font-variant-numeric:tabular-nums; }
 /* secondary buttons are neutral outlines (Max: "Fetch PM, Fetch Pikkit, Discord become neutral outlines") */
-.nbtn2, .vn button, .pkbox .pkt button { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
+.vn button, .pkbox .pkt button { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
   padding:0 13px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
 .vn button[disabled], .pkbox .pkt button[disabled] { opacity:.55; cursor:default; }
 @media (max-width:760px) {

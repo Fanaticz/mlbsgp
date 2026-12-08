@@ -1,5 +1,90 @@
 # Changes
 
+## 2026-12-08 session (Novig's slip builders onto the shared ones in `builds.py`; no slip changes)
+
+(Max, 12-8: "Yes. One app. One rule"; "Not more patchwork"; "keep going".) Novig built its NFL, NHL and NBA game
+slips with its own copies of the code the other three books share. Now it runs the same builders. Every slip is the
+same as before.
+
+- `builds.py`: the cores every book now runs: `nfl_pairs`, `nfl_stacks`, `nfl_versus`, `nfl_prop_lines`, `nfl_three`,
+  `nhl_game_pairs`, `nhl_skater_lines`, `nba_star_lines`, `nba_top_two`. Moved here from `scan.py`:
+  `NBA_GAME_SHAPES`, `nba_shape_legs`, `nba_shapes`, `nba_game_shapes`, `STOCK_WITH`, `STOCK_TRI_FIX`, `stock_trios`,
+  `stock_trio_row`, `stock_pairs`. 2,289 lines to 2,576.
+- `scan.py`: its `*_candidates` for those boards are now a few lines each that call `builds` (imported when first
+  used). `_nfl_row` makes Novig's row. 4,337 lines to 4,100.
+- `book.py`: `NOVIG = Book("novig")`, so Novig is a book to the builders like the others.
+- `scan_prophetx.py`: its NBA `candidates` takes the top two scorers from `builds.nba_top_two`.
+- `rules.py`, `scripts/rules_check.py`: where Novig and the exchanges did a thing differently, the difference is now a
+  named rule, each marked UNEXPLAINED because the changelog gives no reason for it:
+  - `tri_forced` (NFL): the exchanges leave out a three-leg slip where one leg decides another; Novig keeps it.
+  - `line_each_kind` (NHL): Novig's skater + game line slips are each skater's highest r whatever the kind of line; the
+    others take one of each kind. Making Novig match would swap 9 of its 37 NHL Lines slips on the test slate.
+  - `line_zero_r` (NBA): Novig's Team board asks a best player + line slip whose r less its error is 0; the others don't.
+  - Already there: `per` (Novig 3 a player, the others 2) and `game_per_leg` (Novig 1 line a leg, the others 2).
+  None of these values changed. They wait on Max's answer about caps.
+- **Left separate:** NBA pairs (three versions), NBA three legs, NHL teammates and college basketball. Kalshi's ticker
+  codes stay in `builds.py`. The `_Home` shim in `scan.py` stays: four checks set names on it.
+
+**Checked:** in a clean copy of `main` plus this: `builders_snapshot_check.py` (46 runs, 3,130 slips, no difference,
+no `--update`), `rules_check.py`, `py_compile` of every script, `nba_builds.py --check`, `nba_feed_check`,
+`nba_unders_check`, `nfl_q1_check`, `nfl_versus_check`, `nhl_tonight_check`, `leg_fair_check.py`, `leg_refresh_check`,
+`kalshi_shard_check`, `leg_fair_e2e`, `leg_refresh_e2e`, `nfl_compare_e2e`, `kalshi_group_e2e`, `kalshi_group_check`,
+`fetch_pm_check`, `novig_live_server_check`: all pass. Each scanner's `--help` runs.
+**Not checked:** a live scan on any book. Two small things the test slate does not reach: `nfl_pairs` now applies the
+Under 0.5 test to a negative-r pair's Under leg on the exchanges too, and NHL game pairs with exactly equal lift may
+come out in a different order. `scan.py` run as a script was only tried with `--help`.
+## 2026-12-08 session (dead code off the book tabs; TESTING.md, PROJECT_OVERVIEW.md and the live-books plan brought up to date)
+
+(Max, 12-8: "Not more patchwork"; "keep going".) Nothing a page draws changes.
+
+- `public/nba_scan.html`: with kept bet rows no longer made (two entries below), everything only they reached is
+  gone: `GHOSTS`, every `c.ghost` branch, the "Your bets · not priced by the last Fetch" heading and `firstKept`, the
+  notes, the `ghost` sort terms, `.kept` and `.evb.was`. Also never called or never drawn: `sharpText`, `kalTech`,
+  `.brk`, `.bks .bkf`, `.bks .pksd`, `.acts .a2.a2r`, `.pkl .pkp b`, `.tabl`, `.autol`. 2,736 lines to 2,701.
+- `public/utils/slipview.js` (the `ghost` terms), `fmt.js` (`OLD_CUT`), `rows.css` (`.oldcut`), `slipview.css`
+  (`.nbtn2`), `public/best.html` (`ghost: undefined`).
+- **Left, for a decision:** a saved-bet "stub" row only ever came through the same loop, so `stubRow`, `STUBNOTE`
+  and the `c.stub` branches cannot be reached either. Not removed in this pass.
+- `TESTING.md`: the checks added or changed today, each with the last line it printed. `PROJECT_OVERVIEW.md`: the
+  pages, the shared front end, `NV_BOOKS` / `NV_BOARD_DEFS`, the engine's files, the one game-line rule, ProphetX's
+  sports. `docs/live_books_plan.md`: `line_fair` and its sources by sport, `book_lists.py` and `px_list.py`.
+
+**Checked:** the four tabs' HTML at 1280 and 390px and every element's computed style on the tabs and Compare, the
+same before and after (by the change's author). In a clean copy of `main` plus this: `tab_line_cards_check`,
+`flag_carry_check`, `compare_switch_check`, `compare_unders_check`, `compare_line_cap_check`, `fetch_pm_check`,
+`bet_refused_check`, `poly_adopt_e2e`, `kalshi_group_e2e`, `leg_refresh_e2e`, `bet_books_e2e`, `nfl_compare_e2e`,
+`synth_check`, `paper_check`, `kalshi_wife_check`, `leg_fair_e2e`, `builders_snapshot_check.py`: all pass.
+**Not checked:** real data. In the docs, which Novig board tabs are hidden and the two Kalshi group checks' one-line
+descriptions were not confirmed against the code.
+## 2026-12-08 session (Pikkit syncs when the refresh button says so; the "13 brought up to date" every sync)
+
+(Max, 12-8: "refresh doesnt make a sync happen? this shuld by Novig & PX. lets update. instead of an auto refresh, i
+reather tell it when to refresh", and of the 13 bets every sync brought up to date: "look into that")
+
+- **The button syncs.** `public/open_bets.html`: the ↻ button sends `{ force: true }` to `/api/nba/pikkit-sync`, which
+  now skips its "synced under a minute ago" answer for a press. Connecting Pikkit syncs once. Opening the page,
+  coming back to it and the minute's reprice no longer sync: they only price the bets again (`refresh()` is `load()`).
+- **No sync on its own.** `server.js` `NV_PK_SYNC_EVERY`: the 15-minute timer is off unless `PIKKIT_SYNC_MIN` is set.
+  A settled Novig or ProphetX bet now waits for a press to get its result.
+- **The 13.** `nvLedgerImport`: a Pikkit bet given a board's row (`nvExportAttach`, `nvExportPrice`) has its `starts`
+  and `game` set from that row; every sync put Pikkit's back, and the next attach the row's, so the same bets were
+  "brought up to date" each time. A bet with a row now keeps the row's start and game. This is my reading of the
+  code; the live ledger was not read. The log line now names the fields changed (e.g. `brought up to date (starts 13)`),
+  so the next sync on Railway says whether that was all of it.
+
+**Checked:** `pikkit_sync_check.js` (its timer case sets `PIKKIT_SYNC_MIN`), `bet_books_e2e.js`, `fetch_pm_check.js`: PASS.
+**Not checked:** the real Pikkit sync; the button on the live page; whether the 13 were all start/game changes.
+
+## 2026-12-08 session (the tag on a slip reads "books disagree on REB")
+
+(Max, 12-8, with a picture of the tag "a leg · books apart": "this doesnt seem like english ha".)
+
+- `public/utils/slipview.js` `booksApart`: the tag reads "books disagree on REB" ("on REB, AST" for two; "on a leg"
+  where the leg has no short name). Its hover text is as it was. Every book tab and Compare draw it through this.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `flag_carry_check.js`, `compare_unders_check.js`.
+**Not checked:** a picture; real data.
+
 ## 2026-12-08 session (Synth, Auto-scan, My bets, Bet history, Paper and the Kalshi group page on the shared look)
 
 (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."; "keep going on original ask".) What each page
