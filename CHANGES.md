@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-08 session (the ticket does not scroll inside itself)
+
+(Max, 12-8, with two pictures of the Novig tab's ticket scrolled inside its box: "i dont tihnk this needs to be
+scrollable inside the small table. thats annoying".) The entry below hid the bar; the box still scrolled. Now it does not.
+
+- `public/nba_scan.html`, `public/best.html` (the four book tabs and Compare): `body.split #ticket` has no
+  `max-height` and no `overflow`. The ticket is as tall as what is in it.
+- `public/utils/slipview.js` `ticketStick`: the ticket sticks under the toolbar. One taller than the window sticks by
+  its foot instead: it goes by with the page until its last line shows, then stays. Run when the ticket or the
+  window changes size.
+
+**Checked:** in Chromium on a made-up Novig board, a 1040px window and a 560px one, at the top of the page and the
+end: the ticket has nothing to scroll inside (0px), and in the short window its foot is in view at the end of the page
+(520 of 560). `tab_line_cards_check`, `compare_switch_check`, `compare_unders_check`, `flag_carry_check`,
+`bet_refused_check`. **Not checked:** Compare measured the same way (it runs the same function and rule); Max's browser.
+
 ## 2026-12-08 session (a leg priced at the lower shows the exchanges' own number)
 
 (Max, 12-8, on a leg reading "fair -110", "books -110" and "3+ pts from the exchanges: priced at the lower": "that one
