@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-08 session (server: the four books in one table; one way to run a Python script)
+
+(Max, 12-8: "We had a Novig scanner, then a Poly scanner, and then we added on a Kalshi scanner. It just felt very
+patchworky"; "Yes. One app. One rule".) No board, price or route answer changes. `server.js` only.
+
+- `NV_BOOKS` (between `// BOOK TABLE BEGIN` and `END`): per book its name, scanner script, the names of its key
+  variables (never the values), its feed (script, log tag, off switch, whether it waits on a Fetch PM's hold), its
+  `--league` for a board (`scanArgs`), the Bet's time box (`betS`), the positions read's limits, the week's combo
+  allowance and what Auto-scan leaves of it. `BOOK_LIVE`, `NV_BOOK_SCRIPT`, `NV_COMBO_CAP`, `NV_CYCLE_ROOM`,
+  `NV_PX_PY`, `NV_KALSHI_PY`, `PM_PY` and `nvOwnerKeyed` are now read off it. `nvBookKeyed(book)`.
+- `NV_BOARD_DEFS`: a Novig board that is not plain `--league <name>` carries its `args` (`ladder`, `nflladder`,
+  `nhllines`, `nbateam`, `nbastk`). `nvScanArgs(league)` in place of the chain of `league === …` in `startNovigScan`.
+  `nvPx` reads the registry. `nvSlotOf` and `nvBookOf` are `nvBook4` (they were the same test written three times).
+- One way to run a script: `nvPy` / `nvPyFile` (every spawn and execFile), `nvJsonLast`, `nvJsonLines` (a pass's
+  event lines: `startNovigScan`, `startKalshiGroup`), `nvPyAsk` (a question on stdin, the last line back, a time box:
+  `nvRequote`, the Kalshi and Polymarket Bet, `nvReviewer`, `nvBooksFetch`, `nvSynthFetch`, `nvExportPrice`),
+  `nvFeedRun` (the four feeds' start, log and backoff, written twice before).
+- A bug fixed on the way: `nvExportPrice`, when `scan.py --price` could not start, threw on a timer not yet made and
+  left `NV_XPRICE_BUSY` set until a redeploy. It now answers once through `nvPyAsk`.
+- The Bet's timeout message is built from the table ("No answer in 60 seconds… your Kalshi positions"): the same words.
+- `CLAUDE.md`: the server's line count, and where the two tables are.
+
+**Checked:** a script (kept out of the repo) built every board's scan argv, `nvPx` and the requote script the old
+way and the new, wide and not, with and without `--before`: the same for all 42 boards and for names that are not
+boards. `node --check server.js`. In a clean copy of `main` plus this change: `kalshi_group_e2e`,
+`kalshi_group_check`, `poly_adopt_e2e`, `fetch_pm_check`, `bet_refused_check`, `compare_unders_check`,
+`compare_switch_check`, `flag_carry_check`, `synth_check`, `kalshi_wife_check`, `kalshi_owner_pool_check`,
+`bet_books_e2e`, `pikkit_sync_check`, `poly_grade_check`, `leg_refresh_e2e`, `novig_live_server_check`,
+`nfl_compare_e2e`, `novig_alerts_check`, `leg_fair_e2e`, `compare_line_cap_check`, `paper_check`,
+`px_pass_log_check` (node) and `kalshi_shard_check`, `books_busy_check`, `scan_hold_check`,
+`requote_price_only_check`, `poly_held_check`, `bet_poll_check` (python): all pass.
+**Not checked:** the live books. No check covers a script that cannot start, a Bet or ↻ that times out, a feed
+that stops and restarts, or the `nvExportPrice` fix: those were read line by line against the old code only. The
+first live Bet, ↻ and Fetch PM after this deploy are the real test; revert this commit if one misbehaves.
+
 ## 2026-12-08 session (book logos on the four book tabs)
 
 (Max, 12-8: "add novog/poly/kalshi logos. i like the logos".)
