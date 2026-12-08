@@ -96,3 +96,17 @@ form.lock input[type=password] { background:var(--panel); border:1px solid var(-
 form.lock input[type=password]::placeholder { font-size:16px; }
 form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
 .lockask { display:flex; flex-direction:column; gap:10px; align-items:center; padding:40px 20px; }
+
+/* A PC: the opened slip in lines across, not a phone's stack in the left third of the screen (Max, 12-8, a book tab
+   opened on a PC: "i like this view for phone but for PC, it looks odd"). Each book is its logo and its price on one
+   line, the four side by side; the bet and the three fetch buttons share one line. */
+@media (min-width:761px) {
+  .books4 { display:flex; flex-wrap:wrap; gap:8px 14px; max-width:none; }
+  .books4 > div { display:flex; align-items:center; gap:6px; }
+  .books4 .logo { margin:0; width:16px; height:16px; }
+  .books4 .px { display:flex; align-items:baseline; gap:8px; padding:4px 10px; }
+  .books4 .px b, .books4 .px small, .books4 .px .axx, .slip .books4 .px b a.nv small.axx { display:inline; }
+  .books4 .px .axx { margin-left:5px; }
+  .acts .a1 { flex:0 1 440px; }
+  .acts .a2 { flex:0 1 380px; }
+}

@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-08 session (an opened slip on a PC: lines across, not a phone's stack)
+
+(Max, 12-8, a book tab's opened slip on a PC, the four boxes and the buttons stacked in the left third of the
+screen: "i like this view for phone but for PC, it looks odd".)
+
+- `public/utils/rows.css`, at 761px and wider only: each book is its logo and its price, EV and age on one line, the
+  four side by side; the stake box, the Bet button, Fetch PM, Fetch Pikkit, Discord and ↻ share one line. The phone
+  is as it was. Compare does not show the four boxes on a PC (they are its columns), so only its buttons move.
+
+**Checked:** `tab_line_cards_check.js`, `compare_switch_check.js`, `flag_carry_check.js`; a picture of the Kalshi
+NHL tab at 1600px with a slip open.
+
+**Not checked:** Max's own screen; Compare's opened slip on a PC by eye.
+
 ## 2026-12-08 session (`book.py`: one adapter a book, in place of writing over `scan_kalshi`'s globals)
 
 (Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles";
