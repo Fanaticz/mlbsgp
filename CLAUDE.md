@@ -27,8 +27,7 @@ Fair value is the same idea everywhere:
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
 | `novigAlerts.js`, `slip_image.py` | The Discord button on a slip (`POST /api/nba/novig-push`): that slip posted to the channel with a picture of it that `slip_image.py` draws (Pillow, `fonts/` Inter). Nothing is posted by itself. |
-| `synth.js` | The Discord button (`novigAlerts.js`, `slip_image.py`) | `node scripts/novig_alerts_check.js` |
-| The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
+| `synth.js` | The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
 | `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
 | `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view; the paper account's `paper_tickets`, `paper_marks`, `paper_passes`, `paper_ev`. Does nothing without the variable. |
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
@@ -82,6 +81,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Touched | Run |
 | --- | --- |
 | Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos), `node scripts/bet_refused_check.js` (a Bet refused for its price: the new price on the card), `node scripts/compare_unders_check.js` (Compare's Overs / Unders menu), `node scripts/compare_switch_check.js` (Compare's sport tabs: each sport's last list at once, no jump) |
+| The Discord button (`novigAlerts.js`, `slip_image.py`) | `node scripts/novig_alerts_check.js` |
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |

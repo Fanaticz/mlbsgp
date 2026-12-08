@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-08 session (Novig's NFL board on the shared builders; NFL teammates on every book)
+
+(Max, 12-8: "Go", on moving NFL onto the shared code; before it "Make everything consistent" and "I don't want to lose
+any combos")
+
+**Novig NFL.** `scan.py`'s own NFL builders are gone: `nfl_candidates`, `nfl_slate`, `prop_leg`, `side_of`,
+`line_leg`, `nflx_candidates`, `nfl_mate_candidates`, `nfl_tri_candidates`. The Novig NFL board is now
+`scan.shared_nfl()`: the shared `scan_kalshi.nfl_candidates` (one player's pairs, QB stacks, the other QB,
+teammates), `nflline_candidates` (a prop with a game line) and `nfltri_candidates` (three legs), on Novig's lines:
+- `novig_props(..., sport="nfl")` reads Novig's NFL props in the shared shape. The player's team is the data's
+  (`K.nfl_on_team` is held true on Novig's pass).
+- `novig_nfl_game_rows()` puts Novig's NFL game markets in Kalshi's game-line shape ("team wins by over 3.5",
+  each team's own winner). `scan_kalshi.nfl_games` prices each row off Novig's book on it and keeps its ids.
+- `from_shared(c, keep_label=True)` turns each slip into Novig's legs and keeps the shared builders' words.
+- `--kind props`, `stacks`, `mates`, `lines` and `tri` still ask one part. The +600 max fair (`--max-fair`) still
+  applies on Novig's NFL board, as before.
+- The legs are the shared rule's: the line beside Novig's main line, each leg inside `--lo` / `--hi`, pairs at r
+  0.25 (interceptions at 0.15).
+- Novig's first-half moneyline stays a leg on Novig: `nfl_games` reads Novig's `MONEY_1H` on Novig's pass only
+  (Kalshi's 1H winner loses on a tie, so it is still left out on the other books).
+
+**NFL teammates on every book.** `scan_kalshi.nfl_mates()` is the Novig board's teammates build (top three receivers,
+the lead back with the top two receivers, the top two backs; Yes + Yes at the role pair's r less one standard error),
+moved into the shared NFL builder. It runs on Kalshi's, Polymarket's and ProphetX's NFL boards too (`kind` "mate",
+tier 7). A book that can't take them would list "mates" in `nba_builds.CANT`; none does. `--no-mates` is not a shared
+option yet: `a.mates` is read where it is set.
+
+**Checked:** `python3 scripts/novig_shared_check.py`, a new NFL part: a made-up KC-DEN game (Mahomes, three
+receivers, two backs, the game's lines). 99 slips: own pairs, stacks, teammates, props with every kind of game line
+(the 1H winner included), own3, pairline, stackline, stack3. Every leg is Novig's own outcome, keyed by them; labels;
+nothing twice; the module restored after the pass. Then every check script in `scripts/` (`nfl_versus_check`,
+`nfl_q1_check`, `nfl_compare_e2e` among them). All PASS except `bet_refused_check`, which failed one check in the full
+run and passed six runs after; it doesn't touch the scans and was not looked into. `nba_nested_check` prints its
+report.
+
+**Not checked:** live Novig NFL lines or quotes. The teammates slips on Kalshi, Polymarket and ProphetX are new
+there and untried: no check builds them on those books.
+
 ## 2026-12-08 session (Novig's Steals + Blocks and NBA Team boards on the shared builders)
 
 (Max, 12-8: "Keep going", on "Make everything consistent ... let's not have multiple files where we treat things

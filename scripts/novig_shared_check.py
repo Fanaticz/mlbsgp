@@ -212,6 +212,83 @@ ok(bool(props_) and all(any(L["id"] in pids for L in c["legs"]) and any(L["id"] 
    f"Novig Team board: the best players with a line, one leg each ({len(props_)})")
 ok(K.nba_game_rows is not scan.novig_game_rows and K.PROP_TEAM("GS") == "GS", "Novig Team board: the shared module is as it was after the pass")
 
+# ---- Novig's NFL board: the shared NFL builders (nfl, nflline, nfltri) on Novig's lines (12-8) ----
+import json  # noqa: E402
+ND = json.load(open(scan.NFL_DATA))
+NP = {p["name"]: p for p in ND["players"]}
+NFLT = {"rec": "RECEPTIONS", "yds": "RECEIVING_YARDS", "td": "TOUCHDOWNS", "att": "PASSING_ATTEMPTS", "cmp": "PASSING_COMPLETIONS",
+        "pyds": "PASSING_YARDS", "ptd": "PASSING_TOUCHDOWNS", "car": "RUSHING_ATTEMPTS", "ryds": "RUSHING_YARDS"}
+NSD = {"rec": 1.8, "yds": 22.0, "att": 5.0, "cmp": 4.0, "pyds": 45.0, "ptd": 0.9, "car": 4.0, "ryds": 22.0}
+ROLE = {"Patrick Mahomes": {"att": 35.5, "cmp": 23.5, "pyds": 255.5, "ptd": 1.5},
+        "Rashee Rice": {"rec": 5.5, "yds": 64.5, "td": 0.5}, "Travis Kelce": {"rec": 4.5, "yds": 48.5, "td": 0.5},
+        "Josh Downs": {"rec": 3.5, "yds": 38.5, "td": 0.5}, "Kenneth Walker III": {"car": 14.5, "ryds": 62.5, "td": 0.5},
+        "Emmett Johnson": {"car": 7.5, "ryds": 29.5, "td": 0.5}}
+NM, nn = [], [0]
+NSTART = int((time.time() + 26 * 3600) * 1000)
+
+
+def nmarket(p, stat, line, po):
+    nn[0] += 1
+    mid = f"n{nn[0]}"
+    return {"marketId": mid, "marketType": NFLT[stat], "strike": line, "description": f"{p['name']} {line:g} {NFLT[stat]}",
+            "eventId": "NEV", "startsTs": NSTART, "volume": 5000,
+            "outcomes": [{"name": f"Over {line:g}", "outcomeId": f"{mid}o", "subjectId": p["athlete_id"], "bid": {"price": round(po - 0.01, 3), "qty": 800}},
+                         {"name": f"Under {line:g}", "outcomeId": f"{mid}u", "subjectId": p["athlete_id"], "bid": {"price": round(1 - po - 0.01, 3), "qty": 800}}]}
+
+
+for nm_, lines in ROLE.items():
+    p = NP[nm_]
+    for st, main in lines.items():
+        if st == "td":
+            NM.append(nmarket(p, st, 0.5, 0.40))
+            continue
+        for k in (-2, -1, 0, 1, 2):
+            ln = main + k * (NSD[st] / 4 if st not in ("ptd",) else 1)
+            if ln > 0:
+                NM.append(nmarket(p, st, round(ln * 2) / 2 if ln % 1 else ln + 0.5, min(max(1 - phi((ln - main) / NSD[st]), 0.05), 0.95)))
+NG, ng = [], [0]
+
+
+def ngm(typ, strike, names, pyes, subj=(None, None)):
+    ng[0] += 1
+    mid = f"ng{ng[0]}"
+    return {"marketId": mid, "marketType": typ, "strike": strike, "eventId": "NEV", "startsTs": NSTART, "volume": 9000, "description": f"{names[0]} {typ}",
+            "outcomes": [{"name": names[0], "outcomeId": mid + "a", "subjectId": subj[0], "bid": {"price": round(pyes - 0.01, 3), "qty": 900}},
+                         {"name": names[1], "outcomeId": mid + "b", "subjectId": subj[1], "bid": {"price": round(1 - pyes - 0.01, 3), "qty": 900}}]}
+
+
+NG += [ngm("MONEY", 0, ("KC", "DEN"), 0.62, ("sK", "sD")), ngm("MONEY_1H", 0, ("KC", "DEN"), 0.58, ("sK", "sD")),
+       ngm("TOTAL", 45.5, ("Over 45.5", "Under 45.5"), 0.5), ngm("SPREAD", -3.5, ("KC -3.5", "DEN +3.5"), 0.51),
+       ngm("TEAM_TOTAL", 24.5, ("Over 24.5", "Under 24.5"), 0.5, ("sK", "sK")), ngm("SPREAD_1H", -1.5, ("KC -1.5", "DEN +1.5"), 0.52),
+       ngm("TOTAL_1H", 22.5, ("Over 22.5", "Under 22.5"), 0.5)]
+real_fetch, real_cat = fake_fetch, novig.catalog
+
+
+def nfl_fetch(league="NBA", stats=tuple(novig.TYPES)):
+    if league != "NFL":
+        return real_fetch(league, stats)
+    want = {NFLT[s_] for s_ in stats if s_ in NFLT}
+    return [m for m in NM if m["marketType"] in want]
+
+
+novig.fetch = nfl_fetch
+novig.catalog = lambda q: [m for m in NG if m["marketType"] in q.get("marketType", "").split(",")] if q.get("league") == "NFL" else real_cat(q)
+K.kalshi_props = lambda before=None, series=None: {}
+nf, _ = scan.shared_nfl(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, unders=True, mates=True, kind="all"))
+nids = {o["outcomeId"] for m in NM + NG for o in m["outcomes"]}
+kinds = {c.get("kind", "own") for c in nf}
+ok(bool(nf), f"Novig NFL: slips built by the shared builders ({len(nf)}: {sorted(kinds)})")
+ok(all(L["id"] in nids for c in nf for L in c["legs"]) and all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in nf),
+   "Novig NFL: every leg is Novig's own outcome, keyed by them")
+ok("stack" in kinds and "mate" in kinds, "Novig NFL: QB stacks and teammates (the teammates now shared)")
+ok(any(len(c["legs"]) == 2 and any(L["stat"] in scan.LINE_LEG_STATS for L in c["legs"]) for c in nf), "Novig NFL: a prop with a game line")
+ok(any(len(c["legs"]) == 3 for c in nf), "Novig NFL: three legs")
+ok(any(L["stat"] == "h1win" for c in nf for L in c["legs"]),
+   "Novig NFL: its own first-half winner is a leg (Novig's MONEY_1H)")
+ok(all(c["label"] for c in nf) and len({c["key"] for c in nf}) == len(nf), "Novig NFL: labels, no slip twice")
+ok(K.BOOK_OF_EV == "kalshi" and K.nfl_game_rows is not scan.novig_nfl_game_rows, "Novig NFL: the shared module is as it was after the pass")
+novig.fetch, novig.catalog = real_fetch, real_cat
+
 # ---- ProphetX's NBA board: the same builders on its lines (scan_prophetx.candidates, 12-8) ----
 import scan_prophetx as X  # noqa: E402
 STAT_OF = {v: k for k, v in NAMES.items()}

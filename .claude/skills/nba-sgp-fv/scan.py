@@ -150,7 +150,7 @@ two props, role r's across players and with lines). Each player leads his
 
 NFL teammates (the same pass; --kind mates for these alone; --no-mates
 leaves them out): two of a team's players, neither the QB, Over + Over at
-main lines (nfl_mate_candidates). The top three receivers' yards,
+main lines (scan_kalshi.nfl_mates since 12-8, every book's). The top three receivers' yards,
 receptions and touchdowns pair by pair, the lead back's rushing yards and
 touchdown with a receiver's, the top two backs' rushing yards and
 touchdowns. The legs are close to unrelated league-wide
@@ -1021,48 +1021,6 @@ def leg_text(L):
     return f"U{L['line']:g} {LABEL[L['stat']]}"
 
 
-def nfl_candidates(markets, by, a):
-    """NFL: Over + Over, and Under + Under, at main lines on each pair with r
-    at least --min-r, most lift over independent legs first. Same shapes as
-    candidates()."""
-    key = {novig.norm(n): n for n in by}
-    out, ctx = [], {}
-    for nm in sorted({novig.player_name(m) for m in markets}):
-        p = by.get(key.get(novig.norm(nm), ""))
-        if not p:
-            continue
-        _, rows = novig.ladder(markets, nm)
-        kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
-        # Anytime TD is the 0.5 line only: 2+ TDs is a longshot the r wasn't fit for.
-        main = {s: main_line(v) for s in NFL_STATS
-                for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
-        starts = min((r["starts"] for v in rows.values() for r in v), default=None)
-        ctx[p["athlete_id"]] = (p, main, starts)
-        for x, y in NFL_PAIRS:
-            r = nfl_r(p, x, y)
-            if x not in main or y not in main or r is None or abs(r) < a.min_r:
-                continue
-            # A pair that goes against itself (passing TDs and interceptions, -0.19) is asked one Over and the
-            # other Under, both ways, at |r|: Unders, so only with them on.
-            flip = -1 if r < 0 else 1
-            if flip < 0 and not a.unders:
-                continue
-            r = abs(r)
-            for side in (1, -1) if a.unders else (1,):   # Under + Under at the same r
-                sides = {x: side, y: side * flip}
-                if any(main[s]["line"] < 1 for s in (x, y) if sides[s] < 0 and s not in ("td", "ptd", "int")):
-                    continue   # U0.5 receptions is U any yards: one leg, not two
-                la, lb = leg(x, main[x], sides[x]), leg(y, main[y], sides[y])
-                j = sgp.joint(r, la["p"], lb["p"])
-                out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
-                            "team": p.get("team_abbr") or "", "starts": starts, "legs": [la, lb],
-                            "label": f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
-                            "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                            "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
-    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
-    return (out[:a.max] if a.max else out), ctx
-
-
 STACK_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_stack_correlations.json")
 STACK_PROPS = ("pyds", "ptd", "cmp", "att", "yds", "rec", "td", "ryds", "car", "rry")
 # QB stat + teammate's stat asked by default; --scope all adds the weaker two.
@@ -1240,83 +1198,7 @@ def two_way(m):
             "volume": m["volume"]}
 
 
-def nfl_slate(a, game):
-    """This week's NFL board for the slips across markets: (the role
-    correlations, {eventId: {"teams": (away, home), "lines": {market type:
-    [two_way rows on tight books]}}}, {eventId: {team: [(player, his main
-    lines by stat, start time)]}}, vol(player, "tgt_mean" | "car_mean"))."""
-    d, S = json.load(open(NFL_DATA)), json.load(open(STACK_DATA))
-    cur = str(max(d["seasons"]))
-    by = {novig.norm(p["name"]): p for p in d["players"]}
-    types = [novig.ALL_TYPES[s] for s in STACK_PROPS] + (list(LINE_TYPES.values()) if game else ["TOTAL"])
-    items = novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(types)})
-    props = [m for m in items if m["marketType"] in novig.STAT]
-    events = {}
-    for m in items:
-        if m["marketType"] in novig.STAT:
-            continue
-        ev = events.setdefault(m["eventId"], {"teams": None, "lines": {}})
-        if m["marketType"] == "TOTAL" and " @ " in m["description"]:
-            ev["teams"] = tuple(m["description"].rsplit(" t", 1)[0].split(" @ "))
-        t = two_way(m)
-        if t and t["spread"] <= a.max_spread + 1e-9:
-            ev["lines"].setdefault(m["marketType"], []).append(t)
-
-    def vol(p, k):
-        if k == "car_mean" and p.get("car_game") is not None:
-            return p["car_game"]   # his attempts or yards line on Novig for this game (with_carries)
-        s = (p.get("by_season") or {}).get(cur) or {}
-        return (s if s.get("games", 0) >= 3 else p).get(k)
-
-    people = {}
-    for nm in sorted({novig.player_name(m) for m in props}):
-        p = by.get(novig.norm(nm))
-        if not p:
-            continue
-        _, rows = novig.ladder(props, nm)
-        kalshi_blend(nm, rows, a.max_spread, nfl=True)   # Kalshi's book on the same lines, as the Kalshi NFL board's legs
-        p = with_carries(p, rows, cur)   # the r's by carries go by today's attempts or yards line, where Novig has one
-        main = {s: main_line(v) for s in STACK_PROPS
-                for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]] if v}
-        eid = novig.event_of(props, nm)   # the game his ladder is read from (the sooner of two)
-        teams = (events.get(eid) or {}).get("teams")
-        if not main or not teams or p.get("team_abbr") not in teams:
-            continue   # no tight book, or he has changed teams since the data was built
-        starts = min(r["starts"] for v in rows.values() for r in v)
-        if getattr(a, "events", None) and eid not in a.events:
-            continue   # --events: not one of the games asked for
-        people.setdefault(eid, {}).setdefault(p["team_abbr"], []).append((p, main, starts))
-    return S, events, people, vol
-
-
-def prop_leg(p, s, main, who="", side=1):
-    L = leg(s, main[s], side)
-    L["text"] = f"{who}{leg_text(L)}"
-    return L
-
-
 SIDED = ("cover", "win", "h1cover", "h1win")   # lines whose r depends on who is favoured
-
-
-def side_of(ev, team):
-    """'dog', 'even' or 'fav': his team against today's spread (3.5 points
-    either way), from Novig's main spread, else its moneyline (63.5% is
-    about 3.5 points). None when neither has a tight book."""
-    ms = ev["lines"].get("SPREAD", [])
-    if ms:
-        m = min(ms, key=lambda m: (abs(m["p"][0] - 0.5) + m["spread"], -m["volume"]))
-        for n in m["names"]:
-            who, _, pts = n.partition(" ")
-            try:
-                if who == team:   # "TEN +10.5": he gets points, so favoured by -10.5
-                    return "dog" if float(pts) >= 3.5 else "fav" if float(pts) <= -3.5 else "even"
-            except ValueError:
-                pass
-    for m in ev["lines"].get("MONEY", []):
-        for n, q in zip(m["names"], m["p"]):
-            if n.split()[0] == team:
-                return "fav" if q >= 0.635 else "dog" if q <= 0.365 else "even"
-    return None
 
 
 def line_r(S, vol, p, s, line, side=None, at=None):
@@ -1330,122 +1212,6 @@ def line_r(S, vol, p, s, line, side=None, at=None):
     v = by_ and vol(p, by_ + "_mean")
     r = role_r(S["game"], v, at, line=line, stat=s, pos=p["group"], by=by_, side=side) if side and line in SIDED else None
     return r if r is not None else role_r(S["game"], v, at, line=line, stat=s, pos=p["group"], by=by_, side=None)
-
-
-def line_leg(ev, p, team, line, side):
-    """The game-line leg nearest 50/50 on a tight book, or None. side > 0 is
-    the Over, or his team (covering, winning, leading at the half); side < 0
-    the Under, or the other team."""
-    ms = ev["lines"].get(LINE_TYPES[line], [])
-    if line == "tt":
-        ms = [m for m in ms if m["desc"].startswith(p.get("team_name") or "?")]
-    if not ms:
-        return None
-    m = min(ms, key=lambda m: (abs(m["p"][0] - 0.5) + m["spread"], -m["volume"]))
-    half = " 1H" if line.startswith("h1") else ""
-    if line in ("cover", "win", "h1cover", "h1win"):
-        want = team if side > 0 else next(t for t in ev["teams"] if t != team)
-        i = next((i for i, n in enumerate(m["names"]) if n.split()[0] == want), None)
-        if i is None:
-            return None
-        text = m["names"][i] + half + (" moneyline" if line.endswith("win") else "")
-    else:
-        i = 0 if side > 0 else 1
-        what = team + " team total" if line == "tt" else " @ ".join(ev["teams"]) + half
-        text = f"{what} {'Over' if i == 0 else 'Under'} {m['strike']:g}"
-    return {"stat": line, "side": "over" if i == 0 else "under", "line": m["strike"], "p": m["p"][i],
-            "fair": sgp.american(m["p"][i]), "width": m["spread"], "id": m["ids"][i], "text": text}
-
-
-def nflx_candidates(a, game):
-    """NFL bets across two markets in one game, priced with league-wide role
-    correlations (scripts/nfl_stack_correlations.py, nflverse):
-      stacks (game=False)  a QB's passing Over + one of his own receivers' Over
-      lines (game=True)    a player's prop Over + a game line on the side that
-                           goes with it: the game total, his team's spread,
-                           moneyline or team total, or the first half's total,
-                           spread or moneyline (QB pass attempts Over goes
-                           with the OTHER team covering or winning)
-    Stacks: his --per highest-r combos. Lines: for each kind of line his
-    highest-r prop, and his --per highest over the total, spread and team
-    total whatever the prop.
-    Unders (unless --no-unders), with the same allowance again: each stack
-    Under + Under, a QB's pass attempts or passing yards against his back's
-    carries or rushing yards as Over + Under both ways (STACK_AGAINST), and
-    each prop's Under with the line's other side. The r is the Overs': the
-    copula r that gives how often both Overs hit gives both Unders too."""
-    S, events, people, vol = nfl_slate(a, game)
-
-    def row(p, starts, la, lb, r, kind, tier):
-        j = sgp.joint(r, la["p"], lb["p"])
-        return {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": p["name"], "id": p["athlete_id"],
-                "team": p.get("team_abbr") or "", "starts": starts, "legs": [la, lb], "kind": kind,
-                "label": f"{la['text']} · {lb['text']}", "r": r, "j": j, "forced": False,
-                "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9}
-
-    out = []
-    for eid, sides in people.items():
-        ev = events[eid]
-        for team, ps in sides.items():
-            if not game:
-                qbs = [x for x in ps if x[0]["group"] == "QB"]
-                if not qbs:
-                    continue
-                qb, qmain, qstart = max(qbs, key=lambda x: x[0].get("att_mean") or 0)
-                who = qb["name"].split()[-1] + " "
-                for p, main, starts in ps:
-                    if p["group"] == "QB":
-                        continue
-                    mine, unders = [], []
-                    for qs, ts in STACK_PAIRS + (STACK_MORE if a.scope == "all" else ()):
-                        r = stack_r(S["stack"], p, vol, qs, ts, ptd_at(qs, qmain[qs]["line"]) if qs in qmain else None)
-                        if qs in qmain and ts in main and r is not None and r >= a.min_r:
-                            mine.append(row(p, starts, prop_leg(qb, qs, qmain, who), prop_leg(p, ts, main), r, "stack", 7))
-                            unders.append(row(p, starts, prop_leg(qb, qs, qmain, who, -1), prop_leg(p, ts, main, side=-1), r, "stack", 7))
-                    for qs, ts in STACK_AGAINST:   # one Over, the other Under
-                        r = role_r(S["stack"], vol(p, "car_mean"), qb=qs, stat=ts, pos=p["group"], by="car")
-                        if qs in qmain and ts in main and r is not None and -r >= a.min_r:
-                            unders += [row(p, starts, prop_leg(qb, qs, qmain, who, q), prop_leg(p, ts, main, side=-q), -r, "stack", 7)
-                                       for q in (1, -1)]
-                    out += sorted(mine, key=lambda c: -c["r"])[:a.per]
-                    if a.unders:   # his --per best with an Under in them, on top of the Overs
-                        out += sorted(unders, key=lambda c: -c["r"])[:a.per]
-                # his passing with the other team's QB's (STACK_VERSUS): Over + Over, and Under + Under
-                them = [x for t, xs in sides.items() if t != team for x in xs if x[0]["group"] == "QB"]
-                if them:
-                    oq, omain, _ = max(them, key=lambda x: x[0].get("att_mean") or 0)
-                    owho = oq["name"].split()[-1] + " "
-                    for qs, os_ in STACK_VERSUS:
-                        r = versus_r(S, qs, os_, ptd_at(qs, qmain[qs]["line"]) if qs in qmain else None)
-                        if qs not in qmain or os_ not in omain or r is None or r < min(a.min_r, VERSUS_MIN_R):
-                            continue
-                        out.append(row(qb, qstart, prop_leg(qb, qs, qmain, who), prop_leg(oq, os_, omain, owho), r, "stack", 7))
-                        if a.unders:
-                            out.append(row(qb, qstart, prop_leg(qb, qs, qmain, who, -1), prop_leg(oq, os_, omain, owho, -1), r, "stack", 7))
-                continue
-            side = side_of(ev, team)
-            for p, main, starts in ps:
-                overs, unders = [], []
-                for s in main:
-                    for line in LINE_TYPES:
-                        r = line_r(S, vol, p, s, line, side, ptd_at(s, main[s]["line"]))
-                        if r is None or abs(r) < a.line_r:
-                            continue
-                        lb = line_leg(ev, p, team, line, r)   # his team's side when r > 0, the other when r < 0
-                        if lb:
-                            overs.append(row(p, starts, prop_leg(p, s, main), lb, abs(r), line, 8))
-                        lb = a.unders and line_leg(ev, p, team, line, -r)   # his Under with the line's other side
-                        if lb:
-                            unders.append(row(p, starts, prop_leg(p, s, main, side=-1), lb, abs(r), line, 8))
-                for mine in (overs, unders):   # the same allowance for each
-                    mine.sort(key=lambda c: -c["r"])
-                    keep = {c["key"] for c in [c for c in mine if c["kind"] in ("over", "cover", "tt")][:a.per]}
-                    for line in LINE_TYPES:   # and his best prop with each kind of line
-                        keep |= {c["key"] for c in [c for c in mine if c["kind"] == line][:1]}
-                    out += [c for c in mine if c["key"] in keep]
-    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
-    return out[:a.max] if a.max else out
 
 
 NFL_MATES = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_mate_correlations.json")
@@ -1473,52 +1239,6 @@ def nfl_mate_r(M, ra, rb, sa, sb):
         if (e["a"], e["b"], e["sa"], e["sb"]) in ((ra, rb, sa, sb), (rb, ra, sb, sa)):
             return min(e["r"], e["r_filled"]) - max(e["se"], e["se_filled"]), e["r"]
     return None, None
-
-
-def nfl_mate_candidates(a):
-    """NFL teammates who are not a QB and his receiver, Over + Over at main
-    lines: a team's top three receivers by yards line, each pair's receiving
-    yards, receptions and touchdowns; its lead back's rushing yards and
-    touchdown with each of the top two receivers'; its top two backs' rushing
-    yards and touchdowns. At most 15 slips a team.
-    Ten seasons of nflverse say these legs are close to unrelated
-    (scripts/nfl_mate_correlations.py: two receivers' yards -0.10 to +0.04,
-    touchdowns -0.12 to +0.05, one back's yards with another's +0.03 to
-    +0.20), league-wide by role, and each slip is priced at its
-    role pair's r less one standard error. Novig's price sits on those
-    numbers for most pairs and then charges -0.2 to -0.3 for some (11-28,
-    347 quotes on 22 teams: Jefferson + Jennings yards -0.30, Mason + Jones
-    rushing yards -0.23, Chase + Higgins touchdowns -0.24), which pays more
-    than fair on Over + Over; the 14 slips at +3% or better all held on two
-    more asks, 12 of them at the identical quote. One Over with the other's
-    Under was never above fair (0 of 112) and is not asked. The r's are the
-    same with the closing spread and team total taken out of each stat."""
-    M = json.load(open(NFL_MATES))
-    _, _, people, vol = nfl_slate(a, False)
-    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
-    out = []
-    for sides in people.values():
-        for team, ps in sides.items():
-            role = {p["athlete_id"]: nfl_mate_role(p, vol, M["roles"]["edges"]) for p, _, _ in ps}
-            ps = [x for x in ps if role[x[0]["athlete_id"]]]
-            recv = sorted((x for x in ps if role[x[0]["athlete_id"]][0] == "R" and "yds" in x[1]), key=lambda x: -x[1]["yds"]["line"])[:3]
-            backs = sorted((x for x in ps if role[x[0]["athlete_id"]][0] == "B" and "ryds" in x[1]), key=lambda x: -x[1]["ryds"]["line"])[:2]
-            pairs = list(itertools.combinations(recv, 2)) + [(backs[0], x) for x in recv[:2] if backs] + ([tuple(backs)] if len(backs) == 2 else [])
-            for (pa, ma, starts), (pb, mb, _) in pairs:
-                ra, rb = role[pa["athlete_id"]], role[pb["athlete_id"]]
-                for sa, sb in NFL_MATE_STATS[ra[0] + rb[0]]:
-                    r, fit = nfl_mate_r(M, ra, rb, sa, sb)
-                    if r is None or sa not in ma or sb not in mb:
-                        continue
-                    la, lb = leg(sa, ma[sa], 1), leg(sb, mb[sb], 1)
-                    la["text"], lb["text"] = f"{last(pa)} {leg_text(la)}", f"{last(pb)} {leg_text(lb)}"
-                    j = sgp.joint(r, la["p"], lb["p"])
-                    out.append({"key": f"{la['id']},{lb['id']}", "tier": 7, "player": f"{pa['name']} + {pb['name']}",
-                                "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts,
-                                "legs": [la, lb], "kind": "mate", "label": f"{la['text']} · {lb['text']}",
-                                "r": r, "fit_r": fit, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                                "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
-    return out[:a.max] if a.max else out
 
 
 def tri_safe(ps, rs):
@@ -1557,114 +1277,6 @@ TRI_FIX = 0.96
 # receiving yards + Over 0.96, 3+ pass TDs 0.93, tight ends 0.96, pass yards
 # + TD + Over 0.98. The slip's joint is scaled by this.
 STACKLINE_FIX = 0.95
-
-
-def nfl_tri_candidates(a):
-    """NFL three-leg slips (part of the NFL pass; --kind tri alone), every leg at
-    its main line and all three pulling the same way:
-      own3       three of one player's props (receptions + yards + TD; a
-                 QB's completions + passing yards + passing TDs)
-      pairline   two of his props + a game line
-      stackline  a QB's passing Over + his receiver's Over + a game line
-      stack3     a QB's passing Over + two of one receiver's props, or two
-                 of the QB's props + one of the receiver's
-    The game line is any of LINE_TYPES, on the side that goes with both
-    props (each at r 0.10 or better with it, one at --line-r). Pair r's: the
-    player's own (nfl_correlations.json) for two of his props, the league-wide
-    role r's (nfl_stack_correlations.json) across a QB and his receiver or
-    with a game line. Each player leads his --per best by lift over unrelated
-    legs, at most two of one shape and one of each kind of game line."""
-    S, events, people, vol = nfl_slate(a, True)
-    lift = {}
-
-    def pair_lift(r, la, lb):
-        k = (la["id"], lb["id"])
-        if k not in lift:
-            lift[k] = sgp.joint(r, la["p"], lb["p"]) / (la["p"] * lb["p"])
-        return lift[k]
-
-    def own_r(p, x, y):
-        r = nfl_r(p, x, y)
-        return r if r is not None and r >= 0 else None
-
-    def with_line(ev, team, pa, la, pb, lb, rab):
-        """(legs, pair r's, kind of line) for the two prop legs with each
-        game line that goes the same way as both."""
-        fav = side_of(ev, team)
-        for line in LINE_TYPES:
-            ra = line_r(S, vol, pa, la["stat"], line, fav, ptd_at(la["stat"], la["line"]))
-            rb = line_r(S, vol, pb, lb["stat"], line, fav, ptd_at(lb["stat"], lb["line"]))
-            if ra is None or rb is None:
-                continue
-            side = 1 if ra + rb > 0 else -1
-            if min(ra * side, rb * side) < 0.10 or max(ra * side, rb * side) < a.line_r:
-                continue
-            lc = line_leg(ev, pa, team, line, side)
-            if lc:
-                yield [la, lb, lc], (rab, ra * side, rb * side), line
-
-    out, seen = [], set()
-    for eid, sides in people.items():
-        ev = events[eid]
-        for team, ps in sides.items():
-            qbs = [x for x in ps if x[0]["group"] == "QB"]
-            qb, qmain, _ = max(qbs, key=lambda x: x[0].get("att_mean") or 0) if qbs else (None, {}, None)
-            who = qb["name"].split()[-1] + " " if qb else ""
-            for p, main, starts in ps:
-                L = {s: prop_leg(p, s, main) for s in main}
-                own = [(x, y, r) for x, y in itertools.combinations(main, 2) for r in [own_r(p, x, y)] if r is not None]
-                rown = {frozenset(k[:2]): k[2] for k in own}
-                mine = []   # (shape, kind of line, legs, pair r's)
-                for x, y, z in itertools.combinations(main, 3):
-                    rs = [rown.get(frozenset(k)) for k in ((x, y), (x, z), (y, z))]
-                    if None not in rs and max(rs) >= a.min_r:
-                        mine.append(("own3", None, [L[x], L[y], L[z]], tuple(rs)))
-                for x, y, r in own:
-                    if r >= a.min_r:
-                        mine += [("pairline", line, legs, rs) for legs, rs, line in with_line(ev, team, p, L[x], p, L[y], r)]
-                if qb and p is not qb:
-                    Q = {s: prop_leg(qb, s, qmain, who) for s in qmain}
-                    st = {(qs, ts): r for qs, ts in STACK_PAIRS + STACK_MORE if qs in Q and ts in L
-                          for r in [stack_r(S["stack"], p, vol, qs, ts, ptd_at(qs, Q[qs]["line"]))]
-                          if r is not None and r >= a.min_r}
-                    for (qs, ts), r in st.items():
-                        mine += [("stackline", line, legs, rs) for legs, rs, line in with_line(ev, team, qb, Q[qs], p, L[ts], r)]
-                    for (qs, t1), r1 in st.items():
-                        for (q2, t2), r2 in st.items():
-                            if q2 == qs and t1 < t2 and frozenset((t1, t2)) in rown:   # one QB leg, two of the receiver's
-                                mine.append(("stack3", None, [Q[qs], L[t1], L[t2]], (r1, r2, rown[frozenset((t1, t2))])))
-                            rq = own_r(qb, qs, q2) if t2 == t1 and qs < q2 else None   # two QB legs, one of his
-                            if rq is not None:
-                                mine.append(("stack3", None, [Q[qs], Q[q2], L[t1]], (rq, r1, r2)))
-                # Ranked on the product of the three pair lifts (quick, and
-                # close); the exact three-leg joint is worked out for the kept.
-                def rough(c):
-                    (la, lb, lc), (rab, rac, rbc) = c[2], c[3]
-                    return pair_lift(rab, la, lb) * pair_lift(rac, la, lc) * pair_lift(rbc, lb, lc)
-                shapes, lines_used, n = {}, set(), 0
-                for shape, line, legs, rs in sorted(mine, key=lambda c: -rough(c)):
-                    ids = frozenset(x["id"] for x in legs)
-                    if n >= a.per or shapes.get(shape, 0) >= 2 or line in lines_used or ids in seen:
-                        continue
-                    fix = STACKLINE_FIX if shape == "stackline" else 1.0
-                    try:
-                        j = tri_safe([x["p"] for x in legs], rs) * fix
-                    except (ValueError, ZeroDivisionError, OverflowError):
-                        continue
-                    if not 0 < j < 1:
-                        continue
-                    seen.add(ids)
-                    n += 1
-                    shapes[shape] = shapes.get(shape, 0) + 1
-                    if line:
-                        lines_used.add(line)
-                    out.append({"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
-                                "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": shape, "line": line,
-                                "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(r, 3) for r in rs],
-                                "tri_fix": fix, "j": j, "forced": False, "devig_r": None,   # tri_fix: what the joint was scaled by, for the refresh
-                                "rough": max(x["width"] for x in legs) > novig.MAX_SPREAD + 1e-9})
-    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"] * c["legs"][2]["p"]))
-    return out[:a.max] if a.max else out
 
 
 # (favourite's win probability up to, lift over unrelated legs) by goals leg:
@@ -2352,7 +1964,7 @@ NBA_MATE_MIN = 14.5    # the second scorer's points line is at least this
 SHARED_NBA = ("nba3", "nba", "nbatri")
 
 
-def novig_props(markets, by, before=None, series=None, stats=STATS):   # stats: also "pra" and price.STOCKS for nbastk
+def novig_props(markets, by, before=None, series=None, stats=STATS, sport="nba"):   # stats: also "pra" and price.STOCKS for nbastk; NFL_STATS with sport "nfl"
     """Novig's NBA props in scan_kalshi.kalshi_props' shape: {normalised name: {"name", "team", "starts" (ms), "game"
     (Novig's event id), "stats": {stat: [{"line", "ticker" (the Over's outcome id), "event", "bid", "ask", "size",
     "who", "book": "novig", "sport"}]}}}. Every line Novig lists for the stats asked (of `stats`), one game a player
@@ -2379,11 +1991,105 @@ def novig_props(markets, by, before=None, series=None, stats=STATS):   # stats: 
                 got.setdefault(stat, []).append({
                     "line": r["line"], "ticker": r["ids"]["over"], "event": mine[0]["eventId"],
                     "bid": r["bid"] if r["bid"] is not None else 0.0, "ask": r["ask"] if r["ask"] is not None else 1.0,
-                    "size": r.get("qty"), "who": (nm, stat, r["line"]), "book": "novig", "sport": "nba"})
+                    "size": r.get("qty"), "who": (nm, stat, r["line"]), "book": "novig", "sport": sport})
         if got:
             out[novig.norm(nm)] = {"name": nm, "team": p.get("team_abbr") or "", "starts": starts, "game": mine[0]["eventId"], "stats": got}
     return out
 
+
+
+def novig_nfl_game_rows(a):
+    """Novig's NFL game lines in scan_kalshi.nfl_game_rows' shape, for the shared NFL builders (nflline, nfltri):
+    {Novig's event id: {"starts", kind: [{"line", "ticker", "event", "bid", "ask", "team"}]}}. A spread row is "team
+    wins by over line" (the team laying the points), a winner row "team wins" (each team its own), as Kalshi lists
+    them. bid / ask are 0 / 1: scan_kalshi.nfl_games prices every row off Novig's own book on it (and keeps its
+    outcome ids, nv, which from_shared makes the leg's id). The ticker is only a name here."""
+    import scan_kalshi as K
+    kinds = dict(K.NFL_LINE_NOVIG, MONEY_1H="h1win")
+    by = {}
+    for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(kinds)}):
+        by.setdefault(m["eventId"], []).append(m)
+    now, out = time.time() * 1000, {}
+    for eid, ms in by.items():
+        starts = ms[0]["startsTs"]
+        if starts <= now or (a.before and starts >= a.before):
+            continue
+        sub = {o.get("subjectId"): o["name"] for m in ms if m["marketType"] == "MONEY" for o in m["outcomes"]}
+        g = out.setdefault(eid, {"starts": starts})
+        for m in ms:
+            kind, o = kinds[m["marketType"]], m.get("outcomes") or []
+            if len(o) != 2:
+                continue
+            try:
+                strike = float(m.get("strike") or 0)
+            except (TypeError, ValueError):
+                continue
+            row = lambda line, team=None: dict({"line": line, "ticker": f"nv|{eid}|{kind}|{team}|{line:g}", "event": eid,   # noqa: E731
+                                                "bid": 0.0, "ask": 1.0}, **({"team": team} if team else {}))
+            if kind.endswith("cover"):
+                for x in o:
+                    tm, _, ln = str(x.get("name") or "").rpartition(" ")
+                    try:
+                        if float(ln) < 0:
+                            g.setdefault(kind, []).append(row(-float(ln), tm))
+                    except ValueError:
+                        pass
+            elif kind.endswith("win"):
+                for x in o:
+                    g.setdefault(kind, []).append(row(0.0, x["name"]))
+            elif kind == "tt":
+                tm = sub.get(o[0].get("subjectId"))
+                if tm:
+                    g.setdefault(kind, []).append(row(strike, tm))
+            else:
+                g.setdefault(kind, []).append(row(strike))
+    return out
+
+
+SHARED_NFL = {"all": ("nfl", "nflline", "nfltri"), "props": ("nfl",), "stacks": ("nfl",), "mates": ("nfl",),
+              "lines": ("nflline",), "tri": ("nfltri",)}
+NFL_KIND_OF = {"props": ("own",), "stacks": ("stack",), "mates": ("mate",)}   # --kind: which of the nfl board's slips
+
+
+def shared_nfl(a):
+    """The Novig NFL board's slips off the shared NFL builders (scan_kalshi.nfl_candidates: one player's pairs, a
+    QB's stacks, the other QB, teammates; nflline_candidates: a prop with a game line; nfltri_candidates: three legs),
+    the same as Kalshi's, Polymarket's and ProphetX's NFL boards (Max, 12-8: "Make everything consistent"), on
+    Novig's own lines: novig_props (props) and novig_nfl_game_rows (game lines). Each slip is turned back into
+    Novig's legs (from_shared), its words kept. --kind props, stacks, mates, lines or tri asks one part."""
+    import scan_kalshi as K
+    d = json.load(open(NFL_DATA))
+    by = {p["name"]: p for p in d["players"]}
+    fetch0, memo = novig.fetch, {}
+
+    def fetch(league="NFL", stats=tuple(novig.TYPES)):
+        k = (league, tuple(stats))
+        if k not in memo:
+            memo[k] = fetch0(league, stats)
+        return memo[k]
+
+    def props(before=None, series=None):
+        return novig_props(fetch("NFL", NFL_STATS), by, before, series, NFL_STATS, sport="nfl")
+    saved = (K.kalshi_props, K.nfl_game_rows, K.nfl_on_team, K.BOOK_OF_EV)
+    novig.fetch, K.kalshi_props, K.nfl_game_rows, K.BOOK_OF_EV = fetch, props, novig_nfl_game_rows, "novig"
+    K.nfl_on_team = lambda p, info: True   # his team is the data's (novig_props)
+    out, seen, want = [], set(), NFL_KIND_OF.get(a.kind)
+    try:
+        for lg in SHARED_NFL.get(a.kind, SHARED_NFL["all"]):
+            b = K.parser().parse_args(["--league", lg])
+            b.min_r, b.unders, b.before, b.max_spread = 0.25, getattr(a, "unders", True), a.before, a.max_spread
+            b.mates = getattr(a, "mates", True)
+            cs, _ = getattr(K, lg + "_candidates")(K.board_opts(b, lg))
+            for c in cs:
+                if want and c.get("kind", "own") not in want:
+                    continue
+                n = from_shared(c, keep_label=True)
+                if n and n["key"] not in seen:
+                    seen.add(n["key"])
+                    out.append(n)
+    finally:
+        novig.fetch, (K.kalshi_props, K.nfl_game_rows, K.nfl_on_team, K.BOOK_OF_EV) = fetch0, saved
+    return out, d
 
 def novig_game_rows(a):
     """Novig's NBA game lines in scan_kalshi.nfl_game_rows' shape, for the shared game-line builders (scan_kalshi
@@ -2403,10 +2109,10 @@ def novig_game_rows(a):
     return out
 
 
-LINE_LEG_STATS = ("tt", "tot", "cover", "ml", "h1cover", "h1tot")   # a game-line leg's stat (scan_kalshi.game_legs)
+LINE_LEG_STATS = ("tt", "tot", "cover", "ml", "h1cover", "h1tot", "over", "win", "h1over", "h1win")   # a game-line leg's stat (scan_kalshi.game_legs, nfl_line_leg)
 
 
-def from_shared(c):
+def from_shared(c, keep_label=False):
     """A slip of the shared builders as a Novig slip: each leg on Novig's own outcome (its Over, or its Under for an
     Under leg), keyed and labelled as the Novig boards' rows are. None for a slip with a leg Novig doesn't list on
     that line (a double-double, a combined stat: Novig won't quote those)."""
@@ -2423,7 +2129,7 @@ def from_shared(c):
         legs.append(L)
     out = {k: v for k, v in c.items() if k not in ("book", "event", "url", "board")}
     out.update(legs=legs, key=",".join(L["id"] for L in legs))
-    if any(L.get("stat") in LINE_LEG_STATS for L in legs):
+    if keep_label or any(L.get("stat") in LINE_LEG_STATS for L in legs):
         out["label"] = c["label"]   # a game line's words are its own ("SAS -4.5", "Over 231.5")
     elif " + " in str(c.get("player") or ""):   # two players: each leg after his last name
         last = [n.split(" ", 1)[-1] for n in c["player"].split(" + ")]
@@ -2873,18 +2579,10 @@ def scan(a, emit):
         d = {"generated_at": time.strftime("%Y-%m-%d")}
         cands, ctx = cfb_candidates(a)
     elif a.league == "nfl":
-        d = json.load(open(NFL_DATA))
-        cands, ctx = [], {}
-        if a.kind in ("all", "props"):
-            cands, ctx = nfl_candidates(novig.fetch("NFL", NFL_STATS), {p["name"]: p for p in d["players"]}, a)
-        if a.kind in ("all", "stacks"):
-            cands = cands + nflx_candidates(a, False)
-        if a.kind in ("all", "lines"):
-            cands = cands + nflx_candidates(a, True)
-        if a.kind in ("all", "tri"):   # three legs, asked with the rest of the NFL tab
-            cands = cands + nfl_tri_candidates(a)
-        if a.kind in ("all", "mates") and a.mates:   # two teammates, neither the QB
-            cands = cands + nfl_mate_candidates(a)
+        # Every NFL slip off the shared builders (shared_nfl, 12-8): pairs, stacks, teammates, a prop with a game
+        # line, three legs. --kind asks one part.
+        cands, d = shared_nfl(a)
+        ctx = {}
     elif a.league == "nhl":
         d = json.load(open(NHL_DATA))
         markets = novig.fetch("NHL", NHL_STATS)

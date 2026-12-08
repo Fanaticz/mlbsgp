@@ -667,7 +667,7 @@ def nfl_row(a, p, info, la, lb, r, kind=None, **more):
 
 
 def nfl_vol(d):
-    """vol(player, "tgt_mean" | "car_mean"): this season's once he has three games in it, as scan.nfl_slate has it."""
+    """vol(player, "tgt_mean" | "car_mean"): this season's once he has three games in it, as the Novig NFL board had it."""
     cur = str(max(d["seasons"]))
 
     def vol(p, k):
@@ -756,8 +756,41 @@ def nfl_candidates(a):
             out.append(nfl_row(a, qb, info, dict(ql[qs][0], text=who + ql[qs][0]["text"]), dict(ol[os_][0], text=owho + ol[os_][0]["text"]), r, "stack", order_r=0.5))
             if a.unders:
                 out.append(nfl_row(a, qb, info, dict(ql[qs][1], text=who + ql[qs][1]["text"]), dict(ol[os_][1], text=owho + ol[os_][1]["text"]), r, "stack", order_r=0.5))
+    if getattr(a, "mates", True) and "mates" not in nba_builds.CANT.get(BOOK_OF_EV, {}):
+        out += nfl_mates(a, teams, vol)
     out.sort(key=nfl_order)
     return (out[:a.max] if a.max else out), d
+
+
+def nfl_mates(a, teams, vol):
+    """NFL teammates who are not a QB and his receiver (the Novig NFL board's scan.nfl_mate_candidates until 12-8,
+    every book's since: Max, 12-8, "Make everything consistent"): a team's top three receivers by yards line, each
+    pair's receiving yards, receptions and touchdowns; its lead back's rushing yards and touchdown with each of the
+    top two receivers'; its top two backs' rushing yards and touchdowns. Yes + Yes, at the role pair's r less one
+    standard error (scan.nfl_mate_r: ten seasons say these legs are close to unrelated; Novig priced some at -0.2 to
+    -0.3, 11-28). One Over with the other's Under was never above fair (0 of 112) and is not asked. Each leg is the
+    milestone beside his main line (nfl_legs). teams: nfl_candidates' {(game, team): [(player, info, legs)]}."""
+    M = json.load(open(scan.NFL_MATES))
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+    out = []
+    for (_, team), ps in teams.items():
+        role = {id(x): scan.nfl_mate_role(x[0], vol, M["roles"]["edges"]) for x in ps}
+        ps = [x for x in ps if role[id(x)]]
+        recv = sorted((x for x in ps if role[id(x)][0] == "R" and "yds" in x[2]), key=lambda x: -x[2]["yds"][0]["line"])[:3]
+        backs = sorted((x for x in ps if role[id(x)][0] == "B" and "ryds" in x[2]), key=lambda x: -x[2]["ryds"][0]["line"])[:2]
+        pairs = list(itertools.combinations(recv, 2)) + [(backs[0], x) for x in recv[:2] if backs] + ([tuple(backs)] if len(backs) == 2 else [])
+        for xa, xb in pairs:
+            (pa, info, ma), (pb, _, mb) = xa, xb
+            ra, rb = role[id(xa)], role[id(xb)]
+            for sa, sb in scan.NFL_MATE_STATS[ra[0] + rb[0]]:
+                r, fit = scan.nfl_mate_r(M, ra, rb, sa, sb)
+                if r is None or sa not in ma or sb not in mb:
+                    continue
+                la, lb = dict(ma[sa][0]), dict(mb[sb][0])
+                la["text"], lb["text"] = f"{last(pa)} {la['text']}", f"{last(pb)} {lb['text']}"
+                out.append(nfl_row(a, {"name": f"{pa['name']} + {pb['name']}", "id": f"{pa.get('athlete_id')}+{pb.get('athlete_id')}",
+                                       "team_abbr": team}, info, la, lb, r, "mate", tier=7, fit_r=fit))
+    return out
 
 
 def nfl_game_rows(a, series_map=None, codes=None):
@@ -803,7 +836,9 @@ def nfl_games(a):
     games = nfl_game_rows(a)
     # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
     nv, by_event = {}, {}
-    for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NFL_LINE_NOVIG)}):
+    # Novig's own first-half winner on Novig's pass: there it is the book's own market, not a different bet (12-8)
+    kinds = dict(NFL_LINE_NOVIG, **({"MONEY_1H": "h1win"} if BOOK_OF_EV == "novig" else {}))
+    for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(kinds)}):
         by_event.setdefault(m["eventId"], []).append(m)
     for ms in by_event.values():
         sub = {o.get("subjectId"): o["name"] for m in ms if m["marketType"] == "MONEY" for o in m["outcomes"]}
@@ -812,7 +847,7 @@ def nfl_games(a):
         book = nv.setdefault(frozenset(sub.values()), {"starts": ms[0]["startsTs"]})
         ids = book.setdefault("ids", {})
         for m in ms:
-            kind, t = NFL_LINE_NOVIG[m["marketType"]], scan.two_way(m)
+            kind, t = kinds[m["marketType"]], scan.two_way(m)
             # Novig's ids for the line, kept even where its book is too wide (or one-sided) to price the leg off:
             # the slip's Novig quote needs every leg's id (12-3: Goff 3+ pass TDs + DET team total Over 31.5,
             # 3.12x on Novig, shown as Novig "—" for want of the team total's id)
@@ -827,7 +862,7 @@ def nfl_games(a):
                         mm = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", str(x.get("name") or ""))
                         if mm:
                             ids[(kind, mm.group(1), float(mm.group(2)))] = (o[i]["outcomeId"], o[1 - i]["outcomeId"])
-                elif kind == "win":
+                elif kind.endswith("win"):
                     for x in o:
                         ids[(kind, x.get("name"), 0.0)] = (x["outcomeId"], None)
                 elif strike is not None:
@@ -841,7 +876,7 @@ def nfl_games(a):
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
                     if x:
                         book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i], t["p"][1 - i])
-            elif kind == "win":
+            elif kind.endswith("win"):
                 for i, n in enumerate(t["names"]):
                     book[(kind, n, 0.0)] = (t["p"][i], t["spread"], t["ids"][i], None, t["p"][1 - i])
             elif kind == "tt":
@@ -1347,7 +1382,7 @@ def nfl_forced(ls):
 
 
 def nfltri_candidates(a):
-    """NFL three legs (--league nfltri), the Novig NFL board's three-leg slips (scan.nfl_tri_candidates)
+    """NFL three legs (--league nfltri), the NFL three-leg slips (every book's, Novig's since 12-8)
     as Kalshi combos, every prop leg a Yes on the milestone beside the player's main line and
     all three pulling the same way:
       own3       three of one player's props (receptions + yards + TD; a QB's completions +
