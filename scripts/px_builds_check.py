@@ -123,7 +123,7 @@ ok(not any(k in G for k in ("h1win", "ftd")), "the two-way half moneyline and Fi
 
 # (c)
 ok(not nba_builds.CANT["prophetx"], "ProphetX builds every NBA build (nba_builds.CANT)")
-ok(set(X.PX_BUILDS) | {"pts3", "pairs", "combined", "mates", "game"} == set(nba_builds.IDS), "ProphetX's own builds and the shared ones cover every build")
+ok(set(X.PX_BUILDS) | {"pts3", "pairs", "combined", "mates", "game", "astpts"} == set(nba_builds.IDS), "ProphetX's own builds and the shared ones cover every build")
 ok("nflq1" in X.NFL_KINDS and X.px_book("nfl").nfl_q1_books == ("polymarket", "kalshi"),
    "the NFL board asks the quarters and halves, each leg priced off Polymarket's and Kalshi's books")
 

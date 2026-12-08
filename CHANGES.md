@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-08 session (the six combo additions together: merge fixes)
+
+The day's six additions (Assists vs points; CBB team totals and first halves; NBA 1Q / 1H; NHL goalie saves; soccer
+goals slips; ProphetX's NBA builds and NFL 1Q / 1H) were written apart and put together here.
+- `scripts/fixtures/builders/golden.json`: prophetx:nba's 148 slips have new made-up line ids (two of the additions
+  each put ProphetX markets on the made-up slate); the slips are the same. Rewritten with `--update`: 5,450 slips.
+- `scripts/px_builds_check.py`: ProphetX's own builder makes Assists vs points too, so the check's set of builds has it.
+- `nba_builds.CANT`: Novig and Polymarket keep their Assists vs points reasons; ProphetX's is empty.
+
+**Checked** on the merged tree, all PASS: `builders_snapshot_check.py`, `nba_builds.py --check`, `px_builds_check.py`,
+`nba_astpts_check.py`, `cbb_lines_check.py`, `nba_q1_check.py`, `nhl_saves_check.py`, `soccer_goals_check.py`,
+`line_key_check.py`/`.js`, `leg_fair_check.py`/`.js`, `rules_check.py`, `slip_rank_check.py`, `nfl_q1_check.py`,
+`nfl_versus_check.py`, `nba_unders_check.py`, `nba_feed_check.py`, `nhl_tonight_check.py`, `kalshi_shard_check.py`,
+`px_list_check.py`, `book_lists_check.py`, `requote_price_only_check.py`, `scan_hold_check.py`, `books_cache_check.py`,
+`kalshi_group_check.js`, `kalshi_group_e2e.js`, py_compile. **Not checked**: a live pass on any book with the new slips.
+
 ## 2026-12-08 session (NBA Assists vs points: one player's assists against his points, both ways)
 
 (Max, 12-8: "add that back". The review: "The NBA assists Under + points Over pair is never scanned. The
