@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-08 session (Pikkit syncs when the refresh button says so; the "13 brought up to date" every sync)
+
+(Max, 12-8: "refresh doesnt make a sync happen? this shuld by Novig & PX. lets update. instead of an auto refresh, i
+reather tell it when to refresh", and of the 13 bets every sync brought up to date: "look into that")
+
+- **The button syncs.** `public/open_bets.html`: the ↻ button sends `{ force: true }` to `/api/nba/pikkit-sync`, which
+  now skips its "synced under a minute ago" answer for a press. Connecting Pikkit syncs once. Opening the page,
+  coming back to it and the minute's reprice no longer sync: they only price the bets again (`refresh()` is `load()`).
+- **No sync on its own.** `server.js` `NV_PK_SYNC_EVERY`: the 15-minute timer is off unless `PIKKIT_SYNC_MIN` is set.
+  A settled Novig or ProphetX bet now waits for a press to get its result.
+- **The 13.** `nvLedgerImport`: a Pikkit bet given a board's row (`nvExportAttach`, `nvExportPrice`) has its `starts`
+  and `game` set from that row; every sync put Pikkit's back, and the next attach the row's, so the same bets were
+  "brought up to date" each time. A bet with a row now keeps the row's start and game. This is my reading of the
+  code; the live ledger was not read. The log line now names the fields changed (e.g. `brought up to date (starts 13)`),
+  so the next sync on Railway says whether that was all of it.
+
+**Checked:** `pikkit_sync_check.js` (its timer case sets `PIKKIT_SYNC_MIN`), `bet_books_e2e.js`, `fetch_pm_check.js`: PASS.
+**Not checked:** the real Pikkit sync; the button on the live page; whether the 13 were all start/game changes.
+
 ## 2026-12-08 session (the tag on a slip reads "books disagree on REB")
 
 (Max, 12-8, with a picture of the tag "a leg · books apart": "this doesnt seem like english ha".)
