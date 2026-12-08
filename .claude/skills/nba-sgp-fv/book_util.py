@@ -103,22 +103,43 @@ def implied_r(j, a, b):
     return (lo + hi) / 2
 
 
+# A forced slip's implied leg: (the leg that is true whenever the other is, the other). k threes are 3k points
+# (builds.threes_force); any receiving yards is a catch, so yards win 1+ receptions; completions are attempts, so
+# completions over a line win attempts over that line or a lower one (builds.nfl_forced).
+IMPLIED = (("pts", "tpm"), ("rec", "yds"), ("att", "cmp"))
+
+
+def implied_leg(legs):
+    """Which of a forced slip's legs the pass priced it without (its place in legs), told by the legs' stats: the
+    points leg beside a threes leg, 1+ receptions beside his receiving yards, pass attempts beside completions.
+    None where no two of its legs are such a pair. Only a row marked forced is asked."""
+    stats = [L.get("stat") for L in legs]
+    for implied, by in IMPLIED:
+        if implied in stats and by in stats:
+            return stats.index(implied)
+    return None
+
+
 def forced_again(c, old, new):
-    """A forced slip's chance at its legs' new chances. k threes are 3k points: its threes leg wins its points leg
-    (builds.threes_force), so the pass priced it without the points leg. Two legs: the less likely of the two. Three:
-    the other two legs' joint, at the r that gave the row's joint at their old chances. Any other shape: moved with
+    """A forced slip's chance at its legs' new chances. One leg is true whenever another is (implied_leg: k threes are
+    3k points, builds.threes_force; an NFL slip's 1+ receptions with his yards, attempts with as many completions,
+    builds.nfl_forced), so the pass priced it without that leg. Two legs: the less likely of the two. Three:
+    the other two legs' joint, at the r that gave the row's joint at their old chances (an NFL slip's never above its
+    least likely leg, as its pass holds it: builds.nfl_three). Any other shape: moved with
     its legs, never above the least likely one. Every book's refresh moves one this way: Novig's (scan.refair) and,
     since 12-8, when they began asking these slips too (Max: "add that everywhere (3s)"), Kalshi's, Polymarket's and
     ProphetX's."""
     if len(new) == 2:
         return min(new)
-    rest = [n for n, L in enumerate(c["legs"]) if L["stat"] != "pts"]
+    drop = implied_leg(c["legs"])
+    rest = [n for n in range(len(c["legs"])) if n != drop]
     if len(new) == 3 and len(rest) == 2:
         lo, hi = -0.99, 0.99   # the r that gave this row's joint at the old chances
         for _ in range(30):
             mid = (lo + hi) / 2
             lo, hi = (mid, hi) if sgp.joint(mid, old[rest[0]], old[rest[1]]) < c["j"] else (lo, mid)
-        return sgp.joint((lo + hi) / 2, new[rest[0]], new[rest[1]])
+        j = sgp.joint((lo + hi) / 2, new[rest[0]], new[rest[1]])
+        return j if c["legs"][drop]["stat"] == "pts" else min(j, min(new))
     return min(c["j"] * math.prod(new) / math.prod(old), min(new))
 
 

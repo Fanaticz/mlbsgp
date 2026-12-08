@@ -107,9 +107,12 @@ RULES = {
         "q1_hi": 0.70,
         "q1_max_r": 0.90,    # two legs whose r is over this are the same bet twice: not asked (builds.NFL_Q1_MAX_R)
         # NFL three legs (builds.nfl_three, every book's)
-        "tri_forced": 1,     # 1: a three-leg slip where one leg decides another (1+ reception with his yards, as many completions
-                             # as attempts: builds.nfl_forced) is not asked; 0: it is. 1 on every book since 12-8 (Novig's NFL
-                             # board was 0): a slip where one leg decides another is priced as if it didn't, so it is not sound
+        "tri_forced": 0,     # a three-leg slip where one leg decides another (1+ reception with his yards, as many completions
+                             # as attempts: builds.nfl_forced): 1, not asked; 0, asked, marked forced and priced as the legs
+                             # that matter (the other two at their pair r, never above the least likely leg), as the NBA's
+                             # threes_forced. 0 on every book since 12-8 (Max, asked if the NFL should match the NBA: "yes").
+                             # Earlier that day it was 1 everywhere: such a slip was then priced as three legs, as if none
+                             # decided another (Novig's NFL board, at 0, did), which is not sound
         # NBA
         "mate_pts": 14.5,    # teammates' points: the second scorer's points line is at least this (scan.NBA_MATE_MIN; every book)
         "line_minutes": 20.0,   # a prop + game line: players at this many minutes a game or more, as the r's were measured (scan.NBA_MIN_MINUTES)

@@ -118,7 +118,8 @@ DECIDED = {
         "\"do recommendation\"): per 0 on every set (Kalshi and Polymarket 2, nfltri 3, NHL 3; Novig 3, its Steals + Blocks 2, "
         "its NHL Lines 4; ProphetX 2, nfltri 3, NHL 3), per_pair 0 (was 2); the constants NHL_GAME_PER and NFL_Q1_PER_GAME 0 "
         "(8, 40) and game_per_leg 0 on every book (Novig 1, the others 2), checked in (c); the three switches one value on "
-        "every book: tri_forced 1 (Novig's NFL was 0), line_each_kind 0 (the exchanges' was 1), line_zero_r 1 (the "
+        "every book: tri_forced 0 (Novig's NFL was 0, the exchanges' 1; 1 everywhere for part of 12-8, then 0 with the "
+        "slip priced as the legs that matter: Max, asked if the NFL should match the NBA, \"yes\"), line_each_kind 0 (the exchanges' was 1), line_zero_r 1 (the "
         "exchanges' was 0), checked in (c) and (d)",
     12: "Novig's NBA three-leg and Points + Threes rules on every book (Max, 12-8: \"add that everywhere (3s), update "
         "everything else\"): tri_r -1 (any pair r) on Kalshi's, Polymarket's and ProphetX's shared-builder sets (K_, PM_, PX_BUILDS; were 0.03), and the "
@@ -321,12 +322,48 @@ def switches():
     def L(stat, line, p, i):
         return {"stat": stat, "side": "over", "yes": True, "line": line, "p": p, "id": f"{stat}{i}", "width": 0.01, "text": stat}
     out = []
-    # tri_forced: 1+ reception with his yards and TD (one decides another): no book asks it (12-8; Novig did)
+    # tri_forced 0: 1+ reception with his yards and TD (any yards is a catch): every book asks it, marked forced, at the
+    # joint of the two legs that matter, yards + TD at their own r (12-8: Max, asked if the NFL should match the NBA, "yes")
+    import book_util
+    import sgp
     a = argparse.Namespace(min_r=0.25, line_r=0.30, per=0)
-    pl = {"name": "X", "group": "TE", "rec_yds": {"shrunk": {"r": 0.6}}, "rec_td": {"shrunk": {"r": 0.3}}, "yds_td": {"shrunk": {"r": 0.3}}}
+    pl = {"name": "X", "group": "TE", "rec_yds": {"shrunk": {"r": 0.6}}, "rec_td": {"shrunk": {"r": 0.3}}, "yds_td": {"shrunk": {"r": 0.35}}}
     legs = {"rec": L("rec", 0.5, 0.8, 1), "yds": L("yds", 9.5, 0.7, 2), "td": L("td", 0.5, 0.3, 3)}
-    got = {b: len(builds.nfl_three(b, pl, legs, None, {}, None, None, {}, None, a, set(), lambda *x: x)) for b in ("novig", "kalshi")}
-    out.append((f"tri_forced (1+ rec + yds + TD: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 0, "kalshi": 0}))
+    two = sgp.joint(0.35, 0.7, 0.3)
+    got = {b: builds.nfl_three(b, pl, legs, None, {}, None, None, {}, None, a, set(), lambda *x: x) for b in ("novig", "kalshi")}
+    out.append((f"tri_forced (1+ rec + yds + TD: Novig {len(got['novig'])}, Kalshi {len(got['kalshi'])} slip, forced, its joint "
+                f"{two:.4f}, the yards + TD joint at their r 0.35)",
+                all(len(v) == 1 and v[0][6] is True and abs(v[0][5] - two) < 1e-12 for v in got.values())))
+    # the same three legs with a yards line a catch does not decide (5+ receptions): three legs, not forced
+    free = dict(legs, rec=L("rec", 4.5, 0.5, 1))
+    v = builds.nfl_three("kalshi", pl, free, None, {}, None, None, {}, None, a, set(), lambda *x: x)
+    out.append(("5+ receptions + yards + TD is not forced", len(v) == 1 and v[0][6] is False and abs(v[0][5] - two) > 1e-6))
+    # as many completions as attempts: the attempts leg is the one that adds nothing (completions + passing yards)
+    qb = {"name": "Q", "group": "QB", "att_cmp": {"shrunk": {"r": 0.7}}, "att_pyds": {"shrunk": {"r": 0.5}}, "cmp_pyds": {"shrunk": {"r": 0.55}}}
+    ql = {"att": L("att", 20.5, 0.9, 4), "cmp": L("cmp", 20.5, 0.5, 5), "pyds": L("pyds", 220.5, 0.5, 6)}
+    v = builds.nfl_three("kalshi", qb, ql, None, {}, None, None, {}, None, a, set(), lambda *x: x)
+    out.append(("21+ attempts + 21+ completions + passing yards: forced, the completions + yards joint at their r 0.55",
+                len(v) == 1 and v[0][6] is True and abs(v[0][5] - sgp.joint(0.55, 0.5, 0.5)) < 1e-12))
+    # never above the least likely leg: books that price the 1+ reception under the two-leg joint hold the slip there
+    low = dict(legs, rec=L("rec", 0.5, 0.2, 1))
+    v = builds.nfl_three("kalshi", pl, low, None, {}, None, None, {}, None, a, set(), lambda *x: x)
+    out.append(("a forced slip is never above its least likely leg", len(v) == 1 and v[0][6] is True and v[0][5] == 0.2 < two))
+    # 1+ receptions with rush + rec yards is not forced (a back's yards on the ground need no catch)
+    out.append(("1+ receptions + rush + rec yards is not forced",
+                builds.nfl_forced([L("rec", 0.5, 0.8, 1), L("rry", 40.5, 0.5, 2)]) is None
+                and builds.nfl_forced([legs["rec"], legs["yds"]]) is legs["rec"]))
+    # every book's refresh (book_util.forced_again) finds the implied leg again and moves the slip as two legs at that r
+    c = {"legs": [dict(legs[s]) for s in ("rec", "yds", "td")], "j": two, "forced": True}
+    old, new = [0.8, 0.7, 0.3], [0.85, 0.6, 0.35]
+    out.append(("forced_again: the yards + TD joint at the legs' new chances, the same r",
+                book_util.implied_leg(c["legs"]) == 0 and abs(book_util.forced_again(c, old, old) - two) < 1e-6
+                and abs(book_util.forced_again(c, old, new) - sgp.joint(0.35, 0.6, 0.35)) < 1e-6))
+    c = {"legs": [dict(ql[s]) for s in ("att", "cmp", "pyds")], "j": sgp.joint(0.55, 0.5, 0.5), "forced": True}
+    out.append(("forced_again: attempts is the leg left out",
+                book_util.implied_leg(c["legs"]) == 0 and abs(book_util.forced_again(c, [0.9, 0.5, 0.5], [0.9, 0.45, 0.55]) - sgp.joint(0.55, 0.45, 0.55)) < 1e-6))
+    nba = {"legs": [{"stat": "pts"}, {"stat": "reb"}, {"stat": "tpm"}], "j": sgp.joint(0.2, 0.5, 0.4), "forced": True}
+    out.append(("forced_again: an NBA slip's points leg, as before",
+                book_util.implied_leg(nba["legs"]) == 0 and abs(book_util.forced_again(nba, [0.6, 0.5, 0.4], [0.6, 0.55, 0.45]) - sgp.joint(0.2, 0.55, 0.45)) < 1e-6))
     # line_each_kind 0 with per 0: three moneyline legs and one total, every one on every book (12-8; Novig took its
     # three highest r, Kalshi one of each kind)
     a = argparse.Namespace(line_r=0.30, per=0)
@@ -443,7 +480,7 @@ def main():
     for key in ("per", "tri_per", "per_pair", "nhl_game_per", "q1_per", "game_per_leg"):
         ok(all(rules.get(b, s_, key) == 0 for b in rules.BOOKS for s_ in rules.SPORTS), f"{key}: not 0 on every book and sport")
     # The switches that kept Novig's builder and the exchanges' apart (UNEXPLAINED until 12-8): one value on every book
-    for key, sport, v in (("tri_forced", "nfl", 1), ("line_each_kind", "nhl", 0), ("line_zero_r", "nba", 1)):
+    for key, sport, v in (("tri_forced", "nfl", 0), ("line_each_kind", "nhl", 0), ("line_zero_r", "nba", 1)):
         ok(all(rules.get(b, sport, key) == v for b in rules.BOOKS), f"{key}: not {v} on every book (12-8: one value)")
     # Novig's NBA three-leg and Points + Threes rules, every book's since 12-8 (DECIDED 12)
     for key, v in (("threes_forced", 0), ("tri_need_pts", 0), ("tri_r", -1.0)):
@@ -455,7 +492,7 @@ def main():
        "rules.py --json does not print the table")
     print("(c) the constants (two game lines from r 0: NBA_SHAPE_R, NFL_Q1_MIN_R; one too-good mark, scan.TOO_GOOD; the ones moved 12-8 as they were: "
           "CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H band; no count: NHL_GAME_PER, NFL_Q1_PER_GAME, "
-          "game_per_leg and every per 0 on every book; the switches tri_forced 1, line_each_kind 0, line_zero_r 1, threes_forced 0, "
+          "game_per_leg and every per 0 on every book; the switches tri_forced 0, line_each_kind 0, line_zero_r 1, threes_forced 0, "
           "tri_need_pts 0 and tri_r -1 on every book); "
           "rules.get refuses an unknown rule; rules.py --json prints the table")
     # (d) the one-builder switches are read: each shared builder on made-up legs, under Novig's value and the others'

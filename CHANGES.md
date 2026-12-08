@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-08 session (NFL three legs: a slip where one leg decides another is asked on every book, priced as the other two)
+
+I asked whether NFL should match NBA: ask the forced three-leg slips on every book, priced as the legs that matter.
+(Max, 12-8: "yes")
+
+- `rules.py`: NFL `tri_forced` 1 to 0 on every book, as the NBA's `threes_forced`.
+- `builds.nfl_forced` returns the leg another decides, not yes / no: 1+ receptions beside his receiving yards (any
+  yards is a catch), pass attempts beside as many completions. `builds.nfl_three` prices such a slip as the other
+  two legs at their pair r, never above the least likely of the three, with no three-leg cut. The row is marked
+  `forced` and carries no `rs` / `tri_fix`, as the NBA's forced rows (`builds.nfltri_candidates`,
+  `scan.nfl_tri_candidates`).
+- `book_util.implied_leg` and `IMPLIED`: one table of the pairs for both sports. `forced_again` drops the implied
+  leg by it, so a refresh prices an NFL forced row the way the pass did. The NBA result is unchanged.
+- 1+ receptions with rush + rec yards is no longer called forced: a back wins those yards on the ground with no
+  catch. It was dropped; it is now an ordinary three-leg slip.
+- `scan_polymarket.reprice` passes the legs' old chances to `rejoin` off the NBA boards: without them a forced
+  slip's refresh gave the old joint back.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (unchanged, 5,528 slips: the made-up slate has no forced NFL slip), `rules_check.py`
+(new cases: 1+ rec + yards + TD is forced with the joint of yards + TD exactly; 5+ rec is not; attempts +
+completions + yards; a 1+ reception at 0.2 holds the slip at 0.2; rush + rec yards is not forced; `forced_again` on
+each), `slip_rank_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`, `leg_fair_check.py`,
+`requote_price_only_check.py`, `leg_refresh_check.py`, `poly_held_check.py`, `kalshi_shard_check.py`,
+`px_builds_check.py`, `nba_unders_check.py`, `nba_builds.py --check`; `kalshi_group_e2e.js`, `leg_refresh_e2e.js`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `nfl_compare_e2e.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`. All pass.
+With one receiver's line moved to 1+ by hand (not committed), each book made 1 or 2 forced slips of about 100.
+
+**Not checked:** no live book. No committed fixture holds a forced NFL row, so no check runs one through a whole
+pass or a book's refresh. `legFair.js` `moveJoint` (Compare, the minute refresh) scales a forced three-leg row by
+its legs' move; `forced_again` keeps the two-leg r: the two can differ a little, on NBA rows too. A forced row's
+lift is over all three legs, so the ranking puts it a little high, on both sports.
 ## 2026-12-08 session (Novig's NHL pass gets a time box: 15 minutes, best first)
 
 (Max, 12-8, a Compare screenshot with Novig at 142 of 2,183 NHL slips: "That'd prob to many NHL plays for Novig".)
