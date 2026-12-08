@@ -117,17 +117,26 @@ function ticketHtml(t) {
 }
 
 // The ticket beside the list sticks under the toolbar and never scrolls inside itself (Max, 12-8: "i dont tihnk this
-// needs to be scrollable inside the small table. thats annoying"). One taller than the window sticks by its foot
-// instead: it goes by with the page until its last line is in view, then stays.
-function ticketStick() {
+// needs to be scrollable inside the small table. thats annoying"). One taller than the window moves with the page's
+// scroll, between its top and its last line.
+function ticketStick(e) {
   const t = document.getElementById("ticket");
   if (!t || !t.offsetHeight) return;
   const tb = parseFloat(getComputedStyle(t).getPropertyValue("--tb")) || 60;
-  t.style.top = Math.min(tb + 14, window.innerHeight - t.offsetHeight - 14) + "px";
+  // A ticket taller than the window: its top shows first. Scrolling the page down slides it up to its bottom, scrolling
+  // up brings its top back. A new slip starts at the top again, so the ticket no longer jumps with each slip's height
+  // (Max, 12-8: "right side shifts/changes just be clicking a new bet.").
+  const low = Math.min(0, window.innerHeight - t.offsetHeight - 14 - (tb + 14)), y = window.scrollY;
+  if (e && e.type === "scroll") ticketStick.o = Math.max(low, Math.min(0, (ticketStick.o || 0) - (y - (ticketStick.y || 0))));
+  const n = t.querySelector(".tkn"), who = n ? n.textContent : "";
+  if (who !== ticketStick.who) { ticketStick.who = who; ticketStick.o = 0; }   // another slip: from its top
+  ticketStick.o = Math.max(low, ticketStick.o || 0); ticketStick.y = y;
+  t.style.top = (tb + 14 + ticketStick.o) + "px";
 }
 (function () {
   const go = () => { const t = document.getElementById("ticket"); if (!t) return;
-    if (window.ResizeObserver) new ResizeObserver(ticketStick).observe(t);
-    window.addEventListener("resize", ticketStick); ticketStick(); };
+    if (window.ResizeObserver) new ResizeObserver(() => ticketStick()).observe(t);
+    new MutationObserver(() => ticketStick()).observe(t, { childList: true, subtree: true });
+    window.addEventListener("resize", ticketStick); window.addEventListener("scroll", ticketStick, { passive: true }); ticketStick(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
 })();
