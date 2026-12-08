@@ -140,6 +140,26 @@ jobs:
         continue-on-error: true
         run: python scripts/nhl_fetch_correlations.py
 
+      # Weekly, Tuesdays (after Monday night football): the NFL quarter / half and first-TD pairs
+      # (about 200 MB of nflverse play-by-play, values that barely move week to week) and the soccer
+      # corner shapes (football-data.co.uk, this season added to the file). Max, 12-8: "Refresh - do
+      # whatever you think". Both leave their file alone when the download comes back short.
+      - name: Refresh NFL quarter and half correlations (Tuesdays)
+        continue-on-error: true
+        run: |
+          if [ "$(date -u +%a)" = "Tue" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python scripts/nfl_q1_td_correlations.py --cache .cache/nflverse
+          fi
+
+      - name: Refresh soccer corner correlations (Tuesdays)
+        continue-on-error: true
+        run: |
+          if [ "$(date -u +%a)" = "Tue" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            Y=$(date -u +%Y); M=$(date -u +%m)
+            LAST=$([ "$M" -ge 7 ] && echo $((Y + 1)) || echo "$Y")
+            python scripts/soccer_corner_correlations.py --fetch 2016 "$LAST"
+          fi
+
       - name: Commit and push if data changed
         run: |
           git add espn-2026-pitcher-supplement.json public/data/*.json

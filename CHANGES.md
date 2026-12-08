@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-08 session (refresh schedule, NBA teammates r, NHL game lines tried and dropped)
+
+Max, 12-8: "Refresh - do whatever you think / NBA margin - idk what that means. Whatever you think is best /
+NHL - do it / Double - ... Fine to leave / Update anything else", then on NHL: "Let's not store closing lines
+ourselves. Use espn."
+
+- **Weekly refresh** (`.github/workflows/refresh-data.yml`): two steps that run on Tuesdays (and on a manual run),
+  after Monday night football: `scripts/nfl_q1_td_correlations.py --cache .cache/nflverse` (the quarters and halves
+  file, about 200 MB of nflverse a run, values that barely move week to week) and
+  `scripts/soccer_corner_correlations.py --fetch 2016 <this season>` (adds the current top-five-league season; MLS
+  and Liga MX are separate files and are not touched). Both `continue-on-error`; both leave their file alone when
+  the download comes back short. They were run by hand before.
+- **NBA teammates r** (`NBA_MATE_R` in `scan.py`, read by the Novig, Kalshi, ProphetX and DK NBA boards): -0.05 to
+  0.0. -0.05 was a margin set 11-18 against one pair sitting off the league's number. The audit measured +0.029
+  +-0.030 on 7,554 team-games, and pairs don't differ from one another by more than chance, so a pair's short
+  history is noise. 0.0 is inside one standard error and still a little under the measurement. A teammates slip's
+  fair price is about 3.5% shorter than before, so its EV is about 3.5 points higher.
+- **NHL game-line pairs: tried, not shipped.** The audit said the pooled r's (`build_line_pairs` in
+  `scripts/nhl_fetch_correlations.py`) read low because they mix games whose chances differ, and proposed fitting
+  each pair against the game's closing line. I fitted them against ESPN's closing moneyline and total (all 1,796
+  games this season had one), with a Poisson score model for each leg's chance, the r averaged over the Over and
+  Under directions. Fitted on the first half of the season and tested on the second, the line-fitted r's missed
+  the counted hits by more than the pooled ones (about 434 hits off against 345, 11 pairs, both directions), and
+  they moved between halves (puck line -1.5 + team total 2.5: 0.76 on the first half, 0.86 on all of it). Reverted
+  (commits 666b79d, c0cf38c); the pooled r's stay. The moneyline with the game total can't be fitted from both
+  teams' sides at all (the two sides' joints add to the Over's chance at any r); it stays at about 0 and isn't asked.
+- **Left alone:** Kalshi's three-Under cut (0.96; about 0.99 measured, inside noise, on the safe side); NBA
+  points + assists and rebounds + assists about 0.03 high with game context (an estimate, no backtest); NFL alt-line
+  Overs (no backtest); Polymarket double-doubles counting steals and blocks (Max: "Fine to leave").
+
+**Checked:** `python3 scripts/nba_unders_check.py` (ALL NBA UNDERS CHECKS PASS), `python3 scripts/nba_feed_check.py`
+(ALL NBA FEED CHECKS PASS), `python3 scripts/corr_audit_check.py`, `python -m py_compile scripts/*.py build_*.py
+.claude/skills/*/*.py`, the workflow file parses as YAML. The NHL backtest is in the session's scratch folder.
+**Not checked:** the two weekly steps on GitHub's runner (they run the same commands run by hand this session);
+the teammates r against live Novig or Kalshi quotes.
+
 ## 2026-12-08 session (soccer corners: copula r, through this season)
 
 (Max, 12-8: "Soccer - fix". "Underdogs - fix it I think?")

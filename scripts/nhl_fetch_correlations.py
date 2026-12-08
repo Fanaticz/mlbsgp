@@ -423,11 +423,6 @@ def note_scores(logs: dict, events: list) -> int:
         day = logs.setdefault("scores", {}).setdefault(date, {})
         n += ta not in day
         day[ta], day[tb] = [sa, sb], [sb, sa]
-        if e.get("id"):   # ESPN's event id and which side is home, for the game's closing lines (fetch_odds)
-            eids = logs.setdefault("eids", {}).setdefault(date, {})
-            for c in comp:
-                t = TEAM.get(c["team"]["abbreviation"], c["team"]["abbreviation"])
-                eids[t] = [str(e["id"]), int(c.get("homeAway") == "home")]
         # Goals by period (the 1P, 2P and 3P lines), and how it ended: logs['periods'][date][team] =
         # [[for, against] in each of the three periods, 0 regulation / 1 overtime / 2 shootout].
         try:
@@ -449,8 +444,7 @@ def backfill_scores(logs: dict) -> None:
     import concurrent.futures as cf
     have = logs.get("scores") or {}
     want = sorted({str(g[D]) for p in logs["players"].values() for g in p["games"]} - set(have)
-                  | (set(have) - set(logs.get("periods") or {}))   # and dates read before periods were kept
-                  | (set(have) - set(logs.get("eids") or {})))     # or before event ids were
+                  | (set(have) - set(logs.get("periods") or {})))   # and dates read before periods were kept
     if not want:
         return
     sess = requests.Session()
@@ -460,54 +454,6 @@ def backfill_scores(logs: dict) -> None:
     n = sum(note_scores(logs, [e for e in (sb or {}).get("events") or [] if (e.get("season") or {}).get("type") == 2])
             for sb in boards)
     print(f"Scores: {n} new games on {len(want)} dates ({sum(b is None for b in boards)} dates failed)", file=sys.stderr)
-
-
-ODDS = "https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/{i}/competitions/{i}/odds"
-
-
-def fetch_odds(logs: dict) -> None:
-    """Each finished game's closing moneyline and total (ESPN's pregame line, its own book; live lines
-    skipped) into logs['odds'][date][team] = [his moneyline, the other's, total, Over price, Under price].
-    A game ESPN has no line for gets [] once it is three days old, so it isn't asked again every day.
-    The game-line pairs are fitted against these (build_line_pairs), as the CBB and CFB curves are."""
-    import concurrent.futures as cf
-    odds, eids = logs.setdefault("odds", {}), logs.get("eids") or {}
-    old = (dt.datetime.now(ET).date() - dt.timedelta(days=3)).strftime("%Y%m%d")
-    want = {}
-    for d, day in eids.items():
-        for t, (eid, home) in day.items():
-            if t not in (odds.get(d) or {}) and t in ((logs.get("scores") or {}).get(d) or {}):
-                want.setdefault(eid, (d, {}))[1][home] = t
-    if not want:
-        return
-    sess = requests.Session()
-    sess.headers.update({"User-Agent": "mlbsgp-nhl-correlations"})
-
-    def one(eid):
-        for it in (get_json(sess, ODDS.format(i=eid)) or {}).get("items") or []:
-            if "live" in str((it.get("provider") or {}).get("name") or "").lower():
-                continue
-            h, a = it.get("homeTeamOdds") or {}, it.get("awayTeamOdds") or {}
-            vals = (it.get("overUnder"), it.get("overOdds"), it.get("underOdds"), h.get("moneyLine"), a.get("moneyLine"))
-            if all(isinstance(v, (int, float)) for v in vals):
-                return vals
-        return None
-    with cf.ThreadPoolExecutor(max_workers=8) as ex:
-        got = dict(zip(want, ex.map(one, want)))
-    n = 0
-    for eid, (d, teams) in want.items():
-        v, day = got[eid], odds.setdefault(d, {})
-        if v is None:
-            if d < old:
-                for t in teams.values():
-                    day[t] = []
-            continue
-        if set(teams) != {0, 1}:
-            continue
-        tot, oo, uo, hml, aml = v
-        day[teams[1]], day[teams[0]] = [hml, aml, tot, oo, uo], [aml, hml, tot, oo, uo]
-        n += 1
-    print(f"Closing lines: {n} new games ({sum(v is None for v in got.values())} without one)", file=sys.stderr)
 
 
 def espn(logs: dict, since: str | None, until: str | None) -> dict:
@@ -1221,80 +1167,6 @@ def build_lines(logs: dict) -> dict:
     }
 
 
-COND_EVENTS = ("win", "m15", "p15", "over", "tt", "ott")   # the full-game lines the game board prices
-COND_MIN = 600                                            # games with a closing line before the fit uses them
-_K = np.arange(16)
-
-
-def _pois(lam):
-    from math import lgamma
-    return np.exp(-lam + _K * math.log(lam) - np.array([lgamma(k + 1) for k in _K]))
-
-
-def _imp(o):
-    return 100 / (o + 100) if o > 0 else -o / (-o + 100)
-
-
-def game_model(od: list):
-    """A team's game from its closing line [his ML, the other's, total, Over, Under]: his and the other team's
-    regulation goals Poisson, a tie settled by one more goal to either side in proportion to their rates (as
-    the finals count a shootout win). The two rates are solved so the no-vig moneyline and the no-vig Over at
-    the posted total come out exactly. Returns the final-score grid P[f, a], or None."""
-    if len(od) < 5:
-        return None
-    ml, oml, tot, oo, uo = od
-    pw = _imp(ml) / (_imp(ml) + _imp(oml))
-    po = _imp(oo) / (_imp(oo) + _imp(uo))
-
-    def grid(lam, sh):
-        lf, la = lam * sh, lam * (1 - sh)
-        g = np.outer(_pois(lf), _pois(la))
-        out = np.zeros((17, 17))
-        out[:16, :16] = g
-        tie = np.diag(g).copy()
-        idx = np.arange(16)
-        out[idx, idx] = 0
-        out[idx + 1, idx] += tie * lf / (lf + la)
-        out[idx, idx + 1] += tie * la / (lf + la)
-        return out
-    F, A = np.meshgrid(np.arange(17), np.arange(17), indexing="ij")
-    lam, sh = 6.0, 0.5
-    for _ in range(3):   # the two fits barely touch each other; three rounds settle both
-        lo, hi = 1.5, 14.0
-        for _ in range(40):
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if grid(mid, sh)[F + A > tot].sum() < po else (lo, mid)
-        lam = (lo + hi) / 2
-        lo, hi = 0.1, 0.9
-        for _ in range(40):
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if grid(lam, mid)[F > A].sum() < pw else (lo, mid)
-        sh = (lo + hi) / 2
-    return grid(lam, sh)
-
-
-def _cond_p(P, ev, L):
-    F, A = np.meshgrid(np.arange(17), np.arange(17), indexing="ij")
-    m = {"win": F > A, "m15": F - A >= 2, "p15": F - A >= -1, "over": F + A > (L or 0),
-         "tt": F > (L or 0), "ott": A > (L or 0)}[ev]
-    return float(P[m].sum())
-
-
-def _cond_r(pa, pb, ha, hb):
-    """The copula r at which the per-game joints add up to the games both legs hit, fitted once on the
-    Overs and once on the complements, and averaged: the score model's own misfit in each leg's chance
-    then cancels (it would otherwise read as correlation)."""
-    def fit(p1, p2, hits):
-        p1, p2 = np.clip(p1, 0.01, 0.99), np.clip(p2, 0.01, 0.99)
-        h = np.array([ND.inv_cdf(float(x)) for x in p1]); k = np.array([ND.inv_cdf(float(x)) for x in p2])
-        lo, hi = -RHO_CLAMP, RHO_CLAMP
-        for _ in range(40):
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if _both(h, k, p1, p2, np.full(p1.shape, mid)).sum() < hits else (lo, mid)
-        return (lo + hi) / 2
-    return (fit(pa, pb, float((ha & hb).sum())) + fit(1 - pa, 1 - pb, float((~ha & ~hb).sum()))) / 2
-
-
 def build_line_pairs(logs: dict) -> list:
     """Two game lines of one game (the moneyline with the total, a team's total
     with the game's, a period's with the game's...), from one team's side:
@@ -1315,14 +1187,6 @@ def build_line_pairs(logs: dict) -> list:
     grp = np.array([f"{season_of(r[0])}|{r[1]}" for r in rows])
     evs = {(n, L): fn(f, a, pf, pa, x).astype(float) for n, L, fn, _ in LINE_EVENTS}
     fam = {n: fm for n, _, _, fm in LINE_EVENTS}
-    odds = logs.get("odds") or {}
-    cond, cond_P, cond_tot = [], [], []
-    for i, r in enumerate(rows):
-        od = (odds.get(str(r[0])) or {}).get(r[1]) or []
-        P = game_model(od)
-        if P is not None:
-            cond.append(i); cond_P.append(P); cond_tot.append(od[2])
-    cond = np.array(cond, dtype=int)
 
     def cen(v):
         c = v.copy()
@@ -1341,27 +1205,8 @@ def build_line_pairs(logs: dict) -> list:
                 continue
             cov = float((ce[ka] * ce[kb]).sum()) / N
             r = float(tetrachoric([p1], [p2], [p1 * p2 + cov])[0])
-            e = {"a": ka[0], "sa": ka[1], "b": kb[0], "sb": kb[1], "r": round(r, 4), "n": N,
-                 "pa": round(float(p1), 3), "pb": round(float(p2), 3)}
-            # The moneyline with the game total can't be fitted from both teams' sides: one team's win is the
-            # other's loss and the total is the same game, so the two sides' joints add to the Over's chance at
-            # any r. It keeps the pooled r (about 0; the board doesn't ask it).
-            if (len(cond) >= COND_MIN and ka[0] in COND_EVENTS and kb[0] in COND_EVENTS
-                    and {ka[0], kb[0]} != {"win", "over"}):
-                # Against each game's closing line (Max, 12-8: "NHL - do it"): the pooled r above mixes games
-                # whose chances differ, which reads low (tt>3.5 + Over 5.5: 0.675 pooled, 0.70 against the line).
-                # A pair with the game's Over is fitted on the games posted at that total when there are enough:
-                # the board asks the total nearest even money, and tt>3.5 + Over 5.5 is 0.74 in games posted at
-                # 5.5 against 0.68 in games posted at 6.5.
-                L = ka[1] if ka[0] == "over" else kb[1] if kb[0] == "over" else None
-                use = [i for i, t in enumerate(cond_tot) if t == L]
-                if len(use) < COND_MIN:
-                    use = list(range(len(cond)))
-                sub = cond[use]
-                pa_ = np.array([_cond_p(cond_P[i], *ka) for i in use]); pb_ = np.array([_cond_p(cond_P[i], *kb) for i in use])
-                ha = evs[ka][sub] > 0.5; hb = evs[kb][sub] > 0.5
-                e.update(r_pool=e["r"], r=round(float(_cond_r(pa_, pb_, ha, hb)), 4), n_line=len(use))
-            out.append(e)
+            out.append({"a": ka[0], "sa": ka[1], "b": kb[0], "sb": kb[1], "r": round(r, 4), "n": N,
+                        "pa": round(float(p1), 3), "pb": round(float(p2), 3)})
     return out
 
 
@@ -1391,7 +1236,6 @@ def main() -> None:
     elif not a.no_fetch:
         rep = espn(logs, a.since, a.until)
         backfill_scores(logs)
-        fetch_odds(logs)
         save_logs(logs)
         print(f"ESPN: {rep['games']} games, {rep['rows']} skater rows: {rep['new']} new, {rep['same']} already in the "
               f"history and equal, {len(rep['differs'])} that differ", file=sys.stderr)

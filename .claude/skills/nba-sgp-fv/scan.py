@@ -3201,12 +3201,13 @@ def stock_candidates(markets, d, by, a):
 
 
 # Two teammates' points Overs. Measured unrelated across the league (+0.02, see
-# nba_mate_candidates), but priced at -0.05 since 11-18 (Max's number): one pair can sit well
-# off the league's number and its own history is too short to say (Maxey +
-# Embiid: points r -0.14 on 47 games together, both 25+ in 34% of them against
-# 39% as unrelated legs), and the slip's whole edge is this one number. -0.05
-# is a margin for that, not a measurement.
-NBA_MATE_R = -0.05
+# nba_mate_candidates; +0.029 +-0.030 on 7,554 team-games in the 12-8 audit). Priced at -0.05
+# from 11-18 to 12-8 as a margin (Maxey + Embiid: points r -0.14 on 47 games together), 0.0 since
+# (Max, 12-8: "NBA margin - idk what that means. Whatever you think is best"): pairs don't differ
+# from one another by more than chance, so one pair's short history is noise, and 0.0 is inside
+# one standard error of the measurement while still a little under it. -0.05 lengthened every
+# teammates slip's fair price about 3.5%.
+NBA_MATE_R = 0.0
 NBA_MATE_MIN = 14.5    # the second scorer's points line is at least this
 
 
