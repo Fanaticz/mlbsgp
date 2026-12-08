@@ -187,15 +187,34 @@ function slipPairs(row, board) {
   const one = who && !/ v | @ /.test(who) && who.indexOf(' + ') < 0 ? who : '';
   const body = one && h.startsWith(one + ': ') ? h.slice(one.length + 2) : h;
   const lead = one && h.startsWith(one + ': ') ? one : '';   // the legs carry no name of their own
+  // A leg's player in full where the slip has his name (Max, 12-8: "Tuch Points" on a two-player slip): the
+  // heading gives each leg its player's last name, the row's "player" has them all ("Alex Tuch + Tom Wilson").
+  const full = {};
+  for (const n of who.split(' + ').map(x => x.trim()).filter(x => x.indexOf(' ') > 0 && !/ v | @ /.test(x))) full[n.split(' ').slice(-1)[0]] = n;
+  const whoOf = n => full[n] || n;
+  const title = t => t.split(' ').map(w => LEG_WORD[w] || (/^[a-z]/.test(w) && !/^(of|on|to|and)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
   return body.split(', ').filter(Boolean).map(leg => {
     // Soccer's game total is goals ("Over 2.5" on a Galatasaray slip, Max 12-8).
     const g = gameLeg(leg, t => teamFull(board, row, t), /soccer/.test(String(board)) ? 'Total Goals' : 'Game Total');
     if (g) return g;
-    const m = /^((?:[A-Z][\w'.-]+ )*?)([UO]?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
+    // Kalshi's and Polymarket's words (Max, 12-8, "Rhamondre Stevenson under 50 rushing yards" and "no
+    // touchdown" on a Polymarket slip: "Looks weird"): "under 50 rushing yards" -> Under 50 │ Rushing Yards,
+    // "anytime touchdown" -> Anytime TD, "no touchdown" -> No TD, each with the player's name.
+    let m = /^((?:[A-Z][\w'.-]+ )*?)(under|over) (\d+(?:\.\d+)?) (.+)$/.exec(leg);
+    if (m) { const nm = whoOf(m[1].trim()) || lead; return [`${m[2] === 'under' ? 'Under' : 'Over'} ${m[3]}`, `${nm ? nm + ' ' : ''}${title(m[4])}`]; }
+    if ((m = /^((?:[A-Z][\w'.-]+ )*?)(anytime|no) (touchdown|TD|goal|goalscorer)s?$/i.exec(leg))) {
+      const nm = whoOf(m[1].trim()) || lead, td = /^(touchdown|TD)$/i.test(m[3]);
+      return [`${/^no$/i.test(m[2]) ? 'No' : 'Anytime'} ${td ? 'TD' : 'Goal'}`, nm || ''];
+    }
+    if ((m = /^((?:[A-Z][\w'.-]+ )*?)(no )?double-double$/i.exec(leg))) {
+      const nm = whoOf(m[1].trim()) || lead;
+      return [m[2] ? 'No Double-Double' : 'Double-Double', nm || ''];
+    }
+    m = /^((?:[A-Z][\w'.-]+ )*?)([UO]?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
     if (m && !/^(Over|Under|Total) $/.test(m[1])) {
       const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2].startsWith('O') ? 'Over ' + m[2].slice(1) : m[2];
-      const name = m[1].trim() || lead;
-      const stat = (LEG_WORD[m[3]] || m[3].split(' ').map(w => LEG_WORD[w] || w).join(' ')).replace(/^[a-z]/, c => c.toUpperCase());
+      const name = whoOf(m[1].trim()) || lead;
+      const stat = LEG_WORD[m[3]] || title(m[3]);
       return [n, `${name ? name + ' ' : ''}${stat}`];
     }
     return ['', `${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`];
@@ -396,8 +415,10 @@ function embed(S, board, row, extra) {
     // The price as American odds with the decimal beside it, "+475 (5.75)", and so no Odds box: four boxes,
     // EV, QK, bet down to, fair (Max, 12-8: "show +475 (5.75) so it's just 4 boxes below").
     count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), decimal: `(${row.slip_x.toFixed(2)}x)`, legs: pairs,
-    stats: [['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], qk ? ['QK', `${qk.toFixed(2)}u`] : null,
-            down ? ['Bet down to', `${down.toFixed(2)}x (${american(down)})`] : null, ['Fair', fairTxt]].filter(Boolean),
+    // Always the four boxes; one with nothing to say has a dash (Max, 12-8: a slip with no bet-down price had
+    // its Fair box across the whole row, "Looks weird").
+    stats: [['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], ['QK', qk ? `${qk.toFixed(2)}u` : '—'],
+            ['Bet down to', down ? `${down.toFixed(2)}x (${american(down)})` : '—'], ['Fair', fairTxt]],
     // No game-time decision on the picture (Max, 12-8: "Don't say game time decision"). A modelled fair value
     // and what moved on an edit still are.
     notes: [was ? `Same slip as sent before. ${moved.join(' · ')}` : '', row.model ? 'Fair value modelled from the main line, not read off a book.' : ''].filter(Boolean),

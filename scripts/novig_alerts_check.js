@@ -80,10 +80,18 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(lg.thumbnail.url, 'https://app.example/evc_logo.jpg');          // EV Collective
   assert.strictEqual(lg.footer.icon_url, 'https://app.example/evc_logo.jpg');
   const legsOf = r => { const d = A.embed(A.settings({}), 'nfl', row(r)).description.split('\n'); return d.slice(2, d.indexOf('───────────────')); };
-  assert.deepStrictEqual(legsOf({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC · U60.5 YDS' }), ['**16+** │ Rudolph Completions', '**3+** │ Warren Receptions', '**Under 60.5** │ Warren Receiving Yards']);
-  assert.deepStrictEqual(legsOf({ player: 'Trae Young', label: '15+ points · double-double' }), ['**15+** │ Trae Young Points', '▸ Trae Young double-double']);
+  assert.deepStrictEqual(legsOf({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC · U60.5 YDS' }), ['**16+** │ Rudolph Completions', '**3+** │ Jaylen Warren Receptions', '**Under 60.5** │ Jaylen Warren Receiving Yards']);
+  assert.deepStrictEqual(legsOf({ player: 'Trae Young', label: '15+ points · double-double' }), ['**15+** │ Trae Young Points', '**Double-Double** │ Trae Young']);
   // game lines: the number first, then what it is on (Max, 12-8: "The 2 lines are very confusing")
   assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['**-3.5** │ TA&M Spread', '**Under 150.5** │ Game Total']);
+  // Kalshi's and Polymarket's words (Max, 12-8: "Looks weird"), and a last name made full from the row's players
+  const pm = (b, p, l) => A.embed(A.settings({}), b, row({ player: p, label: l })).spec.legs;
+  assert.deepStrictEqual(pm('kalshipolynfl', 'Rhamondre Stevenson', 'under 50 rushing yards · no touchdown'), [['Under 50', 'Rhamondre Stevenson Rushing Yards'], ['No TD', 'Rhamondre Stevenson']]);
+  assert.deepStrictEqual(pm('kalshinfl', 'Jaylen Warren', 'anytime touchdown · 3+ receptions'), [['Anytime TD', 'Jaylen Warren'], ['3+', 'Jaylen Warren Receptions']]);
+  assert.deepStrictEqual(pm('kalshinhl', 'Alex Tuch + Tom Wilson', 'Tuch 2+ points · WSH -1.5'), [['2+', 'Alex Tuch Points'], ['-1.5', 'WSH Capitals Spread']]);
+  assert.deepStrictEqual(pm('kalshinba', 'Nikola Jokic + Jamal Murray', 'Jokic 27+ points · Murray under 22 points'), [['27+', 'Nikola Jokic Points'], ['Under 22', 'Jamal Murray Points']]);
+  // always four boxes: a slip with no bet-down price or no QK has a dash there
+  assert.deepStrictEqual(A.embed(A.settings({}), 'nba', row({ ev: 0.005, qk: 0, slip_x: 2.9, fair_x: 2.89 })).spec.stats.map(x => x[1]), ['+0.5%', '—', '—', '+250']);
   // soccer (Max, 12-8, a Galatasaray slip): the win, goals and each side's corners in the same shape
   const socLegs = A.embed(A.settings({}), 'soccer', row({ player: 'Galatasaray @ AEK Athens', team: 'SOC',
     label: 'Galatasaray win · Over 2.5 · Galatasaray U3.5 corners · AEK Athens O4.5 corners' })).spec.legs;
@@ -197,7 +205,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(posts[2].username, 'Kalshi Scan');
   assert.strictEqual(k.title, 'Trae Young: 15+ points, double-double · 5.34x · +14.4%');
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
-  assert.deepStrictEqual(k.description.split('\n').slice(0, 11).map(l => l.split(' ')[0]), ['🏀', '**SGP', '**15+**', '▸', '───────────────', '💰', '⬇️']);
+  assert.deepStrictEqual(k.description.split('\n').slice(0, 11).map(l => l.split(' ')[0]), ['🏀', '**SGP', '**15+**', '**Double-Double**', '───────────────', '💰', '⬇️']);
   assert.ok(k.description.includes('⬇️ Down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
   assert.ok(k.description.includes('🏀 **WSH** · Sat, Sep 8 · <t:') && k.description.includes('**SGP +434**') && k.description.includes('💰 5.34x · '));
   assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 7);   // no link line: the heading is the link

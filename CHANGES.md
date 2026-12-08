@@ -78,6 +78,12 @@ slip**, drawn fresh for each post.
   O4.5 corners" beside "Under 3.5 | Galatasaray Corners"): soccer in the same shape. `gameLeg()` reads "X win" as
   "ML │ X to Win"; a soccer board's "Over 2.5" is "Total Goals" (else "Game Total"); `slipPairs()` reads an O
   before the number as it did a U, "Over 4.5 │ AEK Athens Corners". Checked: `novig_alerts_check.js`.
+- Then (Max, 12-8, a Polymarket slip, "Rhamondre Stevenson under 50 rushing yards" / "no touchdown", its Fair box
+  across the whole row, and "Tuch Points" on a Kalshi NHL slip: "Looks weird"): `slipPairs()` reads Kalshi's and
+  Polymarket's words, "Under 50 │ Rhamondre Stevenson Rushing Yards", "No TD │ Rhamondre Stevenson", "Anytime TD",
+  "Double-Double │ Trae Young", with stats in title case; a last name the heading gave a leg is the full name when
+  the row's player has it ("Alex Tuch Points"). The picture always has its four boxes; QK or Bet down to with
+  nothing to show reads "—". Checked: `novig_alerts_check.js`.
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,
