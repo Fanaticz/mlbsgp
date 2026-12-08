@@ -617,6 +617,21 @@ def px_books():
                 mk.append({"id": mid, "subType": "first_half_total" if kind == "h1tot" else "total", "name": "Total", "status": "active", "marketLines": [
                     {"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, p), (X.UNDER, 1 - p))} for _, ln, p in rows]})
         col_markets[str(eid)] = mk
+    # The NBA game's player markets on the public data (12-8: scan_prophetx.px_nba_props, the builds its own candidates
+    # don't make): each player's Over / Under ladders, his double-double (Yes / No) and his steals, blocks and steals +
+    # blocks. (Made last, so every line id above is as it was.)
+    pub_sub = {v[0]: (k, v[1]) for k, v in X.NBA_PUB_SUB.items()}
+    for i, (who, team, base, dd) in enumerate(NBA):
+        st = dict(STOCKS[who], stk=(sum(v[0] for v in STOCKS[who].values()), math.sqrt(sum(v[1] ** 2 for v in STOCKS[who].values()))))
+        for j, (stat, (mu, sd)) in enumerate(list(nba_stats(base).items()) + list(st.items())):
+            sub_, end_ = pub_sub[stat]
+            lines_ = (0.5, 1.5, 2.5, 3.5) if stat in st else grid(mu, 1, 3)
+            nba_pub.append({"id": 9600 + 20 * i + j, "subType": sub_, "name": who + end_, "status": "active", "marketLines": [
+                {"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, over(mu, sd, ln)), (X.UNDER, 1 - over(mu, sd, ln)))}
+                for ln in lines_]})
+        sub_, end_ = pub_sub["dd"]
+        nba_pub.append({"id": 9600 + 20 * i + 19, "subType": sub_, "name": who + end_, "status": "active",
+                        "outcomes": [line_of(X.NO, 0.0), line_of(X.YES, 0.0)], "selections": sel((X.NO, 1 - dd), (X.YES, dd))})
     return {"nba_events": [{"event_id": 7001, "status": "not_started", "scheduled": iso(NBA_START), "name": "Boston Celtics at Atlanta Hawks"}],
             "nba_markets": {"7001": {"markets": nba}},
             "pub_events": {X.NFL: [{"id": 9001, "scheduled": iso(NFL_START), "status": "not_started", "competitors": comp}],
@@ -1118,7 +1133,7 @@ def child(book, board, more=()):
                 pass
         else:
             import scan_prophetx as X
-            for name in ("candidates", "nfl_candidates", "game_candidates", "cfb_candidates", "nhl_candidates", "px_nhl_game_candidates"):
+            for name in ("candidates", "px_build_candidates", "nfl_candidates", "game_candidates", "cfb_candidates", "nhl_candidates", "px_nhl_game_candidates"):
                 real = getattr(X, name)
 
                 def spy(*a, _real=real, **k):

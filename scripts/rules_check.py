@@ -69,6 +69,10 @@ ARGS = {
     'PM_COLLEGE': PM_,
     'PX_GAMES': {'max_spread': 0.04},
     'PX_OWN': dict(PX_, max_fair=700.0, pts_floor_line=7, min_r=0.15),
+    # (12-8, new: the NBA builds ProphetX's own candidates don't make, on the shared builders, scan_prophetx.px_build_candidates:
+    # ProphetX's own values for its NBA board, and rules.py's NBA values for the options only those builders read)
+    'PX_BUILDS': dict({k: v for k, v in PX_.items() if k not in ('nhl_game_r', 'px_spread')}, max_fair=700.0, pts_floor_line=7, min_r=0.15, dd_min=0.25,
+                      tri_pts=19.5, tri_r=0.03, stock_r=0.15, per=0, kalshi_spread=0.05),
     'PX_NHL_GAMES': PX_,
     'PX_NFL': PX_NFL,
     'PX_NFL_TRI': PX_NFL,
@@ -163,9 +167,10 @@ FROZEN = {
     'prophetx': {
         'cbb': [('K.cfb_candidates', 'PX_GAMES')],
         'cfb': [('K.cfb_candidates', 'PX_GAMES')],
-        'nba': [('X.candidates', 'PX_OWN'), ('K.nbagame_candidates', 'PX_GAMES')],
-        'nfl': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI')],
-        'nflall': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI')],
+        'nba': [('X.candidates', 'PX_OWN'), ('K.candidates', 'PX_BUILDS'), ('K.candidates', 'PX_BUILDS'), ('K.stock_candidates', 'PX_BUILDS'),
+                ('K.nbaline_candidates', 'PX_BUILDS'), ('K.nbagame_candidates', 'PX_GAMES')],
+        'nfl': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI'), ('K.nflq1_candidates', 'PX_NFL')],
+        'nflall': [('K.nfl_candidates', 'PX_NFL'), ('K.nflline_candidates', 'PX_NFL'), ('K.nfltri_candidates', 'PX_NFL_TRI'), ('K.nflq1_candidates', 'PX_NFL')],
         'nflline': [('K.nflline_candidates', 'PX_NFL')],
         'nfltri': [('K.nfltri_candidates', 'PX_NFL_TRI')],
         'nhl': [('K.nhl_candidates', 'PX_NHL_MATES'), ('scan.nhl_game_candidates', 'PX_NHL_GAMES')],

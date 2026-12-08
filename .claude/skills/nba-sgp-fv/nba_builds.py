@@ -38,8 +38,10 @@ CANT = {
               # 11-16, probed on Novig's keyless quote: it prices one player's points Over + assists Under, at -6% to
               # -30% on six stars (CHANGES.md, "Probed the same day and not added")
               "astpts": "Novig prices his points against his assists at -6% to -30% (11-16, six stars)"},
-    # (12-4: its NBA scan builds Points + 3s, pairs, combined stats, teammates and game lines; the rest are to come)
-    "prophetx": {b: "not built on ProphetX yet" for b in ("dd", "three", "stk", "star_spread", "star_total", "feed")},
+    # (12-4: its NBA scan built Points + 3s, pairs, combined stats, teammates and game lines; 12-8, Max: "add those to px. see
+    # what you can do": the rest on the shared builders, scan_prophetx.px_build_candidates. Its public data lists every market
+    # they need and its parlay took each shape on a keyless quote.)
+    "prophetx": {},
     "kalshi": {},
     "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
                    "astpts": "kept off Polymarket for the number of scans"},
@@ -349,8 +351,8 @@ def _check():
     fp = feed_pairs(f)
     ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
     ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
-    ok("feed" in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" not in CANT["novig"] and "feed" not in CANT["kalshi"],
-       "Passer + scorer on Novig and Kalshi only")
+    ok("feed" not in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" not in CANT["novig"] and "feed" not in CANT["kalshi"],
+       "Passer + scorer on Novig, Kalshi and ProphetX")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%

@@ -144,6 +144,15 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
     return L
 
 
+def step_down(who, stat):
+    """(who, down) for pick_leg on the current book: ProphetX's lines are a full ladder, so where neither line beside
+    the main one is priced its leg steps to the nearest lower line that is (down), never shifted from Novig's line
+    above (shift_leg), as its own NBA board's pick_leg does (Max, 12-8). Kalshi and Polymarket: as they were."""
+    if BOOK is not None and BOOK.name == "prophetx":
+        return None, stat in SERIES.values()
+    return who, False
+
+
 def shift_leg(stat, kal, nv_rows, a, p, main, near):
     """NBA: neither milestone beside the main line has a tight book of its own
     (Max, 11-18: use Novig for help on the main line). The nearer milestone
@@ -1469,12 +1478,13 @@ def candidates(a):
         legs, opts = {}, {}
         for stat, kal in info["stats"].items():
             who = p if stat in SERIES.values() else None   # a combined leg is read off a book or not taken: nothing shifts one from another line
-            L = pick_leg(stat, kal, rows.get(stat, []), a, who)
+            who, down = step_down(who, stat)
+            L = pick_leg(stat, kal, rows.get(stat, []), a, who, down=down)
             if L:
                 # The second milestone: off from 12-2 (Max: cut on big milestones too, stay around main lines; each
                 # slip is a new combo against Kalshi's 5,000 a week), on again from 12-7 (25,000 a week across the
                 # keys). --no-alts turns it off.
-                L2 = pick_leg(stat, kal, rows.get(stat, []), a, who, skip=(L["line"],)) if getattr(a, "alts", False) else None
+                L2 = pick_leg(stat, kal, rows.get(stat, []), a, who, skip=(L["line"],), down=down) if getattr(a, "alts", False) else None
                 opts[stat] = [L] + ([L2] if L2 else [])
                 for o in opts[stat]:
                     o["text"] = WORD[stat] if stat == "dd" else f"{int(o['line'] + 0.5)}+ {NEST_WORD.get(stat) or WORD[stat]}"
@@ -1710,8 +1720,9 @@ def candidates(a):
                             label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="mates"),
                          alt=0 if la is oa[0] and lb is ob[0] else 1) for la in oa for lb in ob]
         # Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): his assists Over with the points Over of a
-        # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board only: not
-        # built on Polymarket yet (nba_builds.CANT), whose pass runs this same builder.
+        # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board and
+        # ProphetX's (scan_prophetx.px_build_candidates, whose book leaves book_of_ev Kalshi's): not built on Polymarket
+        # yet (nba_builds.CANT), whose pass runs this same builder.
         if a.league == "nba" and BOOK.book_of_ev == "kalshi":
             out += feed_rows(ps, nba_builds.feed_pairs())
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;
@@ -1798,8 +1809,9 @@ def stock_candidates(a):
         for stat in STOCK_WITH:
             kal, nv = info["stats"].get(stat) or [], rows.get(stat, [])
             who = p if stat in SERIES.values() else None   # a combined leg is read off a book or not taken (candidates)
-            L = pick_leg(stat, kal, nv, a, who) if kal else None
-            L2 = pick_leg(stat, kal, nv, a, who, skip=(L["line"],)) if L else None
+            who, down = step_down(who, stat)
+            L = pick_leg(stat, kal, nv, a, who, down=down) if kal else None
+            L2 = pick_leg(stat, kal, nv, a, who, skip=(L["line"],), down=down) if L else None
             others[stat] = [x for x in (L, L2) if x and x["p"] >= a.leg_min - 1e-9]
         for stat in price.STOCKS:
             nv = {r["line"]: r for r in rows.get(stat, [])}

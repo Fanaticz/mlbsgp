@@ -202,17 +202,15 @@ ABSENT = [
                                 "its Points + Rebounds slip has pr_leg."),
     ("novig", "nhl", "per_pair", "Novig NHL has no per-pair count (the per-skater one, --per, is 0 since 12-8); Kalshi's own "
                                  "r, line share, 15 games, 2+ points at 25% and +1000 apply there since 12-8."),
-    ("prophetx", "nba", "per", "ProphetX NBA's own candidates have no slips-a-player count (none on any book since 12-8)."),
-    ("prophetx", "nba", "line_minutes", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
-    ("prophetx", "nba", "near_even", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
+    ("prophetx", "nba", "per", "ProphetX NBA's own candidates have no slips-a-player count (none on any book since 12-8; its "
+                               "shared builds, 12-8, read per 0 as every book's)."),
     ("novig", "nba", "tri_r", "Novig's NBA three legs have no tri_r floor: scan.triples (a third leg on its best priced pairs) asks "
                               "any pair r of 0 or more, scan.star_triples any r. A different builder from the exchanges' "
                               "(builds.candidates --league nbatri), left so on 12-8: it is driven by Novig's own quotes."),
-    ("prophetx", "nba", "line_zero_r", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
     ("prophetx", "nhl", "line_each_kind", "ProphetX NHL has no skater + game line slips (its NHL game lines are two of a game's own)."),
 ] + [(b, s, k, "Novig's scanner alone has this rule (scan.py).") for s, k in NOVIG_ONLY for b in BOOKS if b != "novig" and s in SERVES[b]] \
-  + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's and Polymarket's nflq1 only).")
-     for b in ("novig", "prophetx") for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
+  + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's, Polymarket's and ProphetX's nflq1 only; 12-8: ProphetX's in its NFL board).")
+     for b in ("novig",) for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
 
 
 # How much each book asks a pass (Max, 12-8: "I want as many slips as possible on every board. I like more.", and to the

@@ -109,6 +109,12 @@ python3 scripts/poly_week_check.py
 # Expected final line: "ALL NFL Q1 CHECKS PASS"
 python3 scripts/nfl_q1_check.py
 
+# ProphetX's readers for the builds added 12-8 (scan_prophetx.px_nba_props: double-double, steals and blocks rows with
+# Kalshi's book on each line; px_q1_rows: its quarter and half markets with Polymarket's book on each). Made-up public
+# data, no network. The slips themselves are in the builders snapshot (prophetx:nba, prophetx:nfl).
+# Expected final line: "ALL PX BUILDS CHECKS PASS"
+python3 scripts/px_builds_check.py
+
 # A QB's passing TDs with the other team's QB's attempts (scan.STACK_VERSUS, scan_kalshi.nfl_candidates): the data
 # file's r, Over + Over and Under + Under, the other team's starter only, the order a capped pass asks them in.
 # Made-up players, no network. Expected final line: "ALL NFL VERSUS CHECKS PASS"
