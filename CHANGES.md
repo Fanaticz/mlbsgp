@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-08 session (a dummy leg: Pikkit's parlay is kept as the same-game parlay inside it)
+
+(Max, 12-8, a Novig SGP+ of UGA @ Duke Under 157.5 + Duke U 83.5 with OTT +2.5 beside it: "Map dummy legs to main SGP
+after I refresh Pikkit.")
+
+- `betExport.js` `readPikkit`: a parlay of three legs or more on two events, one of them with a single pick, is the
+  other event's same-game parlay with a dummy leg. The dummy is left out of the legs and named in `dummy`; the bet
+  counts as an SGP whatever Pikkit's own flag says. Dollars, price and result stay the whole parlay's.
+- `server.js` `nvSameBet`: where the legs can't be compared (game lines), a bet with a dummy matches its note by the
+  game and the hours alone, not the price: Pikkit's price has the dummy in it and the note's does not.
+
+**Checked:** `readPikkit` on a made-up copy of that slip (kept as the two Duke legs, `dummy` "OTT +2.5 · Spread",
+3.66x, $170; a two-leg parlay across two games is still not an SGP); `pikkit_sync_check.js`, `bet_books_e2e.js`,
+`flag_carry_check.js`.
+
+**Not checked:** a real Pikkit sync of that bet; no case of it in a check script yet. A two-leg SGP+ (one real leg
+and a dummy) is not mapped. With two notes on one game, the dummy bet goes to the nearer in dollars, then time.
+
 ## 2026-12-08 session (ProphetX NBA steps down a line; `book_util.py`, the first cut of one scanner engine)
 
 **ProphetX steps down a line.** ProphetX dropped a player's leg when neither line beside his main line had a price
