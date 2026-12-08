@@ -112,6 +112,7 @@ PACE_S = 0.3          # between two slips
 AGAIN_S = 1.5         # between a slip's two asks (ask)
 DUST = -2000          # an offer at a longer price-on than this is a placeholder, not a book
 _SESSION = {}
+KEY_GAP_S = float(os.environ.get("PX_KEY_GAP_S") or 1.5)   # the least time between two Trading API reads (get)
 WAIT_429 = (5, 15, 30)  # seconds waited on a 429 before the same slip is asked again
 _LAST = {}              # the last refused quote's status and the start of its answer, for the board's error
 _SAID = {}              # the last quote answered with no price (a 400, ...): its status and the start of its answer
@@ -186,7 +187,17 @@ def get(path, **query):
         if not tok:
             raise SystemExit(f"ProphetX refused the key ({st}).")
         _SESSION["token"] = tok
-    st, j = _http(API + path + ("?" + urllib.parse.urlencode(query) if query else ""), headers={"Authorization": "Bearer " + _SESSION["token"]}, timeout=60)
+    # Spaced KEY_GAP_S apart, and a 429 asked again after 3 s, then 8 s (12-8: px_list's six keyed calls a minute, back to
+    # back, had all but the first refused 429)
+    for wait in (3, 8, None):
+        gap = KEY_GAP_S - (time.time() - _SESSION.get("last", 0.0))
+        if gap > 0:
+            time.sleep(gap)
+        _SESSION["last"] = time.time()
+        st, j = _http(API + path + ("?" + urllib.parse.urlencode(query) if query else ""), headers={"Authorization": "Bearer " + _SESSION["token"]}, timeout=60)
+        if st != 429 or wait is None:
+            break
+        time.sleep(wait)
     if st != 200 or not isinstance(j, dict):
         raise SystemExit(f"ProphetX's {path} answered {st}.")
     return j.get("data")
@@ -411,7 +422,8 @@ def partner_markets(games):
                     out[str(eid)] = conv
     except (SystemExit, Exception) as e:  # noqa: BLE001  the public read is tried for every game
         print(f"ProphetX's markets were not read with the key ({e})", file=sys.stderr)
-        _SESSION.clear()
+        if "answered 429" not in str(e):
+            _SESSION.clear()   # (a new login next time; not for a 429: the login is one more call)
         return out
     return out
 

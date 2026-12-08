@@ -206,5 +206,37 @@ CALLS.update(pub_markets=0, partner=0)
 X.pub_games(648, 36 * 3600)
 ok(CALLS["partner"] == 0 and CALLS["pub_markets"] == 2, "no key: the public read, as before")
 
+# 4. the keyed reads spaced, a 429 asked again (get)
+import importlib  # noqa: E402
+X2 = importlib.reload(X)
+SLEPT, HTTP = [], []
+X2.time.sleep = lambda s: SLEPT.append(round(s, 1))
+ANS = []
+
+
+def fake_http(url, body=None, headers=None, timeout=30):
+    HTTP.append(url)
+    if url.endswith("/auth/login"):
+        return 200, {"data": {"access_token": "t"}}
+    return ANS.pop(0) if ANS else (200, {"data": {"ok": 1}})
+
+
+X2._http = fake_http
+os.environ["PROPHETX_ACCESS_KEY"], os.environ["PROPHETX_SECRET_KEY"] = "test", "test"
+ANS[:] = [(429, None), (200, {"data": {"ok": 2}})]
+got = X2.get("/v4/mm/get_multiple_markets", event_ids="1")
+ok(got == {"ok": 2} and 3 in SLEPT, f"a 429 is asked again after 3 s and its answer used ({SLEPT})")
+SLEPT.clear()
+ANS[:] = [(429, None), (429, None), (429, None)]
+try:
+    X2.get("/v4/mm/get_multiple_markets", event_ids="1")
+    ok(False, "three 429s: an error")
+except SystemExit as e:
+    ok("429" in str(e) and 3 in SLEPT and 8 in SLEPT, f"three 429s: asked three times (waits {SLEPT}), then the error")
+SLEPT.clear()
+X2._SESSION["last"] = X2.time.time()
+X2.get("/x")
+ok(any(0 < s <= X2.KEY_GAP_S for s in SLEPT), f"two keyed reads in a row: the second waits for KEY_GAP_S ({SLEPT})")
+
 print("ALL PX PARTNER CHECKS PASS" if not FAIL else f"{len(FAIL)} PX PARTNER CHECK(S) FAILED")
 sys.exit(1 if FAIL else 0)

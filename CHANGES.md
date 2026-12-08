@@ -32,7 +32,13 @@ with the key and were not.
   public, refused), and logs the key's answer's field names once ("the key's markets answer: market fields …"), to
   see that `_from_partner` reads what ProphetX really sends.
 
-**Checked**: `scripts/px_partner_check.py` (new; in `CLAUDE.md`): prophetx.co's public data on one college basketball,
+**After the deploy** (20:27 UTC): every keyed markets call but the minute's first (the NBA props) was refused 429:
+px_list made six back to back. `get` now spaces the Trading API's reads `KEY_GAP_S` apart (`PX_KEY_GAP_S`, 1.5 s)
+and asks a 429 again after 3 s, then 8 s; `partner_markets` keeps the login after a 429 (a new one is one more call).
+ProphetX's docs give no number for the limit.
+
+**Checked**: `scripts/px_partner_check.py` (new; in `CLAUDE.md`; also the spacing and the 429 retries, `_http` and the
+sleeps stubbed): prophetx.co's public data on one college basketball,
 one NFL and one NHL game (read 12-8 from a cloud session, trimmed: `scripts/fixtures/px_partner/public.json`), each
 market written again in the Trading API's documented shape, with and without `competitor_id` and a side's `line`;
 every reader gives the same rows, tickers, quote ids and bid / ask as off the public data. `pub_games` stubbed: one
