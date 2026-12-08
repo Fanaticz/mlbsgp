@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-08 session (the Min EV box shows "-99" whole)
+
+(Max, 12-8, with a picture of the Novig tab: "-99 gets cut off. that is odd".)
+
+- `public/nba_scan.html` (all four book tabs: one page): the Min EV box is 66px wide (56 on a phone), was 52 and 44,
+  and no longer draws the browser's stepper arrows, which took the room the last digit needed.
+- Compare's box takes the same rule with its redesign (it has no such box on `main` yet).
+
+**Checked:** the box drawn alone in Chromium with "-99" in it: the number fits (57px of 57). `node scripts/tab_line_cards_check.js`.
+**Not checked:** Max's own browser.
+
 ## 2026-12-08 session (Novig NFL: interception pairs asked from r 0.15 again)
 
 (Max, 12-8, on which floor is right: "whatever you think the correct interception pair is".)

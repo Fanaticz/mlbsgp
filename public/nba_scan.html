@@ -335,7 +335,8 @@
   #league button { flex:1 0 auto; padding:0 15px; font-size:13.5px; }
   input[type=search] { width:200px; height:36px; }
   #minevl { display:flex; align-items:center; height:36px; border:1px solid var(--line); border-radius:8px; padding:0 0 0 11px; overflow:hidden; color:var(--muted); }
-  #minevl input { width:52px; height:100%; margin:0 0 0 10px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; font-weight:600; }
+  #minevl input { width:66px; height:100%; margin:0 0 0 10px; padding:0 4px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; font-weight:600; -moz-appearance:textfield; appearance:textfield; }
+  #minevl input::-webkit-outer-spin-button, #minevl input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }   /* no stepper arrows: they cut "-99" off */
   #sortl { display:inline-flex; align-items:center; gap:8px; }
   #sort { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font-size:13px; }
   label.chk input { margin:0; width:15px; height:15px; }
@@ -356,7 +357,7 @@
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
     #minevl { height:32px; font-size:12px; padding-left:8px; }
-    #minevl input { width:44px; margin-left:6px; }
+    #minevl input { width:56px; margin-left:6px; }
     #tbr { display:contents; }
     #tbr button { height:32px; padding:0 11px; font-size:12px; }
     #more { display:inline-block; }
