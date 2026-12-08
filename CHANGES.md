@@ -33,8 +33,11 @@ this started as", "Delete first dunk model as well", "Delete everything related 
 - **The front page no longer downloads MLB data.** `public/index.html` fetched nine MLB aggregate files, about
   340 MB before gzip, on every visit, with the MLB tab hidden, and the server gzipped them each time. That is gone
   with MLB (below). The page is now about 29 KB.
-- Railway region: the service and its volume are in us-west2. Kalshi, Polymarket and Novig are served from the US
-  East, so a move there would take some of each request's time off. Not done: it moves the volume and needs Max's word.
+- Railway region (Max, 12-8: "Yes. Move server. Why not??"): the `mlbsgp` service and its volume (`/data`) moved
+  from us-west2 to US East (`us-east4-eqdc4a`, Virginia), nearer Kalshi, Polymarket and Novig. The Postgres
+  service is still in us-west2: its move was not allowed from this session, so until it is moved in Railway's
+  dashboard (Postgres → Settings → Region) each database call crosses the country (about 70 ms). The scans and the Bet
+  button don't wait on the database; Bet history and the paper account's pages, which read it, do.
 
 ### Taken out
 
