@@ -4,10 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>Compare</title>
-<!-- The Compare board (Max, 12-3; named "Best price" at first): every book's slips for one sport in one list, a column a book (Novig, Kalshi,
-     Polymarket, ProphetX) with the best price highlighted, its EV under each price, and one Fetch that runs all four
-     books' passes at once. NBA, NFL, CBB, CFB and NHL (12-4); a book with no board for the sport has no column (NHL: no
-     Polymarket). ProphetX CBB since 12-5. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
+<!-- The Compare board (Max, 12-3; named "Best price" at first): every book's slips for one sport in one list, each slip at
+     the best price of the four books (Novig, Kalshi, Polymarket, ProphetX), and one Fetch that runs all four books'
+     passes at once. NBA, NFL, CBB, CFB and NHL (12-4); a book with no board for the sport is left out (NHL: no
+     Polymarket). ProphetX CBB since 12-5. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is.
+     Since 12-8 it is drawn as the four book tabs are (Max: "ALWAYS do everything to all tabs. consistency is key"): on a
+     PC the list and a ticket side by side, on a phone the list with the slip opened in place (utils/slipview.js). -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/rows.css">
 <style>
@@ -15,14 +17,17 @@
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   a { color:var(--accent); text-decoration:none; }
-  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
-  h1 { margin:0; font-size:18px; }
+  /* The header, as the book tabs': "Compare", each book's last pass (a chip a book: its age, amber over 30 minutes, green
+     with its progress while it prices), the count, My bets. */
+  header { padding:14px 24px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+  h1 { margin:0; font-size:22px; }
   .sub { color:var(--muted); font-size:12.5px; display:flex; flex-wrap:wrap; gap:2px 16px; align-items:center; }
   .sub b { color:var(--txt); font-weight:600; }
   .sub .err { color:var(--neg); }
+  .hlinks { display:flex; gap:18px; font-size:13.5px; font-weight:600; white-space:nowrap; }
   /* The header keeps one size on every sport, so the sport tabs and the list under them never move (Max, 12-8, a
-     screen recording: "Still jumps. Really bugs me"). Two lines always: the books, then the slip count. Each line
-     stays one line (cut short with … if it runs over), the Wife button has a line of its own, and "Loading" holds
+     screen recording: "Still jumps. Really bugs me"). Two lines always on a phone: the books, then the slip count. Each
+     line stays one line (cut short with … if it runs over), the Wife button has a line of its own, and "Loading" holds
      the two lines' room. */
   /* Never wider than the screen (Max, 12-8, a phone screenshot of Compare pushed sideways by "… 5 rescanned · now ago":
      "Don't want to be able to scroll left or right"): the header and its lines may shrink (min-width:0), and the last
@@ -31,115 +36,222 @@
   #status .ln { flex:1 1 100%; display:flex; gap:2px 16px; align-items:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   #status .ln > span { flex:none; }
   #status .ln > span:last-child:not(:first-child) { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-  #status .bk { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0 10px; max-width:420px; }
-  #status .bk .st { font-variant-numeric:tabular-nums; overflow:hidden; }
+  /* the count ("6 at +3% or better · 13 slips · 617 hidden") gives way too, so a phone never scrolls sideways */
+  #status .ln.cnt > span:first-child { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #status .bk { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0 6px; max-width:420px; }
+  #status .bk .st { font-variant-numeric:tabular-nums; overflow:hidden; border:1px solid var(--line); border-radius:999px; padding:1px 9px 1px 4px; background:var(--panel); }
+  #status .st b { color:var(--txt); font-weight:600; }
+  #status .st.old b { color:var(--accent); }
+  #status .st.run { border-color:var(--pos); }
+  #status .st.run b { color:var(--pos); }
   #status .st.off { opacity:.4; }
-  .board { display:flow-root; }   /* the first card's margin stays inside the list, so the list starts at one place */
   .st { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
-  .st.run b { color:var(--pos); }
   .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; flex:none; }
-  .controls { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:center; padding:10px 22px; border-top:1px solid var(--line);
+  @media (min-width:761px) {
+    #status { flex:1 1 300px; display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; min-height:0; }
+    #status .ln.bk { flex:0 1 auto; display:flex; gap:6px; max-width:none; }
+    #status .ln.cnt { flex:0 1 auto; margin-left:auto; font-size:13.5px; }
+  }
+
+  /* The toolbar, as the book tabs': one row that wraps. The sport tabs, the name filter, Min EV, Sort, Hide placed bets,
+     then Fetch and Rescan top 10 · Fold all · Clear all on the right. On a phone the tabs, the filter, Min EV and
+     Fetch stay; the rest is behind More (#morebox, a panel there; on a PC its buttons are in the row). Every button a
+     neutral outline; amber only for the sport picked and a run under way (Max: "Amber means stale/warning and the
+     selected tab or slip only"). Fetch keeps one width whatever it says ("Fetch all 4", "Fetch all 3", "Stop"), so
+     nothing beside it moves on a switch of sport (Max, 12-8: "I also don't like how the buttons move around"). */
+  .controls { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding:10px 24px; border-top:1px solid var(--line);
     border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  .controls > * { flex:none; }
   .toggle { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  .toggle button { background:transparent; color:var(--muted); border:0; padding:7px 13px; font-size:13px; cursor:pointer; }
+  .toggle button { background:transparent; color:var(--muted); border:0; padding:0 15px; font-size:13.5px; cursor:pointer; }
   .toggle button.on { background:var(--accent); color:#1a1a1a; font-weight:600; }
-  input[type=search], input[type=number], input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; }
-  input[type=search] { width:170px; }
-  input[type=number] { width:62px; margin-left:4px; }
+  #sport { height:36px; }
+  input[type=search], input[type=number] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; }
+  input[type=search] { width:200px; height:36px; }
   label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
-  .btn.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
-  #fetch { background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:600; }
-  #fetch.stop { background:none; color:var(--accent); }
-  #rescan.stop { color:var(--accent); border-color:var(--accent); }
+  #minevl { display:flex; align-items:center; height:36px; border:1px solid var(--line); border-radius:8px; padding:0 0 0 11px; overflow:hidden; }
+  #minevl input { width:66px; height:100%; margin:0 0 0 10px; padding:0 4px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; font-weight:600; -moz-appearance:textfield; appearance:textfield; }
+  #minevl input::-webkit-outer-spin-button, #minevl input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }   /* no stepper arrows: they cut "-99" off */
+  #sortl { gap:8px; }
+  #sort { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font-size:13px; }
+  label.chk input { margin:0; width:15px; height:15px; }
+  #tbr { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-left:auto; }
+  #morebox { display:contents; }
+  #more { display:none; }
+  #tbr button { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 14px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  #tbr button:hover { border-color:var(--muted); }
+  #fetch { width:112px; font-weight:600; border-color:var(--muted) !important; overflow:hidden; text-overflow:ellipsis; }
+  #fetch.stop, #rescan.stop { color:var(--accent) !important; border-color:var(--accent) !important; }
+  #foldall { width:84px; }
+  #rescan { min-width:118px; }
+
+  /* The list: a card a player (or an NHL line), as the book tabs draw theirs. The card's header in fixed columns (Max,
+     12-4: "The names and dates get weird", "Not lined up"): who, then the best EV, Rescan and the arrow at the same
+     widths on every card. A long name wraps in its column. Under it, what is in on him (.p2). Then his slips. */
+  .board { padding:0 12px 24px; }
+  #rows { --nb:1; display:flow-root; }   /* (flow-root: the first card's margin stays inside the list, so the list starts at one place) */
+  .shead { top:var(--tb, 53px); }
+  .pc { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; padding:10px 12px;
+    display:grid; grid-template-columns:minmax(0,1fr) 4.6em 6.2em 1em; align-items:center; column-gap:8px; cursor:pointer; }
+  .pc .who { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; row-gap:1px; min-width:0; }
+  .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .pc .pcnt { color:var(--muted); font-size:12.5px; white-space:nowrap; }
+  .pc .best { font-weight:700; color:var(--pos); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .pc .best.lo { color:var(--muted); } .pc .best.neg { color:var(--neg); }
+  .pc .best.stale { opacity:.6; font-weight:600; }
+  .pc .best small { font-weight:500; font-size:10.5px; margin-left:4px; color:inherit; opacity:.85; }
+  .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
+  .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
+  .pc.shut { border-radius:10px; border-bottom:1px solid var(--line); }
+  .pc.has2 { border-radius:10px 10px 0 0; border-bottom:0; }
   /* a player's Rescan, in his card's header (Max, 12-3) */
   .pc .rs { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; padding:2px 6px; font-size:11.5px; cursor:pointer; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .pc .rs.on { color:var(--accent); border-color:var(--accent); cursor:default; }
-  .csub .rsq { color:var(--accent); }
-  .sub .rsl b { color:var(--accent); }
-  .board { padding:0 12px 24px; }
-  /* A slip's row, its price boxes, EV pill and opened actions are in utils/rows.css, shared with the book tabs
-     (nba_scan.html). bet | fair | four books | best EV | bet size | (actions). The books' columns no wider than a price
-     needs (Max, 12-3: "make these columns a little tighter for the 4 books and put fair as the first column"); the bet
-     takes the rest. --nb: the books with a board for the sport (CBB: three, no ProphetX; NHL: Novig and Kalshi) */
-  /* A card's header in fixed columns (Max, 12-4: "The names and dates get weird", "Not lined up"): who, then the
-     best EV, Rescan and the arrow at the same widths on every card. A long name wraps in its column, and the team and
-     time go under it whole when they don't fit beside it. */
-  .pc { margin-top:12px; background:var(--panel); border-radius:10px 10px 0 0; padding:10px 12px; display:grid; grid-template-columns:minmax(0,1fr) 4.6em 6.2em 1em; align-items:center; column-gap:8px; cursor:pointer; }
-  .pc .who { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; row-gap:1px; min-width:0; }
-  .pc b { font-size:16px; } .pc small { color:var(--muted); font-size:12px; white-space:nowrap; }
-  .pc .best { font-weight:700; color:var(--pos); text-align:right; white-space:nowrap; }
-  .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
-  .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
-  .pc.shut { border-radius:10px; }
-  .det { grid-column:1 / -1; margin-top:9px; font-size:12.5px; color:var(--muted); }
-  .lgs { display:flex; flex-wrap:wrap; gap:6px; }
-  .lg { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:13px; white-space:nowrap; }
-  .lg b { color:var(--txt); }
-  /* a leg's sportsbooks' fair value and which books, as logos (utils/legbooks.js) */
-  .lg small.lgsh { font-size:11px; color:var(--muted); } .lg small.near { opacity:.75; }
-  .lg .lgbk { white-space:nowrap; }
-  .lg img.lgbki { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }
   /* what is on the player, as the main tab's card says it (Max, 12-3: "this info back on this tab. very useful") */
-  .pc.has2 { border-radius:10px 10px 0 0; }
-  .p2 { background:var(--panel); padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; }
-  .p2.shut { border-radius:0 0 10px 10px; }
+  .p2 { background:var(--panel); border:1px solid var(--line); border-top:0; border-bottom:0; padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; font-variant-numeric:tabular-nums; }
+  .p2.shut { border-radius:0 0 10px 10px; border-bottom:1px solid var(--line); }
   .p2 .pln { border-bottom:1px dotted currentColor; cursor:help; }
   .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--neg); }
-  @media (min-width:761px) { .books4 { display:none; } }   /* on a PC every book is a column of the row already */
-  /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
-  .pk { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:7px 10px 9px; max-width:760px; }
-  .pk .h { font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
+  /* A slip is a row of the list (utils/rows.css, the book tabs' too): the bet | fair | the best price, its book's logo
+     before it | EV, the growth under it | the stake | when that price was asked (a PC) | the arrow. */
+  .row.slip { border-left:1px solid var(--line); border-right:1px solid var(--line); border-bottom:0; cursor:pointer; }
+  .row.slip.last { border-bottom:1px solid var(--line); border-radius:0 0 10px 10px; }
+  .slip > * { min-width:0; }
+  .slip .csub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .slip .csub .rused { color:var(--txt); font-variant-numeric:tabular-nums; }
+  .csub .rsq { color:var(--accent); }
+  .sub .rsl b { color:var(--accent); }
+  .slip .px a { text-decoration:none; color:inherit; white-space:nowrap; }
+  .slip small.full { color:var(--muted); font-style:italic; }
+  .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
+  /* the sportsbooks' own SGP prices through Pikkit, with Fetch Pikkit in their box (Max, 12-8: "put each fetch inside
+     the thing it fills") */
+  .pk { border:1px solid var(--line); font-size:12.5px; color:var(--muted); }
+  .pk .h { color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
   .pk .r { display:grid; grid-template-columns:40px 64px 64px 56px 1fr; gap:0 8px; align-items:baseline; padding:2px 0; }
-  .pk .r.hd { font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .pk .r.hd { font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin-top:6px; }
   .pk .r b { color:var(--txt); font-variant-numeric:tabular-nums; }
   .pk .r.top b { color:var(--pos); }
   .pk .r small { font-size:11px; }
+  .pk .r .logo { width:14px; height:14px; vertical-align:-2px; }
   .pk .adj { color:var(--accent); }
-  .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
+  /* a venue's price that opens the book: the venue's colour, not a link's amber (amber is for stale, warning or selected) */
+  .vn .vpx a { color:inherit; text-decoration:none; }
+  /* the opened slip (a phone, a window under 1100px): its legs, its buttons, the venues, Pikkit's box */
+  .det { grid-column:1 / -1; padding:8px 0 2px; cursor:default; color:var(--txt); }
+  .det .tlegs, .det .vens, .det .pkbox { margin-top:10px; }
+  .det .acts { margin-top:10px; }
+  .acts .kmsg { flex:1 1 100%; color:var(--txt); font-size:12.5px; }
+  .acts .a1 { grid-template-columns:92px minmax(0, 1fr); }
+  #rows .acts .a2 button, #ticket .dc, #ticket .re { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
+    padding:0 13px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  #rows .acts .a2.a2n { grid-template-columns:minmax(0,1fr) 44px; }
+  #rows .acts button.note, #ticket button.note { background:var(--panel); border:1px solid var(--muted); color:var(--txt); cursor:pointer; }
+  #rows .acts button.note.done, #ticket button.note.done { border-color:var(--pos); color:var(--pos); background:color-mix(in srgb, var(--pos) 10%, var(--panel)); }
+  #rows .acts .rsf, #ticket .rsf { background:none !important; border:1px solid var(--accent) !important; color:var(--accent) !important; cursor:pointer; }
+  #ticket button.arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; }
+  #ticket button[disabled], #rows .acts button[disabled] { opacity:.55; cursor:default; }
+  #ticket { display:none; }
   /* form.lock: the passcode screen, in utils/rows.css (the book tabs' is the same) */
 
-  /* A phone: one line a slip, the best book's price; open it for all four. */
+  /* A phone: one line a slip; tap it to open it. */
   @media (max-width:760px) {
     body { font-size:12.5px; }
-    header { padding:7px 10px 5px; } h1 { display:none; }
-    .controls { position:static; padding:6px 8px; gap:6px; }
-    input[type=search] { flex:1 1 40%; width:auto; min-width:0; font-size:16px; }
-    input[type=number] { font-size:16px; width:46px; }
+    header { padding:7px 10px 5px; } h1, .hlinks { display:none; }
+    #status .bk .st { padding:0 6px 0 3px; font-size:10.5px; }
+    .controls { position:relative; padding:6px 8px; gap:6px; }
+    #sport { flex:1 1 100%; height:auto; display:grid; grid-template-columns:repeat(5, 1fr); }
+    #sport button { padding:6px 0; font-size:12px; }
+    input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
+    input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
+    input::placeholder { font-size:12px; }
+    #minevl { height:32px; font-size:12px; padding-left:8px; }
+    #minevl input { width:56px; margin-left:6px; }
+    #tbr { display:contents; }
+    #tbr button { height:32px; padding:0 11px; font-size:12px; }
+    #fetch { width:84px; padding:0 4px !important; }
+    #foldall, #rescan { width:auto; min-width:0; }
+    #more { display:inline-block; }
+    #more[aria-expanded=true] { border-color:var(--txt); }
+    #morebox { display:none; position:absolute; right:8px; top:calc(100% - 2px); z-index:20; background:var(--panel); border:1px solid var(--line);
+      border-radius:10px; padding:10px; flex-direction:column; align-items:stretch; gap:8px; min-width:210px; box-shadow:0 10px 28px rgba(0,0,0,.45); }
+    .controls.mopen #morebox { display:flex; }
+    #morebox > * { width:100%; }
+    #morebox label { font-size:13px; padding:2px 2px; }
+    #morebox #sortl { justify-content:space-between; }
     .board { padding:0 5px 24px; }
-    .c .logo { width:13px; height:13px; }
+    /* the player's team and time on a line of their own under his name, the same place on every card */
     .pc { padding:8px 10px; column-gap:6px; grid-template-columns:minmax(0,1fr) 4.2em 5.6em 0.8em; }
+    .pc .who { display:block; }
+    .pc .who > b, .pc .who > small:first-of-type { display:block; }
+    .pc .who .tag.q { display:inline-block; margin:2px 0 0; }
+    .pc .pcnt { display:none; }
     .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
     .pc .rs { font-size:11px; padding:1px 4px; }
-    .p2 { font-size:11.5px; }
-    .det { font-size:11.5px; }
-    .lg { font-size:11.5px; padding:2px 7px; }
-    .pk { padding:6px 8px 8px; }
-    .pk .h { font-size:10px; }
+    .p2 { font-size:11.5px; padding:0 10px 8px; }
+    .row.slip { padding:7px 8px; }
+    .row.slip.last { border-radius:0 0 8px 8px; }
+    /* a slip's one price, a play's or not (rows.css shows a phone only the green box) */
+    #rows .grid > .px { display:block; }
+    .px .logo.vlg { width:12px; height:12px; margin-right:3px; vertical-align:-1px; }
+    .pk .r { grid-template-columns:34px 56px 56px 46px 1fr; }
   }
-  /* The controls on a fixed grid (Max, 12-8: "I also don't like how the buttons move around. And the filters. And
-     the search box"). Every control has its own cell, the same on every sport and whatever its words say ("Fold
-     all" / "Open all", "Fetch all 4" / "Stop"), so none of them moves. (NBA's builds and Overs / Unders menus are gone:
-     Max, 12-8: "I have never used those".) */
-  .controls { display:grid; grid-template-columns:repeat(3, minmax(0, 190px)); gap:8px;
-    grid-template-areas:"sport sport sport" "search search search" "fetch rescan clear" "fold hide minev"; }
-  .controls > * { width:100%; min-width:0; margin:0; height:34px; box-sizing:border-box; }
-  #minevl { display:flex; align-items:center; }
-  .controls .btn { text-align:center; overflow:hidden; text-overflow:ellipsis; padding:7px 4px; }
-  #sport { grid-area:sport; display:grid; grid-template-columns:repeat(5, 1fr); align-items:stretch; }
-  #sport button { padding:7px 0; }
-  #search { grid-area:search; }
-  #fetch { grid-area:fetch; } #rescan { grid-area:rescan; } #clearall { grid-area:clear; }
-  #foldall { grid-area:fold; } #hidebets { grid-area:hide; }
-  #minevl { grid-area:minev; justify-content:space-between; border:1px solid var(--line); border-radius:8px; padding:0 0 0 8px; overflow:hidden; }
-  #minevl input { width:48px; height:100%; margin:0; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; }
-  @media (max-width:760px) { .controls { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; } .controls .btn { font-size:12px; } }
+
+  /* A PC (the frame 1100px or wider): two panes, as on the book tabs. The list on the left; on the right, held in view,
+     the ticket of the slip picked (Max: "Clicking a slip selects it (amber ring) and loads the ticket. No inline
+     accordion"). */
+  @media (min-width:1100px) {
+    body.split .board { display:grid; grid-template-columns:minmax(0,1fr) clamp(360px, 31vw, 440px); gap:0 22px; padding:14px 24px 40px; align-items:start; }
+    body.split .lst { min-width:0; }
+    body.split #ticket { display:block; position:sticky; top:calc(var(--tb, 60px) + 14px); max-height:calc(100vh - var(--tb, 60px) - 28px); overflow-y:auto;
+      background:var(--row); border:1px solid var(--line); border-radius:12px; padding:18px 20px 20px; margin-top:14px; scrollbar-width:none; }
+    body.split #ticket::-webkit-scrollbar { display:none; }   /* a tall ticket still scrolls (wheel, touch); it draws no bar */
+    body.split .shead { padding:12px 16px 8px; border-bottom:0; }
+    body.split .shead .c, body.split .shead .bk { text-align:right; }
+    body.split .shead .bk { text-align:center; }
+    body.split #rows .grid { grid-template-columns:minmax(0,1fr) 62px 140px 74px 70px 46px 14px; gap:0 10px; }
+    body.split .cage { display:block; text-align:right; }
+    body.split .shead .cage { font-size:inherit; color:inherit; }
+    body.split .agein { display:none; }
+    body.split .chev { font-size:18px; color:var(--muted); }
+    body.split .row.slip { padding:11px 16px; }
+    body.split .row.slip:hover { background:color-mix(in srgb, var(--txt) 3%, var(--row)); }
+    body.split .row.slip.sel { box-shadow:inset 0 0 0 1px var(--accent); background:color-mix(in srgb, var(--accent) 6%, var(--row)); }
+    body.split .row.slip.sel.has { box-shadow:inset 4px 0 0 var(--pos), inset 0 0 0 1px var(--accent); }
+    body.split .slab { font-size:15px; }
+    body.split .csub { font-size:12.5px; margin-top:1px; }
+    body.split .px .pp { display:none; }
+    body.split .px .axx { margin-left:6px; }
+    body.split .cfair small { display:none; }
+    body.split .px { padding:5px 8px; }
+    body.split .px b { font-size:15.5px; }
+    body.split .px.top { background:rgba(62,207,110,.08); }
+    body.split .cev .evb { background:none; padding:0; font-size:15px; }
+    body.split .c small { font-size:12px; }
+    body.split .pc { padding:12px 16px; grid-template-columns:minmax(0,1fr) 5.2em 6.6em 1.2em; column-gap:12px; }
+    body.split .pc b { font-size:17px; }
+    body.split .pc small { font-size:13px; }
+    body.split .pc .best { font-size:16px; }
+    body.split .pc .rs { height:32px; font-size:13px; font-weight:600; color:var(--txt); border-color:var(--line); border-radius:8px; }
+    body.split .pc .rs.on { color:var(--accent); border-color:var(--accent); }
+    body.split .p2 { padding:0 16px 10px; }
+    /* "Nothing in yet · QK $174" is left off on a PC, as on the book tabs: the stake column says the QK $ */
+    body.split .p2.none { display:none; }
+    body.split .pc.has2.shut:has(+ .p2.none) { border-radius:10px; border-bottom:1px solid var(--line); }
+    body.split .belowtg { padding:11px 16px; }
+  }
+  @media (min-width:1400px) {
+    body.split #rows .grid { grid-template-columns:minmax(0,1fr) 72px 156px 84px 80px 54px 16px; gap:0 12px; }
+  }
 </style>
+<!-- after the page's own rules: the shared slip view (the book tabs' order) -->
+<link rel="stylesheet" href="utils/slipview.css">
 </head>
 <body>
 <header>
   <h1>Compare</h1>
   <div class="sub" id="status">Starting…</div>
+  <nav class="hlinks"><a id="openbets" href="open_bets.html" title="Every open bet at today's lines: the Kalshi account's combos and the bets saved on this device, each at its fair value now, and what the lot is expected to make.">My bets →</a></nav>
 </header>
 <div class="controls" id="controls" style="display:none">
   <div class="toggle" id="sport">
@@ -150,12 +262,19 @@
     <button data-sport="nhl" title="NHL: Novig, Kalshi and ProphetX (Polymarket has no NHL board)">NHL</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
-  <label class="muted" id="minevl" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
-  <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
-  <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
-  <button type="button" class="btn" id="hidebets" title="Hide or show your own bets on this page (each player's money line), for a screenshot. The same switch as the scanner tabs'.">Hide my bets</button>
-  <button type="button" class="btn" id="clearall" title="Removes every priced slip of this sport, on every book, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
-  <button type="button" class="btn" id="fetch" title="Runs every book's pass for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX (those with a board for the sport), each in its own slot. Kalshi's and Polymarket's games are split between the group's keys. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
+  <label class="muted" id="minevl" title="A slip whose best price is at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<input type="number" id="minev" value="0" step="1" /></label>
+  <label class="muted" id="sortl" title="How the cards are ordered, and the slips in each">Sort
+    <select id="sort"><option value="ev">Best EV</option><option value="growth" title="Expected log bankroll growth at the QK $">Growth $</option><option value="time">Start time</option></select></label>
+  <label class="muted chk" id="hidebetsl" title="Hide the marks of your own bets on this page (the green edge, the In line, what is in on a name), for a screenshot. The slips stay listed. The same switch as the book tabs'."><input type="checkbox" id="hidebets" /> Hide placed bets</label>
+  <div id="tbr">
+    <button type="button" id="fetch" title="Runs every book's pass for this sport at once, ahead of whatever they are doing: Novig, Kalshi, Polymarket and ProphetX (those with a board for the sport), each in its own slot. Kalshi's and Polymarket's games are split between the group's keys. A book busy with another board stops it, does this sport, then goes back to it. Rows fill in as each book answers.">Fetch all 4</button>
+    <button type="button" id="more" aria-expanded="false" title="Rescan top 10, Fold all, Clear all and the rest">More</button>
+    <div id="morebox">
+      <button type="button" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
+      <button type="button" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
+      <button type="button" id="clearall" title="Removes every priced slip of this sport, on every book, so only what the next Fetch prices is listed. Your bets stay (on this device and in the accounts). A pass running now keeps what it has priced.">Clear all</button>
+    </div>
+  </div>
 </div>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
@@ -164,7 +283,10 @@
   <button type="submit" class="btn">Open</button>
   <div id="lockmsg"></div>
 </form>
-<div class="board" id="rows"></div>
+<div class="board">
+  <div class="lst" id="rows"></div>
+  <aside id="ticket" aria-label="The slip picked"></aside>
+</div>
 <div style="height:40px"></div>
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
@@ -172,7 +294,7 @@
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
 <script src="utils/fmt.js"></script>
-<script src="utils/books4.js"></script>
+<script src="utils/slipview.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -185,7 +307,17 @@ const BOOKS = Object.keys(BK);
 const bks = () => (S && Array.isArray(S.books) && S.books.length ? S.books.filter(b => BK[b]) : BOOKS);
 const logo = (b, cls) => `<img class="logo${cls ? " " + cls : ""}" src="logos/${b}.png" alt="${BK[b]}" title="${BK[b]}" />`;
 let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY = new Set(), MSG = new Map(), ARM = null, BETTING = false;
-try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
+// the Sort control, as the book tabs' (Max, 12-8: "Groups sort by best EV by default; add a Sort control"); the cards with
+// no slip at Min EV shown (BELOWALL); the cards whose slips under Min EV are shown (BELOW, this visit only)
+let SORT = "ev", BELOWALL = false;
+const BELOW = new Set();
+try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
+  if (["ev", "growth", "time"].includes(v.sort)) SORT = v.sort; } catch (_) {}
+// A PC: the frame 1100px or wider gets two panes, the list and the ticket of the slip picked (SEL, kept by its key
+// through every poll); under that, the list alone with the slip opened in place (OPEN). As on the book tabs (Max, 12-8).
+const DESKQ = matchMedia("(min-width:1100px)"), PHONEQ = matchMedia("(max-width:760px)");
+const DESK = () => DESKQ.matches;
+let SEL = null, TKHTML = "";
 // Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
 const PKBUSY = new Set(), PKMSG = new Map();
@@ -210,14 +342,22 @@ function pkPanel(c) {
     const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? amx(o.x) : "—"}${o.adj ? "*" : ""}`).join(" · ") : "";
     const hold = `<span>${b.hold != null ? (b.hold * 100).toFixed(1) + "%" : "—"}</span>`;
     if (!(b.x > 1)) return `<div class="r" title="${esc(b.why || "no price")}"><span title="${esc(b.book)}">${bookMark(b.book)}</span><b>—</b><b>—</b>${hold}<small>${esc(b.why || "no price")}</small></div>`;
-    const note = b.fv > 1 ? (x ? `${pct(x / b.fv - 1)} at the best price here` : "") : `<span title="${esc((b.fvWhy || "No fair value") + (sides ? ". " + sides : ""))}">N/A</span>`;
+    const note = b.fv > 1 ? (x ? `<span title="${esc(`${pct(x / b.fv - 1)} at the best price here, against this book's fair value`)}">${pct(x / b.fv - 1)} here</span>` : "") : `<span title="${esc((b.fvWhy || "No fair value") + (sides ? ". " + sides : ""))}">N/A</span>`;
     return `<div class="r${b.x >= top - 1e-9 ? " top" : ""}"${sides ? ` title="${esc(sides)}"` : ""}><span title="${esc(b.book)}">${bookMark(b.book)}</span>` +
       `<b title="${b.x.toFixed(2)}x${p ? " · " + pct(p * b.x - 1) + " at this slip's fair value" : ""}">${amx(b.x)}${b.adj ? "*" : ""}</b><b>${b.fv > 1 ? amx(b.fv) : "—"}</b>${hold}<small>${note}</small></div>`;
   }).join("");
-  return `<div class="pk"><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at, "ago") : ""}</div>` +
+  // Fetch Pikkit in the box it fills (Max, 12-8: "Fetch Pikkit goes inside the Pikkit box (replacing 'Not asked yet:
+  // press Fetch Pikkit')"), its message under the books, as on the book tabs
+  const k = rk(c), said = PKMSG.get(k) ? `<div class="vmsg">${esc(PKMSG.get(k))}</div>` : "";
+  return `<div class="pk pkbox"><div class="pkt"><div><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at, "ago") : ""}</div>${e ? "" : `<div class="pknone">Not fetched yet</div>`}</div>${pkBtn(c)}</div>` +
     (got.length ? `<div class="r hd"><span>Book</span><span>SGP</span><span>FV</span><span>Hold</span><span></span></div>` + rows :
-      `<div class="r"><small style="grid-column:1/-1">${e ? esc(e.why || "No sportsbook prices these legs together") : "Not asked yet: press Fetch Pikkit"}</small></div>`) + `</div>`;
+      e ? `<div class="r"><small style="grid-column:1/-1">${esc(e.why || "No sportsbook prices these legs together")}</small></div>` : "") + said + `</div>`;
 }
+// Fetch PM (in the venues' Polymarket line, or the last venue's where the sport has no Polymarket) and Fetch Pikkit (in Pikkit's box)
+const pmBtn = c => { const k = rk(c), busy = BUSY.has(k);
+  return `<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>`; };
+const pkBtn = c => { const k = rk(c), busy = PKBUSY.has(k);
+  return `<button type="button" data-pk="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${busy ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>`; };
 let SHUT = new Map();
 try { SHUT = new Map(Object.entries(JSON.parse(localStorage.getItem("compareShut") || "{}")).filter(([, t]) => t > Date.now() - 86400000)); } catch (_) {}
 const shutKey = n => SPORT + "|" + n, isShut = n => SHUT.has(shutKey(n));
@@ -384,14 +524,14 @@ function mineLine(ls) {
   const each = ls.map(l => `${usd(l[0])}${l[1] > 1 ? " at " + ax(l[1]) : ""} · ${l[2]} · ${legText(l[3] || "")}`).join("\n");
   return `<small class="mine" title="${esc(each)}">In: <b>${usd(v)}</b>${x > 1 ? ` at ${ax(x).split(" · ")[0]}` : ""} · ${esc(bks)}${ls.length > 1 ? ` · ${ls.length} bets` : ""}</small>`;
 }
-const sizeOf = c => { const b = c._best || priced(c)[0]; return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
+const sizeOf = c => { const b = c._best || bestOf(c); return b && b.ev > 0 ? Math.max(1, Math.round(qkAt(fairP(c), b.x) * UNIT)) : 0; };
 // the card's line, in the main tab's words (nba_scan.html ncard)
 // Hide my bets (Max, 12-3: "add hide my bets button here"): the scanner tabs' switch, kept in the same place on this device.
 let HIDEBETS = false;
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 // questionable on the injury report (the server's gtd: ESPN's or the NBA's own report), as on the scanner tabs
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
-function moneyLine(n, cs) {
+function moneyLine(n, cs, every) {
   if (HIDEBETS) return "";
   const L = LCARD.get(n);
   let k, t;
@@ -406,13 +546,15 @@ function moneyLine(n, cs) {
   }
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
-  if (!isShut(n)) for (const l of k.lines) { const c = cs.find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
-  return t ? `<div class="p2${isShut(n) ? " shut" : ""}" data-n="${esc(n)}">${t}</div>` : "";
+  // (every: the card's slips under Min EV too, where a bet on one of them shows when they are shown)
+  if (!isShut(n)) for (const l of k.lines) { const c = (every || cs).find(l[4]); if (c) { const r = rk(c); ONSLIP.set(r, (ONSLIP.get(r) || []).concat([l])); } }
+  // (on a PC "Nothing in yet · QK $174" is left off, as on the book tabs: the stake column says the QK $; .none)
+  return t ? `<div class="p2${isShut(n) ? " shut" : ""}${!L && !(k.on > 0) ? " none" : ""}" data-n="${esc(n)}">${t}</div>` : "";
 }
 // a slip's stake: the typed one, else its QK $ less what is already on the player, and no more than its NHL line has left
 const roomOf = c => { const r = Math.max(0, sizeOf(c) - Math.round(onName(c.player).on)), lr = lineRoom(c.player); return lr === null ? r : Math.min(r, Math.round(lr)); };
 // (the Wife button on: a Kalshi bet on her account is the slip's whole QK $, whatever is on the player on yours)
-const altOn = c => { const b = KALT.on && priced(c)[0]; return !!b && b.b === "kalshi"; };
+const altOn = c => { const b = KALT.on && bestOf(c); return !!b && b.b === "kalshi"; };
 const stakeOf = (c, k) => (STK.get(k) > 0 ? STK.get(k) : altOn(c) ? sizeOf(c) : roomOf(c));
 // The rescans (Max, 12-3): queued on the server, which fetches them one after another; S.rescan is its progress.
 const rsRunning = () => !!(S && S.rescan && !S.rescan.done);
@@ -440,11 +582,11 @@ async function rescan(cs, label) {
   } catch (_) {}
   poll();
 }
-const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV })); } catch (_) {} };
-// tonight's lines under an NHL teammates slip (Max, 12-5, this page's NHL card: "They play together?"): " · F2 tonight",
-// the source and its age in the title; " · lines ?" in amber when they could not be read
+const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV, sort: SORT })); } catch (_) {} };
+// tonight's lines under an NHL teammates slip (Max, 12-5, this page's NHL card: "They play together?"): "F2 tonight",
+// the source and its age in the title; "lines ?" in amber when they could not be read
 const tnTag = c => { const t = window.nhlTonight ? nhlTonight(c) : null;
-  return t ? ` · <span class="${t.ok ? "" : "stale"}" title="${esc(t.ok ? "On one line or power-play unit tonight: " + t.full : "Not judged on tonight's lines (kept): " + t.full)}">${esc(t.text)}</span>` : ""; };
+  return t ? `<span class="${t.ok ? "" : "stale"}" title="${esc(t.ok ? "On one line or power-play unit tonight: " + t.full : "Not judged on tonight's lines (kept): " + t.full)}">${esc(t.text)}</span>` : null; };
 // (esc, am, amx, ax, axc, ago, STALE_MS, QK_OVER, LINE_CAP and moneyText are utils/fmt.js's, shared with the book tabs)
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
 // an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
@@ -458,6 +600,14 @@ function priced(c) {
   return bks().map(b => { const e = c.books && c.books[b]; return e && e.x > 1 ? Object.assign({ b, ev: p ? p * e.x - 1 : null }, e) : null; })
     .filter(Boolean).sort((a, b) => b.x - a.x);
 }
+// The price a slip is played at (Max, 12-8: "Never highlight a stale price from another venue"): the best of the books
+// asked in the last 30 minutes (STALE_MS); with none that fresh, the best of them all, and the slip is stale (its age in
+// amber, "Rescan first" on Novig and ProphetX). Its EV, stake, line caps, Bet, I bet and Discord are all at this price.
+// A slip with no fresh price goes under the fresh ones, as before (Max, 12-3: 7-hour-old prices at the top).
+function bestOf(c) { const all = priced(c), now = serverNow(); return all.find(e => now - e.at <= STALE_MS) || all[0] || null; }
+const isOldE = e => !!e && serverNow() - e.at > STALE_MS;
+// a play: its best price at Min EV or better and at fair or better (utils/slipview.js isPlayable)
+const playOf = c => !!c._best && isPlayable({ ev: c._best.ev }, MINEV);
 // A book's price as a link to the slip there: Novig and ProphetX open with the legs on the slip, Kalshi its combo, Polymarket the game.
 function hrefOf(c, b, e) {
   if (b === "novig") {
@@ -471,71 +621,131 @@ function hrefOf(c, b, e) {
   return "";
 }
 const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`} title="Open on ${BK[b]}">${text}</a>` : text; };
-// A book's price box (utils/books4.js priceBox, shared with the book tabs). On a phone the best price is its price
-// alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m doesn't belong there
-// either"): its EV is the Best EV column's. On a PC every box has its EV (Max, 12-3: "on PC, its fine to show the EV %
-// for each book under"). How long ago a price was asked is on hover; one over 30 minutes old is dimmed.
-const cell = (c, b, top) => { const e = c.books && c.books[b]; return priceBox(b, e, { p: fairP(c), top, now: serverNow(), link: t => link(c, b, e, t) }); };
-function legsOf(c) {
-  // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
-  // a leg with no text of its own as the slip says it (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
-  const legTxt = L => { const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
-    return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
-  return [...(c.legs || [])].sort((a, b) => legRank(a.text || "") - legRank(b.text || "")).map(L => `<span class="lg">${esc(L.text ? legText(L.text) : legTxt(L))} <b>${am(L.fair)}</b>${legBooks(L)}</span>`).join("");
+// A leg as the slip says it, where it has no text of its own (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
+const legName = L => { if (L.text) return legText(L.text);
+  const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
+  return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
+const legStat = L => String(legName(L)).split(" ").filter(w => /^[A-Z][A-Z0-9+]*$/.test(w)).pop() || "a leg";
+// each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare
+// tab"), one line a leg, as on the book tabs (utils/slipview.js legList: "fair -111", "books -103" and their logos)
+const legsOf = c => legList(c.legs, { name: legName });
+// Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
+const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) : 0; return qk > 0 ? logGrowth(p, b.x, qk, UNIT) : NaN; };
+const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math.round(g).toLocaleString()) : "");
+const rTxt = c => (Number.isFinite(c.r) ? "r " + (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "");
+// Under the stake: the room left on the name where it is less than the stake, as on the book tabs
+function sizeSub(c, size, qk) {
+  const room = roomOf(c);
+  if (room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
+  if (room < size) return `<small title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</small>`;
+  return `<small>${qk.toFixed(2)}u</small>`;
 }
-function slipRow(c) {
-  const all = priced(c), best = all[0], top = best ? best.x : 0, p = fairP(c), k = rk(c), open = OPEN.has(k);
-  const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT);
-  // the bet: Kalshi and Polymarket buy from here (two presses), Novig and ProphetX open with the legs on the slip
-  let act = "";
-  if (best && best.ev > 0 && open) {
-    // the stake box (Max, 12-3: "type bet amount into a box and bet on kalshi. vs just taking"): empty, the slip's QK $ less
-    // what is already on the player, as the main tab's Bet button
-    const room = roomOf(c), stake = stakeOf(c, k);
-    const box = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">`;
-    // One layout for every book (Max, 12-8: "I don't like how these look different"): a small box on the left (the
-    // stake, or "I bet"), the bet as one wide green button on the right (Max, 12-8: "Put the $ box on the left. And
-    // confirm on right"), then Fetch PM · Fetch Pikkit · Discord in three even cells under it.
-    if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
-      const armed = ARM && ARM.k === k;
-      act = `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
-      act = box + act;
-    } else {
-      // Novig and ProphetX are bet in their own app. "I bet" only marks that the slip was bet, with no dollars
-      // (Max, 12-8: "I also don't need to tell it how much we bet on novig or px. Just that we did so they can match
-      // FV to it later"): a flag in the main tab's list, as its own "I bet" makes; Pikkit's sync brings the stake
-      // and the price, and the flag keeps the fair value it was bet at. A second press takes the flag off, as on the
-      // book tabs (Max, 12-8: "Yes" to an "I bet" that can be undone).
-      const h = hrefOf(c, best.b, best), done = flagged(c);
-      act = `<button type="button" class="note${done ? " done" : ""}" data-note="${esc(k)}" title="${done ? "Flagged as bet: Pikkit's sync gives it its dollars and price. Press again to take the flag off." : `Flags this slip as bet on ${BK[best.b]} now: the time, the price and the fair value shown, no dollars (it places nothing). Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price.`}">${done ? "I bet ✓" : "I bet"}</button>` +
-        (h ? `<a class="ab go" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : `<span></span>`);
+// What is already in on a slip (moneyLine put it here, off the player's header); a flag with no dollars yet says so
+const mineOf = c => mineLine(ONSLIP.get(rk(c)) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)));
+// A slip's Rescan: queued on the server as a card's Rescan is (POST /api/nba/rescan), each as its Fetch PM does
+const reBtn = (c, text) => { const k = rk(c), w = rsWhere(k);
+  return `<button type="button" class="re" data-rsk="${esc(k)}" title="Prices this slip again, as its Fetch PM does. Queued on the server after any rescan running."${w ? " disabled" : ""}>${w === "now" ? "Rescanning…" : w ? "Queued…" : text}</button>`; };
+// A stale slip's bet (Max, 12-8: "the primary action becomes 'Rescan first'")
+const rescanFirst = c => { const w = rsWhere(rk(c));
+  return `<button type="button" class="kb rsf" data-rsk="${esc(rk(c))}" title="Every book's price for this slip is over ${STALE_MS / 60000} minutes old: price it again before betting"${w ? " disabled" : ""}>${w === "now" ? "Rescanning…" : w ? "Queued…" : "Rescan first"}</button>`; };
+// A slip's bet and its buttons, for its ticket (a PC) and its opened view (a phone), at its best price (bestOf):
+// primary, the bet (Kalshi's or Polymarket's stake box and Bet, two presses; Novig's or ProphetX's "Open on", or "Rescan
+// first" on a stale slip; Kalshi's and Polymarket's Bet stays on a stale slip, as on the book tabs: it refuses a slip
+// no longer above fair); form, the stake box is in primary; ibet, Novig's and ProphetX's "I bet"; dc, Discord.
+function actsOf(c) {
+  const best = c._best, k = rk(c), o = { primary: "", form: false, ibet: "", dc: "" };
+  if (!best) return o;
+  if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
+    if (best.ev > 0) {
+      // the stake box (Max, 12-3: "type bet amount into a box and bet on kalshi. vs just taking"): empty, the slip's QK $
+      // less what is already on the player, as the main tab's Bet button; the stake box on the left, the bet on the right
+      // (Max, 12-8: "Put the $ box on the left. And confirm on right")
+      const room = roomOf(c), stake = stakeOf(c, k), armed = ARM && ARM.k === k;
+      o.primary = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">` +
+        `<button type="button" class="kb ${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      o.form = true;
     }
-    act = `<div class="a1">${act}</div>`;
+  } else {
+    // Novig and ProphetX are bet in their own app. "I bet" only marks that the slip was bet, with no dollars
+    // (Max, 12-8: "I also don't need to tell it how much we bet on novig or px. Just that we did so they can match
+    // FV to it later"): a flag in the main tab's list, as its own "I bet" makes; Pikkit's sync brings the stake
+    // and the price, and the flag keeps the fair value it was bet at. A second press takes the flag off, as on the
+    // book tabs (Max, 12-8: "Yes" to an "I bet" that can be undone). The bet, green on a play, opens the slip there.
+    const h = hrefOf(c, best.b, best), done = flagged(c), size = sizeOf(c);
+    o.ibet = `<button type="button" class="kb note${done ? " done" : ""}" data-note="${esc(k)}" title="${done ? "Flagged as bet: Pikkit's sync gives it its dollars and price. Press again to take the flag off." : `Flags this slip as bet on ${BK[best.b]} now: the time, the price and the fair value shown, no dollars (it places nothing). Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price.`}">${done ? "I bet ✓" : "I bet"}</button>`;
+    o.primary = isOldE(best) ? rescanFirst(c) :
+      h ? `<a class="ab${playOf(c) ? " go" : ""}" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)}${size > 0 ? " · $" + size.toLocaleString() : ""}</a>` : "";
   }
-  const busy = BUSY.has(k);
-  // what is already in on this slip (moneyLine put it here, off the player's header)
-  // (a flag with no dollars yet says so, as on the book tabs)
-  const mine = mineLine(ONSLIP.get(k) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)));
-  const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
-    books4(bks().map(b => [b, c.books && c.books[b], t => link(c, b, c.books[b], t)]), fairP(c), serverNow()) +
-    `<div class="acts">${act}<div class="a2"><button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
-    `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
-    (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "<span></span>") + `</div>` +
-    `<span>${esc([msgOf(k, c), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
-  return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > STALE_MS ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at, "ago")}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
-    `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
-    bks().map(b => cell(c, b, top)).join("") +
-    `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
-    `<div class="c"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${qk > 0 ? `<small>${qk.toFixed(2)}u</small>` : ""}</div>` +
-    `<div class="chev">${open ? "▾" : "▸"}</div>` + det + `</div>`;
+  o.dc = `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>`;
+  return o;
+}
+// Every venue's last price for the slip (Max, 12-2: "so that I know I'm taking the highest book"), one line a venue,
+// the best fresh one in green and none older (utils/slipview.js venueList), Fetch PM in Polymarket's line (Max, 12-8:
+// "Fetch PM sits in the Polymarket venue cell"; the last venue's where the sport has no Polymarket).
+const venues = c => venueList({ books: c.books || {}, names: BK, order: bks(), p: fairP(c), x: 0, now: serverNow(),
+  link: (b, e, t) => link(c, b, e, t), fetch: pmBtn(c), fetchIn: "polymarket", msg: "", mark: c._best && !isOldE(c._best) ? c._best.b : null });
+// The opened slip (a phone, a window under 1100px): its legs; its buttons, the book tabs' two rows ("I bet" or the stake
+// box on the left and the bet on the right, then Discord and ↻); the venues with Fetch PM; Pikkit's box with Fetch Pikkit.
+function detail(c) {
+  const k = rk(c), a = actsOf(c), msg = msgOf(k, c);
+  const inner = a.form ? a.primary : a.ibet || a.primary ? (a.ibet || "<span></span>") + (a.primary || "<span></span>") : "";
+  return `<div class="det">${legsOf(c)}<div class="acts">${inner ? `<div class="a1">${inner}</div>` : ""}<div class="a2 a2n">${a.dc || "<span></span>"}${reBtn(c, "↻")}</div>` +
+    `${msg ? `<span class="kmsg">${esc(msg)}</span>` : ""}</div>${venues(c)}${pkPanel(c)}</div>`;
+}
+// A slip's row, as on the book tabs (utils/rows.css, utils/slipview.js): the bet (the r under it, tonight's NHL line, the
+// age on a phone), fair, the best price with its book's logo (green on a play only), EV and the growth under it, the
+// stake, the price's age (a PC; amber when stale), the arrow. A phone opens it in place; a PC picks it for the ticket.
+function slipRow(c, last, lo) {
+  const best = c._best, p = fairP(c), k = rk(c), open = OPEN.has(k) && !DESK();
+  const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);
+  const rq = rsWhere(k) ? `<span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : null;
+  const rTag = rTxt(c) ? `<span class="rused" title="The correlation of the legs the fair value was built with">${rTxt(c)}</span>` : null;
+  const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (DESK() ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
+  const g = growTxt(growthOf(c));
+  return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
+    `<div class="cbet"><span class="slab">${esc(legText(c.label))}${booksApart(c.legs, legStat)}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
+    `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
+    priceCellHtml(c, price, { play, old, title: best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
+    `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
+    `<div class="c csz" title="Quarter Kelly at $${UNIT} a unit"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${size > 0 ? sizeSub(c, size, qk) : ""}</div>` +
+    ageCellHtml({ at: best ? best.at / 1000 : 0 }, old, serverNow()) +
+    `<div class="chev">${DESK() ? "›" : open ? "▾" : "▸"}</div>` + (open ? detail(c) : "") + `</div>`;
+}
+// The ticket (a PC): the slip picked, as the book tabs' (utils/slipview.js ticketHtml), at its best price. Drawn again
+// only when its words change, and not while a stake is typed in it, so a poll never makes it flicker or lose what is
+// typed.
+function ticketOf(c) {
+  const best = c._best, k = rk(c), p = fairP(c), qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = playOf(c), a = actsOf(c);
+  const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
+  const when = best ? ago(serverNow() - best.at, "ago") : "";
+  return ticketHtml({
+    name: legText(c.label), marks: booksApart(c.legs, legStat),
+    who: [c.player, c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
+    ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
+    stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
+    priced: !best ? "No price yet" : old ? `<span class="stale">Priced ${when} · stale: rescan before betting</span>` : `Priced ${when} · goes stale at ${STALE_MS / 60000}m`,
+    rescan: reBtn(c, "Rescan"), primary: a.primary, primaryForm: a.form, ibet: a.ibet, dc: a.dc, msg: msgOf(k, c), mine: mineOf(c),
+    r: rTxt(c), legs: legsOf(c), venues: venues(c), venuesHead: "Venues", pikkit: pkPanel(c) });
+}
+function drawTicket() {
+  const el = document.getElementById("ticket");
+  const c = DESK() && SEL && S ? S.rows.find(r => rk(r) === SEL) : null;
+  if (!c || !c._best) { if (TKHTML) { el.innerHTML = ""; TKHTML = ""; } return; }
+  const ae = document.activeElement;
+  if (ae && ae.tagName === "INPUT" && el.contains(ae)) return;
+  const html = ticketOf(c);
+  if (html === TKHTML) return;
+  const top = el.scrollTop;
+  el.innerHTML = html; TKHTML = html; el.scrollTop = top;
+  wire(el);
 }
 // The header, the same on every sport (Max, 12-8: "All of those words at the top are annoying. Make them consistent
 // so it doesn't look unorganized"). First line: the four books, always in the same order and the same place, each
 // one short word: how long since its last pass ("38m"), its pass under way ("12/40"), "busy", "error", or "–" for a
 // book with no board for the sport. The longer story is in each one's tooltip. Second line: the count. A sport still
 // loading draws the same two lines, so nothing moves when its answer comes.
-function statusHTML(S, loading) {
+function statusHTML(S, loading, plays) {
   const by = new Map(((S && S.status) || []).map(s => [s.book, s])), on = S ? new Set(bks()) : null;
   const cell = b => {
     const s = by.get(b);
@@ -546,90 +756,137 @@ function statusHTML(S, loading) {
     else if (s.scanning) { t = `<b>${s.done}/${s.total || "…"}</b>`; cls = " run"; tip = `${BK[b]}: pricing, ${s.done} of ${s.total || "?"}` + (s.after ? `. Then back to ${String(window.BOARD_NAMES[s.after] || s.after)}, the pass Fetch stopped` : ""); }
     else if (s.busy) { t = "busy"; tip = `${BK[b]} is busy with another board`; }
     else if (s.error) { t = `<span class="err">error</span>`; tip = `${BK[b]}: ${s.error}`; }
-    else if (s.finished) { t = ago(serverNow() - s.finished); tip = `${BK[b]}: last pass ${ago(serverNow() - s.finished, "ago")}`; }
+    // (amber over 30 minutes, as the book tabs' chips)
+    else if (s.finished) { t = `<b>${ago(serverNow() - s.finished)}</b>`; tip = `${BK[b]}: last pass ${ago(serverNow() - s.finished, "ago")}`; if (serverNow() - s.finished > STALE_MS) cls = " old"; }
     else { t = "–"; tip = `${BK[b]}: not fetched yet`; }
     return `<span class="st${cls}" title="${esc(tip)}">${logo(b)} ${t}</span>`;
   };
+  // (the plays first, in the book tabs' words: "6 at +3% or better · 13 slips")
   const count = loading ? `Loading ${esc(loading)}…`
-    : `${S.rows.length} slips` + (S.out ? ` · ${S.out} player out` : "") +
+    : `<b>${plays || 0}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better · ${S.rows.length} slips` + (S.out ? ` · ${S.out} player out` : "") +
       (S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} hidden (${S.oldH}h+ old)</span>` : "") +
       // swiped away on a book tab: the tabs' Unhide, here as a link
       (SWIPED_N ? ` · <a href="#" id="unhide" title="Bring back the slips you swiped away on the book tabs.">Unhide ${SWIPED_N}</a>` : "");
-  return `<div class="ln bk">${BOOKS.map(cell).join("")}</div><div class="ln"><span>${count}</span>${loading ? "" : rsLine()}</div>`;
+  return `<div class="ln bk">${BOOKS.map(cell).join("")}</div><div class="ln cnt"><span>${count}</span>${loading ? "" : rsLine()}</div>`;
 }
 let SWIPED_N = 0;   // slips swiped away on a book tab (render)
 document.getElementById("status").addEventListener("click", e => {
   if (!e.target.closest("#unhide")) return;
   e.preventDefault(); saveHiddenSlips(new Map()); render();
 });
+// The column names, the book tabs' (a PC): the price column is the best book's, its logo in each row's box
+const SHEAD = () => `<div class="shead grid"><div>Bet</div><div class="c">Fair</div><div class="bk" title="Each slip's best price of the books asked in the last ${STALE_MS / 60000} minutes, its book's logo before it">Best price</div><div class="c">EV</div><div class="c" title="Quarter Kelly at $${UNIT} a unit">Stake</div><div class="c cage">Priced</div><div></div></div>`;
 function render() {
   if (!S) return;
+  document.body.classList.toggle("split", DESK());
   const st = document.getElementById("status");
   // slips swiped away on a book tab are hidden here too (utils/fmt.js hiddenSlips; Max, 12-8: "One app. One rule")
   const HID = hiddenSlips();
   SWIPED_N = S.rows.filter(c => slipHidden(HID, c)).length;
-  st.innerHTML = statusHTML(S);
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
-  const hb = document.getElementById("hidebets"); hb.textContent = HIDEBETS ? "Bets hidden · show" : "Hide my bets"; hb.classList.toggle("on", HIDEBETS);
+  document.getElementById("hidebets").checked = HIDEBETS;
   const running = S.status.some(s => s.mine);   // Compare's own passes (Auto-scan's on this sport aren't stopped from here)
   const f = document.getElementById("fetch");
   f.textContent = running ? "Stop" : `Fetch all ${bks().length}`; f.classList.toggle("stop", running);
-  document.getElementById("rows").style.setProperty("--nb", bks().length);
-  // one card a player, his best slip's EV on it; cards by their best EV
+  // One card a player (or an NHL line), as the book tabs' (Max, 12-8: "Min EV filters per slip, not per player"): his
+  // slips at Min EV or better, then the rest behind "Show N below min EV"; a card with none behind one line at the foot.
   const q = Q.toLowerCase();
-  const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
-    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+  const rows = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
+    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+  const pass = c => c._best.ev * 100 >= MINEV;
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
   setLines(S.rows.filter(c => c._best && c._best.ev > 0));
   const cards = new Map();
   for (const c of rows) { const L = LINES.get(c.player), n = L ? L.title : c.player || "?"; if (!cards.has(n)) cards.set(n, []); cards.get(n).push(c); }
-  // A slip whose best price is over 30 minutes old goes below every fresh one, and a card headed by one below
-  // every fresh card (Max, 12-3: an NFL pass running, and 7-hour-old prices at the top). The pass that reaches
-  // it brings it back up. A divider marks where the old ones start.
-  const isOld = c => serverNow() - c._best.at > STALE_MS;
-  const byFresh = (a, b) => isOld(a) - isOld(b) || b._best.ev - a._best.ev;
-  const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort(byFresh) })).sort((a, b) => byFresh(a.cs[0], b.cs[0]));
-  TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
+  // The order (Sort; Max, 12-8: "Groups sort by best EV by default"). A slip with no fresh price goes under the fresh
+  // ones, and a card headed by one under the fresh cards (Max, 12-3: an NFL pass running, and 7-hour-old prices at the
+  // top), on Best EV and Growth $; the pass that reaches it brings it back up. Start time: the cards by their game.
+  const old = c => +isOldE(c._best), gw = c => { const g = growthOf(c); return Number.isFinite(g) ? g : -Infinity; };
+  const bySlip = SORT === "growth" ? (a, b) => old(a) - old(b) || gw(b) - gw(a) || b._best.ev - a._best.ev : (a, b) => old(a) - old(b) || b._best.ev - a._best.ev;
+  const list = [], low = [];
+  for (const [n, cs] of cards) {
+    const slips = cs.filter(pass).sort(bySlip), below = cs.filter(c => !pass(c)).sort((a, b) => b._best.ev - a._best.ev);
+    (slips.length ? list : low).push({ n, slips, below });
+  }
+  const head = d => d.slips[0] || d.below[0];
+  list.sort(SORT === "time" ? (a, b) => (head(a).starts || Infinity) - (head(b).starts || Infinity) || head(b)._best.ev - head(a)._best.ev :
+    (a, b) => bySlip(head(a), head(b)));
+  low.sort((a, b) => head(b)._best.ev - head(a)._best.ev);
+  const plays = rows.filter(pass);
+  st.innerHTML = statusHTML(S, null, plays.length);
+  TOP = plays.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
   ONSLIP.clear();
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
-  const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
-  if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`; return; }
-  el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${bks().map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
-    list.map(({ n, cs }, i) => { const shut = isShut(n);
-      const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? OLD_CUT : "";
-      const m2 = moneyLine(n, cs);
-      return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small></span><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-        (shut ? "" : cs.map(slipRow).join("")); }).join("");
-  CARDS = list.map(x => x.n);
+  const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk && el.contains(ae) ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
+  const shown = list.concat(BELOWALL ? low : []);
+  // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
+  // one picked is gone from the list (Max: "On load, select the top slip").
+  if (DESK()) {
+    const keys = new Set(shown.flatMap(d => d.slips.concat(d.below)).map(rk));
+    if (!SEL || !keys.has(SEL)) SEL = shown.length ? rk(head(shown[0])) : null;
+  }
+  if (!list.length && !low.length) {
+    el.innerHTML = `<div class="empty">${S.rows.length ? (q ? "No slip for that name." : "No slip here has a price and a fair value.") :
+      `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`;
+    CARDS = []; SEL = null; drawTicket(); return;
+  }
+  const card = d => {
+    const n = d.n, shut = isShut(n), h = head(d), cs = d.slips.concat(d.below), m2 = moneyLine(n, d.slips, cs);
+    const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
+    // "2 playable · 5 below min" beside the name, where some are below (a PC)
+    const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, d.slips.length ? d.slips : d.below)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length, shut, ev: c => c._best.ev });   // (utils/slipview.js)
+  };
+  el.innerHTML = SHEAD() + list.map(card).join("") + belowLine(low.map(d => [d.n, head(d)._best.ev]), BELOWALL) + (BELOWALL ? low.map(card).join("") : "");
+  CARDS = shown.map(d => d.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
-  el.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
-  el.querySelectorAll(".slip").forEach(r => r.onclick = e => { if (e.target.closest("a,button,input")) return; const k = r.dataset.k; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); });
-  el.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(cs, b.dataset.rs); });
-  el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
-  el.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });
-  el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
-  el.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
-  el.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
+  wire(el);
+  if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
+  drawTicket();
+  if (!PHONEQ.matches) document.documentElement.style.setProperty("--tb", document.getElementById("controls").offsetHeight + "px");
+}
+// The handlers of a list or a ticket just drawn (render, drawTicket).
+function wire(root) {
+  root.querySelectorAll(".pc, .p2").forEach(h => h.onclick = () => { const k = shutKey(h.dataset.n); SHUT.has(k) ? SHUT.delete(k) : SHUT.set(k, Date.now()); shutSave(); render(); });
+  // the whole slip row is the tap target (Max, 12-8): a PC picks it for the ticket (no inline accordion), a phone opens it
+  root.querySelectorAll(".row.slip").forEach(r => r.onclick = e => {
+    if (e.target.closest("a, button, input, .det")) return;
+    const k = r.dataset.k;
+    if (DESK()) { if (SEL !== k) { SEL = k; render(); } return; }
+    OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render();
+  });
+  root.querySelectorAll("[data-rs]").forEach(b => b.onclick = e => { e.stopPropagation(); const cs = RSCARDS.get(b.dataset.rs); if (cs && !b.classList.contains("on")) rescan(cs, b.dataset.rs); });
+  root.querySelectorAll("[data-rsk]").forEach(b => b.onclick = e => { e.stopPropagation(); const c = S && S.rows.find(r => rk(r) === b.dataset.rsk); if (c && !rsWhere(b.dataset.rsk)) rescan([c], c.player || legText(c.label)); });
+  root.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
+  root.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });
+  root.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
+  root.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
+  root.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
+  root.querySelectorAll("[data-bt]").forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.bt; BELOW.has(k) ? BELOW.delete(k) : BELOW.add(k); render(); });
+  root.querySelectorAll("[data-lowall]").forEach(b => b.onclick = e => { e.stopPropagation(); BELOWALL = !BELOWALL; render(); });
   // Novig's app link on a phone is opened from the top window: this page sits in a frame on the main page, and iOS
   // does nothing with a novigapp:// link tapped inside a frame (Max, 12-4: "Novig links don't work"). As the scanner tabs do.
-  el.querySelectorAll('a[href^="novigapp:"]').forEach(a => a.onclick = e => {
+  root.querySelectorAll('a[href^="novigapp:"]').forEach(a => a.onclick = e => {
     e.preventDefault(); e.stopPropagation();
     try { window.top.location.href = a.href; } catch (_) { location.href = a.href; }
   });
-  el.querySelectorAll("[data-stk]").forEach(i => {
+  root.querySelectorAll("[data-stk]").forEach(i => {
     // a tap selects what is in the box, so a number typed writes over it (Max, 12-8: "if you click on the box, and
     // there is a number there, it writes over that box"); iOS needs the select after its own tap handling
     // (on a tap only: the redraw that gives the box its focus back while typing must not select what is typed)
     i.onclick = e => { e.stopPropagation(); setTimeout(() => { try { i.select(); } catch (_) {} }, 0); };
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
-      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts");
+      const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts, .tka");
       const bb = row && row.querySelector("[data-bet]");
       if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;};
+    // (the ticket is held still while its box has the focus: drawn again once it is left)
+    if (i.closest("#ticket")) i.onblur = () => setTimeout(() => { if (!document.getElementById("ticket").contains(document.activeElement)) drawTicket(); }, 150);
   });
-  if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
 }
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let TIMER = null;
@@ -661,6 +918,7 @@ async function poll(extra) {
 function lock(msg) {
   document.getElementById("lock").style.display = ""; document.getElementById("controls").style.display = "none";
   document.getElementById("rows").innerHTML = ""; document.getElementById("status").textContent = "";
+  document.getElementById("ticket").innerHTML = ""; TKHTML = "";
   document.getElementById("lockmsg").textContent = msg || "";
 }
 document.getElementById("lock").onsubmit = e => {
@@ -742,7 +1000,7 @@ async function betSend(url, H, body, onWait) {
 }
 // Two presses to buy, as on the Kalshi tab: the first arms the button for 6 seconds, the second (after 350 ms) buys.
 async function bet(k) {
-  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
+  const c = S && S.rows.find(r => rk(r) === k), best = c && bestOf(c);
   if (!best || BETTING) return;
   if (!ARM || ARM.k !== k || Date.now() - ARM.at > 6000) { ARM = { k, at: Date.now() }; render(); setTimeout(() => { if (ARM && ARM.k === k) { ARM = null; render(); } }, 6000); return; }
   if (Date.now() - ARM.at < 350) return;
@@ -767,7 +1025,10 @@ async function bet(k) {
       const i = S ? S.rows.findIndex(r => rk(r) === k) : -1;
       if (i >= 0 && S.rows[i].books && S.rows[i].books[best.b] && j.row.slip_x > 1) S.rows[i].books[best.b] = Object.assign({}, S.rows[i].books[best.b], { x: j.row.slip_x, at: (j.row.at || 0) * 1000 });
     }
-    MSGAT.set(k, { at: serverNow(), b: best.b });
+    // (stamped no earlier than the row the refusal found, a ms past it: serverNow() lags the server by the last read's travel time,
+    // and the board keeps that row's time in whole ms, a hair above the float the refusal sent. Either way the page took that very
+    // row for "priced again since" and dropped the refusal at once)
+    MSGAT.set(k, { at: Math.max(serverNow(), !r.ok && j.row && j.row.at > 0 ? Math.ceil(j.row.at * 1000) + 1 : 0), b: best.b });
   } catch (e) { MSG.set(k, e.message === "never" ? `The server has no word of this press: it most likely never got it, so nothing was bought, but look at your ${BK[best.b]} positions before betting again (a restart of the server also forgets).` : `No answer from the server. The bet may or may not have gone in: look at your ${BK[best.b]} positions.`); }
   BETTING = false;
   await poll();
@@ -777,7 +1038,7 @@ async function bet(k) {
 // pick the right book and odds"): the slip posted at its best book's price, with that book's link (/api/nba/novig-push, book).
 const DCSAID = new Map();
 async function pushDiscord(k) {
-  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
+  const c = S && S.rows.find(r => rk(r) === k), best = c && bestOf(c);
   if (!best || DCSAID.get(k) === "…") return;
   DCSAID.set(k, "…"); render();
   let said;
@@ -799,7 +1060,7 @@ async function pushDiscord(k) {
 const flagKey = (c, best) => { const e = c.books && c.books[best.b]; return String((e && e.key) || c.key || ""); };
 const flagged = c => flagsOn(myBets(), c).length > 0;
 function note(k) {
-  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
+  const c = S && S.rows.find(r => rk(r) === k), best = c && bestOf(c);
   if (!best) return;
   if (flagged(c)) {
     let list = [];
@@ -824,8 +1085,9 @@ document.getElementById("clearall").onclick = async () => {
   } catch (_) { alert("Could not clear: no connection."); }
   poll();
 };
-document.getElementById("hidebets").onclick = () => {
-  HIDEBETS = !HIDEBETS;
+// Hide placed bets (Max, 12-3: "add hide my bets button here"), the book tabs' checkbox, kept in the same place on this device
+document.getElementById("hidebets").onchange = () => {
+  HIDEBETS = document.getElementById("hidebets").checked;
   try { localStorage.setItem("nbaScanHideBets", HIDEBETS ? "1" : "0"); } catch (_) {}
   render();
 };
@@ -844,16 +1106,35 @@ document.getElementById("rescan").onclick = async () => {
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
   SPORT = b.dataset.sport; save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
+  BELOW.clear(); BELOWALL = false; SEL = null;
   const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
   if (hit && Date.now() - hit.at < CACHE_MS) { S = hit.S; GOT = hit.at; render(); }
   else {   // nothing kept: the list holds its height while it loads, so the text under it doesn't jump up
     S = null; rows.style.minHeight = rows.offsetHeight + "px";
     rows.innerHTML = `<div class="empty">Loading ${esc(b.textContent)}…</div>`;
     document.getElementById("status").innerHTML = statusHTML(null, b.textContent);
+    drawTicket();
   }
   poll(); }; });
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
+const sortEl = document.getElementById("sort");
+sortEl.value = SORT;
+sortEl.onchange = () => { SORT = sortEl.value; save(); render(); };
+// A phone: Sort and Hide placed bets go behind More with Rescan top 10, Fold all and Clear all, as on the book tabs; on a
+// PC they are back in the row. More's panel shuts on a tap outside it or on one of its buttons.
+function placeMore() {
+  const box = document.getElementById("morebox"), tbr = document.getElementById("tbr");
+  if (PHONEQ.matches) { for (const id of ["hidebetsl", "sortl"]) { const el = document.getElementById(id); if (el.parentNode !== box) box.insertBefore(el, box.firstChild); } }
+  else { for (const id of ["sortl", "hidebetsl"]) { const el = document.getElementById(id); if (el.parentNode === box) tbr.parentNode.insertBefore(el, tbr); } moreOpen(false); }
+}
+function moreOpen(on) { document.getElementById("controls").classList.toggle("mopen", on); document.getElementById("more").setAttribute("aria-expanded", on ? "true" : "false"); }
+document.getElementById("more").onclick = e => { e.stopPropagation(); moreOpen(!document.getElementById("controls").classList.contains("mopen")); };
+document.addEventListener("click", e => { if (!e.target.closest("#morebox, #more")) moreOpen(false); });
+document.getElementById("morebox").addEventListener("click", e => { if (e.target.closest("button")) setTimeout(() => moreOpen(false), 0); });
+placeMore();
+PHONEQ.addEventListener("change", placeMore);
+DESKQ.addEventListener("change", render);   // a window made wider or narrower: the two panes, or the list alone
 poll();
 setTimeout(posLoad, 1500);
 </script>

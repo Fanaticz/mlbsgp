@@ -1,5 +1,119 @@
 # Changes
 
+## 2026-12-08 session (Compare takes the book tabs' design)
+
+(Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."; "add novog/poly/kalshi logos. i like the logos".)
+Compare is drawn with the same pieces as the four book tabs. No route, fetch or price changes.
+
+- `public/best.html`: head, styles and drawing rewritten. From 1100px wide: columns BET, FAIR, BEST PRICE, EV, STAKE,
+  PRICED and a sticky ticket; a click selects a slip (amber ring), the top slip is selected on load. Narrower: a tap
+  opens the slip in place, as before. Toolbar: Sort (Best EV, Growth, Start time; kept in `bestBoard`), Hide placed
+  bets, Min EV (the wider box, no stepper), Fetch all and More. New: `bestOf`, `isOldE`, `playOf`, `legsOf`,
+  `growthOf`, `actsOf`, `rescanFirst`, `reBtn`, `venues`, `pmBtn`, `pkBtn`, `detail`, `slipRow`, `ticketOf`,
+  `drawTicket`, `placeMore`. Changed: `pkPanel`, `statusHTML`, `render`, `wire`, `moneyLine`, `sizeOf`, `altOn`,
+  `bet`, `pushDiscord`, `note`.
+- The rules, as on the tabs: Min EV a slip, the rest behind "Show N below min EV", dimmed; the green pill on playable
+  slips only; a slip priced over 30 minutes ago shows an amber age and "Rescan first"; a stale price at another venue
+  is never marked best; Fetch PM, Fetch Pikkit and Discord are plain outlines; a leg's warning is its reason in
+  words; book logos by each venue, in the price pill and the ticket; the ticket draws no scroll bar.
+- **One behaviour change:** the stake, the NHL cap a line, Bet, Discord and "I bet" go by `bestOf(c)`: the best price
+  among books priced in the last 30 minutes, and the best of all only when none is fresh. Before, a stale higher
+  price at another book could set the stake.
+- `public/utils/slipview.js`: `logGrowth`, `booksApart`, `belowFold`, `belowLine`, taken out of `nba_scan.html` so
+  both pages run them; `venueList` takes `o.mark` (which venue is marked best), `ticketHtml` takes `t.venuesHead`.
+  `public/nba_scan.html`: `cardBody`, `sharpWarn`, `growth`, `lowLine` call them. The four tabs' HTML at 1280 and
+  390px is the same byte for byte before and after.
+- `bet(k)`: a refused Bet's message is kept from the row's own time (`MSGAT`), so the next draw does not drop it.
+- Kept as they were: the sport tabs' last lists, Polymarket's Bet on another book's slip, Under slips a line, the NHL
+  cap, a refused Bet's new price, the "I bet" flag across tabs, `COMPARE_MAX_AGE_H`, the warning sign by a game on a
+  later day (Max, 12-4). Compare still keeps stale cards under fresh ones on Best EV; the tabs sort by EV first.
+
+**Checked** (a clean copy of `main` plus this): `compare_unders_check`, `compare_switch_check`,
+`compare_line_cap_check`, `flag_carry_check`, `bet_refused_check` (three runs here, five by its author, all pass),
+`poly_adopt_e2e`, `fetch_pm_check`, `nfl_compare_e2e`, `leg_fair_e2e`, `tab_line_cards_check`, `kalshi_group_e2e`,
+`leg_refresh_e2e`, `synth_check`. No check was edited. Pictures at 1440px, 1000px and phone width on made-up data.
+**Not checked:** real data, the live server, a real phone, a real Bet or Open from the new page.
+
+## 2026-12-08 session (a game line's fair value: one rule on every sport, board and book)
+
+(Max, 12-8, told a game-line leg had three fair-value rules: "make one. yes".) There were four, and the one-minute
+refresh used a fifth form. The refresh's is the one kept, so a leg reads the same on the pass as a minute later.
+
+**The rule** (`book_util.line_fair`, with `line_no`, `LINE_BOOKS`, `LINE_NEAR`): each book's bid and ask on the leg's
+own side, devigged worst case. Novig's book counts within `--max-spread`, Kalshi's and Polymarket's within the
+exchange spread. The tightest book prices the leg, averaged with any book within a cent of its width. A book that
+does not list the line is not in the list: one book left is that book's price. ProphetX's own book never prices a
+leg, as on props.
+
+**What it replaced**
+- Novig's book alone (`scan.two_way`: Novig NFL, NHL, the college boards, `builds.cbb_candidates`). Now the one
+  function with one book: the same numbers.
+- The tighter of Novig and the board's own exchange (`builds.nfl_games`, `nhl_games`, `nbaline_candidates`,
+  `scan_kalshi.line_books`): three copied blocks, now `builds.line_price`. The same numbers, but on ProphetX's NFL
+  board ProphetX's own book no longer prices a line (it was passed in under Kalshi's name).
+- The NBA blend's exchange step (`game_lines.book_fair`, `_one`, `pm_books`, removed; `_side`, `exch_books`): Novig's
+  book if tight, else the exchanges averaged by 1 / width and held inside Novig's bid and ask, a book listing only the
+  lines either side counted as their average. Now the one rule on the exact line.
+- NFL quarters and halves (`builds.q1_price`): Kalshi and Polymarket averaged at any widths. Now the tighter,
+  averaged only within a cent.
+- `leg_refresh.price_line` calls the same function. `scan_polymarket.tidy` no longer renames "kalshi".
+
+**Sources by sport:** NBA game lines and the Novig Team board: Novig, Kalshi, Polymarket. NBA prop + line, NFL and
+NHL on Kalshi's or Polymarket's boards: Novig and the board's own exchange. Novig's own boards and ProphetX NFL:
+Novig. NFL quarters and halves: Kalshi and Polymarket (Novig lists none). College: Novig (the exchanges' college
+readers carry no prices). CBB team totals and first halves stay Pinnacle's no-vig price.
+
+**Left for Max:** on NBA game lines the sportsbooks (Pikkit's books, Pinnacle) are still blended in after the one
+rule (`game_lines.price`). No other sport's line reads them.
+
+**The snapshot** (`scripts/builders_snapshot_check.py`): with the check as it stood, all 46 runs were the same. It
+ran with `NBA_GAME_PM=0`, so no NBA line ever had a second book; it now runs with 1. The old code with the switch on
+matched the old golden, so what follows is the rule: no slip gone or new; fair values moved in `kalshi:nbagame` (132
+of 132), `polymarket:nbagame` (132), `prophetx:nba` (132 of 251), `kalshi:nbaall` (132 of 387), `polymarket:nbaall`
+(132 of 201), `novig:nba` (72 of 135), `novig:nbateam` (72). Over 230.5 +125 to +126; Under 227.5 +105 to +104. The
+other 39 runs are unchanged. `golden.json` rewritten with `--update`.
+
+**Checks changed:** `nfl_q1_check.py` (two books 1c and 4c wide now give the tighter alone, was their average);
+`line_key_check.py` (a line a book does not list is no book on it, was the average of the lines either side; an
+exact-line case added); `leg_fair_check.py` section 6, new: Novig alone, two books, three books, ProphetX never,
+a No, and `two_way`, `line_price`, `q1_price`, `game_lines.price`, `line_books` all giving one number.
+
+**Checked** (a clean copy of `main` plus this): `py_compile`; python `builders_snapshot_check`, `line_key_check`,
+`leg_fair_check`, `leg_refresh_check`, `nfl_q1_check`, `nfl_versus_check`, `nhl_tonight_check`, `rules_check`,
+`kalshi_shard_check`, `requote_price_only_check`, `nba_feed_check`, `nba_unders_check`, `px_list_check`,
+`book_lists_check`, `poly_held_check`, `kalshi_live_check`, `poly_live_check`, `books_ladder_check`,
+`books_cache_check`, `bet_poll_check`, `nba_builds.py --check`; node `line_key_check`, `leg_fair_check`,
+`leg_fair_e2e`, `leg_refresh_e2e`, `nfl_compare_e2e`, `kalshi_group_e2e`, `fetch_pm_check`. All pass.
+**Not checked:** the live books and feeds. NBA team totals in particular: Novig's book is wide on them, and the
+lines-either-side read that used to price some is gone, so fewer may be priced. NHL game lines are still not
+refreshed each minute. `docs/live_books_plan.md` not updated.
+
+## 2026-12-08 session (CLAUDE.md: the shared slip view, and the every-tab rule)
+
+`CLAUDE.md` only. The `public/` row names `slipview.js` / `slipview.css` and the other shared files, and carries
+Max's rule (12-8: "ALWAYS do everything to all tabs. consistency is key."). Nothing to check.
+
+## 2026-12-08 session (the ticket draws no scroll bar)
+
+(Max, 12-8, with a picture of the Novig tab's ticket: "i dont think this needs a scroll bar".)
+
+- `public/nba_scan.html` (all four book tabs): the ticket pane (`body.split #ticket`) draws no scroll bar. A ticket
+  taller than the window still scrolls with the wheel or a finger. Compare's ticket takes the same rule with its redesign.
+
+**Checked:** `node scripts/tab_line_cards_check.js`. **Not checked:** Max's browser; why his ticket overflowed by a
+few pixels when it looked to fit.
+
+## 2026-12-08 session (the Min EV box shows "-99" whole)
+
+(Max, 12-8, with a picture of the Novig tab: "-99 gets cut off. that is odd".)
+
+- `public/nba_scan.html` (all four book tabs: one page): the Min EV box is 66px wide (56 on a phone), was 52 and 44,
+  and no longer draws the browser's stepper arrows, which took the room the last digit needed.
+- Compare's box takes the same rule with its redesign (it has no such box on `main` yet).
+
+**Checked:** the box drawn alone in Chromium with "-99" in it: the number fits (57px of 57). `node scripts/tab_line_cards_check.js`.
+**Not checked:** Max's own browser.
+
 ## 2026-12-08 session (Novig NFL: interception pairs asked from r 0.15 again)
 
 (Max, 12-8, on which floor is right: "whatever you think the correct interception pair is".)

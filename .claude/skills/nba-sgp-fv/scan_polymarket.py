@@ -1127,12 +1127,12 @@ def reprice_nfl(c, a):
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
             scan.noted(L)
             continue
-        got = K.line_books(L, bid, offer, a, memo, not L.get("sell")) if book_util.is_line(L) else None
+        got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket") if book_util.is_line(L) else None
         if got:
-            # A game line: Novig's book on the leg's own outcome or Polymarket's, the tighter, as the pass reads it
-            # (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read Polymarket's alone, and held
-            # a leg the pass had priced off Novig.
-            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2].replace("kalshi", "polymarket"))
+            # A game line: Novig's book on the leg's own outcome and Polymarket's, by the one rule for a game line, as
+            # the pass reads it (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read
+            # Polymarket's alone, and held a leg the pass had priced off Novig.
+            L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2])
             continue
         if L.get("sell"):
             bid, offer = 1 - offer, 1 - bid
@@ -1214,12 +1214,8 @@ def tidy(c):
     """A row of scan_kalshi's made Polymarket's: each leg's side in the combo ("sell": its Yes on a row turned
     round, or its No on one that is not), its id the market's slug, and the game's page."""
     for L in c["legs"]:
-        # A game line's leg off scan_kalshi's builders says "kalshi" for the book handed in, which here is this
-        # one. A prop's src is two_books' own, which names each exchange ("kalshi": Kalshi's book, off its feed or
-        # Kalshi's double-double), so it is left as it is. (A game-line slip's src names every book it was priced
-        # off: game_lines.price.)
-        if c.get("kind") != "game" and book_util.is_line(L):
-            L["src"] = L["src"].replace("kalshi", "polymarket")
+        # (Each leg's src names its own books: a game line's the books the one rule priced it off, book_util.line_fair,
+        # this book's as "polymarket" since 12-8; a prop's two_books'. A game line's said "kalshi" for this book until then.)
         if "sell" not in L:
             inv = L["id"].endswith(INV)
             L.update(id=L["id"][:-len(INV)] if inv else L["id"], sell=L.get("yes", True) == inv)

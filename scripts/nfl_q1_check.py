@@ -78,8 +78,11 @@ ok(q1["src"] == "both" and abs(q1["p"] - (dw(0.48, 0.53)[0] + dw(0.49, 0.52)[0])
 ok(abs(sea["j"] - K.sgp.joint(sea["r"], *[L["p"] for L in sea["legs"]])) < 1e-12, f"joint at the pair's r: {sea['j']:.4f}")
 ok(0.40 <= sea["j"] <= 0.45, "SEA 1Q + SEA first TD lands near the 41-43% worked out by hand on 12-7")
 dal = by.get("DAL wins 1Q · DAL scores first TD") or {}
-ok(dal and dal["legs"][0]["src"] == "both" and abs(dal["legs"][0]["p"] - (dw(0.31, 0.70)[0] + dw(0.35, 0.69)[0]) / 2) < 1e-9,
-   "books 1c and 4c wide: the two combined (Max, 12-7: \"the FV of the 2 books combined\")")
+# The one rule for a game line (book_util.line_fair; Max, 12-8: "One app. One rule"): the two books are combined where
+# their widths are within a cent (Max, 12-7: "the FV of the 2 books combined"), the tighter alone where they are not.
+# Until 12-8 this board combined them at any widths: this leg read the two's average.
+ok(dal and dal["legs"][0]["src"] == "kalshi" and abs(dal["legs"][0]["p"] - dw(0.31, 0.70)[0]) < 1e-9,
+   "books 1c and 4c wide: the tighter alone (the one rule: combined only within a cent)")
 
 # the screenshots of 12-7: SEA 1H o13.5 with SEA first TD, and with SEA 1H -3.5
 tt_ftd = by.get("SEA scores first TD · SEA 1H Over 13.5") or {}

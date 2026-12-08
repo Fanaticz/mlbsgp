@@ -1,4 +1,4 @@
-/* A slip's view, shared by the book tabs (nba_scan.html) and, next, Compare (best.html): the list's row rules (the
+/* A slip's view, shared by the book tabs (nba_scan.html) and Compare (best.html): the list's row rules (the
    price box only on a play, the below-min fold, a stale slip's amber age), a slip's legs, the other venues, the
    sportsbooks through Pikkit, and the ticket (.tk) a PC shows beside the list. The HTML is drawn by slipview.js.
    Colors come from the page's own variables (theme.css). Amber is kept for stale or a warning, and for what is
