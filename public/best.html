@@ -310,6 +310,9 @@ let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY 
 // the Sort control, as the book tabs' (Max, 12-8: "Groups sort by best EV by default; add a Sort control"); the cards with
 // no slip at Min EV shown (BELOWALL); the cards whose slips under Min EV are shown (BELOW, this visit only)
 let SORT = "ev", BELOWALL = false;
+// A name typed in the filter shows everything of that name: its cards with no slip at Min EV, and every card's slips
+// under Min EV, unfolded (Max, 12-8: "a search should show all legs, regardless of min EV in box").
+const SEARCHING = () => !!document.getElementById("search").value.trim();
 const BELOW = new Set();
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev;
   if (["ev", "growth", "time"].includes(v.sort)) SORT = v.sort; } catch (_) {}
@@ -821,7 +824,7 @@ function render() {
   const el = document.getElementById("rows");
   // a stake box being typed in keeps its focus through the redraw (the page redraws on every read)
   const ae = document.activeElement, FOCUS = ae && ae.dataset && ae.dataset.stk && el.contains(ae) ? { k: ae.dataset.stk, s: ae.selectionStart } : null;
-  const shown = list.concat(BELOWALL ? low : []);
+  const shown = list.concat(BELOWALL || SEARCHING() ? low : []);
   // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
   // one picked is gone from the list (Max: "On load, select the top slip").
   if (DESK()) {
@@ -839,10 +842,10 @@ function render() {
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
-      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, d.slips.length ? d.slips : d.below)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-      belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length, shut, ev: c => c._best.ev });   // (utils/slipview.js)
+      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, d.slips.concat(d.below))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length || SEARCHING(), shut, ev: c => c._best.ev });   // (utils/slipview.js)
   };
-  el.innerHTML = SHEAD() + list.map(card).join("") + belowLine(low.map(d => [d.n, head(d)._best.ev]), BELOWALL) + (BELOWALL ? low.map(card).join("") : "");
+  el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? "" : belowLine(low.map(d => [d.n, head(d)._best.ev]), BELOWALL)) + (BELOWALL || SEARCHING() ? low.map(card).join("") : "");
   CARDS = shown.map(d => d.n);
   const fa = document.getElementById("foldall"); fa.textContent = CARDS.some(n => !isShut(n)) ? "Fold all" : "Open all";
   wire(el);

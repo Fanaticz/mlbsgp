@@ -961,6 +961,9 @@ let NOTE = "";             // a short message under the status line
 const DESKQ = matchMedia("(min-width:1100px)");
 const DESK = () => DESKQ.matches && (NC() || KNBA());
 let SORT = "ev", BELOWALL = false;   // the Sort control; the cards with no slip at Min EV shown
+// A name typed in the filter shows everything of that name: its cards with no slip at Min EV, and every card's slips
+// under Min EV, unfolded (Max, 12-8: "a search should show all legs, regardless of min EV in box").
+const SEARCHING = () => !!document.getElementById("search").value.trim();
 const GOPEN = new Set();   // cards whose other rows are unfolded
 // The passcode (the server's NOVIG_SCAN_KEY), kept on this device once entered.
 const KEYLS = "nbaScanKey";
@@ -1217,7 +1220,7 @@ const playable = c => isPlayable(c, MINEV);
 // Every slip is drawn, folded card or not, so its ticket's pieces (ACTS) are there for the ticket.
 const BELOW = new Set();
 function cardBody(card, slips, below, draw) {
-  return belowFold(card, slips, below, draw, { open: BELOW.has(card) || !slips.length, shut: isShut(card) });   // (utils/slipview.js)
+  return belowFold(card, slips, below, draw, { open: BELOW.has(card) || !slips.length || SEARCHING(), shut: isShut(card) });   // (utils/slipview.js)
 }
 // "2 playable · 5 below min" beside the name, where some are below
 const pcCount = (slips, below) => below.length && slips.length ? `<small class="pcnt">${slips.filter(c => !c.ghost).length} playable · ${below.length} below min</small>` : "";
@@ -1228,7 +1231,7 @@ function ncard(head, slips, card, below) {
     placeBets(head, every, card);
     const room = Math.max(0, L.cap - L.on);
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
-      `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top)}</div>` +
+      `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
       cardBody(card, slips, below, (c, last, lo) => nslip(c, Math.max(0, nqk(c) - room), last, lo));
   }
@@ -1242,7 +1245,7 @@ function ncard(head, slips, card, below) {
   placeBets(head, every, card);
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.on, last, lo));
@@ -1528,7 +1531,8 @@ function pcRe(card, slips) {
     ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} again: today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
 }
 // (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
-const pcChev = (card, slips) => `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, slips) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
+// (the Rescan prices every slip of the card, those under Min EV too: Max, 12-8, "a rescan should scan the whole player")
+const pcChev = (card, slips, every) => `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, every || slips) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
 let PRUN = null;   // { card, i, n, stop }: a card's slips being priced again
 async function requoteCard(card, keys) {
   if (PRUN) { PRUN.stop = true; return; }
@@ -1565,7 +1569,7 @@ function kcard(head, slips, card, below) {
     const first = slips.find(c => !c.ghost && c.ev > 0 && kbetStake(c) > 0);
     placeBets(head, every, card);
     return pcOpen(card, L.cap > 0 && L.on > L.cap * QK_OVER) +
-      `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top)}</div>` +
+      `<div class="p1"><span class="pwho">${lineWho(L, head)}${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
       (lineP2(L) ? `<div class="p2">${lineP2(L)}</div>` : "") + `</div>` +
       cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
   }
@@ -1579,7 +1583,7 @@ function kcard(head, slips, card, below) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -2376,7 +2380,7 @@ function render() {
     const isCard = h => NC() || (KNBA() && !h.stub);
     let maxed = 0;
     const drawn = cards.filter(({ head, others }) => !(isCard(head) && cardMaxed(head, [head].concat(others)) && ++maxed && HIDEMAX));
-    const lows = BELOWALL ? low : [];
+    const lows = BELOWALL || SEARCHING() ? low : [];
     CARDKEYS = drawn.concat(lows).filter(c => isCard(c.head)).map(c => cardOf(c.head));
     toolCards(maxed);
     // The slip in the ticket (a PC): the one picked, kept by its key through every poll; the top slip on load, or when the
@@ -2392,7 +2396,7 @@ function render() {
       one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : "");
     // the cards with no slip at Min EV, behind one line at the foot (Max, 12-8: "1 game below min EV hidden: HOF @ COLU
     // −1.5% · Show"); shown, they are dimmed and in EV order
-    const lowLine = belowLine(low.map(d => [d.head.player, d.head.ev]), BELOWALL);   // (utils/slipview.js)
+    const lowLine = SEARCHING() ? "" : belowLine(low.map(d => [d.head.player, d.head.ev]), BELOWALL);   // (utils/slipview.js)
     rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + drawn.map((d, i) =>
       (i === firstKept ? `<div class="kept">Your bets · not priced by the last Fetch (numbers from when each was last priced)</div>` : "") + draw(d)).join("") +
       lowLine + lows.map(d => draw(Object.assign({}, d, { others: null }))).join("");
