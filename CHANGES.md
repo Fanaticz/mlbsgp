@@ -84,6 +84,13 @@ slip**, drawn fresh for each post.
   "Double-Double │ Trae Young", with stats in title case; a last name the heading gave a leg is the full name when
   the row's player has it ("Alex Tuch Points"). The picture always has its four boxes; QK or Bet down to with
   nothing to show reads "—". Checked: `novig_alerts_check.js`.
+- Then (Max, 12-8, of an Aaron Wiggins Polymarket message: "Remove top words. Just say Link or something"): with the
+  picture, the message has no book line, no heading and no game line above it, only "**Link ↗**" (the heading's old
+  link: Novig's app link, Kalshi's combo or game page, Polymarket's game, ProphetX's slip) and, for Novig and
+  ProphetX, "Computer ↗" beside it. The game, its date and start move to the footer under the picture in words,
+  "EV Collective · BOS @ ATL · Tue, Dec 8 · 7:05 PM EST", for the grading bot. The text-only message (no picture)
+  is as it was. Checked: `novig_alerts_check.js`. Not checked: whether the grading bot reads a footer (it read the
+  description's game line before).
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,

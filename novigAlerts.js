@@ -426,15 +426,16 @@ function embed(S, board, row, extra) {
   // With the picture, the message's text is only what the picture can't do: the links, the game in words for
   // the grading bot (Max, 12-2), and the title, which is the line a phone's notification shows (Max, 11-19).
   if (extra.pic) {
+    // Nothing above the picture but the link (Max, 12-8, of a message in the channel: "Remove top words. Just
+    // say Link or something"): the picture says all the rest. A Novig or ProphetX slip's link is the phone's, a
+    // dead page on a computer, so the computer's goes beside it. The game, its date and start stay in words in
+    // the footer under the picture, for the bot that grades the channel (Max, 12-2).
+    const comp = bk === 'novig' && okIds ? web : bk === 'prophetx' && pxOk ? pxWeb : '';
     return withSpec({
-      author: { name: book, url, icon_url: img(`logos/${bk}.png`) },
-      title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
-      url,
       color: extra.test || extra.gone ? 0x8a8f98 : row.ev >= 0.10 ? 0x2ecc71 : 0xf1c40f,
-      description: [where ? `${SPORT(board)} ${where}` : '', links, ...(was ? notes.slice(0, 1) : [])].filter(Boolean).join('\n').slice(0, 2000) || undefined,
+      description: `**[Link ↗](${url})**` + (comp ? ` · [Computer ↗](${comp})` : ''),
       image: { url: `attachment://${SLIP_FILE}` },
-      footer: { text: `EV Collective · ${BOARD_NAME[board] || book}`, icon_url: img(EVC_LOGO) },
-      timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
+      footer: { text: ['EV Collective', game, day, clock].filter(Boolean).join(' · ').slice(0, 2000), icon_url: img(EVC_LOGO) },
     }, spec);
   }
   return withSpec({

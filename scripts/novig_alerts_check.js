@@ -272,9 +272,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(posts[0].file && posts[0].file.name === 'slip.png' && posts[0].file.type === 'image/png');
   assert.deepStrictEqual(posts[0].attachments, [{ id: 0, filename: 'slip.png' }]);
   assert.strictEqual(pe.image.url, 'attachment://slip.png');
-  assert.strictEqual(pe.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');      // the notification line, as before
-  assert.ok(pe.description.startsWith('🏀 **MEM @ DAL** · Sat, Sep 8 · <t:'));         // the game in words, for the grading bot
-  assert.ok(pe.description.includes('[Open app ↗](https://novig.onelink.me/') && !pe.description.includes('💰'));   // the numbers are in the picture
+  // nothing above the picture but the link (Max, 12-8: "Remove top words. Just say Link or something")
+  assert.ok(!pe.title && !pe.author);
+  assert.ok(/^\*\*\[Link ↗\]\(https:\/\/novig\.onelink\.me\/[^)]+\)\*\* · \[Computer ↗\]\(https:\/\/novig\.com\/events\//.test(pe.description));
+  assert.ok(/^EV Collective · MEM @ DAL · Sat, Sep 8 · \d{1,2}:\d\d [AP]M E[DS]T$/.test(pe.footer.text), pe.footer.text);   // the game in words, for the grading bot
   assert.ok(!('spec' in JSON.parse(JSON.stringify(pe))));                              // the spec is not sent to Discord
   const sp = specs[0];
   assert.deepStrictEqual([sp.book, sp.game, sp.badge, sp.count, sp.price, sp.decimal, sp.tag], ['Novig', 'MEM Grizzlies @ DAL Mavericks', 'SGP', '2 Pick Parlay', '+275', '(3.75x)', '']);
