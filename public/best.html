@@ -658,6 +658,12 @@ function render() {
 }
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let TIMER = null;
+// Each sport's last answer, kept on the phone (Max, 12-8, a screen recording: "Still some weird lag. Jumping"). A tab
+// tapped again shows its list at once, then the new answer replaces it; before, the list went blank, the page's text
+// jumped up into its place, and the last sport's header (its slip count, its books) stayed until the answer came.
+// Kept CACHE_MS: an older list is not shown, the tab loads as before. A Bet on a row shown from here is still checked
+// against the book's price by the server, as every Bet is.
+const CACHE = new Map(), CACHE_MS = 5 * 60 * 1000;
 async function poll(extra) {
   clearTimeout(TIMER);
   KALT.change = render; KALT.load(KEY, KKEY);
@@ -668,7 +674,8 @@ async function poll(extra) {
     if (r.status === 401 || r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
     if (!r.ok) { document.getElementById("status").textContent = j.error || `error ${r.status}`; }
     else if (j.sport === SPORT) {
-      S = j; GOT = Date.now();
+      S = j; GOT = Date.now(); CACHE.set(SPORT, { S, at: GOT });
+      document.getElementById("rows").style.minHeight = "";
       document.getElementById("lock").style.display = "none"; document.getElementById("controls").style.display = "";
       lateCheck();
       render();
@@ -846,8 +853,15 @@ document.getElementById("rescan").onclick = async () => {
 };
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
-  SPORT = b.dataset.sport; save(); S = null; buildShown(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
-  document.getElementById("rows").innerHTML = ""; poll(); }; });
+  SPORT = b.dataset.sport; save(); buildShown(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
+  const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
+  if (hit && Date.now() - hit.at < CACHE_MS) { S = hit.S; GOT = hit.at; render(); }
+  else {   // nothing kept: the list holds its height while it loads, so the text under it doesn't jump up
+    S = null; rows.style.minHeight = rows.offsetHeight + "px";
+    rows.innerHTML = `<div class="empty">Loading ${esc(b.textContent)}…</div>`;
+    document.getElementById("status").textContent = `Loading ${b.textContent}…`;
+  }
+  poll(); }; });
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
 // The NBA builds (nba_builds.py; Max, 12-4: "They should be builds"): the same list on every book's NBA scan, so one
 // slip is one line here whichever book built it. NBA only: the other sports have no builds yet.

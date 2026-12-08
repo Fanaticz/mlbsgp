@@ -94,6 +94,11 @@ node scripts/box_stack_check.js
 # Novig and ProphetX results come only from it. Expected final line: "PIKKIT SYNC CHECKS PASS"
 node scripts/pikkit_sync_check.js
 
+# Compare's sport tabs (best.html): a sport not loaded yet says "Loading" at once and the list keeps its height; one
+# loaded in the last 5 minutes shows its last list at once. Chromium, a stand-in server answering 0.8 s late.
+# Expected final line: "ALL COMPARE SWITCH CHECKS PASS"
+node scripts/compare_switch_check.js
+
 # The Bet button takes a quote as soon as it clears the slip's minimums (scan_kalshi.place, scan_polymarket.place) and
 # waits the full --wait only when none does; keepalive.urlopen keeps one connection a host. Stubbed books, a local
 # server, no network. Expected final line: "ALL BET POLL CHECKS PASS"

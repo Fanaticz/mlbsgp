@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-08 session (Compare: switching sport without the lag and the jump)
+
+(Max, 12-8, a screen recording of Compare, tapping NBA, CBB, CFB, NHL and NFL: "Still some weird lag. Jumping")
+
+The recording showed three things. They come from `public/best.html`'s sport buttons, not the server: Railway's logs
+show `/api/nba/best` answering the phone in 60–490 ms.
+- The last sport's header stayed up until the new answer came. The CBB tab sat over NFL's "450 slips · 70 over 3h
+  old", and the NFL tab over CBB's "517 slips". A tap cleared the list but not `#status`.
+- The list went blank on every tap, so the page's long text jumped up into its place, then back down when the list
+  came.
+- Every tap waited on the network, even for a sport opened seconds before.
+
+Now:
+- `CACHE` keeps each sport's last answer for `CACHE_MS` (5 min). A tab tapped again shows its list and header at
+  once, and the new answer, still asked for, replaces them.
+- A sport not loaded yet shows "Loading NHL…" in the header and the list at once. The list keeps its height
+  (`min-height`) until the answer is in, so nothing under it moves.
+- A Bet on a row shown from the kept list is checked against the book's price by the server, as every Bet is.
+
+**Checked:**
+- New `scripts/compare_switch_check.js` ("ALL COMPARE SWITCH CHECKS PASS"): Chromium, a stand-in server answering
+  0.8 s late. It covers the "Loading" header and list, the held height, a kept sport shown at once and then
+  refreshed, and three quick taps ending on the right sport. Against the old page it fails four ways, as the
+  recording shows: NBA's count under the NHL tab, the list from 358 px to 24 px, NHL's count under NBA.
+- Also passing: compare_unders, compare_line_cap, fetch_pm, poly_adopt_e2e, bet_refused, nfl_compare_e2e,
+  kalshi_group_e2e, tab_line_cards, leg_fair_e2e.
+
+**Not checked:** on Max's phone. The book tabs (`nba_scan.html`) were not changed: the recording was of Compare.
+
 ## 2026-12-08 session (a review pass over the speed work: fixes)
 
 (Max, 12-8: "Take one more quick pass through the code, looking for bugs and ways to optimize.") A code review of the
