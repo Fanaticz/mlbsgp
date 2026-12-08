@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-08 session (Polymarket NBA: an old fair value is held 20 minutes, not for ever)
+
+(Max, 12-8, asked whether Polymarket's Bet should take Kalshi's 20-minute rule: "Polymarket button - whatever you
+think")
+
+Found in the review of the scanners. A Bet or a ↻ on a Polymarket NBA row prices its legs again. Where no book was
+tight on a leg, the leg kept its old fair value inside Polymarket's bid and ask, with no time limit: a row priced at
+7 could be bet at 9 on the 7 o'clock number. Kalshi has refused that since 11-16 (`HELD_S`, 20 minutes).
+
+- `scan_polymarket.py` `reprice` (the NBA path): a leg read off a book is stamped `read_at`. A leg no book is tight on
+  keeps its fair value only within `K.HELD_S` of `read_at` (the row's `at` where a leg has none, as on Kalshi), is
+  marked `src: "held"` and the row rough (~). Past that the refresh answers "... has no tight book now, and its fair
+  value was read N minutes ago: press Fetch for today's, then bet", and `place` sends nothing.
+- A leg shifted from a higher Novig line (`from`) is held as before, as on Kalshi. A row from a pass a few minutes old
+  holds and bets as it did.
+- Two ways it is not Kalshi's yet: Kalshi holds only on a two-sided book, this holds on a one-sided one too; and a row
+  once marked rough stays marked after a later fresh read.
+- `scripts/poly_held_check.py` (new; its row is in `CLAUDE.md`'s table).
+
+**Checked:** `poly_held_check.py` (15 checks; its 25-minute case fails on the code as it was), `leg_fair_check.py`,
+`bet_poll_check.py`, `leg_refresh_check.py`, `poly_adopt_e2e.js`, `fetch_pm_check.js`, `bet_refused_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_e2e.js`, `poly_week_check.py`, `py_compile`: PASS. **Not checked:** the live
+Polymarket API, and how the page shows a held or a refused row.
+
 ## 2026-12-08 session (ProphetX NBA: the 30% leg floor, as on Kalshi and Polymarket)
 
 (Max, 12-8: "Use 30% across the board.")

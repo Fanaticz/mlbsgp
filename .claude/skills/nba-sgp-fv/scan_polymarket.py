@@ -974,8 +974,8 @@ def _names(c):
 def reprice(c, a):
     """Read each leg's fair value again, as a pass reads it (the tighter of Novig's book and Polymarket's
     own on that line: scan.two_books), and rebuild the slip's chance at the r it was priced with. A leg
-    neither has a tight book on now keeps its fair value, held inside Polymarket's bid and ask.
-    None, or why it can't be done."""
+    neither has a tight book on now keeps its fair value, held inside Polymarket's bid and ask, for HELD_S
+    after it was last read (read_at), and the row is marked rough. None, or why it can't be done."""
     if len(c["legs"]) == 3 and not c.get("rs"):
         return "this slip can't be priced again one at a time: press Fetch"
     if K.NFL_Q1_SHAPE(c):   # NFL 1Q + first TD: both exchanges' books again, combined (scan_kalshi.q1_again)
@@ -1013,12 +1013,28 @@ def reprice(c, a):
             # refresh price it; it used to come back at the Over's (12-5: "Make it all tight under the hood").
             # src is two_books' own: it names each exchange ("kalshi" is Kalshi's book, no longer this one's).
             q = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
-            L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3])
+            L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3], read_at=time.time())
             scan.noted(L)   # the sportsbooks' price on the line, as on the pass
         else:
             lo, hi = (1 - ask_, 1 - bid) if L.get("sell") else (bid, ask_)   # the sold side's own bid and ask
+            if L.get("from") is None:
+                # No book is tight on the leg now. Its old fair value is held only within HELD_S of when it was
+                # last read off a book (read_at), as on Kalshi since 11-16; before, it was held with no end, and a
+                # row priced hours ago could be bet on it (Max, 12-8: Polymarket button - "whatever you think").
+                # read_at, not the row's "at": finish() renews "at" on every refresh. A leg with no read_at (a row
+                # from the pass, or from before legs carried one) is given the row's "at" as it is now, and keeps it.
+                L.setdefault("read_at", c.get("at") or 0)
+                age = time.time() - (L.get("read_at") or 0)
+                if age > K.HELD_S:
+                    return (f"{L.get('text') or name + ' ' + str(L['stat']) + ' ' + str(L['line'])} has no tight book now, "
+                            f"and its fair value was read {age / 60:.0f} minutes ago: press Fetch for today's, then bet")
+            # The fair value stands, held inside Polymarket's bid and ask as they are now. A leg read off a higher
+            # Novig line (from) has no tight book of its own and is held as before, with no time limit (as on Kalshi).
             q = min(max(L["p"], lo), hi)
             L.update(p=q, fair=sgp.american(q))
+            if L.get("from") is None:   # marked as Kalshi marks a held leg: the row is rough (~)
+                L.update(width=hi - lo, src="held")
+                c["rough"] = True
         if nv and nv["ids"].get("over") and "nv" in L:
             L["nv"] = nv["ids"]["over"]
     why = rejoin(c)
