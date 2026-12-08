@@ -1164,9 +1164,15 @@ setInterval(nvNbaRefresh, 15000).unref();
 nvNbaRefresh();
 // Is this row's player (either one of a two-player slip, or a quarterback a
 // leg names) out?
-// Kalshi Pts + 3s, Kalshi NBA and Kalshi NBA 3-Leg show no slip with a leg under 30% (Max, 11-18; scan_kalshi.py
-// --leg-min stops asking them, this hides rows from older passes and rows a refresh moved under it).
-const nvLong = (league, row) => (league === 'kalshinbaall' || league === 'kalshinba' || league === 'kalshinba3' || league === 'kalshinbatri' || league === 'kalshinbastk') && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.25 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
+// The NBA prop boards of Kalshi, Polymarket and ProphetX show no slip with a leg under 30% (Max, 11-18, Kalshi's; 12-8,
+// every book's: "yes"). Their scanners' --leg-min stops asking them; this hides rows from older passes and rows a refresh
+// moved under it. Read off NV_BOARD_DEFS: every NBA board of those books but the game-line ones (nbagame, nbaline),
+// which this never covered. Novig's own NBA boards have no leg floor (rules.py), so none here. A whole board's rows,
+// as on Kalshi's NBA scan (kalshinbaall). Not a slip of two game lines (kind "game") on a mixed board: the floor is
+// for a player's prop, and an underdog's moneyline under 30% with the total is a play to see (Max, 12-8, on BKN
+// moneyline · Under 224.5 at +12%: "Just don't want to miss plays like this"). kalshinbaall hid those until now.
+const NV_LEG_FLOOR = new Set(Object.keys(NV_BOARD_DEFS).filter(k => NV_BOARD_DEFS[k].sport === 'nba' && NV_BOARD_DEFS[k].book !== 'novig' && !/nba(game|line)$/.test(k)));
+const nvLong = (league, row) => NV_LEG_FLOOR.has(league) && row.kind !== 'game' && (row.legs || []).some(L => L.p < (L.stat === 'dd' ? 0.25 : 0.30) - 1e-9);   // a double-double leg has its own floor (scan_kalshi.py --dd-min)
 function nvOut(league, row) {
   const O = NV_OUT[NV_PY_LEAGUE(league)];
   if (O && O.league && String(row.player || '').split(' + ').some(n => O.league.out.has(nvKeyX(n)))) return true;   // the NBA's own report

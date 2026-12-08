@@ -1728,7 +1728,7 @@ def history(since=None):
 
 
 # The options whose default is rules.py's
-RULE_OPTS = ("leg_min", "max_fair", "pts_floor", "dd_min", "min_r", "stock_r", "tri_pts", "tri_r", "line_r", "lo", "hi")
+RULE_OPTS = ("leg_min", "max_fair", "pts_floor", "pts_floor_line", "dd_min", "min_r", "stock_r", "tri_pts", "tri_r", "line_r", "lo", "hi")
 
 
 def main():
@@ -1749,7 +1749,8 @@ def main():
     ap.add_argument("--leg-min", type=float, default=None)
     ap.add_argument("--max-fair", type=float, default=None)
     # Read by scan_kalshi.candidates, which took 0 and 0.25 for them while this scanner had no such options (rules.py)
-    ap.add_argument("--pts-floor", type=float, default=None, help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
+    ap.add_argument("--pts-floor", type=float, default=None, help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor; 30%%, as Kalshi since 12-8)")
+    ap.add_argument("--pts-floor-line", type=int, default=None, help="the points --pts-floor is the chance of (10: 10+)")
     ap.add_argument("--dd-min", type=float, default=None, help="nba, nbatri: a double-double leg has a fair value of at least this")
     ap.add_argument("--min-r", type=float, default=None)
     ap.add_argument("--stock-r", type=float, default=None, help="nbastk: smallest r for a steals / blocks slip")
@@ -1879,6 +1880,8 @@ def main():
             b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
             b.per = raw_per if raw_per is not None else 3 if lg == "nfltri" else 2
             cs, d = build.get(lg, K.candidates)(b)
+            if lg.startswith(("nba", "nfl")):   # the longest fair value, +700, cut as Kalshi's main cuts it (Max, 12-8: "+700 works")
+                cs = K.cut_long(cs, a.max_fair)
             for c in cs:
                 tidy(c)
                 if one:

@@ -33,7 +33,7 @@ const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const nvRow = (key, player, n) => ({ key, type: 'row', player, team: 'MEM', label: '10+ PTS · 10+ REB', j: 0.143, fair_x: 7, r: 0.42,
   slip_x: 8.4, ev: 0.2, qk: 0.7, wager: 175, at: now / 1000, starts,
   legs: [{ id: U(n), stat: 'pts', line: 9.5, side: 'over', p: 0.415, fair: 141, text: '10+ PTS' },
-         { id: U(n + 1), stat: 'reb', line: 9.5, side: 'over', p: 0.22, fair: 354, text: '10+ REB' }] });
+         { id: U(n + 1), stat: 'reb', line: 9.5, side: 'over', p: 0.31, fair: 223, text: '10+ REB' }] });   // 31%: Polymarket's NBA boards hide a leg under 30% (Max, 12-8)
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
   'nba:0': { started: now, finished: now, total: 2, done: 2, rows: [nvRow('edey', 'Zach Edey', 1), nvRow('other', 'Pat Other', 3)] } }));
 fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 6.5, at: now / 1000 }, prophetx: { why: 'ProphetX turned the quote away (403): press Fetch PM again in a minute', at: now / 1000, soft: true, again: true },

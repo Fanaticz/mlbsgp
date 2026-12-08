@@ -21,7 +21,16 @@ Moving a book onto the shared value is deleting its line here.
 
 ABSENT is where a book has no code for a rule at all, so no line here can change it: (book, sport or None, rule, what).
 
-This file changes no value: every number here is the one each scanner used before (scripts/rules_check.py).
+The rules in short (Max, 12-8):
+  two game lines: no r floor (game_r 0: any pair whose sides go together)
+  prop + game line: 0.30 (line_r; NBA asks from nba_builds.STAR_R 0.10, which line_r does not reach)
+  two props: NBA 0.15 (Polymarket 0.25, its weekly combo cap), NFL 0.25
+  NBA legs 30%+ (Novig's own NBA pairs: no floor)
+  longest fair +700 NBA and NFL (Novig NBA: none); NHL +1000
+  points floor 30% of 10+ points (Kalshi, Polymarket), of 7+ (Novig, ProphetX)
+  too good: a slip above 100% EV is marked on every book (scan.TOO_GOOD)
+
+scripts/rules_check.py checks each scanner is handed exactly these values.
 """
 import json
 import sys
@@ -41,7 +50,9 @@ RULES = {
         "dd_min": 0.25,      # NBA: a double-double leg at least this (Kalshi, Polymarket; Novig's --dd-leg)
         # The r a slip is asked at
         "min_r": 0.25,       # a pair other than Points + Threes, and an NFL stack
-        "line_r": 0.30,      # a player's prop with a game line (NBA Lines, NFL Lines, NHL Lines)
+        "line_r": 0.30,      # a player's prop with a game line (NFL Lines and three legs, NHL Lines; Max, 12-8: "Let's make those
+                             # the same"). Not read on the NBA: its prop + line slips (Kalshi's and Polymarket's NBA Lines,
+                             # Novig's NBA Team) are the best players' builds, asked from nba_builds.STAR_R (0.10) since 12-4
         "pr_r": 0.25,        # Novig NBA: the main Points + Rebounds slip ("Kalshi NBA's bar" when it came, 11-19)
         "stock_r": 0.15,     # Steals + Blocks
         "tri_pts": 19.5,     # NBA 3-Leg: his main points line is at least this
@@ -49,8 +60,9 @@ RULES = {
         "versus_r": 0.15,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
         "int_r": 0.15,       # NFL: a QB's interceptions with his other props (scan_kalshi.INT_MIN_R; the same)
         # The longest fair value a slip is asked at, American (0: no limit)
-        "max_fair": 700.0,   # NBA and NFL (Max, 12-2: "Cut down on +700 FVs"); 10+ points floor below
-        "pts_floor": 0.30,   # NBA: no slip on a player whose chance of 10+ points is under this (Max, 12-2)
+        "max_fair": 0.0,     # no limit, but on the NBA and NFL boards (below)
+        "pts_floor": 0.30,   # NBA: no slip on a player whose chance of pts_floor_line+ points is under this (Max, 12-2)
+        "pts_floor_line": 10,   # the points that floor is of: 10+ (Max, 12-8: "10 points for Kalshi is fine")
         # NHL teammates and game lines (Kalshi's nhl_candidates, which ProphetX NHL runs too)
         "mate_r": 0.20,      # two teammates' shrunk r
         "nhl_own": 0.25,     # the pair's own r before it is shrunk
@@ -59,22 +71,30 @@ RULES = {
         "per_pair": 2,       # slips a pair of teammates
         "nhl_two": 0.25,     # a 2+ points leg's fair value at least this
         "nhl_max_fair": 1000.0,   # the NHL's longest fair value
-        "nhl_game_r": 0.15,  # two of a game's own lines (a team -1.5 with the Over)
+        # Two of a game's own lines (moneyline, spread, total, team total of one game: the NHL's pairs, the NBA game-line
+        # shapes, the NFL quarters and halves). No floor on how strongly they go together (Max, 12-8, sending Kalshi's
+        # "BKN moneyline, Under 224.5 · 4.93x · +12.0%": "Just don't want to miss plays like this where correlation is
+        # .04 or something but priced way off"). 0: every pair whose sides go together, however weakly. A pair measured
+        # under 0 is the other pairing of one that is asked (a team -1.5 with the Under, the favourite with the Under).
+        "game_r": 0.0,
         # A price
-        "too_good": 1.0,     # a price over this EV is flagged: the fair value may be wrong (scan_kalshi.TOO_GOOD; Polymarket reads it too)
+        "too_good": 1.0,     # a price over this EV is flagged: the fair value may be wrong (scan.TOO_GOOD; every book's rows since 12-8, Max: "sure")
     },
     "nba": {
         "min_r": 0.15,       # NBA pairs (Max, 12-7: "do it"; 0.25 until then)
+        "max_fair": 700.0,   # Max, 12-2: "Cut down on +700 FVs"; 12-8, on Polymarket and ProphetX too: "+700 works"
+    },
+    "nfl": {
+        "max_fair": 700.0,   # Max, 12-1: the same cutoff for the NFL; 12-8, Novig's from +600: "700"
     },
 }
 
 OVERRIDES = [
     # --- the r a pair is asked at
     ("polymarket", "nba", None, "min_r", 0.25,
-     "Kept when Kalshi NBA went to 0.15 (12-7: \"Polymarket has its own `--min-r` (0.25)\"); no reason given."),
-    ("prophetx", "nba", None, "min_r", 0.25,
-     "UNEXPLAINED: ProphetX NBA pairs from r 0.25 (its first note, 12-2: \"his other pairs at r 0.25 or better\", when "
-     "Kalshi's was 0.25 too); Kalshi and Novig ask from 0.15 since 12-7."),
+     "Polymarket's weekly allowance of new combos (3,000, POLY_COMBO_CAP) is spent on the pairs at r 0.25 or better. "
+     "Kalshi, Novig and ProphetX ask from 0.15; Max left Polymarket's as it is (12-8: \"Do whatever you think on the "
+     "correlation floor\")."),
     ("novig", None, None, "min_r", 0.15,
      "UNEXPLAINED: Novig's --min-r is 0.15 on every league but the NHL, NFL included; Kalshi, Polymarket and ProphetX "
      "ask NFL pairs and stacks from 0.25 (12-7: \"NFL stacks keep 0.25\")."),
@@ -82,32 +102,14 @@ OVERRIDES = [
      "UNEXPLAINED: Novig NHL pairs from r 0.10 (its --min-r help: \"0.15; NHL 0.10\"). Kalshi and ProphetX NHL read no "
      "min_r (teammates: mate_r)."),
     # --- a prop with a game line, two game lines
-    ("novig", None, None, "line_r", 0.25,
-     "UNEXPLAINED: Novig asks a prop with a game line from r 0.25 (NFL Lines, NHL Lines); Kalshi, Polymarket and "
-     "ProphetX from 0.30."),
-    ("novig", "nba", "team", "line_r", 0.42,
-     "Novig NBA Team (11-13): \"prop + spread slips at a fitted r of 0.42 or better were above fair on 33 of 42 "
-     "quotes (median +2.0%); at 0.30 to 0.42, 8 of 45 (median -4.0%)\". Kalshi and Polymarket NBA Lines ask from 0.30."),
-    ("novig", "nhl", None, "nhl_game_r", 0.25,
-     "UNEXPLAINED: Novig NHL asks two of a game's lines from r 0.25 (its --line-r); Kalshi NHL from 0.15 "
-     "(--nhl-game-r). Both came the same day (12-7) with no word on why they differ."),
-    ("prophetx", "nhl", None, "nhl_game_r", 0.30,
-     "UNEXPLAINED: ProphetX NHL's game-line slips are Novig's builder (scan.nhl_game_candidates) run with ProphetX's "
-     "--line-r, 0.30; Novig asks them from 0.25, Kalshi from 0.15."),
     # --- the longest fair value
-    ("novig", None, None, "max_fair", 0.0,
-     "Novig (11-15): \"keep the NFL FVs we scan under +600 ... NFL only\": no cap on its other boards. Kalshi's +700 "
-     "(12-2) came later and was not put on Novig."),
-    ("novig", "nfl", None, "max_fair", 600.0,
-     "Novig NFL (11-15): \"keep the FVs we scan under +600\". Kalshi's NBA and NFL boards stop at +700 (12-2)."),
-    ("polymarket", None, None, "max_fair", 0.0,
-     "UNEXPLAINED: Polymarket's --max-fair is 0, no cap; Kalshi stops every NBA and NFL board at +700 (12-2). 12-2 "
-     "says +700 \"reach[es] its slips already (they are scan_kalshi.candidates')\", which the 0 stops. At 700 here only "
-     "the boards candidates() builds (nba3, nba, nbatri) would be cut: Polymarket's main() has no cut of its own."),
+    ("novig", "nba", None, "max_fair", 0.0,
+     "Novig NBA keeps no cap (11-15, the cap was \"NFL only\"; 12-8, Max moved Novig's NFL to +700 and left its NBA)."),
     # --- NBA floors
-    ("polymarket", None, None, "pts_floor", 0.0,
-     "UNEXPLAINED: no 10+ points floor on Polymarket (it set no --pts-floor, so candidates() read 0). Kalshi's is 30% "
-     "(12-2: \"limit players without 10+ points\"), and 12-2 says it reaches Polymarket's slips; it did not."),
+    ("novig", "nba", None, "pts_floor_line", 7,
+     "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
+    ("prophetx", "nba", None, "pts_floor_line", 7,
+     "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
     ("novig", None, None, "dd_min", 0.10,
      "UNEXPLAINED: Novig's double-double legs from 10% (--dd-leg, and up to 90%); Kalshi and Polymarket from 25% "
      "(12-2: \"For double double, raise floor as well\")."),
@@ -117,25 +119,19 @@ OVERRIDES = [
 # builders' (scan.cfb_candidates, soccer_candidates), whose limits are still constants in scan.py (CFB_MAX_FAIR,
 # ALT_P, SOCCER_DOG_MIN, ...), not in this table.
 SHOWN = {
-    "nba": ("leg_min", "hi", "stock_leg", "pr_leg", "dd_min", "min_r", "line_r", "pr_r", "stock_r", "tri_pts", "tri_r",
-            "max_fair", "pts_floor", "too_good"),
-    "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "max_fair", "too_good"),
+    "nba": ("game_r", "leg_min", "hi", "stock_leg", "pr_leg", "dd_min", "min_r", "line_r", "pr_r", "stock_r", "tri_pts", "tri_r",
+            "max_fair", "pts_floor", "pts_floor_line", "too_good"),
+    "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "game_r", "max_fair", "too_good"),
     "nhl": ("lo", "hi", "min_r", "line_r", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_two",
-            "nhl_game_r", "nhl_max_fair", "too_good"),
-    "cbb": ("too_good",), "cfb": ("too_good",), "soccer": ("too_good",),
+            "game_r", "nhl_max_fair", "too_good"),
+    "cbb": ("game_r", "too_good"), "cfb": ("game_r", "too_good"), "soccer": ("game_r", "too_good"),
 }
 
 ABSENT = [
-    ("prophetx", None, "max_fair", "No longest-fair cap: ProphetX NBA builds its own slips (scan_prophetx.candidates), which read "
-                                   "none, and ProphetX NFL runs Kalshi's builders but not the +700 cut in Kalshi's main()."),
-    ("prophetx", "nba", "pts_floor", "No 10+ points floor in ProphetX's own NBA builder."),
-    ("novig", "nba", "pts_floor", "No 10+ points floor on Novig's NBA builds."),
     ("novig", "nba", "leg_min", "No leg floor on Novig's NBA pairs (12-8: \"Novig's own boards (no floor but Steals + Blocks' 30%)\"); "
                                 "its Points + Rebounds slip has pr_leg."),
-    ("novig", "nhl", "nhl_max_fair", "No longest-fair cap on Novig NHL; Kalshi and ProphetX NHL stop at +1000."),
-    ("novig", None, "too_good", "No check of a price over 100% EV; Kalshi and Polymarket mark such a row "
-                                "(Max, 12-4: \"Don't drop any over 100%. Fix that in scanner\")."),
-    ("prophetx", None, "too_good", "No check of a price over 100% EV (as Novig)."),
+    ("novig", "nhl", "per_pair", "Novig NHL caps teammates' slips per skater by r (--per 3), not per pair; Kalshi's own "
+                                 "r, line share, 15 games, 2+ points at 25% and +1000 apply there since 12-8."),
 ]
 
 

@@ -6,11 +6,13 @@ Each check needs no network and no real key, and ends on the line given. Run the
 ```bash
 # The slip builders (scan_kalshi's) run as Kalshi, Polymarket and ProphetX off frozen books and data
 # (scripts/fixtures/builders), every slip held to golden.json. --update rewrites it when a change is meant.
+# It also asserts Max's shape (12-8): the underdog's moneyline with the Under on kalshi:nbagame, at r under 0.10.
 # Expected final line: "ALL BUILDERS SNAPSHOT CHECKS PASS"
 python3 scripts/builders_snapshot_check.py
 
 # The slip rules (rules.py): every book's main() hands its builders the rule values it did before they moved to
-# rules.py (each board, frozen in the check), a command-line value still wins, and every override has a reason
+# rules.py, with Max's 12-8 decisions applied (each board, frozen in the check; DECIDED says what changed), the
+# constants (scan.NBA_SHAPE_R, scan_kalshi.NFL_Q1_MIN_R, scan.TOO_GOOD), a command-line value still wins, and every override has a reason
 # (the UNEXPLAINED ones are listed). No network. Expected final line: "ALL RULES CHECKS PASS"
 python3 scripts/rules_check.py
 

@@ -30,12 +30,12 @@ def row(t, bid, ask):
 T = json.load(open(K.NFL_Q1_DATA))
 P = T.get("pairs") or {}
 ok(0.7 <= T["r"] <= 0.9 and T["games"] >= 1000, f"the data file's r {T['r']} over {T['games']} games")
-asked = {k: v for k, v in P.items() if K.NFL_Q1_MIN_R <= v <= K.NFL_Q1_MAX_R}
+asked = {k: v for k, v in P.items() if K.nflq1_floor(k) <= v <= K.NFL_Q1_MAX_R}
 ok(len(asked) >= 60 and all(k in P for k in ("q1win+ftd", "h1cov+h1tt", "ftd+h1tt", "q2win+h1win", "q4tot+h2tot", "h2tt+tt")),
-   f"the data file: {len(P)} pairs, {len(asked)} asked (0.30 to 0.90), the screenshots' among them")
+   f"the data file: {len(P)} pairs, {len(asked)} asked (two lines from 0, with a team prop from 0.30, to 0.90; Max 12-8), the screenshots' among them")
 ok(P["tt+tds"] > K.NFL_Q1_MAX_R and all(P.get(f"{p}win+{p}cov") is None for p in K.NFL_Q1_PERIODS),
    "not asked: team TDs with team points (the same bet), a winner with its own spread (not fitted)")
-ok(all(v < K.NFL_Q1_MIN_R for k, v in P.items() if "fgs" in k), "field goals pair with nothing at 0.30")
+ok(K.NFL_Q1_MIN_R == 0 and K.NFL_Q1_PROP_R == 0.30 and all(v < K.nflq1_floor(k) for k, v in P.items() if "fgs" in k), "field goals pair with nothing at 0.30")
 
 a = types.SimpleNamespace(kalshi_spread=0.05, max_spread=0.04, max=None, before=None)
 G = "26DEC07DALSEA"

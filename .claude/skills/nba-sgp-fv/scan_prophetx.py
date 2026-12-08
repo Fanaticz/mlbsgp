@@ -733,6 +733,21 @@ def unders(rows, a):
     return out
 
 
+def pts_short(a, p, nv_rows, kal_rows, L):
+    """Whether his chance of 7+ points is under --pts-floor (rules.py; Max, 12-8: "Novig and px, use 7"): then no slip
+    on him, teammates' included. The 7+ line (6.5) priced as pick_leg prices a line, off Novig's, Kalshi's and
+    Polymarket's books on it (scan.two_books); where none does, shifted from his points leg (pick_leg's, the line
+    nearest even money) and held inside Novig's 6.5 book (scan.floor_chance). With neither, no floor for him."""
+    line = a.pts_floor_line - 0.5
+    n = next((r for r in nv_rows if r["line"] == line), None)
+    k = next((r for r in kal_rows if r["line"] == line), None)
+    b = scan.two_books(n, k["bid"] if k else None, k["ask"] if k else None, a.max_spread, ksize=k.get("size") if k else None,
+                       who=(p["name"], "pts", line), kname="kalshi", sport="nba")
+    got = scan.floor_chance(p, a.pts_floor_line, b[0] if b else None, (L["line"], L["p"]) if L else None,
+                            (n or {}).get("bid"), (n or {}).get("ask"))
+    return got is not None and got < a.pts_floor - 1e-9
+
+
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -749,11 +764,14 @@ def candidates(a):
         if not p:
             continue
         _, nv = novig.ladder(markets, p["name"])
-        legs = {}
+        legs, picked = {}, {}
         for stat, rows in info["lines"].items():
             L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread, p["name"])
+            picked[stat] = L
             if L and a.leg_min - 1e-9 <= L["p"] <= a.hi:
                 legs[stat] = L
+        if getattr(a, "pts_floor", 0) and pts_short(a, p, nv.get("pts", []), ((kprops.get(nm) or {}).get("stats") or {}).get("pts", []), picked.get("pts")):
+            continue
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, event=info["event"], p=p, info=info):
             j = sgp.joint(r, la["p"], lb["p"])
@@ -804,6 +822,9 @@ def candidates(a):
     nested.sort(key=lambda c: (c["starts"], c["player"]))
     # The Unders have an allowance of their own, --max again, so the Overs asked are the ones asked before (12-7)
     under = unders(out, a)
+    # The longest fair value, +700, before the cut at --max, as scan_kalshi.candidates cuts it (Max, 12-8: "+700 works")
+    max_fair = getattr(a, "max_fair", 0)
+    out, under, nested = kal.cut_long(out, max_fair), kal.cut_long(under, max_fair), kal.cut_long(nested, max_fair)
     out = (out[:a.max] if a.max else out) + (under[:a.max] if a.max else under) + (nested[:a.nest_max] if a.nest_max else nested)
     return out, d
 
@@ -950,7 +971,8 @@ def finish(c, got, a):
     ol = c.pop("offer_list", None)
     if ol:
         c["quotes"] = [[round(slip_x(1 / sgp.prob(o), a.fee), 4), round(sz, 2)] for o, sz in ol]
-    return c
+    # Over 100% EV: kept, marked as Kalshi's and Polymarket's rows are (Max, 12-8: "sure"; scan.flag_too_good)
+    return scan.flag_too_good(c, "ProphetX")
 
 
 def game_candidates(a, cap=None):
@@ -1048,7 +1070,13 @@ GAME_MAX = 200   # game-line slips a pass asks (beside the prop slips' --max)
 
 
 # The options whose default is rules.py's
-RULE_OPTS = ("min_r", "leg_min", "lo", "hi", "line_r", "nhl_game_r")
+RULE_OPTS = dict({k: k for k in ("min_r", "leg_min", "lo", "hi", "line_r", "max_fair", "pts_floor", "pts_floor_line")}, nhl_game_r="game_r")
+
+
+def cut_long(a, cs):
+    """The NBA and NFL slips at +--max-fair or shorter, as Kalshi's main cuts its boards (scan_kalshi.cut_long; Max,
+    12-8: "+700 works"). After the builders, so a ↻ (requote, which calls them) still finds a slip it priced."""
+    return kal.cut_long(cs, a.max_fair)
 
 
 def main():
@@ -1063,6 +1091,9 @@ def main():
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
     ap.add_argument("--min-r", type=float, default=None, help="smallest r for a pair other than Points + Threes")
+    ap.add_argument("--pts-floor", type=float, default=None, help="NBA: no slip on a player whose chance of --pts-floor-line+ points is under this (0: no floor; 30%%)")
+    ap.add_argument("--pts-floor-line", type=int, default=None, help="NBA: the points --pts-floor is the chance of (7: 7+)")
+    ap.add_argument("--max-fair", type=float, default=None, help="NBA, NFL: the longest fair value a slip is asked at, American (0: no limit; +700, as Kalshi)")
     # 30%, as on Kalshi and Polymarket (Max, 12-8: "Use 30% across the board"); it was 15%. The top stays 85% (--hi):
     # it used to be 1 less the floor, and 70% would drop legs the other two books keep.
     ap.add_argument("--leg-min", type=float, default=None, help="NBA: every leg of a slip has a fair value of at least this (and at most --hi)")
@@ -1105,6 +1136,8 @@ def main():
     nba = not (nfl or nhl or cfb)
     if nba and not a.no_games:
         cands += game_candidates(a)
+    if nba or nfl:   # the longest fair value (+700), every NBA and NFL slip, as on Kalshi's boards
+        cands = cut_long(a, cands)
     if nhl and not a.no_games:   # the game's lines with each other (12-7), after the linemates' slips
         try:
             cands += px_nhl_game_candidates(a)

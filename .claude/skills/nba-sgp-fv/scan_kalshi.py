@@ -953,9 +953,18 @@ NFL_Q1_CODE = {"JAC": "JAX", "WAS": "WSH", "LA": "LAR"}   # either book's team c
 # The pairs asked are the data file's (scripts/nfl_q1_td_correlations.py, `pairs`) at r NFL_Q1_MIN_R up to
 # NFL_Q1_MAX_R: the same team's two legs (each for that team: it wins, covers, goes Over, scores first; two of its own
 # lines also Under + Under), and the game's totals with each other or with a team's line, Over + Over and Under +
-# Under. A period's winner with its own spread (one bet) is not fitted; a total with a team winning (r about 0) falls
-# under the floor; team touchdowns with team points (0.94) is over the ceiling, the same bet twice.
-NFL_Q1_MIN_R, NFL_Q1_MAX_R = 0.30, 0.90
+# Under. A period's winner with its own spread (one bet) is not fitted; team touchdowns with team points (0.94) is over
+# the ceiling, the same bet twice. The floor is rules.py's game_r, 0 since 12-8 (Max: "Just don't want to miss plays
+# like this where correlation is .04 or something but priced way off"): it was 0.30, under which a total with a team
+# winning (r about 0) fell. A pair measured under 0 is still not asked. A pair with one of a team's props (NFL_Q1_PROPS:
+# touchdowns, yards, field goals) is a prop with a game line, asked from line_r (0.30) as on every other board.
+NFL_Q1_MIN_R, NFL_Q1_MAX_R = rules.get(None, "nfl", "game_r"), 0.90
+NFL_Q1_PROPS, NFL_Q1_PROP_R = ("tds", "oyds", "fgs"), rules.get(None, "nfl", "line_r")
+
+
+def nflq1_floor(k):
+    """The least r the pair kind k ("q1win+ftd") is asked at: game_r for two game lines, line_r with a team prop."""
+    return NFL_Q1_PROP_R if any(x in NFL_Q1_PROPS for x in k.split("+")) else NFL_Q1_MIN_R
 NFL_Q1_PER_GAME = 40   # slips a game, the most lift first: a pass reaches more games before the board's cap
 NFL_Q1_BAND = (0.30, 0.70)   # a spread or total leg is the line nearest even money inside this
 
@@ -1092,8 +1101,8 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
 
     Each pair's r is nflverse's, over every game since 2016 (scripts/nfl_q1_td_correlations.py, `pairs`): the rows
     grouped by the closing spread and total, and a spread or points leg cut at the line nearest even money in its
-    group, the line a leg here is read at. A pair under NFL_Q1_MIN_R, or one the data file has no r for, is not
-    asked. A tied quarter or half loses a winner leg; a defensive or return touchdown is its team's.
+    group, the line a leg here is read at. A pair under its floor (nflq1_floor: NFL_Q1_MIN_R for two game lines,
+    NFL_Q1_PROP_R with a team's props), or one the data file has no r for, is not asked. A tied quarter or half loses a winner leg; a defensive or return touchdown is its team's.
 
     Each leg's fair value is the exchanges' own (q1_price): no sharp book posts these markets two-way. Kalshi's and
     Polymarket's books on it, each devigged worst case, averaged where both are tight. rows, other_rows, books: this
@@ -1101,7 +1110,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
     T = json.load(open(NFL_Q1_DATA))
     R = dict(T.get("pairs") or {})
     R.setdefault("q1win+ftd", T.get("r"))
-    R = {k: r for k, r in R.items() if r is not None and NFL_Q1_MIN_R <= r <= NFL_Q1_MAX_R and k.count("+") == 1}
+    R = {k: r for k, r in R.items() if r is not None and nflq1_floor(k) <= r <= NFL_Q1_MAX_R and k.count("+") == 1}
     tot_pairs = [tuple(k.split("+")) for k in R if any(x in NFL_Q1_TOTAL for x in k.split("+"))]
     team_pairs = [tuple(k.split("+")) for k in R if not any(x in NFL_Q1_TOTAL for x in k.split("+"))]
     games = (rows or nfl_q1_rows)(a)
@@ -1727,16 +1736,17 @@ def pts_main(info, rows):
     return scan.main_line(nvp)["line"] if nvp else min(mids)[1] if mids else None
 
 
-def ten_plus(info, opts, rank):
-    """His chance of 10+ points, for --pts-floor: his own 10+ leg's fair value, else the middle of Kalshi's
-    10+ book, else by his main line (10+ is not listed for a high scorer). 0 with no points line at all."""
+def ten_plus(info, opts, rank, n=10):
+    """His chance of n+ points (10+: --pts-floor-line), for --pts-floor: his own n+ leg's fair value, else the middle
+    of the book's n+ book, else by his main line (10+ is not listed for a high scorer). 0 with no points line at all."""
+    line = n - 0.5
     for o in opts.get("pts", []):
-        if o["line"] == 9.5:
+        if o["line"] == line:
             return o["p"]
     for k in info["stats"].get("pts", []):
-        if k["line"] == 9.5 and 0 < k["bid"] < k["ask"] < 1:
+        if k["line"] == line and 0 < k["bid"] < k["ask"] < 1:
             return (k["bid"] + k["ask"]) / 2
-    return 1.0 if rank is not None and rank >= 9.5 else 0.0
+    return 1.0 if rank is not None and rank >= line else 0.0
 
 
 def nba_under_leg(L):
@@ -1848,7 +1858,7 @@ def candidates(a):
         # No slip on a player whose 10+ points is under --pts-floor (Max, 12-2: limit players without 10+ points,
         # those are heavy bench players; Stewart, 10+ at about 40% on a main line near 8.5, stays).
         rank = pts_main(info, rows)
-        if getattr(a, "pts_floor", 0) and ten_plus(info, opts, rank) < a.pts_floor - 1e-9:
+        if getattr(a, "pts_floor", 0) and ten_plus(info, opts, rank, getattr(a, "pts_floor_line", 10)) < a.pts_floor - 1e-9:
             continue
 
         # His 10+ chances and his stats' r's with each other, once: what his double-double slips are priced
@@ -2789,8 +2799,9 @@ def nhlline_candidates(a):
     moneyline, its puck line (-1.5, or the other team's +1.5 where they go the other way) or the game total, on
     the side that goes with it, at the role r of nhl_line_correlations.json (forwards and defencemen by ice
     time) where it is --line-r or more: his --per best. And the game's lines with each other at the measured r
-    ("lines": a team -1.5 with the Over runs +0.17, so --nhl-game-r 0.15; the moneyline with the total is about
-    0 and is not asked). Legs on the line nearest even money of each kind, inside --lo to --hi; skater legs as
+    ("lines": a team -1.5 with the Over runs +0.17) at --nhl-game-r, 0 since 12-8: every pairing whose sides go
+    together, however weakly (Max: "Just don't want to miss plays like this where correlation is .04"); the game's
+    NHL_GAME_PER with the most lift. Legs on the line nearest even money of each kind, inside --lo to --hi; skater legs as
     nhl_candidates prices them (pick_leg)."""
     import sharp
     sharp.ON = False
@@ -3250,27 +3261,25 @@ def soccer_candidates(a):
     return (out[:a.max] if a.max else out), {"generated_at": scan.SOCCER_R.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())}
 
 
-TOO_GOOD = rules.get(None, None, "too_good")   # 1.0: a slip Kalshi's makers price at over twice our fair payout: their fair value says ours is wrong (too_good)
+def cut_long(cs, max_fair):
+    """The slips whose fair value is +max_fair or shorter (0 or None: all of them). Every NBA and NFL board of every
+    book that asks for a price (Max, 12-2: "Cut down on +700 FVs"; 12-8, for Polymarket and ProphetX: "+700 works")."""
+    if not max_fair:
+        return cs
+    return [c for c in cs if c["j"] >= 100 / (max_fair + 100) - 1e-9]
+
+
+# A price over twice our fair payout (scan.TOO_GOOD, 1.0): scan.py has the rule now, as Novig's and ProphetX's rows are
+# marked too (Max, 12-8: "sure"). The Bet button here still refuses such a slip (place); Novig and ProphetX have none.
+TOO_GOOD = scan.TOO_GOOD
 
 
 def too_good(ev, x):
-    """Why a slip is not shown or bought when Kalshi's answer is more than TOO_GOOD above fair, else
-    None. A maker's quote is Kalshi's own fair value for the combo: 11-29, 15.14x on a slip we had
-    at 3.28x was the makers pricing another game, not a +361% play. On every Kalshi board."""
-    if ev > TOO_GOOD:
-        return f"not a play: Kalshi pays {x:.2f}x, {ev:+.0%} against our fair value. Its makers price this slip so far from ours that our fair value is wrong"
-    return None
+    return scan.too_good(ev, x)
 
 
 def flag_too_good(c, book="Kalshi"):
-    """A slip over TOO_GOOD stays on the board (Max, 12-4: "Don't drop any over 100%. Fix that in scanner"), marked
-    with why it may be a wrong fair value (row["too_good"]; the page shows a warning). The Bet button still refuses it."""
-    why = too_good(c["ev"], c["slip_x"])
-    if why:
-        c["too_good"] = why.replace("Kalshi", book).replace("not a play: ", "Check before betting: ").replace("our fair value is wrong", "our fair value may be wrong")
-    else:
-        c.pop("too_good", None)
-    return c
+    return scan.flag_too_good(c, book)
 
 
 OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and ask is not that market's (kalshi_check)
@@ -4590,8 +4599,9 @@ def settled_legs(rows):
 
 
 # The options whose default is rules.py's (scan_polymarket and scan_prophetx read the same rules for their own book).
-RULE_OPTS = ("leg_min", "max_fair", "pts_floor", "min_r", "stock_r", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair",
-             "nhl_game_r", "nhl_two", "nhl_max_fair", "tri_pts", "tri_r", "line_r", "dd_min", "lo", "hi")
+RULE_OPTS = dict({k: k for k in ("leg_min", "max_fair", "pts_floor", "pts_floor_line", "min_r", "stock_r", "mate_r", "nhl_own", "mate_games",
+                                   "line_share", "per_pair", "nhl_two", "nhl_max_fair", "tri_pts", "tri_r", "line_r", "dd_min", "lo", "hi")},
+                 nhl_game_r="game_r")   # two of a game's lines: rules.py's game_r
 
 
 def main():
@@ -4626,6 +4636,7 @@ def main():
     ap.add_argument("--max-fair", type=float, default=None,
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +700 since 12-2 (Max: cut down on +700 FVs), "
                          "+1000 from 12-1 (remove long shots), no limit from --leg-min until then")
+    ap.add_argument("--pts-floor-line", type=int, default=None, help="nba, nba3, nbatri: the points --pts-floor is the chance of (10: 10+)")
     ap.add_argument("--pts-floor", type=float, default=None,
                     help="nba, nba3, nbatri: no slip on a player whose chance of 10+ points is under this (0: no floor)")
     # On again since 12-7 (Max, with 25,000 combos a week across the keys: "do it"); off from 12-2 to 12-7.
@@ -4647,7 +4658,7 @@ def main():
     ap.add_argument("--per-pair", type=int, default=None, help="nhl: slips asked a pair of teammates, the most lift first")
     ap.add_argument("--no-nhl-lines", dest="nhl_lines", action="store_false",
                     help="nhl: the teammates' slips only, no game lines (nhlline_candidates)")
-    ap.add_argument("--nhl-game-r", type=float, default=None, help="nhl: smallest r of two game lines (a team -1.5 with the Over: +0.17)")
+    ap.add_argument("--nhl-game-r", type=float, default=None, help="nhl: smallest r of two game lines (0: any pair whose sides go together; 0.15 until 12-8)")
     ap.add_argument("--nhl-line-max", type=int, default=80, help="nhl: game-line slips a pass at most (0: all)")
     ap.add_argument("--nhl-two", type=float, default=None, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
     ap.add_argument("--nhl-max-fair", type=float, default=None, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
@@ -4833,8 +4844,8 @@ def main():
         cands, d, boards = [], None, []
         for lg in group or (a.league,):
             cs, d = build(board_args(lg) if group else a)
-            if lg.startswith(("nba", "nfl")) and a.max_fair:   # every NBA and NFL board (Max, 12-1: the same cutoff for the NFL); candidates() cuts its own
-                cs = [c for c in cs if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
+            if lg.startswith(("nba", "nfl")):   # every NBA and NFL board (Max, 12-1: the same cutoff for the NFL); candidates() cuts its own
+                cs = cut_long(cs, a.max_fair)
             if group and a.league in ONE_BOARD:
                 for c in cs:
                     nba_builds.tag(c)

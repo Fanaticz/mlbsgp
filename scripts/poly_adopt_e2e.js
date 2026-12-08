@@ -23,7 +23,7 @@ const U = n => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
 const nvRow = (key, player, side, n) => ({ key, type: 'row', player, team: 'MEM', label: `10+ PTS · 10+ REB`, j: 0.143, fair_x: 7, r: 0.42,
   slip_x: 8.4, ev: 0.2, qk: 0.7, wager: 175, at: now / 1000, starts,
   legs: [{ id: U(n), stat: 'pts', line: 9.5, side, p: 0.415, fair: 141, text: '10+ PTS' },
-         { id: U(n + 1), stat: 'reb', line: 9.5, side, p: 0.22, fair: 354, text: '10+ REB' }] });
+         { id: U(n + 1), stat: 'reb', line: 9.5, side, p: 0.31, fair: 223, text: '10+ REB' }] });
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
   'nba:0': { started: now, finished: now, total: 2, done: 2, rows: [nvRow('edey', 'Zach Edey', 'over', 1), nvRow('under1', 'Pat Under', 'under', 3)] } }));
 const books = legs => JSON.stringify({ books: { polymarket: { x: 8.51, at: now / 1000, url: 'https://polymarket.us/sports/nba/nba-mem-det-2026-12-05', legs } } });

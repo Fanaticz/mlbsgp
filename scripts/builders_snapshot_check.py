@@ -70,11 +70,16 @@ NBA = [("Jalen Johnson", "ATL", {"pts": (21.5, 6.5), "reb": (10.0, 3.2), "ast": 
        ("Dyson Daniels", "ATL", {"pts": (12.5, 5.0), "reb": (6.6, 2.5), "ast": (5.2, 2.2), "tpm": (0.6, 0.7)}, 0.12),
        ("Jayson Tatum", "BOS", {"pts": (26.0, 7.0), "reb": (8.5, 3.0), "ast": (6.0, 2.5), "tpm": (3.2, 1.6)}, 0.33),
        ("Derrick White", "BOS", {"pts": (16.0, 5.5), "reb": (4.3, 2.0), "ast": (5.0, 2.2), "tpm": (3.0, 1.5)}, 0.05),
-       ("Payton Pritchard", "BOS", {"pts": (15.4, 5.5), "reb": (3.8, 1.8), "ast": (4.3, 2.0), "tpm": (2.9, 1.5)}, 0.03)]
+       ("Payton Pritchard", "BOS", {"pts": (15.4, 5.5), "reb": (3.8, 1.8), "ast": (4.3, 2.0), "tpm": (2.9, 1.5)}, 0.03),
+       # A bench big tonight: 7+ points about 28%, 10+ about 5%. Under the points floor on every book (rules.py: 30% of
+       # 10+ on Kalshi and Polymarket, of 7+ on Novig and ProphetX; Max, 12-8: "Novig and px, use 7"), so no slip of
+       # his own, while his rebounds alone make legs. His steals and blocks slips are not held to it (as on Kalshi).
+       ("Neemias Queta", "BOS", {"pts": (5.0, 2.6), "reb": (6.5, 2.6), "ast": (1.4, 1.1), "tpm": (0.3, 0.5)}, 0.04)]
 # steals, blocks (and the two together): his mean and sd
 STOCKS = {"Jalen Johnson": {"stl": (1.3, 1.0), "blk": (0.8, 0.8)}, "CJ McCollum": {"stl": (1.0, 0.9), "blk": (0.3, 0.5)},
           "Dyson Daniels": {"stl": (2.6, 1.4), "blk": (0.6, 0.7)}, "Jayson Tatum": {"stl": (1.1, 0.9), "blk": (0.6, 0.7)},
-          "Derrick White": {"stl": (1.0, 0.9), "blk": (1.1, 0.9)}, "Payton Pritchard": {"stl": (0.9, 0.8), "blk": (0.1, 0.3)}}
+          "Derrick White": {"stl": (1.0, 0.9), "blk": (1.1, 0.9)}, "Payton Pritchard": {"stl": (0.9, 0.8), "blk": (0.1, 0.3)},
+          "Neemias Queta": {"stl": (0.5, 0.6), "blk": (1.2, 1.0)}}
 COMBOS = {"pra": ("pts", "reb", "ast"), "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
 NBA_MILES = {"pts": (9.5, 14.5, 19.5, 24.5, 29.5, 34.5), "reb": (3.5, 5.5, 7.5, 9.5, 11.5, 13.5),
              "ast": (1.5, 3.5, 5.5, 7.5, 9.5), "tpm": (0.5, 1.5, 2.5, 3.5, 4.5)}
@@ -649,6 +654,14 @@ def child(book, board, more=()):
                     got.extend(r[0] if isinstance(r, tuple) else r)
                     return r
                 setattr(X, name, spy)
+            real_cut = X.cut_long
+
+            def cut_spy(a, cs):   # main's cut after the builders (+700, as Kalshi's main): what it drops is dropped here too
+                r = real_cut(a, cs)
+                kept, asked = {id(c) for c in r}, {id(c) for c in cs}
+                got[:] = [c for c in got if id(c) in kept or id(c) not in asked]
+                return r
+            X.cut_long = cut_spy
             sys.argv = ["scan_prophetx.py", "--dry", "--league", board] + list(more)
             X.main()
     finally:
@@ -782,6 +795,16 @@ def main():
         print(f"\nwrote {os.path.relpath(GOLDEN, ROOT)}: {sum(len(v['rows']) for v in golden.values())} slips in {len(golden)} runs ({time.time() - t0:.1f}s)")
         return 0
     bad = compare({k: v for k, v in golden.items() if k in now}, now)
+    # Max's play (12-8): Kalshi's "BKN moneyline, Under 224.5 · 4.93x · +12.0%", the underdog's moneyline with the game
+    # total Under at a small r (+0.07 in the data): "Just don't want to miss plays like this where correlation is .04 or
+    # something but priced way off". Two game lines have no r floor (rules.py game_r), so the slate's (ATL, the
+    # underdog, with the Under) is on Kalshi's NBA game-line board.
+    if "kalshi:nbagame" in now:
+        dog = [r for r in now["kalshi:nbagame"]["rows"] if r.get("shape") == "dog_ml+under" and r["label"].startswith("ATL moneyline · Under")]
+        if not dog or not all(0 <= r["r"] < 0.10 for r in dog):
+            bad.append("kalshi:nbagame: no slip of the underdog's moneyline with the Under at a small r (Max's play, 12-8)")
+        else:
+            print(f"  Max's shape (12-8) is on kalshi:nbagame: {dog[0]['label']} at r {dog[0]['r']:+.3f}")
     if bad:
         print("\n" + "\n".join(bad[:60]) + (f"\n... {len(bad) - 60} more lines" if len(bad) > 60 else ""))
         print(f"\nBUILDERS SNAPSHOT CHECK FAILED: {sum(1 for x in bad if not x.startswith('    '))} differences ({time.time() - t0:.1f}s). "

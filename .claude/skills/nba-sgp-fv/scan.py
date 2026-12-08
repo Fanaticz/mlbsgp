@@ -614,7 +614,7 @@ def nhl_game_candidates(a):
     measures about 0 and is not asked. A moneyline with a puck line is not asked either: Novig refuses it
     ("Invalid parlay combination", 12-7). Each leg off Novig's book (two_way), the two lines of each kind nearest
     even money; a game's NHL_GAME_PER slips with the most lift over unrelated legs. The r is a.nhl_game_r where the
-    scan has one (rules.py), else --line-r as before."""
+    scan has one (rules.py's game_r, 0 since 12-8: every pairing whose sides go together), else --line-r as before."""
     min_r = getattr(a, "nhl_game_r", None)
     min_r = a.line_r if min_r is None else min_r
     T = json.load(open(NHL_LINES))
@@ -738,7 +738,14 @@ def nhl_mate_candidates(markets, d, a):
     other's points or shots, wherever r is at least --mate-r. Linemates'
     points run 0.3 to 0.4; a skater's shots say nothing about a teammate's
     points (r about 0), so the shots slips fall under the cut. Each skater
-    leads at most --per slips, highest r first."""
+    leads at most --per slips, highest r first.
+    Kalshi NHL's tests on the same pair since 12-8 (Max, asked whether Novig's teammates get Kalshi's rules: "whatever
+    you think"; scan_kalshi.nhl_candidates): --mate-games games together (15) in the teammates file, --line-share of
+    the lighter one's 5-on-5 minutes on one line or pair (scan_kalshi.nhl_together), the pair's own r on their games
+    --nhl-own or more (0.25; a pair with none, priced off the positions' average before, is not asked), a 2+ points
+    leg at --nhl-two or more (25%), and no slip longer than --nhl-max-fair (+1000). Each test is skipped where the
+    scan has no such option (rules.py fills them)."""
+    import scan_kalshi
     M = json.load(open(NHL_MATES))
     find = nhl_find(d)
     sides = {}   # (event, team) -> [(skater, main lines, starts)]
@@ -780,13 +787,28 @@ def nhl_mate_candidates(markets, d, a):
                 tline = (nhl_tonight.line_of(pa.get("team_abbr"), pa["name"], pb["name"])
                          if getattr(a, "tonight", True) and tn is not None else None)
                 tnames = nhl_tonight.line_names(pa.get("team_abbr"), pa["name"], pb["name"]) if tline else []
+                # Kalshi NHL's tests on the pair (12-8): games together and one line for --line-share of 5-on-5
+                pair = M["pairs"].get(f"{pa['key']}>{pb['key']}") or {}
+                if getattr(a, "mate_games", None) and pair.get("n", 0) < a.mate_games:
+                    continue
+                if getattr(a, "line_share", None) is not None and not scan_kalshi.nhl_together(pair, a)[0]:
+                    continue
                 for x, y in NHL_MATE_KINDS:
                     if x not in ma or y not in mb or (x == y and k < i):
+                        continue
+                    # their own r on their games at these lines (the file's [shrunk, own, ...]) at --nhl-own or more
+                    own = (pair.get(f"{x}_{y}") or {}).get(f"{ma[x]['line']}|{mb[y]['line']}")
+                    if getattr(a, "nhl_own", None) is not None and (not own or own[1] < a.nhl_own):
+                        continue
+                    # a 2+ points leg (a main line of 1.5) for the high scorers only, as on Kalshi
+                    if getattr(a, "nhl_two", None) and any(m[s_]["line"] > 1 and m[s_]["fo"] < a.nhl_two for m, s_ in ((ma, x), (mb, y))):
                         continue
                     r, n, rnote = nhl_mate_r(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"], tonight=getattr(a, "tonight", True))
                     if r is None or r < a.mate_r:
                         continue
                     la, lb = leg(x, ma[x], 1), leg(y, mb[y], 1)
+                    if getattr(a, "nhl_max_fair", None) and sgp.joint(r, la["p"], lb["p"]) < 100 / (a.nhl_max_fair + 100) - 1e-9:
+                        continue   # long shots: the r's least sure there (Kalshi NHL's +1000)
                     # both skaters named (Max, 12-4, Compare's "Holloway 1+ AST · 1+ G": Snuggerud's goal read as
                     # Holloway's own once the page put the named leg first), as Kalshi's NHL rows are
                     la["text"], lb["text"] = f"{pa['name'].split()[-1]} {leg_text(la)}", f"{pb['name'].split()[-1]} {leg_text(lb)}"
@@ -857,6 +879,26 @@ def shifted(p, stat, row, main):
     if book_text:
         out["books"] = book_text   # shown in the open row: "FD +600"
     return out
+
+
+def floor_chance(p, n, book, main, bid=None, ask=None):
+    """His chance of n+ points for the points floor (rules.py pts_floor, pts_floor_line; Max, 12-8: "I don't mind
+    bench players. 10 points for Kalshi is fine. Novig and px, use 7"). book: the n+ line's own fair value off the
+    books, None where none prices it. Then it is shifted from main, (line, fair value) of his points leg nearest even
+    money, by price.leg_prob (as a Ladder leg is), and held inside the n+ line's own bid and ask where it has them.
+    None with neither: no floor for him (as on Kalshi, where a high scorer has no 10+ listed)."""
+    if book is not None:
+        return book
+    if not main:
+        return None
+    line = n - 0.5
+    if main[0] == line:
+        return main[1]
+    try:
+        po = price.leg_prob(p, {"stat": "pts", "side": 1, "line": line, "from": main[0], "p_over": main[1], "over": None, "under": None})[0]
+    except (ValueError, ZeroDivisionError, OverflowError, KeyError, TypeError):
+        return None
+    return inside(po, bid, ask)
 
 
 def big(p):
@@ -2444,7 +2486,10 @@ def nba_pick(g, k):
     return min(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if v else None
 
 
-NBA_SHAPE_R = 0.30   # a game-line shape in the data is asked where its measured r is at least this (and every NBA_GAME_SHAPES)
+# A game-line shape in the data is asked where its measured r is at least this (and every NBA_GAME_SHAPES): rules.py's
+# game_r, 0 since 12-8 (Max: "Just don't want to miss plays like this where correlation is .04 or something but priced
+# way off"; his was Kalshi's BKN moneyline with the Under, r +0.07). It was 0.30. Every book's NBA game-line board.
+NBA_SHAPE_R = rules.get(None, "nba", "game_r")
 
 
 def nba_shape_legs(shape):
@@ -2471,7 +2516,7 @@ def nba_shape_legs(shape):
 
 
 def nba_shapes(T):
-    """[(shape, legs)]: NBA_GAME_SHAPES, and every other shape the data measures at r NBA_SHAPE_R or more (Max, 12-4:
+    """[(shape, legs)]: NBA_GAME_SHAPES, and every other shape the data measures at r NBA_SHAPE_R (0) or more (Max, 12-4:
     "We have 20,000 scans a week now so we can look for more. Wider net"): a team's total with its cover, moneyline or
     the other team's, the first half's with the game's."""
     out, seen = list(NBA_GAME_SHAPES), {s for s, _ in NBA_GAME_SHAPES}
@@ -2703,6 +2748,17 @@ def candidates(markets, d, by, a):
             if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
                 del main[s]
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
+        # No slip on a player whose chance of 7+ points is under --pts-floor (rules.py; Max, 12-8: "Novig and px, use
+        # 7"): Novig's own book on 6.5 where tight, else shifted from his points main line, held inside 6.5's book.
+        # He is left out of every build here, teammates and three-leg slips too (ctx), as on Kalshi's board.
+        if getattr(a, "pts_floor", 0):
+            line = a.pts_floor_line - 0.5
+            row = next((r for r in rows.get("pts", []) if r["line"] == line), None)
+            got = floor_chance(p, a.pts_floor_line, row["fo"] if row and usable(row, a.max_spread) else None,
+                               (main["pts"]["line"], main["pts"]["fo"]) if "pts" in main else None,
+                               (row or {}).get("bid"), (row or {}).get("ask"))
+            if got is not None and got < a.pts_floor - 1e-9:
+                continue
         ctx[p["athlete_id"]] = (p, main, starts)
 
         def combo(tier, r, la, lb):
@@ -3219,8 +3275,32 @@ class Pace:
         return
 
 
+TOO_GOOD = rules.get(None, None, "too_good")   # 1.0: a slip the makers price at over twice our fair payout: their fair value says ours is wrong (too_good)
+
+
+def too_good(ev, x, book="Kalshi"):
+    """Why a slip is not shown or bought when the book's answer is more than TOO_GOOD above fair, else
+    None. A maker's quote is the book's own fair value for the combo: 11-29, 15.14x on a slip we had
+    at 3.28x was Kalshi's makers pricing another game, not a +361% play. On every board of every book (12-8)."""
+    if ev > TOO_GOOD:
+        return f"not a play: {book} pays {x:.2f}x, {ev:+.0%} against our fair value. Its makers price this slip so far from ours that our fair value is wrong"
+    return None
+
+
+def flag_too_good(c, book="Kalshi"):
+    """A slip over TOO_GOOD stays on the board (Max, 12-4: "Don't drop any over 100%. Fix that in scanner"), marked
+    with why it may be a wrong fair value (row["too_good"]; the scan page shows a warning, ‼). Kalshi's Bet button still
+    refuses it. Every book's rows since 12-8 (Max, asked about Novig and ProphetX: "sure")."""
+    why = too_good(c["ev"], c["slip_x"], book)
+    if why:
+        c["too_good"] = why.replace("not a play: ", "Check before betting: ").replace("our fair value is wrong", "our fair value may be wrong")
+    else:
+        c.pop("too_good", None)
+    return c
+
+
 def finish(c, quote, unit, kelly):
-    """Add the slip price, EV and stake to a quoted combo."""
+    """Add the slip price, EV and stake to a quoted combo (and the mark of a price over 100% EV: flag_too_good)."""
     fair = sgp.american(c["j"])
     p, slip = sgp.prob(fair), novig.slip_multiplier(quote)   # EV at the FV as shown
     b = slip - 1
@@ -3230,7 +3310,7 @@ def finish(c, quote, unit, kelly):
     # When Novig's quote for these legs expires (ms), for the alerts: a price
     # is good for about 30 seconds.
     c["expires"] = novig.EXPIRES.get(",".join(L["id"] for L in c["legs"]))
-    return c
+    return flag_too_good(c, "Novig")
 
 
 def catalog_leagues(league):
@@ -3948,8 +4028,9 @@ def scan_kalshi_series():
 
 
 # The options whose default is rules.py's: {option: rule}
-RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "stock_r": "stock_r", "stock_leg": "stock_leg",
-             "pr_r": "pr_r", "pr_leg": "pr_leg", "mate_r": "mate_r", "dd_leg": "dd_min", "nhl_game_r": "nhl_game_r"}
+RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "pts_floor": "pts_floor", "pts_floor_line": "pts_floor_line", "stock_r": "stock_r", "stock_leg": "stock_leg",
+             "pr_r": "pr_r", "pr_leg": "pr_leg", "mate_r": "mate_r", "dd_leg": "dd_min", "nhl_game_r": "game_r",
+             "mate_games": "mate_games", "line_share": "line_share", "nhl_own": "nhl_own", "nhl_two": "nhl_two", "nhl_max_fair": "nhl_max_fair"}
 
 
 def main():
@@ -3993,6 +4074,9 @@ def main():
     ap.add_argument("--max-fair", type=float, default=None,
                     help="ask only slips whose fair value is at most this in American odds "
                          "(NFL: 600, so its ladder band is 500 to 600; other leagues: no cap; 0 = no cap)")
+    ap.add_argument("--pts-floor", type=float, default=None,
+                    help="NBA: no slip on a player whose chance of --pts-floor-line+ points is under this (0: no floor; 30%%)")
+    ap.add_argument("--pts-floor-line", type=int, default=None, help="NBA: the points --pts-floor is the chance of (7: 7+)")
     ap.add_argument("--gate", type=float, default=None,
                     help="ask a player's other combos only if his best main-line PTS+3PM EV%% is above this (-100 = everyone)")
     ap.add_argument("--no-books", action="store_true",
@@ -4030,7 +4114,13 @@ def main():
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
     ap.add_argument("--mate-r", type=float, default=None, help="NHL teammates: smallest r for a slip across two skaters")
-    ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (default: --line-r when given)")
+    # Kalshi NHL's teammate tests, on this board too since 12-8 (rules.py; scan_kalshi.nhl_candidates)
+    ap.add_argument("--mate-games", type=int, default=None, help="NHL teammates: games together a pair needs (15)")
+    ap.add_argument("--line-share", type=float, default=None, help="NHL teammates: share of the lighter one's 5-on-5 minutes on one line (0.5)")
+    ap.add_argument("--nhl-own", type=float, default=None, help="NHL teammates: the pair's own r on their games, at least (0.25)")
+    ap.add_argument("--nhl-two", type=float, default=None, help="NHL teammates: a 2+ points leg's fair value, at least (0.25)")
+    ap.add_argument("--nhl-max-fair", type=float, default=None, help="NHL teammates: the longest fair value, American (1000; 0: no limit)")
+    ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (default: --line-r when given, else 0)")
     ap.add_argument("--no-tonight", dest="tonight", action="store_false",
                     help="NHL teammates: don't read tonight's lines off Daily Faceoff (nhl_tonight.py)")
     ap.add_argument("--nhl-points", action="store_true",

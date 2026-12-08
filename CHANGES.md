@@ -1,5 +1,53 @@
 # Changes
 
+## 2026-12-08 session (the slip rules, one value on every book)
+
+Max's answers of 12-8 to the list of rules that differed from book to book with no reason on record. Each is now a
+line in `rules.py`. In short:
+
+    two game lines: no r floor · a prop + a game line: 0.30 · two props: NBA 0.15 (Polymarket 0.25, its combo
+    cap), NFL 0.25 · NBA legs 30% or better · longest fair +700 on NBA and NFL (Novig NBA: none) · the points
+    floor 30% of 10+ (Kalshi, Polymarket), of 7+ (Novig, ProphetX) · too good above 100% EV
+
+1. Longest fair ("+700 works"; Novig NFL: "700"). Polymarket and ProphetX had no cap; they have +700 (`cut_long`,
+   `--max-fair`). Novig NFL goes from +600 to +700. Novig NBA keeps none (11-15).
+2. The points floor ("I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7"). New rule
+   `pts_floor_line`: no slip on a player under 30% to score 10+ on Kalshi and Polymarket, 7+ on Novig and ProphetX
+   (`scan.floor_chance`, `scan_prophetx.pts_short`). Polymarket had none; taking Kalshi's for it is my reading.
+3. Too good ("sure"). The mark on a row above 100% EV is `scan.TOO_GOOD`, on all four books. `nba_scan.html`
+   already shows it; Compare does not show it yet.
+4. Rows under the leg floor ("yes"). `server.js` `nvLong` hid a row with a leg under 30% on Kalshi's NBA boards
+   only. Now on every NBA prop board of Kalshi, Polymarket and ProphetX (`NV_LEG_FLOOR`, read off
+   `NV_BOARD_DEFS`). It no longer hides a slip of two game lines (kind "game"): the floor is for a player's prop,
+   and Kalshi's NBA scan had been hiding an underdog's moneyline under 30% with the total.
+5. Two props ("Do whatever you think on the correlation floor"). ProphetX NBA `min_r` 0.25 to 0.15, as Kalshi and
+   Novig. Polymarket NBA stays 0.25: its weekly allowance of new combos.
+6. A prop with a game line ("Let's make those the same"). `line_r` is 0.30 on every book. Novig's NFL Lines,
+   NFL three-leg and NHL Lines move from 0.25. Novig NBA Team's 0.42 had not been read since 12-4.
+7. Two game lines ("Just don't want to miss plays like this where correlation is .04 or something but priced way
+   off", with BKN moneyline · Under 224.5 at +12.0% on Kalshi). `game_r` is 0 on every book: any pair whose sides go
+   together is asked; a pair measured below 0 still is not. NHL had 0.25 on Novig, 0.15 on Kalshi, 0.30 on
+   ProphetX. The NBA game boards gain the pairs between r 0.013 and 0.072. NFL 1Q / 1H: two game lines from 0, a
+   pair with a team's prop from 0.30 (`nflq1_floor`). CBB, CFB and soccer had none.
+8. NHL teammates on Novig ("whatever you think") take Kalshi's tests: his own r 0.25, the line shared half the
+   time, 15 games together, 2+ points at 25%, +1000 longest. A pair with a shots-on-goal leg has no own r and is
+   no longer asked.
+
+- Not decided, left as they are and still marked `UNEXPLAINED` in `rules.py`: Novig's `min_r` 0.15 on NFL and 0.10
+  on NHL, Novig's 10% double-double leg. Also left: `nba_builds.STAR_R` (0.10), which is where NBA prop + line
+  slips are really asked from on every book; CFB's +500; soccer's underdog rule; the caps on slips a game.
+- Files: `rules.py`, `scan.py`, `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `server.js` (`nvLong`).
+- Checks changed because they pinned an old value: `nfl_q1_check.py` (the 0.30 floor on two game lines),
+  `fetch_pm_check.js` and `poly_adopt_e2e.js` (their slip had a 22% leg, now hidden on Polymarket; 31%).
+  `builders_snapshot_check.py`: a bench player on the slate, and Max's shape pinned (the underdog's moneyline with
+  the total Under on Kalshi's game board, r 0.072). Golden file rewritten item by item: 1,447 slips.
+
+**Checked:** 34 checks, all PASS, among them `builders_snapshot_check.py`, `rules_check.py`, `kalshi_group_e2e.js`,
+`fetch_pm_check.js`, `poly_adopt_e2e.js`, `leg_fair_e2e.js`, `nfl_compare_e2e.js`, `bet_books_e2e.js`,
+`nfl_q1_check.py`, `nhl_tonight_check.py`, `nba_unders_check.py`, `py_compile`. **Not checked:** a live scan, so
+not how many slips each board gains or loses. Novig's boards and NHL are not in the snapshot: items 6, 7 (NHL) and
+8 rest on reading the code and on the options check.
+
 ## 2026-12-08 session (the book tabs take Compare's row)
 
 (Max, 12-8, with a screenshot of Compare beside the Novig tab: "Another example. Things just aren't consistent."
