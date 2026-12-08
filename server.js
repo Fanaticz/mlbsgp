@@ -557,6 +557,16 @@ function nvSigs(league, row) {
       out.push('h:' + day + ':' + legs.map((L, i) => `${two[i]}|${L.stat}|${Number(L.line)}|${nvLegSide(L)}`).sort().join(','));
     }
   }
+  // The same two skaters' points with a game line of their team's, three legs (12-8; scan.py nhl_trio_candidates and
+  // Kalshi's and ProphetX's): by the skaters' legs as above and the line by its text, the game cut off the front of a
+  // total ("PHI @ WPG Over 5.5" on Novig, "Over 5.5" on Kalshi), so the one bet is one line on Compare.
+  if (NV_PY_LEAGUE(league) === 'nhl' && row.kind === 'mateline' && legs.length === 3 && Number(row.starts) > 0) {
+    const two = who.split(' + ').map(nvNorm), line = String(legs[2].text || '').replace(/^.+ @ \S+\s+/, '').trim().toLowerCase();
+    if (two.length === 2 && two.every(Boolean) && line && legs.slice(0, 2).every(L => L.stat && Number.isFinite(Number(L.line)))) {
+      const day = new Date(Number(row.starts) - 5 * 3600e3).toISOString().slice(0, 10);
+      out.push('h3:' + day + ':' + legs.slice(0, 2).map((L, i) => `${two[i]}|${L.stat}|${Number(L.line)}|${nvLegSide(L)}`).sort().join(',') + ',' + line);
+    }
+  }
   NV_SIGS.set(row, { league, out });
   return out;
 }

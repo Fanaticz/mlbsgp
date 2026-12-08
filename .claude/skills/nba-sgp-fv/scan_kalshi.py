@@ -2603,6 +2603,7 @@ def nhl_candidates(a):
     except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi's own books still price the legs
         print(f"Novig's NHL book was not read ({e}): legs off Kalshi's books alone", file=sys.stderr)
         markets = []
+    NHL_READ.pop("games", None)   # a new pass: the game lines are read again
     NHL_READ.update(board=board, markets=markets)   # the game-line slips (nhlline_candidates) read them again
     games = {}   # Kalshi's game code -> [(data key, his Kalshi code, {(stat, line): leg}, starts)]
     for nm, info in board.items():
@@ -2790,6 +2791,58 @@ def nhl_line_legs(g, me):
     return out
 
 
+def nhl_near(legs, a):
+    """Of nhl_line_legs' legs, the one nearest even money of each (event, side; a moneyline's team), inside --lo to --hi."""
+    best = {}
+    for x in legs:
+        k = (x[0] if x[0] != "over" else "over", x[2] if x[0] != "over" else x[3]["yes"], x[3]["text"].split()[0] if x[0] == "win" else "")
+        if a.lo <= x[3]["p"] <= a.hi and (k not in best or abs(x[3]["p"] - 0.5) + x[3]["width"] < abs(best[k][3]["p"] - 0.5) + best[k][3]["width"]):
+            best[k] = x
+    return list(best.values())
+
+
+def nhl_trio_candidates(cs, a):
+    """Two teammates' points with a game line of their team's, three legs (Max, 12-8: "Can we add 3 leg hockey. Like
+    these 2 and ML or TT or over. Or spread", then "It shouldn't just be Novig"): each points + points slip of
+    nhl_candidates (cs) with its team's moneyline, its puck line (-1.5, or +1.5 as No on the other team's -1.5) or
+    the game's Over, what Kalshi's NHL combos take (no team totals). A pair's best of each kind of line, the most
+    lift first. Priced by scan.nhl_trio_joint, as the Novig board's: the slip's own r for the pair, each skater's
+    league r with the line (--line-r or more), tri_safe, no cut. Kalshi's game lines are read once a pass (nhl_games)."""
+    two = [c for c in cs if c.get("kind") == "mates" and len(c["legs"]) == 2 and all(L["stat"] == "pts" for L in c["legs"])]
+    if not two:
+        return []
+    T = json.load(open(scan.NHL_LINES))
+    find = scan.nhl_find(json.load(open(scan.NHL_DATA)))
+    if "games" not in NHL_READ:
+        NHL_READ["games"] = nhl_games(a)
+    games = NHL_READ["games"]
+    out = []
+    for c in two:
+        pa, pb = (find(n) for n in c["player"].split(" + "))
+        if not pa or not pb:
+            continue
+        la, lb = c["legs"]
+        g, best = games.get(c["event"]) or {}, {}
+        for ev, strike, sign, LL in nhl_near(nhl_line_legs(g, c["team"]) if c["team"] in g.get("teams", ()) else [], a):
+            if sign != 1:   # the side that goes with their points: their team winning, covering, the Over
+                continue
+            got = scan.nhl_trio_joint(T, pa, pb, la, lb, c["r"], ev, strike, LL["p"], a)
+            if not got:
+                continue
+            j, rs = got
+            ls = [dict(la), dict(lb), dict(LL)]
+            row = dict(c, key=c["key"] + f",{LL['id']}:{'yes' if LL['yes'] else 'no'}", legs=ls, kind="mateline", line=LL["stat"],
+                       label=f"{c['label']} · {LL['text']}", r=min(rs), rs=rs, tri_fix=1.0, j=j, devig_r=None, role=True,
+                       rough=any(L["width"] > a.max_spread + 1e-9 for L in ls), legs_x=1 / (la["p"] * lb["p"] * LL["p"]))
+            row.pop("own_r", None)
+            if LL["stat"] not in best or j * row["legs_x"] > best[LL["stat"]]["j"] * best[LL["stat"]]["legs_x"]:
+                best[LL["stat"]] = row
+        out += best.values()
+    out.sort(key=lambda c: -c["j"] * c["legs_x"])
+    print(f"NHL three legs: {len(two)} points + points slips, {len(out)} with a game line", file=sys.stderr)
+    return out
+
+
 def nhlline_candidates(a):
     """NHL game lines on Kalshi (Max, 12-7: "Make correlations and let's add to scans with players"), on the
     Kalshi NHL board's pass with the teammates' slips: what Kalshi's combos take of the NHL (moneyline, puck line,
@@ -2809,7 +2862,7 @@ def nhlline_candidates(a):
     rof, fam = scan.nhl_line_pair_r(T)
     d = json.load(open(scan.NHL_DATA))
     find = scan.nhl_find(d)
-    games = nhl_games(a)
+    games = NHL_READ["games"] = nhl_games(a)   # nhl_trio_candidates reads them again
     board = NHL_READ.get("board") or kalshi_props(a.before, NHL_SERIES)
     markets = NHL_READ.get("markets")
     if markets is None:
@@ -2825,13 +2878,7 @@ def nhlline_candidates(a):
                 return e["r"]
         return None
 
-    def near(legs):   # of each (event family, strike-less kind) the leg nearest even money
-        best = {}
-        for x in legs:
-            k = (x[0] if x[0] != "over" else "over", x[2] if x[0] != "over" else x[3]["yes"], x[3]["text"].split()[0] if x[0] == "win" else "")
-            if a.lo <= x[3]["p"] <= a.hi and (k not in best or abs(x[3]["p"] - 0.5) + x[3]["width"] < abs(best[k][3]["p"] - 0.5) + best[k][3]["width"]):
-                best[k] = x
-        return list(best.values())
+    near = lambda legs: nhl_near(legs, a)   # noqa: E731
 
     def slip(c_player, c_id, team, starts, game, ls, r, kind, shape=None):
         j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
@@ -4737,6 +4784,10 @@ def main():
                 cs = cs + nhlline_candidates(b)
             except (SystemExit, Exception) as e:  # noqa: BLE001  the teammates' slips still go
                 print(f"NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+            try:   # two teammates' points with a game line, three legs (12-8), after the game lines so theirs are read once
+                cs = cs + nhl_trio_candidates(cs, b)
+            except (SystemExit, Exception) as e:  # noqa: BLE001
+                print(f"NHL three-leg slips were not built ({type(e).__name__}: {e})", file=sys.stderr)
         return cs, d
 
     def build(b):

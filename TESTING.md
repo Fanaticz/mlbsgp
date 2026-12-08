@@ -111,6 +111,10 @@ node scripts/paper_check.js
 # Expected final line: "ALL BOX STACK CHECKS PASS"
 node scripts/box_stack_check.js
 
+# NHL three legs (two teammates' points with a game line): the Novig, Kalshi and ProphetX builders on one made-up
+# game, the same fair value on all three. No network. Expected final line: "ALL NHL TRIO CHECKS PASS"
+python3 scripts/nhl_trio_check.py
+
 # The Pikkit sync's turn on Pikkit's budget, and the sync on its own (server.js nvPkPace, nvPikkitSyncAll): the
 # Novig and ProphetX results come only from it. Expected final line: "PIKKIT SYNC CHECKS PASS"
 node scripts/pikkit_sync_check.js

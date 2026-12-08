@@ -849,6 +849,26 @@ def nhl_mate_candidates(markets, d, a, keep=None):
 NHL_TRIO_PER = 4   # a pair's slips with a game line at most: one each of the moneyline, puck line, game total, team total
 
 
+def nhl_trio_joint(T, pa, pb, la, lb, rab, evn, strike, pe, a):
+    """(joint, [r pair, r A with the line, r B with the line]) for two teammates' points legs (la, lb; skaters pa, pb
+    of nhl_correlations.json; rab the teammates slip's r) with a game line of their team's on the side that goes
+    with them (the data's event evn at strike, fair value pe). None where the slip is not asked: a skater's league
+    r with the line (nhl_role_r) missing or under --line-r, the line's fair value outside the NHL band, the joint
+    longer than --nhl-max-fair. Every book's three-leg NHL slip is priced here (Novig's below, Kalshi's and
+    ProphetX's in scan_kalshi.nhl_trio_candidates and scan_prophetx.nhl_trio_candidates)."""
+    rae, rbe = (nhl_role_r(T, p, "pts", L["line"], evn, strike) for p, L in ((pa, la), (pb, lb)))
+    if rae is None or rbe is None or min(rae, rbe) < a.line_r or not NHL_GAME_BAND[0] <= pe <= NHL_GAME_BAND[1]:
+        return None
+    rs = [round(r, 3) for r in (rab, rae, rbe)]   # as the row carries them, so a refresh of unmoved legs gives this joint again
+    try:
+        j = tri_safe([la["p"], lb["p"], pe], rs)
+    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if not priceable(j) or (getattr(a, "nhl_max_fair", None) and j < 100 / (a.nhl_max_fair + 100) - 1e-9):
+        return None
+    return j, rs
+
+
 def nhl_trio_candidates(kept, mates, a):
     """Two teammates' points with one of their team's game lines, three legs (Max, 12-8, on Connor 2+ PTS +
     Scheifele 2+ PTS: "Can we add 3 leg hockey. Like these 2 and ML or TT or over. Or spread"). Each points +
@@ -874,24 +894,16 @@ def nhl_trio_candidates(kept, mates, a):
         la, lb = c["legs"]
         mine = []
         for kind, evn, strike, m, i, texts in nhl_offers(ev, team, full):
-            rae, rbe = (nhl_role_r(T, p, "pts", L["line"], evn, strike) for p, L in ((pa, la), (pb, lb)))
-            if rae is None or rbe is None or min(rae, rbe) < a.line_r:
-                continue
             pe = m["p"][i]
-            if not NHL_GAME_BAND[0] <= pe <= NHL_GAME_BAND[1]:
+            got = nhl_trio_joint(T, pa, pb, la, lb, c["r"], evn, strike, pe, a)
+            if not got:
                 continue
+            j, rs = got
             lc = {"stat": evn, "side": "over" if i == 0 else "under", "line": m["strike"], "p": pe,
                   "fair": sgp.american(pe), "width": m["spread"], "id": m["ids"][i], "text": texts[0], "team": team}
-            rs = (c["r"], rae, rbe)
-            try:
-                j = tri_safe([la["p"], lb["p"], pe], rs)
-            except (TypeError, ValueError, ZeroDivisionError, OverflowError):
-                continue
-            if not priceable(j) or (getattr(a, "nhl_max_fair", None) and j < 100 / (a.nhl_max_fair + 100) - 1e-9):
-                continue
             mine.append({"key": f"{c['key']},{lc['id']}", "tier": 4, "player": c["player"], "id": c["id"], "team": team,
                          "starts": c["starts"], "legs": [dict(la), dict(lb), lc], "kind": "mateline", "line": kind,
-                         "label": f"{c['label']} · {texts[0]}", "r": min(rs), "rs": [round(r, 3) for r in rs], "tri_fix": 1.0,
+                         "label": f"{c['label']} · {texts[0]}", "r": min(rs), "rs": rs, "tri_fix": 1.0,
                          "j": j, "forced": False, "devig_r": None, "games": c["games"], "tonight": c.get("tonight"),
                          "tonight_ok": c.get("tonight_ok"), "nhl_line": c.get("nhl_line"), "nhl_line_names": c.get("nhl_line_names"),
                          "rough": c["rough"] or m["spread"] > novig.MAX_SPREAD + 1e-9})

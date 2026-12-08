@@ -3,7 +3,10 @@
 ## 2026-12-08 session (NHL three legs: two teammates' points with a game line)
 
 (Max, 12-8, after Connor 2+ PTS + Scheifele 2+ PTS at 6.77x on Novig: "Can we add 3 leg hockey. Like these 2 and ML
-or TT or over. Or spread")
+or TT or over. Or spread". Then, on the first cut being Novig's board alone: "It shouldn't just be Novig. I thought we
+always do all the boards if they have nhl")
+
+On every book with an NHL board: Novig, Kalshi, ProphetX (Polymarket has none).
 
 - **`scan.nhl_trio_candidates`** (new, Novig NHL): each points + points slip the teammates pass built and kept gets
   one more leg, a game line of the pair's team: its moneyline, its puck line at 1.5 (-1.5 or +1.5, whichever the team
@@ -29,9 +32,30 @@ or TT or over. Or spread")
 - **Grading** (`boxScores.js` `CANON`): the Novig NHL boards' game-line legs are filed as `over`, `m15`, `p15`,
   which the grader did not know, so a slip with one could not be graded. They read as the total and the spread now.
   This also lets the NHL Lines board's and the game-line board's Over and puck-line slips grade.
-- Kalshi, Polymarket and ProphetX NHL are as they were: Novig only.
+- **`scan.nhl_trio_joint`** is the one price for all three books: the role r's, the band, `tri_safe`, the +1000
+  cut. The joint is taken at the r's as the row carries them (three places), so a refresh of unmoved legs gives the
+  same number.
+- **Kalshi** (`scan_kalshi.nhl_trio_candidates`, on the NHL board's pass after its game lines; `--no-nhl-lines`
+  leaves them out): each points + points teammates slip with Yes on its team's moneyline, its puck line (-1.5, or
+  +1.5 as No on the other team's -1.5) or the game's Over. Kalshi's NHL combos take no team total. A pair's best of
+  each kind. The line legs are Kalshi's own markets priced as the NHL game-line slips price them (`nhl_games`, read
+  once a pass now: `NHL_READ["games"]`). `near` moved out of `nhlline_candidates` as `nhl_near`.
+- **ProphetX** (`scan_prophetx.nhl_trio_candidates`, inside its `nhl_candidates`, so a ↻ finds the row again;
+  `--no-games` leaves them out): the Novig slips' four lines, read off Novig's book at Novig's fair value, on
+  ProphetX's market for the same line. `px_nhl_line_leg` is that mapping, moved out of `px_nhl_game_candidates`.
+- **Compare** (`server.js`, the row's signatures): a `mateline` row is signed by its two skaters' legs, the day and
+  the line's text with the game cut off a total ("PHI @ WPG Over 5.5" on Novig, "Over 5.5" on Kalshi), so the same
+  slip on three books is one card.
+- Polymarket has no NHL board: nothing there.
 
-**Checked:** one live Novig pass of `scan.py --league nhl --kind mates --json` (12-8 slate): 146 teammates slips and
+**Checked:** new `python3 scripts/nhl_trio_check.py`: the three builders on one made-up game, no network: the
+lines each book gets (Novig and ProphetX four, Kalshi three), their team's side, the same joint and r's for the same
+slip on all three, the r and +1000 cuts, a pair the teammates pass cut gets none. A live dry run of the Kalshi board
+(`scan_kalshi.py --league nhl --dry`, public markets): 11 points + points slips, 28 with a game line (Scheifele 2+ ·
+Connor 2+ · WPG ML fair +544, · Over 5.5 +583, · WPG -1.5 +806). `node scripts/kalshi_group_e2e.js`,
+`node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/leg_fair_e2e.js`,
+`node scripts/leg_refresh_e2e.js`, `node scripts/nfl_compare_e2e.js`, `node scripts/compare_line_cap_check.js`,
+`node scripts/flag_carry_check.js`, `python3 scripts/px_list_check.py` pass. And one live Novig pass of `scan.py --league nhl --kind mates --json` (12-8 slate): 146 teammates slips and
 75 of the new ones, every one priced by Novig (three legs are accepted). Two came back above fair (McDavid 2+ PTS ·
 Draisaitl 2+ PTS · EDM -1.5 fair +883, +5.4%; Svechnikov 1+ PTS · Aho 2+ PTS · CAR team total Over 3.5, +2.4%); most
 were 5% to 20% under. `node scripts/box_stack_check.js` (new cases: the slip with each kind of line, won and lost),
@@ -39,7 +63,9 @@ were 5% to 20% under. `node scripts/box_stack_check.js` (new cases: the slip wit
 `python3 scripts/leg_fair_check.py`, `node scripts/leg_fair_check.js`, `python3 scripts/leg_refresh_check.py`,
 `python3 scripts/novig_gate_check.py`, `py_compile`. A row's joint computed again from its `rs` by hand matched.
 
-**Not checked:** the card on the Novig tab in a browser, a Bet or a ↻ on one of these rows, a Discord alert's
+**Not checked:** whether Kalshi's or ProphetX's makers answer a three-leg NHL slip (no keys here: no price was
+asked of either, and ProphetX's markets were not read live at all); Compare joining the three books' rows on a real
+pass (the signature's text rule was run by hand on each book's wording). The card on the Novig tab in a browser, a Bet or a ↻ on one of these rows, a Discord alert's
 picture of one, a real slip graded off ESPN. The pass asks about half as many quotes again on the NHL board (75 on
 146 tonight): not timed against the quote budget on the server. The backtest did not hold the r's out of the games
 it was scored on.

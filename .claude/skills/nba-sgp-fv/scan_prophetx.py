@@ -439,7 +439,93 @@ def nhl_candidates(a):
     for c in cs:
         c["legs"] = [px_leg(L) for L in c["legs"]]
         c.update(key=",".join(L["id"] for L in c["legs"]), book="prophetx", event=int(c["event"]), game=str(c["event"]))
+    if not getattr(a, "no_games", False):   # the same pairs with a game line, three legs (12-8); --no-games: not
+        try:
+            cs = cs + nhl_trio_candidates(cs, a)
+        except Exception as e:  # noqa: BLE001  the teammates' slips still go
+            print(f"ProphetX's NHL three-leg slips were not built ({type(e).__name__}: {e})", file=sys.stderr)
     return cs, d
+
+
+def px_nhl_line_leg(L, code, full, ms):
+    """A Novig NHL game-line leg (scan.nhl_game_legs', scan.nhl_offers': stat win / m15 / p15 / over / tt, its team,
+    line and side) as ProphetX's leg on the same line, at Novig's fair value; None where ProphetX lists no such line.
+    code: ProphetX's competitor id -> the data's team code; full: its team name -> code; ms: the game's markets."""
+    for m in ms:
+        if m.get("status") != "active":
+            continue
+        sub, stat, hit = m.get("subType"), L["stat"], None
+        if stat == "win" and sub == "moneyline":
+            o = next((o for o in m.get("outcomes") or [] if code.get(o.get("competitorId")) == L["team"]), None)
+            hit = o and (m, o, 0.0)
+        elif stat in ("m15", "p15") and sub == "spread":
+            want = -1.5 if L["text"].endswith("-1.5") else 1.5
+            hit = next(((m, o, want) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
+                        if code.get(o.get("competitorId")) == L["team"] and float(o.get("line") or 0) == want), None)
+        elif stat in ("over", "tt") and sub == ("total" if stat == "over" else "team_total_goals"):
+            if stat == "tt" and full.get((m.get("name") or "").split(":", 1)[0].strip()) != L["team"]:
+                continue
+            oid = OVER if L["side"] == "over" else UNDER
+            hit = next(((m, o, L["line"]) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
+                        if o.get("id") == oid and float(o.get("line") or 0) == L["line"]), None)
+        if hit:
+            m, o, ln = hit
+            return dict(L, id=o["lineID"], market=m["id"], outcome=o["id"], qline=ln, nv=L["id"], src="novig")
+    return None
+
+
+def nhl_trio_candidates(cs, a):
+    """Two teammates' points with a game line of their team's, three legs (Max, 12-8: "Can we add 3 leg hockey. Like
+    these 2 and ML or TT or over. Or spread", then "It shouldn't just be Novig"): each points + points slip of
+    nhl_candidates (cs, ProphetX's legs already) with its team's moneyline, puck line, the game's Over or the team's
+    total Over, as the Novig board's (scan.nhl_trio_candidates): the line read off Novig's book (scan.nhl_offers),
+    at Novig's fair value, on ProphetX's market for the same line (px_nhl_line_leg). Priced by scan.nhl_trio_joint.
+    At most scan.NHL_TRIO_PER a pair."""
+    two = [c for c in cs if c.get("kind") == "mates" and len(c["legs"]) == 2 and all(L["stat"] == "pts" for L in c["legs"])]
+    if not two:
+        return []
+    import argparse as ap_
+    b = ap_.Namespace(max_spread=a.max_spread, line_r=rules.get("prophetx", "nhl", "line_r") if getattr(a, "line_r", None) is None else a.line_r,
+                      nhl_max_fair=rules.get("prophetx", "nhl", "nhl_max_fair"))
+    T = json.load(open(scan.NHL_LINES))
+    nv_full = {novig.norm(v): k for k, v in T["teams"].items()}
+    find = scan.nhl_find(json.load(open(scan.NHL_DATA)))
+    by_teams = {frozenset(ev["teams"]): ev for ev in scan.nhl_line_events(b).values() if ev.get("teams")}
+    games = {}
+    for starts, eid, teams, names, ms in px_nhl(a.before):
+        code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
+        games[int(eid)] = (code, {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}, ms)
+    out = []
+    for c in two:
+        g, team = games.get(int(c["event"])), c["team"]
+        pa, pb = (find(n) for n in c["player"].split(" + "))
+        if not g or not pa or not pb or team not in g[0].values():
+            continue
+        ev = by_teams.get(frozenset(g[0].values()))
+        if not ev:
+            continue
+        la, lb = c["legs"]
+        mine = []
+        for kind, evn, strike, m, i, texts in scan.nhl_offers(ev, team, nv_full):
+            got = scan.nhl_trio_joint(T, pa, pb, la, lb, c["r"], evn, strike, m["p"][i], b)
+            if not got:
+                continue
+            j, rs = got
+            lc = px_nhl_line_leg({"stat": evn, "side": "over" if i == 0 else "under", "line": m["strike"], "p": m["p"][i],
+                                  "fair": sgp.american(m["p"][i]), "width": m["spread"], "id": m["ids"][i], "text": texts[0],
+                                  "team": team}, *g)
+            if not lc:
+                continue
+            ls = [dict(la), dict(lb), lc]
+            row = dict(c, key=",".join(L["id"] for L in ls), legs=ls, kind="mateline", line=kind, label=f"{c['label']} · {texts[0]}",
+                       r=min(rs), rs=rs, tri_fix=1.0, j=j, devig_r=None, role=True,
+                       rough=any(L["width"] > a.max_spread + 1e-9 for L in ls), legs_x=1 / (la["p"] * lb["p"] * lc["p"]))
+            row.pop("own_r", None)
+            mine.append(row)
+        out += sorted(mine, key=lambda t: -t["j"] * t["legs_x"])[:scan.NHL_TRIO_PER]
+    out.sort(key=lambda c: -c["j"] * c["legs_x"])
+    print(f"NHL three legs: {len(two)} points + points slips, {len(out)} with a game line on ProphetX's markets", file=sys.stderr)
+    return out
 
 
 def px_nhl_game_candidates(a):
@@ -464,30 +550,10 @@ def px_nhl_game_candidates(a):
         eid, code, full, ms = g
         legs = []
         for L in c["legs"]:
-            hit = None
-            for m in ms:
-                if m.get("status") != "active":
-                    continue
-                sub, stat = m.get("subType"), L["stat"]
-                if stat == "win" and sub == "moneyline":
-                    o = next((o for o in m.get("outcomes") or [] if code.get(o.get("competitorId")) == L["team"]), None)
-                    hit = o and (m, o, 0.0)
-                elif stat in ("m15", "p15") and sub == "spread":
-                    want = -1.5 if L["text"].endswith("-1.5") else 1.5
-                    hit = next(((m, o, want) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
-                                if code.get(o.get("competitorId")) == L["team"] and float(o.get("line") or 0) == want), None)
-                elif stat in ("over", "tt") and sub == ("total" if stat == "over" else "team_total_goals"):
-                    if stat == "tt" and full.get((m.get("name") or "").split(":", 1)[0].strip()) != L["team"]:
-                        continue
-                    oid = OVER if L["side"] == "over" else UNDER
-                    hit = next(((m, o, L["line"]) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
-                                if o.get("id") == oid and float(o.get("line") or 0) == L["line"]), None)
-                if hit:
-                    break
-            if not hit:
+            n = px_nhl_line_leg(L, code, full, ms)
+            if not n:
                 break
-            m, o, ln = hit
-            legs.append(dict(L, id=o["lineID"], market=m["id"], outcome=o["id"], qline=ln, nv=L["id"], src="novig"))
+            legs.append(n)
         if len(legs) != len(c["legs"]):
             continue
         out.append(dict(c, legs=legs, key=",".join(L["id"] for L in legs), book="prophetx", event=int(eid), game=c["player"]))
