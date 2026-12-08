@@ -1,5 +1,85 @@
 # Changes
 
+## 2026-12-08 session (a check that runs every scanner's real pass; Polymarket's group boards get their own "done")
+
+(Max, 12-8: "Make this flawless and consistent. Not more patchwork".) Two mistakes stopped whole scans today and
+every check passed, because none ran a scanner's `main` from end to end. This one does.
+
+- `scripts/scanner_main_check.py` is new (in `CLAUDE.md`'s table and `TESTING.md`). It runs the real `main()` of
+  `scan.py`, `scan_kalshi.py`, `scan_polymarket.py` and `scan_prophetx.py` for every board the server starts, with the
+  server's own arguments, each in its own process. The network is the builders' made-up slate
+  (`builders_snapshot_check.py`'s, imported) plus a made-up answer to each book's quote: most slips priced, some
+  refused, some with no maker, a Kalshi 429, Polymarket's "week full". The clock is made up, so nothing waits.
+  Also: two-part shards, Auto-scan's arguments, a group member's key, each time box leaving slips unasked, Kalshi's
+  new-combo count cutting the queue, a second pass reading the first's records. 73 cases in about a minute.
+- Each pass must exit clean with no traceback, print only JSON lines, end in a `done` whose counts add up, and price
+  at least one row where the slate has slips.
+- **It finds the day's two failures.** On `scan_kalshi.py` and `scan_prophetx.py` as they were at 3bcad35: every Kalshi
+  case and every ProphetX case but NBA fail, each with its `UnboundLocalError`.
+- **It found a third, older one, fixed here.** `scan_polymarket.main`: the flag `one` (an NBA one-board pass) was
+  written over further down by the worker `def one(c)`, and a function is never false. So a group pass
+  (`kalshipolynflall`, the Polymarket NFL tab) never sent each board's own `done`, and the server never got those
+  boards' seconds. The pass itself finished. The flag is now `one_board`.
+
+**Checked:** on `main` as it is now: `scanner_main_check` (73 cases, 80 passes), `scope_check`,
+`builders_snapshot_check`, `slip_rank_check`, `poly_week_check`, `poly_held_check`, `kalshi_group_e2e`,
+`poly_adopt_e2e`, `fetch_pm_check`: pass.
+**Not checked:** any live book. The made-up answers have the shape the scanners read, not shapes saved from a real
+book. Not reached: the clients' own retry and backoff, a refused key, the live feeds and saved lists (off in the
+check), and a slate of several games split between keys (`kalshi_shard_check.py` has that).
+## 2026-12-08 session (ProphetX's game lines read with the key: prophetx.co refusing this server)
+
+(Max, 12-8, Compare's CBB tab, ProphetX at "error": "ProphetX: No slip to ask: ProphetX lists 44 college basketball
+games, and none was found on Novig's CBB board with a tight book on a spread and total both list"; then "do both", to
+reading the lines with the key and to this server stopping when ProphetX refuses it.)
+
+**What happened**: from 11:10:34 UTC on 12-8 prophetx.co answered 403 to every read of a game's markets
+(`/v2/events/<id>/markets`, its public website data) from the Railway server. Its list of games still answered. The
+first "No slip to ask" came three seconds later and every ProphetX CBB pass since said the same (it priced 86 slips at
+10:49). The same read from a cloud session answered 200, with Python's urllib as the scanner sends it: this server's
+address is refused, most likely for `px_list.py` reading about 110 games' markets every minute. The same data feeds
+ProphetX's NFL, NHL, CFB and NBA game lines and its NFL and NHL props, so those were hit too (the NHL "Nothing listed
+yet" on Compare earlier today was probably this, not an empty slate). ProphetX's NBA props come off the Trading API
+with the key and were not.
+
+**Change** (`scan_prophetx.py`):
+- `partner_markets(games)`: each game's lines off the Trading API with the key (`/v4/mm/get_multiple_markets`, 50
+  games a call, `get_all_market=true`), as the NBA props have always been read. `_from_partner(m, comps)` puts a
+  market in the public data's shape the readers already take (`px_nfl_games`, `px_nfl_props`, `px_nhl_props`,
+  `px_nba_games` through it): v4 `selections` grouped a side, `{outcome_id, name, price, strike, strike_id,
+  quantity}`; a ladder's lines under `market_strikes`, `market_lines` or `strikes`. `strike_id` is the public data's
+  `lineID` (what a parlay quote names). A side's team is its `competitor_id`, else its name against the game's teams;
+  a spread side's points its `line`, else the signed number its name ends with; a spread neither gives is not read.
+- `pub_games`: the game list still off the public data; each game's lines with the key, else the public read. The
+  public read stops at its first 403 and makes none for `PUB_BACKOFF_S` (600) after it. Without the key, as before.
+- `unread(games)`: games with no lines read. A ProphetX NHL, CBB, CFB or NFL pass that finds no slip because no game's
+  lines were read now says "ProphetX's lines were not read: it lists N … games, and the lines on none of them could be
+  read (prophetx.co refusing this server, and the key's read giving none)", not "none was found".
+- `px_list.py`: its log line counts each list's games without lines and how the lines were read this time (key,
+  public, refused), and logs the key's answer's field names once ("the key's markets answer: market fields …"), to
+  see that `_from_partner` reads what ProphetX really sends.
+
+**After the deploy** (20:27 UTC): every keyed markets call but the minute's first (the NBA props) was refused 429:
+px_list made six back to back. `get` now spaces the Trading API's reads `KEY_GAP_S` apart (`PX_KEY_GAP_S`, 1.5 s)
+and asks a 429 again after 3 s, then 8 s; `partner_markets` keeps the login after a 429 (a new one is one more call).
+ProphetX's docs give no number for the limit.
+
+**Checked**: `scripts/px_partner_check.py` (new; in `CLAUDE.md`; also the spacing and the 429 retries, `_http` and the
+sleeps stubbed): prophetx.co's public data on one college basketball,
+one NFL and one NHL game (read 12-8 from a cloud session, trimmed: `scripts/fixtures/px_partner/public.json`), each
+market written again in the Trading API's documented shape, with and without `competitor_id` and a side's `line`;
+every reader gives the same rows, tickers, quote ids and bid / ask as off the public data. `pub_games` stubbed: one
+keyed call for two games, the public read only where the key has nothing, stopped at its first 403 and paused, read
+again after, the public read alone without a key. Also `py_compile`; `scope_check`, `px_list_check`,
+`book_lists_check`, `builders_snapshot_check`, `line_key_check`, `nfl_versus_check`, `nfl_q1_check`,
+`leg_fair_check`, `slip_rank_check`, `rules_check`, `requote_price_only_check`; `leg_fair_e2e`, `nfl_compare_e2e`,
+`kalshi_group_e2e`: all PASS.
+**Not checked**: the Trading API's real answer for game lines (no ProphetX key here). The check holds the shape the
+docs give; a game-line spread there may be laid out otherwise. If `_from_partner` can't read it, a game falls back to
+the public read (still refused) and the pass says the lines were not read: no wrong price, no slips. The px-list log's
+"the key's markets answer" line after the deploy shows the real field names. Whether prophetx.co lifts the block now
+that this server reads it at most once each 10 minutes is not known.
+
 ## 2026-12-08 session (NBA pairs, NBA three legs and NHL teammates on the shared builders; no slip changes)
 
 (Max, 12-8: "Yes. One app. One rule"; "keep going on original ask".) The last builds where Novig or ProphetX ran a

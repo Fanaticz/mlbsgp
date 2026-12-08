@@ -23,6 +23,13 @@ python3 scripts/rules_check.py
 # the days to Monday, the time boxes on a fake clock). No network. Expected final line: "ALL SLIP RANK CHECKS PASS"
 python3 scripts/slip_rank_check.py
 
+# Each scanner's real main() (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py) on every board the server
+# starts and every --league the script takes, with the server's arguments (--json, Kalshi's and Polymarket's shards,
+# Auto-scan's --before, two passes in a row, small time boxes). Off builders_snapshot_check.py's slate, a made-up
+# clock (no sleeping) and fake quotes that price most slips and turn some down. Each pass must end on a "done" with
+# no traceback and lines server.js can read. 73 cases, about a minute. Expected final line: "ALL SCANNER MAIN CHECKS PASS"
+python3 scripts/scanner_main_check.py
+
 # The one key every book's NBA game-line wording is matched on (line_key.json, lineKey.js, game_lines.py).
 # Expected final lines: "ALL LINE KEY CHECKS PASS" and "PASS"
 python3 scripts/line_key_check.py
