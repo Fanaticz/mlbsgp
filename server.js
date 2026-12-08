@@ -1727,7 +1727,10 @@ app.get('/api/nba/novig-scan', (req, res) => {
         if (nvLong(league, r)) continue;
         if (nvOut(league, r)) { out++; continue; }
         priced++;
-        if (r.ev >= floor) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
+        // The floor is on the row as it is served, at its legs' newest reads, not as it was last priced: a slip the
+        // refresh has moved above the floor was left off All while Compare showed it (Max, 12-8: "Slip gets lost on
+        // novig page": a three-leg slip stored at +2%, served at +5.7%, under a floor of 3).
+        if (nvLegFresh(league, r).ev >= floor) rows.push(Object.assign({}, nvServe(league, r, booksAll), { board: league }));
       }
       const R = nvOwnSlot(league) ? kRun(league) : NV_RUN;
       boards.push({ league, scanning: !!R && (R.key === k || (R.keys || []).includes(k)), started: B.started || 0, finished: B.finished || 0,

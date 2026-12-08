@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-08 session (the Novig tab's All view lost a slip the refresh had moved above the floor)
+
+(Max, 12-8, with Compare showing two Aaron Wiggins slips and the Novig tab one: "Slip gets lost on novig page")
+
+- The cause: `GET /api/nba/novig-scan?league=all&min=` kept a row where its stored EV was at the floor or better,
+  then served the row at its legs' newest reads. A three-leg slip priced 19 minutes before at +2% had been moved to
+  +5.7% by a newer read of two of its legs; under a floor of 3 it was left off All. Compare puts no floor on the
+  server, so it showed the slip. One board's own view (NBA) showed it too.
+- `server.js`, the All view: the floor is on the row as served (`nvLegFresh(league, r).ev`).
+- Other places the two pages can still differ on which slips there are, not changed here: the tab drops a row over
+  an hour old and Compare keeps one three hours; Compare can show a Novig price kept off another book's row where
+  Novig's board has no such row; Compare leaves out a row with no price and the tab lists it; the tabs' swipe-hidden
+  slips.
+
+**Checked:** a run of the server against the stand-ins with both slips on the board (the three-leg one stored at
++2.0%): All with a floor of 3 had one slip before and has both now, at Compare's EV. `leg_fair_e2e.js`,
+`kalshi_group_e2e.js`, `fetch_pm_check.js`, `compare_unders_check.js`, `tab_line_cards_check.js`,
+`leg_refresh_e2e.js`: PASS. **Not checked:** the live board. No check case was added for it yet.
+
 ## 2026-12-08 session (the slip rules, one value on every book)
 
 Max's answers of 12-8 to the list of rules that differed from book to book with no reason on record. Each is now a
