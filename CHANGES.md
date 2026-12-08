@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-08 session (college football: margin with total measured by the spread)
+
+(Max, 12-8: "Trying to beat PM so data needs to be flawless", "Update anything you think needs updating".) The last
+part of the correlation audit: NHL, college basketball, college football, soccer corners.
+
+- **Changed** (`scan.CFB_RHO`, `cfb_rho`; `scan.cfb_candidates`, which the Kalshi, Polymarket and ProphetX CFB boards
+  take): the college-football two-score model tied the favourite's margin to the total by CFB_KAPPA x spread / total,
+  "an assumption, not measured". Measured on 5,630 FBS games (2021-26, ESPN closing spread and total, overtime in as
+  Polymarket settles): about 0.05 up to 14 points, 0.18 at 14-24, 0.28 to 0.55 at 24-35, 0.55 (0.64 at the bet's own
+  cut) past 35. The old rule was right on average and too flat: favourite covers + Over at 35+ hit 160 times
+  against 141 modelled (1.13), at 7.5-14 267 against 288 (0.93). On the new knots 1.05 and 0.95, every band within
+  one standard error (2024-26 alone the same). Every CFB shape moves with it (the team totals and the underdog
+  moneyline come from the same two-score model); blowout favourites' cover + Over now price shorter, 7.5-14 a little
+  longer. College basketball keeps its own measured curve (`cbb_r`) and this board's KAPPA where it uses the model.
+- **Measured and left alone**: CBB's curve (reproduced, -0.035 at the line; season to season +-0.04). NHL same
+  skater and teammates (fitted on 2025-26, held out 2026-27: within 1 sigma). NHL skater + game line (conditioned on
+  ESPN closing lines, within 0.01-0.04). Soccer corners conditioned on each match's expected corners: no double
+  count. Polymarket settles CBB and CFB spreads and totals with overtime, as the data counts them.
+- **Not done (proposals)**:
+  - NHL game-line pairs (`nhl_line_correlations.json` "lines") are pooled across games at raw strikes, not fitted
+    against each game's line. Against 1,794 ESPN closing lines they come out the same or higher (team total over 3.5
+    + Over 5.5: 0.765 +-0.020 against 0.675), so those slips are priced 1-5% long, on the safe side. Needs the
+    closing lines kept in `nhl_game_logs.json`.
+  - Soccer corners: `soccer_corner_correlations.py` measures r with `sgp.devig_r` (the devig tool's Frechet scale) and
+    feeds it to the Gaussian copula, then a per-shape `scale` of 1.04-1.14 makes up the gap. With the copula r the
+    scale comes to 1.00-1.03 and the worst line error falls from 10.9% to 6.9%. The data stops at 2025-26 and the
+    script is not in the daily job.
+  - College football underdogs at 10-20%: off closing moneylines devigged multiplicatively they won 109 times against
+    136 (878 games). If Novig's worst-case devig keeps that longshot lean, those legs are priced about 20% rich. A leg
+    question, not an r: not checked against Novig's prices.
+
+**Checked**: `python3 scripts/corr_audit_check.py` (cfb_rho cases) ALL CORR AUDIT CHECKS PASS; `kalshi_shard_check.py`,
+`leg_fair_check.py`, `kalshi_group_e2e.js`, `poly_adopt_e2e.js`, `leg_fair_e2e.js` PASS; the band counts above from
+the audit's ESPN download (not in the repo). **Not checked**: a CFB pass (no check script runs `cfb_candidates`
+without Novig), live prices.
+
 ## 2026-12-08 session (roles off tonight's lines, not season averages)
 
 (Max, 12-8: "Any where we are using averages to understand a role, we should probably go away from that and use

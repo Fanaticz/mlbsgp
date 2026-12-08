@@ -255,8 +255,8 @@ Under + Under. Ten asks a game at most. The correlation comes
 from a two-score model fitted to that game's own ladders: the margin's and
 the total's spread (sd) from Novig's alt spreads and alt totals, the two
 teams' scores tied by what those two sds imply, and the margin tied to the
-total by CFB_KAPPA x spread / total (an assumption, not measured on college
-results; Novig's own quotes imply about the same). On 182 quotes over four
+total by cfb_rho, measured by the spread on college results (12-8; it was
+CFB_KAPPA x spread / total, an assumption). On 182 quotes over four
 games (11-13) Novig priced these within a point or two of that model, so
 after the fee nearly every row is under fair: rows are leads.
 
@@ -2233,7 +2233,25 @@ def soccer_candidates(a):
 
 
 ALT_P = (0.25, 0.75)       # a leg moved a line keeps a fair chance inside this
-CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x spread / total
+CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x spread / total: before 12-8, now cfb_rho
+# corr(favourite's margin, total) by the spread, measured 12-8 (Max: "Trying to beat PM so data needs to be
+# flawless"): 5,630 FBS games 2021-26, ESPN closing spread and total, overtime in (as Polymarket settles). Through
+# the r's of the margin's and the total's misses (Pearson) and of cover + Over at the line (tetrachoric), by band:
+# up to 14 points 0.00 to 0.07; 14-24 about 0.18; 24-35 0.28 to 0.55; 35+ 0.55 (Pearson) and 0.64 (the bet itself).
+# KAPPA x spread / total was right on average and too flat: at 35+ cover + Over hit 13% more often than it said
+# (160 against 141), 7.5-14 7% less. On these knots: 1.05 and 0.95, every band within its standard error.
+CFB_RHO = [(0, 0.05), (12, 0.05), (16, 0.17), (23, 0.21), (28, 0.33), (33, 0.36), (42, 0.60)]
+
+
+def cfb_rho(spread):
+    """corr(favourite's margin, total) at this spread (CFB_RHO, straight lines between the knots, flat past the ends)."""
+    s = abs(spread)
+    if s <= CFB_RHO[0][0]:
+        return CFB_RHO[0][1]
+    for (x0, y0), (x1, y1) in zip(CFB_RHO, CFB_RHO[1:]):
+        if s <= x1:
+            return y0 + (s - x0) / (x1 - x0) * (y1 - y0)
+    return CFB_RHO[-1][1]
 # Per board: Novig's league, the margin and total sd where a game's ladder is
 # too short to fit, and whether the underdog-moneyline slips are asked.
 # pin: team-total and first-half legs take Pinnacle's no-vig price (Novig's
@@ -2391,8 +2409,8 @@ def cfb_candidates(a, listed=None):
         if mu_t <= 0:
             continue
         # The two scores: variances and covariance from the margin's and the
-        # total's sd, the favourite's share of the variance from CFB_KAPPA.
-        rho = min(0.6, max(0.0, CFB_KAPPA * mu_m / mu_t))
+        # total's sd, the favourite's share of the variance from cfb_rho (measured by the spread).
+        rho = cfb_rho(mu_m) if board is LINE_BOARDS["cfb"] else min(0.6, max(0.0, CFB_KAPPA * mu_m / mu_t))
         both, cfd, diff = (sd_m ** 2 + sd_t ** 2) / 2, (sd_t ** 2 - sd_m ** 2) / 4, rho * sd_m * sd_t
         vf, vd = (both + diff) / 2, (both - diff) / 2
 

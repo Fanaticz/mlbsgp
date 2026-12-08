@@ -69,5 +69,10 @@ m = scan_kalshi.tonight_means({"pts_mean": 30.0, "reb_mean": 8.0, "ast_mean": 5.
                               {"pts": {"line": 19.5, "p": 0.5}, "reb": [{"line": 9.5, "p": 0.2}, {"line": 7.5, "p": 0.48}]})
 ok(near(m["pts"], 20.0) and m["reb"] < 8.5 and m["ast"] == 5.0, "combined stats: tonight's legs, the season where he has none")
 
+# College football: corr(favourite's margin, total) by the spread (scan.cfb_rho)
+ok(near(scan.cfb_rho(5), 0.05) and near(scan.cfb_rho(-5), 0.05), "CFB: 0.05 up to 12 points, either sign")
+ok(near(scan.cfb_rho(28), 0.33) and near(scan.cfb_rho(60), 0.60), "CFB: 0.33 at 28, 0.60 past 42")
+ok(all(scan.cfb_rho(x) <= scan.cfb_rho(x + 1) + 1e-12 for x in range(0, 60)), "CFB: never falls as the spread grows")
+
 print("ALL CORR AUDIT CHECKS PASS" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)
