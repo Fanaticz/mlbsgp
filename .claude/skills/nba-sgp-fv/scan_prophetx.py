@@ -713,7 +713,7 @@ def unders(rows, a):
         if not nba_builds.under_ok(c, "prophetx"):
             continue
         legs = [under_leg(L) for L in c["legs"]]
-        if not all(legs) or not all(a.leg_min <= L["p"] <= 1 - a.leg_min for L in legs):
+        if not all(legs) or not all(a.leg_min - 1e-9 <= L["p"] <= a.hi for L in legs):
             continue
         j = sgp.joint(c["r"], legs[0]["p"], legs[1]["p"])
         if not scan.priceable(j):
@@ -747,7 +747,7 @@ def candidates(a):
         legs = {}
         for stat, rows in info["lines"].items():
             L = pick_leg(stat, rows, nv.get(stat, []), ((kprops.get(nm) or {}).get("stats") or {}).get(stat, []), a.max_spread, p["name"])
-            if L and a.leg_min <= L["p"] <= 1 - a.leg_min:
+            if L and a.leg_min - 1e-9 <= L["p"] <= a.hi:
                 legs[stat] = L
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, event=info["event"], p=p, info=info):
@@ -1054,11 +1054,13 @@ def main():
     ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
     ap.add_argument("--min-r", type=float, default=0.25, help="smallest r for a pair other than Points + Threes")
-    ap.add_argument("--leg-min", type=float, default=0.15, help="a leg's fair chance is held between this and 1 less this")
+    # 30%, as on Kalshi and Polymarket (Max, 12-8: "Use 30% across the board"); it was 15%. The top stays 85% (--hi):
+    # it used to be 1 less the floor, and 70% would drop legs the other two books keep.
+    ap.add_argument("--leg-min", type=float, default=0.30, help="NBA: every leg of a slip has a fair value of at least this (and at most --hi)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest book a leg's fair value is read from")
     ap.add_argument("--px-spread", type=float, default=0.05, help="NFL: widest ProphetX book a leg's fair value is read from when Novig has none")
     ap.add_argument("--lo", type=float, default=0.15, help="NFL: a leg's fair value is at least this")
-    ap.add_argument("--hi", type=float, default=0.85, help="NFL: and at most this")
+    ap.add_argument("--hi", type=float, default=0.85, help="and at most this (NFL, and NBA since 12-8)")
     ap.add_argument("--line-r", type=float, default=0.30, help="NFL: smallest |r| between a prop and a game line")
     ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders. NBA: ask no Under + Under slips (unders)")
     ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")

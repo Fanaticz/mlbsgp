@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-08 session (ProphetX NBA: the 30% leg floor, as on Kalshi and Polymarket)
+
+(Max, 12-8: "Use 30% across the board.")
+
+- `scan_prophetx.py`: `--leg-min` is 0.30 (was 0.15), read in `candidates` and `unders`. A ProphetX NBA slip is
+  asked only where every leg's fair value is 30% or better, as Kalshi's has been since 11-18 and Polymarket's since
+  its board. The changelog has no note that 15% was chosen. The top of the band was 1 less the floor (85%); it is
+  now `--hi` (0.85) so it stays 85% and no 70 to 85% leg is lost.
+- Not changed: the NFL boards' floor (`--lo`, 0.15 on Kalshi, Polymarket and ProphetX alike), Kalshi's 25% for a
+  double-double leg, Novig's own boards (no floor but Steals + Blocks' 30%). Rows already on the ProphetX board
+  from older passes stay until they age out.
+- `scripts/nba_unders_check.py`: its ProphetX arguments carry the new floor and `hi`.
+
+**Checked:** `nba_unders_check.py`, `px_list_check.py`, `px_event_check.py`, `px_pass_log_check.js`: PASS;
+`py_compile`. **Not checked:** a live ProphetX pass, so not how many slips the floor takes off the board.
+
 ## 2026-12-08 session (one palette: Compare's colours on every page)
 
 (Max, 12-8, asked which palette every page should take: "compare")

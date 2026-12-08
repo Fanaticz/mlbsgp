@@ -85,7 +85,7 @@ noq.pop("no")
 ok(near(K.nba_under_leg(noq)["p"], 0.48), "Kalshi: no Under of its own kept, 1 - the Over (no_p)")
 
 # ---- ProphetX ----
-B = types.SimpleNamespace(unders=True, leg_min=0.15)
+B = types.SimpleNamespace(unders=True, leg_min=0.30, hi=0.85)
 
 
 def xleg(stat, line, p, pu, i):
@@ -115,7 +115,7 @@ X.AGAIN_S = 0
 X.ask(dict(u), 100)
 ok([(m["outcomeId"], m["lineId"]) for m in (sent.get("body") or {}).get("marketLines", [])] == [(X.UNDER, "u1"), (X.UNDER, "u2")],
    "ProphetX: the price is asked on the Under outcome of each Under line")
-ok(X.unders([xrow], types.SimpleNamespace(unders=False, leg_min=0.15)) == [], "ProphetX: --no-unders, none")
+ok(X.unders([xrow], types.SimpleNamespace(unders=False, leg_min=0.30, hi=0.85)) == [], "ProphetX: --no-unders, none")
 
 
 # ---- Novig ----
