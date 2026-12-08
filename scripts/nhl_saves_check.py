@@ -7,7 +7,7 @@ the real public/data/nhl_line_correlations.json. No network, no key.
     (his team's +1.5 with the Over, the other team's total Under with the Over);
   - no r floor (scan.NHL_SAVES_R, Max 12-8: "no floor should ever take out a full build"): the board's line r (0.30,
     above every saves r measured) still gives slips, and every pairing with r not 0 is asked;
-  - an opposing skater's shots go with the Over; a teammate's shots are never paired;
+  - no skater's shots are paired (Max, 12-8: "Just do saves and game lines. Remove SOG");
   - every leg is Novig's devigged price, inside the 0.15 to 0.85 band;
   - on ProphetX the slip carries ProphetX's ids (the saves Under is outcome 13 at the same line), and saves with a
     team's total or a skater's shots are not asked there.
@@ -93,9 +93,8 @@ ok(("over", f"{OPP} team total Under 3.5") in by and ("under", f"{OPP} team tota
    "the other team's total: Under with the saves Over, Over with the saves Under")
 ok(("over", f"{OPP} team total Over 3.5") not in by and ("over", f"{away} -1.5") not in by, "no slip on the sides that pull apart")
 sog = [c for c in low if c["legs"][1]["stat"] == "sog"]
-ok(sog and all(c["legs"][1]["text"].startswith("Opp Skater") for c in sog)
-   and {(c["legs"][0]["side"], c["legs"][1]["side"]) for c in sog} == {("over", "over"), ("under", "under")},
-   "an opposing skater's shots go Over with Over and Under with Under; his own teammate's are never paired")
+ok(not sog and all(c["legs"][1]["stat"] in ("win", "m15", "p15", "over", "tt") for c in low),
+   f"saves with game lines only: no skater's shots ({len(sog)}; Max, 12-8: \"Remove SOG\")")
 ok(all(0.15 <= L["p"] <= 0.85 and L["width"] <= 0.04 + 1e-9 for c in low for L in c["legs"]), "every leg inside the band, off a tight book")
 ok(all(abs(c["legs"][0]["p"] - 0.5) < 0.02 and c["kind"] == "saves" and c["legs"][0]["stat"] == "sv" for c in low),
    "the saves leg is Novig's devigged price at his main line")

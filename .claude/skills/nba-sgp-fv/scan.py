@@ -714,8 +714,8 @@ NHL_SAVES_R = 0.0
 def nhl_saves_candidates(markets, d, a):
     """A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). Novig lists SAVES (Over / Under at a
     goalie's lines; Kalshi's combos take no saves series, Polymarket NHL is off). His saves at his main line (the tight
-    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total, either team's total, and
-    an opposing skater's shots on goal at his main line. Saves Over with the side that goes with it, and saves Under with
+    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total and either team's total
+    (an opposing skater's shots on goal were paired too until Max, 12-8: "Remove SOG"). Saves Over with the side that goes with it, and saves Under with
     the other side, at any r but 0 (NHL_SAVES_R: no floor, 12-8; it was --line-r, which left none). The r's are measured (nhl_line_correlations.json
     "goalie", nhl_saves_r): saves Over with his team winning +0.18, +1.5 +0.23, the other team's total Over -0.14 to
     -0.20, the game's Over about -0.08, an opposing skater's 3+ shots +0.19 to +0.27. Every leg off Novig's book
@@ -740,16 +740,8 @@ def nhl_saves_candidates(markets, d, a):
             saves.setdefault((novig.player_name(m), m["eventId"]), []).append(t)
         else:
             ev["lines"].append((m["marketType"], t))
-    find = nhl_find(d)
-    sog = {}   # the opposing skaters' shots, each at his main line: team -> [(skater row, ladder row)]
-    for nm in sorted({novig.player_name(m) for m in markets if m.get("marketType") == "SHOTS_ON_GOAL"}):
-        p = find(nm)
-        if not p:
-            continue
-        _, rows = novig.ladder(markets, nm)
-        tight = [r for r in rows.get("sog", []) if usable(r, a.max_spread)]
-        if tight:
-            sog.setdefault(p.get("team_abbr"), []).append((p, main_line(tight)))
+    # No opposing skater's shots (Max, 12-8: "Just do saves and game lines. Remove SOG": 224 of the board's 666 saves
+    # slips, on a board too long for Novig's one quote a second). ProphetX never paired them (scan_prophetx.PX_SAVES_WITH).
     out = []
     for (nm, eid), ts in saves.items():
         key = novig.norm(nm)
@@ -782,8 +774,6 @@ def nhl_saves_candidates(markets, d, a):
                 if tm in (team, opp):
                     offers.append(("tt" if tm == team else "ott", t["strike"], t, 0,
                                    [f"{tm} team total {x[0]} {t['strike']:g}" for x in w], [tm, tm], None))
-        for p, row in sog.get(opp, []):
-            offers.append(("sog", row["line"], row, 0, None, None, p))
         for evn, strike, t, i, texts, tms, sk in offers:
             r = nhl_saves_r(T, sv["p"][0], evn, strike, sk)
             if not r or abs(r) < NHL_SAVES_R:

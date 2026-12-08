@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (NHL goalie saves: game lines only, no skater's shots)
+
+(Max, 12-8, shown tonight's Novig NHL board by build, saves 666 of 2,185: "Just do saves and game lines. Remove SOG".)
+
+- `scan.nhl_saves_candidates`: a goalie's saves are paired only with his team's moneyline, the puck line, the game total
+  and either team's total. An opposing skater's shots on goal are no longer read or paired (224 slips tonight).
+  ProphetX never paired them (`scan_prophetx.PX_SAVES_WITH`), so its board doesn't change.
+- Tonight's Novig NHL board, built off the live catalog here (no quotes asked): saves 666 -> 442, the board
+  2,185 -> 1,968. The F3 / F4 cut (below) was already in: 27 pairs dropped tonight, teammates 311.
+
+**Checked:** `nhl_saves_check.py` (its shots case now checks there are none), `builders_snapshot_check.py`,
+`px_builds_check.py`, `scanner_main_check.py`, `scope_check.py`, `py_compile`: all PASS. The board counts above came from
+the builders run on Novig's live NHL catalog with quoting stubbed out.
+**Not checked:** a pass on the server.
+
 ## 2026-12-08 session (NHL teammates: third and fourth lines out, all books)
 
 (Max, 12-8, asked whether F1 and F2 pairs are better than F3 and play more: "yes cut F3 and F4, all books".) On the
