@@ -74,6 +74,10 @@ slip**, drawn fresh for each post.
   `leg_fair_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`, `line_key_check.py`. Not checked: a live CBB pass
   (Novig's catalog was read once by hand to see the team-total wording).
 - Then (Max, 12-8: "Make it say 2.78x"): the picture's price reads "+178 (2.78x)". Checked: `novig_alerts_check.js`.
+- Then (Max, 12-8, a Galatasaray @ AEK Athens slip in the channel whose legs read "Galatasaray win" and "AEK Athens
+  O4.5 corners" beside "Under 3.5 | Galatasaray Corners"): soccer in the same shape. `gameLeg()` reads "X win" as
+  "ML │ X to Win"; a soccer board's "Over 2.5" is "Total Goals" (else "Game Total"); `slipPairs()` reads an O
+  before the number as it did a U, "Over 4.5 │ AEK Athens Corners". Checked: `novig_alerts_check.js`.
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,

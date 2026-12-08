@@ -168,17 +168,18 @@ const LEG_WORD = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', '3PM': 'Three
 // and the book scanners': "OU team total Under 80.5" -> Under 80.5 │ OU Team Total; "Under 135.5" -> Under 135.5
 // │ Game Total; "PIT -3.5", "TA&M wins by over 3.5" -> -3.5 │ PIT Spread; "Ohio State moneyline" -> ML │ Ohio
 // State to Win. A first half says so: "(1H)". null for a leg that is none of these.
-function gameLeg(leg, nm) {
+function gameLeg(leg, nm, total) {
   nm = nm || (t => t);
+  total = total || 'Game Total';
   const h = s => (/\b(1H|H1)\b/.test(s) ? ' (1H)' : '');
   const strip = s => s.replace(/\s*\b(1H|H1)\b\s*/g, ' ').trim();
   let m = /^(.+?) team total (?:(?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/i.exec(leg);
   if (m) return [`${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
-  if ((m = /^((?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg))) return [`${m[2]} ${m[3]}`, `Game Total${h(leg)}`];
+  if ((m = /^((?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg))) return [`${m[2]} ${m[3]}`, `${total}${h(leg)}`];
   if ((m = /^(.+?) (?:1H |H1 )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg)) && / (1H|H1) (Over|Under) /.test(leg)) return [`${m[2]} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
   if ((m = /^(.+?) wins by over (\d+(?:\.\d+)?)(.*)$/i.exec(leg))) return [`-${m[2]}`, `${nm(strip(m[1]))} Spread${h(leg)}`];
   if ((m = /^(.+?) ([+-]\d+(?:\.\d+)?)( .*)?$/.exec(leg)) && !/^[+-]/.test(leg)) return [m[2], `${nm(strip(m[1]))} Spread${h(leg)}`];
-  if ((m = /^(.+?) (?:moneyline|ML|to win)$/i.exec(leg))) return ['ML', `${nm(strip(m[1]))} to Win${h(leg)}`];
+  if ((m = /^(.+?) (?:moneyline|ML|to win|wins?)$/i.exec(leg))) return ['ML', `${nm(strip(m[1]))} to Win${h(leg)}`];
   return null;
 }
 function slipPairs(row, board) {
@@ -187,11 +188,12 @@ function slipPairs(row, board) {
   const body = one && h.startsWith(one + ': ') ? h.slice(one.length + 2) : h;
   const lead = one && h.startsWith(one + ': ') ? one : '';   // the legs carry no name of their own
   return body.split(', ').filter(Boolean).map(leg => {
-    const g = gameLeg(leg, t => teamFull(board, row, t));
+    // Soccer's game total is goals ("Over 2.5" on a Galatasaray slip, Max 12-8).
+    const g = gameLeg(leg, t => teamFull(board, row, t), /soccer/.test(String(board)) ? 'Total Goals' : 'Game Total');
     if (g) return g;
-    const m = /^((?:[A-Z][\w'.-]+ )*?)(U?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
+    const m = /^((?:[A-Z][\w'.-]+ )*?)([UO]?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
     if (m && !/^(Over|Under|Total) $/.test(m[1])) {
-      const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2];
+      const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2].startsWith('O') ? 'Over ' + m[2].slice(1) : m[2];
       const name = m[1].trim() || lead;
       const stat = (LEG_WORD[m[3]] || m[3].split(' ').map(w => LEG_WORD[w] || w).join(' ')).replace(/^[a-z]/, c => c.toUpperCase());
       return [n, `${name ? name + ' ' : ''}${stat}`];
