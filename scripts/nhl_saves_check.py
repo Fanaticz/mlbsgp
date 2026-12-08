@@ -5,7 +5,8 @@ the real public/data/nhl_line_correlations.json. No network, no key.
 
   - each slip pairs the saves Over with the side that goes with it and the Under with the other side
     (his team's +1.5 with the Over, the other team's total Under with the Over);
-  - nothing under the board's line r (rules.py line_r) is asked, and a lower --line-r asks more;
+  - no r floor (scan.NHL_SAVES_R, Max 12-8: "no floor should ever take out a full build"): the board's line r (0.30,
+    above every saves r measured) still gives slips, and every pairing with r not 0 is asked;
   - an opposing skater's shots go with the Over; a teammate's shots are never paired;
   - every leg is Novig's devigged price, inside the 0.15 to 0.85 band;
   - on ProphetX the slip carries ProphetX's ids (the saves Under is outcome 13 at the same line), and saves with a
@@ -80,8 +81,8 @@ def run(line_r):
 
 rule = scan.rules.get("novig", "nhl", "line_r")
 at_rule, low = run(rule), run(0.10)
-ok(all(c["r"] >= rule for c in at_rule), f"at the board's line r ({rule:g}) every slip clears it ({len(at_rule)} slips)")
-ok(len(low) > len(at_rule), f"a lower --line-r (0.10) asks more ({len(low)})")
+ok(scan.NHL_SAVES_R == 0 and at_rule, f"no saves floor: at the board's line r ({rule:g}) the build still asks {len(at_rule)} slips")
+ok(len(low) == len(at_rule) and all(c["r"] > 0 for c in at_rule), "the line r doesn't move the saves build; no slip at r 0")
 by = {(c["legs"][0]["side"], c["legs"][1]["text"]): c for c in low}
 p15 = scan.nhl_saves_r(T, 0.5, "p15", None)
 ott = scan.nhl_saves_r(T, 0.5, "ott", 3.5)

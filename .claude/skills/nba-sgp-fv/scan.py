@@ -705,12 +705,18 @@ def nhl_saves_r(T, p, ev, strike, sk=None):
     return min(rows, key=lambda e: abs(e["p_sv"] - p))["r"] if rows else None
 
 
+# The saves build's r floor (Max, 12-8, when the line-r rule's 0.30 took out every saves slip: "lower floor everywhere
+# for that one build. no floor should ever take out a full build"). No floor: every pairing whose sides go together
+# (r not 0), as the NHL game lines since 12-8. The ranking decides what is asked.
+NHL_SAVES_R = 0.0
+
+
 def nhl_saves_candidates(markets, d, a):
     """A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). Novig lists SAVES (Over / Under at a
     goalie's lines; Kalshi's combos take no saves series, Polymarket NHL is off). His saves at his main line (the tight
     line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total, either team's total, and
     an opposing skater's shots on goal at his main line. Saves Over with the side that goes with it, and saves Under with
-    the other side, where |r| is at least --line-r (rules.py line_r). The r's are measured (nhl_line_correlations.json
+    the other side, at any r but 0 (NHL_SAVES_R: no floor, 12-8; it was --line-r, which left none). The r's are measured (nhl_line_correlations.json
     "goalie", nhl_saves_r): saves Over with his team winning +0.18, +1.5 +0.23, the other team's total Over -0.14 to
     -0.20, the game's Over about -0.08, an opposing skater's 3+ shots +0.19 to +0.27. Every leg off Novig's book
     (two_way, the board's --max-spread), each within NHL_GAME_BAND. His team: the file's "goalies" (his last game)."""
@@ -780,7 +786,7 @@ def nhl_saves_candidates(markets, d, a):
             offers.append(("sog", row["line"], row, 0, None, None, p))
         for evn, strike, t, i, texts, tms, sk in offers:
             r = nhl_saves_r(T, sv["p"][0], evn, strike, sk)
-            if r is None or abs(r) < a.line_r:
+            if not r or abs(r) < NHL_SAVES_R:
                 continue
             for s in (0, 1):   # saves Over with the side that goes with it; saves Under with the other
                 ls = {"stat": "sv", "side": ("over", "under")[s], "line": sv["strike"], "p": sv["p"][s], "fair": sgp.american(sv["p"][s]),
@@ -803,7 +809,7 @@ def nhl_saves_candidates(markets, d, a):
                             "devig_r": sgp.devig_r(j, ls["p"], lb["p"]), "games": 0, "role": True,
                             "rough": max(ls["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
-    print(f"NHL saves: {len(out)} slips on {len(saves)} goalies' lines (|r| at least {a.line_r:g})", file=sys.stderr)
+    print(f"NHL saves: {len(out)} slips on {len(saves)} goalies' lines (|r| above {NHL_SAVES_R:g})", file=sys.stderr)
     return out
 
 

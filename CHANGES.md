@@ -175,6 +175,13 @@ answered an error on the dry run).
 
 ## 2026-12-08 session (NHL goalie saves)
 
+**No floor on the saves build** (Max, 12-8, told the board's line r of 0.30 left no saves slip: "lower floor
+everywhere for that one build. no floor should ever take out a full build"). `scan.NHL_SAVES_R` is 0: every saves
+pairing whose sides go together (r not 0) is asked, on Novig's and ProphetX's NHL boards alike (ProphetX reads Novig's
+slips). The board's `--line-r` no longer touches saves; the one ranking decides what is asked. `nhl_saves_check.py`
+now checks the build asks slips at the board's line r and that the line r doesn't move it. Checked:
+`nhl_saves_check.py` PASS (12 Novig slips, 6 on ProphetX, on its made-up game). Not checked: a live pass.
+
 (Max, 12-8: "no first goal, no winning margin. add goalie saves where it is.")
 
 **Where saves are listed** (asked live 12-8, no key):
