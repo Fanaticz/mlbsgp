@@ -111,6 +111,15 @@
   /* the stake box beside a bet (Max, 12-3: "type bet amount into a box and bet on kalshi") */
   .acts input.stk { width:78px; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:6px 8px; font-size:13px; }
   .acts button.note { border-color:var(--line); color:var(--muted); }
+  /* every book's actions in one shape: [a small box][the bet, wide] / [Fetch PM][Fetch Pikkit][Discord] */
+  .acts .a1 { flex:1 1 100%; display:grid; grid-template-columns:92px minmax(0, 1fr); gap:8px; max-width:520px; }
+  .acts .a1 input.stk { width:100%; padding:4px 6px; text-align:center; -moz-appearance:textfield; appearance:textfield; }
+  .acts .a1 input.stk::-webkit-inner-spin-button, .acts .a1 input.stk::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  .acts .a2 { flex:1 1 100%; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; max-width:520px; }
+  .acts .a1 > *, .acts .a2 > * { width:100%; min-width:0; height:34px; box-sizing:border-box; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .acts a.ab { display:flex; align-items:center; justify-content:center; }
+  .acts a.ab.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
+  .acts button.note.done { border-color:var(--pos); color:var(--pos); opacity:1; }
   /* what is on the player, as the main tab's card says it (Max, 12-3: "this info back on this tab. very useful") */
   .pc.has2 { border-radius:10px 10px 0 0; }
   .p2 { background:var(--panel); padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; }
@@ -315,7 +324,7 @@ function noteBet(a) {
   try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
   if (!Array.isArray(list)) list = [];
   list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), key: String(a.key || ""), board: String(a.board || ""),
-    player: String(a.player || ""), team: String(a.team || ""), label: String(a.label || ""), stake: Math.round(a.stake * 100) / 100, x: a.x > 1 ? a.x : null,
+    player: String(a.player || ""), team: String(a.team || ""), label: String(a.label || ""), stake: a.flag ? 0 : Math.round(a.stake * 100) / 100, flag: a.flag ? true : undefined, x: a.x > 1 ? a.x : null,
     fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
     row: a.row ? Object.assign({}, a.row, { board: undefined, ghost: undefined, _best: undefined, pikkit: undefined }) : null });
   try { localStorage.setItem(BETSLS, JSON.stringify(list)); } catch (_) {}
@@ -586,24 +595,32 @@ function slipRow(c) {
     // what is already on the player, as the main tab's Bet button
     const room = roomOf(c), stake = stakeOf(c, k);
     const box = `<input type="number" class="stk" data-stk="${esc(k)}" min="1" step="1" inputmode="decimal" placeholder="$${room}" value="${STK.get(k) > 0 ? STK.get(k) : ""}" title="The stake. Empty: this slip's QK $ less what is already on ${esc(c.player || "the player")} ($${room}).">`;
+    // One layout for every book (Max, 12-8: "I don't like how these look different"): a small box on the left (the
+    // stake, or "I bet"), the bet as one wide green button on the right (Max, 12-8: "Put the $ box on the left. And
+    // confirm on right"), then Fetch PM · Fetch Pikkit · Discord in three even cells under it.
     if ((best.b === "kalshi" || best.b === "polymarket") && best.board && best.key) {
       const armed = ARM && ARM.k === k;
-      act = box + `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      act = `<button type="button" class="${armed ? "arm" : "go"}" data-bet="${esc(k)}" data-bk="${esc(BK[best.b])}" data-ax="${esc(ax(best.x))}" title="Buys this slip on ${BK[best.b]} now for the stake in the box (two presses: the first arms it). Not placed if its price is more than 1% worse than shown or the slip is no longer above fair."${BETTING ? " disabled" : ""}>${armed ? `Confirm $${stake}` : `${altOn(c) ? KALT.name + ": " : ""}Bet $${stake} on ${BK[best.b]}`} at ${ax(best.x)}</button>`;
+      act = box + act;
     } else {
-      const h = hrefOf(c, best.b, best);
-      // Novig and ProphetX are bet in their own app: "I bet" notes the stake in the main tab's list, so it counts on the player there and here
-      act = (h ? `<a class="ab" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : "") +
-        box + `<button type="button" class="note" data-note="${esc(k)}" title="Notes that you bet the stake in the box on ${BK[best.b]} at ${ax(best.x)}: it counts on the player here and on the main tab. Nothing is bet from here.">I bet $${stake}</button>`;
+      // Novig and ProphetX are bet in their own app. "I bet" only marks that the slip was bet, with no dollars
+      // (Max, 12-8: "I also don't need to tell it how much we bet on novig or px. Just that we did so they can match
+      // FV to it later"): a flag in the main tab's list, as its own "I bet" makes; Pikkit's sync brings the stake
+      // and the price, and the flag keeps the fair value it was bet at.
+      const h = hrefOf(c, best.b, best), done = flagged(c, best);
+      act = `<button type="button" class="note${done ? " done" : ""}" data-note="${esc(k)}"${done ? " disabled" : ""} title="${done ? "Marked as bet. Pikkit brings the stake and the price." : `Marks that you bet this slip on ${BK[best.b]}, at its fair value now. No dollars: Pikkit brings the stake and the price. Nothing is bet from here.`}">${done ? "Bet ✓" : "I bet"}</button>` +
+        (h ? `<a class="ab go" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : `<span></span>`);
     }
+    act = `<div class="a1">${act}</div>`;
   }
   const busy = BUSY.has(k);
   // what is already in on this slip (moneyLine put it here, off the player's header)
   const mine = mineLine(ONSLIP.get(k) || []);
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
     `<div class="books4">${bks().map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
-    `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
+    `<div class="acts">${act}<div class="a2"><button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
-    (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
+    (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "<span></span>") + `</div>` +
     `<span>${esc([msgOf(k, c), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
@@ -693,12 +710,14 @@ function render() {
     try { window.top.location.href = a.href; } catch (_) { location.href = a.href; }
   });
   el.querySelectorAll("[data-stk]").forEach(i => {
-    i.onclick = e => e.stopPropagation();
+    // a tap selects what is in the box, so a number typed writes over it (Max, 12-8: "if you click on the box, and
+    // there is a number there, it writes over that box"); iOS needs the select after its own tap handling
+    // (on a tap only: the redraw that gives the box its focus back while typing must not select what is typed)
+    i.onclick = e => { e.stopPropagation(); setTimeout(() => { try { i.select(); } catch (_) {} }, 0); };
     i.oninput = () => { const v = Math.round(parseFloat(i.value) * 100) / 100; v > 0 ? STK.set(i.dataset.stk, v) : STK.delete(i.dataset.stk);
       const c = S && S.rows.find(r => rk(r) === i.dataset.stk), st = c ? stakeOf(c, i.dataset.stk) : 0, row = i.closest(".acts");
-      const bb = row && row.querySelector("[data-bet]"), nb = row && row.querySelector("[data-note]");
-      if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;
-      if (nb) nb.textContent = `I bet $${st}`; };
+      const bb = row && row.querySelector("[data-bet]");
+      if (bb) bb.textContent = `${ARM && ARM.k === i.dataset.stk ? "Confirm $" + st : "Bet $" + st + " on " + bb.dataset.bk} at ${bb.dataset.ax}`;};
   });
   if (FOCUS) { const i = el.querySelector(`[data-stk="${CSS.escape(FOCUS.k)}"]`); if (i) { i.focus(); try { i.setSelectionRange(FOCUS.s, FOCUS.s); } catch (_) {} } }
 }
@@ -861,15 +880,14 @@ async function pushDiscord(k) {
   DCSAID.set(k, said); render();
   setTimeout(() => { if (DCSAID.get(k) === said) { DCSAID.delete(k); render(); } }, said === "sent ✓" ? 4000 : 8000);
 }
-// "I bet" on a Novig or ProphetX best: the stake in the box, noted for the main tab and this card
+// "I bet" on a Novig or ProphetX best: a flag, no dollars, in the main tab's list (Pikkit's sync brings the stake)
+const flagged = (c, best) => { const e = c.books && c.books[best.b], key = (e && e.key) || c.key; return myBets().some(b => b.flag && b.key === String(key || "")); };
 function note(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
-  if (!best) return;
-  const stake = stakeOf(c, k);
-  if (!(stake >= 1)) { MSG.set(k, "Type the stake you bet in the box."); render(); return; }
+  if (!best || flagged(c, best)) return;
   const e = c.books && c.books[best.b], board = (e && e.board) || c.board, key = (e && e.key) || c.key;
-  noteBet({ key, board, player: c.player, team: c.team, label: c.label, stake, x: best.x, fair: c.fair, starts: c.starts, row: c });
-  STK.delete(k); MSG.set(k, `Noted: $${stake} on ${BK[best.b]} at ${ax(best.x)}`); render();
+  noteBet({ key, board, player: c.player, team: c.team, label: c.label, flag: true, x: best.x, fair: c.fair, starts: c.starts, row: c });
+  MSG.set(k, `Marked: bet on ${BK[best.b]} at ${ax(best.x)}. Pikkit brings the stake.`); render();
 }
 document.getElementById("clearall").onclick = async () => {
   if (!confirm(`Clear every priced ${SPORT.toUpperCase()} slip on every book? Your bets stay.`)) return;

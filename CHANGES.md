@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-08 session (Compare: one look for every book's bet buttons; "I bet" with no dollars)
+
+(Max, 12-8, a screenshot of a ProphetX slip and a Kalshi slip opened on Compare: "I don't like how these look
+different. I also don't need to tell it how much we bet on novig or px. Just that we did so they can match FV to it
+later"; then: "Put the $ box on the left. And confirm on right. Alls. Make it do if you click on the box, and there
+is a number there, it writes over that box")
+
+`public/best.html`, the opened slip's actions (`.acts`):
+- Every book's actions have one shape. The first row is a small cell on the left and a wide green bet button on the
+  right (`.a1`). Under it are Fetch PM, Fetch Pikkit and Discord, three even cells (`.a2`).
+  - Kalshi / Polymarket: the stake box, then Bet / Confirm.
+  - Novig / ProphetX: "I bet", then Open on the book (now green, as Bet is).
+- Novig / ProphetX "I bet" (`note()`) no longer takes a stake. It marks the slip as bet: a flag in the main tab's
+  list (`noteBet({ flag: true })`, stake 0), the same kind of note the Novig tab's own "I bet" has made since 12-3.
+  The flag keeps the slip's fair value and price. Pikkit's sync brings the stake. Once marked, the button reads
+  "Bet ✓" and can't be pressed again (`flagged()`). The stake box is gone from those slips.
+- A tap on the stake box selects what is in it, so a number typed writes over it. This happens on a tap only: the
+  redraw that gives the box its focus back while typing doesn't select. The box's up / down arrows are hidden.
+
+**Checked:**
+- In Chromium, 390 px wide, a Kalshi slip and a Novig slip opened (screenshot): the same two rows, the box on the
+  left.
+- A box holding 120, tapped and typed 75, holds 75.
+- All PASS: compare_switch, compare_unders, compare_line_cap, fetch_pm, poly_adopt_e2e, bet_refused,
+  nfl_compare_e2e, kalshi_group_e2e, tab_line_cards, leg_fair_e2e, kalshi_wife.
+
+**Not checked:**
+- On Max's phone.
+- A Compare flag reaching the ledger and Pikkit's sync filling in its stake. It is the same flag shape the Novig
+  tab sends (`nba_scan.html` `ledgerNotes`), but no check runs it end to end.
+- The stand-in slips had no Novig app link, so "Open on Novig" was not in the screenshot.
+
 ## 2026-12-08 session (Compare: the builds and Overs / Unders menus taken out)
 
 (Max, 12-8, a screenshot of Compare: "Remove the over/under down and the builds thing. I have never used those.")
