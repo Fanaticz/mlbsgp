@@ -134,6 +134,8 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 - Write the way the repo already does, in code comments, page text and `CHANGES.md`: plain, short sentences;
   say what a thing does and why; quote Max where his words are the reason.
 - Units are $250 everywhere; quarter Kelly.
+- No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").
+  If a rule leaves a build with no slips on real data, lower it for that build; the ranking decides what is asked.
 - Leave a book's or sport's behaviour alone unless asked. Many boards differ on purpose: Fetch-only versus
   Auto-scan, leg floors, which books carry which sport. Search `CHANGES.md` for the board's key (e.g.
   `kalshinba3`, `pxnfl`) before changing it.
