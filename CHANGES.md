@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-08 session (Novig's NHL pass gets a time box: 15 minutes, best first)
+
+(Max, 12-8, a Compare screenshot with Novig at 142 of 2,183 NHL slips: "That'd prob to many NHL plays for Novig".)
+Since the count caps came off (12-8: `per_pair`, `nhl_game_per`), Novig's NHL board builds about 2,183 slips. At one
+quote a second, the server's whole Novig budget, a pass ran about 36 minutes.
+
+- `rules.BUDGETS` `NOVIG_NHL_PASS_MIN` 15 (an environment variable of that name changes it): about 900 slips a pass.
+- `scan.py` main: the NHL board is boxed the way the NFL board is. It asks in the one ranked order
+  (`book_util.rank_slips`, `kind_of(a.league)`) and stops at the box. A slip it doesn't reach keeps its last row.
+  The NHL Lines board (`--league nhl --kind lines`) is also `--league nhl`, so it gets the same box.
+- `CLAUDE.md` lists the new variable.
+
+**Checked:** `slip_rank_check.py` (with a new line for the 15-minute budget), `rules_check.py`, `scope_check.py`,
+`py_compile`, `scanner_main_check.py` (a new `novig:nhl box` case: 3 of 126 slips asked in a 3-second box): all
+PASS. `builders_snapshot_check.py` showed `novig:nhl` and `novig:nhllines` with the same slips in a new order (the
+ranked order in place of start time), as meant. The golden file was rewritten with `--update`.
+**Not checked:** a live NHL pass on Novig, or how many slips 15 minutes reaches on a real slate.
+
 ## 2026-12-08 session (ProphetX soccer board; the draw and the not-to-win corners slips on Novig, Kalshi and ProphetX)
 
 (Max, 12-8: "lets add Soccer to main tab. all books that have it. might have to write a PX script." and

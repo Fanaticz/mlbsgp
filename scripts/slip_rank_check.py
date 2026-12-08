@@ -157,6 +157,7 @@ for c in range(3000):   # one slip a second, as Novig's quotes go
     asked.append(c)
     clock[0] += 1
 ok(len(asked) == 1500 and box.skipped == 1500, f"Novig NFL at one quote a second: 1,500 asked in its 25 minutes, the rest not ({len(asked)})")
+ok(rules.budget("NOVIG_NHL_PASS_MIN") == 15, "Novig NHL: a 15-minute time box (about 900 of 2,183 slips at one quote a second)")
 ok(not U.TimeBox(0, clock=lambda: 1e12).over(), "a time box of 0 (every other Novig board, the college boards) is never over")
 ok(rules.budget("POLY_PASS_MIN") == 15 and rules.budget("PX_NFL_PASS_MIN") == 15 and rules.budget("PX_NHL_PASS_MIN") == 5
    and rules.budget("KALSHI_NEW_A_PASS") == 1000, "the budgets: Polymarket 15 minutes, ProphetX NFL 15, NHL 5; Kalshi 1,000 new a pass")

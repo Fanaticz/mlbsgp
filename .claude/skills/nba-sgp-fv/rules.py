@@ -252,9 +252,13 @@ ABSENT = [
 # (Kalshi NBA 600 / 800 / 400 a pass and 1,000 new, Polymarket 120 / 80 / 300 and 100 new, ProphetX NBA 300 + 300 + 200,
 # NFL 150 / 150 / 100, NHL 60).
 BUDGETS = {
-    # Novig: no count (no weekly limit; one quote a second for the whole server, shared). Only its NFL board has a time
-    # box: a pass stops asking after this many minutes (its full board, Unders in, ran about 50).
+    # Novig: no count (no weekly limit; one quote a second for the whole server, shared). Its NFL and NHL boards have a
+    # time box: a pass stops asking after this many minutes (the full NFL board, Unders in, ran about 50) ...
     "NOVIG_NFL_PASS_MIN": 25,
+    # ... and NHL's (Max, 12-8, a Compare screenshot at 142 of 2,183 NHL slips: "That'd prob to many NHL plays for
+    # Novig"): 2,183 at one quote a second is 36 minutes, the server's one quote budget held the whole time. 15 minutes
+    # is about 900, best first.
+    "NOVIG_NHL_PASS_MIN": 15,
     # Kalshi: every slip whose combo the key has made (kept 4 days: scan_kalshi.combos) is asked again, free. New combos
     # (5,000 a key in any 7 days) are paced: at most this many in any 24 hours a key (5,000 / 7 is 714) ...
     "KALSHI_NEW_A_DAY": 700,
