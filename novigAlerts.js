@@ -42,6 +42,8 @@
 //                         it was sent at: 10 (0: no such line)
 //   ALERT_BET_DOWN_EV     and never a price that leaves less than this EV%: 5
 //   ALERT_ROUGH           1 to alert on rows whose fair value is rough (a wide book)
+//   ALERT_PICTURE         0 to send the slip as text only. Default on: the message carries a picture of
+//                         the slip (slip_image.py), and goes as text when the picture can't be drawn
 //   ALERT_TZ              the time zone a message's date of the game is in: America/New_York
 //   PUBLIC_URL            this app's address, for the slip link (else Railway's domain)
 //
@@ -80,6 +82,7 @@ function settings(env) {
     betDrop: Math.min(90, Math.max(0, num(env.ALERT_BET_DOWN_DROP, 10))),
     betDown: Math.max(0, num(env.ALERT_BET_DOWN_EV, 5)),
     rough: on(env.ALERT_ROUGH),
+    picture: String(env.ALERT_PICTURE || '').trim() !== '0',
     tz: zone(env.ALERT_TZ),
     base: String(env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : '')).trim().replace(/\/+$/, ''),
   };
@@ -160,7 +163,7 @@ const LEG_WORD = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', '3PM': 'Three
                    TDs: 'TDs', Cmp: 'Completions', Rec: 'Receptions', Carries: 'Carries', Rush: 'Rushing Yards',
                    'Rec Yds': 'Receiving Yards', 'Pass Yds': 'Passing Yards', 'Pass Att': 'Pass Attempts', 'Pass TD': 'Passing TDs',
                    'Rush+Rec': 'Rush + Rec Yards', points: 'Points', rebounds: 'Rebounds', assists: 'Assists' };
-function slipLegs(row) {
+function slipPairs(row) {
   const h = heading(row), who = String(row.player || '');
   const one = who && !/ v | @ /.test(who) && who.indexOf(' + ') < 0 ? who : '';
   const body = one && h.startsWith(one + ': ') ? h.slice(one.length + 2) : h;
@@ -171,11 +174,12 @@ function slipLegs(row) {
       const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2];
       const name = m[1].trim() || lead;
       const stat = (LEG_WORD[m[3]] || m[3].split(' ').map(w => LEG_WORD[w] || w).join(' ')).replace(/^[a-z]/, c => c.toUpperCase());
-      return `**${n}** │ ${name ? name + ' ' : ''}${stat}`;
+      return [n, `${name ? name + ' ' : ''}${stat}`];
     }
-    return `▸ ${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`;
+    return ['', `${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`];
   });
 }
+const slipLegs = row => slipPairs(row).map(([n, t]) => (n ? `**${n}** │ ${t}` : `▸ ${t}`));
 
 // The game a slip is on, for the message's first line: "LAL @ NOP", away at home ("A v B" where the
 // site does not say who is at home). Max, 12-2: "can we include what game?? Grading bot is having a hard
@@ -237,12 +241,15 @@ const isKalshi = (board, row) => bookOf(board, row) === 'kalshi';
 // as Kalshi, so its button was hidden.
 // The EV Collective logo (public/evc_logo.jpg): the messages' avatar, the slip's corner and its foot.
 const EVC_LOGO = 'evc_logo.jpg';
+const SLIP_FILE = 'slip.png';
 const BOOK_NAME = { novig: 'Novig', kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX' };
 function bookOf(board, row) {
   if (row && BOOK_NAME[row.book]) return row.book;
   const b = String(board || '');
   return b.startsWith('kalshipoly') ? 'polymarket' : b.startsWith('kalshi') ? 'kalshi' : /^px/.test(b) ? 'prophetx' : 'novig';
 }
+// The picture's spec rides on the embed out of sight: JSON.stringify leaves it out of what Discord is sent.
+const withSpec = (e, spec) => Object.defineProperty(e, 'spec', { value: spec, enumerable: false });
 function embed(S, board, row, extra) {
   extra = extra || {};
   const bk = bookOf(board, row), kalshi = bk === 'kalshi', book = BOOK_NAME[bk];
@@ -307,7 +314,42 @@ function embed(S, board, row, extra) {
   // address (S.base, which serves public/): with none the message has no pictures and is otherwise the same.
   const legs = slipLegs(row);
   const img = f => (S.base ? `${S.base}/${f}` : undefined);
-  return {
+  const qk = row.qk > 0 ? (S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk) : 0;
+  const fairTxt = `${row.fair > 0 ? '+' : ''}${row.fair}`;
+  // The link line, short. A Kalshi slip with its combo's ticker: the heading's link again (easy to miss on
+  // the heading); without one, no line (Max, 11-30: just make the heading the link). A Novig or ProphetX
+  // slip's heading is the phone's link, a dead page on a computer, so the line has the computer's beside it.
+  const links = kalshi ? (kcombo ? `**[Open combo ↗](${kcombo})**` : '') :
+    bk === 'polymarket' ? `**[Open game ↗](${purl})**` :
+    bk === 'prophetx' ? (pxOk ? `**[Open app ↗](${pxApp})** · [Computer ↗](${pxWeb})` : `**[Open ProphetX ↗](${pxWeb})**`) : okIds ? `**[Open app ↗](${url})** · [Computer ↗](${web})` : `**[Open Novig ↗](${url})**`;
+  // The picture of the slip (Max, 12-8: "Can you actually make a picture??? Every time"): slip_image.py draws
+  // it from this, every word worked out here. Its time is written out in S.tz ("7:10 PM EST"), since a
+  // picture can't hold a Discord time.
+  const clock = row.starts ? new Intl.DateTimeFormat('en-US', { timeZone: S.tz, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(row.starts)) : '';
+  const pairs = slipPairs(row);
+  const spec = {
+    book, book_logo: `public/logos/${bk}.png`, evc_logo: `public/${EVC_LOGO}`, tag: head.replace(/ · $/, ''),
+    game, when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
+    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), legs: pairs,
+    stats: [['Odds', `${row.slip_x.toFixed(2)}x`], ['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], qk ? ['QK', `${qk.toFixed(2)}u`] : null,
+            down ? ['Bet down to', `${down.toFixed(2)}x (${american(down)})`] : null, ['Fair', fairTxt]].filter(Boolean),
+    notes: [was ? `Same slip as sent before. ${moved.join(' · ')}` : '', ...notes.slice(was ? 1 : 0)].filter(Boolean),
+  };
+  // With the picture, the message's text is only what the picture can't do: the links, the game in words for
+  // the grading bot (Max, 12-2), and the title, which is the line a phone's notification shows (Max, 11-19).
+  if (extra.pic) {
+    return withSpec({
+      author: { name: book, url, icon_url: img(`logos/${bk}.png`) },
+      title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
+      url,
+      color: extra.test || extra.gone ? 0x8a8f98 : row.ev >= 0.10 ? 0x2ecc71 : 0xf1c40f,
+      description: [where ? `${SPORT(board)} ${where}` : '', links, ...(was ? notes.slice(0, 1) : [])].filter(Boolean).join('\n').slice(0, 2000) || undefined,
+      image: { url: `attachment://${SLIP_FILE}` },
+      footer: { text: `EV Collective · ${BOARD_NAME[board] || book}`, icon_url: img(EVC_LOGO) },
+      timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
+    }, spec);
+  }
+  return withSpec({
     author: { name: book, url, icon_url: img(`logos/${bk}.png`) },
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
     url,
@@ -327,21 +369,36 @@ function embed(S, board, row, extra) {
       // the book's name not said again: its logo and name head the message. The quarter-Kelly stake is in
       // units, never dollars, and never over S.qkCap (Max, 11-30: stop at 1 unit, and don't say it is a cap).
       // A slip at or under fair has no QK; one already under the bet-down price has no "Down to".
-      [`💰 ${row.slip_x.toFixed(2)}x`, `📈 EV ${pct(row.ev)}`,
-       row.qk > 0 ? `🎯 QK ${(S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk).toFixed(2)}u` : ''].filter(Boolean).join(' · '),
-      [down ? `⬇️ Down to ${down.toFixed(2)}x (${american(down)})` : '', `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`].filter(Boolean).join(' · '),
-      // The link line, short. A Kalshi slip with its combo's ticker: the heading's link again (easy to miss on
-      // the heading); without one, no line (Max, 11-30: just make the heading the link). A Novig or ProphetX
-      // slip's heading is the phone's link, a dead page on a computer, so the line has the computer's beside it.
-      kalshi ? (kcombo ? `**[Open combo ↗](${kcombo})**` : '') :
-      bk === 'polymarket' ? `**[Open game ↗](${purl})**` :
-      bk === 'prophetx' ? (pxOk ? `**[Open app ↗](${pxApp})** · [Computer ↗](${pxWeb})` : `**[Open ProphetX ↗](${pxWeb})**`) : okIds ? `**[Open app ↗](${url})** · [Computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      [`💰 ${row.slip_x.toFixed(2)}x`, `📈 EV ${pct(row.ev)}`, qk ? `🎯 QK ${qk.toFixed(2)}u` : ''].filter(Boolean).join(' · '),
+      [down ? `⬇️ Down to ${down.toFixed(2)}x (${american(down)})` : '', `⚖️ Fair ${fairTxt}`].filter(Boolean).join(' · '),
+      links,
       ...notes].filter(Boolean).join('\n').slice(0, 2000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
-  };
+  }, spec);
 }
 
 const avatar = S => (S.base ? `${S.base}/${EVC_LOGO}` : undefined);
+
+// The slip's picture: slip_image.py, its spec on stdin, a PNG on stdout. Rejects on any failure or after 15
+// seconds; the message then goes as text, as before the picture.
+function drawSlip(spec) {
+  const { spawn } = require('child_process');
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.env.PYTHON || 'python3', [path.join(__dirname, 'slip_image.py')], { cwd: __dirname });
+    const out = [], err = [];
+    const t = setTimeout(() => { p.kill('SIGKILL'); reject(new Error('slip picture took too long')); }, 15000);
+    p.stdout.on('data', b => out.push(b));
+    p.stderr.on('data', b => err.push(b));
+    p.on('error', e => { clearTimeout(t); reject(e); });
+    p.on('close', code => {
+      clearTimeout(t);
+      const png = Buffer.concat(out);
+      if (code === 0 && png.length > 8 && png.readUInt32BE(0) === 0x89504e47) resolve(png);
+      else reject(new Error('slip picture failed: ' + String(Buffer.concat(err)).trim().split('\n').pop()));
+    });
+    p.stdin.end(JSON.stringify(spec));
+  });
+}
 const line = (board, row, game) => `${BOARD_NAME[board] || board} | ${row.player} | ${row.label}${game ? ' | ' + game : ''} | ${BOOK_NAME[bookOf(board, row)]} ${row.slip_x.toFixed(2)}x | fair ${row.fair > 0 ? '+' : ''}${row.fair} | EV ${pct(row.ev)} | QK ${(row.qk || 0).toFixed(2)}u`;
 
 // opts: { env, dir (where the sent list is kept), log, fetch, now }
@@ -349,6 +406,17 @@ function create(opts) {
   opts = opts || {};
   const S = settings(opts.env || process.env);
   const log = opts.log || console.log, doFetch = opts.fetch || fetch, now = opts.now || Date.now;
+  // Who draws the slip's picture: slip_image.py, unless ALERT_PICTURE=0 or the caller hands in its own (null: none).
+  const draw = opts.render !== undefined ? opts.render : S.picture ? drawSlip : null;
+  // A message for a row: { body, png }. The picture's embed when the slip could be drawn, else the text one.
+  async function message(board, row, ex, top) {
+    let png = null;
+    if (draw) {
+      try { png = await draw(embed(S, board, row, ex).spec); } catch (e) { log('[novig-alert] sent as text: ' + e.message); }
+    }
+    const e = embed(S, board, row, Object.assign({}, ex, { pic: !!png }));
+    return { body: Object.assign({}, top || {}, { embeds: [e] }), png };
+  }
   // A dry run keeps its own list, so trying it out doesn't use up real alerts.
   const file = opts.dir ? path.join(opts.dir, S.dry ? 'novig_alerts_dry.json' : 'novig_alerts.json') : null;
   let M = { slips: {}, subjects: {}, games: {} }, sent = 0, lastError = null;
@@ -387,15 +455,25 @@ function create(opts) {
   // One message at a time; Discord's limits are per webhook.
   let chain = Promise.resolve();
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  async function post(body, deadline, editId) {
+  async function post(body, deadline, editId, png) {
     if (!S.webhook) throw new Error('DISCORD_WEBHOOK_URL is not set');
     for (let n = 0; n < 4; n++) {
       if (deadline && now() > deadline) throw new Error('quote expired before Discord took the message');
       let r;
       try {
         const [u, q] = S.webhook.split('?');
-        r = await doFetch(editId ? `${u}/messages/${editId}${q ? '?' + q : ''}` : `${u}?${q ? q + '&' : ''}wait=true`, {
-          method: editId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+        // With a picture: Discord's multipart form, the message as payload_json and the PNG as files[0], which
+        // the embed shows by its name (attachment://slip.png). An edit names it as the one attachment to keep,
+        // so the old picture goes.
+        let req = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+        if (png) {
+          const form = new FormData();
+          form.append('payload_json', JSON.stringify(Object.assign({}, body, { attachments: [{ id: 0, filename: SLIP_FILE }] })));
+          form.append('files[0]', new Blob([png], { type: 'image/png' }), SLIP_FILE);
+          req = { body: form };
+        }
+        r = await doFetch(editId ? `${u}/messages/${editId}${q ? '?' + q : ''}` : `${u}?${q ? q + '&' : ''}wait=true`, Object.assign({
+          method: editId ? 'PATCH' : 'POST', signal: AbortSignal.timeout(15000) }, req));
       } catch (e) {
         // The address is the secret: an error is named by kind, never by its text.
         if (n === 3) throw new Error('Discord could not be reached (' + (e && e.name || 'error') + ')');
@@ -437,8 +515,8 @@ function create(opts) {
     save();
     const text = `${gone ? 'player out' : row.ev > a.first.ev ? 'moved up' : 'moved down'}: ` + line(board, row, o.game) + ` | was ${pct(a.first.ev)} at ${a.first.slip_x.toFixed(2)}x, fair ${a.first.fair}`;
     if (S.dry) { log('[novig-alert dry] ' + text); return 'message edited'; }
-    const body = { embeds: [embed(S, board, row, { game: o.game, was: a.first, gone })] };
-    chain = chain.catch(() => {}).then(() => post(body, null, a.id)).then(() => log('[novig-alert] ' + text))
+    chain = chain.catch(() => {}).then(() => message(board, row, { game: o.game, was: a.first, gone }))
+      .then(m => post(m.body, null, a.id, m.png)).then(() => log('[novig-alert] ' + text))
       .catch(e => { lastError = e.message; log('[novig-alert] message not edited: ' + e.message); a.shown = prev.shown; a.gone = prev.gone; save(); });
     return 'message edited';
   }
@@ -464,8 +542,8 @@ function create(opts) {
     M.games[game] = { n: ((M.games[game] || {}).n || 0) + 1, at: now(), starts: row.starts || 0 };
     save();
     if (S.dry) { sent++; log('[novig-alert dry] ' + line(board, row, o.game)); return null; }
-    const body = { username: BOOK_NAME[bookOf(board, row)] + ' Scan', avatar_url: avatar(S), embeds: [embed(S, board, row, { game: o.game })], allowed_mentions: { parse: [] } };
-    chain = chain.catch(() => {}).then(() => post(body, row.expires)).then(id => { if (M.slips[key] === mark) { mark.id = id; save(); } sent++; lastError = null; log('[novig-alert] sent ' + line(board, row, o.game)); })
+    const top = { username: BOOK_NAME[bookOf(board, row)] + ' Scan', avatar_url: avatar(S), allowed_mentions: { parse: [] } };
+    chain = chain.catch(() => {}).then(() => message(board, row, { game: o.game }, top)).then(m => post(m.body, row.expires, null, m.png)).then(id => { if (M.slips[key] === mark) { mark.id = id; save(); } sent++; lastError = null; log('[novig-alert] sent ' + line(board, row, o.game)); })
       .catch(e => {
         lastError = e.message;
         log('[novig-alert] not sent: ' + e.message);
@@ -485,7 +563,8 @@ function create(opts) {
                     at: now() / 1000, expires: now() + 30000 };
     const r = row || stand, b = row ? board : 'nba';
     if (S.dry) { log('[novig-alert dry] TEST ' + line(b, r, game)); return { ok: true, dry: true }; }
-    await post({ username: 'Novig Scan', avatar_url: avatar(S), embeds: [embed(S, b, r, { game, test: true })], allowed_mentions: { parse: [] } });
+    const m = await message(b, r, { game, test: true }, { username: 'Novig Scan', avatar_url: avatar(S), allowed_mentions: { parse: [] } });
+    await post(m.body, null, null, m.png);
     return { ok: true, dry: false };
   }
 
@@ -497,8 +576,8 @@ function create(opts) {
     if (!row || !(row.slip_x > 1) || !Number.isFinite(row.ev)) throw new Error('that slip has no price to send');
     if (S.dry) { log('[novig-alert dry] PUSHED ' + line(board, row, game)); return { ok: true, dry: true }; }
     // (the chain itself never stays rejected: a failed push used to make the next automatic alert be skipped)
-    const posted = chain.catch(() => {}).then(() => post({ username: BOOK_NAME[bookOf(board, row)] + ' Scan', avatar_url: avatar(S),
-      embeds: [embed(S, board, row, { game })], allowed_mentions: { parse: [] } }));
+    const posted = chain.catch(() => {}).then(() => message(board, row, { game }, { username: BOOK_NAME[bookOf(board, row)] + ' Scan',
+      avatar_url: avatar(S), allowed_mentions: { parse: [] } })).then(m => post(m.body, null, null, m.png));
     chain = posted.catch(() => {});
     await posted;
     log('[novig-alert] pushed ' + line(board, row, game));
@@ -510,7 +589,7 @@ function create(opts) {
   return { S, consider, verdict, test, push, status, heading, gameName, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }
 
-module.exports = { create, settings, isPts3, gameOf, gameName, embed, BOARD_NAME };
+module.exports = { create, settings, isPts3, gameOf, gameName, embed, drawSlip, BOARD_NAME };
 
 // node novigAlerts.js --dry [boards.json]: the saved boards' rows that would
 // alert now, whatever their age (a saved quote has long expired). Posts nothing.

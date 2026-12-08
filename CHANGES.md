@@ -1,6 +1,6 @@
 # Changes
 
-## 2026-12-08 session (Discord alerts as a bet slip, EVC and book logos)
+## 2026-12-08 session (Discord alerts as a bet slip picture, EVC and book logos)
 
 (Max, 12-8, with a question from the channel, "is there a way we can make the discord pings more readable? Or diff
 formatting? Like game-player-prop", and DraftKings' bet slip beside it: "Can you make it ping a bet slip with EVC
@@ -38,10 +38,30 @@ Charles Bassey: 10+ PTS, 7+ REB · 3.90x · +11.0%        <- the heading, unchan
   neither, the message has no pictures and is otherwise the same. Both files are served without the passcode.
 - The title (heading) is unchanged: it is the line a phone's notification shows (Max, 11-19).
 
-**Checked:** `node scripts/novig_alerts_check.js` (updated for the new lines; adds the logos, the leg lines for one
-player, a QB stack with an Under, a double-double and a game-lines slip) passes. `npm start` locally: `/evc_logo.jpg`
-and `/logos/prophetx.png` answer 200.
-**Not checked:** a real post to Discord. How Discord lays out the corner logo beside the slip on a phone is not seen.
+Then (Max, 12-8: "Can you actually make a picture??? Every time"): every message now carries a **picture of the
+slip**, drawn fresh for each post.
+
+- New `slip_image.py` (Pillow, fonts in `fonts/`: Inter, OFL, licence in `fonts/OFL.txt`): reads the slip as JSON
+  on stdin, writes a PNG. White slip like DraftKings': EV Collective logo top left, "Bet on" the book with its logo
+  top right, the game with its date and time in words ("Tue, Dec 8 · 7:10 PM EST", `ALERT_TZ`), a green SGP box,
+  "2 Pick Parlay" and the price, a leg a line, then Odds / EV / QK / Bet down to / Fair in light green boxes, and
+  notes (moved up, game-time decision, modelled fair) under them. A TEST / MOVED UP / PLAYER OUT tag in a corner.
+- `novigAlerts.js`: `embed()` builds the picture's spec (`e.spec`, hidden from what is sent) from the same words
+  as the text. `drawSlip()` runs `slip_image.py` (15 s limit). `create()`'s `message()` draws it and `post()` sends
+  Discord's multipart form (`payload_json` + `files[0]` `slip.png`, shown as the embed's image). An edit (MOVED UP)
+  sends a new picture in place of the old one. With the picture, the embed's text is the title (the notification
+  line), the game in words for the grading bot, and the links; the numbers are in the picture.
+- If the picture can't be drawn (no Pillow, a crash, too slow), the message goes as the text slip above and the
+  log says "sent as text". `ALERT_PICTURE=0` turns the picture off.
+- `requirements.txt`: `Pillow>=10`. Railway's next build installs it.
+
+**Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
+with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,
+the spec's words, text when drawing fails, a MOVED UP edit with a new picture, and a real `slip_image.py` drawing
+(a 1000 px PNG). Pictures of an NBA and an NFL Kalshi slip were looked at by eye. `npm start` locally:
+`/evc_logo.jpg` and `/logos/prophetx.png` answer 200. `python -m py_compile slip_image.py`.
+**Not checked:** a real post to Discord (the multipart form follows Discord's documented webhook upload, but no
+webhook here). Pillow's install on Railway's build is not seen.
 
 ## 2026-12-08 session (a Bet button's bet held until Kalshi lists it)
 

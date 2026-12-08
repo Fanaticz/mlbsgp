@@ -3,15 +3,18 @@
 const assert = require('assert');
 const A = require('../novigAlerts.js');
 let T = 1e12, posts = [], answers = [], calls = [];
+// A message with a picture is Discord's multipart form: its JSON is payload_json, the PNG files[0].
+const bodyOf = o => (o.body instanceof FormData ? Object.assign(JSON.parse(o.body.get('payload_json')), { file: o.body.get('files[0]') }) : JSON.parse(o.body));
 const fetchStub = async (url, o) => {
   calls.push(o.method + ' ' + url.replace(/^.*SECRET/, ''));
-  if (o.method === 'PATCH') { calls.push(JSON.parse(o.body).embeds[0]); return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ id: 'm1' }) }; }
-  posts.push(JSON.parse(o.body));
+  if (o.method === 'PATCH') { calls.push(bodyOf(o).embeds[0]); return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ id: 'm1' }) }; }
+  posts.push(bodyOf(o));
   const a = answers.shift() || { status: 200 };
   return { status: a.status, ok: a.status < 300, headers: { get: k => (a.headers || {})[k] || null }, json: async () => a.body || { id: 'm1' } };
 };
 const logs = [];
-const mk = env => A.create({ env: Object.assign({ ALERTS_ENABLED: '1', ALERTS_AUTO: '1', DISCORD_WEBHOOK_URL: 'https://discord.invalid/api/webhooks/1/SECRET' }, env), fetch: fetchStub, now: () => T, log: m => logs.push(m) });
+// render: who draws the slip's picture. null (the default here): text only, as the checks below were written.
+const mk = (env, render) => A.create({ env: Object.assign({ ALERTS_ENABLED: '1', ALERTS_AUTO: '1', DISCORD_WEBHOOK_URL: 'https://discord.invalid/api/webhooks/1/SECRET' }, env), fetch: fetchStub, now: () => T, log: m => logs.push(m), render: render === undefined ? null : render });
 const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, team: 'MEM', event: 'g1', label: '13+ PTS · 3+ 3PM', starts: T + 3600e3,
   legs: [{ id: '11111111-1111-1111-1111-111111111111', stat: 'pts', fair: -110 }, { id: '22222222-2222-2222-2222-222222222222', stat: 'tpm', fair: 140 }],
   fair: 250, fair_x: 3.5, slip_x: 3.75, ev: 0.071, qk: 0.6, at: T / 1000, expires: T + 28000 }, o);
@@ -243,5 +246,42 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));
+  // The picture of the slip (Max, 12-8: "Can you actually make a picture??? Every time").
+  const PNG = Buffer.from('89504e470d0a1a0a00', 'hex');
+  let specs = [];
+  const pa = mk({ ALERTS_ENABLED: '' }, async sp => { specs.push(sp); return PNG; });
+  posts = [];
+  await pa.push('nba', row({}), 'MEM @ DAL');
+  const pe = posts[0].embeds[0];
+  assert.ok(posts[0].file && posts[0].file.name === 'slip.png' && posts[0].file.type === 'image/png');
+  assert.deepStrictEqual(posts[0].attachments, [{ id: 0, filename: 'slip.png' }]);
+  assert.strictEqual(pe.image.url, 'attachment://slip.png');
+  assert.strictEqual(pe.title, 'Cam Spencer: 13+ PTS, 3+ 3PM · 3.75x · +7.1%');      // the notification line, as before
+  assert.ok(pe.description.startsWith('🏀 **MEM @ DAL** · Sat, Sep 8 · <t:'));         // the game in words, for the grading bot
+  assert.ok(pe.description.includes('[Open app ↗](https://novig.onelink.me/') && !pe.description.includes('💰'));   // the numbers are in the picture
+  assert.ok(!('spec' in JSON.parse(JSON.stringify(pe))));                              // the spec is not sent to Discord
+  const sp = specs[0];
+  assert.deepStrictEqual([sp.book, sp.game, sp.badge, sp.count, sp.price, sp.tag], ['Novig', 'MEM @ DAL', 'SGP', '2 Pick Parlay', '+275', '']);
+  assert.deepStrictEqual(sp.legs, [['13+', 'Cam Spencer Points'], ['3+', 'Cam Spencer Threes']]);
+  assert.deepStrictEqual(sp.stats, [['Odds', '3.75x'], ['EV', '+7.1%', 'good'], ['QK', '0.60u'], ['Bet down to', '3.68x (+268)'], ['Fair', '+250']]);
+  assert.ok(/^Sat, Sep 8 · \d{1,2}:\d\d [AP]M E[DS]T$/.test(sp.when), sp.when);
+  assert.strictEqual(sp.book_logo, 'public/logos/novig.png');
+  // a picture that can't be drawn: the message goes as text, as before
+  posts = [];
+  await mk({ ALERTS_ENABLED: '' }, async () => { throw new Error('no python'); }).push('kalshinba', kal, '');
+  assert.ok(!posts[0].file && posts[0].embeds[0].description.includes('💰 5.34x'));
+  assert.ok(logs.some(l => l.includes('sent as text: no python')));
+  // an edit (MOVED UP) carries a new picture in place of the old one
+  calls = []; specs = [];
+  const pu = mk({}, async s2 => { specs.push(s2); return PNG; });
+  pu.consider('nba', row({}), { game: 'MEM @ DAL' }); await pu.flush();
+  pu.consider('nba', row({ slip_x: 3.92, ev: 0.12, fair: 250 }), { game: 'MEM @ DAL' }); await pu.flush();
+  assert.ok(calls.some(c => typeof c === 'string' && c.startsWith('PATCH ')));
+  assert.strictEqual(specs[1].tag, 'MOVED UP');
+  assert.ok(specs[1].notes[0].includes('EV +7.1% → +12.0%'));
+  // the real drawing: slip_image.py makes a PNG of the slip
+  const real = await A.drawSlip(sp);
+  assert.ok(real.readUInt32BE(0) === 0x89504e47 && real.length > 10000);
+  assert.strictEqual(real.readUInt32BE(16), 1000);   // 1000 px wide
   console.log('novig alerts: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
