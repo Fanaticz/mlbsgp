@@ -878,13 +878,14 @@ NBA_GAME_SHAPES = (("fav_tt_over+dog_tt_over", (("tt", "fav", "over"), ("tt", "d
                    ("fav_1h_ml+fav_ml", (("h1ml", "fav", "over"), ("ml", "fav", "over"))))
 def nba_shape_legs(shape):
     """The legs of a shape as nba_line_correlations.json names it ("fav_tt_over+over", "dog_1h_cover+dog_cover",
-    "1h_under+under", "fav_ml+fav_tt_over"): ((stat, "fav" | "dog" | None, side), ...), or None for a part it can't
-    read."""
+    "1h_under+under", "fav_ml+fav_tt_over", "fav_1q_win+fav_ml", "1q_over+over"): ((stat, "fav" | "dog" | None, side),
+    ...), or None for a part it can't read. 1h / 1q in front: the first half's / quarter's (stat h1... / q1...). "ml"
+    is a two-way winner (the first half's: a tie no bet), "win" a period's three-way one (a tie loses: Kalshi's)."""
     out = []
     for part in shape.split("+"):
         bits = part.split("_")
         whose = bits.pop(0) if bits[0] in ("fav", "dog") else None
-        h1 = "h1" if bits[:1] == ["1h"] else ""
+        h1 = {"1h": "h1", "1q": "q1"}.get(bits[0], "")
         bits = bits[1:] if h1 else bits
         if bits == ["tt", "over"] or bits == ["tt", "under"]:
             if h1 or not whose:
@@ -892,7 +893,7 @@ def nba_shape_legs(shape):
             out.append(("tt", whose, bits[1]))
         elif bits in (["over"], ["under"]) and not whose:
             out.append((h1 + "tot", None, bits[0]))
-        elif bits in (["cover"], ["ml"]) and whose:
+        elif (bits == ["cover"] or (bits == ["ml"] and h1 != "q1") or (bits == ["win"] and h1)) and whose:
             out.append((h1 + bits[0], whose, "over"))
         else:
             return None
@@ -919,7 +920,7 @@ def nba_game_shapes(g, T, per_leg):
     book's since 12-8: every line within the 13 points), every pairing of them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
     where it is a real difference."""
     def near(k):
-        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
+        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or "win" in k[0] or abs(L["p"] - 0.5) <= 0.13]
         return top(sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]), per_leg)
     band = next((i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= g["spread"] < hi), None)
     out = []
@@ -991,6 +992,12 @@ def stock_pairs(d, by, p, stocks, others, min_r, per):
     return [(r, la, lb) for _, r, la, lb in top(sorted(best.values(), key=lambda v: -v[0]), per)]
 
 
+# The first quarter and half's legs on the NBA game-line boards (nbagame_candidates): Kalshi's first-quarter winner,
+# spread and total and first-half winner (three-way), ProphetX's two-way first-half moneyline (line_key.json kinds).
+# Never on Polymarket's board.
+NBA_PERIOD_KINDS = ("q1win", "q1cover", "q1over", "h1win", "h1ml")
+
+
 def nbagame_candidates(a):
     """NBA game lines (--league nbagame; Max, 12-4: "Do these plays find their way to the main page? I think we might
     need to add new scans to all the books"): the Novig NBA Team board's slips across one game's own lines (a team's
@@ -1002,7 +1009,15 @@ def nbagame_candidates(a):
     A leg is priced by game_lines.price, as on the Novig board: the one rule for a game line (book_util.line_fair) on
     Novig's, Kalshi's and Polymarket's books on the same line, blended with the sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
     markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
-    book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv)."""
+    book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv).
+
+    The first quarter and half's winners (Max, 12-8: "add it"; NBA_PERIOD_KINDS): Kalshi's 1Q winner, spread and
+    total and its 1H winner (three-way: a tie loses, so only a team's Yes is a leg), and ProphetX's two-way 1H
+    moneyline, each with the game's lines at the data's r (scripts/nba_line_correlations.py, PERIOD_PIECES). Each is
+    priced by the same rule: a 1Q spread or total off Kalshi's book and Pinnacle's first-quarter line, a three-way
+    winner off Kalshi's book alone (no sportsbook posts it three-way), the two-way 1H moneyline off Novig's and
+    Pinnacle's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
+    off "due to number of scans")."""
     import game_lines
     import pinnacle
     T = json.load(open(scan.NBA_LINES))
@@ -1038,27 +1053,33 @@ def nbagame_candidates(a):
         pk = game_lines.pikkit(away, home, starts)
         other = lambda t: home if t == away else away   # noqa: E731
         priced = []   # (kind, team the leg is about, side, leg)
-        for kind in ("tt", "over", "cover", "win", "h1cover", "h1over"):
-            half = " 1H" if kind.startswith("h1") else ""
+        kinds = ("tt", "over", "cover", "win", "h1cover", "h1over") + (() if BOOK and BOOK.name == "polymarket" else NBA_PERIOD_KINDS)
+        for kind in kinds:
+            half = {"h1": " 1H", "q1": " 1Q"}.get(kind[:2], "")
+            wins = kind in ("win", "h1ml", "h1win", "q1win")
             for r in g.get(kind, []):
                 ln, t = float(r["line"]), r.get("team")
-                if kind != "win" and ln.is_integer():
+                if not wins and ln.is_integer():
                     continue   # a whole number can push: the leg is void and the slip a different bet, which isn't priced here
-                sides = (True,) if kind == "win" else (True, False)
+                sides = (True,) if wins else (True, False)
                 for yes in sides:
-                    key = (kind, t if kind not in ("over", "h1over") else None, ln if kind != "win" else 0.0)
+                    key = (kind, t if kind not in game_lines.TOTALS else None, ln if not wins else 0.0)
                     if kind == "tt":
                         stat, about, text = "tt", t, f"{t} team total {'Over' if yes else 'Under'} {ln:g}"
                         line = ln
-                    elif kind in ("over", "h1over"):   # (not "cover", which ends in "over" too)
-                        stat, about, text = ("h1tot" if half else "tot"), None, f"{'Over' if yes else 'Under'} {ln:g}{half}"
+                    elif kind in game_lines.TOTALS:   # (not "cover", which ends in "over" too)
+                        stat, about, text = kind[:2] + "tot" if half else "tot", None, f"{'Over' if yes else 'Under'} {ln:g}{half}"
                         line = ln
                     elif kind.endswith("cover"):
                         about = t if yes else other(t)
                         stat, text, line = kind, f"{about} {'-' if yes else '+'}{ln:g}{half}", -ln if yes else ln
-                    else:
+                    elif kind == "win":
                         stat, about, text, line = "ml", t, f"{t} moneyline", 0.0
-                    cs = [(key, yes)]
+                    elif kind == "h1ml":   # two-way: a tie is no bet (Novig's, ProphetX's)
+                        stat, about, text, line = "h1ml", t, f"{t} 1H moneyline", 0.0
+                    else:   # three-way: a tie loses (Kalshi's)
+                        stat, about, text, line = kind, t, f"{t} wins{half}", 0.0
+                    cs = game_lines.cands(stat, about, other(about) if about else None, line, "over" if yes else "under") if kind == "h1ml" else [(key, yes)]
                     nvb, nid = game_lines.novig_on(nv, cs, scan.two_way)
                     f = game_lines.price(cs, not yes, nvb, ex_rows, pk, game_lines.pin_pair(mk, cs, home), a.max_spread)
                     if not f:

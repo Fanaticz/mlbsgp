@@ -110,6 +110,69 @@ Pinnacle's league list read live.
 **Not checked:** a real Kalshi combo quote on a CBB team-total or first-half slip (no key here), Novig's and ProphetX's
 quotes on the new shapes, and matching on a real slate (`cfb_candidates`' team match on Kalshi's CBB names).
 
+## 2026-12-08 session (NBA first quarter and first half winners on the game-line boards)
+
+(Max, 12-8: "add it". The review: "Kalshi's combos take the 1Q winner, 1Q spread, 1Q total and the 1H winner. We
+already have the quarter scores in nba_quarters.json, but only a viewer page uses them. No board asks for these.")
+
+**What each book lists and takes (checked live 12-8, no key):**
+- Kalshi: its combo collection (KXMVECROSSCATEGORY-R) lists KXNBA1Q, KXNBA1QSPREAD, KXNBA1QTOTAL and KXNBA1H beside the
+  game lines. The 1Q and 1H winners are three-way ("San Antonio wins the 1st quarter", "1st quarter tie"): a tie loses
+  a team's Yes. The 1Q spread is "wins 1Q by over 2.5", the total "1st Quarter: Over 57.5". A combo with them was not
+  asked (no key here).
+- Novig: no quarter markets. Its MONEY_1H is two-way. Its keyless quote priced the 1H moneyline with the moneyline,
+  the game total, a spread and a team total.
+- ProphetX: no NBA quarter markets. Its first_half_moneyline is two-way; its public parlay quote priced BOS 1H
+  moneyline + BOS moneyline (-101). With a whole-number total (220) it found no offer (one try).
+- Polymarket: left off. Its quarters and 1H winner stay in `not_read` and its board builds nothing new.
+
+**Correlations** (`scripts/nba_line_correlations.py`, `public/data/nba_line_correlations.json` regenerated off the
+games already on disk; the 46 old shapes and the props are unchanged, byte for byte):
+- `PERIOD_PIECES`: each team's 1Q winner, 1Q spread, the 1Q total, each team's 1H winner (three-way) and its two-way
+  1H moneyline. `period_shapes()` pairs each with every game line, first-half line and each other: 150 new shapes.
+  Not measured: a period's winner with its own spread, and the two-way 1H moneyline with a leg only Kalshi lists.
+- A three-way winner counts a tied period as a loss (`THREE_WAY`: the game is kept); the two-way moneyline leaves it
+  out, as before. The 1Q spread and total are the closing lines times fitted slopes (0.320 and 0.251; first half
+  0.592 and 0.501).
+- Some r's over 4,280 games: 1Q winner + moneyline +0.40, 1H winner + moneyline +0.64, 1Q Over + game Over +0.46,
+  1Q Over + 1H Over +0.69, 1Q winner + 1H winner +0.65, 1H moneyline + game Over +0.05.
+
+**Builders** (`builds.py`):
+- `NBA_PERIOD_KINDS` (q1win, q1cover, q1over, h1win, h1ml): `nbagame_candidates` reads them off the book's rows,
+  except on Polymarket's board. A winner is its own team's Yes only.
+- `nba_shape_legs` reads `1q` and `win` ("fav_1q_win" -> q1win, "1q_over" -> q1tot). `nba_game_shapes` keeps a
+  period's winner at any price, as a moneyline.
+- Each leg's fair value is `game_lines.price`, the one rule: a 1Q spread or total off Kalshi's book and Pinnacle's
+  period 3; a three-way winner off Kalshi's book alone (no sportsbook posts it three-way); the two-way 1H moneyline
+  off Novig's MONEY_1H and Pinnacle's period 1. A leg no book is tight on is not asked.
+- Every shape at r 0 or more is asked (`rules.py` game_r). A live dry build on 12-8 (two games on Kalshi): 771
+  period slips beside 1,374 game-line slips. No count cap; each book's budget decides.
+- Novig's NBA Team board gets the new 1H moneyline shapes automatically (it already priced MONEY_1H).
+
+**The key** (`line_key.json`): kinds `h1ml`, `h1win`, `q1win`, `q1cover`, `q1over`. Kalshi's four series, Novig's
+MONEY_1H and ProphetX's first_half_moneyline are read. `game_lines.py`: `TOTALS`, `PERIOD`; `cands` and `pin_pair`
+take the first quarter and the two-way 1H moneyline; `novig_games` keys MONEY_1H. `pinnacle.lines` keeps period 3.
+`scan_kalshi.nfl_game_rows`: a 1Q total has no team. `scan_prophetx.px_nfl_games` reads the 1H moneyline as it
+reads the moneyline.
+
+**Page**: the NBA Team, ProphetX NBA, Kalshi NBA Game lines and Polymarket NBA Game lines buttons say what they take.
+
+**Checked**: `python3 scripts/nba_q1_check.py` (new: the data file, the shape names, Kalshi's 1Q and 1H slips,
+ProphetX's 1H moneyline off Novig's book, nothing new on Polymarket; ALL NBA Q1 CHECKS PASS),
+`python3 scripts/line_key_check.py` (its first-half winner check changed to the new rule; new 1Q and Pinnacle
+checks), `node scripts/line_key_check.js`, `python3 scripts/leg_fair_check.py`, `node scripts/leg_fair_check.js`,
+`node scripts/leg_fair_e2e.js`, `python3 scripts/builders_snapshot_check.py` (unchanged: its slate has no 1Q
+markets and its frozen data no new shapes; Polymarket's slips unchanged), `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`,
+`book_lists_check.py`, `kalshi_live_check.py`, `px_list_check.py`, `rules_check.py`, `slip_rank_check.py`,
+`nfl_q1_check.py`, `py_compile`. Live, no key: `game_lines.py` reads Kalshi's 1Q and 1H rows and ProphetX's h1ml;
+a dry `nbagame_candidates` built the slips above.
+
+**Not checked**: a Kalshi combo with a 1Q or 1H leg (no key: the collection lists the series, nothing more).
+Whether ProphetX's and Novig's 1H moneylines void on a tie (taken as two-way, as Pinnacle's). ProphetX's 1H
+moneyline with anything but the moneyline. The one-minute leg refresh does not reprice a Kalshi-only 1Q leg (no
+Novig id): the board's read stands. Pinnacle's period 3 is read off its feed; not seen blended live (Pinnacle
+answered an error on the dry run).
+
 ## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
 
 (Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the

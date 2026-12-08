@@ -566,7 +566,8 @@ _NBAG = {}           # one read of ProphetX's NBA games a run
 
 def px_nba_games(a):
     """ProphetX's NBA game lines, as px_nfl_games reads the NFL's (no key: its public market data). It lists no
-    NBA team totals on 12-4: spreads, totals, moneylines and the first half's."""
+    NBA team totals on 12-4: spreads, totals, moneylines and the first half's; its first-half moneyline is read since
+    12-8 (h1ml: its parlay prices it with the game's moneyline). No quarters."""
     g = px_nfl_games(a, lambda before: px_nfl(before, NBA, NBA_GAME_AHEAD_S, _NBAG), NBA_GAME_SUB)
     for v in g.values():
         for k, rows in v.items():
@@ -593,7 +594,7 @@ def px_nfl_games(a, read=None, sub=None):
                 UNKEYED[m.get("subType")] = UNKEYED.get(m.get("subType"), 0) + 1
             if not kind or m.get("status") != "active":
                 continue
-            if kind == "win":
+            if kind in ("win", "h1ml"):   # a two-way winner: the game's, or the NBA's first half (a tie no bet; line_key.json)
                 oc = [o for o in m.get("outcomes") or [] if o.get("competitorId") in teams]
                 if len(oc) == 2:
                     for y, n in (oc, oc[::-1]):

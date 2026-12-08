@@ -158,7 +158,7 @@ def lines(league):
     """Every pregame game in a college league, with each two-way line's no-vig
     price: [{home, away, start (epoch s), mk: {(period, kind, side, points):
     {designation: (fair chance, American price)}}}]. period 0 is the game, 1
-    the first half. kind 'spread' is keyed by the home team's points
+    the first half, 3 the first quarter (the NBA board's 1Q legs). kind 'spread' is keyed by the home team's points
     (designations home / away), 'total' by the line (over / under),
     'team_total' by side ('home' / 'away') and line, 'moneyline' by nothing.
     Two calls, alt lines included."""
@@ -177,7 +177,7 @@ def lines(league):
         games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "mk": {}}
     for mk in get(f"/leagues/{lg}/markets/straight?primaryOnly=false"):
         g, kind, prices = games.get(mk.get("matchupId")), mk.get("type"), mk.get("prices") or []
-        if not g or mk.get("period") not in (0, 1) or mk.get("status", "open") != "open" or len(prices) != 2:
+        if not g or mk.get("period") not in (0, 1, 3) or mk.get("status", "open") != "open" or len(prices) != 2:
             continue
         a, b = prices
         if not all(isinstance(x.get("price"), (int, float)) for x in prices):

@@ -232,8 +232,8 @@ def kalshi_props(before=None, series=SERIES):
 
 NFL_TEAM = {"JAC": "JAX", "WAS": "WSH"}   # Kalshi's team code -> Novig's and the data's
 # NBA game lines in the same shape (game_lines.py: the NBA Team board's legs priced off every exchange), by the one
-# key every book's wording is matched on (line_key.json). Kalshi's NBA codes are Novig's. Its first-half winner has a
-# tie outcome, so it is not read: not the same bet as Novig's.
+# key every book's wording is matched on (line_key.json). Kalshi's NBA codes are Novig's. Its first-quarter and first-half
+# winners have a tie outcome (KXNBA1Q, KXNBA1H: a tie loses): kinds q1win and h1win, not Novig's two-way h1ml.
 NBA_GAME_SERIES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_key.json")))["books"]["kalshi"]
 
 
@@ -262,7 +262,7 @@ def nfl_game_rows(a, series_map=None, codes=None):
                 continue
             if starts <= now or (a.before and starts >= a.before) or tail == "TIE":
                 continue
-            if kind not in ("over", "h1over"):
+            if kind not in ("over", "h1over", "q1over"):
                 code = re.sub(r"\d+$", "", tail)
                 row["team"] = codes.get(code, code)
             games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts}).setdefault(kind, []).append(row)

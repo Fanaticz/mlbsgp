@@ -25,8 +25,10 @@ markets (Novig's TEAM_TOTAL, Kalshi's KXNBATEAMTOTAL, Polymarket's basketball_te
 team_total_points, Pinnacle's team_total, the words Pikkit's books use) and every code and name a book has used for
 each team. --cover lists anything a book posts that the key has no kind or team for. Kinds, as the NFL readers name them: "tt" (a team's total;
 Yes the Over), "over" (the game total; Yes the Over), "cover" (team wins by over the line: "SAS -8.5"; its No is
-"DAL +8.5"), "win" (team wins), "h1cover", "h1over". Kalshi's and Polymarket's first-half winners have a tie
-outcome, so none is read.
+"DAL +8.5"), "win" (team wins), "h1cover", "h1over"; the first quarter's "q1cover", "q1over" (Kalshi's). Winners of a period
+(Max, 12-8: "add it"): "h1ml", Novig's and ProphetX's two-way first-half moneyline (a tie is no bet), and "h1win",
+"q1win", Kalshi's three-way first-half and first-quarter winners (a tie loses: its Yes is the team winning, and
+only its Yes is a leg). Polymarket's quarters and first-half winner are not read (no new kinds of slip there).
 """
 import argparse
 import concurrent.futures
@@ -87,7 +89,9 @@ def _read(book, before):
         return {}
 
 
-KINDS = ("tt", "over", "cover", "win", "h1cover", "h1over")
+KINDS = ("tt", "over", "cover", "win", "h1cover", "h1over", "h1ml", "h1win", "q1win", "q1cover", "q1over")
+TOTALS = ("over", "h1over", "q1over")   # the kinds with no team: a game's or a period's points
+PERIOD = {"h1": 1, "q1": 3}   # a kind's period, as its prefix ("h1cover"); Pinnacle's period number
 
 
 def exchanges(before=None, books=PM):
@@ -104,7 +108,7 @@ def exchanges(before=None, books=PM):
                     t = r.get("team")
                     if t:
                         teams.add(t)
-                    rows[(k, t if k not in ("over", "h1over") else None, float(r["line"]))] = r
+                    rows[(k, t if k not in TOTALS else None, float(r["line"]))] = r
             if rows:
                 out.append({"book": b, "teams": teams, "starts": g.get("starts"), "rows": rows})
     _firm_all(out)
@@ -153,8 +157,10 @@ def cands(stat, team, other, line, side):
     """[(key, yes)]: the exchanges' line a board leg is, and whether the leg is its Yes. stat as the board names it
     (tt, tot, cover, ml, h1tot, h1cover); team the leg's team (a spread's, a moneyline's, a team total's), other the
     game's other team, line Novig's ("SAS -8.5": -8.5). A spread is listed by the team laying points, so "DAL +8.5"
-    is "SAS -8.5"'s No; a moneyline is tried both ways round. [] where no exchange lists it (a first-half winner)."""
-    h1 = "h1" if stat.startswith("h1") else ""
+    is "SAS -8.5"'s No; a moneyline is tried both ways round. h1 or q1 in front: the first half's or quarter's. A
+    first-half moneyline (h1ml) is the two-way one (a tie is no bet); a three-way winner (h1win, q1win: a tie loses)
+    is only its own team's Yes, never the other team's No. [] where no exchange lists it."""
+    h1 = stat[:2] if stat[:2] in PERIOD else ""
     s = stat[len(h1):]
     if s == "tt" and not h1:
         return [(("tt", team, float(line)), side == "over")]
@@ -162,8 +168,11 @@ def cands(stat, team, other, line, side):
         return [((h1 + "over", None, float(line)), side == "over")]
     if s == "cover" and line:
         return [((h1 + "cover", team, -float(line)), True)] if line < 0 else [((h1 + "cover", other, float(line)), False)]
-    if s == "ml" and not h1:
-        return [(("win", team, 0.0), True), (("win", other, 0.0), False)]
+    if s == "ml" and h1 in ("", "h1"):
+        k = "win" if not h1 else "h1ml"
+        return [((k, team, 0.0), True), ((k, other, 0.0), False)]
+    if s == "win" and h1:
+        return [((stat, team, 0.0), True)]
     return []
 
 
@@ -262,11 +271,13 @@ def posted(pk, cs, pin=None):
 
 def pin_pair(mk, cs, home):
     """(American of the leg, of its other side) of Pinnacle's own price on the leg's line (cands' first key), from
-    pinnacle.lines' "mk" for the game, or None. Pinnacle has no first-half winner or team first-half total here."""
+    pinnacle.lines' "mk" for the game, or None. Pinnacle's first half is period 1, its first quarter 3. Its
+    first-half moneyline is two-way, as Novig's and ProphetX's (h1ml); none for a three-way winner (h1win, q1win) or
+    a team's first-half total."""
     if not mk or not cs:
         return None
     (k, t, ln), yes = cs[0]
-    per = 1 if k.startswith("h1") else 0
+    per = PERIOD.get(k[:2], 0)
     base = k[2:] if per else k
     hs = "home" if t == home else "away"
     other = {"home": "away", "away": "home"}
@@ -279,8 +290,8 @@ def pin_pair(mk, cs, home):
     elif base == "cover":   # Pinnacle's spread is keyed by the home team's points: SAS -8.5 at home is -8.5
         got, d = mk.get((per, "spread", None, -ln if t == home else ln)), hs if yes else other[hs]
         od = other[d]
-    elif base == "win" and not per:
-        got, d = mk.get((0, "moneyline", None, 0.0)), hs if yes else other[hs]
+    elif (base == "win" and not per) or (base == "ml" and per == 1):
+        got, d = mk.get((per, "moneyline", None, 0.0)), hs if yes else other[hs]
         od = other[d]
     else:
         return None
@@ -372,9 +383,9 @@ def novig_games(items):
                 ln = float(m.get("strike") or 0)
             except (TypeError, ValueError):
                 continue
-            if kind == "win":
+            if kind in ("win", "h1ml"):
                 for i, x in enumerate(o):
-                    keys[("win", x["name"], 0.0)] = (m, i)
+                    keys[(kind, x["name"], 0.0)] = (m, i)
             elif kind.endswith("cover"):
                 for i, x in enumerate(o):
                     tm, _, l2 = str(x.get("name") or "").rpartition(" ")
@@ -479,7 +490,7 @@ def cover():
                 if not who:
                     continue
                 key = ("tt", who, ln)
-            elif kind in ("over", "h1over"):
+            elif kind in TOTALS:
                 key = (kind, None, ln)
             elif kind in ("cover", "h1cover"):
                 tm, _, l2 = o["name"].rpartition(" ")
@@ -488,7 +499,7 @@ def cover():
                     continue
                 key = (kind, tm if l2 < 0 else (home if tm == away else away), abs(l2))
             else:
-                key = ("win", home, 0.0)
+                key = (kind, home, 0.0)
             total += 1
             got = []
             for b in PM:
@@ -497,14 +508,14 @@ def cover():
                     got.append(f"{b}=")
                 elif key[0] != "win" and r.get((key[0], key[1], key[2] - 1)) and r.get((key[0], key[1], key[2] + 1)):
                     got.append(f"{b}~")
-            if key[0] == "win" and not any(g.startswith(b) for g in got for b in PM):   # listed by the other team
+            if key[0] in ("win", "h1ml") and not any(g.startswith(b) for g in got for b in PM):   # listed by the other team
                 for b in PM:
-                    if (rows.get(b) or {}).get(("win", away, 0.0)):
+                    if (rows.get(b) or {}).get((key[0], away, 0.0)):
                         got.append(f"{b}=")
             mk = (pg or {}).get("mk") or {}
             per = 1 if key[0].startswith("h1") else 0
             base = key[0][2:] if per else key[0]
-            pk_name = {"tt": "team_total", "over": "total", "cover": "spread", "win": "moneyline"}.get(base)
+            pk_name = {"tt": "team_total", "over": "total", "cover": "spread", "win": "moneyline", "ml": "moneyline"}.get(base)
             if pk_name:
                 if base == "tt":
                     pkey = (0, pk_name, "home" if key[1] == home else "away", key[2])
@@ -513,7 +524,7 @@ def cover():
                 elif base == "cover":
                     pkey = (per, pk_name, None, -key[2] if key[1] == home else key[2])
                 else:
-                    pkey = (0, pk_name, None, 0.0)
+                    pkey = (per, pk_name, None, 0.0)
                 if mk.get(pkey):
                     got.append("pinnacle")
             if pk.get(key_str(key)):
