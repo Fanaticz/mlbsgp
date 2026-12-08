@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-08 session (the Discord button back; nothing posted by itself)
+
+(Max, 12-8, with a screenshot of the Novig Scan post of Kris Murray's 7+ PTS · 5+ REB · 2+ AST: "I want this discord
+button. Just [not] auto", after "We don't do alerts anymore. Delete" earlier the same day)
+
+The Discord button on a slip is back, as it was before this morning's deletion. The automatic alerts stay deleted.
+- Restored from before the deletion: `novigAlerts.js`, `slip_image.py`, `fonts/`, `scripts/novig_alerts_check.js`,
+  Pillow in `requirements.txt`, the Discord button on every board slip (`public/nba_scan.html`) and on Compare
+  (`public/best.html`), and `DISCORD_WEBHOOK_URL: ''` in seven check scripts' env (so a check never posts).
+- `server.js`: `NV_ALERTS` (the module, for its `push`), `nvGameNameNow()` (now on `nvGameOf`) and the route
+  `POST /api/nba/novig-push`, as they were. Not restored: `nvAlert()` and its calls after every priced row, the
+  `GET /api/nba/novig-alerts` and `POST /api/nba/novig-alert-test` routes. So nothing is sent unless the button is
+  pressed, with or without `ALERTS_AUTO`. The boot log says the button's state.
+- Auto-scan's page still says nothing about Discord alerts; `PROJECT_OVERVIEW.md` stays without them.
+- CLAUDE.md: the Map row and Checks row for the button, and Pillow in the Run line.
+
+**Checked:** `node --check server.js`, `node scripts/novig_alerts_check.js` (all checks passed), `fetch_pm_check`,
+`bet_refused_check` (one run of five failed one check and the next four passed; it was not looked into),
+`poly_adopt_e2e`, `synth_check`, `kalshi_group_e2e`, `compare_switch_check`, `leg_fair_e2e`, `nfl_compare_e2e`,
+`paper_check`, `leg_refresh_e2e`.
+
+**Not checked:** a real post to Discord. Nothing presses the restored route in a check.
+
 ## 2026-12-08 session (ProphetX's NBA board on the shared builders)
 
 (Max, 12-8: "I think for Novig, we can remove the 10 floor. Maybe 7. Same for PX", and before it "let's not have

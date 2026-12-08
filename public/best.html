@@ -577,6 +577,7 @@ function slipRow(c) {
     `<div class="books4">${bks().map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
     `<div class="acts">${act}<button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
+    (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "") +
     `<span>${esc([msgOf(k, c), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
     `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
@@ -636,6 +637,7 @@ function render() {
   el.querySelectorAll("[data-fetch]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPm(b.dataset.fetch); });
   el.querySelectorAll("[data-pk]").forEach(b => b.onclick = e => { e.stopPropagation(); fetchPk(b.dataset.pk); });
   el.querySelectorAll("[data-bet]").forEach(b => b.onclick = e => { e.stopPropagation(); bet(b.dataset.bet); });
+  el.querySelectorAll("[data-dc]").forEach(b => b.onclick = e => { e.stopPropagation(); pushDiscord(b.dataset.dc); });
   el.querySelectorAll("[data-note]").forEach(b => b.onclick = e => { e.stopPropagation(); note(b.dataset.note); });
   // Novig's app link on a phone is opened from the top window: this page sits in a frame on the main page, and iOS
   // does nothing with a novigapp:// link tapped inside a frame (Max, 12-4: "Novig links don't work"). As the scanner tabs do.
@@ -692,7 +694,7 @@ document.getElementById("lock").onsubmit = e => {
   try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
   poll();
 };
-// Each message names its button (Max, 12-5: "No connection?" sat beside another button, but was Fetch PM's).
+// Each message names its button (Max, 12-5: "No connection?" sat beside the Discord button, but was Fetch PM's).
 // soon: the server answers within 25 s; a fetch still going then is answered "pending" and the page waits for it
 // on the board's reads (WAIT, lateCheck). A request the phone gave up on is waited for the same way.
 async function fetchPm(k) {
@@ -794,6 +796,23 @@ async function bet(k) {
   BETTING = false;
   await poll();
   setTimeout(posLoad, 2500);
+}
+// The Discord button, as on the four tabs (Max, 12-3: "add discord button to main new tab. like the other 4 tabs. needs to
+// pick the right book and odds"): the slip posted at its best book's price, with that book's link (/api/nba/novig-push, book).
+const DCSAID = new Map();
+async function pushDiscord(k) {
+  const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
+  if (!best || DCSAID.get(k) === "…") return;
+  DCSAID.set(k, "…"); render();
+  let said;
+  try {
+    const r = await fetch("/api/nba/novig-push", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()),
+      body: JSON.stringify({ league: c.board, wide: false, key: c.key, book: best.b }) });
+    const j = await r.json().catch(() => ({}));
+    said = r.ok ? (j.dry ? "dry run: not posted" : "sent ✓") : String(j.error || r.status);
+  } catch (_) { said = "no connection"; }
+  DCSAID.set(k, said); render();
+  setTimeout(() => { if (DCSAID.get(k) === said) { DCSAID.delete(k); render(); } }, said === "sent ✓" ? 4000 : 8000);
 }
 // "I bet" on a Novig or ProphetX best: the stake in the box, noted for the main tab and this card
 function note(k) {

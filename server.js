@@ -1150,6 +1150,21 @@ function nvGameOf(row, games) {
   return '';
 }
 const nvGameName = (league, row) => nvGameOf(row, (NV_GAMES.get(NV_PY_LEAGUE(league)) || {}).games);
+// The Discord button (novigAlerts.js push): a slip goes to the channel only when the button is pressed. Nothing is
+// sent by itself any more (Max, 12-8: "We don't do alerts anymore", then "I want this discord button. Just [not] auto").
+const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null });
+// The game for the button, which can wait: when nothing at hand names it (the server has just restarted and Novig's
+// games have not been read since), they are read first, for eight seconds at most.
+async function nvGameNameNow(league, row) {
+  const had = nvGameName(league, row);
+  if (had) return had;
+  const games = await new Promise(done => {
+    const t = setTimeout(() => done(null), 8000);
+    nvGames(NV_PY_LEAGUE(league), g => { clearTimeout(t); done(g); });
+  });
+  return nvGameOf(row, games || []);
+}
+console.log(`Discord button: ${NV_ALERTS.status().webhook ? 'posts to the channel' : 'posts once DISCORD_WEBHOOK_URL is set'}; nothing is sent by itself`);
 
 // Auto-scan: while switched on (the page's Auto-scan button), the server runs
 // whole-board passes of NBA, NBA Team, NFL, CBB, CFB and soccer one after another, with or
@@ -5940,6 +5955,32 @@ app.post('/api/nba/rescan', (req, res) => {
 });
 
 
+
+// POST /api/nba/novig-push { league, wide, key } — the Discord button on a slip (Max, 11-30: a "push to
+// Discord" button on Novig and Kalshi; 12-8: kept when the automatic alerts were deleted). The row as the board has it
+// now goes to the channel as one message, whatever its EV. Nothing is priced and nothing is bet. A Kalshi or ProphetX
+// row needs the Kalshi passcode too, as everything else on those boards does. The message names the row's game.
+app.post('/api/nba/novig-push', async (req, res) => {
+  if (!nvBetsAuth(req, res)) return;
+  const { league, wide, key } = req.body || {};
+  if ((nvKalshi(league) || nvKGated(league)) && !nvKalshiAuth(req, res)) return;
+  const B = NV_BOARDS.get(`${league}:${wide ? 1 : 0}`), row = B && B.rows.get(String(key));
+  if (!row) return res.status(404).json({ error: 'not on the board now' });
+  // book: another of the four's price for the same slip (the Compare tab's best; Max, 12-3: "needs to pick the right
+  // book and odds"): its last price, with what its link needs, and the EV and quarter Kelly at that price
+  let post = nvFlag(league, row);
+  const bk = (req.body || {}).book;
+  if (bk && NV_BOOKS4.includes(bk) && bk !== nvBook4(league)) {
+    const e = nvBooksOf(league, row, true)[bk], p = row.j > 0 && row.j < 1 ? row.j : row.fair_x > 1 ? 1 / row.fair_x : null;
+    if (!e || !(e.x > 1) || !p) return res.status(409).json({ error: `no ${bk} price for this slip to post` });
+    const ids = Array.isArray(e.ids) && e.ids.length === (row.legs || []).length ? e.ids : null;
+    post = Object.assign({}, post, { book: bk, slip_x: e.x, ev: p * e.x - 1, qk: Math.max(0, (p * (e.x - 1) - (1 - p)) / (e.x - 1)) * 25,
+      combo: e.combo, url: e.url, at: e.at / 1000, legs: ids ? row.legs.map((L, i) => Object.assign({}, L, { id: ids[i] })) : row.legs });
+  }
+  try {
+    res.json(await NV_ALERTS.push(league, post, await nvGameNameNow(league, row)));
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
 
 // ProphetX relay (temporary, 12-2): the read-only event and market lists of ProphetX's Trading API, asked with
 // PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, for building the ProphetX board. GET only; four paths; behind a

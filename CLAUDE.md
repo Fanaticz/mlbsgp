@@ -26,7 +26,9 @@ Fair value is the same idea everywhere:
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
-| `synth.js` | The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
+| `novigAlerts.js`, `slip_image.py` | The Discord button on a slip (`POST /api/nba/novig-push`): that slip posted to the channel with a picture of it that `slip_image.py` draws (Pillow, `fonts/` Inter). Nothing is posted by itself. |
+| `synth.js` | The Discord button (`novigAlerts.js`, `slip_image.py`) | `node scripts/novig_alerts_check.js` |
+| The Synth tab's pairing and arithmetic: two slips that split a leg Over and Under, bet together as the leg they share. Routes `/api/nba/synth`, `/api/nba/synth-fetch` in `server.js`; page `public/synth.html`. |
 | `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
 | `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view; the paper account's `paper_tickets`, `paper_marks`, `paper_passes`, `paper_ev`. Does nothing without the variable. |
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
@@ -43,7 +45,7 @@ Fair value is the same idea everywhere:
 ## Run
 
 ```bash
-npm ci && pip install -r requirements.txt   # Node ≥18, Python 3 (cryptography)
+npm ci && pip install -r requirements.txt   # Node ≥18, Python 3 (cryptography, Pillow)
 npm start                                    # http://localhost:3000
 ```
 
