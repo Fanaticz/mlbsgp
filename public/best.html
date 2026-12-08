@@ -20,6 +20,17 @@
   .sub { color:var(--muted); font-size:12.5px; display:flex; flex-wrap:wrap; gap:2px 16px; align-items:center; }
   .sub b { color:var(--txt); font-weight:600; }
   .sub .err { color:var(--neg); }
+  /* The header keeps one size on every sport, so the sport tabs and the list under them never move (Max, 12-8, a
+     screen recording: "Still jumps. Really bugs me"). Two lines always: the books, then the slip count. Each line
+     stays one line (cut short with … if it runs over), the Wife button has a line of its own, and "Loading" holds
+     the two lines' room. */
+  #status { flex:1 1 100%; min-height:38px; align-content:flex-start; }
+  #status .ln { flex:1 1 100%; display:flex; gap:2px 16px; align-items:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  #status .ln > span { flex:none; }
+  #status .bk { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0 10px; max-width:420px; }
+  #status .bk .st { font-variant-numeric:tabular-nums; overflow:hidden; }
+  #status .st.off { opacity:.4; }
+  .board { display:flow-root; }   /* the first card's margin stays inside the list, so the list starts at one place */
   .st { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
   .st.run b { color:var(--pos); }
   .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; flex:none; }
@@ -483,7 +494,7 @@ async function rescan(cs, label) {
   try {
     const r = await fetch("/api/nba/rescan", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ items, label }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) document.getElementById("status").insertAdjacentHTML("beforeend", `<span class="err">${esc(j.error || "rescan not started (" + r.status + ")")}</span>`);
+    if (!r.ok) (document.querySelector("#status .ln:last-child") || document.getElementById("status")).insertAdjacentHTML("beforeend", `<span class="err">${esc(j.error || "rescan not started (" + r.status + ")")}</span>`);
     else if (S) { S.rescan = j.rescan; render(); }
   } catch (_) {}
   poll();
@@ -587,14 +598,35 @@ function slipRow(c) {
     `<div class="c"><b>${size > 0 ? "$" + size.toLocaleString() : "—"}</b>${qk > 0 ? `<small>${qk.toFixed(2)}u</small>` : ""}</div>` +
     `<div class="chev">${open ? "▾" : "▸"}</div>` + det + `</div>`;
 }
+// The header, the same on every sport (Max, 12-8: "All of those words at the top are annoying. Make them consistent
+// so it doesn't look unorganized"). First line: the four books, always in the same order and the same place, each
+// one short word: how long since its last pass ("38m"), its pass under way ("12/40"), "busy", "error", or "–" for a
+// book with no board for the sport. The longer story is in each one's tooltip. Second line: the count. A sport still
+// loading draws the same two lines, so nothing moves when its answer comes.
+function statusHTML(S, loading) {
+  const by = new Map(((S && S.status) || []).map(s => [s.book, s])), on = S ? new Set(bks()) : null;
+  const cell = b => {
+    const s = by.get(b);
+    let t, tip, cls = "";
+    if (loading) { t = "…"; tip = `${BK[b]}: loading`; }
+    else if (!on.has(b)) { t = "–"; tip = `${BK[b]} has no board for this sport`; cls = " off"; }
+    else if (!s) { t = "–"; tip = `${BK[b]}: not fetched yet`; }
+    else if (s.scanning) { t = `<b>${s.done}/${s.total || "…"}</b>`; cls = " run"; tip = `${BK[b]}: pricing, ${s.done} of ${s.total || "?"}` + (s.after ? `. Then back to ${String(window.BOARD_NAMES[s.after] || s.after)}, the pass Fetch stopped` : ""); }
+    else if (s.busy) { t = "busy"; tip = `${BK[b]} is busy with another board`; }
+    else if (s.error) { t = `<span class="err">error</span>`; tip = `${BK[b]}: ${s.error}`; }
+    else if (s.finished) { t = ago(serverNow() - s.finished); tip = `${BK[b]}: last pass ${ago(serverNow() - s.finished)} ago`; }
+    else { t = "–"; tip = `${BK[b]}: not fetched yet`; }
+    return `<span class="st${cls}" title="${esc(tip)}">${logo(b)} ${t}</span>`;
+  };
+  const count = loading ? `Loading ${esc(loading)}…`
+    : `${S.rows.length} slips` + (S.out ? ` · ${S.out} player out` : "") +
+      (S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} hidden (${S.oldH}h+ old)</span>` : "");
+  return `<div class="ln bk">${BOOKS.map(cell).join("")}</div><div class="ln"><span>${count}</span>${loading ? "" : rsLine()}</div>`;
+}
 function render() {
   if (!S) return;
   const st = document.getElementById("status");
-  st.innerHTML = S.status.map(s => {
-    const b = s.book, run = s.scanning;
-    const t = run ? `<b>${s.done}/${s.total || "…"}</b>${s.after ? ` <small title="When this pass is done, ${BK[b]} goes back to the pass Fetch stopped">then ${esc(String(window.BOARD_NAMES[s.after] || s.after).replace(/^(Kalshi|Polymarket|ProphetX) /, ""))}</small>` : ""}` : s.busy ? `busy (another board)` : s.error ? `<span class="err" title="${esc(s.error)}">error</span>` : s.finished ? `${ago(serverNow() - s.finished)} ago` : "not fetched";
-    return `<span class="st${run ? " run" : ""}">${logo(b)} ${t}</span>`;
-  }).join("") + `<span>${S.rows.length} slips${S.out ? ` · ${S.out} with a player out` : ""}${S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} over ${S.oldH}h old not shown</span>` : ""}</span>` + rsLine();
+  st.innerHTML = statusHTML(S);
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
   const hb = document.getElementById("hidebets"); hb.textContent = HIDEBETS ? "Bets hidden · show" : "Hide my bets"; hb.classList.toggle("on", HIDEBETS);
@@ -858,7 +890,7 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
   else {   // nothing kept: the list holds its height while it loads, so the text under it doesn't jump up
     S = null; rows.style.minHeight = rows.offsetHeight + "px";
     rows.innerHTML = `<div class="empty">Loading ${esc(b.textContent)}…</div>`;
-    document.getElementById("status").textContent = `Loading ${b.textContent}…`;
+    document.getElementById("status").innerHTML = statusHTML(null, b.textContent);
   }
   poll(); }; });
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
@@ -877,7 +909,8 @@ let SIDE = "";
 const sideOf = c => (Array.isArray(c.legs) && c.legs.length && c.legs.every(L => L && (L.side === "under" || L.yes === false))) ? "under" : "over";
 const ssel = document.getElementById("side");
 ssel.onchange = () => { SIDE = ssel.value; render(); };
-const buildShown = () => { bsel.style.display = ssel.style.display = SPORT === "nba" ? "" : "none"; };
+// NBA's two menus keep their room on the other sports (hidden, not taken out), so the buttons don't move on a switch
+const buildShown = () => { bsel.style.visibility = ssel.style.visibility = SPORT === "nba" ? "" : "hidden"; };
 buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 poll();

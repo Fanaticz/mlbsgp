@@ -46,7 +46,7 @@ const srv = http.createServer((req, res) => {
     await page.waitForTimeout(500);
     const slips = () => page.$$eval('.slip', els => els.map(e => e.dataset.k).sort());
     ok(!errs.length, 'no page error ' + errs.join(' '));
-    ok(await page.$eval('#side', e => e.style.display !== 'none'), 'NBA: the Overs / Unders menu shows');
+    ok(await page.$eval('#side', e => getComputedStyle(e).visibility !== 'hidden'), 'NBA: the Overs / Unders menu shows');
     ok(JSON.stringify(await slips()) === JSON.stringify(['kalshinbaall|o', 'kalshinbaall|s', 'kalshinbaall|u']), 'both: the Over, the Under and the line slip, each a line: ' + JSON.stringify(await slips()));
     await page.selectOption('#side', 'under');
     ok(JSON.stringify(await slips()) === JSON.stringify(['kalshinbaall|u']), 'Unders: the Under + Under alone: ' + JSON.stringify(await slips()));
@@ -55,7 +55,7 @@ const srv = http.createServer((req, res) => {
     await page.selectOption('#side', '');
     await page.click('#sport button[data-sport="nhl"]').catch(() => {});
     await page.waitForTimeout(500);
-    ok(await page.$eval('#side', e => e.style.display === 'none'), 'another sport: the menu is hidden');
+    ok(await page.$eval('#side', e => getComputedStyle(e).visibility === 'hidden'), 'another sport: the menu is hidden (its room kept, so nothing moves)');
   } finally {
     await browser.close();
     srv.close();

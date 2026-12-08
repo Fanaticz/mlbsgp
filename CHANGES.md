@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-08 session (Compare: one header and one set of buttons on every sport, so nothing moves)
+
+(Max, 12-8, a second screen recording of Compare: "Still jumps. Really bugs me"; then: "All of those words at the top
+are annoying. Make them consistent so it doesn't look unorganized")
+
+The recording showed the sport tabs themselves moving. Their place depended on the header above them, and the
+header's size changed with each sport. NHL's line was short enough for the Wife button to sit beside it, so NHL
+was a line shorter. Each sport's line wrapped differently ("450 slips · 70 over 3h old not shown"). NBA's two menus
+(builds, Overs / Unders) pushed the buttons down a row and went away on the other sports.
+
+`public/best.html`:
+- New `statusHTML(S, loading)` draws the header as two lines on every sport, loaded or loading.
+  - The first line is the four books, always Novig, Kalshi, Polymarket, ProphetX, in four even columns. Each shows
+    one short word: "38m" since its last pass, "12/40" while pricing, "busy", "error", or "–" (dimmed) for a book
+    with no board for the sport. What used to be spelled out ("then NFL Props", the error text) is in each book's
+    tooltip.
+  - The second line is the count: "450 slips · 70 hidden (3h+ old)".
+  - A sport still loading draws the same two lines with "…" and "Loading NHL…". `#status` keeps two lines' room,
+    and the Wife button always has its own line.
+- `buildShown()`: NBA's two menus are hidden with `visibility` on the other sports, not taken out. The buttons sit
+  in the same place on every sport.
+- `.board` is `flow-root`, so the first card's margin doesn't move where the list starts.
+
+**Checked:**
+- `scripts/compare_switch_check.js` has a phone part (390 px wide, the Wife button on, NBA with four books and 70
+  old slips, NHL with three and none). Over NFL, NHL, CBB, NBA, NHL and NFL, tapped and then loaded, the sport tabs,
+  Fetch and the list stay at the same height. Before this change the list's top moved 12 px; the header's sizes
+  were what the recording showed.
+- `compare_unders_check.js` now checks the menu's `visibility`.
+- All PASS: compare_switch, compare_unders, compare_line_cap, fetch_pm, poly_adopt_e2e, bet_refused,
+  nfl_compare_e2e, kalshi_group_e2e, tab_line_cards, leg_fair_e2e.
+- Looked at a phone-sized screenshot of NBA and NHL side by side.
+
+**Not checked:** on Max's phone. The book tabs (`nba_scan.html`) are unchanged.
+
 ## 2026-12-08 session (Compare: the explanation under the list taken out)
 
 (Max, 12-8, a screenshot of the text under Compare's list: "Delete all of this at bottom. Don't need it. I know what this does")

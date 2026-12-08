@@ -27,10 +27,14 @@ const srv = http.createServer((req, res) => {
   if (u.pathname === '/api/nba/best') {
     const sport = u.searchParams.get('sport');
     asked.push(sport);
-    return json({ sport, now, books: ['novig', 'kalshi'], status: [], rows: JSON.parse(JSON.stringify(ROWS[sport] || [])) });
+    // each sport's header as on the phone in the recordings: NBA four books and a count of old slips, NHL three and none
+    const books = sport === 'nhl' ? ['novig', 'kalshi', 'prophetx'] : ['novig', 'kalshi', 'polymarket', 'prophetx'];
+    const status = books.map((book, i) => ({ book, finished: now - (i + 1) * 47 * 60000 }));
+    return json({ sport, now, books, status, old: sport === 'nhl' ? 0 : 70, oldH: 3, rows: JSON.parse(JSON.stringify(ROWS[sport] || [])) });
   }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
+  if (u.pathname === '/api/nba/kalshi-alt') return json({ name: 'Wife', id: 'w' });   // the Wife button in the header
   if (u.pathname.startsWith('/api/')) return json({});
   const f = path.join(PUB, decodeURIComponent(u.pathname === '/' ? '/best.html' : u.pathname));
   if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
@@ -84,6 +88,26 @@ const srv = http.createServer((req, res) => {
     await page.waitForTimeout(DELAY * 2 + 400);
     const on = await page.$eval('#sport button.on', e => e.dataset.sport);
     ok(on === 'nhl' && /Kucherov/.test(await rows()) && /3 slips/.test(await status()), `three quick taps: NHL's tab, list and header (${on})`);
+
+    // On a phone (Max, 12-8, a second recording: "Still jumps. Really bugs me"): the sport tabs and the list don't
+    // move on a switch, whatever each sport's header holds, loaded or still loading. NHL's header was a line shorter
+    // (the Wife button fit beside it), and NBA's two menus pushed the buttons down a row.
+    const ph = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await ph.addInitScript(() => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+      localStorage.setItem('bestBoard', JSON.stringify({ sport: 'nba', minev: -100 })); });
+    ph.on('pageerror', e => errs.push(String(e)));
+    await ph.goto(base + '/best.html');
+    await ph.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && document.getElementById('kaltBtn'), null, { timeout: 10000 });
+    const at = () => ph.evaluate(() => ['#sport', '#fetch', '#rows'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top)).join(','));
+    const a0 = await at(), seen = [];
+    for (const sp of ['nfl', 'nhl', 'cbb', 'nba', 'nhl', 'nfl']) {
+      await ph.click(`#sport button[data-sport="${sp}"]`);
+      seen.push(sp + ' at once ' + await at());
+      await ph.waitForTimeout(DELAY + 400);
+      seen.push(sp + ' loaded ' + await at());
+    }
+    ok(seen.every(x => x.endsWith(' ' + a0)), `phone: tabs, Fetch and list stay at ${a0} on every switch (${seen.filter(x => !x.endsWith(' ' + a0)).join('; ') || 'all'})`);
+    ok(await ph.$eval('#status', e => e.querySelectorAll('.ln').length === 2), 'phone: the header is the books, then the count');
     ok(!errs.length, `no page error (${errs.join(' | ')})`);
   } catch (e) {
     fails++; console.log('FAIL ' + e.stack);
