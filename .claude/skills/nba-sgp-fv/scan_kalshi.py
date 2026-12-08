@@ -1214,23 +1214,18 @@ def q1_again(c, a, rows=None, other_rows=None, books=None):
     return None
 
 
-def nbagame_candidates(a):
-    """NBA game lines (--league nbagame; Max, 12-4: "Do these plays find their way to the main page? I think we might
-    need to add new scans to all the books"): the Novig NBA Team board's slips across one game's own lines (a team's
-    total with the game total, the other team's, its cover or moneyline; the first half's with the game's:
-    scan.nba_shapes, every shape the data measures at r 0.30 or more), as this book's combos. Read off this book's
-    markets (nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
-    two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
-
-    A leg is priced by game_lines.price, as on the Novig board: Novig's book on the same line, else the prediction
-    markets' (Kalshi, Polymarket, ProphetX, the lines either side where one has no market on it), blended with the
-    sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
-    markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
-    book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv)."""
+def game_legs(a):
+    """This book's NBA game lines (nba_game_rows), each side priced by game_lines.price, the one rule for a game-line
+    leg on every book and board (Max, 12-4: "We don't have to just use pinny now for FVs. We have Pikkit linked. And
+    all the PMs"): Novig's book on the same line, else the prediction markets', blended with the sportsbooks'.
+    {game code: {"away", "home", "starts", "name", "fav", "spread", "priced": [(stat, team the leg is about or None,
+    "over" | "under", leg)]}}. A leg: "stat" tt, tot, cover, ml, h1cover, h1tot; "yes" (a No leg on this book's
+    market when False); a cover's "line" is the points from its own side (-3.5 laying them); its "text"; "nv", Novig's
+    outcome id on the same line, where Novig lists it. nbagame_candidates and nbaline_candidates read it."""
     import game_lines
     import pinnacle
-    T = json.load(open(scan.NBA_LINES))
     games = nba_game_rows(a)
+    out = {}
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
     nvg = game_lines.novig_games(items)
     ex = game_lines.exchanges(a.before) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
@@ -1242,7 +1237,6 @@ def nbagame_candidates(a):
         pin = []
         print(f"Pinnacle didn't answer ({type(e).__name__})", file=sys.stderr)
     TM = game_lines.KEY["teams"]
-    out = []
     for code, g in games.items():
         teams = {r["team"] for k in ("win", "cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
         if len(teams) != 2:
@@ -1304,6 +1298,27 @@ def nbagame_candidates(a):
             fav = min(cv, key=lambda x: abs(x[0]["p"] - 0.5))[1]
         cv = [L for stat, about, _, L in priced if stat == "cover" and about == fav and L["line"] < 0 and 0.25 <= L["p"] <= 0.75]
         spread = abs(min(cv, key=lambda L: abs(L["p"] - 0.5))["line"]) if cv else 0.0
+        out[code] = {"away": away, "home": home, "starts": starts, "name": name, "fav": fav, "spread": spread, "priced": priced}
+    return out
+
+
+def nbagame_candidates(a):
+    """NBA game lines (--league nbagame; Max, 12-4: "Do these plays find their way to the main page? I think we might
+    need to add new scans to all the books"): the Novig NBA Team board's slips across one game's own lines (a team's
+    total with the game total, the other team's, its cover or moneyline; the first half's with the game's:
+    scan.nba_shapes, every shape the data measures at r 0.30 or more), as this book's combos. Read off this book's
+    markets (nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
+    two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
+
+    A leg is priced by game_lines.price, as on the Novig board: Novig's book on the same line, else the prediction
+    markets' (Kalshi, Polymarket, ProphetX, the lines either side where one has no market on it), blended with the
+    sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
+    markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
+    book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv)."""
+    T = json.load(open(scan.NBA_LINES))
+    out = []
+    for code, x in game_legs(a).items():
+        priced, fav, spread, name, starts = x["priced"], x["fav"], x["spread"], x["name"], x["starts"]
         legs = {}
         for stat, about, side, L in priced:
             whose = None if about is None else "fav" if about == fav else "dog"
@@ -2990,87 +3005,28 @@ def nbaline_candidates(a):
     T = json.load(open(scan.NBA_LINES))
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
-    # This book's game lines (nba_game_rows: Kalshi's here, Polymarket's in scan_polymarket.py): {game code: {"starts",
-    # kind: [row]}}, in this board's names for the kinds (a game total is "tot"; a moneyline is not a leg here).
+    # This book's game lines, each side priced by game_lines.price (game_legs: the NBA game-line board's rule, Novig's
+    # Team board's before 12-8; Max, 12-8: "Make everything consistent"). Until 12-8 a leg here was the tighter of
+    # Novig's book and this one's.
     games = {}
-    for code, g in nba_game_rows(a).items():
-        games[code] = {k: v for k, v in g.items() if k != "win"}
-        for k, kk in (("over", "tot"), ("h1over", "h1tot")):
-            if k in g:
-                games[code][kk] = games[code].pop(k)
-    # Novig's books on the same lines: {frozenset of the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
-    nv, by_event = {}, {}
-    for m in novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY," + ",".join(LINE_NOVIG)}):
-        by_event.setdefault(m["eventId"], []).append(m)
-    for ms in by_event.values():
-        sub = {o.get("subjectId"): o["name"] for m in ms if m["marketType"] == "MONEY" for o in m["outcomes"]}
-        if len(sub) != 2:
-            continue
-        book = nv.setdefault(frozenset(sub.values()), {"starts": ms[0]["startsTs"]})
-        for m in ms:
-            kind, t = LINE_NOVIG.get(m["marketType"]), scan.two_way(m)
-            if not kind or not t or t["spread"] > a.max_spread + 1e-9:
-                continue
-            if kind in ("cover", "h1cover"):
-                for i, n in enumerate(t["names"]):   # "LAL -3.5" is Kalshi's "LAL wins by over 3.5"
-                    x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
-                    if x:
-                        book[(kind, x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i], t["ids"][1 - i], t["p"][1 - i])
-            elif kind == "tt":
-                tm = sub.get(m["outcomes"][0].get("subjectId"))
-                if tm:
-                    book[(kind, tm, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
-            else:
-                book[(kind, None, t["strike"])] = (t["p"][0], t["spread"], t["ids"][0], t["ids"][1], t["p"][1])
-    for code, g in games.items():
-        teams = {r["team"] for k in ("cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
-        book = next((b for ts, b in nv.items() if ts == teams or (len(teams) < 2 and all(t in code for t in ts))), {})
-        g["starts"], g["teams"] = book.get("starts", g["starts"]), teams
-        for kind in LINE_SERIES.values():
-            for r in g.get(kind, []):
-                # each book's Yes and No, each its own worst-case devig (as nfl_games): a No leg is the No's own fair value
-                books, n = [], book.get((kind, r.get("team"), r["line"]))
-                if n:
-                    books.append((n[1], n[0], n[4], "novig"))
-                if 0 < r["bid"] < r["ask"] < 1 and r["ask"] - r["bid"] <= a.kalshi_spread + 1e-9:
-                    books.append((r["ask"] - r["bid"],) + tuple(sgp.devig_worst(r["ask"], 1 - r["bid"])) + ("kalshi",))
-                if not books:
-                    continue
-                width, p, q, src = min(books)
-                if len(books) == 2 and abs(books[0][0] - books[1][0]) <= 0.01 + 1e-9:
-                    width, p, q, src = max(books)[0], (books[0][1] + books[1][1]) / 2, (books[0][2] + books[1][2]) / 2, "both"
-                r.update(p=p, q=min(q, 1 - p), width=width, src=src, nv=n and (n[2], n[3]))
-        # who is favoured and by how much: the full-game "wins by over" nearest even money
-        sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
-        if sp:
-            m = min(sp, key=lambda r: abs(r["p"] - 0.5) + r["width"])
-            g["fav"], g["spread"] = m["team"], m["line"]
+    for code, x in game_legs(a).items():
+        teams = {x["away"], x["home"]}
+        games[code] = dict(x, teams=teams, fav=x["fav"])
 
     def line_leg(g, kind, team, yes):
-        """The game-line leg nearest even money: team covering (or its total
-        going Over) when yes, the Under when not. A team covering is Yes on
-        its own "wins by over" or No on the other team's."""
-        half, opts = " 1H" if kind.startswith("h1") else "", []
-        for r in g.get(kind, []):
-            if "p" not in r:
+        """The game-line leg nearest even money (inside NEAR_EVEN): team covering (or its total going Over) when yes,
+        the Under when not. kind: cover, tt, tot, h1cover, h1tot."""
+        opts = []
+        for stat, about, _, L in g["priced"]:
+            if stat != kind or abs(L["p"] - 0.5) > NEAR_EVEN:
                 continue
             if kind.endswith("cover"):
-                y = r["team"] == team
-                text = f"{team} {'-' if y else '+'}{r['line']:g}{half}"
-            elif kind == "tt":
-                if r["team"] != team:
+                if about != team:
                     continue
-                y, text = yes, f"{team} team total {'Over' if yes else 'Under'} {r['line']:g}"
-            else:
-                y, text = yes, f"{'Over' if yes else 'Under'} {r['line']:g}{half}"
-            p = r["p"] if y else r.get("q", 1 - r["p"])   # a No leg: the No's own fair value
-            if abs(p - 0.5) <= NEAR_EVEN:
-                L = {"stat": kind, "side": "over" if y else "under", "yes": y, "line": r["line"], "p": p, "fair": sgp.american(p),
-                     "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
-                if r.get("nv") and r["nv"][0 if y else 1]:
-                    L["nv"] = r["nv"][0 if y else 1]
-                opts.append(L)
-        return min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if opts else None
+            elif (kind == "tt" and about != team) or L["yes"] != yes:
+                continue
+            opts.append(L)
+        return dict(min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"])) if opts else None
 
     board = kalshi_props(a.before, LINE_STATS)
     markets = novig.fetch("NBA", scan.NBA_TEAM_STATS)

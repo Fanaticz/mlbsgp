@@ -138,11 +138,87 @@ ok(all(c["label"] == " · ".join(((n + " ") if n else "") + scan.leg_text(L) for
 ok(len({c["key"] for c in cands}) == len(cands), "no slip twice")
 ok(K.BOOK_OF_EV == "kalshi" and K.kalshi_props is not None, "the shared module is as it was after the pass")
 
+# ---- Novig's Steals + Blocks: the shared nbastk builder (scan_kalshi.stock_candidates) on Novig's lines (12-8) ----
+NAMES.update(stl="STEALS", blk="BLOCKS")
+SD.update(stl=0.9, blk=0.8)
+SM = []
+for p in (A_, B_):
+    for s_ in ("stl", "blk"):
+        for line in (0.5, 1.5):
+            m = market(p, s_, line, 1.4)
+            for o in m["outcomes"]:   # Novig's own book on these: 30c wide
+                o["bid"]["price"] = round(o["bid"]["price"] - 0.14, 3)
+            SM.append(m)
+MKTS += SM
+KS = {}
+for m in SM:
+    p = A_ if m["outcomes"][0]["subjectId"] == A_["athlete_id"] else B_
+    po = m["outcomes"][0]["bid"]["price"] + 0.15
+    who = KS.setdefault(novig.norm(p["name"]), {"name": p["name"], "team": p["team_abbr"], "starts": START, "game": "G", "stats": {}})
+    st = {"STEALS": "stl", "BLOCKS": "blk"}[m["marketType"]]
+    who["stats"].setdefault(st, []).append({"line": float(m["strike"]), "ticker": "K" + m["marketId"], "event": "E", "bid": round(po - 0.01, 2),
+                                            "ask": round(po + 0.01, 2), "size": 5000, "book": "kalshi", "sport": "nba"})
+K.kalshi_props = lambda before=None, series=None: KS if series is K.STOCK_SERIES else {}
+stk, _, _ = scan.shared_nba(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, unders=True, mates=True, stock_r=-1.0), ("nbastk",))
+K.kalshi_props = lambda before=None, series=None: {}
+sids = {o["outcomeId"] for m in SM for o in m["outcomes"]}
+ok(bool(stk) and all(c.get("kind") == "stocks" for c in stk), f"Novig steals + blocks: built by the shared builder ({len(stk)})")
+ok(all(any(L["id"] in sids for L in c["legs"]) for c in stk) and all(L["id"] in {o["outcomeId"] for m in MKTS for o in m["outcomes"]} for c in stk for L in c["legs"]),
+   "Novig steals + blocks: every leg is Novig's own outcome, one a steals or blocks leg")
+ok(all(L["p"] >= 0.30 - 1e-9 for c in stk for L in c["legs"]), "Novig steals + blocks: legs 30%+")
+ok(len({c["player"] for c in stk}) <= 2 and all(sum(1 for x in stk if x["player"] == c["player"] and len(x["legs"]) == 2) <= 2 for c in stk),
+   "Novig steals + blocks: each player's two best pairs")
+
+# ---- Novig's NBA Team board: the shared game-line builders (nbagame, nbaline) on Novig's lines (12-8) ----
+import game_lines  # noqa: E402
+import pinnacle  # noqa: E402
+import scan_kalshi  # noqa: E402,F401
+DEN = scan.NBA_TEAM.get(A_["team_abbr"], A_["team_abbr"])
+GM, gid = [], [0]
+
+
+def gmkt(typ, strike, names, pyes, subj=(None, None)):
+    gid[0] += 1
+    mid = f"g{gid[0]}"
+    return {"marketId": mid, "marketType": typ, "strike": strike, "eventId": "EV1", "startsTs": START, "volume": 9000,
+            "description": f"{DEN} @ MEM total" if typ == "TOTAL" else f"{names[0]} {typ}",
+            "outcomes": [{"name": names[0], "outcomeId": mid + "a", "subjectId": subj[0], "bid": {"price": round(pyes - 0.01, 3), "qty": 900}},
+                         {"name": names[1], "outcomeId": mid + "b", "subjectId": subj[1], "bid": {"price": round(1 - pyes - 0.01, 3), "qty": 900}}]}
+
+
+GM += [gmkt("MONEY", 0, (DEN, "MEM"), 0.66, ("sD", "sM")),
+       gmkt("TOTAL", 231.5, ("Over 231.5", "Under 231.5"), 0.5), gmkt("TOTAL", 229.5, ("Over 229.5", "Under 229.5"), 0.54)]
+for ln, py in ((4.5, 0.52), (5.5, 0.49), (3.5, 0.56)):
+    GM.append(gmkt("SPREAD", -ln, (f"{DEN} -{ln:g}", f"MEM +{ln:g}"), py))
+for tm, sj, ln in ((DEN, "sD", 118.5), ("MEM", "sM", 113.5)):
+    GM.append(gmkt("TEAM_TOTAL", ln, (f"Over {ln:g}", f"Under {ln:g}"), 0.5, (sj, sj)))
+GM.append(gmkt("SPREAD_1H", -2.5, (f"{DEN} -2.5", "MEM +2.5"), 0.51))
+GM.append(gmkt("TOTAL_1H", 116.5, ("Over 116.5", "Under 116.5"), 0.5))
+novig.catalog = lambda q: [m for m in GM if m["marketType"] in q.get("marketType", "").split(",")]
+game_lines.exchanges = lambda before=None, books=None: []
+game_lines.pikkit = lambda away, home, starts=None: {}
+pinnacle.lines = lambda lg: []
+tm, _, _ = scan.shared_nba(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, unders=True, mates=True), ("nbagame", "nbaline"))
+gids = {o["outcomeId"] for m in GM for o in m["outcomes"]}
+pids = {o["outcomeId"] for m in MKTS for o in m["outcomes"]}
+games_ = [c for c in tm if c.get("kind") == "game"]
+props_ = [c for c in tm if c.get("kind") != "game"]
+ok(bool(games_), f"Novig Team board: the game's lines with each other ({len(games_)})")
+ok(all(L["id"] in gids for c in games_ for L in c["legs"]) and all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in tm),
+   "Novig Team board: every game-line leg is Novig's own outcome, keyed by them")
+ok(all(L.get("lk") for c in games_ for L in c["legs"]), "Novig Team board: each line leg carries its line key (Compare)")
+ok(all(" @ " in c["player"] and c["label"] == " · ".join(L["text"] for L in c["legs"]) for c in games_), "Novig Team board: the game's name, the lines' own words")
+ok(bool(props_) and all(any(L["id"] in pids for L in c["legs"]) and any(L["id"] in gids for L in c["legs"]) for c in props_),
+   f"Novig Team board: the best players with a line, one leg each ({len(props_)})")
+ok(K.nba_game_rows is not scan.novig_game_rows and K.PROP_TEAM("GS") == "GS", "Novig Team board: the shared module is as it was after the pass")
+
 # ---- ProphetX's NBA board: the same builders on its lines (scan_prophetx.candidates, 12-8) ----
 import scan_prophetx as X  # noqa: E402
 STAT_OF = {v: k for k, v in NAMES.items()}
 PXL = {}
 for m in MKTS:
+    if m in SM:
+        continue   # ProphetX lists no steals or blocks here
     p = A_ if m["outcomes"][0]["subjectId"] == A_["athlete_id"] else B_
     who = PXL.setdefault(novig.norm(p["name"]), {"event": 777, "game": "Denver Nuggets at Somebody", "starts": START, "lines": {}})
     who["lines"].setdefault(STAT_OF[m["marketType"]], []).append({"line": float(m["strike"]), "market": "px" + m["marketId"],

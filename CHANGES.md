@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-08 session (Novig's Steals + Blocks and NBA Team boards on the shared builders)
+
+(Max, 12-8: "Keep going", on "Make everything consistent ... let's not have multiple files where we treat things
+differently")
+
+**Steals + Blocks (Novig, `--kind stocks`, and the builds scan).** `scan.stock_candidates` is gone. `scan.shared_nba`
+now also runs `scan_kalshi.stock_candidates` (the `nbastk` board) on Novig's lines: `novig_props` reads steals,
+blocks, steals + blocks and PRA when asked for them, and `K.STOCK_OTHER` is Kalshi's steals and blocks books
+(public, no key), held inside Novig's bid and ask, as Novig's own builder did (Novig's books on these are 20c to 50c
+wide). `--stock-r` is carried over; `--stock-leg` is no longer read (the shared 30% leg floor). No cap (Novig).
+
+**NBA Team (Novig, `--kind team`, and the builds scan).** `scan.nba_team_candidates`, `leg_fair` and `nba_pick` are
+gone. The Team board is the shared `nbagame` (the game's lines with each other) and `nbaline` (the best players with
+the spread or a total) builders on Novig's lines: `scan.novig_game_rows` puts Novig's NBA game markets in Kalshi's
+game-line shape (`game_lines.novig_games`), and `from_shared` keeps a game-line leg's own words and its `src`.
+`--team game` / `props` asks one of the two.
+
+**Every book's best players + line slips (`nbaline`) now price the line leg the newer way.** The game-line pricing in
+`nbagame_candidates` moved into `scan_kalshi.game_legs()` (no change to `nbagame`). `nbaline_candidates` now takes its
+line legs from it: `game_lines.price`, Novig's book on the line, else Kalshi's, Polymarket's and ProphetX's, blended
+with Pikkit's books and Pinnacle. It was the tighter of Novig's book and the board's own. This changes the Kalshi and
+Polymarket `nbaline` boards too: the rule Novig's Team board used since 12-4 is the one that stands. `LINE_NOVIG` is
+gone (`LINE_SERIES` stays: Kalshi's live feed reads it).
+
+What Novig's Team board gains or loses by it:
+- the game's lines: two lines a leg (`per_leg=2`, the shared rule) where it took one.
+- lost: the first-half moneyline. The line key (`line_key.json`) has no `MONEY_1H` for any book, so the shape
+  "fav 1H ML + fav ML" is no longer built on Novig. Not fixed here.
+
+**Checked:** `python3 scripts/novig_shared_check.py`, new parts:
+- Novig steals + blocks: 5 slips off made-up Novig lines 30c wide and Kalshi books 2c wide; Novig's own outcomes;
+  legs 30%+; each player's two best.
+- Novig Team board: 40 game-line slips and 8 best-player slips off a made-up DEN @ MEM. Every leg is Novig's own
+  outcome, each line leg has its line key, the lines' own words, and the module is restored.
+Then every check script in `scripts/` (all PASS; `nba_nested_check` prints its report), `nba_builds.py --check` and
+py_compile.
+
+**Not checked:** live Novig, Kalshi or Polymarket lines. No check runs the Kalshi or Polymarket `nbaline` board, so
+their new line pricing is checked only through Novig's.
+
 ## 2026-12-08 session (the Discord button back; nothing posted by itself)
 
 (Max, 12-8, with a screenshot of the Novig Scan post of Kris Murray's 7+ PTS · 5+ REB · 2+ AST: "I want this discord

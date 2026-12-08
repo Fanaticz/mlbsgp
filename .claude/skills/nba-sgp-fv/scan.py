@@ -36,8 +36,11 @@ had its own NBA builder (main-line pairs with Max's 11-10 cuts, model-shifted li
 pairs and a stars list); the shared builders' rules stand in its place. The Ladder boards (NBA and NFL higher
 lines) were taken out the same day (Max: "Delete ladder board. I want to redo it anyway").
 
-NBA Team (--league nba --kind team): slips with a game line in them
-(nba_team_candidates). A player's main-line Over on points, rebounds,
+NBA Team (--league nba --kind team): slips with a game line in them. Since
+12-8 these are the shared builders' (scan_kalshi.nbagame_candidates, the game's
+lines with each other, and nbaline_candidates, the best players with a line),
+on Novig's lines (novig_game_rows), every leg priced by game_lines.price; what
+follows is the measurement they rest on. A player's main-line Over on points, rebounds,
 assists, threes or points + rebounds + assists with the game's spread on
 the side that goes with it, and his Under with the other side. The r is
 league-wide for a player with that line on a team with tonight's spread
@@ -85,7 +88,7 @@ role for 26 of 83 players when the role was read off the line alone.
 NBA Steals + Blocks (--league nba --kind stocks; Max, 12-1): a player's
 steals, blocks or steals + blocks Over with his points, rebounds, assists,
 threes or points + rebounds + assists Over at its main line, and steals with
-blocks (stock_candidates); for a big man also points + rebounds + blocks as
+blocks (scan_kalshi.stock_candidates on Novig's lines since 12-8, through shared_nba); for a big man also points + rebounds + blocks as
 three legs (stock_trios: 1.3 times unrelated legs on the game logs).
 Novig lists the three markets but its books on them run 20c to 50c wide
 (none of 174 inside 4c on 12-1), so a stock leg takes the line's fair value
@@ -2209,26 +2212,6 @@ def nba_prop_r(T, stat, avg, ev, my_spread):
             return r, math.copysign(max(abs(r) - se, 0.0), r), e["all"]["n"]
     return None, None, 0
 
-def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
-    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp, lk} of one NBA Team board
-    game-line leg (outcome i of Novig's market m, t its two_way), or None where nothing prices it: game_lines.price,
-    the rule every book's NBA game-line board prices a leg by. Before 12-4 a leg was Novig's book, and a team total
-    with a wide Novig book was Pinnacle's alone."""
-    import game_lines
-    stat, other = L["stat"], (home if who == away else away) if who else None
-    line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat == "tt" else 0.0
-    cs = game_lines.cands(stat, who, other, line, L["side"])
-    nv = game_lines.novig_nv(m, i, two_way) if t else None
-    pin = game_lines.pin_pair((pg or {}).get("mk"), cs, home)
-    return game_lines.price(cs, L["side"] == "under", nv, ex_rows, pk, pin, max_spread)
-
-
-def nba_pick(g, k):
-    """The game's leg of this kind nearest 50/50, within 13 points (a moneyline: the only one), or None."""
-    v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
-    return min(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if v else None
-
-
 NBA_SHAPE_R = 0.30   # a game-line shape in the data is asked where its measured r is at least this (and every NBA_GAME_SHAPES)
 
 
@@ -2295,177 +2278,6 @@ def nba_game_shapes(g, T, per_leg=1):
     return out
 
 
-def nba_team_candidates(d, by, a):
-    """NBA Team board (--league nba --kind team): slips with a game line in
-    them. A game line's fair value is leg_fair's: Novig's book or the
-    prediction markets' (Kalshi, Polymarket, ProphetX), blended with the
-    sportsbooks' (Pikkit's and Pinnacle's) on the same line.
-
-    props: a player's main-line Over (points, rebounds, assists, threes,
-    points + rebounds + assists) with a game line on the side that goes with
-    it, and his Under with the other side: his team's spread, his team's
-    total, the other team's total, the game total, the first half's spread
-    and total. The r is league-wide for a player with that line on a team
-    with tonight's spread (nba_line_correlations.json), asked where |r| is
-    at least --line-r; each player gets his --per highest, Over and Under.
-
-    game: NBA_GAME_SHAPES across each game's own lines, at each shape's
-    measured r for the game's size of spread."""
-    T = json.load(open(NBA_LINES))
-    items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME",
-                           "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL,SPREAD_1H,TOTAL_1H,MONEY_1H"})
-    try:
-        import pinnacle
-        pin = pinnacle.lines("NBA")
-    except Exception as e:
-        pin = []
-        print(f"Pinnacle didn't answer ({type(e).__name__}): game lines without its own feed (Pikkit's Pinnacle price stays)", file=sys.stderr)
-    import game_lines
-    # the prediction markets' books on every NBA game line, read once a pass (Max, 12-4: "We don't have to just use
-    # pinny now for FVs. We have Pikkit linked. And all the PMs"): leg_fair
-    ex = game_lines.exchanges() if items and os.environ.get("NBA_GAME_PM", "1") != "0" else []
-    for b, why in game_lines.ERRORS.items():
-        print(f"{b} not read for the game lines ({why})", file=sys.stderr)
-    by_event = {}
-    for m in items:
-        by_event.setdefault(m["eventId"], []).append(m)
-    games = {}   # event id -> {name, fav, dog, spread, starts, legs: {(stat, whose, side): [leg]}}
-    for eid, ms in by_event.items():
-        name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
-        money = next((t for t in (two_way(m) for m in ms if m["marketType"] == "MONEY") if t), None)
-        sps = [t for t in (two_way(m) for m in ms if m["marketType"] == "SPREAD") if t and t["spread"] <= a.max_spread + 1e-9]
-        if not name or not money or not sps:
-            continue
-        f = 0 if money["p"][0] >= 0.5 else 1
-        fav, dog = money["names"][f], money["names"][1 - f]
-        main = min(sps, key=lambda t: (abs(t["p"][0] - 0.5) + t["spread"], -t["volume"]))
-        spread = abs(main["strike"]) if main["p"][0] <= 0.75 else 0.0
-        away, _, home = name.partition(" @ ")
-        sub, full = {}, {}   # Novig's subject id -> the team's code; code -> full name
-        for m in ms:
-            if m["marketType"] == "MONEY":
-                sub.update({o.get("subjectId"): o["name"] for o in m["outcomes"]})
-        for m in ms:
-            if m["marketType"] == "TEAM_TOTAL" and m["outcomes"][0].get("subjectId") in sub:
-                full[sub[m["outcomes"][0]["subjectId"]]] = m["description"].rsplit(" ", 2)[0]
-        # (a team with no team-total market on Novig has no full name here: its code alone. `[full[away]] * (away in full)`
-        # read full[away] first, and the whole pass stopped with KeyError 'SAS', 12-2.)
-        pg = pinnacle.college_match(pin, [away, full[away]] if away in full else [away],
-                                    [home, full[home]] if home in full else [home], ms[0]["startsTs"] / 1000) if pin else None
-        ex_rows = game_lines.for_game(ex, (away, home), ms[0]["startsTs"]) if ex else {}
-        pk = game_lines.pikkit(away, home, ms[0]["startsTs"])
-        legs = {}
-        for m in ms:
-            t, typ = two_way(m), m["marketType"]
-            h1 = "h1" if typ.endswith("_1H") else ""
-            for i, o in enumerate(m["outcomes"]):
-                L = {"id": o["outcomeId"], "line": float(m["strike"]), "side": "over"}
-                if typ.startswith("MONEY"):
-                    k = (h1 + "ml", "fav" if o["name"] == fav else "dog", "over")
-                    L.update(stat=h1 + "ml", text=f"{o['name']} {'1H ' if h1 else ''}moneyline")
-                elif typ.startswith("SPREAD"):
-                    tm, _, ln = o["name"].rpartition(" ")
-                    k = (h1 + "cover", "fav" if tm == fav else "dog", "over")
-                    L.update(stat=h1 + "cover", line=float(ln), text=o["name"] + (" 1H" if h1 else ""))
-                elif typ.startswith("TOTAL"):
-                    side = "over" if i == 0 else "under"
-                    k = (h1 + "tot", None, side)
-                    L.update(stat=h1 + "tot", side=side, text=f"{name}{' 1H' if h1 else ''} {side.capitalize()} {L['line']:g}")
-                elif typ == "TEAM_TOTAL" and o.get("subjectId") in sub:
-                    tm, side = sub[o["subjectId"]], "over" if i == 0 else "under"
-                    k = ("tt", "fav" if tm == fav else "dog", side)
-                    L.update(stat="tt", side=side, text=f"{tm} team total {side.capitalize()} {L['line']:g}")
-                else:
-                    continue
-                who = o["name"] if typ.startswith("MONEY") else tm if typ.startswith("SPREAD") or typ == "TEAM_TOTAL" else None
-                fair = leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, a.max_spread)
-                if not fair:
-                    continue
-                L.update(fair)
-                legs.setdefault(k, []).append(L)
-        games[eid] = {"name": name, "fav": fav, "dog": dog, "spread": spread, "starts": ms[0]["startsTs"], "legs": legs}
-
-    def row(g, eid, ls, r, n, kind, who, pid, **more):
-        j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
-        return dict({"key": ",".join(L["id"] for L in ls), "tier": 2, "player": who, "id": pid, "team": "NBA", "starts": g["starts"],
-                     "legs": [dict(L) for L in ls], "kind": kind, "label": " · ".join(L["text"] for L in ls), "r": r, "j": j,
-                     "forced": False, "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]), "games": n,
-                     "sharp": sum(1 for L in ls if L.get("src")),
-                     "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls)}, **more)
-
-    out = []
-    if a.team in ("all", "game"):
-        for eid, g in games.items():
-            for shape, ls, r, n in nba_game_shapes(g, T):
-                out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
-    if a.team in ("all", "props"):
-        # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total
-        # with best players", each team's best "By tonight's points line"). His points or PRA main line with his team's
-        # spread (the top scorer), or with the game total or his team's total (the top two): his Over with the side
-        # that goes with it, his Under with the other. Asked at the line data's r for his role and tonight's spread
-        # where |r| is nba_builds.STAR_R or more. Until 12-4 this was any player at r 0.42 or better, the spread only:
-        # 2 slips that night.
-        markets = novig.fetch("NBA", NBA_TEAM_STATS)
-        key = {novig.norm(n): n for n in by}
-        seen = []   # (player, his game, his team, his ladder) for everyone with lines tonight
-        for nm in sorted({novig.player_name(m) for m in markets}):
-            p = by.get(key.get(novig.norm(nm)))
-            eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
-            g = games.get(eid)
-            team = p and NBA_TEAM.get(p.get("team_abbr"), p.get("team_abbr"))
-            if not g or team not in (g["fav"], g["dog"]):
-                continue   # no lines for his game, or he has changed teams since the data was built
-            now = (p.get("by_season") or {}).get(str(p.get("latest_season"))) or {}
-            if ((now if now.get("games", 0) >= 5 else p).get("min_mean") or 0) < NBA_MIN_MINUTES:
-                # A bench player's numbers go the other way in a blowout (he
-                # plays the fourth quarter): Novig quoted Collier's PRA with
-                # Utah +15.5 as if they moved apart, 11-13.
-                continue
-            _, rows = novig.ladder(markets, nm)
-            kalshi_blend(nm, rows, a.max_spread)
-            seen.append((p, eid, g, team, rows))
-        def pts_line(rows):   # his points main line tonight, or None
-            ok = [r for r in rows.get("pts", []) if usable(r, a.max_spread)]
-            return main_line(ok)["line"] if ok else None
-        lines = [((eid, team), p["athlete_id"], pts_line(rows)) for p, eid, g, team, rows in seen]
-        best = {n: nba_builds.best_players(lines, n) for n in (nba_builds.STAR_SPREAD_N, nba_builds.STAR_TOTAL_N)}
-        builds = (("star_spread", nba_builds.STAR_SPREAD_N, ("cover",)), ("star_total", nba_builds.STAR_TOTAL_N, ("over", "tt")))
-        for p, eid, g, team, rows in seen:
-            me, them = ("fav", "dog") if team == g["fav"] else ("dog", "fav")
-            my_spread = -g["spread"] if me == "fav" else g["spread"]
-            for build, n_best, evs in builds:
-                if p["athlete_id"] not in best[n_best].get((eid, team), []):
-                    continue
-                for s in nba_builds.STAR_STATS:
-                    ok = [r for r in rows.get(s, []) if usable(r, a.max_spread)]
-                    if not ok:
-                        continue
-                    main = main_line(ok)
-                    if abs(main["fo"] - 0.5) > 0.13:
-                        continue
-                    for ev in evs:
-                        kind, stat, whose = NBA_PROP_LINES[ev]
-                        fit, r, n = nba_prop_r(T, s, nba_role(s, main), ev, my_spread)
-                        if fit is None or abs(fit) < nba_builds.STAR_R:
-                            continue
-                        who = {"mine": me, "theirs": them}.get(whose)
-                        for over in (1, -1):   # his Over with the side that goes with it, his Under with the other
-                            way = over if r > 0 else -over
-                            if stat in ("cover", "h1cover"):
-                                k = (stat, who if way > 0 else {"fav": "dog", "dog": "fav"}[who], "over")
-                            else:
-                                k = (stat, who, "over" if way > 0 else "under")
-                            lb = nba_pick(g, k)
-                            if not lb:
-                                continue
-                            la = leg(s, main, over)
-                            la["text"] = leg_text(la)
-                            out.append(row(g, eid, [la, lb], abs(r), n, kind, p["name"], p["athlete_id"], team=team, role=True,
-                                           line=ev, spread=my_spread, fit_r=abs(fit), build=build))
-    out.sort(key=lambda c: (c["starts"], -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"])))
-    return out[:a.max] if a.max else out
-
-
 # What a steals, blocks or steals + blocks leg is asked with. Points + rebounds + assists (Max, 12-1: "blocks
 # + PRA and steals + PRA, since more minutes") is the stat that follows his minutes most closely, so it has
 # the highest r's with these: steals + blocks +0.19 on average, steals +0.16, blocks +0.10.
@@ -2521,52 +2333,6 @@ def stock_pairs(d, by, p, stocks, others, min_r, per):
     return [(r, la, lb) for _, r, la, lb in sorted(best.values(), key=lambda v: -v[0])[:per]]
 
 
-def stock_candidates(markets, d, by, a):
-    """NBA Steals + Blocks (--kind stocks; Max, 12-1: add steals / blocks and steals + blocks): a
-    player's steals, blocks or steals + blocks Over with his points, rebounds, assists, threes or
-    points + rebounds + assists Over at its main line, and steals with blocks (stock_pairs); and
-    for a big man, points + rebounds + blocks as three legs (stock_trios). Novig's own books on these are 20c
-    to 50c wide, so a stock leg is the line's fair value off Kalshi's book where that is inside
-    KALSHI["spread"] (two_books, held inside Novig's bid and ask), on every line whose fair value is
-    --stock-leg (30%) to 85%; a line Kalshi does not list, or has no tight book on, has no leg. The
-    r's are small (+0.03 to +0.22, shrunk toward players of his minutes: nba_correlations.json), so
-    a slip is asked only at --stock-r (0.15) or better, each player's --per (2) best by lift."""
-    key = {novig.norm(n): n for n in by}
-    out = []
-    for nm in sorted({novig.player_name(m) for m in markets}):
-        p = by.get(key.get(novig.norm(nm), ""))
-        if not p:
-            continue
-        _, rows = novig.ladder(markets, nm)
-        kalshi_blend(nm, rows, a.max_spread)
-        tight = {s: [r for r in rows.get(s, []) if usable(r, a.max_spread) and "over" in r["ids"]] for s in STOCK_WITH + price.STOCKS}
-        main = {s: main_line(tight[s]) for s in STOCK_WITH if tight[s]}
-        for s in list(main):   # a far milestone is not his main line (candidates)
-            two = [r for r in rows.get(s, []) if r.get("mid") is not None]
-            if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
-                del main[s]
-        ok = lambda r: a.stock_leg - 1e-9 <= r["fo"] <= 0.85   # noqa: E731
-        stocks = {s: [leg(s, r, 1) for r in tight[s] if ok(r)] for s in price.STOCKS}
-        others = {s: [leg(s, main[s], 1)] for s in main if ok(main[s])}
-        starts = min((r["starts"] for v in rows.values() for r in v), default=None)
-        for r, la, lb in stock_pairs(d, by, p, stocks, others, a.stock_r, a.per):
-            j = sgp.joint(r, la["p"], lb["p"])
-            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
-                        "team": p.get("team_abbr") or "", "starts": starts, "legs": [la, lb], "kind": "stocks",
-                        "label": f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": False,
-                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
-        for rs, ls in stock_trios(d, by, p, stocks, others):   # a big man's points + rebounds + blocks
-            try:
-                c = stock_trio_row(rs, ls, [leg_text(L) for L in ls])
-            except (ValueError, ZeroDivisionError, OverflowError):
-                continue
-            out.append(dict(c, player=p["name"], id=p["athlete_id"], team=p.get("team_abbr") or "", starts=starts,
-                            rough=max(L["width"] for L in ls) > novig.MAX_SPREAD + 1e-9))
-    out.sort(key=lambda c: -c["j"] / math.prod(L["p"] for L in c["legs"]))
-    return out[:a.max] if a.max else out
-
-
 # Two teammates' points Overs. Measured unrelated across the league (+0.02, see
 # nba_mate_candidates), but priced at -0.05 since 11-18 (Max's number): one pair can sit well
 # off the league's number and its own history is too short to say (Maxey +
@@ -2586,7 +2352,7 @@ NBA_MATE_MIN = 14.5    # the second scorer's points line is at least this
 SHARED_NBA = ("nba3", "nba", "nbatri")
 
 
-def novig_props(markets, by, before=None, series=None, stats=STATS):
+def novig_props(markets, by, before=None, series=None, stats=STATS):   # stats: also "pra" and price.STOCKS for nbastk
     """Novig's NBA props in scan_kalshi.kalshi_props' shape: {normalised name: {"name", "team", "starts" (ms), "game"
     (Novig's event id), "stats": {stat: [{"line", "ticker" (the Over's outcome id), "event", "bid", "ask", "size",
     "who", "book": "novig", "sport"}]}}}. Every line Novig lists for the stats asked (of `stats`), one game a player
@@ -2619,6 +2385,27 @@ def novig_props(markets, by, before=None, series=None, stats=STATS):
     return out
 
 
+def novig_game_rows(a):
+    """Novig's NBA game lines in scan_kalshi.nfl_game_rows' shape, for the shared game-line builders (scan_kalshi
+    game_legs: nbagame_candidates, nbaline_candidates): {Novig's event id: {"starts", kind: [{"line", "team",
+    "ticker", "event"}]}}, a cover row being "team wins by over line" (the team laying the points), as Kalshi lists
+    it. Each leg is priced by game_lines.price, Novig's book on it first, and carries Novig's outcome id (nv), which
+    from_shared makes its id. The ticker is only a name here."""
+    import game_lines
+    items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
+    out = {}
+    for g in game_lines.novig_games(items).values():
+        if a.before and g["starts"] >= a.before:
+            continue
+        rows = out.setdefault(g["eid"], {"starts": g["starts"]})
+        for (kind, team, ln) in g["keys"]:
+            rows.setdefault(kind, []).append({"line": ln, "team": team, "ticker": f"nv|{g['eid']}|{kind}|{team}|{ln:g}", "event": g["eid"]})
+    return out
+
+
+LINE_LEG_STATS = ("tt", "tot", "cover", "ml", "h1cover", "h1tot")   # a game-line leg's stat (scan_kalshi.game_legs)
+
+
 def from_shared(c):
     """A slip of the shared builders as a Novig slip: each leg on Novig's own outcome (its Over, or its Under for an
     Under leg), keyed and labelled as the Novig boards' rows are. None for a slip with a leg Novig doesn't list on
@@ -2629,14 +2416,16 @@ def from_shared(c):
         if not oid:
             return None
         L = dict(L, id=oid)
-        for k in ("nv", "nv_u", "event", "text", "yes", "no"):
-            L.pop(k, None)
-        if L.get("from") is None:
+        for k in ("nv", "nv_u", "event", "yes", "no") + (() if L.get("stat") in LINE_LEG_STATS else ("text",)):
+            L.pop(k, None)   # a game line keeps its own words ("SAS -4.5"), as the Novig Team board's legs did
+        if L.get("from") is None and L.get("stat") not in LINE_LEG_STATS:
             L.pop("src", None)   # read off the books again on a refresh (refair), by the same rule (two_books)
         legs.append(L)
     out = {k: v for k, v in c.items() if k not in ("book", "event", "url", "board")}
     out.update(legs=legs, key=",".join(L["id"] for L in legs))
-    if " + " in str(c.get("player") or ""):   # two players: each leg after his last name
+    if any(L.get("stat") in LINE_LEG_STATS for L in legs):
+        out["label"] = c["label"]   # a game line's words are its own ("SAS -4.5", "Over 231.5")
+    elif " + " in str(c.get("player") or ""):   # two players: each leg after his last name
         last = [n.split(" ", 1)[-1] for n in c["player"].split(" + ")]
         out["label"] = " · ".join(f"{n} {leg_text(L)}" for n, L in zip(last, legs))
     else:
@@ -2664,23 +2453,32 @@ def shared_nba(a, leagues=SHARED_NBA):
         return memo[k]
 
     def props(before=None, series=K.SERIES):
-        markets = fetch("NBA", STATS + (("dd",) if "dd" in series.values() else ()))
-        return novig_props(markets, by, before, series)
-    dd_memo = {}
+        v = set(series.values())
+        more = (("dd",) if "dd" in v else ()) + (("pra",) if "pra" in v else ()) + (price.STOCKS if v & set(price.STOCKS) else ())
+        return novig_props(fetch("NBA", STATS + more), by, before, series, STATS + more)
+    dd_memo, stk_memo = {}, {}
 
     def dd_other(before):
         if before not in dd_memo:
             dd_memo[before] = real(before, K.DD_SERIES)
         return dd_memo[before]
+
+    def stk_other(before):   # Kalshi's steals and blocks books (public, no key): Novig's are 20c to 50c wide
+        if before not in stk_memo:
+            stk_memo[before] = real(before, K.STOCK_SERIES)
+        return stk_memo[before]
     b0 = K.parser().parse_args(["--league", "nba"])
     b0.min_r, b0.unders = 0.15, getattr(a, "unders", True)
     b0.before, b0.max_spread = a.before, a.max_spread
-    saved = (K.kalshi_props, K.DD_OTHER, K.BOOK_OF_EV)
-    novig.fetch, K.kalshi_props, K.DD_OTHER, K.BOOK_OF_EV = fetch, props, dd_other, "novig"
+    b0.stock_r = getattr(a, "stock_r", b0.stock_r)
+    saved = (K.kalshi_props, K.DD_OTHER, K.STOCK_OTHER, K.BOOK_OF_EV, K.nba_game_rows, K.PROP_TEAM)
+    novig.fetch, K.kalshi_props, K.DD_OTHER, K.STOCK_OTHER, K.BOOK_OF_EV = fetch, props, dd_other, stk_other, "novig"
+    K.nba_game_rows, K.PROP_TEAM = novig_game_rows, lambda t: NBA_TEAM.get(t, t)   # the data's team code -> Novig's
     out, seen = [], set()
     try:
         for lg in leagues:
-            cs, _ = K.candidates(K.board_opts(b0, lg))
+            build = {"nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}.get(lg, K.candidates)
+            cs, _ = build(K.board_opts(b0, lg))
             for c in cs:
                 if c.get("kind") == "mates" and not a.mates:
                     continue
@@ -2689,7 +2487,7 @@ def shared_nba(a, leagues=SHARED_NBA):
                     seen.add(n["key"])
                     out.append(n)
     finally:
-        novig.fetch, (K.kalshi_props, K.DD_OTHER, K.BOOK_OF_EV) = fetch0, saved
+        novig.fetch, (K.kalshi_props, K.DD_OTHER, K.STOCK_OTHER, K.BOOK_OF_EV, K.nba_game_rows, K.PROP_TEAM) = fetch0, saved
     return out, d, by
 
 
@@ -3103,13 +2901,14 @@ def scan(a, emit):
         if a.kind in ("all", "games"):
             cands = cands + nhl_game_candidates(a)
     elif a.kind == "team":
-        d, by = sgp.load()
-        cands, ctx = nba_team_candidates(d, by, a), {}
+        # The shared game-line builders on Novig's lines (12-8): the game's lines with each other (nbagame) and the
+        # best players with the spread and the totals (nbaline). --team game or props asks one of them.
+        cands, d, by = shared_nba(a, {"game": ("nbagame",), "props": ("nbaline",)}.get(a.team, ("nbagame", "nbaline")))
+        ctx = {}
     elif a.kind == "stocks":
-        import scan_kalshi
-        d, by = sgp.load()
-        KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi.SERIES, KXNBAPRA="pra", **scan_kalshi.STOCK_SERIES), True
-        cands, ctx = stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a), {}
+        # The shared Steals + Blocks builder (scan_kalshi.stock_candidates, the nbastk board's) on Novig's lines (12-8)
+        cands, d, by = shared_nba(a, ("nbastk",))
+        ctx = {}
     else:
         d, by = sgp.load()
         builds = getattr(a, "builds", False)
@@ -3122,13 +2921,8 @@ def scan(a, emit):
             KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi_series(), KXNBAPRA="pra"), True
         # Every player slip off the shared builders, the same as every other book's (shared_nba, 12-8): three legs,
         # teammates, passer + scorer and the double-double hold too.
-        cands, d, by = shared_nba(a)
-        if builds:
-            a.team = "all"
-            cands = cands + nba_team_candidates(d, by, a)
-            per, a.per = a.per, 2   # each player's two best steals / blocks slips, as on its own scan
-            cands = cands + stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a)
-            a.per = per
+        # Steals + blocks too on the builds scan (the shared nbastk builder: each player's two best).
+        cands, d, by = shared_nba(a, SHARED_NBA + (("nbastk", "nbagame", "nbaline") if builds else ()))
     # Everything else waits for the main-line Points + Threes quotes: a player
     # whose best one isn't above --gate (0%: above fair) gets nothing more
     # asked, no higher lines, other pairs, double-doubles or three-leg slips.
@@ -3395,7 +3189,7 @@ def main():
     ap.add_argument("--min-r", type=float, default=None,
                     help="smallest r for an Over + Over on the other pairs (0.15; NHL 0.10)")
     ap.add_argument("--stock-r", type=float, default=0.15, help="NBA --kind stocks: smallest r for a steals / blocks slip")
-    ap.add_argument("--stock-leg", type=float, default=0.30, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
+    ap.add_argument("--stock-leg", type=float, default=0.30, help="accepted; not used (each leg is the shared builders' 30%% floor)")
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
     ap.add_argument("--mate-r", type=float, default=0.20, help="NHL teammates: smallest r for a slip across two skaters")
