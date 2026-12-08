@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-08 session (the ticket: the book's name on one line; no jump when another slip is clicked)
+
+(Max, 12-8, of the ticket's ProphetX box, its logo on one line and its name on the next: "make Px on one line. guess
+make font smaller?"; and of the ticket moving up and down from slip to slip: "right side shifts/changes just be
+clicking a new bet.") Every book tab and Compare, since they share the ticket.
+
+- `public/utils/slipview.css`: the book's box is the widest of the four (1.4 to the others' 1), its label is 10px on
+  one line, the logo 13px. A name still too long for the narrowest ticket ends in "…".
+- `public/utils/slipview.js` `ticketStick`: a ticket taller than the window used to stick by its foot, so its place
+  changed with each slip's height. Now it shows its top first. Scrolling the page down slides it up to its last line,
+  scrolling up brings the top back. Another slip starts at its top again. It still never scrolls inside itself.
+
+**Checked:** in Chromium, the label on one line for all four books at a 360 and a 440px ticket (Polymarket ends in "…"
+at 360 only); a 900px ticket in a 500px window: top first, the foot after scrolling down, the top again for a new
+slip. `tab_line_cards_check`, `flag_carry_check`, `compare_switch_check`, `compare_unders_check`, `fetch_pm_check`: pass.
+**Not checked:** the live pages or a phone (the phone has no side ticket).
 ## 2026-12-08 session (no count caps on any board; one ranking; each book asks down the list to its own budget)
 
 (Max, 12-8: "I want as many slips as possible on every board. I like more." and, to the rule below, "do

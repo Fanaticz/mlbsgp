@@ -71,9 +71,11 @@
 .tk .tkl { color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
 .tk .tkn { font-size:20px; font-weight:700; line-height:1.25; margin-top:4px; }
 .tk .tks { color:var(--muted); font-size:13px; margin-top:2px; }
-.tk .tkst { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-top:14px; }
-.tk .tkst > div { background:var(--panel); border-radius:8px; padding:9px 11px 10px; min-width:0; }
-.tk .tkst .k { display:block; color:var(--muted); font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
+/* the book's box is the widest: its logo and name stay on one line (Max, 12-8, of ProphetX on two: "make Px on one line") */
+.tk .tkst { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:14px; }
+.tk .tkst > div { background:var(--panel); border-radius:8px; padding:9px 9px 10px; min-width:0; }
+.tk .tkst .k { display:block; color:var(--muted); font-size:10px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tk .tkst .k .logo.vlg { width:13px; height:13px; margin-right:4px; }
 .tk .tkst b { display:block; font-size:18px; font-weight:700; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .tk .tkst small { display:block; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tk .tkst .pos { color:var(--pos); } .tk .tkst .neg { color:var(--neg); }
