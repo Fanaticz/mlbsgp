@@ -105,7 +105,6 @@
 .tk .mkq { margin-top:10px; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:13px; font-variant-numeric:tabular-nums; }
 .tk .mkq .lab { display:inline; color:var(--muted); font-size:12px; }
 .tk .tech { margin-top:8px; }
-.tk .tkstub { color:var(--muted); font-size:13px; margin-top:12px; }
 
 /* a book's logo before its name: the venues, the price column's head, the ticket's price (Max, 12-8: "i like the logos") */
 .logo.vlg { width:15px; height:15px; border-radius:4px; vertical-align:-3px; margin-right:6px; display:inline-block; }

@@ -174,22 +174,9 @@ def use(b):
     return BOOK
 
 
-_SHARED = dict.fromkeys(builds.__all__ + ["BOOK"], builds)
-_SHARED.update(dict.fromkeys(kalshi_api.__all__, kalshi_api))
-
-
-class _Home(type(sys)):
-    """This module, as the builders' home: a name builds.py or kalshi_api.py owns (and BOOK) set on scan_kalshi is set
-    there too. The checks put stand-ins on scan_kalshi.<name> (K.NFL_Q1_DATA, K.nfl_legs, K.candidates, K.call ...)
-    and expect the code moved out to see them, as it did when that code was here."""
-
-    def __setattr__(self, name, value):
-        super().__setattr__(name, value)
-        if name in _SHARED and builds.BOOK is not None and builds.BOOK.home is self:
-            setattr(_SHARED[name], name, value)
-
-
-sys.modules[__name__].__class__ = _Home
+# (Until 12-8 a stand-in a check put on scan_kalshi.<name> for a name builds.py or kalshi_api.py owns was copied
+# there too, by this module's class. The checks now put it on its owner: builds.pick_leg, builds.NFL_Q1_DATA,
+# kalshi_api.call ...; a name scan_kalshi's own code calls too, as call, on both.)
 
 
 def kalshi_props(before=None, series=SERIES):
@@ -2213,9 +2200,9 @@ def main():
     # rows got a price was chance. A lost quote now goes back in the queue (NV_TRIES in all), and the pass's
     # log line counts what Novig was asked and what it answered (NV).
     import concurrent.futures
-    import queue
+    import queue as pyqueue   # (not "queue": that name is this file's queue(), called above in this function)
     NV_TAIL_S, NV_TRIES = 90, 3
-    nv_q, nv_stop = queue.PriorityQueue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
+    nv_q, nv_stop = pyqueue.PriorityQueue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
     nv_n = itertools.count()
     NV = {"wanted": 0, "asked": 0, "priced": 0, "refused": 0, "lost": 0, "no_id": 0, "seconds": 0.0}
 

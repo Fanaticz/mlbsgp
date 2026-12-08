@@ -70,6 +70,7 @@
 <script src="utils/booklogos.js"></script>
 <script src="utils/fmt.js"></script>
 <script>
+tapTips(".err[title], .muted[title]");   // (utils/fmt.js: a board's "failed" reason on a tap, as Compare's chips)
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}

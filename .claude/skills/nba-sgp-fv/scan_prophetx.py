@@ -93,6 +93,7 @@ import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import nba_builds  # noqa: E402  which builds take Unders (UNDER_BUILDS, under_ok)
 from book import Book  # noqa: E402  ProphetX's hooks for the shared builders (book.py, px_book)
 import book_util  # noqa: E402  the book-neutral helpers (cut_long, is_line, the combined-stat r)
+import builds  # noqa: E402  the slip builders every book runs (nba_pairs, nba_pts_threes, nba_mates)
 import scan_kalshi as kal  # noqa: E402  pick_leg, kalshi_props, the builders; nothing of Kalshi's is asked
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import sgp  # noqa: E402  joint, american, devig_worst, prob, load
@@ -107,7 +108,6 @@ SUB = {"player_total_points": "pts", "player_total_rebounds": "reb", "player_tot
 ENDS = (" Total Points, Rebounds & Assists", " Total Points & Rebounds", " Total Points & Assists", " Total Rebounds & Assists",
         " Total Three Pointers Made", " Total Points", " Total Rebounds", " Total Assists")
 WORD = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "pra": "PRA", "pr": "PTS+REB", "pa": "PTS+AST", "ra": "REB+AST"}
-PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
 PACE_S = 0.3          # between two slips
 AGAIN_S = 1.5         # between a slip's two asks (ask)
 DUST = -2000          # an offer at a longer price-on than this is a placeholder, not a book
@@ -817,6 +817,8 @@ def candidates(a):
             continue
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, event=info["event"], p=p, info=info):
+            if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
+                r = price.line_r(r, la, lb)
             j = sgp.joint(r, la["p"], lb["p"])
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or "", "starts": info["starts"], "game": info["game"], "legs": [dict(la), dict(lb)],
@@ -826,16 +828,14 @@ def candidates(a):
             if kind:
                 c["kind"] = kind
             return c
+        # Points + Threes and his other pairs: the builders every book runs (builds.nba_pts_threes, nba_pairs), on his
+        # one leg a stat
+        opts = {s: [L] for s, L in legs.items()}
         if "pts" in legs and "tpm" in legs:
-            r = price.shrunk_r(d, by, p, "pts", "tpm")[0]
-            # k threes are 3k points: a threes Over that forces the points Over is one leg, not two
-            if r > 0 and 3 * (math.floor(legs["tpm"]["line"]) + 1) <= legs["pts"]["line"]:
-                out.append(dict(row_of(1, r, legs["pts"], legs["tpm"]), main=True))
-        for x, y in PAIRS:
-            if x in legs and y in legs:
-                r = price.shrunk_r(d, by, p, x, y)[0]
-                if r is not None and r >= a.min_r:
-                    out.append(row_of(2, r, legs[x], legs[y]))
+            out += builds.nba_pts_threes("prophetx", opts, price.shrunk_r(d, by, p, "pts", "tpm")[0],
+                                         lambda r, la, lb, first, forced, row_of=row_of: dict(row_of(1, r, la, lb), main=True))
+        out += builds.nba_pairs("prophetx", p, opts, lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a,
+                                lambda r, la, lb, first, kind, row_of=row_of: row_of(2, r, la, lb))
         mean = {k: p.get(k + "_mean") for k in ("pts", "reb", "ast")}
         own = None if a.no_nest else book_util.nest_own(book_util.nest_devs(p.get("recent_games") or []))
         for x, y in () if a.no_nest or not all(mean.values()) else kal.NEST_PAIRS:
@@ -859,14 +859,15 @@ def candidates(a):
         # milestone nearest even money.
         rank = pts_rank(nv.get("pts", []), ((kprops.get(nm) or {}).get("stats") or {}).get("pts", []))
         if rank is not None and p.get("team_abbr"):
-            teams.setdefault((info["event"], p["team_abbr"]), []).append((p, rank, legs.get("pts"), row_of))
+            teams.setdefault((info["event"], p["team_abbr"]), []).append((p, rank, opts.get("pts"), row_of))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+
+    def mate(A, B, la, lb, first):
+        (pa, _, _, mk), (pb, *_) = A, B
+        return [mk(2, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
+                   label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates")]
     for ps in teams.values():
-        two = kal.nba_top_two(ps)   # the team's top two, or no slip (builds.nba_top_two: every book's rule)
-        if two:
-            (pa, _, la, mk), (pb, _, lb, _) = two
-            out.append(mk(2, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
-                          label=f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", kind="mates"))
+        out += builds.nba_mates(ps, mate)   # the team's top two, or no slip (every book's builder)
     out.sort(key=lambda c: (c["tier"], c["starts"], -c["r"]))
     nested.sort(key=lambda c: (c["starts"], c["player"]))
     # The Unders have an allowance of their own, --max again, so the Overs asked are the ones asked before (12-7)
@@ -1203,7 +1204,8 @@ def main():
         except Exception as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
             print(f"ProphetX's NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
     if nba:
-        import nba_builds
+        # (nba_builds is the file's import: one here made the name local to all of main, and the NFL, NHL and college
+        # passes, which skip this branch, failed at the ranking below, 12-8)
         for c in cands:
             nba_builds.tag(c)   # each slip's build, as on every book's NBA scan (nba_builds)
         import collections

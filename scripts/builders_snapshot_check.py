@@ -917,6 +917,8 @@ def no_network():
 
 def stubs(books):
     """Each book's reads answered off the slate."""
+    import builds
+    import kalshi_api
     import novig
     import nba_builds
     import scan
@@ -926,7 +928,7 @@ def stubs(books):
     scan.NFL_DATA = os.path.join(FIX, "nfl_data.json")
     scan.STACK_DATA = os.path.join(FIX, "nfl_stack.json")
     scan.NBA_LINES = os.path.join(FIX, "nba_lines.json")
-    K.NFL_Q1_DATA = os.path.join(FIX, "nfl_q1_td.json")
+    builds.NFL_Q1_DATA = os.path.join(FIX, "nfl_q1_td.json")   # the builders' own (builds.py)
     scan.NFL_MATES = os.path.join(FIX, "nfl_mates.json")
     scan.NHL_DATA = os.path.join(FIX, "nhl_data.json")
     scan.NHL_MATES = os.path.join(FIX, "nhl_mates.json")
@@ -954,7 +956,7 @@ def stubs(books):
             return 200, {"markets": json.loads(json.dumps(kal.get((query or {}).get("series_ticker"), []))), "cursor": ""}
         BLOCKED.append("kalshi " + path)
         return 404, {"code": "not_found"}
-    K.call = kcall
+    K.call = kalshi_api.call = kcall   # scan_kalshi's own name for it, and its owner's (kalshi_api.py)
 
     def catalog(query):
         lg, types = query.get("league"), set(str(query.get("marketType") or "").split(","))

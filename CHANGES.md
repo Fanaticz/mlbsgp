@@ -1,5 +1,180 @@
 # Changes
 
+## 2026-12-08 session (NBA pairs, NBA three legs and NHL teammates on the shared builders; no slip changes)
+
+(Max, 12-8: "Yes. One app. One rule"; "keep going on original ask".) The last builds where Novig or ProphetX ran a
+copy of their own. Every slip is the same as before.
+
+- `builds.py`: the new cores every book runs: `nba_pairs` (the five pairs; Novig's `--pr` floors and `--tier` through
+  its arguments), `nba_pts_threes`, `nba_mates` (on `nba_top_two`), `nba_trios`, `threes_force` (k threes are 3k
+  points, in one place), `nhl_mate_pair` and `nhl_mate_slip` (the teammates' pair and slip tests). 2,582 lines to 2,698.
+- Onto them: Kalshi's and Polymarket's `builds.candidates` and `nhl_candidates`; Novig's `scan.candidates`,
+  `nba_mate_candidates`, `star_triples`, `nhl_mate_candidates`; ProphetX's `scan_prophetx.candidates`. `scan.py`
+  4,126 lines to 4,091.
+- `rules.py`: two numbers that were written in the code are rules: `game_near` 0.13 (a game line's distance from
+  even), `soccer_spread` 0.08. Where Novig differs, the difference has a name and its old value:
+  - `pair_cut` (Novig 1): Novig leaves out the pairs Max cut on 11-10 ("None has paid in any test"). Off, 9 pairs come
+    back on the test slate and 6 three-leg slips go.
+  - `threes_forced` (Novig 0), `tri_need_pts` (Novig 0), `tri_r` (Novig -1): UNEXPLAINED, for Max. Making Novig match
+    the others would drop 3 and 7 Novig NBA slips on the test slate for the last two; none for the first.
+- The `_Home` shim is out of `scan_kalshi.py`: five checks (`builders_snapshot_check`, `nfl_q1_check`,
+  `nfl_versus_check`, `book_lists_check`, `nhl_tonight_check`) now set their stand-ins on the module that owns them.
+- **Left separate:** college basketball. Kalshi's and Polymarket's builder makes 2 kinds of slip, Novig's (which
+  ProphetX runs) up to 9; joining them without changing slips would be a second builder inside the first. Whether
+  Kalshi and Polymarket CBB should run Novig's builder is Max's to say. Also Novig's own third-leg, ladder and
+  double-double slips, and Passer + scorer.
+- **Seen, not changed:** on Novig, `--nhl-two` applies to any NHL stat whose main line is over 1 (shots and assists
+  too); on Kalshi only to 2+ points.
+- **Changed outside the slips:** Novig's NHL teammates test tonight's lines after games together and line share, so
+  its "dropped" lines on stderr are fewer.
+
+**Checked:** applied onto `main` as it is now (after the day's other pushes), in a clean copy: `builders_snapshot_check`
+(46 runs, 5,151 slips, no difference, no `--update`), `rules_check` (8 overrides, 3 UNEXPLAINED), `scope_check`,
+`slip_rank_check`, `py_compile`, `nba_builds.py --check`, and all pass of `kalshi_shard_check`, `books_busy_check`,
+`books_ladder_check`, `books_cache_check`, `scan_hold_check`, `poly_week_check`, `poly_held_check`,
+`requote_price_only_check`, `novig_gate_check`, `novig_live_check`, `nfl_q1_check`, `nfl_versus_check`,
+`nba_feed_check`, `nba_unders_check`, `nhl_tonight_check`, `leg_fair_check.py`, `book_lists_check`, `px_list_check`,
+`leg_refresh_check`, `bet_poll_check`, `kalshi_live_check`, `poly_live_check`, `line_key_check.py`,
+`kalshi_group_e2e`, `kalshi_group_check`, `poly_adopt_e2e`, `fetch_pm_check`, `novig_live_server_check`,
+`leg_refresh_e2e`, `nfl_compare_e2e`, `soccer_compare_e2e`, `leg_fair_e2e`; each scanner's `--help`. By the change's
+author: 14 more runs with the floors opened (pairs at any r, `--pr`, `--tier`, three legs, NHL teammates on three
+books), the old code against the new, identical.
+**Not checked:** a live scan on any book. No check yet runs a scanner's `main` from end to end.
+## 2026-12-08 session (ProphetX's NFL, NHL and college passes failing: a second import inside `main`; a check for it)
+
+(Max, 12-8: "Make this flawless and consistent".) The same mistake that stopped every Kalshi pass (the entry below),
+found by looking for it in the other scanners. It went live with the "one ranking" change (3bcad35), which is mine.
+
+- `scan_prophetx.py` `main`: its NBA branch did `import nba_builds`, which the file already imports at the top. An
+  import anywhere in a function makes the name local to all of it. The one ranking added `nba_builds.load_ev` and
+  `save_ev` further down `main`, for every sport. On an NFL, NHL, CBB or CFB pass the NBA branch does not run, so the
+  name was never set and the pass raised `UnboundLocalError`. ProphetX NBA passes were not affected. The inner import
+  is gone.
+- `scripts/scope_check.py` is new (in `CLAUDE.md`'s table under "Any Python"): it reads every Python file and fails
+  where a function imports a name the file already has at the top and uses it where that import has not run. Run on
+  the two files as they were at 3bcad35 it names both failures (`queue` in `scan_kalshi.main`, `nba_builds` in
+  `scan_prophetx.main`); on the tree now, 84 files, none.
+- `scan.py` and `scan_polymarket.py` have no such import.
+
+**Checked:** `scope_check.py` as above; `py_compile`; `px_list_check`, `builders_snapshot_check`, `slip_rank_check`:
+pass; `scan_prophetx.py --help` runs.
+**Not checked:** a real ProphetX pass. Still no check runs a scanner's `main` from end to end, so a mistake of another
+kind in the queue, pacing or time-box code there would not be caught before a live pass.
+## 2026-12-08 session (Soccer on Compare: Novig and Kalshi)
+
+(Max, 12-8: "lets add Soccer to main tab. all books that have it. might have to write a PX script. i know kalshi
+and novig do.", then "lets just do kalshi, px and novig. no poly right now".)
+
+- `public/best.html`: a Soccer button beside NBA, NFL, CBB, CFB and NHL; the phone's sport row is six across.
+- `server.js` `NV_BEST.soccer`: Novig's `soccer` board and `kalshisoccer`. Kalshi's soccer legs carry Novig's outcome
+  ids, so a slip on both boards is one line with both prices. Fetch, Stop, Clear all and Rescan come from the table.
+- `NV_BEST_OWN_FAIR` (soccer), read by `nvLegSport`: soccer keeps the fair value its own board priced (Pinnacle's
+  no-vig legs, the corner correlations). It is not in the one-fair-value-a-leg index or the minute's leg refresh,
+  which price no soccer leg; with it in, a slip was repriced to whichever board read a leg last.
+- **ProphetX: no soccer board.** Every soccer slip has two team-corners legs. ProphetX's public market list (read
+  12-8, no key) had winner, spread, total goals, both teams to score and goalscorer on 30 matches, and no corners.
+  A ProphetX board waits on corners there, or on another kind of slip (Max to say).
+- `scripts/soccer_compare_e2e.js` is new (in `CLAUDE.md`'s table); `scripts/compare_switch_check.js` has a soccer case.
+
+**Checked:** in a clean copy of `main` plus this: `soccer_compare_e2e`, `compare_switch_check`, `compare_unders_check`,
+`leg_fair_e2e`, `leg_refresh_e2e`, `nfl_compare_e2e`, `fetch_pm_check`, `kalshi_group_e2e`, `flag_carry_check`,
+`tab_line_cards_check`: pass. By the change's author also `builders_snapshot_check`, `rules_check`, both
+`leg_fair_check`s, `bet_books_e2e`, `poly_adopt_e2e`, `kalshi_group_check`, `px_list_check`, `book_lists_check`.
+**Not checked:** a live Fetch on the Soccer tab; real rows joining into one line (they join only where Kalshi's pass
+matched the match on Novig); the page with many real rows.
+## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
+
+(Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the
+tooltip: "Kalshi: Ninja's share: UnboundLocalError: cannot access local variable 'queue' where it is not associated
+with a value · Johnny's share: …")
+
+**The Kalshi failure**: every Kalshi pass on every board, every key's share. The 12-8 "one ranking" change
+(3bcad35) made `scan_kalshi.main` call the file's `queue(...)` (the one ranking, each key's budget). Further down
+the same function the Novig thread did `import queue` (Python's module, for its `PriorityQueue`). An import
+anywhere in a function makes the name local to all of it, so the earlier call to `queue(...)` read the not-yet-set
+local and raised. Now `import queue as pyqueue` there, and `pyqueue.PriorityQueue()`. Nothing else in the file
+used the module.
+
+**ProphetX's "error" on Compare's NHL** was not a failure: the server's "Nothing listed yet: ProphetX has no
+open NHL skater props on a game in the next 36 hours". `best.html` `statusHTML` now says "none yet" for that,
+the book tabs' word for it (their chips already did).
+
+**Why the screen didn't say**: the reason was only in each chip's tooltip, and a phone never shows one.
+`tapTips(sel)` in `public/utils/fmt.js` (its box `.taptip` in `utils/bar.css`): a tap on a chip shows its tooltip
+in a box under it; a tap anywhere else, or 15 seconds, closes it. One listener on the page, so it survives the
+status line being drawn again. On every page with these chips: Compare (`best.html`, `#status .st`), the book
+tabs (`nba_scan.html`, the board chips `#status .bd` and the count line), Auto-scan (`scanner.html`, a board's
+"failed" and "no props listed yet").
+
+**Checked**: `symtable` on `scan_kalshi.py`: before, `main` had `queue` as a local name; after, no function does.
+`python -m py_compile` on every script; `python3 scripts/kalshi_shard_check.py`, `slip_rank_check.py`,
+`builders_snapshot_check.py` (5151 slips as the golden file); `node scripts/kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `compare_switch_check.js`, `compare_unders_check.js`, `flag_carry_check.js`,
+`tab_line_cards_check.js`: all PASS. The tap in Chromium at phone size on `best.html` (a chip with an error
+title: the box shows the text under it, a tap elsewhere closes it, no page error).
+**Not checked**: a real Kalshi pass against Kalshi (the e2e check runs a stand-in for the Python scanner, so it
+could not have caught this); the tap on a real phone; the tap on the book tabs and Auto-scan in a browser.
+
+## 2026-12-08 session (the saved-bet "stub" row's code off the book tabs)
+
+(Max, 12-8: "Not more patchwork"; "keep going on original ask".) Left for a decision two entries down; it could not
+be reached, so it is gone. Nothing a page draws changes.
+
+- `public/nba_scan.html`: `stubRow` had no caller, and nothing else set `stub` or `nox` on a row (no page, no server
+  row). Removed with it: `STUBNOTE`, `pcUnpriced`, `noev`, the ticket's `note`, and every `c.stub` term (about 45),
+  each made what it was with no stub.
+- `public/utils/slipview.js` (`isPlayable`, `isStale`, `ageCellHtml`, `ticketHtml`'s note), `slipview.css` (`.tkstub`).
+  `slipSub`'s `keep` stays: Compare uses it.
+
+**Checked:** the four tabs' rows, ticket and status HTML at 1440 and 390px, the same before and after (by the
+change's author). In a clean copy of `main` plus this: `tab_line_cards_check`, `flag_carry_check`,
+`compare_switch_check`, `compare_unders_check`, `fetch_pm_check`, `bet_refused_check`, `kalshi_group_e2e`,
+`leg_refresh_e2e`: pass.
+**Not checked:** real data.
+## 2026-12-08 session (the r of points with rebounds or assists moves with where the points line sits)
+
+(Max, 12-8, Wembanyama's U11.5 REB · U3.5 AST and U13.5 REB · U3.5 AST both at r +0.18: "should these have the
+same r"; then "yes" to testing it, and "whatever you think is best" to fixing what it found.)
+
+**The study** (`scripts/nba_pts_tail_study.py`, no network, seconds): every rotation player-season in
+`nba_correlations.json` (20+ min, 40+ games; seasons of 25+ games), every half-point line pair with each leg
+10-90% likely. Each leg at the season's own hit rate, so only the correlation is tested; r his within-season r from
+his other seasons. How often both legs hit against the Gaussian copula's chance at that one r:
+- Rebounds with assists (the screenshot): flat. Shifts of 0.00 to +0.02 at every line, noise; the two Wembanyama
+  slips are right to share their r.
+- Points with rebounds, and points with assists: not flat. Where his points Under is 10-30% likely the copula
+  needs r about +0.03 to +0.04 more than at even money; where it is 70-90% likely about 0.02 to 0.03 less. The deep
+  corner (points Under and the other Under both under 35% likely) hit 8-11% more often than the copula said. Same
+  in both full seasons, and with r from the same season or from his others. His low-scoring nights (an early exit,
+  foul trouble, a blowout) take everything down together, which one r spread evenly does not carry.
+- The shift is the same for every side of the same two lines (an Over + Over and the Under + Under on those
+  lines both hit on the same games), so one table keyed on the points line keeps the four sides one copula.
+
+**Change**: `price.PTS_TAIL` (the shift by the points line's Under chance: +0.037 at 15%, +0.030 at 25%, +0.015
+at 35%, 0 at 50%, -0.018 at 65%, -0.028 at 75-85%; flat past the ends), `price.line_shift(la, lb)` (that shift
+for one player's points with his rebounds or assists, 0 for any other pair), `price.line_r(r, la, lb)` (r signed
+for the legs' sides, as the row builders pass it, moved the same way). Used where one player's two-leg slips are
+made: Novig's `combo` in `scan.candidates`, `row_of` in `builds.nba_candidates` (Kalshi, Polymarket) and in
+`scan_prophetx`, and the pairwise r in `price.py` (the `/nba-sgp-fv` pricer, which prints the shift). The row's
+`r` is the moved one, so ↻, the leg refresh and Compare reprice at it. The `min_r` gates still read the line-free
+r: which slips are built does not change, only their prices. Not moved: three-leg slips, double-double slips'
+own r (`dd.py`), two players' slips, points with threes.
+
+What it does to a price: a likely points Over with the other Over (Tatum 25+ points · 8+ rebounds) is a little
+dearer (Tatum 25+ points · 8+ rebounds: r +0.176 to +0.184), a long-shot points Over a little cheaper (Daniels 15+
+points · 8+ rebounds: r +0.157 to +0.138).
+A slip's fair chance moves well under 1% at most lines, 1-3% in the corners.
+
+**Checked**: `builders_snapshot_check.py`: the 67 differences were all points + rebounds slips (Kalshi NBA and
+NBA all, ProphetX NBA, one Novig 10+ PTS · 10+ REB), r, j and devig_r only, no slip gone or new; the Over + Over
+and Under + Under on the same lines got the same r; `golden.json` rewritten with `--update`. `nba_builds.py
+--check`, `nba_unders_check.py`, `nba_feed_check.py`, `rules_check.py`, `leg_fair_check.py`, `leg_fair_e2e.js`,
+`leg_refresh_e2e.js`, `requote_price_only_check.py`, `py_compile`: PASS. `price.py "Jayson Tatum"` by hand: prints
+"+0.027 for where the points line sits".
+**Not checked**: live boards. The study's chances are each season's own hit rates, not the books' devigged
+prices, and its r the raw one, not the boards' shrunk r; it tests the copula's shape, and the boards' r is
+assumed to sit at even money where the table puts 0.
+
 ## 2026-12-08 session (a Novig or ProphetX bet flagged "I bet" on one device counts on the others)
 
 (Max, 12-8, of two Novig bets on Kris Murray made the night before, in Pikkit, and nothing in on his Compare card:

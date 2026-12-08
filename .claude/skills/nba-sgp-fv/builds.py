@@ -13,8 +13,8 @@ What differs by book is read off BOOK (book.Book; book.HOOKS lists each hook and
 scan_kalshi puts its BOOK here, and puts it again on each scan_kalshi.use(b). Nothing here calls a book's API.
 
 scan_kalshi imports every name back (__all__), so scan_kalshi.<name> (K.<name>, kal.<name>) still works everywhere.
-A stand-in a check puts on scan_kalshi.<name> for one of these names (NFL_Q1_DATA, nfl_legs, the *_candidates ...)
-is put here too (scan_kalshi's _Home), so the builders see it, as they did when they lived in scan_kalshi."""
+Those are the same objects, read there. A check's stand-in for one of these names (NFL_Q1_DATA, nfl_legs, pick_leg ...)
+goes here, where the builders read it (builds.<name>); one set on scan_kalshi alone is not seen here (since 12-8)."""
 import argparse
 import difflib
 import itertools
@@ -54,7 +54,7 @@ __all__ = [
     "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows",
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team", "_same", "CBB_OTHER", "cbb_pairs",
     "cbb_candidates", "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
-    "nhl_together", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
+    "nhl_together", "nhl_mate_pair", "nhl_mate_slip", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
     "nfl_pairs", "nfl_stacks", "nfl_versus", "nfl_prop_lines", "nfl_three", "nhl_game_pairs", "nhl_skater_lines",
@@ -911,15 +911,18 @@ def nba_shapes(T):
     return out
 
 
+GAME_NEAR = rules.get(None, "nba", "game_near")   # 0.13: a game-line leg within this of 50% (rules.py; scan.nba_pick too)
+
+
 def nba_game_shapes(g, T, per_leg):
     """[(shape, [leg, leg], r, games behind r)]: the nba_shapes slips across one game's own lines, every book's board
     alike (the Novig NBA Team board; scan_kalshi.nbagame_candidates for Kalshi, Polymarket and ProphetX).
     g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
-    one of its kind's per_leg lines nearest 50/50 (within 13 points; a moneyline the only one; per_leg 0, every
+    one of its kind's per_leg lines nearest 50/50 (within GAME_NEAR, 13 points; a moneyline the only one; per_leg 0, every
     book's since 12-8: every line within the 13 points), every pairing of them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
     where it is a real difference."""
     def near(k):
-        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
+        v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= GAME_NEAR]
         return top(sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]), per_leg)
     band = next((i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= g["spread"] < hi), None)
     out = []
@@ -1392,6 +1395,104 @@ def nba_top_two(ps):
     return (ps[0], ps[1]) if len(ps) >= 2 and ps[1][1] >= scan.NBA_MATE_MIN and ps[0][2] and ps[1][2] else None
 
 
+# ---------------------------------------------------------------- NBA pairs and three legs, one builder a kind
+# Max, 12-8: "One app. One rule". A player's two- and three-leg slips of his own stats, and a team's two scorers, are
+# built here for every book: Novig's NBA board (scan.candidates, scan.nba_mate_candidates, scan.star_triples), Kalshi's
+# and Polymarket's (candidates above), ProphetX's (scan_prophetx.candidates). Each book hands in its legs, {stat: [leg,
+# ...]} with the leg beside his main line first (Kalshi's second milestone after it), its r's and its slip; where the
+# books still differ, rules.py says so by the book's name (pair_cut, threes_forced, tri_need_pts, tri_r).
+
+def nba_pairs(book, p, opts, rfun, a, row, big=False, pr=None, plain=True):
+    """A player's two stats at --min-r or more (PAIRS), every pairing of the two stats' legs. rules.py's pair_cut: 1, no
+    points + assists or rebounds + assists, and points + rebounds for big men only (big: he is one); 0, every pair.
+    pr: None, or (r floor, leg floor): points + rebounds asked at that r with each leg at that floor (its first legs
+    only), for every player and in place of the pair above (Novig's --pr). plain False: only that one (Novig's --tier).
+    rfun(x, y) -> r. row(r, leg, leg, first: both legs the first of their stat, kind: None or "pr") -> the slip."""
+    cut = rules.get(book, "nba", "pair_cut")
+    out = []
+    for x, y in PAIRS:
+        if not opts.get(x) or not opts.get(y):
+            continue
+        r = rfun(x, y)
+        if pr and (x, y) == ("pts", "reb"):
+            la, lb = opts[x][0], opts[y][0]
+            if r is not None and r >= pr[0] and min(la["p"], lb["p"]) >= pr[1] - 1e-9:
+                out.append(row(r, la, lb, True, "pr"))
+            continue
+        if not plain:
+            continue
+        if cut and ((x, y) in (("pts", "ast"), ("reb", "ast")) or ((x, y) == ("pts", "reb") and not big)):
+            continue
+        if r is not None and r >= a.min_r:
+            out += [row(r, la, lb, la is opts[x][0] and lb is opts[y][0], None) for la in opts[x] for lb in opts[y]]
+    return out
+
+
+def threes_force(pts_line, tpm_line):
+    """k threes are 3k points: a threes Over whose least is over the points line wins the points Over with it."""
+    return 3 * (math.floor(tpm_line) + 1) > pts_line
+
+
+def nba_pts_threes(book, opts, r, row):
+    """Points + Threes: every pairing of his points legs with his threes legs, where r (the pair's) is over 0. A pairing
+    where the threes leg forces the points leg (threes_force) is one leg, not two: rules.py's threes_forced 1, not
+    asked; 0, asked (the book's row prices it as the threes leg alone). row(r, leg, leg, first, forced) -> the slip."""
+    if not opts.get("pts") or not opts.get("tpm") or r is None or not r > 0:
+        return []
+    drop = rules.get(book, "nba", "threes_forced")
+    out = []
+    for la in opts["pts"]:
+        for lb in opts["tpm"]:
+            forced = threes_force(la["line"], lb["line"])
+            if forced and drop:
+                continue
+            out.append(row(r, la, lb, la is opts["pts"][0] and lb is opts["tpm"][0], forced))
+    return out
+
+
+def nba_mates(ps, row):
+    """A team's two scorers (nba_top_two: ps [(player, his main points line, his points legs, ...)]): every pairing of
+    the first's points legs with the second's. row(his entry, the other's, leg, leg, first) -> [slip, ...] (Novig's
+    adds the Under + Under beside the Over + Over)."""
+    two = nba_top_two(ps)
+    if not two:
+        return []
+    A, B = two
+    return [c for la in A[2] for lb in B[2] for c in row(A, B, la, lb, la is A[2][0] and lb is B[2][0])]
+
+
+def nba_trios(book, opts, rfun, min_r, chance, row):
+    """Three of his stats (TRI_STATS: points, rebounds, assists, threes), every pair r min_r or more (the board's
+    --tri-r; rules.py's tri_r), at his first leg of each but points, every one of his points legs. rules.py's
+    tri_need_pts: 1, points is one of the three (without it the legs are close to unrelated); 0, any three. A threes
+    leg that forces the points leg (threes_force): rules.py's threes_forced 1, not asked; 0, priced as the other two
+    legs at their r. Else the three-way joint, never above a pair's own (scan.tri_safe), times TRI_FIX.
+    rfun(x, y) -> r or None; chance(leg) -> the chance the slip is priced at (Kalshi's 10+ legs held to the
+    double-double: candidates' hp). row(legs, rs, j, forced, first) -> the slip."""
+    need = rules.get(book, "nba", "tri_need_pts")
+    drop = rules.get(book, "nba", "threes_forced")
+    out = []
+    for trio in itertools.combinations([s for s in TRI_STATS if opts.get(s)], 3):
+        if need and "pts" not in trio:
+            continue
+        rs = [rfun(x, y) for x, y in ((trio[0], trio[1]), (trio[0], trio[2]), (trio[1], trio[2]))]
+        if any(r is None or r < min_r for r in rs):
+            continue
+        for ls in itertools.product(*(opts[s] if s == "pts" else opts[s][:1] for s in trio)):
+            at = {L["stat"]: L["line"] for L in ls}
+            forced = "pts" in at and "tpm" in at and threes_force(at["pts"], at["tpm"])
+            if forced and drop:
+                continue
+            try:   # points first (TRI_STATS): a forced slip is the other two legs, the third pair's r
+                j = sgp.joint(rs[2], chance(ls[1]), chance(ls[2])) if forced else scan.tri_safe([chance(L) for L in ls], rs) * TRI_FIX
+            except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+                continue
+            if not 0 < j < 1:
+                continue
+            out.append(row(list(ls), rs, j, forced, all(L is opts[L["stat"]][0] for L in ls)))
+    return out
+
+
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
@@ -1467,6 +1568,8 @@ def candidates(a):
             return held.get(L["id"], L["p"])
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p, hp=hp, ddx=ddx):
+            if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
+                r = price.line_r(r, la, lb)
             j = sgp.joint(r, hp(la), hp(lb))
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(la), dict(lb)],
@@ -1561,54 +1664,33 @@ def candidates(a):
         if a.league == "nbatri":
             # Three legs on a high scorer, every pair of them going together (Max, 11-21: Wembanyama, Doncic).
             # The points leg is always one of the three: without it (rebounds, assists and threes) the legs are close to unrelated.
-            for trio in itertools.combinations([s for s in TRI_STATS if s in legs], 3) if rank is not None and rank >= a.tri_pts else ():
-                if "pts" not in trio:
-                    continue
-                rs = [price.shrunk_r(d, by, p, x, y)[0] for x, y in ((trio[0], trio[1]), (trio[0], trio[2]), (trio[1], trio[2]))]
-                if any(r is None or r < a.tri_r for r in rs):
-                    continue
-                for ls in itertools.product(*(opts[s] if s == "pts" else [legs[s]] for s in trio)):
-                    at = {L["stat"]: L["line"] for L in ls}
-                    # k threes are 3k points: a threes leg that forces the points leg is two legs, not three
-                    if "pts" in at and "tpm" in at and 3 * (math.floor(at["tpm"]) + 1) > at["pts"]:
-                        continue
-                    ps = [L["p"] for L in ls]
-                    try:
-                        j = scan.tri_safe([hp(L) for L in ls], rs) * TRI_FIX
-                    except (ValueError, ZeroDivisionError, OverflowError):
-                        continue
-                    if not 0 < j < 1:
-                        continue
-                    c = {"key": ",".join(L["id"] for L in ls), "tier": 4, "player": p["name"], "id": p["athlete_id"],
-                         "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(L) for L in ls],
-                         "label": " · ".join(L["text"] for L in ls), "r": min(rs), "rs": rs, "j": j, "forced": False,
-                         "devig_r": None, "book": "kalshi", "event": info["game"], "pts_line": rank,
-                         "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(ps),
-                         "alt": 0 if all(L is legs[L["stat"]] for L in ls) else 1}
-                    if any(L.get("from") is not None for L in ls):
-                        c["model"] = True
-                    if ddx and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in ls):
-                        c["dd_ref"] = dd_ref(ddx, ddx["dd_id"])
-                        if ddx["note"] and any(hp(L) != L["p"] for L in ls):
-                            c["dd_held"] = ddx["note"]
-                    out.append(c)
+            def tri_row(ls, rs, j, forced, first, p=p, info=info, rank=rank, hp=hp, ddx=ddx):
+                c = {"key": ",".join(L["id"] for L in ls), "tier": 4, "player": p["name"], "id": p["athlete_id"],
+                     "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(L) for L in ls],
+                     "label": " · ".join(L["text"] for L in ls), "r": min(rs), "rs": rs, "j": j, "forced": False,
+                     "devig_r": None, "book": "kalshi", "event": info["game"], "pts_line": rank,
+                     "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(L["p"] for L in ls),
+                     "alt": 0 if first else 1}
+                if any(L.get("from") is not None for L in ls):
+                    c["model"] = True
+                if ddx and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in ls):
+                    c["dd_ref"] = dd_ref(ddx, ddx["dd_id"])
+                    if ddx["note"] and any(hp(L) != L["p"] for L in ls):
+                        c["dd_held"] = ddx["note"]
+                return c
+            if rank is not None and rank >= a.tri_pts:   # the one builder every book's three legs run (nba_trios)
+                out += nba_trios(BOOK.name, opts, lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a.tri_r, hp, tri_row)
             tag_same()
             continue
         # Points + Threes has its own board (--league nba3, Max 11-18); the NBA board asks the rest.
+        # Points + Threes and his other pairs: the builders every book runs (nba_pts_threes, nba_pairs)
         only3 = a.league == "nba3"
         if only3 and "pts" in legs and "tpm" in legs:
-            r = price.shrunk_r(d, by, p, "pts", "tpm")[0]
-            # k threes are 3k points: a threes leg that forces the points leg is one leg, not two
-            for la in opts["pts"] if r > 0 else ():
-                for lb in opts["tpm"]:
-                    if 3 * (math.floor(lb["line"]) + 1) <= la["line"]:
-                        first = la is legs["pts"] and lb is legs["tpm"]
-                        out.append(dict(row_of(1, r, la, lb), main=first, alt=0 if first else 1))
-        for x, y in () if only3 else PAIRS:
-            if x in legs and y in legs:
-                r = price.shrunk_r(d, by, p, x, y)[0]
-                if r is not None and r >= a.min_r:
-                    out += [dict(row_of(2, r, la, lb), alt=0 if la is legs[x] and lb is legs[y] else 1) for la in opts[x] for lb in opts[y]]
+            out += nba_pts_threes(BOOK.name, opts, price.shrunk_r(d, by, p, "pts", "tpm")[0],
+                                  lambda r, la, lb, first, forced, row_of=row_of: dict(row_of(1, r, la, lb), main=first, alt=0 if first else 1))
+        if not only3:
+            out += nba_pairs(BOOK.name, p, opts, lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a,
+                             lambda r, la, lb, first, kind, row_of=row_of: dict(row_of(2, r, la, lb), alt=0 if first else 1))
         # A stat with a combined stat it is part of, or two combined stats sharing a part (Max, 11-28:
         # every player, every such pairing), both Yes (Max, the same day: no No legs, just the
         # Overs). Each leg on the milestone beside his main line only. The lines must leave both ways
@@ -1650,13 +1732,13 @@ def candidates(a):
         if not only3 and rank is not None:
             teams.setdefault((info["game"], info["team"]), []).append((p, rank, opts.get("pts"), row_of, opts.get("ast")))
     last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
+
+    def mate(A, B, la, lb, first):
+        (pa, _, _, mk, _), (pb, *_) = A, B
+        return [dict(mk(0, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
+                        label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="mates"), alt=0 if first else 1)]
     for ps in teams.values():
-        two = nba_top_two(ps)   # the team's top two, or no slip
-        if two:
-            (pa, _, oa, mk, _), (pb, _, ob, _, _) = two
-            out += [dict(mk(0, scan.NBA_MATE_R, la, lb, who=f"{pa['name']} + {pb['name']}", pid=f"{pa['athlete_id']}+{pb['athlete_id']}",
-                            label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="mates"),
-                         alt=0 if la is oa[0] and lb is ob[0] else 1) for la in oa for lb in ob]
+        out += nba_mates(ps, mate)   # the team's top two, or no slip (every book's builder)
         # Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): his assists Over with the points Over of a
         # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board only: not
         # built on Polymarket yet (nba_builds.CANT), whose pass runs this same builder.
@@ -2046,6 +2128,58 @@ def nhl_together(pair, a):
     return line[1] >= a.line_share, f"{line[1]:.0%} of 5-on-5 together"
 
 
+def nhl_mate_pair(M, ka, kb, a, team, na, nb, cache=None):
+    """The tests every book's NHL teammates take on a pair of skaters (12-8, one builder: Kalshi's nhl_candidates, which
+    ProphetX NHL runs, and Novig's scan.nhl_mate_candidates). ka, kb: their keys in nhl_teammate_correlations.json (M);
+    team, na, nb: as tonight's lines read them. In order: --mate-games games together; --line-share of the lighter
+    one's 5-on-5 minutes on one line (nhl_together; not asked where the scan has no --line-share); on one line or one
+    power-play unit on Daily Faceoff's page today (Max, 12-5, Compare's NHL card: "Are these actually correlated bets?
+    They play together?", then "Yes please"; none of it without --tonight). cache: {(name, name): what the page said},
+    for a book that asks a pair both ways round. -> (None, why) where it fails ("games", "apart", "split"), else
+    ({"pair", "together" (nhl_together's why), "tn", "tonight" (the page's word), "tline" (the line they share tonight,
+    "TB F2": Compare caps a line's slips together, Max 12-5), "tnames"}, None)."""
+    pair = M["pairs"].get(f"{ka}>{kb}")
+    if not pair or pair["n"] < (getattr(a, "mate_games", None) or 0):
+        return None, "games"
+    ok, why = nhl_together(pair, a) if getattr(a, "line_share", None) is not None else (True, None)
+    if not ok:
+        return None, "apart"
+    on = getattr(a, "tonight", True)
+    k = tuple(sorted((na, nb)))
+    if cache is not None and k in cache:
+        tn, tonight = cache[k]
+    else:
+        tn, tonight = nhl_tonight.together(team, na, nb) if on else (None, None)
+        if cache is not None:
+            cache[k] = (tn, tonight)
+        if tn is False:
+            print(f"NHL: {na} + {nb} dropped: {tonight}", file=sys.stderr)
+    if tn is False:
+        return None, "split"
+    tline = nhl_tonight.line_of(team, na, nb) if on and tn is not None else None
+    return {"pair": pair, "together": why, "tn": tn, "tonight": tonight, "tline": tline,
+            "tnames": nhl_tonight.line_names(team, na, nb) if tline else []}, None
+
+
+def nhl_mate_slip(M, A, B, x, lx, y, ly, La, Lb, a):
+    """One teammates slip's tests, every book's: A's leg (x, at line lx) with B's (y, ly). A, B: the skaters as
+    scan.nhl_mate_r reads them ({"key", "grp", "name", "team_abbr"}); La, Lb: the legs ("line", "p"). The pair's own r on
+    their games at these lines (the file's [shrunk, own, ...]) at --nhl-own or more; a leg over one point (2+ points)
+    at --nhl-two or more, the high scorers only (Max, 12-3); the r at tonight's share of ice time together
+    (scan.nhl_mate_r, nhl_share_r; Max, 12-5) at --mate-r or more. A test the scan has no option for is not asked.
+    -> (r, own r, games together, note) or None."""
+    pair = M["pairs"].get(f"{A['key']}>{B['key']}") or {}
+    own = (pair.get(f"{x}_{y}") or {}).get(f"{lx}|{ly}")
+    if getattr(a, "nhl_own", None) is not None and (not own or own[1] < a.nhl_own):
+        return None
+    if getattr(a, "nhl_two", None) and any(L["line"] > 1 and L["p"] < a.nhl_two for L in (La, Lb)):
+        return None
+    r, n, note = scan.nhl_mate_r(M, A, B, x, lx, y, ly, tonight=getattr(a, "tonight", True))
+    if r is None or r < a.mate_r:
+        return None
+    return r, own, n, note
+
+
 def nhl_candidates(a):
     """NHL (--league nhl; Max, 12-3: keep NHL pairs low, only guys that play together and have a
     correlation): two teammates' legs as Kalshi combos, Yes + Yes (NHL_KINDS). Asked only for a pair
@@ -2096,47 +2230,31 @@ def nhl_candidates(a):
             for kb, cb, lb_, _ in sk[i + 1:]:
                 if not sides or ca.startswith(sides[0]) != cb.startswith(sides[0]):
                     continue   # not teammates tonight (or the game's teams could not be read)
-                pair = M["pairs"].get(f"{ka}>{kb}")
-                if not pair or pair["n"] < a.mate_games:
+                # the pair's tests, every book's (nhl_mate_pair): games together, one line, tonight's lines
+                S = M["skaters"]
+                info, fail = nhl_mate_pair(M, ka, kb, a, S[ka]["team"], S[ka]["name"], S[kb]["name"])
+                if fail == "games":
                     continue
                 SEEN_NHL["pairs"] += 1
-                ok, why = nhl_together(pair, a)
-                if not ok:
-                    SEEN_NHL["apart"] += 1
+                if fail:
+                    SEEN_NHL["apart" if fail == "apart" else "split"] += 1
                     continue
-                # tonight's lines (Max, 12-5, Compare's NHL card: "Are these actually correlated bets? They play
-                # together?", then "Yes please" to reading the day's lines): a pair on neither one line nor one
-                # power-play unit on Daily Faceoff's page today is dropped; the rest carry what the page said
-                tn, tonight = (nhl_tonight.together(M["skaters"][ka]["team"], M["skaters"][ka]["name"], M["skaters"][kb]["name"])
-                               if getattr(a, "tonight", True) else (None, None))
-                if tn is False:
-                    SEEN_NHL["split"] += 1
-                    print(f"NHL: {M['skaters'][ka]['name']} + {M['skaters'][kb]['name']} dropped: {tonight}", file=sys.stderr)
-                    continue
-                # the line they share tonight ("TB F2"): Compare caps the stake of a line's slips together (Max, 12-5)
-                tline = (nhl_tonight.line_of(M["skaters"][ka]["team"], M["skaters"][ka]["name"], M["skaters"][kb]["name"])
-                         if getattr(a, "tonight", True) and tn is not None else None)
-                tnames = (nhl_tonight.line_names(M["skaters"][ka]["team"], M["skaters"][ka]["name"], M["skaters"][kb]["name"])
-                          if tline else [])
+                pair, why, tn, tonight, tline, tnames = (info[k] for k in ("pair", "together", "tn", "tonight", "tline", "tnames"))
                 mine = []
+                who = {k: {"key": k, "grp": S[k]["grp"], "name": S[k]["name"], "team_abbr": S[k]["team"]} for k in (ka, kb)}
                 for (pa, Ma), (pb, Mb) in (((ka, la_), (kb, lb_)), ((kb, lb_), (ka, la_))):
-                    pr = M["pairs"].get(f"{pa}>{pb}") or {}
                     for (x, lx), (y, ly) in NHL_KINDS:
                         if (x, lx) not in Ma or (y, ly) not in Mb or (x == y and lx == ly and pa == kb):
                             continue   # points + points at the same lines: once a pair
-                        got = (pr.get(f"{x}_{y}") or {}).get(f"{lx}|{ly}")
-                        if not got or got[1] < a.nhl_own:
-                            continue
-                        # the r at tonight's share of ice time together (scan.nhl_share_r; Max, 12-5: "yes" to the r
-                        # weighted toward recent games and a lower r for pairs who share only the power play)
-                        sa, sb = M["skaters"][pa], M["skaters"][pb]
-                        rt, rnote = scan.nhl_share_r(M, pa, pb, sa["grp"] + sb["grp"], f"{x}_{y}", f"{lx}|{ly}", got[0],
-                                                     sa["team"], sa["name"], sb["name"], getattr(a, "tonight", True))
-                        if rt < a.mate_r:
-                            continue
                         L1, L2 = Ma[x, lx], Mb[y, ly]
+                        # each slip's tests, every book's (nhl_mate_slip): their own r, a 2+ points leg, the r at
+                        # tonight's share of ice time together
+                        got = nhl_mate_slip(M, who[pa], who[pb], x, lx, y, ly, L1, L2, a)
+                        if not got:
+                            continue
+                        rt, own, _, rnote = got
                         j = sgp.joint(rt, L1["p"], L2["p"])
-                        mine.append((j / (L1["p"] * L2["p"]), pa, pb, L1, L2, rt, got[1], j, rnote))
+                        mine.append((j / (L1["p"] * L2["p"]), pa, pb, L1, L2, rt, own[1], j, rnote))
                 if not mine:
                     SEEN_NHL["weak"] += 1
                 for lift, pa, pb, L1, L2, r, own, j, rnote in top(sorted(mine, key=lambda m: -m[0]), a.per_pair):

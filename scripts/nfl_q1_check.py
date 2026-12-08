@@ -12,6 +12,7 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv"))
 import scan_kalshi as K  # noqa: E402
+import builds  # noqa: E402  the builders' own constants (NFL_Q1_PER_GAME) are set here
 
 fails = []
 dw = K.sgp.devig_worst
@@ -149,13 +150,13 @@ ok(set(PM.Q1_TYPES.values()) <= set(K.NFL_Q1_THREE + K.NFL_Q1_COVER + K.NFL_Q1_T
 
 # a game with more slips than NFL_Q1_PER_GAME: the most lift kept; a refresh still finds a slip past it
 K.NFL_Q1_BOOKS = ("kalshi", "polymarket")
-K.NFL_Q1_PER_GAME, keep = 5, K.NFL_Q1_PER_GAME
+builds.NFL_Q1_PER_GAME, keep = 5, builds.NFL_Q1_PER_GAME   # the builders' own (builds.py)
 few, _ = K.nflq1_candidates(a)
 dal_sea = [c for c in few if c["event"] == G]
 ok(len(dal_sea) == 5 and [c["j"] * c["legs_x"] for c in dal_sea] == sorted((c["j"] * c["legs_x"] for c in dal_sea), reverse=True), "five a game, the most lift first")
 past = next(c for c in cs if c["event"] == G and c["key"] not in {x["key"] for x in dal_sea})
 ok(K.q1_again(copy.deepcopy(past), a) is None, f"a refresh finds a slip past the cap: {past['label']}")
-K.NFL_Q1_PER_GAME = keep
+builds.NFL_Q1_PER_GAME = keep
 
 print("\n" + ("ALL NFL Q1 CHECKS PASS" if not fails else f"{len(fails)} NFL Q1 CHECK(S) FAILED"))
 sys.exit(1 if fails else 0)

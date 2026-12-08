@@ -164,3 +164,24 @@ function fileBets(file) {
   const ids = new Set((Array.isArray(mine) ? mine : []).map(b => b && String(b.id)));
   return (Array.isArray(file) ? file : []).filter(b => b && b.player && b.stake > 0 && !(b.nid && ids.has(String(b.nid))));
 }
+
+// A status chip's reason on a phone (Max, 12-8, Compare's Kalshi chip: "why did kalsi fail. doenst say"): the longer
+// story is each chip's tooltip, and a phone never shows one. A tap on a chip shows its tooltip in a box under it; a
+// tap anywhere else, or 15 seconds, closes it. One listener on the page, so a status line drawn again keeps it.
+function tapTips(sel) {
+  let box = null, timer = 0;
+  const close = () => { if (box) box.remove(); box = null; clearTimeout(timer); };
+  document.addEventListener("click", e => {
+    const el = e.target.closest && e.target.closest(sel);
+    if (!el || !el.title || (box && box._for === el.title)) return close();
+    close();
+    const r = el.getBoundingClientRect();
+    box = document.createElement("div");
+    box.className = "taptip"; box.textContent = el.title; box._for = el.title;
+    document.body.appendChild(box);
+    const w = box.offsetWidth;
+    box.style.left = Math.max(6, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - w - 6)) + "px";
+    box.style.top = (r.bottom + window.scrollY + 4) + "px";
+    timer = setTimeout(close, 15000);
+  });
+}
