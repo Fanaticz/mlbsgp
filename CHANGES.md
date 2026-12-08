@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-08 session (no shots in any build)
+
+(Max, 12-8: "I don't think we need any shots in any of the builds. Remove all of those. Not sure if they are in any
+other.") Shots were in three NHL builds on Novig. None on Kalshi, ProphetX, Polymarket or any other sport.
+
+- `scan.NHL_PAIRS` (a skater's own props, `nhl_candidates`): pairs now come from `NHL_PAIR_STATS` (goals, assists,
+  points), with no shots on goal or blocked shots. Tonight this build was 140 slips, every one goal + shots. Goal +
+  assist is about r 0, under `--min-r`, so the build has no slips now. Taking it out is Max's call, not a floor.
+  `NHL_STATS` still reads every market (the saves and lines builders use the fetch).
+- `scan.NHL_MATE_KINDS`: shots + points, shots + assists and shots + shots are gone. None cleared the r cut tonight.
+- `--line-stats` no longer offers shots (its default was points only). The saves build's shots went in the entry below.
+
+**Checked:** `builders_snapshot_check.py` (`novig:nhl` 126 -> 117, the 9 gone all goal + shots; golden rewritten with
+`--update`), `nhl_saves_check.py`, `nhl_tonight_check.py`, `px_builds_check.py`, `rules_check.py`,
+`scanner_main_check.py`, `scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a pass on the server.
+
 ## 2026-12-08 session (NHL goalie saves: game lines only, no skater's shots)
 
 (Max, 12-8, shown tonight's Novig NHL board by build, saves 666 of 2,185: "Just do saves and game lines. Remove SOG".)

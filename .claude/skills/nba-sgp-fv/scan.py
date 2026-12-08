@@ -218,8 +218,8 @@ goes with it: his team's moneyline, the puck line, the game total or his
 team's total, from public/data/nhl_line_correlations.json (league-wide by
 position and ice time; scores from ESPN). Where |r| is at least --line-r,
 his --per (4) highest. A top forward's point runs 0.5 with his team's total,
-0.38 with a win, 0.32 with the game over. --line-stats adds goal, assists
-or shots legs.
+0.38 with a win, 0.32 with the game over. --line-stats adds goal or assists
+legs (no shots since 12-8).
 
 Soccer (--league soccer): for every open match with team-corners books it
 asks Max's shape, favourite to win (3-way) + favourite's corners Under +
@@ -365,7 +365,11 @@ def nfl_r(p, x, y):
 
 
 NHL_STATS = ("g", "ast", "pts", "sog", "blk")
-NHL_PAIRS = [(x, y) for i, x in enumerate(NHL_STATS) for y in NHL_STATS[i + 1:]]
+# A skater's own pairs: no shots on goal or blocked shots in any build (Max, 12-8: "I don't think we need any shots in
+# any of the builds. Remove all of those"). Tonight that was all 140 of this build's slips (goal + shots); goal + assist
+# is about r 0, under --min-r, so the build is empty until a pair clears it. NHL_STATS still reads every market.
+NHL_PAIR_STATS = ("g", "ast", "pts")
+NHL_PAIRS = [(x, y) for i, x in enumerate(NHL_PAIR_STATS) for y in NHL_PAIR_STATS[i + 1:]]
 NHL_PART_OF = {"g": ("pts", "sog"), "ast": ("pts",)}   # n goals are n points and n shots on goal
 NHL_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_correlations.json")
 
@@ -482,7 +486,8 @@ def nhl_candidates(markets, d, a):
 
 NHL_MATES = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_teammate_correlations.json")
 # (skater A's stat, teammate B's stat). Points + points once per pair; the rest both ways round.
-NHL_MATE_KINDS = (("pts", "pts"), ("g", "pts"), ("g", "ast"), ("ast", "ast"), ("sog", "pts"), ("sog", "ast"), ("sog", "sog"))
+# No shots (Max, 12-8: "Remove all of those"): shots + points, + assists, + shots were here, none over the r cut.
+NHL_MATE_KINDS = (("pts", "pts"), ("g", "pts"), ("g", "ast"), ("ast", "ast"))
 NHL_LINES = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_line_correlations.json")
 NHL_TEAM = {"LAK": "LA", "NJD": "NJ", "SJS": "SJ", "TBL": "TB", "UTAH": "UTA"}   # Novig's code -> the data's
 
@@ -527,7 +532,7 @@ def nhl_line_candidates(markets, d, a):
             continue
         opp = next(t for t in ev["teams"] if t != team)
         _, rows = novig.ladder(markets, nm)
-        main = {s: main_line(v) for s in ("pts", "g", "ast", "sog")
+        main = {s: main_line(v) for s in ("pts", "g", "ast")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
         if starts is None:   # no row of his was read: nothing to pair with a line
@@ -880,7 +885,7 @@ def nhl_mate_candidates(markets, d, a):
         # has one fair value on both (Max, 12-4, Compare's Snuggerud 1+ goal + Holloway 1+ assist: +415 on the
         # Kalshi row, +445 on the Novig one, the same r: "Why would they have different FVs. Looks like the same bet")
         kalshi_blend(nm, rows, a.max_spread, nhl=True)
-        main = {s: main_line(v) for s in ("pts", "g", "ast", "sog")
+        main = {s: main_line(v) for s in ("pts", "g", "ast")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         if not main:
             continue
@@ -4194,7 +4199,7 @@ def main():
     ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games", "saves"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
-                         "NHL: props (a skater's own goals + shots), mates (two teammates), lines (points + a game line) or saves (a goalie's saves + a game line or an opposing skater's shots). "
+                         "NHL: props (a skater's own goals + assists; no shots since 12-8), mates (two teammates), lines (points + a game line) or saves (a goalie's saves + a game line). "
                          "NBA: team (the NBA Team board: a player's prop with a game line, and slips across a game's own lines), "
                          "or stocks (the NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats)")
     ap.add_argument("--team", default="all", choices=("all", "props", "game"),
@@ -4271,7 +4276,7 @@ def main():
     ap.add_argument("--pr-leg", type=float, default=None, help="NBA main scope: each leg of that slip has a fair value of at least this")
     ap.add_argument("--stock-r", type=float, default=None, help="NBA --kind stocks: smallest r for a steals / blocks slip")
     ap.add_argument("--stock-leg", type=float, default=None, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
-    ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
+    ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
     ap.add_argument("--mate-r", type=float, default=None, help="NHL teammates: smallest r for a slip across two skaters")
     # Kalshi NHL's teammate tests, on this board too since 12-8 (rules.py; scan_kalshi.nhl_candidates)
