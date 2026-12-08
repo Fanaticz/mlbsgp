@@ -1,5 +1,51 @@
 # Changes
 
+## 2026-12-08 session (NHL: one set of builds on every book, linemates only, +700 cap)
+
+(Max, 12-8: "Just do lines for nhl. No short cuts, ever."; then "Fit nhl, cut off FV at line 700. That should
+shrink it. All books"; then "There are also other nhl builds. Don't skip those")
+
+Novig's NHL board built its own slips in `scan.py`; Kalshi and ProphetX built theirs in `scan_kalshi.py`. Now every
+book asks `scan_kalshi.nhl_board`, the same as NBA, NFL and CBB. Teammates are paired only when they play on one
+line (the linemates rule: a line share of 0.50 or more, and together on tonight's Daily Faceoff lines). Every NHL
+slip on every book is +700 fair or shorter. Novig's other NHL builds are kept: one skater's two stats, the
+shots-on-goal kinds, assists + assists, a skater's stat with a game line, team totals and two total lines a game.
+
+- `scan_kalshi.py`: `NHL_WORD` / new `NHL_WORDS`, `nhl_text(stat, line)` read shots on goal;
+  `NHL_PROP_SERIES` adds KXNHLSOG. `NHL_KINDS` adds assists + assists and the shots kinds (shots with 1+ point,
+  2+ points, an assist, shots). `nhl_kalshi_teams` reads "TEAM|name" codes. `nhl_candidates` prices a shots leg
+  on its main line, uses the pair's own r where the data has it, else `scan.nhl_mate_r`, and keeps a kind only at
+  `rt >= mate_r`. New `nhl_fair_cap(out, a)` drops a slip longer than `--nhl-max-fair` (now 700, was 1000).
+  `NHL_LINE_NOVIG` adds team totals; new `NHL_LINE_KINDS`. New hook `nhl_game_rows(a)`. `nhl_games`,
+  `nhl_line_legs` and `nhlline_candidates` handle team totals and keep the two nearest total lines a game. New
+  `nhl_own_candidates(a)` (one skater's two stats, `--nhl-pair-r` 0.10) and `nhl_board(a, kinds)`, which every
+  book calls. `main`'s NHL path returns `nhl_board(b)`.
+- `nba_builds.py`: `CANT["novig"]` adds `"nhl_own_pts"` (Novig doesn't take a skater's points with his own goals
+  or assists; Kalshi and ProphetX do).
+- `scan.py`: new `novig_nhl_props`, `novig_nhl_game_rows`, `NHL_KINDS_OF` and `shared_nhl(a)`, which swaps in
+  Novig's props and lines, runs `K.nhl_board` and turns the slips into Novig legs (`from_shared`). The `scan()`
+  NHL branch calls it. Deleted `nhl_candidates`, `nhl_line_candidates`, `nhl_game_legs`, `nhl_game_candidates`,
+  `nhl_mate_candidates`, `NHL_MATE_KINDS`. `--line-stats`, `--mate-r` and `--nhl-points` are accepted and unused.
+- `scan_prophetx.py`: `AWAY` (from the event name), `NHL_GAME_SUB`, new `px_nhl_game_rows` and
+  `nhl_candidates(a, kinds)` on `kal.nhl_board`. `requote` builds each kind again. Deleted `px_nhl_teams`,
+  `px_nhl_game_candidates`. ProphetX now has skater + line slips; it had none.
+- `public/nba_scan.html`: the NHL kind menus (own, mates, game, win, cover, over, tt) and notes (`NHL_NOTE`).
+- `scripts/novig_shared_check.py`: an NHL section (a real linemate pair and a teammate who plays apart; Novig and
+  ProphetX). `TESTING.md`, `CLAUDE.md`: the check listed.
+
+Live dry runs, no price asked: Novig NHL 286 slips before (64 over +700), 311 now (own 19, teammates 41, skater +
+line 171, game 80; longest +697). ProphetX 118 before, 349 now (teammates 45, own 6, game 80, skater + line 231).
+Kalshi had no NHL props open: 41 game-line slips. Skater + line grew because the shared rule takes goals, assists,
+points, 2+ points, shots and team totals at line r 0.30, where Novig's used points only. Shots slips are built
+but few pass the r cuts (shots with a line reach r 0.09; shots with a teammate about 0.1).
+
+Checked: `python3 scripts/novig_shared_check.py` (ALL NOVIG SHARED CHECKS PASS), `python3 scripts/nhl_tonight_check.py`,
+every check script, nba_builds `--check` and py_compile (the full run, all pass).
+Not checked: a price asked or a bet placed on any new NHL slip. Kalshi's NHL props weren't open, so Kalshi's
+teammate, own and skater + line slips are untested live, as is a second total line on Kalshi. The new own-points
+slips on Kalshi and ProphetX and ProphetX's skater + line slips are untested against a real quote. Polymarket has
+no NHL board, so nothing changed there.
+
 ## 2026-12-08 session (college basketball: Novig's full CBB board on Kalshi and Polymarket)
 
 (Max, 12-8: "Go", on moving every board onto the shared code; before it "Make everything consistent", and Novig's full

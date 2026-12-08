@@ -9,6 +9,12 @@ Each check needs no network and no real key, and ends on the line given. Run the
 python3 scripts/line_key_check.py
 node scripts/line_key_check.js
 
+# One set of builds on every book (Max, 12-8: "Make everything consistent"): Novig's NBA, NFL and NHL boards off the
+# shared builders (scan.shared_nba, shared_nfl, shared_nhl), ProphetX's NBA and NHL, Kalshi's and Polymarket's CBB
+# (cfb_candidates "cbb"), NHL linemates only and nothing past +700. Made-up markets, no network.
+# Expected final line: "ALL NOVIG SHARED CHECKS PASS"
+python3 scripts/novig_shared_check.py
+
 # NHL teammates: tonight's lines off Daily Faceoff (nhl_tonight.py), the Kalshi / ProphetX NHL boards dropping a
 # pair that is apart tonight (scan_kalshi.nhl_candidates), the r moved to tonight's share of ice time together
 # (scan.nhl_share_r), and the shift charts' shares (nhl_fetch_correlations.py). No network. Expected final line: "PASS"

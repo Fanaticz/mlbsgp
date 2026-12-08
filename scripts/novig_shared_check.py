@@ -7,7 +7,10 @@ files where we treat things differently").
 No network and no key. Made-up Novig markets for two Denver teammates go through scan.shared_nba, which runs the
 same builders as Kalshi, Polymarket and ProphetX (scan_kalshi.candidates) on Novig's own lines. Checked: the slips
 are those builders' (their pairs, floors and three-leg rule), each leg is Novig's own outcome, and what Novig won't
-quote (nba_builds.CANT, CANT_UNDER) is not built.
+quote (nba_builds.CANT, CANT_UNDER) is not built. Then the same for Novig's steals + blocks, Team and NFL boards,
+ProphetX's NBA board, college basketball on Kalshi and Polymarket (Novig's CBB board's slips on their markets), and
+the NHL on Novig and ProphetX (scan_kalshi.nhl_board: teammates only where they play together, one skater's pairs,
+game lines, a skater with a line, nothing past +700).
 """
 import math
 import os
@@ -388,6 +391,135 @@ ok(bool(pc) and all(L["event"] == "cbb-pur-wis" and L["id"].rstrip(P.INV) in ("w
 ok(any(L.get("half") for c in pc for L in c["legs"]), "Polymarket CBB: a first-half spread too (it was the spread and total alone)")
 K.cbb_games, K.cfb_games = was
 novig.catalog = real_cat
+
+# ---- NHL: one set of builds on every book (scan_kalshi.nhl_board; Max, 12-8: "Just do lines for nhl", "cut off FV at
+# +700 ... All books", "There are also other nhl builds. Don't skip those") ----
+import scan_prophetx as X  # noqa: E402
+HM = json.load(open(scan.NHL_MATES))
+HD = json.load(open(scan.NHL_DATA))
+hfind = scan.nhl_find(HD)
+pick = None
+for k_, pr_ in HM["pairs"].items():   # two forwards on one line, with a strong points + points r of their own
+    ka_, kb_ = k_.split(">")
+    sa_, sb_ = HM["skaters"][ka_], HM["skaters"][kb_]
+    own_ = (pr_.get("pts_pts") or {}).get("0.5|0.5")
+    if (pr_.get("line") and pr_["line"][1] >= 0.6 and pr_["n"] >= 40 and own_ and own_[1] >= 0.3 and sa_["grp"] == sb_["grp"] == "F"
+            and hfind(sa_["name"]) and hfind(sb_["name"]) and sa_["team"] not in scan.NHL_TEAM.values()):
+        apart = next((kc for kc, sc in HM["skaters"].items() if sc["team"] == sa_["team"] and sc["grp"] == "F" and kc not in (ka_, kb_)
+                      and (HM["pairs"].get(f"{ka_}>{kc}") or {}).get("line") and HM["pairs"][f"{ka_}>{kc}"]["line"][1] < 0.3
+                      and HM["pairs"][f"{ka_}>{kc}"]["n"] >= 15 and hfind(sc["name"])), None)
+        if apart:
+            pick = (ka_, kb_, apart)
+            break
+ok(pick is not None, "NHL data: two linemates and a teammate who plays apart from the first")
+HA, HB, HC = (HM["skaters"][k_] for k_ in pick)
+HT = HA["team"]
+HO = next(t for t in json.load(open(scan.NHL_LINES))["teams"] if t not in (HT,) and t not in scan.NHL_TEAM.values())
+HFULL = json.load(open(scan.NHL_LINES))["teams"]
+HSTART = int((time.time() + 5 * 3600) * 1000)
+HTYPE = {"g": "PLAYER_GOALS", "ast": "ASSISTS", "pts": "POINTS", "sog": "SHOTS_ON_GOAL"}
+HP = {("g", 0.5): 0.36, ("ast", 0.5): 0.45, ("pts", 0.5): 0.62, ("pts", 1.5): 0.30, ("sog", 1.5): 0.70, ("sog", 2.5): 0.50, ("sog", 3.5): 0.30}
+HMK, hn = [], [0]
+
+
+def hmarket(name, stat, line, po, typ=None, eid="HEV", desc=None, names=None, subj=None):
+    hn[0] += 1
+    mid = f"h{hn[0]}"
+    names = names or (f"Over {line:g}", f"Under {line:g}")
+    return {"marketId": mid, "marketType": typ or HTYPE[stat], "strike": line, "eventId": eid, "startsTs": HSTART, "volume": 5000,
+            "description": desc or f"{name} {line:g} {HTYPE[stat]}",
+            "outcomes": [{"name": names[0], "outcomeId": f"{mid}a", "subjectId": subj, "bid": {"price": round(po - 0.01, 3), "qty": 800}},
+                         {"name": names[1], "outcomeId": f"{mid}b", "subjectId": subj, "bid": {"price": round(1 - po - 0.01, 3), "qty": 800}}]}
+
+
+for sk in (HA, HB, HC):
+    for (st, ln), po in HP.items():
+        HMK.append(hmarket(sk["name"], st, ln, po))
+HG = [hmarket(None, None, 0, 0.55, "MONEY", desc=f"{HO} @ {HT} MONEY", names=(HT, HO)),
+      hmarket(None, None, -1.5, 0.33, "SPREAD", desc=f"{HO} @ {HT} SPREAD", names=(f"{HT} -1.5", f"{HO} +1.5")),
+      hmarket(None, None, 5.5, 0.52, "TOTAL", desc=f"{HO} @ {HT} total 5.5", names=("Over 5.5", "Under 5.5")),
+      hmarket(None, None, 6.5, 0.36, "TOTAL", desc=f"{HO} @ {HT} total 6.5", names=("Over 6.5", "Under 6.5")),
+      hmarket(None, None, 3.5, 0.45, "TEAM_TOTAL", desc=f"{HFULL[HT]} 3.5 TEAM_TOTAL"),
+      hmarket(None, None, 2.5, 0.55, "TEAM_TOTAL", desc=f"{HFULL[HO]} 2.5 TEAM_TOTAL")]
+real_fetch2, real_cat2 = novig.fetch, novig.catalog
+novig.fetch = lambda league="NBA", stats=(): [m for m in HMK if m["marketType"] in {HTYPE[s_] for s_ in stats if s_ in HTYPE}] if league == "NHL" else real_fetch2(league, stats)
+novig.catalog = lambda q: [m for m in HG if m["marketType"] in q.get("marketType", "").split(",")] if q.get("league") == "NHL" else real_cat2(q)
+was = (K.kalshi_props, K.nhl_game_rows, K.BOOK_OF_EV)
+hv, _ = scan.shared_nhl(argparse.Namespace(kind="all", before=None, max_spread=novig.MAX_SPREAD, tonight=False))
+hids = {o["outcomeId"] for m in HMK + HG for o in m["outcomes"]}
+hk = {c.get("kind") for c in hv}
+ok(bool(hv) and all(L["id"] in hids for c in hv for L in c["legs"]) and all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in hv),
+   f"Novig NHL: {len(hv)} slips off the shared builders, every leg Novig's own outcome ({sorted(map(str, hk))})")
+ok({"own", "mates", "game"} <= hk and hk & {"win", "cover", "over", "tt"}, "Novig NHL: one skater's pairs, linemates, game lines, a skater with a line")
+ok(all(sgp.american(c["j"]) <= 700 for c in hv), "Novig NHL: nothing longer than +700 (Max, 12-8)")
+mates = [c for c in hv if c.get("kind") == "mates"]
+ok(mates and all(set(c["player"].split(" + ")) == {HA["name"], HB["name"]} for c in mates),
+   f"Novig NHL: teammates only for the two on one line, not {HC['name']} (apart from {HA['name']})")
+ok((("ast", 0.5), ("ast", 0.5)) in K.NHL_KINDS and {(("sog", None), ("pts", 0.5)), (("sog", None), ("ast", 0.5)), (("sog", None), ("sog", None))} <= set(K.NHL_KINDS),
+   "NHL teammates: assists + assists and shots on goal with a linemate's points, assists or shots are kinds every book asks")
+sq = [(c["player"], c["r"]) for c in mates if any(L["stat"] == "sog" for L in c["legs"])]
+ok(all(r_ >= 0.20 for _, r_ in sq), f"Novig NHL: a shots + teammate slip only at r 0.20 or better ({len(sq)} here)")
+ok(not any(c.get("kind") == "own" and any(L["stat"] == "pts" for L in c["legs"]) for c in hv),
+   "Novig NHL: no skater's points with another of his stats (nba_builds.CANT nhl_own_pts)")
+ok(any(c.get("kind") == "own" and {L["stat"] for L in c["legs"]} == {"g", "sog"} and next(L for L in c["legs"] if L["stat"] == "sog")["line"] >= 1.5
+       for c in hv), "Novig NHL: goals with shots on goal, the shots at 2+ or more (a goal is a shot)")
+gm = [c for c in hv if c.get("kind") == "game"]
+ok(0 < len(gm) <= scan.NHL_GAME_PER, f"Novig NHL: the game's lines with each other, {scan.NHL_GAME_PER} a game at most")
+per0, scan.NHL_GAME_PER = scan.NHL_GAME_PER, 100
+gm2, _ = scan.shared_nhl(argparse.Namespace(kind="games", before=None, max_spread=novig.MAX_SPREAD, tonight=False))
+scan.NHL_GAME_PER = per0
+ok({L["line"] for c in gm2 for L in c["legs"] if L["stat"] == "over"} == {5.5, 6.5},
+   "Novig NHL: both total lines nearest even money are built with the other lines (the Novig board's two a kind)")
+ok(any(L["stat"] == "tt" for c in hv for L in c["legs"]), "Novig NHL: a team total (Novig lists them)")
+ok(all(L.get("src") is None for c in hv for L in c["legs"]), "Novig NHL: every leg read off Novig's book again on a refresh (no src)")
+ok(all(c["player"] == f"{HO} @ {HT}" for c in gm), f"Novig NHL: a game's slips named away @ home ({HO} @ {HT})")
+ok((K.kalshi_props, K.nhl_game_rows, K.BOOK_OF_EV) == was, "Novig NHL: the shared module is as it was after the pass")
+hv2, _ = scan.shared_nhl(argparse.Namespace(kind="lines", before=None, max_spread=novig.MAX_SPREAD, tonight=False))
+ok(hv2 and all(c.get("kind") in ("win", "cover", "over", "tt") for c in hv2), "Novig NHL --kind lines: a skater with a game line alone (the NHL Lines board)")
+
+# ProphetX: its props and game lines, the same builders; each leg its own line id (px_leg)
+X.TICK.clear()
+PXB = {}
+for sk in (HA, HB, HC):
+    nm_ = novig.norm(sk["name"])
+    who = PXB[nm_] = {"name": sk["name"], "team": HT, "starts": HSTART, "game": "9001", "stats": {}}
+    for (st, ln), po in HP.items():
+        if st == "sog":
+            continue   # ProphetX lists no shots on goal
+        t_ = f"px{st}{ln}{nm_}-9001-{HT}|{nm_}"
+        X.TICK[t_] = {"yes": f"y{t_}", "no": f"n{t_}", "market": "m", "event": 9001, "oy": X.OVER, "on": X.UNDER, "ly": ln, "ln": ln}
+        who["stats"].setdefault(st, []).append({"line": ln, "ticker": t_, "event": "9001", "bid": 0.0, "ask": 1.0, "size": None,
+                                                "book": "prophetx", "sport": "nhl", "who": (sk["name"], st, ln)})
+
+
+def px_rows(a):
+    g = {"starts": HSTART, "away": HO}
+    for kind, ln, team in (("win", 0.0, HT), ("win", 0.0, HO), ("cover", 1.5, HT), ("over", 5.5, None), ("over", 6.5, None), ("tt", 3.5, HT), ("tt", 2.5, HO)):
+        t_ = f"pxg{kind}{ln}{team}"
+        X.TICK[t_] = {"yes": "y" + t_, "no": "n" + t_, "market": "gm", "event": 9001, "oy": 1, "on": 2, "ly": ln, "ln": ln}
+        g.setdefault(kind, []).append(dict({"line": ln, "ticker": t_, "event": "9001", "bid": 0.0, "ask": 1.0}, **({"team": team} if team else {})))
+    return {"9001": g}
+
+
+X.px_nhl_props = lambda before=None, series=None: json.loads(json.dumps(PXB))
+X.px_nhl_game_rows = px_rows
+was = (K.kalshi_props, K.nhl_game_rows, K.BOOK_OF_EV)
+hp, _ = X.nhl_candidates(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, tonight=False))
+pk = {c.get("kind") for c in hp}
+ok(hp and all(c["book"] == "prophetx" and c["event"] == 9001 for c in hp), f"ProphetX NHL: {len(hp)} slips ({sorted(map(str, pk))})")
+ok(all(L["id"].startswith(("y", "n")) and L["market"] in ("m", "gm") for c in hp for L in c["legs"]), "ProphetX NHL: every leg on its own line (px_leg)")
+ok("game" in pk and "mates" in pk and pk & {"win", "cover", "over", "tt"}, "ProphetX NHL: linemates, game lines and a skater with a line (it had no skater + line slips)")
+ok(all(set(c["player"].split(" + ")) == {HA["name"], HB["name"]} for c in hp if c.get("kind") == "mates"), "ProphetX NHL: teammates only for the linemates")
+ok(not any(L["stat"] == "sog" for c in hp for L in c["legs"]) and all(sgp.american(c["j"]) <= 700 for c in hp),
+   "ProphetX NHL: no shots on goal (it lists none), nothing longer than +700")
+ok(all(L.get("src") in ("novig", None) or L["stat"] in ("g", "ast", "pts") for c in hp for L in c["legs"] if L["stat"] in ("win", "cover", "over", "tt")),
+   "ProphetX NHL: each game line priced off Novig's book, never ProphetX's own")
+ok(any(c.get("kind") == "own" and any(L["stat"] == "pts" for L in c["legs"]) for c in hp),
+   "ProphetX NHL: a skater's points with another of his stats (it isn't on ProphetX's CANT; Novig's refuse it)")
+ok(all(not (c.get("kind") == "own" and {L["stat"] for L in c["legs"]} >= {"g", "pts"}) or next(L for L in c["legs"] if L["stat"] == "pts")["line"] >= 1.5
+       for c in hp), "ProphetX NHL: a goal goes with 2+ points (a goal is a point)")
+ok((K.kalshi_props, K.nhl_game_rows, K.BOOK_OF_EV) == was, "ProphetX NHL: the shared module is as it was after the pass")
+novig.fetch, novig.catalog = real_fetch2, real_cat2
 
 print("ALL NOVIG SHARED CHECKS PASS" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

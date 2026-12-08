@@ -94,7 +94,8 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
 | The NBA builds list, Passer + scorer, NBA prop Unders | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_unders_check.py` |
-| NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
+| The shared builders on any book (Novig's NBA, NFL, NHL; ProphetX's NBA, NHL; every book's CBB), `nba_builds.CANT` | `python3 scripts/novig_shared_check.py` |
+| NHL teammates, tonight's lines (Daily Faceoff), any NHL board (`scan_kalshi.nhl_board`) | `python3 scripts/nhl_tonight_check.py`, `python3 scripts/novig_shared_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py` |
 | The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
