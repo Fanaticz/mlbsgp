@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-08 session (book logos on the four book tabs)
+
+(Max, 12-8: "add novog/poly/kalshi logos. i like the logos".)
+
+- `public/utils/slipview.js`: `venueList` draws each book's logo before its name in the other-venues list;
+  `ticketHtml` draws the tab's own book logo in the price box. Both use `window.bookLogo` (`booklogos.js`), the
+  logos the leg rows already use.
+- `public/nba_scan.html`: the price column's heading carries the tab's book logo.
+- `public/utils/slipview.css`: `.logo.vlg` (15px). The venue name column is wider (116px, 100px on a phone) and
+  does not wrap, so "Polymarket" stays beside its logo.
+- Novig, Kalshi, Polymarket and ProphetX tabs all take it: they share the page. Compare takes it with its redesign.
+- A leg's fair value still shows no source logos, as the redesign asked.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `node scripts/flag_carry_check.js`,
+`node scripts/compare_switch_check.js` pass. Screenshots of the four tabs at 1440px and of the opened slip on a phone,
+against made-up boards.
+**Not checked:** the live site; a real phone.
+
 ## 2026-12-08 session (Novig's scanner: helpers written twice now written once; what still differs from the shared builders)
 
 (Max, 12-8: "do you have any more work on the original task this morning? less patchwork. fixing the plumming".)

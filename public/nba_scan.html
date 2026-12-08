@@ -1258,7 +1258,7 @@ function ncard(head, slips, card, below) {
 // Kalshi"), as on Compare. The column names (SHEAD) name the page's book over the price (Max, 12-8: "the price column
 // and primary action named for that tab's book"); none on a phone, as on Compare.
 const PAGEBOOK = () => (XPAGE ? "prophetx" : PPAGE ? "polymarket" : KPAGE ? "kalshi" : "novig");
-const SHEAD = () => `<div class="shead grid"><div>Bet</div><div class="c">Fair</div><div class="bk">${esc(BK[PAGEBOOK()])}</div><div class="c">EV</div><div class="c" title="Quarter Kelly at $${UNIT} a unit">Stake</div><div class="c cage">Priced</div><div></div></div>`;
+const SHEAD = () => `<div class="shead grid"><div>Bet</div><div class="c">Fair</div><div class="bk">${window.bookLogo ? window.bookLogo(PAGEBOOK(), "vlg") : ""}${esc(BK[PAGEBOOK()])}</div><div class="c">EV</div><div class="c" title="Quarter Kelly at $${UNIT} a unit">Stake</div><div class="c cage">Priced</div><div></div></div>`;
 // What is in on a slip, on one line under its label, in Compare's words (best.html mineLine): the total, the average
 // price (stake-weighted), the books, how many. ls: [dollars, price, book]; flag: a Novig or ProphetX "I bet" with no
 // dollars yet, the flags themselves (utils/fmt.js flagsOn; Pikkit's sync brings the dollars).

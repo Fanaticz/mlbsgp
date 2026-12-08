@@ -50,9 +50,11 @@ function legList(legs, o) {
 function venueList(o) {
   const got = o.books || {}, has = b => got[b] && got[b].x > 1, nm = b => (o.names || {})[b] || b;
   const msg = o.msg ? `<div class="vmsg">${esc(o.msg)}</div>` : "";
+  // each venue's logo before its name (Max, 12-8: "add novog/poly/kalshi logos. i like the logos")
+  const lg = b => (window.bookLogo ? window.bookLogo(b, "vlg") : "");
   const why = b => got[b] && got[b].why ? got[b].why + (got[b].again ? " (busy: ask again)" : "") : nm(b) + " has no price for these legs yet: press Fetch PM";
   if (!o.order.some(has)) return `<div class="vens"><div class="vn vone" title="${esc(o.order.map(b => nm(b) + ": " + why(b)).join("\n"))}">` +
-    `<span class="vpx"><b>${o.order.map(nm).join(" · ")}</b> · no price yet</span><span class="vtl">${o.fetch || ""}</span></div></div>${msg}`;
+    `<span class="vpx"><b>${o.order.map(b => lg(b) + esc(nm(b))).join(" · ")}</b> · no price yet</span><span class="vtl">${o.fetch || ""}</span></div></div>${msg}`;
   const fin = o.order.includes(o.fetchIn) ? o.fetchIn : o.order[o.order.length - 1];
   return `<div class="vens">` + o.order.map(b => {
     const e = got[b], old = has(b) && o.now - e.at > STALE_MS, best = has(b) && !old && e.x > (o.x || 0) + 1e-9;
@@ -60,7 +62,7 @@ function venueList(o) {
       `<span title="${esc(why(b))}">${e && e.again ? (/new combos/.test(e.why || "") ? "— week's limit" : "— busy") : "—"}</span>`;
     const age = !has(b) ? "" : old ? `<span class="vage" title="Asked ${esc(ago(o.now - e.at, "ago"))}: over ${STALE_MS / 60000} minutes, so not counted as a better price">${ago(o.now - e.at)} old</span>` :
       `<span title="Asked ${esc(ago(o.now - e.at, "ago"))}">${ago(o.now - e.at)}</span>`;
-    return `<div class="vn${best ? " best" : ""}${old ? " old" : ""}"><span class="vnm">${esc(nm(b))}</span><span class="vpx">${px}</span><span class="vtl">${age}${b === fin ? o.fetch || "" : ""}</span></div>`;
+    return `<div class="vn${best ? " best" : ""}${old ? " old" : ""}"><span class="vnm">${lg(b)}${esc(nm(b))}</span><span class="vpx">${px}</span><span class="vtl">${age}${b === fin ? o.fetch || "" : ""}</span></div>`;
   }).join("") + `</div>${msg}`;
 }
 
@@ -70,9 +72,9 @@ function venueList(o) {
 // name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
 // is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues, pikkit, note }.
 function ticketHtml(t) {
-  const st = (k, v, sub, cls) => `<div><span class="k">${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
+  const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
   return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${esc(t.who)}</div>` +
-    `<div class="tkst">${st("Fair", t.fair)}${st(t.book, t.price, t.x, t.play ? "pos" : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
+    `<div class="tkst">${st("Fair", t.fair)}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
     `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
     (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
     (t.ibet || t.dc ? `<div class="tkb">${t.ibet || ""}${t.dc || ""}</div>` : "") +
