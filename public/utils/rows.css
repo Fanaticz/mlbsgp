@@ -107,6 +107,10 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
   .books4 .px { display:flex; align-items:baseline; gap:8px; padding:4px 10px; }
   .books4 .px b, .books4 .px small, .books4 .px .axx, .slip .books4 .px b a.nv small.axx { display:inline; }
   .books4 .px .axx { margin-left:5px; }
-  .acts .a1 { flex:0 1 440px; }
-  .acts .a2 { flex:0 1 380px; }
+  /* the buttons at their own width, not stretched: the stake box, the bet, then the three fetches and the redo */
+  .acts .a1, .acts .a2 { flex:0 0 auto; display:flex; gap:8px; max-width:none; }
+  .acts .a1 > *, .acts .a2 > * { width:auto; height:32px; padding:0 16px; font-size:12.5px; }
+  .acts .a1 input.stk { width:84px; padding:0 8px; }
+  .acts .a1 > .go { min-width:230px; }
+  .acts .a2 { margin-left:6px; padding-left:14px; border-left:1px solid var(--line); }
 }

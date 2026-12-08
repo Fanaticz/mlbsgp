@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-08 session (an opened slip's buttons on a PC at their own width)
+
+(Max, 12-8, on the PC layout pushed an hour before: "that still looks weird. buttons looks odd.") The Bet button and
+the three fetch buttons were stretched to fill fixed widths, a phone's shape on a wide screen.
+
+- `public/utils/rows.css`, 761px and wider: the stake box, the bet, then Fetch PM, Fetch Pikkit, Discord and ↻ are
+  each as wide as their words, 32px tall, the fetches set off by a thin line. The phone is as it was.
+
+**Checked:** `tab_line_cards_check.js`, `compare_switch_check.js`; a picture of the Kalshi NHL tab at 1600px.
+
+**Not checked:** Max's own screen; Compare's opened slip on a PC by eye.
+
 ## 2026-12-08 session (`builds.py` and `kalshi_api.py`: the shared slip builders out of the Kalshi file)
 
 (Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles".)
