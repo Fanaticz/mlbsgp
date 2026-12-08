@@ -9,6 +9,7 @@
      books' passes at once. NBA, NFL, CBB, CFB and NHL (12-4); a book with no board for the sport has no column (NHL: no
      Polymarket). ProphetX CBB since 12-5. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is. -->
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/rows.css">
 <style>
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -53,14 +54,10 @@
   .csub .rsq { color:var(--accent); }
   .sub .rsl b { color:var(--accent); }
   .board { padding:0 12px 24px; }
-  /* bet | fair | four books | best EV | bet size | (actions). The books' columns no wider than a price needs (Max, 12-3:
-     "make these columns a little tighter for the 4 books and put fair as the first column"); the bet takes the rest. */
-  /* --nb: the books with a board for the sport (CBB: three, no ProphetX; NHL: Novig and Kalshi) */
-  .grid { display:grid; grid-template-columns:minmax(220px,1fr) 64px repeat(var(--nb, 4), minmax(96px,118px)) 78px 84px 30px; gap:0 10px; align-items:center; }
-  .shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
-    letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
-  .shead .bk { text-align:center; }
-  .shead .bk .logo { width:20px; height:20px; }
+  /* A slip's row, its price boxes, EV pill and opened actions are in utils/rows.css, shared with the book tabs
+     (nba_scan.html). bet | fair | four books | best EV | bet size | (actions). The books' columns no wider than a price
+     needs (Max, 12-3: "make these columns a little tighter for the 4 books and put fair as the first column"); the bet
+     takes the rest. --nb: the books with a board for the sport (CBB: three, no ProphetX; NHL: Novig and Kalshi) */
   /* A card's header in fixed columns (Max, 12-4: "The names and dates get weird", "Not lined up"): who, then the
      best EV, Rescan and the arrow at the same widths on every card. A long name wraps in its column, and the team and
      time go under it whole when they don't fit beside it. */
@@ -71,30 +68,7 @@
   .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
   .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
   .pc.shut { border-radius:10px; }
-  
-  .slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
-  .slip:last-child { border-radius:0 0 10px 10px; }
-  .slab { font-size:15px; font-weight:600; display:block; }
-  .csub { color:var(--muted); font-size:12px; display:block; }
-  .px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
-  .px b { display:block; font-size:15px; font-weight:600; color:var(--txt); }
-  .px b a { color:inherit; }
-  /* on a PC the multiplier in brackets beside the price, "+182 (2.82x)"; on a phone on a small line under it (Max, 12-3) */
-  .px b { white-space:nowrap; }
-  .px .axx { display:inline; font-size:12px; font-weight:400; color:var(--muted); }
-  .px small { display:block; font-size:11.5px; color:var(--muted); }
-  .px.top { border-color:var(--pos); background:rgba(62,207,110,.1); }
-  .px.top b, .px.top small { color:var(--pos); }
-  .px.none b { color:var(--muted); font-weight:400; }
-  .px.old { opacity:.6; }
   .oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line, #333); color:var(--accent); font-size:12px; }
-  .csub .stale { color:var(--accent); }   /* the best price over 30 minutes old (Max, 12-3: the age under the slip's name, not in the price box) */
-  .c { text-align:right; font-variant-numeric:tabular-nums; }
-  .c b { display:block; font-size:15px; font-weight:600; }
-  .c small { display:block; color:var(--muted); font-size:11.5px; }
-  .evb { display:inline-block; border-radius:6px; padding:2px 8px; font-size:14.5px; font-weight:700; }
-  .evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
-  .chev { color:var(--muted); text-align:center; cursor:pointer; }
   .det { grid-column:1 / -1; margin-top:9px; font-size:12.5px; color:var(--muted); }
   .lgs { display:flex; flex-wrap:wrap; gap:6px; }
   .lg { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:13px; white-space:nowrap; }
@@ -103,32 +77,12 @@
   .lg small.lgsh { font-size:11px; color:var(--muted); } .lg small.near { opacity:.75; }
   .lg .lgbk { white-space:nowrap; }
   .lg img.lgbki { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }
-  .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
-  .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
-  .acts button.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
-  .acts button.arm { background:var(--accent); border-color:var(--accent); color:#1a1a1a; }
-  /* the stake box beside a bet (Max, 12-3: "type bet amount into a box and bet on kalshi") */
-  .acts input.stk { width:78px; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:6px 8px; font-size:13px; }
-  .acts button.note { border-color:var(--line); color:var(--muted); }
-  /* every book's actions in one shape: [a small box][the bet, wide] / [Fetch PM][Fetch Pikkit][Discord] */
-  .acts .a1 { flex:1 1 100%; display:grid; grid-template-columns:92px minmax(0, 1fr); gap:8px; max-width:520px; }
-  .acts .a1 input.stk { width:100%; padding:4px 6px; text-align:center; -moz-appearance:textfield; appearance:textfield; }
-  .acts .a1 input.stk::-webkit-inner-spin-button, .acts .a1 input.stk::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
-  .acts .a2 { flex:1 1 100%; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; max-width:520px; }
-  .acts .a1 > *, .acts .a2 > * { width:100%; min-width:0; height:34px; box-sizing:border-box; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .acts a.ab { display:flex; align-items:center; justify-content:center; }
-  .acts a.ab.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
-  .acts button.note.done { border-color:var(--pos); color:var(--pos); opacity:1; }
   /* what is on the player, as the main tab's card says it (Max, 12-3: "this info back on this tab. very useful") */
   .pc.has2 { border-radius:10px 10px 0 0; }
   .p2 { background:var(--panel); padding:0 12px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; }
   .p2.shut { border-radius:0 0 10px 10px; }
   .p2 .pln { border-bottom:1px dotted currentColor; cursor:help; }
   .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--neg); }
-  /* a slip with money on it (Max, 12-4: "Make it stand out a lot more. Like a green bar on the left"): the scanner tabs' green edge, a green tint, its line in green */
-  .slip.has { box-shadow:inset 4px 0 0 var(--pos); background:color-mix(in srgb, var(--pos) 9%, var(--row)); }
-  .mine { display:block; font-size:12px; color:var(--pos); font-weight:600; } .mine b { color:var(--pos); font-weight:700; }
-  .acts button[disabled] { opacity:.55; cursor:default; }
   .books4 { display:none; }
   /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
   .pk { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:7px 10px 9px; max-width:760px; }
@@ -150,37 +104,18 @@
     input[type=search] { flex:1 1 40%; width:auto; min-width:0; font-size:16px; }
     input[type=number] { font-size:16px; width:46px; }
     .board { padding:0 5px 24px; }
-    .shead { display:none; }
-    /* bet | fair | best price | EV | bet size | chevron (Max, 12-3: "Missing FV. make font smaller so doesn't look too crowded") */
-    .grid { grid-template-columns:minmax(0,1fr) 44px 60px 50px 46px 10px; gap:0 6px; }
-    .grid > .px { display:none; }
-    .px b { white-space:normal; }
-    .px .axx { display:block; font-size:11px; line-height:1.2; }
-    .px .axx .pp, .px .bev { display:none; }
-    .grid > .px.top { display:block; order:0; }
-    .px.top b::before { content:none; }
     .books4 { display:grid; grid-template-columns:repeat(var(--nb, 4), 1fr); gap:6px; margin-top:8px; }
     .books4 .px { display:block; }
     .books4 > div { text-align:center; }
     .books4 .logo { display:block; margin:0 auto 4px; }   /* each book's logo centred over its price */
-    .slab { font-size:12.5px; line-height:1.3; }
-    .csub { font-size:10.5px; }
-    .slip { padding:7px 8px; }
-    .px { padding:2px 1px; border-radius:7px; }
-    .px b, .c b { font-size:13px; }
-    .px small, .c small { font-size:10px; }
-    .evb { font-size:12px; padding:1px 5px; }
     .c .logo { width:13px; height:13px; }
     .pc { padding:8px 10px; column-gap:6px; grid-template-columns:minmax(0,1fr) 4.2em 5.6em 0.8em; }
     .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
     .pc .rs { font-size:11px; padding:1px 4px; }
-    .p2, .mine { font-size:11.5px; }
+    .p2 { font-size:11.5px; }
     .det { font-size:11.5px; }
     .lg { font-size:11.5px; padding:2px 7px; }
     .books4 .logo { width:15px; height:15px; }
-    .acts { gap:6px; }
-    .acts button, .acts a.ab { font-size:11.5px; padding:5px 9px; }
-    .acts input.stk { width:66px; font-size:16px; padding:4px 7px; }
     .pk { padding:6px 8px 8px; }
     .pk .h { font-size:10px; }
   }

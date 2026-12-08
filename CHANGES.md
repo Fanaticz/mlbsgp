@@ -1,5 +1,44 @@
 # Changes
 
+## 2026-12-08 session (the book tabs take Compare's row)
+
+(Max, 12-8, with a screenshot of Compare beside the Novig tab: "Another example. Things just aren't consistent."
+Asked where the bet buttons go: "keep it like compare". The dollar box on the left and Confirm on the right
+everywhere: "yes".)
+
+A slip on the Novig, Kalshi, Polymarket and ProphetX tabs now reads and works as it does on Compare.
+
+- `public/utils/rows.css` (new): Compare's row, price box, EV pill, the opened row's two lines of buttons and the
+  green bar on a slip with money in. Moved out of `public/best.html`; both pages link it. Compare looks as it did.
+- `public/nba_scan.html` (`slipCells`, `nslip`, `kslip`, `SHEAD`):
+  - Columns at every width: bet, fair, price, EV, bet size, ▸. They were price, fair, EV, size on a wide screen and
+    price, fair, size, EV on a phone. The column names show on a wide screen only, as on Compare.
+  - The price is Compare's green box and is still the link into the book. The EV is Compare's tinted pill, with the
+    growth figure under it (kept: Max, 11-30, the tabs rank by growth). The size keeps "$52 left" / "full".
+  - The line under the legs reads "r +0.17 · 10m ago" first, then the board's name where the tab mixes boards, then
+    makers.
+  - What's in is one "In: $X at +329 · Kalshi" line under the legs. The In column is gone.
+  - A closed row has no buttons. A tap anywhere on a row opens it (Max, 11-28, had "I'd rather not expand each row
+    to bet it"; "keep it like compare" is the newer word). Opened: the legs, the four books, then the dollar box on
+    the left and Bet / Confirm on the right (Novig and ProphetX: "I bet" on the left, "Open on Novig at ..." on the
+    right), then Fetch PM, Fetch Pikkit, Discord and ↻.
+  - The title is the book's name, not "Novig SGP scanner" on all four.
+- Kept: "I bet" still comes off on a second press; the two-press Confirm; the Wife button; the refused-price card;
+  a group member's page.
+- Changed with it: ProphetX's "I bet" flags with no dollars, as Novig's and Compare's do (Max, 12-8: the flag needs
+  no amount). A tap on a dollar box selects what is in it, as on Compare.
+- Still its own: the opened row's four-book panel (Compare has four boxes), and the Ladder page's table rows.
+- `scripts/tab_line_cards_check.js`: it opens a slip before it reads its Bet button, since a closed row has none;
+  its "nothing offered" case now needs at least one $0 Bet (it matched no button at all before).
+
+**Checked:** a headless run on all four tabs at phone and wide widths, with pictures before and after: a tap opens
+and shuts a row, Bet then Confirm buys, the Wife bet goes on her account, "I bet" flags and unflags, ↻, Discord,
+Fetch PM and Fetch Pikkit each send, the price opens the book. `tab_line_cards_check.js`, `bet_refused_check.js`,
+`kalshi_wife_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `leg_fair_e2e.js`,
+`kalshi_owner_pool_check.js`, `compare_switch_check.js`, `compare_unders_check.js`, `compare_line_cap_check.js`,
+`nfl_compare_e2e.js`, `synth_check.js`, `nba_feed_check.py`: PASS. `fetch_pm_check.js` and `poly_adopt_e2e.js` pass
+against this commit's files. **Not checked:** a real phone, the Novig app link inside the site's frame, live boards.
+
 ## 2026-12-08 session (one table of slip rules for every book: rules.py)
 
 (Max, 12-8: "Review all sports too for things like that. Not just nba. Hoping after this, any additions will be

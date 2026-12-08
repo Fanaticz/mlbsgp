@@ -1,0 +1,78 @@
+/* A slip's row, as Compare draws it (best.html), shared with the book tabs (nba_scan.html) so the two read alike
+   (Max, 12-8, screenshots of both: "Things just aren't consistent"; the book tabs take Compare's look). Columns: the
+   bet | fair | each book's price | EV | bet size | the arrow. Compare has a price column a book (--nb, set on the
+   list); a book tab has one, its own book's (--nb:1). Opened, the row has its actions (.acts) under it. */
+.grid, .slip.grid { display:grid; grid-template-columns:minmax(220px,1fr) 64px repeat(var(--nb, 4), minmax(96px,118px)) 78px 84px 30px; gap:0 10px; align-items:center; }
+.shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
+  letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
+.shead .bk { text-align:center; }
+.shead .bk .logo { width:20px; height:20px; }
+
+.slip { background:var(--row); padding:9px 10px; border-top:1px solid var(--line); }
+.slip:last-child { border-radius:0 0 10px 10px; }
+.slab { font-size:15px; font-weight:600; display:block; }
+.csub { color:var(--muted); font-size:12px; display:block; }
+/* the price: a box, the best price outlined in green */
+.px { text-align:center; border:1px solid transparent; border-radius:8px; padding:3px 2px; font-variant-numeric:tabular-nums; }
+.px b { display:block; font-size:15px; font-weight:600; color:var(--txt); }
+.px b a { color:inherit; }
+/* on a PC the multiplier in brackets beside the price, "+182 (2.82x)"; on a phone on a small line under it (Max, 12-3) */
+.px b { white-space:nowrap; }
+.px .axx { display:inline; font-size:12px; font-weight:400; color:var(--muted); }
+.px small { display:block; font-size:11.5px; color:var(--muted); }
+.px.top { border-color:var(--pos); background:rgba(62,207,110,.1); }
+.px.top b, .px.top small { color:var(--pos); }
+.px.none b { color:var(--muted); font-weight:400; }
+.px.old { opacity:.6; }
+.csub .stale { color:var(--accent); }   /* the best price over 30 minutes old (Max, 12-3: the age under the slip's name, not in the price box) */
+.c { text-align:right; font-variant-numeric:tabular-nums; }
+.c b { display:block; font-size:15px; font-weight:600; }
+.c small { display:block; color:var(--muted); font-size:11.5px; }
+.evb { display:inline-block; border-radius:6px; padding:2px 8px; font-size:14.5px; font-weight:700; }
+.evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
+.chev { color:var(--muted); text-align:center; cursor:pointer; }
+
+/* the opened slip's actions, every book in one shape: [a small box][the bet, wide] / [Fetch PM][Fetch Pikkit][Discord] */
+.acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
+.acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
+.acts button.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
+.acts button.arm { background:var(--accent); border-color:var(--accent); color:#1a1a1a; }
+/* the stake box beside a bet (Max, 12-3: "type bet amount into a box and bet on kalshi") */
+.acts input.stk { width:78px; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:6px 8px; font-size:13px; }
+.acts button.note { border-color:var(--line); color:var(--muted); }
+.acts .a1 { flex:1 1 100%; display:grid; grid-template-columns:92px minmax(0, 1fr); gap:8px; max-width:520px; }
+.acts .a1 input.stk { width:100%; padding:4px 6px; text-align:center; -moz-appearance:textfield; appearance:textfield; }
+.acts .a1 input.stk::-webkit-inner-spin-button, .acts .a1 input.stk::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.acts .a2 { flex:1 1 100%; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; max-width:520px; }
+.acts .a1 > *, .acts .a2 > * { width:100%; min-width:0; height:34px; box-sizing:border-box; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acts a.ab { display:flex; align-items:center; justify-content:center; }
+.acts a.ab.go { background:var(--pos); border-color:var(--pos); color:#10261a; }
+.acts button.note.done { border-color:var(--pos); color:var(--pos); opacity:1; }
+.acts button[disabled] { opacity:.55; cursor:default; }
+/* a slip with money on it (Max, 12-4: "Make it stand out a lot more. Like a green bar on the left"): a green edge, a green tint, its line in green */
+.slip.has { box-shadow:inset 4px 0 0 var(--pos); background:color-mix(in srgb, var(--pos) 9%, var(--row)); }
+.mine { display:block; font-size:12px; color:var(--pos); font-weight:600; } .mine b { color:var(--pos); font-weight:700; }
+
+/* A phone: one line a slip; no row of column names. */
+@media (max-width:760px) {
+  .shead { display:none; }
+  /* bet | fair | best price | EV | bet size | chevron (Max, 12-3: "Missing FV. make font smaller so doesn't look too crowded") */
+  .grid, .slip.grid { grid-template-columns:minmax(0,1fr) 44px 60px 50px 46px 10px; gap:0 6px; }
+  .grid > .px { display:none; }
+  .px b { white-space:normal; }
+  .px .axx { display:block; font-size:11px; line-height:1.2; }
+  .px .axx .pp, .px .bev { display:none; }
+  .grid > .px.top { display:block; order:0; }
+  .px.top b::before { content:none; }
+  .slab { font-size:12.5px; line-height:1.3; }
+  .csub { font-size:10.5px; }
+  .slip { padding:7px 8px; }
+  .px { padding:2px 1px; border-radius:7px; }
+  .px b, .c b { font-size:13px; }
+  .px small, .c small { font-size:10px; }
+  .evb { font-size:12px; padding:1px 5px; }
+  .mine { font-size:11.5px; }
+  .acts { gap:6px; }
+  .acts button, .acts a.ab { font-size:11.5px; padding:5px 9px; }
+  .acts input.stk { width:66px; font-size:16px; padding:4px 7px; }
+}

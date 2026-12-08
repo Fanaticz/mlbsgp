@@ -31,13 +31,15 @@ const BOARDS = {
   nba: () => [Object.assign(row('nba', 'novig', 'Jalen Brunson + Josh Hart', 'NYK', 0.6, 6, 0.1, 'NJ F1', NJ), { label: 'Brunson 25+ PTS · Hart 10+ REB' })],
 };
 let POS = [];
+// each board's slips made once, so a slip keeps its key from one read of the board to the next (an opened slip stays open)
+const MADE = {};
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/api/nba/novig-scan') {
     const league = u.searchParams.get('league');
     return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: 3, done: 3,
-      rows: (BOARDS[league] || (() => []))(), out: 0, events: [], why: {} });
+      rows: MADE[league] || (MADE[league] = (BOARDS[league] || (() => []))()), out: 0, events: [], why: {} });
   }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
@@ -68,6 +70,14 @@ const srv = http.createServer((req, res) => {
         sub: (e.querySelector('.pwho small') || {}).textContent, p2: ((e.querySelector('.p2') || {}).textContent || '').replace(/\s+/g, ' ').trim() })));
       return { page, cards, errs };
     };
+    // The Bet buttons are in an opened slip only, as on Compare (Max, 12-8: "keep it like compare"): each slip opened
+    // in turn (a tap on its label), so every Bet is on the page.
+    const openSlips = async page => {
+      for (const k of await page.$$eval('.row.slip', els => els.map(e => e.dataset.k))) {
+        const sel = `.row.slip[data-k="${k}"]`;
+        if (!(await page.$(sel + ' .det'))) { await page.click(sel + ' .slab'); await page.waitForSelector(sel + ' .det', { timeout: 5000 }).catch(() => {}); }
+      }
+    };
     const NJCAP = Math.round(Math.max(0.6, 0.5) * 250 * 1.25);
     const NJNAMES = 'Jesper Bratt · Timo Meier · Connor Brown';
 
@@ -91,6 +101,7 @@ const srv = http.createServer((req, res) => {
     nj = cards.filter(c => c.c === 'L|NJ F1');
     ok(nj.length === 1 && nj[0].who === NJNAMES, 'Kalshi: one NJ F1 card with the whole line: ' + JSON.stringify(nj));
     ok(nj[0] && nj[0].p2 === `$120 in of line max ${d(NJCAP)} · ${d(NJCAP - 120)} to go`, 'a bet on Bratt + Meier counts on the line: ' + (nj[0] || {}).p2);
+    await openSlips(page);
     const stakes = await page.$$eval('button[data-kbet]', els => els.map(e => [e.dataset.kbet, +e.dataset.stake]));
     const room = NJCAP - 120;
     const njb = stakes.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
@@ -105,8 +116,10 @@ const srv = http.createServer((req, res) => {
       [{ title: 'yes Connor Brown: 1+ goals,yes Jesper Bratt: 1+ assists', contracts: 10, cost: NJCAP, fees: 0, ticker: 'KX2', legs: [{ id: 'KXM3', side: 'yes' }, { id: 'KXM4', side: 'yes' }] }]));
     nj = cards.filter(c => c.c === 'L|NJ F1');
     ok(nj[0] && new RegExp(`line max \\${d(NJCAP)} is on`).test(nj[0].p2), 'the line full: ' + (nj[0] || {}).p2);
+    await openSlips(page);
     const full = await page.$$eval('button[data-kbet]', els => els.map(e => [e.dataset.kbet, +e.dataset.stake]));
-    ok(full.filter(([k]) => /^kalshinhl\|k[45]$/.test(k)).every(([, s]) => s === 0), 'nothing offered on its slips: ' + JSON.stringify(full));
+    const njf = full.filter(([k]) => /^kalshinhl\|k[45]$/.test(k));
+    ok(njf.length >= 1 && njf.every(([, s]) => s === 0), 'nothing offered on its slips: ' + JSON.stringify(full));
     await page.close();
 
     // 4. ProphetX NHL: one pair alone on its line is a line card at its QK
