@@ -1,5 +1,49 @@
 # Changes
 
+## 2026-12-08 session (the r of points with rebounds or assists moves with where the points line sits)
+
+(Max, 12-8, Wembanyama's U11.5 REB · U3.5 AST and U13.5 REB · U3.5 AST both at r +0.18: "should these have the
+same r"; then "yes" to testing it, and "whatever you think is best" to fixing what it found.)
+
+**The study** (`scripts/nba_pts_tail_study.py`, no network, seconds): every rotation player-season in
+`nba_correlations.json` (20+ min, 40+ games; seasons of 25+ games), every half-point line pair with each leg
+10-90% likely. Each leg at the season's own hit rate, so only the correlation is tested; r his within-season r from
+his other seasons. How often both legs hit against the Gaussian copula's chance at that one r:
+- Rebounds with assists (the screenshot): flat. Shifts of 0.00 to +0.02 at every line, noise; the two Wembanyama
+  slips are right to share their r.
+- Points with rebounds, and points with assists: not flat. Where his points Under is 10-30% likely the copula
+  needs r about +0.03 to +0.04 more than at even money; where it is 70-90% likely about 0.02 to 0.03 less. The deep
+  corner (points Under and the other Under both under 35% likely) hit 8-11% more often than the copula said. Same
+  in both full seasons, and with r from the same season or from his others. His low-scoring nights (an early exit,
+  foul trouble, a blowout) take everything down together, which one r spread evenly does not carry.
+- The shift is the same for every side of the same two lines (an Over + Over and the Under + Under on those
+  lines both hit on the same games), so one table keyed on the points line keeps the four sides one copula.
+
+**Change**: `price.PTS_TAIL` (the shift by the points line's Under chance: +0.037 at 15%, +0.030 at 25%, +0.015
+at 35%, 0 at 50%, -0.018 at 65%, -0.028 at 75-85%; flat past the ends), `price.line_shift(la, lb)` (that shift
+for one player's points with his rebounds or assists, 0 for any other pair), `price.line_r(r, la, lb)` (r signed
+for the legs' sides, as the row builders pass it, moved the same way). Used where one player's two-leg slips are
+made: Novig's `combo` in `scan.candidates`, `row_of` in `builds.nba_candidates` (Kalshi, Polymarket) and in
+`scan_prophetx`, and the pairwise r in `price.py` (the `/nba-sgp-fv` pricer, which prints the shift). The row's
+`r` is the moved one, so ↻, the leg refresh and Compare reprice at it. The `min_r` gates still read the line-free
+r: which slips are built does not change, only their prices. Not moved: three-leg slips, double-double slips'
+own r (`dd.py`), two players' slips, points with threes.
+
+What it does to a price: a likely points Over with the other Over (Tatum 25+ points · 8+ rebounds) is a little
+dearer (Tatum 25+ points · 8+ rebounds: r +0.176 to +0.184), a long-shot points Over a little cheaper (Daniels 15+
+points · 8+ rebounds: r +0.157 to +0.138).
+A slip's fair chance moves well under 1% at most lines, 1-3% in the corners.
+
+**Checked**: `builders_snapshot_check.py`: the 67 differences were all points + rebounds slips (Kalshi NBA and
+NBA all, ProphetX NBA, one Novig 10+ PTS · 10+ REB), r, j and devig_r only, no slip gone or new; the Over + Over
+and Under + Under on the same lines got the same r; `golden.json` rewritten with `--update`. `nba_builds.py
+--check`, `nba_unders_check.py`, `nba_feed_check.py`, `rules_check.py`, `leg_fair_check.py`, `leg_fair_e2e.js`,
+`leg_refresh_e2e.js`, `requote_price_only_check.py`, `py_compile`: PASS. `price.py "Jayson Tatum"` by hand: prints
+"+0.027 for where the points line sits".
+**Not checked**: live boards. The study's chances are each season's own hit rates, not the books' devigged
+prices, and its r the raw one, not the boards' shrunk r; it tests the copula's shape, and the boards' r is
+assumed to sit at even money where the table puts 0.
+
 ## 2026-12-08 session (a Novig or ProphetX bet flagged "I bet" on one device counts on the others)
 
 (Max, 12-8, of two Novig bets on Kris Murray made the night before, in Pikkit, and nothing in on his Compare card:

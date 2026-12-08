@@ -276,6 +276,47 @@ def interp(knots, x):
     return knots[-1][1]
 
 
+# The r of points with rebounds, or with assists, moves with where the points line sits (12-8 study, 3 seasons,
+# every rotation player-season, r from his other seasons; scripts/nba_pts_tail_study.py): his low-scoring nights
+# take his rebounds and assists down with them more than one r spread evenly says. Where his points Under is 15%
+# likely the right r is about 0.04 above the line-free one, where it is 75-85% likely about 0.03 below; none at
+# even money (the line-free r is left where it was there). Keyed on the points line's Under chance alone, so an
+# Over and an Under on the same lines get the same r (one copula). Rebounds with assists showed no such slope;
+# points with threes is left alone (its own boards, and no clean slope).
+PTS_TAIL = [(0.15, 0.037), (0.25, 0.030), (0.35, 0.015), (0.50, 0.0), (0.65, -0.018), (0.75, -0.028), (0.85, -0.028)]
+PTS_TAIL_PAIRS = ({"pts", "reb"}, {"pts", "ast"})
+
+
+def _is_over(L):
+    s = L.get("yes", L.get("side"))
+    return s is True or s == "over" or (not isinstance(s, (bool, str)) and s is not None and s > 0)
+
+
+def line_shift(la, lb):
+    """What to add to the r of the two legs' stats (one player's points with his rebounds or assists) for where
+    the points line sits; 0 for any other pair. la, lb: legs with stat, side ('over'/'under', or 1/-1) and p,
+    the chance of the side taken."""
+    if {la.get("stat"), lb.get("stat")} not in PTS_TAIL_PAIRS:
+        return 0.0
+    L = la if la["stat"] == "pts" else lb
+    if L.get("p") is None:
+        return 0.0
+    under = 1 - L["p"] if _is_over(L) else L["p"]
+    return interp(PTS_TAIL, under)
+
+
+def line_r(r, la, lb):
+    """r as the copula takes it for these two legs: r given signed for their sides (negated for an Over with an
+    Under, as the row builders pass it), moved by line_shift the same way."""
+    if r is None:
+        return r
+    d = line_shift(la, lb)
+    if not d:
+        return r
+    sign = 1 if _is_over(la) == _is_over(lb) else -1
+    return max(-0.95, min(0.95, r + sign * d))
+
+
 _PRIORS = {}  # pair -> (knots, tau2): the pool is every rotation player, so build it once
 
 
@@ -814,6 +855,10 @@ def main():
             other = next((k for k in (i, j) if legs[k] is not dd), i)   # the leg beside a double-double: its Over's chance
             r, how = shrunk_r(d, by, p, legs[i]["stat"], legs[j]["stat"],
                               ps[other] if legs[other]["side"] > 0 else 1 - ps[other])
+            shift = line_shift(dict(legs[i], p=ps[i]), dict(legs[j], p=ps[j]))
+            if shift:
+                r = max(-0.95, min(0.95, r + shift))
+                how += f"; {shift:+.3f} for where the points line sits"
             R[i][j] = R[j][i] = legs[i]["side"] * legs[j]["side"] * r
             print(f"  r {legs[i]['stat']}-{legs[j]['stat']} {r:+.3f} ({how})")
     note = None

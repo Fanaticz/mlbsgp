@@ -2581,6 +2581,7 @@ def candidates(markets, d, by, a):
         ctx[p["athlete_id"]] = (p, main, starts)
 
         def combo(tier, r, la, lb):
+            r = max(-0.95, min(0.95, r + price.line_shift(la, lb)))   # where the points line sits (price.PTS_TAIL)
             same = la["side"] == lb["side"]
             # k threes are 3k points: a threes Over that forces the points
             # Over makes the parlay just the threes leg.

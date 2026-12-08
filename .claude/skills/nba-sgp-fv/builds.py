@@ -1467,6 +1467,8 @@ def candidates(a):
             return held.get(L["id"], L["p"])
 
         def row_of(tier, r, la, lb, who=None, pid=None, label=None, kind=None, info=info, p=p, hp=hp, ddx=ddx):
+            if who is None:   # one player's points with his rebounds or assists: r for where the points line sits
+                r = price.line_r(r, la, lb)
             j = sgp.joint(r, hp(la), hp(lb))
             c = {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": who or p["name"], "id": pid or p["athlete_id"],
                  "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(la), dict(lb)],
