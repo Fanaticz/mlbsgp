@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-08 session (quarters and halves: r at each leg's own line)
+
+(Max, 12-8, on the audit's proposals: "Quarters - yes. Do it.")
+
+- **Why**: `nfl_q1_td.json` kept one r a pair, fitted with each spread or points leg cut at even money. NFL scores
+  are lumpy, so the line nearest 50% can sit at 37% or 61%, and pairs with a points leg move with it: first TD + 1H
+  team total is 0.50 at a 14.5 line and 0.73 at 6.5, against one 0.564.
+- **Change** (`scripts/nfl_q1_td_correlations.py`: `half_fit` takes the cut, `slopes`, `CUTS`; the file's new
+  `slopes`): every pair with a spread or points leg is fitted again with that leg cut nearest 30, 40, 50, 60 and 70%
+  Over, and r = r at even money + bx z(x) + by z(y) is fitted to those (z the normal quantile of the leg's Over
+  chance). `pairs` is unchanged (every value the same as before). `scan_kalshi.q1_r` prices each slip at its two
+  legs' own chances (an Under at its Over's), held to 0 to 0.95; `nflq1_candidates` uses it, `q1_again` takes the
+  r again at the legs' new lines. Polymarket's nflq1 takes the same builder.
+- **Held out** (fitted 2016-22, tested 2023-26 at every cut): over the 74 asked pairs with a line, the joint's miss
+  on the counted hits fell from 2.0% to 1.5% (first TD + 1H team total 2.7% to 0.7%, 1Q total + 1H total 5.2% to
+  3.1%). A full 5x5 grid of r's did 1.6%: the straight line is the steadier of the two.
+- The file was rebuilt from the same nflverse downloads (2016 to week 14 of 2026). It is still not in the daily job.
+- **Also (soccer, the script only so far)**: `scripts/soccer_corner_correlations.py` now measures each pair with
+  `copula_r` (the copula's own r) in place of `sgp.devig_r` (the devig tool's Frechet scale, about two thirds of it,
+  which the shape's `scale` of 1.04-1.14 had made up for), and refuses to overwrite the matches when
+  football-data.co.uk returns too few. The data is rebuilt in the next entry.
+
+**Checked**: `python3 scripts/corr_audit_check.py` (q1_r: even money, high and low lines, an Under, a pair with no
+line; copula_r) ALL CORR AUDIT CHECKS PASS; `python3 scripts/nfl_q1_check.py` ALL NFL Q1 CHECKS PASS;
+`node scripts/nfl_compare_e2e.js` ALL NFL COMPARE CHECKS PASS. **Not checked**: a live pass on Kalshi or Polymarket.
+
 ## 2026-12-08 session (college football: margin with total measured by the spread)
 
 (Max, 12-8: "Trying to beat PM so data needs to be flawless", "Update anything you think needs updating".) The last

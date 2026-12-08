@@ -1094,6 +1094,21 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True):
     return [min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"])] if opts else []
 
 
+def q1_r(T, k, ls, over=True):
+    """A quarters and halves pair's r at its two legs' own lines: the data file's r at even money (`pairs`) moved by
+    its `slopes` with the normal quantile of each leg's Over chance (scripts/nfl_q1_td_correlations.py slopes; Max,
+    12-8: "Quarters - yes. Do it."). An Under + Under slip's legs are read at their Overs' chances (the same 2x2 table).
+    Held to 0.30 below and 0.95 above the even-money r's own band: a pair the board asks keeps a real r."""
+    r = (T.get("pairs") or {}).get(k)
+    if r is None and k == "q1win+ftd":
+        r = T.get("r")
+    sl = (T.get("slopes") or {}).get(k)
+    if r is None or not sl:
+        return r
+    z = [sgp.nppf(min(max(L["p"] if over else 1 - L["p"], 0.02), 0.98)) for L in ls]
+    return round(max(0.0, min(0.95, r + sl[0] * z[0] + sl[1] * z[1])), 3)
+
+
 def nflq1_candidates(a, rows=None, other_rows=None, books=None):
     """NFL quarters, halves and team lines (--league nflq1): on each game, every pair of the data file's at r
     NFL_Q1_MIN_R to NFL_Q1_MAX_R (see NFL_Q1_POINTS), each team's and the game's totals, Over + Over and Under + Under,
@@ -1126,7 +1141,8 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
         print(f"The other exchange's quarter and half markets were not read ({type(e).__name__}: {e})", file=sys.stderr)
     out = []
 
-    def slip(code, g, ls, r, shape, player, who):
+    def slip(code, g, ls, k, shape, player, who, over):
+        r = q1_r(T, k, ls, over)   # at these two legs' lines (the even-money r moved by the file's slopes)
         j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
         return {"key": ",".join(L["id"] + ("" if L["yes"] else ":n") for L in ls), "tier": 1, "player": player, "id": f"{code}:{who}",
                 "team": who, "starts": g["starts"], "legs": [dict(L) for L in ls], "label": " · ".join(L["text"] for L in ls), "r": r, "j": j,
@@ -1157,7 +1173,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
                         if kd not in legs:
                             legs[kd] = q1_options(a, kd, t, them, g, o, books, over)
                     if legs[x] and legs[y]:
-                        mine.append(slip(code, g, [legs[x][0], legs[y][0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}", t))
+                        mine.append(slip(code, g, [legs[x][0], legs[y][0]], f"{x}+{y}", f"{x}+{y}", f"{t} vs {them}", t, over))
         for over in (True, False):
             for x, y in tot_pairs:
                 for t in (teams if x in NFL_Q1_POINTS or y in NFL_Q1_POINTS else (None,)):
@@ -1165,7 +1181,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
                     lx = q1_options(a, x, t, them, g, o, books, over)
                     ly = q1_options(a, y, t, them, g, o, books, over)
                     if lx and ly:
-                        mine.append(slip(code, g, [lx[0], ly[0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game"))
+                        mine.append(slip(code, g, [lx[0], ly[0]], f"{x}+{y}", f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game", over))
         mine.sort(key=lambda c: -c["j"] * c["legs_x"])
         out += mine if getattr(a, "q1_all", False) else mine[:NFL_Q1_PER_GAME]   # q1_again: every slip, to find its own
     # soonest game first; within a game, the most lift over unrelated legs first
@@ -1190,6 +1206,7 @@ def q1_again(c, a, rows=None, other_rows=None, books=None):
     for L, N in zip(c["legs"], hit["legs"]):
         L.update(p=N["p"], fair=N["fair"], width=N["width"], src=N["src"], read_at=time.time())
     ps = [L["p"] for L in c["legs"]]
+    c["r"] = hit["r"]   # the r at its legs' lines now (q1_r)
     c["j"] = sgp.joint(c["r"], *ps)
     c.update(devig_r=sgp.devig_r(c["j"], *ps), legs_x=1 / math.prod(ps), rough=hit["rough"])
     return None

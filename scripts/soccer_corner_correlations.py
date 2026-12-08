@@ -17,7 +17,7 @@ Correlations (public/data/soccer_corner_correlations.json), by the
 favourite's win chance: for each pair of legs the board puts on a slip, the
 copula correlation r of their hit / miss record (the r at which a Gaussian
 copula with the legs' own hit rates gives the share of matches where both
-hit). Corner legs are measured at the line nearest 50/50 for that strength
+hit; copula_r). Corner legs are measured at the line nearest 50/50 for that strength
 of favourite and at the lines one corner either side, and averaged: r says
 how the legs move together, not where the lines sit, so the board applies
 it to each leg's real price on whatever line it is. "check" is how far the
@@ -47,7 +47,7 @@ import urllib.request
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
-import sgp  # noqa: E402  joint, devig_r
+import sgp  # noqa: E402  joint
 
 MATCHES = os.path.join(ROOT, "public", "data", "soccer_matches.json")
 OUT = os.path.join(ROOT, "public", "data", "soccer_corner_correlations.json")
@@ -242,9 +242,25 @@ def fetch(first, last):
                 tot = sum(1 / x for x in o)
                 ph, pa = 1 / o[0] / tot, 1 / o[2] / tot
                 rows.append([round(ph, 4), hg, ag, hc, ac] if ph >= pa else [round(pa, 4), ag, hg, ac, hc])
+    if len(rows) < 1000:   # football-data down: keep the matches already on disk
+        sys.exit(f"Only {len(rows)} matches read from football-data.co.uk; refusing to overwrite {MATCHES}.")
     json.dump({"source": "football-data.co.uk", "leagues": LEAGUES, "seasons": [first, last],
                "rows": rows}, open(MATCHES, "w"), separators=(",", ":"))
     print(f"{len(rows)} matches -> {MATCHES}")
+
+
+def copula_r(j, a, b):
+    """The Gaussian-copula r at which two legs with hit rates a and b hit together j of the time: the r the board's
+    copula (price.tri_joint, quad_joint) takes. Before 12-8 this file measured sgp.devig_r, the devig tool's Frechet
+    scale (about two thirds of the copula r), and fed it to the copula, so "scale" made up the gap (1.04 to 1.14). On
+    the copula r scale came to 1.00 to 1.03 and the worst line's miss fell from 10.9% to 6.9% (Max, 12-8: "Soccer - fix")."""
+    if not (0 < a < 1 and 0 < b < 1):
+        return 0.0
+    lo, hi = -0.95, 0.95
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sgp.joint(mid, a, b) < j else (lo, mid)
+    return (lo + hi) / 2
 
 
 def measure(M, say=print):
@@ -264,7 +280,7 @@ def measure(M, say=print):
         fo = lambda L: (lambda m: m[3] > L)     # noqa: E731
         do = lambda L: (lambda m: m[4] > L)     # noqa: E731
         du = lambda L: (lambda m: m[4] < L)     # noqa: E731
-        r2 = lambda f, g: sgp.devig_r(rate(xs, lambda m: f(m) and g(m)), rate(xs, f), rate(xs, g))   # noqa: E731
+        r2 = lambda f, g: copula_r(rate(xs, lambda m: f(m) and g(m)), rate(xs, f), rate(xs, g))   # noqa: E731
         avg = lambda v: sum(v) / len(v)   # noqa: E731
         r = {"fw_fu": avg([r2(E["fw"], fu(L)) for L in fl]), "fw_do": avg([r2(E["fw"], do(L)) for L in dl]),
              "fu_do": avg([r2(fu(a), do(b)) for a in fl for b in dl]),

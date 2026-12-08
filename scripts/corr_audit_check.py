@@ -74,5 +74,20 @@ ok(near(scan.cfb_rho(5), 0.05) and near(scan.cfb_rho(-5), 0.05), "CFB: 0.05 up t
 ok(near(scan.cfb_rho(28), 0.33) and near(scan.cfb_rho(60), 0.60), "CFB: 0.33 at 28, 0.60 past 42")
 ok(all(scan.cfb_rho(x) <= scan.cfb_rho(x + 1) + 1e-12 for x in range(0, 60)), "CFB: never falls as the spread grows")
 
+# NFL quarters and halves: r at the legs' own lines (scan_kalshi.q1_r)
+T = {"pairs": {"ftd+h1tt": 0.564, "q1win+ftd": 0.8}, "slopes": {"ftd+h1tt": [0.0, 0.145]}}
+ftd, tt = {"p": 0.45}, {"p": 0.5}
+ok(near(scan_kalshi.q1_r(T, "ftd+h1tt", [ftd, tt]), 0.564, 1e-9), "quarters: a 1H team total at even money keeps the pair's r")
+lo, hi = scan_kalshi.q1_r(T, "ftd+h1tt", [ftd, {"p": 0.37}]), scan_kalshi.q1_r(T, "ftd+h1tt", [ftd, {"p": 0.76}])
+ok(lo < 0.564 < hi and near(hi, round(0.564 + 0.145 * scan.sgp.nppf(0.76), 3), 1e-9), "quarters: a high team total lowers r, a low one raises it")
+ok(near(scan_kalshi.q1_r(T, "ftd+h1tt", [ftd, {"p": 0.24}], over=False), hi, 1e-9), "quarters: an Under at 24% is the Over at 76%")
+ok(scan_kalshi.q1_r(T, "q1win+ftd", [ftd, ftd]) == 0.8, "quarters: a pair with no line keeps its r")
+
+# Soccer corners: the copula r the board's copula takes (soccer_corner_correlations.copula_r)
+sys.path.insert(0, HERE)
+import soccer_corner_correlations as SC  # noqa: E402
+rr = SC.copula_r(scan.sgp.joint(0.3, 0.4, 0.55), 0.4, 0.55)
+ok(near(rr, 0.3, 1e-6), "soccer: copula_r gives back the r of a copula joint")
+
 print("ALL CORR AUDIT CHECKS PASS" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

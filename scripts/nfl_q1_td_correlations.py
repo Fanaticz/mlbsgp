@@ -25,7 +25,7 @@ offensive yards and field goals. Every pair is fitted (PAIRS); the board asks th
 number in nflverse, so the rows are grouped by the closing spread and the closing total (3-point bands of each), and
 within a group a spread or points leg is cut at the half-point line nearest even money there (the line the board
 reads a leg at). r solves the same sum over the groups. These are in `pairs` ("q1win+ftd" is about the `r` above,
-whose bands are the spread's alone).
+whose bands are the spread's alone). A leg the board takes off even money moves r: `slopes` (see slopes()).
 
 A first-quarter tie loses the winner leg. A defensive or return touchdown counts as its team's first touchdown,
 as both books settle it. A game with no touchdown loses the touchdown leg.
@@ -202,10 +202,10 @@ PAIRS = tuple((x, y) for i, x in enumerate(TEAM_KINDS) for y in TEAM_KINDS[i + 1
 _LEG_CACHE, _GROUPS = {}, {}   # (a group, a kind) -> its legs; the rows -> their groups: across the pairs
 
 
-def half_fit(rows: list[dict], x: str, y: str) -> dict | None:
+def half_fit(rows: list[dict], x: str, y: str, tx: float = 0.5, ty: float = 0.5) -> dict | None:
     """A pair's r (see the top): groups of the closing spread and total; a spread or points leg cut at each group's
-    half-point line nearest even money; a winner (> 0: a tie loses) and the first touchdown as they are. x, y: LEGS'
-    keys, or the row's own fields ("pts", "margin", "ftd")."""
+    half-point line nearest even money (tx, ty: nearest that chance of the Over instead); a winner (> 0: a tie loses)
+    and the first touchdown as they are. x, y: LEGS' keys, or the row's own fields ("pts", "margin", "ftd")."""
     if id(rows) not in _GROUPS:
         groups = {}
         for r in rows:
@@ -214,26 +214,26 @@ def half_fit(rows: list[dict], x: str, y: str) -> dict | None:
         _GROUPS[id(rows)] = (rows, groups)   # rows kept, so its id is not reused
     groups = _GROUPS[id(rows)][1]
 
-    def legs(g, k):
-        key = (id(g), k)
+    def legs(g, k, t):
+        key = (id(g), k, t)
         if key not in _LEG_CACHE:
-            _LEG_CACHE[key] = (g, _legs(g, k))   # g kept, so its id is not reused
+            _LEG_CACHE[key] = (g, _legs(g, k, t))   # g kept, so its id is not reused
         return _LEG_CACHE[key][1]
 
-    def _legs(g, k):
+    def _legs(g, k, t):
         field, how = LEGS.get(k, (k, "as is" if k == "ftd" else "cut"))
         if how == "as is":
             return [bool(r[field]) for r in g]
         if how == "win":
             return [r[field] > 0 for r in g]
         v = [r[field] for r in g]
-        line = min({int(t) - 0.5 for t in v} | {int(t) + 0.5 for t in v}, key=lambda L: abs(sum(t > L for t in v) / len(v) - 0.5))
-        return [t > line for t in v]
+        line = min({int(u) - 0.5 for u in v} | {int(u) + 0.5 for u in v}, key=lambda L: abs(sum(u > L for u in v) / len(v) - t))
+        return [u > line for u in v]
     ab, both, n = [], 0, 0
     for g in groups.values():
         if len(g) < 30:
             continue
-        a_, b_ = legs(g, x), legs(g, y)
+        a_, b_ = legs(g, x, tx), legs(g, y, ty)
         pa, pb = sum(a_) / len(g), sum(b_) / len(g)
         if not (0 < pa < 1 and 0 < pb < 1):
             continue
@@ -246,7 +246,49 @@ def half_fit(rows: list[dict], x: str, y: str) -> dict | None:
     for _ in range(40):
         mid = (lo + hi) / 2
         lo, hi = (mid, hi) if sum(k * sgp.joint(mid, p, q) for k, p, q in ab) < both else (lo, mid)
-    return {"r": round((lo + hi) / 2, 3), "rows": n, "groups": len(ab)}
+    return {"r": round((lo + hi) / 2, 3), "rows": n, "groups": len(ab),
+            "a": round(sum(k * p for k, p, _ in ab) / n, 4), "b": round(sum(k * q for k, _, q in ab) / n, 4)}
+
+
+CUTS = (0.3, 0.4, 0.5, 0.6, 0.7)   # the board takes a spread or points leg from 30% to 70% (scan_kalshi.NFL_Q1_BAND)
+
+
+def is_cut(k: str) -> bool:
+    return LEGS.get(k, (k, "cut"))[1] == "cut"
+
+
+def slopes(rows: list[dict], x: str, y: str) -> list[float] | None:
+    """How a pair's r moves with where its spread or points legs are cut (Max, 12-8, on the audit's finding that first
+    TD + 1H team total is 0.50 at a 14.5 line and 0.73 at 6.5: "Quarters - yes. Do it."). r is fitted with each such
+    leg cut nearest 30, 40, 50, 60 and 70% Over, and r = r at even money + bx z(x) + by z(y) is fitted to those by least
+    squares, z the normal quantile of the leg's Over chance (0 for a winner or the first touchdown, which have no
+    line). On 2016-22 against 2023-26 this put the 74 pairs with a line within 1.5% of the joint hits, where the one r
+    was 2.0% off (first TD + 1H team total 0.7% against 2.7%). [bx, by], or None for a pair with no line."""
+    cx, cy = is_cut(x), is_cut(y)
+    if not (cx or cy):
+        return None
+    pts = []
+    for tx in CUTS if cx else (0.5,):
+        for ty in CUTS if cy else (0.5,):
+            f = half_fit(rows, x, y, tx, ty)
+            if f and 0 < f["a"] < 1 and 0 < f["b"] < 1:
+                pts.append(([1.0] + ([sgp.nppf(f["a"])] if cx else []) + ([sgp.nppf(f["b"])] if cy else []), f["r"]))
+    k = len(pts[0][0]) if pts else 0
+    if len(pts) < k + 2:
+        return None
+    # least squares: (X'X) beta = X'r, k of 2 or 3
+    xtx = [[sum(p[0][i] * p[0][j] for p in pts) for j in range(k)] for i in range(k)]
+    xtr = [sum(p[0][i] * p[1] for p in pts) for i in range(k)]
+    for i in range(k):   # Gauss-Jordan
+        piv = xtx[i][i] or 1e-12
+        for j in range(k):
+            if j != i:
+                f_ = xtx[j][i] / piv
+                xtx[j] = [u - f_ * v for u, v in zip(xtx[j], xtx[i])]
+                xtr[j] -= f_ * xtr[i]
+    beta = [xtr[i] / (xtx[i][i] or 1e-12) for i in range(k)]
+    b = beta[1:]
+    return [round(b.pop(0), 3) if cx else 0.0, round(b.pop(0), 3) if cy else 0.0]
 
 
 def main() -> None:
@@ -300,6 +342,8 @@ def main() -> None:
         # every pair the 1Q / 1H board (scan_kalshi.nflq1_candidates) asks, each the same team's legs
         "pairs": {k: f["r"] for k, f in fits.items() if f},
         "pair_fits": fits,
+        # r at the legs' own lines: r + bx z(x's Over chance) + by z(y's), the board's (scan_kalshi.q1_r)
+        "slopes": {k: v for k, v in ((f"{x}+{y}", slopes(rows, x, y)) for x, y in PAIRS if fits.get(f"{x}+{y}")) if v},
         "q1_tie": round(sum(1 for g in games if g["h1"] == g["a1"]) / len(games), 3),
         "no_td": round(sum(1 for g in games if g["first"] is None) / len(games), 4),
         "other": {"win_other_first_td": fit(rows, "win", "oftd"), "tie_first_td": fit(rows, "tie", "ftd")},
