@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-08 session (`book.py`: one adapter a book, in place of writing over `scan_kalshi`'s globals)
+
+(Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles";
+"Keep going. Make this flawless and consistent. Not more patchwork".) Polymarket and ProphetX ran Kalshi's slip
+builders by writing over `scan_kalshi`'s module globals, one assignment at a time, in several places. What a book
+must supply to the shared builders is now written down once.
+
+- New `.claude/skills/nba-sgp-fv/book.py`: `HOOKS`, the 14 things that differ by book, each with a line saying what
+  it is and which builders ask for it (`kalshi_props`, `nhl_kalshi_teams`, `nfl_game_rows`, `nfl_on_team`,
+  `nba_game_rows`, `cbb_games`, `cfb_games`, `nfl_q1_rows`, `nfl_q1_other`, `nfl_q1_books`, `stock_other`,
+  `dd_other`, `prop_team`, `book_of_ev`), and `Book(name, **hooks)`. A hook a book leaves out is Kalshi's, read off
+  `scan_kalshi` when it is asked for, so a check that puts a stand-in on `scan_kalshi` still reaches the builders.
+- `scan_kalshi.py`: `BOOK` and `use(b)`; the builders read `BOOK.<hook>` (about 30 places).
+- `scan_polymarket.py`: one `K.use(Book("polymarket", ...))` in `main` in place of its assignments.
+- `scan_prophetx.py`: `px_book(board)` builds its book in one place; each of its four board entries puts it in use.
+- No slip changed: `golden.json` is untouched. No check script was edited.
+- One difference outside real runs: several ProphetX boards run in one process no longer leave the first board's
+  hooks set for the next. A real run is one board a process.
+- Still book-specific inside the shared builders, for the next steps: `"book": "kalshi"` written on built slips and
+  rewritten after by the other scanners; Passer + scorer only where `book_of_ev` is Kalshi; `soccer_candidates` and
+  `nhlline_candidates` reading Kalshi with no hook; each book's own `slip_x` (fees).
+
+**Checked:** by me, `builders_snapshot_check.py` (46 runs, 3,111 slips, no `--update`), `rules_check.py`,
+`kalshi_shard_check.py`, `books_busy_check.py`, `books_ladder_check.py`, `books_cache_check.py`,
+`scan_hold_check.py`, `poly_week_check.py`, `poly_held_check.py`, `requote_price_only_check.py`,
+`book_lists_check.py`, `px_list_check.py`, `kalshi_live_check.py`, `poly_live_check.py`, `leg_refresh_check.py`,
+`leg_fair_check.py`, `nba_unders_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `nhl_tonight_check.py`,
+`bet_poll_check.py`, `poly_history_check.py`, `line_key_check.py`, `nba_feed_check.py`, `nba_builds.py --check`,
+`py_compile`; `kalshi_group_e2e.js`, `kalshi_group_check.js`, `leg_refresh_e2e.js`, `leg_fair_e2e.js`,
+`fetch_pm_check.js`, `poly_adopt_e2e.js`, `kalshi_wife_check.js`, `kalshi_owner_pool_check.js`,
+`nfl_compare_e2e.js`. `bet_refused_check.js` failed once run straight after the others, then passed ten times in a
+row: a timing fault in the check that was seen before this change too, not yet found.
+
+**Not checked:** a live scan on any book.
+
 ## 2026-12-08 session (a dummy leg: Pikkit's parlay is kept as the same-game parlay inside it)
 
 (Max, 12-8, a Novig SGP+ of UGA @ Duke Under 157.5 + Duke U 83.5 with OTT +2.5 beside it: "Map dummy legs to main SGP
