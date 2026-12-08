@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (a book tab on a PC: the list held to a readable width)
+
+(Max, 12-8, circling the gap between a slip's name and its numbers on a wide screen: "still feel like a lot of dead
+space. redesign however fable thinks its best".) A book tab has one price column, so on a 1900px screen the bet sat
+at the left edge and its fair value, price, EV and bet size at the right, with the opened slip's boxes and buttons
+alone in the corner.
+
+- `public/utils/rows.css`: `.onebook`, 761px and wider, holds the list to 1,000px. `public/nba_scan.html`: `#rows`
+  has that class. Compare has four price columns and keeps the full width. The phone is as it was.
+
+**Checked:** `tab_line_cards_check.js`, `compare_switch_check.js`, `flag_carry_check.js`; a picture of the Kalshi
+NHL tab at 1880px.
+
+**Not checked:** Max's own screen.
+
 ## 2026-12-08 session (an opened slip's buttons on a PC at their own width)
 
 (Max, 12-8, on the PC layout pushed an hour before: "that still looks weird. buttons looks odd.") The Bet button and
