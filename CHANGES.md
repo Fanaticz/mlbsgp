@@ -1,5 +1,52 @@
 # Changes
 
+## 2026-12-08 session (ProphetX's game lines read with the key: prophetx.co refusing this server)
+
+(Max, 12-8, Compare's CBB tab, ProphetX at "error": "ProphetX: No slip to ask: ProphetX lists 44 college basketball
+games, and none was found on Novig's CBB board with a tight book on a spread and total both list"; then "do both", to
+reading the lines with the key and to this server stopping when ProphetX refuses it.)
+
+**What happened**: from 11:10:34 UTC on 12-8 prophetx.co answered 403 to every read of a game's markets
+(`/v2/events/<id>/markets`, its public website data) from the Railway server. Its list of games still answered. The
+first "No slip to ask" came three seconds later and every ProphetX CBB pass since said the same (it priced 86 slips at
+10:49). The same read from a cloud session answered 200, with Python's urllib as the scanner sends it: this server's
+address is refused, most likely for `px_list.py` reading about 110 games' markets every minute. The same data feeds
+ProphetX's NFL, NHL, CFB and NBA game lines and its NFL and NHL props, so those were hit too (the NHL "Nothing listed
+yet" on Compare earlier today was probably this, not an empty slate). ProphetX's NBA props come off the Trading API
+with the key and were not.
+
+**Change** (`scan_prophetx.py`):
+- `partner_markets(games)`: each game's lines off the Trading API with the key (`/v4/mm/get_multiple_markets`, 50
+  games a call, `get_all_market=true`), as the NBA props have always been read. `_from_partner(m, comps)` puts a
+  market in the public data's shape the readers already take (`px_nfl_games`, `px_nfl_props`, `px_nhl_props`,
+  `px_nba_games` through it): v4 `selections` grouped a side, `{outcome_id, name, price, strike, strike_id,
+  quantity}`; a ladder's lines under `market_strikes`, `market_lines` or `strikes`. `strike_id` is the public data's
+  `lineID` (what a parlay quote names). A side's team is its `competitor_id`, else its name against the game's teams;
+  a spread side's points its `line`, else the signed number its name ends with; a spread neither gives is not read.
+- `pub_games`: the game list still off the public data; each game's lines with the key, else the public read. The
+  public read stops at its first 403 and makes none for `PUB_BACKOFF_S` (600) after it. Without the key, as before.
+- `unread(games)`: games with no lines read. A ProphetX NHL, CBB, CFB or NFL pass that finds no slip because no game's
+  lines were read now says "ProphetX's lines were not read: it lists N … games, and the lines on none of them could be
+  read (prophetx.co refusing this server, and the key's read giving none)", not "none was found".
+- `px_list.py`: its log line counts each list's games without lines and how the lines were read this time (key,
+  public, refused), and logs the key's answer's field names once ("the key's markets answer: market fields …"), to
+  see that `_from_partner` reads what ProphetX really sends.
+
+**Checked**: `scripts/px_partner_check.py` (new; in `CLAUDE.md`): prophetx.co's public data on one college basketball,
+one NFL and one NHL game (read 12-8 from a cloud session, trimmed: `scripts/fixtures/px_partner/public.json`), each
+market written again in the Trading API's documented shape, with and without `competitor_id` and a side's `line`;
+every reader gives the same rows, tickers, quote ids and bid / ask as off the public data. `pub_games` stubbed: one
+keyed call for two games, the public read only where the key has nothing, stopped at its first 403 and paused, read
+again after, the public read alone without a key. Also `py_compile`; `scope_check`, `px_list_check`,
+`book_lists_check`, `builders_snapshot_check`, `line_key_check`, `nfl_versus_check`, `nfl_q1_check`,
+`leg_fair_check`, `slip_rank_check`, `rules_check`, `requote_price_only_check`; `leg_fair_e2e`, `nfl_compare_e2e`,
+`kalshi_group_e2e`: all PASS.
+**Not checked**: the Trading API's real answer for game lines (no ProphetX key here). The check holds the shape the
+docs give; a game-line spread there may be laid out otherwise. If `_from_partner` can't read it, a game falls back to
+the public read (still refused) and the pass says the lines were not read: no wrong price, no slips. The px-list log's
+"the key's markets answer" line after the deploy shows the real field names. Whether prophetx.co lifts the block now
+that this server reads it at most once each 10 minutes is not known.
+
 ## 2026-12-08 session (NBA pairs, NBA three legs and NHL teammates on the shared builders; no slip changes)
 
 (Max, 12-8: "Yes. One app. One rule"; "keep going on original ask".) The last builds where Novig or ProphetX ran a
