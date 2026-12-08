@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-08 session (a name search shows everything of that name; a card's Rescan prices the whole card)
+
+(Max, 12-8, with a picture of "cam spencer" typed and nothing listed but "1 player below min EV hidden": "a search
+should show all legs, regardless of min EV in box. and a rescan should scan the whole player.")
+
+- `public/nba_scan.html`, `public/best.html` (the four book tabs and Compare): `SEARCHING()`. With a name in the
+  filter, the cards with no slip at Min EV are listed and every card's slips under Min EV are unfolded (dimmed, as
+  when shown by hand). The "N below min EV hidden · Show" line is not drawn then: nothing is hidden.
+- The card's Rescan priced only the slips at Min EV. It now prices every slip of the card: `pcChev(card, top, every)`
+  on the tabs (`pcRe` gets `every`), `rsBtn(n, d.slips.concat(d.below))` on Compare.
+
+**Checked:** in Chromium on a made-up Novig board: a card of 2 slips at Min EV and 5 under it lists 7 with its name
+typed, and its Rescan carries 7 keys (was 2). `tab_line_cards_check`, `flag_carry_check`, `compare_switch_check`,
+`compare_unders_check`, `compare_line_cap_check`, `nfl_compare_e2e`, `bet_refused_check`.
+**Not checked:** Compare measured the same way; a real Rescan of a whole card against the live books (more slips a
+press means more quotes asked).
+
 ## 2026-12-08 session (the "Hide placed bets" box says what it does: "Hide my bet marks")
 
 (Max, 12-8, with a picture of a slip he had bet showing no green: "make this the green if i already bet. hard to tell i
