@@ -2401,162 +2401,12 @@ def _team(s):
     return " ".join({"st": "state", "u": "university"}.get(w, w) for w in s.split())
 
 
-def _same(a, b):
-    import difflib
-    a, b = _team(a), _team(b)
-    return 1.0 if a == b else difflib.SequenceMatcher(None, a, b).ratio()
-
-
-CBB_OTHER = 0.4       # with one team the same on both sites, the other's two spellings are at least this alike
-
-
-def cbb_pairs(games, nv):
-    """Each Kalshi college basketball game with its game on Novig: [(code, game)], the game given
-    "nv" (Novig's event) and "name" ({Kalshi's team name: Novig's}). The same game starts within
-    45 minutes on both sites, has one team spelt the same on both (its code, or its name once
-    "St." is written out) and the other at least CBB_OTHER alike, whichever site lists it first:
-    Kalshi's SLUUSF is Novig's "USF @ SLU". The two codes run together are never compared as one
-    word: UWFLFSU (West Florida at Florida St.) is 0.62 like USFSLU and was taken for that game,
-    its Florida St. spread priced as Saint Louis's. A game with two candidates as good as each
-    other, or a Novig game two Kalshi games claim equally, is left out."""
-    like = lambda x, y: difflib.SequenceMatcher(None, x.upper(), y.upper()).ratio()   # noqa: E731
-
-    def same(k, x):   # k: Kalshi's (code, name or None); x: Novig's code or name
-        if k[0].upper() == x.upper() or (k[1] and _team(k[1]) == _team(x)):
-            return 1.0
-        return 0.8 * max(like(k[0], x), _same(k[1], x) if k[1] else 0)
-    found = []
-    for code, g in games.items():
-        if not g["spread"] or not g["total"]:
-            continue
-        ks = sorted(g.get("teams") or {(r["abbr"], r["team"]) for r in g["spread"]})   # "teams": both, where the site names them (Polymarket)
-        letters = re.sub(r"^\d{2}[A-Z]{3}\d{2}", "", code)
-        if len(ks) == 1:   # only one team's spreads are open: the other's code is the rest of the game's
-            a = ks[0][0]
-            rest = letters[len(a):] if letters.startswith(a) else letters[:-len(a)] if letters.endswith(a) else ""
-            if not rest:
-                continue
-            ks.append((rest, None))
-        if len(ks) != 2:
-            continue
-        for e in nv.values():
-            if len(e["teams"]) != 2 or not e["desc"] or abs(e["starts"] - g["starts"]) > 45 * 60e3:
-                continue
-            x, y = sorted(e["teams"])
-            for n0, n1 in ((x, y), (y, x)):
-                s0, s1 = same(ks[0], n0), same(ks[1], n1)
-                if max(s0, s1) == 1.0 and min(s0, s1) >= 0.8 * CBB_OTHER:
-                    found.append((s0 + s1, code, id(e), e, {k[1]: n for k, n in ((ks[0], n0), (ks[1], n1)) if k[1]}))
-    best = {}   # (Kalshi game, Novig event) -> its better way round
-    for f in found:
-        if f[0] > best.get((f[1], f[2]), (0,))[0]:
-            best[(f[1], f[2])] = f
-    out = []
-    for (code, ev), f in best.items():   # the clear best for its Kalshi game and for its Novig game
-        if all(o[0] < f[0] for k, o in best.items() if k != (code, ev) and (k[0] == code or k[1] == ev)):
-            out.append((code, dict(games[code], nv=f[3], name=f[4])))
-    return out
-
-
-def cbb_games(a):
-    """Kalshi's open college basketball spreads and totals on games that have not started: {game
-    code: {"starts", "spread": [{"line", "ticker", "event", "team", "abbr"}], "total": [{"line",
-    "ticker", "event"}]}}. A spread row is "team wins by over line". scan_polymarket.py puts
-    Polymarket's markets in this shape in its place."""
-    now, games = time.time() * 1000, {}
-    for kind, series in (("spread", "KXNCAAMBSPREAD"), ("total", "KXNCAAMBTOTAL")):
-        for m in _markets(series):
-            try:
-                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
-                line = float(m["floor_strike"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if starts <= now or (a.before and starts >= a.before):
-                continue
-            g = games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts, "spread": [], "total": []})
-            row = {"line": line, "ticker": m["ticker"], "event": m["event_ticker"]}
-            if kind == "spread":
-                t, ab = re.match(r"(.+) wins by over", m.get("title") or ""), re.match(r"([A-Z]+)\d+$", m["ticker"].rsplit("-", 1)[-1])
-                if not t or not ab:
-                    continue
-                row["team"], row["abbr"] = t.group(1).strip(), ab.group(1)
-            g[kind].append(row)
-    return games
-
-
-def cbb_candidates(a):
-    """College basketball: a game's spread with its total, the two pairings
-    that go together in the box scores (cbb_line_correlations.json, by size of
-    spread). Kalshi lists "X wins by over 7.5" and "Over 150.5": the favourite
-    covering and the Over are Yes legs, the underdog covering and the Under
-    are No legs on those same markets. Fair values are Novig's books on the
-    same lines; a game Novig doesn't list, or whose teams can't be matched
-    (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
-    shapes = json.load(open(scan.CBB_LINES))
-    games = cbb_games(a)
-    nv, fv_at = {}, time.time()   # fv_at: when the fair values were read, here; kept on each row (place holds a bet to HELD_S of it)
-    for m in novig.catalog({"league": "NCAAB", "marketType": "SPREAD,TOTAL", "eventStatus": "OPEN_PREGAME"}):
-        t = scan.two_way(m)
-        if not t or t["spread"] > a.max_spread + 1e-9:
-            continue
-        e = nv.setdefault(m["eventId"], {"starts": m["startsTs"], "spread": {}, "total": {}, "teams": set(), "desc": ""})
-        if m["marketType"] == "TOTAL":
-            e["total"][t["strike"]] = t
-            e["desc"] = t["desc"].split(" t")[0]
-        else:
-            for i, n in enumerate(t["names"]):
-                x = re.match(r"(.+) ([+-]\d+(?:\.\d+)?)$", n)
-                if x:
-                    e["teams"].add(x.group(1))
-                    e["spread"][(x.group(1), float(x.group(2)))] = (t["p"][i], t["spread"], t["ids"][i])
-    out = []
-    for code, g in cbb_pairs(games, nv):
-        e, name = g["nv"], g["name"]
-        n = sorted(e["teams"])
-        g["spread"] = [r for r in g["spread"] if r["team"] in name]
-        # the spread leg: "X wins by over L" is Novig's "X -L"; nearest even money on a book both list
-        sp = [(r, e["spread"][(name[r["team"]], -r["line"])]) for r in g["spread"] if (name[r["team"]], -r["line"]) in e["spread"]]
-        to = [(r, e["total"][r["line"]]) for r in g["total"] if r["line"] in e["total"]]
-        if not sp or not to:
-            continue
-        ks, (pf, ws, nv_fav) = min(sp, key=lambda x: abs(x[1][0] - 0.5))
-        kt_, t = min(to, key=lambda x: abs(x[1]["p"][0] - 0.5))
-        po, wt = t["p"][0], t["spread"]
-        if not (a.lo <= pf <= a.hi and a.lo <= po <= a.hi):
-            continue
-        r = scan.cbb_r(shapes, "fav_cover+over", ks["line"])["r"]
-        fav, dog = name[ks["team"]], next(x for x in n if x != name[ks["team"]])
-        # The underdog and the Under at their own worst-case devig off Novig's book, as the Novig CBB board prices
-        # them, not 1 - the favourite / the Over (12-5: "I want everything to be the same")
-        pd = e["spread"].get((dog, ks["line"]), (None,))[0]
-        pd = min(pd, 1 - pf) if pd is not None else 1 - pf
-        legs = {"fav": {"stat": "cover", "side": "over", "yes": True, "p": pf, "text": f"{fav} -{ks['line']:g}"},
-                "dog": {"stat": "cover", "side": "under", "yes": False, "p": pd, "text": f"{dog} +{ks['line']:g}"},
-                "over": {"stat": "over", "side": "over", "yes": True, "p": po, "text": f"Over {kt_['line']:g}"},
-                "under": {"stat": "over", "side": "under", "yes": False, "p": min(t["p"][1], 1 - po), "text": f"Under {kt_['line']:g}"}}
-        nv_dog = e["spread"].get((next(x for x in n if x != name[ks["team"]]), ks["line"]), (0, 0, None))[2]
-        for k, nid in (("fav", nv_fav), ("dog", nv_dog), ("over", t["ids"][0]), ("under", t["ids"][1])):
-            if nid:
-                legs[k]["nv"] = nid
-        for k, L in legs.items():
-            src = ks if k in ("fav", "dog") else kt_
-            L.update(line=src["line"], fair=sgp.american(L["p"]), width=ws if k in ("fav", "dog") else wt,
-                     id=src["ticker"], event=src["event"], src="novig")
-        # fav + over and dog + under share the measured r; the other two pairings have its opposite
-        pairs = (("fav", "over"), ("dog", "under")) if r >= 0 else (("fav", "under"), ("dog", "over"))
-        for x, y in pairs:
-            la, lb, rr = legs[x], legs[y], abs(r)
-            j = sgp.joint(rr, la["p"], lb["p"])
-            out.append({"key": f"{la['id']}:{x},{lb['id']}:{y}", "tier": 1, "player": e["desc"], "id": code,
-                        "team": "CBB", "starts": e["starts"], "legs": [dict(la), dict(lb)], "label": f"{la['text']} · {lb['text']}",
-                        "r": rr, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi",
-                        "event": code, "rough": False, "legs_x": 1 / (la["p"] * lb["p"]), "fv_at": fv_at})
-    out.sort(key=lambda c: (c["starts"], -c["r"]))
-    return (out[:a.max] if a.max else out), {"generated_at": shapes["generated_at"]}
-
-
 CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "tot", "KXNCAAFTEAMTOTAL": "tt",
               "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot"}
+# College basketball's (Max, 12-8: one set of builds for every book; Novig's full CBB board wins): the game, the
+# spread, the total and the first half's spread and total, read as college football's are (cbb_games).
+CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": "tot",
+              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot"}
 CFB_MATCH = 0.6       # a Novig game is a Kalshi game when each of its teams matches at least this well (cfb_same)
 CFB_CLEAR = 0.1       # and no other Kalshi game that day comes within this, on the two teams' average
 
@@ -2571,11 +2421,14 @@ def cfb_same(x, y, code):
     return 1.0 if x == y else 0.8 * difflib.SequenceMatcher(None, x, y).ratio()
 
 
-def cfb_games(a):
+def cfb_games(a, series_of=None):
     """Kalshi's college football games: {game code: {"day" (26DEC05, US Eastern), "teams" {code: name},
-    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place."""
+    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place.
+    series_of: CBB_SERIES for college basketball (cbb_games). A team with no winner market open is named off its
+    spread ("Wisconsin wins by over 8.5 points"); a game with one team known that way, the other is the rest of
+    the game's code (26DEC08PURWIS, WIS: PUR)."""
     games = {}
-    for series, kind in CFB_SERIES.items():
+    for series, kind in (series_of or CFB_SERIES).items():
         for m in _markets(series):
             code = m["event_ticker"].split("-", 1)[1]
             g = games.setdefault(code, {"day": code[:7], "teams": {}, "mk": {}})
@@ -2589,8 +2442,25 @@ def cfb_games(a):
                 line = float(m["floor_strike"])
             except (KeyError, TypeError, ValueError):
                 continue
-            g["mk"][(kind, None if kind.endswith("tot") else re.sub(r"\d+$", "", tail), line)] = row
+            team = None if kind.endswith("tot") else re.sub(r"\d+$", "", tail)
+            if team and team not in g["teams"]:
+                t = re.match(r"(.+?) wins (?:the 1st half )?by over", m.get("title") or "")
+                g["teams"][team] = t.group(1).strip() if t else team
+            g["mk"][(kind, team, line)] = row
+    for code, g in games.items():
+        if len(g["teams"]) == 1:
+            (t,) = g["teams"]
+            letters = code[7:]
+            rest = letters[len(t):] if letters.startswith(t) else letters[:-len(t)] if letters.endswith(t) else ""
+            if rest:
+                g["teams"][rest] = rest
     return games
+
+
+def cbb_games(a):
+    """Kalshi's college basketball games, in cfb_games's shape (CBB_SERIES). scan_polymarket puts Polymarket's
+    in its place (cbb_rows), scan_prophetx ProphetX's (px_cbb_games)."""
+    return cfb_games(a, CBB_SERIES)
 
 
 def cfb_candidates(a, sport="cfb"):
@@ -2603,9 +2473,10 @@ def cfb_candidates(a, sport="cfb"):
     half: a favourite's spread, an Over and a moneyline are Yes legs; the underdog's spread
     is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
     by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name.
-    sport "cbb": the Novig CBB board's slips instead, the same way (scan_prophetx.py's ProphetX CBB board; Max, 12-5:
-    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates."""
-    games = cfb_games(a)
+    sport "cbb": the Novig CBB board's slips instead, the same way, on cbb_games (ProphetX's since 12-5, Max: "Add px
+    for cbb. Same scans"; Kalshi's and Polymarket's since 12-8: one set of builds for every book, Novig's full CBB
+    board winning. Their own CBB board was a game's spread with its total, two pairings a game)."""
+    games = cbb_games(a) if sport == "cbb" else cfb_games(a)
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):
@@ -3353,7 +3224,7 @@ OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and
 
 def kalshi_check(c):
     """Is each leg the market its fair value was read for? A college slip's fair values are Novig's,
-    put on a Kalshi market by matching the two sites' games (cbb_pairs, cfb_candidates), and a wrong
+    put on a Kalshi market by matching the two sites' games (cfb_candidates), and a wrong
     match looks like a slip far above fair: 11-29, "USF +6.5" at 56% was No on "Florida St. wins by
     over 6.5", 1 to 15 cents on Kalshi's own book, shown at +361% and bought. So every leg is read off
     Kalshi again: None when each fair value is within OFF_BOOK of that market's own bid and ask (a
@@ -4802,7 +4673,7 @@ def main():
     def build(b):
         lg = b.league
         return (nhl_all(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline" else nflq1_candidates(b) if lg == "nflq1"
-                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
+                else cfb_candidates(b, "cbb") if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
         a.per, a.max = board_args(a.league).per, board_args(a.league).max

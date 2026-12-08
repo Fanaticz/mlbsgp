@@ -9,7 +9,7 @@
   python3 scan_polymarket.py --league nba3 | nba | nbatri | nbaline | nbastk | nbagame | nbaall   # one builder, or nbaall: the NBA scan, every build
   python3 scan_polymarket.py --league nbastk                          # steals or blocks with another of his stats (the Steals + Blocks board)
   python3 scan_polymarket.py --league nfl | nflline | nfltri | nflall  # NFL: props and stacks, a prop + a game line, three legs, all three
-  python3 scan_polymarket.py --league cbb                             # college basketball: a game's spread with its total
+  python3 scan_polymarket.py --league cbb                             # college basketball: the Novig CBB board's slips (Kalshi's cfb_candidates)
   python3 scan_polymarket.py --league cfb                             # college football: the Novig CFB board's slips (Kalshi's cfb_candidates)
   python3 scan_polymarket.py --json     # one JSON event per line (server.js: the Polymarket NBA tab)
   python3 scan_polymarket.py --requote  # the one slip given as JSON on stdin, priced again (the page's refresh)
@@ -37,18 +37,19 @@ inside Polymarket's own bid and ask.
 
 NFL and college basketball (Max, 12-1: add NFL and CBB to Polymarket) are the Kalshi
 boards' own slips too (scan_kalshi.nfl_candidates, nflline_candidates,
-nfltri_candidates, cbb_candidates), built from Polymarket's markets put in the shape
-those read Kalshi's in (poly_props, nfl_line_rows, cbb_rows). Polymarket lists the ten
+nfltri_candidates), built from Polymarket's markets put in the shape
+those read Kalshi's in (poly_props, nfl_line_rows). Polymarket lists the ten
 NFL props Kalshi does (scrimmage yards is rush + receiving yards) and the same game
 lines; college games have a spread, a total and no props. A market has a long side
 and a short one, and a combo leg buys or sells it: an Under, "no touchdown" and the
 other team covering are sell legs (SIDE_SELL), where Kalshi takes No. Polymarket lists
 one market a spread ("KC +3.5" or "KC -3.5"), so "LAR -3.5" is a sell of "KC +3.5".
 An NFL leg is priced like an NBA one (the tighter of Novig's book and Polymarket's
-own); a college leg off Novig's book on the same line, its game found on Novig by
-scan_kalshi.cbb_pairs and each leg checked against Polymarket's own book before a
-price is asked (poly_check). College football (Max, 12-4: "Add cfb everywhere") is the
-same: Kalshi's cfb_candidates on Polymarket's games (cfb_rows).
+own); a college leg off Novig's book on the same line, each leg checked against
+Polymarket's own book before a price is asked (poly_check). College football (Max,
+12-4: "Add cfb everywhere") and, since 12-8, college basketball are Kalshi's
+cfb_candidates on Polymarket's games (cfb_rows, cbb_rows): the Novig CFB and CBB
+boards' slips, one set of builds for every book.
 
 Price: a combo here is an instrument with its own order book, and a request for quote
 is how a price is asked. For each slip: create the combo (POST /v1/combos, every leg
@@ -127,7 +128,11 @@ NFL_CODE = {"WAS": "WSH"}   # Polymarket's team code -> Novig's and the data's
 _KEY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_key.json")))
 NBA_LINES = _KEY["books"]["polymarket"]
 NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupper() and a != c}
-CBB_LINES = {"basketball_team_full_game_spread": "spread", "basketball_team_full_game_total": "total"}
+# College basketball: the kinds scan_kalshi.cfb_candidates asks for Novig's CBB board (Max, 12-8: one set of builds for every
+# book), under the NBA's market names. It was the spread and total alone (cbb_candidates' two pairings).
+CBB_LINES = {"basketball_team_full_game_winner": "ml", "basketball_team_full_game_spread": "cover",
+             "basketball_team_full_game_total": "tot", "basketball_team_total_points": "tt",
+             "basketball_team_first_half_spread": "h1cover", "basketball_team_first_half_total": "h1tot"}
 AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400}   # games starting within this are read (a college basketball slate is 100+ games a day)
 # CFB: the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the way up"). It was 8 days.
 COLLEGE = ("cbb", "cfb")   # boards whose legs keep Novig's fair value, checked against Polymarket's own book (poly_check)
@@ -486,36 +491,6 @@ def poly_q1_rows(a):
     return games
 
 
-def cbb_rows(a):
-    """Polymarket's college basketball spreads and totals in the shape of scan_kalshi.cbb_games, each game
-    with "teams", its two as (code, name) for cbb_pairs to find the game on Novig. A spread row is "team wins
-    by over line", as nfl_line_rows makes one."""
-    games = {}
-    for starts, slug, e in events("cbb", a.before):
-        teams = {t.get("id"): (_code("cbb", t), t.get("name") or "") for t in e.get("teams") or []}
-        if len(teams) != 2 or not all(c and n for c, n in teams.values()):
-            continue
-        g = {"starts": starts, "spread": [], "total": [], "teams": sorted(teams.values())}
-        for m in e.get("markets") or []:
-            kind = CBB_LINES.get(m.get("sportsMarketType"))
-            if not kind or not _open(m):
-                continue
-            try:
-                line = float(m["line"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if kind == "total":
-                g["total"].append(_row(m, slug, line))
-                continue
-            lt = _long(m, teams)
-            if lt and line:
-                abbr, name = teams[lt[0] if line < 0 else lt[1]]
-                g["spread"].append(_row(m, slug, abs(line), line > 0, team=name, abbr=abbr))
-        games[slug] = g
-    SEEN["cbb"] = len(games)
-    return games
-
-
 # College football (Max, 12-4: "Add cfb everywhere"): the kinds scan_kalshi.cfb_candidates asks, off the NFL's market types.
 # A team's first-half total and the first-half winner are left out: Kalshi's college board asks neither (the winner has a draw).
 CFB_LINES = {"football_team_full_game_winner": "ml", "football_team_full_game_spread": "cover",
@@ -523,21 +498,22 @@ CFB_LINES = {"football_team_full_game_winner": "ml", "football_team_full_game_sp
              "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1tot"}
 
 
-def cfb_rows(a):
-    """Polymarket's college football games in the shape of scan_kalshi.cfb_games: {slug: {"day" (US Eastern),
+def cfb_rows(a, league="cfb"):
+    """Polymarket's college football games (league "cbb": its college basketball games, CBB_LINES) in the shape of scan_kalshi.cfb_games: {slug: {"day" (US Eastern),
     "teams" {code: name}, "mk" {(kind, team code, line): {"ticker", "event"}}}}. Kalshi's rows are "X wins",
     "X wins by over 7.5", "Over 50.5", "X over 24.5": Polymarket's winner market is a row for each team, and a
     spread "X +7.5" is the row "the other team wins by over 7.5" on the market's short side (_row, inv), as
     nfl_line_rows makes them. The college board's fair values are Novig's, so no book is read here."""
     games = {}
-    for starts, slug, e in events("cfb", a.before):
-        teams = {t.get("id"): (_code("cfb", t), t.get("name") or "") for t in e.get("teams") or []}
+    kinds = CBB_LINES if league == "cbb" else CFB_LINES
+    for starts, slug, e in events(league, a.before):
+        teams = {t.get("id"): (_code(league, t), t.get("name") or "") for t in e.get("teams") or []}
         if len(teams) != 2 or not all(c and n for c, n in teams.values()):
             continue
         day = time.strftime("%y%b%d", time.gmtime(starts / 1000 - 5 * 3600)).upper()
         g = {"day": day, "starts": starts, "teams": dict(teams.values()), "mk": {}}
         for m in e.get("markets") or []:
-            kind, md = CFB_LINES.get(m.get("sportsMarketType")), m.get("metadata") or {}
+            kind, md = kinds.get(m.get("sportsMarketType")), m.get("metadata") or {}
             if not kind or not _open(m):
                 continue
             try:
@@ -560,8 +536,13 @@ def cfb_rows(a):
             else:
                 g["mk"][(kind, None, line)] = row()
         games[slug] = g
-    SEEN["cfb"] = len(games)
+    SEEN[league] = len(games)
     return games
+
+
+def cbb_rows(a):
+    """Polymarket's college basketball games, as cfb_rows reads its college football ones."""
+    return cfb_rows(a, "cbb")
 
 
 DUST = 10.0   # an order under this many shares is not a quote (book)
@@ -1824,7 +1805,7 @@ def main():
     K.PROP_TEAM = lambda t: NBA_CODE.get(t, t)
     K.BOOK_OF_EV = "polymarket"   # its own record of what each slip paid (nba_builds.save_ev)
     one = a.league in K.ONE_BOARD
-    build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "nflq1": K.nflq1_candidates, "cbb": K.cbb_candidates, "cfb": K.cfb_candidates,
+    build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "nflq1": K.nflq1_candidates, "cbb": lambda b: K.cfb_candidates(b, "cbb"), "cfb": K.cfb_candidates,
              "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}
     import copy
     group = a.league in GROUPS
@@ -1860,9 +1841,9 @@ def main():
         if a.json:
             print(json.dumps(e), flush=True)
     if not cands and not a.dry and a.json and sport == "cbb":
-        raise SystemExit("Nothing listed yet: Polymarket lists no college basketball game starting in the next 36 hours with an open spread and total."
+        raise SystemExit("Nothing listed yet: Polymarket lists no college basketball game starting in the next 36 hours with open lines."
                          if not SEEN.get("cbb") else
-                         f"No slip to ask: Polymarket lists spreads and totals on {SEEN['cbb']} college games starting in the next 36 hours, "
+                         f"No slip to ask: Polymarket lists lines on {SEEN['cbb']} college games starting in the next 36 hours, "
                          "and none was found on Novig with a tight book on a line both list.")
     if not cands and not a.dry and a.json and sport == "cfb":
         raise SystemExit("Nothing listed yet: Polymarket lists no college football game in the next 8 days with open lines."

@@ -318,5 +318,76 @@ ok(any(c.get("ten") for c in px), "ProphetX: 10+ / 10+ built")
 ok(len({c["key"] for c in px}) == len(px), "ProphetX: no slip twice")
 ok((K.kalshi_props, K.BOOK_OF_EV) == was, "ProphetX: the shared module is as it was after the pass")
 
+# ---- College basketball: Novig's full CBB board on Kalshi and Polymarket (cfb_candidates "cbb", 12-8) ----
+import pinnacle  # noqa: E402
+import scan_polymarket as P  # noqa: E402
+CSTART = int((time.time() + 30 * 3600) * 1000)
+CDAY = time.strftime("%y%b%d", time.gmtime(CSTART / 1000 - 5 * 3600)).upper()
+CM, cn = [], [0]
+
+
+def cbm(typ, strike, names, pyes, desc=None, bid=True):
+    cn[0] += 1
+    mid = f"cb{cn[0]}"
+    o = [{"name": names[i], "outcomeId": f"{mid}{'ab'[i]}", "subjectId": ("sP", "sW")[i] if typ in ("MONEY", "SPREAD") else None}
+         for i in (0, 1)]
+    if bid:
+        o[0]["bid"], o[1]["bid"] = {"price": round(pyes - 0.01, 3), "qty": 900}, {"price": round(1 - pyes - 0.01, 3), "qty": 900}
+    return {"marketId": mid, "marketType": typ, "strike": strike, "eventId": "CEV", "startsTs": CSTART, "volume": 9000,
+            "description": desc or f"PUR @ WIS {typ}", "outcomes": o}
+
+
+CM += [cbm("MONEY", 0, ("PUR", "WIS"), 0.34)]
+for ln, pw in ((2.5, 0.57), (4.5, 0.50), (6.5, 0.43)):
+    CM.append(cbm("SPREAD", ln, (f"PUR +{ln:g}", f"WIS -{ln:g}"), 1 - pw))
+for ln, po in ((145.5, 0.62), (149.5, 0.50), (153.5, 0.38)):
+    CM.append(cbm("TOTAL", ln, (f"Over {ln:g}", f"Under {ln:g}"), po, desc=f"PUR @ WIS total {ln:g}"))
+CM += [cbm("SPREAD_1H", 2.5, ("PUR +2.5", "WIS -2.5"), 0.5, bid=False)]
+novig.catalog = lambda q: [m for m in CM if m["marketType"] in q.get("marketType", "").split(",")] if q.get("league") == "NCAAB" else real_cat(q)
+pinnacle.lines = lambda league: [{"start": CSTART / 1000, "away": "PUR", "home": "WIS"}]
+pinnacle.college_match = lambda pin, away, home, start: {"mk": {(1, "spread", None, -2.5): {"home": (0.5, -105), "away": (0.5, -105)}}}
+KM = []
+for ser, tail, ln, title in (("KXNCAAMBGAME", "PUR", None, None), ("KXNCAAMBGAME", "WIS", None, None),
+                             ("KXNCAAMBSPREAD", "WIS3", 2.5, "Wisconsin wins by over 2.5 points"),
+                             ("KXNCAAMBSPREAD", "WIS5", 4.5, "Wisconsin wins by over 4.5 points"),
+                             ("KXNCAAMBTOTAL", "150", 149.5, "Full Game: Over 149.5 points scored"),
+                             ("KXNCAAMB1HSPREAD", "WIS3", 2.5, "Wisconsin wins the 1st half by over 2.5 points")):
+    KM.append({"ser": ser, "ticker": f"{ser}-{CDAY}PURWIS-{tail}", "event_ticker": f"{ser}-{CDAY}PURWIS", "floor_strike": ln, "title": title,
+               "yes_sub_title": {"PUR": "Purdue", "WIS": "Wisconsin"}.get(tail)})
+K._markets = lambda series: [m for m in KM if m["ser"] == series]
+was = (K.cbb_games, K.cfb_games)
+kc, _ = K.cfb_candidates(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, max=0), "cbb")
+kt = {m["ticker"] for m in KM}
+ok(bool(kc), f"Kalshi CBB: Novig's CBB board's slips on Kalshi's lines ({len(kc)})")
+ok(all(L["id"] in kt and L["event"].endswith(CDAY + "PURWIS") for c in kc for L in c["legs"]), "Kalshi CBB: every leg is a Kalshi market of that game")
+ok(all(c["key"] == ",".join(f"{L['id']}:{'yes' if L['yes'] else 'no'}" for L in c["legs"]) and c["book"] == "kalshi" for c in kc),
+   "Kalshi CBB: keyed by ticker and side")
+ok(any(L["stat"] == "cover" and L.get("half") for c in kc for L in c["legs"]), "Kalshi CBB: a first-half spread (KXNCAAMB1HSPREAD), Pinnacle's price")
+ok(all(not (L["stat"] == "cover" and L["team"] == "PUR") or L["yes"] is False for c in kc for L in c["legs"]),
+   "Kalshi CBB: the underdog's spread is No on the favourite's \"wins by over\"")
+KM[:] = [m for m in KM if m["ser"] != "KXNCAAMBGAME"]   # no winner market open: the teams off the spreads and the game's code
+g = K.cbb_games(None)
+ok(g and set(next(iter(g.values()))["teams"]) == {"WIS", "PUR"}, "Kalshi CBB: with no winner market, the teams from the spread and the game code")
+
+
+def pm(slug, typ, line, team=None, long_=None):
+    return {"slug": slug, "sportsMarketType": typ, "line": line, "active": True, "status": "MARKET_STATUS_OPEN", "comboEnabled": True,
+            "metadata": {"teamId": team} if team else {}, "marketSides": [{"long": True, "team": {"id": long_}}] if long_ else []}
+
+
+PT = [{"id": "tP", "displayAbbreviation": "PUR", "name": "Purdue"}, {"id": "tW", "displayAbbreviation": "WIS", "name": "Wisconsin"}]
+PE = {"teams": PT, "markets": [pm("w", "basketball_team_full_game_winner", None, long_="tW"),
+                               pm("s", "basketball_team_full_game_spread", -4.5, long_="tW"),
+                               pm("t", "basketball_team_full_game_total", 149.5),
+                               pm("h", "basketball_team_first_half_spread", -2.5, long_="tW")]}
+P.events = lambda league, before=None, **k: [(CSTART, "cbb-pur-wis", PE)] if league == "cbb" else []
+K.cbb_games = P.cbb_rows
+pc, _ = K.cfb_candidates(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, max=0), "cbb")
+ok(bool(pc) and all(L["event"] == "cbb-pur-wis" and L["id"].rstrip(P.INV) in ("w", "s", "t", "h") for c in pc for L in c["legs"]),
+   f"Polymarket CBB: the same board's slips on Polymarket's markets ({len(pc)})")
+ok(any(L.get("half") for c in pc for L in c["legs"]), "Polymarket CBB: a first-half spread too (it was the spread and total alone)")
+K.cbb_games, K.cfb_games = was
+novig.catalog = real_cat
+
 print("ALL NOVIG SHARED CHECKS PASS" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

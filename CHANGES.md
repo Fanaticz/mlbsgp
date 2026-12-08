@@ -1,5 +1,37 @@
 # Changes
 
+## 2026-12-08 session (college basketball: Novig's full CBB board on Kalshi and Polymarket)
+
+(Max, 12-8: "Go", on moving every board onto the shared code; before it "Make everything consistent", and Novig's full
+board wins for CBB.)
+
+Kalshi's and Polymarket's CBB boards built their own slips: a game's spread with its total, two pairings a game
+(`scan_kalshi.cbb_candidates`). ProphetX already asked the Novig CBB board's slips (`cfb_candidates(a, "cbb")`).
+Now all three do, so CBB is one set of builds on every book: spread + total, team totals and the first half where
+Pinnacle prices them, on the lines each book lists.
+
+- `scan_kalshi.py`: new `CBB_SERIES` (KXNCAAMBGAME, SPREAD, TOTAL, 1HSPREAD, 1HTOTAL; each checked open on Kalshi
+  12-8 except GAME, which had events but no open market). `cfb_games(a, series_of=None)` reads them; a team with no
+  winner market open is named off its spread's title, and the other team off the rest of the game code.
+  `cbb_games(a)` is now `cfb_games(a, CBB_SERIES)`. `cfb_candidates` reads `cbb_games` for "cbb". The `main`
+  dispatch sends "cbb" to `cfb_candidates(b, "cbb")`. Deleted `cbb_candidates`, `cbb_pairs`, `CBB_OTHER`, `_same`.
+- `scan_polymarket.py`: `CBB_LINES` is now the winner, spread, total, team total and first-half spread and total
+  (the NBA's market names; `poly_live.py` lists these too). `cfb_rows(a, league="cfb")` reads either league; the
+  old `cbb_rows` is now `cfb_rows(a, "cbb")`. The build dict sends "cbb" to `K.cfb_candidates(b, "cbb")`. The
+  "nothing to ask" messages and the docstring were updated.
+- `scan_prophetx.py`: `cfb_candidates` sets `kal.cbb_games` and `kal.cfb_games` (it swapped `cfb_games` alone).
+- `scripts/novig_shared_check.py`: a CBB section. A made-up Purdue @ Wisconsin game on Novig, with Pinnacle's
+  first-half spread, goes to Kalshi's and Polymarket's markets. It checks the legs, keys, the underdog as No,
+  the first-half spread, and teams found with no winner market open.
+
+Checked: `python3 scripts/novig_shared_check.py` (ALL NOVIG SHARED CHECKS PASS). Every check script, nba_builds
+`--check` and py_compile pass (the full run). Dry runs on the live books, no price asked: Kalshi CBB 82 slips;
+Polymarket CBB 120 (its cap) on 36 games, team totals and Pinnacle legs among them; ProphetX CBB 86; Polymarket
+CFB 11, as before.
+Not checked: a Kalshi or Polymarket CBB price asked, or a bet placed, on the new slips. Not checked: Kalshi's
+first-half markets as combo legs (the dry run asked nothing). Kalshi listed no winner market open today, so that
+read is untested live.
+
 ## 2026-12-08 session (Novig's NFL board on the shared builders; NFL teammates on every book)
 
 (Max, 12-8: "Go", on moving NFL onto the shared code; before it "Make everything consistent" and "I don't want to lose

@@ -873,7 +873,7 @@ def cfb_candidates(a, sport="cfb"):
     on ProphetX's lines, each leg its side's line id (px_leg). sport "cbb": the Novig CBB board's, on ProphetX's
     college basketball games (px_cbb_games)."""
     import argparse as ap_
-    kal.cfb_games = px_cbb_games if sport == "cbb" else px_cfb_games
+    kal.cbb_games, kal.cfb_games = px_cbb_games, px_cfb_games
     b = ap_.Namespace(before=a.before, max_spread=a.max_spread, max=a.max or 0)
     cs, d = kal.cfb_candidates(b, sport)
     out = []
