@@ -86,7 +86,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['**-3.5** │ TA&M Spread', '**Under 150.5** │ Game Total']);
   assert.deepStrictEqual(legsOf({ player: 'ALST @ OU', label: 'OU team total Under 80.5 · Under 135.5' }), ['**Under 80.5** │ OU Team Total', '**Under 135.5** │ Game Total']);
   assert.deepStrictEqual(legsOf({ player: 'PIT @ BAL', label: 'PIT -3.5 · BAL +3.5 1H · Ohio State moneyline · DAL 1H Over 54.5 · 1H Under 20.5' }),
-    ['**-3.5** │ PIT Spread', '**+3.5** │ BAL Spread (1H)', '**ML** │ Ohio State to Win', '**Over 54.5** │ DAL Team Total (1H)', '**Under 20.5** │ Game Total (1H)']);
+    ['**-3.5** │ PIT Steelers Spread', '**+3.5** │ BAL Ravens Spread (1H)', '**ML** │ Ohio State to Win', '**Over 54.5** │ DAL Cowboys Team Total (1H)', '**Under 20.5** │ Game Total (1H)']);
   // the QK line stops at 1 unit and does not say so (Max, 11-30)
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes(' · 🎯 QK 1.00u\n'));
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes(' · 🎯 QK 0.99u\n'));
@@ -275,6 +275,12 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(A.teamNames('nflladder', 'LAR @ SEA'), 'LA Rams @ SEA Seahawks');
   assert.strictEqual(A.teamNames('nhl', 'TBL @ VGK'), 'TB Lightning @ VGK Golden Knights');
   assert.strictEqual(A.teamNames('cbb', 'CAL @ UTAH'), 'CAL @ UTAH');
+  // a college row's own names (scan.py's team_names, off Novig): the game and the legs in full, DraftKings' way
+  const ou = A.embed(A.settings({}), 'cbb', row({ player: 'ALST @ OU', team: 'CBB', label: 'OU team total Under 79.5 · Under 135.5',
+    team_names: { ALST: 'Alabama State', OU: 'Oklahoma' } }), { game: 'ALST @ OU' });
+  assert.strictEqual(ou.spec.game, 'Alabama State @ Oklahoma');
+  assert.deepStrictEqual(ou.spec.legs, [['Under 79.5', 'Oklahoma Team Total'], ['Under 135.5', 'Game Total']]);
+  assert.ok(ou.description.startsWith('🏀 **ALST @ OU**'));   // the text keeps the codes, for the grading bot
   assert.strictEqual(A.teamNames('soccer', 'Arsenal v Chelsea'), 'Arsenal v Chelsea');
   assert.ok(/^Sat, Sep 8 · \d{1,2}:\d\d [AP]M E[DS]T$/.test(sp.when), sp.when);
   assert.strictEqual(sp.book_logo, 'public/logos/novig.png');

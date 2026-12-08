@@ -64,6 +64,15 @@ slip**, drawn fresh for each post.
   lines are very confusing"): game-line legs take the slip's shape too, the number first (new `gameLeg()`):
   "Under 80.5 │ OU Team Total", "Under 135.5 │ Game Total", "-3.5 │ PIT Spread" (also "TA&M wins by over 3.5"),
   "ML │ Ohio State to Win", a first half "(1H)". Player props are as they were. Checked by `novig_alerts_check.js`.
+- Then (Max, 12-8, with DraftKings' own slip for the same game: "Alabama State @ Oklahoma", "Under 79.5 | Oklahoma:
+  Team Total Points"): teams in full on college slips too. `scan.py` `cfb_candidates()` (CBB and CFB boards) puts
+  `team_names` on each row, `{ "OU": "Oklahoma", ... }`, off Novig's team-total descriptions ("Oklahoma 80.5
+  TEAM_TOTAL"), which it already read for Pinnacle's match. `novigAlerts.js` `teamFull()` reads it first, then the
+  NBA / NFL / NHL table, for the picture's game and its game-line legs ("Under 79.5 │ Oklahoma Team Total",
+  "-3.5 │ PIT Steelers Spread"). The message's text keeps the codes. A row priced before this has no names and
+  shows the codes until the next pass. Checked: `novig_alerts_check.js`, `python -m py_compile` on every script,
+  `leg_fair_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`, `line_key_check.py`. Not checked: a live CBB pass
+  (Novig's catalog was read once by hand to see the team-total wording).
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,

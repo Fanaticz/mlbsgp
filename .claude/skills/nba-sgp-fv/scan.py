@@ -2181,9 +2181,13 @@ def cfb_candidates(a, listed=None):
                     sub[o.get("subjectId")] = o["name"] if m["marketType"] == "MONEY" else o["name"].rpartition(" ")[0]
         away, _, home = name.partition(" @ ")
         pg = None
+        # Each team's full name by its short one, off Novig's team totals ("Oklahoma 80.5 TEAM_TOTAL"): Pinnacle's
+        # match, and the row's team_names, which the Discord slip picture writes the teams in (Max, 12-8, with
+        # DraftKings' "Alabama State @ Oklahoma" and "Under 79.5 | Oklahoma: Team Total Points").
+        full = {m["outcomes"][0].get("subjectId"): m["description"].rsplit(" ", 2)[0] for m in ms if m["marketType"] == "TEAM_TOTAL"}
+        ids = {v: k for k, v in sub.items()}
+        team_names = {t: full[i] for t, i in ids.items() if t and i in full and full[i] != t}
         if pin:
-            full = {m["outcomes"][0].get("subjectId"): m["description"].rsplit(" ", 2)[0] for m in ms if m["marketType"] == "TEAM_TOTAL"}
-            ids = {v: k for k, v in sub.items()}
             both_names = lambda t: [t] + ([full[ids[t]]] if ids.get(t) in full else [])   # noqa: E731
             pg = pinnacle.college_match(pin, both_names(away), both_names(home), ms[0]["startsTs"] / 1000)
         legs = []   # every side of every line with a fair value: Novig's two-sided book, or Pinnacle's price
@@ -2317,7 +2321,8 @@ def cfb_candidates(a, listed=None):
                     "r": min(R[i][k] for i in range(len(ls)) for k in range(i)), "j": j,
                     "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]) if len(ls) == 2 else None,
                     "sharp": sum(1 for L in ls if L.get("sharp")), **({"games": seen["n"]} if seen else {}),
-                    "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls if not L.get("sharp"))}
+                    "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls if not L.get("sharp")),
+                    **({"team_names": team_names} if team_names else {})}
 
         def beside(L):
             """The same leg on the next line each way (one easier, one

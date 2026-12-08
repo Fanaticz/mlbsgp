@@ -168,25 +168,26 @@ const LEG_WORD = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', '3PM': 'Three
 // and the book scanners': "OU team total Under 80.5" -> Under 80.5 │ OU Team Total; "Under 135.5" -> Under 135.5
 // │ Game Total; "PIT -3.5", "TA&M wins by over 3.5" -> -3.5 │ PIT Spread; "Ohio State moneyline" -> ML │ Ohio
 // State to Win. A first half says so: "(1H)". null for a leg that is none of these.
-function gameLeg(leg) {
+function gameLeg(leg, nm) {
+  nm = nm || (t => t);
   const h = s => (/\b(1H|H1)\b/.test(s) ? ' (1H)' : '');
   const strip = s => s.replace(/\s*\b(1H|H1)\b\s*/g, ' ').trim();
   let m = /^(.+?) team total (?:(?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/i.exec(leg);
-  if (m) return [`${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()} ${m[3]}`, `${strip(m[1])} Team Total${h(leg)}`];
+  if (m) return [`${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
   if ((m = /^((?:1H|H1) )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg))) return [`${m[2]} ${m[3]}`, `Game Total${h(leg)}`];
-  if ((m = /^(.+?) (?:1H |H1 )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg)) && / (1H|H1) (Over|Under) /.test(leg)) return [`${m[2]} ${m[3]}`, `${strip(m[1])} Team Total${h(leg)}`];
-  if ((m = /^(.+?) wins by over (\d+(?:\.\d+)?)(.*)$/i.exec(leg))) return [`-${m[2]}`, `${strip(m[1])} Spread${h(leg)}`];
-  if ((m = /^(.+?) ([+-]\d+(?:\.\d+)?)( .*)?$/.exec(leg)) && !/^[+-]/.test(leg)) return [m[2], `${strip(m[1])} Spread${h(leg)}`];
-  if ((m = /^(.+?) (?:moneyline|ML|to win)$/i.exec(leg))) return ['ML', `${strip(m[1])} to Win${h(leg)}`];
+  if ((m = /^(.+?) (?:1H |H1 )?(Over|Under) (\d+(?:\.\d+)?)$/.exec(leg)) && / (1H|H1) (Over|Under) /.test(leg)) return [`${m[2]} ${m[3]}`, `${nm(strip(m[1]))} Team Total${h(leg)}`];
+  if ((m = /^(.+?) wins by over (\d+(?:\.\d+)?)(.*)$/i.exec(leg))) return [`-${m[2]}`, `${nm(strip(m[1]))} Spread${h(leg)}`];
+  if ((m = /^(.+?) ([+-]\d+(?:\.\d+)?)( .*)?$/.exec(leg)) && !/^[+-]/.test(leg)) return [m[2], `${nm(strip(m[1]))} Spread${h(leg)}`];
+  if ((m = /^(.+?) (?:moneyline|ML|to win)$/i.exec(leg))) return ['ML', `${nm(strip(m[1]))} to Win${h(leg)}`];
   return null;
 }
-function slipPairs(row) {
+function slipPairs(row, board) {
   const h = heading(row), who = String(row.player || '');
   const one = who && !/ v | @ /.test(who) && who.indexOf(' + ') < 0 ? who : '';
   const body = one && h.startsWith(one + ': ') ? h.slice(one.length + 2) : h;
   const lead = one && h.startsWith(one + ': ') ? one : '';   // the legs carry no name of their own
   return body.split(', ').filter(Boolean).map(leg => {
-    const g = gameLeg(leg);
+    const g = gameLeg(leg, t => teamFull(board, row, t));
     if (g) return g;
     const m = /^((?:[A-Z][\w'.-]+ )*?)(U?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
     if (m && !/^(Over|Under|Total) $/.test(m[1])) {
@@ -198,7 +199,7 @@ function slipPairs(row) {
     return ['', `${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`];
   });
 }
-const slipLegs = row => slipPairs(row).map(([n, t]) => (n ? `**${n}** │ ${t}` : `▸ ${t}`));
+const slipLegs = (row, board) => slipPairs(row, board).map(([n, t]) => (n ? `**${n}** │ ${t}` : `▸ ${t}`));
 
 // The game a slip is on, for the message's first line: "LAL @ NOP", away at home ("A v B" where the
 // site does not say who is at home). Max, 12-2: "can we include what game?? Grading bot is having a hard
@@ -286,11 +287,17 @@ const TEAM_FULL = {
 };
 const TEAM_BY = Object.fromEntries(Object.entries(TEAM_FULL).map(([lg, t]) =>
   [lg, Object.fromEntries(Object.entries(t).flatMap(([codes, name]) => codes.split(' ').map(c => [c, name])))]));
-function teamNames(board, game) {
+// names: the row's own { short: full } (team_names, scan.py's college boards, off Novig: "OU" -> "Oklahoma"),
+// tried first, so a college game reads "Alabama State @ Oklahoma" as DraftKings has it (Max, 12-8).
+function teamFull(board, row, t) {
+  const names = (row && row.team_names) || {}, k = String(t || '').trim();
+  if (names[k]) return names[k];
   const lg = (/nba|nbateam|ladder$/.test(board) && !/nfl/.test(board)) ? 'nba' : /nfl/.test(board) ? 'nfl' : /nhl/.test(board) ? 'nhl' : '';
-  const T = TEAM_BY[lg];
-  if (!T || !game) return game;
-  return String(game).split(/( @ | v )/).map(p => T[p.trim().toUpperCase()] || p).join('');
+  return (TEAM_BY[lg] || {})[k.toUpperCase()] || t;
+}
+function teamNames(board, game, names) {
+  if (!game) return game;
+  return String(game).split(/( @ | v )/).map(p => (/^ (@|v) $/.test(p) ? p : teamFull(board, { team_names: names }, p))).join('');
 }
 
 // The EV Collective logo (public/evc_logo.jpg): the messages' avatar, the slip's corner and its foot.
@@ -366,7 +373,7 @@ function embed(S, board, row, extra) {
   // The bet slip (Max, 12-8): the book to bet it on at the top with its logo, the game, the legs one a line,
   // then the numbers as before; the EV Collective logo in the corner and at the foot. Logos need this app's
   // address (S.base, which serves public/): with none the message has no pictures and is otherwise the same.
-  const legs = slipLegs(row);
+  const legs = slipLegs(row, board);
   const img = f => (S.base ? `${S.base}/${f}` : undefined);
   const qk = row.qk > 0 ? (S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk) : 0;
   const fairTxt = `${row.fair > 0 ? '+' : ''}${row.fair}`;
@@ -380,10 +387,10 @@ function embed(S, board, row, extra) {
   // it from this, every word worked out here. Its time is written out in S.tz ("7:10 PM EST"), since a
   // picture can't hold a Discord time.
   const clock = row.starts ? new Intl.DateTimeFormat('en-US', { timeZone: S.tz, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(row.starts)) : '';
-  const pairs = slipPairs(row);
+  const pairs = slipPairs(row, board);
   const spec = {
     book, book_logo: `public/logos/${bk}.png`, evc_logo: `public/${EVC_LOGO}`, tag: head.replace(/ · $/, ''),
-    game: teamNames(board, game), when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
+    game: teamNames(board, game, row.team_names), when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
     // The price as American odds with the decimal beside it, "+475 (5.75)", and so no Odds box: four boxes,
     // EV, QK, bet down to, fair (Max, 12-8: "show +475 (5.75) so it's just 4 boxes below").
     count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), decimal: `(${row.slip_x.toFixed(2)})`, legs: pairs,
