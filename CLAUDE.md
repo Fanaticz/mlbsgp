@@ -115,7 +115,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | A slip rule's value on any book (`rules.py`: the table every scanner's rule options default to) | `python3 scripts/rules_check.py` (each board's rule options against the values before the move; the UNEXPLAINED overrides listed) |
 | The one ranking and each book's budget (`book_util.rank_slips`, `take`, `new_allowance`, `poly_new_allowance`, `TimeBox`; `rules.BUDGETS`) | `python3 scripts/slip_rank_check.py` |
 | The slip builders (`*_candidates` in `builds.py`, and each book's use of them; Novig's in `scan.py`): any move or change | `python3 scripts/builders_snapshot_check.py` (every slip built from one made-up slate, against `scripts/fixtures/builders/golden.json`; `--update` rewrites it when a change is meant) |
-| Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |
+| Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse), `python3 scripts/scope_check.py` (a name imported again inside a function and used where that import has not run: it stopped every Kalshi pass on 12-8) |
 
 `TESTING.md` has the expected last line of most of these. `scripts/tennis_model_check.py` rewrites
 `public/data/tennis_model_check.json`. Don't commit that change unless the model changed.

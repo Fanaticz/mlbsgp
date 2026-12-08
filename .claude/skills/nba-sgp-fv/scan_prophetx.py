@@ -1205,7 +1205,8 @@ def main():
         except Exception as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
             print(f"ProphetX's NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
     if nba:
-        import nba_builds
+        # (nba_builds is the file's import: one here made the name local to all of main, and the NFL, NHL and college
+        # passes, which skip this branch, failed at the ranking below, 12-8)
         for c in cands:
             nba_builds.tag(c)   # each slip's build, as on every book's NBA scan (nba_builds)
         import collections

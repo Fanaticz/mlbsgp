@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-08 session (ProphetX's NFL, NHL and college passes failing: a second import inside `main`; a check for it)
+
+(Max, 12-8: "Make this flawless and consistent".) The same mistake that stopped every Kalshi pass (the entry below),
+found by looking for it in the other scanners. It went live with the "one ranking" change (3bcad35), which is mine.
+
+- `scan_prophetx.py` `main`: its NBA branch did `import nba_builds`, which the file already imports at the top. An
+  import anywhere in a function makes the name local to all of it. The one ranking added `nba_builds.load_ev` and
+  `save_ev` further down `main`, for every sport. On an NFL, NHL, CBB or CFB pass the NBA branch does not run, so the
+  name was never set and the pass raised `UnboundLocalError`. ProphetX NBA passes were not affected. The inner import
+  is gone.
+- `scripts/scope_check.py` is new (in `CLAUDE.md`'s table under "Any Python"): it reads every Python file and fails
+  where a function imports a name the file already has at the top and uses it where that import has not run. Run on
+  the two files as they were at 3bcad35 it names both failures (`queue` in `scan_kalshi.main`, `nba_builds` in
+  `scan_prophetx.main`); on the tree now, 84 files, none.
+- `scan.py` and `scan_polymarket.py` have no such import.
+
+**Checked:** `scope_check.py` as above; `py_compile`; `px_list_check`, `builders_snapshot_check`, `slip_rank_check`:
+pass; `scan_prophetx.py --help` runs.
+**Not checked:** a real ProphetX pass. Still no check runs a scanner's `main` from end to end, so a mistake of another
+kind in the queue, pacing or time-box code there would not be caught before a live pass.
 ## 2026-12-08 session (Soccer on Compare: Novig and Kalshi)
 
 (Max, 12-8: "lets add Soccer to main tab. all books that have it. might have to write a PX script. i know kalshi
