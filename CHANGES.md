@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-08 session (the builders snapshot check holds every board on every book)
+
+(Max, 12-8: "Keep going. Make this flawless and consistent. Not more patchwork". Before the scanners are moved onto
+one engine, every slip each of them builds is written down, so a move can be shown to build the same slips.)
+
+- `scripts/builders_snapshot_check.py`: 46 runs and 3,106 slips (it had 22 and 1,433). New: every Novig board
+  (`novig_run` runs `scan.main` as `server.js` starts it, with a stand-in for `novig.parlay`): `nba`, `ladder`,
+  `nbateam`, `nbastk`, `nfl`, `nflladder`, `nhl`, `nhllines`, `cbb`, `cfb`, `soccer`. Kalshi's NHL, CBB, CFB,
+  soccer and its two group passes; Polymarket's CBB, CFB and group passes; ProphetX's NHL, CBB and CFB. The rule
+  options come through `rules.fill` in each book's own `main()`, so a rule change shows in the golden file.
+- `scripts/fixtures/builders/`: made-up NHL, CBB, CFB and soccer slates (`nhl_data.json`, `nhl_mates.json`,
+  `nhl_lines.json`, `cbb_lines.json`, `soccer_corners.json`, `nfl_mates.json`), and `golden.json` (3.2 MB).
+- No scanner code changed.
+
+**Checked:** `builders_snapshot_check.py` (the agent three times, one with another seed; again by me), with the 22
+old runs' rows the same line for line as before; `rules_check.py`, `nba_unders_check.py`, `nfl_versus_check.py`,
+`nfl_q1_check.py`, `nhl_tonight_check.py`, `py_compile`.
+
+**Not checked / not held:** Novig's later stages (three-leg slips built from priced two-leg rows, moved CBB lines)
+are held only as they come out under the stand-in quote. Novig's `--ddm` and `--scope all` have no run (the server
+does not pass them). `scan_books.py` and tennis are not in it.
+
 ## 2026-12-08 session (the flag matched to Pikkit's bet on any book; the tabs take Compare's age limit; Novig's last three rules of its own gone)
 
 - **The flag, server side.** (Max, 12-8: "I don't care what book I bet it on. Tag it as both and when Pikkit sync

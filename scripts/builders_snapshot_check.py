@@ -2,6 +2,9 @@
 """A golden-output check of the slip builders (scan_kalshi.candidates, nfl_candidates, nflline_candidates, ...), run
 as each book runs them: Kalshi (scan_kalshi.main), Polymarket (scan_polymarket.main, which points the builders at its
 own markets by setting scan_kalshi's globals) and ProphetX (scan_prophetx.main, which does the same in its own way).
+And Novig's own (scan.py's candidates, nfl_candidates, nhl_candidates, cfb_candidates, soccer_candidates, ...), run as
+scan.main runs them for each Novig board server.js starts (NOVIG below). Every sport each book has a board for:
+NBA, NFL, NHL, college basketball and football, soccer, and Kalshi's and Polymarket's one-pass groups (nbaall, nflall).
 It pins what the builders put out today, so a refactor of how a book plugs into them can be shown to change nothing.
 
   python3 scripts/builders_snapshot_check.py            # compare with the golden file; last line: ALL BUILDERS SNAPSHOT CHECKS PASS
@@ -13,10 +16,14 @@ with the time frozen at NOW, TZ=UTC and PYTHONHASHSEED=0. In the child:
 - every book's market list is made here, from the made-up slate below: Kalshi's listing (scan_kalshi.call), Novig's
   catalog (novig.http_catalog), Polymarket's gateway (scan_polymarket.call), ProphetX's APIs (scan_prophetx._http);
 - the data files are small frozen copies under scripts/fixtures/builders/ (public/data is rewritten every day);
-- the live feeds, the saved market lists, the sportsbooks' blend and Pinnacle are off (BOOK_LIVE=0, BOOK_LIST=0,
+- Pinnacle answers the CBB game's team totals and first-half spreads and the soccer match (pinnacle.lines, .board),
+  Daily Faceoff tonight's NHL lines (nhl_tonight.fetch_html), FanDuel nothing (books.load);
+- the live feeds, the saved market lists, the sportsbooks' blend and Pinnacle's other lines are off (BOOK_LIVE=0, BOOK_LIST=0,
   NOVIG_LIVE=0, NBA_GAME_PM=0, SHARP_BLEND=0) and any other connection is refused and listed in the output.
 The book's own main() is run with --dry; the slips are taken where main hands the build to scan_kalshi.shard_slate
-(Kalshi, Polymarket) or as ProphetX's main gets them from its builders. Every field of every slip is kept, floats
+(Kalshi, Polymarket) or as ProphetX's main gets them from its builders. Novig's scan.main has no --dry: its quote
+(novig.parlay) is a stand-in that pays well over every fair value, so the pass asks every slip it builds, and each is
+taken as its row goes out, less what the quote added. Every field of every slip is kept, floats
 to 6 places. The order is kept: it is the order the builders put the slips in.
 """
 import json
@@ -39,7 +46,11 @@ H = 3600 * 1000
 # Every run: (book, board). A board is the --league its book's main is given; MORE, more of its options.
 RUNS = [("kalshi", b) for b in ("nba", "nba3", "nbatri", "nbaline", "nbagame", "nbastk", "nfl", "nflline", "nfltri", "nflq1")] + \
        [("polymarket", b) for b in ("nba", "nba3", "nbatri", "nbaline", "nbagame", "nbastk", "nfl", "nflline", "nfltri", "nflq1")] + \
-       [("prophetx", b) for b in ("nba", "nfl")]
+       [("prophetx", b) for b in ("nba", "nfl")] + \
+       [("novig", b) for b in ("nba", "ladder", "nbateam", "nbastk", "nfl", "nflladder", "nhl", "nhllines", "cbb", "cfb", "soccer")] + \
+       [("kalshi", b) for b in ("nhl", "cbb", "cfb", "soccer", "nbaall", "nflall")] + \
+       [("polymarket", b) for b in ("cbb", "cfb", "nbaall", "nflall")] + \
+       [("prophetx", b) for b in ("nhl", "cfb", "cbb")]
 # The steals and blocks r's are 0.03 to 0.22: at the board's own --stock-r (0.15) the slate makes one or two slips.
 MORE = {("kalshi", "nbastk"): ["--stock-r", "0.05"], ("polymarket", "nbastk"): ["--stock-r", "0.05"]}
 
@@ -410,7 +421,32 @@ def pm_books():
         else:
             ef["markets"].append(pm_market(slug, qt[kind], key, p + 0.01, books))
     pm_lines("nba", ev, nba_t, books)
-    return {"events": {"nba": [ev], "nfl": [ef]}, "books": books}
+    out = {"nba": [ev], "nfl": [ef]}
+    # the college games: a spread is one market a line, long the favourite ("Duke -4.5"); a total; CFB's winner (long
+    # the favourite), team totals and first half too (scan_polymarket.CBB_LINES, CFB_LINES)
+    for sport, base in (("cbb", 301), ("cfb", 401)):
+        g = COLLEGE[sport]
+        ids = {t: base + i for i, t in enumerate((g["away"], g["home"]))}
+        e = {"slug": f"{sport}-{g['away']}-{g['home']}-{iso(g['start'])[:10]}".lower(), "startTime": iso(g["start"]),
+             "teams": [{"id": ids[t], "abbreviation": g["kal"][t], "name": g["kal_name"][t]} for t in ids], "markets": []}
+        typ = {v: k for k, v in (PM.CBB_LINES if sport == "cbb" else PM.CFB_LINES).items()}
+        typ.setdefault("cover", typ.get("spread"))
+        typ.setdefault("tot", typ.get("total"))
+        typ.setdefault("win", typ.get("ml"))
+        for kind, team, ln, p in college_lines(sport):
+            if kind == "tt" and sport == "cbb" or kind not in typ or not typ[kind]:
+                continue
+            slug = f"pm-{sport}-{kind}-{team or 'game'}-{ln:g}".lower().replace(".", "p")
+            if kind == "win":
+                e["markets"].append(pm_market(slug, typ[kind], None, p, books, marketSides=[{"long": True, "team": {"id": ids[team]}}]))
+            elif kind.endswith("cover"):
+                e["markets"].append(pm_market(slug, typ[kind], -ln, p, books, marketSides=[{"long": True, "team": {"id": ids[team]}}]))
+            elif kind == "tt":
+                e["markets"].append(pm_market(slug, typ[kind], ln, p, books, metadata={"teamId": ids[team]}))
+            else:
+                e["markets"].append(pm_market(slug, typ[kind], ln, p, books))
+        out[sport] = [e]
+    return {"events": out, "books": books}
 
 
 
@@ -504,15 +540,339 @@ def px_books():
     ms += lines("nfl", nfl_teams, NFL_TEAMS, 9100)
     nba_teams = {"BOS": 21, "ATL": 22}
     nba_pub = lines("nba", nba_teams, NBA_TEAMS, 9500)
+    # (made after the NFL and NBA markets above, so their line ids are as they were before these were added)
+    # The NHL game: each skater's goal (Yes / No), assists and points (Over / Under lines), and the game's lines: the
+    # moneyline, the puck line, the totals, each team's total under "<its name>: Total Goals"
+    nhl_ids = {"TB": 51, "EDM": 52}
+    nhl = []
+    for i, (who, team, means) in enumerate(NHL):
+        for stat, sub_ in (("g", "player_to_score_a_goal"), ("ast", "player_total_assists"), ("pts", "player_total_points")):
+            mid, mu = 6000 + 10 * i + len(nhl) % 10, means[stat]
+            end_ = X.NHL_SUB[sub_][1]
+            if stat == "g":
+                nhl.append({"id": mid, "subType": sub_, "name": who + end_, "status": "active", "outcomes": [line_of(X.YES, 0.0), line_of(X.NO, 0.0)],
+                            "selections": sel((X.YES, pois_over(mu, 0.5)), (X.NO, 1 - pois_over(mu, 0.5)))})
+                continue
+            nhl.append({"id": mid, "subType": sub_, "name": who + end_, "status": "active", "marketLines": [
+                {"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, pois_over(mu, ln)), (X.UNDER, 1 - pois_over(mu, ln)))}
+                for ln in (0.5, 1.5)]})
+    gl = {}
+    for kind, team, ln, p in NHL_GAMELINES:
+        gl.setdefault(kind, []).append((team, ln, p))
+    other = {"TB": "EDM", "EDM": "TB"}
+    p1 = next(p for _, _, p in gl["win"])
+    nhl.append({"id": 6900, "subType": "moneyline", "name": "Moneyline", "status": "active",
+                "outcomes": [line_of(31, 0.0, competitorId=nhl_ids["EDM"]), line_of(32, 0.0, competitorId=nhl_ids["TB"])],
+                "selections": sel((31, p1), (32, 1 - p1), vig=0.02)})
+    nhl.append({"id": 6901, "subType": "spread", "name": "Puck Line", "status": "active", "marketLines": [
+        {"outcomes": [line_of(41, -ln, competitorId=nhl_ids[t]), line_of(42, ln, competitorId=nhl_ids[other[t]])], "selections": sel((41, p), (42, 1 - p), vig=0.02)}
+        for t, ln, p in gl["cover"]]})
+    nhl.append({"id": 6902, "subType": "total", "name": "Total", "status": "active", "marketLines": [
+        {"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, p), (X.UNDER, 1 - p))} for _, ln, p in gl["over"]]})
+    for k, t in enumerate(("TB", "EDM")):
+        nhl.append({"id": 6903 + k, "subType": "team_total_goals", "name": f"{NHL_TEAMS[t]}: Total Goals", "status": "active", "marketLines": [
+            {"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, p), (X.UNDER, 1 - p))} for tt, ln, p in gl["tt"] if tt == t]})
+    # The college games (ProphetX lists no college basketball team totals): moneyline, spread ("FAV -x" / "DOG +x"),
+    # total, team totals "<name>: Total Points", the first half's spread and total
+    col_events, col_markets = {}, {}
+    for sport, tid, eid, base in (("cbb", X.CBB, 9004, 61), ("cfb", X.CFB, 9005, 71)):
+        g = COLLEGE[sport]
+        ids = {t: base + i for i, t in enumerate((g["away"], g["home"]))}
+        dog = g["home"] if g["fav"] == g["away"] else g["away"]
+        col_events[tid] = [{"id": eid, "scheduled": iso(g["start"]), "status": "not_started",
+                            "competitors": [{"id": ids[t], "abbreviation": g["kal"][t], "name": g["kal_name"][t]} for t in ids]}]
+        by, mk = {}, []
+        for kind, team, ln, p in college_lines(sport):
+            by.setdefault(kind, []).append((team, ln, p))
+        for kind, rows in by.items():
+            mid = eid * 10 + len(mk)
+            if kind == "win":
+                p1 = rows[0][2]
+                mk.append({"id": mid, "subType": "moneyline", "name": "Moneyline", "status": "active",
+                           "outcomes": [line_of(31, 0.0, competitorId=ids[g["fav"]]), line_of(32, 0.0, competitorId=ids[dog])],
+                           "selections": sel((31, p1), (32, 1 - p1), vig=0.02)})
+            elif kind.endswith("cover"):
+                mk.append({"id": mid, "subType": "first_half_spread" if kind == "h1cover" else "spread", "name": "Spread", "status": "active", "marketLines": [
+                    {"outcomes": [line_of(41, -ln, competitorId=ids[t]), line_of(42, ln, competitorId=ids[dog])], "selections": sel((41, p), (42, 1 - p), vig=0.02)}
+                    for t, ln, p in rows]})
+            elif kind == "tt":
+                if sport == "cbb":
+                    continue
+                for t in (g["away"], g["home"]):
+                    mk.append({"id": eid * 10 + len(mk), "subType": "team_total_points", "name": f"{g['kal_name'][t]}: Total Points", "status": "active",
+                               "marketLines": [{"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, p), (X.UNDER, 1 - p))}
+                                               for tt, ln, p in rows if tt == t]})
+            else:
+                mk.append({"id": mid, "subType": "first_half_total" if kind == "h1tot" else "total", "name": "Total", "status": "active", "marketLines": [
+                    {"outcomes": [line_of(X.OVER, ln), line_of(X.UNDER, ln)], "selections": sel((X.OVER, p), (X.UNDER, 1 - p))} for _, ln, p in rows]})
+        col_markets[str(eid)] = mk
     return {"nba_events": [{"event_id": 7001, "status": "not_started", "scheduled": iso(NBA_START), "name": "Boston Celtics at Atlanta Hawks"}],
             "nba_markets": {"7001": {"markets": nba}},
             "pub_events": {X.NFL: [{"id": 9001, "scheduled": iso(NFL_START), "status": "not_started", "competitors": comp}],
-                           X.NBA: [{"id": 9002, "scheduled": iso(NBA_START), "status": "not_started",
-                                    "competitors": [{"id": i, "abbreviation": t, "name": NBA_TEAMS[t]} for t, i in nba_teams.items()]}]},
-            "pub_markets": {"9001": ms, "9002": nba_pub}}
+                                X.NBA: [{"id": 9002, "scheduled": iso(NBA_START), "status": "not_started",
+                                         "competitors": [{"id": i, "abbreviation": t, "name": NBA_TEAMS[t]} for t, i in nba_teams.items()]}],
+                                X.NHL: [{"id": 9003, "scheduled": iso(NHL_START), "status": "not_started",
+                                         "competitors": [{"id": i, "abbreviation": t, "name": NHL_TEAMS[t]} for t, i in nhl_ids.items()]}], **col_events},
+            "pub_markets": {"9001": ms, "9002": nba_pub, "9003": nhl, **col_markets}}
 
 
 FEEDS = {("4701230", "2490149"): (0.08, 1.62), ("3078576", "4065648"): (0.12, 2.05)}   # passer -> scorer (nba_builds.feed_pairs)
+
+
+# ---- the NHL game: TB at EDM tonight. Ten skaters of the frozen data (fixtures nhl_data / nhl_mates / nhl_lines, cut
+# from public/data to these ten), each stat's chance a Poisson on his season mean. Daily Faceoff's lines are made up
+# below (NHL_TONIGHT): Cirelli is off the power play and on another line from Kucherov, so that pair is dropped.
+
+def pois_over(mu, line):
+    """P(X > line) for a count with mean mu (a half line)."""
+    k, term, cum = 0, math.exp(-mu), 0.0
+    while k <= line:
+        cum += term
+        k += 1
+        term *= mu / k
+    return min(0.97, max(0.03, 1 - cum))
+
+
+NHL_START = int(NOW * 1000) + 3 * H        # 23:00 UTC, 6 PM in New York
+NHL_GAME = "26DEC08TBEDM"                  # Kalshi's code: the away team first
+NHL_TEAMS = {"TB": "Tampa Bay Lightning", "EDM": "Edmonton Oilers"}
+# name, team, {stat: season mean} (goals, assists, points, shots on goal, blocked shots)
+NHL = [("Connor McDavid", "EDM", {"g": 0.58, "ast": 1.24, "pts": 1.82, "sog": 3.46, "blk": 0.43}),
+       ("Leon Draisaitl", "EDM", {"g": 0.65, "ast": 0.94, "pts": 1.58, "sog": 3.14, "blk": 0.28}),
+       ("Evan Bouchard", "EDM", {"g": 0.30, "ast": 0.97, "pts": 1.26, "sog": 2.62, "blk": 1.18}),
+       ("Zach Hyman", "EDM", {"g": 0.50, "ast": 0.33, "pts": 0.83, "sog": 2.59, "blk": 0.27}),
+       ("Ryan Nugent-Hopkins", "EDM", {"g": 0.27, "ast": 0.51, "pts": 0.78, "sog": 1.89, "blk": 0.47}),
+       ("Nikita Kucherov", "TB", {"g": 0.53, "ast": 1.06, "pts": 1.58, "sog": 3.01, "blk": 0.30}),
+       ("Jake Guentzel", "TB", {"g": 0.49, "ast": 0.62, "pts": 1.11, "sog": 2.69, "blk": 0.35}),
+       ("Brandon Hagel", "TB", {"g": 0.53, "ast": 0.54, "pts": 1.08, "sog": 3.24, "blk": 0.55}),
+       ("Brayden Point", "TB", {"g": 0.26, "ast": 0.55, "pts": 0.80, "sog": 2.02, "blk": 0.40}),
+       ("Anthony Cirelli", "TB", {"g": 0.32, "ast": 0.41, "pts": 0.73, "sog": 1.70, "blk": 0.60})]
+NHL_LINES_NV = {"g": (0.5, 1.5), "ast": (0.5, 1.5), "pts": (0.5, 1.5, 2.5), "sog": (1.5, 2.5, 3.5, 4.5), "blk": (0.5, 1.5)}
+# the game: (kind, team or None, line, chance of the Yes). EDM wins 58%; -1.5 33% (TB -1.5 17%); totals; team totals.
+NHL_GAMELINES = [("win", "EDM", 0.0, 0.58), ("cover", "EDM", 1.5, 0.33), ("cover", "TB", 1.5, 0.17),
+                 ("over", None, 5.5, 0.62), ("over", None, 6.5, 0.45),
+                 ("tt", "EDM", 2.5, 0.68), ("tt", "EDM", 3.5, 0.44), ("tt", "TB", 2.5, 0.55), ("tt", "TB", 3.5, 0.30)]
+NHL_NV_CODE = {"TB": "TBL", "EDM": "EDM"}   # Novig's codes (scan.NHL_TEAM reads "TBL" as the data's "TB")
+# Daily Faceoff tonight: {team: [(name, even-strength unit, power-play unit)]}
+NHL_TONIGHT = {"EDM": [("Connor McDavid", "f1", "pp1"), ("Zach Hyman", "f1", "pp1"), ("Leon Draisaitl", "f2", "pp1"),
+                       ("Ryan Nugent-Hopkins", "f2", "pp1"), ("Evan Bouchard", "d1", "pp1")],
+               "TB": [("Nikita Kucherov", "f1", "pp1"), ("Brayden Point", "f1", "pp1"), ("Jake Guentzel", "f1", "pp1"),
+                      ("Brandon Hagel", "f2", "pp1"), ("Anthony Cirelli", "f2", None)]}
+
+
+def nhl_page(slug):
+    """Daily Faceoff's line-combinations page for a team, as nhl_tonight.parse reads it (its __NEXT_DATA__)."""
+    team = next((t for t, s in (("EDM", "edmonton-oilers"), ("TB", "tampa-bay-lightning")) if s == slug), None)
+    if not team:
+        raise OSError("builders_snapshot_check: no page")
+    ps = []
+    for nm, ev, pp in NHL_TONIGHT[team]:
+        ps.append({"name": nm, "groupIdentifier": ev})
+        if pp:
+            ps.append({"name": nm, "groupIdentifier": pp})
+    data = {"props": {"pageProps": {"combinations": {"updatedAt": iso(int(NOW * 1000) - 2 * H), "sourceName": "made up", "players": ps}}}}
+    return f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script></html>'
+
+
+def nhl_books():
+    """The NHL game on Kalshi (skater props and the game's lines) and Novig (the same, and team totals)."""
+    kal, nv = {}, []
+    word = {"g": "goal", "ast": "assist", "pts": "point"}
+    series_of = {"g": "KXNHLGOAL", "ast": "KXNHLAST", "pts": "KXNHLPTS"}
+    for who, team, means in NHL:
+        for stat, mu in means.items():
+            for line in NHL_LINES_NV[stat]:
+                nv.append(nv_prop("nvg-tbedm", who, stat, line, pois_over(mu, line), NHL_START))
+            if stat in series_of:
+                for line in (0.5, 1.5) + ((2.5,) if stat == "pts" else ()):
+                    s = series_of[stat]
+                    kal.setdefault(s, []).append(kal_market(s, NHL_GAME, team, who, line, pois_over(mu, line),
+                                                            f"{int(line + 0.5)}+ {word[stat]}", NHL_START))
+    other = {"TB": "EDM", "EDM": "TB"}
+    subj = {t: "t-" + t for t in other}
+    for kind, team, ln, p in NHL_GAMELINES:
+        s = {"win": "KXNHLGAME", "cover": "KXNHLSPREAD", "over": "KXNHLTOTAL"}.get(kind)
+        if s:
+            tail = (team or "") + (f"{int(ln + 0.5)}" if kind != "win" else "")
+            w = wobble(s, team, ln)
+            half = 0.04 if w == 0 else 0.01
+            rows = [(tail, p)] + ([(other[team], 1 - p)] if kind == "win" else [])
+            for tl, pp in rows:
+                kal.setdefault(s, []).append({"ticker": f"{s}-{NHL_GAME}-{tl}", "event_ticker": f"{s}-{NHL_GAME}",
+                                              "occurrence_datetime": iso(NHL_START + 3 * H), "floor_strike": None if kind == "win" else ln,
+                                              "yes_bid_dollars": f"{max(0.01, round(pp - half, 2)):.4f}", "yes_ask_dollars": f"{min(0.99, round(pp + half, 2)):.4f}",
+                                              "yes_bid_size_fp": "900.00", "yes_ask_size_fp": "900.00"})
+        mid = f"nv-g-nhl-{kind}-{team or 'game'}-{ln:g}"
+        c = NHL_NV_CODE
+        if kind == "win":
+            nv.append(nv_item("nvg-tbedm", "MONEY", "TBL @ EDM moneyline", mid, 0.0, (c["TB"], c["EDM"]), 1 - p, NHL_START, 1, (subj["TB"], subj["EDM"])))
+        elif kind == "cover":
+            nv.append(nv_item("nvg-tbedm", "SPREAD", "TBL @ EDM puck line", mid, ln, (f"{c[team]} -{ln:g}", f"{c[other[team]]} +{ln:g}"), p, NHL_START, 1,
+                              (subj[team], subj[other[team]])))
+        elif kind == "over":
+            nv.append(nv_item("nvg-tbedm", "TOTAL", "TBL @ EDM total", mid, ln, (f"Over {ln:g}", f"Under {ln:g}"), p, NHL_START, 1))
+        else:
+            nv.append(nv_item("nvg-tbedm", "TEAM_TOTAL", f"{NHL_TEAMS[team]} {ln:g} TEAM_TOTAL", mid, ln, (f"Over {ln:g}", f"Under {ln:g}"), p,
+                              NHL_START, wobble("nvg", kind, team, ln), (subj[team],) * 2))
+    return {"kalshi": kal, "novig": nv}
+
+
+# ---- college games. CBB: Duke (by 4.5) at UNC tonight, total 152. CFB: Army at Navy (by 3.5) on the 12th, total 40.
+# Every line's chance off a normal margin and total; the first half about half of each.
+COLLEGE = {
+    "cbb": {"lg": "NCAAB", "ev": "nvg-dukeunc", "start": int(NOW * 1000) + 2 * H, "away": "Duke", "home": "UNC", "fav": "Duke",
+            "names": {"Duke": "Duke Blue Devils", "UNC": "North Carolina Tar Heels"}, "kal": {"Duke": "DUKE", "UNC": "UNC"},
+            "kal_name": {"Duke": "Duke", "UNC": "North Carolina"}, "pin": {"Duke": "Duke", "UNC": "North Carolina"},
+            "margin": (4.5, 12.0), "covers": (1.5, 3.5, 4.5, 6.5, 8.5), "kal_covers": (1.5, 4.5, 6.5),
+            "total": (152.0, 16.5), "totals": (146.5, 149.5, 151.5, 152.5, 155.5, 158.5), "kal_totals": (149.5, 151.5, 155.5),
+            "tt": {"Duke": (78.25, 10.0, (75.5, 78.5, 81.5)), "UNC": (73.75, 10.0, (70.5, 73.5, 76.5))},
+            "h1margin": (2.5, 8.0), "h1covers": (1.5, 2.5), "h1total": (74.0, 10.0), "h1totals": ()},
+    "cfb": {"lg": "NCAAF", "ev": "nvg-armynavy", "start": int(NOW * 1000) + 4 * 24 * H, "away": "Army", "home": "Navy", "fav": "Navy",
+            "names": {"Army": "Army Black Knights", "Navy": "Navy Midshipmen"}, "kal": {"Army": "ARMY", "Navy": "NAVY"},
+            "kal_name": {"Army": "Army", "Navy": "Navy"}, "pin": {},
+            "margin": (3.5, 14.6), "covers": (1.5, 2.5, 3.5, 5.5, 7.5), "kal_covers": (2.5, 3.5, 7.5),
+            "total": (40.0, 14.0), "totals": (35.5, 37.5, 39.5, 41.5, 44.5), "kal_totals": (37.5, 39.5, 41.5),
+            "tt": {"Navy": (21.75, 8.0, (18.5, 21.5, 24.5)), "Army": (18.25, 8.0, (14.5, 17.5, 20.5))},
+            "h1margin": (2.0, 9.0), "h1covers": (1.5, 2.5), "h1total": (19.5, 9.0), "h1totals": (18.5, 20.5)}}
+
+
+def college_lines(sport):
+    """[(kind, team or None, line, chance of the Yes)]: a cover is the favourite's ("Navy -3.5"), a total the Over,
+    a team total that team's Over; h1cover, h1tot the first half's; win the favourite's moneyline."""
+    g = COLLEGE[sport]
+    out = [("win", g["fav"], 0.0, over(*g["margin"], 0.0))]
+    out += [("cover", g["fav"], ln, over(*g["margin"], ln)) for ln in g["covers"]]
+    out += [("tot", None, ln, over(*g["total"], ln)) for ln in g["totals"]]
+    out += [("tt", t, ln, over(mu, sd, ln)) for t, (mu, sd, lns) in g["tt"].items() for ln in lns]
+    out += [("h1cover", g["fav"], ln, over(*g["h1margin"], ln)) for ln in g["h1covers"]]
+    out += [("h1tot", None, ln, over(*g["h1total"], ln)) for ln in g["h1totals"]]
+    return out
+
+
+def college_books(sport):
+    """The college game on Novig (every line: spreads, totals, team totals and the first half's, for the fit to the
+    game's ladders) and Kalshi (the lines its college boards read)."""
+    g = COLLEGE[sport]
+    dog = g["home"] if g["fav"] == g["away"] else g["away"]
+    subj = {t: f"s-{sport}-{t.lower()}" for t in (g["away"], g["home"])}
+    nv = []
+    for kind, team, ln, p in college_lines(sport):
+        mid = f"nv-{sport}-{kind}-{team or 'game'}-{ln:g}"
+        w = wobble("nv", sport, kind, team, ln) if kind == "tt" else 1
+        if kind == "win":
+            pa = p if g["fav"] == g["away"] else 1 - p
+            nv.append(nv_item(g["ev"], "MONEY", f"{g['away']} @ {g['home']} moneyline", mid, 0.0, (g["away"], g["home"]), pa, g["start"], 1,
+                              (subj[g["away"]], subj[g["home"]])))
+        elif kind.endswith("cover"):
+            nv.append(nv_item(g["ev"], "SPREAD_1H" if kind == "h1cover" else "SPREAD", f"{g['away']} @ {g['home']} spread", mid, ln,
+                              (f"{team} -{ln:g}", f"{dog} +{ln:g}"), p, g["start"], w, (subj[team], subj[dog])))
+        elif kind.endswith("tot"):
+            nv.append(nv_item(g["ev"], "TOTAL_1H" if kind == "h1tot" else "TOTAL", f"{g['away']} @ {g['home']} total", mid, ln,
+                              (f"Over {ln:g}", f"Under {ln:g}"), p, g["start"], w))
+        else:
+            nv.append(nv_item(g["ev"], "TEAM_TOTAL", f"{g['names'][team]} {ln:g} TEAM_TOTAL", mid, ln, (f"Over {ln:g}", f"Under {ln:g}"), p,
+                              g["start"], w, (subj[team],) * 2))
+    kal = {}
+    k, day = g["kal"], time.strftime("%y%b%d", time.gmtime(g["start"] / 1000 - 5 * 3600)).upper()
+    code = day + k[g["away"]] + k[g["home"]]
+
+    def mk(s, tail, ln, p, **more):
+        kal.setdefault(s, []).append(dict({"ticker": f"{s}-{code}-{tail}", "event_ticker": f"{s}-{code}", "occurrence_datetime": iso(g["start"] + 3 * H),
+                                           "floor_strike": ln, "yes_bid_dollars": f"{max(0.01, round(p - 0.04, 2)):.4f}",
+                                           "yes_ask_dollars": f"{min(0.99, round(p + 0.04, 2)):.4f}", "yes_bid_size_fp": "300.00",
+                                           "yes_ask_size_fp": "300.00"}, **more))
+    if sport == "cbb":   # Kalshi's own CBB board: spreads ("X wins by over") and totals
+        for ln in g["kal_covers"]:
+            mk("KXNCAAMBSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["margin"], ln), title=f"{g['kal_name'][g['fav']]} wins by over {ln:g} Points?")
+        for ln in g["kal_totals"]:
+            mk("KXNCAAMBTOTAL", f"T{int(ln + 0.5)}", ln, over(*g["total"], ln))
+    else:                # Kalshi's college football series (scan_kalshi.CFB_SERIES)
+        pf = over(*g["margin"], 0.0)
+        for t, p in ((g["fav"], pf), (dog, 1 - pf)):
+            mk("KXNCAAFGAME", k[t], None, p, yes_sub_title=g["kal_name"][t])
+        for ln in g["kal_covers"]:
+            mk("KXNCAAFSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["margin"], ln))
+        for ln in g["kal_totals"]:
+            mk("KXNCAAFTOTAL", f"{int(ln + 0.5)}", ln, over(*g["total"], ln))
+        for t, (mu, sd, lns) in g["tt"].items():
+            for ln in lns[:2]:
+                mk("KXNCAAFTEAMTOTAL", f"{k[t]}{int(ln + 0.5)}", ln, over(mu, sd, ln))
+        for ln in g["h1covers"]:
+            mk("KXNCAAF1HSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["h1margin"], ln))
+        for ln in g["h1totals"]:
+            mk("KXNCAAF1HTOTAL", f"{int(ln + 0.5)}", ln, over(*g["h1total"], ln))
+    return {"kalshi": kal, "novig": nv}
+
+
+def pin_college(league):
+    """pinnacle.lines for NCAAB: the CBB game's team totals and first-half spreads (Novig's own books on those are
+    not read on the CBB board). Every other league: none."""
+    if league != "NCAAB":
+        return []
+    g = COLLEGE["cbb"]
+    home = g["home"]
+
+    def two(p, a="over", b="under"):
+        return {a: (p, am(min(0.95, p + 0.02))), b: (1 - p, am(min(0.95, 1 - p + 0.02)))}
+    mk = {}
+    for t, (mu, sd, lns) in g["tt"].items():
+        for ln in lns:
+            mk[(0, "team_total", "home" if t == home else "away", float(ln))] = two(over(mu, sd, ln))
+    for ln in g["h1covers"]:   # the favourite (away) -ln is the home team +ln
+        mk[(1, "spread", None, float(ln))] = two(1 - over(*g["h1margin"], ln), "home", "away")
+    return [{"home": g["pin"][home], "away": g["pin"][g["away"]], "start": g["start"] / 1000, "mk": mk}]
+
+
+# ---- soccer: Arsenal v Chelsea (EPL) on the 12th. Arsenal 47% to win, Chelsea 27% (close enough for the mirror slip).
+SOC_START = int(NOW * 1000) + (3 * 24 + 19) * H   # 2026-12-12 15:00 UTC
+SOC = {"home": "Arsenal", "away": "Chelsea", "kx": {"Arsenal": "ARS", "Chelsea": "CHE"}, "ml": {"home": 0.47, "away": 0.27},
+       "goals": {1.5: 0.74, 2.5: 0.50}, "corners": {("home", 4.5): 0.66, ("home", 5.5): 0.52, ("home", 6.5): 0.37,
+                                                    ("away", 3.5): 0.60, ("away", 4.5): 0.44, ("away", 5.5): 0.30},
+       "kal_corners": {"home": 5.5, "away": 4.5}}
+
+
+def pin_soccer():
+    """pinnacle.board: the match with its 3-way price, goals and each team's corners, no-vig."""
+    def two(p):
+        return {"over": (p, am(min(0.95, p + 0.025))), "under": (1 - p, am(min(0.95, 1 - p + 0.025)))}
+    return [{"home": SOC["home"], "away": SOC["away"], "start": SOC_START / 1000,
+             "ml": {s: (p, am(min(0.95, p + 0.02))) for s, p in SOC["ml"].items()},
+             "goals": {ln: two(p) for ln, p in SOC["goals"].items()},
+             "corners": {k: two(p) for k, p in SOC["corners"].items()}}]
+
+
+def soccer_books():
+    """The match on Novig (EPL: 3-way win, goals, team corners) and Kalshi (KXEPL game, team corners, total goals)."""
+    side = {SOC["home"]: "home", SOC["away"]: "away"}
+    subj = {t: "s-soc-" + SOC["kx"][t].lower() for t in side}
+    nv, ev = [], "nvg-arsche"
+    for t, s in side.items():
+        nv.append(nv_item(ev, "MONEYLINE_3_WAY_WIN", f"{t} MONEYLINE_3_WAY_WIN", f"nv-soc-win-{t}", 0.0, ("Yes", "No"), SOC["ml"][s], SOC_START, 1,
+                          (subj[t], subj[t])))
+    for ln, p in SOC["goals"].items():
+        nv.append(nv_item(ev, "TOTAL", "Arsenal v Chelsea total", f"nv-soc-tot-{ln:g}", ln, (f"Over {ln:g}", f"Under {ln:g}"), p, SOC_START, 1))
+    for (s, ln), p in SOC["corners"].items():
+        t = SOC[s]
+        nv.append(nv_item(ev, "TEAM_TOTAL_CORNERS", f"{t} {ln:g} TEAM_TOTAL_CORNERS", f"nv-soc-crn-{t}-{ln:g}", ln, (f"Over {ln:g}", f"Under {ln:g}"),
+                          p, SOC_START, wobble("soc", t, ln), (subj[t],) * 2))
+    kal, code = {}, "26DEC12" + SOC["kx"][SOC["home"]] + SOC["kx"][SOC["away"]]
+
+    def mk(s, tail, p, **more):
+        kal.setdefault(s, []).append(dict({"ticker": f"{s}-{code}-{tail}", "event_ticker": f"{s}-{code}", "occurrence_datetime": iso(SOC_START + 3 * H),
+                                           "yes_bid_dollars": f"{max(0.01, round(p - 0.02, 2)):.4f}", "yes_ask_dollars": f"{min(0.99, round(p + 0.02, 2)):.4f}",
+                                           "yes_bid_size_fp": "400.00", "yes_ask_size_fp": "400.00"}, **more))
+    for t, s in side.items():
+        mk("KXEPLGAME", SOC["kx"][t], SOC["ml"][s], yes_sub_title=t)
+        ln = SOC["kal_corners"][s]
+        mk("KXEPLTCORNERS", f"{SOC['kx'][t]}{int(ln + 0.5)}", SOC["corners"][(s, ln)], floor_strike=int(ln + 0.5), strike_type="greater_or_equal")
+    mk("KXEPLGAME", "TIE", 1 - sum(SOC["ml"].values()), yes_sub_title="Tie")
+    for ln, p in SOC["goals"].items():
+        mk("KXEPLTOTAL", f"{int(ln + 0.5)}", p, floor_strike=ln, strike_type="greater")
+    return {"kalshi": kal, "novig": nv}
+
+
+# Novig's catalog: the league each made-up game is listed under
+NV_LEAGUE = {"nvg-bosatl": "NBA", "nvg-dalsea": "NFL", "nvg-tbedm": "NHL", "nvg-dukeunc": "NCAAB", "nvg-armynavy": "NCAAF", "nvg-arsche": "EPL"}
 
 
 # ---------------------------------------------------------------- the child: one book's main on the slate
@@ -556,9 +916,21 @@ def stubs(books):
     scan.STACK_DATA = os.path.join(FIX, "nfl_stack.json")
     scan.NBA_LINES = os.path.join(FIX, "nba_lines.json")
     K.NFL_Q1_DATA = os.path.join(FIX, "nfl_q1_td.json")
+    scan.NFL_MATES = os.path.join(FIX, "nfl_mates.json")
+    scan.NHL_DATA = os.path.join(FIX, "nhl_data.json")
+    scan.NHL_MATES = os.path.join(FIX, "nhl_mates.json")
+    scan.NHL_LINES = os.path.join(FIX, "nhl_lines.json")
+    scan.CBB_LINES = os.path.join(FIX, "cbb_lines.json")
+    scan.SOCCER_R = json.load(open(os.path.join(FIX, "soccer_corners.json")))   # read when scan is imported
     nba_builds.feed_pairs = lambda path=None: dict(FEEDS)
     import pinnacle
-    pinnacle.lines = lambda league: []   # Pinnacle off (it is a sportsbook's price beside a game line)
+    import nhl_tonight
+    # Pinnacle: none beside a game line (NBA, NFL); the CBB game's team totals and first-half spreads; the soccer match
+    pinnacle.lines = pin_college
+    pinnacle.board = pin_soccer
+    nhl_tonight.fetch_html = nhl_page   # Daily Faceoff's lines tonight, made up (NHL_TONIGHT)
+    import books as fd
+    fd.load = lambda team=None, league="nba": {}   # FanDuel's ladders (Novig's moved NBA and NFL legs): it lists nothing
     kal = {}
     nv = []
     for b in books:
@@ -576,7 +948,7 @@ def stubs(books):
     def catalog(query):
         lg, types = query.get("league"), set(str(query.get("marketType") or "").split(","))
         return json.loads(json.dumps([m for m in nv if m["eventId"].startswith("nvg-") and m["marketType"] in types
-                                      and (lg == "NBA") == (m["eventId"] == "nvg-bosatl")]))
+                                      and NV_LEAGUE.get(m["eventId"]) == (lg or "NFL")]))
     novig.http_catalog = catalog
 
     import scan_polymarket as PM
@@ -633,13 +1005,43 @@ def rnd(x):
     return x
 
 
+# Novig's boards: server.js's arguments to scan.py for each (nvScanArgs, the NV_BOARD_DEFS rows with no script of
+# their own, and 'nba', the default)
+NOVIG = {"nba": ["--league", "nba"], "ladder": ["--league", "nba", "--scope", "ladder"], "nbateam": ["--league", "nba", "--kind", "team"],
+         "nbastk": ["--league", "nba", "--kind", "stocks"], "nfl": ["--league", "nfl"], "nflladder": ["--league", "nfl", "--scope", "ladder"],
+         "nhl": ["--league", "nhl"], "nhllines": ["--league", "nhl", "--kind", "lines"], "cbb": ["--league", "cbb"],
+         "cfb": ["--league", "cfb"], "soccer": ["--league", "soccer"]}
+# What scan.finish adds to a slip once Novig has quoted it: left out of the snapshot (the quote here is a stand-in)
+FINISHED = ("type", "fair", "fair_x", "quote", "raw_x", "slip_x", "slip", "ev", "qk", "wager", "at", "expires", "too_good")
+
+
+def novig_run(board, more, got):
+    """scan.py's main for a Novig board, as server.js starts it (--json). Every slip the pass asks is taken as its
+    "row" event goes out, less what the quote added (FINISHED). Novig's quote is a stand-in that pays well above
+    every fair value, so the pass asks everything it builds: each later stage (the gate on a player's best
+    main-line slip, the moved CBB lines, three legs off the best two-leg rows) asks all it would on a good day.
+    One worker, so the rows come in the pass's own order (soonest game first, then as the builders put them)."""
+    import novig
+    import scan
+    novig.parlay = lambda ids: (0.05, None)
+    real = scan.scan
+
+    def take(e):
+        if e.get("type") == "row":
+            got.append({k: v for k, v in e.items() if k not in FINISHED})
+    scan.scan = lambda a, emit: real(a, take)
+    sys.argv = ["scan.py", "--json"] + NOVIG[board] + ["--workers", "1"] + list(more)
+    scan.main()
+
+
 def child(book, board, more=()):
     freeze()
     no_network()
     sys.path.insert(0, SKILL)
     sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
     import scan_kalshi as K
-    stubs([nba_books(), nfl_books(), lines_books("nfl"), lines_books("nba"), q1_books()])
+    stubs([nba_books(), nfl_books(), lines_books("nfl"), lines_books("nba"), q1_books(), nhl_books(), college_books("cbb"),
+           college_books("cfb"), soccer_books()])
     got = []
 
     def take(a, build_all, seen=()):   # where Kalshi's and Polymarket's main hand the build over: the slips, then stop
@@ -655,6 +1057,8 @@ def child(book, board, more=()):
                 K.main()
             except Captured:
                 pass
+        elif book == "novig":
+            novig_run(board, more, got)
         elif book == "polymarket":
             import scan_polymarket as PM
             sys.argv = ["scan_polymarket.py", "--dry", "--league", board] + list(more)
