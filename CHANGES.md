@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-08 session (the tab bar: Synth and Scanner after the four books)
+
+(Max, 12-8: "can we move synth and scanner tabs to the right after px")
+
+- `public/index.html`: the Synth and Scanner buttons moved in the tab bar, to after ProphetX. The bar reads
+  Compare, Novig, Kalshi, Polymarket, ProphetX, Synth, Scanner. Only the buttons' order changed; who sees each
+  one, and the pages, are as they were.
+
+**Checked:** the bar's markup read back after the move. **Not checked:** on a phone or in a browser.
+
 ## 2026-12-08 session (ProphetX's market lists read once a minute for everyone; no websocket)
 
 (Max, 12-8: "Do the same for ProphetX". Asked about ProphetX's websocket: "Should we add web socket?", then "Whatever you

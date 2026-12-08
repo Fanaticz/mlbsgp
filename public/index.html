@@ -51,14 +51,15 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <span class="sport-label" id="sportLabel">EVC</span>
   <!-- Compare (Max, 12-3): every book's slips in one list, the best price highlighted. First, ahead of the four books. -->
   <button class="sport-btn" id="sportBtnBestScan" style="display:none" type="button" onclick="setSport('bestscan')" aria-pressed="false"><span class="sport-dot"></span>COMPARE</button>
-  <button class="sport-btn" id="sportBtnSynthScan" style="display:none" type="button" onclick="setSport('synthscan')" aria-pressed="false"><span class="sport-dot"></span>SYNTH</button>
-  <!-- Scanner (Max, 12-4): Auto-scan's switches, book by book, and what each of the four books is running. -->
-  <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span>SCANNER</button>
   <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG</button>
   <!-- Novig, then Kalshi, then Polymarket, then Ladder (Max, 12-1). -->
   <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
   <button class="sport-btn" id="sportBtnPolyScan" style="display:none" type="button" onclick="setSport('polyscan')" aria-pressed="false"><span class="sport-dot"></span>POLYMARKET</button>
   <button class="sport-btn" id="sportBtnPxScan" style="display:none" type="button" onclick="setSport('pxscan')" aria-pressed="false"><span class="sport-dot"></span>PROPHETX</button>
+  <!-- Synth and Scanner sit after the four books (Max, 12-8: "move synth and scanner tabs to the right after px"). -->
+  <button class="sport-btn" id="sportBtnSynthScan" style="display:none" type="button" onclick="setSport('synthscan')" aria-pressed="false"><span class="sport-dot"></span>SYNTH</button>
+  <!-- Scanner (Max, 12-4): Auto-scan's switches, book by book, and what each of the four books is running. -->
+  <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span>SCANNER</button>
   <!-- LADDER SCAN tab hidden (Max, 12-4: "just hide tabs"). The page is kept
        and ?sport=ladderscan still opens it. Uncomment to re-enable.
   <button class="sport-btn" id="sportBtnLadderScan" style="display:none" type="button" onclick="setSport('ladderscan')" aria-pressed="false"><span class="sport-dot"></span>LADDER SCAN</button>
