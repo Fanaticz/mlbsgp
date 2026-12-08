@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (a leg priced at the lower shows the exchanges' own number)
+
+(Max, 12-8, on a leg reading "fair -110", "books -110" and "3+ pts from the exchanges: priced at the lower": "that one
+was just weird because the FVs showed the same thing?" He keeps the rule: "keep it as is.")
+Where the books and the exchanges are over 3 points apart the leg is priced at the lower. When the books' is the
+lower, the fair value is the books' number, so the two read the same and the number it differed from was not shown.
+
+- `public/utils/legbooks.js` `legBooks`: the reason starts with the exchanges' own fair value: "exchanges -128 · 3+
+  pts apart: priced at the lower". The same on a yards leg no book posts. `public/utils/slipview.js` `LEG_WHY.why`
+  reworded to match. Every book tab and Compare draw a leg through these. No price changes.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`compare_unders_check.js`, `flag_carry_check.js`; a picture of the Novig tab's ticket on made-up data.
+**Not checked:** real data.
+
 ## 2026-12-08 session (Compare takes the book tabs' design)
 
 (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."; "add novog/poly/kalshi logos. i like the logos".)
