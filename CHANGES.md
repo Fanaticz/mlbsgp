@@ -1,5 +1,44 @@
 # Changes
 
+## 2026-12-08 session (the scanners read Kalshi's and Polymarket's market lists off the live feeds, not REST every pass)
+
+(Max, 12-8: "It seems not best practice to keep asking for full market list every time. Can you think of another way?
+I'm talking the normal scanner", then "Yes" to: the feeds read the lists already; everything else reads their copy)
+
+- The Kalshi feed reads every series it watches each minute (`kalshi_live.relist`). The Polymarket feed reads every
+  game each two minutes (`poly_live.listing`). Each scanner pass and each Fetch PM then read the same lists again over
+  REST: a call or more a Kalshi series, a call a Polymarket game.
+- New `book_lists.py`. The feeds save what they read (`save`): `<src>_list.json` (when each part was last read) and
+  `<src>_list.<series or league>.json` (written only when it changed), in `novig.live_dir()`. `load` gives a part back
+  while it was read under `BOOK_LIST_MAX_AGE_S` (300) ago. `BOOK_LIST=0` turns the reading off.
+  `python3 book_lists.py` shows what is saved and how old.
+- `scan_kalshi._markets` reads the saved series first, REST where it isn't there or is stale. `kalshi_props` now goes
+  through `_markets` (the same query it made itself). Each saved market gets the Kalshi feed's own book (`_live_quote`:
+  bid, ask, size a second old) in place of the listing's, which was as old as the pass's read.
+- `scan_polymarket.events` reads the saved games first (started ones and `before` left out, as REST's read does).
+  `scan_polymarket.book` takes the Polymarket feed's book (the same dust rule) before REST, so the pass's book reads of
+  tight markets are no calls for the markets the feed watches.
+- The feeds' own reads pass `fresh=True`: always REST, never their own copy.
+- Fetch PM (`scan_books.kept`): with a fresh list, it reads that and keeps no file of its own. The 5-minute cache from
+  earlier today is used only when a feed is down. A leg not found is still read once on REST (`BYPASS`), so a line
+  listed in the last minute is never turned down.
+- Every board goes through those functions, so this is the same for all of them. With a feed off (`KALSHI_LIVE=0`,
+  `POLY_LIVE=0`) or down, everything reads REST as before. Lists the feeds don't read (soccer's Kalshi series, a
+  college league with no board leg on Polymarket) are read over REST as before.
+- Watch for: a saved Polymarket game's listed bid and ask are up to two minutes old. `quote()` uses them only to choose
+  which markets are tight enough to read the book of; a market that turned tight since is left out until the next read.
+
+**Checked**: `scripts/book_lists_check.py` (new; REST calls are stand-ins that count): saving and loading, a list not
+rewritten when unchanged, stale / off / bypassed → REST, `_markets` and `kalshi_props` with no call and the feed's book
+on, `events` with no call and its start filters, `book` off the feed, Fetch PM with no call and no cache file, a new
+line read on REST once. `kalshi_live_check.py` and `poly_live_check.py` now check that the feeds save their lists:
+PASS. Also PASS: `books_cache_check.py`, `books_ladder_check.py`, `books_busy_check.py`, `scan_hold_check.py`,
+`leg_fair_check.py`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `poly_week_check.py`, `kalshi_shard_check.py`,
+`novig_live_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `line_key_check.py`, `bet_poll_check.py`,
+`poly_history_check.py`, `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`,
+`nfl_compare_e2e.js`, `leg_fair_e2e.js`, `synth_check.js`; `py_compile`. **Not checked**: against the live books and
+the deployed server; how much faster a pass is.
+
 ## 2026-12-08 session (Fetch PM: Kalshi's and Polymarket's market lists kept a while, not read again every ask)
 
 (Max, 12-8: "Can you make poly and kalshi just ask for those games? Or cache it every ask and not reask everything")

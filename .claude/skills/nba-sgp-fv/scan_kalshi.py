@@ -407,38 +407,28 @@ def kalshi_props(before=None, series=SERIES):
     games, now = {}, time.time() * 1000   # (normalised name, the game's part of the ticker) -> his markets in that game
     for series, stat in series.items():
         sport = "nfl" if series.startswith("KXNFL") else "nhl" if series.startswith("KXNHL") else "nba"
-        cursor = None
-        for _ in range(20):
-            q = {"series_ticker": series, "status": "open", "limit": 1000}
-            if cursor:
-                q["cursor"] = cursor
-            st, d = call("GET", "/markets", query=q, signed=False)
-            if st != 200:   # an unread series used to pass as "no props": the board came back empty with no reason
-                raise SystemExit(f"Kalshi's {series} markets could not be read: {st} {d.get('code') or d.get('message') or ''}".strip())
-            for m in d.get("markets") or []:
-                try:
-                    starts = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S"))
-                    line, parts = float(m["floor_strike"]), m["ticker"].split("-")
-                    name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()
-                    bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
-                except (KeyError, TypeError, ValueError):
-                    continue
-                try:   # contracts on the thinner side of the best bid and ask (scan.two_books)
-                    size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
-                except (KeyError, TypeError, ValueError):
-                    size = None
-                starts = (starts - TIP_S) * 1000
-                if not name or len(parts) < 3 or starts <= now or (before and starts >= before):
-                    continue
-                who = games.setdefault((novig.norm(name), parts[1]), {"name": name, "team": parts[2][:3], "starts": starts,
-                                                                      "game": parts[1], "stats": {}})
-                who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["ticker"], "event": m["event_ticker"],
-                                                          "bid": bid, "ask": ask, "size": size,
-                                                          "who": (name, stat, line),   # for the sportsbooks' price on it (scan.two_books)
-                                                          "book": "kalshi", "sport": sport})   # whose book, for two_books
-            cursor = d.get("cursor")
-            if not cursor or not d.get("markets"):
-                break
+        # (_markets: the live feed's list where it is fresh, else REST; an unread series raises, as it did here)
+        for m in _markets(series):
+            try:
+                starts = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S"))
+                line, parts = float(m["floor_strike"]), m["ticker"].split("-")
+                name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()
+                bid, ask = float(m["yes_bid_dollars"]), float(m["yes_ask_dollars"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            try:   # contracts on the thinner side of the best bid and ask (scan.two_books)
+                size = min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+            except (KeyError, TypeError, ValueError):
+                size = None
+            starts = (starts - TIP_S) * 1000
+            if not name or len(parts) < 3 or starts <= now or (before and starts >= before):
+                continue
+            who = games.setdefault((novig.norm(name), parts[1]), {"name": name, "team": parts[2][:3], "starts": starts,
+                                                                  "game": parts[1], "stats": {}})
+            who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["ticker"], "event": m["event_ticker"],
+                                                      "bid": bid, "ask": ask, "size": size,
+                                                      "who": (name, stat, line),   # for the sportsbooks' price on it (scan.two_books)
+                                                      "book": "kalshi", "sport": sport})   # whose book, for two_books
     out = {}
     for (key, _), who in games.items():
         if key not in out or who["starts"] < out[key]["starts"]:
@@ -2228,8 +2218,16 @@ def stock_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
-def _markets(series):
-    """Every open market of a Kalshi series (no key needed)."""
+def _markets(series, fresh=False):
+    """Every open market of a Kalshi series (no key needed). The live feed's list of it where that is fresh
+    (book_lists: kalshi_live reads every series it watches each minute; Max, 12-8: "not best practice to keep asking
+    for full market list every time"), each market with the feed's own book on it, a second old; else REST.
+    fresh: REST whatever (the feed's own read)."""
+    if not fresh:
+        import book_lists
+        got = book_lists.load("kalshi", series)
+        if got is not None:
+            return [_live_quote(m) for m in got]
     out, cursor = [], None
     for _ in range(20):
         q = {"series_ticker": series, "status": "open", "limit": 1000}
@@ -2243,6 +2241,23 @@ def _markets(series):
         if not cursor or not d.get("markets"):
             break
     return out
+
+
+def _live_quote(m):
+    """A listed market with the Kalshi feed's book in place of the listing's bid, ask and sizes (live_books.book), where
+    the feed has it; else as listed. A copy: the saved list is not changed."""
+    try:
+        import live_books
+        q = live_books.book("kalshi", m.get("ticker"))
+    except Exception:  # noqa: BLE001  the listing's own quote stands
+        q = None
+    if not q:
+        return m
+    bid, ask, size = q
+    m = dict(m, yes_bid_dollars=f"{bid:.4f}", yes_ask_dollars=f"{ask:.4f}")
+    if size is not None:
+        m["yes_bid_size_fp"] = m["yes_ask_size_fp"] = f"{size:.2f}"
+    return m
 
 
 def _team(s):

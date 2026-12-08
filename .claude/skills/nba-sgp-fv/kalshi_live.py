@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import novig  # noqa: E402  norm, live_dir
 import scan_kalshi as sk  # noqa: E402  _signer, _markets, the series
+import book_lists  # noqa: E402  the list as read, for the other scripts
 
 from novig_live import WS, Closed, UpgradeRefused, now_ms, _num  # noqa: E402  (Novig's feed: the same websocket client)
 
@@ -182,13 +183,18 @@ class Feed:
     # -- the market list
     def relist(self):
         """Read every series again; work out the markets to watch and the props index (a new gen when it changed)."""
+        read = {}
         for s in ALL_SERIES:
             if self.stop.is_set():
                 return
             try:
-                self.rows[s] = sk._markets(s)
+                self.rows[s] = read[s] = sk._markets(s, fresh=True)   # (REST: never its own saved list)
             except SystemExit as e:   # (scan_kalshi's way of saying a series couldn't be read): its last list stands
                 print(f"kalshi_live: {e}", file=sys.stderr, flush=True)
+        # Saved for the scanners and Fetch PM, who read it in place of REST (book_lists; Max, 12-8). A series not read
+        # now keeps its last time and goes stale there.
+        if read:
+            book_lists.save("kalshi", read)
         now, mk, games = now_ms(), {}, {}
         for s, ms in self.rows.items():
             prop = PROP_OF.get(s)

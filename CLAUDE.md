@@ -22,7 +22,7 @@ Fair value is the same idea everywhere:
 | Where | What |
 | --- | --- |
 | `server.js` (~7,300 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. **Grep it; don't read it whole.** |
-| `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_books.py`; `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `kalshi_live.py` / `poly_live.py` (Kalshi's and Polymarket's websockets), `live_books.py` (reads the three feeds' files), `leg_refresh.py` (every leg priced again every minute), `sharp.py`, `pinnacle.py`, `books.py`. Also the `/nba-sgp-fv` skill. |
+| `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_books.py`; `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `kalshi_live.py` / `poly_live.py` (Kalshi's and Polymarket's websockets), `live_books.py` (reads the three feeds' files), `book_lists.py` (Kalshi's and Polymarket's market lists as their feeds read them, for the scanners in place of REST), `leg_refresh.py` (every leg priced again every minute), `sharp.py`, `pinnacle.py`, `books.py`. Also the `/nba-sgp-fv` skill. |
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |
@@ -62,7 +62,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   `POLY_COMBO_CAP` (3,000) is Polymarket's weekly allowance of new combos, from Monday 00:00 UTC.
 - `NOVIG_READ_KEY_ID` / `NOVIG_READ_KEY` turn on the live websocket feed. `NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE` set the quote budget.
 - The Kalshi and Polymarket live feeds start with those books' keys. `KALSHI_LIVE=0` / `POLY_LIVE=0` turn them off,
-  `BOOK_LIVE=0` stops the scanners reading them. `LEG_REFRESH_S` (60) is how often every leg is priced again;
+  `BOOK_LIVE=0` stops the scanners reading them. The feeds also save the market lists they read (`book_lists.py`); the scanners and Fetch PM read those
+  in place of REST while under `BOOK_LIST_MAX_AGE_S` (300) old. `BOOK_LIST=0` turns that off. `LEG_REFRESH_S` (60) is how often every leg is priced again;
   `LEG_REFRESH=0` turns that off. While the Novig feed is live, legs are also priced again as soon as a run is
   done, at most every `LEG_FAST_S` (5) seconds; `LEG_FAST=0` turns that off.
 - `KEEPALIVE=0` makes the Python clients open a new connection for every request (`keepalive.py`).
@@ -97,7 +98,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The NBA builds list, Passer + scorer, NBA prop Unders | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_unders_check.py` |
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py` |
-| The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
+| The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | The Bet button's early accept, `keepalive.py` (one connection a host) | `python3 scripts/bet_poll_check.py` |
 | Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |

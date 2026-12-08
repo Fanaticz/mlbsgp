@@ -392,6 +392,9 @@ def off_ladder(gen, row, book):
 # the list changes little in minutes. Only which markets there are is used from it (the ids, the lines, the games):
 # the price is the book's quote, asked fresh. A leg not found in a kept list is looked up once more on a fresh read,
 # so a line listed since is never turned down. BOOKS_CACHE_S (300) is how long a list is kept; 0 turns this off.
+# Since (Max, 12-8: "not best practice to keep asking for full market list every time"), the live feeds' own read of
+# the lists (book_lists) comes first: under a minute or two old, and no call at all. This file is kept only for when a
+# feed is down.
 def _cache_s():
     try:
         return max(0.0, float(os.environ.get("BOOKS_CACHE_S", "300")))
@@ -400,7 +403,23 @@ def _cache_s():
 
 
 def kept(name, read, fresh=False):
-    """(read()'s answer, True where it came off the disk), kept in novig.live_dir() as books_cache.<name>.json."""
+    """(read()'s answer, True where it came off the disk), kept in novig.live_dir() as books_cache.<name>.json. Where
+    the book's live feed has a fresh list, read() takes it from there (scan_kalshi._markets, scan_polymarket.events)
+    and nothing is kept here; fresh: REST, the feed's list passed by too."""
+    import book_lists
+    src = "kalshi" if name.startswith("kalshi.") else "polymarket"
+    if fresh:
+        book_lists.BYPASS[src] = True
+        try:
+            return _kept(name, read, True)
+        finally:
+            book_lists.BYPASS[src] = False
+    if book_lists.fresh(src):
+        return read(), True
+    return _kept(name, read, False)
+
+
+def _kept(name, read, fresh):
     path = os.path.join(novig.live_dir(), f"books_cache.{name}.json")
     ttl = _cache_s()
     if not fresh and ttl > 0:

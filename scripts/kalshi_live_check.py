@@ -147,6 +147,10 @@ try:
     ok(fake.stats["cursor_pages"] >= 1 and set(SERIES) <= set(fake.stats["listing"]), "every series the scanners read is listed, cursor pages followed")
     ok(all(n <= 4 for n in fake.stats["add"]) and len(fake.stats["add"]) >= 2, f"tickers added in chunks of KALSHI_LIVE_CHUNK ({fake.stats['add']})")
     ok(GHOST["ticker"] not in live()["m"] and fake.stats["refused"] >= 1, "a ticker the websocket doesn't know is found and left out")
+    BLh = json.load(open(os.path.join(d, "kalshi_list.json")))
+    BLs = json.load(open(os.path.join(d, "kalshi_list.KXNBAPTS.json")))
+    ok(set(SERIES) <= set(BLh["parts"]) and time.time() - BLh["at"] < 30 and isinstance(BLs, list) and BLs,
+       "the list as read is saved for the scanners (book_lists: kalshi_list.json and a file a series)")
     L = live()
     ok(L["book"] == "kalshi" and L["index"] == f"kalshi_live_index.{L['gen']}.json" and L["gen"] > 3 and L["why"] is None,
        f"the live file names its index (gen {L['gen']}, after the earlier run's 3)")

@@ -149,6 +149,10 @@ try:
     ok(bool(st), f"the feed comes up live with every market's book ({(st or {}).get('n')} of {len(LIVE)})")
     ok(fake.stats["connections"] == 1 and fake.stats["bad_sig"] == 0, "the upgrade was signed and the fake took the signature")
     ok(fake.stats["listing"] >= 4, f"the games were listed off the gateway, every league ({fake.stats['listing']} listings)")
+    BLh = json.load(open(os.path.join(d, "polymarket_list.json")))
+    BLn = json.load(open(os.path.join(d, "polymarket_list.nba.json")))
+    ok({"nba", "nfl"} <= set(BLh["parts"]) and time.time() - BLh["at"] < 30 and BLn and all(len(x) == 3 for x in BLn),
+       "the games as read are saved for the scanners (book_lists: polymarket_list.json and a file a league)")
     sizes = fake.stats["subscribe"]
     ok(sizes and max(sizes) <= 100, f"every subscription names at most 100 markets ({sizes})")
     subd, open_sizes = fake.subscribed()
@@ -283,7 +287,7 @@ finally:
 # a college league not listed without a board leg of its own. No Novig or Kalshi file: every prop, as before.
 import poly_live as PL  # noqa: E402
 import scan_polymarket as P  # noqa: E402
-P.events = lambda lg, before=None, workers=4, gap=0.0: [(1, ev["slug"], ev) for ev in EVENTS.get(lg, []) if ev["startTime"] == SOON]
+P.events = lambda lg, before=None, workers=4, gap=0.0, fresh=False: [(1, ev["slug"], ev) for ev in EVENTS.get(lg, []) if ev["startTime"] == SOON]
 d3 = tempfile.mkdtemp(prefix="polylive-want-")
 ALL = {s for v in PL.listing(["nba", "nfl", "cbb", "cfb"], gap=0).values() for s in v[0]}   # (as the relist in 7 left them)
 w0 = PL.wanted(d3)

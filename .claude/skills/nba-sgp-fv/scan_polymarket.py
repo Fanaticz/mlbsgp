@@ -256,12 +256,23 @@ def _open(m):
 _EVENTS = {}
 
 
-def events(league, before=None, workers=4, gap=0.0):
+def events(league, before=None, workers=4, gap=0.0, fresh=False):
     """[(start ms, slug, the event with its markets)] for the league's games that have not started,
     soonest first. One read of each a run. No key needed. poly_live reads the games one at a time, `gap` s apart
-    (workers=1): its read every two minutes must leave room in the 25 a second Polymarket allows an address."""
-    if league in _EVENTS:
+    (workers=1): its read every two minutes must leave room in the 25 a second Polymarket allows an address.
+    The live feed's read of them where that is fresh (book_lists; Max, 12-8: "not best practice to keep asking for
+    full market list every time"), else REST. fresh: REST whatever (the feed's own read)."""
+    if league in _EVENTS and not fresh:
         return _EVENTS[league]
+    if not fresh:
+        import book_lists
+        saved = book_lists.load("polymarket", league)
+        if saved is not None:
+            now = time.time() * 1000
+            got = [(x[0], x[1], x[2]) for x in saved if isinstance(x, list) and len(x) == 3 and x[0] > now
+                   and not (before and x[0] >= before) and not (league in AHEAD_S and x[0] > now + AHEAD_S[league] * 1000)]
+            _EVENTS[league] = sorted(got, key=lambda x: (x[0], x[1]))
+            return _EVENTS[league]
     st, d = call("GET", f"/v2/leagues/{league}/events", query={"limit": 250}, signed=False)
     if st != 200:
         raise SystemExit(f"Polymarket's {league.upper()} games could not be read: {st} {d.get('message') or ''}".strip())
@@ -577,6 +588,13 @@ def book(slug, strict=False):
     orders of a hundredth of a share, which sit a cent apart on markets no one quotes (Max, 12-1: Simons
     4+ assists read +102 off 0.02 shares at 49 / 50, the real orders 1 bid and 50 offered, the books
     +480; the slip showed +74%)."""
+    try:   # the live feed's book, a second old, with the same dust left out (live_books; Max, 12-8)
+        import live_books
+        q = live_books.book("polymarket", slug)
+    except Exception:  # noqa: BLE001  REST, as before
+        q = None
+    if q:
+        return q
     st, d = call("GET", f"/v1/markets/{slug}/book", signed=False)
     md = d.get("marketData") if st == 200 and isinstance(d, dict) else None
     if not md:

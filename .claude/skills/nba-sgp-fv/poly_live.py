@@ -164,12 +164,13 @@ def wanted(d):
     return {"props": props if seen else None, "slugs": slugs, "sports": sports}
 
 
-def listing(leagues, gap=None, want=None, every=None):
+def listing(leagues, gap=None, want=None, every=None, save=False):
     """{league: (watch {slug: league}, props {name: {stat: {line: slug}}}, starts {slug: ms})}, or None for a league
     that could not be read. The scanners' own read of Polymarket's games (scan_polymarket.events), read fresh.
     `want` (wanted()): only the markets a fair value can use; None: every market of the types the scanners read.
     `every` (a dict): filled with {league: {name: {stat: [line, ...]}}}, every open prop line read, watched or not, for
-    scan_books.off_ladder (Max, 12-8: a Fetch PM is turned down at once for a line Polymarket doesn't list)."""
+    scan_books.off_ladder (Max, 12-8: a Fetch PM is turned down at once for a line Polymarket doesn't list).
+    save: each league's games as read, saved for the scanners and Fetch PM to read in place of REST (book_lists)."""
     out = {}
     wp, ws = (want or {}).get("props"), (want or {}).get("slugs")
     for lg in leagues:
@@ -180,11 +181,14 @@ def listing(leagues, gap=None, want=None, every=None):
         try:
             # One game at a time, a quarter second apart (POLY_LIVE_LIST_GAP_S): the four at once the scanners use was
             # a burst near Polymarket's whole 25 a second, every two minutes, on the address Fetch PM asks from.
-            evs = P.events(lg, workers=1, gap=_num("POLY_LIVE_LIST_GAP_S", 0.25) if gap is None else gap)
+            evs = P.events(lg, workers=1, gap=_num("POLY_LIVE_LIST_GAP_S", 0.25) if gap is None else gap, fresh=True)
         except (SystemExit, Exception) as e:  # noqa: BLE001  a league not read: its markets stay as they were
             out[lg] = None
             print(f"poly_live: Polymarket's {lg} games could not be read: {_said(e)}", file=sys.stderr, flush=True)
             continue
+        if save:
+            import book_lists
+            book_lists.save(BOOK, {lg: [list(x) for x in evs]})
         props, kinds = PROPS.get(lg, {}), LINES.get(lg, {})
         watch, idx, starts, seen = {}, {}, {}, {}
         for st, slug, e in evs:   # (soonest first: a line on two games keeps the sooner, as poly_props does)
@@ -323,7 +327,7 @@ class Feed:
         def go():
             try:
                 every = {}
-                got = listing(self.leagues, want=wanted(self.dir), every=every)
+                got = listing(self.leagues, want=wanted(self.dir), every=every, save=True)
                 got = dict(got, **{"~every": every})
             except Exception as e:  # noqa: BLE001  (a listing that broke: the markets stay as they were)
                 print(f"poly_live: the games could not be read: {e}", file=sys.stderr, flush=True)
@@ -337,7 +341,7 @@ class Feed:
         """Read the games again. A league not read keeps what was watched for it. A new index when the list changed."""
         if got is None:
             every = {}
-            got = dict(listing(self.leagues, want=wanted(self.dir), every=every), **{"~every": every})
+            got = dict(listing(self.leagues, want=wanted(self.dir), every=every, save=True), **{"~every": every})
         every = got.get("~every") or {}
         watch, props, starts, missed = {}, {s: {} for s in SPORTS}, {}, []
         lines = {s: {} for s in SPORTS}
