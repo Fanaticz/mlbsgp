@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-08 session (the book tabs on Best EV: a stale card under the fresh ones, as on Compare)
+
+The tabs' own comment, and Compare, say a card whose best slip was priced over 30 minutes ago goes under every card
+priced since (Max, 12-8: "Yes" to the same rule everywhere). On Best EV the tabs ranked by EV first and age second.
+
+- `public/nba_scan.html` `render`: the Best EV card sort asks `rankO` (stale) before `cardE` (EV), as Growth and the
+  slips inside a card already did. All four book tabs.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `flag_carry_check.js`. **Not checked:** a picture of a board with
+a stale card above a fresh one before and after; real data.
+
 ## 2026-12-08 session (a name search shows everything of that name; a card's Rescan prices the whole card)
 
 (Max, 12-8, with a picture of "cam spencer" typed and nothing listed but "1 player below min EV hidden": "a search
