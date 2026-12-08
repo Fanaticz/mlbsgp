@@ -18,6 +18,11 @@ python3 scripts/builders_snapshot_check.py
 # (the UNEXPLAINED ones are listed). No network. Expected final line: "ALL RULES CHECKS PASS"
 python3 scripts/rules_check.py
 
+# The one order every book asks in (book_util.rank_slips: last EV, else the kind's average, then lift; never-asked
+# slips take turns across kinds) and each book's budget (Kalshi's 700 new a day and 1,000 a pass, Polymarket's week over
+# the days to Monday, the time boxes on a fake clock). No network. Expected final line: "ALL SLIP RANK CHECKS PASS"
+python3 scripts/slip_rank_check.py
+
 # The one key every book's NBA game-line wording is matched on (line_key.json, lineKey.js, game_lines.py).
 # Expected final lines: "ALL LINE KEY CHECKS PASS" and "PASS"
 python3 scripts/line_key_check.py

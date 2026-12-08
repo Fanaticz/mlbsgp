@@ -45,36 +45,36 @@ KEYS = ("lo", "hi", "leg_min", "min_r", "line_r", "max_fair", "pts_floor", "pts_
 # The rule options each builder is handed, by name below: the values before rules.py (12-8), with Max's decisions of
 # 12-8 applied (DECIDED says which). Each set is the one before it with what differs.
 K_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'line_share': 0.5, 'lo': 0.15, 'mate_games': 15, 'mate_r': 0.2,
-      'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'nhl_max_fair': 1000.0, 'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 2,
+      'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'nhl_max_fair': 1000.0, 'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 0,
       'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': 0.03,
-      'per': 2, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+      'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
 PM_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'pts_floor': 0.3,
-       'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': 0.03, 'per': 2, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+       'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': 0.03, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
 PX_ = {'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pts_floor': 0.3,
        'pts_floor_line': 10, 'max_spread': 0.04, 'px_spread': 0.05}
 NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
        'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_leg': 0.3, 'stock_r': 0.15, 'mate_games': 15, 'line_share': 0.5,
        'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0,
-       'per': 3, 'max_spread': 0.04, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'ladder_r': 0.7, 'star_pts': 26.5,
+       'per': 0, 'max_spread': 0.04, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'ladder_r': 0.7, 'star_pts': 26.5,
        'alt_gate': -8.0, 'gate': 0.0, 'ladder_fair': None, 'ladder_pts': 10, 'ladder_3s': 2}
-PX_NFL = {'hi': 0.85, 'line_r': 0.3, 'lo': 0.15, 'min_r': 0.25, 'per': 2, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+PX_NFL = {'hi': 0.85, 'line_r': 0.3, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
 ARGS = {
     'K_OTHER': K_,
-    'K_NHL': dict(K_, per=3),
+    'K_NHL': K_,
     'K_NFL': dict(K_, max_fair=700.0),
-    'K_NFL_TRI': dict(K_, max_fair=700.0, per=3),
+    'K_NFL_TRI': dict(K_, max_fair=700.0),
     'K_NBA': dict(K_, max_fair=700.0, min_r=0.15),
     'PM': dict(PM_, max_fair=700.0),
-    'PM_TRI': dict(PM_, max_fair=700.0, per=3),
+    'PM_TRI': dict(PM_, max_fair=700.0),
     'PM_COLLEGE': PM_,
     'PX_GAMES': {'max_spread': 0.04},
     'PX_OWN': dict(PX_, max_fair=700.0, pts_floor_line=7, min_r=0.15),
     'PX_NHL_GAMES': PX_,
     'PX_NFL': PX_NFL,
-    'PX_NFL_TRI': dict(PX_NFL, per=3),
+    'PX_NFL_TRI': PX_NFL,
     'PX_NHL_MATES': {
         'hi': 0.85, 'line_share': 0.5, 'lo': 0.15, 'mate_games': 15, 'mate_r': 0.2, 'nhl_max_fair': 1000.0,
-        'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 2, 'per': 3, 'max_spread': 0.04, 'kalshi_spread': 0.05,
+        'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 0, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05,
     },
     'NV': NV_,
     'NV_NBA': dict(NV_, pts_floor_line=7, min_r=0.15),
@@ -84,14 +84,12 @@ ARGS = {
 }
 # What differs on a Novig board by its --kind or --scope, as scan.main set it before the 12-8 move (applied in this
 # order, each on top of the set above): main scope asks no three legs; the Ladder boards' gate, band and lines; the
-# NBA builds scan (nba/all/main) asks everyone, three legs too, Three of his own from tri_pts; Steals + Blocks two a
-# player; the NHL Lines board four.
+# NBA builds scan (nba/all/main) asks everyone, three legs too, Three of his own from tri_pts. (Steals + Blocks two a
+# player and the NHL Lines board four until 12-8: no count on any board since, DECIDED 11.)
 NV_BOARD = (
     ("*/*/main", {"tri": 0}),
     ("*/*/ladder", {"tri": 0, "gate": -10.0, "ladder_fair": [500.0, 800.0], "ladder_pts": 15, "ladder_3s": 3}),
     ("nba/all/main", {"tri": 12, "gate": -100.0, "star_pts": 19.5}),
-    ("nba/stocks/*", {"per": 2}),
-    ("nhl/lines/*", {"per": 4}),
 )
 # What Max decided on 12-8, and where it shows above (the values before were the ones in each set less these)
 DECIDED = {
@@ -108,6 +106,12 @@ DECIDED = {
     10: "Novig on the shared values (Max, 12-8: \"Fix Novig. .25\", \"Switch to 25%\"): min_r 0.25 on every Novig set but "
         "NBA's (NV, NV_NFL, NV_NHL; were 0.15, 0.15, 0.10; NV's CBB, CFB and soccer builders read none), dd_leg 0.25 on "
         "every Novig set (was 0.10; read on the NBA only)",
+    11: "no count of slips on any board (Max, 12-8: \"I want as many slips as possible on every board. I like more.\", then "
+        "\"do recommendation\"): per 0 on every set (Kalshi and Polymarket 2, nfltri 3, NHL 3; Novig 3, its Steals + Blocks 2, "
+        "its NHL Lines 4; ProphetX 2, nfltri 3, NHL 3), per_pair 0 (was 2); the constants NHL_GAME_PER and NFL_Q1_PER_GAME 0 "
+        "(8, 40) and game_per_leg 0 on every book (Novig 1, the others 2), checked in (c); the three switches one value on "
+        "every book: tri_forced 1 (Novig's NFL was 0), line_each_kind 0 (the exchanges' was 1), line_zero_r 1 (the "
+        "exchanges' was 0), checked in (c) and (d)",
 }
 FROZEN = {
     'kalshi': {
@@ -298,27 +302,32 @@ def switches():
     def L(stat, line, p, i):
         return {"stat": stat, "side": "over", "yes": True, "line": line, "p": p, "id": f"{stat}{i}", "width": 0.01, "text": stat}
     out = []
-    # tri_forced: 1+ reception with his yards and TD (one decides another): Novig asks it, Kalshi does not
-    a = argparse.Namespace(min_r=0.25, line_r=0.30, per=3)
+    # tri_forced: 1+ reception with his yards and TD (one decides another): no book asks it (12-8; Novig did)
+    a = argparse.Namespace(min_r=0.25, line_r=0.30, per=0)
     pl = {"name": "X", "group": "TE", "rec_yds": {"shrunk": {"r": 0.6}}, "rec_td": {"shrunk": {"r": 0.3}}, "yds_td": {"shrunk": {"r": 0.3}}}
     legs = {"rec": L("rec", 0.5, 0.8, 1), "yds": L("yds", 9.5, 0.7, 2), "td": L("td", 0.5, 0.3, 3)}
     got = {b: len(builds.nfl_three(b, pl, legs, None, {}, None, None, {}, None, a, set(), lambda *x: x)) for b in ("novig", "kalshi")}
-    out.append((f"tri_forced (1+ rec + yds + TD: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 1, "kalshi": 0}))
-    # line_each_kind: three moneyline legs and one total, --per 3: Novig the three highest r, Kalshi one of each kind
-    a = argparse.Namespace(line_r=0.30, per=3)
+    out.append((f"tri_forced (1+ rec + yds + TD: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 0, "kalshi": 0}))
+    # line_each_kind 0 with per 0: three moneyline legs and one total, every one on every book (12-8; Novig took its
+    # three highest r, Kalshi one of each kind)
+    a = argparse.Namespace(line_r=0.30, per=0)
     lines = [("win", None, 1, dict(L("win", 0, 0.5, i), kind="win")) for i in range(3)] + [("over", 6.5, 1, dict(L("over", 6.5, 0.5, 9), kind="over"))]
     rs = {"win": 0.5, "over": 0.35}
     row = lambda la, lb, r: {"kind": lb["kind"], "r": r}   # noqa: E731
     got = {b: sorted(c["kind"] for c in builds.nhl_skater_lines(b, {}, [("pts", 0.5, L("pts", 0.5, 0.5, 0))], lines,
                                                                  lambda p, s, ln, ev, k: rs[ev], a, row)) for b in ("novig", "kalshi")}
     out.append((f"line_each_kind (Novig {got['novig']}, Kalshi {got['kalshi']})",
-                got == {"novig": ["win", "win", "win"], "kalshi": ["over", "win"]}))
-    # line_zero_r: a fit of 0.12 whose error is as big (r 0): Novig asks it at r 0, Kalshi does not
+                got == {"novig": ["over", "win", "win", "win"], "kalshi": ["over", "win", "win", "win"]}))
+    # line_zero_r 1: a fit of 0.12 whose error is as big (r 0) is asked at r 0 on every book (12-8; Kalshi left it out),
+    # his Over with the side the fit goes (way +1; before 12-8 an r of +0.0 paired it with the other side)
     T = {"props": [{"stat": "pts", "ev": "over", "min": 0, "max": 99, "all": {"n": 100},
                     "fit": {"lo": -15, "hi": 15, "a": 0.12, "b": 0.0, "a_se": 0.2, "b_se": 0.0, "x0": 0.0}}]}
-    got = {b: len(builds.nba_star_lines(b, {}, {"pts": 25.0}, lambda s, o: L(s, 24.5, 0.5, o), ("over",), T, -3.0,
-                                         lambda ev, way: L("tot", 220.5, 0.5, way), lambda *x: x)) for b in ("novig", "kalshi")}
-    out.append((f"line_zero_r (Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 2, "kalshi": 0}))
+    made = {b: builds.nba_star_lines(b, {}, {"pts": 25.0}, lambda s, o: L(s, 24.5, 0.5, o), ("over",), T, -3.0,
+                                     lambda ev, way: L("tot", 220.5, 0.5, way), lambda *x: x) for b in ("novig", "kalshi")}
+    got = {b: len(v) for b, v in made.items()}
+    sides = {b: sorted((x[0]["id"], x[1]["id"]) for x in v) for b, v in made.items()}
+    out.append((f"line_zero_r (Novig {got['novig']}, Kalshi {got['kalshi']}; Over with the fit's side)",
+                got == {"novig": 2, "kalshi": 2} and all(s_ == [("pts-1", "tot-1"), ("pts1", "tot1")] for s_ in sides.values())))
     return out
 
 
@@ -360,10 +369,10 @@ def main():
             n_boards += 1
         if book == "kalshi":
             ok(const == {"TOO_GOOD": 1.0, "INT_MIN_R": 0.15, "NFL_Q1_MIN_R": 0.0, "too_good_is_scan": True, "NFL_Q1_MAX_R": 0.9,
-                         "NFL_Q1_PER_GAME": 40, "NFL_Q1_BAND": [0.3, 0.7], "DD_OTHER_MIN": 0.1, "NEAR_EVEN": 0.13}, f"kalshi constants {const}")
+                         "NFL_Q1_PER_GAME": 0, "NFL_Q1_BAND": [0.3, 0.7], "DD_OTHER_MIN": 0.1, "NEAR_EVEN": 0.13}, f"kalshi constants {const}")
         if book == "novig":
             ok(const == {"VERSUS_MIN_R": 0.15, "NHL_GAME_BAND": [0.15, 0.85], "STOCK_HI": 0.85, "NBA_SHAPE_R": 0.0,
-                         "TOO_GOOD": 1.0, "NHL_GAME_PER": 8, "CFB_MAX_FAIR": 500, "CFB_MIN_DOG": 0.1, "ALT_P": [0.25, 0.75],
+                         "TOO_GOOD": 1.0, "NHL_GAME_PER": 0, "CFB_MAX_FAIR": 500, "CFB_MIN_DOG": 0.1, "ALT_P": [0.25, 0.75],
                          "SOCCER_DOG_MIN": 0.26, "NBA_MATE_MIN": 14.5, "NBA_MIN_MINUTES": 20.0, "KALSHI_SPREAD": 0.05,
                          "MAX_SPREAD": 0.04, "PM_SPREAD": 0.05}, f"novig constants {const}")
     print(f"(a) {n_boards} boards, {n_calls} builder calls: every rule option as before, with Max's 12-8 decisions ({', '.join(map(str, sorted(DECIDED)))})")
@@ -393,18 +402,22 @@ def main():
         fails.append("rules.get took an unknown rule")
     except KeyError:
         pass
-    ok(rules.get("novig", "nba", "game_per_leg") == 1 and all(rules.get(b, "nba", "game_per_leg") == 2 for b in ("kalshi", "polymarket", "prophetx")),
-       "game_per_leg: Novig's Team board 1, the exchanges' 2 (scan.nba_game_shapes per_leg as each called it before 12-8)")
-    # The switches that keep Novig's builder and the exchanges' one builder (12-8): each book's value as its own copy
-    # of the builder behaved before the merge
-    for key, sport, novig_v, others in (("tri_forced", "nfl", 0, 1), ("line_each_kind", "nhl", 0, 1), ("line_zero_r", "nba", 1, 0)):
-        ok(rules.get("novig", sport, key) == novig_v and all(rules.get(b, sport, key) == others for b in ("kalshi", "polymarket", "prophetx")),
-           f"{key}: Novig {novig_v}, the exchanges {others} (each book's own builder before 12-8)")
+    ok(all(rules.get(b, "nba", "game_per_leg") == 0 for b in rules.BOOKS),
+       "game_per_leg: 0 (every line within 13 points) on every book since 12-8 (Novig's Team board was 1, the exchanges' 2)")
+    # Every count rule 0 (no cap) on every book and sport since 12-8 (DECIDED 11)
+    for key in ("per", "tri_per", "per_pair", "nhl_game_per", "q1_per", "game_per_leg"):
+        ok(all(rules.get(b, s_, key) == 0 for b in rules.BOOKS for s_ in rules.SPORTS), f"{key}: not 0 on every book and sport")
+    # The switches that kept Novig's builder and the exchanges' apart (UNEXPLAINED until 12-8): one value on every book
+    for key, sport, v in (("tri_forced", "nfl", 1), ("line_each_kind", "nhl", 0), ("line_zero_r", "nba", 1)):
+        ok(all(rules.get(b, sport, key) == v for b in rules.BOOKS), f"{key}: not {v} on every book (12-8: one value)")
+    ok(not [o for o in rules.OVERRIDES if o[3] in ("per", "tri_per", "per_pair", "nhl_game_per", "q1_per", "game_per_leg",
+                                                  "tri_forced", "line_each_kind", "line_zero_r")], "an override of a count rule or a switch is left")
     ok(json.loads(subprocess.run([sys.executable, os.path.join(SKILL, "rules.py"), "--json"], capture_output=True, text=True).stdout)["rules"] == rules.RULES,
        "rules.py --json does not print the table")
     print("(c) the constants (two game lines from r 0: NBA_SHAPE_R, NFL_Q1_MIN_R; one too-good mark, scan.TOO_GOOD; the ones moved 12-8 as they were: "
-          "NHL_GAME_PER, CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H's, game_per_leg; the one-builder "
-          "switches tri_forced, line_each_kind, line_zero_r); rules.get refuses an unknown rule; rules.py --json prints the table")
+          "CFB_MAX_FAIR, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, the spreads, the 1Q / 1H band; no count: NHL_GAME_PER, NFL_Q1_PER_GAME, "
+          "game_per_leg and every per 0 on every book; the switches tri_forced 1, line_each_kind 0, line_zero_r 1 on every book); "
+          "rules.get refuses an unknown rule; rules.py --json prints the table")
     # (d) the one-builder switches are read: each shared builder on made-up legs, under Novig's value and the others'
     d = switches()
     for what, cond in d:

@@ -291,7 +291,11 @@ setTimeout(() => { for (const b of Object.keys(BOOK_LIVE)) bookLiveStart(b); }, 
 // page's Fetch button asks for one (?now=1), at most once a minute for the
 // same board.
 const NV_SCAN_NOW_MS = 60 * 1000;
-const NV_SCAN_MAX_MS = 90 * 60 * 1000;   // a pass stuck this long is killed (the NFL tab on a full board, Unders included, runs about 50 minutes)
+// A pass stuck this long is killed (the NFL tab on a full board, Unders included, ran about 50 minutes). 150 minutes
+// since 12-8 (90 before; NV_SCAN_MAX_MIN sets it): the boards have no count of slips now (Max, 12-8: "as many slips as
+// possible on every board"), so an uncapped Novig NBA board at one quote a second, or a Kalshi pass re-asking every
+// combo its key has made (kept 4 days) beside 1,000 new, can run past 90 minutes and still be working.
+const NV_SCAN_MAX_MS = Math.max(10, Number(process.env.NV_SCAN_MAX_MIN) || 150) * 60 * 1000;
 // One board per league and book width ("nba:0", "nfl:1", ...). The last pass
 // of each is kept, in memory and on disk, until the next Fetch replaces it:
 // leaving the page, switching league or a redeploy doesn't lose it (the disk
@@ -1036,7 +1040,10 @@ function startKalshiGroup(name, wide, auto, who) {
       const args = [NV_BOOKS[book].script].concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
       // Auto-scan's Polymarket pass keeps the week's last new combos for Fetch PM (scan_polymarket.kept_back)
       // and every Polymarket scan pauses new combos once the week's are used (scan_polymarket.pause: NV_POLY_PASS)
-      const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {});
+      // Auto-scan's Kalshi pass makes no new combo past the week's 5,000 less NV_CYCLE_ROOM (scan_kalshi.new_allowed, 12-8):
+      // the room is Fetch's, as the cycle's own hold keeps it (nvCycleHeld)
+      const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {},
+        auto && !poly ? { NV_KALSHI_ROOM: String(NV_CYCLE_ROOM.kalshi) } : {});
       P.proc = nvPy(args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }, room) });
       delete P.env;
     });

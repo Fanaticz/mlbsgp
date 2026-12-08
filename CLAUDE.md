@@ -71,6 +71,13 @@ Feature switches are environment variables. With one unset, its feature is off a
   `NV_WARM=0` stops the owner's Bet keeping a spare Python ready.
 - `BOOKS_CACHE_S` (300): how long a Fetch PM keeps Kalshi's and Polymarket's lists of markets; 0 reads them every ask.
 - `COMPARE_MAX_AGE_H` (3): Compare does not show a price older than this many hours.
+- How much each book asks a pass (12-8; `rules.BUDGETS`, each an environment variable of the same name): no board
+  has a count of slips; every slip is ranked one way (`book_util.rank_slips`) and asked until the book's budget is spent.
+  `NOVIG_NFL_PASS_MIN` (25): Novig's NFL pass time box (its other boards ask everything). `KALSHI_NEW_A_DAY` (700) and
+  `KALSHI_NEW_A_PASS` (1,000): Kalshi's new combos a key in any 24 hours and in one pass (known combos are re-asked
+  free; `KALSHI_WEEK_CAP` 5,000 in 7 days, less 300 on an Auto-scan pass). `POLY_PASS_MIN` (15): a Polymarket pass's
+  time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
+  `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
 - `DATABASE_URL` turns on Postgres.
 - `PIKKIT_*` tune the Pikkit sync.
 
@@ -105,6 +112,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | The Bet button's early accept, `keepalive.py` (one connection a host) | `python3 scripts/bet_poll_check.py` |
 | A slip rule's value on any book (`rules.py`: the table every scanner's rule options default to) | `python3 scripts/rules_check.py` (each board's rule options against the values before the move; the UNEXPLAINED overrides listed) |
+| The one ranking and each book's budget (`book_util.rank_slips`, `take`, `new_allowance`, `poly_new_allowance`, `TimeBox`; `rules.BUDGETS`) | `python3 scripts/slip_rank_check.py` |
 | The slip builders (`*_candidates` in `builds.py`, and each book's use of them; Novig's in `scan.py`): any move or change | `python3 scripts/builders_snapshot_check.py` (every slip built from one made-up slate, against `scripts/fixtures/builders/golden.json`; `--update` rewrites it when a change is meant) |
 | Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |
 

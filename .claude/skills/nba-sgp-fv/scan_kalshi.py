@@ -121,6 +121,7 @@ import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
+import book_util  # noqa: E402  the one ranking and the budgets every book asks by (12-8)
 # The book-neutral helpers (book_util.py), still read here as scan_kalshi.<name> by the other scanners and the checks
 from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, implied_r,  # noqa: E402,F401
                        is_line, line_fair, line_no, nest_devs, nest_own, nest_r, no_p, shard_game, under_way)
@@ -841,19 +842,78 @@ def shard_speed_note(n, seconds):
         pass
 
 
-def nba_queue(a, cands, book, emit):
-    """The NBA scan's one queue (ONE_BOARD): every build's slips ranked best expected value first and cut at the
-    scan's allowance (nba_builds.rank: --allow, of which --new-max never asked on this book), then asked a player
-    at once, the soonest game first, as before. Says what each build got on stderr and in a "builds" event."""
-    seen_ev = {} if a.dry and getattr(a, "no_record", False) else None
-    kept, counts = nba_builds.rank(book, cands, a.allow, a.new_max, seen_ev)
-    print("builds (asked / built): " + ", ".join(f"{b} {k}/{n}" for b, (k, n) in counts.items()), file=sys.stderr)
-    emit({"type": "builds", "counts": counts})
+def sport_of(league):
+    """The sport a board's --league is: nba, nfl, else the league itself (nhl, cbb, cfb, soccer)."""
+    return "nba" if league.startswith("nba") else "nfl" if league.startswith("nfl") else league
+
+
+def combo_key(c):
+    """The key a slip's combo is kept under in combos() (ask() makes it from the same legs)."""
+    return "|".join(f"{L['id']}:{'yes' if L.get('yes', True) else 'no'}" for L in c["legs"])
+
+
+def made_times(book="kalshi"):
+    """When this key made each of its new combos (note_created's record, 8 days), unix seconds."""
+    f = os.path.join(os.path.dirname(_combo_file()), f"{book}_created.{ACCOUNT}.json" if ACCOUNT else f"{book}_created.json")
+    try:
+        with open(f) as h:
+            seen = json.load(h)
+    except (OSError, ValueError):
+        return []
+    return [float(v) for v in (seen.values() if isinstance(seen, dict) else ()) if isinstance(v, (int, float))]
+
+
+def new_allowed(a, now=None):
+    """How many new combos this pass may make (12-8; rules.BUDGETS): --new-max when given, else the key's pace,
+    book_util.new_allowance: KALSHI_NEW_A_PASS (1,000) a pass, KALSHI_NEW_A_DAY (700) in any 24 hours, and never
+    past KALSHI_WEEK_CAP (5,000) in any 7 days, less NV_KALSHI_ROOM (300) on an Auto-scan pass (server.js), which
+    leaves those for Fetch."""
+    if getattr(a, "new_max", None) is not None:
+        return a.new_max
+    try:
+        room = int(os.environ.get("NV_KALSHI_ROOM") or 0)
+    except ValueError:
+        room = 0
+    return book_util.new_allowance(made_times(), now or time.time(), rules.budget("KALSHI_NEW_A_DAY"), rules.budget("KALSHI_NEW_A_PASS"),
+                                   rules.budget("KALSHI_WEEK_CAP"), room)
+
+
+def queue(a, cands, book, emit, is_new, allowed, in_order=False):
+    """Every board's one queue (Max, 12-8: "as many slips as possible on every board"; the NBA scan's since 12-4):
+    every slip the builders made, in book_util.rank_slips' order (last EV on this book, else its kind's average, then
+    lift; never-asked slips take turns across kinds), cut only where a slip would make a new combo past `allowed`
+    (is_new(c)) and at --allow (0: none). Then asked a player at once, the soonest game first, as before; in_order: in
+    the ranked order itself (a pass with a time box, Polymarket's, asks its best first). Says what each build or kind
+    got on stderr, and on the NBA scan in a "builds" event."""
+    sport = sport_of(a.league)
+    seen_ev = {} if a.dry and getattr(a, "no_record", False) else nba_builds.load_ev(book)
+    kind = book_util.kind_of(sport)
+    if sport == "nba":
+        for c in cands:
+            nba_builds.tag(c)
+    order = book_util.rank_slips(cands, seen_ev, kind)
+    kept, n_new = book_util.take(order, allowed, is_new, a.allow)
+    counts = {}
+    for c in cands:
+        counts.setdefault(c.get("build") or kind(c), [0, 0])[1] += 1
+    for c in kept:
+        counts[c.get("build") or kind(c)][0] += 1
+    print(f"queue: {len(kept)} of {len(cands)} asked, {n_new} of them new (this pass may make {allowed}); "
+          + ", ".join(f"{b} {k}/{n}" for b, (k, n) in counts.items()), file=sys.stderr)
+    if a.league in ONE_BOARD:
+        emit({"type": "builds", "counts": counts})
+    if in_order:
+        return kept
     first, tip = {}, {}
     for i, c in enumerate(kept):
         first.setdefault(c["id"], i)
         tip[c["id"]] = min(tip.get(c["id"], float("inf")), c.get("starts") or float("inf"))
     return sorted(kept, key=lambda c: (tip[c["id"]], first[c["id"]]))
+
+
+def nba_queue(a, cands, book, emit):
+    """The NBA scan's queue (queue), new combos as Kalshi's pace allows: kept for scan_polymarket's callers' sake."""
+    return queue(a, cands, book, emit, lambda c: combo_key(c) not in combos(), new_allowed(a))
 
 
 # Every part of a split pass built the whole slate before cutting it to its own games: the same 2 to 3 minutes of work
@@ -1055,7 +1115,7 @@ def ask(c, a, fresh=False):
     c.pop("makers", None)   # a row priced again carries the last pass's count: none until this ask has one
     c.pop("quotes", None)
     body = {"selected_markets": [{"market_ticker": L["id"], "event_ticker": L["event"], "side": "yes" if L.get("yes", True) else "no"} for L in c["legs"]]}
-    ck = "|".join(f"{m['market_ticker']}:{m['side']}" for m in body["selected_markets"])
+    ck = combo_key(c)   # (the same as "|".join of each market's ticker:side)
     ticker = why = None
     made = None if fresh else combos().get(ck)
     if made:
@@ -1849,12 +1909,15 @@ def main():
                     help="with --upgrade: first PLACES one order through the API, a 1-contract Yes bid at 1 cent that only rests, on an NBA points market "
                          "asking 20 cents or more, and leaves it there. Kalshi grants Advanced only to an account with such an order among its last 100")
     ap.add_argument("--check", action="store_true", help="make one signed read to see that the key is accepted")
-    # 3,000 and 1,000 (Max, 12-7: "We could expand them for Novig and Kalshi", then "yes"; were 1,500 and 600). A key's
-    # week is still held to its 5,000 new combos: Auto-scan starts no Kalshi pass within 300 of it (server.js NV_CYCLE_ROOM).
-    ap.add_argument("--allow", type=int, default=3000, help="nbaall: the most slips a scan asks, all builds together, best expected value first (0: all)")
-    ap.add_argument("--new-max", type=int, default=1000, help="nbaall: of those, the most never asked on this book before (each makes a new combo)")
+    # No count since 12-8 (Max: "I want as many slips as possible on every board"; 3,000 and 1,000 new from 12-7, 1,500
+    # and 600 before): every slip is asked, best first, whose combo the key has made; new combos at the key's pace
+    # (new_allowed: 700 in any 24 hours, 1,000 a pass, rules.BUDGETS). A key's week is still held to its 5,000 new
+    # combos: Auto-scan starts no Kalshi pass within 300 of it (server.js NV_CYCLE_ROOM) and its pass makes none past that.
+    ap.add_argument("--allow", type=int, default=0, help="the most slips a pass asks, every board and build together, best first (0: all)")
+    ap.add_argument("--new-max", type=int, default=None,
+                    help="of those, the most whose combo is new (each makes one). Default: the key's pace (rules.BUDGETS: 700 in any 24 hours, 1,000 a pass)")
     ap.add_argument("--no-record", action="store_true", help="--dry: rank as if no scan had been recorded")
-    ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a pass (0: all; default 800 on the Points + Threes board, 600 on the NBA board and NBA game lines, 400 on the other NBA builds, 200 on the others)")
+    ap.add_argument("--max", type=int, default=None, help="each board's builder keeps at most this many slips (0: all, the default since 12-8; it was 800 / 600 / 400 / 200 a board)")
     ap.add_argument("--leg-min", type=float, default=None, help="nba, nba3, nbatri, nbastk: every leg of a slip has a fair value of at least this (teammates slips too)")
     ap.add_argument("--max-fair", type=float, default=None,
                     help="the NBA and NFL boards: the longest fair value a slip is asked at, American (0: no limit). +700 since 12-2 (Max: cut down on +700 FVs), "
@@ -1882,7 +1945,7 @@ def main():
     ap.add_argument("--no-nhl-lines", dest="nhl_lines", action="store_false",
                     help="nhl: the teammates' slips only, no game lines (nhlline_candidates)")
     ap.add_argument("--nhl-game-r", type=float, default=None, help="nhl: smallest r of two game lines (0: any pair whose sides go together; 0.15 until 12-8)")
-    ap.add_argument("--nhl-line-max", type=int, default=80, help="nhl: game-line slips a pass at most (0: all)")
+    ap.add_argument("--nhl-line-max", type=int, default=0, help="nhl: game-line slips a pass at most (0: all, since 12-8; it was 80)")
     ap.add_argument("--nhl-two", type=float, default=None, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
     ap.add_argument("--nhl-max-fair", type=float, default=None, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
     ap.add_argument("--tri-pts", type=float, default=None, help="nbatri: a player's main points line is at least this")
@@ -1897,8 +1960,8 @@ def main():
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
     ap.add_argument("--dd-min", type=float, default=None,
                     help="nba, nbatri: a double-double leg has a fair value of at least this (the leg beside it keeps --leg-min)")
-    ap.add_argument("--dd-max", type=int, default=400, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all)")
-    ap.add_argument("--nest-max", type=int, default=600, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all)")
+    ap.add_argument("--dd-max", type=int, default=0, help="nba, nbatri: at most this many double-double slips a pass, on top of --max (0: all, since 12-8; it was 400)")
+    ap.add_argument("--nest-max", type=int, default=0, help="nba: at most this many combined-stat slips a pass, on top of --max (0: all, since 12-8; it was 600)")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="nfl, nflline: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line); "
                          "nba: ask no Under + Under player-prop slips (nba_unders)")
@@ -1937,11 +2000,10 @@ def main():
         # slips a player: rules.py's per (2; NHL 3), the three-leg board's tri_per (3)
         b.per = raw_per if raw_per is not None else rules.get("kalshi", "nba" if league.startswith("nba") else "nfl" if league.startswith("nfl") else league,
                                                               "tri_per" if league == "nfltri" else "per", league)
-        # The NBA builders' own caps doubled with the allowance above (Max, 12-7): Pairs 300 to 600, Points + 3s 400 to 800,
-        # game lines 300 to 600, three legs, best players + lines and steals + blocks 200 to 400. NFL, NHL and CBB as they were.
-        b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0, "nflq1": 400}.get(league, 200)
-        # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
-        # soonest games' first. Kalshi's own listing is read whole, with no window.
+        # No board's own count since 12-8 (Max: "as many slips as possible on every board"; it was 800 on Points + 3s, 600
+        # on Pairs and game lines, 400 on the other NBA builds and 1Q / 1H, 60 NHL, 200 the others): every board's slips
+        # go to the one queue (queue), whose budget is the key's new combos. --max still cuts a board's builder.
+        b.max = raw_max if raw_max is not None else 0
         return b
 
     def nhl_all(b):
@@ -2111,9 +2173,13 @@ def main():
         raise SystemExit(f"No slip to ask: Kalshi lists open props on {SEEN['kalshi']} players in games that have not started "
                          f"({SEEN['known']} of them in the data), and Novig lists {SEEN['novig']} NBA prop markets.")
     cands, boards = shard_take(a, cands, boards or [(None, cands)])
-    if a.league in ONE_BOARD:   # after the split: each key spends its own allowance on its own games
-        cands = nba_queue(a, cands, BOOK.book_of_ev, emit)
+    # after the split: each key spends its own allowance on its own games, every board in one queue (12-8)
+    cands = queue(a, cands, BOOK.book_of_ev, emit, lambda c: combo_key(c) not in combos(), new_allowed(a))
+    if a.league in ONE_BOARD or not group:
         boards = [(None, cands)]
+    else:
+        kept = {id(c) for c in cands}
+        boards = [(b, [c for c in cs if id(c) in kept]) for b, cs in boards]
     for board, cs in boards:
         emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board or "kalshi" + a.league,
                    "data": d["generated_at"][:10], "at": t0}, **({"board": board} if board else {})))
@@ -2284,8 +2350,7 @@ def main():
         if not board:   # (a single board's pass: its one "done" below)
             continue
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
-    if a.league in ONE_BOARD:
-        nba_builds.save_ev(BOOK.book_of_ev, rows)   # what each priced slip paid, for the next scan's queue
+    nba_builds.save_ev(BOOK.book_of_ev, rows, sport_of(a.league))   # what each priced slip paid, for the next scan's queue (every board since 12-8)
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])

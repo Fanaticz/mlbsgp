@@ -315,6 +315,7 @@ import live_books  # noqa: E402  Kalshi's and Polymarket's books off their live 
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import price  # noqa: E402  shrunk_r
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
+import book_util  # noqa: E402  the one ranking and the time box (book_util.rank_slips, TimeBox; 12-8)
 import sgp  # noqa: E402  joint, american, prob, load
 from book import NOVIG as BOOK  # noqa: E402  this board's book: the name the shared builders read its rules by (book.py)
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402  one copy, the shared builders' too (builds.py)
@@ -3618,10 +3619,23 @@ def scan(a, emit):
             return 0
         return 1 if novig.moved_since([L["id"] for L in c["legs"]], p[0]) is False else 0
 
+    # The NFL board's pass is time-boxed (rules.BUDGETS NOVIG_NFL_PASS_MIN, 25 minutes; Max, 12-8: "as many slips as
+    # possible on every board"): it asks in the one order every book asks in (book_util.rank_slips: last EV on Novig,
+    # else its kind's average, then lift; never-asked slips take turns across kinds) and stops at the box. Every other
+    # Novig board has no budget (no weekly limit): it asks everything, in the order below, as before.
+    boxed = a.league == "nfl"
+    box = book_util.TimeBox(rules.budget("NOVIG_NFL_PASS_MIN") * 60 if boxed else 0)
+    nv_seen = nba_builds.load_ev("novig") if boxed else {}
+
     def soonest(cs):
         """The last pass's best rows first (--first), in that order; then, with the live feed, slips whose legs
         have moved since they were last asked before slips whose legs have not; then the earliest game first, so
-        a slate's early games are priced before they start; within a game the order the candidates came in."""
+        a slate's early games are priced before they start; within a game the order the candidates came in. On the
+        time-boxed NFL board, the one ranked order (book_util.rank_slips) in place of the game's start."""
+        cs = list(cs)
+        if boxed:
+            at = {id(c): i for i, c in enumerate(book_util.rank_slips(cs, nv_seen, book_util.kind_of("nfl")))}
+            return sorted(cs, key=lambda c: (lead.get(c["key"], len(lead)), still(c), at[id(c)]))
         return sorted(cs, key=lambda c: (lead.get(c["key"], len(lead)), still(c), c.get("starts") or float("inf")))
 
     # Every slip is asked once a pass (Max, 11-20). A slip above fair used to
@@ -3731,6 +3745,10 @@ def scan(a, emit):
         return None
 
     def one(c):
+        if box.over():   # past the NFL pass's time box: not asked, and no "miss" (the last pass's row stays)
+            with lock:
+                box.skipped += 1
+            return
         pace.wait()
         asked_now[c["key"]] = [int(time.time() * 1000), [L["id"] for L in c["legs"]]]
         quote, why = novig.parlay([L["id"] for L in c["legs"]])
@@ -3819,7 +3837,10 @@ def scan(a, emit):
             kcv.notify()
         kthread.join()
     save_asked(a.league, asked_now)
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
+    nba_builds.save_ev("novig", rows, a.league)   # what each priced slip paid (the NFL board's next order; every board's record)
+    if box.skipped:
+        print(f"time box: {box.skipped} of {len(cands)} slips not asked ({box.seconds / 60:g} minutes a pass)", file=sys.stderr)
+    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "at": time.time()})
     return rows
 
 
