@@ -176,15 +176,16 @@ three pulling the same way. Three of a player's own props; two of them with
 a game line; a QB's passing Over, his receiver's Over and a game line; a QB
 leg with two of the receiver's, or two QB legs with one. The joint is the
 three-leg Gaussian copula on the three pair r's (the player's own for his
-two props, role r's across players and with lines). Each player leads his
---per (3) best by lift, at most two of a shape and one of each line kind.
+two props, role r's across players and with lines). Each player leads every
+one, the most lift first (until 12-8 his --per 3 best, at most two of a
+shape and one of each line kind).
 
 NFL teammates (the same pass; --kind mates for these alone; --no-mates
 leaves them out): two of a team's players, neither the QB, Over + Over at
-main lines (nfl_mate_candidates). The top three receivers' yards,
-receptions and touchdowns pair by pair, the lead back's rushing yards and
-touchdown with a receiver's, the top two backs' rushing yards and
-touchdowns. The legs are close to unrelated league-wide
+main lines (nfl_mate_candidates). Every two receivers' yards, receptions
+and touchdowns, each back's rushing yards and touchdown with a receiver's,
+every two backs' rushing yards and touchdowns (the top three receivers and
+top two backs until 12-8). The legs are close to unrelated league-wide
 (public/data/nfl_mate_correlations.json, by role, each priced at its r less
 one standard error); the slip is there for the pairs Novig prices as if one
 player's day cost the other's.
@@ -318,6 +319,7 @@ import sgp  # noqa: E402  joint, american, prob, load
 from book import NOVIG as BOOK  # noqa: E402  this board's book: the name the shared builders read its rules by (book.py)
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402  one copy, the shared builders' too (builds.py)
 from book_util import line_fair, line_no  # noqa: E402,F401  a game line's fair value: the one rule (book_util.py)
+from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py: every count 0 since 12-8)
 
 STATS = ("pts", "reb", "ast", "tpm")
 LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
@@ -564,7 +566,7 @@ def nhl_line_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
-NHL_GAME_PER = rules.get(None, "nhl", "nhl_game_per")   # 8: game-line slips a game at most, the most lift over unrelated legs first (rules.py)
+NHL_GAME_PER = rules.get(None, "nhl", "nhl_game_per")   # 0: every game-line slip a game, the most lift over unrelated legs first (8 until 12-8; rules.py)
 NHL_GAME_BAND = (rules.get("novig", "nhl", "lo"), rules.get("novig", "nhl", "hi"))   # 0.15 to 0.85: each leg's fair value (ProphetX NHL runs this too)
 
 
@@ -812,7 +814,7 @@ def nhl_mate_candidates(markets, d, a):
                                  "r": r, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
                                  "games": n, "tonight": " · ".join(x for x in (tonight, rnote) if x) or None, "tonight_ok": tn,
                                  "nhl_line": tline, "nhl_line_names": tnames, "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
-            out += sorted(mine, key=lambda c: -c["r"])[:a.per]
+            out += top(sorted(mine, key=lambda c: -c["r"]), a.per)   # --per 0 (rules.py since 12-8): every one
     out.sort(key=lambda c: -c["r"])
     return out[:a.max] if a.max else out
 
@@ -1699,10 +1701,13 @@ def nfl_mate_r(M, ra, rb, sa, sb):
 
 def nfl_mate_candidates(a):
     """NFL teammates who are not a QB and his receiver, Over + Over at main
-    lines: a team's top three receivers by yards line, each pair's receiving
-    yards, receptions and touchdowns; its lead back's rushing yards and
-    touchdown with each of the top two receivers'; its top two backs' rushing
-    yards and touchdowns. At most 15 slips a team.
+    lines: every two of a team's receivers with a role (by targets: R1 ...),
+    their receiving yards, receptions and touchdowns; each back with a role (by
+    carries) with each receiver, rushing yards and touchdown against his; every
+    two backs' rushing yards and touchdowns. Until 12-8 the top three receivers
+    by yards line, the lead back with the top two, the top two backs (at most 15
+    slips a team); since, every pair the role r's cover (Max, 12-8: "as many
+    slips as possible"): a pair of roles with no measured row has no slip.
     Ten seasons of nflverse say these legs are close to unrelated
     (scripts/nfl_mate_correlations.py: two receivers' yards -0.10 to +0.04,
     touchdowns -0.12 to +0.05, one back's yards with another's +0.03 to
@@ -1723,9 +1728,9 @@ def nfl_mate_candidates(a):
         for team, ps in sides.items():
             role = {p["athlete_id"]: nfl_mate_role(p, vol, M["roles"]["edges"]) for p, _, _ in ps}
             ps = [x for x in ps if role[x[0]["athlete_id"]]]
-            recv = sorted((x for x in ps if role[x[0]["athlete_id"]][0] == "R" and "yds" in x[1]), key=lambda x: -x[1]["yds"]["line"])[:3]
-            backs = sorted((x for x in ps if role[x[0]["athlete_id"]][0] == "B" and "ryds" in x[1]), key=lambda x: -x[1]["ryds"]["line"])[:2]
-            pairs = list(itertools.combinations(recv, 2)) + [(backs[0], x) for x in recv[:2] if backs] + ([tuple(backs)] if len(backs) == 2 else [])
+            recv = sorted((x for x in ps if role[x[0]["athlete_id"]][0] == "R" and "yds" in x[1]), key=lambda x: -x[1]["yds"]["line"])
+            backs = sorted((x for x in ps if role[x[0]["athlete_id"]][0] == "B" and "ryds" in x[1]), key=lambda x: -x[1]["ryds"]["line"])
+            pairs = list(itertools.combinations(recv, 2)) + [(b, x) for b in backs for x in recv] + list(itertools.combinations(backs, 2))
             for (pa, ma, starts), (pb, mb, _) in pairs:
                 ra, rb = role[pa["athlete_id"]], role[pb["athlete_id"]]
                 for sa, sb in NFL_MATE_STATS[ra[0] + rb[0]]:
@@ -2476,7 +2481,7 @@ def nba_team_candidates(d, by, a):
     out = []
     if a.team in ("all", "game"):
         for eid, g in games.items():
-            for shape, ls, r, n in B.nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg")):   # 1 (rules.py; builds.py)
+            for shape, ls, r, n in B.nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg")):   # 0: every line within 13 points (rules.py; 1 until 12-8)
                 out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
     if a.team in ("all", "props"):
         # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total
@@ -3534,7 +3539,7 @@ def scan(a, emit):
             cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
-            per, a.per = a.per, rules.get("novig", "nba", "per", "stocks")   # each player's two best steals / blocks slips, as on its own scan
+            per, a.per = a.per, rules.get("novig", "nba", "per", "stocks")   # each player's steals / blocks slips, as on its own scan (0: all, since 12-8)
             cands = cands + stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a)
             a.per = per
         stats, rfun = STATS, lambda p, x, y: price.shrunk_r(d, by, p, x, y)[0]
@@ -3849,7 +3854,7 @@ def main():
                          "3%% to 8%% under fair on 11-13)")
     ap.add_argument("--per", type=int, default=None,
                     help="NFL stacks / lines / three legs, NHL teammates: combos asked per player of each kind, highest r first "
-                         "(rules.py per: 3; NHL lines 4: moneyline, puck line, total and team total; Steals + Blocks 2)")
+                         "(rules.py per: 0, every one, since 12-8; it was 3, NHL lines 4, Steals + Blocks 2)")
     ap.add_argument("--line-r", type=float, default=None,
                     help="NFL / NHL lines: smallest |r| between a prop and a game line (rules.py line_r: 0.30). The NBA Team "
                          "board's prop + line slips are the best players' builds, asked from nba_builds.STAR_R")
@@ -4010,7 +4015,7 @@ def main():
     # --min-r (NBA 0.15, else 0.25 since 12-8), --line-r (0.30 since 12-8; NBA Team 0.42 until 12-4: on 11-13, priced at
     # the fit less one standard error, prop + spread slips at a fitted r of 0.42 or better were above fair on 33 of 42
     # quotes (median +2.0%); at 0.30 to 0.42, 8 of 45 (median -4.0%)), --max-fair (NFL +700 since 12-8; Max, 11-15: NFL
-    # only, +600), --per (3; NHL lines 4, Steals + Blocks 2) and the others in RULE_OPTS are set above, from rules.py.
+    # only, +600), --per (0: no count, since 12-8) and the others in RULE_OPTS are set above, from rules.py.
     # The ones that hang on --scope are set here, from rules.py too.
     on_ladder = a.scope == "ladder"
     if a.gate is None:

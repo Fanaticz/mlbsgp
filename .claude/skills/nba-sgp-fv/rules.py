@@ -29,6 +29,8 @@ The rules in short (Max, 12-8):
   longest fair +700 NBA and NFL (Novig NBA: none); NHL +1000
   points floor 30% of 10+ points (Kalshi, Polymarket), of 7+ (Novig, ProphetX)
   too good: a slip above 100% EV is marked on every book (scan.TOO_GOOD)
+  how many: no count a player, a pair, a leg or a game on any book (12-8, "as many slips as possible"); each book asks
+    down one ranked list (book_util.rank_slips) until its budget (BUDGETS) is spent
 
 scripts/rules_check.py checks each scanner is handed exactly these values.
 """
@@ -68,9 +70,10 @@ RULES = {
         "nhl_own": 0.25,     # the pair's own r before it is shrunk
         "mate_games": 15,    # games together a pair needs
         "line_share": 0.50,  # share of 5-on-5 minutes on one line
-        "per_pair": 2,       # slips a pair of teammates
-        "line_each_kind": 1,  # a skater's leg with a game line (builds.nhl_skater_lines): 1, his best with each kind of line
-                              # (moneyline, puck line, total, team total), per in all; 0, his per highest r whatever the kind
+        "per_pair": 0,       # slips a pair of teammates (0: no cap; 2 until 12-8)
+        "line_each_kind": 0,  # a skater's leg with a game line (builds.nhl_skater_lines): 1, his best with each kind of line
+                              # (moneyline, puck line, total, team total), per in all; 0, every one at --line-r or more,
+                              # highest r first (12-8: 0 on every book, with per 0, so no pairing is left out for its kind)
         "nhl_two": 0.25,     # a 2+ points leg's fair value at least this
         "nhl_max_fair": 1000.0,   # the NHL's longest fair value
         # Two of a game's own lines (moneyline, spread, total, team total of one game: the NHL's pairs, the NBA game-line
@@ -86,27 +89,32 @@ RULES = {
         "book_spread": 0.05, # an exchange's own book where Novig's is not tight (Kalshi's and Polymarket's --kalshi-spread,
                              # ProphetX's --px-spread, scan.KALSHI["spread"], game_lines.PM_SPREAD)
         "alt_spread": 0.08,  # Novig NBA: the book under a second threes milestone (scan.py --alt-spread)
-        # How many slips
-        "per": 2,            # slips a player of each kind, highest r first (--per: NFL stacks, lines and teammates, NBA prop + line
-                             # and Steals + Blocks; NHL below)
-        "tri_per": 3,        # NFL three legs: slips a player leads (Kalshi's, Polymarket's and ProphetX's nfltri; Novig's
-                             # three legs read its own per, also 3)
-        "nhl_game_per": 8,   # NHL: game-line slips a game at most, the most lift first (scan.NHL_GAME_PER; every book's NHL game lines)
-        "q1_per": 40,        # NFL 1Q / 1H: slips a game at most, the most lift first (builds.NFL_Q1_PER_GAME)
-        "game_per_leg": 2,   # NBA game lines: each leg is one of its kind's this many lines nearest even money, every pairing
-                             # (scan.nba_game_shapes per_leg; builds.nbagame_candidates, the exchanges' boards; 12-4)
+        # How many slips. Every one of these is 0, no cap, on every book since 12-8 (Max: "I want as many slips as possible
+        # on every board. I like more."). The builders build everything that clears the floors; each book then asks down
+        # one ranked list (book_util.rank_slips) until its own budget (BUDGETS below) runs out.
+        "per": 0,            # slips a player of each kind, highest r first (--per: NFL stacks, lines and teammates, NBA prop + line
+                             # and Steals + Blocks, NHL teammates a skater). Was 2 (Novig 3; NHL 3; Novig NHL Lines 4)
+        "tri_per": 0,        # NFL three legs: slips a player leads (builds.nfl_three). Was 3, at most two of a shape and one of
+                             # each kind of game line; those two went with it
+        "nhl_game_per": 0,   # NHL: game-line slips a game, the most lift first (scan.NHL_GAME_PER). Was 8
+        "q1_per": 0,         # NFL 1Q / 1H: slips a game, the most lift first (builds.NFL_Q1_PER_GAME). Was 40
+        "game_per_leg": 0,   # NBA game lines: each leg on every line of its kind within 13 points of 50% (scan.nba_game_shapes
+                             # per_leg; the 13 points is the floor). Was the 2 nearest even (Novig's Team board 1)
         # NFL 1Q / 1H (builds.nflq1_candidates, Kalshi's and Polymarket's nflq1)
         "q1_lo": 0.30,       # a spread or total leg is the line nearest even money inside q1_lo to q1_hi (builds.NFL_Q1_BAND)
         "q1_hi": 0.70,
         "q1_max_r": 0.90,    # two legs whose r is over this are the same bet twice: not asked (builds.NFL_Q1_MAX_R)
         # NFL three legs (builds.nfl_three, every book's)
         "tri_forced": 1,     # 1: a three-leg slip where one leg decides another (1+ reception with his yards, as many completions
-                             # as attempts: builds.nfl_forced) is not asked; 0: it is
+                             # as attempts: builds.nfl_forced) is not asked; 0: it is. 1 on every book since 12-8 (Novig's NFL
+                             # board was 0): a slip where one leg decides another is priced as if it didn't, so it is not sound
         # NBA
         "mate_pts": 14.5,    # teammates' points: the second scorer's points line is at least this (scan.NBA_MATE_MIN; every book)
         "line_minutes": 20.0,   # a prop + game line: players at this many minutes a game or more, as the r's were measured (scan.NBA_MIN_MINUTES)
-        "line_zero_r": 0,    # a best player's prop + game line (builds.nba_star_lines) whose r less one standard error is 0 (the
-                             # fit at nba_builds.STAR_R or more, its error as big): 1 asked at r 0, as unrelated legs; 0 not asked
+        "line_zero_r": 1,    # a best player's prop + game line (builds.nba_star_lines) whose r less one standard error is 0 (the
+                             # fit at nba_builds.STAR_R or more, its error as big): 1 asked at r 0, as unrelated legs, on the
+                             # side the fit goes; 0 not asked. 1 on every book since 12-8 (the exchanges' was 0): r 0 prices
+                             # it as unrelated legs, short of the fit, so the slip is sound and the book's price decides
         "near_even": 0.13,   # a prop + game line: each leg within this of 50%, where the r's were measured (builds.NEAR_EVEN)
         "dd_other": 0.10,    # the lowest double-double market his 10+ points, rebounds or assists are held to (builds.DD_OTHER_MIN;
                              # every NBA board's hold, Novig's dd_hold too): under it a cent is a tenth of the price
@@ -137,9 +145,6 @@ RULES = {
         "min_r": 0.15,       # NBA pairs (Max, 12-7: "do it"; 0.25 until then)
         "max_fair": 700.0,   # Max, 12-2: "Cut down on +700 FVs"; 12-8, on Polymarket and ProphetX too: "+700 works"
     },
-    "nhl": {
-        "per": 3,            # NHL teammates: slips a skater (Kalshi's and ProphetX's nhl_candidates and nhlline_candidates)
-    },
     "nfl": {
         "max_fair": 700.0,   # Max, 12-1: the same cutoff for the NFL; 12-8, Novig's from +600: "700"
     },
@@ -162,32 +167,9 @@ OVERRIDES = [
     ("prophetx", "nba", None, "pts_floor_line", 7,
      "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
     # (Novig's double-double legs from 10% until 12-8; the shared 25% since, Max: "Switch to 25%")
-    # --- how many slips (written in scan.py until 12-8; moved here as they were)
-    ("novig", None, None, "per", 3,
-     "UNEXPLAINED: Novig asks three a player of each kind (its NFL stacks and lines, \"three per player\" when they came; "
-     "NFL three legs; NHL teammates), the other books' builders two (11-16, Kalshi's lines: \"each player's two strongest "
-     "pairings\"). No entry says why the two differ."),
-    ("novig", "nhl", "lines", "per", 4,
-     "The NHL Lines board (--kind lines): a skater's points with each of the four game lines, moneyline, puck line, "
-     "total and team total (scan.py --per's help)."),
-    ("novig", "nba", "stocks", "per", 2,
-     "Steals + Blocks: each player's two best by lift, as on Kalshi's and Polymarket's (12-1); also on the builds scan. "
-     "The shared 2, stated here because Novig's every-sport line above is 3."),
-    ("novig", "nfl", None, "tri_forced", 0,
-     "UNEXPLAINED: the exchanges' NFL three legs leave out a slip where one leg decides another (builds.nfl_forced: "
-     "came with Kalshi NFL 3-Leg, 11-23, whose legs are milestones, where a 1+ reception sits); the Novig NFL board's "
-     "three legs, on main lines, never had the test. One builder since 12-8 (builds.nfl_three): the difference is this line."),
-    ("novig", "nhl", None, "line_each_kind", 0,
-     "UNEXPLAINED: the Novig NHL board's skater + game line slips (12-7) are each skater's --per highest r whatever the "
-     "line (its NHL Lines board's --per 4 is \"one slip a game line\" in the help); Kalshi's (12-7, later the same day) "
-     "his best with each kind of line, --per in all. One builder since 12-8 (builds.nhl_skater_lines): the difference is this line."),
-    ("novig", "nba", None, "line_zero_r", 1,
-     "UNEXPLAINED: the Novig NBA Team board asks a best player's prop + line slip whose r less its error is 0, priced as "
-     "unrelated legs; the exchanges' NBA Lines leave it out (\"not r\" in their copy since 12-4). One builder since 12-8 "
-     "(builds.nba_star_lines): the difference is this line."),
-    ("novig", "nba", None, "game_per_leg", 1,
-     "UNEXPLAINED: the Novig NBA Team board asks each game-line shape at the one line nearest even; the exchanges' boards "
-     "at the two nearest, every pairing (12-4). No entry says why the two differ."),
+    # (How many slips: no override since 12-8. Novig's per 3, its NHL Lines' 4, its Steals + Blocks' 2 and its NBA Team
+    # board's game_per_leg 1 went with the caps; its tri_forced 0, line_each_kind 0 and line_zero_r 1, the three
+    # UNEXPLAINED ones, became one value on every book: see each rule above.)
 ]
 
 # The rules that matter on each sport's boards (the printed table shows these). CBB, CFB and soccer slips are the Novig
@@ -218,9 +200,9 @@ NOVIG_ONLY = (("nba", "alt_spread"), ("nba", "star_pts"), ("nba", "tri"), ("nba"
 ABSENT = [
     ("novig", "nba", "leg_min", "No leg floor on Novig's NBA pairs (12-8: \"Novig's own boards (no floor but Steals + Blocks' 30%)\"); "
                                 "its Points + Rebounds slip has pr_leg."),
-    ("novig", "nhl", "per_pair", "Novig NHL caps teammates' slips per skater by r (--per 3), not per pair; Kalshi's own "
+    ("novig", "nhl", "per_pair", "Novig NHL has no per-pair count (the per-skater one, --per, is 0 since 12-8); Kalshi's own "
                                  "r, line share, 15 games, 2+ points at 25% and +1000 apply there since 12-8."),
-    ("prophetx", "nba", "per", "ProphetX NBA asks every pairing its own candidates build: no slips-a-player cap."),
+    ("prophetx", "nba", "per", "ProphetX NBA's own candidates have no slips-a-player count (none on any book since 12-8)."),
     ("prophetx", "nba", "line_minutes", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
     ("prophetx", "nba", "near_even", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
     ("novig", "nba", "tri_r", "Novig's NBA three legs have no tri_r floor: scan.triples (a third leg on its best priced pairs) asks "
@@ -231,6 +213,48 @@ ABSENT = [
 ] + [(b, s, k, "Novig's scanner alone has this rule (scan.py).") for s, k in NOVIG_ONLY for b in BOOKS if b != "novig" and s in SERVES[b]] \
   + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's and Polymarket's nflq1 only).")
      for b in ("novig", "prophetx") for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
+
+
+# How much each book asks a pass (Max, 12-8: "I want as many slips as possible on every board. I like more.", and to the
+# recommendation "do recommendation"). One rule for the four books: the builders build everything that clears the floors
+# above, book_util.rank_slips puts it in one order (last EV on that book, else that kind's average there, then lift;
+# slips never asked take turns across kinds), and each book asks down that list until its own budget is spent. Each is
+# an environment variable of the same name (a number), else the value here. Before 12-8 each board had its own count
+# (Kalshi NBA 600 / 800 / 400 a pass and 1,000 new, Polymarket 120 / 80 / 300 and 100 new, ProphetX NBA 300 + 300 + 200,
+# NFL 150 / 150 / 100, NHL 60).
+BUDGETS = {
+    # Novig: no count (no weekly limit; one quote a second for the whole server, shared). Only its NFL board has a time
+    # box: a pass stops asking after this many minutes (its full board, Unders in, ran about 50).
+    "NOVIG_NFL_PASS_MIN": 25,
+    # Kalshi: every slip whose combo the key has made (kept 4 days: scan_kalshi.combos) is asked again, free. New combos
+    # (5,000 a key in any 7 days) are paced: at most this many in any 24 hours a key (5,000 / 7 is 714) ...
+    "KALSHI_NEW_A_DAY": 700,
+    # ... and at most this many in one pass.
+    "KALSHI_NEW_A_PASS": 1000,
+    "KALSHI_WEEK_CAP": 5000,   # the key's new combos in any 7 days (server.js NV_BOOKS.kalshi.comboCap, the same 5,000)
+    # Polymarket: new combos are paced at what is left of the week's allowance (POLY_COMBO_CAP, 3,000, from Monday
+    # 00:00 UTC; less the last 200 Auto-scan leaves for Fetch PM) over the days left to Monday, about 400 a day, NBA
+    # and NFL from one day's allowance. Slips whose combo it has made are asked again until this many minutes into a pass.
+    "POLY_PASS_MIN": 15,
+    # ProphetX: no count (its limit is not published; it answers 429, and every worker waits on one). Each pass stops
+    # asking after this many minutes: NBA 10, NFL 15, NHL 5 (about its share of the slips: 60 + its game lines, to
+    # NBA's 800 and NFL's 400 before 12-8). College boards have none (they asked every slip before too).
+    "PX_NBA_PASS_MIN": 10,
+    "PX_NFL_PASS_MIN": 15,
+    "PX_NHL_PASS_MIN": 5,
+}
+
+
+def budget(name):
+    """BUDGETS[name], or the environment variable of that name where it is a number (0 or more)."""
+    import os
+    v = os.environ.get(name, "").strip()
+    try:
+        if v and float(v) >= 0:
+            return float(v) if "." in v else int(v)
+    except ValueError:
+        pass
+    return BUDGETS[name]
 
 
 def _check():

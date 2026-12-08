@@ -39,6 +39,7 @@ import sgp  # noqa: E402
 from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  # noqa: E402
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
 from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule (book_util.py)
+from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py's per and the like: 0 since 12-8)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())
 
@@ -307,7 +308,8 @@ def nfl_stacks(qhave, qleg, p, have, leg_of, S, vol, a, row, more=False):
     """A receiver's slips with his QB: the QB's passing leg with his (scan.STACK_PAIRS, and scan.STACK_MORE with
     `more`: Novig's --scope all) at the role r by his targets, Over + Over and Under + Under; the QB's attempts or
     passing yards against a back's carries or rushing yards (scan.STACK_AGAINST), one Over and the other Under both
-    ways. His --per best of the Overs, and with --unders his --per best with an Under in them."""
+    ways. His --per best of the Overs, and with --unders his --per best with an Under in them (--per 0, every book's
+    since 12-8: all of them)."""
     overs, unders = [], []
     for qs, ts in scan.STACK_PAIRS + (scan.STACK_MORE if more else ()):
         if qs not in qhave or ts not in have:
@@ -324,7 +326,7 @@ def nfl_stacks(qhave, qleg, p, have, leg_of, S, vol, a, row, more=False):
             unders += [row(qleg(qs, q), leg_of(ts, -q), -r) for q in (1, -1)]
     out = []
     for mine in (overs, unders) if a.unders else (overs,):
-        out += sorted(mine, key=lambda c: -c["r"])[:a.per]
+        out += top(sorted(mine, key=lambda c: -c["r"]), a.per)
     return out
 
 
@@ -349,7 +351,7 @@ def nfl_prop_lines(p, have, leg_of, line_leg, side, S, vol, a, row):
     """A player's prop with a game line (scan.LINE_TYPES): his Over with the line's side that goes with it, and with
     --unders his Under with the other side, at the role r (scan.line_r, by his team's side of the spread `side`)
     where |r| is --line-r or more. Of each: his --per highest over the total, the spread and his team total, and his
-    best with each kind of line. row(prop leg, line leg, r, kind of line)."""
+    best with each kind of line; --per 0 (every book's since 12-8): every one. row(prop leg, line leg, r, kind of line)."""
     overs, unders = [], []
     for s in have:
         for line in scan.LINE_TYPES:
@@ -363,6 +365,9 @@ def nfl_prop_lines(p, have, leg_of, line_leg, side, S, vol, a, row):
     out = []
     for mine in (overs, unders):   # the same allowance for each
         mine.sort(key=lambda c: -c["r"])
+        if not a.per:   # no cap: every pairing at --line-r or more
+            out += mine
+            continue
         keep = {c["key"] for c in [c for c in mine if c["kind"] in ("over", "cover", "tt")][:a.per]}
         for line in scan.LINE_TYPES:   # and his best prop with each kind of line
             keep |= {c["key"] for c in [c for c in mine if c["kind"] == line][:1]}
@@ -380,10 +385,11 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
     The game line is any of scan.LINE_TYPES, on the side that goes with both props (each at r 0.10 or better with it,
     one at --line-r); line_leg None: no lines on his game. L, Q: his and his QB's legs, {stat: leg}. Pair r's: the
     player's own for two of his props, the league-wide role r's across a QB and his receiver or with a game line.
-    The joint is scan.tri_safe on the three, times scan.STACKLINE_FIX for a stackline. He leads his --per best by
-    lift over unrelated legs, at most two of one shape and one of each kind of game line; a set of three legs
-    already asked (seen, across the pass) is not asked again. rules.py's tri_forced: a slip where one leg decides
-    another (nfl_forced) is not asked. row(shape, kind of line, legs, pair r's, the fix, the joint)."""
+    The joint is scan.tri_safe on the three, times scan.STACKLINE_FIX for a stackline. He leads every one, the most
+    lift over unrelated legs first (--per n: his n best; until 12-8 three, at most two of one shape and one of each
+    kind of game line); a set of three legs already asked (seen, across the pass) is not asked again: the same slip
+    twice. rules.py's tri_forced (1 on every book since 12-8): a slip where one leg decides another (nfl_forced) is not
+    asked. row(shape, kind of line, legs, pair r's, the fix, the joint)."""
     lift = {}
 
     def pair_lift(r, la, lb):
@@ -439,10 +445,10 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
         (la, lb, lc), (rab, rac, rbc) = c[2], c[3]
         return pair_lift(rab, la, lb) * pair_lift(rac, la, lc) * pair_lift(rbc, lb, lc)
     forced = rules.get(book, "nfl", "tri_forced")
-    out, shapes, lines_used, n = [], {}, set(), 0
+    out, n = [], 0
     for shape, line, ls, rs in sorted(mine, key=lambda c: -rough(c)):
         ids = frozenset((x["id"], x.get("yes", x["side"])) for x in ls)
-        if n >= a.per or shapes.get(shape, 0) >= 2 or line in lines_used or ids in seen or len(ids) < 3:
+        if (a.per and n >= a.per) or ids in seen or len(ids) < 3:
             continue
         if forced and (nfl_forced([x for x in ls if x["stat"] in L and x in L.values()]) or nfl_forced([x for x in ls if x not in L.values()])):
             continue
@@ -455,9 +461,6 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
             continue
         seen.add(ids)
         n += 1
-        shapes[shape] = shapes.get(shape, 0) + 1
-        if line:
-            lines_used.add(line)
         out.append(row(shape, line, ls, rs, fix, j))
     return out
 
@@ -693,7 +696,7 @@ NFL_Q1_PROPS, NFL_Q1_PROP_R = ("tds", "oyds", "fgs"), rules.get(None, "nfl", "li
 def nflq1_floor(k):
     """The least r the pair kind k ("q1win+ftd") is asked at: game_r for two game lines, line_r with a team prop."""
     return NFL_Q1_PROP_R if any(x in NFL_Q1_PROPS for x in k.split("+")) else NFL_Q1_MIN_R
-NFL_Q1_PER_GAME = rules.get(None, "nfl", "q1_per")   # 40: slips a game, the most lift first: a pass reaches more games before the board's cap (rules.py)
+NFL_Q1_PER_GAME = rules.get(None, "nfl", "q1_per")   # 0: every slip a game (40 until 12-8, the most lift first; rules.py)
 NFL_Q1_BAND = (rules.get(None, "nfl", "q1_lo"), rules.get(None, "nfl", "q1_hi"))   # (0.30, 0.70): a spread or total leg is the line nearest even money inside this (rules.py)
 
 
@@ -851,7 +854,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
                     if lx and ly:
                         mine.append(slip(code, g, [lx[0], ly[0]], R[f"{x}+{y}"], f"{x}+{y}", f"{t} vs {them}" if t else game, t or "game"))
         mine.sort(key=lambda c: -c["j"] * c["legs_x"])
-        out += mine if getattr(a, "q1_all", False) else mine[:NFL_Q1_PER_GAME]   # q1_again: every slip, to find its own
+        out += mine if getattr(a, "q1_all", False) else top(mine, NFL_Q1_PER_GAME)   # q1_again: every slip, to find its own
     # soonest game first; within a game, the most lift over unrelated legs first
     out.sort(key=lambda c: (c["starts"], -c["j"] * c["legs_x"]))
     return (out[:a.max] if a.max else out), {"generated_at": T.get("generated_at") or ""}
@@ -912,12 +915,12 @@ def nba_game_shapes(g, T, per_leg):
     """[(shape, [leg, leg], r, games behind r)]: the nba_shapes slips across one game's own lines, every book's board
     alike (the Novig NBA Team board; scan_kalshi.nbagame_candidates for Kalshi, Polymarket and ProphetX).
     g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
-    one of its kind's per_leg lines nearest 50/50 (within 13 points; a moneyline the only one), every pairing of
-    them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
+    one of its kind's per_leg lines nearest 50/50 (within 13 points; a moneyline the only one; per_leg 0, every
+    book's since 12-8: every line within the 13 points), every pairing of them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
     where it is a real difference."""
     def near(k):
         v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
-        return sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"])[:per_leg]
+        return top(sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]), per_leg)
     band = next((i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= g["spread"] < hi), None)
     out = []
     for shape, ks in nba_shapes(T):
@@ -985,7 +988,7 @@ def stock_pairs(d, by, p, stocks, others, min_r, per):
                 lift = sgp.joint(r, la["p"], lb["p"]) / (la["p"] * lb["p"])
                 if (x, y) not in best or lift > best[(x, y)][0]:
                     best[(x, y)] = (lift, r, la, lb)
-    return [(r, la, lb) for _, r, la, lb in sorted(best.values(), key=lambda v: -v[0])[:per]]
+    return [(r, la, lb) for _, r, la, lb in top(sorted(best.values(), key=lambda v: -v[0]), per)]
 
 
 def nbagame_candidates(a):
@@ -1082,7 +1085,7 @@ def nbagame_candidates(a):
             whose = None if about is None else "fav" if about == fav else "dog"
             legs.setdefault((stat, whose, side), []).append(L)
         G = {"spread": spread, "legs": legs}
-        # each leg at its kind's two lines nearest even (rules.py game_per_leg; Novig's own Team board, one)
+        # each leg on every line of its kind within 13 points of even (rules.py game_per_leg 0, every book's since 12-8)
         for shape, ls, r, n in nba_game_shapes(G, T, per_leg=rules.get(BOOK.name if BOOK else None, "nba", "game_per_leg")):
             j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
             out.append({"key": ",".join(L["id"] + ("" if L["yes"] else ":n") for L in ls), "tier": 1, "player": name,
@@ -2136,7 +2139,7 @@ def nhl_candidates(a):
                         mine.append((j / (L1["p"] * L2["p"]), pa, pb, L1, L2, rt, got[1], j, rnote))
                 if not mine:
                     SEEN_NHL["weak"] += 1
-                for lift, pa, pb, L1, L2, r, own, j, rnote in sorted(mine, key=lambda m: -m[0])[:a.per_pair]:
+                for lift, pa, pb, L1, L2, r, own, j, rnote in top(sorted(mine, key=lambda m: -m[0]), a.per_pair):
                     A, B = M["skaters"][pa]["name"], M["skaters"][pb]["name"]
                     last = lambda nm_: nm_.split()[-1]   # noqa: E731
                     # each leg names its skater, as the label does (Max, 12-4, Compare: this row's chips "1+ G", "1+ AST"
@@ -2151,12 +2154,12 @@ def nhl_candidates(a):
                                 "rough": any(L["width"] > a.max_spread + 1e-9 for L in (L1, L2)), "legs_x": 1 / (L1["p"] * L2["p"])})
     if a.nhl_max_fair:   # long shots: the r's least sure there, and a scan spent on them
         out = [c for c in out if c["j"] >= 100 / (a.nhl_max_fair + 100) - 1e-9]
-    # each skater in at most --per slips, the most lift first
+    # each skater in at most --per slips, the most lift first (--per 0, every book's since 12-8: every slip)
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
     seen, kept = {}, []
     for c in out:
         who = c["id"].split("+")
-        if all(seen.get(w, 0) < a.per for w in who):
+        if not a.per or all(seen.get(w, 0) < a.per for w in who):
             kept.append(c)
             for w in who:
                 seen[w] = seen.get(w, 0) + 1
@@ -2175,7 +2178,8 @@ def nhl_game_pairs(legs, rof, fam, min_r, row, lift):
     """One game's lines two at a time (scan.nhl_line_pair_r: the measured r of the two events, either order), on the
     sides that go together: two legs of one family (one market's two sides, two puck lines) are not paired. Asked
     where the r is min_r or more (rules.py's game_r, 0: every pairing whose sides go together). The game's
-    scan.NHL_GAME_PER with the most lift over unrelated legs (lift(row)). row(leg, leg, r, shape)."""
+    scan.NHL_GAME_PER with the most lift over unrelated legs (lift(row); 0, every book's since 12-8: every pairing,
+    the most lift first). row(leg, leg, r, shape)."""
     mine = []
     for i, (e1, s1, g1, L1) in enumerate(legs):
         for e2, s2, g2, L2 in legs[i + 1:]:
@@ -2186,7 +2190,7 @@ def nhl_game_pairs(legs, rof, fam, min_r, row, lift):
                 continue
             mine.append(row(L1, L2, g1 * g2 * r, f"{e1}+{e2}"))
     mine.sort(key=lambda c: -lift(c))
-    return mine[:scan.NHL_GAME_PER]
+    return top(mine, scan.NHL_GAME_PER)
 
 
 def nhl_skater_lines(book, p, legs, lines, role, a, row):
@@ -2203,10 +2207,10 @@ def nhl_skater_lines(book, p, legs, lines, role, a, row):
             mine.append(row(L, LL, sign * r))
     mine.sort(key=lambda c: -c["r"])
     if not rules.get(book, "nhl", "line_each_kind"):
-        return mine[:a.per]
+        return top(mine, a.per)
     kinds, keep = set(), []
     for c in mine:   # his best with each kind of line (moneyline, puck line, total), --per in all
-        if c["kind"] not in kinds and len(keep) < a.per:
+        if c["kind"] not in kinds and (not a.per or len(keep) < a.per):
             kinds.add(c["kind"])
             keep.append(c)
     return keep
@@ -2399,7 +2403,9 @@ def nba_star_lines(book, p, stats, leg_of, evs, T, my_spread, line_leg, row):
             if fit is None or abs(fit) < nba_builds.STAR_R or (not r and not zero):
                 continue
             for over in (1, -1):   # his Over with the side that goes with it, his Under with the other
-                way = over if r > 0 else -over
+                # (the side by the fit: at r 0, asked under line_zero_r, r carries no sign; before 12-8 an r of +0.0
+                # paired his Over with the side against a fit going his team's way, the slip priced above what it hits)
+                way = over if fit > 0 else -over
                 lb = line_leg(ev, way)
                 if lb:
                     out.append(row(leg_of(stat, over), lb, abs(r), n, ev, fit))

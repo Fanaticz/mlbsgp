@@ -24,8 +24,8 @@ BUILDS = (
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
     ("game", "Game lines", "team totals, the game total, the spread and the moneyline with each other", "every game"),
-    ("star_spread", "Best player + spread", "a team's best player's points or PRA with his team's spread", "each team's top scorer"),
-    ("star_total", "Best players + total", "the best players' points or PRA with the game total or their team's total", "each team's top two scorers"),
+    ("star_spread", "Best player + spread", "a player's points or PRA with his team's spread", "every player at 20+ minutes"),
+    ("star_total", "Best players + total", "a player's points or PRA with the game total or his team's total", "every player at 20+ minutes"),
 )
 IDS = tuple(b[0] for b in BUILDS)
 NAME = {b[0]: b[1] for b in BUILDS}
@@ -74,8 +74,10 @@ def track(c):
 
 
 # A team's best players, by tonight's points line (Max, 12-4: "By tonight's points line"): the top scorer for the
-# spread, the top two for the total.
-STAR_SPREAD_N, STAR_TOTAL_N = 1, 2
+# spread, the top two for the total, until 12-8. None since (Max, 12-8: "as many slips as possible on every board"):
+# every player with a points line, at 20+ minutes a game (scan.NBA_MIN_MINUTES) and within near_even of 50%, as the
+# r's were measured: the r is the line data's for his role (scan.nba_prop_r), not one fitted on a team's best alone.
+STAR_SPREAD_N, STAR_TOTAL_N = None, None
 # The r below which a star + line slip is not asked: under it the slip is two unrelated legs, which the other books'
 # own markets price as well as a parlay does.
 STAR_R = 0.10
@@ -162,12 +164,13 @@ def feed_pairs(path=None):
 
 
 def best_players(lines, n):
-    """{team: [player id, ...]}: each team's n highest points lines tonight. lines: [(team, player id, points line)]."""
+    """{team: [player id, ...]}: each team's n highest points lines tonight (n None: every one). lines: [(team, player
+    id, points line)]; a player with no points line is left out."""
     by = {}
     for team, pid, ln in lines:
         if team and ln is not None:
             by.setdefault(team, []).append((ln, pid))
-    return {t: [pid for _, pid in sorted(v, key=lambda x: -x[0])[:n]] for t, v in by.items()}
+    return {t: [pid for _, pid in sorted(v, key=lambda x: -x[0])[:n or None]] for t, v in by.items()}
 
 
 # One queue a book, best expected value first (Max, 12-4: "One queue, best EV first"; Polymarket: "Well prob have to
@@ -177,6 +180,9 @@ def best_players(lines, n):
 # the book (0 when the build has no record yet, so new slips come ahead of known losers). The scan asks the best
 # `cap`, of which at most `new_max` never asked before: on Kalshi and Polymarket a new slip makes a new combo, and
 # combos are what each account is allowed a week (Kalshi 5,000 a key, Polymarket 3,000).
+# Since 12-8 every board on every book keeps its record here (book_util.rank_slips orders every pass: Max, "as many
+# slips as possible on every board"): the NBA's slips under their build, the others under their sport and kind
+# (book_util.slip_kind: "nfl:stackline"). One file a book (a Kalshi group member's key its own), as before.
 EV_KEEP_S = 3 * 86400
 
 
@@ -203,12 +209,15 @@ def load_ev(book):
     return {k: v for k, v in d.items() if isinstance(v, list) and len(v) == 3 and v[0] > cut} if isinstance(d, dict) else {}
 
 
-def save_ev(book, rows):
-    """This scan's priced slips (each with key, ev and its build) over the ones before; written whole and renamed."""
+def save_ev(book, rows, sport="nba"):
+    """This scan's priced slips (each with key, ev and its build or kind) over the ones before; written whole and
+    renamed. sport: a slip with no NBA build is kept under book_util.slip_kind(c, sport)."""
     import json
     import os
     import time
-    got = {c["key"]: [time.time(), round(float(c["ev"]), 4), track(c)] for c in rows if c.get("key") and isinstance(c.get("ev"), (int, float))}
+    import book_util
+    got = {c["key"]: [time.time(), round(float(c["ev"]), 4), track(c) if (c.get("build") or sport == "nba") else book_util.slip_kind(c, sport)]
+           for c in rows if c.get("key") and isinstance(c.get("ev"), (int, float))}
     if not got:
         return
     d = load_ev(book)
@@ -223,41 +232,17 @@ def save_ev(book, rows):
         pass
 
 
-def rank(book, cands, cap=0, new_max=None, seen=None):
-    """The slips to ask, best expected value first: at most cap (0: all), of which at most new_max (None: no limit)
-    never asked on this book. Every slip is tagged with its build. seen: load_ev's answer (read here when None).
-    Returns (the slips kept, {build: [kept, built]})."""
+def rank(book, cands, cap=0, new_max=None, seen=None, is_new=None):
+    """The slips to ask, in the one order every book asks in (book_util.rank_slips: last EV, else the build's average,
+    then lift; never-asked slips take turns across builds): at most cap (0: all), of which at most new_max (None: no
+    limit) new to this book (is_new(c), by default never asked on it). Every slip is tagged with its build. seen:
+    load_ev's answer (read here when None). Returns (the slips kept, {build: [kept, built]})."""
+    import book_util
     seen = load_ev(book) if seen is None else seen
-    by_build = {}
-    for k, v in seen.items():
-        by_build.setdefault(v[2], []).append(v[1])
-    mean = {b: sum(v) / len(v) for b, v in by_build.items()}
-
-    lift = lambda c: (c.get("j") or 0) / max(1e-9, (c.get("legs_x") and 1 / c["legs_x"]) or 1)   # noqa: E731  the slip's chance over unrelated legs
-    # Never-asked slips take turns across builds (each build's highest lift first, then each one's second...), so a
-    # build with no record yet gets asked and earns one; by lift alone a low-r build (the best players with a line)
-    # would never come up.
-    turn, n_new = {}, {}
-    for c in sorted(cands, key=lift, reverse=True):
-        if c.get("key") not in seen:
-            b = track(c)
-            turn[id(c)] = n_new.get(b, 0)
-            n_new[b] = turn[id(c)] + 1
-
-    def value(c):
-        b = track(c)
-        v = seen.get(c.get("key"))
-        return (v[1], 0, lift(c)) if v else (mean.get(b, 0.0), -turn[id(c)], lift(c))
-    order = sorted(cands, key=value, reverse=True)
-    out, new = [], 0
-    for c in order:
-        if cap and len(out) >= cap:
-            break
-        if c.get("key") not in seen:
-            if new_max is not None and new >= new_max:
-                continue
-            new += 1
-        out.append(c)
+    for c in cands:
+        tag(c)
+    order = book_util.rank_slips(cands, seen, track)
+    out, _ = book_util.take(order, new_max, is_new or (lambda c: c.get("key") not in seen), cap)
     counts = {}
     for c in cands:
         counts.setdefault(c["build"], [0, 0])[1] += 1

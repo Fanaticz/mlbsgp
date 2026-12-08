@@ -218,3 +218,136 @@ def nhl_role(T, p, stat, line, ev, strike):
                 and e["min"] <= p["toi_mean"] and (e["max"] is None or p["toi_mean"] < e["max"])):
             return e["r"]
     return None
+
+
+# ---------------------------------------------------------------- how many slips, and in what order (12-8)
+# Max, 12-8: "I want as many slips as possible on every board. I like more.", and to the recommendation, "do
+# recommendation": one rule for the four books. The builders build every slip that clears the quality floors (no count
+# a player, a pair, a leg or a game: rules.py's per, tri_per, per_pair, nhl_game_per, q1_per, game_per_leg are 0); one
+# ranking puts them in order (rank_slips); each book asks down that list until its own budget is spent (rules.BUDGETS:
+# Kalshi's and Polymarket's new combos by new_allowance and poly_new_allowance, ProphetX's and Novig NFL's passes by a
+# TimeBox).
+
+def top(xs, n):
+    """The first n of xs, or all of them when n is 0 or None (a count rule at 0 is no cap)."""
+    xs = list(xs)
+    return xs[:n] if n else xs
+
+
+def slip_kind(c, sport=""):
+    """The kind a slip's EV is averaged under on its book: its NBA build (nba_builds.track: "pts3", "game", "pairs:u")
+    where it has one, else its sport and its kind or shape ("nfl:stackline", "nhl:mates"), ":u" on an Under slip."""
+    if c.get("build"):
+        import nba_builds
+        return nba_builds.track(c)
+    k = c.get("shape") or c.get("kind") or "slip"
+    return f"{sport}:{k}" + (":u" if c.get("under") else "")
+
+
+def slip_lift(c):
+    """A slip's chance over its legs' chances multiplied (how much the r adds): j x legs_x, else j over the product."""
+    j = c.get("j") or 0
+    if c.get("legs_x"):
+        return j * c["legs_x"]
+    prod = 1.0
+    for L in c.get("legs") or []:
+        prod *= L.get("p") or 1.0
+    return j / max(1e-9, prod)
+
+
+def rank_slips(cands, seen, kind=slip_kind):
+    """Every book's one order for asking (Max, 12-8; nba_builds.rank's since 12-4, now every board's). seen: the book's
+    record of what each slip last paid, {slip key: [when, EV, kind]} (nba_builds.load_ev). A slip in it ranks at its
+    last EV; one never asked at its kind's average EV on this book (0 with no record, so a new kind comes ahead of a
+    known loser); ties broken by lift over unrelated legs. Slips never asked take turns across kinds (each kind's best
+    lift, then each one's second, ...), so a low-lift kind (the best players with a line) still comes up and earns a
+    record. kind(c): the key its average is kept under (slip_kind). Returns the slips in that order (none dropped)."""
+    seen = seen or {}
+    by = {}
+    for v in seen.values():
+        by.setdefault(v[2], []).append(v[1])
+    mean = {k: sum(v) / len(v) for k, v in by.items()}
+    turn, n_new = {}, {}
+    for c in sorted(cands, key=slip_lift, reverse=True):
+        if c.get("key") not in seen:
+            k = kind(c)
+            turn[id(c)] = n_new.get(k, 0)
+            n_new[k] = turn[id(c)] + 1
+
+    def value(c):
+        v = seen.get(c.get("key"))
+        return (v[1], 0, slip_lift(c)) if v else (mean.get(kind(c), 0.0), -turn[id(c)], slip_lift(c))
+    return sorted(cands, key=value, reverse=True)
+
+
+def take(order, new_max=None, is_new=None, cap=0):
+    """Down a ranked list (rank_slips) until the budget is spent: at most cap slips (0: all), of which at most new_max
+    (None: no limit) are new to the book (is_new(c): its combo would be made by this ask). (kept, how many new)."""
+    out, new = [], 0
+    for c in order:
+        if cap and len(out) >= cap:
+            break
+        if is_new is not None and is_new(c):
+            if new_max is not None and new >= new_max:
+                continue
+            new += 1
+        out.append(c)
+    return out, new
+
+
+def new_allowance(made, now, per_day, per_pass, week_cap, room=0):
+    """Kalshi's new combos this pass may make (12-8): at most per_pass, at most per_day less what the key made in the
+    last 24 hours, and never past week_cap less room in any 7 days (Kalshi's limit is a rolling week a key). made: the
+    times (unix s) of the key's new combos."""
+    day = sum(1 for t in made if 0 <= now - t < 86400)
+    week = sum(1 for t in made if 0 <= now - t < 7 * 86400)
+    return max(0, min(per_pass, per_day - day, week_cap - room - week))
+
+
+def week_start(now):
+    """Monday 00:00 UTC of the week `now` is in (unix s): where Polymarket's week of new combos starts."""
+    import datetime as dt
+    d = dt.datetime.fromtimestamp(now, dt.timezone.utc)
+    return (d - dt.timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def poly_new_allowance(made, now, cap, room=0):
+    """Polymarket's new combos this pass may make (12-8): what is left of the week's allowance (cap less room, less
+    what was made since Monday 00:00 UTC before today) spread over the days left to Monday (today one of them, so
+    about 400 a day at 3,000 less 200), less what was made today (UTC). made: the times of the account's new combos."""
+    ws = week_start(now)
+    day0 = ws + int((now - ws) // 86400) * 86400
+    days_left = max(1, round((ws + 7 * 86400 - day0) / 86400))
+    before = sum(1 for t in made if ws <= t < day0)
+    today = sum(1 for t in made if day0 <= t <= now)
+    left = cap - room - before
+    per_day = -(-left // days_left) if left > 0 else 0
+    return max(0, min(per_day - today, left - today))
+
+
+class TimeBox:
+    """A pass's time to ask (rules.BUDGETS' *_PASS_MIN): over() once `seconds` have gone by since it was made. None or
+    0: never over. clock: the time (time.time; a check hands in its own)."""
+
+    def __init__(self, seconds, clock=None):
+        self.clock = clock or time.time
+        self.seconds = seconds or 0
+        self.start = self.clock()
+        self.skipped = 0
+
+    def over(self):
+        return bool(self.seconds) and self.clock() - self.start >= self.seconds
+
+    def left(self):
+        return max(0.0, self.seconds - (self.clock() - self.start)) if self.seconds else float("inf")
+
+
+def kind_of(sport):
+    """The kind function rank_slips and nba_builds.save_ev share for a pass on `sport`: the NBA's builds, else
+    slip_kind's sport and kind."""
+    def kind(c):
+        if c.get("build") or sport == "nba":
+            import nba_builds
+            return nba_builds.track(c)
+        return slip_kind(c, sport)
+    return kind
