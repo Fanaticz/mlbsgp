@@ -6,6 +6,7 @@
 <title>Novig SGP Scanner</title>
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/rows.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
   * { box-sizing:border-box; }
   /* iOS enlarges text it thinks is body copy, which made rows change size. */
@@ -334,9 +335,6 @@
   #league::-webkit-scrollbar { display:none; }
   #league button { flex:1 0 auto; padding:0 15px; font-size:13.5px; }
   input[type=search] { width:200px; height:36px; }
-  #minevl { display:flex; align-items:center; height:36px; border:1px solid var(--line); border-radius:8px; padding:0 0 0 11px; overflow:hidden; color:var(--muted); }
-  #minevl input { width:66px; height:100%; margin:0 0 0 10px; padding:0 4px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; font-weight:600; -moz-appearance:textfield; appearance:textfield; }
-  #minevl input::-webkit-outer-spin-button, #minevl input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }   /* no stepper arrows: they cut "-99" off */
   #sortl { display:inline-flex; align-items:center; gap:8px; }
   #sort { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font-size:13px; }
   label.chk input { margin:0; width:15px; height:15px; }
@@ -356,8 +354,6 @@
     #league button { padding:6px 7px; font-size:12px; }
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
-    #minevl { height:32px; font-size:12px; padding-left:8px; }
-    #minevl input { width:56px; margin-left:6px; }
     #tbr { display:contents; }
     #tbr button { height:32px; padding:0 11px; font-size:12px; }
     #more { display:inline-block; }
@@ -2178,13 +2174,10 @@ function render() {
   const OLD_H = S.oldH > 0 ? S.oldH : 1;
   const live = S.rows.filter(c => !(c.at && nowMs / 1000 - c.at > OLD_H * 3600));
   const aged = S.rows.length - live.length;
+  // A bet whose slip the board does not price now is not drawn here (Max, 12-8: "I don't think I care to show my slips
+  // if they aren't priced out. It clogs up the board"). It is on My bets; the card of its name still says what is in.
+  // Before, it came back as a greyed kept row ("not priced by the last Fetch").
   GHOSTS = [];
-  for (const b of liveBets()) {
-    if (pageOf(b.board) !== PAGE || !(GROUP() ? GROUP().boards.includes(b.board) : ALL() || b.board === LEAGUE)) continue;
-    const k = ALL() ? b.board + "|" + b.key : b.key;
-    if (live.some(r => rk(r) === k) || GHOSTS.some(r => rk(r) === k)) continue;
-    GHOSTS.push(adapt(Object.assign({}, b.row && b.row.legs ? b.row : stubRow(b), { ghost: true }, ALL() ? { board: b.board } : {})));
-  }
   const onBoard = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "kalshi" && (o.legs || []).length).map(rowLegKey));
   const onPoly = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "polymarket" && (o.legs || []).length).map(polyRowKey));
   const pmOn = new Set(S.rows.concat(GHOSTS).map(o => o.combo).filter(Boolean));

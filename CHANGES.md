@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (a bet whose slip is not priced now is not drawn on the book tabs)
+
+(Max, 12-8: "I don't think I care to show my slips if they aren't priced out. It clogs up the board".)
+
+- `public/nba_scan.html` `render` (all four book tabs): the kept bet rows are no longer made (`GHOSTS` stays empty).
+  A bet on a slip the board prices now is drawn and marked as before. One the last Fetch did not price is on My bets
+  only. Compare never drew them.
+- Left for the dead-code pass: the `c.ghost` branches, the "Your bets · not priced by the last Fetch" heading and the
+  note reworded an entry below, none of which a row can reach now.
+
+**Checked:** `tab_line_cards_check`, `flag_carry_check`, `fetch_pm_check`, `bet_refused_check`, `kalshi_group_e2e`,
+`bet_books_e2e`, `leg_refresh_e2e`, `poly_adopt_e2e`, `kalshi_wife_check`: all pass with no check edited.
+**Not checked:** real data. What a card's header says is in when its only bet slip is no longer priced was not looked
+at on a real board.
+
 ## 2026-12-08 session (Novig's rule values out of the scanner and into rules.py; the NFL team-total fixture)
 
 (Max, 12-8: "Yes. One app. One rule"; "keep going on original ask".) No value changes on any board.
