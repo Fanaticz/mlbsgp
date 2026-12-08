@@ -26,8 +26,11 @@ Files (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else
   leg_watch.json  {"at", "legs": {key: {"sport", "player", "stat", "line", "sides", "starts",
                                         "nv", "kalshi": {"id", "yes"}, "polymarket": {"id", "yes"}}}}
                   key as legFair.js keys a leg: "nfl|isaiah likely|rec|4.5", or "nba|o|<Novig outcome id>"
-  leg_fv.json     {"at", "legs": {key: {"over": p, "under": p} | {"x": p}}, "src": {key: "novig" | ...}}
-                  written whole to a temp name, then renamed. "at" is when the run began (seconds).
+  leg_fv.json     {"at", "legs": {key: {"over": p, "under": p} | {"x": p}}, "src": {key: "novig" | ...},
+                   "read": {key: seconds}}
+                  written whole to a temp name, then renamed. "at" is when the run began (seconds). "read" is when
+                  each leg was last read off a tight book: "at" for one priced on this run, the earlier run's for
+                  one a --live-only run kept (server.js stamps it on the Bet's legs as read_at: legFair.reprice).
 stdout: one JSON line, {"type": "done", "legs", "priced", "props", "lines", "left", "started", "seconds",
 "timed_out", "errors"}.
 """
@@ -253,6 +256,7 @@ def once(a):
             out[key], src[key] = got
             n["lines" if "|o|" in key else "props"] += 1
     novig.http_catalog = http_catalog
+    read = {key: round(t0, 3) for key in out}   # when each leg was read off a book: this run's start for those it priced
     kept = 0
     if a.live_only:
         try:
@@ -260,7 +264,7 @@ def once(a):
                 prev = json.load(f) or {}
         except (OSError, ValueError):
             prev = {}
-        pl, ps = prev.get("legs") or {}, prev.get("src") or {}
+        pl, ps, pr = prev.get("legs") or {}, prev.get("src") or {}, prev.get("read") or {}
         for key, leg in legs.items():
             if key in out or key not in pl or not isinstance(leg, dict):
                 continue
@@ -269,8 +273,13 @@ def once(a):
             out[key] = pl[key]
             if key in ps:
                 src[key] = ps[key]
+            # kept, not read: it keeps the time it was read (a file from before "read": that file's run)
+            try:
+                read[key] = round(float(pr.get(key) or prev.get("at") or 0), 3)
+            except (TypeError, ValueError):
+                read[key] = 0
             kept += 1
-    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src})
+    write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src, "read": read})
     done = {"type": "done", "legs": len(legs), "priced": len(out) - kept, "kept": kept, "props": n["props"], "lines": n["lines"],
             "left": len(legs) - len(out) - n["started"], "started": n["started"],
             "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors}

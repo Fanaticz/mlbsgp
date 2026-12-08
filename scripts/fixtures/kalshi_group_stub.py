@@ -89,9 +89,11 @@ elif "--bet" in args:
         time.sleep(3)
     stake = got.get("stake")
     brow = got.get("row") or {}
-    # ps / j: the slip as the server sent it (scripts/leg_fair_e2e.js: at its legs' newest reads)
+    # ps / j: the slip as the server sent it (scripts/leg_fair_e2e.js: at its legs' newest reads); reads: each leg's
+    # read_at as sent (scripts/leg_refresh_e2e.js: the live refresh's read time)
     note(stdin=stake, legs=[[L.get("id"), bool(L.get("sell"))] for L in brow.get("legs") or []],
-         ps=[L.get("p") for L in brow.get("legs") or []], j=brow.get("j"), legfair="legfair" in brow)
+         ps=[L.get("p") for L in brow.get("legs") or []], j=brow.get("j"), legfair="legfair" in brow,
+         reads=[L.get("read_at") for L in brow.get("legs") or []], at=brow.get("at"))
     if os.environ.get("STUB_BETS"):
         with open(os.environ["STUB_BETS"], "a") as f:
             f.write(f"{acct or 'owner'}\n")

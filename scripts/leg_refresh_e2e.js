@@ -129,6 +129,12 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     r = await call(s, 'POST', '/api/nba/kalshi-bet', { league: 'kalshinfl', wide: false, key: kal.key, stake: 50, x: 2.68 });
     const sent = notes(dir).slice(before).find(x => (x.args || []).includes('--bet'));
     ok(sent && sent.ps[0] === 0.30 && !sent.legfair, 'the Kalshi Bet is sent at the refresh\'s read: ' + JSON.stringify(sent && sent.ps));
+    // (Max, 12-8: "I thought FV was updated all the time with the websockets"): the refreshed leg carries the run's
+    // read time as read_at, so the Bet's HELD_S counts from it, not from the row's pass 15 minutes ago; the yards
+    // leg, which the run didn't price, carries none; the row's own "at" is as it was
+    const ra = sent && sent.reads && sent.reads[0];
+    ok(ra > t0 / 1000 - 1 && ra <= Date.now() / 1000 && ra > kal.at + 600 && sent.reads[1] == null && sent.at === kal.at,
+      `... its refreshed leg with read_at the run's read (${ra && (Date.now() / 1000 - ra).toFixed(1)} s ago), the other leg none, the row's at unchanged`);
 
     // 4. the Scanner page's state
     fs.writeFileSync(path.join(dir, 'kalshi_live_status.json'), JSON.stringify({ book: 'kalshi', gen: 2, at: Date.now() / 1000, state: 'live', why: null, n: 12 }));

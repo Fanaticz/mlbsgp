@@ -143,4 +143,45 @@ ok(wr && wr.player === 'Isaiah Likely' && wr.stat === 'rec' && wr.line === 4.5 &
 ok(w['nfl|isaiah likely|yds|49.5'] && w['nfl|isaiah likely|yds|50.5'] && !w['nfl|isaiah likely|rec|9.5'], '... every distinct line; a wide board\'s legs left out');
 ok(w[`cbb|o|${OC}`] && !w[`cbb|o|${OC}`].kalshi, '... a Novig board\'s game line is its outcome, no exchange market');
 
+// 9. The Bet's read_at (Max, 12-8: "I thought FV was updated all the time with the websockets"): with opt.stamp a
+// leg the live refresh read after the leg's own read carries that read's time, so the Bet's HELD_S counts from it.
+const sr = { key: 'S1', player: 'Isaiah Likely', at: t0, r: 0.87, j: F.joint(0.87, 0.5, 0.45), slip_x: 4, qk: 10, wager: 25,
+  legs: [recU(0.5), ydsU(49.5, 0.45)] };
+const si = F.build([{ league: 'kalshinfl', sport: 'nfl', row: sr }]);
+F.addReads(si, { 'nfl|isaiah likely|rec|4.5': { under: 0.42 }, 'nfl|isaiah likely|yds|49.5': { under: 0.45 + 0.0001 } }, t0 + 600);
+const s1 = F.reprice('nfl', sr, si, { stamp: true });
+ok(s1.moved.length === 1 && s1.row.legs[0].p === 0.42 && s1.row.legs[0].read_at === t0 + 600, 'a moved leg carries the live read\'s time as read_at');
+ok(s1.row.legs[1].read_at === t0 + 600 && s1.row.legs[1].p === sr.legs[1].p && s1.moved.every(m => m.i !== 1),
+   'a leg the read found where it was: read_at stamped, its value as it was, not reported as moved');
+ok(!('read_at' in sr.legs[0]) && !('read_at' in sr.legs[1]), '... the row given is not changed');
+const s0 = F.reprice('nfl', sr, si);
+ok(!('read_at' in s0.row.legs[0]) && !('read_at' in s0.row.legs[1]) && s0.row.legs[1] === sr.legs[1], 'without stamp (the pages): no read_at, as before');
+// nothing moved, a newer read: with stamp a copy with read_at and moved empty; without, the same object
+const si2 = F.build([{ league: 'kalshinfl', sport: 'nfl', row: sr }]);
+F.addReads(si2, { 'nfl|isaiah likely|rec|4.5': { under: 0.5 } }, t0 + 300);
+const s2 = F.reprice('nfl', sr, si2, { stamp: true });
+ok(s2.row !== sr && !s2.moved.length && s2.row.legs[0].read_at === t0 + 300 && s2.row.legs[1] === sr.legs[1] && s2.row.j === sr.j && !s2.row.legfair,
+   'nothing moved, the read confirms a leg: stamped on a copy, nothing else changed, no legfair');
+ok(F.reprice('nfl', sr, si2).row === sr, '... without stamp: the same object (nothing changed)');
+// an older read, or one no newer than the leg's own read_at, doesn't stamp
+const own = Object.assign({}, sr, { legs: [recU(0.5, { read_at: t0 + 400 }), sr.legs[1]] });
+ok(F.reprice('nfl', own, si2, { stamp: true }).row === own, 'a read older than the leg\'s own read_at stamps nothing');
+const si3 = F.build([{ league: 'kalshinfl', sport: 'nfl', row: sr }]);
+F.addReads(si3, { 'nfl|isaiah likely|rec|4.5': { under: 0.5 } }, t0 - 60);
+ok(F.reprice('nfl', sr, si3, { stamp: true }).row === sr, 'a read older than the row\'s "at" stamps nothing');
+// a leg read off another line (L.from) is never stamped
+const fr = Object.assign({}, sr, { legs: [recU(0.5, { from: 5.5 }), sr.legs[1]] });
+ok(!('read_at' in F.reprice('nfl', fr, si2, { stamp: true }).row.legs[0]), 'a leg read off another line (from) is not stamped');
+// another board's newer read moves the leg but doesn't stamp it (its time is that row's, not always a book read)
+const brd = F.build([{ league: 'kalshinfl', sport: 'nfl', row: sr }, { league: 'nfl', sport: 'nfl', row: Object.assign({}, sr, { at: t0 + 900, legs: [recU(0.4), ydsU(49.5, 0.45)] }) }]);
+const s4 = F.reprice('nfl', sr, brd, { stamp: true });
+ok(s4.moved.length === 1 && s4.row.legs[0].p === 0.4 && !('read_at' in s4.row.legs[0]), 'a board\'s newer read moves a leg, with no read_at');
+// a fast run's kept leg: its own read time (leg_fv.json "read"), not the run's
+const si5 = F.build([{ league: 'kalshinfl', sport: 'nfl', row: sr }]);
+F.addReads(si5, { 'nfl|isaiah likely|rec|4.5': { under: 0.5 }, 'nfl|isaiah likely|yds|49.5': { under: 0.45 } }, t0 + 900,
+  'live', { 'nfl|isaiah likely|rec|4.5': t0 + 840, 'nfl|isaiah likely|yds|49.5': 0 });
+const s5 = F.reprice('nfl', sr, si5, { stamp: true });
+ok(s5.row.legs[0].read_at === t0 + 840 && !('read_at' in s5.row.legs[1]), 'a kept leg is stamped at its own read, one with no good read time not at all');
+ok(si5.get('nfl|isaiah likely|rec|4.5').under.at === t0 + 900, '... the index\'s "at" (which read wins, what the pages show) is the run\'s, as before');
+
 console.log(`leg_fair_check: ${n} checks · PASS`);

@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-08 session (the Bet counts a live read of a leg as a read)
+
+(Max, 12-8, on the 20-minute hold: "I thought FV was updated all the time with the websockets")
+
+It is: every leg is priced again each minute, and every few seconds while Novig's feed is live. But the Bet's hold
+(where no book is tight on a leg at the press, its fair value stands only within `HELD_S` of its `read_at`) counted
+from the pass, because the refresh wrote a leg's new value and not the time it read it. A leg the feeds read a minute
+ago, on a row from a pass 25 minutes ago, was refused as read 25 minutes ago.
+
+- `leg_refresh.py`: `leg_fv.json` also carries `"read": {key: seconds}`, when each leg was last read off a tight
+  book: this run's start for a leg it priced, the earlier time for one a `--live-only` run kept.
+- `legFair.js`: `addReads(..., readAt)` keeps that on the entry as `read`. `reprice(sport, row, idx, opt)`: with
+  `opt.stamp`, a leg the live refresh read after the leg's own read gets `read_at`, whether its value moved or not.
+  Only the live refresh's reads stamp; a leg read off another line (`from`) never is. Without `stamp` nothing
+  changes, so the pages get what they got.
+- `server.js`: `NV_LEGLIVE.read`; `nvLegFresh(league, row, opt)`; `nvBetRow` asks for the stamp. So the Kalshi and
+  Polymarket Bet get it. The stored row is not changed, and Python's hold rule is as it was.
+- Not done: ↻ (`nvRequote`) sends the stored row, not the refreshed one, so its hold still counts from the pass.
+  Sending the refreshed row would change the values ↻ starts from; left for Max to say. The Ladder's Kalshi Bet
+  sends its own row with `hold` and skips the rule, as before.
+- `scripts/leg_fair_check.js` (11 more), `leg_refresh_check.py` (2), `leg_refresh_e2e.js` (the Bet's row arrives
+  with `read_at`), `scripts/fixtures/kalshi_group_stub.py` (its `--bet` note carries the legs' reads).
+
+**Checked:** `leg_fair_check.js`, `leg_fair_e2e.js`, `leg_fair_check.py`, `leg_refresh_check.py`,
+`leg_refresh_e2e.js`, `poly_held_check.py`, `kalshi_group_e2e.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`,
+`compare_unders_check.js`, `paper_check.js` (no database part): PASS. **Not checked:** the live feeds or a real
+Bet. A fast run's read can be up to 10 seconds older than its stamp.
+
 ## 2026-12-08 session (a check that pins what the slip builders build)
 
 (Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles.")

@@ -636,7 +636,8 @@ const LEG_FAIR = require('./legFair.js');
 let NV_LEGSPORT = null, NV_LEGIDX = { at: 0, idx: null };
 // The last minute's refresh of every leg (nvLegRefresh, below): its answers (reads), when it began (at, seconds), each
 // leg's start (starts, ms, from its watch) and its summary line (last, for the Scanner page).
-const NV_LEGLIVE = { proc: null, reads: null, at: 0, starts: {}, last: null, ran: 0 };
+// read: when each leg was last read off a tight book (seconds; leg_fv.json's "read", for the Bet's read_at: nvBetRow).
+const NV_LEGLIVE = { proc: null, reads: null, at: 0, read: null, starts: {}, last: null, ran: 0 };
 // The sport of a board on Compare (NV_BEST), or null: the Ladder and other boards keep their own fair values.
 function nvLegSport(league) {
   if (!NV_LEGSPORT) { NV_LEGSPORT = new Map(); for (const [sp, v] of Object.entries(NV_BEST)) for (const l of nvBestBoards(v)) NV_LEGSPORT.set(l, sp); }
@@ -661,7 +662,7 @@ function nvLegIdx() {
   if (NV_LEGLIVE.reads) {
     const keep = {};   // a leg whose game has started is not repriced from the refresh
     for (const [k, v] of Object.entries(NV_LEGLIVE.reads)) { const st = NV_LEGLIVE.starts[k]; if (!(st > 0 && st <= now)) keep[k] = v; }
-    LEG_FAIR.addReads(idx, keep, NV_LEGLIVE.at, 'live');
+    LEG_FAIR.addReads(idx, keep, NV_LEGLIVE.at, 'live', NV_LEGLIVE.read);
   }
   NV_LEGIDX = { at: now, idx };
   return NV_LEGIDX.idx;
@@ -712,7 +713,7 @@ function nvLegRefresh(fast) {
     try { fv = JSON.parse(fs.readFileSync(ffile, 'utf8')); } catch (_) {}
     // this run's answers only (begun after it was started): an old file left by a run that failed is not taken
     if (fv && fv.legs && Number(fv.at) >= now / 1000 - 1 && Number(fv.at) > NV_LEGLIVE.at) {
-      Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), starts });
+      Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), read: fv.read && typeof fv.read === 'object' ? fv.read : null, starts });
       NV_LEGIDX.at = 0;   // the index is built again on its next read, with these in it
     }
   });
@@ -750,15 +751,18 @@ function nvLegRefreshState() {
            last: L ? { ran: L.ran, legs: L.legs || 0, priced: L.priced || 0, seconds: L.seconds || null, timed_out: !!L.timed_out,
                        errors: (L.errors || []).slice(0, 3), code: L.code } : null };
 }
-// A row at its legs' newest reads (the row itself where none is newer).
-function nvLegFresh(league, row) {
+// A row at its legs' newest reads (the row itself where none is newer). opt: legFair.reprice's (stamp: the Bet's).
+function nvLegFresh(league, row, opt) {
   const sport = nvLegSport(league);
   if (!sport || !row) return row;
-  try { return LEG_FAIR.reprice(sport, row, nvLegIdx()).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
+  try { return LEG_FAIR.reprice(sport, row, nvLegIdx(), opt).row; } catch (e) { console.log('[legfair] ' + e.message); return row; }
 }
-// A slip as a bet process gets it: at its legs' newest reads, without the page's notes on what moved.
+// A slip as a bet process gets it: at its legs' newest reads, without the page's notes on what moved. A leg the live
+// refresh read since the row's own read carries that read's time as read_at, so the Bet's hold (HELD_S, where no book
+// is tight at the press) counts from it, not from the pass (Max, 12-8: "I thought FV was updated all the time with
+// the websockets"). The stored row is not changed.
 function nvBetRow(league, row) {
-  const f = nvLegFresh(league, row);
+  const f = nvLegFresh(league, row, { stamp: true });
   if (f === row) return row;
   const out = Object.assign({}, f, { legs: f.legs.map(L => { const M = Object.assign({}, L); delete M.was; return M; }) });
   delete out.legfair;

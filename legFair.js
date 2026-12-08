@@ -121,15 +121,20 @@ function watch(items) {
 
 // leg_refresh.py's answers (leg_fv.json's legs: { key: { over?, under?, x? } }) put in the index as reads at `at`
 // (seconds), board "live". The newest read still wins: a board that read a leg after the run keeps its own.
-function addReads(idx, reads, at, board = 'live') {
+// readAt (leg_fv.json's "read": { key: seconds }): when each leg was last read off a tight book. A fast run keeps a
+// leg the feeds don't hold at its last read (leg_refresh.py --live-only), so that can be older than the run's `at`.
+// Kept on the entry as `read` (never after `at`); a leg without one was read at `at`. Only reprice's stamp reads it.
+function addReads(idx, reads, at, board = 'live', readAt = null) {
   if (!idx || !reads || !(at > 0)) return idx;
   for (const [k, v] of Object.entries(reads)) {
     if (!v || typeof v !== 'object') continue;
+    // (a key in readAt with no good time: 0, never stamped; a key not in it, or no readAt: read at `at`)
+    const rt = readAt && typeof readAt === 'object' && k in readAt ? Math.min(Number(readAt[k]) || 0, at) : at;
     for (const sd of ['over', 'under', 'x']) {
       const p = Number(v[sd]);
       if (!(p > 0 && p < 1)) continue;
       const e = idx.get(k) || {};
-      if (!e[sd] || at > e[sd].at) e[sd] = { p, at, board };
+      if (!e[sd] || at > e[sd].at) e[sd] = { p, at, board, read: rt };
       idx.set(k, e);
     }
   }
@@ -216,22 +221,42 @@ function moveJoint(row, old, now) {
 
 // The row priced at its legs' newest reads: { row, moved } (row as it was where nothing newer is kept). moved: the
 // legs that changed, [{ i, was, now, board, at }]. The row given is never changed.
-function reprice(sport, row, idx) {
+// opt.stamp (the Bet: server.js nvBetRow): a leg the live refresh read off a tight book after the leg's own read
+// also gets that read's time as its read_at (seconds), whether its value moved or the read found it where it was.
+// The Bet's Python holds a leg no book is tight on at that moment only within HELD_S of its read_at (else the row's
+// "at"), and the row's "at" is the pass's: a leg the feeds read a minute ago was refused as read 25 minutes ago
+// (Max, 12-8: "I thought FV was updated all the time with the websockets"). Only the live refresh's reads stamp
+// (board "live": leg_refresh.py writes a leg only off a tight book); another board's row's time is that row's, not
+// always a book read. A leg read off another line (L.from) is never stamped. Without opt.stamp nothing changes: a
+// row with nothing moved comes back as the same object, as the pages are served.
+function reprice(sport, row, idx, opt) {
   if (!row || !Array.isArray(row.legs) || row.legs.length < 2 || !idx || !idx.size) return { row, moved: [] };
-  const moved = [];
+  const moved = [], reads = [], stamp = !!(opt && opt.stamp);
   const now = row.legs.map((L, i) => {
     const p = Number(L.p), k = L.from == null ? legKey(sport, L, row, i) : '';
     const e = k && (idx.get(k) || {})[keySide(k, L)];
-    if (!e || !(e.at > legAt(L, row) + 1) || !(Math.abs(e.p - p) > MOVE)) return p;
+    if (!e) return p;
+    const was = legAt(L, row);
+    if (stamp && e.board === 'live') { const r = e.read != null ? Number(e.read) || 0 : e.at; if (r > was + 1) reads[i] = r; }
+    if (!(e.at > was + 1) || !(Math.abs(e.p - p) > MOVE)) return p;
     moved.push({ i, was: p, now: e.p, board: e.board, at: e.at });
     return e.p;
   });
-  if (!moved.length || !now.every(p => p > 0 && p < 1)) return { row, moved: [] };
+  // where the row can't be moved, only the legs whose value stands are stamped (a moved leg keeps its old p here)
+  const plain = () => {
+    const mi = new Set(moved.map(m => m.i));
+    if (!reads.some((r, i) => r && !mi.has(i))) return { row, moved: [] };
+    return { row: Object.assign({}, row, { legs: row.legs.map((L, i) => (reads[i] && !mi.has(i) ? Object.assign({}, L, { read_at: reads[i] }) : L)) }), moved: [] };
+  };
+  if (!moved.length || !now.every(p => p > 0 && p < 1)) return plain();
   const j = moveJoint(row, row.legs.map(L => Number(L.p)), now);
-  if (!(j > 1e-6 && j < 1 - 1e-6)) return { row, moved: [] };
+  if (!(j > 1e-6 && j < 1 - 1e-6)) return plain();
   // EV and stake at the price the row was asked, as scan.finish works them out (the fair value as shown)
   const fair = american(j), p = prob(fair), out = Object.assign({}, row);
-  out.legs = row.legs.map((L, i) => (now[i] === Number(L.p) ? L : Object.assign({}, L, { p: now[i], fair: american(now[i]) })));
+  out.legs = row.legs.map((L, i) => {
+    const M = now[i] === Number(L.p) ? L : Object.assign({}, L, { p: now[i], fair: american(now[i]) });
+    return reads[i] ? Object.assign(M === L ? Object.assign({}, L) : M, { read_at: reads[i] }) : M;
+  });
   Object.assign(out, { j, fair, fair_x: 1 / p });
   const unit = row.qk > 0 && row.wager > 0 ? row.wager / row.qk : 2.5;
   const at = x => { const b = x - 1; return b > 0 ? { ev: p * x - 1, qk: Math.max(0, (p * b - (1 - p)) / b) * KELLY * 100 } : null; };

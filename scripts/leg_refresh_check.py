@@ -286,6 +286,11 @@ d5 = json.loads(out5[-1])
 ok(not HTTP and fv5["legs"] == prev and d5["kept"] == len(prev) and d5["priced"] == 0 and d5["errors"] == [],
    f"--live-only, feeds stale: no catalog read, every leg kept at its last read, no error ({len(prev)} kept)")
 ok(novig.http_catalog is http_cat, "... and novig.http_catalog put back after the run")
+# "read": when each leg was last read off a book (server.js stamps it on the Bet's legs as read_at; Max, 12-8: "I
+# thought FV was updated all the time with the websockets"). A priced leg: the run's start; a kept one: its own read.
+r2, r5 = fv2.get("read") or {}, fv5.get("read") or {}
+ok(prev and set(r2) == set(prev) and all(v == fv2["at"] for v in r2.values()), f"a run's legs are read at its start ({len(r2)})")
+ok(r5 == r2 and fv5["at"] >= fv2["at"], "--live-only: a kept leg keeps the time it was read, not the fast run's")
 fv6, _ = run()
 ok(HTTP and fv6["legs"] != prev, f"a full run after it reads the catalog again ({sorted(set(HTTP))})")
 novig.fetch, novig.catalog, novig.http_catalog = saved
