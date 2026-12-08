@@ -78,6 +78,7 @@ ARGS = {
                       tri_pts=19.5, tri_r=-1.0, stock_r=0.15, per=0, kalshi_spread=0.05),
     'PX_NHL_GAMES': PX_,
     'PX_NFL': PX_NFL,
+    'PX_SOCCER': PX_,
     'PX_NFL_TRI': PX_NFL,
     'PX_NHL_MATES': {
         'hi': 0.85, 'line_share': 0.5, 'lo': 0.15, 'mate_games': 15, 'mate_r': 0.2, 'nhl_max_fair': 1000.0,
@@ -182,6 +183,8 @@ FROZEN = {
         'nflline': [('K.nflline_candidates', 'PX_NFL')],
         'nfltri': [('K.nfltri_candidates', 'PX_NFL_TRI')],
         'nhl': [('K.nhl_candidates', 'PX_NHL_MATES'), ('scan.nhl_game_candidates', 'PX_NHL_GAMES')],
+        # (new 12-8, no value before the move: what its main hands the builder, its rule options at rules.py's values)
+        'soccer': [('X.soccer_candidates', 'PX_SOCCER')],
     },
     'novig': {
         'NV': (
@@ -271,6 +274,7 @@ def child(book, extra):
         import scan_prophetx as X
         patch_k(K)
         X.candidates = rec("X.candidates", empty)
+        X.soccer_candidates = rec("X.soccer_candidates", empty)
         scan.nhl_game_candidates = rec("scan.nhl_game_candidates", lambda: [])
         for lg in FROZEN["prophetx"]:
             res[lg] = run(X, ["--league", lg, "--dry"])

@@ -53,7 +53,7 @@ RUNS = [("kalshi", b) for b in ("nba", "nba3", "nbatri", "nbaline", "nbagame", "
        [("novig", b) for b in ("nba", "ladder", "nbateam", "nbastk", "nfl", "nflladder", "nhl", "nhllines", "cbb", "cfb", "soccer")] + \
        [("kalshi", b) for b in ("nhl", "cbb", "cfb", "soccer", "nbaall", "nflall")] + \
        [("polymarket", b) for b in ("cbb", "cfb", "nbaall", "nflall")] + \
-       [("prophetx", b) for b in ("nhl", "cfb", "cbb")]
+       [("prophetx", b) for b in ("nhl", "cfb", "cbb", "soccer")]
 # The steals and blocks r's are 0.03 to 0.22: at the board's own --stock-r (0.15) the slate makes one or two slips.
 MORE = {("kalshi", "nbastk"): ["--stock-r", "0.05"], ("polymarket", "nbastk"): ["--stock-r", "0.05"]}
 
@@ -632,6 +632,35 @@ def px_books():
         sub_, end_ = pub_sub["dd"]
         nba_pub.append({"id": 9600 + 20 * i + 19, "subType": sub_, "name": who + end_, "status": "active",
                         "outcomes": [line_of(X.NO, 0.0), line_of(X.YES, 0.0)], "selections": sel((X.NO, 1 - dd), (X.YES, dd))})
+    # The soccer match (12-8; made after every market above, so their line ids are as they were): Arsenal v Chelsea under
+    # ProphetX's names, as its public data lists a match: each team "to Win (90 Min)" and the draw (Yes / No), "Total Goals
+    # (Regular Time)" at 1.5, 2.5 and 3.5, "Both Teams To Score" (Yes / No), and two markets no slip may use: the
+    # "Moneyline (2 Way)" (a draw voids it: priced here as draw-no-bet, Arsenal 64%) and the whole-goal "Spread (Regular
+    # Time)" (home -1: the slips' spread is -1.5). A second match three days after it is past the 48 hours and is not read.
+    soc_ids, soc_name = {"Arsenal": 81, "Chelsea": 82}, {"Arsenal": "Arsenal FC", "Chelsea": "Chelsea FC"}
+    soc_events = [{"id": 9006, "scheduled": iso(SOC_START), "status": "not_started",
+                   "competitors": [{"id": soc_ids[t], "abbreviation": SOC["kx"][t], "name": soc_name[t]} for t in (SOC["away"], SOC["home"])]},
+                  {"id": 9007, "scheduled": iso(SOC_START + 72 * H), "status": "not_started",
+                   "competitors": [{"id": 83, "abbreviation": "LIV", "name": "Liverpool FC"}, {"id": 84, "abbreviation": "POR", "name": "FC Porto"}]}]
+    p_ml = {SOC["home"]: SOC["ml"]["home"], SOC["away"]: SOC["ml"]["away"]}
+    yn = lambda mid, name, p, sub="moneyline_3_way": {"id": mid, "type": "moneyline", "subType": sub, "name": name, "status": "active",   # noqa: E731
+                                                      "outcomes": [dict(line_of(X.NO, 0.0), name="NO"), dict(line_of(X.YES, 0.0), name="YES")],
+                                                      "selections": sel((X.NO, 1 - p), (X.YES, p), vig=0.015)}
+    soc_mk = [{"id": 11, "type": "moneyline", "subType": "moneyline", "name": "Moneyline (2 Way)", "status": "active",
+               "outcomes": [line_of(4, 0.0, competitorId=soc_ids["Arsenal"]), line_of(5, 0.0, competitorId=soc_ids["Chelsea"])],
+               "selections": sel((4, 0.64), (5, 0.36), vig=0.01)},
+              {"id": 16, "type": "spread", "subType": "spread", "name": "Spread (Regular Time)", "status": "active", "marketLines": [
+                  {"name": "Fixed home -1", "outcomes": [line_of(1714, -1.0, competitorId=soc_ids["Arsenal"]), line_of(1715, 1.0, competitorId=soc_ids["Chelsea"])],
+                   "selections": sel((1714, 0.33), (1715, 0.67), vig=0.015)}]},
+              {"id": 18, "type": "total", "subType": "total", "name": "Total Goals (Regular Time)", "status": "active", "marketLines": [
+                  {"name": f"Fixed total {ln:g}", "outcomes": [dict(line_of(X.OVER, ln), name=f"over {ln:g}"), dict(line_of(X.UNDER, ln), name=f"under {ln:g}")],
+                   "selections": sel((X.OVER, p), (X.UNDER, 1 - p), vig=0.015)} for ln, p in sorted({**SOC["goals"], 3.5: SOC["goals35"]}.items())]},
+              yn(1318, "Both Teams To Score", SOC["btts"], "both_teams_to_score"),
+              yn(1325, f"{soc_name['Arsenal']} to Win (90 Min)", p_ml["Arsenal"]),
+              yn(1326, f"{soc_name['Chelsea']} to Win (90 Min)", p_ml["Chelsea"]),
+              yn(1327, "Draw (90 Min)", 1 - sum(p_ml.values()))]
+    col_events[X.PX_SOCCER["EPL"]] = soc_events
+    col_markets["9006"] = soc_mk
     return {"nba_events": [{"event_id": 7001, "status": "not_started", "scheduled": iso(NBA_START), "name": "Boston Celtics at Atlanta Hawks"}],
             "nba_markets": {"7001": {"markets": nba}},
             "pub_events": {X.NFL: [{"id": 9001, "scheduled": iso(NFL_START), "status": "not_started", "competitors": comp}],
@@ -878,6 +907,7 @@ def pin_soccer():
         return {"over": (p, am(min(0.95, p + 0.025))), "under": (1 - p, am(min(0.95, 1 - p + 0.025)))}
     return [{"home": SOC["home"], "away": SOC["away"], "start": SOC_START / 1000,
              "ml": {s: (p, am(min(0.95, p + 0.02))) for s, p in SOC["ml"].items()},
+             "draw": (1 - sum(SOC["ml"].values()), am(min(0.95, 1 - sum(SOC["ml"].values()) + 0.02))),   # (12-8: the draw slips)
              "goals": {**{ln: two(p) for ln, p in SOC["goals"].items()}, 3.5: two(SOC["goals35"])},
              "corners": {k: two(p) for k, p in SOC["corners"].items()},
              "spread": {-1.5: {"home": (SOC["spr15"], am(SOC["spr15"] + 0.02)), "away": (1 - SOC["spr15"], am(min(0.95, 1.02 - SOC["spr15"])))}},
@@ -911,6 +941,9 @@ def soccer_books():
                       (subj["Arsenal"],) * 2))
     for ln, p in SOC["ctot"].items():
         nv.append(nv_item(ev, "TOTAL_CORNERS", "Chelsea @ Arsenal TOTAL_CORNERS", f"nv-soc-ctot-{ln:g}", ln, (f"Over {ln:g}", f"Under {ln:g}"), p, SOC_START, 1))
+    # the draw (12-8: the draw slips), after the markets above so their order is as it was
+    nv.append(nv_item(ev, "MONEYLINE_3_WAY_DRAW", "Chelsea @ Arsenal MONEYLINE_3_WAY_DRAW", "nv-soc-draw", 0.0, ("Yes", "No"),
+                      1 - sum(SOC["ml"].values()), SOC_START, 1))
     kal, code = {}, "26DEC12" + SOC["kx"][SOC["home"]] + SOC["kx"][SOC["away"]]
 
     def mk(s, tail, p, **more):
@@ -1135,7 +1168,7 @@ def child(book, board, more=()):
                 pass
         else:
             import scan_prophetx as X
-            for name in ("candidates", "px_build_candidates", "nfl_candidates", "game_candidates", "cfb_candidates", "nhl_candidates", "px_nhl_game_candidates"):
+            for name in ("candidates", "px_build_candidates", "nfl_candidates", "game_candidates", "cfb_candidates", "nhl_candidates", "px_nhl_game_candidates", "soccer_candidates"):
                 real = getattr(X, name)
 
                 def spy(*a, _real=real, **k):

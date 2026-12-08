@@ -473,6 +473,7 @@
     <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), a game's lines with each other, and a goalie's saves with the moneyline, puck line or game total, asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
     <button data-league="pxcfb" title="College football on ProphetX: the CFB tab's slips (a game's own lines with each other), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CFB</button>
     <button data-league="pxcbb" title="College basketball on ProphetX: the CBB tab's slips, asked as ProphetX parlays. ProphetX lists no college team totals, so it asks the spread with the total and the first half's spread or total with the game's. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CBB</button>
+    <button data-league="pxsoccer" title="Soccer on ProphetX: the soccer tab's two-leg goals slips on the markets ProphetX lists (the favourite to win or not to win in 90 minutes with total goals, both teams to score with total goals or the favourite, and the draw with Under 2.5), matches in the next 48 hours. Every leg priced off Pinnacle. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX Soccer</button>
     <button data-league="kalshinbaall" hidden title="NBA: every build in one scan, asked as Kalshi combos, best expected value first up to the scan's allowance.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: every build in one scan, asked as Polymarket combos, best expected value first up to the scan's allowance (smaller than Kalshi's), each slip with Novig’s price for the same legs.">Polymarket NBA</button>
@@ -492,7 +493,7 @@
     <button data-league="kalshicbb" hidden title="College basketball: the CBB tab's slips (spread + total, team totals, the first half, the underdog's moneyline with his team total) on the lines Kalshi lists, asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CBB</button>
     <button data-league="kalshicfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total, first half), asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CFB</button>
     <button data-league="kalshinhl" hidden title="NHL: two linemates' legs (a goal with his linemate's assist or point, both 1+ points, 2+ points for the high scorers), asked as Kalshi combos. Only pairs on one line or defence pair (MoneyPuck) whose own games show the correlation. Auto-scan prices it when NHL is picked for Kalshi on the Scanner tab.">Kalshi NHL</button>
-    <button data-league="kalshisoccer" hidden title="Soccer: the soccer tab's slips asked as Kalshi combos (the corner slips where Kalshi lists team corners: EPL, La Liga, Champions League; the two-leg goals slips in every league it lists, the EFL Championship too), every leg priced off Pinnacle. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
+    <button data-league="kalshisoccer" hidden title="Soccer: the soccer tab's slips asked as Kalshi combos (the corner slips where Kalshi lists team corners: EPL, La Liga, Champions League, among them the favourite not to win with his corners Over and the underdog's Under, and the draw with Under 2.5 and his corners Over; the two-leg goals slips in every league it lists, the EFL Championship too, the draw with Under 2.5 among them), every leg priced off Pinnacle. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<span class="wd"> %</span>
@@ -576,7 +577,7 @@ const PAIR_OPTS = {
   nhl: [["g,sog", "Own: GOALS + SOG"], ["k:mate", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"],
         ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"], ["k:tt", "Skater + team total"], ["k:saves", "Goalie saves"]],
   nhllines: [["k:win", "Points + moneyline"], ["k:cover", "Points + puck line"], ["k:over", "Points + game total"], ["k:tt", "Points + team total"]],
-  soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"]],
+  soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"], ["k:dr_u25", "Draw + Under 2.5"], ["k:fnc", "Favourite not to win + corners"], ["k:fnc_u25", "Not to win + corners + Under 2.5"], ["k:dr_u25_fo", "Draw + Under 2.5 + his corners Over"]],
   cfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   cbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   kalshinflall: [],   // the three Kalshi NFL boards together
@@ -601,7 +602,8 @@ const PAIR_OPTS = {
   kalshicbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],   // the CBB tab's slips (12-8)
   kalshinhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"], ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"]],
   pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:saves", "Goalie saves"]],
-  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"]],
+  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"], ["k:dr_u25", "Draw + Under 2.5"], ["k:fnc", "Favourite not to win + corners"], ["k:fnc_u25", "Not to win + corners + Under 2.5"], ["k:dr_u25_fo", "Draw + Under 2.5 + his corners Over"]],
+  pxsoccer: [["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:dr_u25", "Draw + Under 2.5"]],   // the goals slips ProphetX lists (12-8)
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
 PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;
@@ -973,7 +975,7 @@ const VEN = () => POLY(LEAGUE) ? "Polymarket" : "Kalshi";
 const LADDER = l => l === "ladder" || l === "nflladder";
 // Which of the three pages a board's tab is on.
 const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : LPAGE ? "ladders" : XPAGE ? "px" : "novig";
-const PX = l => l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4)
+const PX = l => l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb" || l === "pxsoccer";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4), soccer (12-8)
 const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : LADDER(l) ? "ladders" : PX(l) ? "px" : "novig";
 function kalshiAsk() {
   const v = (prompt("Kalshi scanner passcode") || "").trim();
@@ -1435,7 +1437,7 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // Every Kalshi and Polymarket tab since 12-3 (Max: "review everything and look for stuff like this"): CBB, CFB, NHL and
 // Polymarket CBB were still drawn as the old list of rows, the other tabs as cards. A game takes a player's place, as on Kalshi Soccer.
 const KNBA = () => KALSHI(LEAGUE);
-const HIS = () => LEAGUE === "kalshisoccer" ? "the match’s" : "his";
+const HIS = () => LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "the match’s" : "his";
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
   return S.rows.filter(o => o !== c && rk(o) !== rk(c) && o.book === (c.book === "polymarket" ? "polymarket" : "kalshi") && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
@@ -1558,7 +1560,7 @@ function kcard(head, slips, card, below) {
   const over = cap > 0 && on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText, with "his QK" where it is over or on)
   const p2 = moneyText(on, cap, first && on > 0 ? kbetStake(first) : 0, { his: HIS() + " ",
-    none: `no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now` });
+    none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +

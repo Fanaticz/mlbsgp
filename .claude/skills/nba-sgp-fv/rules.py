@@ -39,7 +39,7 @@ import sys
 
 BOOKS = ("novig", "kalshi", "polymarket", "prophetx")
 SPORTS = ("nba", "nfl", "nhl", "cbb", "cfb", "soccer")
-SERVES = {"novig": SPORTS, "kalshi": SPORTS, "polymarket": ("nba", "nfl", "cbb", "cfb"), "prophetx": ("nba", "nfl", "nhl", "cbb", "cfb")}
+SERVES = {"novig": SPORTS, "kalshi": SPORTS, "polymarket": ("nba", "nfl", "cbb", "cfb"), "prophetx": SPORTS}
 
 RULES = {
     "all": {
@@ -155,6 +155,10 @@ RULES = {
         "soccer_dog_min": 0.26,  # soccer: the mirror slip only where the underdog is at least this to win, about +285 (Max, 11-20)
         "soccer_spread": 0.08,   # soccer: a three-way moneyline book is read only this wide or tighter (scan.soccer_candidates: the
                                  # favourite and underdog, and the mirror slip's underdog). Was the literal 0.08 there, 12-8
+        "soccer_off_book": 0.10,   # soccer on ProphetX: a match is taken only where Pinnacle's three-way price for each team is
+                                   # within this of ProphetX's own book on that team to win (90 minutes). A wrong match, or a
+                                   # market that is not the 90-minute result, is left out. Kalshi's soccer match holds Pinnacle's
+                                   # price to its book by the same 0.10 (scan_kalshi.OFF_BOOK, which also holds every Kalshi leg)
     },
     "nba": {
         "min_r": 0.15,       # NBA pairs (Max, 12-7: "do it"; 0.25 until then)
@@ -209,7 +213,7 @@ SHOWN = {
             "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),
     "cbb": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "alt_gate"),
     "cfb": ("game_r", "too_good", "max_spread", "dog_min", "cfb_max_fair"),
-    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min", "soccer_spread"),
+    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min", "soccer_spread", "soccer_off_book"),
 }
 
 # Rules only Novig's scanner has (its Ladder boards, its gates and three-leg extension): the other books have no code for
@@ -231,6 +235,10 @@ ABSENT = [
                               "any pair r of 0 or more, scan.star_triples any r. A different builder from the exchanges' "
                               "(builds.candidates --league nbatri), left so on 12-8: it is driven by Novig's own quotes."),
     ("prophetx", "nhl", "line_each_kind", "ProphetX NHL has no skater + game line slips (its NHL game lines are two of a game's own)."),
+    ("prophetx", "soccer", "soccer_dog_min", "ProphetX soccer has no underdog slip: the goals slips on the markets it lists, and the draw with Under 2.5 (12-8)."),
+    ("prophetx", "soccer", "soccer_spread", "ProphetX soccer reads no Novig win book: ProphetX's own is held to Pinnacle's by soccer_off_book."),
+    ("novig", "soccer", "soccer_off_book", "Novig's soccer match is pinnacle.match's: its three-way price within pinnacle.ML_GAP of Novig's book."),
+    ("kalshi", "soccer", "soccer_off_book", "Kalshi's soccer match is held to its book by scan_kalshi.OFF_BOOK (0.10), which holds every Kalshi leg too."),
 ] + [(b, s, k, "Novig's scanner alone has this rule (scan.py).") for s, k in NOVIG_ONLY for b in BOOKS if b != "novig" and s in SERVES[b]] \
   + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's, Polymarket's and ProphetX's nflq1 only; 12-8: ProphetX's in its NFL board).")
      for b in ("novig",) for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
@@ -263,6 +271,9 @@ BUDGETS = {
     "PX_NBA_PASS_MIN": 10,
     "PX_NFL_PASS_MIN": 15,
     "PX_NHL_PASS_MIN": 5,
+    # Soccer (12-8): up to eight slips a match (the goals slips on the markets ProphetX lists, and the draw with Under
+    # 2.5), matches in the next 48 hours: a busy weekend is 40 matches, some 300 slips, so NHL's five minutes, best first.
+    "PX_SOCCER_PASS_MIN": 5,
 }
 
 

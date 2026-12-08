@@ -73,7 +73,7 @@ NOW = B.NOW
 SCRIPT = {"novig": "scan.py", "kalshi": "scan_kalshi.py", "polymarket": "scan_polymarket.py", "prophetx": "scan_prophetx.py"}
 # Every time box out of reach (minutes), for the ordinary cases: every slip is asked
 NO_BOX = {"NOVIG_NFL_PASS_MIN": "100000", "POLY_PASS_MIN": "100000", "PX_NBA_PASS_MIN": "100000", "PX_NFL_PASS_MIN": "100000",
-          "PX_NHL_PASS_MIN": "100000"}
+          "PX_NHL_PASS_MIN": "100000", "PX_SOCCER_PASS_MIN": "100000"}
 NBA_START_MS = B.NBA_START
 CHILD_TIMEOUT_S = 240
 
@@ -184,6 +184,7 @@ def cases(skill):
         {"name": "kalshi:nbaall twice", "book": "kalshi", "args": ["--json", "--league", "nbaall"], "passes": 2},
         {"name": "polymarket:polynflall twice", "book": "polymarket", "args": ["--json", "--league", "polynflall"], "passes": 2},
         {"name": "prophetx:nfl twice", "book": "prophetx", "args": ["--json", "--league", "nfl"], "passes": 2},
+        {"name": "prophetx:soccer twice", "book": "prophetx", "args": ["--json", "--league", "soccer"], "passes": 2},   # (12-8)
         {"name": "novig:nfl twice --first", "book": "novig", "args": ["--json", "--league", "nfl"], "passes": 2, "first": True},
     ]
     for c in out:

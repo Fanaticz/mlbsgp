@@ -1,5 +1,57 @@
 # Changes
 
+## 2026-12-08 session (ProphetX soccer board; the draw and the not-to-win corners slips on Novig, Kalshi and ProphetX)
+
+(Max, 12-8: "lets add Soccer to main tab. all books that have it. might have to write a PX script." and
+"lets just do kalshi, px and novig. no poly right now"; on the two builds the soccer study found: "add both")
+
+**ProphetX Soccer (`pxsoccer`).** `scan_prophetx.soccer_candidates` runs the shared `scan.soccer_goal_slips` with
+ProphetX's own `find()`, as Novig and Kalshi do. ProphetX lists the 90-minute winner and draw (Yes / No), total goals
+1.5 to 4.5 and both teams to score; no team totals, first half, -1.5 or corners. So eight slips a match: the favourite
+to win + Over 2.5 or 3.5, not to win + Under 2.5, BTTS + Over 2.5 or 3.5, BTTS No + Under 2.5, the favourite + BTTS
+No, the draw + Under 2.5. Every leg's fair value is Pinnacle's. A match is taken only where Pinnacle's price on each
+team is within `soccer_off_book` (0.10, `rules.py`) of ProphetX's own book; the draw the same. Legs carry Novig's
+outcome ids (`scan_kalshi.soccer_nv_id`), so one slip on the three books is one line on Compare. The 2-way moneyline
+is not read: a draw voids it.
+- `server.js`: `NV_BOARD_DEFS.pxsoccer`, `NV_BEST.soccer.prophetx`, `NV_CYCLE_MARKETS`, `NV_AUTO_SPORTS`,
+  `nvExportBoard`. `rules.py`: ProphetX serves soccer, `PX_SOCCER_PASS_MIN` 5.
+- `public/nba_scan.html` (the tab and kinds), `best.html`, `open_bets.html`, `bet_review.html`, `utils/boardnames.js`.
+
+**The draw + Under 2.5** (`dr_u25` in `scan.SOCCER_GOAL_SHAPES`): Novig (`MONEYLINE_3_WAY_DRAW` added to the catalog
+ask), Kalshi (the TIE market, kept now; Yes) and ProphetX. `pinnacle.board` keeps the draw's no-vig price.
+
+**Three and four legs with corners** (`scan.SOCCER_GOAL_MULTI`), on Novig and Kalshi where they list team corners:
+- `fnc`: the favourite not to win + his corners Over + the underdog's corners Under.
+- `fnc_u25`: the same with Under 2.5.
+- `dr_u25_fo`: the draw + Under 2.5 + the favourite's corners Over.
+The joint is the copula's at each pair's r (`price.tri_joint`, `quad_joint`) times the band's fitted scale, as the
+corners slips are priced. ProphetX has no corners, so it asks none of these.
+
+**The r's.** `scripts/soccer_corner_correlations.py --goals` now measures the new pairs. It rewrote
+`public/data/soccer_goal_correlations.json` with 75 keys added and no existing number changed. Draw + Under 2.5 is
+r .52 / .49 / .47 / .53 by strength of favourite. On a 47% favourite the lifts are 1.26 (`fnc`), 1.49 (`fnc_u25`),
+1.53 (`dr_u25`), 1.58 (`dr_u25_fo`). Soccer has no max-fair cap on any book, so none of these is cut.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`
+(with a ProphetX soccer case), `builders_snapshot_check.py` (additions only: kalshi:soccer 21 to 25, novig:soccer 30
+to 34, prophetx:soccer new with 8; `--update` once), `rules_check.py`, `slip_rank_check.py`, `soccer_goals_check.py`
+(extended), `cbb_lines_check.py`, `nba_astpts_check.py`, `nba_q1_check.py`, `nhl_saves_check.py`,
+`px_builds_check.py`, `px_partner_check.py`, `px_list_check.py`, `kalshi_shard_check.py`, `books_ladder_check.py`,
+`books_cache_check.py`, `requote_price_only_check.py`, `nba_feed_check.py`, `nba_unders_check.py`,
+`leg_fair_check.py`, `book_lists_check.py`, `leg_refresh_check.py`, `poly_held_check.py`, `poly_week_check.py`,
+`line_key_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`, `nhl_tonight_check.py`, `nba_builds.py --check`;
+`soccer_compare_e2e.js` (three columns, one line across the three books, the draw slip and `fnc` joined),
+`kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `compare_switch_check.js`, `compare_unders_check.js`, `box_stack_check.js`,
+`novig_alerts_check.js`, `bet_books_e2e.js`, `tab_line_cards_check.js`, `nfl_compare_e2e.js`, `flag_carry_check.js`.
+All pass. A dry run with no key off the public lists priced 56 slips on 7 ProphetX matches; no quote was asked.
+
+**Not checked:** no quote on any book. Whether ProphetX's makers price these parlays, and whether Kalshi and Novig
+take a draw or a not-to-win leg with corners: if not, the slip gets no price. ProphetX's BTTS and Novig's draw
+settling at 90 minutes is not stated in their data. ProphetX's keyed market read: if its names differ from the public
+list's, the board asks nothing. ProphetX files some Europa matches under its Champions League list, so a row's league
+label can be off. An empty ProphetX book passes the Pinnacle check (the names and kickoff still have to match).
+
 ## 2026-12-08 session (college basketball on one builder on all four books; Novig's three NBA rules on every book)
 
 (Max, 12-8: "1) update it. ONE builder 2) add that everywhere (3s), update everything else")

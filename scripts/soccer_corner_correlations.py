@@ -11,9 +11,13 @@ results. Feeds the soccer board of the Novig Scan
 
 The goals slips (soccer_goal_correlations.json, at the bottom of this file):
 two legs off a match's goal lines (win + Over, BTTS + Over, -1.5 + Over,
-first half Over + Over ...) and a team's corners with the match's total
-corners, each pair's copula r by strength of favourite, shrunk toward every
-match's r.
+first half Over + Over, the draw + Under 2.5 ...) and a team's corners
+with the match's total corners, each pair's copula r by strength of
+favourite, shrunk toward every match's r. And the slips of three and four
+legs with a team's corners (the favourite not to win with his corners Over
+and the underdog's Under, with or without Under 2.5; the draw with Under 2.5
+and the favourite's corners Over): their pairs' r's the same way, and each
+slip's scale ("check"), fitted as the corners slips' file fits theirs.
 
 Matches (public/data/soccer_matches.json): the top five leagues from
 football-data.co.uk, each as [favourite's closing win chance, favourite's
@@ -391,6 +395,7 @@ def copula_r(j, a, b):
 # The legs, on a row m. Fixed lines; the corner legs take a line (below).
 GOAL_LEGS = {
     "fw": lambda m: m[1] > m[2], "fnw": lambda m: m[1] <= m[2], "dw": lambda m: m[2] > m[1],
+    "dr": lambda m: m[1] == m[2],                   # a draw at 90 minutes
     "o15": lambda m: m[1] + m[2] > 1.5, "o25": lambda m: m[1] + m[2] > 2.5, "o35": lambda m: m[1] + m[2] > 3.5,
     "u25": lambda m: m[1] + m[2] < 2.5,
     "btts": lambda m: m[1] > 0 and m[2] > 0, "nbtts": lambda m: m[1] == 0 or m[2] == 0,
@@ -405,11 +410,22 @@ GOAL_LEGS = {
 # BTTS No + the favourite to win is asked instead).
 GOAL_PAIRS = [("fw", "o25"), ("fw", "o35"), ("fnw", "u25"), ("btts", "o25"), ("btts", "o35"), ("nbtts", "u25"),
               ("ft15", "fw"), ("ft15", "o25"), ("f2", "o25"), ("f2", "o35"), ("nbtts", "fw"),
-              ("h05", "o25"), ("h15", "o25"), ("h15", "o35")]
+              ("h05", "o25"), ("h15", "o25"), ("h15", "o35"),
+              ("dr", "u25")]   # a draw with Under 2.5 (Max, 12-8: "add both"): 0-0 and 1-1 are both
 # Corners: a team's corners and the match's, both Over (fo_to: the favourite's; do_to: the underdog's)
 # or both Under (the same r). Measured at the lines nearest 50/50 for the band and one corner either
 # side of each, and averaged, as the corners slips are.
 CORNER_PAIRS = {"fo_to": 3, "do_to": 4}
+# The slips of three and four legs with a team's corners (Max, 12-8: "add both"): the favourite not to win with his
+# corners Over and the underdog's Under (fnc), and with Under 2.5 too (fnc_u25), a team behind piling up corners;
+# the draw with Under 2.5 and the favourite's corners Over (dr_u25_fo). A corner leg: (the row's column, Over or
+# Under). Each pair's r is measured as CORNER_PAIRS' are (the band's 50/50 line and one corner either side, averaged)
+# and shrunk the same way; "check" is the slip's scale, fitted as the corners slips' file fits theirs: the mean over
+# those lines of the counted share / the copula's joint at the r's (price.tri_joint, quad_joint), which the boards
+# multiply the joint by. The pairs of goal legs (fnw_u25, dr_u25) are GOAL_PAIRS'.
+CORNER_LEGS = {"fo": (3, True), "du": (4, False)}
+MULTI_PAIRS = [("fnw", "fo"), ("fnw", "du"), ("fo", "du"), ("fo", "u25"), ("du", "u25"), ("dr", "fo")]
+MULTI_SHAPES = {"fnc": ("fnw", "fo", "du"), "fnc_u25": ("fnw", "u25", "fo", "du"), "dr_u25_fo": ("dr", "u25", "fo")}
 
 
 def measure_goals(M, say=print):
@@ -426,9 +442,56 @@ def measure_goals(M, say=print):
               for c in (C - 1, C, C + 1) if c > 0 for t in (T - 1, T, T + 1)]
         return sum(rs) / len(rs), {"team": C, "total": T}
 
+    def mids(xs):
+        """The band's 50/50 corner line for each team's corner legs (fo: the favourite's, du: the underdog's)."""
+        mid = lambda col: min((k + 0.5 for k in range(25)), key=lambda L: abs(rate(xs, lambda m: m[col] > L) - 0.5))   # noqa: E731
+        return {k: mid(col) for k, (col, _) in CORNER_LEGS.items()}
+
+    def leg(k, at):
+        """A leg on a row: a goal leg, or a corner leg at its line in at."""
+        if k not in CORNER_LEGS:
+            return GOAL_LEGS[k]
+        col, over = CORNER_LEGS[k]
+        return (lambda m: m[col] > at[k]) if over else (lambda m: m[col] < at[k])
+
+    def around(names, mid):
+        """Every line combination of the corner legs among names: each at its 50/50 line and one corner either side."""
+        ats = [{}]
+        for k in names:
+            if k in CORNER_LEGS:
+                ats = [dict(at, **{k: c}) for at in ats for c in (mid[k] - 1, mid[k], mid[k] + 1) if c > 0]
+        return ats
+
+    def multi_r(xs, a, b):
+        mid = mids(xs)
+        rs = [pair_r(xs, leg(a, at), leg(b, at))[0] for at in around((a, b), mid)]
+        return sum(rs) / len(rs)
+
+    def check(xs, r, shape):
+        """The shape's scale: the mean of counted / joint over its corner lines (as the corners slips' check)."""
+        import price
+        names, mid, ratio = MULTI_SHAPES[shape], mids(xs), []
+        for at in around(names, mid):
+            fs = [leg(k, at) for k in names]
+            seen = rate(xs, lambda m: all(f(m) for f in fs))
+            if seen * len(xs) < 30:
+                continue
+            ps = [rate(xs, f) for f in fs]
+            R = [[1.0 if i == j else r.get(f"{names[min(i, j)]}_{names[max(i, j)]}", r.get(f"{names[max(i, j)]}_{names[min(i, j)]}"))
+                  for j in range(len(fs))] for i in range(len(fs))]
+            ratio.append(seen / (price.tri_joint(ps, R) if len(fs) == 3 else price.quad_joint(ps, R)))
+        if not ratio:
+            return None
+        scale = sum(ratio) / len(ratio)
+        errs = [scale / x - 1 for x in ratio]
+        return {"scale": round(scale, 3), "worst": round(max(errs, key=abs), 3), "mean": round(sum(map(abs, errs)) / len(errs), 3),
+                "lines": len(errs)}
+
     every = {f"{a}_{b}": pair_r(M, GOAL_LEGS[a], GOAL_LEGS[b])[0] for a, b in GOAL_PAIRS}
     for k, col in CORNER_PAIRS.items():
         every[k] = corner_r(M, col)[0]
+    for a, b in MULTI_PAIRS:
+        every[f"{a}_{b}"] = multi_r(M, a, b)
     out = []
     for lo, hi in BUCKETS:
         xs = [m for m in M if lo <= m[0] < hi]
@@ -443,11 +506,15 @@ def measure_goals(M, say=print):
         lines = {}
         for k, col in CORNER_PAIRS.items():
             raw[k], lines[k] = corner_r(xs, col)
+        for a, b in MULTI_PAIRS:
+            raw[f"{a}_{b}"] = multi_r(xs, a, b)
+        lines["multi"] = mids(xs)
         for k, v in raw.items():
             r[k] = round(w * v + (1 - w) * every[k], 3)
+        chk = {shape: check(xs, r, shape) for shape in MULTI_SHAPES}
         out.append({"fav": [lo, min(hi, 1.0)], "n": n, "r": r, "raw": {k: round(v, 3) for k, v in raw.items()}, "hit": hit,
-                    "corner_lines": lines})
-        say(f"fav {lo:.2f}-{hi:.2f}: {n} matches\n   r {r}")
+                    "corner_lines": lines, "check": {k: v for k, v in chk.items() if v}})
+        say(f"fav {lo:.2f}-{hi:.2f}: {n} matches\n   r {r}\n   check {chk}")
     return out, {k: round(v, 3) for k, v in every.items()}
 
 

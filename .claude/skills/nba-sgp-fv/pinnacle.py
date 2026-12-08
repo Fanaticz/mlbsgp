@@ -65,7 +65,7 @@ def two_way(prices):
 
 def board():
     """Every pregame soccer match: [{home, away, start (epoch s), ml: {home/away:
-    (fair, price)}, goals: {line: two_way}, corners: {(side, line): two_way}}].
+    (fair, price)}, draw: (fair, price), goals: {line: two_way}, corners: {(side, line): two_way}}].
     Also, for the goals slips (Max, 12-8: "add more soccer"): spread {home's
     goals handicap: {home / away: (fair, price)}}, tt {(side, line): two_way}
     (each team's goals), h1 {line: two_way} (first-half goals), ctot {line:
@@ -114,6 +114,7 @@ def board():
                 if all(isinstance(by.get(k), (int, float)) for k in ("home", "draw", "away")):
                     tot = sum(implied(by[k]) for k in ("home", "draw", "away"))
                     g["ml"] = {k: (implied(by[k]) / tot, int(by[k])) for k in ("home", "away")}
+                    g["draw"] = (implied(by["draw"]) / tot, int(by["draw"]))   # one less the two sides' (the draw slips, 12-8)
             elif kind == "total" and line is not None and two_way(prices):
                 g["goals"][float(line)] = two_way(prices)
         elif kids.get(mid) in games and kind == "team_total" and mk.get("side") in ("home", "away") \

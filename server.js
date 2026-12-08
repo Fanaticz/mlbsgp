@@ -509,6 +509,7 @@ const NV_BOARD_DEFS = {
   pxnhl            : { book: 'prophetx', sport: 'nhl' },
   pxcfb            : { book: 'prophetx', sport: 'cfb' },
   pxcbb            : { book: 'prophetx', sport: 'cbb' },
+  pxsoccer         : { book: 'prophetx', sport: 'soccer' },   // the soccer goals slips ProphetX lists, and the draw + Under 2.5 (12-8)
   kalshinbaall     : { book: 'kalshi', sport: 'nba' },
   kalshipolynbaall : { book: 'polymarket', sport: 'nba' },
   kalshinba3       : { book: 'kalshi', sport: 'nba' },
@@ -1367,11 +1368,11 @@ const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', cfb
 // new Polymarket CFB and ProphetX CFB boards (the Novig CFB board's slips, on each book's college lines).
 const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', cfb: 'kalshicfb', nhl: 'kalshinhl' },
                            polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb', cfb: 'kalshipolycfb' },
-                           prophetx: { nba: 'pxnba', nfl: 'pxnfl', cbb: 'pxcbb', cfb: 'pxcfb', nhl: 'pxnhl' } };
+                           prophetx: { nba: 'pxnba', nfl: 'pxnfl', cbb: 'pxcbb', cfb: 'pxcfb', nhl: 'pxnhl', soccer: 'pxsoccer' } };
 // Auto-scan by book (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"): each of the
 // four books has its own switch and its own sports, set on the Scanner tab. The sports each can run.
 const NV_AUTO_BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
-const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb', 'cfb'], prophetx: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'] };
+const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb', 'cfb'], prophetx: ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'] };
 // The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no Kalshi pass once the
 // last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
 // Polymarket (Max, 12-6: its own app's "Quote failed" on a new combo, "That's for sure it"; "Let's stick to 3,000"):
@@ -1887,12 +1888,11 @@ const NV_BEST = {
   // Soccer (Max, 12-8: "lets add Soccer to main tab. all books that have it"): Novig's soccer board and Kalshi Soccer,
   // the same corner slips (favourite to win + his corners Under + the underdog's corners Over, with goals Over 1.5 or
   // 2.5; the mirror in a close game). Kalshi's legs carry Novig's outcome ids, so one slip on both boards is one line.
-  // Polymarket is left out (Max, 12-8: "lets just do kalshi, px and novig. no poly right now"). ProphetX has no
-  // board: every slip here has two team corners legs, and ProphetX lists no corners market (12-8, its public market
-  // data: 3-way and 2-way winner, spread, total goals, both teams to score, goalscorer on 30 matches; no EPL, La Liga,
-  // Serie A, Bundesliga, Ligue 1 or MLS match listed yet). A ProphetX soccer board waits on corners there, or on
-  // other slips (Max to say).
-  soccer: { novig: ['soccer'], kalshi: 'kalshisoccer', polymarket: null, prophetx: null },
+  // Polymarket is left out (Max, 12-8: "lets just do kalshi, px and novig. no poly right now"). ProphetX lists no
+  // corners market, so its board (pxsoccer, 12-8) asks the two-leg goals slips (scan.soccer_goal_slips) on the markets
+  // it lists: the 3-way winner in 90 minutes, total goals, both teams to score, and the draw. Its legs carry Novig's
+  // outcome ids as Kalshi's do, so one slip on the three boards is one line.
+  soccer: { novig: ['soccer'], kalshi: 'kalshisoccer', polymarket: null, prophetx: 'pxsoccer' },
 };
 // Sports on Compare whose rows keep the fair values their own boards priced (nvLegSport: not in legFair's index, not
 // in the live leg refresh, ↻ reads the legs again as on the soccer tabs). Soccer's legs are Pinnacle's no-vig price
@@ -4041,6 +4041,7 @@ function nvExportBoard(b) {
   if (lg === 'nhl' && b.book === 'prophetx') return 'pxnhl';
   if (lg === 'cfb' && b.book === 'prophetx') return 'pxcfb';
   if (lg === 'cbb' && b.book === 'prophetx') return 'pxcbb';
+  if (lg === 'soccer' && b.book === 'prophetx') return 'pxsoccer';
   const props = legs.length > 0 && legs.every(L => L && L.who && !NV_TEAM_STATS.has(String(L.stat || '')));
   const ladder = props && legs.length >= 2 && new Set(legs.map(L => L.who + '|' + L.stat)).size === 1;
   if (lg === 'nba') return !props ? 'nbateam' : legs.some(L => ['stl', 'blk', 'stk'].includes(L.stat)) ? 'nbastk' : ladder ? 'ladder' : 'nba';

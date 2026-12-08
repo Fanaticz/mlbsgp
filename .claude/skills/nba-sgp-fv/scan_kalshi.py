@@ -569,8 +569,11 @@ def soccer_nv_id(spec, line, nms, nteam, t):
 def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, book):
     """The goals slips (scan.soccer_goal_slips; Max, 12-8: "add more soccer on novig and kalshi") on one
     Kalshi match, as rows: a win, an Over, BTTS or a spread is Yes on its market; a favourite not to win,
-    an Under or BTTS No is No. Every leg's fair value is Pinnacle's (none off Novig here: a leg Pinnacle
-    doesn't price is not asked); kalshi_check reads each leg against Kalshi's own book before a price is asked."""
+    an Under or BTTS No is No; a draw is Yes on the "Tie" market (12-8: "Tie is the result ... after 90
+    minutes plus stoppage time"). Among them the slips of three and four legs with a team's corners
+    (scan.SOCCER_GOAL_MULTI), where Kalshi lists team corners. Every leg's fair value is Pinnacle's (none off
+    Novig here: a leg Pinnacle doesn't price is not asked); kalshi_check reads each leg against Kalshi's own
+    book before a price is asked."""
     import pinnacle
     try:
         pinnacle.btts(pg)
@@ -585,6 +588,8 @@ def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, boo
             return [(0.0, (g["win"][t], yes, t))]
         if kind == "btts":
             return [(0.0, (g["btts"], yes, t))] if g.get("btts") else []
+        if kind == "dr":
+            return [(0.0, (g["tie"], yes, t))] if g.get("tie") else []
         src = {"tot": g["tot"], "h1": g["h1"], "ctot": g["ctot"], "spr": g["spr"].get(t, {}), "tt": g["tt"].get(t, {}),
                "crn": g["crn"].get(t, {})}[kind]
         return [(x, (m, yes, t)) for x, m in src.items()]
@@ -603,7 +608,8 @@ def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, boo
         rows.append({"key": ",".join(f"{x['id']}:{'yes' if x['yes'] else 'no'}" for x in Ls), "tier": 5,
                      "player": f"{g['teams'][fav]} v {g['teams'][dog]}", "id": code, "event": code, "team": lg,
                      "starts": g["start"] * 1000, "legs": Ls, "label": " · ".join(x["text"] for x in Ls),
-                     "r": None, "j": j, "forced": False, "devig_r": None, "pair_rs": [round(r, 2)],
+                     "r": None, "j": j, "forced": False, "devig_r": None,
+                     "pair_rs": [round(v, 2) for v in (r if isinstance(r, list) else [r])],
                      "lift": j / unrelated, "unrelated_x": 1 / unrelated, "legs_x": 1 / unrelated, "sharp": len(Ls),
                      "rough": False, "book": "kalshi", "kind": shape, "fv_at": fv_at,
                      "url": f"https://kalshi.com/markets/{kx.lower()}game/game/{kx.lower()}game-{code.lower()}"})
@@ -665,10 +671,11 @@ def soccer_candidates(a):
         games = {}   # Kalshi's match code -> its teams, kickoff and markets
         for m in gms:
             code, tail = m["event_ticker"].split("-", 1)[1], m["ticker"].rsplit("-", 1)[-1]
-            if tail == "TIE":
-                continue
             g = games.setdefault(code, {"teams": {}, "win": {}, "crn": {}, "tot": {}, "start": None,
-                                        "btts": None, "spr": {}, "tt": {}, "h1": {}, "ctot": {}})
+                                        "btts": None, "spr": {}, "tt": {}, "h1": {}, "ctot": {}, "tie": None})
+            if tail == "TIE":   # the draw (12-8: the draw slips): Yes on "Tie"
+                g["tie"] = m
+                continue
             g["teams"][tail], g["win"][tail] = m.get("yes_sub_title") or tail, m
             try:
                 g["start"] = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S

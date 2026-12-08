@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The soccer goals slips (Max, 12-8: "add more soccer on novig and kalshi"): scan.soccer_goal_slips,
 soccer_sharp, pinnacle's BTTS read, Kalshi's goals markets, and the r's in soccer_goal_correlations.json.
+And (12-8, "add both") the draw with Under 2.5, and the slips of three and four legs with a team's corners
+(scan.SOCCER_GOAL_MULTI): their r's and scales in the file, the draw's price, the joint, a band with no scale.
 No network, no key, seconds.
 
   python3 scripts/soccer_goals_check.py
@@ -108,6 +110,42 @@ gm2 = {"home": "A", "away": "B", "start": 1797087600, "league": 77}
 pinnacle.btts(gm2)
 ok(bt and 0.53 < bt["yes"][0] < 0.565 and bt["yes"][1] == -130, f"BTTS Yes at -130 / No +110: fair {bt and bt['yes'][0]:.3f}")
 ok(len(calls) == 2, "the league read once for two matches")
+
+# 7. The draw with Under 2.5, and the slips of three and four legs with a team's corners (Max, 12-8: "add both")
+pairs = {v for _, ps in scan.SOCCER_GOAL_MULTI.values() for v in ps.values()}
+ok(all(isinstance(b["r"].get(n), float) for b in G["by_fav"] for n in pairs), "every three- and four-leg slip's pair r is in every band")
+ok(all(0.8 < (b.get("check") or {}).get(k, {}).get("scale", 0) < 1.25 for b in G["by_fav"] for k in scan.SOCCER_GOAL_MULTI),
+   "and its scale (" + ", ".join(f"{k} " + "/".join(str(b["check"][k]["scale"]) for b in G["by_fav"]) for k in scan.SOCCER_GOAL_MULTI) + ")")
+ok(all(0.3 < b["r"]["dr_u25"] < 0.7 for b in G["by_fav"]), "the draw with Under 2.5 goes together (r " + "/".join(str(b["r"]["dr_u25"]) for b in G["by_fav"]) + ")")
+xs = [m for m in M if m[0] < 0.5]
+f, g = C.GOAL_LEGS["dr"], C.GOAL_LEGS["u25"]
+a, b = sum(map(f, xs)) / len(xs), sum(map(g, xs)) / len(xs)
+j = sum(1 for m in xs if f(m) and g(m)) / len(xs)
+ok(abs(next(x for x in G["by_fav"] if x["fav"] == [0.0, 0.5])["raw"]["dr_u25"] - round(C.copula_r(j, a, b), 3)) < 1e-3,
+   f"the draw with Under 2.5: the file's raw r is the copula r of the count (draw {a:.3f}, Under {b:.3f}, both {j:.3f})")
+game["draw"] = (0.25, 280)
+game["corners"][("home", 4.5)] = two(0.45)
+ok(sh(("dr", None, "yes", 0.0), 0.0) == (0.25, 280) and sh(("dr", None, "no", 0.0), 0.0) is None, "the draw: Pinnacle's own, Yes only")
+book["dr"] = [(0.0, "D")]
+book["tot"] = [(2.5, "T25")]
+crn = {"fav": [(5.5, "CF")], "dog": [(4.5, "CD")]}
+find2 = lambda spec: crn[spec[1]] if spec[0] == "crn" else book.get(spec[0], [])   # noqa: E731
+got = {s: (legs, r, j) for s, legs, r, j in scan.soccer_goal_slips(game, "away", find2)}
+ok({"dr_u25", "fnc", "fnc_u25", "dr_u25_fo"} <= set(got), "the draw + Under 2.5, not to win + corners (and Under 2.5), the draw + Under 2.5 + corners: all asked")
+legs, r, j = got["fnc"]
+bd = next(x for x in G["by_fav"] if x["fav"] == [0.0, 0.5])
+ps = [x[3][0] for x in legs]
+R = [[1, bd["r"]["fnw_fo"], bd["r"]["fnw_du"]], [bd["r"]["fnw_fo"], 1, bd["r"]["fo_du"]], [bd["r"]["fnw_du"], bd["r"]["fo_du"], 1]]
+ok([x[0] for x in legs] == list(scan.SOCCER_GOAL_MULTI["fnc"][0]) and abs(ps[0] - 0.55) < 1e-9 and ps[1:] == [0.5, 0.55],
+   "not to win + his corners Over + the underdog's Under: one less his win, his Over 5.5, the underdog's Under 4.5")
+ok(abs(j - scan.price.tri_joint(ps, R) * bd["check"]["fnc"]["scale"]) < 1e-12 and r == [bd["r"]["fnw_fo"], bd["r"]["fnw_du"], bd["r"]["fo_du"]],
+   f"its joint: the copula's at the band's r's times the band's scale (j {j:.4f}, legs' product {ps[0] * ps[1] * ps[2]:.4f})")
+ok(abs(got["dr_u25"][2] - sgp.joint(bd["r"]["dr_u25"], 0.25, 0.45)) < 1e-12, "the draw + Under 2.5: the copula's joint at its r")
+for x in scan.SOCCER_G["by_fav"]:
+    x.setdefault("check", {}).pop("fnc", None)
+ok("fnc" not in {s for s, *_ in scan.soccer_goal_slips(game, "away", find2)}, "a band with no scale for the slip asks none of it")
+crn["dog"] = []
+ok(not {"fnc", "fnc_u25"} & {s for s, *_ in scan.soccer_goal_slips(game, "away", find2)}, "no underdog corners line on the book: no corners slip of his")
 
 print("PASS" if not fails else f"FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)
