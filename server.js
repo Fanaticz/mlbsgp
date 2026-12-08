@@ -3569,7 +3569,8 @@ function nvSameBet(a, b) {
   // six hours of each other (Pikkit records a bet when it syncs the book, after it was made), at the same price
   // to 3% (a Novig parlay's quote before or after its fee). With no start on either, made within half an hour.
   const near = (u, v) => u > 1 && v > 1 && Math.abs(u / v - 1) <= 0.03;
-  const px = near(a.x, b.x) || near(a.x, b.rawX) || near(a.rawX, b.x);
+  // (a dummy leg of another game is in Pikkit's price and not in the note's: the game and the hours alone, betExport.js)
+  const px = !!(a.dummy || b.dummy) || near(a.x, b.x) || near(a.x, b.rawX) || near(a.rawX, b.x);
   if (!px) return false;
   if (a.starts > 0 && b.starts > 0) return Math.abs(a.starts - b.starts) <= NV_EXPORT_SAME_MS && dt <= 6 * 3600 * 1000;
   return dt <= 30 * 60 * 1000;

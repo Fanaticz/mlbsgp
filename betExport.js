@@ -461,7 +461,17 @@ function readPikkit(rows, opts) {
     const res = resultOf(r.status, profit);
     if (res === null) { bad.push({ line: 0, why: 'a status this does not know: ' + clean(r.status).slice(0, 40) }); continue; }
     const bookName = clean(books[r.institution_id] || ''), book = bookOf(bookName) || 'other';
-    const picks = Array.isArray(r.picks) ? r.picks : [];
+    const picks0 = Array.isArray(r.picks) ? r.picks : [];
+    // A dummy leg (Max, 12-8, a Novig SGP+ of Under 157.5 + Duke U 83.5 with OTT +2.5 from another game: "Map dummy
+    // legs to main SGP after I refresh Pikkit"): Novig prices some same-game parlays only with a leg of another game
+    // beside them. Two events, one with a single pick and the other with two or more: the single pick is the dummy.
+    // It is left out of the legs, so the bet is the same-game parlay the tool found, and named in `dummy`; the
+    // dollars, price and result stay the whole parlay's, the dummy's part included.
+    const ev0 = picks0.map(p => (p && p.linking_context && p.linking_context.event) || '');
+    const evN = ev0.reduce((m, e) => { m[e] = (m[e] || 0) + 1; return m; }, {}), evK = Object.keys(evN);
+    const lone = picks0.length >= 3 && picks0.length <= 12 && evK.length === 2 && !evK.includes('') && evK.filter(e => evN[e] === 1).length === 1 ? evK.find(e => evN[e] === 1) : null;
+    const picks = lone ? picks0.filter((p, i) => ev0[i] !== lone) : picks0;
+    const dummy = lone ? clean(legOf(pikkitWords(picks0[ev0.indexOf(lone)])).text || '').slice(0, 80) || 'another game' : undefined;
     const legs = picks.slice(0, 12).map(p => legOf(pikkitWords(p)));
     const legGot = picks.slice(0, 12).map((p, i) => pikkitLegGot(p, legs[i]));
     const who = [...new Set(legs.map(L => L.player).filter(Boolean))];
@@ -476,7 +486,7 @@ function readPikkit(rows, opts) {
     // A same-game parlay (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want them"):
     // Pikkit's own flag where it gives one, else two legs or more all on one event (or one game by the teams).
     const evs = [...new Set(picks.map(p => p && p.linking_context && p.linking_context.event).filter(Boolean))];
-    const sgp = picks.length >= 2 && (r.is_sgp === true || (r.is_sgp !== false && (evs.length === 1 && evs.length > 0 || (!evs.length && games.length === 1))));
+    const sgp = picks.length >= 2 && (!!lone || r.is_sgp === true || (r.is_sgp !== false && (evs.length === 1 && evs.length > 0 || (!evs.length && games.length === 1))));
     const label = legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
     bets.push({ xid: book + '-' + id, src: 'pikkit', sgp, book, bookName: bookName.slice(0, 40), type: clean(r.type).slice(0, 30).toLowerCase(), at: parseInt(id.slice(0, 8), 16) * 1000,
       stake: Math.round(stake * 100) / 100, x, res: res || undefined, pnl, settled: res ? Date.now() : null, open: !res,
@@ -485,6 +495,7 @@ function readPikkit(rows, opts) {
       legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
       lg: leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || ''), starts: starts.length ? Math.min(...starts) : null, closeX: null,
       got: legGot.some(Boolean) ? legGot : undefined,
+      dummy,
       ev: Number.isFinite(Number(r.ev)) && r.ev !== null ? Number(r.ev) : null, tags: Array.isArray(r.user_tags) && r.user_tags.length ? r.user_tags.join(', ').slice(0, 80) : undefined });
   }
   return { bets, bad };
