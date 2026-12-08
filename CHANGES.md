@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-08 session (Fetch PM: Kalshi's and Polymarket's market lists kept a while, not read again every ask)
+
+(Max, 12-8: "Can you make poly and kalshi just ask for those games? Or cache it every ask and not reask everything")
+
+- Each Fetch PM that asked Kalshi read every open market of the slip's stats again (a call or more per series). Each one
+  that asked Polymarket read every game again (a call per game). Now `scan_books.kept` keeps each list on disk in
+  `novig.live_dir()` (`books_cache.<name>.json`), shared by every Fetch PM, Compare rescan and Synth ask.
+  `BOOKS_CACHE_S` (300) is how long; `0` turns it off.
+  - Kalshi: each series kept on its own (`kalshi_props_kept`), so a points + threes slip and a points + rebounds slip
+    share the points list; the NFL game lines as one list (`kalshi.nflgames`).
+  - Polymarket: NBA props, NFL props and NFL game lines, a list each.
+- Only which markets there are comes from a kept list (ids, lines, games). The price is still the book's quote, asked
+  fresh.
+- A leg not found in a kept list is looked up once more on a fresh read (`looked_up`), so a line listed since is never
+  turned down. A slip with a leg the book doesn't have pays that fresh read, as every ask did before.
+- I did the cache rather than "just those games". From another book's slip we don't know Kalshi's or Polymarket's game
+  without reading their list first.
+
+**Checked**: `scripts/books_cache_check.py` (new; stand-in readers that count calls): a second ask reads nothing, a new
+stat reads only its series, a line listed since is found on the fresh read, a missing line is read fresh once then
+turned down, an old list is read again, `BOOKS_CACHE_S=0` reads every time. `books_ladder_check.py`,
+`books_busy_check.py`, `scan_hold_check.py`, `poly_live_check.py`, `leg_fair_check.py`, `fetch_pm_check.js`,
+`poly_adopt_e2e.js`, `nfl_compare_e2e.js`, `leg_fair_e2e.js`, `synth_check.js`: PASS; `py_compile`. **Not checked**:
+against the live books; how long a kept list's market stays good (a market closed in the 5 minutes would be asked
+and come back with no price).
+
 ## 2026-12-08 session (Fetch PM: Kalshi's and Polymarket's quick no for every prop, NBA and NFL)
 
 (Max, 12-8, after the NBA points rule below: "Do the same for everyone for those 2. Not just nba"; then, on "Polymarket's

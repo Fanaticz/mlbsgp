@@ -386,6 +386,74 @@ def off_ladder(gen, row, book):
             raise No(f"{NAME[book]} does not list {(w + ' ') if w else ''}{words(L)}")
 
 
+# Kalshi's and Polymarket's lists of markets, kept on disk a while and shared by every Fetch PM (Max, 12-8: "Can you make
+# poly and kalshi just ask for those games? Or cache it every ask and not reask everything"). Each Fetch PM read every
+# open market of the stats asked (Kalshi, a call per series) or every game (Polymarket, a call per game) again, though
+# the list changes little in minutes. Only which markets there are is used from it (the ids, the lines, the games):
+# the price is the book's quote, asked fresh. A leg not found in a kept list is looked up once more on a fresh read,
+# so a line listed since is never turned down. BOOKS_CACHE_S (300) is how long a list is kept; 0 turns this off.
+def _cache_s():
+    try:
+        return max(0.0, float(os.environ.get("BOOKS_CACHE_S", "300")))
+    except ValueError:
+        return 300.0
+
+
+def kept(name, read, fresh=False):
+    """(read()'s answer, True where it came off the disk), kept in novig.live_dir() as books_cache.<name>.json."""
+    path = os.path.join(novig.live_dir(), f"books_cache.{name}.json")
+    ttl = _cache_s()
+    if not fresh and ttl > 0:
+        try:
+            if time.time() - os.stat(path).st_mtime < ttl:
+                with open(path) as f:
+                    return json.load(f), True
+        except (OSError, ValueError):
+            pass
+    got = read()
+    if ttl > 0:
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump(got, f, separators=(",", ":"))
+            os.replace(tmp, path)
+        except (OSError, TypeError, ValueError):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    return got, False
+
+
+def kalshi_props_kept(K, series, fresh=False):
+    """K.kalshi_props over these series, each series kept on its own (a slip of points and threes and one of points
+    and rebounds share the points list). One game a player, the soonest, as kalshi_props keeps it."""
+    out, hit = {}, False
+    for ser, stat in series.items():
+        part, h = kept(f"kalshi.{ser}", lambda ser=ser, stat=stat: K.kalshi_props(None, {ser: stat}), fresh)
+        hit = hit or h
+        for key, who in part.items():
+            cur = out.get(key)
+            if cur and cur["game"] == who["game"]:
+                cur["stats"].update(who["stats"])
+            elif not cur or who["starts"] < cur["starts"]:
+                out[key] = who
+    return out, hit
+
+
+def looked_up(gen, row, book, read):
+    """lookup() on the kept lists (read(fresh) -> (props, games, any kept)), and once more on fresh ones where a leg
+    was not found in kept ones."""
+    props, games, hit = read(False)
+    try:
+        return lookup(gen, row, props, games, book)
+    except No:
+        if not hit:
+            raise
+    props, games, _ = read(True)
+    return lookup(gen, row, props, games, book)
+
+
 def on_kalshi(row, own, gen, find):
     import scan_kalshi as K
     if own == "kalshi":
@@ -398,9 +466,12 @@ def on_kalshi(row, own, gen, find):
         series = {k: v for k, v in (K.NFL_SERIES if nfl else dict(K.SERIES, **K.NEST_SERIES, **K.STOCK_SERIES)).items() if v in want}
         if len(set(series.values())) < len(want):
             raise No("Kalshi has no market for one of these stats")
-        props = K.kalshi_props(None, series) if want else {}
-        games = K.nfl_game_rows(NO_ARGS) if any(g[0] == "game" for g in gen) else {}
-        legs = [{"id": k["ticker"], "event": k["event"], "yes": (sd == "over") if t == "prop" else sd} for t, k, sd in lookup(gen, row, props, games, "kalshi")]
+
+        def read(fresh):
+            props, h1 = kalshi_props_kept(K, series, fresh) if want else ({}, False)
+            games, h2 = kept("kalshi.nflgames", lambda: K.nfl_game_rows(NO_ARGS), fresh) if any(g[0] == "game" for g in gen) else ({}, False)
+            return props, games, h1 or h2
+        legs = [{"id": k["ticker"], "event": k["event"], "yes": (sd == "over") if t == "prop" else sd} for t, k, sd in looked_up(gen, row, "kalshi", read)]
     if find:
         return {"ids": [L["id"] for L in legs]}
     if not (os.environ.get("KALSHI_KEY_ID", "").strip() and os.environ.get("KALSHI_PRIVATE_KEY", "").strip()):
@@ -427,10 +498,16 @@ def on_polymarket(row, own, gen, find):
         off_ladder(gen, row, "polymarket")
         g_any = any(g[0] == "game" for g in gen)
         nfl = g_any or bool(prop_stats(gen) & set(NFL_PROPS))
-        props = (P.poly_props(sizes=False, league="nfl") if nfl else P.poly_props(sizes=False, stocks=True)) if prop_stats(gen) else {}
-        games = P.nfl_line_rows(NO_ARGS, ids_only=True) if g_any else {}
+
+        def read(fresh):
+            if fresh:
+                P._EVENTS.clear()   # (events() keeps one read a run)
+            props, h1 = (kept("poly.nflprops", lambda: P.poly_props(sizes=False, league="nfl"), fresh) if nfl
+                         else kept("poly.nbaprops", lambda: P.poly_props(sizes=False, stocks=True), fresh)) if prop_stats(gen) else ({}, False)
+            games, h2 = kept("poly.nfllines", lambda: P.nfl_line_rows(NO_ARGS, ids_only=True), fresh) if g_any else ({}, False)
+            return props, games, h1 or h2
         legs = []
-        for t, k, sd in lookup(gen, row, props, games, "polymarket"):
+        for t, k, sd in looked_up(gen, row, "polymarket", read):
             # the game's page, the price's link on Compare (Max, 12-5: "poly isn't a link"): a slip asked here off
             # another book's row had none, only one off Polymarket's own board did
             url = url or P.game_url(k.get("event"))
