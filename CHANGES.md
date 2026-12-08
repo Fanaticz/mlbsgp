@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-08 session (Novig NFL: interception pairs asked from r 0.15 again)
+
+(Max, 12-8, on which floor is right: "whatever you think the correct interception pair is".)
+An interception pair was always asked from |r| 0.15 on every book: at 0.25 only some QBs' attempts + INT are left
+(the 12-8 entry that added `INT_MIN_R` says so). When Novig NFL's own `min_r` of 0.15 went to the shared 0.25
+earlier today, its interception pairs went with it. That was a side effect, not a decision.
+
+- `scan.py`: `INT_MIN_R` (`rules.py` `int_r`, 0.15, the value `builds.py` reads). `nfl_candidates` asks a pair with
+  interceptions in it from the lower of `min_r` and `INT_MIN_R`, as `builds.nfl_candidates` does. Other NFL pairs stay
+  at 0.25.
+- `scripts/fixtures/builders/golden.json` rewritten with `--update`: `novig:nfl` 188 slips to 194, none gone, six
+  new, all interception pairs (Darnold, Prescott…). No other run changed.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (before the update: only `novig:nfl` differed, 6 new;
+after: pass), `python3 scripts/nfl_versus_check.py`, `python3 scripts/rules_check.py`, `py_compile`.
+**Not checked:** a live Novig NFL scan.
+
 ## 2026-12-08 session (server: the four books in one table; one way to run a Python script)
 
 (Max, 12-8: "We had a Novig scanner, then a Poly scanner, and then we added on a Kalshi scanner. It just felt very
