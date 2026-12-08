@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-08 session (a check that runs every scanner's real pass; Polymarket's group boards get their own "done")
+
+(Max, 12-8: "Make this flawless and consistent. Not more patchwork".) Two mistakes stopped whole scans today and
+every check passed, because none ran a scanner's `main` from end to end. This one does.
+
+- `scripts/scanner_main_check.py` is new (in `CLAUDE.md`'s table and `TESTING.md`). It runs the real `main()` of
+  `scan.py`, `scan_kalshi.py`, `scan_polymarket.py` and `scan_prophetx.py` for every board the server starts, with the
+  server's own arguments, each in its own process. The network is the builders' made-up slate
+  (`builders_snapshot_check.py`'s, imported) plus a made-up answer to each book's quote: most slips priced, some
+  refused, some with no maker, a Kalshi 429, Polymarket's "week full". The clock is made up, so nothing waits.
+  Also: two-part shards, Auto-scan's arguments, a group member's key, each time box leaving slips unasked, Kalshi's
+  new-combo count cutting the queue, a second pass reading the first's records. 73 cases in about a minute.
+- Each pass must exit clean with no traceback, print only JSON lines, end in a `done` whose counts add up, and price
+  at least one row where the slate has slips.
+- **It finds the day's two failures.** On `scan_kalshi.py` and `scan_prophetx.py` as they were at 3bcad35: every Kalshi
+  case and every ProphetX case but NBA fail, each with its `UnboundLocalError`.
+- **It found a third, older one, fixed here.** `scan_polymarket.main`: the flag `one` (an NBA one-board pass) was
+  written over further down by the worker `def one(c)`, and a function is never false. So a group pass
+  (`kalshipolynflall`, the Polymarket NFL tab) never sent each board's own `done`, and the server never got those
+  boards' seconds. The pass itself finished. The flag is now `one_board`.
+
+**Checked:** on `main` as it is now: `scanner_main_check` (73 cases, 80 passes), `scope_check`,
+`builders_snapshot_check`, `slip_rank_check`, `poly_week_check`, `poly_held_check`, `kalshi_group_e2e`,
+`poly_adopt_e2e`, `fetch_pm_check`: pass.
+**Not checked:** any live book. The made-up answers have the shape the scanners read, not shapes saved from a real
+book. Not reached: the clients' own retry and backoff, a refused key, the live feeds and saved lists (off in the
+check), and a slate of several games split between keys (`kalshi_shard_check.py` has that).
 ## 2026-12-08 session (ProphetX's game lines read with the key: prophetx.co refusing this server)
 
 (Max, 12-8, Compare's CBB tab, ProphetX at "error": "ProphetX: No slip to ask: ProphetX lists 44 college basketball
