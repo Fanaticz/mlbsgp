@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-08 session (Fetch PM: an NBA leg off Kalshi's and Polymarket's ladder is not asked)
+
+(Max, 12-8, Fetch PM on a ProphetX slip, Stephon Castle 17+ PTS · 2+ 3PM: "Fetch pm took a really long time. Also, skip
+ask for nba if it doesn't fall on 10/15 etc")
+
+- Kalshi's and Polymarket's NBA points are milestones 5 apart (10+, 15+, 20+). A Fetch PM still read each book's whole
+  list of props, seconds of it, to find no 17+ there. Now `off_ladder` in `scan_books.py` turns that book down at once,
+  before anything is read: "Kalshi does not list 17+ points". `on_kalshi` and `on_polymarket` call it when the slip is
+  another book's. Only NBA one-player props; NFL and game lines are asked as before.
+  - Points: by `STEP` (`{"pts": 5}`), on both books. Over and Under alike (under 21.5 points is the No on 22+).
+  - Kalshi's other stats (rebounds, assists, threes...): off its live feed's index (`live_books`), where the feed is
+    fresh and has the player's stat; it lists every open line of his game. With no fresh feed they are asked as before.
+  - Polymarket's feed index keeps only the lines Novig or Kalshi also have, so it is not used to say a line is missing.
+- The rest of the wait is unchanged: the 5 s the scans get to make way (`NV_HOLD_MS`), Novig's quote, the slip's own ↻.
+
+**Checked**: Castle's slip (16.5 points, 1.5 threes) through `scan_books.price`: Kalshi and Polymarket answer in 0.2 s and
+0.04 s, "does not list 17+ points"; 15+, 20+ and under 19.5 points pass. A stand-in Kalshi feed (live file and index):
+5+ rebounds not in the index turned down, 6+ in it and a stat not in it passed. `books_busy_check.py`,
+`scan_hold_check.py`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `leg_fair_check.py`, `leg_fair_e2e.js`: PASS;
+`py_compile`. **Not checked**: against the live books, or how long a Fetch PM now takes on the phone.
+
 ## 2026-12-08 session (the book tabs, Scanner and Synth: no text wall, a short header, controls on a fixed grid)
 
 (Max, 12-8, screenshots of the Kalshi, Polymarket, ProphetX and Novig tabs: "Clean up book tabs too. Same way. Fix

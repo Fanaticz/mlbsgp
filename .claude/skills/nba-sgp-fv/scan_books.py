@@ -328,12 +328,46 @@ def on_novig(row, own, gen, find):
     return {"x": novig.slip_multiplier(q), "ids": ids}
 
 
+# Kalshi's and Polymarket's NBA points are milestones 5 apart (10+, 15+, 20+: scan_polymarket's docstring). A slip
+# with a leg off that ladder is not asked of them (Max, 12-8, Castle 17+ PTS · 2+ 3PM: "Fetch pm took a really long time.
+# Also, skip ask for nba if it doesn't fall on 10/15 etc"): each book's whole list of props was read, seconds of it, to
+# find no 17+ there. Kalshi's other stats are checked off its live feed's index, where that is fresh: it lists every
+# open line of the player's game. Polymarket's feed keeps only the lines Novig or Kalshi also have, so it can't say
+# a line is missing.
+STEP = {"pts": 5}
+
+
+def off_ladder(gen, row, book):
+    """Raise No at once where an NBA prop leg is on a line this book does not list: by STEP, or (Kalshi) by its live
+    feed's index when that has the player's stat (live_books). Nothing is read over the network here."""
+    if not gen or any(g[0] != "prop" or g[1] is not None for g in gen) or prop_stats(gen) & set(NFL_PROPS):
+        return
+    ix = None
+    if book == "kalshi":
+        try:
+            import live_books as LB
+            b = LB._live(book)
+            ix = LB._index(book, b) if b else None
+        except Exception:  # noqa: BLE001  the feed is a shortcut; without it the book is asked as before
+            ix = None
+    mine = ((ix or {}).get("props") or {}).get("nba", {}).get(novig.norm(str(row.get("player") or ""))) if isinstance(ix, dict) else None
+    for (_, _, s, line, _), L in zip(gen, row["legs"]):
+        n = line + 0.5
+        step = STEP.get(s)
+        off = bool(step) and abs(n - round(n)) < 1e-6 and round(n) % step != 0
+        if not off and isinstance(mine, dict) and isinstance(mine.get(s), dict) and mine[s]:
+            off = str(float(line)) not in mine[s]
+        if off:
+            raise No(f"{NAME[book]} does not list {words(L)}")
+
+
 def on_kalshi(row, own, gen, find):
     import scan_kalshi as K
     if own == "kalshi":
         legs = [{"id": L["id"], "event": L["event"], "yes": L.get("yes", True)} for L in row["legs"]]
     else:
         gen = need(gen, "kalshi")
+        off_ladder(gen, row, "kalshi")
         want = prop_stats(gen)
         nfl = bool(want & set(NFL_PROPS)) or any(g[0] == "game" for g in gen)
         series = {k: v for k, v in (K.NFL_SERIES if nfl else dict(K.SERIES, **K.NEST_SERIES, **K.STOCK_SERIES)).items() if v in want}
@@ -365,6 +399,7 @@ def on_polymarket(row, own, gen, find):
         legs, url = [{"id": L["id"], "sell": bool(L.get("sell"))} for L in row["legs"]], row.get("url")
     else:
         gen = need(gen, "polymarket")
+        off_ladder(gen, row, "polymarket")
         g_any = any(g[0] == "game" for g in gen)
         nfl = g_any or bool(prop_stats(gen) & set(NFL_PROPS))
         props = (P.poly_props(sizes=False, league="nfl") if nfl else P.poly_props(sizes=False, stocks=True)) if prop_stats(gen) else {}
