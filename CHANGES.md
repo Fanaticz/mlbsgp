@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-08 session (Novig's scanner: helpers written twice now written once; what still differs from the shared builders)
+
+(Max, 12-8: "do you have any more work on the original task this morning? less patchwork. fixing the plumming".)
+Novig's `scan.py` has its own slip builders, older than the shared ones in `builds.py`. This pass changes no slip.
+
+- `book_util.py` now holds three things that were each written twice: `TRI_FIX` (in `scan.py` and `builds.py`, "kept
+  equal by hand"), `nfl_vol` (`builds.py`, and `scan.nfl_slate`'s inner `vol`), `nhl_role` (the same closure in
+  `scan.nhl_line_candidates` and `builds.nhlline_candidates`). Both files import them; the old names still resolve.
+- `scan.py`: `drop_far(main, rows)` in place of a loop copied in `candidates` and `stock_candidates`.
+  `NBA_AGAINST_R` and `NBA_AGAINST_SPREAD` removed: nothing in the repo read them.
+- Found, not changed (each would change the slips a book builds, so each is Max's to decide):
+  a game-line leg's fair value has three rules (Novig's book alone on Novig NFL, NHL and college; the tighter of
+  Novig and Kalshi in `builds.nfl_games`, `nhl_games`, `nbaline_candidates`, `cbb_candidates`; the `game_lines.price`
+  blend on NBA game lines); Novig NFL interception pairs now need r 0.25 where the other books ask from 0.15
+  (`INT_MIN_R`), a side effect of the 12-8 rule move; NBA pairs, three-leg rules and game-line slips a line differ
+  between Novig and the shared builders; NHL teammates differ in kinds and caps; college basketball pairs at a
+  negative r are asked as measured on Novig and flipped on Kalshi. Rule values still written in `scan.py` and not in
+  `rules.py`: `per`, `per_leg`, `NHL_GAME_PER`, `CFB_MAX_FAIR`, `ALT_P`, `SOCCER_DOG_MIN`, `NBA_MATE_MIN`,
+  `ladder_r`, `star_pts`, `alt_spread`, `tri`. `scan_prophetx.py` has its own NBA `candidates` too.
+- A gap in the snapshot: the made-up slate names Novig's NFL team totals in a way `line_leg` does not read, so no
+  Novig NFL team-total slip is held.
+
+**Checked:** on a clean copy of `main`: `builders_snapshot_check.py` (no `--update`, `golden.json` untouched),
+`rules_check.py`, `novig_gate_check.py`, `novig_live_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`,
+`nba_unders_check.py`, `nba_feed_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `nhl_tonight_check.py`,
+`requote_price_only_check.py`, `books_busy_check.py`, `books_ladder_check.py`, `books_cache_check.py`,
+`scan_hold_check.py`, `line_key_check.py`, `kalshi_shard_check.py`, `poly_held_check.py`, `nba_builds.py --check`,
+`py_compile`.
+
+**Not checked:** a live Novig scan.
+
 ## 2026-12-08 session (the four book tabs redesigned: a list and a ticket side by side on a PC; the phone's small fixes)
 
 (Max, 12-8, with a mockup: "Redesign the Novig tab. Desktop (>= 1100px) gets a new split-view layout; phone keeps its

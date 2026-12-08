@@ -1,4 +1,4 @@
-"""The book-neutral helpers every scanner shares (scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): maths,
+"""The book-neutral helpers every scanner shares (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): maths,
 parsing and time, with no book's API and nothing a scanner sets at run time. The first step of splitting
 scan_kalshi.py, so the scanners read as one engine (12-8). Each was moved here from scan_kalshi.py as it was, body
 and all; scan_kalshi imports every one back, so scan_kalshi.<name> (K.<name>, kal.<name>) still works everywhere.
@@ -131,3 +131,39 @@ def under_way(c):
         return bool(c.get("starts")) and float(c["starts"]) <= time.time() * 1000
     except (TypeError, ValueError):
         return False
+
+
+# The helpers below were each written twice, once in scan.py (Novig's builders) and once in builds.py (the builders
+# Kalshi, Polymarket and ProphetX run), the same body in both. One copy here since 12-8; scan and builds import it back,
+# so scan.<name> and builds.<name> (scan_kalshi.<name>) still work.
+
+# Three legs hit together a little less often than the three pair r's say. 56 players averaging
+# 19+ points, three seasons, each season cut at his own median lines (11-21): points + rebounds
+# + assists 672 hits against 708 modelled (0.95), points + rebounds + threes 811 against 821
+# (0.99), points + assists + threes 755 against 787 (0.96); 0.97 together. The joint is scaled by this.
+# Every board's NBA three legs (builds.candidates, nba_unders; scan.triples, star_triples): the same slip reads the
+# same on every board.
+TRI_FIX = 0.96
+
+
+def nfl_vol(d):
+    """vol(player, "tgt_mean" | "car_mean"): this season's once he has three games in it, as scan.nfl_slate has it."""
+    cur = str(max(d["seasons"]))
+
+    def vol(p, k):
+        if k == "car_mean" and p.get("car_game") is not None:
+            return p["car_game"]   # his attempts or yards line on Novig for this game (scan.with_carries)
+        s = (p.get("by_season") or {}).get(cur) or {}
+        return (s if s.get("games", 0) >= 3 else p).get(k)
+    return vol
+
+
+def nhl_role(T, p, stat, line, ev, strike):
+    """The role r of a skater's leg with a game line (nhl_line_correlations.json's "game" rows, T): his position,
+    stat and line, the line's event and strike, by his ice time. None where the data has no such row. Novig's NHL
+    lines (scan.nhl_line_candidates) and Kalshi's (builds.nhlline_candidates)."""
+    for e in T["game"]:
+        if (e["grp"] == p["grp"] and e["stat"] == stat and e["line"] == line and e["ev"] == ev and e["strike"] == strike
+                and e["min"] <= p["toi_mean"] and (e["max"] is None or p["toi_mean"] < e["max"])):
+            return e["r"]
+    return None

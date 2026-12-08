@@ -32,6 +32,7 @@ import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import scan  # noqa: E402
 import sgp  # noqa: E402
 from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  # noqa: E402
+from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())
 
@@ -60,11 +61,7 @@ INT_MIN_R = rules.get(None, "nfl", "int_r")   # 0.15: a QB's interceptions with 
 STOCK_SERIES = {"KXNBASTL": "stl", "KXNBABLK": "blk", "KXNBASTOCK": "stk"}
 PAIRS = (("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm"))
 TRI_STATS = ("pts", "reb", "ast", "tpm")   # the three-leg board: points with two of the others
-# Three legs hit together a little less often than the three pair r's say. 56 players averaging
-# 19+ points, three seasons, each season cut at his own median lines (11-21): points + rebounds
-# + assists 672 hits against 708 modelled (0.95), points + rebounds + threes 811 against 821
-# (0.99), points + assists + threes 755 against 787 (0.96); 0.97 together. The joint is scaled by this.
-TRI_FIX = 0.96
+# TRI_FIX (0.96, three legs' cut, the same on every board): book_util.py, imported above.
 
 
 SEEN = {}             # what the NBA props boards read, for the reason an empty pass gives
@@ -261,16 +258,7 @@ def nfl_row(a, p, info, la, lb, r, kind=None, **more):
     return c
 
 
-def nfl_vol(d):
-    """vol(player, "tgt_mean" | "car_mean"): this season's once he has three games in it, as scan.nfl_slate has it."""
-    cur = str(max(d["seasons"]))
-
-    def vol(p, k):
-        if k == "car_mean" and p.get("car_game") is not None:
-            return p["car_game"]   # his attempts or yards line on Novig for this game (scan.with_carries)
-        s = (p.get("by_season") or {}).get(cur) or {}
-        return (s if s.get("games", 0) >= 3 else p).get(k)
-    return vol
+# nfl_vol (vol(player, "tgt_mean" | "car_mean"), as scan.nfl_slate reads it): book_util.py, imported above.
 
 
 def nfl_candidates(a):
@@ -2063,12 +2051,8 @@ def nhlline_candidates(a):
         except (SystemExit, Exception):  # noqa: BLE001
             markets = []
 
-    def role(p, stat, line, ev, strike):
-        for e in T["game"]:
-            if (e["grp"] == p["grp"] and e["stat"] == stat and e["line"] == line and e["ev"] == ev and e["strike"] == strike
-                    and e["min"] <= p["toi_mean"] and (e["max"] is None or p["toi_mean"] < e["max"])):
-                return e["r"]
-        return None
+    def role(p, stat, line, ev, strike):   # (book_util.nhl_role: the Novig NHL lines board's too)
+        return nhl_role(T, p, stat, line, ev, strike)
 
     def near(legs):   # of each (event family, strike-less kind) the leg nearest even money
         best = {}
