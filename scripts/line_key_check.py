@@ -55,7 +55,21 @@ ok(G.cands("cover", "SAS", "DAL", -8.5, "over")[0][1] is True and G.cands("cover
 ok(G.cands("tot", None, None, 224.5, "under")[0][1] is False, "an Under is its line's No")
 ok(G.key_str(("tt", "DAL", 108.5)) == "tt|DAL|108.5" and G.key_str(("over", None, 224.0)) == "over||224"
    and G.key_str(("win", "DAL", 0.0)) == "win|DAL|0", "the server's names of a line (as JS writes a number)")
-ok(G.cands("h1ml", "SAS", "DAL", 0, "over") == [], "a first-half winner: no exchange key (a tie at the half)")
+# the first quarter and half (12-8): a two-way first-half moneyline is tried both ways round, as the game's; a three-way
+# winner (Kalshi's: a tie loses) is only its own team's Yes, never the other team's No
+ok(G.cands("h1ml", "SAS", "DAL", 0, "over") == [(("h1ml", "SAS", 0.0), True), (("h1ml", "DAL", 0.0), False)],
+   "a two-way first-half moneyline: its own team's, or the other team's No")
+ok(G.cands("h1win", "SAS", "DAL", 0, "over") == [(("h1win", "SAS", 0.0), True)] and G.cands("q1win", "SAS", "DAL", 0, "over") == [(("q1win", "SAS", 0.0), True)],
+   "a three-way 1H / 1Q winner: its own team's Yes alone")
+ok(G.cands("q1cover", "DAL", "SAS", 2.5, "over") == [(("q1cover", "SAS", 2.5), False)] and G.cands("q1tot", None, None, 57.5, "under") == [(("q1over", None, 57.5), False)],
+   "1Q: \"DAL +2.5\" is SAS -2.5's No, an Under the total's No")
+mk = {(3, "spread", None, -2.5): {"home": (0.52, -108), "away": (0.48, 100)}, (3, "total", None, 57.5): {"over": (0.5, -110), "under": (0.5, -110)},
+      (1, "moneyline", None, 0.0): {"home": (0.6, -150), "away": (0.4, 140)}, (0, "moneyline", None, 0.0): {"home": (0.7, -233), "away": (0.3, 200)}}
+ok(G.pin_pair(mk, G.cands("q1cover", "SAS", "DAL", -2.5, "over"), "SAS") == (-108, 100) and G.pin_pair(mk, G.cands("q1tot", None, None, 57.5, "under"), "SAS") == (-110, -110)
+   and G.pin_pair(mk, G.cands("h1ml", "DAL", "SAS", 0, "over"), "SAS") == (140, -150) and G.pin_pair(mk, G.cands("q1win", "SAS", "DAL", 0, "over"), "SAS") is None,
+   "Pinnacle: 1Q spread and total off its period 3, the two-way 1H moneyline off period 1, no three-way winner")
+ok(set(G.KEY["books"]["kalshi"]) >= {"KXNBA1Q", "KXNBA1QSPREAD", "KXNBA1QTOTAL", "KXNBA1H"} and not any(k.startswith("basketball_team_first_quarter") or k == "basketball_team_first_half_winner" for k in G.KEY["books"]["polymarket"]),
+   "Kalshi's 1Q winner, spread, total and 1H winner are read; Polymarket's quarters and 1H winner are not (no new slips there)")
 
 # a book's rows on the key: the leg's side, each read as the one rule for a game line takes a book (book_util.line_fair)
 rows = {"kalshi": {("tt", "DAL", 107.5): {"bid": 0.50, "ask": 0.52}, ("tt", "DAL", 109.5): {"bid": 0.43, "ask": 0.45},

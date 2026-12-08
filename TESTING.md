@@ -40,6 +40,11 @@ node scripts/line_key_check.js
 # (scan.nhl_share_r), and the shift charts' shares (nhl_fetch_correlations.py). No network. Expected final line: "PASS"
 python3 scripts/nhl_tonight_check.py
 
+# NHL goalie saves (scan.nhl_saves_candidates, scan_prophetx.px_nhl_saves_candidates): the sides that go together, the
+# line r, opposing skaters' shots only, ProphetX's ids. Stand-in catalogs, the real nhl_line_correlations.json, no network.
+# Expected final line: "PASS"
+python3 scripts/nhl_saves_check.py
+
 # Compare's NHL cards per line (best.html setLines): the pairs on one line tonight (the slip's nhl_line) are one card and share
 # 1.25x the largest QK. Chromium (pre-installed Playwright), stand-in boards, no server, no network.
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"
@@ -110,6 +115,12 @@ python3 scripts/poly_week_check.py
 # books, the refresh. Made-up markets, no network. (scripts/nfl_q1_td_correlations.py rewrites public/data/nfl_q1_td.json.)
 # Expected final line: "ALL NFL Q1 CHECKS PASS"
 python3 scripts/nfl_q1_check.py
+
+# ProphetX's readers for the builds added 12-8 (scan_prophetx.px_nba_props: double-double, steals and blocks rows with
+# Kalshi's book on each line; px_q1_rows: its quarter and half markets with Polymarket's book on each). Made-up public
+# data, no network. The slips themselves are in the builders snapshot (prophetx:nba, prophetx:nfl).
+# Expected final line: "ALL PX BUILDS CHECKS PASS"
+python3 scripts/px_builds_check.py
 
 # A QB's passing TDs with the other team's QB's attempts (scan.STACK_VERSUS, scan_kalshi.nfl_candidates): the data
 # file's r, Over + Over and Under + Under, the other team's starter only, the order a capped pass asks them in.

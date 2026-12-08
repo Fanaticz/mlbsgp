@@ -65,7 +65,12 @@ def two_way(prices):
 
 def board():
     """Every pregame soccer match: [{home, away, start (epoch s), ml: {home/away:
-    (fair, price)}, goals: {line: two_way}, corners: {(side, line): two_way}}]."""
+    (fair, price)}, draw: (fair, price), goals: {line: two_way}, corners: {(side, line): two_way}}].
+    Also, for the goals slips (Max, 12-8: "add more soccer"): spread {home's
+    goals handicap: {home / away: (fair, price)}}, tt {(side, line): two_way}
+    (each team's goals), h1 {line: two_way} (first-half goals), ctot {line:
+    two_way} (the match's corners), league (Pinnacle's league id, for btts).
+    Half-goal lines only on spreads: a whole or quarter line can push."""
     games, kids = {}, {}
     for m in get(f"/sports/{SOCCER}/matchups?withSpecials=false&brandId=0"):
         if m.get("type") != "matchup" or m.get("isLive"):
@@ -81,25 +86,94 @@ def board():
             start = calendar.timegm(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S"))   # the time is UTC
         except Exception:
             continue
-        games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "ml": {}, "goals": {}, "corners": {}}
+        games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "ml": {}, "goals": {}, "corners": {},
+                          "spread": {}, "tt": {}, "h1": {}, "ctot": {}, "league": (m.get("league") or {}).get("id")}
     for mk in get(f"/sports/{SOCCER}/markets/straight?primaryOnly=false&withSpecials=false"):
-        if mk.get("period") != 0 or mk.get("status", "open") != "open":
+        if mk.get("period") not in (0, 1) or mk.get("status", "open") != "open":
             continue
         mid, prices, kind = mk.get("matchupId"), mk.get("prices") or [], mk.get("type")
         line = next((p.get("points") for p in prices if p.get("points") is not None), None)
+        if mk["period"] == 1:   # the first half: its goals total only
+            if mid in games and kind == "total" and line is not None and float(line) % 1 == 0.5 and two_way(prices):
+                games[mid]["h1"][float(line)] = two_way(prices)
+            continue
         if mid in games:
             g = games[mid]
-            if kind == "moneyline":
+            if kind == "spread" and len(prices) == 2 and all(isinstance(p.get("price"), (int, float)) for p in prices):
+                hp = next((p.get("points") for p in prices if p.get("designation") == "home"), None)
+                if hp is not None and float(hp) % 1 == 0.5:
+                    a, b = prices
+                    fa, fb = sgp.devig_worst(implied(a["price"]), implied(b["price"]))
+                    pair = {a.get("designation"): (fa, int(a["price"])), b.get("designation"): (fb, int(b["price"]))}
+                    if set(pair) == {"home", "away"}:
+                        g["spread"][float(hp)] = pair
+            elif kind == "team_total" and mk.get("side") in ("home", "away") and line is not None and two_way(prices):
+                g["tt"][(mk["side"], float(line))] = two_way(prices)
+            elif kind == "moneyline":
                 by = {p.get("designation"): p.get("price") for p in prices}
                 if all(isinstance(by.get(k), (int, float)) for k in ("home", "draw", "away")):
                     tot = sum(implied(by[k]) for k in ("home", "draw", "away"))
                     g["ml"] = {k: (implied(by[k]) / tot, int(by[k])) for k in ("home", "away")}
+                    g["draw"] = (implied(by["draw"]) / tot, int(by["draw"]))   # one less the two sides' (the draw slips, 12-8)
             elif kind == "total" and line is not None and two_way(prices):
                 g["goals"][float(line)] = two_way(prices)
         elif kids.get(mid) in games and kind == "team_total" and mk.get("side") in ("home", "away") \
                 and line is not None and two_way(prices):
             games[kids[mid]]["corners"][(mk["side"], float(line))] = two_way(prices)
+        elif kids.get(mid) in games and kind == "total" and line is not None and two_way(prices):
+            games[kids[mid]]["ctot"][float(line)] = two_way(prices)
     return [g for g in games.values() if g["ml"]]
+
+
+BTTS = "Both Teams To Score?"
+BTTS_KEEP_S = 300   # a league's prices are read once in this long: a pass asks for one match after another
+_BTTS = {}          # Pinnacle's league id -> (when read, {(home, away, start): {"yes" / "no": (fair, price)}})
+
+
+def btts_league(lg):
+    """Both teams to score on every pregame match of one league: {(home, away, start): {"yes" / "no":
+    (fair, price)}}. A "special" under the match; two calls (the whole sport's specials are 50 MB).
+    {} if the league doesn't answer."""
+    hit = _BTTS.get(lg)
+    if hit and time.time() - hit[0] < BTTS_KEEP_S:
+        return hit[1]
+    out = {}
+    try:
+        mus, mks = get(f"/leagues/{lg}/matchups?brandId=0"), get(f"/leagues/{lg}/markets/straight")
+    except Exception:
+        _BTTS[lg] = (time.time(), out)
+        return out
+    mine, sides, parent = {}, {}, {}
+    for m in mus:
+        sp = m.get("special") or {}
+        if m.get("type") == "special" and sp.get("description") == BTTS and m.get("parentId") and not m.get("isLive"):
+            mine[m["id"]] = m["parentId"]
+            sides[m["id"]] = {p.get("id"): (p.get("name") or "").lower() for p in m.get("participants", [])}
+        elif m.get("type") == "matchup" and not m.get("parentId"):
+            ps = {p.get("alignment"): p.get("name") for p in m.get("participants", [])}
+            try:
+                parent[m["id"]] = (ps.get("home"), ps.get("away"), calendar.timegm(time.strptime(m["startTime"][:19], "%Y-%m-%dT%H:%M:%S")))
+            except Exception:
+                continue
+    for mk in mks:
+        sid = mk.get("matchupId")
+        if sid not in mine or mine[sid] not in parent or mk.get("period") != 0 or mk.get("type") != "moneyline":
+            continue
+        by_name = {sides[sid].get(p.get("participantId")): p.get("price") for p in mk.get("prices") or []}
+        y, n = by_name.get("yes"), by_name.get("no")
+        if isinstance(y, (int, float)) and isinstance(n, (int, float)):
+            fy, fn = sgp.devig_worst(implied(y), implied(n))
+            out[parent[mine[sid]]] = {"yes": (fy, int(y)), "no": (fn, int(n))}
+    _BTTS[lg] = (time.time(), out)
+    return out
+
+
+def btts(game):
+    """Sets the match's "btts" ({"yes" / "no": (fair, price)}, or None where Pinnacle has none) off its
+    league's (btts_league), and returns it."""
+    if "btts" not in game:
+        game["btts"] = btts_league(game["league"]).get((game["home"], game["away"], game["start"])) if game.get("league") else None
+    return game["btts"]
 
 
 TENNIS = 33
@@ -158,7 +232,7 @@ def lines(league):
     """Every pregame game in a college league, with each two-way line's no-vig
     price: [{home, away, start (epoch s), mk: {(period, kind, side, points):
     {designation: (fair chance, American price)}}}]. period 0 is the game, 1
-    the first half. kind 'spread' is keyed by the home team's points
+    the first half, 3 the first quarter (the NBA board's 1Q legs). kind 'spread' is keyed by the home team's points
     (designations home / away), 'total' by the line (over / under),
     'team_total' by side ('home' / 'away') and line, 'moneyline' by nothing.
     Two calls, alt lines included."""
@@ -177,7 +251,7 @@ def lines(league):
         games[m["id"]] = {"home": ps["home"], "away": ps["away"], "start": start, "mk": {}}
     for mk in get(f"/leagues/{lg}/markets/straight?primaryOnly=false"):
         g, kind, prices = games.get(mk.get("matchupId")), mk.get("type"), mk.get("prices") or []
-        if not g or mk.get("period") not in (0, 1) or mk.get("status", "open") != "open" or len(prices) != 2:
+        if not g or mk.get("period") not in (0, 1, 3) or mk.get("status", "open") != "open" or len(prices) != 2:
             continue
         a, b = prices
         if not all(isinstance(x.get("price"), (int, float)) for x in prices):

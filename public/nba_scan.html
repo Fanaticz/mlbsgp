@@ -459,40 +459,41 @@
     <button data-league="all" title="Every board's plays in one list, best first">All</button>
     <button data-league="nba" class="on" title="NBA: every build (Points + 3s, pairs, double-doubles, three of his own, teammates, steals + blocks, game lines, the best players with the spread and the total) in one scan">NBA</button>
     <button data-league="ladder" hidden title="NBA shooters' higher lines, one-way lines included, priced on Novig and on Kalshi">NBA Ladder</button>
-    <button data-league="nbateam" hidden title="NBA: a player's prop with his game's spread, total or a team total, and slips across a game's own lines">NBA Team</button>
+    <button data-league="nbateam" hidden title="NBA: a player's prop with his game's spread, total or a team total, and slips across a game's own lines (the first half's moneyline with the game's lines among them)">NBA Team</button>
     <button data-league="nbastk" hidden title="NBA: a player's steals, blocks or steals + blocks with his points, rebounds, assists, threes or PRA, and a big man's points + rebounds + blocks. Fetch only: Auto-scan leaves it out.">NBA Stl + Blk</button>
     <button data-league="nfl">NFL</button>
     <button data-league="nflladder" title="NFL: higher yards lines with a touchdown, receptions or passing TDs, priced on Novig and on Kalshi">NFL Ladder</button>
-    <button data-league="nhl" title="NHL: a skater's goals with his shots on goal, two teammates' points, a skater's points with a game line, and a game's lines with each other">NHL</button>
+    <button data-league="nhl" title="NHL: a skater's goals with his shots on goal, two teammates' points, a skater's points with a game line, a game's lines with each other, and a goalie's saves with a game line or an opposing skater's shots (where the r clears the line r)">NHL</button>
     <button data-league="nhllines" hidden title="NHL: a skater's points with the moneyline, puck line, game total or his team's total">NHL Lines</button>
-    <button data-league="soccer">Soccer</button>
+    <button data-league="soccer" title="Soccer: win + corners slips, and two-leg slips off a match's lines (win + Over, BTTS + Over, BTTS No + Under, -1.5 + Over, first half + game Over, a team's corners + total corners), every leg priced off Pinnacle where it prices the line.">Soccer</button>
     <button data-league="cfb" title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
-    <button data-league="cbb" title="College basketball: a game's spread with its total">CBB</button>
-    <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
-    <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NFL</button>
-    <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
+    <button data-league="cbb" title="College basketball: a game's spread with its total; team totals (with each other, the game total, his spread or the underdog's moneyline); the first half's spread or total with the game's">CBB</button>
+    <button data-league="pxnba" title="NBA on ProphetX: every build, as on the other books' NBA tabs (a player's pairs, his combined stats, his double-double, three of his own legs, his steals and blocks, each team's top two scorers, a passer with the teammate he feeds, the best players with the spread or total, the game lines, the first half's moneyline among them), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
+    <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs, and the quarters and halves: a period's winner, spread and total with a team's points), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NFL</button>
+    <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), a game's lines with each other, and a goalie's saves with the moneyline, puck line or game total, asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
     <button data-league="pxcfb" title="College football on ProphetX: the CFB tab's slips (a game's own lines with each other), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CFB</button>
-    <button data-league="pxcbb" title="College basketball on ProphetX: the CBB tab's slips, asked as ProphetX parlays. ProphetX lists no college team totals, so it asks the spread with the total and the first-half spread with the game's. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CBB</button>
+    <button data-league="pxcbb" title="College basketball on ProphetX: the CBB tab's slips, asked as ProphetX parlays. ProphetX lists no college team totals, so it asks the spread with the total and the first half's spread or total with the game's. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CBB</button>
+    <button data-league="pxsoccer" title="Soccer on ProphetX: the soccer tab's two-leg goals slips on the markets ProphetX lists (the favourite to win or not to win in 90 minutes with total goals, both teams to score with total goals or the favourite, and the draw with Under 2.5), matches in the next 48 hours. Every leg priced off Pinnacle. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX Soccer</button>
     <button data-league="kalshinbaall" hidden title="NBA: every build in one scan, asked as Kalshi combos, best expected value first up to the scan's allowance.">Kalshi NBA</button>
     <button data-league="kalshinflall" hidden title="NFL: the three NFL boards in one list, best first. Fetch prices all three in one pass, player by player.">Kalshi NFL</button>
     <button data-league="kalshipolynbaall" hidden title="NBA on Polymarket US: every build in one scan, asked as Polymarket combos, best expected value first up to the scan's allowance (smaller than Kalshi's), each slip with Novig’s price for the same legs.">Polymarket NBA</button>
     <button data-league="kalshipolynflall" hidden title="NFL on Polymarket US: its three boards in one list, best first, each slip with Novig's price for the same legs. Fetch prices all three in one pass.">Polymarket NFL</button>
-    <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: a game's spread with its total, each slip with Novig's price for the same legs.">Polymarket CBB</button>
+    <button data-league="kalshipolycbb" hidden title="College basketball on Polymarket US: the CBB tab's slips, asked as Polymarket combos where Polymarket lists every leg, each slip with Novig's price for the same legs.">Polymarket CBB</button>
     <button data-league="kalshipolycfb" hidden title="College football on Polymarket US: the CFB tab's slips (a game's own lines with each other), asked as Polymarket combos, each slip with Novig's price for the same legs. Auto-scan runs it when this book and sport are on in the Scanner tab.">Polymarket CFB</button>
     <button data-league="kalshinba3" hidden title="NBA: one player's Points + Threes, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi Pts + 3s</button>
     <button data-league="kalshinba" hidden title="NBA: a player's other pairs and each team's top two scorers, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA Pairs</button>
-    <button data-league="kalshinbagame" hidden title="NBA: a game's own lines with each other (a team total with the game total, its cover or moneyline, the other team's; the first half's with the game's), asked as Kalshi combos. Priced with the tab's other boards, on Fetch and in Auto-scan.">Kalshi NBA Game lines</button>
-    <button data-league="kalshipolynbagame" hidden title="NBA on Polymarket US: a game's own lines with each other, asked as Polymarket combos. Priced with the tab's other boards, on Fetch and in Auto-scan.">Polymarket NBA Game lines</button>
-    <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (points with two of rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
+    <button data-league="kalshinbagame" hidden title="NBA: a game's own lines with each other (a team total with the game total, its cover or moneyline, the other team's; the first half's with the game's; the first quarter's winner, spread and total and the first half's winner with the game's), asked as Kalshi combos. Priced with the tab's other boards, on Fetch and in Auto-scan.">Kalshi NBA Game lines</button>
+    <button data-league="kalshipolynbagame" hidden title="NBA on Polymarket US: a game's own lines with each other, asked as Polymarket combos (no first-quarter or first-half winner legs here). Priced with the tab's other boards, on Fetch and in Auto-scan.">Polymarket NBA Game lines</button>
+    <button data-league="kalshinbatri" hidden title="NBA: three legs on one high scorer (any three of points, rebounds, assists and threes), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NBA 3-Leg</button>
     <button data-league="kalshinfl" hidden title="NFL: one player's own props, and a quarterback's with his teammate's, Overs and Unders, asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL</button>
     <button data-league="kalshinflline" hidden title="NFL: a player's prop with a game line (total, spread, moneyline, team total, first half), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL Lines</button>
     <button data-league="kalshinfltri" hidden title="NFL: three legs in one game (a player's own props, a quarterback's with his receiver's, or two props with a game line), asked as Kalshi combos. Fetch only: Auto-scan leaves it out.">Kalshi NFL 3-Leg</button>
     <button data-league="kalshinflq1" hidden title="NFL: a game's first-quarter and first-half markets with each other and with the team to score first, asked as Kalshi combos, at the r of every game since 2016. Priced with the tab's other boards, on Fetch and in Auto-scan.">Kalshi NFL 1Q / 1H</button>
     <button data-league="kalshipolynflq1" hidden title="NFL on Polymarket US: a game's quarter and half markets and a team's own lines, with each other and with the team to score first, asked as Polymarket combos. Priced with the tab's other boards, on Fetch and in Auto-scan.">Polymarket NFL 1Q / 1H</button>
-    <button data-league="kalshicbb" hidden title="College basketball: a game's spread with its total, asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CBB</button>
+    <button data-league="kalshicbb" hidden title="College basketball: the CBB tab's slips (spread + total, team totals, the first half, the underdog's moneyline with his team total) on the lines Kalshi lists, asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CBB</button>
     <button data-league="kalshicfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total, first half), asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CFB</button>
     <button data-league="kalshinhl" hidden title="NHL: two linemates' legs (a goal with his linemate's assist or point, both 1+ points, 2+ points for the high scorers), asked as Kalshi combos. Only pairs on one line or defence pair (MoneyPuck) whose own games show the correlation. Auto-scan prices it when NHL is picked for Kalshi on the Scanner tab.">Kalshi NHL</button>
-    <button data-league="kalshisoccer" hidden title="Soccer (EPL and La Liga, where Kalshi lists team corners): the soccer tab's corner slips asked as Kalshi combos, every leg priced off Pinnacle. A probe. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
+    <button data-league="kalshisoccer" hidden title="Soccer: the soccer tab's slips asked as Kalshi combos (the corner slips where Kalshi lists team corners: EPL, La Liga, Champions League, among them the favourite not to win with his corners Over and the underdog's Under, and the draw with Under 2.5 and his corners Over; the two-leg goals slips in every league it lists, the EFL Championship too, the draw with Under 2.5 among them), every leg priced off Pinnacle. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<span class="wd"> %</span>
@@ -574,9 +575,9 @@ const PAIR_OPTS = {
   kalshinbastk: [],
   kalshipolynbastk: [],
   nhl: [["g,sog", "Own: GOALS + SOG"], ["k:mate", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"],
-        ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"], ["k:tt", "Skater + team total"]],
+        ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"], ["k:tt", "Skater + team total"], ["k:saves", "Goalie saves"]],
   nhllines: [["k:win", "Points + moneyline"], ["k:cover", "Points + puck line"], ["k:over", "Points + game total"], ["k:tt", "Points + team total"]],
-  soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"]],
+  soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"], ["k:dr_u25", "Draw + Under 2.5"], ["k:fnc", "Favourite not to win + corners"], ["k:fnc_u25", "Not to win + corners + Under 2.5"], ["k:dr_u25_fo", "Draw + Under 2.5 + his corners Over"]],
   cfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   cbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   kalshinflall: [],   // the three Kalshi NFL boards together
@@ -589,7 +590,6 @@ const PAIR_OPTS = {
   kalshipolynflline: [["mix", "Unders: any slip with a prop Under"], ["k:over", "Prop + game total"], ["k:cover", "Prop + spread"], ["k:win", "Prop + moneyline"], ["k:tt", "Prop + team total"],
     ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
   kalshipolynfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
-  kalshipolycbb: [],
   kalshinba: [["k:nest", "Combined stats"], ["k:dd", "Double-doubles"], ["k:mates", "Teammates"]],
   kalshinbatri: [["k:dd", "Double-doubles"]],
   kalshinbagame: [], kalshipolynbagame: [],
@@ -599,20 +599,22 @@ const PAIR_OPTS = {
     ["k:h1over", "Prop + 1H total"], ["k:h1cover", "Prop + 1H spread"], ["k:h1win", "Prop + 1H moneyline"]],
   kalshinflq1: [], kalshipolynflq1: [],   // NFL quarters and halves (12-7)
   kalshinfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
-  kalshicbb: [],
+  kalshicbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],   // the CBB tab's slips (12-8)
   kalshinhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"], ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"]],
-  pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"]],
-  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"]],
+  pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:saves", "Goalie saves"]],
+  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"], ["k:dr_u25", "Draw + Under 2.5"], ["k:fnc", "Favourite not to win + corners"], ["k:fnc_u25", "Not to win + corners + Under 2.5"], ["k:dr_u25_fo", "Draw + Under 2.5 + his corners Over"]],
+  pxsoccer: [["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:dr_u25", "Draw + Under 2.5"]],   // the goals slips ProphetX lists (12-8)
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
 PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;
 PAIR_OPTS.kalshipolycfb = PAIR_OPTS.pxcfb = PAIR_OPTS.kalshicfb;   // the CFB tab's slips on Polymarket and ProphetX (12-4)
 PAIR_OPTS.pxcbb = PAIR_OPTS.cbb.filter(o => o[0] !== "k:tt");   // the CBB tab's slips on ProphetX (12-5): no team totals there
+PAIR_OPTS.kalshipolycbb = PAIR_OPTS.cbb;   // the CBB tab's slips on Polymarket (12-8: one CBB builder, Max: "ONE builder")
 // The NBA builds (nba_builds.py; Max, 12-4: "They should be builds"): every book's one NBA tab lists every build, and
 // this picks one. A row names its build ("build"); a book that can't build one (Novig won't combine a stat with a
 // combined stat it is part of) just has none of it.
 const NBA_BUILDS = [["pts3", "Points + 3s"], ["pairs", "Player pairs"], ["combined", "Combined stats"], ["dd", "Double-doubles"],
-                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["stk", "Steals + blocks"], ["game", "Game lines"],
+                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["astpts", "Assists vs points"], ["stk", "Steals + blocks"], ["game", "Game lines"],
                     ["star_spread", "Best player + spread"], ["star_total", "Best players + total"]];
 for (const t of ["nba", "kalshinbaall", "kalshipolynbaall", "pxnba"]) PAIR_OPTS[t] = NBA_BUILDS.map(([b, n]) => ["b:" + b, n]);
 // A Kalshi or Polymarket group tab: its boards' kinds together, plus three legs (Max, 12-3: "why does Novig
@@ -973,7 +975,7 @@ const VEN = () => POLY(LEAGUE) ? "Polymarket" : "Kalshi";
 const LADDER = l => l === "ladder" || l === "nflladder";
 // Which of the three pages a board's tab is on.
 const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : LPAGE ? "ladders" : XPAGE ? "px" : "novig";
-const PX = l => l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4)
+const PX = l => l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb" || l === "pxsoccer";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4), soccer (12-8)
 const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : LADDER(l) ? "ladders" : PX(l) ? "px" : "novig";
 function kalshiAsk() {
   const v = (prompt("Kalshi scanner passcode") || "").trim();
@@ -1435,7 +1437,7 @@ const kbetOn = c => Math.max(held(c).reduce((s, x) => s + (x.contracts > 0 ? x.c
 // Every Kalshi and Polymarket tab since 12-3 (Max: "review everything and look for stuff like this"): CBB, CFB, NHL and
 // Polymarket CBB were still drawn as the old list of rows, the other tabs as cards. A game takes a player's place, as on Kalshi Soccer.
 const KNBA = () => KALSHI(LEAGUE);
-const HIS = () => LEAGUE === "kalshisoccer" ? "the match’s" : "his";
+const HIS = () => LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "the match’s" : "his";
 const kbetOther = c => { if (!KNBA() || !S || c.id == null) return 0;
   const ids = String(c.id).split("+");
   return S.rows.filter(o => o !== c && rk(o) !== rk(c) && o.book === (c.book === "polymarket" ? "polymarket" : "kalshi") && o.id != null && String(o.id).split("+").some(i => ids.includes(i)))
@@ -1558,7 +1560,7 @@ function kcard(head, slips, card, below) {
   const over = cap > 0 && on > cap * QK_OVER;
   // (Compare's words, utils/fmt.js moneyText, with "his QK" where it is over or on)
   const p2 = moneyText(on, cap, first && on > 0 ? kbetStake(first) : 0, { his: HIS() + " ",
-    none: `no slip ${LEAGUE === "kalshisoccer" ? "of the match" : "of his"} is above fair now` });
+    none: `no slip ${LEAGUE === "kalshisoccer" || LEAGUE === "pxsoccer" ? "of the match" : "of his"} is above fair now` });
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
@@ -1739,7 +1741,7 @@ const save = () => { try { localStorage.setItem(LS, JSON.stringify({ mode: MODE,
 // (esc, am, amx, ax, axc, ago, STALE_MS, QK_OVER, LINE_CAP and moneyText are utils/fmt.js's, shared with Compare)
 const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
                 att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD", int:"INT",
-                car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
+                car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", sv:"SV", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
 // (every slip, leg and bet line in one wording and one order, whichever book wrote it: utils/legtext.js)
 const shortLegs = s => window.legText(s);
 const UNIT = 250;   // dollars a unit, for the QK $ column. $250 on every tab (Max, 12-1; it was $200 from 11-24, $100 from 11-19, the Novig tabs $500 before)
@@ -2301,7 +2303,7 @@ function render() {
         LEAGUE === "cbb" ? `No open game has tight two-sided books on both its spread and its total right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
         LEAGUE === "nbastk" ? "No player has a steals or blocks line with a tight book right now (Novig’s own are wide: the leg is read off Kalshi’s). They fill in through the day." :
         LEAGUE === "nbateam" ? `No open game has a tight spread book and a player whose prop goes with it strongly enough right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
-        SOC() ? "No open match has both teams’ corners on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
+        SOC() ? "No open match has its lines on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
         `Nothing to price right now: no player has two Novig books tight enough.${S.wide ? "" : ` They tighten ${LEAGUE.startsWith("nfl") ? "toward the weekend" : LEAGUE.startsWith("nhl") ? "toward puck drop" : "through the day"}; tick <b>Wide books</b> for rough numbers.`}`) :
       `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(shortLegs(best.label))} at ${pct(best.ev)}. ${
         // The card pages list no slip under fair, All combos included, unless Min EV is under zero: "All combos

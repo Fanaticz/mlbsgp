@@ -93,6 +93,17 @@ def partner(m, form):
     return p
 
 
+def split(m):
+    """The shape the key's answer has (px_list's log, 12-8: market fields category_name, id, name, selections, status,
+    strike, sub_type, ...): one market a line, its strike on the market, selections a side; a yes / no with a strike."""
+    p = partner(m, "strikes")
+    if "market_strikes" not in p:
+        if m["subType"] in ("to_score_a_touchdown", "player_to_score_a_goal"):
+            p["strike"] = 0.5
+        return [p]
+    return [dict({k: v for k, v in p.items() if k != "market_strikes"}, strike=L["strike"], selections=L["selections"]) for L in p["market_strikes"]]
+
+
 def comps(g):
     c = {code: t for t, code in g[2].items() if code}
     c.update({n: c.get(code) for n, code in g[3].items() if n})
@@ -143,6 +154,20 @@ for t, what in (("648", "college basketball"), ("31", "NFL"), ("234", "NHL")):
                     print("   differs:", k, json.dumps(want[k])[:300], "|", json.dumps(got.get(k))[:300])
                     break
         ok(same, f"{what}: the key's shape ({form}) reads to the same rows, tickers and quote ids as the public data")
+    g = game_row(t)
+    conv = [c for m in pub for c in (X._from_partner(q, comps(g)) for q in split(m)) if c]
+    got = readers(t, conv)
+    ok(got == want, f"{what}: the key's real shape (a market a line, its strike on the market) reads the same")
+
+# 1b. a skater whose markets give no row: no empty stat list (builds.nhl_candidates read a row off each, 12-8)
+g = game_row("234")
+gm = [m for m in PUB["234"]["markets"] if m["subType"] == "player_to_score_a_goal"][:1]
+bad = dict(gm[0], outcomes=[], selections=[])
+g[4] = [bad]
+X._NHLD.clear()
+X._NHLD["games"] = [g]
+props = X.px_nhl_props()
+ok(all(who["stats"] and all(who["stats"].values()) for who in props.values()), f"a goal market with no outcomes: no skater with an empty stat ({len(props)} skaters)")
 
 # 2. a spread side whose points can't be told is left out, not guessed
 m = partner(next(m for m in PUB["648"]["markets"] if m["subType"] == "spread"), "bare")

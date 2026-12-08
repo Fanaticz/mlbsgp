@@ -23,9 +23,11 @@ HOOKS = {
                     "book's prop. nfl_candidates, nflline_candidates, nfltri_candidates."),
     "nba_game_rows": ("nba_game_rows", "(a) -> nfl_game_rows' shape: the book's NBA game lines. nbagame_candidates, "
                       "nbaline_candidates."),
-    "cbb_games": ("cbb_games", "(a) -> {game: ...}: the book's college basketball spreads and totals. cbb_candidates."),
-    "cfb_games": ("cfb_games", "(a) -> {game: ...}: the book's college football (or, on ProphetX's cbb board, college "
-                  "basketball) lines. cfb_candidates."),
+    "cbb_games": ("cbb_games", "(a) -> cfb_games' shape: the book's college basketball lines. cfb_candidates with sport "
+                  "\"cbb\" (the one CBB builder on every book since 12-8; it read spreads and totals for a builder of "
+                  "Kalshi's and Polymarket's own before)."),
+    "cfb_games": ("cfb_games", "(a) -> {game: {day, teams {code: name}, mk {(kind, team code, line): {ticker, event}}}}: "
+                  "the book's college football lines. cfb_candidates."),
     "nfl_q1_rows": ("nfl_q1_rows", "(a) -> {game: {kind: {key: row}}}: the book's NFL quarter and half markets. "
                     "nflq1_candidates."),
     "nfl_q1_other": ("nfl_q1_other", "(a) -> the same shape: the other exchange's quarter and half markets, a second "

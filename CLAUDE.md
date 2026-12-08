@@ -100,20 +100,25 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | ↻ on any book (a new price only, where the leg refresh is live) | `python3 scripts/requote_price_only_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | The NFL 1Q / 1H board (`nflq1`: quarters, halves, team to score first) | `python3 scripts/nfl_q1_check.py` |
+| NBA first quarter and half on the game-line boards (Kalshi's 1Q winner, spread, total, 1H winner; the two-way 1H moneyline; `line_key.json` kinds `q1*`, `h1win`, `h1ml`) | `python3 scripts/nba_q1_check.py`, `python3 scripts/line_key_check.py` |
+| Soccer's goals slips (`scan.soccer_goal_slips`, Novig's and Kalshi's soccer boards, `pinnacle.board` / `.btts`, `soccer_corner_correlations.py --goals`) | `python3 scripts/soccer_goals_check.py` |
+| ProphetX's shared-builder NBA builds and its NFL 1Q / 1H (`scan_prophetx.px_nba_props`, `px_build_candidates`, `px_q1_rows`) | `python3 scripts/px_builds_check.py`, and the builders snapshot |
 | NFL QB stacks across the two teams (`scan.STACK_VERSUS`) | `python3 scripts/nfl_versus_check.py`, `node scripts/nfl_compare_e2e.js` (those and the 1Q / 1H slips on Compare) |
 | Soccer on Compare (`NV_BEST.soccer`, `NV_BEST_OWN_FAIR`) | `node scripts/soccer_compare_e2e.js` |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |
 | Box-score grading (`boxScores.js`: stacks, first halves) | `node scripts/box_stack_check.js` |
 | Paper account, its rules, its tables | `node scripts/paper_check.js` (`PAPER_PG=postgres://…` adds the database part; it makes and drops its own database there) |
-| The NBA builds list, Passer + scorer, NBA prop Unders | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_unders_check.py` |
+| The NBA builds list, Passer + scorer, NBA prop Unders, Assists vs points | `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`, `python3 scripts/nba_feed_check.py`, `python3 scripts/nba_unders_check.py`, `python3 scripts/nba_astpts_check.py` (one player's assists against his points, Kalshi and ProphetX) |
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
+| NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py` |
 | The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/px_list_check.py` (ProphetX's), `python3 scripts/px_partner_check.py` (ProphetX's game lines and NFL / NHL props read with the key, the public read's pause after a 403), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | The Bet button's early accept, `keepalive.py` (one connection a host) | `python3 scripts/bet_poll_check.py` |
 | A slip rule's value on any book (`rules.py`: the table every scanner's rule options default to) | `python3 scripts/rules_check.py` (each board's rule options against the values before the move; the UNEXPLAINED overrides listed) |
 | The one ranking and each book's budget (`book_util.rank_slips`, `take`, `new_allowance`, `poly_new_allowance`, `TimeBox`; `rules.BUDGETS`) | `python3 scripts/slip_rank_check.py` |
+| College basketball's slips (the CBB boards' team totals, first half, moneyline; `builds.cfb_candidates` with sport "cbb", each book's `cbb_games`, `cbb_line_correlations.py`) | `python3 scripts/cbb_lines_check.py` |
 | A scanner's main, the queue, pacing or time boxes on any book | `python3 scripts/scanner_main_check.py` (each book's real `main()` on every board, off the builders' made-up slate, a fake clock and fake quotes; about a minute) |
 | The slip builders (`*_candidates` in `builds.py`, and each book's use of them; Novig's in `scan.py`): any move or change | `python3 scripts/builders_snapshot_check.py` (every slip built from one made-up slate, against `scripts/fixtures/builders/golden.json`; `--update` rewrites it when a change is meant) |
 | Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse), `python3 scripts/scope_check.py` (a name imported again inside a function and used where that import has not run: it stopped every Kalshi pass on 12-8) |
@@ -132,6 +137,8 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 - Write the way the repo already does, in code comments, page text and `CHANGES.md`: plain, short sentences;
   say what a thing does and why; quote Max where his words are the reason.
 - Units are $250 everywhere; quarter Kelly.
+- No floor (an r cut, a leg band) may take out a whole build (Max, 12-8: "no floor should ever take out a full build").
+  If a rule leaves a build with no slips on real data, lower it for that build; the ranking decides what is asked.
 - Leave a book's or sport's behaviour alone unless asked. Many boards differ on purpose: Fetch-only versus
   Auto-scan, leg floors, which books carry which sport. Search `CHANGES.md` for the board's key (e.g.
   `kalshinba3`, `pxnfl`) before changing it.

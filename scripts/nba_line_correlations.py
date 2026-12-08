@@ -20,7 +20,10 @@ measures them: for each shape, overall and by size of spread, the share of
 games both legs hit and the Gaussian-copula r that reproduces it. Posted team
 totals and first-half lines aren't in the feed: a team's total line is
 (total -/+ spread) / 2, the first-half spread and total are the closing
-ones times the fitted slope.
+ones times the fitted slope. The first quarter's alike (Max, 12-8: "add
+it"): its winner, spread and total, and the first half's winner, with the
+game's lines (PERIOD_PIECES). Kalshi's quarter and half winners are
+three-way: a tie loses the leg, so a tied period is counted, not left out.
 
 props: a player's prop with a game line, league-wide by role. Box scores
 (public/data/nba_game_boxes.json, one ESPN summary call a game): {game id:
@@ -245,6 +248,46 @@ SHAPES = {
     "fav_1h_cover+1h_over": (("h", 1), ("ht", 1)), "dog_1h_cover+1h_under": (("h", -1), ("ht", -1)),
 }
 
+# The first quarter's and half's winners, spread and total with the game's lines (Max, 12-8: "add it": Kalshi's combos
+# take its 1Q winner, 1Q spread, 1Q total and 1H winner). Every pairing of one of these with a game line, a first-half
+# line or another of them: the boards ask the ones at r 0 or more (scan.nba_shapes).
+# q1w / h1w: the favourite's first-quarter / first-half margin as Kalshi's three-way winner reads it: a tie loses
+# both teams' leg (THREE_WAY: the game is kept, not pushed). w1 is Novig's and ProphetX's two-way first-half
+# moneyline (a tie is no bet: the game is left out). q, qt: the first quarter's margin less its spread and points
+# less its total (the closing lines times the fitted slopes, as the first half's).
+THREE_WAY = {"q1w", "h1w"}
+PERIOD_PIECES = {"fav_1q_win": ("q1w", 1), "dog_1q_win": ("q1w", -1), "fav_1q_cover": ("q", 1), "dog_1q_cover": ("q", -1),
+                 "1q_over": ("qt", 1), "1q_under": ("qt", -1), "fav_1h_win": ("h1w", 1), "dog_1h_win": ("h1w", -1),
+                 "fav_1h_ml": ("w1", 1), "dog_1h_ml": ("w1", -1)}
+GAME_PIECES = {"fav_ml": ("w", 1), "dog_ml": ("w", -1), "fav_cover": ("m", 1), "dog_cover": ("m", -1), "over": ("t", 1),
+               "under": ("t", -1), "fav_tt_over": ("ef", 1), "fav_tt_under": ("ef", -1), "dog_tt_over": ("eu", 1),
+               "dog_tt_under": ("eu", -1), "fav_1h_cover": ("h", 1), "dog_1h_cover": ("h", -1), "1h_over": ("ht", 1),
+               "1h_under": ("ht", -1)}
+# Not measured: one period's winner with its own spread (the one decides the other in part: not a copula's pair),
+# the two-way first-half moneyline with a leg only Kalshi lists (no book takes both), and a piece with itself.
+MARGIN = {"q1w": "1q", "q": "1q", "h1w": "1h", "w1": "1h", "h": "1h"}
+TWO_WAY_ONLY = {"w1"}
+KALSHI_ONLY = {"q1w", "q", "qt", "h1w"}
+
+
+def period_shapes():
+    """{shape: legs} of every pairing of PERIOD_PIECES with GAME_PIECES and with each other, as SHAPES names them."""
+    out = {}
+    for a, la in PERIOD_PIECES.items():
+        for b, lb in list(GAME_PIECES.items()) + list(PERIOD_PIECES.items()):
+            ka, kb = la[0], lb[0]
+            if ka == kb or (MARGIN.get(ka) and MARGIN.get(ka) == MARGIN.get(kb)):
+                continue
+            if (ka in TWO_WAY_ONLY and kb in KALSHI_ONLY) or (kb in TWO_WAY_ONLY and ka in KALSHI_ONLY):
+                continue
+            if any(k in out or k in SHAPES for k in (f"{a}+{b}", f"{b}+{a}")):
+                continue
+            out[f"{a}+{b}"] = (la, lb)
+    return out
+
+
+SHAPES.update(period_shapes())
+
 # A player's prop with a game line. Roles: his season average of that stat.
 PROP_ROLES = {"pts": [0, 10, 15, 20, 25, 99], "reb": [0, 6, 9, 99], "ast": [0, 4, 6.5, 99], "tpm": [0, 1.5, 2.5, 99],
               "pra": [0, 25, 35, 99]}
@@ -277,22 +320,31 @@ def build():
         h, a, h1, a1 = sum(hq), sum(aq), hq[0] + hq[1], aq[0] + aq[1]
         s = abs(sp)
         f, u, f1, u1 = (h, a, h1, a1) if sp < 0 else (a, h, a1, h1)
+        fq, uq = (hq[0], aq[0]) if sp < 0 else (aq[0], hq[0])
         g = {"s": s, "tot": tot, "m": f - u - s, "t": f + u - tot, "ef": f - (tot + s) / 2, "eu": u - (tot - s) / 2,
-             "w": f - u, "m1": f1 - u1, "t1": f1 + u1, "w1": f1 - u1, "sp": sp, "home": (h, h1), "away": (a, a1)}
+             "w": f - u, "m1": f1 - u1, "t1": f1 + u1, "w1": f1 - u1, "sp": sp, "home": (h, h1), "away": (a, a1),
+             "q1w": fq - uq, "h1w": f1 - u1, "mq": fq - uq, "tq": fq + uq}
         G.append(g)
         for dd in (utc, f"{d[:4]}-{d[4:6]}-{d[6:]}"):
             by_key[(dd, home, away)] = g
     # First-half lines: the slopes of first-half margin on the closing spread and of first-half points on the total.
     slope = sum(g["m1"] * g["s"] for g in G) / sum(g["s"] ** 2 for g in G)
     slope_t = sum(g["t1"] * g["tot"] for g in G) / sum(g["tot"] ** 2 for g in G)
+    # The first quarter's the same way.
+    slope_q = sum(g["mq"] * g["s"] for g in G) / sum(g["s"] ** 2 for g in G)
+    slope_qt = sum(g["tq"] * g["tot"] for g in G) / sum(g["tot"] ** 2 for g in G)
     for g in G:
         g["h"], g["ht"] = g["m1"] - slope * g["s"], g["t1"] - slope_t * g["tot"]
+        g["q"], g["qt"] = g["mq"] - slope_q * g["s"], g["tq"] - slope_qt * g["tot"]
 
     def pair(games, legs):
+        # a 0 is a push and the game is left out; on a three-way winner a tie loses the leg and the game is kept
         (ka, sa), (kb, sb) = legs
-        return measure([(sa * g[ka] > 0, sb * g[kb] > 0) for g in games if g[ka] != 0 and g[kb] != 0])
+        return measure([(sa * g[ka] > 0, sb * g[kb] > 0) for g in games
+                        if (g[ka] != 0 or ka in THREE_WAY) and (g[kb] != 0 or kb in THREE_WAY)])
     out = {"generated_at": time.strftime("%Y-%m-%d"), "games": len(G), "first_half_slope": round(slope, 3),
-           "first_half_total_slope": round(slope_t, 3), "days": [rows[0][0], max(r[0] for r in rows)], "buckets": BUCKETS, "shapes": {}}
+           "first_half_total_slope": round(slope_t, 3), "first_quarter_slope": round(slope_q, 3),
+           "first_quarter_total_slope": round(slope_qt, 3), "days": [rows[0][0], max(r[0] for r in rows)], "buckets": BUCKETS, "shapes": {}}
     for name, legs in SHAPES.items():
         out["shapes"][name] = {"all": pair(G, legs), "by_spread": [pair([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in BUCKETS]}
 
@@ -350,7 +402,8 @@ def build():
                                       "lo": round(min(p[0] for p in pts), 2), "hi": round(max(p[0] for p in pts), 2)}})
     out.update(player_seasons=seasons, prop_events=PROP_EVENTS, spread_bands=SPREAD_BANDS, spread_cap=SPREAD_CAP, props=props)
     write_json(OUT, out, indent=1)
-    print(f"{len(G)} games with a closing spread and total; 1H spread = {slope:.3f} x spread, 1H total = {slope_t:.3f} x total")
+    print(f"{len(G)} games with a closing spread and total; 1H spread = {slope:.3f} x spread, 1H total = {slope_t:.3f} x total; "
+          f"1Q spread = {slope_q:.3f} x spread, 1Q total = {slope_qt:.3f} x total")
     for name, v in out["shapes"].items():
         a = v["all"]
         print(f"{name:28s} n {a['n']:5d}  both {a['both']:.3f} ±{a['se']:.3f}  r {a['r']:+.3f} ({a['r_lo']:+.2f} to {a['r_hi']:+.2f})  by spread: "

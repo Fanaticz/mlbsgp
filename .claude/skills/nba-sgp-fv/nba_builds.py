@@ -19,9 +19,11 @@ BUILDS = (
     ("pairs", "Player pairs", "two of his points, rebounds, assists and threes", "every rotation player, r 0.15 or better"),
     ("combined", "Combined stats", "a stat with a combined stat it is part of (points with PRA)", "every rotation player"),
     ("dd", "Double-doubles", "his double-double with another of his legs", "a double-double at 25% or better"),
-    ("three", "Three of his own", "points with two of rebounds, assists and threes", "main points line 19.5 or higher"),
+    ("three", "Three of his own", "any three of his points, rebounds, assists and threes", "main points line 19.5 or higher"),
     ("mates", "Top teammates", "each team's two top scorers, Over + Over", "two a team"),
     ("feed", "Passer + scorer", "a passer's assists with the points of the teammate he feeds, Over + Over", "1.5+ assists a game to him"),
+    ("astpts", "Assists vs points", "his assists Under with his points Over, and his assists Over with his points Under",
+     "every player, PTS-AST r 0.10 or lower as the correlations page shows it"),
     ("stk", "Steals + blocks", "steals, blocks or both with another of his stats", "players with a steals or blocks line"),
     ("game", "Game lines", "team totals, the game total, the spread and the moneyline with each other", "every game"),
     ("star_spread", "Best player + spread", "a player's points or PRA with his team's spread", "every player at 20+ minutes"),
@@ -32,11 +34,17 @@ NAME = {b[0]: b[1] for b in BUILDS}
 
 # What a book can't build, and why (the page says so).
 CANT = {
-    "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of"},
-    # (12-4: its NBA scan builds Points + 3s, pairs, combined stats, teammates and game lines; the rest are to come)
-    "prophetx": {b: "not built on ProphetX yet" for b in ("dd", "three", "stk", "star_spread", "star_total", "feed")},
+    "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of",
+              # 11-16, probed on Novig's keyless quote: it prices one player's points Over + assists Under, at -6% to
+              # -30% on six stars (CHANGES.md, "Probed the same day and not added")
+              "astpts": "Novig prices his points against his assists at -6% to -30% (11-16, six stars)"},
+    # (12-4: its NBA scan built Points + 3s, pairs, combined stats, teammates and game lines; 12-8, Max: "add those to px. see
+    # what you can do": the rest on the shared builders, scan_prophetx.px_build_candidates. Its public data lists every market
+    # they need and its parlay took each shape on a keyless quote.)
+    "prophetx": {},
     "kalshi": {},
-    "polymarket": {"feed": "not built on Polymarket yet"},   # (Max, 12-7: Novig and Kalshi)
+    "polymarket": {"feed": "not built on Polymarket yet",   # (Max, 12-7: Novig and Kalshi)
+                   "astpts": "kept off Polymarket for the number of scans"},
 }
 
 # Unders (Max, 12-7: "lets add NBA player props unders, turn on for novig and kalshi and px. not for poly (yet). should
@@ -105,6 +113,8 @@ def tag(c):
         b = "star_spread" if any(s in SPREAD_STATS for s in stats) else "star_total"
     elif kind == "feed":
         b = "feed"
+    elif sorted(stats) == ["ast", "pts"] and len({L.get("side", "over") == "over" and L.get("yes", True) for L in legs}) == 2:
+        b = "astpts"   # one Over and one Under (a No): assists vs points
     elif kind in ("mates", "mate") or " + " in str(c.get("player") or ""):
         b = "mates"
     elif any(s in STOCK_STATS for s in stats) or kind == "stocks":
@@ -160,6 +170,54 @@ def feed_pairs(path=None):
     except (OSError, ValueError, TypeError, IndexError, AttributeError) as e:
         print(f"passer + scorer: the teammate logs were not read ({e!r})", file=sys.stderr)
     _FEED[path] = out
+    return out
+
+
+# Assists vs points (Max, 12-8: "add that back"; the nba-ast-pts-sgp skill did it by hand; then "do all players for
+# within .1"): one player's assists Under with his points Over, and his assists Over with his points Under, each leg
+# beside his main line. Every player with a points and an assists leg, under the rules every NBA build has (the
+# points floor, legs 30%+), whose PTS-AST r as the correlations page shows it is ASTPTS_MAX_R or lower. That number
+# (public/nba.html, the PTS·AST column: lineR) is the binary r the copula gives at his two lines off his shrunk
+# margin r, with no move for the points line: (2/pi) asin(m) at even money. The gate reads it at his main legs (the
+# page reads Pinnacle's lines, even money without them), so it is the number Max sees. The price is the shrunk
+# margin r turned (-m: one leg each way) and moved for where the points line sits (price.line_r), as every pair is
+# priced. At even money 0.10 on the page is a margin r of about 0.156. On 12-8 no player's shrunk r was below 0;
+# 138 players of 20+ minutes were at 0.10 or under at even money (21 on that night's slate), against a median
+# margin r of +0.17. A book that prices the pair at a usual player's r charges for a correlation he doesn't have; the
+# ranking (rank) sinks the build on a book that prices it as we do.
+ASTPTS_MAX_R = 0.10
+
+
+def astpts_shown(m, p_pts=0.5, p_ast=0.5):
+    """The PTS-AST r the correlations page shows for margin r m at legs whose Overs are p_pts and p_ast (its lineR:
+    the devig r of the copula's joint; (2/pi) asin(m) at even money)."""
+    import math
+    if not (0 < p_pts < 1 and 0 < p_ast < 1) or (p_pts == 0.5 and p_ast == 0.5):
+        return 2 / math.pi * math.asin(max(-1.0, min(1.0, m)))
+    import sgp
+    return sgp.devig_r(sgp.joint(m, p_pts, p_ast), p_pts, p_ast)
+
+
+def astpts_r(m, p_pts=0.5, p_ast=0.5):
+    """m (his shrunk PTS-AST margin r) where his assists vs points slips are built, else None: the page's number at
+    his main legs (p_pts, p_ast: their Overs' chances) is ASTPTS_MAX_R or lower."""
+    if m is None:
+        return None
+    return m if astpts_shown(m, p_pts, p_ast) <= ASTPTS_MAX_R + 1e-9 else None
+
+
+def astpts_pairs(pts_legs, ast_legs, under):
+    """Both directions on every pairing of his points legs with his assists legs: [(points leg, assists leg)], points
+    Over with assists Under, then points Under with assists Over. under(L): the book's Under of a leg, None where it
+    has none."""
+    out = []
+    for lp in pts_legs:
+        for la in ast_legs:
+            ua, up = under(la), under(lp)
+            if ua:
+                out.append((lp, ua))
+            if up:
+                out.append((up, la))
     return out
 
 
@@ -252,6 +310,9 @@ def rank(book, cands, cap=0, new_max=None, seen=None, is_new=None):
 
 
 def _check():
+    import os
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
+    import sgp
     bad = 0
 
     def ok(cond, what):
@@ -276,7 +337,7 @@ def _check():
     ok(tag({"legs": [L("pts"), L("tpm")], "build": "pairs"}) == "pairs", "a build the builder set is kept")
     b = best_players([("DAL", 1, 24.5), ("DAL", 2, 18.5), ("DAL", 3, 26.5), ("SAS", 4, 22.5), ("SAS", 5, None)], 2)
     ok(b == {"DAL": [3, 1], "SAS": [4]}, "best players: the highest points lines, a player with none left out")
-    ok(len(IDS) == 11 and len(set(IDS)) == 11, "eleven builds, each once")
+    ok(len(IDS) == 12 and len(set(IDS)) == 12, "twelve builds, each once")
     ok(tag({"legs": [L("ast"), L("pts")], "player": "A + B", "kind": "feed"}) == "feed", "a passer's assists with his teammate's points: Passer + scorer")
     import json
     import os
@@ -290,8 +351,8 @@ def _check():
     fp = feed_pairs(f)
     ok(fp == {("A", "B"): (0.12, 2.5), ("C", "B"): (0.08, 1.6)}, "feed pairs: 2+ a game at 0.12, 1.5 to 2 at 0.08, under 1.5 or 10 games out")
     ok(feed_pairs(f + ".none") == {}, "feed pairs: no file, no pairs")
-    ok("feed" in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" not in CANT["novig"] and "feed" not in CANT["kalshi"],
-       "Passer + scorer on Novig and Kalshi only")
+    ok("feed" not in CANT["prophetx"] and "feed" in CANT["polymarket"] and "feed" not in CANT["novig"] and "feed" not in CANT["kalshi"],
+       "Passer + scorer on Novig, Kalshi and ProphetX")
     cs = [{"key": "a", "legs": [L("pts"), L("tpm")], "j": 0.3, "legs_x": 4},     # asked before at +12%
           {"key": "b", "legs": [L("pts"), L("reb")], "j": 0.3, "legs_x": 4},     # asked before at -9%
           {"key": "c", "legs": [L("pts"), L("ast")], "j": 0.3, "legs_x": 4},     # new, Player pairs averaging -9%
@@ -325,6 +386,23 @@ def _check():
     kept, n = rank("test", [{"key": "u", "legs": [O("pts"), O("tpm")], "under": True, "j": 0.3, "legs_x": 4},
                             {"key": "o", "legs": [O("pts"), O("tpm")], "j": 0.3, "legs_x": 4}], seen={"x": [0, -0.2, "pts3"]})
     ok([c["key"] for c in kept] == ["u", "o"], "a losing Points + 3s record doesn't sink its Unders (no record: 0)")
+    # Assists vs points (12-8)
+    N = lambda s, **k: dict(O(s, **k), side="under", yes=False)   # noqa: E731
+    ok(tag({"legs": [O("pts"), N("ast")]}) == "astpts", "points Over + assists Under: Assists vs points")
+    ok(tag({"legs": [N("pts"), O("ast")]}) == "astpts", "points Under + assists Over: the same build")
+    ok(tag({"legs": [O("pts"), O("ast")]}) == "pairs" and tag({"legs": [N("pts"), N("ast")], "under": True}) == "pairs",
+       "points + assists the same way: Player pairs")
+    ok(not under_ok({"legs": [O("pts"), N("ast")], "build": "astpts"}, "kalshi"), "not flipped again as Unders")
+    ok(astpts_r(0.02) == 0.02 and astpts_r(0.15) == 0.15, "margin r 0.15 shows 0.096 at even money: built")
+    ok(astpts_r(0.16) is None and astpts_r(None) is None, "margin r 0.16 shows 0.102 at even money: not built; no r, not built")
+    ok(abs(astpts_shown(0.15) - 0.0958) < 1e-3, "the page's number at even money: (2/pi) asin(r)")
+    ok(abs(astpts_shown(0.15, 0.3, 0.6) - sgp.devig_r(sgp.joint(0.15, 0.3, 0.6), 0.3, 0.6)) < 1e-9, "off even money: the devig r at his legs, as lineR")
+    pr = astpts_pairs([O("pts", line=24.5)], [O("ast", line=7.5), O("ast", line=8.5)], lambda L: dict(L, side="under", yes=False))
+    ok(len(pr) == 4 and [(x["side"], y["side"]) for x, y in pr[:2]] == [("over", "under"), ("under", "over")],
+       "both directions on every pairing of his points and assists legs")
+    ok(astpts_pairs([O("pts")], [O("ast")], lambda L: None) == [], "no Under on the book: no slip")
+    ok("astpts" in CANT["novig"] and "astpts" in CANT["polymarket"] and "astpts" not in CANT["kalshi"] and "astpts" not in CANT["prophetx"],
+       "Assists vs points on Kalshi and ProphetX")
     print(f"{bad} NBA BUILDS CHECK(S) FAILED" if bad else "ALL NBA BUILDS CHECKS PASS")
     return bad
 

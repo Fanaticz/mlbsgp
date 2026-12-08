@@ -8,8 +8,8 @@
      the best price of the four books (Novig, Kalshi, Polymarket, ProphetX), and one Fetch that runs all four books'
      passes at once. NBA, NFL, CBB, CFB and NHL (12-4); a book with no board for the sport is left out (NHL: no
      Polymarket). ProphetX CBB since 12-5. Soccer since 12-8 (Max: "lets add Soccer to main tab. all books that have
-     it"; then "lets just do kalshi, px and novig. no poly right now"): Novig and Kalshi. ProphetX lists no corners, which
-     every soccer slip has, so it has no soccer board yet. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is.
+     it"; then "lets just do kalshi, px and novig. no poly right now"): Novig, Kalshi and ProphetX. ProphetX lists no corners,
+     so its board asks the goals slips on the markets it lists (win, draw, total goals, both teams to score), as Novig and Kalshi ask them. Data: GET /api/nba/best (server.js). Behind both passcodes, as the Kalshi tab is.
      Since 12-8 it is drawn as the four book tabs are (Max: "ALWAYS do everything to all tabs. consistency is key"): on a
      PC the list and a ticket side by side, on a phone the list with the slip opened in place (utils/slipview.js). -->
 <link rel="stylesheet" href="utils/theme.css">
@@ -258,7 +258,7 @@
     <button data-sport="cbb" title="College basketball: Novig, Kalshi, Polymarket and ProphetX (ProphetX lists no team totals)">CBB</button>
     <button data-sport="cfb" title="College football: Novig, Kalshi, Polymarket and ProphetX, each the CFB tab's slips">CFB</button>
     <button data-sport="nhl" title="NHL: Novig, Kalshi and ProphetX (Polymarket has no NHL board)">NHL</button>
-    <button data-sport="soccer" title="Soccer: Novig and Kalshi, each the Soccer tab's corner slips at Pinnacle's fair values (ProphetX lists no corners; no Polymarket for now)">Soccer</button>
+    <button data-sport="soccer" title="Soccer: Novig, Kalshi and ProphetX at Pinnacle's fair values: the Soccer tab's corner slips and the slips with a team's corners (Novig, Kalshi), and the goals slips (all three where the book lists the legs; ProphetX lists no corners, team totals or first half). No Polymarket for now">Soccer</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip whose best price is at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<input type="number" id="minev" value="0" step="1" /></label>

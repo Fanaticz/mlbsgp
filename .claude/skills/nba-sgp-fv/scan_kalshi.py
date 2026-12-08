@@ -15,11 +15,14 @@
   python3 scan_kalshi.py --league nfltri    # NFL: three legs, props alone or two with a game line (the Kalshi NFL 3-Leg board)
   python3 scan_kalshi.py --league nhl       # NHL: two linemates' goal / assist / points legs (nhl_candidates)
   python3 scan_kalshi.py --league cfb       # college football: the Novig CFB board's slips (cfb_candidates)
-  python3 scan_kalshi.py --league soccer    # soccer: the Novig soccer board's corner slips, legs priced off Pinnacle (soccer_candidates)
+  python3 scan_kalshi.py --league cbb       # college basketball: the Novig CBB board's slips (cfb_candidates, sport "cbb")
+  python3 scan_kalshi.py --league soccer    # soccer: the Novig soccer board's corner and goals slips, legs priced off Pinnacle (soccer_candidates)
 
 Two boards share these slips (Max, 11-18): --league nba3 asks 1 alone, --league nba asks 2 and T.
 What it asks, per player with open Kalshi props on a game that has not started:
-  1  Points Yes + Threes Yes (the player's shrunk correlation, as on the Novig board).
+  1  Points Yes + Threes Yes (the player's shrunk correlation, as on the Novig board). Where the
+     threes leg wins the points leg (k threes are 3k points), the slip is the threes leg alone in
+     price (Novig's rule, every book's since 12-8: rules.py threes_forced 0).
   2  His other Yes + Yes pairs where r is at least --min-r: points + rebounds,
      points + assists, rebounds + assists, rebounds + threes, assists + threes.
   T  Teammates: each team's two highest main points lines, Yes + Yes, as unrelated
@@ -56,11 +59,13 @@ The three-leg board (--league nbatri; Max, 11-21) asks none of those, and adds:
      asked where the two legs are a double-double by themselves (12+ points with 10+
      rebounds). Fair value is the three-way joint inside the same logic (price.dd_three).
 Then its own slips:
-  3  For each player whose main points line is --tri-pts or higher: his points with
-     two of rebounds, assists and threes, Yes + Yes + Yes, where all three pair r's
-     are --tri-r or better (each leg goes with both others). Also asked with the
-     points leg on the milestone the other side of his main line. Fair value is the
-     three-way joint from the three pair r's (scan.tri_safe), scaled by TRI_FIX.
+  3  For each player whose main points line is --tri-pts or higher: any three of his
+     points, rebounds, assists and threes, Yes + Yes + Yes, where all three pair r's
+     are --tri-r or better (rules.py: -1, any r). Also asked with the points leg on the
+     milestone the other side of his main line. Fair value is the three-way joint from
+     the three pair r's (scan.tri_safe), scaled by TRI_FIX; a threes leg that wins the
+     points leg makes it the other two legs' joint. Novig's rules, every book's since
+     12-8 (Max: "add that everywhere (3s)"; points was always one of the three, at 0.03).
 Kalshi's props are milestones ("25+ points" is Over 24.5). Each leg sits on the
 milestone nearest Novig's main line where Novig has a tight book on that same
 line; where it has none, on Kalshi's own milestone nearest even money.
@@ -123,7 +128,7 @@ import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
 import book_util  # noqa: E402  the one ranking and the budgets every book asks by (12-8)
 # The book-neutral helpers (book_util.py), still read here as scan_kalshi.<name> by the other scanners and the checks
-from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, implied_r,  # noqa: E402,F401
+from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, forced_again, implied_r,  # noqa: E402,F401
                        is_line, line_fair, line_no, nest_devs, nest_own, nest_r, no_p, shard_game, under_way)
 # Kalshi's API client and account reads (kalshi_api.py: call, _markets, _signer, position, settlements ...), still read
 # here as scan_kalshi.<name>
@@ -219,8 +224,8 @@ def kalshi_props(before=None, series=SERIES):
 
 NFL_TEAM = {"JAC": "JAX", "WAS": "WSH"}   # Kalshi's team code -> Novig's and the data's
 # NBA game lines in the same shape (game_lines.py: the NBA Team board's legs priced off every exchange), by the one
-# key every book's wording is matched on (line_key.json). Kalshi's NBA codes are Novig's. Its first-half winner has a
-# tie outcome, so it is not read: not the same bet as Novig's.
+# key every book's wording is matched on (line_key.json). Kalshi's NBA codes are Novig's. Its first-quarter and first-half
+# winners have a tie outcome (KXNBA1Q, KXNBA1H: a tie loses): kinds q1win and h1win, not Novig's two-way h1ml.
 NBA_GAME_SERIES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_key.json")))["books"]["kalshi"]
 
 
@@ -249,7 +254,7 @@ def nfl_game_rows(a, series_map=None, codes=None):
                 continue
             if starts <= now or (a.before and starts >= a.before) or tail == "TIE":
                 continue
-            if kind not in ("over", "h1over"):
+            if kind not in ("over", "h1over", "q1over"):
                 code = re.sub(r"\d+$", "", tail)
                 row["team"] = codes.get(code, code)
             games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts}).setdefault(kind, []).append(row)
@@ -372,7 +377,7 @@ def held_again(c, a):
     hp = [min(L["p"], fitted[L["stat"]]) if L["stat"] in price.DD_PARTS and L["line"] == 9.5 else L["p"] for L in c["legs"]]
     ps = [L["p"] for L in c["legs"]]
     if len(ps) == 2:
-        c["j"] = sgp.joint(c["r"], *hp)
+        c["j"] = min(hp) if c.get("forced") else sgp.joint(c["r"], *hp)   # forced: the less likely leg (book_util.forced_again)
         c["devig_r"] = sgp.devig_r(c["j"], *ps)
     else:
         c["j"] = scan.tri_safe(hp, c["rs"]) * c.get("tri_fix", TRI_FIX)
@@ -442,41 +447,23 @@ STOCK_OTHER = None
 DD_OTHER = None
 
 
-def cbb_games(a):
-    """Kalshi's open college basketball spreads and totals on games that have not started: {game
-    code: {"starts", "spread": [{"line", "ticker", "event", "team", "abbr"}], "total": [{"line",
-    "ticker", "event"}]}}. A spread row is "team wins by over line". scan_polymarket.py puts
-    Polymarket's markets in this shape in its place."""
-    now, games = time.time() * 1000, {}
-    for kind, series in (("spread", "KXNCAAMBSPREAD"), ("total", "KXNCAAMBTOTAL")):
-        for m in _markets(series):
-            try:
-                starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
-                line = float(m["floor_strike"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if starts <= now or (a.before and starts >= a.before):
-                continue
-            g = games.setdefault(m["event_ticker"].split("-", 1)[1], {"starts": starts, "spread": [], "total": []})
-            row = {"line": line, "ticker": m["ticker"], "event": m["event_ticker"]}
-            if kind == "spread":
-                t, ab = re.match(r"(.+) wins by over", m.get("title") or ""), re.match(r"([A-Z]+)\d+$", m["ticker"].rsplit("-", 1)[-1])
-                if not t or not ab:
-                    continue
-                row["team"], row["abbr"] = t.group(1).strip(), ab.group(1)
-            g[kind].append(row)
-    return games
-
-
 CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "tot", "KXNCAAFTEAMTOTAL": "tt",
               "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot"}
 
 
-def cfb_games(a):
+# Kalshi's men's college basketball lines for the Novig CBB board's slips (cbb_games; 12-8). Every one is in the
+# KXMVECROSSCATEGORY-R combo collection (read 12-8; KXNCAAMB1HSPREAD had no open market that day). KXNCAAMB1H, the
+# first half's winner, is three-way (a tie): no slip reads it.
+CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": "tot", "KXNCAAMBTEAMTOTAL": "tt",
+              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot"}
+
+
+def cfb_games(a, series_map=None):
     """Kalshi's college football games: {game code: {"day" (26DEC05, US Eastern), "teams" {code: name},
-    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place."""
+    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place.
+    series_map: CBB_SERIES for college basketball's (cbb_games)."""
     games = {}
-    for series, kind in CFB_SERIES.items():
+    for series, kind in (series_map or CFB_SERIES).items():
         for m in _markets(series):
             code = m["event_ticker"].split("-", 1)[1]
             g = games.setdefault(code, {"day": code[:7], "teams": {}, "mk": {}})
@@ -494,6 +481,13 @@ def cfb_games(a):
     return games
 
 
+def cbb_games(a):
+    """Kalshi's college basketball games in cfb_games' shape (BOOK.cbb_games): the moneylines, spreads, totals, team
+    totals and first halves the Novig CBB board's slips are put on (builds.cfb_candidates with sport "cbb", the one
+    CBB builder on every book; Max, 12-8: "ONE builder")."""
+    return cfb_games(a, CBB_SERIES)
+
+
 def nhl_kalshi_teams(game, codes):
     """The two team codes in Kalshi's game code (26DEC03NJOTT -> NJ, OTT), the split every skater's
     code (NJNHISCHIER13, OTTBTKACHUK7) starts with one side of. None when no split fits them all."""
@@ -504,12 +498,122 @@ def nhl_kalshi_teams(game, codes):
 
 
 # Soccer (--league soccer; Max, 11-29: build the soccer probe). Novig's league -> the start of Kalshi's
-# series for it: KXEPLGAME, KXEPLTCORNERS, KXEPLTOTAL. Kalshi lists team corners for the EPL and
-# La Liga only (11-29); a league with none costs one read and gives no slip.
+# series for it: KXEPLGAME, KXEPLTCORNERS, KXEPLTOTAL, and for the goals slips (12-8) KXEPLBTTS,
+# KXEPLSPREAD, KXEPLTEAMTOTAL, KXEPL1HTOTAL, KXEPLCORNERS. Kalshi lists team corners for the EPL, La Liga
+# and the Champions League (12-8); every league its game, spread, total and BTTS. A league with no game
+# listed costs one read. The EFL Championship (12-8) is Kalshi's only: Novig doesn't list it, so its rows
+# carry no Novig price; its r's are the top five's, as MLS's and Liga MX's are.
 SOCCER_KX = {"EPL": "KXEPL", "La Liga": "KXLALIGA", "Serie A": "KXSERIEA", "Bundesliga": "KXBUNDESLIGA", "Ligue 1": "KXLIGUE1",
-             "Champions League": "KXUCL", "MLS": "KXMLS", "Liga MX": "KXLIGAMX"}
+             "Champions League": "KXUCL", "MLS": "KXMLS", "Liga MX": "KXLIGAMX", "EFL Championship": "KXEFLCHAMPIONSHIP"}
 SOCCER_KICK_S = 90 * 60   # Kalshi's kickoff (a game market's occurrence_datetime less TIP_S) is within this of Pinnacle's
 SOCCER_SEEN = {}          # what the last soccer pass read, for --dry and for the reason an empty pass gives
+
+
+def soccer_goal_markets(kx, games):
+    """The goals slips' markets for a league's matches (games, by Kalshi's match code): both teams to
+    score (KX...BTTS, one market), "X wins by more than 1.5 goals" (SPREAD), "X over 1.5 goals"
+    (TEAMTOTAL), "Over 1.5 1H goals scored" (1HTOTAL) and "10+ total corners" (CORNERS, Over 9.5). Not
+    every league has every one (12-8: the Champions League has them all, the EPL and La Liga the corners);
+    a series that can't be read leaves those legs out."""
+    for kind in ("BTTS", "SPREAD", "TEAMTOTAL", "1HTOTAL", "CORNERS"):
+        try:
+            ms = _markets(kx + kind)
+        except (Exception, SystemExit):   # noqa: BLE001  one series not read is no reason to lose the pass
+            continue
+        for m in ms:
+            g = games.get(m["event_ticker"].split("-", 1)[1])
+            if not g:
+                continue
+            if kind == "BTTS":
+                g["btts"] = m
+                continue
+            try:
+                x = float(m["floor_strike"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            team = re.sub(r"\d+$", "", m["ticker"].rsplit("-", 1)[-1])
+            if kind == "CORNERS" and m.get("strike_type") == "greater_or_equal":
+                g["ctot"][x - 0.5] = m   # "10+" is Over 9.5
+            elif kind == "1HTOTAL" and m.get("strike_type") == "greater":
+                g["h1"][x] = m
+            elif kind in ("SPREAD", "TEAMTOTAL") and m.get("strike_type") == "greater" and team in g["teams"]:
+                g["spr" if kind == "SPREAD" else "tt"].setdefault(team, {})[x] = m
+
+
+def soccer_nv_id(spec, line, nms, nteam, t):
+    """Novig's outcome id for a goals slip's leg on the same match (for its price beside Kalshi's), or None."""
+    kind, _, way, _ = spec
+    if kind == "ml":
+        m = nteam.get(t)
+        return m["outcomes"][0 if way == "yes" else 1]["outcomeId"] if m else None
+    sj = (nteam.get(t) or {}).get("outcomes", [{}])[0].get("subjectId")
+    for m in nms:
+        if m["marketType"] != scan.SOCCER_NV_TYPE[kind]:
+            continue
+        os_ = m["outcomes"]
+        if kind == "spr":
+            o = next((o for o in os_ if sj and o.get("subjectId") == sj and (o.get("name") or "").endswith(f" -{line:g}")), None)
+            if o:
+                return o["outcomeId"]
+            continue
+        if kind in ("tt", "crn") and not (sj and os_[0].get("subjectId") == sj):
+            continue
+        if kind != "btts" and float(m.get("strike") or 0) != line:
+            continue
+        o = next((o for o in os_ if (o.get("name") or "").lower().startswith(way)), None)
+        if o:
+            return o["outcomeId"]
+    return None
+
+
+def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, book):
+    """The goals slips (scan.soccer_goal_slips; Max, 12-8: "add more soccer on novig and kalshi") on one
+    Kalshi match, as rows: a win, an Over, BTTS or a spread is Yes on its market; a favourite not to win,
+    an Under or BTTS No is No; a draw is Yes on the "Tie" market (12-8: "Tie is the result ... after 90
+    minutes plus stoppage time"). Among them the slips of three and four legs with a team's corners
+    (scan.SOCCER_GOAL_MULTI), where Kalshi lists team corners. Every leg's fair value is Pinnacle's (none off
+    Novig here: a leg Pinnacle doesn't price is not asked); kalshi_check reads each leg against Kalshi's own
+    book before a price is asked."""
+    import pinnacle
+    try:
+        pinnacle.btts(pg)
+    except Exception:   # noqa: BLE001  no BTTS price: those slips are not asked
+        pg.setdefault("btts", None)
+    names, team = {"fav": g["teams"][fav], "dog": g["teams"][dog]}, {"fav": fav, "dog": dog}
+
+    def find(spec):
+        kind, who, way, _ = spec
+        t, yes = team.get(who), way in ("over", "yes")
+        if kind == "ml":
+            return [(0.0, (g["win"][t], yes, t))]
+        if kind == "btts":
+            return [(0.0, (g["btts"], yes, t))] if g.get("btts") else []
+        if kind == "dr":
+            return [(0.0, (g["tie"], yes, t))] if g.get("tie") else []
+        src = {"tot": g["tot"], "h1": g["h1"], "ctot": g["ctot"], "spr": g["spr"].get(t, {}), "tt": g["tt"].get(t, {}),
+               "crn": g["crn"].get(t, {})}[kind]
+        return [(x, (m, yes, t)) for x, m in src.items()]
+    rows = []
+    for shape, legs, r, j in scan.soccer_goal_slips(pg, side[fav], find):
+        Ls = []
+        for spec, line, (m, yes, t), (p, price), _ in legs:
+            bid, offer = book(m)
+            Ls.append({"nv": soccer_nv_id(spec, line, nms, nteam, t), "stat": spec[0], "side": "over" if yes else "under", "line": line,
+                       "p": p, "fair": sgp.american(p), "width": offer - bid, "id": m["ticker"], "event": m["event_ticker"], "yes": yes,
+                       "text": scan.soccer_leg_text(spec, line, names), "sharp": True, "src": "pinnacle",
+                       "books": (f"Pinnacle {price:+d}" if price is not None else "Pinnacle's 3-way")
+                       + f", Kalshi's book {bid if yes else 1 - offer:.2f} to {offer if yes else 1 - bid:.2f}"})
+        ps = [x["p"] for x in Ls]
+        j, unrelated = min(j, 0.99, min(ps)), math.prod(ps)
+        rows.append({"key": ",".join(f"{x['id']}:{'yes' if x['yes'] else 'no'}" for x in Ls), "tier": 5,
+                     "player": f"{g['teams'][fav]} v {g['teams'][dog]}", "id": code, "event": code, "team": lg,
+                     "starts": g["start"] * 1000, "legs": Ls, "label": " · ".join(x["text"] for x in Ls),
+                     "r": None, "j": j, "forced": False, "devig_r": None,
+                     "pair_rs": [round(v, 2) for v in (r if isinstance(r, list) else [r])],
+                     "lift": j / unrelated, "unrelated_x": 1 / unrelated, "legs_x": 1 / unrelated, "sharp": len(Ls),
+                     "rough": False, "book": "kalshi", "kind": shape, "fv_at": fv_at,
+                     "url": f"https://kalshi.com/markets/{kx.lower()}game/game/{kx.lower()}game-{code.lower()}"})
+    return rows
 
 
 def soccer_candidates(a):
@@ -527,7 +631,8 @@ def soccer_candidates(a):
     line (novig_price): no fair value comes from it. The joint is that board's: the copula at the pair r's measured by
     strength of favourite, times the shape's scale (soccer_corner_correlations.json). A match
     is Pinnacle's by kickoff and both names, and by its 3-way price being within OFF_BOOK of
-    Kalshi's own book on each team to win; kalshi_check reads every leg again before a price is asked."""
+    Kalshi's own book on each team to win; kalshi_check reads every leg again before a price is asked.
+    And on every match found on Pinnacle, corners or not, the goals slips (soccer_goal_rows; 12-8)."""
     try:
         import pinnacle
         fv_at = time.time()   # when the fair values were read, here (Pinnacle's); kept on each row for place
@@ -538,8 +643,8 @@ def soccer_candidates(a):
     if not bands:
         raise SystemExit("soccer_corner_correlations.json could not be read: no soccer slip is priced without it")
     seen = SOCCER_SEEN
-    seen.update(leagues=[], corners=0, matched=0, lined=0)
-    out, now = [], time.time()
+    seen.update(leagues=[], matches=0, corners=0, matched=0, lined=0)
+    out, goal_rows, now = [], [], time.time()
 
     def book(m):
         try:
@@ -547,26 +652,30 @@ def soccer_candidates(a):
         except (KeyError, TypeError, ValueError):
             return 0.0, 1.0
     for lg, kx in SOCCER_KX.items():
-        crn = _markets(kx + "TCORNERS")
-        if not crn:
+        gms = _markets(kx + "GAME")
+        if not gms:   # nothing listed in the league: its other series are not read
             continue
+        crn = _markets(kx + "TCORNERS")
         seen["leagues"].append(lg)
         # Novig's markets for the league, for its price on the same slip beside Kalshi's (novig_price;
         # Max, 11-29: add Novig compare). Only the outcome ids are taken: no fair value is read from
         # Novig. If it doesn't answer, the rows carry no Novig price.
         nv = {}      # Novig's event id -> its win, corners and goals markets
         try:
-            for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS"}):
+            for m in novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME", "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS,"
+                                    + scan.SOCCER_GOAL_TYPES}):
                 if len(m.get("outcomes") or []) == 2:
                     nv.setdefault(m["eventId"], []).append(m)
         except Exception:
             nv = {}
         games = {}   # Kalshi's match code -> its teams, kickoff and markets
-        for m in _markets(kx + "GAME"):
+        for m in gms:
             code, tail = m["event_ticker"].split("-", 1)[1], m["ticker"].rsplit("-", 1)[-1]
-            if tail == "TIE":
+            g = games.setdefault(code, {"teams": {}, "win": {}, "crn": {}, "tot": {}, "start": None,
+                                        "btts": None, "spr": {}, "tt": {}, "h1": {}, "ctot": {}, "tie": None})
+            if tail == "TIE":   # the draw (12-8: the draw slips): Yes on "Tie"
+                g["tie"] = m
                 continue
-            g = games.setdefault(code, {"teams": {}, "win": {}, "crn": {}, "tot": {}, "start": None})
             g["teams"][tail], g["win"][tail] = m.get("yes_sub_title") or tail, m
             try:
                 g["start"] = calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S
@@ -587,12 +696,11 @@ def soccer_candidates(a):
                     g["tot"][float(m["floor_strike"])] = m
             except (KeyError, TypeError, ValueError):
                 continue
+        soccer_goal_markets(kx, games)
         for code, g in games.items():
             if len(g["teams"]) != 2 or not g["start"] or g["start"] <= now or (a.before and g["start"] * 1000 >= a.before):
                 continue
-            if not all(g["crn"].get(t) for t in g["teams"]):
-                continue
-            seen["corners"] += 1
+            seen["matches"] += 1
             (k0, n0), (k1, n1) = g["teams"].items()
             found = []
             for pg in pin:
@@ -613,15 +721,6 @@ def soccer_candidates(a):
                 continue
             seen["matched"] += 1
             fav, dog = sorted((k0, k1), key=lambda t: -pg["ml"][side[t]][0])
-
-            def line(t):
-                """The team's Kalshi corners line that Pinnacle prices, nearest 50/50 (Kalshi posts one)."""
-                both = [x for x in g["crn"][t] if (side[t], x) in pg["corners"]]
-                return min(both, key=lambda x: abs(pg["corners"][(side[t], x)]["over"][0] - 0.5)) if both else None
-            fl, dl = line(fav), line(dog)
-            if fl is None or dl is None:
-                continue
-            seen["lined"] += 1
             # The same match on Novig: kickoff and both names against Pinnacle's, one match only.
             nteam, nms = {}, []   # Kalshi's team code -> Novig's id for the team
             hits = []
@@ -648,6 +747,20 @@ def soccer_candidates(a):
                     m = next((m for m in nms if m["marketType"] == "TEAM_TOTAL_CORNERS" and sj and m["outcomes"][0].get("subjectId") == sj
                               and float(m.get("strike") or 0) == x), None)
                 return m["outcomes"][i]["outcomeId"] if m else None
+
+            goal_rows += soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, book)
+            if not all(g["crn"].get(t) for t in g["teams"]):
+                continue
+            seen["corners"] += 1
+
+            def line(t):
+                """The team's Kalshi corners line that Pinnacle prices, nearest 50/50 (Kalshi posts one)."""
+                both = [x for x in g["crn"][t] if (side[t], x) in pg["corners"]]
+                return min(both, key=lambda x: abs(pg["corners"][(side[t], x)]["over"][0] - 0.5)) if both else None
+            fl, dl = line(fav), line(dog)
+            if fl is None or dl is None:
+                continue
+            seen["lined"] += 1
 
             def L(m, yes, stat, way, x, text, sharp, t=None):
                 bid, offer = book(m)
@@ -695,6 +808,7 @@ def soccer_candidates(a):
             dw = win(dog)
             if dw["p"] >= scan.SOCCER_DOG_MIN:
                 out.append(slip("dog", [dw, corners(fav, fl, "over"), corners(dog, dl, "under")]))
+    out += goal_rows   # after the corners slips, as on the Novig board
     return (out[:a.max] if a.max else out), {"generated_at": scan.SOCCER_R.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())}
 
 
@@ -716,7 +830,7 @@ OFF_BOOK = 0.10       # a leg's fair value this far outside Kalshi's own bid and
 
 def kalshi_check(c):
     """Is each leg the market its fair value was read for? A college slip's fair values are Novig's,
-    put on a Kalshi market by matching the two sites' games (cbb_pairs, cfb_candidates), and a wrong
+    put on a Kalshi market by matching the two sites' games (cfb_candidates, CBB too), and a wrong
     match looks like a slip far above fair: 11-29, "USF +6.5" at 56% was No on "Florida St. wins by
     over 6.5", 1 to 15 cents on Kalshi's own book, shown at +361% and bought. So every leg is read off
     Kalshi again: None when each fair value is within OFF_BOOK of that market's own bid and ask (a
@@ -1492,6 +1606,10 @@ def reprice(c, a, read=None, memo=None):
             new = [L["p"] for L in c["legs"]]   # the double-double's leg may now be priced under its market
         elif plain_held:
             held_again(c, a)
+        elif c.get("forced"):   # a threes leg that wins the points leg: priced without it, as on the pass (every book's rule)
+            c["j"] = forced_again(c, old, new)
+            if len(new) == 2:
+                c["devig_r"] = sgp.devig_r(c["j"], *new)
         elif len(new) == 3 and c.get("rs"):   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
         elif len(new) == 3 and c.get("hold") and math.prod(old) > 0:
@@ -1936,7 +2054,7 @@ def main():
     ap.add_argument("--nhl-two", type=float, default=None, help="nhl: a 2+ points leg's fair value is at least this (the high scorers)")
     ap.add_argument("--nhl-max-fair", type=float, default=None, help="nhl: the longest fair value a slip is asked at, American (0: no limit)")
     ap.add_argument("--tri-pts", type=float, default=None, help="nbatri: a player's main points line is at least this")
-    ap.add_argument("--tri-r", type=float, default=None, help="nbatri: each of the three pair r's is at least this")
+    ap.add_argument("--tri-r", type=float, default=None, help="nbatri: each of the three pair r's is at least this (rules.py: -1, any r)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
     ap.add_argument("--kalshi-spread", type=float, default=None, help="widest Kalshi book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--line-r", type=float, default=None, help="nbaline, nflline: smallest |r| between a prop and a game line")
@@ -2006,7 +2124,7 @@ def main():
     def build(b):
         lg = b.league
         return (nhl_all(b) if lg == "nhl" else nfl_candidates(b) if lg == "nfl" else nfltri_candidates(b) if lg == "nfltri" else nflline_candidates(b) if lg == "nflline" else nflq1_candidates(b) if lg == "nflq1"
-                else cbb_candidates(b) if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
+                else cfb_candidates(b, "cbb") if lg == "cbb" else cfb_candidates(b) if lg == "cfb" else soccer_candidates(b) if lg == "soccer" else nbaline_candidates(b) if lg == "nbaline" else nbagame_candidates(b) if lg == "nbagame" else stock_candidates(b) if lg == "nbastk" else candidates(b))
     group = GROUPS.get(a.league)
     if not group:
         a.per, a.max = board_args(a.league).per, board_args(a.league).max
@@ -2149,9 +2267,9 @@ def main():
         c.setdefault("url", f"https://kalshi.com/markets/{game}/game/{game}-{c['event'].lower()}")   # a soccer row has its league's own
     if a.league == "soccer" and not cands and not a.dry:
         n = SOCCER_SEEN
-        raise SystemExit("Nothing listed yet: Kalshi has no open team-corners markets on a match that has not started." if not n.get("corners") else
-                         f"No slip to ask: Kalshi lists team corners on {n['corners']} matches ({', '.join(n['leagues'])}); "
-                         f"{n['matched']} were found on Pinnacle, and it prices Kalshi's corner lines on {n['lined']}.")
+        raise SystemExit("Nothing listed yet: Kalshi has no open soccer match that has not started." if not n.get("matches") else
+                         f"No slip to ask: Kalshi lists {n['matches']} matches ({', '.join(n['leagues'])}); {n['matched']} were found on "
+                         f"Pinnacle; {n['corners']} of those have team corners, and Pinnacle prices Kalshi's corner lines on {n['lined']}.")
     if not cands and SEEN and not a.dry:
         # Its own line on stderr: server.js shows it as the board's error, in place of an empty board with no reason.
         if not SEEN["kalshi"]:   # nothing is broken: the page shows this line plainly, not as a failed scan
@@ -2177,8 +2295,8 @@ def main():
         import collections
         if a.league == "soccer":
             n = SOCCER_SEEN
-            print(f"Kalshi lists team corners on {n['corners']} matches ({', '.join(n['leagues']) or 'no league'}); {n['matched']} found on Pinnacle; "
-                  f"Pinnacle prices Kalshi's corner lines on {n['lined']}")
+            print(f"Kalshi lists {n['matches']} matches ({', '.join(n['leagues']) or 'no league'}); {n['matched']} found on Pinnacle; "
+                  f"{n['corners']} of those with team corners, Pinnacle prices Kalshi's corner lines on {n['lined']}")
         n = collections.Counter(L["src"] for c in cands for L in c["legs"])
         print(f"{len(cands)} slips; legs priced off {dict(n)}, "
               f"{sum(1 for c in cands if c['rough'])} slips with a leg on a book wider than {a.max_spread * 100:g}c")

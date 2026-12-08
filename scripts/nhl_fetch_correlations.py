@@ -29,6 +29,14 @@ and a skater listed twice in one game is taken once.
   python3 scripts/nhl_fetch_correlations.py                        # new games, then rebuild
   python3 scripts/nhl_fetch_correlations.py --no-fetch             # rebuild from the history as it is
 
+Goalies (12-8): MoneyPuck's goalie files (same place, goalies/{season}.zip:
+`ongoal` - `goals` is saves) seed logs["goalies"]; the nightly ESPN pass adds
+each game's goalies (the `goalies` group: saves, shotsAgainst, goalsAgainst).
+build_goalies puts a goalie's saves with the game into
+nhl_line_correlations.json ("goalie", "goalies").
+
+  python3 scripts/nhl_fetch_correlations.py --goalies              # 2025-26 and 2026-27 goalies, then rebuild
+
 Joining the two
 ---------------
 MoneyPuck carries NHL player ids, ESPN its own, so skaters are joined on name
@@ -165,6 +173,10 @@ def load_logs() -> dict:
 def save_logs(logs: dict) -> None:
     for p in logs["players"].values():
         p["games"].sort(key=lambda g: g[D])
+    for g in (logs.get("goalies") or {}).values():
+        g["games"].sort(key=lambda r: r[GV_D])
+    if logs.get("goalies"):
+        logs["goalie_rows"] = "[date, team, opponent, saves, shots against, goals against, ice time (s), source m=MoneyPuck e=ESPN]"
     logs["updated_at"] = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
     logs["rows"] = "[date, team, goals, assists, shots on goal, blocked shots, ice time (s), source m=MoneyPuck e=ESPN]"
     logs["credit"] = "History: MoneyPuck.com. New games: ESPN box scores."
@@ -241,6 +253,88 @@ def moneypuck(logs: dict, seasons: list[int]) -> None:
     logs.setdefault("moneypuck", {})["seasons"] = sorted(set(logs.get("moneypuck", {}).get("seasons", [])) | set(seasons))
     logs["moneypuck"]["through"] = max((g[D] for p in logs["players"].values() for g in p["games"] if g[SRC] == "m"),
                                        default=None)
+
+
+# --- goalies (Max, 12-8: "add goalie saves where it is") ----------------------
+# logs["goalies"][norm(name)] = {"name", "mp_id", "espn_id", "games": [GV rows]}. A row:
+# [date, team, opponent, saves, shots against, goals against, ice time (s), source m/e]. One row a date; MoneyPuck's
+# replaces ESPN's. Saves are shots on goal against less goals against (MoneyPuck's `ongoal` - `goals`; ESPN's SV).
+MP_GOALIES = "https://peter-tanner.com/moneypuck/downloads/seasonPlayersSummary/goalies/{season}.zip"
+GV_D, GV_TM, GV_OPP, GV_SV, GV_SA, GV_GA, GV_TOI, GV_SRC = range(8)
+
+
+def put_goalie(logs: dict, name: str, ids: dict, row: list) -> str:
+    """One goalie game into logs["goalies"], one row a date (MoneyPuck's replaces ESPN's). 'new', 'same' or 'replaced'."""
+    g = logs.setdefault("goalies", {}).setdefault(norm(name), {"name": name, "mp_id": None, "espn_id": None, "games": []})
+    for k, v in ids.items():
+        if v:
+            g[k] = v
+    for i, old in enumerate(g["games"]):
+        if old[GV_D] == row[GV_D]:
+            if row[GV_SRC] == "m" and old[GV_SRC] != "m":
+                g["games"][i] = row
+                return "replaced"
+            return "same"
+    g["games"].append(row)
+    return "new"
+
+
+def moneypuck_goalies(logs: dict, seasons: list[int]) -> None:
+    """MoneyPuck's game-by-game goalie files (situation all, regular season): saves, shots against, goals against."""
+    sess = requests.Session()
+    sess.headers.update({"User-Agent": "mlbsgp-nhl-correlations (personal, non-commercial)"})
+    for season in seasons:
+        url = MP_GOALIES.format(season=season)
+        print(f"MoneyPuck goalies {season}: {url}", file=sys.stderr)
+        r = sess.get(url, timeout=300)
+        r.raise_for_status()
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        name = next(n for n in z.namelist() if n.endswith(".csv"))
+        rows = new = 0
+        with z.open(name) as f:
+            for row in csv.DictReader(io.TextIOWrapper(f, encoding="utf-8")):
+                if row["situation"] != "all" or row["gameId"][4:6] != "02":
+                    continue
+                toi = int(float(row["icetime"]))
+                if toi <= 0:
+                    continue
+                sa, ga = int(float(row["ongoal"])), int(float(row["goals"]))
+                game = [int(row["gameDate"]), TEAM.get(row["playerTeam"], row["playerTeam"]),
+                        TEAM.get(row["opposingTeam"], row["opposingTeam"]), sa - ga, sa, ga, toi, "m"]
+                new += put_goalie(logs, row["name"], {"mp_id": row["playerId"]}, game) == "new"
+                rows += 1
+        print(f"  {rows} goalie-games read, {new} new", file=sys.stderr)
+
+
+def goalie_rows(summary: dict) -> list[dict]:
+    """Every goalie's line in one ESPN summary (the `goalies` group, read by keys): {id, name, team, opp, sv, sa, ga, toi}."""
+    out, teams = [], []
+    for team in (summary.get("boxscore") or {}).get("players") or []:
+        abbr = (team.get("team") or {}).get("abbreviation") or ""
+        teams.append(TEAM.get(abbr, abbr))
+    for team, abbr in zip((summary.get("boxscore") or {}).get("players") or [], teams):
+        opp = next((t for t in teams if t != abbr), "")
+        for grp in team.get("statistics") or []:
+            if grp.get("name") != "goalies":
+                continue
+            keys = grp.get("keys") or []
+            try:
+                ix = {k: keys.index(k) for k in ("saves", "shotsAgainst", "goalsAgainst", "timeOnIce")}
+            except ValueError:
+                continue
+            for a in grp.get("athletes") or []:
+                ath, stats = a.get("athlete") or {}, a.get("stats") or []
+                if len(stats) <= max(ix.values()):
+                    continue
+                toi = seconds(stats[ix["timeOnIce"]])
+                try:
+                    sv, sa, ga = (int(stats[ix[k]]) for k in ("saves", "shotsAgainst", "goalsAgainst"))
+                except ValueError:
+                    continue
+                if toi > 0:
+                    out.append({"id": str(ath.get("id") or ""), "name": ath.get("displayName") or "", "team": abbr,
+                                "opp": opp, "sv": sv, "sa": sa, "ga": ga, "toi": toi})
+    return out
 
 
 # --- ESPN ----------------------------------------------------------------------
@@ -514,6 +608,16 @@ def espn(logs: dict, since: str | None, until: str | None) -> dict:
                 report["same"] += res == "same"
                 if res.startswith("differs"):
                     report["differs"].append(f"{row['name']} {date} ({row['team']}): history vs ESPN, {res[9:]}")
+            for gr in goalie_rows(summary or {}):   # the goalies' saves (12-8)
+                gs = logs.get("goalies") or {}
+                # by ESPN id, else his name, else a goalie last on that team whose name is his with letters missing
+                # (MoneyPuck's files drop accented letters, as with the skaters)
+                gk = (next((k for k, v in gs.items() if gr["id"] and v.get("espn_id") == gr["id"]), None)
+                      or (norm(gr["name"]) if norm(gr["name"]) in gs else None)
+                      or next((k for k, v in gs.items() if v["games"] and v["games"][-1][GV_TM] == gr["team"]
+                               and len(k) >= len(norm(gr["name"])) - 3 and subseq(k, norm(gr["name"]))), None))
+                put_goalie(logs, logs["goalies"][gk]["name"] if gk else gr["name"], {"espn_id": gr["id"]},
+                           [date, gr["team"], gr["opp"], gr["sv"], gr["sa"], gr["ga"], gr["toi"], "e"])
             done.add(eid)
             report["games"] += 1
         # A day is finished once every game on it is read; today never is.
@@ -1210,11 +1314,144 @@ def build_line_pairs(logs: dict) -> list:
     return out
 
 
+# A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). His saves Over a line near his own
+# season's average, with: his team's moneyline (win), the puck line (m15 / p15), the game total (over), his team's
+# goals (tt), the other team's goals (ott), the other team's shots on goal (osog), and an opposing skater's shots on
+# goal Over (sog, by the skater's position and ice time, as the skater rows are). The game he started only (his
+# team's goalie with the most ice time that night): a saves bet is void if he doesn't start.
+GOALIE_REL = (-4, -2, 0, 2, 4)        # his line: his season's average saves + this, to the .5 below
+GOALIE_MIN_STARTS = 15                # starts a goalie needs in the history
+GOALIE_SEASON_MIN = 5                 # starts in a season for that season's games to count (its average is his line)
+GOALIE_EVENTS = [e for e in LINE_EVENTS if e[3] in ("res", "tot", "tt", "ott") and e[0] != "ot"]
+OSOG = (25.5, 27.5, 29.5, 31.5, 33.5)
+
+
+def build_goalies(logs: dict) -> dict:
+    """{"goalie": rows, "goalies": {name key: his name, team, starts, this season's average}}. Each row is one r:
+    the goalie's saves Over his season's average + rel (to the .5 below, so about even money at rel 0) with one
+    outcome, league-wide over every start. As build_lines does, the saves hit and the outcome are each centred on
+    that goalie's season (the outcome's mean over his starts), so a busy team's season of shots can't pass for a
+    same-game correlation, and r is the copula r of the two at the league's rates (tetrachoric). An opposing skater's
+    shots Over is one row per skater who played 10+ minutes against him, by the skater's position and ice-time third
+    (the thirds of build_lines), each centred on that skater's season."""
+    scores, periods = logs.get("scores") or {}, logs.get("periods") or {}
+    starts: dict = {}   # (date, team) -> the row of his team's goalie with the most ice time
+    for key, g in (logs.get("goalies") or {}).items():
+        for r in g["games"]:
+            k = (r[GV_D], r[GV_TM])
+            if k not in starts or r[GV_TOI] > starts[k][1][GV_TOI]:
+                starts[k] = (key, r)
+    team_sa: dict = {}
+    for g in (logs.get("goalies") or {}).values():
+        for r in g["games"]:
+            team_sa[(r[GV_D], r[GV_TM])] = team_sa.get((r[GV_D], r[GV_TM]), 0) + r[GV_SA]
+    # the skaters' roles, as build_lines cuts them: position, then thirds by average ice time (games of 10+ minutes)
+    roles: dict = {"F": [], "D": []}
+    for key, p in logs["players"].items():
+        gs = [g for g in p["games"] if g[TOI] >= MIN_TOI and scores.get(str(g[D]), {}).get(g[TM]) and periods.get(str(g[D]), {}).get(g[TM])]
+        if len(gs) >= LINE_MIN_GAMES:
+            roles[p["grp"]].append((sum(g[TOI] for g in gs) / len(gs) / 60, key))
+    role_of, bins = {}, []
+    for grp, members in roles.items():
+        members.sort()
+        for b in range(LINE_BINS):
+            part = members[b * len(members) // LINE_BINS:(b + 1) * len(members) // LINE_BINS]
+            if not part:
+                continue
+            lo = part[0][0] if b else 0.0
+            hi = members[(b + 1) * len(members) // LINE_BINS][0] if b < LINE_BINS - 1 else None
+            bins.append((grp, lo, hi))
+            for _, key in part:
+                role_of[key] = len(bins) - 1
+    skaters_on: dict = {}   # (date, team) -> [(skater key, sog)]
+    for key, p in logs["players"].items():
+        if key in role_of:
+            for g in p["games"]:
+                if g[TOI] >= MIN_TOI:
+                    skaters_on.setdefault((g[D], g[TM]), []).append((key, g[S]))
+    # each goalie's starts, by season, with the game's outcome
+    mine: dict = {}
+    for (date, team), (key, r) in starts.items():
+        sc, pr = scores.get(str(date), {}).get(team), periods.get(str(date), {}).get(team)
+        if not sc or not pr:
+            continue
+        mine.setdefault((key, season_of(date)), []).append((r, sc, pr))
+    total = {}
+    for (key, _), gs in mine.items():
+        total[key] = total.get(key, 0) + len(gs)
+    cols: dict = {}       # (rel, event, strike) -> [hits a, hits b, centred co-sum, n]
+    scol: dict = {}       # (rel, role bin, sog line) -> the same
+    sog_hits: dict = {}   # (skater, season, line) -> his rate that season, for centring
+    for key, p in logs["players"].items():
+        if key not in role_of:
+            continue
+        by: dict = {}
+        for g in p["games"]:
+            if g[TOI] >= MIN_TOI:
+                by.setdefault(season_of(g[D]), []).append(g[S])
+        for yr, v in by.items():
+            v = np.array(v)
+            for ln in LINE_STATS["sog"]:
+                sog_hits[(key, yr, ln)] = float((v > ln).mean())
+    for (key, yr), gs in mine.items():
+        if total[key] < GOALIE_MIN_STARTS or len(gs) < GOALIE_SEASON_MIN:
+            continue
+        sv = np.array([r[GV_SV] for r, _, _ in gs], dtype=float)
+        mu = sv.mean()
+        f = np.array([sc[0] for _, sc, _ in gs]); a = np.array([sc[1] for _, sc, _ in gs])
+        pf = np.array([[pr[k][0] for k in range(3)] for _, _, pr in gs]); pa = np.array([[pr[k][1] for k in range(3)] for _, _, pr in gs])
+        x = np.array([pr[3] for _, _, pr in gs])
+        osa = np.array([team_sa.get((r[GV_D], r[GV_TM]), r[GV_SA]) for r, _, _ in gs])
+        evs = {(n, L): fn(f, a, pf, pa, x).astype(float) for n, L, fn, _ in GOALIE_EVENTS}
+        evs.update({("osog", L): (osa > L).astype(float) for L in OSOG})
+        for d in GOALIE_REL:
+            line = math.floor(mu + d) + 0.5
+            hit = (sv > line).astype(float)
+            ch = hit - hit.mean()
+            for ek, ev in evs.items():
+                c = cols.setdefault((d, *ek), [0.0, 0.0, 0.0, 0])
+                c[0] += hit.sum(); c[1] += ev.sum(); c[2] += float((ch * (ev - ev.mean())).sum()); c[3] += len(gs)
+            # opposing skaters: each skater-game against him, his hit centred on his season
+            for i, (r, _, _) in enumerate(gs):
+                for sk, sog in skaters_on.get((r[GV_D], r[GV_OPP]), []):
+                    for ln in LINE_STATS["sog"]:
+                        rate = sog_hits.get((sk, season_of(r[GV_D]), ln))
+                        if rate is None:
+                            continue
+                        h = float(sog > ln)
+                        c = scol.setdefault((d, role_of[sk], ln), [0.0, 0.0, 0.0, 0])
+                        c[0] += hit[i]; c[1] += h; c[2] += ch[i] * (h - rate); c[3] += 1
+    rows = []
+    for (d, ev, L), (h1, h2, cov, n) in sorted(cols.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2] or 0)):
+        p1, p2 = h1 / n, h2 / n
+        if 0.03 <= p1 <= 0.97 and 0.03 <= p2 <= 0.97:
+            r = float(tetrachoric([p1], [p2], [p1 * p2 + cov / n])[0])
+            rows.append({"rel": d, "ev": ev, "strike": L, "r": round(r, 4), "n": n, "p_sv": round(p1, 3), "p_ev": round(p2, 3)})
+    for (d, b, ln), (h1, h2, cov, n) in sorted(scol.items()):
+        p1, p2 = h1 / n, h2 / n
+        if 0.03 <= p1 <= 0.97 and 0.03 <= p2 <= 0.97:
+            grp, lo, hi = bins[b]
+            r = float(tetrachoric([p1], [p2], [p1 * p2 + cov / n])[0])
+            rows.append({"rel": d, "ev": "sog", "grp": grp, "min": round(lo, 2), "max": None if hi is None else round(hi, 2),
+                         "strike": ln, "r": round(r, 4), "n": n, "p_sv": round(p1, 3), "p_ev": round(p2, 3)})
+    this = max((yr for _, yr in mine), default=None)
+    who = {}
+    for key, g in (logs.get("goalies") or {}).items():
+        if total.get(key, 0) < GOALIE_MIN_STARTS or not g["games"]:
+            continue
+        cur = [r for (k, yr), gs in mine.items() if k == key and yr == this for r, _, _ in gs]
+        who[key] = {"name": g["name"], "team": g["games"][-1][GV_TM], "starts": total[key],
+                    "sv_mean": round(sum(r[GV_SV] for r in cur) / len(cur), 2) if cur else None}
+    return {"goalie": rows, "goalies": who}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--moneypuck", type=int, nargs="*", default=None, metavar="SEASON",
                     help="load MoneyPuck's season files into the history (default seasons: 2025 2026) "
                          "instead of reading ESPN")
+    ap.add_argument("--goalies", type=int, nargs="*", default=None, metavar="SEASON",
+                    help="load MoneyPuck's goalie files (saves) into the history (default seasons: 2025 2026), then rebuild")
     ap.add_argument("--no-fetch", action="store_true", help="rebuild the correlations from the history as it is")
     ap.add_argument("--since", help="ESPN: first date to read, YYYYMMDD (default: two days before the last day read)")
     ap.add_argument("--until", help="ESPN: last date to read, YYYYMMDD (default: today)")
@@ -1230,8 +1467,10 @@ def main() -> None:
                 for g in p["games"][-25:]:
                     print(f"  {g[D]} {g[TM]:<4} G {g[G]} A {g[A]} SOG {g[S]} BLK {g[B]} TOI {g[TOI] // 60}:{g[TOI] % 60:02d} {g[SRC]}")
         return
-    if a.moneypuck is not None:
-        moneypuck(logs, a.moneypuck or [2025, 2026])
+    if a.moneypuck is not None or a.goalies is not None:
+        if a.moneypuck is not None:
+            moneypuck(logs, a.moneypuck or [2025, 2026])
+        moneypuck_goalies(logs, a.goalies or a.moneypuck or [2025, 2026])
         save_logs(logs)
     elif not a.no_fetch:
         rep = espn(logs, a.since, a.until)
@@ -1246,7 +1485,13 @@ def main() -> None:
     out = build(logs)
     write_json(OUT, out, separators=(",", ":"))
     lines = build_lines(logs)
+    lines.update(build_goalies(logs))   # a goalie's saves with the game (12-8)
     write_json(LINE_OUT, lines, separators=(",", ":"))
+    sv = {(e["ev"], e["strike"]): e["r"] for e in lines["goalie"] if e["rel"] == 0 and "grp" not in e}
+    print(f"NHL goalies: {len(lines['goalies'])} with {GOALIE_MIN_STARTS}+ starts; saves Over (his average) with: "
+          + "  ".join(f"{ev}{'' if L is None else ' ' + format(L, 'g')} {sv[(ev, L)]:+.2f}" for ev, L in
+                      (("win", None), ("p15", None), ("m15", None), ("over", 5.5), ("over", 6.5), ("tt", 2.5), ("ott", 2.5),
+                       ("ott", 3.5), ("osog", 29.5)) if (ev, L) in sv))
     print(f"NHL game lines: {len(lines['game'])} role r's, {len(lines['lines'])} line pairs")
     show = {("win", None, "over", 5.5), ("m15", None, "over", 5.5), ("tt", 2.5, "over", 5.5), ("win", None, "tt", 2.5),
             ("tt", 2.5, "ott", 2.5), ("win", None, "p1win", None), ("over", 5.5, "p1over", 1.5), ("win", None, "ott", 2.5)}
@@ -1258,8 +1503,8 @@ def main() -> None:
         print(f"  {grp}, most ice time, 1+ point: " + "  ".join(
             f"{e['ev']}{'' if e['strike'] is None else ' ' + format(e['strike'], 'g')} {e['r']:+.2f}" for e in top))
     this = season_of(out["through"])
-    SH = shift_shares(logs, this, fetch=not a.no_fetch and a.moneypuck is None)
-    if not a.no_fetch and a.moneypuck is None:
+    SH = shift_shares(logs, this, fetch=not a.no_fetch and a.moneypuck is None and a.goalies is None)
+    if not a.no_fetch and a.moneypuck is None and a.goalies is None:
         write_json(SHIFTS, SH, separators=(",", ":"))
     mates = build_teammates(logs, this, SH)
     write_json(MATE_OUT, mates, separators=(",", ":"))

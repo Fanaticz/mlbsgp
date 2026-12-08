@@ -39,7 +39,7 @@ import sys
 
 BOOKS = ("novig", "kalshi", "polymarket", "prophetx")
 SPORTS = ("nba", "nfl", "nhl", "cbb", "cfb", "soccer")
-SERVES = {"novig": SPORTS, "kalshi": SPORTS, "polymarket": ("nba", "nfl", "cbb", "cfb"), "prophetx": ("nba", "nfl", "nhl", "cbb", "cfb")}
+SERVES = {"novig": SPORTS, "kalshi": SPORTS, "polymarket": ("nba", "nfl", "cbb", "cfb"), "prophetx": SPORTS}
 
 RULES = {
     "all": {
@@ -58,7 +58,9 @@ RULES = {
         "pr_r": 0.25,        # Novig NBA: the main Points + Rebounds slip ("Kalshi NBA's bar" when it came, 11-19)
         "stock_r": 0.15,     # Steals + Blocks
         "tri_pts": 19.5,     # NBA 3-Leg: his main points line is at least this
-        "tri_r": 0.03,       # NBA 3-Leg: each of the three pair r's is at least this
+        "tri_r": -1.0,       # NBA three legs: each of the three pair r's is at least this (-1: any r, a negative one too).
+                             # Novig's since 11-12; every book's since 12-8 (Max: "add that everywhere (3s)"; the
+                             # exchanges' 3-Leg board asked 0.03)
         "versus_r": 0.15,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
         "int_r": 0.15,       # NFL: a QB's interceptions with his other props (scan_kalshi.INT_MIN_R; the same)
         # The longest fair value a slip is asked at, American (0: no limit)
@@ -120,11 +122,13 @@ RULES = {
                              # of 50% (a moneyline: any). Was the literal 0.13 in both, 12-8
         "pair_cut": 0,       # a player's two stats (builds.nba_pairs): 1, no points + assists or rebounds + assists, and points +
                              # rebounds for big men only (Max's cuts on Novig, 11-10); 0, every pair at --min-r
-        "threes_forced": 1,  # Points + Threes, and three legs with both (builds.nba_pts_threes, nba_trios): 1, a threes leg
+        "threes_forced": 0,  # Points + Threes, and three legs with both (builds.nba_pts_threes, nba_trios): 1, a threes leg
                              # that forces the points leg (k threes are 3k points) is one leg, not two: not asked; 0, asked,
-                             # priced as the legs without the points leg
-        "tri_need_pts": 1,   # NBA three legs (builds.nba_trios): 1, points is one of the three (rebounds, assists and threes
-                             # without it lift about 1.2 over unrelated legs, 11-21); 0, any three of the four
+                             # priced as the legs without the points leg. 0 on every book since 12-8 (Max: "add that
+                             # everywhere (3s)"; Novig's was 0, the others' 1)
+        "tri_need_pts": 0,   # NBA three legs (builds.nba_trios): 1, points is one of the three (rebounds, assists and threes
+                             # without it lift about 1.2 over unrelated legs, 11-21); 0, any three of the four. 0 on every
+                             # book since 12-8 (Max: "update everything else"; Novig's was 0, the exchanges' 1)
         "dd_other": 0.10,    # the lowest double-double market his 10+ points, rebounds or assists are held to (builds.DD_OTHER_MIN;
                              # every NBA board's hold, Novig's dd_hold too): under it a cent is a tenth of the price
         "star_pts": 26.5,    # Novig NBA --scope all: three of his own main lines for anyone whose points line is this or more
@@ -151,6 +155,10 @@ RULES = {
         "soccer_dog_min": 0.26,  # soccer: the mirror slip only where the underdog is at least this to win, about +285 (Max, 11-20)
         "soccer_spread": 0.08,   # soccer: a three-way moneyline book is read only this wide or tighter (scan.soccer_candidates: the
                                  # favourite and underdog, and the mirror slip's underdog). Was the literal 0.08 there, 12-8
+        "soccer_off_book": 0.10,   # soccer on ProphetX: a match is taken only where Pinnacle's three-way price for each team is
+                                   # within this of ProphetX's own book on that team to win (90 minutes). A wrong match, or a
+                                   # market that is not the 90-minute result, is left out. Kalshi's soccer match holds Pinnacle's
+                                   # price to its book by the same 0.10 (scan_kalshi.OFF_BOOK, which also holds every Kalshi leg)
     },
     "nba": {
         "min_r": 0.15,       # NBA pairs (Max, 12-7: "do it"; 0.25 until then)
@@ -183,18 +191,9 @@ OVERRIDES = [
      "Max's cuts on Novig's NBA board (11-10): \"no Points + Assists or Rebounds + Assists, and Points + Rebounds only for "
      "big men. None has paid in any test.\" The exchanges' pairs came later (Kalshi 11-18, every pair at its --min-r) "
      "and were never cut."),
-    ("novig", "nba", None, "threes_forced", 0,
-     "UNEXPLAINED: Novig asks Points + Threes, and a star's three legs, where the threes leg forces the points leg "
-     "(priced as the threes leg alone, or the other two legs); Kalshi, Polymarket and ProphetX leave it out (\"one "
-     "leg, not two\"). No reason is given for the two."),
-    ("novig", "nba", None, "tri_need_pts", 0,
-     "UNEXPLAINED: Novig's star three legs (scan.STARS and --star-pts, 11-12) are every three of points, rebounds, "
-     "assists and threes; the exchanges' 3-Leg board (11-21) always has points in it (rebounds + assists + threes: lift "
-     "about 1.2). No reason is given for Novig's keeping the fourth."),
-    ("novig", "nba", None, "tri_r", -1.0,
-     "UNEXPLAINED: Novig's star three legs ask any pair r (-1: no floor, a negative r too); the exchanges' 3-Leg board "
-     "asks each of the three r's at 0.03 or more (--tri-r). No reason is given for the two. (Novig's other three legs, "
-     "scan.triples, a third leg on its best priced pairs, are its own build: each added r 0 or more.)"),
+    # (Novig's threes_forced 0, tri_need_pts 0 and tri_r -1, UNEXPLAINED until 12-8, are every book's since: Max, "add that
+    # everywhere (3s), update everything else". Novig's other three legs, scan.triples, a third leg on its best priced
+    # pairs, are its own build: each added r 0 or more.)
     # (How many slips: no override since 12-8. Novig's per 3, its NHL Lines' 4, its Steals + Blocks' 2 and its NBA Team
     # board's game_per_leg 1 went with the caps; its tri_forced 0, line_each_kind 0 and line_zero_r 1, the three
     # UNEXPLAINED ones, became one value on every book: see each rule above.)
@@ -214,7 +213,7 @@ SHOWN = {
             "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),
     "cbb": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "alt_gate"),
     "cfb": ("game_r", "too_good", "max_spread", "dog_min", "cfb_max_fair"),
-    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min", "soccer_spread"),
+    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min", "soccer_spread", "soccer_off_book"),
 }
 
 # Rules only Novig's scanner has (its Ladder boards, its gates and three-leg extension): the other books have no code for
@@ -230,15 +229,19 @@ ABSENT = [
                                 "its Points + Rebounds slip has pr_leg."),
     ("novig", "nhl", "per_pair", "Novig NHL has no per-pair count (the per-skater one, --per, is 0 since 12-8); Kalshi's own "
                                  "r, line share, 15 games, 2+ points at 25% and +1000 apply there since 12-8."),
-    ("prophetx", "nba", "per", "ProphetX NBA's own candidates have no slips-a-player count (none on any book since 12-8)."),
-    ("prophetx", "nba", "line_minutes", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
-    ("prophetx", "nba", "near_even", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
-    ("prophetx", "nba", "line_zero_r", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
-    ("prophetx", "nba", "tri_need_pts", "ProphetX NBA has no three-leg slips (builds.nba_trios runs on Novig's and the exchanges' boards)."),
+    ("prophetx", "nba", "per", "ProphetX NBA's own candidates have no slips-a-player count (none on any book since 12-8; its "
+                               "shared builds, 12-8, read per 0 as every book's)."),
+    ("novig", "nba", "tri_r", "Novig's NBA three legs have no tri_r floor: scan.triples (a third leg on its best priced pairs) asks "
+                              "any pair r of 0 or more, scan.star_triples any r. A different builder from the exchanges' "
+                              "(builds.candidates --league nbatri), left so on 12-8: it is driven by Novig's own quotes."),
     ("prophetx", "nhl", "line_each_kind", "ProphetX NHL has no skater + game line slips (its NHL game lines are two of a game's own)."),
+    ("prophetx", "soccer", "soccer_dog_min", "ProphetX soccer has no underdog slip: the goals slips on the markets it lists, and the draw with Under 2.5 (12-8)."),
+    ("prophetx", "soccer", "soccer_spread", "ProphetX soccer reads no Novig win book: ProphetX's own is held to Pinnacle's by soccer_off_book."),
+    ("novig", "soccer", "soccer_off_book", "Novig's soccer match is pinnacle.match's: its three-way price within pinnacle.ML_GAP of Novig's book."),
+    ("kalshi", "soccer", "soccer_off_book", "Kalshi's soccer match is held to its book by scan_kalshi.OFF_BOOK (0.10), which holds every Kalshi leg too."),
 ] + [(b, s, k, "Novig's scanner alone has this rule (scan.py).") for s, k in NOVIG_ONLY for b in BOOKS if b != "novig" and s in SERVES[b]] \
-  + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's and Polymarket's nflq1 only).")
-     for b in ("novig", "prophetx") for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
+  + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's, Polymarket's and ProphetX's nflq1 only; 12-8: ProphetX's in its NFL board).")
+     for b in ("novig",) for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
 
 
 # How much each book asks a pass (Max, 12-8: "I want as many slips as possible on every board. I like more.", and to the
@@ -268,6 +271,9 @@ BUDGETS = {
     "PX_NBA_PASS_MIN": 10,
     "PX_NFL_PASS_MIN": 15,
     "PX_NHL_PASS_MIN": 5,
+    # Soccer (12-8): up to eight slips a match (the goals slips on the markets ProphetX lists, and the draw with Under
+    # 2.5), matches in the next 48 hours: a busy weekend is 40 matches, some 300 slips, so NHL's five minutes, best first.
+    "PX_SOCCER_PASS_MIN": 5,
 }
 
 

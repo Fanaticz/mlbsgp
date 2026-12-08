@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""College basketball's slips (12-8; Max: "add what you can.", then "ONE builder"): the shapes the Novig CBB board asks
+have a measured r, and every book's CBB board is that board's builder (builds.cfb_candidates with sport "cbb") on the
+book's own college basketball lines (BOOK.cbb_games: Kalshi's CBB_SERIES, Polymarket's CBB_LINES, ProphetX's
+px_cbb_games). Kalshi's and Polymarket's own CBB builder (cbb_candidates, cbb_more) is gone.
+
+  python3 scripts/cbb_lines_check.py     # last line: ALL CBB LINES CHECKS PASS
+
+No network and no key. The slips themselves (every leg, line and fair value off a made-up game) are in
+builders_snapshot_check.py's golden file; this checks the wiring around them."""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
+import builds  # noqa: E402
+import scan  # noqa: E402
+import scan_kalshi as K  # noqa: E402
+from book import Book  # noqa: E402
+
+FAILS = []
+
+
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what)
+    if not ok:
+        FAILS.append(what)
+
+
+# every shape the CBB board names has an r in the data (scan.cfb_candidates' measured_r; a shape not in it would
+# fall back to the two-score model's r)
+src = open(os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv", "scan.py")).read()
+part = src[src.index('if board["pin"]:\n            # College basketball, 12-8'):]
+part = part[:part.index("def row(")]
+import re  # noqa: E402
+asked = set(re.findall(r'"((?:fav|dog|1h)_[a-z0-9_]+\+[a-z_]+)"', part))
+data = json.load(open(os.path.join(ROOT, "public", "data", "cbb_line_correlations.json")))
+fix = json.load(open(os.path.join(HERE, "fixtures", "builders", "cbb_lines.json")))
+check(len(asked) == 9, f"the board's 12-8 shapes read off scan.py: {len(asked)} ({', '.join(sorted(asked))})")
+for s in sorted(asked):
+    check(scan.cbb_r(data, s, 10.0) is not None, f"{s}: measured in cbb_line_correlations.json")
+    check(s in fix["shapes"], f"{s}: in the builders snapshot's frozen copy")
+check(abs(scan.cbb_r(data, "dog_ml+under", 10.0)["r"]) < 0.05, "the underdog's moneyline with the Under is about unrelated (not asked)")
+check(scan.cbb_r(data, "dog_ml+dog_tt_over", 10.0)["r"] > 0.4, "the underdog's moneyline with his team total Over is related (asked)")
+check(0.40 < data.get("first_half_share", 0) < 0.55, f"the first half's share of the points: {data.get('first_half_share')}")
+
+# Kalshi's series: every kind cfb_candidates' leg test (listed / on) reads
+check(set(K.CBB_SERIES.values()) == set(K.CFB_SERIES.values()), "Kalshi's CBB series read every kind the CFB ones do")
+check(all(s.startswith("KXNCAAMB") for s in K.CBB_SERIES), "every CBB series is men's college basketball")
+
+# One builder (12-8): cbb_candidates, cbb_pairs, cbb_more and CBB_OWN are gone, and no hook but cbb_games reads CBB
+for name in ("cbb_candidates", "cbb_pairs", "cbb_more", "CBB_OWN", "CBB_OTHER"):
+    check(not hasattr(builds, name), f"builds.{name} is gone")
+import book  # noqa: E402
+check("cbb_games" in book.HOOKS and "cbb_lines" not in book.HOOKS, "one CBB hook: cbb_games (cbb_lines folded into it)")
+SK = os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv")
+k_src, pm_src, px_src = (open(os.path.join(SK, f)).read() for f in ("scan_kalshi.py", "scan_polymarket.py", "scan_prophetx.py"))
+check('cfb_candidates(b, "cbb") if lg == "cbb"' in k_src, "Kalshi's CBB board: cfb_candidates with sport \"cbb\"")
+check('"cbb": lambda b: K.cfb_candidates(b, "cbb")' in pm_src, "Polymarket's CBB board: the same builder")
+check('cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")' in px_src and 'cbb_games=px_cbb_games' in px_src,
+      "ProphetX's CBB board: the same builder, on px_cbb_games")
+
+# Kalshi's college basketball lines: cfb_games' read on CBB_SERIES (the winner, spreads, totals, team totals, first half)
+seen = []
+real_markets = K._markets
+K._markets = lambda series: seen.append(series) or []
+try:
+    check(K.cbb_games(argparse.Namespace(before=None)) == {} and seen == list(K.CBB_SERIES), f"Kalshi's cbb_games reads CBB_SERIES: {seen}")
+finally:
+    K._markets = real_markets
+
+# cfb_candidates with sport "cbb" reads the book's cbb_games (never cfb_games) and asks the Novig CBB board's builder
+# (scan.cfb_candidates --league cbb, no moved lines); with sport "cfb", cfb_games
+got = {}
+
+
+def fake_scan(b, listed):
+    got.update(league=b.league, alts=b.alts, max=b.max)
+    return [], {}
+
+
+real = scan.cfb_candidates
+builds.scan.cfb_candidates = fake_scan
+a = argparse.Namespace(before=None, max_spread=0.05, max=0)
+try:
+    for bk in ("kalshi", "polymarket", "prophetx"):
+        read = []
+        K.use(Book(bk, cbb_games=lambda a_: read.append("cbb") or {}, cfb_games=lambda a_: read.append("cfb") or {}))
+        got.clear()
+        builds.cfb_candidates(a, "cbb")
+        check(read == ["cbb"] and got == {"league": "cbb", "alts": False, "max": 0},
+              f"{bk}: the CBB board reads cbb_games and asks the Novig CBB board's slips, no moved lines ({read}, {got})")
+        read.clear()
+        builds.cfb_candidates(a)
+        check(read == ["cfb"], f"{bk}: the CFB board still reads cfb_games ({read})")
+finally:
+    builds.scan.cfb_candidates = real
+    K.use(Book("kalshi"))
+
+print("ALL CBB LINES CHECKS PASS" if not FAILS else f"{len(FAILS)} CBB LINES CHECK(S) FAILED")
+sys.exit(1 if FAILS else 0)

@@ -1,5 +1,505 @@
 # Changes
 
+## 2026-12-08 session (ProphetX soccer board; the draw and the not-to-win corners slips on Novig, Kalshi and ProphetX)
+
+(Max, 12-8: "lets add Soccer to main tab. all books that have it. might have to write a PX script." and
+"lets just do kalshi, px and novig. no poly right now"; on the two builds the soccer study found: "add both")
+
+**ProphetX Soccer (`pxsoccer`).** `scan_prophetx.soccer_candidates` runs the shared `scan.soccer_goal_slips` with
+ProphetX's own `find()`, as Novig and Kalshi do. ProphetX lists the 90-minute winner and draw (Yes / No), total goals
+1.5 to 4.5 and both teams to score; no team totals, first half, -1.5 or corners. So eight slips a match: the favourite
+to win + Over 2.5 or 3.5, not to win + Under 2.5, BTTS + Over 2.5 or 3.5, BTTS No + Under 2.5, the favourite + BTTS
+No, the draw + Under 2.5. Every leg's fair value is Pinnacle's. A match is taken only where Pinnacle's price on each
+team is within `soccer_off_book` (0.10, `rules.py`) of ProphetX's own book; the draw the same. Legs carry Novig's
+outcome ids (`scan_kalshi.soccer_nv_id`), so one slip on the three books is one line on Compare. The 2-way moneyline
+is not read: a draw voids it.
+- `server.js`: `NV_BOARD_DEFS.pxsoccer`, `NV_BEST.soccer.prophetx`, `NV_CYCLE_MARKETS`, `NV_AUTO_SPORTS`,
+  `nvExportBoard`. `rules.py`: ProphetX serves soccer, `PX_SOCCER_PASS_MIN` 5.
+- `public/nba_scan.html` (the tab and kinds), `best.html`, `open_bets.html`, `bet_review.html`, `utils/boardnames.js`.
+
+**The draw + Under 2.5** (`dr_u25` in `scan.SOCCER_GOAL_SHAPES`): Novig (`MONEYLINE_3_WAY_DRAW` added to the catalog
+ask), Kalshi (the TIE market, kept now; Yes) and ProphetX. `pinnacle.board` keeps the draw's no-vig price.
+
+**Three and four legs with corners** (`scan.SOCCER_GOAL_MULTI`), on Novig and Kalshi where they list team corners:
+- `fnc`: the favourite not to win + his corners Over + the underdog's corners Under.
+- `fnc_u25`: the same with Under 2.5.
+- `dr_u25_fo`: the draw + Under 2.5 + the favourite's corners Over.
+The joint is the copula's at each pair's r (`price.tri_joint`, `quad_joint`) times the band's fitted scale, as the
+corners slips are priced. ProphetX has no corners, so it asks none of these.
+
+**The r's.** `scripts/soccer_corner_correlations.py --goals` now measures the new pairs. It rewrote
+`public/data/soccer_goal_correlations.json` with 75 keys added and no existing number changed. Draw + Under 2.5 is
+r .52 / .49 / .47 / .53 by strength of favourite. On a 47% favourite the lifts are 1.26 (`fnc`), 1.49 (`fnc_u25`),
+1.53 (`dr_u25`), 1.58 (`dr_u25_fo`). Soccer has no max-fair cap on any book, so none of these is cut.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`
+(with a ProphetX soccer case), `builders_snapshot_check.py` (additions only: kalshi:soccer 21 to 25, novig:soccer 30
+to 34, prophetx:soccer new with 8; `--update` once), `rules_check.py`, `slip_rank_check.py`, `soccer_goals_check.py`
+(extended), `cbb_lines_check.py`, `nba_astpts_check.py`, `nba_q1_check.py`, `nhl_saves_check.py`,
+`px_builds_check.py`, `px_partner_check.py`, `px_list_check.py`, `kalshi_shard_check.py`, `books_ladder_check.py`,
+`books_cache_check.py`, `requote_price_only_check.py`, `nba_feed_check.py`, `nba_unders_check.py`,
+`leg_fair_check.py`, `book_lists_check.py`, `leg_refresh_check.py`, `poly_held_check.py`, `poly_week_check.py`,
+`line_key_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`, `nhl_tonight_check.py`, `nba_builds.py --check`;
+`soccer_compare_e2e.js` (three columns, one line across the three books, the draw slip and `fnc` joined),
+`kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `compare_switch_check.js`, `compare_unders_check.js`, `box_stack_check.js`,
+`novig_alerts_check.js`, `bet_books_e2e.js`, `tab_line_cards_check.js`, `nfl_compare_e2e.js`, `flag_carry_check.js`.
+All pass. A dry run with no key off the public lists priced 56 slips on 7 ProphetX matches; no quote was asked.
+
+**Not checked:** no quote on any book. Whether ProphetX's makers price these parlays, and whether Kalshi and Novig
+take a draw or a not-to-win leg with corners: if not, the slip gets no price. ProphetX's BTTS and Novig's draw
+settling at 90 minutes is not stated in their data. ProphetX's keyed market read: if its names differ from the public
+list's, the board asks nothing. ProphetX files some Europa matches under its Champions League list, so a row's league
+label can be off. An empty ProphetX book passes the Pinnacle check (the names and kickoff still have to match).
+
+## 2026-12-08 session (college basketball on one builder on all four books; Novig's three NBA rules on every book)
+
+(Max, 12-8: "1) update it. ONE builder 2) add that everywhere (3s), update everything else")
+
+**One college basketball builder.** Kalshi and Polymarket had their own (`builds.cbb_candidates`, `cbb_pairs`,
+`cbb_more`, `CBB_OWN`, `CBB_OTHER`, `_same`). They are gone. Every book's college basketball slips now come from
+`builds.cfb_candidates(a, "cbb")`, the builder Novig and ProphetX already ran, off one hook, `cbb_games` (`book.py`).
+- `scan_kalshi.py`: the reader of the CBB series is `cbb_games` (was `cbb_lines`); `CBB_SERIES` is kept.
+- `scan_polymarket.py`: `CBB_LINES` (winner, spread, total, team total, first half) and `cfb_rows(a, "cbb")`.
+- `scan_prophetx.py`, `scan.py`: the same hook name.
+- What a pass asks, on the made-up slate: Kalshi 15 slips a game as before, 2 of them different. The old builder
+  paired the favourite with the Under and the underdog with the Over; the one builder pairs favourite + Over and
+  underdog + Under, as Novig and ProphetX always did. Polymarket goes from 2 slips a game to 15.
+- A failed read of one Kalshi CBB series now fails the CBB pass, as it does on college football.
+
+**Novig's three NBA rules, everywhere.** `rules.py`: `tri_r` -1.0, `threes_forced` 0, `tri_need_pts` 0 for every
+book, so Novig's three overrides marked UNEXPLAINED are gone (5 overrides left, none UNEXPLAINED). Kalshi,
+Polymarket and ProphetX now ask the three-leg slips Novig asked: any r, a forced Threes leg, no Points leg needed.
+- `builds.row_of` / `tri_row` mark a forced row and price it as the legs that matter; `book_util.forced_again`
+  prices it again the same way, and `scan.refair` uses it.
+- Counts on the made-up slate: kalshi:nbatri 18 to 30, kalshi:nbaall 534 to 546, polymarket:nbatri 4 to 8,
+  polymarket:nbaall 323 to 327, prophetx:nba 505 to 522. Additions only on the NBA boards.
+- `nba_builds.py`, `docs/nba_builds_plan.md`, `public/nba_scan.html` (board titles), `CLAUDE.md` (the checks table).
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`; `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (golden 5,450 to 5,512 slips, `--update` once, the differences read), `rules_check.py`,
+`slip_rank_check.py`, `cbb_lines_check.py`, `nba_astpts_check.py`, `nba_q1_check.py`, `nhl_saves_check.py`,
+`px_builds_check.py`, `px_partner_check.py`, `soccer_goals_check.py`, `kalshi_shard_check.py`,
+`books_ladder_check.py`, `books_cache_check.py`, `requote_price_only_check.py`, `nba_feed_check.py`,
+`nba_unders_check.py`, `leg_fair_check.py`, `book_lists_check.py`, `leg_refresh_check.py`, `poly_held_check.py`,
+`poly_week_check.py`, `px_list_check.py`, `line_key_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`,
+`nhl_tonight_check.py`, `nba_builds.py --check`; `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`poly_adopt_e2e.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`compare_switch_check.js`, `compare_unders_check.js`, `box_stack_check.js`, `novig_alerts_check.js`,
+`bet_books_e2e.js`, `tab_line_cards_check.js`, `soccer_compare_e2e.js`, `nfl_compare_e2e.js`,
+`flag_carry_check.js`. All pass.
+
+**Not checked:** no live book. Polymarket's college team totals and first halves: whether it lists them and under
+what names is unverified; a line it does not list makes no slip. Polymarket's CBB slips now count against the
+3,000 new combos a week; cutting `CBB_LINES` to winner, spread and total would hold that back. Kalshi's wording
+for the new CBB kinds. `legFair.js` `moveJoint` and `forced_again` may differ on a forced three-leg row between
+the minute refresh and a pass.
+
+## 2026-12-08 session (the review of the six combo additions: three fixes)
+
+One review read the six additions together (wrong sides, wrong r signs, fair values, Polymarket kept off, a failure
+that kills a pass, the daily data job). It found no wrong price. Three fixes:
+- `builds.nbagame_candidates`: a 1Q spread's No (the other team getting the points) is now filed as that team's cover,
+  as the game's and the first half's are (`stat.endswith("cover")`; it named only "cover" and "h1cover"). Before, the
+  dog-getting-points side of `dog_1q_cover+...` shapes was never built.
+- `scan.py`, the NHL pass: `nhl_saves_candidates` is wrapped, as ProphetX's is. A saves read that fails (Novig refusing
+  the SAVES catalog, a missing key) leaves the saves out and logs why, not the whole NHL pass.
+- `builds.candidates`, Kalshi's Assists vs points: both legs held to the board's leg band (`leg_min` to `hi`), the Under
+  too, as ProphetX's call already did. An alt Over at 0.75 no longer makes a 0.25 Under leg.
+Left as it is: a saves leg is not in `novig.ALL_TYPES`, so the one-minute leg refresh reads it as a game line and skips
+it. Saves are on Novig and ProphetX only, where that is harmless.
+
+**Checked**, all PASS: `builders_snapshot_check.py` (no slip moved on the made-up slate), `nba_q1_check.py`,
+`nba_astpts_check.py`, `nhl_saves_check.py`, `px_builds_check.py`, `nba_builds.py --check`, `line_key_check.py`,
+`leg_fair_check.py`, py_compile. **Not checked**: a live 1Q board (no check makes a 1Q spread No), a live NHL pass.
+
+## 2026-12-08 session (the six combo additions together: merge fixes)
+
+The day's six additions (Assists vs points; CBB team totals and first halves; NBA 1Q / 1H; NHL goalie saves; soccer
+goals slips; ProphetX's NBA builds and NFL 1Q / 1H) were written apart and put together here.
+- `scripts/fixtures/builders/golden.json`: prophetx:nba's 148 slips have new made-up line ids (two of the additions
+  each put ProphetX markets on the made-up slate); the slips are the same. Rewritten with `--update`: 5,450 slips.
+- `scripts/px_builds_check.py`: ProphetX's own builder makes Assists vs points too, so the check's set of builds has it.
+- `nba_builds.CANT`: Novig and Polymarket keep their Assists vs points reasons; ProphetX's is empty.
+
+**Checked** on the merged tree, all PASS: `builders_snapshot_check.py`, `nba_builds.py --check`, `px_builds_check.py`,
+`nba_astpts_check.py`, `cbb_lines_check.py`, `nba_q1_check.py`, `nhl_saves_check.py`, `soccer_goals_check.py`,
+`line_key_check.py`/`.js`, `leg_fair_check.py`/`.js`, `rules_check.py`, `slip_rank_check.py`, `nfl_q1_check.py`,
+`nfl_versus_check.py`, `nba_unders_check.py`, `nba_feed_check.py`, `nhl_tonight_check.py`, `kalshi_shard_check.py`,
+`px_list_check.py`, `book_lists_check.py`, `requote_price_only_check.py`, `scan_hold_check.py`, `books_cache_check.py`,
+`kalshi_group_check.js`, `kalshi_group_e2e.js`, py_compile. **Not checked**: a live pass on any book with the new slips.
+
+## 2026-12-08 session (NBA Assists vs points: one player's assists against his points, both ways)
+
+(Max, 12-8: "add that back". The review: "The NBA assists Under + points Over pair is never scanned. The
+nba-ast-pts-sgp skill does this by hand, but every scanner asks only Over + Over or Under + Under." Then, with the
+correlations page's PTS·AST column, 0.01 to 0.05 for Mitchell, Jokic, Booker, Harden, Tatum and others: (Max, 12-8:
+"do all players for within .1").)
+
+A new NBA build, **Assists vs points** (`astpts` in `nba_builds.BUILDS`): his points Over with his assists Under, and
+his points Under with his assists Over, each leg on the line beside his main line (`pick_leg`, and the second
+milestone where a pass takes alts), as the `nba-ast-pts-sgp` skill priced them by hand.
+
+- **Who** (`nba_builds.astpts_r`, `astpts_shown`, `ASTPTS_MAX_R` 0.10): every player with a points and an assists
+  leg, under the rules every NBA build has (the points floor, legs 30%+), whose PTS-AST r as the correlations page
+  shows it is 0.10 or lower. No assists or points picker (the skill's 5+ / 17+ is dropped).
+- **Which number**: the page's PTS·AST column (`public/nba.html`, `lineR`) is not the shrunk margin r itself. It is
+  the devig r of the copula's joint at his two lines, off the shrunk margin r, with no move for the points line:
+  (2/pi) asin(r) at even money (Mitchell's margin 0.015 shows 0.01, Tatum's 0.068 shows 0.04). The gate is on that
+  number, since it is what Max sees: `astpts_shown` works it out the same way, at his main legs here (the page
+  uses Pinnacle's lines, or even money without them). At even money 0.10 on the page is a margin r of about 0.156.
+  Off even money the page's number is larger for the same margin r, so the gate is a little tighter there
+  (Pritchard on the snapshot slate: 0.149 shows 0.095 at even money, 0.11 to 0.12 at his lines; out).
+- **Today's data** (12-8): no player's shrunk margin r is below 0. At even money, 138 players of 20+ minutes show
+  0.10 or lower (140 in all), 21 of them on tonight's slate (Alexander-Walker, Okongwu, Tatum, Daniels, Harper,
+  Wembanyama, White, McCollum, Harris, Johnson, Vassell, Fox, Castle, George and others). How many are built
+  depends on their lines and legs. The median margin r of 20+ minute players is +0.17: a book that prices the pair
+  at a usual player's r charges for a correlation he doesn't have. That is the build's case; the ranking
+  (`rank_slips`, the build's EV record) sinks it on a book that prices it as we do.
+- **The price**: his own PTS-AST r shrunk (`price.shrunk_r`, the data file's `pts_ast.shrunk`, the skill's number),
+  turned (-r: one leg each way), then moved for where the points line sits (`price.line_r`: an Over with an Under
+  takes the shift the other way). Gaussian copula as every pair.
+- **Kalshi** (`builds.astpts_rows`, called in `builds.candidates` on Kalshi's NBA pass): the Under is a No on the
+  same milestone (`nba_under_leg`: its own worst-case fair value, `no_p`), the key marks it `:n`, as the Under +
+  Under slips do. A 10+ leg is not held to the double-double's market on these slips (a No leg has no hold to
+  carry); each leg is at its own book's fair value.
+- **ProphetX** (`scan_prophetx.candidates`): the same rows on ProphetX's own Under line (`under_leg`), each leg
+  inside `--leg-min` to `--hi`.
+- **Novig**: not built (`CANT`). Its keyless quote on 11-16 priced points Over + assists Under at -6% to -30% on
+  six stars (the "Probed the same day and not added" note further down). Not quoted again today.
+- **Polymarket**: not built (`CANT`: kept off for the number of scans). Its pass runs the same builder; the Kalshi
+  call is gated on `BOOK.book_of_ev == "kalshi"`, so its slips are unchanged.
+- Not flipped as Unders (`astpts` is not in `UNDER_BUILDS`; `tag` reads one Over and one Under of points and
+  assists as `astpts`).
+- **Page**: "Assists vs points" in `NBA_BUILDS` (`public/nba_scan.html`), the build menu on every book's NBA tab.
+
+**Checked** (on origin/main 1b587a2): `python3 scripts/nba_astpts_check.py` (new; in CLAUDE.md's Checks), on the
+snapshot's made-up slate: Kalshi NBA and the NBA group 23 slips each (Tatum, Daniels, White, McCollum, Johnson),
+ProphetX 8 (the same less White, who has no points line there); both directions for each player, r = line_r(-r),
+the chance at that r, the No leg marked `:n` on Kalshi and ProphetX's own Under line; Pritchard out on the page's
+number at his lines, Queta out on the points floor; none on Polymarket (nba, nbaall) or Novig.
+`builders_snapshot_check.py --update --only kalshi:nba kalshi:nbaall prophetx:nba`: those three runs gain 23, 23
+and 8 slips, none gone or changed; every other run, Polymarket's included, as before. `nba_builds.py --check` (12
+builds; the tag, the page's number, the floor, the pairings), `nba_feed_check.py`, `nba_unders_check.py`,
+`slip_rank_check.py`, `rules_check.py`, `leg_fair_check.py`, `node scripts/leg_fair_check.js`,
+`requote_price_only_check.py`, `node scripts/kalshi_group_check.js`, `py_compile`: all pass.
+
+**Not checked**: any live book. Kalshi taking a Yes on one player's points milestone with a No on his assists
+milestone in one combo is not asked live here (no key; it takes No legs on Under + Under slips and combined-stat
+slips already). ProphetX's price for an Over with an Under of one player, and Novig's price today, are not asked.
+The gate reads his main legs off our books, not Pinnacle's lines as the page does, so a player near 0.10 can fall
+on the other side of it from the page. Whether any book prices these above fair is unknown until a pass runs.
+
+## 2026-12-08 session (college basketball: team totals, the first half, the underdog's moneyline)
+
+(Max, 12-8: "add what you can.") The review: the Kalshi CBB board built only spread + total, though
+`cbb_line_correlations.json` already measured team totals and first halves and Kalshi lists them; women's
+college basketball wasn't scanned at all.
+
+- `scripts/cbb_line_correlations.py` measures four more shapes, off the games already on disk (no key, no new
+  fetch; `public/data/cbb_line_correlations.json` rebuilt, the old shapes' numbers unchanged): the first-half total
+  with the game's, Under and Over (+0.69; the first-half line is the closing total x 0.471, the first half's share
+  of the points), and a moneyline (the margin against 0) with a team total or the game total. The underdog's
+  moneyline with his own team total Over is +0.55. The moneyline with the game total is -0.01: not asked. The
+  favourite's moneyline with his team total Over is measured (+0.52) but not asked: its curve runs to +0.94 at big
+  spreads, which looks like the pooling of 50% and 99% favourites, not a real r.
+- `scan.cfb_candidates` (the Novig CBB board, `--league cbb` only; CFB is unchanged): every other measured shape,
+  each at its own r: each team total Over + Over, both team totals Over, the underdog's team total Under + Under,
+  the favourite's spread + his team total Over (+0.57), the underdog's moneyline + his team total Over (floor
+  `CFB_MIN_DOG`), the underdog's first-half spread + his spread, and the first-half total + the game total, Under
+  and Over. Team-total and first-half legs are Pinnacle's no-vig price, as before; the game's spread, total and
+  moneyline are Novig's book. It now reads Novig's `TOTAL_1H` too (for the leg's id; Pinnacle prices it). Fifteen
+  asks a game at most, each moved a line either way as the board's other team-total and first-half slips are.
+- ProphetX CBB (`scan_prophetx.cfb_candidates`, the Novig board's slips on ProphetX's lines) gets the ones ProphetX
+  lists: the underdog's first-half spread with his spread and the first-half total with the game's. It lists no
+  college team totals.
+- Kalshi CBB: `builds.cbb_candidates` keeps its own spread + total slips and adds `builds.cbb_more`: the Novig CBB
+  board's other slips through `builds.cfb_candidates(a, "cbb", games=...)` (new `games` argument) on Kalshi's lines,
+  `scan_kalshi.cbb_lines` (`cfb_games` with `CBB_SERIES`: KXNCAAMBGAME, SPREAD, TOTAL, TEAMTOTAL, 1HSPREAD,
+  1HTOTAL). All six are in KXMVECROSSCATEGORY-R (read live 12-8). KXNCAAMBTEAMTOTAL had 150 open markets and
+  KXNCAAMB1HTOTAL 117; KXNCAAMB1HSPREAD had none open that day. KXNCAAMB1H (first-half winner) is three-way with a
+  tie: not read. Kalshi's own CBB rows now carry `kind: "cover"` for the tab's menu.
+- Polymarket CBB is unchanged: its `Book` sets the new hook `cbb_lines=None` (`book.HOOKS`), so `cbb_more` gives
+  nothing there and its rows carry no `kind`.
+- `public/nba_scan.html`: the Kalshi CBB tab has the CBB tab's menu (Spread + total, With a team total, First half +
+  game); the CBB, ProphetX CBB and Kalshi CBB buttons say what they ask.
+- Women's college basketball: not added. Novig lists it (`NCAAWB`, 70 games 12-8) but its books are wide: 1 of 73
+  two-sided totals and 9 of 136 spreads inside 5c (men's: 747 of 1,005 and 666 of 927). Pinnacle lists no NCAA
+  women's league. No sharp two-way fair value, so nothing to price a Kalshi KXNCAAWB* leg against.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (golden updated: novig:cbb 29 -> 69 slips, kalshi:cbb 2 ->
+15, prophetx:cbb 3 -> 6; polymarket:cbb and polymarket:cfb unchanged; prophetx:cfb's 7 slips the same with new
+ProphetX line ids, since the slate's college lines are numbered together and the CBB game now has a first-half total;
+the slate's CBB game gained Kalshi's winner, team totals and first half, Pinnacle's and Novig's first-half total, and
+the frozen `cbb_lines.json` the new shapes), new `python3 scripts/cbb_lines_check.py`, `rules_check.py`,
+`slip_rank_check.py`, `leg_fair_check.py`, `line_key_check.py`, `kalshi_shard_check.py`, `book_lists_check.py`,
+`px_list_check.py`, `node scripts/leg_fair_check.js`, `leg_fair_e2e.js`, `line_key_check.js`, `kalshi_group_e2e.js`,
+`python -m py_compile`. Kalshi's series and the combo collection read live (public REST); Novig's `NCAAWB` catalog and
+Pinnacle's league list read live.
+**Not checked:** a real Kalshi combo quote on a CBB team-total or first-half slip (no key here), Novig's and ProphetX's
+quotes on the new shapes, and matching on a real slate (`cfb_candidates`' team match on Kalshi's CBB names).
+
+## 2026-12-08 session (NBA first quarter and first half winners on the game-line boards)
+
+(Max, 12-8: "add it". The review: "Kalshi's combos take the 1Q winner, 1Q spread, 1Q total and the 1H winner. We
+already have the quarter scores in nba_quarters.json, but only a viewer page uses them. No board asks for these.")
+
+**What each book lists and takes (checked live 12-8, no key):**
+- Kalshi: its combo collection (KXMVECROSSCATEGORY-R) lists KXNBA1Q, KXNBA1QSPREAD, KXNBA1QTOTAL and KXNBA1H beside the
+  game lines. The 1Q and 1H winners are three-way ("San Antonio wins the 1st quarter", "1st quarter tie"): a tie loses
+  a team's Yes. The 1Q spread is "wins 1Q by over 2.5", the total "1st Quarter: Over 57.5". A combo with them was not
+  asked (no key here).
+- Novig: no quarter markets. Its MONEY_1H is two-way. Its keyless quote priced the 1H moneyline with the moneyline,
+  the game total, a spread and a team total.
+- ProphetX: no NBA quarter markets. Its first_half_moneyline is two-way; its public parlay quote priced BOS 1H
+  moneyline + BOS moneyline (-101). With a whole-number total (220) it found no offer (one try).
+- Polymarket: left off. Its quarters and 1H winner stay in `not_read` and its board builds nothing new.
+
+**Correlations** (`scripts/nba_line_correlations.py`, `public/data/nba_line_correlations.json` regenerated off the
+games already on disk; the 46 old shapes and the props are unchanged, byte for byte):
+- `PERIOD_PIECES`: each team's 1Q winner, 1Q spread, the 1Q total, each team's 1H winner (three-way) and its two-way
+  1H moneyline. `period_shapes()` pairs each with every game line, first-half line and each other: 150 new shapes.
+  Not measured: a period's winner with its own spread, and the two-way 1H moneyline with a leg only Kalshi lists.
+- A three-way winner counts a tied period as a loss (`THREE_WAY`: the game is kept); the two-way moneyline leaves it
+  out, as before. The 1Q spread and total are the closing lines times fitted slopes (0.320 and 0.251; first half
+  0.592 and 0.501).
+- Some r's over 4,280 games: 1Q winner + moneyline +0.40, 1H winner + moneyline +0.64, 1Q Over + game Over +0.46,
+  1Q Over + 1H Over +0.69, 1Q winner + 1H winner +0.65, 1H moneyline + game Over +0.05.
+
+**Builders** (`builds.py`):
+- `NBA_PERIOD_KINDS` (q1win, q1cover, q1over, h1win, h1ml): `nbagame_candidates` reads them off the book's rows,
+  except on Polymarket's board. A winner is its own team's Yes only.
+- `nba_shape_legs` reads `1q` and `win` ("fav_1q_win" -> q1win, "1q_over" -> q1tot). `nba_game_shapes` keeps a
+  period's winner at any price, as a moneyline.
+- Each leg's fair value is `game_lines.price`, the one rule: a 1Q spread or total off Kalshi's book and Pinnacle's
+  period 3; a three-way winner off Kalshi's book alone (no sportsbook posts it three-way); the two-way 1H moneyline
+  off Novig's MONEY_1H and Pinnacle's period 1. A leg no book is tight on is not asked.
+- Every shape at r 0 or more is asked (`rules.py` game_r). A live dry build on 12-8 (two games on Kalshi): 771
+  period slips beside 1,374 game-line slips. No count cap; each book's budget decides.
+- Novig's NBA Team board gets the new 1H moneyline shapes automatically (it already priced MONEY_1H).
+
+**The key** (`line_key.json`): kinds `h1ml`, `h1win`, `q1win`, `q1cover`, `q1over`. Kalshi's four series, Novig's
+MONEY_1H and ProphetX's first_half_moneyline are read. `game_lines.py`: `TOTALS`, `PERIOD`; `cands` and `pin_pair`
+take the first quarter and the two-way 1H moneyline; `novig_games` keys MONEY_1H. `pinnacle.lines` keeps period 3.
+`scan_kalshi.nfl_game_rows`: a 1Q total has no team. `scan_prophetx.px_nfl_games` reads the 1H moneyline as it
+reads the moneyline.
+
+**Page**: the NBA Team, ProphetX NBA, Kalshi NBA Game lines and Polymarket NBA Game lines buttons say what they take.
+
+**Checked**: `python3 scripts/nba_q1_check.py` (new: the data file, the shape names, Kalshi's 1Q and 1H slips,
+ProphetX's 1H moneyline off Novig's book, nothing new on Polymarket; ALL NBA Q1 CHECKS PASS),
+`python3 scripts/line_key_check.py` (its first-half winner check changed to the new rule; new 1Q and Pinnacle
+checks), `node scripts/line_key_check.js`, `python3 scripts/leg_fair_check.py`, `node scripts/leg_fair_check.js`,
+`node scripts/leg_fair_e2e.js`, `python3 scripts/builders_snapshot_check.py` (unchanged: its slate has no 1Q
+markets and its frozen data no new shapes; Polymarket's slips unchanged), `python3 .claude/skills/nba-sgp-fv/nba_builds.py --check`,
+`book_lists_check.py`, `kalshi_live_check.py`, `px_list_check.py`, `rules_check.py`, `slip_rank_check.py`,
+`nfl_q1_check.py`, `py_compile`. Live, no key: `game_lines.py` reads Kalshi's 1Q and 1H rows and ProphetX's h1ml;
+a dry `nbagame_candidates` built the slips above.
+
+**Not checked**: a Kalshi combo with a 1Q or 1H leg (no key: the collection lists the series, nothing more).
+Whether ProphetX's and Novig's 1H moneylines void on a tie (taken as two-way, as Pinnacle's). ProphetX's 1H
+moneyline with anything but the moneyline. The one-minute leg refresh does not reprice a Kalshi-only 1Q leg (no
+Novig id): the board's read stands. Pinnacle's period 3 is read off its feed; not seen blended live (Pinnacle
+answered an error on the dry run).
+
+## 2026-12-08 session (NHL goalie saves)
+
+**No floor on the saves build** (Max, 12-8, told the board's line r of 0.30 left no saves slip: "lower floor
+everywhere for that one build. no floor should ever take out a full build"). `scan.NHL_SAVES_R` is 0: every saves
+pairing whose sides go together (r not 0) is asked, on Novig's and ProphetX's NHL boards alike (ProphetX reads Novig's
+slips). The board's `--line-r` no longer touches saves; the one ranking decides what is asked. `nhl_saves_check.py`
+now checks the build asks slips at the board's line r and that the line r doesn't move it. Checked:
+`nhl_saves_check.py` PASS (12 Novig slips, 6 on ProphetX, on its made-up game). Not checked: a live pass.
+
+(Max, 12-8: "no first goal, no winning margin. add goalie saves where it is.")
+
+**Where saves are listed** (asked live 12-8, no key):
+- **Novig**: `SAVES`, 46 lines on 17 goalies, most of them 0.5c to 3c wide. Its keyless quote prices saves with the
+  moneyline, the puck line, the game total, either team's total, a skater's shots or points and the other goalie's saves.
+- **ProphetX**: `player_total_saves` on 19 goalies (public data). Its makers priced saves with the game total (3 games of 3)
+  and with a moneyline (2 of 3) and saves Under with a puck line -1.5 (4 of 4, about 4.5x); none answered saves with a
+  team's total or a skater's shots (`no_offers_found`, 3 games).
+- **Kalshi**: lists `KXNHLSAVE` / `KXNHLSAVES`, but its combo collection `KXMVECROSSCATEGORY-R` takes no saves series
+  (its NHL series there: AST, FIRSTGOAL, GAME, GOAL, PTS, SPREAD, TOTAL). No Kalshi saves slip.
+- **Polymarket** lists `hockey_team_saves`; Polymarket NHL stays off. No board added.
+- No first goal and no winning margin were added.
+
+**The numbers** (`scripts/nhl_fetch_correlations.py`; `public/data/nhl_line_correlations.json` "goalie" and "goalies"):
+- Goalie game logs, new in `nhl_game_logs.json` ("goalies"; `[date, team, opponent, saves, shots against, goals against,
+  ice time, source]`): MoneyPuck's goalie files for 2025-26 and 2026-27 (`moneypuck_goalies`, `--goalies`; 3,787
+  goalie-games, saves = `ongoal` - `goals`), then each night's ESPN box scores (`goalie_rows`, in `espn`). 12-07 checked
+  against ESPN: Nabokov 27 saves on 28, Sorokin 35 on 36, both sources the same.
+- `build_goalies`: every start (his team's goalie with the most ice time that night: a saves bet is void if he doesn't
+  start), goalies with 15+ starts (74). His saves Over a line at his season's average -4, -2, 0, +2, +4 (to the .5
+  below), each outcome centred on that goalie's season, as the line pairs are; the copula r at the league's rates.
+- Saves Over (at his average) with: his team winning **+0.18**; his +1.5 **+0.23**; his -1.5 +0.10; the game Over 5.5
+  **-0.08** (6.5: -0.07); his team's total Over 2.5 +0.09; **the other team's total Over 2.5 -0.14, 3.5 -0.18** (goals
+  against cost saves more than the shots that come with them add); the other team's shots Over 29.5 +0.88 (no book
+  lists team shots). An opposing skater's shots Over, by position and ice time: forwards +0.16 to +0.28, defencemen
+  +0.16 to +0.29, higher for the bigger minutes and the higher line.
+
+**The slips** (`scan.nhl_saves_candidates`, `scan.nhl_saves_r`; on Novig's NHL board, `--kind all` or `--kind saves`):
+a goalie's saves at his main line (tight book nearest even money) with his team's moneyline, the puck line at 1.5, the
+game total, either team's total, or an opposing skater's shots at his main line. Saves Over with the side that goes
+with it, saves Under with the other side, where |r| is at least the board's line r (`rules.py` line_r, 0.30). Each leg
+off Novig's book (`two_way`, devigged worst case, the board's max spread), inside 0.15 to 0.85. His team is the
+goalie's last game in the file. The r is the file's row whose line was hit about as often as this leg's fair chance.
+- **ProphetX NHL** (`scan_prophetx.px_nhl_saves_candidates`): the same slips on ProphetX's markets at Novig's fair
+  values, with the moneyline, puck line or game total only (`PX_SAVES_WITH`: its makers answered no others). The leg
+  lookup of `px_nhl_game_candidates` is now `_px_line_leg`, shared, saves added; its game-line slips are unchanged.
+  A ↻ on a saves row rebuilds it (`requote`, kind "saves").
+- **Today none clear 0.30**: the largest r is +0.23 (+1.5) with a game line and +0.29 with a skater's shots, so both
+  boards build no saves slip at the rule. At `--line-r 0.20` Novig builds 190 slips on 17 goalies and ProphetX 30.
+  Whether to ask them at a lower r is Max's call; the rule was not changed.
+- Page: the NHL and ProphetX NHL buttons say so; a leg reads "25+ SV" / "U24.5 SV" (`legtext.js`, the page's LABEL).
+
+**Checked**: `python3 scripts/nhl_saves_check.py` (new: the sides, the line r, opposing skaters only, ProphetX's ids;
+PASS), `python3 scripts/builders_snapshot_check.py` (5,151 slips as the golden file has them: no golden change; its
+NHL fixtures have no goalie rows), `python3 scripts/nhl_tonight_check.py`, `node scripts/leg_fair_check.js`,
+`node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py`, `python3 scripts/rules_check.py`,
+`python3 scripts/slip_rank_check.py`, `python -m py_compile scripts/*.py .claude/skills/*/*.py`. Live, keyless: the
+builder on Novig's catalog (counts above) and four ProphetX quotes on its saves slips.
+**Not checked**: a full Novig or ProphetX pass with saves slips (none clear the rule today); the nightly ESPN goalie
+read on a real night (written against 12-07's box score keys); grading a saves leg off box scores (`boxScores.js` has
+no saves; a saves slip is not graded); the sportsbooks' blend on a saves leg (not asked: Novig's book alone).
+
+## 2026-12-08 session (soccer: the goals slips on Novig and Kalshi)
+
+(Max, 12-8: "add more soccer on novig and kalshi, keep off of poly right now due to number of scans. i have another
+claude code writing that and adding to front page.") Soccer had one shape (the favourite to win + his corners Under +
+the underdog's corners Over, with or without a goals Over). Both soccer boards now also ask two-leg slips off a
+match's own lines. Polymarket has no soccer board and gets none; the front page is left to the other session.
+
+- The shapes (`scan.SOCCER_GOAL_SHAPES`): favourite win + Over 2.5 / Over 3.5; favourite not to win + Under 2.5;
+  BTTS + Over 2.5 / 3.5; BTTS No + Under 2.5; favourite win + BTTS No; favourite win + his goals Over 1.5; his goals
+  Over 1.5 + Over 2.5; favourite -1.5 + Over 2.5 / 3.5; first-half Over 0.5 + Over 2.5; first-half Over 1.5 + Over
+  2.5 / 3.5; a team's corners + the match's total corners, both Over or both Under (favourite's and underdog's; the
+  corner lines both books list and Pinnacle prices, nearest 50/50). Left out because the legs barely move together or
+  go the wrong way on the matches: underdog to win + Under 2.5 (r -0.19 to +0.01) or + Under 3.5, BTTS + favourite to
+  win (r -0.22 to -0.35; BTTS No + the win is asked instead). No anytime goalscorer: there is no sharp price on it.
+- Correlations: `scripts/soccer_corner_correlations.py --fetch-goals 2016 2026` (new) downloads the top five leagues
+  again with the half-time score (football-data.co.uk HTHG / HTAG) into `public/data/soccer_matches_goals.json`
+  (19,760 matches) and `--goals` writes `public/data/soccer_goal_correlations.json`: each pair's Gaussian copula r
+  (`copula_r`, so the joint at the legs' own rates is the count itself) by strength of favourite (the corners
+  slips' four bands), shrunk toward every match's r with 1,000 matches' weight (`GOAL_PRIOR_N`). The corners slips'
+  own file and matches are not changed. Some r's (50-60% favourites): win + Over 2.5 +0.33, BTTS + Over 2.5 +0.76,
+  -1.5 + Over 2.5 +0.34, 1H Over 1.5 + Over 2.5 +0.77, favourite's corners + total corners +0.73.
+- Fair values (`scan.soccer_sharp`): Pinnacle's no-vig price on the line. `pinnacle.board` now also reads each
+  match's spreads (half-goal lines only), team goal totals, first-half goal totals (half-goal lines) and total
+  corners, and its league; `pinnacle.btts` reads both teams to score off the league's specials (two calls a league,
+  kept `BTTS_KEEP_S` 300 s: the sport-wide specials are 50 MB). A favourite not to win is one less his 3-way chance.
+  Where Pinnacle has no price on a leg (most often a first-half Over 0.5, sometimes -1.5), Novig's board takes Novig's
+  own book on it when that is tight (`novig.MAX_SPREAD`), devigged worst case; Kalshi's board does not ask it.
+  The joint is `sgp.joint(r, p1, p2)`.
+- Novig (`scan.soccer_candidates`, `soccer_novig_goals`): the same one catalog call a league, with BOTH_TEAMS_TO_SCORE,
+  SPREAD, TEAM_TOTAL, TOTAL_1H and TOTAL_CORNERS added. Every match matched to Pinnacle gets the goals slips, team
+  corners or not; they come after the corners slips. Each row's `kind` is the shape's name. A dry read 12-8 (no
+  quotes): 966 goals slips on 58 matches beside 148 corners slips.
+- Kalshi (`scan_kalshi.soccer_candidates`, `soccer_goal_markets`, `soccer_goal_rows`, `soccer_nv_id`): reads each
+  league's KX...BTTS, SPREAD, TEAMTOTAL, 1HTOTAL and CORNERS series beside GAME, TOTAL and TCORNERS (a league with no
+  game listed reads nothing more). The goals slips are asked in every league Kalshi lists, corners or not. A win, an
+  Over, BTTS or a spread is Yes on its market; not to win, an Under or BTTS No is No. The EFL Championship
+  (KXEFLCHAMPIONSHIP) is added on Kalshi only (Novig doesn't list it; the top five's r's, as MLS and Liga MX use). The
+  empty-pass reason and `--dry` line now count matches, then those with team corners. A live `--dry` 12-8: 115 matches
+  in nine leagues, 99 found on Pinnacle, 649 slips (all legs off Pinnacle); team totals and first-half
+  totals are listed for the Champions League and one La Liga match only (KXMVECROSSCATEGORY-R, 12-8).
+- `public/nba_scan.html`: the Soccer and Kalshi Soccer buttons' titles say what is asked; the boards' kind lists
+  (`PAIR_OPTS.soccer`, `.kalshisoccer`) carry the new shapes; the soccer board's empty note no longer says corners.
+- `scripts/builders_snapshot_check.py`: the made-up Arsenal v Chelsea match now has BTTS, -1.5, Arsenal's goals 1.5,
+  first-half 0.5 / 1.5, total corners and Over 3.5 on Novig and Kalshi and Pinnacle (no first-half 0.5 there), with
+  `fixtures/builders/soccer_goals.json` (a copy of the new r's). Golden rewritten (`--update`): novig:soccer 12 -> 30
+  slips, kalshi:soccer 4 -> 21 (Novig asks 1H Over 0.5 + Over 2.5 off its own book; Kalshi doesn't). No other run
+  changed; Polymarket's runs are as they were.
+- `scripts/soccer_goals_check.py` (new; in CLAUDE.md's Checks): the r's, the copula r giving back the count, each
+  kind of leg's Pinnacle price, a leg off Pinnacle asked on Novig only, Kalshi's tickers, Pinnacle's BTTS read once a league.
+
+**Checked:** `python3 scripts/soccer_goals_check.py` PASS; `python3 scripts/builders_snapshot_check.py` PASS after
+`--update` (only the two soccer runs changed); `python3 scripts/kalshi_shard_check.py`, `slip_rank_check.py`,
+`rules_check.py`, `scan_hold_check.py`, `books_cache_check.py`, `node scripts/kalshi_group_check.js` PASS;
+`python -m py_compile scripts/*.py .claude/skills/*/*.py`. Live, keyless (12-8): Pinnacle's guest API (spreads, team
+totals, 1H totals, BTTS specials read and matched), Kalshi's public market lists (`scan_kalshi.py --dry --league
+soccer`), Novig's public catalog (`scan.soccer_candidates` with no quotes asked).
+**Not checked:** a real Novig quote or Kalshi combo on any new slip (no keys here): whether Novig and Kalshi will
+combine every pair (ML + its own spread, BTTS + total, 1H + game) is unverified. `node scripts/kalshi_group_e2e.js`
+could not start the server here (no `node_modules`). Pinnacle's total corners were listed on about a sixth of
+matches on 12-8, so the corners-total slips are few. The r's are league averages from the top five, applied to MLS,
+Liga MX, the Champions League and the EFL Championship unmeasured.
+
+## 2026-12-08 session (ProphetX: the rest of the NBA builds, and NFL 1Q / 1H)
+
+(Max, 12-8, on the review's "ProphetX lacks double-doubles, three of his own, steals + blocks, best player + spread or
+total, and passer + scorer" and "Novig and ProphetX have no NFL 1Q / 1H board": "add those to px. see what you can do".
+Novig left as it is.)
+
+**What ProphetX lists.** Its public data (no key), 12-8, the Celtics at the Hawks: 17 "To Record a Double Double"
+markets (Yes / No), 11 steals, 6 blocks and 13 steals + blocks ladders, every points, rebounds, assists, threes and
+combined ladder, the spread, total and first half's. The Vikings at the Patriots: each quarter's three-way winner (a Yes
+/ No market a team, one for the draw), spread and total; the first and second half's spread, total and two-way
+moneyline; each team's first-half, second-half and game points; "First Team to Score". Its keyless parlay quote took
+each NBA shape with offers: double-double + points, points + rebounds + assists (three legs), double-double + points +
+rebounds, steals + blocks with points, steals with rebounds, points with the spread, points with the total. The 1Q / 1H
+pairs got offers on some (1Q spread + 1Q total, 1H spread + 1H total, 1Q total + 1H total, 1H total + team points, 1H
+team points + team points) and "no offers found" on others (a quarter's winner with anything, 2Q / 4Q spread pairs):
+not refused (that is a 400), only no maker answering, four days before the game.
+
+**NBA** (`scan_prophetx.py`): `px_build_candidates` runs the shared builders on ProphetX's markets, as Kalshi's board
+runs them: `builds.candidates` (double-doubles, passer + scorer), the same with `--league nbatri` (three of his own),
+`stock_candidates` (steals + blocks) and `nbaline_candidates` (best player + spread, best players + total), and keeps
+only those builds (`PX_BUILDS`); Points + 3s, pairs, combined stats and teammates stay ProphetX's own `candidates`, so
+those slips are as they were. The Unders of passer + scorer and three of his own come with them (`nba_unders`), as on
+Kalshi. `px_book("nbaprops")` hands the builders `px_nba_props`: ProphetX's public NBA player markets (the read its game
+lines already make, `px_nfl(.., NBA, ..)`) in `kalshi_props`' shape. Each line carries Kalshi's book on the same line
+(book "kalshi"), as its own `pick_leg` does, so `scan.two_books` prices it off Novig's, Kalshi's and Polymarket's books;
+with no Kalshi line, bid 0 / ask 1 and book "prophetx", which never prices a leg (12-5). A double-double is one row at
+0.5 (`DD_LINE`, Novig's and Kalshi's line; ProphetX quotes it at 0). A player's team is the data's, kept only where it
+is one of the game's two. Rules are ProphetX's NBA values (7+ points floor, +700, r 0.15) and rules.py's NBA values for
+the rest (dd_min, tri_pts, tri_r, stock_r, line_r). `main` adds them after `candidates`; `requote` finds such a slip
+by its key in a fresh `px_build_candidates`, as a game-line slip.
+`builds.step_down` (new, called in `candidates` and `stock_candidates`): on ProphetX's book a leg steps to the nearest
+lower priced line where neither line beside the main one is priced (`pick_leg`'s `down`), never `shift_leg` off
+Novig's line above, as ProphetX's own `pick_leg` does (Max, 12-8). Kalshi and Polymarket: unchanged (the snapshot says so).
+`nba_builds.CANT["prophetx"]` is now empty (its `--check` says passer + scorer is on Novig, Kalshi and ProphetX).
+
+**NFL 1Q / 1H** (`scan_prophetx.py`): in the ProphetX NFL board (`NFL_KINDS` gains `nflq1`; no new board, server.js
+unchanged). `px_q1_rows` reads ProphetX's quarter and half markets (`PX_Q1_SUB`) into `kalshi_q1_rows`' shape for
+`builds.nflq1_candidates`: a quarter's winner is Yes on the team's own three-way market, a spread line "team wins by
+over" with Yes on the side giving points, totals by line, a team's points by (team, line). The game's code is
+"<event id>-<away>-<home>" (ProphetX lists the home team first, 12-8 on every game). ProphetX's own book prices no
+leg (`book_util.LINE_BOOKS`), so each row carries Polymarket's book on the same market (`poly_q1_rows`, matched on
+the two teams) and the builder's second book is Kalshi's (`nfl_q1_other`, `nfl_q1_books` ("polymarket", "kalshi")):
+each leg is priced as on those two boards. `px_leg(.., own=False)` keeps those legs' src as it is. A failed 1Q / 1H
+read is those slips missing, not the board. Left out: the first- and second-half two-way moneylines (what a tied half
+does to the leg is not stated; the r's are for a tie losing), "First Team to Score" (any score, not the first
+touchdown team: so no "team wins 1Q + scores first TD" on ProphetX), team touchdowns, yards and field goals (not
+listed). The second half's and team's game lines are taken to count overtime, as Polymarket's do; not confirmed on
+ProphetX's rules.
+
+`rules.py`: ProphetX's NBA "no prop + game line slips" absences (line_minutes, near_even, line_zero_r) are gone; the
+NFL 1Q / 1H absences are Novig's alone. `public/nba_scan.html`: the ProphetX NBA and NFL buttons' notes name the new
+slips (the build menu already listed every build on every book). `scripts/builders_snapshot_check.py`: the made-up
+slate's ProphetX public NBA data gains each player's ladders, double-double and steals / blocks (made last, so every
+other line id is as it was); the spy also reads `px_build_candidates`. New `scripts/px_builds_check.py` (CLAUDE.md,
+TESTING.md).
+
+**Checked**: `python3 scripts/builders_snapshot_check.py`: before `--update`, only prophetx:nba (349 -> 497: 28
+double-double, 17 three of his own with 7 Unders, 11 steals + blocks, 20 best player + spread, 56 best players +
+total, 16 passer + scorer with 8 Unders; 0 gone) and prophetx:nfl (252 -> 258: 6 1Q / 1H slips off the made-up 1H
+lines and team points; 0 gone) differed; every Kalshi, Polymarket and Novig board as the golden file had it. Updated;
+46 runs, 5305 slips, PASS. `python3 scripts/px_builds_check.py` (new), `nba_builds.py --check`,
+`scripts/nfl_q1_check.py`, `rules_check.py` (FROZEN gains ProphetX NBA's four shared-builder calls, `PX_BUILDS`, and
+the NFL board's `nflq1_candidates`), `slip_rank_check.py`, `px_list_check.py`, `requote_price_only_check.py`,
+`kalshi_shard_check.py`, `leg_fair_check.py`, `nfl_versus_check.py`, `node scripts/kalshi_group_e2e.js`,
+`nfl_compare_e2e.js`, `python -m py_compile` on every script: all PASS.
+Live, keyless, 12-8: `px_build_candidates` on tonight's two games built 199 slips (52 best players + total, 44 best
+player + spread, 32 three of his own, 29 steals + blocks, 23 double-double, 19 passer + scorer); one of each build
+and side asked on ProphetX's public quote: all 8 priced. The 1Q / 1H read built 703 slips on 10 games; of 12 asked,
+4 priced and 8 "no maker answered".
+
+**Not checked**: a full ProphetX NBA pass (its own props need the Trading API key, absent here), the server and pages
+in a browser, a Bet. Whether ProphetX's makers answer the 1Q / 1H slips nearer kick-off. How ProphetX settles a second
+half or a team's points with overtime. The ProphetX NBA pass is still time-boxed at `PX_NBA_PASS_MIN` (10): with
+more slips, fewer of the list's tail are asked a pass.
+
 ## 2026-12-08 session (a check that runs every scanner's real pass; Polymarket's group boards get their own "done")
 
 (Max, 12-8: "Make this flawless and consistent. Not more patchwork".) Two mistakes stopped whole scans today and
@@ -63,6 +563,16 @@ with the key and were not.
 px_list made six back to back. `get` now spaces the Trading API's reads `KEY_GAP_S` apart (`PX_KEY_GAP_S`, 1.5 s)
 and asks a 429 again after 3 s, then 8 s; `partner_markets` keeps the login after a 429 (a new one is one more call).
 ProphetX's docs give no number for the limit.
+
+**Then** (Max, 12-8: CBB "seems to be working": 108 slips, 62 priced, 7 plus; then "NHL failed"): the ProphetX NHL
+pass stopped with `StopIteration`. The key's answer (px_list logged its fields: `category_name, id, name, selections,
+status, strike, sub_type, …`) puts each line in a market of its own with its `strike` on the market, and a goal market
+can carry one: `_from_partner` read a yes / no only with no strike, so a skater's goal market gave no row, his stat list
+was left empty, and `builds.nhl_candidates` took his code off his first row with a `next(...)` that had no default.
+Now a market whose two outcomes are Yes and No (`YES`, `NO`) is a yes / no whatever its strike; `px_nhl_props` and
+`px_nfl_props` drop a stat with no row (and a player with none); `nhl_candidates` passes over a skater with no row.
+`px_partner_check.py` adds the real shape (a market a line, its strike on the market, a goal or touchdown with a
+strike) and the empty skater; run against the code before this fix, those three fail.
 
 **Checked**: `scripts/px_partner_check.py` (new; in `CLAUDE.md`; also the spacing and the 429 retries, `_http` and the
 sleeps stubbed): prophetx.co's public data on one college basketball,
