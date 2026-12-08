@@ -1,5 +1,81 @@
 # Changes
 
+## 2026-12-08 session (a book tab on a PC: the list held to a readable width)
+
+(Max, 12-8, circling the gap between a slip's name and its numbers on a wide screen: "still feel like a lot of dead
+space. redesign however fable thinks its best".) A book tab has one price column, so on a 1900px screen the bet sat
+at the left edge and its fair value, price, EV and bet size at the right, with the opened slip's boxes and buttons
+alone in the corner.
+
+- `public/utils/rows.css`: `.onebook`, 761px and wider, holds the list to 1,000px. `public/nba_scan.html`: `#rows`
+  has that class. Compare has four price columns and keeps the full width. The phone is as it was.
+
+**Checked:** `tab_line_cards_check.js`, `compare_switch_check.js`, `flag_carry_check.js`; a picture of the Kalshi
+NHL tab at 1880px.
+
+**Not checked:** Max's own screen.
+
+## 2026-12-08 session (an opened slip's buttons on a PC at their own width)
+
+(Max, 12-8, on the PC layout pushed an hour before: "that still looks weird. buttons looks odd.") The Bet button and
+the three fetch buttons were stretched to fill fixed widths, a phone's shape on a wide screen.
+
+- `public/utils/rows.css`, 761px and wider: the stake box, the bet, then Fetch PM, Fetch Pikkit, Discord and ↻ are
+  each as wide as their words, 32px tall, the fetches set off by a thin line. The phone is as it was.
+
+**Checked:** `tab_line_cards_check.js`, `compare_switch_check.js`; a picture of the Kalshi NHL tab at 1600px.
+
+**Not checked:** Max's own screen; Compare's opened slip on a PC by eye.
+
+## 2026-12-08 session (`builds.py` and `kalshi_api.py`: the shared slip builders out of the Kalshi file)
+
+(Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles".)
+`scan_kalshi.py` held four things in 5,000 lines: Kalshi's API client, Kalshi's market readers, the slip builders
+every book runs, and Kalshi's own pass. The builders and the client now have files of their own.
+
+- New `.claude/skills/nba-sgp-fv/builds.py` (2,326 lines): the shared builders (`pick_leg`, `shift_leg`,
+  `candidates`, `stock_candidates`, `nba_unders`, `nbagame_candidates`, `nbaline_candidates`, the `nfl*`, `nflq1*`,
+  `cbb*`, `cfb*` and `nhl*` builders, `dd_*`) and the constants they read. It imports no `scan_kalshi` and calls no
+  book's API: every read that differs by book goes through `builds.BOOK` (`book.py`).
+- New `kalshi_api.py` (500 lines): Kalshi's client and account reads (`call`, `_signer`, `_markets`, `position`,
+  `positions`, `settlements`, the rate gates).
+- `scan_kalshi.py` (4,996 lines to 2,305): Kalshi's market readers, its pass, ask, finish, requote and `main`. It
+  imports both new files and every moved name is still `scan_kalshi.<name>`, the same object. Function bodies are
+  unchanged (the agent compared each one's syntax tree with the last commit's); `use()` is the one body edited.
+- `_Home` in `scan_kalshi.py`: a name the two new files own, set on `scan_kalshi`, is set on its owner too. The
+  checks put stand-ins on `scan_kalshi` (`K.call`, `K.nfl_legs`, `K.NFL_Q1_DATA`) and the moved code must see them.
+  It is there for the checks; it goes when they set the owner themselves.
+- Left for later: Kalshi's ticker codes (`SERIES` and the like) are in `builds.py`, since every book's props are
+  keyed by them. `soccer_candidates` stays in `scan_kalshi.py`: it reads Kalshi itself, with no hook.
+- No slip changed: `golden.json` is untouched. No check script was edited.
+
+**Checked:** in a clean copy of `main`, by me: `builders_snapshot_check.py` (46 runs, 3,111 slips, no `--update`),
+`rules_check.py`, `kalshi_shard_check.py`, `books_busy_check.py`, `books_ladder_check.py`, `books_cache_check.py`,
+`scan_hold_check.py`, `poly_week_check.py`, `poly_held_check.py`, `requote_price_only_check.py`,
+`book_lists_check.py`, `px_list_check.py`, `kalshi_live_check.py`, `poly_live_check.py`, `leg_refresh_check.py`,
+`leg_fair_check.py`, `nba_unders_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `nhl_tonight_check.py`,
+`bet_poll_check.py`, `poly_history_check.py`, `line_key_check.py`, `nba_feed_check.py`, `nba_builds.py --check`,
+`py_compile`, each scanner's `--help`; `kalshi_group_e2e.js`, `kalshi_group_check.js`, `leg_refresh_e2e.js`,
+`leg_fair_e2e.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `kalshi_wife_check.js`, `kalshi_owner_pool_check.js`,
+`nfl_compare_e2e.js`.
+
+**Not checked:** a live scan, bet or account read on Kalshi, Polymarket or ProphetX. Those run the moved client
+against the real API; the first live pass after the deploy is the test.
+
+## 2026-12-08 session (an opened slip on a PC: lines across, not a phone's stack)
+
+(Max, 12-8, a book tab's opened slip on a PC, the four boxes and the buttons stacked in the left third of the
+screen: "i like this view for phone but for PC, it looks odd".)
+
+- `public/utils/rows.css`, at 761px and wider only: each book is its logo and its price, EV and age on one line, the
+  four side by side; the stake box, the Bet button, Fetch PM, Fetch Pikkit, Discord and ↻ share one line. The phone
+  is as it was. Compare does not show the four boxes on a PC (they are its columns), so only its buttons move.
+
+**Checked:** `tab_line_cards_check.js`, `compare_switch_check.js`, `flag_carry_check.js`; a picture of the Kalshi
+NHL tab at 1600px with a slip open.
+
+**Not checked:** Max's own screen; Compare's opened slip on a PC by eye.
+
 ## 2026-12-08 session (`book.py`: one adapter a book, in place of writing over `scan_kalshi`'s globals)
 
 (Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles";

@@ -96,3 +96,24 @@ form.lock input[type=password] { background:var(--panel); border:1px solid var(-
 form.lock input[type=password]::placeholder { font-size:16px; }
 form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
 .lockask { display:flex; flex-direction:column; gap:10px; align-items:center; padding:40px 20px; }
+
+/* A PC: the opened slip in lines across, not a phone's stack in the left third of the screen (Max, 12-8, a book tab
+   opened on a PC: "i like this view for phone but for PC, it looks odd"). Each book is its logo and its price on one
+   line, the four side by side; the bet and the three fetch buttons share one line. */
+@media (min-width:761px) {
+  .books4 { display:flex; flex-wrap:wrap; gap:8px 14px; max-width:none; }
+  .books4 > div { display:flex; align-items:center; gap:6px; }
+  .books4 .logo { margin:0; width:16px; height:16px; }
+  .books4 .px { display:flex; align-items:baseline; gap:8px; padding:4px 10px; }
+  .books4 .px b, .books4 .px small, .books4 .px .axx, .slip .books4 .px b a.nv small.axx { display:inline; }
+  .books4 .px .axx { margin-left:5px; }
+  /* the buttons at their own width, not stretched: the stake box, the bet, then the three fetches and the redo */
+  .acts .a1, .acts .a2 { flex:0 0 auto; display:flex; gap:8px; max-width:none; }
+  .acts .a1 > *, .acts .a2 > * { width:auto; height:32px; padding:0 16px; font-size:12.5px; }
+  .acts .a1 input.stk { width:84px; padding:0 8px; }
+  .acts .a1 > .go { min-width:230px; }
+  .acts .a2 { margin-left:6px; padding-left:14px; border-left:1px solid var(--line); }
+  /* One book's column leaves the bet and its numbers a screen apart (Max, 12-8, circling the gap: "still feel like a
+     lot of dead space"). A list with one price column (a book tab; Compare has four) is held to a readable width. */
+  .onebook { max-width:1000px; }
+}

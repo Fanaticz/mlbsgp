@@ -1,7 +1,8 @@
-"""What a book must supply to the shared slip builders (12-8). The builders (scan_kalshi's *_candidates, nfl_legs,
-pick_leg, dd_tens, nba_unders ...) were written for Kalshi. Polymarket (scan_polymarket.py) and ProphetX
-(scan_prophetx.py) run the same builders on their own markets: each hands scan_kalshi one Book (scan_kalshi.use),
-and the builders read every book-dependent read and value off the current one (scan_kalshi.BOOK). Before this they
+"""What a book must supply to the shared slip builders (12-8). The builders (builds.py's *_candidates, nfl_legs,
+pick_leg, dd_tens, nba_unders ...; in scan_kalshi.py until later on 12-8) were written for Kalshi. Polymarket
+(scan_polymarket.py) and ProphetX (scan_prophetx.py) run the same builders on their own markets: each hands scan_kalshi
+one Book (scan_kalshi.use), and the builders read every book-dependent read and value off the current one
+(scan_kalshi.BOOK, which use() also puts in builds.BOOK). Before this they
 overwrote scan_kalshi's module globals of the same names, one assignment at a time.
 
 A Book holds only the hooks its book changes. A hook it does not set is Kalshi's own, read off scan_kalshi's module
