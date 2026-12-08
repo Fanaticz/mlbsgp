@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-08 session (the slip picture's price: the decimal in bold)
+
+(The group, 12-8, on the Discord slip picture: "Can we make the 4.62x the bold and the +362 less prominent? Or
+both same size?" / "Or flip it?") The price on the picture is now the decimal in bold, "8.19x", with the American
+odds beside it in grey, "(+719)". It was the other way round. `novigAlerts.js` (the slip spec's `price` and
+`decimal`) swaps the two words; `slip_image.py` draws them as before (bold big, then grey small) and only its
+comment changed. The Bet down to box already reads decimal first, "7.50x (+650)". The Fair box is unchanged.
+
+**Checked:** `node scripts/novig_alerts_check.js` (its spec test now expects "3.75x" and "(+275)"), and a picture
+drawn by `slip_image.py` from the EDM @ MIN slip in the screenshot: "8.19x" bold, "(+719)" grey, fits the row.
+**Not checked:** a real alert posted to Discord.
+
 ## 2026-12-08 session (a review of the day's new builds: seven fixes)
 
 (Max, 12-8: "check their new builds.") Two read-only reviews went through Assists vs points, the NBA 1Q / 1H

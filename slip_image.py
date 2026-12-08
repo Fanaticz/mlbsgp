@@ -135,7 +135,7 @@ def draw(spec):
         d.text((x + bw / 2, y + 26), badge, font=F['badge'], fill=GREEN, anchor='mm')
         x += bw + 18
     d.text((x, y + 26), str(spec.get('count', '')), font=F['count'], fill=INK, anchor='lm')
-    # The price, "+475", with the decimal beside it in grey, "(5.75)".
+    # The price in bold, "5.75x", with the American odds beside it in grey, "(+475)". The words come from novigAlerts.js.
     dec = str(spec.get('decimal', ''))
     dx = W - PAD
     if dec:
