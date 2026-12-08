@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-08 session (the tag on a slip reads "books disagree on REB")
+
+(Max, 12-8, with a picture of the tag "a leg · books apart": "this doesnt seem like english ha".)
+
+- `public/utils/slipview.js` `booksApart`: the tag reads "books disagree on REB" ("on REB, AST" for two; "on a leg"
+  where the leg has no short name). Its hover text is as it was. Every book tab and Compare draw it through this.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `flag_carry_check.js`, `compare_unders_check.js`.
+**Not checked:** a picture; real data.
+
 ## 2026-12-08 session (Synth, Auto-scan, My bets, Bet history, Paper and the Kalshi group page on the shared look)
 
 (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."; "keep going on original ask".) What each page

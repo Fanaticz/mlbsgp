@@ -33,7 +33,7 @@ const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
 // named on the row in words (Max, 12-8: "Replace the warning triangle on a leg with its reason in text"). stat(L): the
 // leg's short name ("REB").
 const booksApart = (legs, stat) => { const w = (legs || []).filter(L => L.sharp && L.sharp.warn);
-  return w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">${esc(w.map(stat).join(" · "))} · books apart</span>` : ""; };
+  return w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">books disagree on ${esc([...new Set(w.map(stat))].join(", "))}</span>` : ""; };
 // A card's slips: those at Min EV or better, then the rest behind "Show N below min EV", dimmed and by EV when shown
 // (Max, 12-8: "Min EV filters per slip, not per player"). draw(c, last, below) draws one slip; every slip is drawn,
 // a folded card's too, so a page can keep each slip's pieces. o: { open (the below-min slips shown), shut (the card
