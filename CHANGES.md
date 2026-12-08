@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-08 session (Compare: the builds and Overs / Unders menus taken out)
+
+(Max, 12-8, a screenshot of Compare: "Remove the over/under down and the builds thing. I have never used those.")
+
+`public/best.html`: the `#build` and `#side` menus are gone, with `NBA_BUILDS`, `BUILD`, `SIDE`, `sideOf()` and
+`buildShown()`, and their test in `render()`'s filter. Every slip shows, as with "All builds" / "All sides" before.
+The controls' grid lost that row. It is now the sport tabs, the search box, then Fetch all · Rescan top 10 · Clear all,
+then Fold all · Hide my bets · Min EV %. The NBA scan tabs' own builds (`nba_builds.py`) are unchanged; only
+Compare's menu is gone.
+
+**Checked:**
+- `compare_unders_check.js`: no menu; the Over, the Under and the line slip each a line.
+- `compare_switch_check.js`: every control and the list stay put on six switches, on a phone-sized page.
+- Also PASS: compare_line_cap, fetch_pm, poly_adopt_e2e, bet_refused, nfl_compare_e2e, kalshi_group_e2e,
+  tab_line_cards, leg_fair_e2e.
+
+**Not checked:** on Max's phone.
+
 ## 2026-12-08 session (Compare: the buttons, menus and search box on a fixed grid)
 
 (Max, 12-8: "I also don't like how the buttons move around. And the filters. And the search box")

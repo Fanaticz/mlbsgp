@@ -1,6 +1,6 @@
 // Compare's Overs / Unders filter (Max, 12-7: NBA player-prop Unders on Kalshi, ProphetX and Novig, "push to combined
-// tab too"). An Under + Under slip is its own line beside its Over + Over; the filter shows Overs, Unders or both. A
-// prop's Under with a game line is not an Under slip. NBA only: the menu is hidden on another sport.
+// tab too"). An Under + Under slip is its own line beside its Over + Over. The Overs / Unders menu was taken out
+// (Max, 12-8: "I have never used those"): every slip shows.
 // public/best.html in Chromium, served from public/, every /api/ call answered here: no server.js, no network, no key.
 // Expected final line: "ALL COMPARE UNDERS CHECKS PASS"
 'use strict';
@@ -46,16 +46,8 @@ const srv = http.createServer((req, res) => {
     await page.waitForTimeout(500);
     const slips = () => page.$$eval('.slip', els => els.map(e => e.dataset.k).sort());
     ok(!errs.length, 'no page error ' + errs.join(' '));
-    ok(await page.$eval('#side', e => !e.disabled), 'NBA: the Overs / Unders menu is on');
-    ok(JSON.stringify(await slips()) === JSON.stringify(['kalshinbaall|o', 'kalshinbaall|s', 'kalshinbaall|u']), 'both: the Over, the Under and the line slip, each a line: ' + JSON.stringify(await slips()));
-    await page.selectOption('#side', 'under');
-    ok(JSON.stringify(await slips()) === JSON.stringify(['kalshinbaall|u']), 'Unders: the Under + Under alone: ' + JSON.stringify(await slips()));
-    await page.selectOption('#side', 'over');
-    ok(JSON.stringify(await slips()) === JSON.stringify(['kalshinbaall|o', 'kalshinbaall|s']), 'Overs: the Over and the prop Under + line slip: ' + JSON.stringify(await slips()));
-    await page.selectOption('#side', '');
-    await page.click('#sport button[data-sport="nhl"]').catch(() => {});
-    await page.waitForTimeout(500);
-    ok(await page.$eval('#side', e => e.disabled), 'another sport: the menu is greyed out in its place, so nothing moves');
+    ok(!(await page.$('#side')) && !(await page.$('#build')), 'no Overs / Unders or builds menu (Max, 12-8: "I have never used those")');
+    ok(JSON.stringify(await slips()) === JSON.stringify(['kalshinbaall|o', 'kalshinbaall|s', 'kalshinbaall|u']), 'the Over, the Under and the line slip, each a line: ' + JSON.stringify(await slips()));
   } finally {
     await browser.close();
     srv.close();

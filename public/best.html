@@ -178,21 +178,20 @@
   }
   /* The controls on a fixed grid (Max, 12-8: "I also don't like how the buttons move around. And the filters. And
      the search box"). Every control has its own cell, the same on every sport and whatever its words say ("Fold
-     all" / "Open all", "Fetch all 4" / "Stop"), so none of them moves. NBA's two menus stay in their cells on the
-     other sports, greyed out. */
+     all" / "Open all", "Fetch all 4" / "Stop"), so none of them moves. (NBA's builds and Overs / Unders menus are gone:
+     Max, 12-8: "I have never used those".) */
   .controls { display:grid; grid-template-columns:repeat(3, minmax(0, 190px)); gap:8px;
-    grid-template-areas:"sport sport sport" "search search search" "build build side" "fetch rescan clear" "fold hide minev"; }
+    grid-template-areas:"sport sport sport" "search search search" "fetch rescan clear" "fold hide minev"; }
   .controls > * { width:100%; min-width:0; margin:0; height:34px; box-sizing:border-box; }
   #minevl { display:flex; align-items:center; }
   .controls .btn { text-align:center; overflow:hidden; text-overflow:ellipsis; padding:7px 4px; }
   #sport { grid-area:sport; display:grid; grid-template-columns:repeat(5, 1fr); align-items:stretch; }
   #sport button { padding:7px 0; }
-  #search { grid-area:search; } #build { grid-area:build; } #side { grid-area:side; }
+  #search { grid-area:search; }
   #fetch { grid-area:fetch; } #rescan { grid-area:rescan; } #clearall { grid-area:clear; }
   #foldall { grid-area:fold; } #hidebets { grid-area:hide; }
   #minevl { grid-area:minev; justify-content:space-between; border:1px solid var(--line); border-radius:8px; padding:0 0 0 8px; overflow:hidden; }
   #minevl input { width:48px; height:100%; margin:0; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; }
-  #build:disabled, #side:disabled { opacity:.35; }
   @media (max-width:760px) { .controls { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; } .controls .btn { font-size:12px; } }
 </style>
 </head>
@@ -210,8 +209,6 @@
     <button data-sport="nhl" title="NHL: Novig, Kalshi and ProphetX (Polymarket has no NHL board)">NHL</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
-  <select id="build" title="Show one build (a kind of SGP): every book builds the same list on its NBA scan" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"></select>
-  <select id="side" title="NBA player props: Overs, Unders or both (Max, 12-7: Unders on Kalshi, ProphetX and Novig's two-player builds)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"><option value="">All sides</option><option value="over">Overs</option><option value="under">Unders</option></select>
   <label class="muted" id="minevl" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
   <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
@@ -655,7 +652,7 @@ function render() {
   // one card a player, his best slip's EV on it; cards by their best EV
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
-    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!BUILD || SPORT !== "nba" || c.build === BUILD) && (!SIDE || SPORT !== "nba" || sideOf(c) === SIDE) && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
   setLines(S.rows.filter(c => c._best && c._best.ev > 0));
@@ -902,7 +899,7 @@ document.getElementById("rescan").onclick = async () => {
 };
 document.getElementById("fetch").onclick = () => poll(S && S.status.some(s => s.mine) ? "&stop=1" : "&now=1");
 document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on", b.dataset.sport === SPORT); b.onclick = () => {
-  SPORT = b.dataset.sport; save(); buildShown(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
+  SPORT = b.dataset.sport; save(); document.querySelectorAll("#sport button").forEach(x => x.classList.toggle("on", x === b));
   const hit = CACHE.get(SPORT), rows = document.getElementById("rows");
   if (hit && Date.now() - hit.at < CACHE_MS) { S = hit.S; GOT = hit.at; render(); }
   else {   // nothing kept: the list holds its height while it loads, so the text under it doesn't jump up
@@ -912,24 +909,6 @@ document.querySelectorAll("#sport button").forEach(b => { b.classList.toggle("on
   }
   poll(); }; });
 document.getElementById("search").oninput = e => { Q = e.target.value.trim(); render(); };
-// The NBA builds (nba_builds.py; Max, 12-4: "They should be builds"): the same list on every book's NBA scan, so one
-// slip is one line here whichever book built it. NBA only: the other sports have no builds yet.
-const NBA_BUILDS = [["pts3", "Points + 3s"], ["pairs", "Player pairs"], ["combined", "Combined stats"], ["dd", "Double-doubles"],
-                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["stk", "Steals + blocks"], ["game", "Game lines"],
-                    ["star_spread", "Best player + spread"], ["star_total", "Best players + total"]];
-let BUILD = "";
-const bsel = document.getElementById("build");
-bsel.innerHTML = `<option value="">All builds</option>` + NBA_BUILDS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
-bsel.onchange = () => { BUILD = bsel.value; render(); };
-// Overs or Unders (Max, 12-7: NBA player-prop Unders, "push to combined tab too"): a slip whose every leg is an Under
-// (or a No) is an Under slip; anything else (an Over + Over, a prop's Under with a line) shows under Overs.
-let SIDE = "";
-const sideOf = c => (Array.isArray(c.legs) && c.legs.length && c.legs.every(L => L && (L.side === "under" || L.yes === false))) ? "under" : "over";
-const ssel = document.getElementById("side");
-ssel.onchange = () => { SIDE = ssel.value; render(); };
-// NBA's two menus stay in their place on the other sports, greyed out, so nothing moves on a switch
-const buildShown = () => { bsel.disabled = ssel.disabled = SPORT !== "nba"; };
-buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 poll();
 setTimeout(posLoad, 1500);
