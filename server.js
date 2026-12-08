@@ -194,6 +194,10 @@ const BOOK_LIVE = {
     on: () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim() && process.env.KALSHI_LIVE !== '0') },
   polymarket: { py: 'poly_live.py', tag: 'poly-live', proc: null, wait: 5000, timer: null,
     on: () => !!((process.env.POLYMARKET_KEY_ID || '').trim() && (process.env.POLYMARKET_SECRET_KEY || '').trim() && process.env.POLY_LIVE !== '0') },
+  // Not a websocket: ProphetX's lists of markets read once a minute and saved for the scans and Fetch PM (px_list.py,
+  // book_lists.py; Max, 12-8: "Do the same for ProphetX"). PROPHETX_ACCESS_KEY and PROPHETX_SECRET_KEY set; PX_LIST=0 turns it off.
+  prophetx: { py: 'px_list.py', tag: 'px-list', proc: null, wait: 5000, timer: null,
+    on: () => !!((process.env.PROPHETX_ACCESS_KEY || '').trim() && (process.env.PROPHETX_SECRET_KEY || '').trim() && process.env.PX_LIST !== '0') },
 };
 function bookLiveStart(book) {
   const F = BOOK_LIVE[book];
@@ -203,7 +207,7 @@ function bookLiveStart(book) {
   let p;
   // Polymarket's feed reads its games every two minutes on the address Fetch PM asks from: it waits while one runs
   // (NV_HOLD_FILE, hold.py), as the passes do. Its listing runs in a thread of its own, so the websocket doesn't wait.
-  const extra = book === 'polymarket' ? { NV_HOLD_FILE } : {};
+  const extra = book === 'polymarket' || book === 'prophetx' ? { NV_HOLD_FILE } : {};   // (ProphetX's reader too: the same address)
   try { p = require('child_process').spawn(PYTHON, [path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', F.py), '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' }, extra) }); }
   catch (e) { console.log(`[${F.tag}] could not start: ${e.message}`); F.timer = setTimeout(() => bookLiveStart(book), 60000); return; }
   F.proc = p;

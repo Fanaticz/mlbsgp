@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-08 session (ProphetX's market lists read once a minute for everyone; no websocket)
+
+(Max, 12-8: "Do the same for ProphetX". Asked about ProphetX's websocket: "Should we add web socket?", then "Whatever you
+think is best")
+
+- Every ProphetX pass and Fetch PM read ProphetX's lists itself: NBA props off the Trading API (a login, the games, their
+  markets) and NFL, NHL, NBA game lines, CFB and CBB off prophetx.co's public data (a call a game).
+- New `px_list.py`, started by the server beside the Kalshi and Polymarket feeds (`BOOK_LIVE.prophetx` in `server.js`;
+  the ProphetX keys; `PX_LIST=0` turns it off). Every `PX_LIST_REFRESH_S` (60) it reads them all and saves the reads
+  through `book_lists` (parts `nba_props` and `pub<tournament id>`). It logs in once every `TOKEN_S` (540 s; a token
+  lasts 10 minutes), not once a read. It waits while a Fetch PM runs (`NV_HOLD_FILE`), as the scans do.
+- `scan_prophetx`: the reads split from the reading. `nba_props_raw` (50 games a call, ProphetX's limit) and `pub_games`
+  are the API reads. `px_lines` and `px_nfl` take the saved copy while fresh (`_saved`), else read as before. Every
+  ProphetX board, `game_lines.py` and Fetch PM go through those two.
+- Fetch PM (`scan_books.on_prophetx`): a leg not found on the saved list is looked up once more over the API (`build`,
+  `book_lists.BYPASS`), so a line listed in the last minute is never turned down.
+- No websocket. ProphetX has one (docs.prophetx.co, "Integrate with WebSockets"): it announces games and markets and
+  sends each line's best prices. Its gain would be ProphetX's own book live, and no board prices a leg off that book
+  since 12-5 (`scan_prophetx.pick_leg`); a slip's price is ProphetX's quote, asked fresh. Its costs: a channel per game
+  and prop type, capped near 400 a connection (full NFL props come close), a token to refresh every 10 minutes, and no
+  sandbox here to try it on.
+- Prices on a saved ProphetX list are up to a minute old (bid and ask on the rows). Nothing prices off them.
+
+**Checked**: `scripts/px_list_check.py` (new; ProphetX's API a stand-in that counts calls): the reader reads NBA props
+with one login and every public tournament, keeps the login within `TOKEN_S` and logs in again after;
+`px_lines`, `px_nfl_props` and `px_nfl(before)` off the saved copy with no call; a stale part read over the API; Fetch PM
+with no call, a new line read once and found, a missing line turned down. `px_pass_log_check.js` (now with
+`PX_LIST=0`, so its server starts no reader), `px_event_check.py`, `book_lists_check.py`, `books_cache_check.py`,
+`books_ladder_check.py`, `books_busy_check.py`, `scan_hold_check.py`, `line_key_check.py`, `nfl_versus_check.py`,
+`leg_fair_check.py`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `nfl_compare_e2e.js`, `leg_fair_e2e.js`,
+`kalshi_group_e2e.js`, `synth_check.js`: PASS; `py_compile`; `node --check server.js`. **Not checked**: against
+ProphetX itself; how long a read of every tournament takes (CBB is 100+ games, a call each).
+
 ## 2026-12-08 session (the scanners read Kalshi's and Polymarket's market lists off the live feeds, not REST every pass)
 
 (Max, 12-8: "It seems not best practice to keep asking for full market list every time. Can you think of another way?

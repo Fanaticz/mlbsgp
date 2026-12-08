@@ -17,7 +17,9 @@ Files, in novig.live_dir() beside the feeds' own:
   <src>_list.json            {"at" (s), "parts": {part: when it was last read (s)}}   after every read of the list
   <src>_list.<part>.json     the part as read: a Kalshi series' markets ([market]), a Polymarket league's games
                              ([[starts ms, slug, event]]). Written only when it changed.
-src "kalshi" or "polymarket"; part a series ticker or a league.
+src "kalshi" or "polymarket"; part a series ticker or a league. And "prophetx" (Max, 12-8: "Do the same for ProphetX"):
+px_list.py reads ProphetX's lists once a minute (it has no feed of ours) and saves them here; its parts are in
+px_list.py.
 
 BOOK_LIST=0 turns the reading off (every list read over REST, as before). BYPASS[src] = True does too, for one
 script's own read (the feeds' relists, scan_books' read again after a miss).
@@ -32,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import novig  # noqa: E402  live_dir
 
 LIST_MAX_AGE_S = 300.0
-BYPASS = {"kalshi": False, "polymarket": False}
+BYPASS = {"kalshi": False, "polymarket": False, "prophetx": False}
 _SAVED = {}   # (src, part) -> the hash of what was last written, in the feed's own process
 _READ = {}    # path -> (mtime, size, the JSON), in a reader's process
 
@@ -121,7 +123,7 @@ def load(src, part):
 
 
 def main():
-    for src in ("kalshi", "polymarket"):
+    for src in ("kalshi", "polymarket", "prophetx"):
         head = _load(f"{src}_list.json")
         if not isinstance(head, dict):
             print(f"{src}: no list saved")

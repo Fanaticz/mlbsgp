@@ -19,7 +19,7 @@ function boot(dir, extra) {
   fs.writeFileSync(MISS, 'kalshinfl-owner-1');
   const env = Object.assign({}, process.env, { PORT: String(PORT), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'log'), STUB_MISS: MISS,
     STUB_SECS: '0.5', NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: TAB, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem',
-    PROPHETX_ACCESS_KEY: 'px-a', PROPHETX_SECRET_KEY: 'px-s', DATABASE_URL: '', KALSHI_VAULT_KEY: '' }, extra);
+    PX_LIST: '0', PROPHETX_ACCESS_KEY: 'px-a', PROPHETX_SECRET_KEY: 'px-s', DATABASE_URL: '', KALSHI_VAULT_KEY: '' }, extra);
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   p.out = '';
   p.stdout.on('data', c => { p.out += c; }); p.stderr.on('data', c => { p.out += c; });

@@ -565,12 +565,13 @@ def on_prophetx(row, own, gen, find):
                                                   **{k: L[k] for k in ("outcome", "qline") if L.get(k) is not None}) for L in row["legs"]]}
     else:
         gen = need(gen, "prophetx")
-        if any(g[0] == "game" for g in gen) or prop_stats(gen) & set(NFL_PROPS):   # (its NFL markets are read with no key)
-            got = lookup(gen, row, X.px_nfl_props() if prop_stats(gen) else {}, X.px_nfl_games(NO_ARGS) if any(g[0] == "game" for g in gen) else {}, "prophetx")
-            legs = [X.px_leg({"id": k["ticker"], "yes": (sd == "over") if t == "prop" else sd, "side": (sd if t == "prop" else ("over" if sd else "under")), "line": k["line"]})
-                    for t, k, sd in got]
-            c = {"event": got[0][1]["event"], "legs": legs}
-        else:
+
+        def build():
+            if any(g[0] == "game" for g in gen) or prop_stats(gen) & set(NFL_PROPS):   # (its NFL markets are read with no key)
+                got = lookup(gen, row, X.px_nfl_props() if prop_stats(gen) else {}, X.px_nfl_games(NO_ARGS) if any(g[0] == "game" for g in gen) else {}, "prophetx")
+                legs = [X.px_leg({"id": k["ticker"], "yes": (sd == "over") if t == "prop" else sd, "side": (sd if t == "prop" else ("over" if sd else "under")), "line": k["line"]})
+                        for t, k, sd in got]
+                return {"event": got[0][1]["event"], "legs": legs}
             if not (os.environ.get("PROPHETX_ACCESS_KEY") and os.environ.get("PROPHETX_SECRET_KEY")):
                 raise Unasked("ProphetX's key is not on the server")
             who = X.px_lines().get(novig.norm(row["player"]))
@@ -583,7 +584,22 @@ def on_prophetx(row, own, gen, find):
                 if not r:
                     raise No(f"ProphetX does not list {words(L)}")
                 legs.append({"id": r[sd], "market": r["market"], "side": sd, "line": line})
-            c = {"event": who["event"], "legs": legs}
+            return {"event": who["event"], "legs": legs}
+        # px_list.py's saved lists first (book_lists); a leg not found there is looked up once more on a fresh read, so a
+        # line listed in the last minute is never turned down
+        import book_lists
+        try:
+            c = build()
+        except No:
+            if isinstance(sys.exc_info()[1], Unasked) or not book_lists.fresh("prophetx"):
+                raise
+            book_lists.BYPASS["prophetx"] = True
+            try:
+                for memo in (X._NFL, X._NBAG):
+                    memo.clear()
+                c = build()
+            finally:
+                book_lists.BYPASS["prophetx"] = False
     ids = [L["id"] for L in c["legs"]]
     if find:
         return {"ids": ids}

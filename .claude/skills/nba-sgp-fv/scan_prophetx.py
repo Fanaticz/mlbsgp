@@ -200,20 +200,13 @@ def px_lines(before=None):
     from ProphetX's Over / Under prop markets on NBA games that have not started. A row:
     {"line", "market", "over": strike id, "under": strike id, "po", "pu": the best offer's
     implied chance on each side or None}."""
-    evs = {}
-    for e in (get("/mm/get_sport_events", tournament_id=NBA) or {}).get("sport_events") or []:
-        if e.get("status") != "not_started":
-            continue
-        try:
-            starts = calendar.timegm(time.strptime(e["scheduled"][:19], "%Y-%m-%dT%H:%M:%S")) * 1000
-        except (KeyError, ValueError):
-            continue
-        if not before or starts < before:
-            evs[str(e["event_id"])] = (e.get("name") or "", starts)
+    raw = _saved("nba_props") or nba_props_raw()
+    now = time.time() * 1000
+    evs = {eid: (v[0], v[1]) for eid, v in (raw.get("evs") or {}).items() if v[1] > now and (not before or v[1] < before)}
+    got = raw.get("markets") or {}
     out = {}
     if not evs:
         return out
-    got = get("/v4/mm/get_multiple_markets", event_ids=",".join(evs)) or {}
     for eid, ms in got.items():
         if eid not in evs:
             continue
@@ -235,6 +228,38 @@ def px_lines(before=None):
                              "po": sgp.prob(bo) if bo is not None else None, "pu": sgp.prob(bu) if bu is not None else None})
             rows.sort(key=lambda r: r["line"])
     return out
+
+
+# The lists as px_list.py last read them (book_lists; Max, 12-8: "not best practice to keep asking for full market list
+# every time", then "Do the same for ProphetX"): px_list.py reads ProphetX's NBA props and its public games once a
+# minute and saves the reads; px_lines and px_nfl take them from there while fresh, else read them here as before.
+# Prices on a saved list are up to a minute old: no board prices a leg off ProphetX's own book (12-5), and a slip's
+# price is ProphetX's quote, asked fresh.
+def _saved(part):
+    try:
+        import book_lists
+        got = book_lists.load("prophetx", part)
+    except Exception:  # noqa: BLE001  read as before
+        return None
+    return got[0] if isinstance(got, list) and len(got) == 1 and isinstance(got[0], dict) else got
+
+
+def nba_props_raw():
+    """ProphetX's NBA games not started ({"evs": {event id: [name, starts ms]}}) and their markets ({"markets": the
+    get_multiple_markets answer}), read off the Trading API (the key). Up to 50 games a call."""
+    evs = {}
+    for e in (get("/mm/get_sport_events", tournament_id=NBA) or {}).get("sport_events") or []:
+        if e.get("status") != "not_started":
+            continue
+        try:
+            starts = calendar.timegm(time.strptime(e["scheduled"][:19], "%Y-%m-%dT%H:%M:%S")) * 1000
+        except (KeyError, ValueError):
+            continue
+        evs[str(e["event_id"])] = [e.get("name") or "", starts]
+    got, ids = {}, list(evs)
+    for i in range(0, len(ids), 50):
+        got.update(get("/v4/mm/get_multiple_markets", event_ids=",".join(ids[i:i + 50])) or {})
+    return {"evs": evs, "markets": got}
 
 
 def _pget(path, **query):
@@ -271,6 +296,19 @@ def px_nfl(before=None, tid=NFL, ahead_s=NFL_AHEAD_S, cache=None):
     cache = _NFL if cache is None else cache
     if "games" in cache:
         return cache["games"]
+    saved = _saved(f"pub{tid}")
+    if isinstance(saved, list):
+        now = time.time() * 1000
+        cache["games"] = [[g[0], g[1], {k: v for k, v in g[2]}, {k: v for k, v in g[3]}, g[4]] for g in saved
+                          if isinstance(g, list) and len(g) == 5 and now < g[0] <= now + ahead_s * 1000 and not (before and g[0] >= before)]
+        return cache["games"]
+    out = pub_games(tid, ahead_s, before)
+    cache["games"] = out
+    return out
+
+
+def pub_games(tid, ahead_s, before=None):
+    """px_nfl's read of prophetx.co's public data, no saved list: a call for the games, one a game for its markets."""
     now, out, nxt = time.time() * 1000, [], None
     for _ in range(20):
         j = _pget(f"/v1/tournaments/{tid}/events", **({"next": nxt} if nxt else {}))
@@ -294,7 +332,6 @@ def px_nfl(before=None, tid=NFL, ahead_s=NFL_AHEAD_S, cache=None):
             print(f"ProphetX's markets on {g[1]} were not read ({e})", file=sys.stderr)
             g[4] = []
     out.sort(key=lambda g: g[0])
-    cache["games"] = out
     return out
 
 
