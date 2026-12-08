@@ -114,3 +114,19 @@ function ticketHtml(t) {
     (t.legs ? `<div class="tkh">Legs<span>${t.r || ""}</span></div>${t.legs}` : "") + (t.more || "") +
     (t.venues ? `<div class="tkh">${t.venuesHead || "Other venues"}</div>${t.venues}` : "") + (t.pikkit || "") + `</div>`;
 }
+
+// The ticket beside the list sticks under the toolbar and never scrolls inside itself (Max, 12-8: "i dont tihnk this
+// needs to be scrollable inside the small table. thats annoying"). One taller than the window sticks by its foot
+// instead: it goes by with the page until its last line is in view, then stays.
+function ticketStick() {
+  const t = document.getElementById("ticket");
+  if (!t || !t.offsetHeight) return;
+  const tb = parseFloat(getComputedStyle(t).getPropertyValue("--tb")) || 60;
+  t.style.top = Math.min(tb + 14, window.innerHeight - t.offsetHeight - 14) + "px";
+}
+(function () {
+  const go = () => { const t = document.getElementById("ticket"); if (!t) return;
+    if (window.ResizeObserver) new ResizeObserver(ticketStick).observe(t);
+    window.addEventListener("resize", ticketStick); ticketStick(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+})();

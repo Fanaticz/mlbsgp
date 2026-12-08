@@ -203,9 +203,9 @@
   @media (min-width:1100px) {
     body.split .board { display:grid; grid-template-columns:minmax(0,1fr) clamp(360px, 31vw, 440px); gap:0 22px; padding:14px 24px 40px; align-items:start; }
     body.split .lst { min-width:0; }
-    body.split #ticket { display:block; position:sticky; top:calc(var(--tb, 60px) + 14px); max-height:calc(100vh - var(--tb, 60px) - 28px); overflow-y:auto;
-      background:var(--row); border:1px solid var(--line); border-radius:12px; padding:18px 20px 20px; margin-top:14px; scrollbar-width:none; }
-    body.split #ticket::-webkit-scrollbar { display:none; }   /* a tall ticket still scrolls (wheel, touch); it draws no bar */
+    body.split #ticket { display:block; position:sticky; top:calc(var(--tb, 60px) + 14px);
+      background:var(--row); border:1px solid var(--line); border-radius:12px; padding:18px 20px 20px; margin-top:14px; }
+    /* the ticket never scrolls inside itself (Max, 12-8: "thats annoying"): one taller than the window goes by with the page (slipview.js ticketStick) */
     body.split .shead { padding:12px 16px 8px; border-bottom:0; }
     body.split .shead .c, body.split .shead .bk { text-align:right; }
     body.split .shead .bk { text-align:center; }
