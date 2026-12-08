@@ -1,5 +1,42 @@
 # Changes
 
+## 2026-12-08 session (the book tabs, Scanner and Synth: no text wall, a short header, controls on a fixed grid)
+
+(Max, 12-8, screenshots of the Kalshi, Polymarket, ProphetX and Novig tabs: "Clean up book tabs too. Same way. Fix
+top. All this info needed on these tabs. Idk what is but not all of that. Delete the large wall of text at bottom of
+all tabs"; then "Again. Don't care about pairs drop down. Never use. Don't like repeating myself"; then "There are 4
+books.....")
+
+`public/nba_scan.html` (the Novig, Kalshi, Polymarket and ProphetX tabs; all four checked in Chromium):
+- **The text under the list is gone.** The `#foot` text and its builder, with `NBA_FOOT()`. Each button's own
+  tooltip still says what it does.
+- **The header is two short lines** (`render()`'s status block):
+  - "1 of 83 priced at +3% or better";
+  - each board's age ("Props 3h · Lines 3h", in the warning colour past 20 minutes), or "12/40" while it prices.
+  - Moved into the lines' tooltips: what is hidden or dropped, combo creations and keys, Auto-scan, a stopped
+    pass's count, the reasons for missing prices.
+  - Taken off: the Kalshi pace line, the last-pass-games line, the Ladder and FanDuel notes.
+  - A board with no price at all shows its first reason on line 1. A pass running elsewhere and a note get a short
+    third line.
+  - The Wife button always has its own line.
+- **Controls on a fixed grid**, as on Compare: the sport tabs; the search box; Fetch · Rescan 10 · Clear all;
+  Fold all · Hide my bets · Min EV; then Hide maxed where a tab has it. Hide my bets stays in the grid on a phone
+  (it used to move under the list); the Kalshi API tier link is still under the list.
+- **The pairs / builds menu (`#pair`) is gone**, with its filter in `render()`. Every slip shows, as with "All
+  pairs" before. `PAIR_OPTS` stays: it still lists which boards a view may open.
+
+`public/scanner.html`, `public/synth.html`: their text under the page is gone too.
+
+**Checked:**
+- Chromium, 390 px wide, the Novig, Kalshi, Polymarket and ProphetX tabs (stand-in server, Wife on): no page
+  error. Search, Fetch and Min EV sit at the same height on Kalshi, Polymarket and ProphetX. Novig is 40 px
+  higher: it has no Wife button.
+- All PASS: tab_line_cards, nba_feed (now checks only the book tabs' builds list), synth, compare_switch,
+  compare_unders, fetch_pm, poly_adopt_e2e, bet_refused, kalshi_group_e2e, leg_fair_e2e, kalshi_wife,
+  nfl_compare_e2e, novig_alerts.
+
+**Not checked:** on Max's phone, or with the real server's numbers in the header.
+
 ## 2026-12-08 session (Compare: one look for every book's bet buttons; "I bet" with no dollars)
 
 (Max, 12-8, a screenshot of a ProphetX slip and a Kalshi slip opened on Compare: "I don't like how these look

@@ -111,16 +111,6 @@
   <div id="lockmsg"></div>
 </form>
 <div class="board" id="rows"></div>
-<div class="foot" id="foot">
-  <b>How a synth works.</b> Two slips that share a leg (the focus) and split another leg Over and Under can't both win, and
-  one of them wins whenever the focus does. Stake each piece so it pays the same (the amounts under each price) and the
-  pair is one bet on the focus at the synth price: 1 / (1/A + 1/B). EV is the focus's fair chance (its leg's devigged
-  fair value, as on every board) times the synth price, less 1. Stakes are quarter Kelly on the whole pair at $250 units.
-  The two pieces can be on different books. A piece's fair value is its slip's joint where a board has priced it, else
-  the focus less the other piece's joint. Prices come from the Compare boards (NBA and NFL, one player's own props) and
-  from this tab's Fetch; a price over the Compare age limit is not used. Check each piece's price on the book before
-  betting: a combo's price moves, and both have to be taken for the pair to be the focus.
-</div>
 <script>
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}

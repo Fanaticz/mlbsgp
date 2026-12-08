@@ -85,9 +85,10 @@ ok(len(real) >= 10, f"teammate logs: {len(real)} pairs at 1.5+ assists a game")
 ok(all(r in (0.12, 0.08) for r, _ in real.values()) and all(x >= 1.5 for _, x in real.values()), "teammate logs: every pair on a tier")
 
 # ---- The pages ----
-for page in ("best.html", "nba_scan.html"):
+# (No page has a build menu since 12-8: Max, "I have never used those". The book tabs still name the builds.)
+for page in ("nba_scan.html",):
     with open(os.path.join(ROOT, "public", page)) as f:
-        ok('["feed", "Passer + scorer"]' in f.read(), f"{page}: Passer + scorer in the build menu")
+        ok('["feed", "Passer + scorer"]' in f.read(), f"{page}: Passer + scorer among the NBA builds")
 
 print(f"{bad} NBA FEED CHECK(S) FAILED" if bad else "ALL NBA FEED CHECKS PASS")
 sys.exit(1 if bad else 0)
