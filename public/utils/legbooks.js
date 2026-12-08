@@ -20,6 +20,11 @@
     var dot = o.bare ? "" : "\u00b7 ";
     var warn = function (t) { return t ? ' <span class="lgwhy">' + esc(t) + "</span>" : " \u26a0"; };
     var i = L.side === "under" || L.yes === false ? 1 : 0;
+    // the reason with the exchanges' own number in front (Max, 12-8, a leg reading fair -110, books -110: "that one was
+    // just weird because the FVs showed the same thing?"): priced at the lower, the fair value is the books', so the
+    // number it disagreed with was nowhere on the leg
+    var exq = i ? 1 - s.ex : s.ex;
+    var why = function (t) { return t && exq > 0 && exq < 1 ? "exchanges " + amTxt(amOf(exq)) + " \u00b7 " + t : t; };
     var nm = function (b) { return (s.nm && s.nm[b]) || SHARPBK[b] || b; };
     var rank = function (b) { return b === "pin" ? -2 : b === "fd" ? -1 : 0; };
     // Pinny and FD first, then the rest as they came
@@ -36,7 +41,7 @@
       var tip = "The sportsbooks' fair value on this line: the average of each book's own, vig out (" + bks.map(nm).join(", ") + ")" + (each ? ". " + each : "") +
         (s.only ? ". No exchange's book prices this line within its spread, so the leg's fair value is this alone." :
         ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".");
-      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + 'books ' + esc(amTxt(amOf(avg))) + " " + logos(bks) + (s.warn ? warn(o.why) : "") + "</small>";
+      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + 'books ' + esc(amTxt(amOf(avg))) + " " + logos(bks) + (s.warn ? warn(why(o.why)) : "") + "</small>";
     }
     if (s.shift && s.shift.from) {
       // an NFL yards leg no book posts, the books' own lines carried to it and over 3 points from the exchanges'
@@ -46,7 +51,7 @@
       var lns = Array.from(new Set(fb.map(function (b) { return lineTxt(sh.from[b].line); }))).join(" / ");
       return q > 0 && q < 1 ? ' <small class="lgsh" title="' + esc("No sportsbook posts this line. Their own lines (" + from + "), carried to this one on the yards curve, put it at " +
         amTxt(amOf(q)) + ", over 3 points from the exchanges' " + amTxt(amOf(i ? 1 - s.ex : s.ex)) + ": the leg is priced at the lower of the two. The line has likely moved (news, a role).") +
-        '">' + dot + 'books ' + esc(lns) + " \u2192 " + esc(amTxt(amOf(q))) + " " + logos(fb) + warn(o.whyShift) + "</small>" : "";
+        '">' + dot + 'books ' + esc(lns) + " \u2192 " + esc(amTxt(amOf(q))) + " " + logos(fb) + warn(why(o.whyShift)) + "</small>" : "";
     }
     if (s.near) {
       // the leg's line is L.line (Over x.5 is "x+1+"); the books' nearest lines, each line's books averaged: o / u that line

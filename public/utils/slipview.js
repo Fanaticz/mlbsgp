@@ -59,7 +59,7 @@ function belowLine(low, shown) {
 // The legs, one line each: the leg, its fair value, and the sportsbooks' price with their logos (utils/legbooks.js),
 // each number labelled ("fair -111", "books -103": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket)
 // are not shown as logos. Where the books and the exchanges are over 3 points apart, the reason in words, not a ⚠.
-const LEG_WHY = { why: "3+ pts from the exchanges: priced at the lower", whyShift: "no book posts this line: priced at the lower" };
+const LEG_WHY = { why: "3+ pts apart: priced at the lower", whyShift: "no book posts this line: priced at the lower" };
 function legList(legs, o) {
   o = o || {};
   const name = o.name || (L => window.legText(L.text || ""));
