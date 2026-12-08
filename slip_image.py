@@ -40,7 +40,7 @@ def font(weight, size):
 
 F = {
     'game': font('Medium', 30), 'gameb': font('Bold', 30),
-    'count': font('Bold', 44), 'price': font('ExtraBold', 50), 'badge': font('Bold', 26),
+    'count': font('Bold', 44), 'price': font('ExtraBold', 50), 'dec': font('Medium', 34), 'badge': font('Bold', 26),
     'num': font('Bold', 36), 'leg': font('Regular', 36),
     'label': font('Medium', 24), 'value': font('Bold', 34), 'book': font('Bold', 36),
     'note': font('Regular', 26), 'tag': font('Bold', 24),
@@ -110,14 +110,19 @@ def draw(spec):
     d.line((PAD, y, W - PAD, y), fill=LINE, width=2)
     y += 30
 
-    # The game and when, "GSW @ NOP · Tue, Dec 8 · 7:10 PM ET".
+    # The game and when, "GS Warriors @ NO Pelicans · Tue, Dec 8 · 7:10 PM EST"; the time on a line of its
+    # own when the two don't fit on one.
     game, when = str(spec.get('game', '')), str(spec.get('when', ''))
     x = PAD
     if game:
         d.text((x, y), game, font=F['gameb'], fill=INK)
         x += F['gameb'].getlength(game)
     if when:
-        d.text((x, y), ('  ·  ' if game else '') + when, font=F['game'], fill=GREY)
+        sep = '  ·  ' if game else ''
+        if game and x + F['game'].getlength(sep + when) > W - PAD:
+            y += 44
+            x, sep = PAD, ''
+        d.text((x, y), sep + when, font=F['game'], fill=GREY)
     if game or when:
         y += 58
 
@@ -130,7 +135,13 @@ def draw(spec):
         d.text((x + bw / 2, y + 26), badge, font=F['badge'], fill=GREEN, anchor='mm')
         x += bw + 18
     d.text((x, y + 26), str(spec.get('count', '')), font=F['count'], fill=INK, anchor='lm')
-    d.text((W - PAD, y + 26), str(spec.get('price', '')), font=F['price'], fill=INK, anchor='rm')
+    # The price, "+475", with the decimal beside it in grey, "(5.75)".
+    dec = str(spec.get('decimal', ''))
+    dx = W - PAD
+    if dec:
+        d.text((dx, y + 30), dec, font=F['dec'], fill=GREY, anchor='rm')
+        dx -= F['dec'].getlength(dec) + 12
+    d.text((dx, y + 26), str(spec.get('price', '')), font=F['price'], fill=INK, anchor='rm')
     y += 84
 
     # A leg a line: a ring, the number in bold, a bar, then whose leg and the stat. Long legs wrap.
@@ -155,9 +166,9 @@ def draw(spec):
         d.line((x, y, x + 5, y), fill=(190, 190, 190), width=3)
     y += 30
 
-    # The numbers in boxes like a slip's stake buttons, three on the first row and the rest under.
+    # The numbers in boxes like a slip's stake buttons, two to a row: EV and QK, then bet down to and fair.
     stats = spec.get('stats', [])
-    rows = [stats[:3], stats[3:]]
+    rows = [stats[i:i + 2] for i in range(0, len(stats), 2)]
     for row in rows:
         if not row:
             continue

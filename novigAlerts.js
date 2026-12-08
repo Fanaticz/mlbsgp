@@ -239,6 +239,41 @@ const isKalshi = (board, row) => bookOf(board, row) === 'kalshi';
 // The slip's book, any of the four (Max, 12-3: the Discord button on every tab and on Compare, "needs to pick the right
 // book and odds"): the row's own book, else its board's. A Polymarket board's name starts "kalshipoly": it was posted
 // as Kalshi, so its button was hidden.
+// Teams in full on the picture, the way DraftKings writes them: "GS Warriors @ NO Pelicans" (Max, 12-8: "Type
+// the full team gs warriors"). Each league's code (and the other codes books use for it) -> its name. The
+// league is the board's (nba, nfl, nhl in its key); a code not in the table, or another sport, stays as it is.
+// Only the picture: the message's text keeps "GSW @ NOP", which the grading bot reads (Max, 12-2).
+const TEAM_FULL = {
+  nba: { 'ATL': 'ATL Hawks', 'BKN BRK': 'BKN Nets', 'BOS': 'BOS Celtics', 'CHA CHO': 'CHA Hornets', 'CHI': 'CHI Bulls',
+         'CLE': 'CLE Cavaliers', 'DAL': 'DAL Mavericks', 'DEN': 'DEN Nuggets', 'DET': 'DET Pistons', 'GSW GS': 'GS Warriors',
+         'HOU': 'HOU Rockets', 'IND': 'IND Pacers', 'LAC': 'LA Clippers', 'LAL': 'LA Lakers', 'MEM': 'MEM Grizzlies',
+         'MIA': 'MIA Heat', 'MIL': 'MIL Bucks', 'MIN': 'MIN Timberwolves', 'NOP NO NOR': 'NO Pelicans', 'NYK NY': 'NY Knicks',
+         'OKC': 'OKC Thunder', 'ORL': 'ORL Magic', 'PHI': 'PHI 76ers', 'PHX PHO': 'PHO Suns', 'POR': 'POR Trail Blazers',
+         'SAS SA': 'SA Spurs', 'SAC': 'SAC Kings', 'TOR': 'TOR Raptors', 'UTA UTAH': 'UTA Jazz', 'WAS WSH': 'WAS Wizards' },
+  nfl: { 'ARI': 'ARI Cardinals', 'ATL': 'ATL Falcons', 'BAL': 'BAL Ravens', 'BUF': 'BUF Bills', 'CAR': 'CAR Panthers',
+         'CHI': 'CHI Bears', 'CIN': 'CIN Bengals', 'CLE': 'CLE Browns', 'DAL': 'DAL Cowboys', 'DEN': 'DEN Broncos',
+         'DET': 'DET Lions', 'GB GNB': 'GB Packers', 'HOU': 'HOU Texans', 'IND': 'IND Colts', 'JAX JAC': 'JAX Jaguars',
+         'KC KAN': 'KC Chiefs', 'LV LVR OAK': 'LV Raiders', 'LAC': 'LA Chargers', 'LAR LA': 'LA Rams', 'MIA': 'MIA Dolphins',
+         'MIN': 'MIN Vikings', 'NE NWE': 'NE Patriots', 'NO NOR': 'NO Saints', 'NYG': 'NY Giants', 'NYJ': 'NY Jets',
+         'PHI': 'PHI Eagles', 'PIT': 'PIT Steelers', 'SF SFO': 'SF 49ers', 'SEA': 'SEA Seahawks', 'TB TAM': 'TB Buccaneers',
+         'TEN': 'TEN Titans', 'WAS WSH': 'WAS Commanders' },
+  nhl: { 'ANA': 'ANA Ducks', 'BOS': 'BOS Bruins', 'BUF': 'BUF Sabres', 'CGY': 'CGY Flames', 'CAR': 'CAR Hurricanes',
+         'CHI': 'CHI Blackhawks', 'COL': 'COL Avalanche', 'CBJ CLS': 'CBJ Blue Jackets', 'DAL': 'DAL Stars', 'DET': 'DET Red Wings',
+         'EDM': 'EDM Oilers', 'FLA': 'FLA Panthers', 'LAK LA': 'LA Kings', 'MIN': 'MIN Wild', 'MTL MON': 'MTL Canadiens',
+         'NSH NAS': 'NSH Predators', 'NJD NJ': 'NJ Devils', 'NYI': 'NY Islanders', 'NYR': 'NY Rangers', 'OTT': 'OTT Senators',
+         'PHI': 'PHI Flyers', 'PIT': 'PIT Penguins', 'SJS SJ': 'SJ Sharks', 'SEA': 'SEA Kraken', 'STL': 'STL Blues',
+         'TBL TB': 'TB Lightning', 'TOR': 'TOR Maple Leafs', 'UTA UTAH': 'UTA Mammoth', 'VAN': 'VAN Canucks',
+         'VGK VEG': 'VGK Golden Knights', 'WSH WAS': 'WSH Capitals', 'WPG WIN': 'WPG Jets' },
+};
+const TEAM_BY = Object.fromEntries(Object.entries(TEAM_FULL).map(([lg, t]) =>
+  [lg, Object.fromEntries(Object.entries(t).flatMap(([codes, name]) => codes.split(' ').map(c => [c, name])))]));
+function teamNames(board, game) {
+  const lg = (/nba|nbateam|ladder$/.test(board) && !/nfl/.test(board)) ? 'nba' : /nfl/.test(board) ? 'nfl' : /nhl/.test(board) ? 'nhl' : '';
+  const T = TEAM_BY[lg];
+  if (!T || !game) return game;
+  return String(game).split(/( @ | v )/).map(p => T[p.trim().toUpperCase()] || p).join('');
+}
+
 // The EV Collective logo (public/evc_logo.jpg): the messages' avatar, the slip's corner and its foot.
 const EVC_LOGO = 'evc_logo.jpg';
 const SLIP_FILE = 'slip.png';
@@ -329,11 +364,15 @@ function embed(S, board, row, extra) {
   const pairs = slipPairs(row);
   const spec = {
     book, book_logo: `public/logos/${bk}.png`, evc_logo: `public/${EVC_LOGO}`, tag: head.replace(/ · $/, ''),
-    game, when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
-    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), legs: pairs,
-    stats: [['Odds', `${row.slip_x.toFixed(2)}x`], ['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], qk ? ['QK', `${qk.toFixed(2)}u`] : null,
+    game: teamNames(board, game), when: [day, clock].filter(Boolean).join(' · '), badge: pairs.length > 1 ? 'SGP' : '',
+    // The price as American odds with the decimal beside it, "+475 (5.75)", and so no Odds box: four boxes,
+    // EV, QK, bet down to, fair (Max, 12-8: "show +475 (5.75) so it's just 4 boxes below").
+    count: pairs.length > 1 ? `${pairs.length} Pick Parlay` : 'Single', price: american(row.slip_x), decimal: `(${row.slip_x.toFixed(2)})`, legs: pairs,
+    stats: [['EV', pct(row.ev), row.ev > 0 ? 'good' : 'bad'], qk ? ['QK', `${qk.toFixed(2)}u`] : null,
             down ? ['Bet down to', `${down.toFixed(2)}x (${american(down)})`] : null, ['Fair', fairTxt]].filter(Boolean),
-    notes: [was ? `Same slip as sent before. ${moved.join(' · ')}` : '', ...notes.slice(was ? 1 : 0)].filter(Boolean),
+    // No game-time decision on the picture (Max, 12-8: "Don't say game time decision"). A modelled fair value
+    // and what moved on an edit still are.
+    notes: [was ? `Same slip as sent before. ${moved.join(' · ')}` : '', row.model ? 'Fair value modelled from the main line, not read off a book.' : ''].filter(Boolean),
   };
   // With the picture, the message's text is only what the picture can't do: the links, the game in words for
   // the grading bot (Max, 12-2), and the title, which is the line a phone's notification shows (Max, 11-19).
@@ -589,7 +628,7 @@ function create(opts) {
   return { S, consider, verdict, test, push, status, heading, gameName, embed: (b, r, x) => embed(S, b, r, x), flush: () => chain };
 }
 
-module.exports = { create, settings, isPts3, gameOf, gameName, embed, drawSlip, BOARD_NAME };
+module.exports = { create, settings, isPts3, gameOf, gameName, teamNames, embed, drawSlip, BOARD_NAME };
 
 // node novigAlerts.js --dry [boards.json]: the saved boards' rows that would
 // alert now, whatever their age (a saved quote has long expired). Posts nothing.

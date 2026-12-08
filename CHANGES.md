@@ -54,6 +54,12 @@ slip**, drawn fresh for each post.
 - If the picture can't be drawn (no Pillow, a crash, too slow), the message goes as the text slip above and the
   log says "sent as text". `ALERT_PICTURE=0` turns the picture off.
 - `requirements.txt`: `Pillow>=10`. Railway's next build installs it.
+- Then (Max, 12-8: "Type the full team gs warriors"; "Don't say game time decision. And show +475 (5.75) so it's
+  just 4 boxes below"): the picture's game is in full, DraftKings' way, "GS Warriors @ NO Pelicans" (new `TEAM_FULL`
+  / `teamNames()`: NBA, NFL and NHL codes and the other codes books use; other sports and names already full stay as
+  they are; the message's text keeps "GSW @ NOP" for the grading bot). The price reads "+475 (5.75)", the Odds box
+  is gone, and the four boxes (EV, QK, Bet down to, Fair) sit two to a row. The picture has no game-time-decision
+  note. The game's time goes to a line of its own when it doesn't fit beside the teams.
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,

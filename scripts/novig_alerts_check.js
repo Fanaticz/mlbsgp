@@ -261,9 +261,17 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.ok(pe.description.includes('[Open app ↗](https://novig.onelink.me/') && !pe.description.includes('💰'));   // the numbers are in the picture
   assert.ok(!('spec' in JSON.parse(JSON.stringify(pe))));                              // the spec is not sent to Discord
   const sp = specs[0];
-  assert.deepStrictEqual([sp.book, sp.game, sp.badge, sp.count, sp.price, sp.tag], ['Novig', 'MEM @ DAL', 'SGP', '2 Pick Parlay', '+275', '']);
+  assert.deepStrictEqual([sp.book, sp.game, sp.badge, sp.count, sp.price, sp.decimal, sp.tag], ['Novig', 'MEM Grizzlies @ DAL Mavericks', 'SGP', '2 Pick Parlay', '+275', '(3.75)', '']);
   assert.deepStrictEqual(sp.legs, [['13+', 'Cam Spencer Points'], ['3+', 'Cam Spencer Threes']]);
-  assert.deepStrictEqual(sp.stats, [['Odds', '3.75x'], ['EV', '+7.1%', 'good'], ['QK', '0.60u'], ['Bet down to', '3.68x (+268)'], ['Fair', '+250']]);
+  assert.deepStrictEqual(sp.stats, [['EV', '+7.1%', 'good'], ['QK', '0.60u'], ['Bet down to', '3.68x (+268)'], ['Fair', '+250']]);   // four boxes (Max, 12-8)
+  assert.deepStrictEqual(A.embed(A.settings({}), 'nba', row({ gtd: 'Cam Spencer (knee)' })).spec.notes, []);   // no game-time decision on the picture
+  // teams in full on the picture, DraftKings' way (Max, 12-8); other sports and names already full stay as they are
+  assert.strictEqual(A.teamNames('kalshinba3', 'GS @ NO'), 'GS Warriors @ NO Pelicans');
+  assert.strictEqual(A.teamNames('pxnfl', 'PIT @ JAX'), 'PIT Steelers @ JAX Jaguars');
+  assert.strictEqual(A.teamNames('nflladder', 'LAR @ SEA'), 'LA Rams @ SEA Seahawks');
+  assert.strictEqual(A.teamNames('nhl', 'TBL @ VGK'), 'TB Lightning @ VGK Golden Knights');
+  assert.strictEqual(A.teamNames('cbb', 'CAL @ UTAH'), 'CAL @ UTAH');
+  assert.strictEqual(A.teamNames('soccer', 'Arsenal v Chelsea'), 'Arsenal v Chelsea');
   assert.ok(/^Sat, Sep 8 · \d{1,2}:\d\d [AP]M E[DS]T$/.test(sp.when), sp.when);
   assert.strictEqual(sp.book_logo, 'public/logos/novig.png');
   // a picture that can't be drawn: the message goes as text, as before
