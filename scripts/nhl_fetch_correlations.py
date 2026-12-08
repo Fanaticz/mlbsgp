@@ -1316,11 +1316,12 @@ def build_line_pairs(logs: dict) -> list:
     evs = {(n, L): fn(f, a, pf, pa, x).astype(float) for n, L, fn, _ in LINE_EVENTS}
     fam = {n: fm for n, _, _, fm in LINE_EVENTS}
     odds = logs.get("odds") or {}
-    cond, cond_P = [], []
+    cond, cond_P, cond_tot = [], [], []
     for i, r in enumerate(rows):
-        P = game_model((odds.get(str(r[0])) or {}).get(r[1]) or [])
+        od = (odds.get(str(r[0])) or {}).get(r[1]) or []
+        P = game_model(od)
         if P is not None:
-            cond.append(i); cond_P.append(P)
+            cond.append(i); cond_P.append(P); cond_tot.append(od[2])
     cond = np.array(cond, dtype=int)
 
     def cen(v):
@@ -1342,12 +1343,24 @@ def build_line_pairs(logs: dict) -> list:
             r = float(tetrachoric([p1], [p2], [p1 * p2 + cov])[0])
             e = {"a": ka[0], "sa": ka[1], "b": kb[0], "sb": kb[1], "r": round(r, 4), "n": N,
                  "pa": round(float(p1), 3), "pb": round(float(p2), 3)}
-            if len(cond) >= COND_MIN and ka[0] in COND_EVENTS and kb[0] in COND_EVENTS:
+            # The moneyline with the game total can't be fitted from both teams' sides: one team's win is the
+            # other's loss and the total is the same game, so the two sides' joints add to the Over's chance at
+            # any r. It keeps the pooled r (about 0; the board doesn't ask it).
+            if (len(cond) >= COND_MIN and ka[0] in COND_EVENTS and kb[0] in COND_EVENTS
+                    and {ka[0], kb[0]} != {"win", "over"}):
                 # Against each game's closing line (Max, 12-8: "NHL - do it"): the pooled r above mixes games
-                # whose chances differ, which reads low (tt>3.5 + Over 5.5: 0.675 pooled, 0.765 against the line).
-                pa_ = np.array([_cond_p(P, *ka) for P in cond_P]); pb_ = np.array([_cond_p(P, *kb) for P in cond_P])
-                ha = evs[ka][cond] > 0.5; hb = evs[kb][cond] > 0.5
-                e.update(r_pool=e["r"], r=round(float(_cond_r(pa_, pb_, ha, hb)), 4), n_line=len(cond))
+                # whose chances differ, which reads low (tt>3.5 + Over 5.5: 0.675 pooled, 0.70 against the line).
+                # A pair with the game's Over is fitted on the games posted at that total when there are enough:
+                # the board asks the total nearest even money, and tt>3.5 + Over 5.5 is 0.74 in games posted at
+                # 5.5 against 0.68 in games posted at 6.5.
+                L = ka[1] if ka[0] == "over" else kb[1] if kb[0] == "over" else None
+                use = [i for i, t in enumerate(cond_tot) if t == L]
+                if len(use) < COND_MIN:
+                    use = list(range(len(cond)))
+                sub = cond[use]
+                pa_ = np.array([_cond_p(cond_P[i], *ka) for i in use]); pb_ = np.array([_cond_p(cond_P[i], *kb) for i in use])
+                ha = evs[ka][sub] > 0.5; hb = evs[kb][sub] > 0.5
+                e.update(r_pool=e["r"], r=round(float(_cond_r(pa_, pb_, ha, hb)), 4), n_line=len(use))
             out.append(e)
     return out
 
