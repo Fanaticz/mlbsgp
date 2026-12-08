@@ -18,7 +18,10 @@ const row = (board, player, x) => ({ board, key: 'k' + (++n), player, team: 'NYK
   legs: [{ id: 'L' + n + 'a', text: 'A 1+', fair: 200 }, { id: 'L' + n + 'b', text: 'B 1+', fair: 200 }],
   books: { kalshi: { x, at: now, board, key: 'k' + n } } });
 const ROWS = { nba: [row('kalshinba', 'Jalen Brunson', 6), row('kalshinba', 'Josh Hart', 6.2)],
-               nhl: [row('kalshinhl', 'Brayden Point', 7), row('kalshinhl', 'Jake Guentzel', 7.1), row('kalshinhl', 'Nikita Kucherov', 7.2)] };
+               nhl: [row('kalshinhl', 'Brayden Point', 7), row('kalshinhl', 'Jake Guentzel', 7.1), row('kalshinhl', 'Nikita Kucherov', 7.2)],
+               // Soccer (Max, 12-8: "lets add Soccer to main tab"): a slip on Novig's board and Kalshi Soccer, and one on Kalshi's alone
+               soccer: [Object.assign(row('soccer', 'Arsenal v Fulham', 4.6), { books: { novig: { x: 4.6, at: now, board: 'soccer', key: 'k' + (n + 1) }, kalshi: { x: 4.9, at: now, board: 'kalshisoccer', key: 'ks' } } }),
+                        row('kalshisoccer', 'Real Madrid v Real Betis', 4.4)] };
 let asked = [];
 
 const srv = http.createServer((req, res) => {
@@ -28,7 +31,7 @@ const srv = http.createServer((req, res) => {
     const sport = u.searchParams.get('sport');
     asked.push(sport);
     // each sport's header as on the phone in the recordings: NBA four books and a count of old slips, NHL three and none
-    const books = sport === 'nhl' ? ['novig', 'kalshi', 'prophetx'] : ['novig', 'kalshi', 'polymarket', 'prophetx'];
+    const books = sport === 'nhl' ? ['novig', 'kalshi', 'prophetx'] : sport === 'soccer' ? ['novig', 'kalshi'] : ['novig', 'kalshi', 'polymarket', 'prophetx'];
     const status = books.map((book, i) => ({ book, finished: now - (i + 1) * 47 * 60000 }));
     // (NBA with a long rescan message beside its count, as on Max's phone 12-8: the page must not scroll sideways)
     return json({ sport, now, books, status, old: sport === 'nhl' ? 0 : 617, oldH: 3, out: sport === 'nhl' ? 0 : 3, rows: JSON.parse(JSON.stringify(ROWS[sport] || [])),
@@ -91,6 +94,14 @@ const srv = http.createServer((req, res) => {
     const on = await page.$eval('#sport button.on', e => e.dataset.sport);
     ok(on === 'nhl' && /Kucherov/.test(await rows()) && /3 slips/.test(await status()), `three quick taps: NHL's tab, list and header (${on})`);
 
+    // Soccer: its tab lists Novig's and Kalshi's slips, both prices on the slip both have, and Fetch runs the two books
+    await page.click('#sport button[data-sport="soccer"]');
+    await page.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && /Arsenal/.test(document.getElementById('rows').textContent), null, { timeout: 5000 });
+    const sr = await rows();
+    ok(/Arsenal v Fulham/.test(sr) && /Real Madrid v Real Betis/.test(sr) && !/Kucherov/.test(sr), 'Soccer tapped: Novig\'s and Kalshi\'s soccer slips');
+    ok(await page.$eval('#fetch', e => e.textContent) === 'Fetch all 2', 'and Fetch is "Fetch all 2" (Novig and Kalshi: ProphetX lists no corners, no Polymarket for now)');
+    ok(await page.evaluate(() => JSON.parse(localStorage.getItem('bestBoard')).sport) === 'soccer', 'the tab is kept on the device');
+
     // On a phone (Max, 12-8, a second recording: "Still jumps. Really bugs me"): the sport tabs and the list don't
     // move on a switch, whatever each sport's header holds, loaded or still loading. NHL's header was a line shorter
     // (the Wife button fit beside it), and NBA's two menus pushed the buttons down a row.
@@ -102,7 +113,7 @@ const srv = http.createServer((req, res) => {
     await ph.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && document.getElementById('kaltBtn'), null, { timeout: 10000 });
     const at = () => ph.evaluate(() => ['#sport', '#search', '#fetch', '#rescan', '#clearall', '#foldall', '#hidebets', '#minevl', '#rows'].map(q => document.querySelector(q).getBoundingClientRect()).map(r => [r.left, r.top, r.width].map(Math.round).join('/')).join(','));
     const a0 = await at(), seen = [];
-    for (const sp of ['nfl', 'nhl', 'cbb', 'nba', 'nhl', 'nfl']) {
+    for (const sp of ['nfl', 'nhl', 'cbb', 'soccer', 'nba', 'nhl', 'nfl']) {
       await ph.click(`#sport button[data-sport="${sp}"]`);
       seen.push(sp + ' at once ' + await at());
       await ph.waitForTimeout(DELAY + 400);

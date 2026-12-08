@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-08 session (Soccer on Compare: Novig and Kalshi)
+
+(Max, 12-8: "lets add Soccer to main tab. all books that have it. might have to write a PX script. i know kalshi
+and novig do.", then "lets just do kalshi, px and novig. no poly right now".)
+
+- `public/best.html`: a Soccer button beside NBA, NFL, CBB, CFB and NHL; the phone's sport row is six across.
+- `server.js` `NV_BEST.soccer`: Novig's `soccer` board and `kalshisoccer`. Kalshi's soccer legs carry Novig's outcome
+  ids, so a slip on both boards is one line with both prices. Fetch, Stop, Clear all and Rescan come from the table.
+- `NV_BEST_OWN_FAIR` (soccer), read by `nvLegSport`: soccer keeps the fair value its own board priced (Pinnacle's
+  no-vig legs, the corner correlations). It is not in the one-fair-value-a-leg index or the minute's leg refresh,
+  which price no soccer leg; with it in, a slip was repriced to whichever board read a leg last.
+- **ProphetX: no soccer board.** Every soccer slip has two team-corners legs. ProphetX's public market list (read
+  12-8, no key) had winner, spread, total goals, both teams to score and goalscorer on 30 matches, and no corners.
+  A ProphetX board waits on corners there, or on another kind of slip (Max to say).
+- `scripts/soccer_compare_e2e.js` is new (in `CLAUDE.md`'s table); `scripts/compare_switch_check.js` has a soccer case.
+
+**Checked:** in a clean copy of `main` plus this: `soccer_compare_e2e`, `compare_switch_check`, `compare_unders_check`,
+`leg_fair_e2e`, `leg_refresh_e2e`, `nfl_compare_e2e`, `fetch_pm_check`, `kalshi_group_e2e`, `flag_carry_check`,
+`tab_line_cards_check`: pass. By the change's author also `builders_snapshot_check`, `rules_check`, both
+`leg_fair_check`s, `bet_books_e2e`, `poly_adopt_e2e`, `kalshi_group_check`, `px_list_check`, `book_lists_check`.
+**Not checked:** a live Fetch on the Soccer tab; real rows joining into one line (they join only where Kalshi's pass
+matched the match on Novig); the page with many real rows.
 ## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
 
 (Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the
