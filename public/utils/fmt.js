@@ -155,3 +155,12 @@ function hideSlip(m, c) {
 }
 const slipHidden = (m, c) => !!c && m.size > 0 && (m.has(c.key) || Object.values(c.books || {}).some(e => e && e.key && m.has(e.key)) ||
   (() => { const g = slipSig(c); return !!g && m.has("s:" + g); })());
+
+// The server's open Novig and ProphetX bets for the cards' "in" lines (/api/nba/kalshi-positions `file`): Pikkit's, and
+// the notes other devices made. A note this device made (nid, in its own list) is left out: the page counts its own.
+function fileBets(file) {
+  let mine = [];
+  try { mine = JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]") || []; } catch (_) {}
+  const ids = new Set((Array.isArray(mine) ? mine : []).map(b => b && String(b.id)));
+  return (Array.isArray(file) ? file : []).filter(b => b && b.player && b.stake > 0 && !(b.nid && ids.has(String(b.nid))));
+}

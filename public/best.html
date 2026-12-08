@@ -404,7 +404,7 @@ async function posLoad() {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x));
-      FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
+      FBETS = fileBets(j.file); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {};
       KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
   } catch (_) {}
   try {
