@@ -60,27 +60,39 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(a.heading({ player: 'TA&M @ TCU (NCAAB)', label: 'TA&M team total Under 80.5 · TCU team total Under 81.5' }), 'TA&M team total Under 80.5, TCU team total Under 81.5');
   const two = '11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
   assert.strictEqual(e.url, 'https://novig.onelink.me/JHQQ/events/' + two);   // the title: the phone's link
-  assert.ok(e.description.includes(`[Open in the Novig app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [on a computer ↗](https://novig.com/events/${two})`));
-  assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[on a computer ↗](https://app.example/n/11111111-'));
+  assert.ok(e.description.includes(`[Open app ↗](https://novig.onelink.me/JHQQ/events/${two})** · [Computer ↗](https://novig.com/events/${two})`));
+  assert.ok(A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'nba', row({})).description.includes('[Computer ↗](https://app.example/n/11111111-'));
   // the body: six lines, one emoji each, the stake in units on its own line (Max, 11-30). "Bet down to" is 10%
   // under the price, but never a price that leaves under 5% at this fair value: 3.75 less 10% is 3.375, under
   // fair (3.5), so it is 3.5 x 1.05 = 3.675, up to the cent.
-  // The order is Max's, 12-2: the price, the EV, the QK, bet down to, the fair value, the game last.
-  assert.deepStrictEqual(e.description.split('\n').slice(0, 6), ['💰 Novig 3.75x (+275)', '📈 EV +7.1%', '🎯 QK 0.60u',
-    '⬇️ Bet down to 3.68x (+268)', '⚖️ Fair +250', '🏀 MEM @ DAL · Sat, Sep 8 · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>']);
+  // A bet slip (Max, 12-8): the game, the parlay and its price, a leg a line; then, in Max's order of 12-2,
+  // the price, the EV, the QK, bet down to, the fair value. The book to bet on heads it, with its logo.
+  assert.deepStrictEqual(e.description.split('\n').slice(0, 7), ['🏀 **MEM @ DAL** · Sat, Sep 8 · <t:' + Math.floor((T + 3600e3) / 1000) + ':t>',
+    '**SGP +275**', '**13+** │ Cam Spencer Points', '**3+** │ Cam Spencer Threes', '───────────────',
+    '💰 3.75x · 📈 EV +7.1% · 🎯 QK 0.60u', '⬇️ Down to 3.68x (+268) · ⚖️ Fair +250']);
+  assert.strictEqual(e.author.name, 'Novig');
+  assert.ok(!e.author.icon_url && !e.thumbnail && !e.footer.icon_url && !posts[0].avatar_url);   // no app address: no pictures
+  const lg = A.embed(A.settings({ PUBLIC_URL: 'https://app.example/' }), 'kalshinba', row({ book: 'kalshi' }));
+  assert.strictEqual(lg.author.icon_url, 'https://app.example/logos/kalshi.png');   // the book to bet on
+  assert.strictEqual(lg.thumbnail.url, 'https://app.example/evc_logo.jpg');          // EV Collective
+  assert.strictEqual(lg.footer.icon_url, 'https://app.example/evc_logo.jpg');
+  const legsOf = r => { const d = A.embed(A.settings({}), 'nfl', row(r)).description.split('\n'); return d.slice(2, d.indexOf('───────────────')); };
+  assert.deepStrictEqual(legsOf({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC · U60.5 YDS' }), ['**16+** │ Rudolph Completions', '**3+** │ Warren Receptions', '**Under 60.5** │ Warren Receiving Yards']);
+  assert.deepStrictEqual(legsOf({ player: 'Trae Young', label: '15+ points · double-double' }), ['**15+** │ Trae Young Points', '▸ Trae Young double-double']);
+  assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['▸ TA&M wins by over 3.5', '▸ Under 150.5']);
   // the QK line stops at 1 unit and does not say so (Max, 11-30)
-  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.00u\n'));
-  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes('\n🎯 QK 0.99u\n'));
-  assert.ok(A.embed(A.settings({ ALERT_QK_CAP: '0' }), 'nba', row({ qk: 1.48 })).description.includes('\n🎯 QK 1.48u\n'));
+  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes(' · 🎯 QK 1.00u\n'));
+  assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes(' · 🎯 QK 0.99u\n'));
+  assert.ok(A.embed(A.settings({ ALERT_QK_CAP: '0' }), 'nba', row({ qk: 1.48 })).description.includes(' · 🎯 QK 1.48u\n'));
   assert.ok(!/max|cap/i.test(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description));
   const far = o => A.embed(A.settings(o || {}), 'nba', row({ ev: 0.4286, slip_x: 5 })).description;
-  assert.ok(far().includes('⬇️ Bet down to 4.50x (+350)'));   // a slip well over fair: 10% under its price
-  assert.ok(far({ ALERT_BET_DOWN_DROP: '5' }).includes('⬇️ Bet down to 4.75x (+375)'));
+  assert.ok(far().includes('⬇️ Down to 4.50x (+350)'));   // a slip well over fair: 10% under its price
+  assert.ok(far({ ALERT_BET_DOWN_DROP: '5' }).includes('⬇️ Down to 4.75x (+375)'));
   assert.ok(!far({ ALERT_BET_DOWN_DROP: '0' }).includes('Bet down'));
   assert.ok(!A.embed(A.settings({}), 'nba', row({ ev: 0.04, slip_x: 3.64 })).description.includes('Bet down'));   // already under it: no such line
-  assert.ok(A.embed(A.settings({ ALERT_BET_DOWN_EV: '3' }), 'nba', row({})).description.includes('⬇️ Bet down to 3.61x (+261)'));
+  assert.ok(A.embed(A.settings({ ALERT_BET_DOWN_EV: '3' }), 'nba', row({})).description.includes('⬇️ Down to 3.61x (+261)'));
   assert.ok(!e.fields && !/\$|Stake|Kelly/.test(JSON.stringify(e)));   // the stake in units, never dollars
-  assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n⬇️ Bet down to '));   // no QK line on a slip under fair
+  assert.ok(A.embed(A.settings({}), 'nba', row({ ev: -0.02, qk: 0 })).description.includes('📈 EV -2.0%\n⬇️ Down to '));   // no QK line on a slip under fair
   assert.strictEqual(a.consider('nba', row({ ev: 0.085 })), 'already sent');   // under 2 points: nothing
   // moved 2+ points: the message is edited where it stands, no new message
   calls = [];
@@ -174,10 +186,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(posts[2].username, 'Kalshi Scan');
   assert.strictEqual(k.title, 'Trae Young: 15+ points, double-double · 5.34x · +14.4%');
   assert.strictEqual(k.url, 'https://kalshi.com/markets/kxnbagame/game/kxnbagame-26nov30wascha');
-  assert.deepStrictEqual(k.description.split('\n').slice(0, 6).map(l => l.split(' ')[0]), ['💰', '📈', '🎯', '⬇️', '⚖️', '🏀']);
-  assert.ok(k.description.includes('⬇️ Bet down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
-  assert.ok(k.description.includes('🏀 WSH · Sat, Sep 8 · <t:') && k.description.includes('💰 Kalshi 5.34x (+434)'));
-  assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 6);   // no link line: the heading is the link
+  assert.deepStrictEqual(k.description.split('\n').slice(0, 11).map(l => l.split(' ')[0]), ['🏀', '**SGP', '**15+**', '▸', '───────────────', '💰', '⬇️']);
+  assert.ok(k.description.includes('⬇️ Down to 4.91x (+391)'));   // 5.34 less 10% is 4.806; 5% over fair is 4.67 x 1.05 = 4.9035, the higher
+  assert.ok(k.description.includes('🏀 **WSH** · Sat, Sep 8 · <t:') && k.description.includes('**SGP +434**') && k.description.includes('💰 5.34x · '));
+  assert.ok(!/Open|kalshi\.com/.test(k.description) && k.description.split('\n').length === 7);   // no link line: the heading is the link
   // with the combo's own ticker on the row: the heading and the one link line are the combo's address (a computer
   // builds it, a phone's app opens its combo builder), whether or not this app's address is known. A ticker that
   // is not one is not used.
@@ -185,7 +197,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   for (const env of [{}, { PUBLIC_URL: 'https://app.example/' }]) {
     const kc = A.embed(A.settings(env), 'kalshinba', Object.assign({}, kal, { combo: 'KXMVECROSSCATEGORY-S2026ABC-123DEF' }));
     assert.strictEqual(kc.url, KC);
-    assert.strictEqual(kc.description.split('\n')[6], `**[Open the combo on Kalshi ↗](${KC})**`);
+    assert.strictEqual(kc.description.split('\n')[7], `**[Open combo ↗](${KC})**`);
     assert.ok(!kc.description.includes('/k/'));
   }
   const kx = A.embed(A.settings({}), 'kalshinba', Object.assign({}, kal, { combo: 'x"><script>' }));
@@ -212,7 +224,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(G({ event: 'x', team: 'MEM', game: 'MEM @ DAL' }, NV), 'MEM @ DAL');
   assert.strictEqual(G({ player: 'Nikola Jokic + Jamal Murray', team: 'DEN', event: 'g1' }), '');
   assert.strictEqual(G(null), '');
-  const first = e => e.description.split('\n').find(l => l.startsWith('🏀')).replace(/ · Sat, Sep 8 · <t:\d+:t>$/, '');
+  const first = e => e.description.split('\n').find(l => l.startsWith('🏀')).replace(/ · Sat, Sep 8 · <t:\d+:t>$/, '').replace(/\*\*/g, '');
   const kg = Object.assign({}, kal, { team: 'WAS', event: '26NOV30WASCHA' });
   assert.strictEqual(first(A.embed(A.settings({}), 'kalshinba', kg)), '🏀 WAS @ CHA');                       // the row's own code, with no game handed in
   assert.strictEqual(first(A.embed(A.settings({}), 'kalshinba', kg, { game: 'WAS v CHA' })), '🏀 WAS v CHA');   // the caller's game first
@@ -220,14 +232,14 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   assert.strictEqual(first(A.embed(A.settings({}), 'nba', row({}))), '🏀 MEM');   // nothing names the game: the team, as before
   posts = [];
   await a.push('kalshinba', kg, a.gameName(kg, NV));
-  assert.ok(posts[0].embeds[0].description.includes('\n⚖️ Fair +367\n🏀 WAS @ CHA · Sat, Sep 8 · <t:'));
+  assert.ok(posts[0].embeds[0].description.startsWith('🏀 **WAS @ CHA** · Sat, Sep 8 · <t:') && posts[0].embeds[0].description.includes(' · ⚖️ Fair +367'));
   // the date of the game, in words (Max, 12-2): the start's date in the East, so a 10 PM Eastern tip is that
   // day and not the next (it is 3 AM the next day in UTC). ALERT_TZ moves it; a zone that is not one is the East.
   const tip = Date.UTC(2026, 11, 3, 3, 0), on = (env, starts) => A.embed(A.settings(env), 'nba', row({ starts })).description.split('\n').find(l => l.startsWith('🏀'));
-  assert.strictEqual(on({}, tip), '🏀 MEM · Wed, Dec 2 · <t:' + tip / 1000 + ':t>');
-  assert.strictEqual(on({ ALERT_TZ: 'UTC' }, tip), '🏀 MEM · Thu, Dec 3 · <t:' + tip / 1000 + ':t>');
-  assert.strictEqual(on({ ALERT_TZ: 'Not/AZone' }, tip), '🏀 MEM · Wed, Dec 2 · <t:' + tip / 1000 + ':t>');
-  assert.strictEqual(on({}, 0), '🏀 MEM');
+  assert.strictEqual(on({}, tip), '🏀 **MEM** · Wed, Dec 2 · <t:' + tip / 1000 + ':t>');
+  assert.strictEqual(on({ ALERT_TZ: 'UTC' }, tip), '🏀 **MEM** · Thu, Dec 3 · <t:' + tip / 1000 + ':t>');
+  assert.strictEqual(on({ ALERT_TZ: 'Not/AZone' }, tip), '🏀 **MEM** · Wed, Dec 2 · <t:' + tip / 1000 + ':t>');
+  assert.strictEqual(on({}, 0), '🏀 **MEM**');
   await assert.rejects(a.push('nba', row({ slip_x: 0 })), /no price/);
   assert.deepStrictEqual(await mk({ ALERTS_DRY_RUN: '1' }).push('nba', row({})), { ok: true, dry: true });
   assert.ok(!JSON.stringify([logs, a.status()]).includes('SECRET'));

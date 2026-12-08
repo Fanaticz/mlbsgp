@@ -1,5 +1,48 @@
 # Changes
 
+## 2026-12-08 session (Discord alerts as a bet slip, EVC and book logos)
+
+(Max, 12-8, with a question from the channel, "is there a way we can make the discord pings more readable? Or diff
+formatting? Like game-player-prop", and DraftKings' bet slip beside it: "Can you make it ping a bet slip with EVC
+logo? Show everything still." Then: "And add the logo from the book they should be betting", "We'll have to clean
+up a lot of the words.")
+
+`novigAlerts.js`, `embed()`: every Discord message (automatic alerts, the Discord button, the test button) now reads
+like a book's slip:
+
+```
+[book logo] Novig
+Charles Bassey: 10+ PTS, 7+ REB · 3.90x · +11.0%        <- the heading, unchanged (the notification line)
+🏀 **GSW @ NOP** · Tue, Dec 8 · 7:10 PM
+**SGP +290**
+**10+** │ Charles Bassey Points
+**7+** │ Charles Bassey Rebounds
+───────────────
+💰 3.90x · 📈 EV +11.0% · 🎯 QK 0.60u
+⬇️ Down to 3.68x (+268) · ⚖️ Fair +250
+**Open app ↗** · Computer ↗
+[EVC logo] EV Collective · NBA                           (EVC logo also in the corner and as the sender's picture)
+```
+
+- New `slipLegs(row)`: a leg a line, the number bold, then whose leg and the stat in full words (`LEG_WORD`:
+  Cmp → Completions, U60.5 Rec Yds → Under 60.5 Receiving Yards). Built from `heading()`'s words, so a two-player
+  slip names each leg's player by last name as before. A leg with no number (a game line, double-double) is `▸` and
+  its words.
+- The game moved from the last line to the top, in bold. The price, EV and QK share a line; bet-down and fair share
+  the next. The book's name is no longer repeated in the body (its logo and name head the message). "Bet down to" is
+  "Down to"; the link lines are "Open app ↗ · Computer ↗", "Open combo ↗", "Open game ↗". Everything that was in the
+  message still is.
+- Logos: `author.icon_url` is the book's own logo (`public/logos/<book>.png`, already used by Compare); the EV
+  Collective logo (new `public/evc_logo.jpg`, Max's image) is `thumbnail`, `footer.icon_url` and the post's
+  `avatar_url`. Discord needs full addresses, so these come from `PUBLIC_URL` / `RAILWAY_PUBLIC_DOMAIN`; with
+  neither, the message has no pictures and is otherwise the same. Both files are served without the passcode.
+- The title (heading) is unchanged: it is the line a phone's notification shows (Max, 11-19).
+
+**Checked:** `node scripts/novig_alerts_check.js` (updated for the new lines; adds the logos, the leg lines for one
+player, a QB stack with an Under, a double-double and a game-lines slip) passes. `npm start` locally: `/evc_logo.jpg`
+and `/logos/prophetx.png` answer 200.
+**Not checked:** a real post to Discord. How Discord lays out the corner logo beside the slip on a phone is not seen.
+
 ## 2026-12-08 session (a Bet button's bet held until Kalshi lists it)
 
 (Max, 12-7, Compare, BKN @ CHI: "Still happening": "Bought: $100 at +351" on BKN moneyline + Under 226.5 and

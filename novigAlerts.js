@@ -7,9 +7,10 @@
 // Alerts only: nothing here, or anywhere in the app, places a Novig bet.
 // push() is the page's Discord button on a slip: that one slip, sent now, on any board (Kalshi's
 // included), whatever its EV and whether or not alerts are on.
-// A message is its heading (who and what, the price, the EV) over six lines led by an emoji, in the order
-// Max gave 12-2 (the book's price, the EV, the QK in units, the price to bet down to, the fair value, then the
-// game, "LAL @ NOP" on every board (gameName), with its date and its start). No dollars (Max, 11-30).
+// A message is a bet slip (Max, 12-8): the book's logo and name on top, the heading (who and what, the price,
+// the EV), then the game ("LAL @ NOP" on every board (gameName), its date and start), "SGP +275", a leg a
+// line, and two lines of numbers in the order Max gave 12-2 (price, EV, QK in units; bet down to, fair).
+// The EV Collective logo is the sender's picture, the corner's and the foot's. No dollars (Max, 11-30).
 //
 // Settings (all from the environment):
 //   DISCORD_WEBHOOK_URL   the channel's webhook. Never logged or sent to the page.
@@ -147,6 +148,35 @@ function heading(row) {
   return legs.startsWith(names[0] + ' ') ? legs : `${names[0]}: ${legs}`;
 }
 
+// The slip's legs, one line each, the way a book's bet slip has them (Max, 12-8, with DraftKings' slip
+// beside a question from the channel: "is there a way we can make the discord pings more readable? ... Like
+// game-player-prop"; "make it ping a bet slip with EVC logo. Show everything still"): the number in bold, a
+// bar, then whose leg it is and the stat in words, "**10+** │ Charles Bassey Points". A leg with no number
+// (a game line, "anytime touchdown", a double-double) is its words after a ▸, with the player's name when the
+// leg has none of its own. The words are heading()'s, so the two never disagree.
+// Stats in full words on the slip (Max, 12-8: clean up the words): "Cmp" is Completions, "Rec Yds" Receiving Yards.
+const LEG_WORD = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', '3PM': 'Threes', PRA: 'Pts + Reb + Ast', 'PTS+REB': 'Pts + Reb',
+                   'PTS+AST': 'Pts + Ast', 'REB+AST': 'Reb + Ast', STL: 'Steals', BLK: 'Blocks', SOG: 'Shots on Goal', TD: 'TD',
+                   TDs: 'TDs', Cmp: 'Completions', Rec: 'Receptions', Carries: 'Carries', Rush: 'Rushing Yards',
+                   'Rec Yds': 'Receiving Yards', 'Pass Yds': 'Passing Yards', 'Pass Att': 'Pass Attempts', 'Pass TD': 'Passing TDs',
+                   'Rush+Rec': 'Rush + Rec Yards', points: 'Points', rebounds: 'Rebounds', assists: 'Assists' };
+function slipLegs(row) {
+  const h = heading(row), who = String(row.player || '');
+  const one = who && !/ v | @ /.test(who) && who.indexOf(' + ') < 0 ? who : '';
+  const body = one && h.startsWith(one + ': ') ? h.slice(one.length + 2) : h;
+  const lead = one && h.startsWith(one + ': ') ? one : '';   // the legs carry no name of their own
+  return body.split(', ').filter(Boolean).map(leg => {
+    const m = /^((?:[A-Z][\w'.-]+ )*?)(U?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
+    if (m && !/^(Over|Under|Total) $/.test(m[1])) {
+      const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2];
+      const name = m[1].trim() || lead;
+      const stat = (LEG_WORD[m[3]] || m[3].split(' ').map(w => LEG_WORD[w] || w).join(' ')).replace(/^[a-z]/, c => c.toUpperCase());
+      return `**${n}** │ ${name ? name + ' ' : ''}${stat}`;
+    }
+    return `▸ ${lead && /^[a-z]|^(Double-double|No double-double)/.test(leg) ? lead + ' ' : ''}${leg}`;
+  });
+}
+
 // The game a slip is on, for the message's first line: "LAL @ NOP", away at home ("A v B" where the
 // site does not say who is at home). Max, 12-2: "can we include what game?? Grading bot is having a hard
 // time". Until then the line had the game only when the row's event was in Novig's list of games, which a
@@ -205,6 +235,8 @@ const isKalshi = (board, row) => bookOf(board, row) === 'kalshi';
 // The slip's book, any of the four (Max, 12-3: the Discord button on every tab and on Compare, "needs to pick the right
 // book and odds"): the row's own book, else its board's. A Polymarket board's name starts "kalshipoly": it was posted
 // as Kalshi, so its button was hidden.
+// The EV Collective logo (public/evc_logo.jpg): the messages' avatar, the slip's corner and its foot.
+const EVC_LOGO = 'evc_logo.jpg';
 const BOOK_NAME = { novig: 'Novig', kalshi: 'Kalshi', polymarket: 'Polymarket', prophetx: 'ProphetX' };
 function bookOf(board, row) {
   if (row && BOOK_NAME[row.book]) return row.book;
@@ -268,38 +300,48 @@ function embed(S, board, row, extra) {
   const drop = S.betDrop > 0 ? Math.max(up(row.slip_x * (1 - S.betDrop / 100)), floor) : 0;
   const down = drop > 1 && floor > 1 && row.slip_x > drop ? drop : 0;
   // The game, always (gameName): the caller's, else what the row itself says. The team alone only when neither does.
-  const where = [extra.game || gameName(row) || row.team, day, when].filter(Boolean).join(' · ');
+  const game = extra.game || gameName(row) || row.team || '';
+  const where = [game ? `**${game}**` : '', day, when].filter(Boolean).join(' · ');
+  // The bet slip (Max, 12-8): the book to bet it on at the top with its logo, the game, the legs one a line,
+  // then the numbers as before; the EV Collective logo in the corner and at the foot. Logos need this app's
+  // address (S.base, which serves public/): with none the message has no pictures and is otherwise the same.
+  const legs = slipLegs(row);
+  const img = f => (S.base ? `${S.base}/${f}` : undefined);
   return {
+    author: { name: book, url, icon_url: img(`logos/${bk}.png`) },
     title: `${head}${heading(row)} · ${row.slip_x.toFixed(2)}x · ${pct(row.ev)}`.slice(0, 250),
     url,
     color: extra.test || extra.gone ? 0x8a8f98 : row.ev >= 0.10 ? 0x2ecc71 : 0xf1c40f,
+    thumbnail: S.base ? { url: img(EVC_LOGO) } : undefined,
+    footer: { text: `EV Collective · ${BOARD_NAME[board] || book}`, icon_url: img(EVC_LOGO) },
     description: [
-      // The order (Max, 12-2, of a message in the channel: "reorder this. Kalshi price, EV %, QK, bet down to,
-      // fair, game"): what the bet is worth first, the game and its date last. Until then the game led and
-      // the EV and QK closed.
-      `💰 ${book} ${row.slip_x.toFixed(2)}x (${american(row.slip_x)})`,
-      `📈 EV ${pct(row.ev)}`,
-      // The quarter-Kelly stake in units on a line of its own, never in dollars (Max, 11-30: show QK as
-      // well, but don't show $; then: make the QK on a separate line). A slip at or under fair has none.
-      // Never more than S.qkCap units (Max, 11-30: stop at 1 unit, and don't say it is a cap): a slip whose
-      // quarter Kelly is 1.48u reads "QK 1.00u", like any other.
-      row.qk > 0 ? `🎯 QK ${(S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk).toFixed(2)}u` : '',
-      down ? `⬇️ Bet down to ${down.toFixed(2)}x (${american(down)})` : '',
-      `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`,
+      // The slip first (Max, 12-8): game, the parlay and its price, each leg. Then the order Max gave 12-2
+      // ("Kalshi price, EV %, QK, bet down to, fair, game"), the game having moved up to head the slip.
       where ? `${SPORT(board)} ${where}` : '',
-      // A Kalshi slip with its combo's ticker: one line, the heading's link again (it is easy to miss on the
-      // heading). Without one there is no line (Max, 11-30: remove "Open the game on Kalshi", just make the
-      // heading the link): the heading is the game's page.
-      // A Novig slip's heading is the phone's link, which is a dead page on a computer, so its line carries
-      // the computer's link beside it.
-      kalshi ? (kcombo ? `**[Open the combo on Kalshi ↗](${kcombo})**` : '') :
-      bk === 'polymarket' ? `**[Open the game on Polymarket ↗](${purl})**` :
-      bk === 'prophetx' ? (pxOk ? `**[Open in the ProphetX app ↗](${pxApp})** · [on a computer ↗](${pxWeb})` : `**[Open ProphetX ↗](${pxWeb})**`) : okIds ? `**[Open in the Novig app ↗](${url})** · [on a computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
-      ...notes].filter(Boolean).join('\n').slice(0, 1000) || undefined,
+      // "SGP +275" (a single: "Single +275"): the price as the slip has it. No "2 Pick Parlay" (Max, 12-8: "We'll
+      // have to clean up a lot of the words"): the legs below count themselves.
+      `**${legs.length > 1 ? 'SGP' : 'Single'} ${american(row.slip_x)}**`,
+      ...legs,
+      '───────────────',
+      // The numbers in Max's order of 12-2 (price, EV, QK, bet down to, fair), two lines instead of five, and
+      // the book's name not said again: its logo and name head the message. The quarter-Kelly stake is in
+      // units, never dollars, and never over S.qkCap (Max, 11-30: stop at 1 unit, and don't say it is a cap).
+      // A slip at or under fair has no QK; one already under the bet-down price has no "Down to".
+      [`💰 ${row.slip_x.toFixed(2)}x`, `📈 EV ${pct(row.ev)}`,
+       row.qk > 0 ? `🎯 QK ${(S.qkCap > 0 ? Math.min(row.qk, S.qkCap) : row.qk).toFixed(2)}u` : ''].filter(Boolean).join(' · '),
+      [down ? `⬇️ Down to ${down.toFixed(2)}x (${american(down)})` : '', `⚖️ Fair ${row.fair > 0 ? '+' : ''}${row.fair}`].filter(Boolean).join(' · '),
+      // The link line, short. A Kalshi slip with its combo's ticker: the heading's link again (easy to miss on
+      // the heading); without one, no line (Max, 11-30: just make the heading the link). A Novig or ProphetX
+      // slip's heading is the phone's link, a dead page on a computer, so the line has the computer's beside it.
+      kalshi ? (kcombo ? `**[Open combo ↗](${kcombo})**` : '') :
+      bk === 'polymarket' ? `**[Open game ↗](${purl})**` :
+      bk === 'prophetx' ? (pxOk ? `**[Open app ↗](${pxApp})** · [Computer ↗](${pxWeb})` : `**[Open ProphetX ↗](${pxWeb})**`) : okIds ? `**[Open app ↗](${url})** · [Computer ↗](${web})` : `**[Open Novig ↗](${url})**`,
+      ...notes].filter(Boolean).join('\n').slice(0, 2000) || undefined,
     timestamp: new Date(row.at ? row.at * 1000 : Date.now()).toISOString(),
   };
 }
 
+const avatar = S => (S.base ? `${S.base}/${EVC_LOGO}` : undefined);
 const line = (board, row, game) => `${BOARD_NAME[board] || board} | ${row.player} | ${row.label}${game ? ' | ' + game : ''} | ${BOOK_NAME[bookOf(board, row)]} ${row.slip_x.toFixed(2)}x | fair ${row.fair > 0 ? '+' : ''}${row.fair} | EV ${pct(row.ev)} | QK ${(row.qk || 0).toFixed(2)}u`;
 
 // opts: { env, dir (where the sent list is kept), log, fetch, now }
@@ -422,7 +464,7 @@ function create(opts) {
     M.games[game] = { n: ((M.games[game] || {}).n || 0) + 1, at: now(), starts: row.starts || 0 };
     save();
     if (S.dry) { sent++; log('[novig-alert dry] ' + line(board, row, o.game)); return null; }
-    const body = { username: BOOK_NAME[bookOf(board, row)] + ' Scan', embeds: [embed(S, board, row, { game: o.game })], allowed_mentions: { parse: [] } };
+    const body = { username: BOOK_NAME[bookOf(board, row)] + ' Scan', avatar_url: avatar(S), embeds: [embed(S, board, row, { game: o.game })], allowed_mentions: { parse: [] } };
     chain = chain.catch(() => {}).then(() => post(body, row.expires)).then(id => { if (M.slips[key] === mark) { mark.id = id; save(); } sent++; lastError = null; log('[novig-alert] sent ' + line(board, row, o.game)); })
       .catch(e => {
         lastError = e.message;
@@ -443,7 +485,7 @@ function create(opts) {
                     at: now() / 1000, expires: now() + 30000 };
     const r = row || stand, b = row ? board : 'nba';
     if (S.dry) { log('[novig-alert dry] TEST ' + line(b, r, game)); return { ok: true, dry: true }; }
-    await post({ username: 'Novig Scan', embeds: [embed(S, b, r, { game, test: true })], allowed_mentions: { parse: [] } });
+    await post({ username: 'Novig Scan', avatar_url: avatar(S), embeds: [embed(S, b, r, { game, test: true })], allowed_mentions: { parse: [] } });
     return { ok: true, dry: false };
   }
 
@@ -455,7 +497,7 @@ function create(opts) {
     if (!row || !(row.slip_x > 1) || !Number.isFinite(row.ev)) throw new Error('that slip has no price to send');
     if (S.dry) { log('[novig-alert dry] PUSHED ' + line(board, row, game)); return { ok: true, dry: true }; }
     // (the chain itself never stays rejected: a failed push used to make the next automatic alert be skipped)
-    const posted = chain.catch(() => {}).then(() => post({ username: BOOK_NAME[bookOf(board, row)] + ' Scan',
+    const posted = chain.catch(() => {}).then(() => post({ username: BOOK_NAME[bookOf(board, row)] + ' Scan', avatar_url: avatar(S),
       embeds: [embed(S, board, row, { game })], allowed_mentions: { parse: [] } }));
     chain = posted.catch(() => {});
     await posted;
