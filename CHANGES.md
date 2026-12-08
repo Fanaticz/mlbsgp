@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-08 session (one list of boards in server.js)
+
+(Max, 12-8: "we had a Novig scanner, then a Poly scanner, and then we added on a Kashi scanner. It just felt very
+patchworky. I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles.")
+
+The first step of that. The same board keys were typed out in four tables; a new board meant editing each.
+
+- `server.js`: `NV_BOARD_DEFS`, one row a board (`{ book, sport, ladder }`), 42 rows in the order `NV_LEAGUES` had.
+  `NV_LEAGUES`, `NV_OWN_SCRIPT` (through `NV_BOOK_SCRIPT`, a script a book), `NV_PY_LEAGUE` (through `NV_PY_SPORT`)
+  and `NV_LADDERS` are now read off it. Their names and values are the same, so no caller changed. No board was
+  renamed and no route, answer or saved file changed.
+- Left as they were, hand-written: `NV_ALL_BOARDS`, `NV_CYCLE_MARKETS`, `NV_KGROUPS`, `NV_ONE_NBA` (they name 'nba'
+  and the group tabs, which are not boards) and the Auto-scan and Compare lists, which differ by book on purpose.
+  `nvKalshi`, `nvPoly` and `nvPx` still tell the book from the key's first letters, since they also take the group
+  names.
+
+**Checked:** a throwaway script compared the four old tables, as they stood before, with the new ones
+(`deepStrictEqual`; for `NV_OWN_SCRIPT` also `hasOwnProperty` and truthiness on 54 keys, the group names and
+`constructor` among them): equal. `node --check server.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`leg_fair_e2e.js`, `compare_switch_check.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `leg_refresh_e2e.js`,
+`novig_live_server_check.js`: all PASS. **Not checked:** the live server, with real keys and saved boards.
+
 ## 2026-12-08 session (the tab bar: Synth and Scanner after the four books)
 
 (Max, 12-8: "can we move synth and scanner tabs to the right after px")
