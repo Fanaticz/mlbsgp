@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-08 session (dead code off the book tabs; TESTING.md, PROJECT_OVERVIEW.md and the live-books plan brought up to date)
+
+(Max, 12-8: "Not more patchwork"; "keep going".) Nothing a page draws changes.
+
+- `public/nba_scan.html`: with kept bet rows no longer made (two entries below), everything only they reached is
+  gone: `GHOSTS`, every `c.ghost` branch, the "Your bets · not priced by the last Fetch" heading and `firstKept`, the
+  notes, the `ghost` sort terms, `.kept` and `.evb.was`. Also never called or never drawn: `sharpText`, `kalTech`,
+  `.brk`, `.bks .bkf`, `.bks .pksd`, `.acts .a2.a2r`, `.pkl .pkp b`, `.tabl`, `.autol`. 2,736 lines to 2,701.
+- `public/utils/slipview.js` (the `ghost` terms), `fmt.js` (`OLD_CUT`), `rows.css` (`.oldcut`), `slipview.css`
+  (`.nbtn2`), `public/best.html` (`ghost: undefined`).
+- **Left, for a decision:** a saved-bet "stub" row only ever came through the same loop, so `stubRow`, `STUBNOTE`
+  and the `c.stub` branches cannot be reached either. Not removed in this pass.
+- `TESTING.md`: the checks added or changed today, each with the last line it printed. `PROJECT_OVERVIEW.md`: the
+  pages, the shared front end, `NV_BOOKS` / `NV_BOARD_DEFS`, the engine's files, the one game-line rule, ProphetX's
+  sports. `docs/live_books_plan.md`: `line_fair` and its sources by sport, `book_lists.py` and `px_list.py`.
+
+**Checked:** the four tabs' HTML at 1280 and 390px and every element's computed style on the tabs and Compare, the
+same before and after (by the change's author). In a clean copy of `main` plus this: `tab_line_cards_check`,
+`flag_carry_check`, `compare_switch_check`, `compare_unders_check`, `compare_line_cap_check`, `fetch_pm_check`,
+`bet_refused_check`, `poly_adopt_e2e`, `kalshi_group_e2e`, `leg_refresh_e2e`, `bet_books_e2e`, `nfl_compare_e2e`,
+`synth_check`, `paper_check`, `kalshi_wife_check`, `leg_fair_e2e`, `builders_snapshot_check.py`: all pass.
+**Not checked:** real data. In the docs, which Novig board tabs are hidden and the two Kalshi group checks' one-line
+descriptions were not confirmed against the code.
 ## 2026-12-08 session (Pikkit syncs when the refresh button says so; the "13 brought up to date" every sync)
 
 (Max, 12-8: "refresh doesnt make a sync happen? this shuld by Novig & PX. lets update. instead of an auto refresh, i

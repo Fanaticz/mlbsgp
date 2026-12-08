@@ -41,9 +41,6 @@
 .books4 .px .axx { display:block; font-size:11px; line-height:1.2; }
 .books4 .px .axx .pp { display:none; }
 
-/* the line over the cards priced over 30 minutes ago (fmt.js OLD_CUT) */
-.oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line); color:var(--accent); font-size:12px; }
-
 /* the opened slip's actions, every book in one shape: [a small box][the bet, wide] / [Fetch PM][Fetch Pikkit][Discord] */
 .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
 .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
