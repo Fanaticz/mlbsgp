@@ -55,14 +55,10 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <!-- Scanner (Max, 12-4): Auto-scan's switches, book by book, and what each of the four books is running. -->
   <button class="sport-btn" id="sportBtnScanCtl" style="display:none" type="button" onclick="setSport('scanctl')" aria-pressed="false"><span class="sport-dot"></span>SCANNER</button>
   <button class="sport-btn" id="sportBtnNbaScan" style="display:none" type="button" onclick="setSport('nbascan')" aria-pressed="false"><span class="sport-dot"></span>NOVIG</button>
-  <!-- Novig, then Kalshi, then Polymarket, then Ladder (Max, 12-1). -->
+  <!-- Novig, then Kalshi, then Polymarket (Max, 12-1). The Ladder tab came out 12-8 (Max: "Delete ladder board"). -->
   <button class="sport-btn" id="sportBtnKalshiScan" style="display:none" type="button" onclick="setSport('kalshiscan')" aria-pressed="false"><span class="sport-dot"></span>KALSHI</button>
   <button class="sport-btn" id="sportBtnPolyScan" style="display:none" type="button" onclick="setSport('polyscan')" aria-pressed="false"><span class="sport-dot"></span>POLYMARKET</button>
   <button class="sport-btn" id="sportBtnPxScan" style="display:none" type="button" onclick="setSport('pxscan')" aria-pressed="false"><span class="sport-dot"></span>PROPHETX</button>
-  <!-- LADDER SCAN tab hidden (Max, 12-4: "just hide tabs"). The page is kept
-       and ?sport=ladderscan still opens it. Uncomment to re-enable.
-  <button class="sport-btn" id="sportBtnLadderScan" style="display:none" type="button" onclick="setSport('ladderscan')" aria-pressed="false"><span class="sport-dot"></span>LADDER SCAN</button>
-  -->
   <button class="sport-btn" id="sportBtnOpenBets" style="display:none" type="button" onclick="setSport('openbets')" aria-pressed="false"><span class="sport-dot"></span>MY BETS</button>
   <button class="sport-btn active" id="sportBtnNbaCorr" type="button" onclick="setSport('nbacorr')" aria-pressed="true"><span class="sport-dot"></span>NBA</button>
   <!-- NBA QTRS tab hidden for now (not in use). The page and JS are kept and
@@ -109,18 +105,12 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
   <iframe id="nbaScanFrame" title="Novig SGP Scanner" data-src="nba_scan.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
 </div>
-<!-- Ladder scanner tab (?sport=ladderscan): the same page with the NBA and NFL Ladder boards, off the
-     Novig tab since 11-27. Each slip is priced on Novig and on Kalshi. Behind the Kalshi passcode. -->
-<div id="page-ladderscan" class="page" style="padding:0">
-  <iframe id="ladderScanFrame" title="Ladder SGP Scanner" data-src="nba_scan.html?ladders=1"
-    style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1419"></iframe>
-</div>
 <!-- Polymarket tab (?sport=polyscan): the scanner page with the Polymarket NBA, NFL and CBB boards. Behind the Kalshi passcode, as the Kalshi tab is (Max, 12-1). -->
 <div id="page-polyscan" class="page" style="padding:0">
   <iframe id="polyScanFrame" title="Polymarket SGP Scanner" data-src="nba_scan.html?kalshi=1&poly=1"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#0f1216"></iframe>
 </div>
-<!-- ProphetX tab (?sport=pxscan): the scanner page with the ProphetX NBA board (Max, 12-2). Behind the Kalshi passcode, as the Polymarket and Ladder tabs are. -->
+<!-- ProphetX tab (?sport=pxscan): the scanner page with the ProphetX NBA board (Max, 12-2). Behind the Kalshi passcode, as the Polymarket tab is. -->
 <div id="page-bestscan" class="page" style="padding:0">
   <iframe id="bestScanFrame" title="Compare" data-src="best.html"
     style="width:100%;height:calc(100vh - 132px);min-height:560px;border:0;display:block;background:#1b212a"></iframe>
@@ -165,7 +155,7 @@ body{background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;min-hei
 </div>
 <script>
 function getSportFromUrl(){
-  var m = window.location.search.match(/[?&]sport=(nbacorr|nbaqtr|nbatm|nbascan|ladderscan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|openbets|nfl|nhl)(?:&|$)/i);
+  var m = window.location.search.match(/[?&]sport=(nbacorr|nbaqtr|nbatm|nbascan|kalshiscan|polyscan|pxscan|bestscan|synthscan|scanctl|openbets|nfl|nhl)(?:&|$)/i);
   return m ? m[1].toLowerCase() : 'nbacorr';
 }
 /* A phone: the open tab's frame runs from under the tab bar to the bottom of the screen. Its height in the
@@ -189,7 +179,7 @@ window.addEventListener('load', fitFrame);
 window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });
 function setSport(sport){
   setTimeout(fitFrame, 0);
-  if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'ladderscan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8) */
+  if(sport !== 'nbacorr' && sport !== 'nbaqtr' && sport !== 'nbatm' && sport !== 'nbascan' && sport !== 'kalshiscan' && sport !== 'polyscan' && sport !== 'pxscan' && sport !== 'bestscan' && sport !== 'synthscan' && sport !== 'scanctl' && sport !== 'openbets' && sport !== 'nfl' && sport !== 'nhl') sport = 'nbacorr';   /* MLB, the DraftKings tabs and first dunk removed (Max, 12-8) */
   document.body.classList.toggle('sport-nbacorr', sport==='nbacorr');
   document.body.classList.toggle('sport-nfl', sport==='nfl');
   document.body.classList.toggle('sport-nhl', sport==='nhl');
@@ -198,7 +188,6 @@ function setSport(sport){
   document.body.classList.toggle('sport-nbascan', sport==='nbascan');
   document.body.classList.toggle('sport-kalshiscan', sport==='kalshiscan');
   document.body.classList.toggle('sport-openbets', sport==='openbets');
-  document.body.classList.toggle('sport-ladderscan', sport==='ladderscan');
   document.body.classList.toggle('sport-polyscan', sport==='polyscan');
   document.body.classList.toggle('sport-pxscan', sport==='pxscan');
   document.body.classList.toggle('sport-bestscan', sport==='bestscan');
@@ -223,8 +212,6 @@ function setSport(sport){
   if(btnSynthScan){btnSynthScan.classList.toggle('active', sport==='synthscan'); btnSynthScan.setAttribute('aria-pressed', sport==='synthscan');}
   var btnScanCtl=document.getElementById('sportBtnScanCtl');
   if(btnScanCtl){btnScanCtl.classList.toggle('active', sport==='scanctl'); btnScanCtl.setAttribute('aria-pressed', sport==='scanctl');}
-  var btnLadderScan=document.getElementById('sportBtnLadderScan');
-  if(btnLadderScan){btnLadderScan.classList.toggle('active', sport==='ladderscan'); btnLadderScan.setAttribute('aria-pressed', sport==='ladderscan');}
   var btnKalshiScan=document.getElementById('sportBtnKalshiScan');
   if(btnKalshiScan){btnKalshiScan.classList.toggle('active', sport==='kalshiscan'); btnKalshiScan.setAttribute('aria-pressed', sport==='kalshiscan');}
   var btnOpenBets=document.getElementById('sportBtnOpenBets');
@@ -249,9 +236,6 @@ function setSport(sport){
   } else if(sport === 'nbascan'){
     var ns=document.getElementById('page-nbascan'); if(ns) ns.classList.add('active');
     var fs2=document.getElementById('nbaScanFrame'); if(fs2 && !fs2.getAttribute('src') && fs2.dataset.src) fs2.setAttribute('src', fs2.dataset.src);
-  } else if(sport === 'ladderscan'){
-    var ls=document.getElementById('page-ladderscan'); if(ls) ls.classList.add('active');
-    var fl=document.getElementById('ladderScanFrame'); if(fl && !fl.getAttribute('src') && fl.dataset.src) fl.setAttribute('src', fl.dataset.src);
   } else if(sport === 'bestscan'){
     var bp=document.getElementById('page-bestscan'); if(bp) bp.classList.add('active');
     var fb=document.getElementById('bestScanFrame'); if(fb && !fb.getAttribute('src') && fb.dataset.src) fb.setAttribute('src', fb.dataset.src);
@@ -290,7 +274,6 @@ function setSport(sport){
     else if(sport === 'nbascan') u.searchParams.set('sport','nbascan');
     else if(sport === 'kalshiscan') u.searchParams.set('sport','kalshiscan');
     else if(sport === 'openbets') u.searchParams.set('sport','openbets');
-    else if(sport === 'ladderscan') u.searchParams.set('sport','ladderscan');
     else if(sport === 'polyscan') u.searchParams.set('sport','polyscan');
     else if(sport === 'pxscan') u.searchParams.set('sport','pxscan');
     else if(sport === 'bestscan') u.searchParams.set('sport','bestscan');
@@ -318,8 +301,6 @@ window.addEventListener('DOMContentLoaded', function(){ setSport(getSportFromUrl
      more taps on the label, while the Novig scanner is open, open it the first time. */
   var kbtn = document.getElementById('sportBtnKalshiScan');
   var khas = function(){ try { return !!localStorage.getItem('nbaScanKalshiKey'); } catch(_) { return false; } };
-  /* The Ladder scanner's button shows with the Kalshi one: it is behind the Kalshi passcode. */
-  var lbtn = document.getElementById('sportBtnLadderScan');
   /* The Polymarket button too (Max, 12-1: same access as the Kalshi one). */
   var pbtn = document.getElementById('sportBtnPolyScan');
   /* The Open bets button shows with the Novig scanner's: the same passcode opens it. */
@@ -339,7 +320,6 @@ window.addEventListener('DOMContentLoaded', function(){ setSport(getSportFromUrl
     var cbtn = document.getElementById('sportBtnScanCtl'); if(cbtn) cbtn.style.display = (khas() || document.body.classList.contains('sport-scanctl')) ? '' : 'none';   /* Scanner: with the Kalshi passcode, as Compare */
     var xbtn = document.getElementById('sportBtnPxScan'); if(xbtn) xbtn.style.display = (khas() || document.body.classList.contains('sport-pxscan')) ? '' : 'none';   /* ProphetX: with the Kalshi passcode, as Polymarket (Max, 12-2) */
     if(pbtn) pbtn.style.display = (khas() || document.body.classList.contains('sport-polyscan')) ? '' : 'none';
-    if(lbtn) lbtn.style.display = (khas() || document.body.classList.contains('sport-ladderscan')) ? '' : 'none';
     if(kbtn) kbtn.style.display = (khas() || document.body.classList.contains('sport-kalshiscan')) ? '' : 'none'; };
   sync();
   synthProbe();

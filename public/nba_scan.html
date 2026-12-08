@@ -100,7 +100,7 @@
   .lg b { color:var(--txt); font-weight:600; margin-left:4px; }
   .lg small { font-size:11px; }
   .tech { color:var(--muted); font-size:11.5px; margin-top:7px; }
-  /* Another book pays more, on a row of the table layout (the Ladder and ProphetX pages): the cards' amber banner, full width. */
+  /* Another book pays more, on a row of the table layout (the ProphetX page): the cards' amber banner, full width. */
   .row:not(.slip) > .nvmore { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 9px; margin-top:7px; padding:5px 10px; border:1px solid var(--accent); border-radius:8px; font-size:12.5px; color:var(--muted); }
   .row:not(.slip) > .nvmore b { color:var(--accent); font-size:12px; letter-spacing:.03em; }
   /* The opened row's four books (Max, 12-2): one line a book, the best price in green. */
@@ -307,15 +307,6 @@
   body.nobets .bet, body.nobets .betline, body.nobets .betform:not(.kbetrow) { display:none; }
   body.nobets .row.has { box-shadow:none; }
   body.nobets #hidebets { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  /* The Ladder tab: both books' prices in the price cell, the better one bright; the row's action under it. */
-  .bk { display:block; color:var(--muted); font-size:inherit; font-weight:400; white-space:nowrap; }
-  .bk.best { color:var(--pos); font-weight:700; }
-  .bk a.nv { color:inherit; }
-  .evbk { display:block; font-size:10.5px; font-weight:400; color:var(--muted); letter-spacing:.02em; }
-  .betform a.nbtn { border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 11px; font-size:12.5px; font-weight:600; text-decoration:none; white-space:nowrap; }
-  .betform .kother { color:var(--muted); }
-  /* On a phone the two prices take two of the row's four columns; the QK in units gives way (QK $ stays). */
-  @media (max-width:760px) { .row .num.both { grid-column:span 2; } .row:has(.num.both) .qk { display:none; } }
   .tag.q { margin:0 0 0 7px; border-color:#b8860b; color:#e0a82e; font-weight:700; }   /* questionable on the injury report */
   .tag { flex:none; margin-right:7px; border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px;
     font-weight:600; color:var(--accent); white-space:nowrap; letter-spacing:.02em; }
@@ -402,7 +393,7 @@
     .slip .nvmore, .slip .kmsg { font-size:11px; }
     .slip .nvmore { margin-top:5px; padding:4px 8px; }
     .slip .nvmore b { font-size:10.5px; }
-    /* the tabs with no cards (the Ladder): a row of a name, its legs and four numbers */
+    /* the tabs with no cards: a row of a name, its legs and four numbers */
     .row { grid-template-columns:repeat(4, minmax(0,1fr)) auto; gap:3px 8px; padding:8px 8px; }
     .who { grid-column:1 / span 4; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .ev { grid-column:5; grid-row:1; font-size:14px; }
@@ -434,11 +425,9 @@
   <div class="toggle" id="league">
     <button data-league="all" title="Every board's plays in one list, best first">All</button>
     <button data-league="nba" class="on" title="NBA: every build (Points + 3s, pairs, double-doubles, three of his own, teammates, steals + blocks, game lines, the best players with the spread and the total) in one scan">NBA</button>
-    <button data-league="ladder" hidden title="NBA shooters' higher lines, one-way lines included, priced on Novig and on Kalshi">NBA Ladder</button>
     <button data-league="nbateam" hidden title="NBA: a player's prop with his game's spread, total or a team total, and slips across a game's own lines">NBA Team</button>
     <button data-league="nbastk" hidden title="NBA: a player's steals, blocks or steals + blocks with his points, rebounds, assists, threes or PRA, and a big man's points + rebounds + blocks. Fetch only: Auto-scan leaves it out.">NBA Stl + Blk</button>
     <button data-league="nfl">NFL</button>
-    <button data-league="nflladder" title="NFL: higher yards lines with a touchdown, receptions or passing TDs, priced on Novig and on Kalshi">NFL Ladder</button>
     <button data-league="nhl" title="NHL: a skater's goals with his shots on goal, two teammates' points, a skater's points with a game line, and a game's lines with each other">NHL</button>
     <button data-league="nhllines" hidden title="NHL: a skater's points with the moneyline, puck line, game total or his team's total">NHL Lines</button>
     <button data-league="soccer">Soccer</button>
@@ -524,12 +513,10 @@ let S = null;              // last response
 let NOW = false;           // Fetch was pressed: ask for a pass on the next poll
 let STOP = false;          // Stop was pressed: end the running pass on the next poll
 let GOT = 0;               // when it arrived (ms, this clock)
-let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall" : new URLSearchParams(location.search).has("ladders") ? "nflladder" : new URLSearchParams(location.search).has("px") ? "pxnba" : "nba";
+let MODE = "plays", WIDE = false, MINEV = 0, LEAGUE = new URLSearchParams(location.search).has("poly") ? "kalshipolynbaall" : new URLSearchParams(location.search).has("kalshi") ? "kalshinbaall"  : new URLSearchParams(location.search).has("px") ? "pxnba" : "nba";
 const PAIR_OPTS = {
   all: [],   // every board's plays together
   pxnba: [["pts,tpm", "PTS + 3PM"], ["pts,reb", "PTS + REB"], ["pts,ast", "PTS + AST"], ["reb,ast", "REB + AST"], ["k:nest", "Combined stats"], ["k:mates", "Teammates"]],
-  ladder: [],   // NBA shooters' higher lines
-  nflladder: [["yds,td", "REC YDS + TD"], ["yds,rec", "REC YDS + REC"], ["ryds,td", "RUSH YDS + TD"], ["pyds,ptd", "PASS YDS + PASS TD"]],
   nfl: [["rec,yds", "REC + YDS"], ["rec,td", "REC + TD"], ["yds,td", "YDS + TD"],
         ["pyds,ptd", "QB: PASS YDS + PASS TD"], ["cmp,pyds", "QB: CMP + PASS YDS"], ["att,cmp", "QB: ATT + CMP"],
         ["att,pyds", "QB: ATT + PASS YDS"], ["cmp,ptd", "QB: CMP + PASS TD"],
@@ -609,7 +596,7 @@ for (const [g, bs] of Object.entries({ kalshinflall: ["kalshinfl", "kalshinfllin
   PAIR_OPTS[g] = opts;
 }   // ProphetX NFL: the Kalshi NFL boards' slips, the same filters
 // Each league's correlations page, behind the Correlations link.
-const CORR = { nfl: "nfl.html", pxnfl: "nfl.html", nflladder: "nfl.html", nhl: "nhl.html", nhllines: "nhl.html" };
+const CORR = { nfl: "nfl.html", pxnfl: "nfl.html", nhl: "nhl.html", nhllines: "nhl.html" };
 function pairOpts() {
   document.getElementById("pair").style.display = PAIR_OPTS[LEAGUE].length ? "" : "none";
   document.getElementById("pair").innerHTML = `<option value="">${(PAIR_OPTS[LEAGUE][0] || [""])[0].startsWith("b:") ? "All builds" : "All pairs"}</option>` +
@@ -690,7 +677,7 @@ async function requote(key) {
     if (j.pending) wait = true;
     else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
-      if (i >= 0) S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row);
+      if (i >= 0) S.rows[i] = c.board ? Object.assign(j.row, { board: c.board }) : j.row;
       S.now = j.now; GOT = Date.now();
     } else if (!r.ok) no(j.error || r.status);
   } catch (_) { wait = true; }   // the phone gave up on the request: the server may well be going on with it
@@ -750,15 +737,14 @@ function novigBeside(c, none) {
 }
 // Another book pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear; 12-2: any
 // of the four): an amber banner on the slip with both prices, the EV there, and how old that price is when it is
-// not from this slip's own pull. The slip's own EV, QK $ and buttons stay this book's. On the Ladder tab Kalshi is
-// left to the row itself, which already stands at the better of Novig and Kalshi.
+// not from this slip's own pull. The slip's own EV, QK $ and buttons stay this book's.
 function paysMore(c) {
   if (c.ghost || c.stub || !(c.slip_x > 1)) return "";
   const p = fairP(c), own = ownBook(c);
   // Only a gap worth moving for (Max, 12-3: "very busy", 3.92x there from 2 h ago against 3.90x here): at least 2%
   // more, asked in the last 30 minutes. Smaller or older gaps stay in the opened row's four-book panel.
   const now = serverNow();
-  const best = Object.entries(booksOf(c)).filter(([b, e]) => !e.own && e.x >= c.slip_x * 1.02 && now - e.at <= 1800000 && !(LPAGE && b === "kalshi")).sort((x, y) => y[1].x - x[1].x)[0];
+  const best = Object.entries(booksOf(c)).filter(([b, e]) => !e.own && e.x >= c.slip_x * 1.02 && now - e.at <= 1800000).sort((x, y) => y[1].x - x[1].x)[0];
   if (!best) return "";
   const [b, e] = best, old = Math.abs(e.at - (c.at || 0) * 1000) > 90000;
   return `<div class="nvmore"><b>${bookLink(c, b, e, BK[b].toUpperCase() + " PAYS MORE")}</b><span>${ax(e.x)} there${old ? ` (${ago(serverNow() - e.at)})` : ""}, ${ax(c.slip_x)} here` +
@@ -858,7 +844,7 @@ async function pkFetch(key) {
     else if (r.ok && j.pikkit && S && tab === LEAGUE) {
       // the slip priced again beside it (its legs with every book Pikkit has), then Pikkit's sportsbooks on it
       const i = S.rows.findIndex(r => rk(r) === key);
-      if (i >= 0 && j.row) { S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row); S.now = j.now; GOT = Date.now(); }
+      if (i >= 0 && j.row) { S.rows[i] = c.board ? Object.assign(j.row, { board: c.board }) : j.row; S.now = j.now; GOT = Date.now(); }
       const x = S.rows.find(r => rk(r) === key); if (x) x.pikkit = j.pikkit;
       if (j.legsWhy) { PKMSG.set(key, "Legs not priced again: " + j.legsWhy); setTimeout(() => { PKMSG.delete(key); render(); }, 12000); }
       if (j.seen) console.log("Pikkit's markets for this player:", j.seen);
@@ -886,7 +872,7 @@ async function booksFetch(key) {
     if (j.pending) wait = true;
     else if (r.ok && j.row && S && tab === LEAGUE) {
       const i = S.rows.findIndex(r => rk(r) === key);
-      if (i >= 0) S.rows[i] = adapt(c.board ? Object.assign(j.row, { board: c.board }) : j.row);
+      if (i >= 0) S.rows[i] = c.board ? Object.assign(j.row, { board: c.board }) : j.row;
       S.now = j.now; GOT = Date.now();
       say(booksSaid(S.rows[i] || j.row) + (j.own ? ` · this slip was not priced again here: ${j.own}` : ""));
     } else if (!r.ok) say(`Could not fetch: ${j.error || r.status}`);
@@ -958,15 +944,12 @@ try { KEY = localStorage.getItem(KEYLS) || ""; } catch (_) {}
 // a Kalshi pass and a Novig pass run side by side. That page has a second
 // passcode, kept on this device; the Novig page never shows a Kalshi tab.
 const KPAGE = new URLSearchParams(location.search).has("kalshi");
-// The Ladder boards have a page of their own too (?ladders; Max, 11-27: off the Novig tab, and
-// look up Novig and Kalshi). Its Fetch asks Novig as before and then Kalshi for the same slip.
-// The page is behind the Kalshi passcode, as the Kalshi page is (Max, 11-27).
-const LPAGE = !KPAGE && new URLSearchParams(location.search).has("ladders");
-// The ProphetX board has a page of its own (?px; Max, 12-2: "i dont see ProphetX on the site"), behind the Kalshi passcode as the Ladder page is (Max, 12-2).
-const XPAGE = !KPAGE && !LPAGE && new URLSearchParams(location.search).has("px");
+// The Ladder page (?ladders) and its boards were taken out 12-8 (Max: "Delete ladder board. I want to redo it anyway").
+// The ProphetX board has a page of its own (?px; Max, 12-2: "i dont see ProphetX on the site"), behind the Kalshi passcode (Max, 12-2).
+const XPAGE = !KPAGE && new URLSearchParams(location.search).has("px");
 const KKEYLS = "nbaScanKalshiKey";
 let KKEY = "";
-try { KKEY = KPAGE || LPAGE || XPAGE ? localStorage.getItem(KKEYLS) || "" : ""; } catch (_) {}
+try { KKEY = KPAGE || XPAGE ? localStorage.getItem(KKEYLS) || "" : ""; } catch (_) {}
 const KALSHI = l => String(l).startsWith("kalshi");
 // The Polymarket boards (Max, 12-1: make it a board like the Kalshi tabs): the Kalshi page opened with &poly,
 // behind the same passcode. Their names start "kalshipoly": the server keeps them with the Kalshi boards.
@@ -975,17 +958,16 @@ const KALSHI = l => String(l).startsWith("kalshi");
 const POLY = l => String(l).startsWith("kalshipoly");
 const PPAGE = KPAGE && new URLSearchParams(location.search).has("poly");
 const VEN = () => POLY(LEAGUE) ? "Polymarket" : "Kalshi";
-const LADDER = l => l === "ladder" || l === "nflladder";
 // Which of the three pages a board's tab is on.
-const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : LPAGE ? "ladders" : XPAGE ? "px" : "novig";
+const PAGE = PPAGE ? "poly" : KPAGE ? "kalshi" : XPAGE ? "px" : "novig";
 const PX = l => l === "pxnba" || l === "pxnfl" || l === "pxnhl" || l === "pxcfb" || l === "pxcbb";   // the ProphetX boards: NBA, NFL (Max, 12-3: add NFL to ProphetX), NHL and CFB (12-4)
-const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : LADDER(l) ? "ladders" : PX(l) ? "px" : "novig";
+const pageOf = l => POLY(l) ? "poly" : KALSHI(l) ? "kalshi" : PX(l) ? "px" : "novig";
 function kalshiAsk() {
   const v = (prompt("Kalshi scanner passcode") || "").trim();
   KWHY = "";
   if (v) { KKEY = v; try { localStorage.setItem(KKEYLS, v); } catch (_) {} }
   kalshiNote();
-  if (LPAGE || XPAGE) poll();
+  if (XPAGE) poll();
 }
 function kalshiLock() {   // the server refused it: forget it and ask once more
   KKEY = "";
@@ -999,7 +981,7 @@ let KWHY = "";
 // which was still hidden behind the scanner's passcode form when that passcode had just been taken (the form
 // sat on "Checking…"): the board is shown and the form put away, once the scanner's passcode is held.
 const kalshiNote = () => {
-  if (!(KPAGE || LPAGE || XPAGE) || KKEY) return;
+  if (!(KPAGE || XPAGE) || KKEY) return;
   const off = KWHY.startsWith("The Kalshi boards are switched off");   // no passcode opens them
   const html = `<div class="empty">${KWHY ? esc(KWHY) : "Locked."}` + (off ? "" :
     `<div><button type="button" id="kask" style="margin-top:10px;background:var(--accent);border:0;border-radius:8px;padding:10px 16px;font-weight:600;font-size:14px;cursor:pointer">Enter Kalshi passcode</button></div>`) + `</div>`;
@@ -1007,7 +989,7 @@ const kalshiNote = () => {
   if (!b || b.dataset.why !== KWHY) document.getElementById("rows").innerHTML = html;   // (not drawn again under a tap: every poll comes here)
   const nb = document.getElementById("kask");
   if (nb) nb.dataset.why = KWHY;
-  if (nb) nb.onclick = () => { kalshiAsk(); if (KKEY && !LPAGE && !XPAGE) poll(); };   // (kalshiAsk polls on the Ladder page itself)
+  if (nb) nb.onclick = () => { kalshiAsk(); if (KKEY && !XPAGE) poll(); };   // (kalshiAsk polls on the ProphetX page itself)
   if (KEY) { document.getElementById("lock").style.display = "none"; document.querySelector(".board").style.display = ""; }
 };
 // The Kalshi key's API tier (Max, 12-1: still slow): a pass goes as fast as the key's write tokens allow, 100 a
@@ -1059,12 +1041,10 @@ const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who ||
 const COUNTED = b => (b.via === "button" && KALSHI(b.board) ? pendingBtn(b) : NOTED(b));
 const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 const rowLegKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" })));
-// A Ladder row is held on Kalshi through the markets its Kalshi look found (kalshi_legs, all Yes).
 // A Polymarket row is held through its combo (the symbol the pass priced it on), or the same markets on the same sides.
 const polyRowKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.sell ? "no" : "yes" })));
 const held = c => (c.book === "polymarket" ? PPOS.filter(h => (c.combo && h.ticker === c.combo) || (h.legs.length && legKey(h.legs) === polyRowKey(c))) :
-  c.book === "kalshi" ? KPOS.filter(h => h.legs.length && legKey(h.legs) === rowLegKey(c)) :
-  Array.isArray(c.kalshi_legs) && c.kalshi_legs.length ? KPOS.filter(h => h.legs.length && legKey(h.legs) === legKey(c.kalshi_legs.map(L => ({ id: L.id, side: "yes" })))) : []);
+  c.book === "kalshi" ? KPOS.filter(h => h.legs.length && legKey(h.legs) === rowLegKey(c)) : []);
 function heldLine(c) {
   const h = held(c);
   if (!h.length) return "";
@@ -1082,7 +1062,7 @@ let KPKEY = "";
 let KPEEK = false;
 const peekKey = () => (KPEEK && KPKEY ? KPKEY : "");
 const allBooks = () => !!(KKEY || peekKey());   // this device may see and fetch all four books
-try { KPKEY = KPAGE || LPAGE || XPAGE ? "" : localStorage.getItem(KKEYLS) || ""; } catch (_) {}
+try { KPKEY = KPAGE || XPAGE ? "" : localStorage.getItem(KKEYLS) || ""; } catch (_) {}
 const KSTAT = { KXNBAPTS: "points", KXNBAREB: "rebounds", KXNBAAST: "assists", KXNBA3PT: "threes", KXNBAPRA: "PRA", KXNBAPR: "pts + reb", KXNBAPA: "pts + ast", KXNBARA: "reb + ast",
   KXNFLREC: "receptions", KXNFLRECYDS: "rec yards", KXNFLTD: "TD", KXNFLPASSATT: "pass att", KXNFLPASSCOMP: "completions", KXNFLPASSYDS: "pass yards", KXNFLPASSTDS: "pass TD",
   KXNFLRSHATT: "carries", KXNFLRSHYDS: "rush yards", KXNFLRRYDS: "rush + rec yards", KXNFLPASSINT: "INT" };
@@ -1320,14 +1300,14 @@ function nslip(c, on, last) {
     (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
 }
 async function kposLoad() {
-  if (!KEY || !(KPAGE || LPAGE || XPAGE ? KKEY : KPKEY)) return;
+  if (!KEY || !(KPAGE || XPAGE ? KKEY : KPKEY)) return;
   try {
     const r = await fetch("/api/nba/kalshi-positions", { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY || KPKEY } });
     const j = await r.json().catch(() => ({}));
     // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
     // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
-    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
-    else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
+    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || XPAGE) && !!KPKEY; KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
+    else if (!(KPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   // on every tab (Max, 12-3: "make sure my bet amounts from all books end up on the main tab"): it was the Kalshi tab's only
   if (KKEY || KPKEY) try {
@@ -1660,10 +1640,10 @@ async function kalshiBet(b) {
         : t.side === "no" ? `WRONG SIDE: this landed on the ${pm ? "sold" : "No"} side of the combo. Close it on ${BKN}. The button is now off.`
         : `Accepted at ${ax(t.x)}, but no position showed in time: look at your ${BKN} positions before betting again.`;
       if (t.side !== "no" && !alt) bets({ add: { key: c.key, board: c.board || LEAGUE, player: c.player, team: c.team, label: c.label, stake: t.stake, x: t.x, fair: c.fair, starts: c.starts, row: c, via: "button" } });
-      if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); }
+      if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) S.rows[i] = Object.assign({}, S.rows[i], j.row); }
     } else {
       // A refusal after the legs were read again carries the row as the press found it: shown at once, where it was.
-      if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) { S.rows[i] = adapt(Object.assign({}, S.rows[i], j.row, { nv_ev: undefined, nv_qk: undefined })); GOT = Date.now(); if (j.now) S.now = j.now; } }
+      if (j.row && S) { const i = S.rows.findIndex(r => rk(r) === id); if (i >= 0) { S.rows[i] = Object.assign({}, S.rows[i], j.row); GOT = Date.now(); if (j.now) S.now = j.now; } }
       msg = r.status >= 500 && !/may or may not/.test(j.error || "")   // the server failed or was restarting: the bet's fate is not known
       ? `${j.error || "The server gave no answer (" + r.status + ")"}. The bet may or may not have gone in: look at your ${BKN} positions.` : j.error || `not placed (${r.status})`;
     }
@@ -1671,7 +1651,7 @@ async function kalshiBet(b) {
   KBETTING = false; KMSG.set(id, msg); KMSGAT.set(id, serverNow()); render();
   setTimeout(kposLoad, 2500);
 }
-const bookHead = () => { document.getElementById("bookhead").textContent = POLY(LEAGUE) ? "Polymarket" : KALSHI(LEAGUE) ? "Kalshi" : LPAGE ? "Novig · Kalshi" : ALL() ? "Price" : "Novig"; };
+const bookHead = () => { document.getElementById("bookhead").textContent = POLY(LEAGUE) ? "Polymarket" : KALSHI(LEAGUE) ? "Kalshi" : ALL() ? "Price" : "Novig"; };
 function lock(msg) {
   S = null;
   document.getElementById("lock").style.display = "";
@@ -1680,14 +1660,16 @@ function lock(msg) {
   document.querySelector(".controls").style.display = "none";
   document.getElementById("status").textContent = "";
 }
-const LS = XPAGE ? "nbaPxScan" : PPAGE ? "nbaPolyScan" : KPAGE ? "nbaKalshiScan" : LPAGE ? "nbaLadderScan" : "nbaNovigScan";
+const LS = XPAGE ? "nbaPxScan" : PPAGE ? "nbaPolyScan" : KPAGE ? "nbaKalshiScan" : "nbaNovigScan";
 try {
   const v = JSON.parse(localStorage.getItem(LS) || "{}");
   // Plays / All combos is gone (Max, 12-3: only Novig had it): every tab lists down to Min EV. Set it under 0 for more.
   // NHL Lines is hidden (11-13): ~800 test slips, none above fair. Its slips are on the NHL board's pass since 12-7.
   // NHL has its tab back (Max, 12-7: "Add nhl to the Novig tab").
   // Kalshi NBA Lines and Kalshi NBA Stl + Blk have no tab since 12-3 (Max: "I won't use those scans").
-  if (PAIR_OPTS[v.league] && v.league !== "nhllines" && v.league !== "kalshinbaline" && v.league !== "kalshinbastk" && pageOf(v.league) === PAGE) LEAGUE = v.league;
+  // The Ladder boards are gone (12-8): a page last left on one opens on its sport.
+  const vl = { ladder: "nba", nflladder: "nfl" }[v.league] || v.league;
+  if (PAIR_OPTS[vl] && vl !== "nhllines" && vl !== "kalshinbaline" && vl !== "kalshinbastk" && pageOf(vl) === PAGE) LEAGUE = vl;
   WIDE = !!v.wide;
   if (Number.isFinite(v.minev)) MINEV = v.minev;
 } catch (_) {}
@@ -1713,7 +1695,7 @@ const KGROUPS = {
 const gname = k => `${POLY(k) ? "Polymarket" : "Kalshi"} ${KGROUPS[k].sport}`;
 // The tab a board sits under. The NBA boards each book had until 12-4 are its one NBA tab's now (Max, 12-4: "They
 // should be builds"; the Ladder dropped): a page last left on one opens there.
-const NBA_OLD = { ladder: "nba", nbateam: "nba", nbastk: "nba", kalshinba3: "kalshinbaall", kalshinba: "kalshinbaall", kalshinbatri: "kalshinbaall",
+const NBA_OLD = { ladder: "nba", nflladder: "nfl", nbateam: "nba", nbastk: "nba", kalshinba3: "kalshinbaall", kalshinba: "kalshinbaall", kalshinbatri: "kalshinbaall",
                   kalshinbagame: "kalshinbaall", kalshinbaline: "kalshinbaall", kalshinbastk: "kalshinbaall", kalshipolynba3: "kalshipolynbaall",
                   kalshipolynba: "kalshipolynbaall", kalshipolynbatri: "kalshipolynbaall", kalshipolynbagame: "kalshipolynbaall", kalshipolynbastk: "kalshipolynbaall" };
 const tabOf = l => NBA_OLD[l] || Object.keys(KGROUPS).find(t => KGROUPS[t].boards.includes(l)) || l;
@@ -1787,7 +1769,7 @@ function ledger(body) {
   // (refused on the Novig page: the Kalshi passcode kept here is not the server's, and is not sent again
   // until the page is reloaded, as with the positions read: a wrong one counts against the connection)
   return fetch("/api/nba/bet-ledger", { method: "POST", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": k, "Content-Type": "application/json" }, body: JSON.stringify(body) })
-    .then(r => { if (r.status === 423 && !(KPAGE || LPAGE || XPAGE)) KPKEY = ""; return r.ok; }).catch(() => false);
+    .then(r => { if (r.status === 423 && !(KPAGE || XPAGE)) KPKEY = ""; return r.ok; }).catch(() => false);
 }
 function ledgerNotes() {
   const notes = BETS.filter(b => b.via !== "button");
@@ -1804,7 +1786,7 @@ function ledgerNotes() {
 // row under Min EV on the All tab) the bet was nowhere. Each bet now carries
 // its row as last seen, refreshed whenever the board shows it, and render()
 // draws that copy, dimmed, while the board has none.
-// The list is shared by every scanner page on this device (the Novig, Kalshi, Ladder and Polymarket pages
+// The list is shared by every scanner page on this device (the Novig, Kalshi, ProphetX and Polymarket pages
 // are frames of one page, and a second window), and this page reads it only every 30 seconds: saving its own
 // copy here wrote over a note another page had added since. What is saved now is the stored list as it
 // stands, with these rows put on its notes by id. A row replaces a kept one only when it is newer (it was
@@ -1936,10 +1918,9 @@ const nvLink = (c, text) => {
     : `<a class="nv" href="/n/${ids.join(",")}" target="_blank" rel="noopener" title="Open Novig with these legs on the slip">${arr(text)}</a>`;
 };
 
-// Expected log bankroll growth of a row at its QK $, in dollars. The price is the one its EV and QK are at
-// (Kalshi's on a Ladder row that stands at Kalshi). A row with no usable price keeps 7/8 of QK $ x EV.
+// Expected log bankroll growth of a row at its QK $, in dollars, at the row's price. A row with no usable price keeps 7/8 of QK $ x EV.
 function growth(c) {
-  const f = c.qk / 100, x = c.best === "kalshi" ? c.kalshi_x : c.slip_x, p = (1 + c.ev) / x, approx = c.qk * UNIT * c.ev * 0.875;
+  const f = c.qk / 100, x = c.slip_x, p = (1 + c.ev) / x, approx = c.qk * UNIT * c.ev * 0.875;
   if (!(x > 1) || !(p > 0 && p < 1) || !(f > 0 && f < 1)) return approx;
   return 100 * UNIT * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f));
 }
@@ -1947,62 +1928,12 @@ function growth(c) {
 // The same on a card's line of numbers, after its QK $ (Max, 11-30: the cards showed the stake, not what they are ranked by).
 const growTag = c => c.qk > 0 && c.ev > 0 && !c.stub && !c.ghost ? `<span title="Expected log bankroll growth at the QK $. The cards are ranked by it.">+$${growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()}<i class="gw" style="font-style:normal"> growth</i></span>` : null;
 
-// A Ladder row's second price: what Kalshi pays for the same slip after its fee (the server's
-// kalshi_x; kalshi_why where it has none). Green when it is more than Novig's.
-const kalBetter = c => c.book !== "kalshi" && c.kalshi_x > 0 && c.kalshi_x > c.slip_x + 0.005;
-// The Ladder tab is neither a Novig board nor a Kalshi one (Max, 11-27: make ladders adaptive): each
-// row stands at whichever of the two pays more for the slip. adapt() sets, on a row from the server,
-// best ("kalshi" | "novig") and puts that book's EV and quarter Kelly in ev and qk, so the list's order,
-// Plays, Min EV, the QK $ and the row's button all follow the better price. Novig's own stay in nv_ev, nv_qk.
-function adapt(c) {
-  if (!LPAGE || !c || c.book === "kalshi" || c.stub) return c;
-  if (c.nv_ev === undefined) { c.nv_ev = c.ev; c.nv_qk = c.qk; }
-  const k = kalBetter(c);
-  c.best = k ? "kalshi" : "novig";
-  c.ev = k ? c.kalshi_ev : c.nv_ev;
-  c.qk = k ? (c.kalshi_qk || 0) : c.nv_qk;
-  return c;
-}
-const kwhy = c => (/^Kalshi/.test(c.kalshi_why) ? "" : "Kalshi: ") + c.kalshi_why;
-// The price cell on the Ladder tab: both books' prices for the slip, the better one first in weight.
-const kalLine = c => {
-  if (c.book === "kalshi" || c.stub || !(c.kalshi_x || c.kalshi_why)) return "";
-  if (!c.kalshi_x) return `<small class="bk" title="${esc(kwhy(c))}">KAL —</small>`;
-  return `<small class="bk${kalBetter(c) ? " best" : ""}" title="What Kalshi pays for the same slip after its fee (${pct(c.kalshi_ev)} at this fair value)">KAL ${axc(c.kalshi_x)}</small>`;
-};
-const priceCell = c => !LPAGE || c.book === "kalshi" || c.stub ? null :
-  `<span class="lab">Novig · Kalshi</span><span class="bk${c.best === "kalshi" ? "" : " best"}">NV ${nvLink(c, axc(c.slip_x))}</span>${kalLine(c)}`;
-// The row's one action (Max, 11-27): the Bet button for Kalshi where Kalshi pays more, the link into
-// Novig where Novig does. Shown on a row above fair at its better price.
-function lbetLine(c) {
-  if (!LPAGE || c.book === "kalshi" || c.stub || c.ghost) return "";
-  const msg = kmsgOf(c);
-  if (!(c.ev > 0 || msg)) return "";
-  const other = c.best === "kalshi" ? `Novig pays ${ax(c.slip_x)} (${pct(c.nv_ev)})` :
-    c.kalshi_x ? `Kalshi pays ${ax(c.kalshi_x)} (${pct(c.kalshi_ev)})` : c.kalshi_why ? kwhy(c) : "";
-  const btn = !(c.ev > 0) ? "" : c.best === "kalshi" ?
-    `<button type="button" class="kbet" data-kbet="${esc(rk(c))}" data-x="${c.kalshi_x}" data-stake="${kbetStake(c)}" title="Buys this combo on Kalshi now: the row's QK $ at Kalshi's price less what is already on this slip, or the stake typed beside it. Not placed if Kalshi's price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old.">` +
-      kbetText(c) + ` at ${ax(c.kalshi_x)} on Kalshi</button>` +
-      `<input type="number" class="stake" data-ks="${esc(rk(c))}" min="0" step="1" inputmode="decimal" placeholder="other $" value="${esc(KSTAKE.get(rk(c)) || "")}" title="Type a stake to bet that amount instead" />` :
-    nvLink(c, `Open on Novig at ${ax(c.slip_x)}`).replace('class="nv"', 'class="nv nbtn"');
-  return `<div class="betform kbetrow" style="grid-column:1 / -1">${btn}<span class="kother">${esc(other)}</span><span class="kmsg">${esc(msg)}</span></div>`;
-}
-// The same, spelt out in the opened row.
-const kalTech = c => {
-  if (c.book === "kalshi" || c.book === "polymarket" || !(c.kalshi_x || c.kalshi_why)) return null;
-  const link = /^https:\/\/kalshi\.com\//.test(c.kalshi_url || "") ? ` · <a href="${esc(c.kalshi_url)}" target="_blank" rel="noopener" style="color:inherit">its game on Kalshi ↗</a>` : "";
-  if (!c.kalshi_x) return `${esc(kwhy(c))}${link}`;
-  const d = c.kalshi_x / c.slip_x - 1;
-  return `Kalshi pays ${ax(c.kalshi_x)} for the same slip (Yes at ${(c.kalshi_quote * 100).toFixed(1)}¢ before its fee; ${pct(c.kalshi_ev)} at this fair value): ` +
-    (kalBetter(c) ? `<b style="color:var(--pos)">${(100 * d).toFixed(1)}% more than Novig</b>` : d < -0.0005 ? `${(-100 * d).toFixed(1)}% less than Novig` : "the same as Novig") + link;
-};
-
 // What auto-scan is doing, for the status line.
 function autoLine() {
   const c = S.cycle;
   if (!c || !c.on) return "";
   // Auto-scan prices only its own boards (the server's NV_CYCLE_BOARDS: Novig's NBA, NBA Team, NFL, CBB and soccer).
-  // Any other tab (Kalshi, Polymarket, ProphetX, the Ladders, the rest of Novig's) is priced only by Fetch (Max, 12-3:
+  // Any other tab (Kalshi, Polymarket, ProphetX, the rest of Novig's) is priced only by Fetch (Max, 12-3:
   // "px isnt actually an autoscan, right? update that if not true. every tab").
   if ((c.tabs || []).includes(LEAGUE)) return S.tab && S.tab.auto && S.tab.auto.held ?
     `Auto-scan is holding this tab: the week’s new combos are near ${VEN()}’s ${S.tab.cap.toLocaleString()}. Fetch still prices it.` :
@@ -2093,7 +2024,7 @@ function render() {
     if (pageOf(b.board) !== PAGE || !(GROUP() ? GROUP().boards.includes(b.board) : ALL() || b.board === LEAGUE)) continue;
     const k = ALL() ? b.board + "|" + b.key : b.key;
     if (live.some(r => rk(r) === k) || GHOSTS.some(r => rk(r) === k)) continue;
-    GHOSTS.push(adapt(Object.assign({}, b.row && b.row.legs ? b.row : stubRow(b), { ghost: true }, ALL() ? { board: b.board } : {})));
+    GHOSTS.push(Object.assign({}, b.row && b.row.legs ? b.row : stubRow(b), { ghost: true }, ALL() ? { board: b.board } : {}));
   }
   const onBoard = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "kalshi" && (o.legs || []).length).map(rowLegKey));
   const onPoly = new Set(S.rows.concat(GHOSTS).filter(o => o.book === "polymarket" && (o.legs || []).length).map(polyRowKey));
@@ -2114,7 +2045,7 @@ function render() {
   let rows = all;
   if (q) rows = rows.filter(c => c.player.toLowerCase().includes(q));
   const pair = document.getElementById("pair").value;
-  if (pair) rows = rows.filter(c => pair.startsWith("b:") ? c.build === pair.slice(2) : pair.startsWith("k:") ? c.kind === pair.slice(2) : pair.startsWith("l:") ? c.line === pair.slice(2) : pair === "td" ? !!c.td : pair === "dd" ? !!c.dd : pair === "ladder" ? !!c.model && !c.dd && !c.td : pair === "n3" ? c.legs.length === 3 : pair === "n4" ? c.legs.length === 4 : pair === "3" ? c.legs.length === 3 : pair === "mix" ? c.legs.some(L => L.side === "under" && LABEL[L.stat])
+  if (pair) rows = rows.filter(c => pair.startsWith("b:") ? c.build === pair.slice(2) : pair.startsWith("k:") ? c.kind === pair.slice(2) : pair.startsWith("l:") ? c.line === pair.slice(2) : pair === "td" ? !!c.td : pair === "dd" ? !!c.dd : pair === "n3" ? c.legs.length === 3 : pair === "n4" ? c.legs.length === 4 : pair === "3" ? c.legs.length === 3 : pair === "mix" ? c.legs.some(L => L.side === "under" && LABEL[L.stat])
     : !c.kind && c.legs.length === 2 && c.legs.every(L => L.side === "over") && c.legs.map(L => L.stat).join() === pair);
   // One card per player (or match). Its head is his main-line Points + Threes
   // row, the price everything else hangs off; his other rows fold under a
@@ -2251,20 +2182,6 @@ function render() {
     { textContent: `Last pass: games ${new Date(S.before).getHours() || new Date(S.before).getMinutes() ? "starting before " + new Date(S.before).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" }) : "through " + new Date(S.before - 60000).toLocaleDateString([], { weekday: "long" })} only (Auto-scan: the board’s next day of games; the NFL through Sunday; soccer the next 48 hours; CFB every open game). Later games’ rows are from earlier passes (see Age).` }));
   if (autoLine()) st.appendChild(Object.assign(document.createElement("div"), { textContent: autoLine(), className: "autol", style: /^Auto-scan doesn/.test(autoLine()) ? "color:var(--muted)" : "color:var(--pos)" }));
   if (NOTE) st.appendChild(Object.assign(document.createElement("div"), { textContent: NOTE, style: "color:var(--accent)" }));
-  // Ladder boards: is Kalshi being asked for the same slips, and how many pay more there.
-  if (LADDER(LEAGUE) && !S.error) {
-    const more = all.filter(c => !c.ghost && kalBetter(c)).length, got = all.filter(c => !c.ghost && c.kalshi_x).length;
-    const line = S.knote ? `Kalshi was not asked: ${S.knote}` :
-      (S.scanning || S.finished || S.stopped) && !S.kalshi ? "The last pass asked Novig only (it ran before Kalshi was looked up). Fetch asks Kalshi too." :
-      got ? `Both books priced ${got} of these slips: ${more} pay${more === 1 ? "s" : ""} more on Kalshi, ${got - more} on Novig. Each row stands at its better price.` :
-      S.scanning ? "Kalshi is asked for each slip after Novig prices it, the best first." : "";
-    if (line) st.appendChild(Object.assign(document.createElement("div"), { textContent: line, style: S.knote ? "color:var(--accent)" : "" }));
-  }
-  // Ladder boards lean on FanDuel's prices: say so when they didn't load.
-  if (LEAGUE.endsWith("ladder") && S.books && (S.finished || S.scanning) && !S.error) {
-    if (!S.books.fd) st.innerHTML += ` · <span style="color:var(--neg)">FanDuel prices did not load` +
-      `${S.books.errors && S.books.errors.fd ? ` (${esc(S.books.errors.fd)})` : ""}: fair values are not capped by that book</span>`;
-  }
   const run = ALL() ? S.boards.find(b => b.scanning) : S.scanning && S;
   document.getElementById("bar").style.width = run && run.total ? `${Math.round(100 * run.done / run.total)}%` : "0";
 
@@ -2304,13 +2221,13 @@ function render() {
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
       `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(shortLegs(c.label))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${sharpWarn(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${c.stub && !c.fair ? "—" : am(c.fair)}</div>` +
-      `<div class="num${LPAGE ? " both" : ""}">${priceCell(c) || `<span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${c.stub ? (c.nox ? "—" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, axc(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
-      `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}${c.best ? `<small class="evbk" title="The EV, QK and QK $ on this row are at ${c.best === "kalshi" ? "Kalshi" : "Novig"}’s price, the better of the two">${c.best === "kalshi" ? "Kalshi" : "Novig"}</small>` : ""}</div>` +
+      `<div class="num"><span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${c.stub ? (c.nox ? "—" : axc(c.slip_x)) : nvLink(c, axc(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, axc(booksOf(c).novig.x))}</small>` : ""}</div>` +
+      `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${c.stub && (c.nox || !c.fair) ? "" : pct(c.ev)}</div>` +
       `<div class="num qk" title="Expected log bankroll growth at the QK $. The cards are ranked by it."><span class="lab">Growth</span>${c.qk > 0 && c.ev > 0 && !c.stub ? "+$" + (growth(c) < 100 ? growth(c).toFixed(2) : Math.round(growth(c)).toLocaleString()) : "—"}</div>` +
       `<div class="num"><span class="lab">QK $</span>${c.qk > 0 ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—"}${c.qk > 0 && c.ev > 0 && !c.stub ? `<small style="display:block;color:var(--muted)" title="Expected profit at the QK $: QK $ x EV. The cards are ranked by Growth, the column before this one.">exp +$${Math.round(c.qk * UNIT * c.ev)}</small>` : ""}${c.qk > 0 ? `<small style="display:block;color:var(--muted)" title="Quarter Kelly in units: a unit is $${UNIT}">${+c.qk.toFixed(2)}u</small>` : ""}</div>` +
       `<div class="num rr">${c.r === null ? "" : (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2)}</div>` +
-      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${c.book === "prophetx" ? "ProphetX price" : "Novig quote"}${LPAGE ? ", and Kalshi’s price for the same slip" : ""}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
-      betLine(c, group) + kbetLine(c) + lbetLine(c) + paysMore(c) + pkLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
+      `<div class="num"><span class="lab">Age</span>${age(c)}${c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>${dcBtn(c)}`}</div>` +
+      betLine(c, group) + kbetLine(c) + paysMore(c) + pkLine(c) + (OPEN.has(rk(c)) ? detail(c) : "") + `</div>`;
     // Cards: fold all / open all, and maxed-out names hidden (Max, 12-2).
     const isCard = h => NC() || (KNBA() && !h.stub);
     let maxed = 0;
@@ -2438,9 +2355,6 @@ function render() {
     (LEAGUE === "pxcfb" ? `ProphetX CFB: the CFB tab’s slips asked as ProphetX parlays (none at a fair value of +500 or longer), as Kalshi CFB asks them: the underdog’s moneyline with the game Under, those two with his team total Over, the favourite’s spread with the Over, the underdog’s spread with the Under, the team totals, and the first half’s spread and Under with the game’s. ProphetX lists both sides of each line; each leg sits on a line both Novig and ProphetX list, its fair value Novig’s own book there, and a game Novig doesn’t list, or whose teams can’t be matched, is left out. The correlation is the CFB tab’s: modelled from the game’s alt spreads and alt totals, not measured. The price is ProphetX’s public quote for $100 less its parlay fee. ` : "") +
     (LEAGUE === "pxnfl" ? `ProphetX NFL: the Kalshi NFL boards’ slips, read off ProphetX’s NFL markets and asked as ProphetX parlays in one pass: a player’s own pairs (Overs, and his Unders at the same r), a quarterback with one of his receivers, a prop with the game line that goes with it (spread, total, moneyline, team total, first-half spread and total), and three legs. Each leg sits on ProphetX’s line beside Novig’s main line and is priced off the tighter of Novig’s book there and ProphetX’s own best offers both ways; a slip with a leg on a book wider than Novig’s limit is marked rough. ProphetX’s price is its public quote for $100 with 3% added to its implied chance for the fee. ` : ``) +
     (LEAGUE === "nfl" ? `NFL: receptions, receiving yards and anytime touchdown for WRs, TEs and RBs; rushing yards, rushing + receiving yards and carries with anytime touchdown for RBs; pass attempts, completions, passing yards and passing touchdowns for QBs. Then a quarterback’s passing Over with one of his own receivers’ Over, and a player’s prop Over with a game line on the side that goes with it (a back’s carries with his team covering or winning; a quarterback’s pass attempts with the other team): the game total, his team’s spread, moneyline and team total, and the first half’s total, spread and moneyline. Each player gets his best prop with each kind of line, where the correlation is 0.25 or better. With the spread and the moneyline the correlation used is the one for his team’s side of today’s spread (underdog of 3.5 or more, favourite of 3.5 or more, or between): a quarterback’s attempts go against his team covering at −0.44 as a favourite and only −0.15 as an underdog, and a lead back’s carries go with it at +0.22 as a favourite and +0.54 otherwise. A prop moves with the moneyline much as it does with the spread; with first-half lines a back’s carries and yards hold up (0.43) and scoring props run about three quarters of the full game’s. First-half scores are ESPN’s, cut at stand-ins for the closing first-half lines (about half the total, 0.57 of the spread). Unders are asked too, at the same correlations: a player’s Under + Under on each of those pairs, a quarterback’s Under with his receiver’s Under, a quarterback’s pass attempts against his back’s carries and his passing yards against the back’s rushing yards (one Over, one Under, both ways; −0.29 and −0.15 for a lead back), and a prop’s Under with the line’s other side. Pick “Unders” in the filter to see them alone. Then two teammates, neither the quarterback, Over + Over at main lines: a team’s top three receivers pair by pair (receiving yards, receptions, touchdowns), its lead back with each of the top two receivers (rushing yards with receiving yards, and their touchdowns), and its top two backs (rushing yards, touchdowns). Ten seasons say those legs are close to unrelated, so each is priced at the league-wide correlation for the two roles less one standard error (between −0.18 and +0.14); Novig prices some pairs as if one player’s day cost the other’s, and those are the plays. Pick “Two teammates” in the filter to see them alone. Then three legs at main lines, all Overs, all pulling the same way. Three of a player’s own props (receptions, yards and a touchdown); two of his props with a game line; his quarterback’s passing Over, his own Over and a game line; or three props across him and his quarterback. The game line is the total, spread, moneyline or team total, or the first half’s total, spread or moneyline, on the side that goes with both props. Each player leads up to three three-leg slips: the ones that hit most often compared with unrelated legs, at most two of one shape and one of each kind of line. Fair value is a three-way joint from the three pair correlations (open a row to see them); the ones across two players or with a game line are league-wide for the role and each carries about ±0.05, so a three-leg fair value is rougher than a two-leg one, by roughly ±5%. ` : "") +
-    (LEAGUE === "ladder" ? `NBA Ladder: higher lines only, for shooters whose Points and Threes move together (r 0.70 or better): his points lines above the main line (to main + 15) with threes at main to + 3, one-way lines included, where the slip’s fair value is between +500 and +800. The main-line slips are on the NBA tab and are not asked again here. Every row has a leg whose fair value is shifted from his main line with a count model, held under Novig’s own ask and under FanDuel’s one-way price on that line. Check a play against another book before sizing it. ` : "") +
-    `` + (LADDER(LEAGUE) ? `<b>Two books:</b> each slip Novig prices is then asked of Kalshi as the same combo (a request for quote for $100, nothing bought), the best first, up to 150 a pass, where Kalshi lists every leg on the same line (its milestones are 5 points or 10 yards apart, so many ladder lines have no Kalshi market: the row shows KAL — and its line says which leg is missing). The price column shows both, NV and KAL, each after its own fee, the better one in green. The row stands at the better one: its EV (the book is named under it), QK and QK $, its place in the list, Plays and Min EV. A row above fair carries one button. Where Kalshi pays more: <b>Bet $… on Kalshi</b>, which buys the combo there for the row’s QK $ (or a stake typed beside it), refused if Kalshi’s price is more than 1% worse than shown, the slip is no longer above fair, or the row is over 10 minutes old (press ↻ first). Where Novig pays more, or Kalshi has no price: <b>Open on Novig</b>, which opens Novig with the legs on the slip; the bet is placed there. The fair value is the same for both books (the Novig scanner’s). Press ↻ to ask both again. This tab is behind the Kalshi passcode. The Kalshi asks count toward Kalshi’s 5,000 new combos a week. ` : "") + `` +
-    (LEAGUE === "nflladder" ? `NFL Ladder: each player’s yards lines above his main line (receiving, rushing, passing; one-way lines included), with his anytime touchdown, receptions or passing touchdowns at its own main line, where the slip’s fair value is between +500 and +800. Rows marked * have a yards leg shifted from the main line (Novig’s when it has a tight one, else FanDuel’s) with a curve fitted to FanDuel’s own ladder, held under Novig’s ask and under FanDuel’s one-way price on that line. ` : "") +
     (LEAGUE === "nhl" ? `NHL: a skater’s goals with his shots on goal, each at its main line as “N+ · Yes” legs (1+ goal goes with 2+ shots, since a goal is a shot). Goals with assists and assists with shots are not asked: those legs are close to unrelated. Novig refuses any slip with a skater’s points and another of his stats, and lists no blocked shots. Then teammates: one skater’s points with a teammate’s points, or his goal with a teammate’s assist or points, in the same game, where their correlation is 0.20 or better, up to three slips led by one skater. It comes from the games the two both played for the same team (40 needed, else the average for their positions and ice time): about 0.15 for any two teammates, 0.3 to 0.4 for linemates. A skater’s shots with a teammate’s points is about zero (0.05 for linemates), so those slips are not asked. Game lines (12-7), on the same pass: a skater’s points with his team’s moneyline, puck line, the game total or his team’s total, and the game’s lines with each other where the correlation is 0.25 or better: a team’s total with its moneyline (+0.78) or the game total (+0.61), the puck line with a team total, the other team’s total Under with the moneyline. Measured on every game since 2025-26 from both teams’ sides, each result centred on the team’s season. The moneyline with the total is about 0, and Novig refuses a moneyline with a puck line. Eight a game at most. Skaters need 40 games of 10+ minutes. The correlation is fitted to the two legs’ hit-or-miss record at those exact lines and shrunk toward the skater’s position: goals with shots runs 0.3 to 0.6. Units are $250. Data: <a href="https://moneypuck.com" target="_blank" rel="noopener" style="color:inherit">MoneyPuck.com</a>, new games from ESPN box scores. ` : "") +
     (LEAGUE === "nhllines" ? `NHL Lines: a skater’s points at his main line with his team’s moneyline, the puck line (−1.5 or +1.5, whichever his team has), the game total and his team’s total, on the side that goes with his points, where the correlation is 0.25 or better. The correlation is league-wide for his position and ice time, not his own: a top forward’s point runs about 0.5 with his team’s total over, 0.38 with a win and 0.32 with the game over, measured on the raw result (won, won by two, over 5.5) across 1,600 games. Skaters need 40 games of 10+ minutes. Units are $250. Data: <a href="https://moneypuck.com" target="_blank" rel="noopener" style="color:inherit">MoneyPuck.com</a>, scores from ESPN. ` : "") +
     (LEAGUE.endsWith("nbastk") ? `${BOARD[LEAGUE]}: a player’s steals, blocks or steals + blocks with his points, rebounds, assists, threes or points + rebounds + assists, and his steals with his blocks, both Overs (2+ steals is Over 1.5)${KALSHI(LEAGUE) ? `, asked as ${POLY(LEAGUE) ? "Polymarket" : "Kalshi"} combos` : ""}. ${POLY(LEAGUE) ? "Polymarket lists steals and blocks, not steals + blocks. " : ""}A steals or blocks leg is any of his lines with a fair value of 30% to 85%, read off a book on that same line and never shifted from another: Novig lists these markets 20¢ to 50¢ wide, so in practice the book is Kalshi’s${POLY(LEAGUE) ? " (Polymarket’s own where it is inside 5¢ once orders under 10 shares are left out, which is rare)" : ""}, often a few contracts deep, held inside ${POLY(LEAGUE) ? "Polymarket’s" : "Novig’s"} own bid and ask. The other leg is ${KALSHI(LEAGUE) ? "the milestone beside his main line" : "his main line"}. The correlation is his own over three seasons, shrunk toward rotation players of his minutes: +0.03 to +0.22, highest with points + rebounds + assists (steals + blocks with it averages 0.19) and for a low-minute player, because the stats rise together with his minutes; so these legs are close to unrelated. Fitted on every other game and checked on the rest, slips at these correlations hit 1.00 to 1.03 times as often as priced; unrelated legs would be 3% to 17% short. A slip is asked where the correlation is 0.15 or better, each player’s two best by lift over unrelated legs, one a pair of stats. Steals + blocks is never asked with steals or with blocks (one is part of the other). Big men (centres, and forwards at 9.5+ rebounds a game) also get three legs, points + rebounds + blocks, one slip for each of their blocks lines: on the game logs all three hit about 1.3 times as often as unrelated legs, most of it from points with rebounds (0.34), and within 3% of the three-way joint of the three pair correlations, which is then cut 3%. Fetch only. ` : "") +
@@ -2475,7 +2389,7 @@ const nowText = () => noStop() ? `Scanning (${S.run.byName || "someone"})…` :
 async function poll() {
   if (!shown()) return;
   KALT.change = render; KALT.load(KEY, KKEY);
-  if ((KPAGE || LPAGE || XPAGE) && KEY && !KKEY) return kalshiNote();
+  if ((KPAGE || XPAGE) && KEY && !KKEY) return kalshiNote();
   if (!KEY) {   // keep a "Wrong passcode" message up until the next try
     if (document.getElementById("lock").style.display === "none") lock("Private. Enter the passcode.");
     return;
@@ -2520,7 +2434,6 @@ async function poll() {
     if (j.peek === false) { KPEEK = false; KPKEY = ""; }   // the passcode this device holds is no longer the server's
     if (tab !== LEAGUE) return;   // the tab changed while this was on its way
     S = j;
-    if (S.rows) S.rows.forEach(adapt);
     GOT = Date.now();
     lateCheck();
     if (Date.now() - BETS_AT > 30000) { BETS_AT = Date.now(); bets(); } else keepRows();
@@ -2551,16 +2464,10 @@ pairOpts();
 loadGames();
 allClass();
 document.querySelectorAll("#league button").forEach(b => { if (pageOf(b.dataset.league) !== PAGE || tabOf(b.dataset.league) !== b.dataset.league) b.hidden = true; else if (KPAGE) b.hidden = false; });
-if (LPAGE) {
-  document.title = "Ladder SGP Scanner";
-  document.querySelector("h1").textContent = "Ladder SGP scanner";
-  if (!KKEY) kalshiAsk();
-  document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
-}
 if (XPAGE) {
   document.title = "ProphetX SGP Scanner";
   document.querySelector("h1").textContent = "ProphetX SGP scanner";
-  // Behind the Kalshi passcode, as the Ladder and Polymarket pages are (Max, 12-2).
+  // Behind the Kalshi passcode, as the Polymarket page is (Max, 12-2).
   if (!KKEY) kalshiAsk();
   document.querySelector("h1").addEventListener("click", e => { if (e.detail === 3 && !KKEY) { getSelection().removeAllRanges(); kalshiAsk(); } });
 }
@@ -2575,7 +2482,6 @@ if (KPAGE) {
 // stays in the tooltip and everywhere else (the status line, a row's board on My bets).
 document.querySelectorAll("#league button").forEach(b => { const t = b.textContent.replace(/^(Kalshi|Polymarket|ProphetX) /, ""); if (t !== b.textContent) { b.title = b.textContent + (b.title ? ": " + b.title : ""); b.textContent = t; } });
 // Auto-scan is switched on the Scanner tab; the line under the header says whether it prices this tab.
-if (LPAGE) document.getElementById("now").title = "Run one pass: every slip is sent to Novig's pricers as a live auction, and each one Novig prices is then asked of Kalshi as the same combo (a request for quote; nothing is bought). While a pass runs, this button stops it.";
 bookHead();
 const go = league => {
   // A Fetch the server did not take (pressed inside a minute of the board's last pass) is not carried to

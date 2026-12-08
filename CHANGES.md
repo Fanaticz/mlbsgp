@@ -31,6 +31,12 @@ main one read from the next tight line up (11-29), three legs on main points 19.
   `beside`, `PAIRS`, `LADDER_FIX`; the Ladder boards (`--scope ladder`, NBA and NFL: `nfl_ladder_candidates`) and
   the Kalshi look a Ladder pass made (`--kalshi`, `kalshi_look`, `kalshi_same`, `kalshi_set`, the Kalshi thread) and
   their options (`--tier`, `--tri`, `--no-stars`, `--ddm`, `--pr`, `--ladder-*` and the rest).
+- The Ladder boards on the server and the pages: `server.js` no longer runs `ladder` / `nflladder` (out of
+  `NV_LEAGUES`, `NV_PY_LEAGUE`; `NV_LADDERS`, the Ladder pass's Kalshi asks, the Ladder row's Kalshi Bet and ↻ are
+  gone; saved `ladder:*` boards are skipped at boot). `public/index.html`: the hidden Ladder tab is gone (an old
+  `?sport=ladderscan` link opens the default tab). `public/nba_scan.html`: the Ladder page, its two boards, its
+  text and the two-price cell are gone; a page last left on a Ladder board opens on NBA or NFL. Old bets on those
+  boards still show their board's name.
 - `scripts/novig_shared_check.py` (new): the Novig NBA pass on made-up Novig markets. `nba_feed_check.py`,
   `nba_unders_check.py`: their Novig parts tested the deleted builders; they now point at the new check.
 
@@ -38,7 +44,9 @@ Not yet on the shared code: Novig's NBA steals + blocks and game-line slips, NFL
 
 **Checked:** novig_shared_check, nba_feed_check, nba_unders_check, nba_builds --check, leg_fair_check, nfl_versus,
 nfl_q1, nhl_tonight, line_key, kalshi_shard, scan_hold, books_busy, leg_refresh, bet_poll, kalshi_live, poly_live,
-novig_gate, poly_week, poly_history (all PASS); every Python file compiles.
+novig_gate, poly_week, poly_history; and kalshi_group_e2e, kalshi_group_check, bet_books_e2e, compare_switch,
+compare_unders, leg_fair_e2e, fetch_pm, bet_refused, poly_adopt_e2e, nfl_compare_e2e, leg_refresh_e2e,
+tab_line_cards (all PASS); every Python file compiles, `node --check server.js`.
 **Not checked:** a pass against Novig's live markets. How long a Novig NBA pass now takes (more slips: every pair
 and the second line, about 1 quote a second).
 
