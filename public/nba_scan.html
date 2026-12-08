@@ -537,6 +537,7 @@
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
+<script src="utils/fmt.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
 // .claude/skills/nba-sgp-fv/scan.py (one pass at a time) and returns what it
@@ -718,18 +719,7 @@ function booksOf(c) {
   out[own] = { x: c.slip_x, at, own: true };
   return out;
 }
-const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);   // the slip's fair chance: a book's EV is fairP x its price - 1
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
-// ProphetX's add-to-slip link (Max, 12-2: ProphetX links don't work). prophetx.co's own code (its web bundle,
-// read 12-2) reads ?action=addtobetslip&line_ids=<market line ids>&partner_id=<code>, needs a partner_id, looks
-// each line up and puts it on the trade slip. That page is a "better on your phone" wall on a phone (Max, 12-3),
-// and the app does not take prophetx.co links there, so a phone gets the app's own link instead: ProphetX's
-// OneLink, app.prophetx.co/E5Yi (its web bundle's oneLinkUrl, read 12-3), whose apple-app-site-association gives
-// /E5Yi/* to the app. The app reads deep_link_value=addtobetslip, deep_link_sub1 = partner, deep_link_sub2 = line
-// ids, as the site does; pid sends a phone without the app to the store.
-const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(i || ""))) ? "" :
-  PHONE ? "https://app.prophetx.co/E5Yi/?pid=ProphetX&deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + ids.map(encodeURIComponent).join(",") :
-  "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.map(encodeURIComponent).join(",") + "&partner_id=ProphetX";
 // A book's price as a link to the slip there, where there is one: Novig and ProphetX open with the legs on the
 // slip, Kalshi opens the combo it made (or the game), Polymarket the game.
 function bookLink(c, b, e, text) {
@@ -1057,11 +1047,7 @@ const btnShown = b => { const r = b.row || {}, e = r.books && r.books[POLY(b.boa
     (!!e && ((!!e.combo && e.combo === x.ticker) || (!!e.lk && Array.isArray(x.legs) && x.legs.length > 0 && legKey(x.legs) === e.lk))))); };
 const pendingBtn = b => b.via === "button" && KALSHI(b.board) && (b.at > (POLY(b.board) ? PPOS_AT : KPOS_AT) || !btnShown(b));
 // the notes a header counts: Novig's, Polymarket's and ProphetX's, and a Bet button's until its account is read (pendingBtn)
-// A position is on a card when every name of the card is in its title: a two-player card's name ("Dylan Holloway +
-// Robert Thomas") is never in Kalshi's words for the combo whole, and its bets were counted nowhere (Max, 12-4).
-const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };
 const COUNTED = b => (b.via === "button" && KALSHI(b.board) ? pendingBtn(b) : NOTED(b));
-const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 const rowLegKey = c => legKey((c.legs || []).map(L => ({ id: L.id, side: L.yes === false ? "no" : "yes" })));
 // A Ladder row is held on Kalshi through the markets its Kalshi look found (kalshi_legs, all Yes).
 // A Polymarket row is held through its combo (the symbol the pass priced it on), or the same markets on the same sides.
@@ -1097,7 +1083,6 @@ function kposLabel(h) {
     return st && /^\d+$/.test(n) ? (L.side === "no" ? "under " + n + " " : n + "+ ") + st : null; });
   return shortLegs(parts.length && parts.every(Boolean) ? parts.join(" · ") : String(h.title || ""));
 }
-const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 // One bankroll (Max, 11-28: same risk, it's all one bankroll): what is on a player counts against his QK $
 // whichever book it is on. Novig has no account to read, so its side is this device's "I bet this" notes.
 // With them, the open bets the tracker's picture brought in that are no note of this device (FBETS, sent with
@@ -1698,9 +1683,7 @@ try {
 const save = () => { try { localStorage.setItem(LS, JSON.stringify({ mode: MODE, wide: WIDE, minev: MINEV, league: LEAGUE })); } catch (_) {} };
 
 const am = v => (v > 0 ? "+" : "−") + Math.abs(v);
-const pct = v => `${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(1)}%`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
-const clock = ms => new Date(ms).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
 const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
                 att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD", int:"INT",
                 car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
@@ -1741,7 +1724,6 @@ const BOARD = window.BOARD_NAMES;   // utils/boardnames.js
 let BETS = [], BETS_AT = 0;
 let HIDEBETS = false;
 try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
-const usd = v => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
 // My bets are kept on this device only (Max, 11-16: other people look at the
 // scanner too). Nothing about them is sent to the server, so each device has
 // its own list. The first time, the list starts from the copy this browser
@@ -1921,7 +1903,6 @@ const isOld = row => {
 // this page stays where it is to come back to (Max, 11-16: the home-screen
 // app has no back button to leave a page it was sent to). On a computer it
 // is /n/<outcome ids> on this server, which goes to novig.com, in a new tab.
-const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 const nvLink = (c, text) => {
   // A Polymarket slip opens its game's page there: Polymarket has no link that builds a combo.
   if (c.book === "polymarket") return /^https:\/\/polymarket\.us\//.test(c.url || "") ? `<a class="nv" href="${esc(c.url)}" target="_blank" rel="noopener" title="Open this game on Polymarket (build the combo there)">${arr(text)}</a>` : text;
@@ -2037,12 +2018,6 @@ function tabLine(noPass) {
 }
 setInterval(() => { const e = document.getElementById("tabin"); if (e && S && S.tab && S.tab.auto) e.textContent = mmss(S.tab.auto.in - (Date.now() - GOT)); }, 1000);
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
-
-function tip(ms) {
-  if (!ms) return "";
-  const d = new Date(ms);
-  return d.toLocaleDateString([], { weekday:"short" }) + " " + clock(ms);
-}
 
 // Expanded row: just what the row doesn't already say. Each leg's own fair
 // odds, then one quiet line of the working numbers.

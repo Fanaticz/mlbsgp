@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-08 session (Compare and the book tabs share their small helpers)
+
+(Max, 12-8, with screenshots of Compare and the Novig tab: "Another example. Things just aren't consistent.")
+
+The first step toward one look for Compare and the book tabs. Each page carried its own copy of the same helpers.
+
+- `public/utils/fmt.js` (new): `PHONE`, `pct`, `usd`, `clock`, `tip`, `plain`, `inTitle`, `legKey`, `fairP`, `pxUrl`.
+  Only the ones that were the same on both pages. `public/best.html` and `public/nba_scan.html` load it after
+  `kalshialt.js` and their own copies are gone. Nothing on screen changes.
+- Left on each page, because the two copies differ and choosing one would change what a page prints: `esc`
+  (Compare's takes null and an apostrophe), `am` (Compare's rounds and prints "—" for none), `ax` / `axc`, `ago`,
+  `rk`, `hrefOf` / `nvLink`. `serverNow` reads each page's own state. These are for the next steps, with the row.
+
+**Checked:** both pages loaded in headless Chromium with `/api` answering 503: no page or console error, before or
+after. `compare_switch_check.js`, `compare_unders_check.js`, `compare_line_cap_check.js`, `tab_line_cards_check.js`,
+`bet_refused_check.js`, `fetch_pm_check.js`, `leg_fair_e2e.js`, `nba_feed_check.py`: all PASS. **Not checked:** the
+pages with real rows on a phone.
+
 ## 2026-12-08 session (one list of boards in server.js)
 
 (Max, 12-8: "we had a Novig scanner, then a Poly scanner, and then we added on a Kashi scanner. It just felt very

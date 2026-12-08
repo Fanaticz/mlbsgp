@@ -239,13 +239,13 @@
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
+<script src="utils/fmt.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
 const UNIT = 250;   // dollars a unit, as on the scanner tabs
 const KELLY = 0.25 * 100;   // quarter Kelly, in units (scan.py: kelly fraction x 100)
-const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent);
 const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
 const BOOKS = Object.keys(BK);
 // The books with a board for this sport, as the server says (CBB has no ProphetX; NHL is Novig and Kalshi): the columns.
@@ -310,8 +310,6 @@ const pending = b => b.via === "button" && isKal(b.board) && (b.at > (isPoly(b.b
 const STK = new Map();   // a slip's typed stake, kept across redraws
 const BETSLS = "nbaScanMyBets";
 const isKal = l => String(l || "").startsWith("kalshi"), isPoly = l => String(l || "").startsWith("kalshipoly");
-const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
-const usd = v => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
 function myBets() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
@@ -348,9 +346,6 @@ async function posLoad() {
 setInterval(posLoad, 60 * 1000);
 window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
 // A position is on a card when every name of the card is in its title: a two-skater card's name ("Dylan Holloway +
-// Robert Thomas") is never in Kalshi's words for the combo whole ("yes Robert Thomas: 2+ …,yes Dylan Holloway: 1+ …"),
-// and its bets were counted nowhere (Max, 12-4: "Bought: $100 at +672", the header "Nothing in yet").
-const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };
 // names (an NHL line's skaters, setLines): the bets that name two of them, in place of the card's name
 function onName(n, names) {
   const name = plain(n || ""), ps = names ? names.map(plain).filter(x => x.length >= 5) : null;
@@ -439,7 +434,6 @@ const lineRoom = n => { const L = LINES.get(n); return L ? Math.max(0, L.cap - L
 // see it on that card"). A Kalshi or Polymarket position: that book's combo on the slip, by its ticker or its markets
 // (the server's lk). A note of the main tab's or of this page: its board and key, the slip's own or a book's row of it.
 // A tracker's bet: the same legs in its words. A bet with no slip on the card is counted in the header's total only.
-const legKey = legs => legs.map(L => `${L.id}:${L.side}`).sort().join("|");
 function posHit(h, c) {
   const e = c.books && c.books[h.bk === "Polymarket" ? "polymarket" : "kalshi"];
   return !!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk));
@@ -529,7 +523,6 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&
 // the source and its age in the title; " · lines ?" in amber when they could not be read
 const tnTag = c => { const t = window.nhlTonight ? nhlTonight(c) : null;
   return t ? ` · <span class="${t.ok ? "" : "stale"}" title="${esc(t.ok ? "On one line or power-play unit tonight: " + t.full : "Not judged on tonight's lines (kept): " + t.full)}">${esc(t.text)}</span>` : ""; };
-const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
 // A slip price as American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x".
 // In a price cell: the multiplier on a small line under the American odds, to fit the column.
@@ -537,12 +530,9 @@ const axc = x => { const t = ax(x).split(" · "); return t.length > 1 ? `${t[0]}
 const ax = x => { x = Number(x); if (!(x > 1)) return (x || 0).toFixed(2) + "x"; const q = 1 / x; return am(q >= 0.5 ? -100 * q / (1 - q) : 100 * (1 - q) / q) + " · " + x.toFixed(2) + "x"; };
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 90 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
-const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const tip = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : "";
 // an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
 const later = ms => { if (!ms) return false; const d = new Date(ms), t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return d > t; };
 const warnDay = ms => SPORT !== "nfl" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
-const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : null);
 const qkAt = (p, x) => (p && x > 1 ? Math.max(0, (p * (x - 1) - (1 - p)) / (x - 1)) * KELLY : 0);
 const rk = c => c.board + "|" + c.key;
 // Each book's price for the slip, best first; its EV at this slip's fair value.
@@ -552,9 +542,6 @@ function priced(c) {
     .filter(Boolean).sort((a, b) => b.x - a.x);
 }
 // A book's price as a link to the slip there: Novig and ProphetX open with the legs on the slip, Kalshi its combo, Polymarket the game.
-const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(i || ""))) ? "" :
-  PHONE ? "https://app.prophetx.co/E5Yi/?pid=ProphetX&deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + ids.map(encodeURIComponent).join(",") :
-  "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.map(encodeURIComponent).join(",") + "&partner_id=ProphetX";
 function hrefOf(c, b, e) {
   if (b === "novig") {
     const ids = Array.isArray(e.ids) && e.ids.length ? e.ids : (c.legs || []).map(L => L.nv || L.id);
