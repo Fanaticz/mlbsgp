@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-08 session (Compare: the explanation under the list taken out)
+
+(Max, 12-8, a screenshot of the text under Compare's list: "Delete all of this at bottom. Don't need it. I know what this does")
+
+`public/best.html`: the `#foot` text (what Compare shows, Fetch all, bet size, NHL line caps) and its `.foot` style
+are gone. A 40 px space is left under the list so the last card isn't on the screen's edge. The buttons' own hover
+titles are unchanged.
+
+**Checked:** compare_switch, compare_unders, compare_line_cap, fetch_pm, poly_adopt_e2e, bet_refused (all PASS).
+**Not checked:** on Max's phone.
+
 ## 2026-12-08 session (Compare: switching sport without the lag and the jump)
 
 (Max, 12-8, a screen recording of Compare, tapping NBA, CBB, CFB, NHL and NFL: "Still some weird lag. Jumping")

@@ -122,7 +122,6 @@
   .pk .adj { color:var(--accent); }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
   form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
-  .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
 
   /* A phone: one line a slip, the best book's price; open it for all four. */
   @media (max-width:760px) {
@@ -199,7 +198,7 @@
   <div id="lockmsg"></div>
 </form>
 <div class="board" id="rows"></div>
-<div class="foot" id="foot"></div>
+<div style="height:40px"></div>
 <script src="utils/booklogos.js"></script>
 <script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
@@ -881,9 +880,6 @@ ssel.onchange = () => { SIDE = ssel.value; render(); };
 const buildShown = () => { bsel.style.display = ssel.style.display = SPORT === "nba" ? "" : "none"; };
 buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
-document.getElementById("foot").innerHTML = `Every book’s slips for one sport in one list: each slip a line, a column a book, the best price in green with its EV under each price at the slip’s fair value (the Novig scanner’s where Novig has the slip). ` +
-  `Only slips some book has priced are listed; a book with no price for them is a dash until <b>Fetch PM</b> in the opened slip asks every book. <b>Fetch all</b> runs Novig’s, Kalshi’s, Polymarket’s and ProphetX’s passes for the sport at once (the books that have it: NHL is on Novig, Kalshi and ProphetX, NBA, NFL, CBB and CFB on all four; Kalshi’s and Polymarket’s games are split between the group’s keys), ahead of everything else: a book busy with another board (Auto-scan’s or a Fetch) stops it, prices this sport, then goes back to the pass it stopped (from the top), and Auto-scan carries on. <b>Stop</b> sends them back at once. Auto-scan itself is switched on the Scanner tab. ` +
-  `Bet size is quarter Kelly at the best price, $${UNIT} a unit. A Kalshi or Polymarket best is bought from here (two presses); a Novig or ProphetX best opens the book with the legs on the slip. Money already on a player is on the book’s own tab. NHL: the pairs on one line tonight (Daily Faceoff) share one card, headed by the line’s skaters, and their stakes together are capped at ${LINE_CAP}x the largest QK: they win and lose together.`;
 poll();
 setTimeout(posLoad, 1500);
 </script>
