@@ -267,6 +267,30 @@ fv2, _ = run()
 z2, g3 = fv2["legs"].get("nfl|zay flowers|rec|5.5"), fv2["legs"].get(f"nba|o|{U(1)}") or {}
 ok(z2 is None and near(g3.get("x"), nv0), f"feeds stale: a Kalshi-only prop left out, the NBA line Novig's alone ({g3})")
 
+# 8b. --live-only (server.js's fast runs): no catalog read over the network; a leg the feeds don't hold keeps its
+# last read. Here every read that isn't off a feed goes through novig.http_catalog, as the real catalog does.
+saved, HTTP = (novig.fetch, novig.catalog, novig.http_catalog), []
+
+
+def http_cat(q):
+    HTTP.append(q.get("league"))
+    return []
+
+
+novig.http_catalog = http_cat
+novig.fetch = lambda league="NBA", stats=(): novig.http_catalog({"league": league})
+novig.catalog = lambda q: novig.http_catalog(q)
+prev = fv2["legs"]
+fv5, out5 = run("--live-only")
+d5 = json.loads(out5[-1])
+ok(not HTTP and fv5["legs"] == prev and d5["kept"] == len(prev) and d5["priced"] == 0 and d5["errors"] == [],
+   f"--live-only, feeds stale: no catalog read, every leg kept at its last read, no error ({len(prev)} kept)")
+ok(novig.http_catalog is http_cat, "... and novig.http_catalog put back after the run")
+fv6, _ = run()
+ok(HTTP and fv6["legs"] != prev, f"a full run after it reads the catalog again ({sorted(set(HTTP))})")
+novig.fetch, novig.catalog, novig.http_catalog = saved
+CALLS.clear()
+
 # 9. time-boxed
 CALLS.clear()
 fv3, out3 = run("--budget", "0")

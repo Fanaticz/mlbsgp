@@ -12,6 +12,8 @@ The whole body is read before it returns, so the connection is free for the next
 
 A connection idle longer than IDLE_S is closed, not used: CloudFront, in front of Kalshi, Novig and ProphetX, drops
 an idle client connection after about 5 seconds, and a request sent down a connection the far end is closing fails.
+Before a kept connection is used it is looked at: one the far end has closed (its socket reads as ready, the close
+waiting there) is let go, so a POST or PUT is not sent down it.
 When a reused connection fails anyway, the request is sent once more on a new one, but only where that can't place
 anything twice: always for a GET, HEAD or DELETE; for a POST or PUT only when it failed while being sent (the
 server never had it), never once it was sent and the answer didn't come.
@@ -22,6 +24,7 @@ urllib.request.urlopen, as before.
 import http.client
 import io
 import os
+import select
 import ssl
 import threading
 import time
@@ -37,7 +40,8 @@ _LOCK = threading.Lock()
 STATS = {"new": 0, "reused": 0, "retried": 0}
 _SAFE = {"GET", "HEAD", "DELETE", "OPTIONS"}
 _STALE = (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, ConnectionAbortedError,
-          http.client.BadStatusLine)
+          http.client.BadStatusLine, ssl.SSLEOFError, ssl.SSLZeroReturnError)   # the ssl two: a TLS close
+_UA = "Python-urllib/%d.%d" % __import__("sys").version_info[:2]   # what urllib sends when the caller names none
 
 
 def _off():
@@ -75,6 +79,20 @@ class Response:
         return False
 
 
+def _dropped(conn):
+    """True when a kept connection's far end has closed it: an idle socket with something to read has its close
+    (or stray bytes) waiting, and is no use for the next request."""
+    sock = conn.sock
+    if sock is None:
+        return True
+    if isinstance(sock, ssl.SSLSocket) and sock.pending():
+        return True
+    try:
+        return bool(select.select([sock], [], [], 0)[0])
+    except (OSError, ValueError):
+        return True
+
+
 def _take(key, timeout):
     """An idle connection to this host that is young enough, or a new one: (connection, reused?)."""
     now = time.monotonic()
@@ -82,7 +100,7 @@ def _take(key, timeout):
         idle = _POOL.get(key) or []
         while idle:
             conn, at = idle.pop()
-            if now - at <= IDLE_S:
+            if now - at <= IDLE_S and not _dropped(conn):
                 STATS["reused"] += 1
                 if conn.sock is not None:
                     conn.sock.settimeout(timeout)
@@ -104,6 +122,20 @@ def _give(key, conn):
             idle.pop(0)[0].close()
 
 
+def _redirect(req, url, r, raw, timeout):
+    """A 3xx, as urllib's redirect handler takes it, without sending the request a second time: a GET or HEAD goes
+    to the new address; a POST after a 301, 302 or 303 goes there as a GET without its body; anything else (a POST
+    after a 307 or 308, a PUT) is an HTTPError, as urllib raises it."""
+    method = req.get_method()
+    if not (method in ("GET", "HEAD") or (method == "POST" and r.status in (301, 302, 303))):
+        raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(raw))
+    to = urllib.parse.urljoin(url, r.headers["Location"]).replace(" ", "%20")
+    skip = ("content-length", "content-type")
+    hdrs = {k: v for k, v in req.header_items() if k.lower() not in skip}
+    return urllib.request.urlopen(urllib.request.Request(to, headers=hdrs, method="HEAD" if method == "HEAD" else "GET"),
+                                  timeout=timeout)
+
+
 def urlopen(req, data=None, timeout=30):
     if _off():
         return urllib.request.urlopen(req, data=data, timeout=timeout)
@@ -120,6 +152,8 @@ def urlopen(req, data=None, timeout=30):
     method = req.get_method()
     body = req.data
     headers = dict(req.header_items())
+    if not any(k.lower() == "user-agent" for k in headers):
+        headers["User-Agent"] = _UA
     if body is not None and not any(k.lower() == "content-length" for k in headers):
         headers["Content-Length"] = str(len(body))
     if body is not None and not any(k.lower() == "content-type" for k in headers):
@@ -150,7 +184,7 @@ def urlopen(req, data=None, timeout=30):
         else:
             _give(key, conn)
         if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
-            return urllib.request.urlopen(req, timeout=timeout)   # a redirect: urllib follows it, as before
+            return _redirect(req, url, r, raw, timeout)
         if r.status >= 400:
             raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(raw))
         return Response(url, r.status, r.reason, r.headers, raw)

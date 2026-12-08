@@ -55,6 +55,12 @@ EXCHANGE_LINES = ("nba", "nfl")   # the sports whose game lines the exchanges' b
 COLLEGE = ("cbb", "cfb")
 EXCHANGES = ("kalshi", "polymarket")
 NEAR = 0.01   # books within a cent of the tightest in width are averaged with it (scan_kalshi.line_books)
+LIVE_ONLY_WHY = "not on the live feed"
+
+
+def _live_only(query):
+    """--live-only: novig.http_catalog's place. The catalog is not read over the network."""
+    raise RuntimeError(f"{query.get('league')} {LIVE_ONLY_WHY}")
 
 
 class Run:
@@ -65,6 +71,8 @@ class Run:
         self.markets, self.ladders, self.outcomes, self.errors = {}, {}, {}, []
 
     def err(self, what):
+        if LIVE_ONLY_WHY in str(what):   # a fast run's leg off the feed: kept at its last read, not an error
+            return
         if len(self.errors) < 20:
             self.errors.append(str(what)[:200])
 
@@ -208,6 +216,13 @@ def once(a):
     else:
         why = None
     run = Run(a.max_spread, t0 + a.budget)
+    http_catalog = novig.http_catalog   # put back after the legs (a --loop's next run is a full one)
+    if a.live_only:
+        # A fast run (server.js nvLegFastTick, every few seconds): only what Novig's live feed and the exchanges'
+        # feeds hold. A league or market type the feed doesn't watch (CBB, CFB, one past the watch cap) would read
+        # Novig's catalog, which is rate limited per IP and shared with the scans: not on a fast run. Those legs
+        # keep their last read below, and the next full run (once a minute) reads them.
+        novig.http_catalog = _live_only
     if why:
         run.err(why)
     now_ms = t0 * 1000
@@ -237,8 +252,26 @@ def once(a):
         if got:
             out[key], src[key] = got
             n["lines" if "|o|" in key else "props"] += 1
+    novig.http_catalog = http_catalog
+    kept = 0
+    if a.live_only:
+        try:
+            with open(os.path.join(d, FV)) as f:
+                prev = json.load(f) or {}
+        except (OSError, ValueError):
+            prev = {}
+        pl, ps = prev.get("legs") or {}, prev.get("src") or {}
+        for key, leg in legs.items():
+            if key in out or key not in pl or not isinstance(leg, dict):
+                continue
+            if leg.get("starts") and float(leg["starts"]) <= now_ms:
+                continue
+            out[key] = pl[key]
+            if key in ps:
+                src[key] = ps[key]
+            kept += 1
     write_whole(os.path.join(d, FV), {"at": round(t0, 3), "legs": out, "src": src})
-    done = {"type": "done", "legs": len(legs), "priced": len(out), "props": n["props"], "lines": n["lines"],
+    done = {"type": "done", "legs": len(legs), "priced": len(out) - kept, "kept": kept, "props": n["props"], "lines": n["lines"],
             "left": len(legs) - len(out) - n["started"], "started": n["started"],
             "seconds": round(time.time() - t0, 2), "timed_out": timed_out, "errors": run.errors}
     print(json.dumps(done), flush=True)
@@ -248,6 +281,8 @@ def once(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--once", action="store_true", help="one run (server.js)")
+    ap.add_argument("--live-only", action="store_true",
+                    help="read only the live feeds, not Novig's catalog; a leg they don't hold keeps its last read")
     ap.add_argument("--loop", action="store_true", help="run every --every seconds, for a run at home")
     ap.add_argument("--every", type=float, default=60.0)
     ap.add_argument("--budget", type=float, default=float(os.environ.get("LEG_REFRESH_BUDGET_S") or 40),

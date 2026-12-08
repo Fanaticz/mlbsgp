@@ -133,7 +133,7 @@ def main():
     for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
         os.environ.pop(k, None)
     import keepalive as KA
-    ports = set()
+    ports, seen, conns = set(), [], []
 
     class H(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -141,8 +141,21 @@ def main():
         def log_message(self, *x):
             pass
 
-        def do_GET(self):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(n)
+            self.do_GET("POST")
+
+        def do_GET(self, method="GET"):
             ports.add(self.client_address[1])
+            seen.append((method, self.path, self.client_address[1], self.headers.get("User-Agent")))
+            conns.append(self.connection)
+            if self.path == "/redir":
+                self.send_response(302)
+                self.send_header("Location", "/landed")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             code = 429 if self.path == "/limited" else 200
             b = json.dumps({"path": self.path}).encode()
             self.send_response(code)
@@ -172,6 +185,33 @@ def main():
             ok(json.loads(r.read())["path"] == "/after", "keepalive: a GET on a dead kept connection is sent again on a new one")
     except OSError as e:
         ok(False, f"keepalive: a GET on a dead kept connection is sent again on a new one ({e})")
+
+    # the far end closes a kept connection while it sits idle: a POST is not sent down it, and goes out once
+    seen.clear()
+    with KA.urlopen(base + "/before", timeout=5) as r:
+        r.read()
+    conns[-1].shutdown(__import__("socket").SHUT_RDWR)
+    time.sleep(0.2)
+    retried = KA.STATS["retried"]
+    try:
+        with KA.urlopen(urllib.request.Request(base + "/order", data=b"{}", method="POST"), timeout=5) as r:
+            r.read()
+        posts = [x for x in seen if x[0] == "POST"]
+        ok(len(posts) == 1 and posts[0][2] != seen[0][2] and KA.STATS["retried"] == retried,
+           "keepalive: a connection the far end closed is let go before use; the POST goes out once, on a new one")
+    except OSError as e:
+        ok(False, f"keepalive: a POST after the far end closed the kept connection ({e})")
+    ok(all((x[3] or "").startswith("Python-urllib/") for x in seen), "keepalive: a request with no User-Agent gets urllib's, as before")
+
+    # a redirect is followed without sending the request twice
+    seen.clear()
+    with KA.urlopen(base + "/redir", timeout=5) as r:
+        ok(json.loads(r.read())["path"] == "/landed" and [x[1] for x in seen].count("/redir") == 1,
+           "keepalive: a GET's redirect is followed, the first request sent once")
+    seen.clear()
+    with KA.urlopen(urllib.request.Request(base + "/redir", data=b"{}", method="POST"), timeout=5) as r:
+        ok(json.loads(r.read())["path"] == "/landed" and [x[:2] for x in seen] == [("POST", "/redir"), ("GET", "/landed")],
+           "keepalive: a POST's 302 is sent once, then followed as a GET (urllib's rule)")
     try:
         KA.urlopen("http://127.0.0.1:1/x", timeout=2)
         ok(False, "keepalive: an unreachable host raises")

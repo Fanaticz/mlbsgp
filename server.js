@@ -616,7 +616,7 @@ function nvLegIdx() {
 //   LEG_REFRESH_S: how often (60). LEG_REFRESH=0 turns it off. LEG_REFRESH_BUDGET_S: a run's time box (40).
 const LEG_REFRESH_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'leg_refresh.py');
 const LEG_REFRESH_MS = Math.max(1, Number(process.env.LEG_REFRESH_S) || 60) * 1000;
-function nvLegRefresh() {
+function nvLegRefresh(fast) {
   if (process.env.LEG_REFRESH === '0' || NV_LEGLIVE.proc) return;
   const now = Date.now(), legs = LEG_FAIR.watch(nvLegItems(now));
   if (!Object.keys(legs).length) return;
@@ -631,10 +631,11 @@ function nvLegRefresh() {
   const env = Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' });
   delete env.NV_QUOTES;
   let p, out = '', err = '';
-  try { p = require('child_process').spawn(PYTHON, [LEG_REFRESH_PY, '--once'], { stdio: ['ignore', 'pipe', 'pipe'], env }); }
+  try { p = require('child_process').spawn(PYTHON, [LEG_REFRESH_PY, '--once'].concat(fast === true ? ['--live-only'] : []), { stdio: ['ignore', 'pipe', 'pipe'], env }); }
   catch (e) { console.log('[leg-refresh] could not start: ' + e.message); return; }
   NV_LEGLIVE.proc = p;
   NV_LEGLIVE.began = Date.now();
+  if (fast !== true) NV_LEGLIVE.fullBegan = NV_LEGLIVE.began;
   // a run is time-boxed in itself (40 s); one that hangs is stopped before the next is due
   const kill = setTimeout(() => { try { p.kill('SIGKILL'); } catch (_) {} }, Math.max(LEG_REFRESH_MS * 1.5, 90000));
   p.stdout.on('data', d => { out = (out + d).slice(-20000); });
@@ -664,7 +665,9 @@ setInterval(nvLegRefresh, LEG_REFRESH_MS).unref();
 // it can run again as soon as the last one ends: every LEG_FAST_S (5) at most, and never sooner than three times
 // the last run's own length, so a slow run holds the next (CPU for the scans). A leg's fair value is then seconds
 // old, not up to a minute. Without a fresh novig_live.json (no read key, the feed down), a run would read Novig's
-// catalog over the network, which is rate limited per IP: it stays on the minute. A run that timed out, or took
+// catalog over the network, which is rate limited per IP: it stays on the minute. A league or market type the feed doesn't
+// watch (CBB, CFB) is not read on a fast run (leg_refresh.py --live-only): it keeps its last read until the minute's
+// full run. A run that timed out, or took
 // LEG_FAST_MAX_S (8) or more, stops the fast runs until one is quick again (the minute's runs go on).
 // LEG_FAST=0 turns this off.
 const LEG_FAST_MS = Math.max(1, Number(process.env.LEG_FAST_S) || 5) * 1000, LEG_FAST_MAX_S = Number(process.env.LEG_FAST_MAX_S) || 8;
@@ -675,7 +678,10 @@ function nvLegFastTick() {
   if (Date.now() - (NV_LEGLIVE.began || 0) < Math.max(LEG_FAST_MS, 3000 * (L ? Number(L.seconds) : 0))) return;
   let fresh = false;
   try { fresh = Date.now() - fs.statSync(path.join(NV_LIVE_DIR, 'novig_live.json')).mtimeMs < 10000; } catch (_) { /* no feed */ }
-  if (fresh) nvLegRefresh();
+  // A fast run reads only the feeds (--live-only): a leg they don't hold keeps its last read. The full run, which
+  // reads Novig's catalog for those, is the minute's: started here when it is due, since a fast run in progress
+  // would make the minute's timer pass it by.
+  if (fresh) nvLegRefresh(Date.now() - (NV_LEGLIVE.fullBegan || 0) < LEG_REFRESH_MS);
 }
 setInterval(nvLegFastTick, 1000).unref();
 // The refresh as the Scanner page shows it.
@@ -2412,7 +2418,7 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   if (mem) NV_KBET_MBUSY.add(acct.id); else NV_KBET_BUSY = true;
   let out = '', err = '', done = false, timer = null, proc;
   const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
-  try { proc = nvBetSpawn(NV_KALSHI_PY, ['--bet', '--league', NV_PY_LEAGUE(league)], benv, !mem); }
+  try { proc = nvBetSpawn(NV_KALSHI_PY, ['--bet', '--league', NV_PY_LEAGUE(league)], benv, !mem || alt); }   // the Wife button's key is the owner's too
   catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
   timer = setTimeout(() => { proc.kill(); nvKposStale(acct); finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
   proc.stdout.on('data', c => { out += c; });
@@ -3629,8 +3635,8 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
   const nearest = e => [...notes].filter(n => nvSameBet(n, e)).sort(nvSameOrder(null, e))[0];
   const span = {};   // book -> the file's first and last bet on it
   for (const e of read.bets.sort((a, b) => a.at - b.at)) {
-    // DraftKings bets are not kept (Max, 12-8: "I don't need my old DK bets"): the file's or Pikkit's are skipped.
-    if (e.book === 'dk') { out.dk = (out.dk || 0) + 1; continue; }
+    // The owner's DraftKings bets are not kept (Max, 12-8: "I don't need my old DK bets"): the file's or Pikkit's are skipped.
+    if (e.book === 'dk' && nvLb().owner) { out.dk = (out.dk || 0) + 1; continue; }
     // Novig's parlays: the tracker gives Novig's quote before its parlay fee, and works a win's profit out from
     // that (.claude/skills/nba-sgp-fv: "+359 on Pikkit is 4.23x on the slip"). Kept at what the slip pays:
     // the quote's chance raised by the fee (novig.py FEE_RULES "new": 0.038 x -log2 of the chance).
@@ -4187,8 +4193,9 @@ if (NV_LEDGER_FILE) {
 function nvLedgerTrim() {
   const now = Date.now();
   let n = 0;
-  // DraftKings bets are dropped from the ledger (Max, 12-8: "I don't need my old DK bets"; the DK board is gone).
-  const dk = Object.entries(nvLb().ledger).filter(([, b]) => b && b.book === 'dk').map(([id]) => id);
+  // DraftKings bets are dropped from the owner's ledger (Max, 12-8: "I don't need my old DK bets"; the DK board is
+  // gone). His own: a group member's DraftKings bets stay theirs.
+  const dk = nvLb().owner ? Object.entries(nvLb().ledger).filter(([, b]) => b && b.book === 'dk').map(([id]) => id) : [];
   for (const id of dk) delete nvLb().ledger[id];
   nvDbDrop(dk);   // and out of the database's copy (Postgres), whoever sent them there
   n += dk.length;

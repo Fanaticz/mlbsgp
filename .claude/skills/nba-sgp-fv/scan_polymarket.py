@@ -1349,9 +1349,11 @@ def place(c, a, stake, min_x, min_ev):
     accepted, best, why = False, None, None
     try:
         # A read every READ_S (the account's 1 a second), not two in --wait: the first answer that clears is
-        # taken a second in, not at 1.5 s (Max, 12-8: "speed everything up"). Still --wait in all.
-        until = time.time() + a.wait
-        while time.time() < until - 0.05:
+        # taken a second in, not at 1.5 s (Max, 12-8: "speed everything up"). About --wait in all: the last read
+        # keeps Polymarket's pace, so it can come a tenth of a second after. Always one read, however short the wait.
+        until, first = time.time() + a.wait, True
+        while first or time.time() < until - 0.05:
+            first = False
             time.sleep(max(0.0, min(READ_S, until - time.time())))   # each read a second after the last, the first a second in
             _pace("read", READ_S)
             st, d = call("GET", "/v1/rfqs/quotes", query={"rfqId": rfq, "limit": 100})

@@ -1,5 +1,54 @@
 # Changes
 
+## 2026-12-08 session (a review pass over the speed work: fixes)
+
+(Max, 12-8: "Take one more quick pass through the code, looking for bugs and ways to optimize.") A code review of the
+session above found these; each is fixed.
+
+- **The fast leg refresh could read Novig's catalog every few seconds.** A fast run (`nvLegFastTick`) only knew that
+  `novig_live.json` was fresh, not that the feed watched every league on the boards. The feed watches NBA, NHL and
+  NFL, so a CBB or CFB leg made `leg_refresh.py` read Novig's catalog over the network on every fast run: about 12
+  reads a minute, not 1, on the per-IP limit the scans share. Now:
+  - fast runs pass `--live-only`. `leg_refresh.once()` then puts `_live_only` in `novig.http_catalog`'s place
+    (and puts it back after the legs), so nothing is read over the network;
+  - a leg the feeds don't hold keeps its last read from `leg_fv.json` (the summary's new `kept`), until a full run;
+  - `nvLegFastTick` starts the full run itself once `LEG_REFRESH_MS` has passed since the last full one
+    (`NV_LEGLIVE.fullBegan`). A fast run in progress made the minute's timer pass it by.
+- **`keepalive.py`:**
+  - before a kept connection is used, `_dropped()` looks at it, and one whose far end has closed it is let go. A
+    POST or PUT (Kalshi's accept) could be sent down a dead connection and lost: "The bet may or may not have gone
+    in";
+  - a TLS close (`ssl.SSLEOFError`, `SSLZeroReturnError`) now counts as a stale connection, as a reset does;
+  - a redirect is followed without sending the request a second time (`_redirect`, urllib's rules);
+  - a request with no User-Agent gets urllib's (`Python-urllib/3.x`) as before; ProphetX's calls name none, and
+    http.client sends none.
+- **The DraftKings bet drop is the owner's only.** `nvLedgerTrim` and `nvLedgerImport` dropped every ledger's
+  DraftKings bets, a group member's too; Max asked about his own ("I don't need my old DK bets"). A member's
+  are left alone now. Between the deploy (04:00 UTC) and this fix a member's DraftKings bets kept from an export file
+  would have been dropped. Pikkit's sync already let go any member bet off Novig or ProphetX, so there were likely none.
+- The Wife button's Kalshi Bet gets the warm spare, as `nvBetSpawn`'s comment said (`!mem || alt`): its key is
+  the owner's, from the environment.
+- `scan_polymarket.place()`: always one read, even with a `--wait` under 0.05 s. The comment now says the last read
+  can come a tenth of a second after `--wait`, at Polymarket's pace.
+- Bet history's book menu no longer lists DraftKings in its markup (`public/bet_review.html`).
+
+**Checked:**
+- `scripts/bet_poll_check.py` has new cases ("ALL BET POLL CHECKS PASS"):
+  - a kept connection the server closed is let go before use, and the POST goes out once, on a new connection,
+    with no retry. It fails with the `_dropped` check taken out;
+  - the default User-Agent;
+  - a GET's redirect and a POST's 302 each sent once.
+- `scripts/leg_refresh_check.py` has new cases ("ALL LEG REFRESH CHECKS PASS"): `--live-only` reads no catalog and
+  keeps every leg at its last read, `http_catalog` is put back, and a full run after it reads the catalog again.
+- Also passing: leg_fair (both), kalshi_live, poly_live, novig_live, novig_gate, poly_week, books_busy, scan_hold,
+  leg_refresh_e2e, leg_fair_e2e, bet_books_e2e, kalshi_wife, kalshi_group_e2e, kalshi_group_check, fetch_pm,
+  poly_adopt_e2e, kalshi_owner_pool, pikkit_sync, novig_live_server, and `py_compile`.
+- `bet_refused_check.js` failed once in that run, then passed 15 times in a row. It drives Chromium with fixed
+  waits; the one failure's output was not kept, so the cause is not known.
+
+**Not checked:** `_dropped()` against the real books' servers, and how often their idle connections close. The fast
+refresh with a CBB or CFB board on the live server.
+
 ## 2026-12-08 session (speed: legs repriced on a move, kept-open connections, the Bet button's early accept, a warm Bet; MLB, first dunk and DraftKings taken out)
 
 (Max, 12-8, with a post about making an app faster: "Is there anyway we can speed everything up", then "Yes. All of
@@ -34,10 +83,9 @@ this started as", "Delete first dunk model as well", "Delete everything related 
   340 MB before gzip, on every visit, with the MLB tab hidden, and the server gzipped them each time. That is gone
   with MLB (below). The page is now about 29 KB.
 - Railway region (Max, 12-8: "Yes. Move server. Why not??"): the `mlbsgp` service and its volume (`/data`) moved
-  from us-west2 to US East (`us-east4-eqdc4a`, Virginia), nearer Kalshi, Polymarket and Novig. The Postgres
-  service is still in us-west2: its move was not allowed from this session, so until it is moved in Railway's
-  dashboard (Postgres → Settings → Region) each database call crosses the country (about 70 ms). The scans and the Bet
-  button don't wait on the database; Bet history and the paper account's pages, which read it, do.
+  from us-west2 to US East (`us-east4-eqdc4a`, Virginia), nearer Kalshi, Polymarket and Novig. Max then moved the
+  Postgres service there too (Max, 12-8: "Moved postgres"), so the app and its database are side by side again.
+  During the database's switch (about 30 s) 19 scan readings were not kept ("[db] scans not kept"); bets were.
 
 ### Taken out
 
