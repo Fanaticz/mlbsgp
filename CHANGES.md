@@ -1,6 +1,6 @@
 # Changes
 
-## 2026-12-08 session (refresh schedule, NBA teammates r, NHL game lines tried and dropped)
+## 2026-12-08 session (refresh schedule, NBA teammates r, NBA three-Under cut, NHL game lines tried and dropped)
 
 Max, 12-8: "Refresh - do whatever you think / NBA margin - idk what that means. Whatever you think is best /
 NHL - do it / Double - ... Fine to leave / Update anything else", then on NHL: "Let's not store closing lines
@@ -26,12 +26,18 @@ ourselves. Use espn."
   they moved between halves (puck line -1.5 + team total 2.5: 0.76 on the first half, 0.86 on all of it). Reverted
   (commits 666b79d, c0cf38c); the pooled r's stay. The moneyline with the game total can't be fitted from both
   teams' sides at all (the two sides' joints add to the Over's chance at any r); it stays at about 0 and isn't asked.
-- **Left alone:** Kalshi's three-Under cut (0.96; about 0.99 measured, inside noise, on the safe side); NBA
-  points + assists and rebounds + assists about 0.03 high with game context (an estimate, no backtest); NFL alt-line
+- **NBA three-Under cut** (`scan.UNDER_TRI_FIX`, new; `scan_kalshi.nba_unders`; Max, 12-8: "Fix it"): 0.96 to
+  0.99. On 19,506 trios of 19+ point scorers at their own main lines, three Unders hit 3,528 times against 3,548
+  uncut (0.994, se 0.017), three Overs 0.970. The flat 0.96 left every Under trio about 3 points of EV short. The
+  row carries `tri_fix` 0.99, so Kalshi's and Polymarket's repricing (`scan.row_tri_fix`) keep it. Over trios are
+  unchanged (0.96 at main lines, down to 0.91 on milestones).
+- **Left alone:** NBA points + assists and rebounds + assists about 0.03 high with game context (an estimate, no backtest); NFL alt-line
   Overs (no backtest); Polymarket double-doubles counting steals and blocks (Max: "Fine to leave").
 
-**Checked:** `python3 scripts/nba_unders_check.py` (ALL NBA UNDERS CHECKS PASS), `python3 scripts/nba_feed_check.py`
-(ALL NBA FEED CHECKS PASS), `python3 scripts/corr_audit_check.py`, `python -m py_compile scripts/*.py build_*.py
+**Checked:** `python3 scripts/nba_unders_check.py` (ALL NBA UNDERS CHECKS PASS; its three-leg Kalshi Under now
+expects 0.99), `python3 scripts/nba_feed_check.py` (ALL NBA FEED CHECKS PASS), `python3 scripts/corr_audit_check.py`
+(a new check: an Under trio carries 0.99 and a refresh keeps it), `leg_fair_check.py` / `.js`, `leg_fair_e2e.js`,
+`kalshi_shard_check.py`, `nba_builds.py --check`, `python -m py_compile scripts/*.py build_*.py
 .claude/skills/*/*.py`, the workflow file parses as YAML. The NHL backtest is in the session's scratch folder.
 **Not checked:** the two weekly steps on GitHub's runner (they run the same commands run by hand this session);
 the teammates r against live Novig or Kalshi quotes.

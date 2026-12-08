@@ -27,6 +27,8 @@ ok(near(scan.nba_tri_fix([0.4, 0.4, 0.4]), 0.935), "halfway: 0.935")
 ok(near(scan.row_tri_fix({"tri_line": 1, "tri_fix": 0.96}, [0.3] * 3, 0.96), 0.91), "a refreshed Over trio: by its legs now")
 ok(near(scan.row_tri_fix({"tri_fix": 0.96}, [0.3] * 3, 0.95), 0.96), "a row without tri_line keeps the number it carries")
 ok(near(scan.row_tri_fix({}, [0.3] * 3, 0.95), 0.95), "else the default")
+ok(near(scan.UNDER_TRI_FIX, 0.99) and near(scan.row_tri_fix({"tri_fix": scan.UNDER_TRI_FIX}, [0.6] * 3, 0.96), 0.99),
+   "an Under trio carries 0.99, and a refresh keeps it")
 ok(scan.stackline_fix({"group": "WR"}) == 1.0 and scan.stackline_fix({"group": "TE"}) == 0.97
    and scan.stackline_fix({"group": "RB"}) == scan.STACKLINE_FIX, "stackline cut: WR 1.00, TE 0.97, else 0.95")
 

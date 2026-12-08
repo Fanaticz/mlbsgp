@@ -1817,7 +1817,7 @@ def nba_unders(rows, a):
             continue
         ps = [L["p"] for L in legs]
         try:
-            j = sgp.joint(c["r"], *ps) if len(legs) == 2 else scan.tri_safe(ps, c["rs"]) * TRI_FIX
+            j = sgp.joint(c["r"], *ps) if len(legs) == 2 else scan.tri_safe(ps, c["rs"]) * scan.UNDER_TRI_FIX
         except (ValueError, ZeroDivisionError, OverflowError, KeyError, TypeError):
             continue
         if not scan.priceable(j):
@@ -1825,13 +1825,13 @@ def nba_unders(rows, a):
         label = c["label"]
         for L, U in zip(c["legs"], legs):
             label = label.replace(L["text"], U["text"])
-        # Under trios keep the flat TRI_FIX (measured 0.99 to 1.00 on three Unders: the safe side), not the Overs' by-line cut
+        # Under trios take scan.UNDER_TRI_FIX (0.99, measured on three Unders), not the Overs' by-line cut
         u = dict(c, key=",".join(L["id"] + ":n" for L in legs), legs=legs, label=label, j=j, under=True,
                  devig_r=sgp.devig_r(j, *ps) if len(legs) == 2 else None, legs_x=1 / math.prod(ps), build=nba_builds.tag(c))
         for k in ("same", "dd_ref", "main", "tri_line"):
             u.pop(k, None)
         if len(legs) == 3:
-            u["tri_fix"] = TRI_FIX
+            u["tri_fix"] = scan.UNDER_TRI_FIX
         out.append(u)
     return out
 

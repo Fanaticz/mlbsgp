@@ -71,7 +71,7 @@ ok(not any("sharp" in L for L in u.get("legs", [])), "Kalshi: the Over's sportsb
 ok(not {"same", "main"} & set(u), "Kalshi: the Over's same-bet and main marks are not carried")
 ok(two["legs"][0]["side"] == "over" and two["key"] == "KXNBAPTS-1,KXNBA3PT-1", "Kalshi: the Over slip itself is unchanged")
 t = got[1] if len(got) > 1 else {}
-ok(near(t.get("j", 0), scan.tri_safe([0.46, 0.43, 0.38], [0.2, 0.6, 0.1]) * K.TRI_FIX), "Kalshi: three legs at the same pair r's and cut")
+ok(near(t.get("j", 0), scan.tri_safe([0.46, 0.43, 0.38], [0.2, 0.6, 0.1]) * scan.UNDER_TRI_FIX), "Kalshi: three Unders at the same pair r's and the Unders' cut")
 m = got[2] if len(got) > 2 else {}
 ok(m.get("label") == "B under 20 points · D under 20 points" and "nv" not in m.get("legs", [{}, {}])[1],
    "Kalshi: teammates' label; no Novig id where Novig has no Under")

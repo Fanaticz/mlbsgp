@@ -1880,9 +1880,14 @@ TRI_FIX = 0.96
 # 2023-24 held out of the fit. All three legs near 30%: 642 hits against 677
 # at 0.96 (0.948); one leg at 30% and two at 50%: 0.981. At 0.96 down to 0.91
 # as the three legs' average chance falls from 50% to 30%, every mix of lines
-# came to 0.99 to 1.01. Overs only: three Unders were measured at 0.99 to
-# 1.00 (scan_kalshi.nba_unders keeps the flat 0.96, the safe side).
+# came to 0.99 to 1.01. Overs only: three Unders take UNDER_TRI_FIX.
 TRI_FIX_LONG = 0.91
+# Three Unders of one player hit together more nearly as the copula says: 3,528
+# against 3,548 uncut (0.994, se 0.017) on 19,506 trios of 19+ point scorers at
+# their own main lines, against 0.970 for the same Overs (0.990, 1.002, 0.990 by
+# trio). It was the flat 0.96 until 12-8, about 3 points of EV short on every
+# Under trio (Max, 12-8: "Fix it").
+UNDER_TRI_FIX = 0.99
 
 
 def nba_tri_fix(ps):
