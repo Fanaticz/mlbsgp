@@ -32,3 +32,116 @@ const fairP = c => (c.j > 0 && c.j < 1 ? c.j : c.fair_x > 1 ? 1 / c.fair_x : nul
 const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9A-Za-z-]{8,64}$/.test(i || ""))) ? "" :
   PHONE ? "https://app.prophetx.co/E5Yi/?pid=ProphetX&deep_link_value=addtobetslip&deep_link_sub1=ProphetX&deep_link_sub2=" + ids.map(encodeURIComponent).join(",") :
   "https://www.prophetx.co/?action=addtobetslip&line_ids=" + ids.map(encodeURIComponent).join(",") + "&partner_id=ProphetX";
+
+// Text into HTML, quotes too ("" for null).
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+// American odds, rounded: "+115", "−122" ("—" for none).
+const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
+// A decimal price as American odds.
+const amx = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
+// A slip price, American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x". In a price box (axc) the
+// multiplier is in brackets beside it on a PC and on a small line under it on a phone (utils/rows.css).
+const ax = x => { x = Number(x); return x > 1 ? amx(x) + " · " + x.toFixed(2) + "x" : (x || 0).toFixed(2) + "x"; };
+const axc = x => { x = Number(x); return x > 1 ? `${amx(x)}<small class="axx"><span class="pp"> (</span>${x.toFixed(2)}x<span class="pp">)</span></small>` : (x || 0).toFixed(2) + "x"; };
+
+// How long ago, from a span in ms (Max, 12-8: "Make this flawless and consistent"; there were five wordings). "short",
+// for a tight column: "now", "10m", "2h", "3d". "ago", in a sentence: "just now", "10m ago", "2h ago" (never "now ago":
+// Max, 12-8, Compare's "5 rescanned · now ago").
+const ago = (ms, style) => {
+  const m = Math.round(Math.max(0, ms) / 60000), t = m < 1 ? "now" : m < 90 ? m + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d";
+  return style !== "ago" ? t : t === "now" ? "just now" : t + " ago";
+};
+
+// A price over 30 minutes old (Max, 12-3 on Compare, 12-8 "Yes" to the same on the book tabs): its box dimmed, its age
+// in amber, and its card below this line, under every card priced since.
+const STALE_MS = 30 * 60000;
+const OLD_CUT = `<div class="oldcut">Priced over ${STALE_MS / 60000} minutes ago: fetch or rescan before betting</div>`;
+
+// "Over" a QK is said only past 15% (Max, 12-1: Allen, $157 in of QK $186, "Bet $29" pressed, then "$13 over his QK
+// $173"). The bet itself moves the price a tick, the QK $ follows the price down, and the stake the button offered a
+// second ago reads as too much. Inside 15% the header says the QK $ is on.
+const QK_OVER = 1.15;
+// One NHL line, one stake (Max, 12-5): the pairs on a line tonight are held together to 1.25x the line's largest QK
+// (best.html setLines has the reasoning).
+const LINE_CAP = 1.25;
+// A card's money line under its name, the same words on Compare and the book tabs: what is in on the name against its
+// QK $ (or an NHL line's max), and what is left. on: dollars in; cap: the QK $ (or the line's max); togo: what is left
+// to bet, shown from $1. Options: label, what the cap is called ("QK $120", or the line's "line max $150" with its
+// title); line, an NHL line (over and "is on" whatever the cap); his, before the label where it is over or on ("his "
+// on a Kalshi tab); none, the end of the line when nothing on the card is above fair.
+function moneyText(on, cap, togo, o) {
+  o = o || {};
+  const d = v => "$" + Math.round(v).toLocaleString(), pin = `<span class="pin">${usd(on)}</span> in`;
+  const max = o.label || `QK ${d(cap)}`, his = o.his || "";
+  if (on <= 0) return cap > 0 ? `Nothing in yet · ${max}` : "";
+  if ((o.line || cap > 0) && on > cap * QK_OVER) return `${pin} · <b class="pov">${d(on - cap)} over</b> ${his}${max}`;
+  if (togo >= 1) return `${pin} of ${max} · <b class="pgo">${d(togo)} to go</b>`;
+  if (o.line || cap > 0) return `${pin} · ${his}${max} is on`;
+  return `${pin} · ${o.none || "no slip here is above fair now"}`;
+}
+// An NHL line card's "line max $150", its title saying why: pairs, how many pairs on the line; where, "TB F2 tonight".
+const lineMax = (pairs, where, cap) => `<span class="pln" title="${esc(`${pairs} pair${pairs > 1 ? "s" : ""} on ${where}: ${pairs > 1 ?
+  `their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together.` : "capped at its QK."} Counted: every bet on two of these skaters.`)}">line max $${Math.round(cap).toLocaleString()}</span>`;
+// The book a board is on, by the board's name.
+const bookOfBoard = l => (/^kalshipoly/.test(l || "") ? "Polymarket" : /^kalshi/.test(l || "") ? "Kalshi" : /^px/.test(l || "") ? "ProphetX" : "Novig");
+// A note's book, by name: the one Pikkit's sync found the bet on where the server says (SYNCED[id].book, put on the
+// note as b.book), else the board it was noted on.
+const BOOK_OF = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
+const noteBook = b => BOOK_OF[b && b.book] || bookOfBoard(b && b.board);
+// A slip whoever lists it (Max, 12-8: "I don't care what book I bet it on. Tag it as both and when Pikkit sync comes
+// through, match it"): the player or players, and each leg by its line key (L.lk, a game line) or its stat, line and
+// side, as the server's nvSlipSig / nvBetSig say it. '' where a leg can't be said that way. A two-player slip keeps
+// its players in order, each with his leg, so "A 1+ G · B 1+ AST" is not "A 1+ AST · B 1+ G".
+const SLIP_STAT = { points: "pts", rebounds: "reb", assists: "ast", threes: "tpm", PRA: "pra", "pts + reb": "pr", "pts + ast": "pa", "reb + ast": "ra",
+  steals: "stl", blocks: "blk", "steals + blocks": "stk", "double-double": "dd" };
+const SLIP_ALIAS = { alexandresarr: "alexsarr", kevinconcepcion: "kcconcepcion", kennethgainwell: "kennygainwell", irvincharles: "irvcharles" };   // (server.js NV_ALIAS)
+const slipName = n => { const k = String(n || "").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/['.]/g, "").replace(/[^a-z0-9 ]/g, " ")
+  .split(/\s+/).filter(w => w && !["jr", "sr", "ii", "iii", "iv", "v"].includes(w)).join(""); return SLIP_ALIAS[k] || k; };
+function slipSig(r) {
+  const legs = r && Array.isArray(r.legs) ? r.legs : [];
+  if (!r || !r.player || !legs.length) return "";
+  const who = String(r.player).split(" + ").map(slipName), two = who.length > 1 && who.length === legs.length;
+  const one = (L, i) => {
+    if (!L) return null;
+    if (typeof L.lk === "string" && L.lk) return "lk:" + L.lk;
+    const st = SLIP_STAT[L.stat] || L.stat, ln = Number(L.line);
+    if (!st || !(L.line !== null && L.line !== "" && Number.isFinite(ln)) && st !== "dd") return null;
+    return (two ? who[i] + "|" : "") + st + "|" + (Number.isFinite(ln) && st !== "dd" ? ln : "") + "|" + (L.side === "under" || L.yes === false || L.sell ? "under" : "over");
+  };
+  const parts = legs.map(one);
+  return parts.includes(null) ? "" : (two ? who.join("+") : who.sort().join("+")) + ":" + parts.sort().join(",");
+}
+const SLIP_SAME_MS = 12 * 3600e3;   // one game's start on two books' boards is within this (server.js NV_XSAME_MS)
+// Is note b (this device's list, nbaScanMyBets) on slip c? Its own row (board and key), one of its books' rows of the
+// same legs (a Compare row carries each book's board and key), or the same slip by its legs (slipSig) on any book's
+// board, for the same game. One reading for Compare and every book tab, so a note made on one shows on all.
+function noteOn(b, c) {
+  if (!b || !c || !b.key) return false;
+  if (b.key === c.key && (!c.board || !b.board || b.board === c.board)) return true;
+  if (Object.values(c.books || {}).some(e => e && e.key === b.key && e.board === b.board)) return true;
+  const a = slipSig(b.row && Array.isArray(b.row.legs) ? Object.assign({}, b.row, { player: b.row.player || b.player }) : null);
+  return !!a && a === slipSig(c) && !(b.starts > 0 && c.starts > 0 && Math.abs(b.starts - c.starts) > SLIP_SAME_MS);
+}
+const notesOn = (list, c) => (Array.isArray(list) ? list : []).filter(b => noteOn(b, c));
+// The "I bet" flags on a slip (Max, 12-8: "\"I bet this\" flag not carrying over to compare"): its notes flagged with
+// no dollars yet. A flag is the slip's, not a book's: it shows on Compare and on every book's tab that lists the slip.
+const flagsOn = (list, c) => notesOn(list, c).filter(b => b.flag && !(b.stake > 0));
+// What is in on a flagged slip, under its legs (Pikkit's sync brings the dollars, and the book it was bet on).
+const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">In: ✓ flagged · $ from Pikkit</small>` : "");
+
+// Slips swiped away (Max, 12-8: "One app. One rule"): kept on this device (localStorage nbaScanHidden: a key -> until
+// when, the game's start), read the same way by the book tabs and Compare. A swipe keeps the row's key and its slip
+// (s:<slipSig>), so the same slip is hidden on every book's tab and on Compare. "Unhide" brings them all back.
+const HIDLS = "nbaScanHidden";
+function hiddenSlips() {
+  try { return new Map(Object.entries(JSON.parse(localStorage.getItem(HIDLS) || "{}")).filter(([, t]) => t > Date.now())); } catch (_) { return new Map(); }
+}
+const saveHiddenSlips = m => { try { localStorage.setItem(HIDLS, JSON.stringify(Object.fromEntries(m))); } catch (_) {} };
+function hideSlip(m, c) {
+  const until = c.starts || Date.now() + 86400000, sig = slipSig(c);
+  m.set(c.key, until);
+  if (sig) m.set("s:" + sig, until);
+  saveHiddenSlips(m);
+}
+const slipHidden = (m, c) => !!c && m.size > 0 && (m.has(c.key) || Object.values(c.books || {}).some(e => e && e.key && m.has(e.key)) ||
+  (() => { const g = slipSig(c); return !!g && m.has("s:" + g); })());

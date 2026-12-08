@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-08 session (Compare and the book tabs: no sideways scroll, one "I bet" flag, one row, one age limit)
+
+(Max, 12-8, Compare pushed off the side of his phone: "This hot messed up. Don't want to be able to scroll left or
+right". On the flag: "\"I bet this\" flag not carrying over to compare"; "It's there just kinda hidden. Make it green.
+Also- I don't care what book I bet it on. Tag it as both and when Pikkit sync comes through, match it." On the two
+pages disagreeing: "Yes. One app. One rule".)
+
+- **No sideways scroll.** A long status line (a slip count, the count of old slips and a rescan message) was wider
+  than a phone. `public/best.html` and `public/nba_scan.html`: `#status` can shrink (`min-width:0`) and wraps.
+  `public/utils/theme.css`: `html { overflow-x:hidden }`, `body { overflow-x:clip }` and no sideways overscroll, the
+  guard behind every page that loads the palette.
+- **The flag is the slip's, not the book's.** `public/utils/fmt.js` `slipSig`, `noteOn`, `flagsOn`: a flag set on
+  any book's tab is found by the slip's legs, so Compare and the other three tabs show it. The row is green with
+  "In: ✓ flagged · $ from Pikkit" until the sync brings the stake, and "I bet ✓" takes it off again.
+- **One four-book panel.** New `public/utils/books4.js`: Compare's four price boxes, now drawn by the tabs too.
+- **One age limit.** The tabs dropped slips over 1 hour old and Compare over 3. The tabs now use the hours the
+  server sends (`oldH`; 1 hour until the server sends it, which is the next entry) and say "N hidden (Xh+ old)".
+  Slips priced over 30 minutes ago are dimmed under the same divider on both.
+- **One hidden list.** A slip swiped away on a tab is hidden on Compare and the other way round (`hiddenSlips`,
+  `hideSlip` in `fmt.js`); Compare has "Unhide N".
+- **Shared helpers.** `ago`, `esc`, `am`, `ax`, `moneyText`, `lineMax` live in `fmt.js` only. `ax` at exactly 2.00x
+  now reads "+100" on both pages. The passcode form looks the same on both.
+- New `scripts/flag_carry_check.js`; `scripts/compare_switch_check.js` and `scripts/tab_line_cards_check.js` gained
+  a phone-width case with a long status line.
+
+**Checked:** `flag_carry_check.js`, `compare_switch_check.js`, `compare_unders_check.js`, `compare_line_cap_check.js`,
+`tab_line_cards_check.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `kalshi_wife_check.js`, `kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `leg_fair_e2e.js`, `kalshi_owner_pool_check.js`, `nfl_compare_e2e.js`, `synth_check.js`,
+`bet_books_e2e.js`, `leg_refresh_e2e.js`, `nba_feed_check.py`, and `bet_refused_check.js` eight times (it had failed
+once for the agent that made the change; it did not fail again). All in Chromium at a phone's width, made-up rows.
+
+**Not checked:** an iPhone. Safari handles sideways overscroll its own way, so the scroll fix is unproven until Max
+tries it. The server does not yet match a flag to a Pikkit bet on another book; that is the next entry.
+
 ## 2026-12-08 session (↻ asks the book for a new price and nothing else; ProphetX NBA builds as Kalshi does)
 
 **↻.** (Max, 12-8: "Refresh button should just pull new quote form the PMs"; "PMs is all 4".)

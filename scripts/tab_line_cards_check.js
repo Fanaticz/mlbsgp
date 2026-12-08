@@ -38,8 +38,10 @@ const srv = http.createServer((req, res) => {
   const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/api/nba/novig-scan') {
     const league = u.searchParams.get('league');
+    const rows = MADE[league] || (MADE[league] = (BOARDS[league] || (() => []))());
+    // (an empty board says why on its count line, a long reason: the page must still not scroll sideways)
     return json({ now, league, wide: false, scanning: false, busy: null, started: now - 60e3, finished: now - 30e3, stopped: 0, total: 3, done: 3,
-      rows: MADE[league] || (MADE[league] = (BOARDS[league] || (() => []))()), out: 0, events: [], why: {} });
+      rows, out: 0, events: [], why: rows.length ? {} : { 'Kalshi gave no price for these legs: no maker answered the request for quote in time, every one of them': 3 } });
   }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: POS, file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
@@ -128,6 +130,21 @@ const srv = http.createServer((req, res) => {
     nj = cards.filter(c => c.c === 'L|NJ F1');
     ok(nj.length === 1 && nj[0].who === NJNAMES && nj[0].p2 === `Nothing in yet · line max ${d(150)}`, 'ProphetX: the line card at its one QK: ' + JSON.stringify(nj));
     await page.close();
+
+    // 4b. On a phone, never wider than the screen (Max, 12-8: "Don't want to be able to scroll left or right"), with a
+    // long status line (a board with no price, its reason on the count line) and a long line card's names
+    for (const [q, ls, league] of [['?kalshi', 'nbaKalshiScan', 'kalshinhl'], ['?kalshi', 'nbaKalshiScan', 'kalshicbb']]) {
+      const ph = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await ph.addInitScript(([ls, league]) => { localStorage.setItem('nbaScanKey', 'k'); localStorage.setItem('nbaScanKalshiKey', 'k');
+        localStorage.setItem(ls, JSON.stringify({ league, minev: 3 })); }, [ls, league]);
+      await ph.goto(base + '/nba_scan.html' + q);
+      await ph.waitForTimeout(2500);
+      const w = await ph.evaluate(() => { const d = document.documentElement; window.scrollTo(400, 0);
+        return { sw: d.scrollWidth, cw: d.clientWidth, sx: window.scrollX, st: document.getElementById('status').innerText.replace(/\s+/g, ' '),
+          out: [...document.querySelectorAll('header, #status, #status .ln, .pc, .row.slip')].filter(e => e.getBoundingClientRect().right > d.clientWidth + 1).length }; });
+      ok(w.sw <= w.cw && w.sx === 0 && w.out === 0, `${league} on a phone: no sideways scroll (page ${w.sw}px in ${w.cw}px, scrolled ${w.sx}, ${w.out} pieces past the edge; "${w.st.slice(0, 90)}")`);
+      await ph.close();
+    }
 
     // 5. NBA is untouched (a stray nhl_line on an NBA slip makes no line card)
     ({ page, cards, errs } = await open('', 'nbaNovigScan', 'nba'));

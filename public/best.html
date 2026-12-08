@@ -24,9 +24,13 @@
      screen recording: "Still jumps. Really bugs me"). Two lines always: the books, then the slip count. Each line
      stays one line (cut short with … if it runs over), the Wife button has a line of its own, and "Loading" holds
      the two lines' room. */
-  #status { flex:1 1 100%; min-height:38px; align-content:flex-start; }
+  /* Never wider than the screen (Max, 12-8, a phone screenshot of Compare pushed sideways by "… 5 rescanned · now ago":
+     "Don't want to be able to scroll left or right"): the header and its lines may shrink (min-width:0), and the last
+     piece of a line (the rescan's message) is cut short with … where it runs over. */
+  #status { flex:1 1 100%; min-width:0; min-height:38px; align-content:flex-start; }
   #status .ln { flex:1 1 100%; display:flex; gap:2px 16px; align-items:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   #status .ln > span { flex:none; }
+  #status .ln > span:last-child:not(:first-child) { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   #status .bk { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0 10px; max-width:420px; }
   #status .bk .st { font-variant-numeric:tabular-nums; overflow:hidden; }
   #status .st.off { opacity:.4; }
@@ -68,7 +72,6 @@
   .pc .chv { color:var(--muted); font-size:14px; text-align:right; }
   .pc .tag.q { flex:none; align-self:center; border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; }   /* questionable on the injury report */
   .pc.shut { border-radius:10px; }
-  .oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line, #333); color:var(--accent); font-size:12px; }
   .det { grid-column:1 / -1; margin-top:9px; font-size:12.5px; color:var(--muted); }
   .lgs { display:flex; flex-wrap:wrap; gap:6px; }
   .lg { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:13px; white-space:nowrap; }
@@ -83,7 +86,7 @@
   .p2.shut { border-radius:0 0 10px 10px; }
   .p2 .pln { border-bottom:1px dotted currentColor; cursor:help; }
   .p2 b { font-weight:600; } .p2 .pin { color:var(--txt); font-weight:600; } .p2 .pgo { color:var(--pos); } .p2 .pov { color:var(--neg); }
-  .books4 { display:none; }
+  @media (min-width:761px) { .books4 { display:none; } }   /* on a PC every book is a column of the row already */
   /* the sportsbooks' own SGP prices through Pikkit, as in a scanner tab's opened slip */
   .pk { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:7px 10px 9px; max-width:760px; }
   .pk .h { font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
@@ -94,7 +97,7 @@
   .pk .r small { font-size:11px; }
   .pk .adj { color:var(--accent); }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
-  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+  /* form.lock: the passcode screen, in utils/rows.css (the book tabs' is the same) */
 
   /* A phone: one line a slip, the best book's price; open it for all four. */
   @media (max-width:760px) {
@@ -104,10 +107,6 @@
     input[type=search] { flex:1 1 40%; width:auto; min-width:0; font-size:16px; }
     input[type=number] { font-size:16px; width:46px; }
     .board { padding:0 5px 24px; }
-    .books4 { display:grid; grid-template-columns:repeat(var(--nb, 4), 1fr); gap:6px; margin-top:8px; }
-    .books4 .px { display:block; }
-    .books4 > div { text-align:center; }
-    .books4 .logo { display:block; margin:0 auto 4px; }   /* each book's logo centred over its price */
     .c .logo { width:13px; height:13px; }
     .pc { padding:8px 10px; column-gap:6px; grid-template-columns:minmax(0,1fr) 4.2em 5.6em 0.8em; }
     .pc b { font-size:14px; } .pc small { font-size:11px; } .pc .best { font-size:13px; }
@@ -115,7 +114,6 @@
     .p2 { font-size:11.5px; }
     .det { font-size:11.5px; }
     .lg { font-size:11.5px; padding:2px 7px; }
-    .books4 .logo { width:15px; height:15px; }
     .pk { padding:6px 8px 8px; }
     .pk .h { font-size:10px; }
   }
@@ -174,6 +172,7 @@
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
 <script src="utils/fmt.js"></script>
+<script src="utils/books4.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
@@ -189,7 +188,6 @@ let SPORT = "nba", MINEV = 0, Q = "", S = null, GOT = 0, OPEN = new Set(), BUSY 
 try { const v = JSON.parse(localStorage.getItem("bestBoard") || "{}"); if (["nfl", "cbb", "cfb", "nhl"].includes(v.sport)) SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; } catch (_) {}
 // Pikkit (the sportsbooks' SGP prices): the four books are in the columns already, so they are left out here.
 const pkSportsbook = b => !/^(novig|kalshi|polymarket|prophet\s*x)$/i.test(String(b.book || "").trim());
-const pkAm = x => (x > 1 ? am(x >= 2 ? 100 * (x - 1) : -100 / (x - 1)) : "—");
 const PKBUSY = new Set(), PKMSG = new Map();
 // A Bet refused for its price ("not bet: Kalshi now pays 3.71x ...") keeps when it was said and on which book (MSGAT, server ms). The card's
 // price is the one the refusal found (the server puts that row on the board); once the slip has been priced again
@@ -209,14 +207,14 @@ function pkPanel(c) {
   const got = e && Array.isArray(e.books) ? e.books.filter(pkSportsbook) : [];
   const top = Math.max(0, ...got.map(b => b.x || 0));
   const rows = got.map(b => {
-    const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? pkAm(o.x) : "—"}${o.adj ? "*" : ""}`).join(" · ") : "";
+    const sides = Array.isArray(b.sides) ? b.sides.map(o => `${o.s} ${o.x ? amx(o.x) : "—"}${o.adj ? "*" : ""}`).join(" · ") : "";
     const hold = `<span>${b.hold != null ? (b.hold * 100).toFixed(1) + "%" : "—"}</span>`;
     if (!(b.x > 1)) return `<div class="r" title="${esc(b.why || "no price")}"><span title="${esc(b.book)}">${bookMark(b.book)}</span><b>—</b><b>—</b>${hold}<small>${esc(b.why || "no price")}</small></div>`;
     const note = b.fv > 1 ? (x ? `${pct(x / b.fv - 1)} at the best price here` : "") : `<span title="${esc((b.fvWhy || "No fair value") + (sides ? ". " + sides : ""))}">N/A</span>`;
     return `<div class="r${b.x >= top - 1e-9 ? " top" : ""}"${sides ? ` title="${esc(sides)}"` : ""}><span title="${esc(b.book)}">${bookMark(b.book)}</span>` +
-      `<b title="${b.x.toFixed(2)}x${p ? " · " + pct(p * b.x - 1) + " at this slip's fair value" : ""}">${pkAm(b.x)}${b.adj ? "*" : ""}</b><b>${b.fv > 1 ? pkAm(b.fv) : "—"}</b>${hold}<small>${note}</small></div>`;
+      `<b title="${b.x.toFixed(2)}x${p ? " · " + pct(p * b.x - 1) + " at this slip's fair value" : ""}">${amx(b.x)}${b.adj ? "*" : ""}</b><b>${b.fv > 1 ? amx(b.fv) : "—"}</b>${hold}<small>${note}</small></div>`;
   }).join("");
-  return `<div class="pk"><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + (ago(serverNow() - e.at) === "now" ? "now" : ago(serverNow() - e.at) + " ago") : ""}</div>` +
+  return `<div class="pk"><div class="h">Sportsbooks via Pikkit${e && e.at ? " · " + ago(serverNow() - e.at, "ago") : ""}</div>` +
     (got.length ? `<div class="r hd"><span>Book</span><span>SGP</span><span>FV</span><span>Hold</span><span></span></div>` + rows :
       `<div class="r"><small style="grid-column:1/-1">${e ? esc(e.why || "No sportsbook prices these legs together") : "Not asked yet: press Fetch Pikkit"}</small></div>`) + `</div>`;
 }
@@ -248,7 +246,7 @@ function myBets() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
   return (Array.isArray(list) ? list : []).filter(b => b && (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now())
-    .map(b => (SYNCED[b.id] && SYNCED[b.id].stake > 0 ? Object.assign({}, b, { stake: SYNCED[b.id].stake, x: SYNCED[b.id].x || b.x }) : b));
+    .map(b => (SYNCED[b.id] && SYNCED[b.id].stake > 0 ? Object.assign({}, b, { stake: SYNCED[b.id].stake, x: SYNCED[b.id].x || b.x }, SYNCED[b.id].book ? { book: SYNCED[b.id].book } : {}) : b));
 }
 // a bet noted in the main tab's list, in its shape (nba_scan.html bets())
 function noteBet(a) {
@@ -297,7 +295,7 @@ function onName(n, names) {
   const notes = myBets().filter(b => b.stake > 0 && (ps ? two(b.player) : plain(b.player).includes(name)) &&
     (b.via === "button" && isKal(b.board) ? pending(b) : !isKal(b.board) || isPoly(b.board)));
   const file = FBETS.filter(b => (ps ? two(b.player) : plain(b.player).includes(name)));
-  const bkOf = b => (isPoly(b.board) ? "Polymarket" : isKal(b.board) ? "Kalshi" : /^px/.test(b.board || "") ? "ProphetX" : "Novig");
+  const bkOf = noteBook;   // (utils/fmt.js: the book Pikkit found it on, else its board's)
   // each line's 5th item says whether a slip is the one it was bet on (posHit, noteHit, fileHit)
   const lines = h.map(x => [x.cost, x.cost > 0 && x.contracts > 0 ? x.contracts / x.cost : 0, x.bk || "Kalshi", x.title, c => posHit(x, c)])
     .concat(notes.map(b => [b.stake, b.x, bkOf(b), b.label, c => noteHit(b, c)]), file.map(b => [b.stake, b.x, b.book === "prophetx" ? "ProphetX" : "Novig", b.label, c => fileHit(b, c)]));
@@ -312,7 +310,6 @@ function onName(n, names) {
 // (2M simulated games, the pairs' r's) is $513 against $437 for the best alone and $975 for the three each alone
 // (1.17x); the two Scheifele slips, 1.12-1.17x. Two slips that only swap the goal and the assist (Dvorak + Foerster
 // both ways) share less, about 1.85x, so the cap is a little tight there.
-const LINE_CAP = 1.25;
 let LINES = new Map();   // an NHL pair's name -> its line { names, cap, on, cards, line, title, sub }, set by render
 let LCARD = new Map();   // a line card's title -> the same
 const mates = n => String(n || "").split(" + ").map(s => s.trim()).filter(Boolean);
@@ -372,7 +369,7 @@ function posHit(h, c) {
   const e = c.books && c.books[h.bk === "Polymarket" ? "polymarket" : "kalshi"];
   return !!e && ((!!e.combo && e.combo === h.ticker) || (!!e.lk && Array.isArray(h.legs) && h.legs.length > 0 && legKey(h.legs) === e.lk));
 }
-const noteHit = (b, c) => !!b.key && ((c.board === b.board && c.key === b.key) || Object.values(c.books || {}).some(e => e && e.board === b.board && e.key === b.key));
+const noteHit = (b, c) => noteOn(b, c);   // (utils/fmt.js: the same slip on any book, as the book tabs read it)
 const fileHit = (b, c) => !!b.label && plain(legText(b.label)) === plain(legText(c.label));
 // Which slip of the card each bet goes on: rk -> its lines. Set by moneyLine, read by slipRow.
 const ONSLIP = new Map();
@@ -396,24 +393,16 @@ try { HIDEBETS = localStorage.getItem("nbaScanHideBets") === "1"; } catch (_) {}
 const gtdOf = cs => (cs.find(c => c.gtd) || {}).gtd || "";
 function moneyLine(n, cs) {
   if (HIDEBETS) return "";
-  const d = v => "$" + Math.round(v).toLocaleString(), L = LCARD.get(n);
-  const pin = on => `<span class="pin">${usd(on)}</span> in`;
+  const L = LCARD.get(n);
   let k, t;
   if (L) {
     // an NHL line's card: what is in on the line against its cap (setLines), each slip's stake inside it (roomOf)
     k = onName(null, L.names);
-    const tip = `${L.cards.length} pair${L.cards.length > 1 ? "s" : ""} on ${L.line ? L.line + " tonight" : "one line (shared skaters)"}: ${L.cards.length > 1 ? `their stakes together are capped at ${LINE_CAP}x the largest QK. They win and lose together.` : "capped at its QK."} Counted: every bet on two of these skaters.`;
-    const mx = `<span class="pln" title="${esc(tip)}">line max ${d(L.cap)}</span>`;
-    t = k.on <= 0 ? (L.cap > 0 ? `Nothing in yet · ${mx}` : "") :
-      k.on > L.cap * 1.15 ? `${pin(k.on)} · <b class="pov">${d(k.on - L.cap)} over</b> ${mx}` :
-      L.cap - k.on >= 1 ? `${pin(k.on)} of ${mx} · <b class="pgo">${d(L.cap - k.on)} to go</b>` : `${pin(k.on)} · ${mx} is on`;
+    t = moneyText(k.on, L.cap, L.cap - k.on, { line: true, label: lineMax(L.cards.length, L.line ? L.line + " tonight" : "one line (shared skaters)", L.cap) });
   } else {
     k = onName(n);
     const first = cs.find(c => sizeOf(c) - k.on >= 1), cap = first ? sizeOf(first) : Math.max(0, ...cs.map(sizeOf));
-    const togo = first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0, over = cap > 0 && k.on > cap * 1.15;
-    t = k.on <= 0 ? (cap > 0 ? `Nothing in yet · QK ${d(cap)}` : "") :
-      over ? `${pin(k.on)} · <b class="pov">${d(k.on - cap)} over</b> QK ${d(cap)}` :
-      togo > 0 ? `${pin(k.on)} of QK ${d(cap)} · <b class="pgo">${d(togo)} to go</b>` : cap > 0 ? `${pin(k.on)} · QK ${d(cap)} is on` : `${pin(k.on)} · no slip here is above fair now`;
+    t = moneyText(k.on, cap, first && k.on > 0 ? Math.round(sizeOf(first) - k.on) : 0);
   }
   // each bet is shown on its slip, none listed here (Max, 12-4: "Idk if I even want them listed out if card can't be
   // priced. Remove it"): one with no slip on the open card is in the total and nowhere else
@@ -432,7 +421,7 @@ function rsLine() {
   const R = S && S.rescan;
   if (!R) return "";
   const why = R.why && R.why.length ? ` title="${esc(R.why.join("\n"))}"` : "";
-  if (R.done) return `<span class="rsl"${why}>${esc(R.label)}: ${R.ok} rescanned${R.fail ? `, ${R.fail} not` : ""} · ${ago(serverNow() - R.done)} ago</span>`;
+  if (R.done) return `<span class="rsl"${why}>${esc(R.label)}: ${R.ok} rescanned${R.fail ? `, ${R.fail} not` : ""} · ${ago(serverNow() - R.done, "ago")}</span>`;
   return `<span class="rsl"${why}><b>${esc(R.label)} ${Math.min(R.i + 1, R.total)}/${R.total}</b>${R.cwho ? " · " + esc(R.cwho) : ""}${R.fail ? ` · ${R.fail} not` : ""}</span>`;
 }
 function rsBtn(n, cs) {
@@ -452,18 +441,12 @@ async function rescan(cs, label) {
   poll();
 }
 const save = () => { try { localStorage.setItem("bestBoard", JSON.stringify({ sport: SPORT, minev: MINEV })); } catch (_) {} };
-const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 // tonight's lines under an NHL teammates slip (Max, 12-5, this page's NHL card: "They play together?"): " · F2 tonight",
 // the source and its age in the title; " · lines ?" in amber when they could not be read
 const tnTag = c => { const t = window.nhlTonight ? nhlTonight(c) : null;
   return t ? ` · <span class="${t.ok ? "" : "stale"}" title="${esc(t.ok ? "On one line or power-play unit tonight: " + t.full : "Not judged on tonight's lines (kept): " + t.full)}">${esc(t.text)}</span>` : ""; };
-const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
-// A slip price as American first with the multiplier beside it (Max, 12-3): "+115 · 2.15x".
-// In a price cell: the multiplier on a small line under the American odds, to fit the column.
-const axc = x => { const t = ax(x).split(" · "); return t.length > 1 ? `${t[0]}<small class="axx"><span class="pp"> (</span>${t[1]}<span class="pp">)</span></small>` : t[0]; };
-const ax = x => { x = Number(x); if (!(x > 1)) return (x || 0).toFixed(2) + "x"; const q = 1 / x; return am(q >= 0.5 ? -100 * q / (1 - q) : 100 * (1 - q) / q) + " · " + x.toFixed(2) + "x"; };
+// (esc, am, amx, ax, axc, ago, STALE_MS, QK_OVER, LINE_CAP and moneyText are utils/fmt.js's, shared with the book tabs)
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
-const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 90 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
 // an NBA game on a later day than today (Max, 12-4: "a little ⚠️ if game is next day"): the lines can still move, a player can sit
 const later = ms => { if (!ms) return false; const d = new Date(ms), t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return d > t; };
 const warnDay = ms => SPORT !== "nfl" && later(ms) ? ` <span title="Not today: this game is on a later day">⚠️</span>` : "";
@@ -488,17 +471,11 @@ function hrefOf(c, b, e) {
   return "";
 }
 const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`} title="Open on ${BK[b]}">${text}</a>` : text; };
-function cell(c, b, top) {
-  const e = c.books && c.books[b], p = fairP(c);
-  // (a book that has the legs but turned the ask away for now, a 429 or a refusal, says "busy": Max, 12-5, "Px has it")
-  if (!(e && e.x > 1)) return `<div class="px none" title="${esc(e && e.why ? e.why : BK[b] + " has no price for these legs yet: open the slip and press Fetch PM")}"><b>—</b><small>${e && e.again ? (/new combos/.test(e.why || "") ? "week's limit" : "busy") : ""}</small></div>`;
-  // On a phone the best price is its price alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m
-  // doesn't belong there either"): its EV is the Best EV column's. On a PC every box has its EV (Max, 12-3: "on PC, its fine to show the EV % for each book under"). The others keep their EV under the price. How long
-  // ago a price was asked is on hover; one over 30 minutes old is dimmed.
-  const old = serverNow() - e.at > 30 * 60000, best = top && e.x >= top - 1e-9;
-  return `<div class="px${best ? " top" : ""}${old ? " old" : ""}" title="${BK[b]} ${ax(e.x)}${p ? ", " + pct(p * e.x - 1) + " EV" : ""}, asked ${ago(serverNow() - e.at)} ago">` +
-    `<b>${link(c, b, e, axc(e.x))}</b>${p ? `<small${best ? ' class="bev"' : ""}>${pct(p * e.x - 1)}</small>` : ""}</div>`;
-}
+// A book's price box (utils/books4.js priceBox, shared with the book tabs). On a phone the best price is its price
+// alone (Max, 12-3: "I don't like the 4 things in the green box. The % is repeatable. 88m doesn't belong there
+// either"): its EV is the Best EV column's. On a PC every box has its EV (Max, 12-3: "on PC, its fine to show the EV %
+// for each book under"). How long ago a price was asked is on hover; one over 30 minutes old is dimmed.
+const cell = (c, b, top) => { const e = c.books && c.books[b]; return priceBox(b, e, { p: fairP(c), top, now: serverNow(), link: t => link(c, b, e, t) }); };
 function legsOf(c) {
   // each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare tab")
   // a leg with no text of its own as the slip says it (Max, 12-3): Over 13.5 points is "14+ PTS", Under 13.5 "≤13 PTS"
@@ -527,24 +504,26 @@ function slipRow(c) {
       // Novig and ProphetX are bet in their own app. "I bet" only marks that the slip was bet, with no dollars
       // (Max, 12-8: "I also don't need to tell it how much we bet on novig or px. Just that we did so they can match
       // FV to it later"): a flag in the main tab's list, as its own "I bet" makes; Pikkit's sync brings the stake
-      // and the price, and the flag keeps the fair value it was bet at.
-      const h = hrefOf(c, best.b, best), done = flagged(c, best);
-      act = `<button type="button" class="note${done ? " done" : ""}" data-note="${esc(k)}"${done ? " disabled" : ""} title="${done ? "Marked as bet. Pikkit brings the stake and the price." : `Marks that you bet this slip on ${BK[best.b]}, at its fair value now. No dollars: Pikkit brings the stake and the price. Nothing is bet from here.`}">${done ? "Bet ✓" : "I bet"}</button>` +
+      // and the price, and the flag keeps the fair value it was bet at. A second press takes the flag off, as on the
+      // book tabs (Max, 12-8: "Yes" to an "I bet" that can be undone).
+      const h = hrefOf(c, best.b, best), done = flagged(c);
+      act = `<button type="button" class="note${done ? " done" : ""}" data-note="${esc(k)}" title="${done ? "Flagged as bet: Pikkit's sync gives it its dollars and price. Press again to take the flag off." : `Flags this slip as bet on ${BK[best.b]} now: the time, the price and the fair value shown, no dollars (it places nothing). Pikkit's sync finds the bet by its legs and gives it Pikkit's dollars and price.`}">${done ? "I bet ✓" : "I bet"}</button>` +
         (h ? `<a class="ab go" href="${esc(h)}"${h.startsWith("novigapp:") ? "" : ` target="_blank" rel="noopener"`}>Open on ${BK[best.b]} at ${ax(best.x)} · $${size}</a>` : `<span></span>`);
     }
     act = `<div class="a1">${act}</div>`;
   }
   const busy = BUSY.has(k);
   // what is already in on this slip (moneyLine put it here, off the player's header)
-  const mine = mineLine(ONSLIP.get(k) || []);
+  // (a flag with no dollars yet says so, as on the book tabs)
+  const mine = mineLine(ONSLIP.get(k) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)));
   const det = open ? `<div class="det"><div class="lgs">${legsOf(c)}</div>` +
-    `<div class="books4">${bks().map(b => `<div>${logo(b)} ${cell(c, b, top)}</div>`).join("")}</div>` +
+    books4(bks().map(b => [b, c.books && c.books[b], t => link(c, b, c.books[b], t)]), fairP(c), serverNow()) +
     `<div class="acts">${act}<div class="a2"><button type="button" data-fetch="${esc(k)}"${busy ? " disabled" : ""} title="Prices this slip again and asks the other prediction markets for the same legs: Novig, Kalshi, Polymarket, ProphetX. About 10 seconds. Nothing is bought.">${busy ? "Fetching PM…" : "Fetch PM"}</button>` +
     `<button type="button" data-pk="${esc(k)}"${PKBUSY.has(k) ? " disabled" : ""} title="Prices this slip's legs again (each leg's fair value with every sportsbook's line on Pikkit), and asks Pikkit what each of your linked sportsbooks pays for the legs as an SGP, and for every other combination of the legs' sides, for each book's hold and fair value. About 10 seconds. Nothing is bet.">${PKBUSY.has(k) ? "Fetching Pikkit…" : "Fetch Pikkit"}</button>` +
     (best ? `<button type="button" class="dc" data-dc="${esc(k)}" title="Post this slip to Discord at its best price (${BK[best.b]} ${ax(best.x)}): who and what, the price, the fair value and the EV, with the link to ${BK[best.b]}. No stake.">${esc(DCSAID.get(k) || "Discord")}</button>` : "<span></span>") + `</div>` +
     `<span>${esc([msgOf(k, c), PKMSG.get(k)].filter(Boolean).join(" · "))}</span></div>${pkPanel(c)}</div>` : "";
   return `<div class="slip grid${mine ? " has" : ""}" data-k="${esc(k)}">` +
-    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > 30 * 60000 ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at)}${ago(serverNow() - best.at) === "now" ? "" : " ago"}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
+    `<div><span class="slab">${esc(legText(c.label))}</span><small class="csub">r ${Number.isFinite(c.r) ? (c.r >= 0 ? "+" : "−") + Math.abs(c.r).toFixed(2) : "—"}${tnTag(c)}${best ? ` · <span class="${serverNow() - best.at > STALE_MS ? "stale" : ""}" title="How long ago the best price (${BK[best.b]}) was asked">${ago(serverNow() - best.at, "ago")}</span>` : " · no price"}${rsWhere(k) ? ` · <span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : ""}</small>${mine}</div>` +
     `<div class="c fair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     bks().map(b => cell(c, b, top)).join("") +
     `<div class="c">${best ? `<span class="evb ${best.ev >= 0 ? "pos" : "neg"}">${pct(best.ev)}</span><small>${logo(best.b)}</small>` : "<b>—</b>"}</div>` +
@@ -567,18 +546,28 @@ function statusHTML(S, loading) {
     else if (s.scanning) { t = `<b>${s.done}/${s.total || "…"}</b>`; cls = " run"; tip = `${BK[b]}: pricing, ${s.done} of ${s.total || "?"}` + (s.after ? `. Then back to ${String(window.BOARD_NAMES[s.after] || s.after)}, the pass Fetch stopped` : ""); }
     else if (s.busy) { t = "busy"; tip = `${BK[b]} is busy with another board`; }
     else if (s.error) { t = `<span class="err">error</span>`; tip = `${BK[b]}: ${s.error}`; }
-    else if (s.finished) { t = ago(serverNow() - s.finished); tip = `${BK[b]}: last pass ${ago(serverNow() - s.finished)} ago`; }
+    else if (s.finished) { t = ago(serverNow() - s.finished); tip = `${BK[b]}: last pass ${ago(serverNow() - s.finished, "ago")}`; }
     else { t = "–"; tip = `${BK[b]}: not fetched yet`; }
     return `<span class="st${cls}" title="${esc(tip)}">${logo(b)} ${t}</span>`;
   };
   const count = loading ? `Loading ${esc(loading)}…`
     : `${S.rows.length} slips` + (S.out ? ` · ${S.out} player out` : "") +
-      (S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} hidden (${S.oldH}h+ old)</span>` : "");
+      (S.old ? ` · <span title="Their last price from any book is over ${S.oldH} hours old. A Fetch or a pass that prices them again brings them back; they are still on their book's own tab.">${S.old} hidden (${S.oldH}h+ old)</span>` : "") +
+      // swiped away on a book tab: the tabs' Unhide, here as a link
+      (SWIPED_N ? ` · <a href="#" id="unhide" title="Bring back the slips you swiped away on the book tabs.">Unhide ${SWIPED_N}</a>` : "");
   return `<div class="ln bk">${BOOKS.map(cell).join("")}</div><div class="ln"><span>${count}</span>${loading ? "" : rsLine()}</div>`;
 }
+let SWIPED_N = 0;   // slips swiped away on a book tab (render)
+document.getElementById("status").addEventListener("click", e => {
+  if (!e.target.closest("#unhide")) return;
+  e.preventDefault(); saveHiddenSlips(new Map()); render();
+});
 function render() {
   if (!S) return;
   const st = document.getElementById("status");
+  // slips swiped away on a book tab are hidden here too (utils/fmt.js hiddenSlips; Max, 12-8: "One app. One rule")
+  const HID = hiddenSlips();
+  SWIPED_N = S.rows.filter(c => slipHidden(HID, c)).length;
   st.innerHTML = statusHTML(S);
   const rb = document.getElementById("rescan"), rsOn = rsRunning();
   rb.textContent = rsOn ? "Stop rescan" : "Rescan top 10"; rb.classList.toggle("stop", rsOn);
@@ -590,7 +579,7 @@ function render() {
   // one card a player, his best slip's EV on it; cards by their best EV
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: priced(c)[0] || null }))
-    .filter(c => c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && c._best.ev * 100 >= MINEV && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card
   setLines(S.rows.filter(c => c._best && c._best.ev > 0));
@@ -599,7 +588,7 @@ function render() {
   // A slip whose best price is over 30 minutes old goes below every fresh one, and a card headed by one below
   // every fresh card (Max, 12-3: an NFL pass running, and 7-hour-old prices at the top). The pass that reaches
   // it brings it back up. A divider marks where the old ones start.
-  const OLD = 30 * 60000, isOld = c => serverNow() - c._best.at > OLD;
+  const isOld = c => serverNow() - c._best.at > STALE_MS;
   const byFresh = (a, b) => isOld(a) - isOld(b) || b._best.ev - a._best.ev;
   const list = [...cards.entries()].map(([n, cs]) => ({ n, cs: cs.sort(byFresh) })).sort((a, b) => byFresh(a.cs[0], b.cs[0]));
   TOP = rows.slice().sort((a, b) => b._best.ev - a._best.ev).slice(0, 10);
@@ -610,7 +599,7 @@ function render() {
   if (!list.length) { el.innerHTML = `<div class="empty">${S.rows.length ? `No slip at ${MINEV}% or better.` : `${S.old ? `Every price here is over ${S.oldH} hours old` : "Nothing priced yet for this sport"}. Press <b>Fetch all ${bks().length}</b>.`}</div>`; return; }
   el.innerHTML = `<div class="shead grid"><div>Bet</div><div class="c">Fair</div>${bks().map(b => `<div class="bk">${logo(b)}</div>`).join("")}<div class="c">Best EV</div><div class="c">Bet size</div><div></div></div>` +
     list.map(({ n, cs }, i) => { const shut = isShut(n);
-      const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? `<div class="oldcut">Priced over 30 minutes ago: fetch or rescan before betting</div>` : "";
+      const cut = isOld(cs[0]) && (i === 0 || !isOld(list[i - 1].cs[0])) ? OLD_CUT : "";
       const m2 = moneyLine(n, cs);
       return cut + `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(cs[0].team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${cs[0].starts ? " · " + tip(cs[0].starts) + warnDay(cs[0].starts) : ""}</small></span><span class="best">${pct(cs[0]._best.ev)}</span>${rsBtn(n, cs)}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
         (shut ? "" : cs.map(slipRow).join("")); }).join("");
@@ -801,13 +790,29 @@ async function pushDiscord(k) {
   DCSAID.set(k, said); render();
   setTimeout(() => { if (DCSAID.get(k) === said) { DCSAID.delete(k); render(); } }, said === "sent ✓" ? 4000 : 8000);
 }
-// "I bet" on a Novig or ProphetX best: a flag, no dollars, in the main tab's list (Pikkit's sync brings the stake)
-const flagged = (c, best) => { const e = c.books && c.books[best.b], key = (e && e.key) || c.key; return myBets().some(b => b.flag && b.key === String(key || "")); };
+// "I bet" on a Novig or ProphetX best: a flag, no dollars, in the main tab's list (Pikkit's sync brings the stake).
+// Pressed again it takes the flag off, as the book tabs' "I bet" does: off this device's list, and off the bet ledger
+// on the server (POST /api/nba/bet-ledger { del }, the tabs' own call, with both passcodes).
+// A flag is read with utils/fmt.js flagsOn, as the book tabs read theirs: on this slip's own row or any book's row of
+// it (it was the best book's key alone, and the row's "In:" line counted only notes with dollars: Max, 12-8, a slip
+// flagged on the Novig tab showed "Bet ✓" here and nothing on the row). A new one is made on the best book's row.
+const flagKey = (c, best) => { const e = c.books && c.books[best.b]; return String((e && e.key) || c.key || ""); };
+const flagged = c => flagsOn(myBets(), c).length > 0;
 function note(k) {
   const c = S && S.rows.find(r => rk(r) === k), best = c && priced(c)[0];
-  if (!best || flagged(c, best)) return;
-  const e = c.books && c.books[best.b], board = (e && e.board) || c.board, key = (e && e.key) || c.key;
-  noteBet({ key, board, player: c.player, team: c.team, label: c.label, flag: true, x: best.x, fair: c.fair, starts: c.starts, row: c });
+  if (!best) return;
+  if (flagged(c)) {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
+    if (!Array.isArray(list)) list = [];
+    const gone = flagsOn(list, c);
+    try { localStorage.setItem(BETSLS, JSON.stringify(list.filter(b => !gone.includes(b)))); } catch (_) {}
+    for (const b of gone) fetch("/api/nba/bet-ledger", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ del: String(b.id) }) }).catch(() => {});
+    MSG.delete(k); render();
+    return;
+  }
+  const e = c.books && c.books[best.b], board = (e && e.board) || c.board;
+  noteBet({ key: flagKey(c, best), board, player: c.player, team: c.team, label: c.label, flag: true, x: best.x, fair: c.fair, starts: c.starts, row: c });
   MSG.set(k, `Marked: bet on ${BK[best.b]} at ${ax(best.x)}. Pikkit brings the stake.`); render();
 }
 document.getElementById("clearall").onclick = async () => {

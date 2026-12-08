@@ -32,6 +32,18 @@
 .evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
 .chev { color:var(--muted); text-align:center; cursor:pointer; }
 
+/* An opened slip's four books (utils/books4.js), each book's logo centred over its price box. Compare shows them on a
+   phone only (on a PC they are its columns); a book tab at every width. */
+.books4 { display:grid; grid-template-columns:repeat(var(--nb, 4), minmax(0, 1fr)); gap:6px; margin-top:8px; max-width:520px; }
+.books4 > div { text-align:center; min-width:0; }
+.books4 .px { display:block; }
+.books4 .logo { display:block; margin:0 auto 4px; width:15px; height:15px; border-radius:4px; }
+.books4 .px .axx { display:block; font-size:11px; line-height:1.2; }
+.books4 .px .axx .pp { display:none; }
+
+/* the line over the cards priced over 30 minutes ago (fmt.js OLD_CUT) */
+.oldcut { margin:18px 0 6px; padding-top:10px; border-top:1px solid var(--line); color:var(--accent); font-size:12px; }
+
 /* the opened slip's actions, every book in one shape: [a small box][the bet, wide] / [Fetch PM][Fetch Pikkit][Discord] */
 .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
 .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
@@ -76,3 +88,11 @@
   .acts button, .acts a.ab { font-size:11.5px; padding:5px 9px; }
   .acts input.stk { width:66px; font-size:16px; padding:4px 7px; }
 }
+
+/* The passcode screen, Compare's and the book tabs' alike (Max, 12-8: "Make this flawless and consistent"): the words,
+   the passcode box or boxes, an Open button, a line for what the server said. Compare's look. */
+form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+form.lock input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:16px; width:220px; max-width:100%; }
+form.lock input[type=password]::placeholder { font-size:16px; }
+form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
+.lockask { display:flex; flex-direction:column; gap:10px; align-items:center; padding:40px 20px; }

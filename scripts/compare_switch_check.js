@@ -30,7 +30,9 @@ const srv = http.createServer((req, res) => {
     // each sport's header as on the phone in the recordings: NBA four books and a count of old slips, NHL three and none
     const books = sport === 'nhl' ? ['novig', 'kalshi', 'prophetx'] : ['novig', 'kalshi', 'polymarket', 'prophetx'];
     const status = books.map((book, i) => ({ book, finished: now - (i + 1) * 47 * 60000 }));
-    return json({ sport, now, books, status, old: sport === 'nhl' ? 0 : 70, oldH: 3, rows: JSON.parse(JSON.stringify(ROWS[sport] || [])) });
+    // (NBA with a long rescan message beside its count, as on Max's phone 12-8: the page must not scroll sideways)
+    return json({ sport, now, books, status, old: sport === 'nhl' ? 0 : 617, oldH: 3, out: sport === 'nhl' ? 0 : 3, rows: JSON.parse(JSON.stringify(ROWS[sport] || [])),
+      ...(sport === 'nba' ? { rescan: { label: 'Stephon Castle + Kris Murray', ok: 5, fail: 0, done: now - 5000, total: 5, i: 5 } } : {}) });
   }
   if (u.pathname === '/api/nba/kalshi-positions') return json({ positions: [], file: [], synced: {}, at: now, now });
   if (u.pathname === '/api/nba/poly-positions') return json({ positions: [], at: now, now });
@@ -108,6 +110,15 @@ const srv = http.createServer((req, res) => {
     }
     ok(seen.every(x => x.endsWith(' ' + a0)), `phone: tabs, search box, every button and the list stay put (${a0}) on every switch (${seen.filter(x => !x.endsWith(' ' + a0)).join('; ') || 'all'})`);
     ok(await ph.$eval('#status', e => e.querySelectorAll('.ln').length === 2), 'phone: the header is the books, then the count');
+    // never wider than the phone (Max, 12-8: "Don't want to be able to scroll left or right"): the page, and the header's
+    // own lines (not only hidden by the page's guard), with "617 hidden (3h+ old)" and a long rescan message on NBA
+    await ph.click('#sport button[data-sport="nba"]');
+    await ph.waitForTimeout(DELAY + 400);
+    const wide = await ph.evaluate(() => { const d = document.documentElement; window.scrollTo(400, 0);
+      return { sw: d.scrollWidth, cw: d.clientWidth, sx: window.scrollX, st: document.getElementById('status').innerText.replace(/\s+/g, ' '),
+        out: [...document.querySelectorAll('header, #status, #status .ln, #status .ln > span')].filter(e => e.getBoundingClientRect().right > d.clientWidth + 1).length }; });
+    ok(/rescanned · just now/.test(wide.st) && !/now ago/.test(wide.st), `phone: the rescan message says "just now", not "now ago" (${wide.st})`);
+    ok(wide.sw <= wide.cw && wide.sx === 0 && wide.out === 0, `phone: no sideways scroll with a long status line (page ${wide.sw}px in ${wide.cw}px, scrolled ${wide.sx}, ${wide.out} header pieces past the edge)`);
     ok(!errs.length, `no page error (${errs.join(' | ')})`);
   } catch (e) {
     fails++; console.log('FAIL ' + e.stack);
