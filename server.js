@@ -291,7 +291,11 @@ setTimeout(() => { for (const b of Object.keys(BOOK_LIVE)) bookLiveStart(b); }, 
 // page's Fetch button asks for one (?now=1), at most once a minute for the
 // same board.
 const NV_SCAN_NOW_MS = 60 * 1000;
-const NV_SCAN_MAX_MS = 90 * 60 * 1000;   // a pass stuck this long is killed (the NFL tab on a full board, Unders included, runs about 50 minutes)
+// A pass stuck this long is killed (the NFL tab on a full board, Unders included, ran about 50 minutes). 150 minutes
+// since 12-8 (90 before; NV_SCAN_MAX_MIN sets it): the boards have no count of slips now (Max, 12-8: "as many slips as
+// possible on every board"), so an uncapped Novig NBA board at one quote a second, or a Kalshi pass re-asking every
+// combo its key has made (kept 4 days) beside 1,000 new, can run past 90 minutes and still be working.
+const NV_SCAN_MAX_MS = Math.max(10, Number(process.env.NV_SCAN_MAX_MIN) || 150) * 60 * 1000;
 // One board per league and book width ("nba:0", "nfl:1", ...). The last pass
 // of each is kept, in memory and on disk, until the next Fetch replaces it:
 // leaving the page, switching league or a redeploy doesn't lose it (the disk
@@ -1036,7 +1040,10 @@ function startKalshiGroup(name, wide, auto, who) {
       const args = [NV_BOOKS[book].script].concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
       // Auto-scan's Polymarket pass keeps the week's last new combos for Fetch PM (scan_polymarket.kept_back)
       // and every Polymarket scan pauses new combos once the week's are used (scan_polymarket.pause: NV_POLY_PASS)
-      const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {});
+      // Auto-scan's Kalshi pass makes no new combo past the week's 5,000 less NV_CYCLE_ROOM (scan_kalshi.new_allowed, 12-8):
+      // the room is Fetch's, as the cycle's own hold keeps it (nvCycleHeld)
+      const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {},
+        auto && !poly ? { NV_KALSHI_ROOM: String(NV_CYCLE_ROOM.kalshi) } : {});
       P.proc = nvPy(args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }, room) });
       delete P.env;
     });
@@ -3196,21 +3203,6 @@ async function nvOpenBets(notes, kalshiOk, acct) {   // acct: the Kalshi passcod
         in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, noRow: b.noRow || '', legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
     }
   }
-  // The ledger's own "I bet" notes on Novig and ProphetX that this device did not send (Max, 12-8: "i only see 3
-  // bets"; Pikkit had 40 open Novig bets, most of them made with I bet on the phone, so on the PC the page showed
-  // only Pikkit's plain imports). Pikkit's copy of such a bet was folded into the note (nvLedgerNoteOfExport), so
-  // the note is the only record of it. Open as an export bet is: no result, game not five hours gone.
-  if (kalshiOk) {
-    const have = new Set(items.map(it => it.id));
-    for (const b of Object.values(nvLb().ledger)) {
-      if (!b || b.via !== 'note' || b.res || !NV_PK_SYNC.has(b.book) || !(b.stake > 0) || have.has(b.id) || have.has('n:' + b.id)) continue;
-      if (!((b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)) continue;
-      const onNow = b.board && b.key ? onBoard(String(b.board), String(b.key)) : null, row = onNow || (b.row && Array.isArray(b.row.legs) && b.row.legs.length ? b.row : null);
-      items.push({ id: String(b.id).startsWith('n:') ? b.id : 'n:' + b.id, book: b.book, note: true, board: String(b.board || ''), row, live: !!onNow, was: Array.isArray(b.legs) ? nvLegsWhenBet([b]) : null, close: nvCloseOf([b]),
-        player: b.player || '', team: (row && row.team) || b.team || '', label: b.label || '', starts: (row && Number(row.starts) > 0 ? Number(row.starts) : null) || b.starts || null,
-        in: b.stake, fees: 0, pays: b.x > 1 ? b.stake * b.x : null, no: false, p0: b.p0 > 0 ? b.p0 : null, legs0: (b.legs || []).map(L => String(L.text || '')).filter(Boolean), got: b.got || null });
-    }
-  }
   // one review per script and league
   // A bet whose game has started is not priced again (Max, 12-1, the page at 7:21 PM with the evening's games
   // on: "Really bad"). Kalshi keeps a game's markets open while it is played, many with a tight book, and the
@@ -3627,16 +3619,16 @@ function nvGotFits(bet, e) {
 }
 function nvExportOnto(note, e) {
   let changed = false;
-  const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = (changed ? changed + '+' : '') + k; } };
-  if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = 'xid'; }
+  const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = true; } };
+  if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = true; }
   // (a Novig parlay's price in the file is Novig's quote before its parlay fee: the note's own, the slip's
   // multiplier as Novig showed it, is the price where the note has one, and was made on that book's board)
   const x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
   // A flag pressed on another book's board takes the book it was really bet on (nvSameBet): the ledger says where.
   if (note.flag && e.book) set('book', e.book);
   set('stake', e.stake); set('x', x); set('closeX', e.closeX);
-  if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = (changed ? changed + '+' : '') + 'got'; }
-  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); if (!note.settled) set('settled', e.settled || Date.now());   /* (kept once: readPikkit stamps a settled bet with the time it was read, 12-8, and every sync moved 13 notes' times) */ set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
+  if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = true; }
+  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = true; } }
   return changed;
 }
 function nvLedgerNoteOfExport(note) {
@@ -3820,8 +3812,8 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
         if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; out.why = Object.assign(out.why || {}, { legs: ((out.why || {}).legs || 0) + 1 }); }
         if (e.got && JSON.stringify(had.got) !== JSON.stringify(e.got)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { got: ((out.why || {}).got || 0) + 1 }); }
         if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { out.why = Object.assign(out.why || {}, { res: ((out.why || {}).res || 0) + 1 }); had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
-      } else if (had.via === 'note' || nvPolyBtn(had)) { changed = nvExportOnto(had, e); if (changed) (out.why || (out.why = {}))['note:' + changed] = ((out.why || {})['note:' + changed] || 0) + 1; }
-      else if (e.got && had.gotSrc !== 'pikkit' && nvGotFits(had, e)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { ['got ' + had.via + ' ' + had.book]: ((out.why || {})['got ' + had.via + ' ' + had.book] || 0) + 1 }); }   // a Kalshi buy known by its Pikkit row: Pikkit's legs' numbers
+      } else if (had.via === 'note' || nvPolyBtn(had)) changed = nvExportOnto(had, e);
+      else if (e.got && had.gotSrc !== 'pikkit' && nvGotFits(had, e)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; }   // a Kalshi buy known by its Pikkit row: Pikkit's legs' numbers
       out[changed ? 'updated' : 'same']++;
       continue;
     }
@@ -4796,8 +4788,7 @@ const NV_PK_SYNC = new Set(['novig', 'prophetx']);
 const NV_KEEP_KLG = new Set([...NV_KEEP_LG, 'nhl']);
 // And every book's NHL but Novig's (Max, 12-4: "add NHL back to results tab. From all books but Novig. So poly, px, and
 // Kalshi"): ProphetX's from Pikkit, Kalshi's and Polymarket's from the accounts. Novig's NHL stays another tool's.
-// Novig's NHL back too (Max, 12-8: "we dont need to leave NHL out anymore. put those back in"): every book keeps it.
-const nvKeepLg = book => NV_KEEP_KLG;
+const nvKeepLg = book => (book === 'novig' ? NV_KEEP_LG : NV_KEEP_KLG);
 function nvPikkitDrop(nhl) {
   const ids = Object.values(nvLb().ledger).filter(b => b && b.via === 'history' && b.book === 'kalshi' && !NV_KEEP_KLG.has(b.lg)).map(b => b.id).concat(Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && (b.src !== 'pikkit' || !NV_PK_SYNC.has(b.book) || !nvKeepLg(b.book).has(b.lg) || (nhl && nhl.has(b.xid)))).map(b => b.id));   // (and a bet of another book an earlier sync kept from Pikkit, and Novig's NHL: another tool's)
   for (const id of ids) delete nvLb().ledger[id];
@@ -4820,13 +4811,13 @@ async function nvPikkitSync() {
   // named better, and when ProphetX's NHL came back, 12-4): NV_PIKKIT_BACK_PAGES pages a sync from where the last
   // stopped (pikkit.backOff), at the line reads' turn (12-5: read whole, to 500 pages, a new session's first sync
   // used the budget and was refused, and started again from the first page each time).
-  if (pk.backfilled && (pk.lgv || 0) < 6) { pk.backfilled = 0; pk.backOff = 0; }   // (6: Novig's NHL kept again, 12-8)
+  if (pk.backfilled && (pk.lgv || 0) < 5) { pk.backfilled = 0; pk.backOff = 0; }
   const full = !pk.backfilled;
   let back = [];
   if (full && !cut) {
     back = await NV_PK_ALS.run('fg', () => nvPikkitPages(sid, null, 0, NV_PIKKIT_BACK_PAGES, pk.backOff || 0)).catch(cutOk);
     if (back.length || !back.cut) {
-      if (back.next === null && !back.cut) { pk.backfilled = now; pk.lgv = 6; delete pk.backOff; }
+      if (back.next === null && !back.cut) { pk.backfilled = now; pk.lgv = 5; delete pk.backOff; }
       else pk.backOff = back.next;
     }
     cut = cut || back.cut;
@@ -4842,21 +4833,7 @@ async function nvPikkitSync() {
   // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
   // And same-game parlays only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
   // them"): a single, or a parlay across games, is not kept.
-  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && nvKeepLg(b.book).has(b.lg) && b.sgp);
-  // What became of the open bets (Max, 12-8: Pikkit says $5,724 at risk on Novig, My bets $569): each open bet Pikkit
-  // sent, by book, and why one of Novig's or ProphetX's was not kept. In the log only.
-  { const by = {}, why = {}, eg = {};
-    for (const b of read.bets.filter(b => b.open)) {
-      const k = b.book || '?'; by[k] = (by[k] || 0) + 1;
-      if (!NV_PK_SYNC.has(b.book)) continue;
-      const w = !nvKeepLg(b.book).has(b.lg) ? 'league ' + (b.lg || '?') : !b.sgp ? 'not an SGP' : null;
-      if (!w) continue;
-      why[b.book + ': ' + w] = (why[b.book + ': ' + w] || 0) + 1;
-      if (!eg[b.book + ': ' + w]) eg[b.book + ': ' + w] = String(b.label || b.player || '').slice(0, 60) + ' $' + b.stake;
-    }
-    console.log('[pikkit] open bets read' + nvPkWho() + ': ' + (Object.entries(by).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + ' (' + openRows.length + ' open rows, filter ' + (open ? 'found' : 'NOT found') + (openRows.cut ? ', cut short' : '') + ')' +
-      (Object.keys(why).length ? ' · not kept: ' + Object.entries(why).map(([k, n]) => k + ' ' + n + ' (e.g. ' + eg[k] + ')').join('; ') : '') +
-      (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
+  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && nvKeepLg(b.book).has(b.lg) && b.sgp);   // and ProphetX's (NV_PK_SYNC)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no

@@ -147,12 +147,14 @@ SEEN = {}
 # NFL: one team's props and stacks, a prop with a game line, three legs (the Kalshi NFL boards); --league nflall
 # prices all three. CBB: a game's spread with its total.
 BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nflq1", "cbb", "cfb")
-# nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first and cut at
-# --allow (Max, 12-4: "Well prob have to skip some for poly. I only have 3k right now"). Each builder is cut at its MAX first.
+# nbaall is the NBA scan: every build (scan_kalshi.ONE_BOARD, nba_builds), ranked best expected value first (Max, 12-4:
+# "Well prob have to skip some for poly. I only have 3k right now").
 GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri", "nflq1")}
-MAX = {"nba3": 120, "nba": 120, "nbatri": 80, "nbaline": 120, "nbastk": 80, "nbagame": 300, "nfl": 120, "nflline": 120, "nfltri": 80, "nflq1": 400, "cbb": 120, "cfb": 0}   # slips a pass asks on each (3,000 new combos a week is the account's limit; 0: all)
-# CFB asks every slip, every bowl (Max, 12-7, bowl season; it was 120, the soonest games' first). The week's allowance
-# still holds it: near 3,000 an Auto-scan pass asks only combos it has made before (kept_back).
+# No board's own count since 12-8 (Max: "I want as many slips as possible on every board"; it was 120 a board, 80 on
+# the three-leg boards and Steals + Blocks, 300 game lines, 400 1Q / 1H, and 100 new NBA slips a pass): every slip goes
+# to the one queue (scan_kalshi.queue), new combos paced over the week (new_allowed) and the pass time-boxed
+# (rules.BUDGETS POLY_PASS_MIN). The week's allowance still holds: near 3,000 an Auto-scan pass asks only combos it has
+# made before (kept_back).
 OFF_BOOK = K.OFF_BOOK   # a leg's fair value this far outside Polymarket's own bid and ask is not that market's (poly_check)
 
 kalshi_props = K.kalshi_props   # Kalshi's own, kept for --kalshi before candidates() is pointed at Polymarket's
@@ -844,6 +846,24 @@ def kept_back(key):
     if made < cap - room:
         return None
     return f"a new combo: {made} of the week's {cap} are made, and the last {room} are kept for Fetch PM"
+
+
+def new_allowed(a, now=None):
+    """How many new combos this pass may make (12-8; Max: "as many slips as possible", paced over the week): --new-max
+    when given, else book_util.poly_new_allowance: what is left of the week's allowance (NV_POLY_CAP, POLY_COMBO_CAP, else
+    CAP; less NV_POLY_ROOM on an Auto-scan pass) over the days left to Monday 00:00 UTC, less what was made today:
+    about 400 a day. One count for the account, so NBA and NFL passes spend one day's allowance. While new combos are
+    paused (the week used), no count: each unknown slip is asked as the pause asks it (a combo that exists comes back)."""
+    if getattr(a, "new_max", None) is not None:
+        return a.new_max
+    if paused(now):
+        return None
+    try:
+        cap = int(os.environ.get("NV_POLY_CAP") or os.environ.get("POLY_COMBO_CAP") or CAP)
+        room = int(os.environ.get("NV_POLY_ROOM") or 0)
+    except ValueError:
+        cap, room = CAP, 0
+    return book_util.poly_new_allowance(K.made_times("polymarket"), now or time.time(), cap, room)
 
 
 def ask(c, a):
@@ -1756,7 +1776,7 @@ def main():
     ap.add_argument("--since", type=float, default=None, help="--history: epoch seconds; activity before it is not read")
     ap.add_argument("--bet", action="store_true",
                     help='BUYS the slip given on stdin as {"row", "stake", "min_x", "min_ev"}; prints the bet as JSON (the page\'s Bet button)')
-    ap.add_argument("--max", type=int, default=None, help="ask at most this many slips a board (0: all; default 120, 80 on the three-leg boards)")
+    ap.add_argument("--max", type=int, default=None, help="each board's builder keeps at most this many slips (0: all, the default since 12-8; it was 120, 80 on the three-leg boards)")
     ap.add_argument("--leg-min", type=float, default=None)
     ap.add_argument("--max-fair", type=float, default=None)
     # Read by scan_kalshi.candidates, which took 0 and 0.25 for them while this scanner had no such options (rules.py)
@@ -1773,10 +1793,12 @@ def main():
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
     ap.add_argument("--kalshi-spread", type=float, default=None, help="widest Polymarket book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="no combined-stat slips (points + PRA and the like)")
-    ap.add_argument("--nest-max", type=int, default=60, help="at most this many combined-stat slips a pass, on top of --max (0: all)")
-    # Polymarket's allowance is smaller than Kalshi's (1,500 / 600): one account, 3,000 new combos a week, and less money on it.
-    ap.add_argument("--allow", type=int, default=400, help="nbaall: the most slips a scan asks, all builds together, best expected value first (0: all)")
-    ap.add_argument("--new-max", type=int, default=100, help="nbaall: of those, the most never asked on Polymarket before (each makes a new combo)")
+    ap.add_argument("--nest-max", type=int, default=0, help="at most this many combined-stat slips a pass, on top of --max (0: all, since 12-8; it was 60)")
+    # No count since 12-8 (400 and 100 new on the NBA scan before): new combos at the week's pace (new_allowed), the pass
+    # time-boxed (rules.BUDGETS POLY_PASS_MIN, 15 minutes).
+    ap.add_argument("--allow", type=int, default=0, help="the most slips a pass asks, every board and build together, best first (0: all)")
+    ap.add_argument("--new-max", type=int, default=None,
+                    help="of those, the most whose combo is new to Polymarket (each makes one). Default: the week's pace (new_allowed)")
     ap.add_argument("--no-record", action="store_true", help="--dry: rank as if no scan had been recorded")
     ap.add_argument("--lo", type=float, default=None)
     ap.add_argument("--hi", type=float, default=None)
@@ -1891,7 +1913,7 @@ def main():
         cands, d, boards = [], None, []
         for lg in GROUPS.get(a.league, (a.league,)):
             b = copy.copy(a)
-            b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
+            b.league, b.max = lg, raw_max if raw_max is not None else 0   # (no board's own count since 12-8)
             # slips a player: rules.py's per (2), the three-leg board's tri_per (3)
             b.per = raw_per if raw_per is not None else rules.get("polymarket", lg if lg in COLLEGE else "nfl" if lg.startswith("nfl") else "nba",
                                                                   "tri_per" if lg == "nfltri" else "per", lg)
@@ -1944,9 +1966,14 @@ def main():
         raise SystemExit(f"No slip to ask: Polymarket lists open props on {K.SEEN['kalshi']} players in games that have not started "
                          f"({K.SEEN['known']} of them in the data), and Novig lists {K.SEEN['novig']} NBA prop markets.")
     cands, boards = K.shard_take(a, cands, boards or [(None, cands)])   # --shard i/n: this pass's share of the games (the Kalshi group's Polymarket keys)
-    if one:   # after the split: each key spends its own allowance on its own games
-        cands = K.nba_queue(a, cands, K.BOOK.book_of_ev, emit)
+    # after the split: each key spends its own allowance on its own games, every board in one queue, best first (12-8)
+    had = known()["legs"]   # (read once: the combos Polymarket has given this account)
+    cands = K.queue(a, cands, K.BOOK.book_of_ev, emit, lambda c: leg_key(c["legs"]) not in had, new_allowed(a), in_order=True)
+    if one or not group:
         boards = [(None, cands)]
+    else:
+        kept_ = {id(c) for c in cands}
+        boards = [(b, [c for c in cs if id(c) in kept_]) for b, cs in boards]
     for board, cs in boards:
         emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board or "kalshipoly" + a.league,
                    "data": d["generated_at"][:10], "at": t0}, **({"board": board} if group and board else {})))
@@ -1965,8 +1992,12 @@ def main():
     rows, refused, why_refused = [], 0, ""
     import concurrent.futures
     nv_lock, nv_last = threading.Lock(), [0.0]
+    box = book_util.TimeBox(rules.budget("POLY_PASS_MIN") * 60)   # the pass's time to ask (12-8: 15 minutes), best first
 
     def one(c):
+        if box.over():   # not asked this pass: the next one starts from the top of the list again
+            box.skipped += 1
+            return c, None, None, None
         try:
             why = poly_check(c) if sport in COLLEGE else None   # before a price is asked: a wrong game is never shown
             p, why = (None, why) if why else ask(c, a)
@@ -1990,6 +2021,8 @@ def main():
                 emit(dict(c, type="row"))
                 if not a.json:
                     print(f"{len(rows)}/{len(cands)} " + lines(c).replace("\n       ", " | "), flush=True)
+            elif why is None:   # past the pass's time box: not asked
+                continue
             else:
                 emit(dict({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why},
                           **({"board": c["board"]} if c.get("board") else {})))
@@ -1997,11 +2030,13 @@ def main():
                     print(f"   --   {c['player'][:26]} {c['label'][:34]}: {why}", file=sys.stderr)
     ask_s = time.time() - t_ask
     K.shard_speed_note(len(cands), ask_s)   # how fast this key asked, for the next split (scan_kalshi.shard_take)
-    if one:
-        nba_builds.save_ev(K.BOOK.book_of_ev, rows)   # what each priced slip paid, for the next scan's queue
+    if box.skipped:
+        print(f"time box: {box.skipped} of {len(cands)} slips not asked ({rules.budget('POLY_PASS_MIN')} minutes a pass)", file=sys.stderr)
+    nba_builds.save_ev(K.BOOK.book_of_ev, rows, sport)   # what each priced slip paid, for the next scan's queue (every board since 12-8)
     for board, cs in boards if group and not one else ():
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "at": time.time()})
+    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s),
+          "unasked": box.skipped, "at": time.time()})
     if a.json:
         return
     rows.sort(key=lambda c: -c["ev"])

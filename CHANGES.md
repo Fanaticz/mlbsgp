@@ -1,46 +1,57 @@
 # Changes
 
-## 2026-12-08 session (My bets shows every open Novig bet; Novig's NHL kept again; the 13 settled times)
+## 2026-12-08 session (no count caps on any board; one ranking; each book asks down the list to its own budget)
 
-(Max, 12-8: "i only see 3 bets", "if 49 are open, why does it say 3?", "we dont need to leave NHL out anymore. put
-those back in")
+(Max, 12-8: "I want as many slips as possible on every board. I like more." and, to the rule below, "do
+recommendation".) One rule for all four books: build every slip that clears the quality floors, rank them one way,
+and each book asks down the list until its own budget runs out. No floor was loosened.
 
-- **Why 3.** The sync read 49 open Novig bets (9 NHL, dropped then; 40 already kept). Most were "I bet" notes made on
-  the phone, and Pikkit's copy had been folded into the note. `nvOpenBets` listed a note only when the device asking
-  sent it, so the PC showed just Pikkit's three plain imports. It now also lists the ledger's open Novig and
-  ProphetX notes the device did not send (same open rule as an import: no result, game not five hours gone).
-- **NHL.** `nvKeepLg`: Novig's NHL is kept, as every other book's. The history is read again once (`pk.lgv` 6) so
-  past Novig NHL bets come back; with the timer off that takes a few presses of ↻ (8 pages a sync).
-- **The 13.** `readPikkit` stamps a settled bet with the time it was read, and `nvExportOnto` copied it onto the note
-  each sync. A note's settled time is now set once.
+- **Builders** (`rules.py`, `builds.py`, `scan.py`, `nba_builds.py`, `book_util.top`): the counts are gone on every
+  book: NFL stacks and prop + line a player (`per`), NFL three legs a player (`tri_per`, two of a shape, one a kind of
+  line), NHL teammates a pair and a skater (`per_pair`), NHL game lines a game (`nhl_game_per`), NFL 1Q / 1H a game
+  (`q1_per`), NBA game lines a leg (`game_per_leg`: every line within 13 points of even), best player + line (every
+  player at 20+ minutes, not the top one or two). Novig's NFL teammates take every receiver and back with a role, not
+  the top three and two.
+- The three switches where Novig differed now have one value for all four books, and no override is UNEXPLAINED:
+  `tri_forced` 1 (a three-leg slip where one leg decides another is left out everywhere; Novig's NFL used to ask it),
+  `line_each_kind` 0, `line_zero_r` 1.
+- **Kept, as correctness:** NBA teammates stay each team's top two scorers (the r was measured on those). Steals +
+  Blocks keeps one slip a pair of stats (one r a pair, measured near the median lines). Novig's `tri` 12 is untouched.
+- **A fix found on the way:** `builds.nba_star_lines` takes the side from the fit. With r exactly 0 a positive fit
+  used to pair the Over with the wrong side.
+- **One ranking** (`book_util.rank_slips`, `slip_kind`, `kind_of`, `take`): a slip asked before ranks at its last EV on
+  that book; one never asked at its kind's average EV there, then lift; never-asked slips take turns across kinds.
+  The record is the one the NBA scan had (`nba_builds.save_ev` / `load_ev`), now written by every board on every book.
+- **Budgets** (`rules.BUDGETS`, each an environment variable; listed in `CLAUDE.md`):
+  - Novig: no count. The NFL board alone stops after `NOVIG_NFL_PASS_MIN` (25 minutes), best first; a slip not
+    reached keeps its last row.
+  - Kalshi (`scan_kalshi.queue`, `new_allowed`): no per-board limit. New combos: `KALSHI_NEW_A_PASS` 1,000 a pass,
+    `KALSHI_NEW_A_DAY` 700 in any 24 hours, never past 5,000 in 7 days less Auto-scan's 300 (`NV_KALSHI_ROOM`, set by
+    `server.js`). A combo the key has made is asked again freely.
+  - Polymarket (`scan_polymarket.new_allowed`): new combos are what is left of the week over the days to Monday 00:00
+    UTC, less today's: about 400 a day. NBA and NFL spend the one allowance. The pass asks best first and stops at
+    `POLY_PASS_MIN` (15 minutes).
+  - ProphetX: best first, `PX_NBA_PASS_MIN` 10, `PX_NFL_PASS_MIN` 15, `PX_NHL_PASS_MIN` 5. A 429 holds as before.
+- `server.js`: a pass is killed at 150 minutes, not 90 (`NV_SCAN_MAX_MIN`).
+- `scripts/slip_rank_check.py` is new: the ranking, `take`, Kalshi's and Polymarket's pacing, the time boxes on a
+  made-up clock. `scripts/rules_check.py` expects the new values. `scripts/fixtures/builders/golden.json` rewritten:
+  3,130 slips to 5,151 (Novig NBA 135 to 375, Kalshi NBA 387 to 511, Novig NFL 207 to 294, ProphetX NHL 17 to 79).
 
-**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`, `fetch_pm_check.js`, `kalshi_group_e2e.js`: PASS.
-**Not checked:** the live page's count; how the extra notes look on the page.
-
-## 2026-12-08 session (why Pikkit's open Novig bets are not on My bets: a log line)
-
-(Max, 12-8, two Pikkit screenshots: $5,723.99 at risk on Novig there, $569 and three bets on My bets)
-- `server.js` `nvPikkitSync`: each sync logs "[pikkit] open bets read": the open bets Pikkit sent by book, whether
-  the open filter was found or cut short, and for Novig and ProphetX the bets not kept and why (league, not an SGP),
-  with one example each. Nothing kept or dropped changes.
-
-**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`: PASS. **Not checked:** the live sync (the next press says).
-
-## 2026-12-08 session (the refresh button shows the Pikkit sync; the 13 named in the log)
-
-(Max, 12-8: "i hit update and nothing happens")
-
-The press did sync (Railway, 18:59:54 UTC: 116 rows read, nothing new), but the page showed nothing for the ~10 s
-it took, and said nothing after.
-- `public/open_bets.html` `$("again").onclick`: the button spins and reads "syncing Pikkit…" while the sync runs; a
-  sync that brings nothing says "Pikkit <time>: synced, nothing new."
-- The 13 still came back after the last fix, and the new log list was empty: they are not Pikkit's own imports but
-  notes or account buys matched to Pikkit's bets. `nvExportOnto` now returns the fields it changed, and
-  `nvLedgerImport`'s log names them (`note:x`, `got history kalshi`, …), so the next press says which.
-
-**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`, `fetch_pm_check.js`: PASS.
-**Not checked:** the live page; the cause of the 13 (read the next "[ledger] Pikkit read" line on Railway).
-
+**Checked:** every slip in the old golden file is in the new one, no field changed. In a clean copy of `main` plus
+this, all pass: `builders_snapshot_check`, `rules_check`, `slip_rank_check`, `kalshi_shard_check`, `books_busy_check`,
+`books_ladder_check`, `books_cache_check`, `scan_hold_check`, `poly_week_check`, `poly_held_check`,
+`requote_price_only_check`, `novig_gate_check`, `novig_live_check`, `nfl_q1_check`, `nfl_versus_check`,
+`nba_feed_check`, `nba_unders_check`, `nhl_tonight_check`, both `leg_fair_check`s, `book_lists_check`, `px_list_check`,
+`leg_refresh_check`, `bet_poll_check`, `nba_builds.py --check`, `kalshi_group_e2e`, `kalshi_group_check`,
+`poly_adopt_e2e`, `fetch_pm_check`, `bet_refused_check`, `compare_unders_check`, `compare_switch_check`,
+`flag_carry_check`, `novig_live_server_check`, `leg_refresh_e2e`, `nfl_compare_e2e`, `leg_fair_e2e`,
+`kalshi_owner_pool_check`, `kalshi_wife_check`, `compare_line_cap_check`, `tab_line_cards_check`,
+`novig_alerts_check`, `synth_check`, `paper_check`, `py_compile`, each scanner's `--help`.
+**Not checked:** any live book. No real pass time is known: an uncapped Novig NBA board is about three times the
+quotes, and a Kalshi pass asks again every combo its key made in four days, which could run an hour or more. Each
+scanner's queue, pacing and time box are checked by direct calls, not by a whole run of the scanner. Polymarket now
+asks best first, not a player at a time. Its NBA and NFL passes share the day's allowance but each ranks only its own
+sport. The lower NFL receivers' and backs' pairs use role r's that were never asked before.
 ## 2026-12-08 session (Novig's slip builders onto the shared ones in `builds.py`; no slip changes)
 
 (Max, 12-8: "Yes. One app. One rule"; "Not more patchwork"; "keep going".) Novig built its NFL, NHL and NBA game

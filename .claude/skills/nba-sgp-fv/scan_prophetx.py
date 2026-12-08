@@ -156,7 +156,7 @@ NFL_GAME_SUB = {"spread": "cover", "total": "over", "team_total_points": "tt", "
                 "first_half_spread": "h1cover", "first_half_total": "h1over"}
 YES, NO = 1, 2       # its outcome ids on a yes / no market (a touchdown scorer)
 NFL_KINDS = ("nfl", "nflline", "nfltri")
-NFL_MAX = {"nfl": 150, "nflline": 150, "nfltri": 100}   # slips a pass asks on each
+NFL_MAX = {"nfl": 0, "nflline": 0, "nfltri": 0}   # slips a pass asks on each: 0, every one, since 12-8 (150 / 150 / 100; the pass is time-boxed)
 TICK = {}            # a row's "ticker" (its Yes side's line id) -> both sides' line ids, outcomes and quote lines
 _NFL = {}            # one read of ProphetX's NFL markets a run
 
@@ -453,7 +453,7 @@ def nhl_candidates(a):
     # The teammates' rules are rules.py's for ProphetX NHL (they were Kalshi's defaults, written out here)
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
                       **{k: rules.get("prophetx", "nhl", k) for k in NHL_MATE_RULES}, per=rules.get("prophetx", "nhl", "per"),   # 3
-                      max=a.max if a.max is not None else 60)
+                      max=a.max if a.max is not None else 0)   # every slip (60 until 12-8; the pass is time-boxed)
     cs, d = kal.nhl_candidates(b)
     for c in cs:
         c["legs"] = [px_leg(L) for L in c["legs"]]
@@ -1122,7 +1122,7 @@ def px_cbb_games(a):
     return px_cfb_games(a, CBB, CBB_AHEAD_S, _CBBD)
 
 
-GAME_MAX = 200   # game-line slips a pass asks (beside the prop slips' --max)
+GAME_MAX = 0   # game-line slips a pass asks, beside the prop slips' --max: 0, every one, since 12-8 (it was 200; the pass is time-boxed)
 
 
 # The options whose default is rules.py's
@@ -1145,9 +1145,9 @@ def main():
     ap.add_argument("--dry", action="store_true", help="list the slips, ask ProphetX for no price")
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nflall", "nhl", "cfb", "cbb") + NFL_KINDS,
                     help="nba (the default); nfl or nflall: the NFL props and stacks, prop + game line and three-leg slips in one pass; nflline, nfltri: one of those; nhl: two linemates' legs; cfb, cbb: the Novig CFB or CBB board's slips")
-    ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all; NBA 300, NFL 150 / 150 / 100 a kind)")
+    ap.add_argument("--max", type=int, default=None, help="ask at most this many pair and teammate slips (0: all, the default since 12-8; it was NBA 300, NFL 150 / 150 / 100 a kind)")
     ap.add_argument("--no-games", action="store_true", help="NBA, NHL: no game-line slips (game_candidates, px_nhl_game_candidates)")
-    ap.add_argument("--nest-max", type=int, default=300, help="and at most this many combined-stat slips (0: all)")
+    ap.add_argument("--nest-max", type=int, default=0, help="and at most this many combined-stat slips (0: all, since 12-8; it was 300)")
     ap.add_argument("--no-nest", action="store_true", help="leave the combined-stat slips out")
     ap.add_argument("--min-r", type=float, default=None, help="smallest r for a pair other than Points + Threes")
     ap.add_argument("--pts-floor", type=float, default=None, help="NBA: no slip on a player whose chance of --pts-floor-line+ points is under this (0: no floor; 30%%)")
@@ -1184,8 +1184,8 @@ def main():
         if a.json:
             print(json.dumps(e), flush=True)
     nfl, nhl, cfb = a.league not in ("nba", "nhl", "cfb", "cbb"), a.league == "nhl", a.league in ("cfb", "cbb")   # cfb: either college board
-    if not nfl and not nhl and not cfb and a.max is None:
-        a.max = 300
+    if a.max is None:
+        a.max = 0   # no count since 12-8 (NBA was 300): every slip, best first, until the pass's time box (rules.BUDGETS)
     if a.requote:
         return requote(a)
     if nhl:
@@ -1229,6 +1229,13 @@ def main():
                          if not _NFL.get("props") else
                          f"No slip to ask: ProphetX lists props on {len(_NFL['props'])} NFL players in games that have not started, "
                          "and none makes a slip with a tight book on each leg.")
+    # One order, best first (Max, 12-8: "as many slips as possible on every board"; book_util.rank_slips: last EV on
+    # ProphetX, else its kind's average, then lift; never-asked slips take turns across kinds), asked until the pass's
+    # time box (rules.BUDGETS: NBA 10 minutes, NFL 15, NHL 5; college boards none). A 429 still holds every worker.
+    sport = "nfl" if nfl else "nhl" if nhl else a.league if cfb else "nba"
+    if not a.dry:
+        cands = book_util.rank_slips(cands, nba_builds.load_ev("prophetx"), book_util.kind_of(sport))
+    box = book_util.TimeBox(rules.budget(f"PX_{sport.upper()}_PASS_MIN") * 60 if sport in ("nba", "nfl", "nhl") else 0)
     emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}), "league": "pxnfl" if nfl else "pxnhl" if nhl else ("px" + a.league) if cfb else "pxnba",
           "data": d["generated_at"][:10], "at": t0})
     if a.dry:
@@ -1241,6 +1248,10 @@ def main():
 
     def one(c):
         if stop.is_set():
+            return
+        if box.over():   # past the pass's time box: not asked (the next pass starts from the top of the list)
+            with _LOCK:
+                box.skipped += 1
             return
         got, why = ask(c, a.stake)
         if got:
@@ -1268,7 +1279,10 @@ def main():
         raise SystemExit(f"ProphetX is refusing this server's price requests ({_LAST.get('st')}: {_LAST.get('body')}). "
                          + ("It is rate-limiting: wait a few minutes and Fetch again." if _LAST.get("st") == 429 else
                             "The lines read fine; the public quote is turning this server away."))
-    emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
+    if box.skipped:
+        print(f"time box: {box.skipped} of {len(cands)} slips not asked ({box.seconds / 60:g} minutes a pass)", file=sys.stderr)
+    nba_builds.save_ev("prophetx", rows, sport)   # what each priced slip paid, for the next pass's order
+    emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])
         for c in rows[:a.top or None]:
