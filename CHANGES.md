@@ -1,5 +1,127 @@
 # Changes
 
+## 2026-12-08 session (a review of the day's new builds: seven fixes)
+
+(Max, 12-8: "check their new builds.") Two read-only reviews went through Assists vs points, the NBA 1Q / 1H
+winners, ProphetX's NBA builds and NFL 1Q / 1H, NHL saves, and the soccer goals slips with the ProphetX board. No
+wrong side and no wrong r sign was found. These were:
+
+- **Soccer: "not to win" and the draw devigged worst case.** They took the proportional share of Pinnacle's three
+  prices, the most a devig gives. `sgp.devig_shares` runs `devig_worst`'s four devigs on any number of outcomes;
+  `pinnacle.board` keeps the draw's lowest share and `nowin` (one less the side's highest share);
+  `scan.soccer_sharp` takes the lesser. Arsenal -162 / +321 / +460: not to win 0.402 to 0.393, the draw 0.230 to
+  0.225. The favourite to win, and his band, are as before. On all three books.
+- **Soccer: the three- and four-leg scale is held at 1** (`scan.soccer_goal_slips`). It was 1.11 to 1.14 for a 60%+
+  favourite, fitted on 62 to 183 matches a line combination with no holdout: a straight lift to the fair value. A
+  scale under 1 still applies. A 70%+ favourite's `fnc_u25` at legs 0.26 / 0.45 / 0.50 / 0.50: +1266 to +1461.
+- **Soccer: a corners leg is Pinnacle's only** in the goals slips too (`soccer_goal_slips`' `pick`): Novig's own
+  book no longer fills in a `crn` or `ctot` leg Pinnacle doesn't list. Goals legs still take it.
+- **NHL saves on ProphetX: the game is the one that starts with Novig's** (`scan_prophetx.px_nhl_saves_candidates`,
+  within `SAME_GAME_S`). It was the two teams' last game in the window, so a home-and-home could cross. (The Novig
+  saves + shots pair, which could cross games, was taken off the board by the other session today; the check keeps
+  the case.)
+- **ProphetX's 1H moneyline** (`scan_prophetx.px_nfl_games`): read only with exactly two outcomes. A market with a
+  third, a tie, passed as two-way.
+- **ProphetX NBA pass** (`px_build_candidates`, `game_candidates`): a refused events list (`SystemExit`) is one
+  line on stderr and no slips from that part, not the end of the pass.
+- **Grading** (`boxScores.js`): Kalshi's three-way first-half winner loses on a tied half (`tieLoses`: told by its
+  ticker or "wins 1H"; Novig's two-way `h1win` is as before). First-quarter legs (`q1win`, `q1cover`, `q1tot`) are
+  graded off the first period's line score. A period ESPN gave no score for is no result, not 0.
+  `game_lines.cands` gives nothing for the No of a three-way winner (it gave the Yes price; no caller asked).
+
+Left for Max: Assists vs points prices at the low r it picks players for; the period winners use the pooled r
+(about 2% generous in the 4 to 8 spread band); a favourite under 40% has the -1.5 + Over slips about 11% generous;
+whether ProphetX's 1H moneyline pays back on a tie is not known.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (5,528 slips; 7 changed, each "Arsenal not to win", p 0.53 to 0.5299),
+`rules_check.py`, `slip_rank_check.py`, `soccer_goals_check.py`, `nhl_saves_check.py`, `nhl_tonight_check.py`,
+`px_builds_check.py`, `px_partner_check.py`, `px_list_check.py`, `nba_q1_check.py`, `nba_astpts_check.py`,
+`cbb_lines_check.py`, `line_key_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `book_lists_check.py`,
+`kalshi_shard_check.py`, `books_ladder_check.py`, `books_cache_check.py`, `requote_price_only_check.py`,
+`nba_feed_check.py`, `nba_unders_check.py`, `poly_held_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`;
+`box_stack_check.js` (11 new cases), `soccer_compare_e2e.js`, `line_key_check.js`, `bet_books_e2e.js`,
+`paper_check.js`, `poly_grade_check.js`, `pikkit_sync_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`poly_adopt_e2e.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`novig_alerts_check.js`, `nfl_compare_e2e.js`. All pass. Each fix has a case in its area's check.
+
+**Not checked:** no live book or ESPN. That ProphetX's real 1H moneyline lists exactly two outcomes: if it carries
+an idle third, those legs stop being read. The stored text and ids of Kalshi's NFL and Polymarket's first-half
+winner legs: Polymarket's loses on a tie only if its text says "wins 1H".
+## 2026-12-08 session (NHL goalie saves: each game line at its main line only)
+
+(Max, 12-8: "Saves + gameline. Just do ML, main spreads and main O/U", then "And teamtotal I guess".)
+
+- `scan.nhl_saves_candidates`: a goalie's saves still pair with the moneyline, the puck line at 1.5, the game total
+  and either team's total. Now only the main line of each is used: of the 1.5 puck lines, the game totals and each
+  team's totals, the one nearest even money. Alternate totals are not paired. ProphetX's saves are built from these
+  rows, so it gets the same.
+- Tonight's Novig NHL board, built off the live catalog (no quotes asked): saves 442 -> 170, the board 1,827 -> 1,555.
+
+**Checked:** `nhl_saves_check.py` (new: an alternate game total and an alternate team total in the made-up game,
+never paired), `builders_snapshot_check.py` (no change), `px_builds_check.py`, `scanner_main_check.py`,
+`scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a pass on the server.
+
+## 2026-12-08 session (no shots in any build)
+
+(Max, 12-8: "I don't think we need any shots in any of the builds. Remove all of those. Not sure if they are in any
+other.") Shots were in three NHL builds on Novig. None on Kalshi, ProphetX, Polymarket or any other sport.
+
+- `scan.NHL_PAIRS` (a skater's own props, `nhl_candidates`): pairs now come from `NHL_PAIR_STATS` (goals, assists,
+  points), with no shots on goal or blocked shots. Tonight this build was 140 slips, every one goal + shots. Goal +
+  assist is about r 0, under `--min-r`, so the build has no slips now. Taking it out is Max's call, not a floor.
+  `NHL_STATS` still reads every market (the saves and lines builders use the fetch).
+- `scan.NHL_MATE_KINDS`: shots + points, shots + assists and shots + shots are gone. None cleared the r cut tonight.
+- `--line-stats` no longer offers shots (its default was points only). The saves build's shots went in the entry below.
+
+**Checked:** `builders_snapshot_check.py` (`novig:nhl` 126 -> 117, the 9 gone all goal + shots; golden rewritten with
+`--update`), `nhl_saves_check.py`, `nhl_tonight_check.py`, `px_builds_check.py`, `rules_check.py`,
+`scanner_main_check.py`, `scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a pass on the server.
+
+## 2026-12-08 session (NHL goalie saves: game lines only, no skater's shots)
+
+(Max, 12-8, shown tonight's Novig NHL board by build, saves 666 of 2,185: "Just do saves and game lines. Remove SOG".)
+
+- `scan.nhl_saves_candidates`: a goalie's saves are paired only with his team's moneyline, the puck line, the game total
+  and either team's total. An opposing skater's shots on goal are no longer read or paired (224 slips tonight).
+  ProphetX never paired them (`scan_prophetx.PX_SAVES_WITH`), so its board doesn't change.
+- Tonight's Novig NHL board, built off the live catalog here (no quotes asked): saves 666 -> 442, the board
+  2,185 -> 1,968. The F3 / F4 cut (below) was already in: 27 pairs dropped tonight, teammates 311.
+
+**Checked:** `nhl_saves_check.py` (its shots case now checks there are none), `builders_snapshot_check.py`,
+`px_builds_check.py`, `scanner_main_check.py`, `scope_check.py`, `py_compile`: all PASS. The board counts above came from
+the builders run on Novig's live NHL catalog with quoting stubbed out.
+**Not checked:** a pass on the server.
+
+## 2026-12-08 session (NHL teammates: third and fourth lines out, all books)
+
+(Max, 12-8, asked whether F1 and F2 pairs are better than F3 and play more: "yes cut F3 and F4, all books".) On the
+teammates file, pairs ranked by ice time (three pairs a line, at least half their 5-on-5 together):
+
+| Line | Pairs | Ice time | r, points + points | 1+ point | Pass the r cuts |
+| --- | --- | --- | --- | --- | --- |
+| F1 | 96 | 17.7 | 0.38 | 56% | 62% |
+| F2 | 94 | 15.0 | 0.32 | 43% | 38% |
+| F3 | 78 | 13.3 | 0.32 | 33% | 52% |
+| F4 | 42 | 12.5 | 0.32 | 30% | 47% |
+
+- `nhl_tonight.low_line` (`LOW_LINES` f3, f4): "F3" or "F4" when two forwards are on that line together on Daily
+  Faceoff's page tonight and on no power-play unit together. Otherwise None, which includes when the lines weren't
+  read: nothing is cut on lines we can't see.
+- `builds.nhl_mate_pair`, the one pair test every book's NHL teammates run (Novig's `scan.nhl_mate_candidates`,
+  Kalshi's and ProphetX's `builds.nhl_candidates`): such a pair fails with "low" and is logged once ("dropped: F3
+  tonight"). `nhl_candidates` counts them in its summary line.
+- Kept: F3 / F4 pairs who share a power-play unit; a forward with a defenceman; defence pairs.
+
+**Checked:** `nhl_tonight_check.py` (new: `low_line` on F3, F4 with a shared power play, F1, apart, lines not read;
+Kalshi's `nhl_candidates` with Nylander and Tavares on F3 dropped, and kept with a shared PP2): PASS.
+`builders_snapshot_check.py` (no change: the made-up slate has no F3 / F4 pair), `scanner_main_check.py`,
+`px_builds_check.py`, `nhl_saves_check.py`, `rules_check.py`, `scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a live slate. The F1 to F4 numbers above rank pairs by ice time, not by Daily Faceoff's lines.
+How many of tonight's slips this removes is not known.
+
 ## 2026-12-08 session (NFL three legs: a slip where one leg decides another is asked on every book, priced as the other two)
 
 I asked whether NFL should match NBA: ask the forced three-leg slips on every book, priced as the legs that matter.

@@ -65,7 +65,8 @@ def two_way(prices):
 
 def board():
     """Every pregame soccer match: [{home, away, start (epoch s), ml: {home/away:
-    (fair, price)}, draw: (fair, price), goals: {line: two_way}, corners: {(side, line): two_way}}].
+    (fair, price)}, draw: (fair, price), nowin: {home/away: fair}, goals: {line: two_way}, corners: {(side, line): two_way}}].
+    draw and nowin (a side not to win) are devigged worst case; ml is the proportional share.
     Also, for the goals slips (Max, 12-8: "add more soccer"): spread {home's
     goals handicap: {home / away: (fair, price)}}, tt {(side, line): two_way}
     (each team's goals), h1 {line: two_way} (first-half goals), ctot {line:
@@ -114,7 +115,15 @@ def board():
                 if all(isinstance(by.get(k), (int, float)) for k in ("home", "draw", "away")):
                     tot = sum(implied(by[k]) for k in ("home", "draw", "away"))
                     g["ml"] = {k: (implied(by[k]) / tot, int(by[k])) for k in ("home", "away")}
-                    g["draw"] = (implied(by["draw"]) / tot, int(by["draw"]))   # one less the two sides' (the draw slips, 12-8)
+                    # The draw, and a side not to win, devigged worst case as every two-way leg is (sgp.devig_worst):
+                    # the four devigs of the three prices (sgp.devig_shares). The draw: its lowest share. A side
+                    # not to win (no price of its own): one less that side's HIGHEST share. The proportional share
+                    # alone gave both the most a devig can (12-8 review: Arsenal -162, draw +321, +460: not to win
+                    # 0.402 proportional, 0.393 power; the draw 0.230 and 0.225).
+                    # "ml" stays the proportional share: the favourite's band and his win leg are as before.
+                    ways = sgp.devig_shares([implied(by[k]) for k in ("home", "draw", "away")])
+                    g["draw"] = (min(w[1] for w in ways), int(by["draw"]))   # (the draw slips, 12-8)
+                    g["nowin"] = {"home": 1 - max(w[0] for w in ways), "away": 1 - max(w[2] for w in ways)}
             elif kind == "total" and line is not None and two_way(prices):
                 g["goals"][float(line)] = two_way(prices)
         elif kids.get(mid) in games and kind == "team_total" and mk.get("side") in ("home", "away") \

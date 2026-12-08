@@ -192,6 +192,31 @@ def devig_worst(po, pu):
     return min(c[0] for c in cands), min(c[1] for c in cands)
 
 
+def devig_shares(qs):
+    """devig_worst's four devigs (multiplicative, additive, power, Shin) on a market of any number of outcomes
+    (soccer's home / draw / away): [each method's fair chances, in qs' order]. qs: the implied chances of every
+    outcome. At or under 100% the prices are already fair: one list, qs as they are."""
+    qs = list(qs)
+    s = sum(qs)
+    if s <= 1 + 1e-9:
+        return [qs]
+    out = [[q / s for q in qs], [q - (s - 1) / len(qs) for q in qs]]
+    lo, hi = 1.0, 20.0
+    for _ in range(100):
+        k = (lo + hi) / 2
+        lo, hi = (k, hi) if sum(q ** k for q in qs) > 1 else (lo, k)
+    out.append([q ** k for q in qs])
+
+    def shin(z, q):
+        return (math.sqrt(z * z + 4 * (1 - z) * q * q / s) - z) / (2 * (1 - z))
+    lo, hi = 0.0, 0.5
+    for _ in range(100):
+        z = (lo + hi) / 2
+        lo, hi = (z, hi) if sum(shin(z, q) for q in qs) > 1 else (lo, z)
+    out.append([shin(z, q) for q in qs])
+    return out
+
+
 def sides(leg):
     """(p_over, p_under, over_implied, under_implied). With both prices, each
     side is the worst-case devig (devig_worst); with one, the other side is

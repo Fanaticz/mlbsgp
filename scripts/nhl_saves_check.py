@@ -7,7 +7,7 @@ the real public/data/nhl_line_correlations.json. No network, no key.
     (his team's +1.5 with the Over, the other team's total Under with the Over);
   - no r floor (scan.NHL_SAVES_R, Max 12-8: "no floor should ever take out a full build"): the board's line r (0.30,
     above every saves r measured) still gives slips, and every pairing with r not 0 is asked;
-  - an opposing skater's shots go with the Over; a teammate's shots are never paired;
+  - no skater's shots are paired (Max, 12-8: "Just do saves and game lines. Remove SOG");
   - every leg is Novig's devigged price, inside the 0.15 to 0.85 band;
   - on ProphetX the slip carries ProphetX's ids (the saves Under is outcome 13 at the same line), and saves with a
     team's total or a skater's shots are not asked there.
@@ -53,7 +53,10 @@ LINES = [item("TOTAL", f"{away} @ {home} t6.5", 6.5, [("Over 6.5", 0.45), ("Unde
          item("MONEY", home, 0, [(home, 0.55), (away, 0.45)]),
          item("SPREAD", f"{home} +1.5", 1.5, [(f"{home} +1.5", 0.70), (f"{away} -1.5", 0.30)]),
          item("TEAM_TOTAL", f"{T['teams'][OPP]} 3.5 TEAM_TOTAL", 3.5, [("Over 3.5", 0.35), ("Under 3.5", 0.65)]),
-         item("TEAM_TOTAL", f"{T['teams'][TEAM]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.55), ("Under 2.5", 0.45)])]
+         item("TEAM_TOTAL", f"{T['teams'][TEAM]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.55), ("Under 2.5", 0.45)]),
+         # alternate lines, further from even money: never paired (Max, 12-8: "main spreads and main O/U")
+         item("TOTAL", f"{away} @ {home} t5.5", 5.5, [("Over 5.5", 0.66), ("Under 5.5", 0.34)]),
+         item("TEAM_TOTAL", f"{T['teams'][OPP]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.70), ("Under 2.5", 0.30)])]
 SOG = [item("SHOTS_ON_GOAL", "Opp Skater 2.5 SHOTS_ON_GOAL", 2.5, [("Over 2.5", 0.45), ("Under 2.5", 0.55)]),
        item("SHOTS_ON_GOAL", "Own Skater 2.5 SHOTS_ON_GOAL", 2.5, [("Over 2.5", 0.45), ("Under 2.5", 0.55)])]
 D = {"players": [{"athlete_id": "1", "key": "oppskater|F", "name": "Opp Skater", "grp": "F", "team_abbr": OPP, "toi_mean": 18.5},
@@ -93,12 +96,23 @@ ok(("over", f"{OPP} team total Under 3.5") in by and ("under", f"{OPP} team tota
    "the other team's total: Under with the saves Over, Over with the saves Under")
 ok(("over", f"{OPP} team total Over 3.5") not in by and ("over", f"{away} -1.5") not in by, "no slip on the sides that pull apart")
 sog = [c for c in low if c["legs"][1]["stat"] == "sog"]
-ok(sog and all(c["legs"][1]["text"].startswith("Opp Skater") for c in sog)
-   and {(c["legs"][0]["side"], c["legs"][1]["side"]) for c in sog} == {("over", "over"), ("under", "under")},
-   "an opposing skater's shots go Over with Over and Under with Under; his own teammate's are never paired")
+ok(not sog and all(c["legs"][1]["stat"] in ("win", "m15", "p15", "over", "tt") for c in low),
+   f"saves with game lines only: no skater's shots ({len(sog)}; Max, 12-8: \"Remove SOG\")")
+ok(all(c["legs"][1]["line"] not in (5.5,) for c in low if c["legs"][1]["stat"] == "over")
+   and not any(c["legs"][1]["stat"] == "tt" and c["legs"][1]["line"] == 2.5 and OPP in c["legs"][1]["text"] for c in low)
+   and len({c["legs"][1]["line"] for c in low if c["legs"][1]["stat"] == "over"}) == 1,
+   "the main line only: the game total at 6.5, the other team's total at 3.5; the alternates not paired")
 ok(all(0.15 <= L["p"] <= 0.85 and L["width"] <= 0.04 + 1e-9 for c in low for L in c["legs"]), "every leg inside the band, off a tight book")
 ok(all(abs(c["legs"][0]["p"] - 0.5) < 0.02 and c["kind"] == "saves" and c["legs"][0]["stat"] == "sv" for c in low),
    "the saves leg is Novig's devigged price at his main line")
+# his shots market in another game a day earlier (a home-and-home, a back-to-back): the ladder is that game's, so no slip
+DAY = 86400000
+moved = [dict(SOG[0], eventId="ev-0", startsTs=START - DAY), SOG[1]]
+ok(not [c for c in scan.nhl_saves_candidates(moved, D, argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+        if c["legs"][1]["stat"] == "sog"], "the opposing skater's shots in another game a day earlier: no saves + shots slip")
+both = moved + [SOG[0]]   # his shots open for both games: the ladder is the sooner game's, not the goalie's
+ok(not [c for c in scan.nhl_saves_candidates(both, D, argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+        if c["legs"][1]["stat"] == "sog"], "his shots open for two games: the sooner one's ladder is not paired with the later game's goalie")
 ok(all(abs(c["j"] - scan.sgp.joint(c["r"], c["legs"][0]["p"], c["legs"][1]["p"])) < 1e-9 for c in low), "the joint is the copula at the r")
 
 # ProphetX: the same slips on its markets for the game
@@ -128,6 +142,16 @@ u = next((c for c in px if c["legs"][0]["side"] == "under" and c["legs"][1]["sta
     or next((c for c in px if c["legs"][0]["side"] == "under"), None)
 ok(u is not None and u["legs"][0]["market"] == 1 and u["legs"][0]["outcome"] == X.UNDER and u["legs"][0]["id"] == "1-u"
    and u["legs"][0]["qline"] == 24.5 and u["event"] == 77, "ProphetX: the saves Under is its outcome 13 at 24.5, on its event")
+# a home-and-home: ProphetX has the same two teams again a day later, and a day earlier. The slip stays on Novig's game.
+one = X._NHLD["games"][0]
+X._NHLD["games"] = [[START - DAY, 76] + one[2:], one, [START + DAY, 78] + one[2:]]
+json.load = lambda f, *a_, **k: D if getattr(f, "name", "") == scan.NHL_DATA else real_load(f, *a_, **k)
+hh = X.px_nhl_saves_candidates(argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+X._NHLD["games"] = [[START + DAY, 78] + one[2:]]
+off = X.px_nhl_saves_candidates(argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+json.load = real_load
+ok(len(hh) == len(px) and all(c["event"] == 77 for c in hh), "ProphetX: the same two teams a day apart: every slip on the game that starts with Novig's")
+ok(not off, "ProphetX: only the other day's game of the two teams: no slip")
 ok(all(L["nv"].startswith("o") and L["src"] == "novig" for c in px for L in c["legs"]), "ProphetX: every leg at Novig's fair value")
 ok(all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in px), "ProphetX: the key is its line ids")
 

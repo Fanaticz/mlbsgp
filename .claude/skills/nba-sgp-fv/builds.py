@@ -2095,9 +2095,10 @@ def nhl_mate_pair(M, ka, kb, a, team, na, nb, cache=None):
     ProphetX NHL runs, and Novig's scan.nhl_mate_candidates). ka, kb: their keys in nhl_teammate_correlations.json (M);
     team, na, nb: as tonight's lines read them. In order: --mate-games games together; --line-share of the lighter
     one's 5-on-5 minutes on one line (nhl_together; not asked where the scan has no --line-share); on one line or one
-    power-play unit on Daily Faceoff's page today (Max, 12-5, Compare's NHL card: "Are these actually correlated bets?
+    power-play unit on Daily Faceoff's page today, and not two forwards on its third or fourth line alone (12-8,
+    nhl_tonight.low_line) (Max, 12-5, Compare's NHL card: "Are these actually correlated bets?
     They play together?", then "Yes please"; none of it without --tonight). cache: {(name, name): what the page said},
-    for a book that asks a pair both ways round. -> (None, why) where it fails ("games", "apart", "split"), else
+    for a book that asks a pair both ways round. -> (None, why) where it fails ("games", "apart", "split", "low"), else
     ({"pair", "together" (nhl_together's why), "tn", "tonight" (the page's word), "tline" (the line they share tonight,
     "TB F2": Compare caps a line's slips together, Max 12-5), "tnames"}, None)."""
     pair = M["pairs"].get(f"{ka}>{kb}")
@@ -2118,6 +2119,14 @@ def nhl_mate_pair(M, ka, kb, a, team, na, nb, cache=None):
             print(f"NHL: {na} + {nb} dropped: {tonight}", file=sys.stderr)
     if tn is False:
         return None, "split"
+    # third and fourth lines out, all books (Max, 12-8: "yes cut F3 and F4, all books"; nhl_tonight.low_line)
+    low = nhl_tonight.low_line(team, na, nb) if on and tn else None
+    if low:
+        if cache is None or ("low",) + k not in cache:   # once a pair, where a book asks it both ways round
+            print(f"NHL: {na} + {nb} dropped: {low} tonight", file=sys.stderr)
+        if cache is not None:
+            cache[("low",) + k] = low
+        return None, "low"
     tline = nhl_tonight.line_of(team, na, nb) if on and tn is not None else None
     return {"pair": pair, "together": why, "tn": tn, "tonight": tonight, "tline": tline,
             "tnames": nhl_tonight.line_names(team, na, nb) if tline else []}, None
@@ -2187,7 +2196,7 @@ def nhl_candidates(a):
                     legs[stat, line] = L
         if legs:
             games.setdefault(info["game"], []).append((keys[0], code, legs, info["starts"]))
-    out, SEEN_NHL = [], {"pairs": 0, "apart": 0, "split": 0, "weak": 0}
+    out, SEEN_NHL = [], {"pairs": 0, "apart": 0, "split": 0, "low": 0, "weak": 0}
     for game, sk in games.items():
         sides = BOOK.nhl_kalshi_teams(game, [x[1] for x in sk])
         for i, (ka, ca, la_, starts) in enumerate(sk):
@@ -2201,7 +2210,7 @@ def nhl_candidates(a):
                     continue
                 SEEN_NHL["pairs"] += 1
                 if fail:
-                    SEEN_NHL["apart" if fail == "apart" else "split"] += 1
+                    SEEN_NHL[fail if fail in ("apart", "low") else "split"] += 1
                     continue
                 pair, why, tn, tonight, tline, tnames = (info[k] for k in ("pair", "together", "tn", "tonight", "tline", "tnames"))
                 mine = []
@@ -2246,7 +2255,7 @@ def nhl_candidates(a):
             for w in who:
                 seen[w] = seen.get(w, 0) + 1
     print(f"NHL: {SEEN_NHL['pairs']} teammate pairs with Kalshi legs tonight, {SEEN_NHL['apart']} not on one line, "
-          f"{SEEN_NHL['split']} apart on tonight's lines, {SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
+          f"{SEEN_NHL['split']} apart on tonight's lines, {SEEN_NHL['low']} on a third or fourth line, {SEEN_NHL['weak']} with no slip at the r cuts; {len(kept)} slips", file=sys.stderr)
     return (kept[:a.max] if a.max else kept), M
 
 

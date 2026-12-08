@@ -218,8 +218,8 @@ goes with it: his team's moneyline, the puck line, the game total or his
 team's total, from public/data/nhl_line_correlations.json (league-wide by
 position and ice time; scores from ESPN). Where |r| is at least --line-r,
 his --per (4) highest. A top forward's point runs 0.5 with his team's total,
-0.38 with a win, 0.32 with the game over. --line-stats adds goal, assists
-or shots legs.
+0.38 with a win, 0.32 with the game over. --line-stats adds goal or assists
+legs (no shots since 12-8).
 
 Soccer (--league soccer): for every open match with team-corners books it
 asks Max's shape, favourite to win (3-way) + favourite's corners Under +
@@ -365,7 +365,11 @@ def nfl_r(p, x, y):
 
 
 NHL_STATS = ("g", "ast", "pts", "sog", "blk")
-NHL_PAIRS = [(x, y) for i, x in enumerate(NHL_STATS) for y in NHL_STATS[i + 1:]]
+# A skater's own pairs: no shots on goal or blocked shots in any build (Max, 12-8: "I don't think we need any shots in
+# any of the builds. Remove all of those"). Tonight that was all 140 of this build's slips (goal + shots); goal + assist
+# is about r 0, under --min-r, so the build is empty until a pair clears it. NHL_STATS still reads every market.
+NHL_PAIR_STATS = ("g", "ast", "pts")
+NHL_PAIRS = [(x, y) for i, x in enumerate(NHL_PAIR_STATS) for y in NHL_PAIR_STATS[i + 1:]]
 NHL_PART_OF = {"g": ("pts", "sog"), "ast": ("pts",)}   # n goals are n points and n shots on goal
 NHL_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_correlations.json")
 
@@ -482,7 +486,8 @@ def nhl_candidates(markets, d, a):
 
 NHL_MATES = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_teammate_correlations.json")
 # (skater A's stat, teammate B's stat). Points + points once per pair; the rest both ways round.
-NHL_MATE_KINDS = (("pts", "pts"), ("g", "pts"), ("g", "ast"), ("ast", "ast"), ("sog", "pts"), ("sog", "ast"), ("sog", "sog"))
+# No shots (Max, 12-8: "Remove all of those"): shots + points, + assists, + shots were here, none over the r cut.
+NHL_MATE_KINDS = (("pts", "pts"), ("g", "pts"), ("g", "ast"), ("ast", "ast"))
 NHL_LINES = os.path.join(HERE, "..", "..", "..", "public", "data", "nhl_line_correlations.json")
 NHL_TEAM = {"LAK": "LA", "NJD": "NJ", "SJS": "SJ", "TBL": "TB", "UTAH": "UTA"}   # Novig's code -> the data's
 
@@ -527,7 +532,7 @@ def nhl_line_candidates(markets, d, a):
             continue
         opp = next(t for t in ev["teams"] if t != team)
         _, rows = novig.ladder(markets, nm)
-        main = {s: main_line(v) for s in ("pts", "g", "ast", "sog")
+        main = {s: main_line(v) for s in ("pts", "g", "ast")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
         if starts is None:   # no row of his was read: nothing to pair with a line
@@ -714,8 +719,9 @@ NHL_SAVES_R = 0.0
 def nhl_saves_candidates(markets, d, a):
     """A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). Novig lists SAVES (Over / Under at a
     goalie's lines; Kalshi's combos take no saves series, Polymarket NHL is off). His saves at his main line (the tight
-    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total, either team's total, and
-    an opposing skater's shots on goal at his main line. Saves Over with the side that goes with it, and saves Under with
+    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total and either team's total,
+    each at its main line (the one nearest even money; Max, 12-8: "Just do ML, main spreads and main O/U", "And
+    teamtotal I guess"). An opposing skater's shots on goal were paired too until 12-8. Saves Over with the side that goes with it, and saves Under with
     the other side, at any r but 0 (NHL_SAVES_R: no floor, 12-8; it was --line-r, which left none). The r's are measured (nhl_line_correlations.json
     "goalie", nhl_saves_r): saves Over with his team winning +0.18, +1.5 +0.23, the other team's total Over -0.14 to
     -0.20, the game's Over about -0.08, an opposing skater's 3+ shots +0.19 to +0.27. Every leg off Novig's book
@@ -740,16 +746,8 @@ def nhl_saves_candidates(markets, d, a):
             saves.setdefault((novig.player_name(m), m["eventId"]), []).append(t)
         else:
             ev["lines"].append((m["marketType"], t))
-    find = nhl_find(d)
-    sog = {}   # the opposing skaters' shots, each at his main line: team -> [(skater row, ladder row)]
-    for nm in sorted({novig.player_name(m) for m in markets if m.get("marketType") == "SHOTS_ON_GOAL"}):
-        p = find(nm)
-        if not p:
-            continue
-        _, rows = novig.ladder(markets, nm)
-        tight = [r for r in rows.get("sog", []) if usable(r, a.max_spread)]
-        if tight:
-            sog.setdefault(p.get("team_abbr"), []).append((p, main_line(tight)))
+    # No opposing skater's shots (Max, 12-8: "Just do saves and game lines. Remove SOG": 224 of the board's 666 saves
+    # slips, on a board too long for Novig's one quote a second). ProphetX never paired them (scan_prophetx.PX_SAVES_WITH).
     out = []
     for (nm, eid), ts in saves.items():
         key = novig.norm(nm)
@@ -782,8 +780,15 @@ def nhl_saves_candidates(markets, d, a):
                 if tm in (team, opp):
                     offers.append(("tt" if tm == team else "ott", t["strike"], t, 0,
                                    [f"{tm} team total {x[0]} {t['strike']:g}" for x in w], [tm, tm], None))
-        for p, row in sog.get(opp, []):
-            offers.append(("sog", row["line"], row, 0, None, None, p))
+        # The main line only (Max, 12-8: "Saves + gameline. Just do ML, main spreads and main O/U", then "And teamtotal
+        # I guess"): of the puck lines at 1.5, the game totals and each team's totals, the one nearest even money.
+        # The moneyline has one.
+        main = {}
+        for o in offers:
+            k = "spread" if o[0] in ("m15", "p15") else o[0]
+            if k not in main or abs(o[2]["p"][0] - 0.5) < abs(main[k][2]["p"][0] - 0.5):
+                main[k] = o
+        offers = list(main.values())
         for evn, strike, t, i, texts, tms, sk in offers:
             r = nhl_saves_r(T, sv["p"][0], evn, strike, sk)
             if not r or abs(r) < NHL_SAVES_R:
@@ -890,7 +895,7 @@ def nhl_mate_candidates(markets, d, a):
         # has one fair value on both (Max, 12-4, Compare's Snuggerud 1+ goal + Holloway 1+ assist: +415 on the
         # Kalshi row, +445 on the Novig one, the same r: "Why would they have different FVs. Looks like the same bet")
         kalshi_blend(nm, rows, a.max_spread, nhl=True)
-        main = {s: main_line(v) for s in ("pts", "g", "ast", "sog")
+        main = {s: main_line(v) for s in ("pts", "g", "ast")
                 for v in [[r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "g" or r["line"] == 0.5)]] if v}
         if not main:
             continue
@@ -2216,13 +2221,16 @@ SOCCER_GOAL_P = (0.05, 0.95)   # a leg outside this is all but certain one way: 
 def soccer_sharp(game, side, spec, line):
     """Pinnacle's (fair chance, American price or None) on one leg at this line, or None where it
     doesn't price it. side: {"fav": "home" / "away", "dog": ...}. A favourite not to win is one less
-    his 3-way chance (Pinnacle has no price of its own on it)."""
+    his 3-way chance (Pinnacle has no price of its own on it), devigged worst case: one less the highest
+    of the four devigs' shares for him (pinnacle.board's "nowin"), never above one less his "ml" share."""
     kind, who, way, _ = spec
     s = side.get(who)
     if kind == "ml":
         p = game["ml"].get(s)
-        return None if not p else p if way == "yes" else (1 - p[0], None)
-    if kind == "dr":   # Pinnacle's own draw price, devigged with the two sides' (pinnacle.board)
+        if not p or way == "yes":
+            return p or None
+        return (min(1 - p[0], (game.get("nowin") or {}).get(s, 1.0)), None)
+    if kind == "dr":   # Pinnacle's own draw price, devigged worst case with the two sides' (pinnacle.board)
         return game.get("draw") if way == "yes" else None
     if kind == "spr":   # the side wins by more than the line: home -1.5, or the away side's -1.5 (home +1.5)
         k = -line if s == "home" else line
@@ -2260,7 +2268,9 @@ def soccer_goal_slips(game, fside, find, own=None):
                     continue
                 sh = soccer_sharp(game, side, spec, line)
                 sharp = bool(sh)
-                if not sh and own:
+                # A corners leg is Pinnacle's or is not asked, here as on the corners slips ("never Novig's own
+                # book", Max, 11-20: soccer_candidates): the book's own price fills in a goals leg only.
+                if not sh and own and spec[0] not in ("crn", "ctot"):
                     p = own(h, spec)
                     sh = (p, None) if p is not None else None
                 if sh and SOCCER_GOAL_P[0] <= sh[0] <= SOCCER_GOAL_P[1]:
@@ -2287,7 +2297,10 @@ def soccer_goal_slips(game, fside, find, own=None):
             continue
         ps, n = [x[3][0] for x in legs], len(specs)
         R = [[1.0 if i == k else rs[(min(i, k), max(i, k))] for k in range(n)] for i in range(n)]
-        j = (price.tri_joint(ps, R) if n == 3 else price.quad_joint(ps, R)) * scale
+        # The scale never lifts the joint (12-8 review): it is fitted on the same matches it is checked on, and above 1
+        # (1.10 to 1.14 at 60%+ favourites, on 62 to 183 matches a line combination, about 1.7 standard errors from
+        # 1) it is a straight boost to fair value, part of it only undoing the r's shrinkage. Below 1 it still applies.
+        j = (price.tri_joint(ps, R) if n == 3 else price.quad_joint(ps, R)) * min(scale, 1.0)
         out.append((shape, legs, [rs[k] for k in sorted(rs)], j))
     return out
 
@@ -4204,7 +4217,7 @@ def main():
     ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games", "saves"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
-                         "NHL: props (a skater's own goals + shots), mates (two teammates), lines (points + a game line) or saves (a goalie's saves + a game line or an opposing skater's shots). "
+                         "NHL: props (a skater's own goals + assists; no shots since 12-8), mates (two teammates), lines (points + a game line) or saves (a goalie's saves + a game line). "
                          "NBA: team (the NBA Team board: a player's prop with a game line, and slips across a game's own lines), "
                          "or stocks (the NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats)")
     ap.add_argument("--team", default="all", choices=("all", "props", "game"),
@@ -4281,7 +4294,7 @@ def main():
     ap.add_argument("--pr-leg", type=float, default=None, help="NBA main scope: each leg of that slip has a fair value of at least this")
     ap.add_argument("--stock-r", type=float, default=None, help="NBA --kind stocks: smallest r for a steals / blocks slip")
     ap.add_argument("--stock-leg", type=float, default=None, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
-    ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
+    ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast"),
                     help="NHL game lines: the skater legs asked with a game line (default: points)")
     ap.add_argument("--mate-r", type=float, default=None, help="NHL teammates: smallest r for a slip across two skaters")
     # Kalshi NHL's teammate tests, on this board too since 12-8 (rules.py; scan_kalshi.nhl_candidates)

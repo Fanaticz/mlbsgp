@@ -905,9 +905,15 @@ def pin_soccer():
     """pinnacle.board: the match with its 3-way price, goals and each team's corners, no-vig."""
     def two(p):
         return {"over": (p, am(min(0.95, p + 0.025))), "under": (1 - p, am(min(0.95, 1 - p + 0.025)))}
+    # The draw and a side not to win as pinnacle.board gives them (12-8 review): the worst of the four devigs of
+    # the three prices (each 2c over its fair chance here), not the proportional share.
+    import sgp
+    dr = 1 - sum(SOC["ml"].values())
+    ways = sgp.devig_shares([SOC["ml"]["home"] + 0.02, dr + 0.02, SOC["ml"]["away"] + 0.02])
     return [{"home": SOC["home"], "away": SOC["away"], "start": SOC_START / 1000,
              "ml": {s: (p, am(min(0.95, p + 0.02))) for s, p in SOC["ml"].items()},
-             "draw": (1 - sum(SOC["ml"].values()), am(min(0.95, 1 - sum(SOC["ml"].values()) + 0.02))),   # (12-8: the draw slips)
+             "draw": (min(w[1] for w in ways), am(min(0.95, dr + 0.02))),   # (12-8: the draw slips)
+             "nowin": {"home": 1 - max(w[0] for w in ways), "away": 1 - max(w[2] for w in ways)},
              "goals": {**{ln: two(p) for ln, p in SOC["goals"].items()}, 3.5: two(SOC["goals35"])},
              "corners": {k: two(p) for k, p in SOC["corners"].items()},
              "spread": {-1.5: {"home": (SOC["spr15"], am(SOC["spr15"] + 0.02)), "away": (1 - SOC["spr15"], am(min(0.95, 1.02 - SOC["spr15"])))}},

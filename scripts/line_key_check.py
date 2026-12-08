@@ -61,6 +61,8 @@ ok(G.cands("h1ml", "SAS", "DAL", 0, "over") == [(("h1ml", "SAS", 0.0), True), ((
    "a two-way first-half moneyline: its own team's, or the other team's No")
 ok(G.cands("h1win", "SAS", "DAL", 0, "over") == [(("h1win", "SAS", 0.0), True)] and G.cands("q1win", "SAS", "DAL", 0, "over") == [(("q1win", "SAS", 0.0), True)],
    "a three-way 1H / 1Q winner: its own team's Yes alone")
+ok(G.cands("h1win", "SAS", "DAL", 0, "under") == [] and G.cands("q1win", "SAS", "DAL", 0, "under") == [],
+   "a three-way winner's No side: nothing (never the Yes price)")
 ok(G.cands("q1cover", "DAL", "SAS", 2.5, "over") == [(("q1cover", "SAS", 2.5), False)] and G.cands("q1tot", None, None, 57.5, "under") == [(("q1over", None, 57.5), False)],
    "1Q: \"DAL +2.5\" is SAS -2.5's No, an Under the total's No")
 mk = {(3, "spread", None, -2.5): {"home": (0.52, -108), "away": (0.48, 100)}, (3, "total", None, 57.5): {"over": (0.5, -110), "under": (0.5, -110)},
