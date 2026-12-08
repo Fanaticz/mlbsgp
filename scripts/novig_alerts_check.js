@@ -82,7 +82,11 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   const legsOf = r => { const d = A.embed(A.settings({}), 'nfl', row(r)).description.split('\n'); return d.slice(2, d.indexOf('───────────────')); };
   assert.deepStrictEqual(legsOf({ player: 'Jaylen Warren', label: 'Rudolph 16+ CMP · 3+ REC · U60.5 YDS' }), ['**16+** │ Rudolph Completions', '**3+** │ Warren Receptions', '**Under 60.5** │ Warren Receiving Yards']);
   assert.deepStrictEqual(legsOf({ player: 'Trae Young', label: '15+ points · double-double' }), ['**15+** │ Trae Young Points', '▸ Trae Young double-double']);
-  assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['▸ TA&M wins by over 3.5', '▸ Under 150.5']);
+  // game lines: the number first, then what it is on (Max, 12-8: "The 2 lines are very confusing")
+  assert.deepStrictEqual(legsOf({ player: 'TA&M @ TCU', label: 'TA&M wins by over 3.5 · Under 150.5' }), ['**-3.5** │ TA&M Spread', '**Under 150.5** │ Game Total']);
+  assert.deepStrictEqual(legsOf({ player: 'ALST @ OU', label: 'OU team total Under 80.5 · Under 135.5' }), ['**Under 80.5** │ OU Team Total', '**Under 135.5** │ Game Total']);
+  assert.deepStrictEqual(legsOf({ player: 'PIT @ BAL', label: 'PIT -3.5 · BAL +3.5 1H · Ohio State moneyline · DAL 1H Over 54.5 · 1H Under 20.5' }),
+    ['**-3.5** │ PIT Spread', '**+3.5** │ BAL Spread (1H)', '**ML** │ Ohio State to Win', '**Over 54.5** │ DAL Team Total (1H)', '**Under 20.5** │ Game Total (1H)']);
   // the QK line stops at 1 unit and does not say so (Max, 11-30)
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 1.48 })).description.includes(' · 🎯 QK 1.00u\n'));
   assert.ok(A.embed(A.settings({}), 'nba', row({ qk: 0.99 })).description.includes(' · 🎯 QK 0.99u\n'));

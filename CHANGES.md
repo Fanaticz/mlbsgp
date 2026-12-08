@@ -60,6 +60,10 @@ slip**, drawn fresh for each post.
   they are; the message's text keeps "GSW @ NOP" for the grading bot). The price reads "+475 (5.75)", the Odds box
   is gone, and the four boxes (EV, QK, Bet down to, Fair) sit two to a row. The picture has no game-time-decision
   note. The game's time goes to a line of its own when it doesn't fit beside the teams.
+- Then (Max, 12-8, of a CBB slip in the channel whose legs read "OU team total Under 80.5" and "Under 135.5": "The 2
+  lines are very confusing"): game-line legs take the slip's shape too, the number first (new `gameLeg()`):
+  "Under 80.5 │ OU Team Total", "Under 135.5 │ Game Total", "-3.5 │ PIT Spread" (also "TA&M wins by over 3.5"),
+  "ML │ Ohio State to Win", a first half "(1H)". Player props are as they were. Checked by `novig_alerts_check.js`.
 
 **Checked:** `node scripts/novig_alerts_check.js` passes. It covers the text lines (logos, one player, a QB stack
 with an Under, a double-double, a game-lines slip) and the picture path: multipart body, `attachment://slip.png`,
