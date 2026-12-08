@@ -1214,7 +1214,7 @@ def nfl_candidates(markets, by, a):
         ctx[p["athlete_id"]] = (p, main, starts)
         for x, y in NFL_PAIRS:
             r = nfl_r(p, x, y)
-            if x not in main or y not in main or r is None or abs(r) < a.min_r:
+            if x not in main or y not in main or r is None or abs(r) < (min(a.min_r, INT_MIN_R) if "int" in (x, y) else a.min_r):
                 continue
             # A pair that goes against itself (passing TDs and interceptions, -0.19) is asked one Over and the
             # other Under, both ways, at |r|: Unders, so only with them on.
@@ -1337,6 +1337,7 @@ STACK_AGAINST = (("att", "car"), ("pyds", "ryds"))
 # and Under + Under, from VERSUS_MIN_R, under the boards' usual floor, as the interceptions are.
 STACK_VERSUS = (("ptd", "att"), ("pyds", "att"))
 VERSUS_MIN_R = rules.get(None, "nfl", "versus_r")   # 0.15
+INT_MIN_R = rules.get(None, "nfl", "int_r")   # 0.15: a QB's interceptions with his other props, as every book asks them (builds.INT_MIN_R)
 
 
 def versus_r(S, qs, os_, at=None):
