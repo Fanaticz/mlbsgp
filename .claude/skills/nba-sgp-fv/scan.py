@@ -2221,13 +2221,16 @@ SOCCER_GOAL_P = (0.05, 0.95)   # a leg outside this is all but certain one way: 
 def soccer_sharp(game, side, spec, line):
     """Pinnacle's (fair chance, American price or None) on one leg at this line, or None where it
     doesn't price it. side: {"fav": "home" / "away", "dog": ...}. A favourite not to win is one less
-    his 3-way chance (Pinnacle has no price of its own on it)."""
+    his 3-way chance (Pinnacle has no price of its own on it), devigged worst case: one less the highest
+    of the four devigs' shares for him (pinnacle.board's "nowin"), never above one less his "ml" share."""
     kind, who, way, _ = spec
     s = side.get(who)
     if kind == "ml":
         p = game["ml"].get(s)
-        return None if not p else p if way == "yes" else (1 - p[0], None)
-    if kind == "dr":   # Pinnacle's own draw price, devigged with the two sides' (pinnacle.board)
+        if not p or way == "yes":
+            return p or None
+        return (min(1 - p[0], (game.get("nowin") or {}).get(s, 1.0)), None)
+    if kind == "dr":   # Pinnacle's own draw price, devigged worst case with the two sides' (pinnacle.board)
         return game.get("draw") if way == "yes" else None
     if kind == "spr":   # the side wins by more than the line: home -1.5, or the away side's -1.5 (home +1.5)
         k = -line if s == "home" else line
@@ -2265,7 +2268,9 @@ def soccer_goal_slips(game, fside, find, own=None):
                     continue
                 sh = soccer_sharp(game, side, spec, line)
                 sharp = bool(sh)
-                if not sh and own:
+                # A corners leg is Pinnacle's or is not asked, here as on the corners slips ("never Novig's own
+                # book", Max, 11-20: soccer_candidates): the book's own price fills in a goals leg only.
+                if not sh and own and spec[0] not in ("crn", "ctot"):
                     p = own(h, spec)
                     sh = (p, None) if p is not None else None
                 if sh and SOCCER_GOAL_P[0] <= sh[0] <= SOCCER_GOAL_P[1]:
@@ -2292,7 +2297,10 @@ def soccer_goal_slips(game, fside, find, own=None):
             continue
         ps, n = [x[3][0] for x in legs], len(specs)
         R = [[1.0 if i == k else rs[(min(i, k), max(i, k))] for k in range(n)] for i in range(n)]
-        j = (price.tri_joint(ps, R) if n == 3 else price.quad_joint(ps, R)) * scale
+        # The scale never lifts the joint (12-8 review): it is fitted on the same matches it is checked on, and above 1
+        # (1.10 to 1.14 at 60%+ favourites, on 62 to 183 matches a line combination, about 1.7 standard errors from
+        # 1) it is a straight boost to fair value, part of it only undoing the r's shrinkage. Below 1 it still applies.
+        j = (price.tri_joint(ps, R) if n == 3 else price.quad_joint(ps, R)) * min(scale, 1.0)
         out.append((shape, legs, [rs[k] for k in sorted(rs)], j))
     return out
 

@@ -105,6 +105,14 @@ ok(all(c["legs"][1]["line"] not in (5.5,) for c in low if c["legs"][1]["stat"] =
 ok(all(0.15 <= L["p"] <= 0.85 and L["width"] <= 0.04 + 1e-9 for c in low for L in c["legs"]), "every leg inside the band, off a tight book")
 ok(all(abs(c["legs"][0]["p"] - 0.5) < 0.02 and c["kind"] == "saves" and c["legs"][0]["stat"] == "sv" for c in low),
    "the saves leg is Novig's devigged price at his main line")
+# his shots market in another game a day earlier (a home-and-home, a back-to-back): the ladder is that game's, so no slip
+DAY = 86400000
+moved = [dict(SOG[0], eventId="ev-0", startsTs=START - DAY), SOG[1]]
+ok(not [c for c in scan.nhl_saves_candidates(moved, D, argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+        if c["legs"][1]["stat"] == "sog"], "the opposing skater's shots in another game a day earlier: no saves + shots slip")
+both = moved + [SOG[0]]   # his shots open for both games: the ladder is the sooner game's, not the goalie's
+ok(not [c for c in scan.nhl_saves_candidates(both, D, argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+        if c["legs"][1]["stat"] == "sog"], "his shots open for two games: the sooner one's ladder is not paired with the later game's goalie")
 ok(all(abs(c["j"] - scan.sgp.joint(c["r"], c["legs"][0]["p"], c["legs"][1]["p"])) < 1e-9 for c in low), "the joint is the copula at the r")
 
 # ProphetX: the same slips on its markets for the game
@@ -134,6 +142,16 @@ u = next((c for c in px if c["legs"][0]["side"] == "under" and c["legs"][1]["sta
     or next((c for c in px if c["legs"][0]["side"] == "under"), None)
 ok(u is not None and u["legs"][0]["market"] == 1 and u["legs"][0]["outcome"] == X.UNDER and u["legs"][0]["id"] == "1-u"
    and u["legs"][0]["qline"] == 24.5 and u["event"] == 77, "ProphetX: the saves Under is its outcome 13 at 24.5, on its event")
+# a home-and-home: ProphetX has the same two teams again a day later, and a day earlier. The slip stays on Novig's game.
+one = X._NHLD["games"][0]
+X._NHLD["games"] = [[START - DAY, 76] + one[2:], one, [START + DAY, 78] + one[2:]]
+json.load = lambda f, *a_, **k: D if getattr(f, "name", "") == scan.NHL_DATA else real_load(f, *a_, **k)
+hh = X.px_nhl_saves_candidates(argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+X._NHLD["games"] = [[START + DAY, 78] + one[2:]]
+off = X.px_nhl_saves_candidates(argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+json.load = real_load
+ok(len(hh) == len(px) and all(c["event"] == 77 for c in hh), "ProphetX: the same two teams a day apart: every slip on the game that starts with Novig's")
+ok(not off, "ProphetX: only the other day's game of the two teams: no slip")
 ok(all(L["nv"].startswith("o") and L["src"] == "novig" for c in px for L in c["legs"]), "ProphetX: every leg at Novig's fair value")
 ok(all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in px), "ProphetX: the key is its line ids")
 

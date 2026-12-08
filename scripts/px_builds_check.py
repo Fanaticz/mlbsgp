@@ -121,6 +121,37 @@ tt = G.get("h1tt") or {}
 ok(list(tt) == [("MIN", 10.5)] and (tt[("MIN", 10.5)]["bid"], tt[("MIN", 10.5)]["ask"]) == (0.48, 0.50), "a team's first-half points: (team, line)")
 ok(not any(k in G for k in ("h1win", "ftd")), "the two-way half moneyline and First Team to Score are not read")
 
+# (b2) the two-way first-half moneyline (the NBA's h1ml): a market with a third outcome (a tie) is three-way, not read
+h1 = lambda *more: [[NOW + 3600e3, 77, {21: "ATL", 22: "BOS"}, {}, [  # noqa: E731
+    {"id": 30, "subType": "first_half_moneyline", "name": "First Half Moneyline", "status": "active",
+     "outcomes": [line_of(4, 0, "h1-atl", competitorId=21), line_of(5, 0, "h1-bos", competitorId=22), *more]},
+    {"id": 31, "subType": "moneyline", "name": "Moneyline", "status": "active",
+     "outcomes": [line_of(4, 0, "ml-atl", competitorId=21), line_of(5, 0, "ml-bos", competitorId=22)]}]]]
+subs = {"first_half_moneyline": "h1ml", "moneyline": "win"}
+two_way = X.px_nfl_games(A(), lambda before: h1(), subs)["77"]
+ok(sorted(r["team"] for r in two_way.get("h1ml") or []) == ["ATL", "BOS"], "a first-half moneyline of two outcomes: a row a team")
+for what, third in (("a tie outcome with no team", line_of(6, 0, "h1-tie")), ("a third outcome under another id", line_of(6, 0, "h1-tie", competitorId=99))):
+    three = X.px_nfl_games(A(), lambda before: h1(third), subs)["77"]
+    ok("h1ml" not in three and len(three.get("win") or []) == 2, f"a first-half moneyline with {what}: not read (the game's moneyline still is)")
+
+# (b3) a refused read (SystemExit, as _pget raises) inside a build is that build's slips missing, not the pass ending
+import argparse  # noqa: E402
+
+
+def refused(b):
+    raise SystemExit("ProphetX's /events answered 403.")
+
+
+for name in ("candidates", "stock_candidates", "nbaline_candidates", "nbagame_candidates"):
+    setattr(X.kal, name, refused)
+ns = argparse.Namespace(before=None, max_spread=0.04, hi=0.9, leg_min=0.1, min_r=0.1, no_nest=False, max_fair=0, pts_floor=0,
+                        pts_floor_line=0, unders=False)
+try:
+    soft = (X.px_build_candidates(ns), X.game_candidates(ns))
+except SystemExit:
+    soft = None
+ok(soft == ([], []), "a refused read in the shared builds or the game lines: no slips from them, the pass goes on")
+
 # (c)
 ok(not nba_builds.CANT["prophetx"], "ProphetX builds every NBA build (nba_builds.CANT)")
 ok(set(X.PX_BUILDS) | {"pts3", "pairs", "combined", "mates", "game", "astpts"} == set(nba_builds.IDS), "ProphetX's own builds and the shared ones cover every build")

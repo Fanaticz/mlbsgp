@@ -147,5 +147,76 @@ ok("fnc" not in {s for s, *_ in scan.soccer_goal_slips(game, "away", find2)}, "a
 crn["dog"] = []
 ok(not {"fnc", "fnc_u25"} & {s for s, *_ in scan.soccer_goal_slips(game, "away", find2)}, "no underdog corners line on the book: no corners slip of his")
 
+
+# 8. The 12-8 review. (a) The draw and the favourite not to win are devigged worst case (pinnacle.board, soccer_sharp).
+imp = pinnacle.implied
+q = [imp(-162), imp(321), imp(460)]   # Arsenal v Bournemouth
+ways = sgp.devig_shares(q)
+ok(len(ways) == 4 and all(abs(sum(w) - 1) < 1e-6 for w in ways) and abs(ways[0][0] - q[0] / sum(q)) < 1e-12,
+   "devig_shares: four devigs of the three prices, each summing to 1, the first the proportional share")
+for a_, b_ in ((0.55, 0.50), (0.90, 0.15), (0.30, 0.72)):
+    w = sgp.devig_shares([a_, b_])
+    ok(max(abs(min(x[i] for x in w) - sgp.devig_worst(a_, b_)[i]) for i in (0, 1)) < 1e-12, f"devig_shares on two sides ({a_}, {b_}) is devig_worst")
+
+
+def get3(path):
+    if "/matchups?" in path:
+        return [{"id": 1, "type": "matchup", "league": {"id": 77}, "startTime": "2026-12-12T15:00:00Z",
+                 "participants": [{"alignment": "home", "name": "Arsenal"}, {"alignment": "away", "name": "Bournemouth"}]}]
+    return [{"matchupId": 1, "period": 0, "type": "moneyline", "prices": [{"designation": "home", "price": -162},
+            {"designation": "draw", "price": 321}, {"designation": "away", "price": 460}]}]
+
+
+pinnacle.get = get3
+bd3 = pinnacle.board()
+ok(len(bd3) == 1, "pinnacle.board reads the stand-in match")
+g3 = bd3[0]
+fav3 = {"fav": "home", "dog": "away"}
+nw = scan.soccer_sharp(g3, fav3, ("ml", "fav", "no", 0.0), 0.0)[0]
+dr = scan.soccer_sharp(g3, fav3, ("dr", None, "yes", 0.0), 0.0)[0]
+fw = scan.soccer_sharp(g3, fav3, ("ml", "fav", "yes", 0.0), 0.0)[0]
+ok(abs(nw - 0.3926) < 5e-4 and 1 - q[0] < nw < 1 - q[0] / sum(q) - 0.005,
+   f"-162 / +321 / +460: not to win {nw:.4f} (proportional {1 - q[0] / sum(q):.4f}, at the price {1 - q[0]:.4f})")
+ok(abs(dr - 0.2252) < 5e-4 and dr < q[1] / sum(q) - 0.003, f"the draw {dr:.4f} (proportional {q[1] / sum(q):.4f})")
+ok(abs(fw - q[0] / sum(q)) < 1e-12 and fw + nw < 1, f"the favourite to win is as before ({fw:.4f}): no more generous, and win + not to win under 1")
+ok(all(abs(1 - max(w[0] for w in ways) - nw) < 1e-12 and w[1] >= dr - 1e-12 for w in ways), "each is the least any of the four devigs gives")
+ok(scan.soccer_sharp(dict(g3, nowin=None), fav3, ("ml", "fav", "no", 0.0), 0.0)[0] == 1 - fw, "a game with no worst-case read: one less his win, never more")
+
+# (b) The three- and four-leg scale never lifts the joint: above 1 it is held at 1, below 1 it applies.
+scan.SOCCER_G = json.load(open(scan.SOCCER_GOALS))
+crn["dog"] = [(4.5, "CD")]
+bd = next(x for x in scan.SOCCER_G["by_fav"] if x["fav"] == [0.0, 0.5])
+
+
+def multi(shape, scale):
+    bd["check"][shape]["scale"] = scale
+    legs, r, j = {s: (lg_, r_, j_) for s, lg_, r_, j_ in scan.soccer_goal_slips(game, "away", find2)}[shape]
+    ps, n = [x[3][0] for x in legs], len(legs)
+    rs = {k: bd["r"][v] for k, v in scan.SOCCER_GOAL_MULTI[shape][1].items()}
+    R = [[1.0 if i == k else rs[(min(i, k), max(i, k))] for k in range(n)] for i in range(n)]
+    return j, (scan.price.tri_joint(ps, R) if n == 3 else scan.price.quad_joint(ps, R))
+
+
+j_hi, base = multi("fnc_u25", 1.143)
+j_lo, _ = multi("fnc_u25", 0.9)
+ok(abs(j_hi - base) < 1e-12, f"a scale of 1.143 is held at 1: the joint is the copula's ({j_hi:.4f}, not {base * 1.143:.4f})")
+ok(abs(j_lo - base * 0.9) < 1e-12, "a scale of 0.9 still applies")
+j3, base3 = multi("dr_u25_fo", 1.107)
+ok(abs(j3 - base3) < 1e-12, "the same on a three-leg slip")
+ok(any((b.get("check") or {}).get(k, {}).get("scale", 0) > 1 for b in G["by_fav"] for k in scan.SOCCER_GOAL_MULTI),
+   "(the file has scales above 1 today, so the hold is in use)")
+
+# (c) A corners leg is Pinnacle's or is not asked: the book's own price never fills one in (Max, 11-20), a goals leg's still does.
+gc = dict(game, corners={}, ctot={})
+tight = lambda h, spec: 0.5   # noqa: E731  the book's own book is tight on every leg
+got_c = {s: legs for s, legs, *_ in scan.soccer_goal_slips(gc, "away", find2, own=tight)}
+ok(not [s for s, legs in got_c.items() if any(x[0][0] in ("crn", "ctot") for x in legs)],
+   "Pinnacle has no corners on the match: no slip with a corners leg, though the book's own corners book is tight")
+ok("h05_o25" in got_c and not got_c["h05_o25"][0][4], "a goals leg Pinnacle doesn't price (1H Over 0.5) still takes the book's own")
+gc = dict(game, ctot={})
+got_c = {s for s, *_ in scan.soccer_goal_slips(gc, "away", find2, own=tight)}
+ok(not {"fo_to", "fu_tu", "do_to", "du_tu"} & got_c and "fnc" in got_c,
+   "Pinnacle has the teams' corners but no total: the total-corners slips are not asked, not to win + corners is")
+
 print("PASS" if not fails else f"FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)

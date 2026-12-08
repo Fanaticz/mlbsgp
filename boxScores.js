@@ -28,9 +28,15 @@ const CANON = {
   car: 'car', carries: 'car', ryds: 'ryds', 'rush yards': 'ryds', rec: 'rec', receptions: 'rec', yds: 'yds', 'rec yards': 'yds',
   rry: 'rry', 'rush + rec yards': 'rry', td: 'td', TD: 'td', g: 'g', goals: 'g', sog: 'sog', 'shots on goal': 'sog',
   tt: 'tt', 'team total': 'tt', tot: 'tot', total: 'tot', cover: 'cover', spread: 'cover', ml: 'ml', win: 'ml', moneyline: 'ml',
-  h1cover: 'h1cover', h1over: 'h1tot', h1tot: 'h1tot', h1win: 'h1ml', h1ml: 'h1ml', h1tt: 'h1tt' };
+  h1cover: 'h1cover', h1over: 'h1tot', h1tot: 'h1tot', h1win: 'h1ml', h1ml: 'h1ml', h1tt: 'h1tt',
+  q1win: 'q1win', q1cover: 'q1cover', q1over: 'q1tot', q1tot: 'q1tot' };
 const canon = s => CANON[s] || CANON[String(s || '').toLowerCase()] || null;
-const GAME = new Set(['tt', 'tot', 'cover', 'ml', 'h1cover', 'h1tot', 'h1ml', 'h1tt']);
+const GAME = new Set(['tt', 'tot', 'cover', 'ml', 'h1cover', 'h1tot', 'h1ml', 'h1tt', 'q1win', 'q1cover', 'q1tot']);
+// A first-half winner that is three-way: a tied half loses (12-8 review: it was read as the two-way moneyline, where a
+// tie is no result, so the slip was void and not lost). "h1win" is both books' name: Novig's two-way first-half
+// moneyline on the NFL boards and Kalshi's three-way winner (KXNBA1H, KXNFL1H). The three-way one is told by its
+// Kalshi ticker, or by its words ("SAS wins 1H"; the two-way leg reads "SAS 1H moneyline").
+const tieLoses = L => String(L.stat || '').toLowerCase() === 'h1win' && (/^KX[A-Z0-9]*1H-/i.test(String(L.id || '')) || /\bwins 1H\b/i.test(String(L.text || '')));
 // a player's number for a stat (s: the line normalized by readGame)
 const SUMS = { pts: ['pts'], reb: ['reb'], ast: ['ast'], tpm: ['tpm'], pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'],
   stl: ['stl'], blk: ['blk'], stk: ['stl', 'blk'], att: ['att'], cmp: ['cmp'], pyds: ['pyds'], ptd: ['ptd'], car: ['car'], ryds: ['ryds'], rec: ['rec'],
@@ -53,6 +59,8 @@ async function readGame(lg, ev) {
   const comp = ev.competitions && ev.competitions[0], teams = ((comp && comp.competitors) || []).map(teamOf);
   const half = lg === 'cbb' ? 1 : lg === 'nhl' ? 1 : 2;   // first half: two quarters, a college half, a hockey first period
   for (const t of teams) t.h1 = t.periods.length >= half ? t.periods.slice(0, half).reduce((a, b) => a + b, 0) : null;
+  // the first quarter, where the game has quarters (college basketball plays halves, hockey periods: none)
+  for (const t of teams) t.q1 = !['cbb', 'nhl'].includes(lg) && t.periods.length >= 1 && Number.isFinite(t.periods[0]) ? t.periods[0] : null;
   const players = new Map();
   let sm = null;
   try { sm = await get(`${BASE}${SPORT[lg]}/summary?event=${ev.id}`); } catch (_) { /* the scores alone */ }
@@ -97,9 +105,9 @@ const etDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yo
 // "NYG team total Under 19.5", "Lens win"), else off its team or who and its line.
 function legTeam(L) {
   const t = String(L.text || '').trim().replace(/^1H\s+/i, '');
-  let m = t.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)(?:\s+1H)?(?:\s+spread)?$/i);
+  let m = t.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)(?:\s+1[HQ])?(?:\s+spread)?$/i);
   if (m) return { team: m[1], line: Number(m[2]), fromText: true };
-  m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|win|ML)\b/i) || t.match(/^(.+?)\s+team total\b/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
+  m = t.match(/^(.+?)\s+(?:1H\s+)?(?:moneyline|wins?|ML)\b/i) || t.match(/^(.+?)\s+team total\b/i) || t.match(/^(.+?)\s+(?:U|O)\s+\d/);
   if (m) return { team: m[1], line: Number(L.line), fromText: false };
   return { team: L.team || L.who || null, line: Number(L.line), fromText: false };
 }
@@ -164,27 +172,32 @@ async function got(lg, slip) {
       return Object.assign(ou(v, L), { min });
     }
     // a first half's leg filed under the full game's stat, its text saying so ("1H PFW -6.5" as a spread): the half
-    const h1 = st.startsWith('h1') || /^1H\s/i.test(String(L.text || '')), base = st.startsWith('h1') ? st.slice(2) : st;
+    // per: the leg's period ('h1', 'q1') or none; pts: a team's points in it (NaN where ESPN gave no line score for it)
+    const per = st.startsWith('q1') ? 'q1' : st.startsWith('h1') || /^1H\s/i.test(String(L.text || '')) ? 'h1' : null;
+    const h1 = !!per, base = /^(h1|q1)/.test(st) ? st.slice(2) : st;
+    const pts = t => (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score);
     if (base === 'tot') {
       const g = gameOfTotal(games, L.text, slip.player) || null;
       if (!g) return g === null && gameOf ? total(gameOf) : undefined;
       return total(g);
-      function total(gm) { const v = gm.teams.reduce((a, t) => a + (h1 ? t.h1 : t.score), 0); return ou(v, L); }
+      function total(gm) { const v = gm.teams.reduce((a, t) => a + pts(t), 0); return ou(v, L); }
     }
     const lt = legTeam(L), hit = lt.team && findTeam(games, lt.team);
     if (!hit) return undefined;
     gameOf = gameOf || hit.g;
-    const me = h1 ? hit.t.h1 : hit.t.score, them = h1 ? hit.o.h1 : hit.o.score;
+    const me = pts(hit.t), them = pts(hit.o);
     if (!Number.isFinite(me) || !Number.isFinite(them)) return { v: null, hit: null };
     if (base === 'tt') return ou(me, L);
     const margin = me - them;
+    // a three-way winner (a quarter's, Kalshi's first half): a tie loses. Its No wins on a tie.
+    if (base === 'win' || (base === 'ml' && h1 && tieLoses(L))) return { v: margin, hit: L.yes === false ? margin <= 0 : margin > 0 };
     if (base === 'ml') return { v: margin, hit: margin === 0 ? null : margin > 0 };
     // a spread: the team's margin with its line; the line off the text where the text says it (side is then the text's)
     const line = lt.fromText ? lt.line : Number(L.line), m = margin + line;
     return { v: margin, hit: m === 0 ? null : lt.fromText || L.side !== 'under' ? m > 0 : m < 0, push: m === 0 || undefined };
   });
   // a total read before the slip's game was known: once more
-  out.forEach((g, i) => { if (g === undefined && gameOf && ['tot', 'h1tot'].includes(canon(legs[i].stat))) { const h1 = canon(legs[i].stat) === 'h1tot'; out[i] = ou(gameOf.teams.reduce((a, t) => a + (h1 ? t.h1 : t.score), 0), legs[i]); } });
+  out.forEach((g, i) => { if (g === undefined && gameOf && ['tot', 'h1tot', 'q1tot'].includes(canon(legs[i].stat))) { const per = { h1tot: 'h1', q1tot: 'q1' }[canon(legs[i].stat)]; out[i] = ou(gameOf.teams.reduce((a, t) => a + (per ? (Number.isFinite(t[per]) ? t[per] : NaN) : t.score), 0), legs[i]); } });
   if (out.some(g => g === undefined)) { if (!done) return { wait: true }; }
   if (out.every(g => g === undefined || g === null)) return { wait: !done, why: 'no leg found in a final game' };
   if (out.some(g => g && g.dnp)) return { got: out.map(g => g || null), dnp: true };

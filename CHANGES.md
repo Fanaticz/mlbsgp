@@ -1,5 +1,53 @@
 # Changes
 
+## 2026-12-08 session (a review of the day's new builds: seven fixes)
+
+(Max, 12-8: "check their new builds.") Two read-only reviews went through Assists vs points, the NBA 1Q / 1H
+winners, ProphetX's NBA builds and NFL 1Q / 1H, NHL saves, and the soccer goals slips with the ProphetX board. No
+wrong side and no wrong r sign was found. These were:
+
+- **Soccer: "not to win" and the draw devigged worst case.** They took the proportional share of Pinnacle's three
+  prices, the most a devig gives. `sgp.devig_shares` runs `devig_worst`'s four devigs on any number of outcomes;
+  `pinnacle.board` keeps the draw's lowest share and `nowin` (one less the side's highest share);
+  `scan.soccer_sharp` takes the lesser. Arsenal -162 / +321 / +460: not to win 0.402 to 0.393, the draw 0.230 to
+  0.225. The favourite to win, and his band, are as before. On all three books.
+- **Soccer: the three- and four-leg scale is held at 1** (`scan.soccer_goal_slips`). It was 1.11 to 1.14 for a 60%+
+  favourite, fitted on 62 to 183 matches a line combination with no holdout: a straight lift to the fair value. A
+  scale under 1 still applies. A 70%+ favourite's `fnc_u25` at legs 0.26 / 0.45 / 0.50 / 0.50: +1266 to +1461.
+- **Soccer: a corners leg is Pinnacle's only** in the goals slips too (`soccer_goal_slips`' `pick`): Novig's own
+  book no longer fills in a `crn` or `ctot` leg Pinnacle doesn't list. Goals legs still take it.
+- **NHL saves on ProphetX: the game is the one that starts with Novig's** (`scan_prophetx.px_nhl_saves_candidates`,
+  within `SAME_GAME_S`). It was the two teams' last game in the window, so a home-and-home could cross. (The Novig
+  saves + shots pair, which could cross games, was taken off the board by the other session today; the check keeps
+  the case.)
+- **ProphetX's 1H moneyline** (`scan_prophetx.px_nfl_games`): read only with exactly two outcomes. A market with a
+  third, a tie, passed as two-way.
+- **ProphetX NBA pass** (`px_build_candidates`, `game_candidates`): a refused events list (`SystemExit`) is one
+  line on stderr and no slips from that part, not the end of the pass.
+- **Grading** (`boxScores.js`): Kalshi's three-way first-half winner loses on a tied half (`tieLoses`: told by its
+  ticker or "wins 1H"; Novig's two-way `h1win` is as before). First-quarter legs (`q1win`, `q1cover`, `q1tot`) are
+  graded off the first period's line score. A period ESPN gave no score for is no result, not 0.
+  `game_lines.cands` gives nothing for the No of a three-way winner (it gave the Yes price; no caller asked).
+
+Left for Max: Assists vs points prices at the low r it picks players for; the period winners use the pooled r
+(about 2% generous in the 4 to 8 spread band); a favourite under 40% has the -1.5 + Over slips about 11% generous;
+whether ProphetX's 1H moneyline pays back on a tie is not known.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (5,528 slips; 7 changed, each "Arsenal not to win", p 0.53 to 0.5299),
+`rules_check.py`, `slip_rank_check.py`, `soccer_goals_check.py`, `nhl_saves_check.py`, `nhl_tonight_check.py`,
+`px_builds_check.py`, `px_partner_check.py`, `px_list_check.py`, `nba_q1_check.py`, `nba_astpts_check.py`,
+`cbb_lines_check.py`, `line_key_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `book_lists_check.py`,
+`kalshi_shard_check.py`, `books_ladder_check.py`, `books_cache_check.py`, `requote_price_only_check.py`,
+`nba_feed_check.py`, `nba_unders_check.py`, `poly_held_check.py`, `nfl_q1_check.py`, `nfl_versus_check.py`;
+`box_stack_check.js` (11 new cases), `soccer_compare_e2e.js`, `line_key_check.js`, `bet_books_e2e.js`,
+`paper_check.js`, `poly_grade_check.js`, `pikkit_sync_check.js`, `kalshi_group_e2e.js`, `kalshi_group_check.js`,
+`poly_adopt_e2e.js`, `fetch_pm_check.js`, `leg_refresh_e2e.js`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`novig_alerts_check.js`, `nfl_compare_e2e.js`. All pass. Each fix has a case in its area's check.
+
+**Not checked:** no live book or ESPN. That ProphetX's real 1H moneyline lists exactly two outcomes: if it carries
+an idle third, those legs stop being read. The stored text and ids of Kalshi's NFL and Polymarket's first-half
+winner legs: Polymarket's loses on a tie only if its text says "wins 1H".
 ## 2026-12-08 session (NHL goalie saves: each game line at its main line only)
 
 (Max, 12-8: "Saves + gameline. Just do ML, main spreads and main O/U", then "And teamtotal I guess".)

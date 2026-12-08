@@ -159,7 +159,8 @@ def cands(stat, team, other, line, side):
     game's other team, line Novig's ("SAS -8.5": -8.5). A spread is listed by the team laying points, so "DAL +8.5"
     is "SAS -8.5"'s No; a moneyline is tried both ways round. h1 or q1 in front: the first half's or quarter's. A
     first-half moneyline (h1ml) is the two-way one (a tie is no bet); a three-way winner (h1win, q1win: a tie loses)
-    is only its own team's Yes, never the other team's No. [] where no exchange lists it."""
+    is only its own team's Yes, never the other team's No, and its own No is not read (side "under": []: it was the
+    Yes price whatever the side). [] where no exchange lists it."""
     h1 = stat[:2] if stat[:2] in PERIOD else ""
     s = stat[len(h1):]
     if s == "tt" and not h1:
@@ -172,7 +173,7 @@ def cands(stat, team, other, line, side):
         k = "win" if not h1 else "h1ml"
         return [((k, team, 0.0), True), ((k, other, 0.0), False)]
     if s == "win" and h1:
-        return [((stat, team, 0.0), True)]
+        return [((stat, team, 0.0), True)] if side != "under" else []
     return []
 
 

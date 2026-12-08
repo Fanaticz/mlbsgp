@@ -707,7 +707,8 @@ def px_build_candidates(a):
                           tri_pts=r("tri_pts"), tri_r=r("tri_r"), stock_r=r("stock_r"), per=r("per"), line_r=r("line_r"))
         try:
             cs, _ = build(b)
-        except Exception as e:  # noqa: BLE001  one build missing is its slips missing, not the board
+        # SystemExit too: a refused read (_pget) ends the run otherwise, and the props already built with it
+        except (SystemExit, Exception) as e:  # noqa: BLE001  one build missing is its slips missing, not the board
             print(f"ProphetX's {lg} builds were not made ({type(e).__name__}: {e})", file=sys.stderr)
             continue
         for c in cs:
@@ -890,13 +891,15 @@ def px_nhl_saves_candidates(a):
     for starts, eid, teams, names, ms in px_nhl(a.before):
         code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
         full = {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}
-        games[frozenset(code.values())] = (eid, code, full, ms)
+        games.setdefault(frozenset(code.values()), []).append((starts, eid, code, full, ms))
     out = []
     for c in novig_rows:
-        g = games.get(frozenset(c.get("teams") or ()))
+        # the same two teams AND the same start: a home-and-home inside the window is two games of one pair of teams
+        g = next((g for g in games.get(frozenset(c.get("teams") or ()), [])
+                  if c.get("starts") and abs(g[0] - c["starts"]) <= kal.SAME_GAME_S * 1000), None)
         if not g or c["legs"][1]["stat"] not in PX_SAVES_WITH:
             continue
-        eid, code, full, ms = g
+        _, eid, code, full, ms = g
         legs = [_px_line_leg(dict(L, who=novig.norm(c["player"])) if L["stat"] == "sv" else L, ms, code, full) for L in c["legs"]]
         if None in legs:
             continue
@@ -991,7 +994,9 @@ def px_nfl_games(a, read=None, sub=None):
                 continue
             if kind in ("win", "h1ml"):   # a two-way winner: the game's, or the NBA's first half (a tie no bet; line_key.json)
                 oc = [o for o in m.get("outcomes") or [] if o.get("competitorId") in teams]
-                if len(oc) == 2:
+                # The first half can be tied: a market with a third outcome (a tie, a draw) is three-way, and its two
+                # team sides are not each other's No. Only a market of two outcomes in all is the two-way one.
+                if len(oc) == 2 and (kind != "h1ml" or len(m.get("outcomes") or []) == 2):
                     for y, n in (oc, oc[::-1]):
                         bid, ask = _two(m.get("selections"), y["id"], n["id"])
                         g.setdefault(kind, []).append({"line": 0.0, "ticker": _tick(eid, m["id"], y, n), "event": str(eid),
@@ -1464,7 +1469,8 @@ def game_candidates(a, cap=None):
     b = ap_.Namespace(before=a.before, max_spread=a.max_spread, max=cap or GAME_MAX)   # cap: a refresh looks past the pass's cut
     try:
         cs, _ = kal.nbagame_candidates(b)
-    except Exception as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
+    # SystemExit too: a refused events list (_pget) ends the pass otherwise, and the prop slips already built with it
+    except (SystemExit, Exception) as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
         print(f"ProphetX's NBA game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
         return []
     out = []
