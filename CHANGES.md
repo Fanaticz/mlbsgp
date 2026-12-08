@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-12-08 session (why Pikkit's open Novig bets are not on My bets: a log line)
+
+(Max, 12-8, two Pikkit screenshots: $5,723.99 at risk on Novig there, $569 and three bets on My bets)
+- `server.js` `nvPikkitSync`: each sync logs "[pikkit] open bets read": the open bets Pikkit sent by book, whether
+  the open filter was found or cut short, and for Novig and ProphetX the bets not kept and why (league, not an SGP),
+  with one example each. Nothing kept or dropped changes.
+
+**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`: PASS. **Not checked:** the live sync (the next press says).
+
 ## 2026-12-08 session (the refresh button shows the Pikkit sync; the 13 named in the log)
 
 (Max, 12-8: "i hit update and nothing happens")

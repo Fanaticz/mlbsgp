@@ -4826,7 +4826,21 @@ async function nvPikkitSync() {
   // Novig's NHL bets are another tool's (Max, 12-3: "remove novig NHL. those aren't this tool"): not kept.
   // And same-game parlays only (Max, 12-3: "all of the tools bets should be SGPs. if they aren't, i dont want
   // them"): a single, or a parlay across games, is not kept.
-  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && nvKeepLg(b.book).has(b.lg) && b.sgp);   // and ProphetX's (NV_PK_SYNC)
+  const novig = read.bets.filter(b => NV_PK_SYNC.has(b.book) && nvKeepLg(b.book).has(b.lg) && b.sgp);
+  // What became of the open bets (Max, 12-8: Pikkit says $5,724 at risk on Novig, My bets $569): each open bet Pikkit
+  // sent, by book, and why one of Novig's or ProphetX's was not kept. In the log only.
+  { const by = {}, why = {}, eg = {};
+    for (const b of read.bets.filter(b => b.open)) {
+      const k = b.book || '?'; by[k] = (by[k] || 0) + 1;
+      if (!NV_PK_SYNC.has(b.book)) continue;
+      const w = !nvKeepLg(b.book).has(b.lg) ? 'league ' + (b.lg || '?') : !b.sgp ? 'not an SGP' : null;
+      if (!w) continue;
+      why[b.book + ': ' + w] = (why[b.book + ': ' + w] || 0) + 1;
+      if (!eg[b.book + ': ' + w]) eg[b.book + ': ' + w] = String(b.label || b.player || '').slice(0, 60) + ' $' + b.stake;
+    }
+    console.log('[pikkit] open bets read' + nvPkWho() + ': ' + (Object.entries(by).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + ' (' + openRows.length + ' open rows, filter ' + (open ? 'found' : 'NOT found') + (openRows.cut ? ', cut short' : '') + ')' +
+      (Object.keys(why).length ? ' · not kept: ' + Object.entries(why).map(([k, n]) => k + ' ' + n + ' (e.g. ' + eg[k] + ')').join('; ') : '') +
+      (read.bad.length ? ' · not read: ' + read.bad.length + ' (' + String((read.bad[0] || {}).why || '').slice(0, 80) + ')' : '')); }   // and ProphetX's (NV_PK_SYNC)
   const out = nvLedgerImport('', 0, { bets: novig, bad: read.bad });
   out.folded = nvPikkitFold();
   // A Novig note Pikkit's bet was not matched to when it came in (kept apart, as two bets, the note with no
