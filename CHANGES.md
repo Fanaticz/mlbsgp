@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-08 session (a check that pins what the slip builders build)
+
+(Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just added on in cycles.")
+
+The ground for taking the scanners apart. The builders every book uses live in `scan_kalshi.py`; Polymarket's and
+ProphetX's scanners overwrite its globals to make them their own. No check said what a builder builds, so nothing
+could show that moving one changed nothing.
+
+- `scripts/builders_snapshot_check.py` (new): runs each book's own `main --dry` on one made-up slate (an NBA game
+  and an NFL game) with the network stubbed and the clock frozen, and compares every slip with
+  `scripts/fixtures/builders/golden.json`. 22 runs, 1,336 slips: Kalshi and Polymarket on nba, nba3, nbatri, nbaline,
+  nbagame, nbastk, nfl, nflline, nfltri, nflq1; ProphetX on nba and nfl. `--update` rewrites the golden file.
+- Not covered: cbb, cfb, nhl, soccer on any book; ProphetX's other boards; slips across two games; Novig's own
+  scanner (`scan.py`).
+- Rows in `CLAUDE.md`'s table and `TESTING.md`. No scanner code changed.
+
+**Checked:** it passes three runs in a row (9 s) and under another time zone and hash seed; on a scratch copy it
+fails when the leg floor moves (0.30 to 0.32), when Polymarket's `K.DD_OTHER` patch is dropped, and when ProphetX's
+NFL team patch is dropped. `py_compile`. **Not checked:** nothing live; it reads no book.
+
 ## 2026-12-08 session (Polymarket NBA: an old fair value is held 20 minutes, not for ever)
 
 (Max, 12-8, asked whether Polymarket's Bet should take Kalshi's 20-minute rule: "Polymarket button - whatever you

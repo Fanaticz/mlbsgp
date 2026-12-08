@@ -4,6 +4,11 @@ Each check needs no network and no real key, and ends on the line given. Run the
 (CLAUDE.md has the table).
 
 ```bash
+# The slip builders (scan_kalshi's) run as Kalshi, Polymarket and ProphetX off frozen books and data
+# (scripts/fixtures/builders), every slip held to golden.json. --update rewrites it when a change is meant.
+# Expected final line: "ALL BUILDERS SNAPSHOT CHECKS PASS"
+python3 scripts/builders_snapshot_check.py
+
 # The one key every book's NBA game-line wording is matched on (line_key.json, lineKey.js, game_lines.py).
 # Expected final lines: "ALL LINE KEY CHECKS PASS" and "PASS"
 python3 scripts/line_key_check.py
