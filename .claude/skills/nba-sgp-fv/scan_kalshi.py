@@ -2213,9 +2213,9 @@ def main():
     # rows got a price was chance. A lost quote now goes back in the queue (NV_TRIES in all), and the pass's
     # log line counts what Novig was asked and what it answered (NV).
     import concurrent.futures
-    import queue
+    import queue as pyqueue   # (not "queue": that name is this file's queue(), called above in this function)
     NV_TAIL_S, NV_TRIES = 90, 3
-    nv_q, nv_stop = queue.PriorityQueue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
+    nv_q, nv_stop = pyqueue.PriorityQueue(), [None]   # nv_stop[0]: when the Novig thread gives up (set once Kalshi is done)
     nv_n = itertools.count()
     NV = {"wanted": 0, "asked": 0, "priced": 0, "refused": 0, "lost": 0, "no_id": 0, "seconds": 0.0}
 

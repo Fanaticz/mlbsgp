@@ -935,6 +935,7 @@ async function requoteTop() {
   TOPRUN = null; topBtn();
 }
 let NOTE = "";             // a short message under the status line
+tapTips("#status .bd, #status .ln.cnt");   // (utils/fmt.js: a chip's reason, "failed" included, on a tap, as Compare's)
 // A PC: the frame 1100px or wider (a media query inside the frame reads the frame's own width) gets two panes, the list
 // and the ticket; under that, the list alone with the slip opened in place (Max, 12-8). Only the pages drawn as cards.
 const DESKQ = matchMedia("(min-width:1100px)");

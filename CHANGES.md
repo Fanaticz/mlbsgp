@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
+
+(Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the
+tooltip: "Kalshi: Ninja's share: UnboundLocalError: cannot access local variable 'queue' where it is not associated
+with a value · Johnny's share: …")
+
+**The Kalshi failure**: every Kalshi pass on every board, every key's share. The 12-8 "one ranking" change
+(3bcad35) made `scan_kalshi.main` call the file's `queue(...)` (the one ranking, each key's budget). Further down
+the same function the Novig thread did `import queue` (Python's module, for its `PriorityQueue`). An import
+anywhere in a function makes the name local to all of it, so the earlier call to `queue(...)` read the not-yet-set
+local and raised. Now `import queue as pyqueue` there, and `pyqueue.PriorityQueue()`. Nothing else in the file
+used the module.
+
+**ProphetX's "error" on Compare's NHL** was not a failure: the server's "Nothing listed yet: ProphetX has no
+open NHL skater props on a game in the next 36 hours". `best.html` `statusHTML` now says "none yet" for that,
+the book tabs' word for it (their chips already did).
+
+**Why the screen didn't say**: the reason was only in each chip's tooltip, and a phone never shows one.
+`tapTips(sel)` in `public/utils/fmt.js` (its box `.taptip` in `utils/bar.css`): a tap on a chip shows its tooltip
+in a box under it; a tap anywhere else, or 15 seconds, closes it. One listener on the page, so it survives the
+status line being drawn again. On every page with these chips: Compare (`best.html`, `#status .st`), the book
+tabs (`nba_scan.html`, the board chips `#status .bd` and the count line), Auto-scan (`scanner.html`, a board's
+"failed" and "no props listed yet").
+
+**Checked**: `symtable` on `scan_kalshi.py`: before, `main` had `queue` as a local name; after, no function does.
+`python -m py_compile` on every script; `python3 scripts/kalshi_shard_check.py`, `slip_rank_check.py`,
+`builders_snapshot_check.py` (5151 slips as the golden file); `node scripts/kalshi_group_e2e.js`,
+`kalshi_group_check.js`, `compare_switch_check.js`, `compare_unders_check.js`, `flag_carry_check.js`,
+`tab_line_cards_check.js`: all PASS. The tap in Chromium at phone size on `best.html` (a chip with an error
+title: the box shows the text under it, a tap elsewhere closes it, no page error).
+**Not checked**: a real Kalshi pass against Kalshi (the e2e check runs a stand-in for the Python scanner, so it
+could not have caught this); the tap on a real phone; the tap on the book tabs and Auto-scan in a browser.
+
 ## 2026-12-08 session (the saved-bet "stub" row's code off the book tabs)
 
 (Max, 12-8: "Not more patchwork"; "keep going on original ask".) Left for a decision two entries down; it could not

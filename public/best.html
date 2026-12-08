@@ -754,6 +754,8 @@ function statusHTML(S, loading, plays) {
     else if (!s) { t = "–"; tip = `${BK[b]}: not fetched yet`; }
     else if (s.scanning) { t = `<b>${s.done}/${s.total || "…"}</b>`; cls = " run"; tip = `${BK[b]}: pricing, ${s.done} of ${s.total || "?"}` + (s.after ? `. Then back to ${String(window.BOARD_NAMES[s.after] || s.after)}, the pass Fetch stopped` : ""); }
     else if (s.busy) { t = "busy"; tip = `${BK[b]} is busy with another board`; }
+    // (nothing listed is not a failure: "none yet", the book tabs' word for it)
+    else if (s.error && /^Nothing listed yet/.test(s.error)) { t = "none yet"; tip = `${BK[b]}: ${s.error}`; }
     else if (s.error) { t = `<span class="err">error</span>`; tip = `${BK[b]}: ${s.error}`; }
     // (amber over 30 minutes, as the book tabs' chips)
     else if (s.finished) { t = `<b>${ago(serverNow() - s.finished)}</b>`; tip = `${BK[b]}: last pass ${ago(serverNow() - s.finished, "ago")}`; if (serverNow() - s.finished > STALE_MS) cls = " old"; }
@@ -769,6 +771,7 @@ function statusHTML(S, loading, plays) {
   return `<div class="ln bk">${BOOKS.map(cell).join("")}</div><div class="ln cnt"><span>${count}</span>${loading ? "" : rsLine()}</div>`;
 }
 let SWIPED_N = 0;   // slips swiped away on a book tab (render)
+tapTips("#status .st");   // (utils/fmt.js: a chip's reason, error included, on a tap)
 document.getElementById("status").addEventListener("click", e => {
   if (!e.target.closest("#unhide")) return;
   e.preventDefault(); saveHiddenSlips(new Map()); render();
