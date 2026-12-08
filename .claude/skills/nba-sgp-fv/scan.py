@@ -875,8 +875,9 @@ def nhl_mate_candidates(markets, d, a):
     the lighter one's 5-on-5 minutes on one line or pair (scan_kalshi.nhl_together), the pair's own r on their games
     --nhl-own or more (0.25; a pair with none, priced off the positions' average before, is not asked), a 2+ points
     leg at --nhl-two or more (25%), and no slip longer than --nhl-max-fair (+1000). Each test is skipped where the
-    scan has no such option (rules.py fills them)."""
-    import scan_kalshi
+    scan has no such option (rules.py fills them). Those tests are the one pair of builders every book's teammates
+    run (builds.nhl_mate_pair, nhl_mate_slip); the kinds (NHL_MATE_KINDS at his main lines; Kalshi's builds.NHL_KINDS
+    at its milestones), the pairing both ways round and the count a skater stay Novig's."""
     M = json.load(open(NHL_MATES))
     find = nhl_find(d)
     sides = {}   # (event, team) -> [(skater, main lines, starts)]
@@ -896,6 +897,7 @@ def nhl_mate_candidates(markets, d, a):
         eid = novig.event_of(markets, nm)   # the game his ladder is read from (the sooner of two)
         starts = min(r["starts"] for v in rows.values() for r in v)
         sides.setdefault((eid, p.get("team_abbr")), []).append((p, main, starts))
+    import builds
     out, apart = [], {}
     for group in sides.values():
         for i, (pa, ma, starts) in enumerate(group):
@@ -903,41 +905,24 @@ def nhl_mate_candidates(markets, d, a):
             for k, (pb, mb, _) in enumerate(group):
                 if k == i:
                     continue
-                # tonight's lines (Max, 12-5: "They play together?", then "Yes please"): a pair on neither one line
-                # nor one power-play unit on Daily Faceoff's page today is dropped, as on the Kalshi NHL board
-                pk = tuple(sorted((pa["name"], pb["name"])))
-                if pk not in apart:
-                    apart[pk] = (nhl_tonight.together(pa.get("team_abbr"), pa["name"], pb["name"])
-                                 if getattr(a, "tonight", True) else (None, None))
-                    if apart[pk][0] is False:
-                        print(f"NHL: {pa['name']} + {pb['name']} dropped: {apart[pk][1]}", file=sys.stderr)
-                tn, tonight = apart[pk]
-                if tn is False:
+                # the pair's tests, every book's (builds.nhl_mate_pair, Kalshi NHL's since 12-8): --mate-games games
+                # together, one line for --line-share of 5-on-5, and tonight's lines (Max, 12-5: "They play together?",
+                # then "Yes please"): a pair on neither one line nor one power-play unit on Daily Faceoff's page today
+                # is dropped. apart: what the page said of each pair, asked both ways round here
+                info, _ = builds.nhl_mate_pair(M, pa["key"], pb["key"], a, pa.get("team_abbr"), pa["name"], pb["name"], apart)
+                if not info:
                     continue
-                # the line they share tonight ("TB F2"): Compare caps the stake of a line's slips together (Max, 12-5)
-                tline = (nhl_tonight.line_of(pa.get("team_abbr"), pa["name"], pb["name"])
-                         if getattr(a, "tonight", True) and tn is not None else None)
-                tnames = nhl_tonight.line_names(pa.get("team_abbr"), pa["name"], pb["name"]) if tline else []
-                # Kalshi NHL's tests on the pair (12-8): games together and one line for --line-share of 5-on-5
-                pair = M["pairs"].get(f"{pa['key']}>{pb['key']}") or {}
-                if getattr(a, "mate_games", None) and pair.get("n", 0) < a.mate_games:
-                    continue
-                if getattr(a, "line_share", None) is not None and not scan_kalshi.nhl_together(pair, a)[0]:
-                    continue
+                tn, tonight, tline, tnames = info["tn"], info["tonight"], info["tline"], info["tnames"]
                 for x, y in NHL_MATE_KINDS:
                     if x not in ma or y not in mb or (x == y and k < i):
                         continue
-                    # their own r on their games at these lines (the file's [shrunk, own, ...]) at --nhl-own or more
-                    own = (pair.get(f"{x}_{y}") or {}).get(f"{ma[x]['line']}|{mb[y]['line']}")
-                    if getattr(a, "nhl_own", None) is not None and (not own or own[1] < a.nhl_own):
-                        continue
-                    # a 2+ points leg (a main line of 1.5) for the high scorers only, as on Kalshi
-                    if getattr(a, "nhl_two", None) and any(m[s_]["line"] > 1 and m[s_]["fo"] < a.nhl_two for m, s_ in ((ma, x), (mb, y))):
-                        continue
-                    r, n, rnote = nhl_mate_r(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"], tonight=getattr(a, "tonight", True))
-                    if r is None or r < a.mate_r:
-                        continue
+                    # each slip's tests, every book's (builds.nhl_mate_slip): their own r at --nhl-own, a 2+ points leg
+                    # at --nhl-two, the r at tonight's share of ice time at --mate-r
                     la, lb = leg(x, ma[x], 1), leg(y, mb[y], 1)
+                    got = builds.nhl_mate_slip(M, pa, pb, x, ma[x]["line"], y, mb[y]["line"], la, lb, a)
+                    if not got:
+                        continue
+                    r, _, n, rnote = got
                     if getattr(a, "nhl_max_fair", None) and sgp.joint(r, la["p"], lb["p"]) < 100 / (a.nhl_max_fair + 100) - 1e-9:
                         continue   # long shots: the r's least sure there (Kalshi NHL's +1000)
                     # both skaters named (Max, 12-4, Compare's "Holloway 1+ AST · 1+ G": Snuggerud's goal read as
@@ -1980,6 +1965,7 @@ try:
     SOCCER_R = json.load(open(SOCCER_CORNERS))
 except (OSError, ValueError):
     SOCCER_R = {}
+SOCCER_SPREAD = rules.get(None, "soccer", "soccer_spread")   # 0.08: the widest three-way moneyline book read (rules.py)
 SOCCER_DOG_MIN = rules.get(None, "soccer", "soccer_dog_min")   # 0.26: the mirror slip is asked in close games only (Max, 11-20: no big underdogs): the underdog is at least this to win, about +285 (rules.py)
 
 
@@ -2026,7 +2012,7 @@ def soccer_candidates(a):
                  "subj": o[0].get("subjectId"), "p": p, "width": width, "ids": (o[0]["outcomeId"], o[1]["outcomeId"]),
                  "subjs": (o[0].get("subjectId"), o[1].get("subjectId")), "names": (o[0].get("name") or "", o[1].get("name") or "")})
         for eid, ms in ev.items():
-            wins = sorted((m for m in ms if m["type"] == "MONEYLINE_3_WAY_WIN" and m["width"] <= 0.08),
+            wins = sorted((m for m in ms if m["type"] == "MONEYLINE_3_WAY_WIN" and m["width"] <= SOCCER_SPREAD),
                           key=lambda m: -m["p"][0])
             if len(wins) < 2:
                 continue
@@ -2148,7 +2134,7 @@ def soccer_candidates(a):
             # corners. Close games only (Max, 11-20): no slip on a big
             # underdog to win.
             dw = L(wins[1], 0, "ml", f"{dog} win", game["ml"][dside])
-            if band and dw["p"] >= SOCCER_DOG_MIN and wins[1]["width"] <= 0.08:
+            if band and dw["p"] >= SOCCER_DOG_MIN and wins[1]["width"] <= SOCCER_SPREAD:
                 mirror = [dw,
                           L(fc, 0, "crn", f"{fav} O{fc['strike']} corners", crn(fc, fside, "over")),
                           L(dc, 1, "crn", f"{dog} U{dc['strike']} corners", crn(dc, dside, "under"))]
@@ -2701,8 +2687,8 @@ def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
 
 
 def nba_pick(g, k):
-    """The game's leg of this kind nearest 50/50, within 13 points (a moneyline: the only one), or None."""
-    v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= 0.13]
+    """The game's leg of this kind nearest 50/50, within rules.py's game_near (13 points; a moneyline: the only one), or None."""
+    v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or abs(L["p"] - 0.5) <= rules.get(None, "nba", "game_near")]
     return min(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if v else None
 
 
@@ -2883,6 +2869,7 @@ def nba_team_candidates(d, by, a):
 def candidates(markets, d, by, a):
     """(every 2-leg combo worth a quote, in quoting order; {player id: (player,
     his main-line rows by stat)} for the 3-leg pass)."""
+    import builds
     key = {novig.norm(n): n for n in by}
     t1, lad, dds, rest, ctx, ddm = [], [], [], [], {}, []
     for nm in sorted({novig.player_name(m) for m in markets}):
@@ -2931,8 +2918,10 @@ def candidates(markets, d, by, a):
             if r > 0 and (a.scope != "ladder" or r >= a.ladder_r):
                 P, T = main["pts"], main["tpm"]
                 threes = [T] + beside([x for x in rows.get("tpm", []) if usable(x, a.alt_spread)], T)
-                t1 += [dict(combo(1, r, leg("pts", P, 1), leg("tpm", t, 1)), main=t is T) for t in threes
-                       if t is T or a.scope == "all"]
+                # the one Points + Threes builder every book runs (builds.nba_pts_threes): his main points line with
+                # his main threes line, and with the threes lines beside it on --scope all
+                t1 += builds.nba_pts_threes(BOOK.name, {"pts": [leg("pts", P, 1)], "tpm": [leg("tpm", t, 1) for t in threes if t is T or a.scope == "all"]},
+                                            r, lambda r, la, lb, first, forced, combo=combo: dict(combo(1, r, dict(la), dict(lb)), main=first))
                 have = {c["key"] for c in t1}
                 if r >= a.ladder_r and a.ladder:
                     for pr in rows["pts"]:
@@ -3013,35 +3002,18 @@ def candidates(markets, d, by, a):
                                 "label": " · ".join(leg_text(L) for L in legs), "r": min(rpr, rpa, rra), "j": j,
                                 "forced": False, "devig_r": None, "model": True, "td": True, "fix": 1.0,
                                 "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
-        if a.tier == 1 and not a.pr:
-            continue
-        for x, y in PAIRS:
-            if x not in main or y not in main:
-                continue
-            r = price.shrunk_r(d, by, p, x, y)[0]
-            if a.pr and (x, y) == ("pts", "reb"):
-                # Max, 11-19: Points + Rebounds is back on the NBA board, for
-                # every player and not big men alone (Burries, a guard, 10+
-                # points with 6+ rebounds on Kalshi: Novig paid the same for
-                # that slip and this board never asked). Main lines, r at
-                # --pr-r or better as on Kalshi NBA, and not held back by his
-                # Points + Threes price (`pr`: the quoting loop's gate).
-                # Each leg at --pr-leg or better, Kalshi NBA's floor: a "main
-                # line" is the tight book nearest even money, and where only a
-                # far line is tight that is a long shot (Burries the same
-                # evening: 20+ points at 8%, the one tight book on his ladder).
-                c = combo(2, r, leg(x, main[x], 1), leg(y, main[y], 1))
-                if r >= a.pr_r and a.tier in (0, 1, 2) and min(L["p"] for L in c["legs"]) >= a.pr_leg - 1e-9:
-                    rest.append(dict(c, pr=True))
-                continue
-            if a.tier == 1:
-                continue
-            # Max's cuts (11-10): no Points + Assists or Rebounds + Assists,
-            # and Points + Rebounds only for big men. None has paid in any test.
-            if (x, y) in (("pts", "ast"), ("reb", "ast")) or ((x, y) == ("pts", "reb") and not big(p)):
-                continue
-            if r >= a.min_r and a.tier in (0, 2):
-                rest.append(combo(2, r, leg(x, main[x], 1), leg(y, main[y], 1)))
+        # His other pairs, at main lines: the one builder every book runs (builds.nba_pairs). Max's cuts (11-10): no
+        # Points + Assists or Rebounds + Assists, and Points + Rebounds only for big men; none has paid in any test
+        # (rules.py's pair_cut, 1 on Novig). With --pr (Max, 11-19: Points + Rebounds is back on the NBA board, for
+        # every player and not big men alone; Burries, a guard, 10+ points with 6+ rebounds on Kalshi: Novig paid the
+        # same for that slip and this board never asked): main lines, r at --pr-r or better as on Kalshi NBA, and not
+        # held back by his Points + Threes price (`pr`: the quoting loop's gate). Each leg at --pr-leg or better,
+        # Kalshi NBA's floor: a "main line" is the tight book nearest even money, and where only a far line is tight
+        # that is a long shot (Burries the same evening: 20+ points at 8%, the one tight book on his ladder).
+        rest += builds.nba_pairs(BOOK.name, p, {s: [leg(s, main[s], 1)] for s in STATS if s in main},
+                                 lambda x, y, p=p: price.shrunk_r(d, by, p, x, y)[0], a,
+                                 lambda r, la, lb, first, kind, combo=combo: dict(combo(2, r, dict(la), dict(lb)), **({"pr": True} if kind else {})),
+                                 big=big(p), pr=(a.pr_r, a.pr_leg) if a.pr and a.tier in (0, 1, 2) else None, plain=a.tier in (0, 2))
     if a.scope == "ladder":
         # The Ladder board is the higher lines only: the main-line slips are
         # the NBA board's, and asking them here doubled those auctions.
@@ -3227,22 +3199,24 @@ def nba_mate_candidates(markets, ctx, unders=False):
     for p, main, starts in ctx.values():
         ev = event.get(novig.norm(p["name"]))
         if "pts" in main and p.get("team_abbr") and ev:
-            teams.setdefault((ev, p["team_abbr"]), []).append((p, main["pts"]["line"], main["pts"], starts))
+            # his "legs": his main points row, made a leg on each side below
+            teams.setdefault((ev, p["team_abbr"]), []).append((p, main["pts"]["line"], [main["pts"]], starts))
+    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
     out = []
     for (_, team), ps in teams.items():
-        two = builds.nba_top_two(ps)   # the team's top two (every book's rule)
-        if not two:
-            continue
-        (pa, _, ra, starts), (pb, _, rb, _) = two
-        last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
-        for side in two_sides(ra, rb, unders):   # Under + Under at the same r: the copula's r gives both
-            la, lb = leg("pts", ra, side), leg("pts", rb, side)
-            j = sgp.joint(NBA_MATE_R, la["p"], lb["p"])
-            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts, "legs": [la, lb], "kind": "mates",
-                        "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": NBA_MATE_R, "j": j, "forced": False,
-                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, **({"under": True} if side < 0 else {})})
+        def mate(A, B, ra, rb, first, team=team):
+            (pa, _, _, starts), (pb, *_) = A, B
+            got = []
+            for side in two_sides(ra, rb, unders):   # Under + Under at the same r: the copula's r gives both
+                la, lb = leg("pts", ra, side), leg("pts", rb, side)
+                j = sgp.joint(NBA_MATE_R, la["p"], lb["p"])
+                got.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
+                            "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts, "legs": [la, lb], "kind": "mates",
+                            "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": NBA_MATE_R, "j": j, "forced": False,
+                            "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
+                            "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, **({"under": True} if side < 0 else {})})
+            return got
+        out += builds.nba_mates(ps, mate)   # the team's top two (every book's builder)
     return out
 
 
@@ -3329,38 +3303,29 @@ STARS = ("Luka Doncic", "Stephen Curry", "Victor Wembanyama", "Shai Gilgeous-Ale
 def star_triples(ctx, rfun, a):
     """Every three-stat Over slip at main lines (points, rebounds, assists,
     threes: up to four a player) for the STARS and the --star-pts scorers."""
+    import builds
     names = {novig.norm(n) for n in STARS}
     out = []
     for p, main, starts in ctx.values():
         pts = main.get("pts")
         if novig.norm(p["name"]) not in names and not (pts and a.star_pts and pts["line"] >= a.star_pts):
             continue
-        for trio in itertools.combinations([s for s in STATS if s in main], 3):
-            legs = [leg(s, main[s], 1) for s in trio]
-            rs = [rfun(p, x, y) for x, y in ((trio[0], trio[1]), (trio[0], trio[2]), (trio[1], trio[2]))]
-            if any(r is None for r in rs):
-                continue
-            # k threes are 3k points: when the threes leg alone clears the
-            # points line the slip is just the other two legs.
-            forced = "pts" in trio and "tpm" in trio and 3 * (math.floor(main["tpm"]["line"]) + 1) > main["pts"]["line"]
-            try:
-                if forced:
-                    rest = [L for L in legs if L["stat"] != "pts"]
-                    j = sgp.joint(rfun(p, rest[0]["stat"], rest[1]["stat"]), rest[0]["p"], rest[1]["p"])
-                else:   # as the Kalshi board prices the same slip: tri_safe, scaled by TRI_FIX
-                    j = tri_safe([L["p"] for L in legs], rs) * TRI_FIX
-            except (TypeError, ValueError, ZeroDivisionError, OverflowError):
-                continue
-            if not 0 < j < 1:
-                continue
-            row = {"key": ",".join(L["id"] for L in legs), "tier": 4, "player": p["name"], "id": p["athlete_id"],
-                   "team": p.get("team_abbr") or "", "starts": starts, "legs": legs,
-                   "label": " · ".join(leg_text(L) for L in legs), "r": min(rs), "j": j, "forced": forced,
-                   "devig_r": None, "star": True,
-                   "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9}
+
+        def row(ls, rs, j, forced, first, p=p, starts=starts):
+            legs = [dict(L) for L in ls]
+            c = {"key": ",".join(L["id"] for L in legs), "tier": 4, "player": p["name"], "id": p["athlete_id"],
+                 "team": p.get("team_abbr") or "", "starts": starts, "legs": legs,
+                 "label": " · ".join(leg_text(L) for L in legs), "r": min(rs), "j": j, "forced": forced,
+                 "devig_r": None, "star": True,
+                 "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9}
             if not forced:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
-                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
-            out.append(row)
+                c.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
+            return c
+        # the one three-leg builder every book runs (builds.nba_trios): Novig's rules.py lines ask any three of the four
+        # (tri_need_pts 0), at any r (tri_r -1), and a threes leg that forces the points leg as the other two legs
+        # (threes_forced 0: k threes are 3k points, so the slip is just the other two)
+        out += builds.nba_trios(BOOK.name, {s: [leg(s, main[s], 1)] for s in STATS if s in main},
+                                lambda x, y, p=p: rfun(p, x, y), rules.get(BOOK.name, "nba", "tri_r"), lambda L: L["p"], row)
     out.sort(key=lambda c: -c["j"])
     return out
 

@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import book_lists as BL  # noqa: E402
 import live_books as LB  # noqa: E402
 import scan_kalshi as K  # noqa: E402
+import kalshi_api  # noqa: E402  Kalshi's client: call is its own
 import scan_polymarket as P  # noqa: E402
 import scan_books as S  # noqa: E402
 
@@ -56,7 +57,7 @@ def kcall(method, path, query=None, signed=True, **kw):
     return 200, {"markets": REST_K, "cursor": None}
 
 
-K.call = kcall
+K.call = kalshi_api.call = kcall   # scan_kalshi's own name for it, and its owner's (kalshi_api.py), which the list reads call
 
 # -- save and load
 BL.save("kalshi", {"KXNBAPTS": [km(15, 14.5)]})

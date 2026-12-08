@@ -19,6 +19,9 @@ Saved, as book_lists parts of "prophetx":
   nba_props    [{"evs": {event id: [name, starts ms]}, "markets": get_multiple_markets' answer}]   (the key)
   pub<tid>     [[starts ms, event id, [[team id, code]], [[name, code]], markets]] a game, for each tournament in PUB
 A part not read this time (an error, a key refused) keeps its last time and goes stale; its readers read REST.
+Each game's lines are read with the key (scan_prophetx.partner_markets, 50 games a call) since 12-8, when prophetx.co
+began refusing this server's public reads; the public read is kept for a game the key's answer has nothing on, and
+pauses for 10 minutes after a refusal (PUB_BACKOFF_S). The log line counts how the lines were read.
 The Trading API token is used for TOKEN_S (540: it lasts 10 minutes) and a new login made then, not every read.
 Like the scans, it waits while a Fetch PM runs (hold.py, NV_HOLD_FILE).
 """
@@ -38,6 +41,7 @@ PUB = (("pub%d" % X.NFL, X.NFL, X.NFL_AHEAD_S), ("pub%d" % X.NHL, X.NHL, X.NHL_A
        ("pub%d" % X.NBA, X.NBA, X.NBA_GAME_AHEAD_S), ("pub%d" % X.CFB, X.CFB, X.CFB_AHEAD_S),
        ("pub%d" % X.CBB, X.CBB, X.CBB_AHEAD_S))
 _TOK = {"at": 0.0}
+NOTE = {}   # this read's notes for the log line: games without lines a list, how the lines were read
 
 
 def _num(name, d):
@@ -51,6 +55,8 @@ def _num(name, d):
 def read_once():
     """Every list read and saved; {part: count or the error}."""
     said, parts = {}, {}
+    NOTE.clear()
+    X._PUB.update(partner=0, public=0, refused=0)   # (this read's counts)
     if time.time() - _TOK["at"] > TOKEN_S:
         X._SESSION.clear()
     if os.environ.get("PROPHETX_ACCESS_KEY") and os.environ.get("PROPHETX_SECRET_KEY"):
@@ -69,8 +75,17 @@ def read_once():
             games = X.pub_games(tid, ahead)
             parts[part] = [[g[0], g[1], [[k, v] for k, v in g[2].items()], [[k, v] for k, v in g[3].items()], g[4]] for g in games]
             said[part] = len(games)
+            if X.unread(games):
+                NOTE[part] = X.unread(games)
         except (SystemExit, Exception) as e:  # noqa: BLE001
             said[part] = str(e)[:160]
+    # how the games' lines were read since the start (scan_prophetx.pub_games: with the key, else the public data), and
+    # the keyed answer's shape once (its field names, no values), to see that _from_partner reads what ProphetX sends
+    P = X._PUB
+    NOTE["lines"] = f"key {P['partner']}, public {P['public']}, refused {P['refused']}"
+    if P["shape"] and not _TOK.get("shape"):
+        _TOK["shape"] = True
+        print(f"px_list: the key's markets answer: market fields {P['shape']['market']}; a selection's {P['shape']['selection']}", file=sys.stderr, flush=True)
     if parts:
         book_lists.save("prophetx", parts)
     return said
@@ -90,7 +105,9 @@ def main():
         t0 = time.time()
         said = read_once()
         bad = {k: v for k, v in said.items() if isinstance(v, str)}
-        line = "read in %.1f s: %s" % (time.time() - t0, ", ".join(f"{k} {v}" for k, v in said.items() if not isinstance(v, str)))
+        line = "read in %.1f s: %s" % (time.time() - t0, ", ".join(f"{k} {v}" + (f" ({NOTE[k]} without lines)" if k in NOTE else "")
+                                                                for k, v in said.items() if not isinstance(v, str)))
+        line += f" · lines: {NOTE.get('lines', '')}"
         if bad:
             line += " | not read: " + "; ".join(f"{k}: {v}" for k, v in bad.items())
         if line.split(":", 1)[1] != (last or "").split(":", 1)[-1] or bad:   # (quiet while nothing changes)

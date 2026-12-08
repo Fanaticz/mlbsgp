@@ -116,6 +116,15 @@ RULES = {
                              # side the fit goes; 0 not asked. 1 on every book since 12-8 (the exchanges' was 0): r 0 prices
                              # it as unrelated legs, short of the fit, so the slip is sound and the book's price decides
         "near_even": 0.13,   # a prop + game line: each leg within this of 50%, where the r's were measured (builds.NEAR_EVEN)
+        "game_near": 0.13,   # two of a game's own lines (builds.nba_game_shapes, scan.nba_pick): each leg on a line within this
+                             # of 50% (a moneyline: any). Was the literal 0.13 in both, 12-8
+        "pair_cut": 0,       # a player's two stats (builds.nba_pairs): 1, no points + assists or rebounds + assists, and points +
+                             # rebounds for big men only (Max's cuts on Novig, 11-10); 0, every pair at --min-r
+        "threes_forced": 1,  # Points + Threes, and three legs with both (builds.nba_pts_threes, nba_trios): 1, a threes leg
+                             # that forces the points leg (k threes are 3k points) is one leg, not two: not asked; 0, asked,
+                             # priced as the legs without the points leg
+        "tri_need_pts": 1,   # NBA three legs (builds.nba_trios): 1, points is one of the three (rebounds, assists and threes
+                             # without it lift about 1.2 over unrelated legs, 11-21); 0, any three of the four
         "dd_other": 0.10,    # the lowest double-double market his 10+ points, rebounds or assists are held to (builds.DD_OTHER_MIN;
                              # every NBA board's hold, Novig's dd_hold too): under it a cent is a tenth of the price
         "star_pts": 26.5,    # Novig NBA --scope all: three of his own main lines for anyone whose points line is this or more
@@ -140,6 +149,8 @@ RULES = {
         "dog_min": 0.10,     # an underdog moneyline leg at least this (scan.CFB_MIN_DOG; CFB, and every book's NBA game lines)
         "cfb_max_fair": 500,     # CFB: a slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500"; scan.CFB_MAX_FAIR)
         "soccer_dog_min": 0.26,  # soccer: the mirror slip only where the underdog is at least this to win, about +285 (Max, 11-20)
+        "soccer_spread": 0.08,   # soccer: a three-way moneyline book is read only this wide or tighter (scan.soccer_candidates: the
+                                 # favourite and underdog, and the mirror slip's underdog). Was the literal 0.08 there, 12-8
     },
     "nba": {
         "min_r": 0.15,       # NBA pairs (Max, 12-7: "do it"; 0.25 until then)
@@ -167,6 +178,23 @@ OVERRIDES = [
     ("prophetx", "nba", None, "pts_floor_line", 7,
      "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
     # (Novig's double-double legs from 10% until 12-8; the shared 25% since, Max: "Switch to 25%")
+    # --- a player's own pairs and three legs (builds.nba_pairs, nba_pts_threes, nba_trios: one builder every book, 12-8)
+    ("novig", "nba", None, "pair_cut", 1,
+     "Max's cuts on Novig's NBA board (11-10): \"no Points + Assists or Rebounds + Assists, and Points + Rebounds only for "
+     "big men. None has paid in any test.\" The exchanges' pairs came later (Kalshi 11-18, every pair at its --min-r) "
+     "and were never cut."),
+    ("novig", "nba", None, "threes_forced", 0,
+     "UNEXPLAINED: Novig asks Points + Threes, and a star's three legs, where the threes leg forces the points leg "
+     "(priced as the threes leg alone, or the other two legs); Kalshi, Polymarket and ProphetX leave it out (\"one "
+     "leg, not two\"). No reason is given for the two."),
+    ("novig", "nba", None, "tri_need_pts", 0,
+     "UNEXPLAINED: Novig's star three legs (scan.STARS and --star-pts, 11-12) are every three of points, rebounds, "
+     "assists and threes; the exchanges' 3-Leg board (11-21) always has points in it (rebounds + assists + threes: lift "
+     "about 1.2). No reason is given for Novig's keeping the fourth."),
+    ("novig", "nba", None, "tri_r", -1.0,
+     "UNEXPLAINED: Novig's star three legs ask any pair r (-1: no floor, a negative r too); the exchanges' 3-Leg board "
+     "asks each of the three r's at 0.03 or more (--tri-r). No reason is given for the two. (Novig's other three legs, "
+     "scan.triples, a third leg on its best priced pairs, are its own build: each added r 0 or more.)"),
     # (How many slips: no override since 12-8. Novig's per 3, its NHL Lines' 4, its Steals + Blocks' 2 and its NBA Team
     # board's game_per_leg 1 went with the caps; its tri_forced 0, line_each_kind 0 and line_zero_r 1, the three
     # UNEXPLAINED ones, became one value on every book: see each rule above.)
@@ -177,7 +205,7 @@ OVERRIDES = [
 SHOWN = {
     "nba": ("game_r", "leg_min", "hi", "stock_leg", "pr_leg", "dd_min", "min_r", "line_r", "pr_r", "stock_r", "tri_pts", "tri_r",
             "max_fair", "pts_floor", "pts_floor_line", "too_good", "max_spread", "book_spread", "alt_spread", "per", "game_per_leg",
-            "dog_min", "mate_pts", "line_minutes", "line_zero_r", "near_even", "dd_other", "star_pts", "tri", "tri_min_ev", "gate", "ladder_gate",
+            "dog_min", "mate_pts", "line_minutes", "line_zero_r", "near_even", "game_near", "pair_cut", "threes_forced", "tri_need_pts", "dd_other", "star_pts", "tri", "tri_min_ev", "gate", "ladder_gate",
             "ladder_r", "ladder_pts", "ladder_3s", "ladder_board_pts", "ladder_board_3s", "ladder_fair_lo", "ladder_fair_hi"),
     "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "game_r", "max_fair", "too_good", "max_spread", "book_spread",
             "per", "tri_per", "tri_forced", "q1_per", "q1_lo", "q1_hi", "q1_max_r", "tri", "tri_min_ev", "ladder_gate", "ladder_fair_lo",
@@ -186,7 +214,7 @@ SHOWN = {
             "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),
     "cbb": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "alt_gate"),
     "cfb": ("game_r", "too_good", "max_spread", "dog_min", "cfb_max_fair"),
-    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min"),
+    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min", "soccer_spread"),
 }
 
 # Rules only Novig's scanner has (its Ladder boards, its gates and three-leg extension): the other books have no code for

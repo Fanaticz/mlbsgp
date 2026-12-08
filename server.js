@@ -702,9 +702,10 @@ let NV_LEGSPORT = null, NV_LEGIDX = { at: 0, idx: null };
 // leg's start (starts, ms, from its watch) and its summary line (last, for the Scanner page).
 // read: when each leg was last read off a tight book (seconds; leg_fv.json's "read", for the Bet's read_at: nvBetRow).
 const NV_LEGLIVE = { proc: null, reads: null, at: 0, read: null, starts: {}, last: null, ran: 0 };
-// The sport of a board on Compare (NV_BEST), or null: the Ladder and other boards keep their own fair values.
+// The sport of a board on Compare (NV_BEST), or null: the Ladder and other boards keep their own fair values. A sport
+// in NV_BEST_OWN_FAIR (soccer) is on Compare but keeps its boards' own fair values too: null here as well.
 function nvLegSport(league) {
-  if (!NV_LEGSPORT) { NV_LEGSPORT = new Map(); for (const [sp, v] of Object.entries(NV_BEST)) for (const l of nvBestBoards(v)) NV_LEGSPORT.set(l, sp); }
+  if (!NV_LEGSPORT) { NV_LEGSPORT = new Map(); for (const [sp, v] of Object.entries(NV_BEST)) if (!NV_BEST_OWN_FAIR.has(sp)) for (const l of nvBestBoards(v)) NV_LEGSPORT.set(l, sp); }
   return NV_LEGSPORT.get(league) || null;
 }
 // The Compare boards' rows whose game hasn't started, as legFair reads them.
@@ -840,7 +841,7 @@ function nvBetRow(league, row) {
 //   - the refresh is on (not LEG_REFRESH=0) and its last run's answers began within LEG_LIVE_MAX_S (3 runs, at least
 //     3 minutes: LEG_REFRESH_S 60 gives 180 s). A run that fails or hangs writes nothing, so its time goes stale.
 //   - the board's sport is on Compare (nvLegSport) and it is not a wide-book board: the refresh watches those rows'
-//     legs only (legFair.watch). A board not on Compare (a Ladder, soccer) keeps the old path.
+//     legs only (legFair.watch). A board not on Compare (a Ladder), or soccer's (NV_BEST_OWN_FAIR), keeps the old path.
 //   - every leg legFair keys is of a kind leg_refresh.py prices (a prop in NBA, NFL or NHL; a game line in NBA, NFL,
 //     CBB or CFB), and there is at least one. An NHL game line, say, is not, and the row keeps the old path. A leg
 //     legFair does not key (read off another line: from; held; a double-double) keeps the row's value, as it does on
@@ -1883,7 +1884,21 @@ const NV_BEST = {
   nhl: { novig: ['nhl'], kalshi: 'kalshinhl', polymarket: null, prophetx: 'pxnhl' },
   // CFB (Max, 12-4: "Add cfb everywhere and to compare tab"): one board a book, each the Novig CFB board's slips.
   cfb: { novig: ['cfb'], kalshi: 'kalshicfb', polymarket: 'kalshipolycfb', prophetx: 'pxcfb' },
+  // Soccer (Max, 12-8: "lets add Soccer to main tab. all books that have it"): Novig's soccer board and Kalshi Soccer,
+  // the same corner slips (favourite to win + his corners Under + the underdog's corners Over, with goals Over 1.5 or
+  // 2.5; the mirror in a close game). Kalshi's legs carry Novig's outcome ids, so one slip on both boards is one line.
+  // Polymarket is left out (Max, 12-8: "lets just do kalshi, px and novig. no poly right now"). ProphetX has no
+  // board: every slip here has two team corners legs, and ProphetX lists no corners market (12-8, its public market
+  // data: 3-way and 2-way winner, spread, total goals, both teams to score, goalscorer on 30 matches; no EPL, La Liga,
+  // Serie A, Bundesliga, Ligue 1 or MLS match listed yet). A ProphetX soccer board waits on corners there, or on
+  // other slips (Max to say).
+  soccer: { novig: ['soccer'], kalshi: 'kalshisoccer', polymarket: null, prophetx: null },
 };
+// Sports on Compare whose rows keep the fair values their own boards priced (nvLegSport: not in legFair's index, not
+// in the live leg refresh, ↻ reads the legs again as on the soccer tabs). Soccer's legs are Pinnacle's no-vig price
+// as read on the pass, and its joint the corner correlations' (scan.soccer_candidates); the live refresh prices no
+// soccer leg, so Compare shows each slip at exactly what its board priced.
+const NV_BEST_OWN_FAIR = new Set(['soccer']);
 // A book's boards for the sport ([] where it has none).
 const nvBestOf = (sp, b) => (b === 'novig' ? sp.novig : !sp[b] ? [] : b === 'prophetx' ? [sp.prophetx] : nvTabBoards(sp[b]));
 const nvBestBoards = sp => NV_BOOKS4.flatMap(b => nvBestOf(sp, b));

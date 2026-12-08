@@ -13,11 +13,13 @@ with Max's decisions of 12-8 applied (DECIDED), and every difference between the
 (c) The rules that are constants, not options (scan.TOO_GOOD, which Kalshi's is; scan_kalshi.INT_MIN_R, NFL_Q1_MIN_R,
     NFL_Q1_MAX_R, NFL_Q1_PER_GAME, NFL_Q1_BAND, DD_OTHER_MIN, NEAR_EVEN; scan.VERSUS_MIN_R, NHL_GAME_BAND, STOCK_HI,
     NBA_SHAPE_R, NHL_GAME_PER, CFB_MAX_FAIR, CFB_MIN_DOG, ALT_P, SOCCER_DOG_MIN, NBA_MATE_MIN, NBA_MIN_MINUTES,
-    KALSHI["spread"]; novig.MAX_SPREAD; game_lines.PM_SPREAD; each book's game_per_leg; the switches that let Novig's
+    KALSHI["spread"]; novig.MAX_SPREAD; game_lines.PM_SPREAD; scan.SOCCER_SPREAD, builds.GAME_NEAR (12-8, were literals);
+    each book's game_per_leg; the switches that let Novig's
     board and the exchanges' run one builder, 12-8: tri_forced, line_each_kind, line_zero_r); rules.get on an unknown
     rule raises KeyError.
 (d) Those switches are read: builds.nfl_three, nhl_skater_lines and nba_star_lines, each run on made-up legs as Novig
-    and as Kalshi, differ as the switch's rules.py line says.
+    and as Kalshi, differ as the switch's rules.py line says. So do the NBA pair and three-leg builders' (builds.nba_pairs,
+    nba_pts_threes, nba_trios, 12-8): pair_cut, threes_forced, tri_need_pts and tri_r, where Novig's lines still differ.
 
 The rules moved out of the scanners on 12-8 with no value changed (per, the spreads, Novig's ladder, gate and three-leg
 options, the constants above) are in FROZEN as the scanners handed them before the move, read off the unchanged code.
@@ -281,7 +283,8 @@ def child(book, extra):
                          "NHL_GAME_PER": scan.NHL_GAME_PER, "CFB_MAX_FAIR": scan.CFB_MAX_FAIR, "CFB_MIN_DOG": scan.CFB_MIN_DOG,
                          "ALT_P": list(scan.ALT_P), "SOCCER_DOG_MIN": scan.SOCCER_DOG_MIN, "NBA_MATE_MIN": scan.NBA_MATE_MIN,
                          "NBA_MIN_MINUTES": scan.NBA_MIN_MINUTES, "KALSHI_SPREAD": scan.KALSHI["spread"],
-                         "MAX_SPREAD": scan.novig.MAX_SPREAD, "PM_SPREAD": game_lines.PM_SPREAD}
+                         "MAX_SPREAD": scan.novig.MAX_SPREAD, "PM_SPREAD": game_lines.PM_SPREAD,
+                         "SOCCER_SPREAD": scan.SOCCER_SPREAD, "GAME_NEAR": __import__("builds").GAME_NEAR}
     print(json.dumps(res))
 
 
@@ -303,6 +306,7 @@ def switches():
         if p not in sys.path:
             sys.path.insert(0, p)
     import builds
+    import rules
 
     def L(stat, line, p, i):
         return {"stat": stat, "side": "over", "yes": True, "line": line, "p": p, "id": f"{stat}{i}", "width": 0.01, "text": stat}
@@ -333,6 +337,21 @@ def switches():
     sides = {b: sorted((x[0]["id"], x[1]["id"]) for x in v) for b, v in made.items()}
     out.append((f"line_zero_r (Novig {got['novig']}, Kalshi {got['kalshi']}; Over with the fit's side)",
                 got == {"novig": 2, "kalshi": 2} and all(s_ == [("pts-1", "tot-1"), ("pts1", "tot1")] for s_ in sides.values())))
+    # The NBA pairs and three legs (builds.nba_pairs, nba_pts_threes, nba_trios: one builder every book, 12-8), where
+    # Novig's rules.py lines still differ: pair_cut 1, threes_forced 0, tri_need_pts 0, tri_r -1 (each read by book name)
+    four = {s: [dict(L(s, ln, 0.5, s), stat=s)] for s, ln in (("pts", 24.5), ("reb", 7.5), ("ast", 5.5), ("tpm", 2.5))}
+    a = argparse.Namespace(min_r=0.15)
+    got = {b: sorted(f"{x['stat']}+{y['stat']}" for _, x, y in builds.nba_pairs(b, {}, four, lambda x, y: 0.3, a, lambda r, la, lb, f, k: (r, la, lb)))
+           for b in ("novig", "kalshi")}
+    out.append((f"pair_cut (a guard's pairs at r 0.3: Novig {got['novig']}, Kalshi {len(got['kalshi'])})",
+                got == {"novig": ["ast+tpm", "reb+tpm"], "kalshi": ["ast+tpm", "pts+ast", "pts+reb", "reb+ast", "reb+tpm"]}))
+    forced = {"pts": [dict(L("pts", 6.5, 0.6, 1), stat="pts")], "tpm": [dict(L("tpm", 2.5, 0.4, 2), stat="tpm")]}   # 3+ threes is 9 points
+    got = {b: len(builds.nba_pts_threes(b, forced, 0.5, lambda *x: x)) for b in ("novig", "kalshi")}
+    out.append((f"threes_forced (3+ threes with 7+ points: Novig {got['novig']}, Kalshi {got['kalshi']})", got == {"novig": 1, "kalshi": 0}))
+    tri = lambda b, r: builds.nba_trios(b, four, lambda x, y: r, rules.get(b, "nba", "tri_r"), lambda L: L["p"], lambda ls, *x: [L["stat"] for L in ls])  # noqa: E731
+    got = {b: (len(tri(b, 0.3)), len(tri(b, 0.02))) for b in ("novig", "kalshi")}
+    out.append((f"tri_need_pts and tri_r (three of four at r 0.3, at r 0.02: Novig {got['novig']}, Kalshi {got['kalshi']})",
+                got == {"novig": (4, 4), "kalshi": (3, 0)}))
     return out
 
 
@@ -379,7 +398,7 @@ def main():
             ok(const == {"VERSUS_MIN_R": 0.15, "NHL_GAME_BAND": [0.15, 0.85], "STOCK_HI": 0.85, "NBA_SHAPE_R": 0.0,
                          "TOO_GOOD": 1.0, "NHL_GAME_PER": 0, "CFB_MAX_FAIR": 500, "CFB_MIN_DOG": 0.1, "ALT_P": [0.25, 0.75],
                          "SOCCER_DOG_MIN": 0.26, "NBA_MATE_MIN": 14.5, "NBA_MIN_MINUTES": 20.0, "KALSHI_SPREAD": 0.05,
-                         "MAX_SPREAD": 0.04, "PM_SPREAD": 0.05}, f"novig constants {const}")
+                         "MAX_SPREAD": 0.04, "PM_SPREAD": 0.05, "SOCCER_SPREAD": 0.08, "GAME_NEAR": 0.13}, f"novig constants {const}")
     print(f"(a) {n_boards} boards, {n_calls} builder calls: every rule option as before, with Max's 12-8 decisions ({', '.join(map(str, sorted(DECIDED)))})")
     # A value on the command line still wins over rules.py's
     k = runs("kalshi", "--min-r", "0.4", "--max-fair", "500", "--per", "5", "--kalshi-spread", "0.07")

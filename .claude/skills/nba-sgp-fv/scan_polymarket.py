@@ -1906,7 +1906,7 @@ def main():
         # The best players' builds read Polymarket's game lines (above), whose team codes are the line key's
         prop_team=lambda t: NBA_CODE.get(t, t),
         book_of_ev="polymarket"))   # its own record of what each slip paid (nba_builds.save_ev)
-    one = a.league in K.ONE_BOARD
+    one_board = a.league in K.ONE_BOARD   # (not "one": that is the worker below, and a function is never false)
     build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "nflq1": K.nflq1_candidates, "cbb": K.cbb_candidates, "cfb": K.cfb_candidates,
              "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}
     import copy
@@ -1924,11 +1924,11 @@ def main():
                 cs = book_util.cut_long(cs, a.max_fair)
             for c in cs:
                 tidy(c)
-                if one:
+                if one_board:
                     nba_builds.tag(c)
                 elif group:
                     c["board"] = "kalshipoly" + lg
-            if not one:
+            if not one_board:
                 boards.append(("kalshipoly" + lg, cs))
             cands += cs
         return cands, {"generated_at": (d or {}).get("generated_at") or ""}, boards
@@ -1971,7 +1971,7 @@ def main():
     # after the split: each key spends its own allowance on its own games, every board in one queue, best first (12-8)
     had = known()["legs"]   # (read once: the combos Polymarket has given this account)
     cands = K.queue(a, cands, K.BOOK.book_of_ev, emit, lambda c: leg_key(c["legs"]) not in had, new_allowed(a), in_order=True)
-    if one or not group:
+    if one_board or not group:
         boards = [(None, cands)]
     else:
         kept_ = {id(c) for c in cands}
@@ -2035,7 +2035,7 @@ def main():
     if box.skipped:
         print(f"time box: {box.skipped} of {len(cands)} slips not asked ({rules.budget('POLY_PASS_MIN')} minutes a pass)", file=sys.stderr)
     nba_builds.save_ev(K.BOOK.book_of_ev, rows, sport)   # what each priced slip paid, for the next scan's queue (every board since 12-8)
-    for board, cs in boards if group and not one else ():
+    for board, cs in boards if group and not one_board else ():
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s),
           "unasked": box.skipped, "at": time.time()})

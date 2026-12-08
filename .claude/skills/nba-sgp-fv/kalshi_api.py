@@ -3,8 +3,9 @@ _markets (every page of a series' markets), and the account's positions, settlem
 from scan_kalshi.py as they were, body and all, so scan_kalshi.py holds Kalshi's market readers and pass loop.
 
 scan_kalshi imports every name back (__all__), so scan_kalshi.<name> (K.call, sk._signer, K.Refused ...) still works
-everywhere, the same objects. A stand-in a check puts on scan_kalshi.<name> for one of these (K.call, K.position,
-K.open_rfq ...) is put here too (scan_kalshi's _Home), so _markets and the rest call it, as they did before.
+everywhere, the same objects. A check's stand-in for one of these goes here (kalshi_api.call) for _markets and the
+rest to call it, and on scan_kalshi too for scan_kalshi's own code (K.call = kalshi_api.call = ...); since 12-8 one
+set on scan_kalshi alone is not copied here.
 _KEY is the one global set here at run time (_signer): scan_kalshi._KEY keeps the value it had at import."""
 import base64
 import calendar
