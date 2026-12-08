@@ -3612,16 +3612,16 @@ function nvGotFits(bet, e) {
 }
 function nvExportOnto(note, e) {
   let changed = false;
-  const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = true; } };
-  if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = true; }
+  const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = (changed ? changed + '+' : '') + k; } };
+  if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = 'xid'; }
   // (a Novig parlay's price in the file is Novig's quote before its parlay fee: the note's own, the slip's
   // multiplier as Novig showed it, is the price where the note has one, and was made on that book's board)
   const x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
   // A flag pressed on another book's board takes the book it was really bet on (nvSameBet): the ledger says where.
   if (note.flag && e.book) set('book', e.book);
   set('stake', e.stake); set('x', x); set('closeX', e.closeX);
-  if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = true; }
-  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = true; } }
+  if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = (changed ? changed + '+' : '') + 'got'; }
+  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); set('settled', e.settled || note.settled || Date.now()); set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
   return changed;
 }
 function nvLedgerNoteOfExport(note) {
@@ -3805,8 +3805,8 @@ function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, ba
         if (!had.row && JSON.stringify(had.legs) !== JSON.stringify(e.legs)) { had.legs = e.legs; changed = true; out.why = Object.assign(out.why || {}, { legs: ((out.why || {}).legs || 0) + 1 }); }
         if (e.got && JSON.stringify(had.got) !== JSON.stringify(e.got)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { got: ((out.why || {}).got || 0) + 1 }); }
         if (e.res && (had.res !== e.res || had.pnl !== e.pnl || had.graded !== 'export')) { out.why = Object.assign(out.why || {}, { res: ((out.why || {}).res || 0) + 1 }); had.res = e.res; had.pnl = e.pnl; had.settled = e.settled || had.settled || Date.now(); had.graded = 'export'; delete had.gradeNote; changed = true; }
-      } else if (had.via === 'note' || nvPolyBtn(had)) changed = nvExportOnto(had, e);
-      else if (e.got && had.gotSrc !== 'pikkit' && nvGotFits(had, e)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; }   // a Kalshi buy known by its Pikkit row: Pikkit's legs' numbers
+      } else if (had.via === 'note' || nvPolyBtn(had)) { changed = nvExportOnto(had, e); if (changed) (out.why || (out.why = {}))['note:' + changed] = ((out.why || {})['note:' + changed] || 0) + 1; }
+      else if (e.got && had.gotSrc !== 'pikkit' && nvGotFits(had, e)) { had.got = e.got; had.gotSrc = 'pikkit'; changed = true; out.why = Object.assign(out.why || {}, { ['got ' + had.via + ' ' + had.book]: ((out.why || {})['got ' + had.via + ' ' + had.book] || 0) + 1 }); }   // a Kalshi buy known by its Pikkit row: Pikkit's legs' numbers
       out[changed ? 'updated' : 'same']++;
       continue;
     }

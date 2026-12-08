@@ -242,7 +242,15 @@ async function load() {
 async function refresh() { load(); }
 // The button syncs Novig's and ProphetX's bets from Pikkit, each press (Max, 12-8: "i rather tell it when to refresh");
 // nothing else does: opening the page, coming back to it and the minute's reprice only price the bets again.
-$("again").onclick = async () => { if (PK && PK.connected) await pkSync(true); load(); };
+$("again").onclick = async () => {
+  if (PK && PK.connected) {
+    // (Max, 12-8: "i hit update and nothing happens": the sync takes seconds, and the page said nothing while it ran)
+    busy(true); $("upd").textContent = "syncing Pikkit…";
+    await pkSync(true);
+    busy(false);
+  }
+  load();
+};
 
 // CLV (Max, 12-1: CLV is what the price is now, not what the fair value is now): what $1 paid when bet ÷ what
 // $1 pays on the same slip now − 1. The price now is the book's last answer for the slip on its board.
@@ -467,7 +475,7 @@ async function pkSync(force) {
     else {
       PKAGAIN = 0;
       PK = Object.assign({}, PK, { synced: j.synced || Date.now(), refused: false });
-      if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j); }
+      if (!j.recent) { got = !!(j.saved || j.updated || j.notes || j.slips); MSG = pkSaid(j) || `Pikkit ${clock(Date.now())}: synced, nothing new.`; }
     }
   } catch (e) {
     // the phone gave up on the request (Max, 12-5: "Fix everywhere"): the server's sync goes on, as when it said pending

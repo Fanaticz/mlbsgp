@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (the refresh button shows the Pikkit sync; the 13 named in the log)
+
+(Max, 12-8: "i hit update and nothing happens")
+
+The press did sync (Railway, 18:59:54 UTC: 116 rows read, nothing new), but the page showed nothing for the ~10 s
+it took, and said nothing after.
+- `public/open_bets.html` `$("again").onclick`: the button spins and reads "syncing Pikkit…" while the sync runs; a
+  sync that brings nothing says "Pikkit <time>: synced, nothing new."
+- The 13 still came back after the last fix, and the new log list was empty: they are not Pikkit's own imports but
+  notes or account buys matched to Pikkit's bets. `nvExportOnto` now returns the fields it changed, and
+  `nvLedgerImport`'s log names them (`note:x`, `got history kalshi`, …), so the next press says which.
+
+**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`, `fetch_pm_check.js`: PASS.
+**Not checked:** the live page; the cause of the 13 (read the next "[ledger] Pikkit read" line on Railway).
+
 ## 2026-12-08 session (Novig's slip builders onto the shared ones in `builds.py`; no slip changes)
 
 (Max, 12-8: "Yes. One app. One rule"; "Not more patchwork"; "keep going".) Novig built its NFL, NHL and NBA game
