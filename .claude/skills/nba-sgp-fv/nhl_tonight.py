@@ -235,6 +235,27 @@ def line_names(team, a, b, now=None):
     return []
 
 
+# The bottom six (Max, 12-8, "yes cut F3 and F4, all books"): two forwards on the third or fourth line tonight are not
+# paired unless they also share a power-play unit. On the teammates file, F1 pairs run r 0.38 and get a point 56% of
+# games; F3 pairs r 0.32 and 33%, F4 0.32 and 30%, on about 13 minutes a night (F1 18).
+LOW_LINES = ("f3", "f4")
+
+
+def low_line(team, a, b, now=None):
+    """'F3' or 'F4' when a and b are on that forward line together tonight and on no power-play unit together, else
+    None (a higher line, a shared power play, or the lines not read: nothing is cut on lines we can't see)."""
+    L = lines(team)
+    now = now or time.time()
+    if not L or (L.get("updated") and now - L["updated"] > STALE_H * 3600):
+        return None
+    pa, pb = _who(L, a), _who(L, b)
+    if not pa or not pb or not pa["ev"] or pa["ev"] != pb["ev"] or pa["ev"] not in LOW_LINES:
+        return None
+    if pa["pp"] and pa["pp"] == pb["pp"]:
+        return None
+    return pa["ev"].upper()
+
+
 def unit(team, a, b, now=None):
     """(same line or defence pair, same power-play unit) for a and b on tonight's lines, or None: the lines not
     read or too old, or either skater not on them."""

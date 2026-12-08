@@ -97,6 +97,16 @@ wpp = [q["name"] for q in nhl_tonight.lines("TOR")["players"].values() if q["pp"
 ok(pp == wpp and "Auston Matthews" in pp and "Morgan Rielly" in pp, f"line_names: everyone on TOR PP1 on the page: {pp}")
 ok(ln("TOR", "Auston Matthews", "John Tavares") == [] or lo("TOR", "Auston Matthews", "John Tavares") is not None,
    "line_names: [] when line_of is None")
+# the bottom six (Max, 12-8: "yes cut F3 and F4, all books"): two forwards on F3 or F4 alone are cut
+reset()
+PAGES[TOR] = page({"f1": ["Auston Matthews", "Nick Paul"], "f3": ["Easton Cowan", "Bobby McMann"], "f4": ["Steven Lorentz", "Calle Jarnkrok"],
+                   "pp2": ["Steven Lorentz", "Calle Jarnkrok"]})
+low = nhl_tonight.low_line
+ok(low("TOR", "Easton Cowan", "Bobby McMann") == "F3", "low_line: two forwards on F3 tonight: 'F3'")
+ok(low("TOR", "Steven Lorentz", "Calle Jarnkrok") is None, "low_line: F4 but one power-play unit together: kept")
+ok(low("TOR", "Auston Matthews", "Nick Paul") is None and low("TOR", "Auston Matthews", "Easton Cowan") is None,
+   "low_line: F1, or two lines apart: None")
+ok(low("XXX", "A B", "C D") is None, "low_line: lines not read: None (nothing cut)")
 t, why = nhl_tonight.together("XXX", "A B", "C D")
 ok(t is None, f"an unknown team is not judged: {why}")
 
@@ -162,6 +172,15 @@ else:
     PAGES[TOR] = page({"f1": ["John Tavares"], "f2": ["William Nylander"], "pp1": ["John Tavares"], "pp2": ["William Nylander"]})
     cs, _ = scan_kalshi.nhl_candidates(A)
     ok(cs == [], f"apart tonight: dropped ({len(cs)} slips)")
+
+    reset()
+    PAGES[TOR] = page({"f3": ["John Tavares", "William Nylander"], "pp1": ["John Tavares"], "pp2": ["William Nylander"]})
+    cs, _ = scan_kalshi.nhl_candidates(A)
+    ok(cs == [], f"one line tonight, but F3: dropped, every book's builder ({len(cs)} slips)")
+    reset()
+    PAGES[TOR] = page({"f3": ["John Tavares", "William Nylander"], "pp2": ["John Tavares", "William Nylander"]})
+    cs, _ = scan_kalshi.nhl_candidates(A)
+    ok(cs and all(c["nhl_line"] == "TOR F3" for c in cs), f"F3 with one power-play unit too: kept ({len(cs)} slips)")
 
     reset()
     PAGES.pop(TOR, None)

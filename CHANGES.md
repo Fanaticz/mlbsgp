@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-08 session (NHL teammates: third and fourth lines out, all books)
+
+(Max, 12-8, asked whether F1 and F2 pairs are better than F3 and play more: "yes cut F3 and F4, all books".) On the
+teammates file, pairs ranked by ice time (three pairs a line, at least half their 5-on-5 together):
+
+| Line | Pairs | Ice time | r, points + points | 1+ point | Pass the r cuts |
+| --- | --- | --- | --- | --- | --- |
+| F1 | 96 | 17.7 | 0.38 | 56% | 62% |
+| F2 | 94 | 15.0 | 0.32 | 43% | 38% |
+| F3 | 78 | 13.3 | 0.32 | 33% | 52% |
+| F4 | 42 | 12.5 | 0.32 | 30% | 47% |
+
+- `nhl_tonight.low_line` (`LOW_LINES` f3, f4): "F3" or "F4" when two forwards are on that line together on Daily
+  Faceoff's page tonight and on no power-play unit together. Otherwise None, which includes when the lines weren't
+  read: nothing is cut on lines we can't see.
+- `builds.nhl_mate_pair`, the one pair test every book's NHL teammates run (Novig's `scan.nhl_mate_candidates`,
+  Kalshi's and ProphetX's `builds.nhl_candidates`): such a pair fails with "low" and is logged once ("dropped: F3
+  tonight"). `nhl_candidates` counts them in its summary line.
+- Kept: F3 / F4 pairs who share a power-play unit; a forward with a defenceman; defence pairs.
+
+**Checked:** `nhl_tonight_check.py` (new: `low_line` on F3, F4 with a shared power play, F1, apart, lines not read;
+Kalshi's `nhl_candidates` with Nylander and Tavares on F3 dropped, and kept with a shared PP2): PASS.
+`builders_snapshot_check.py` (no change: the made-up slate has no F3 / F4 pair), `scanner_main_check.py`,
+`px_builds_check.py`, `nhl_saves_check.py`, `rules_check.py`, `scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a live slate. The F1 to F4 numbers above rank pairs by ice time, not by Daily Faceoff's lines.
+How many of tonight's slips this removes is not known.
+
 ## 2026-12-08 session (NFL three legs: a slip where one leg decides another is asked on every book, priced as the other two)
 
 I asked whether NFL should match NBA: ask the forced three-leg slips on every book, priced as the legs that matter.
