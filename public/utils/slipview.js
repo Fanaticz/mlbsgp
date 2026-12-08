@@ -39,8 +39,11 @@ const booksApart = (legs, stat) => { const w = (legs || []).filter(L => L.sharp 
 // folded to its header, ev (a slip's EV, where it is not c.ev: Compare's is its best price's) }.
 function belowFold(card, slips, below, draw, o) {
   const ev = o.ev || (c => c.ev), lo = below.slice().sort((a, b) => ev(b) - ev(a));
+  // (o.lazy, Compare: its draw keeps nothing, so a folded card's slips and the below-min ones not shown are not drawn
+  // at all. 2,200 slips, nearly all of them folded away, were each drawn on every tap.)
+  if (o.lazy && o.shut) return "";
   const a = slips.map((c, i) => draw(c, i === slips.length - 1 && !below.length, false));
-  const b = lo.map((c, i) => draw(c, i === lo.length - 1, true));
+  const b = o.lazy && !o.open ? [] : lo.map((c, i) => draw(c, i === lo.length - 1, true));
   if (o.shut) return "";
   const range = lo.length > 1 ? `${pct(ev(lo[0]))} to ${pct(ev(lo[lo.length - 1]))}` : lo.length ? pct(ev(lo[0])) : "";
   const tg = lo.length && slips.length ? `<button type="button" class="belowtg${o.open ? "" : " last"}" data-bt="${esc(card)}" title="${o.open ? "Fold the slips under Min EV again" : "The card's slips under Min EV, dimmed, best first"}">${o.open ? "Hide" : "Show"} ${lo.length} below min EV (${range})</button>` : "";

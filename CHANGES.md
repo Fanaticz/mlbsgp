@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-08 session (Compare: the 2 to 3 seconds after every tap)
+
+(Max, 12-8, a screen recording of Compare on his phone: "There is like a 2-3 second delay clicking around".) In the
+recording NBA lists 2,179 slips, Kalshi's pass is running, and a tap on a card or a letter in the name filter shows
+two or three seconds late. Every tap and every letter redraws the list (`render` in `public/best.html`), and so does
+each read while a pass runs, every 4 seconds. One redraw of that list did three things far too many times:
+
+- **Each player's bets, counted again for every one of his slips.** `roomOf` (a slip's stake: its QK $ less what is in
+  on the player) calls `onName` for each slip, and `onName` reads the bets off the device, the positions and every
+  row of the sport. Now `render` keeps what it has counted in `ONCE` for the length of one redraw: `onName` answers a
+  name once (the count itself is `onName1`, unchanged), and `myBets` reads the device once (`myBets1`). Outside a
+  redraw (a Bet, a stake typed) both are worked out fresh, as before.
+- **`plain` (`public/utils/fmt.js`: a name with no accents, lower case)** was over half of the time, asked for the same
+  few hundred names and titles half a million times. It keeps its answers now (`PLAINS`, emptied at 20,000). `tip` (a
+  start time in words) keeps its too (`TIPS`). Both are shared with the book tabs, where they say what they said.
+- **Every folded card's slips were drawn and thrown away.** `belowFold` (`public/utils/slipview.js`) draws a card's
+  slips before it looks at whether the card is folded, because the book tabs' draw keeps each slip's pieces.
+  Compare's keeps nothing, so it passes the new `lazy: true`: a folded card's slips, and the below-min slips not
+  shown, are not drawn. The book tabs don't pass it and are unchanged.
+
+Nothing on the page reads differently. Measured in Chromium on 2,200 made-up slips (110 players), 400 bets on the
+device and 80 Kalshi positions: with the cards folded but one, as in the recording, a redraw went from about 600 ms to
+about 22 ms; with the CPU slowed 4x, a tap to the next paint went from 6.5 s to 0.18 s. With every card open (733 slip
+rows on the page) a redraw went from about 340 ms to about 140 ms, and a tap at 4x from 2.0 s to 0.9 s: what is left
+there is the browser laying out 18,500 elements, not the page's own work. That case is not fixed further here.
+
+**Checked:** the new `node scripts/compare_speed_check.js` (the list above in Chromium: the bets counted once a redraw
+are the bets counted fresh, for all 110 cards; a folded list redraws in under 150 ms; a card tapped draws its own
+slips only; the name filter still lists a folded player's 20 slips). Its limit for every card open (600 ms) is loose
+and would not catch that case going back to 340 ms. Also `compare_switch_check.js`, `compare_unders_check.js`,
+`compare_line_cap_check.js`, `tab_line_cards_check.js`, `flag_carry_check.js`, `nfl_compare_e2e.js`,
+`soccer_compare_e2e.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`, `bet_refused_check.js`, `leg_fair_e2e.js`,
+`kalshi_group_e2e.js`: all pass. **Not checked:** Max's phone, or Safari at all (the timings are Chromium's on this
+machine; the 4x slow CPU stands in for a phone), and the live list. The book tabs (`nba_scan.html`) were not timed;
+the recording is of Compare.
+
 ## 2026-12-08 session (ProphetX: a slip's price filled for $500)
 
 (Max, 12-8: "For Px, switch liquidity to $500", then "I think it's $100".) ProphetX's price on a slip is its makers'

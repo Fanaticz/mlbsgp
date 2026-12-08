@@ -149,6 +149,10 @@ node scripts/pikkit_sync_check.js
 # Expected final line: "ALL COMPARE SWITCH CHECKS PASS"
 node scripts/compare_switch_check.js
 
+# Compare with 2,200 slips listed (best.html): a redraw stays quick, each name's bets are counted once, a folded
+# card's slips are not drawn. Chromium, a stand-in server. Expected final line: "ALL COMPARE SPEED CHECKS PASS"
+node scripts/compare_speed_check.js
+
 # The Bet button takes a quote as soon as it clears the slip's minimums (scan_kalshi.place, scan_polymarket.place) and
 # waits the full --wait only when none does; keepalive.urlopen keeps one connection a host. Stubbed books, a local
 # server, no network. Expected final line: "ALL BET POLL CHECKS PASS"
