@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-08 session (the review of the six combo additions: three fixes)
+
+One review read the six additions together (wrong sides, wrong r signs, fair values, Polymarket kept off, a failure
+that kills a pass, the daily data job). It found no wrong price. Three fixes:
+- `builds.nbagame_candidates`: a 1Q spread's No (the other team getting the points) is now filed as that team's cover,
+  as the game's and the first half's are (`stat.endswith("cover")`; it named only "cover" and "h1cover"). Before, the
+  dog-getting-points side of `dog_1q_cover+...` shapes was never built.
+- `scan.py`, the NHL pass: `nhl_saves_candidates` is wrapped, as ProphetX's is. A saves read that fails (Novig refusing
+  the SAVES catalog, a missing key) leaves the saves out and logs why, not the whole NHL pass.
+- `builds.candidates`, Kalshi's Assists vs points: both legs held to the board's leg band (`leg_min` to `hi`), the Under
+  too, as ProphetX's call already did. An alt Over at 0.75 no longer makes a 0.25 Under leg.
+Left as it is: a saves leg is not in `novig.ALL_TYPES`, so the one-minute leg refresh reads it as a game line and skips
+it. Saves are on Novig and ProphetX only, where that is harmless.
+
+**Checked**, all PASS: `builders_snapshot_check.py` (no slip moved on the made-up slate), `nba_q1_check.py`,
+`nba_astpts_check.py`, `nhl_saves_check.py`, `px_builds_check.py`, `nba_builds.py --check`, `line_key_check.py`,
+`leg_fair_check.py`, py_compile. **Not checked**: a live 1Q board (no check makes a 1Q spread No), a live NHL pass.
+
 ## 2026-12-08 session (the six combo additions together: merge fixes)
 
 The day's six additions (Assists vs points; CBB team totals and first halves; NBA 1Q / 1H; NHL goalie saves; soccer

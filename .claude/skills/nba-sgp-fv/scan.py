@@ -3841,7 +3841,10 @@ def scan(a, emit):
         if a.kind in ("all", "games"):
             cands = cands + nhl_game_candidates(a)
         if a.kind in ("all", "saves"):   # a goalie's saves with the game (12-8)
-            cands = cands + nhl_saves_candidates(markets, d, a)
+            try:   # a saves read that fails leaves the saves out, not the NHL pass (as on ProphetX)
+                cands = cands + nhl_saves_candidates(markets, d, a)
+            except Exception as e:
+                print(f"NHL saves left out: {type(e).__name__}: {e}", file=sys.stderr)
         stats, rfun, a.tri = (), None, 0
     elif a.kind == "team":
         d, by = sgp.load()

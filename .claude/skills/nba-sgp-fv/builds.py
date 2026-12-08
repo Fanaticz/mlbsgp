@@ -1099,7 +1099,7 @@ def nbagame_candidates(a):
                     L.setdefault("src", "novig" if nvb else "books")
                     if nid:
                         L["nv"] = nid
-                    priced.append((stat, about, "over" if (yes or stat in ("cover", "h1cover")) else "under", L))
+                    priced.append((stat, about, "over" if (yes or stat.endswith("cover")) else "under", L))
         ml = {about: L["p"] for stat, about, _, L in priced if stat == "ml"}
         if len(ml) == 2:
             fav = max(ml, key=ml.get)
@@ -1670,7 +1670,8 @@ def candidates(a):
                 if r is not None and r >= a.min_r:
                     out += [dict(row_of(2, r, la, lb), alt=0 if la is legs[x] and lb is legs[y] else 1) for la in opts[x] for lb in opts[y]]
         if a.league == "nba" and BOOK.book_of_ev == "kalshi" and "pts" in legs and "ast" in legs:
-            out += astpts_rows(d, by, p, opts, legs, row_of)
+            # both legs inside the board's leg band, the Under too, as on ProphetX (an alt Over at 0.75 is a 0.25 Under)
+            out += [c for c in astpts_rows(d, by, p, opts, legs, row_of) if all(a.leg_min - 1e-9 <= L["p"] <= a.hi for L in c["legs"])]
         # A stat with a combined stat it is part of, or two combined stats sharing a part (Max, 11-28:
         # every player, every such pairing), both Yes (Max, the same day: no No legs, just the
         # Overs). Each leg on the milestone beside his main line only. The lines must leave both ways
