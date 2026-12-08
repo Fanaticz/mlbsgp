@@ -719,8 +719,9 @@ NHL_SAVES_R = 0.0
 def nhl_saves_candidates(markets, d, a):
     """A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). Novig lists SAVES (Over / Under at a
     goalie's lines; Kalshi's combos take no saves series, Polymarket NHL is off). His saves at his main line (the tight
-    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total and either team's total
-    (an opposing skater's shots on goal were paired too until Max, 12-8: "Remove SOG"). Saves Over with the side that goes with it, and saves Under with
+    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total and either team's total,
+    each at its main line (the one nearest even money; Max, 12-8: "Just do ML, main spreads and main O/U", "And
+    teamtotal I guess"). An opposing skater's shots on goal were paired too until 12-8. Saves Over with the side that goes with it, and saves Under with
     the other side, at any r but 0 (NHL_SAVES_R: no floor, 12-8; it was --line-r, which left none). The r's are measured (nhl_line_correlations.json
     "goalie", nhl_saves_r): saves Over with his team winning +0.18, +1.5 +0.23, the other team's total Over -0.14 to
     -0.20, the game's Over about -0.08, an opposing skater's 3+ shots +0.19 to +0.27. Every leg off Novig's book
@@ -779,6 +780,15 @@ def nhl_saves_candidates(markets, d, a):
                 if tm in (team, opp):
                     offers.append(("tt" if tm == team else "ott", t["strike"], t, 0,
                                    [f"{tm} team total {x[0]} {t['strike']:g}" for x in w], [tm, tm], None))
+        # The main line only (Max, 12-8: "Saves + gameline. Just do ML, main spreads and main O/U", then "And teamtotal
+        # I guess"): of the puck lines at 1.5, the game totals and each team's totals, the one nearest even money.
+        # The moneyline has one.
+        main = {}
+        for o in offers:
+            k = "spread" if o[0] in ("m15", "p15") else o[0]
+            if k not in main or abs(o[2]["p"][0] - 0.5) < abs(main[k][2]["p"][0] - 0.5):
+                main[k] = o
+        offers = list(main.values())
         for evn, strike, t, i, texts, tms, sk in offers:
             r = nhl_saves_r(T, sv["p"][0], evn, strike, sk)
             if not r or abs(r) < NHL_SAVES_R:

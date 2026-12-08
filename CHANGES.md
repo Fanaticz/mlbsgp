@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (NHL goalie saves: each game line at its main line only)
+
+(Max, 12-8: "Saves + gameline. Just do ML, main spreads and main O/U", then "And teamtotal I guess".)
+
+- `scan.nhl_saves_candidates`: a goalie's saves still pair with the moneyline, the puck line at 1.5, the game total
+  and either team's total. Now only the main line of each is used: of the 1.5 puck lines, the game totals and each
+  team's totals, the one nearest even money. Alternate totals are not paired. ProphetX's saves are built from these
+  rows, so it gets the same.
+- Tonight's Novig NHL board, built off the live catalog (no quotes asked): saves 442 -> 170, the board 1,827 -> 1,555.
+
+**Checked:** `nhl_saves_check.py` (new: an alternate game total and an alternate team total in the made-up game,
+never paired), `builders_snapshot_check.py` (no change), `px_builds_check.py`, `scanner_main_check.py`,
+`scope_check.py`, `py_compile`: all PASS.
+**Not checked:** a pass on the server.
+
 ## 2026-12-08 session (no shots in any build)
 
 (Max, 12-8: "I don't think we need any shots in any of the builds. Remove all of those. Not sure if they are in any

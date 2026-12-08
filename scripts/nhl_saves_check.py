@@ -53,7 +53,10 @@ LINES = [item("TOTAL", f"{away} @ {home} t6.5", 6.5, [("Over 6.5", 0.45), ("Unde
          item("MONEY", home, 0, [(home, 0.55), (away, 0.45)]),
          item("SPREAD", f"{home} +1.5", 1.5, [(f"{home} +1.5", 0.70), (f"{away} -1.5", 0.30)]),
          item("TEAM_TOTAL", f"{T['teams'][OPP]} 3.5 TEAM_TOTAL", 3.5, [("Over 3.5", 0.35), ("Under 3.5", 0.65)]),
-         item("TEAM_TOTAL", f"{T['teams'][TEAM]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.55), ("Under 2.5", 0.45)])]
+         item("TEAM_TOTAL", f"{T['teams'][TEAM]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.55), ("Under 2.5", 0.45)]),
+         # alternate lines, further from even money: never paired (Max, 12-8: "main spreads and main O/U")
+         item("TOTAL", f"{away} @ {home} t5.5", 5.5, [("Over 5.5", 0.66), ("Under 5.5", 0.34)]),
+         item("TEAM_TOTAL", f"{T['teams'][OPP]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.70), ("Under 2.5", 0.30)])]
 SOG = [item("SHOTS_ON_GOAL", "Opp Skater 2.5 SHOTS_ON_GOAL", 2.5, [("Over 2.5", 0.45), ("Under 2.5", 0.55)]),
        item("SHOTS_ON_GOAL", "Own Skater 2.5 SHOTS_ON_GOAL", 2.5, [("Over 2.5", 0.45), ("Under 2.5", 0.55)])]
 D = {"players": [{"athlete_id": "1", "key": "oppskater|F", "name": "Opp Skater", "grp": "F", "team_abbr": OPP, "toi_mean": 18.5},
@@ -95,6 +98,10 @@ ok(("over", f"{OPP} team total Over 3.5") not in by and ("over", f"{away} -1.5")
 sog = [c for c in low if c["legs"][1]["stat"] == "sog"]
 ok(not sog and all(c["legs"][1]["stat"] in ("win", "m15", "p15", "over", "tt") for c in low),
    f"saves with game lines only: no skater's shots ({len(sog)}; Max, 12-8: \"Remove SOG\")")
+ok(all(c["legs"][1]["line"] not in (5.5,) for c in low if c["legs"][1]["stat"] == "over")
+   and not any(c["legs"][1]["stat"] == "tt" and c["legs"][1]["line"] == 2.5 and OPP in c["legs"][1]["text"] for c in low)
+   and len({c["legs"][1]["line"] for c in low if c["legs"][1]["stat"] == "over"}) == 1,
+   "the main line only: the game total at 6.5, the other team's total at 3.5; the alternates not paired")
 ok(all(0.15 <= L["p"] <= 0.85 and L["width"] <= 0.04 + 1e-9 for c in low for L in c["legs"]), "every leg inside the band, off a tight book")
 ok(all(abs(c["legs"][0]["p"] - 0.5) < 0.02 and c["kind"] == "saves" and c["legs"][0]["stat"] == "sv" for c in low),
    "the saves leg is Novig's devigged price at his main line")
