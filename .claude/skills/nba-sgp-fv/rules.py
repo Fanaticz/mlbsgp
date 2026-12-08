@@ -79,10 +79,59 @@ RULES = {
         "game_r": 0.0,
         # A price
         "too_good": 1.0,     # a price over this EV is flagged: the fair value may be wrong (scan.TOO_GOOD; every book's rows since 12-8, Max: "sure")
+        # How wide a book a leg's fair value is read from (a chance: ask less bid)
+        "max_spread": 0.04,  # Novig's book on the leg's line (novig.MAX_SPREAD; every book's --max-spread; wider is "rough")
+        "book_spread": 0.05, # an exchange's own book where Novig's is not tight (Kalshi's and Polymarket's --kalshi-spread,
+                             # ProphetX's --px-spread, scan.KALSHI["spread"], game_lines.PM_SPREAD)
+        "alt_spread": 0.08,  # Novig NBA: the book under a second threes milestone (scan.py --alt-spread)
+        # How many slips
+        "per": 2,            # slips a player of each kind, highest r first (--per: NFL stacks, lines and teammates, NBA prop + line
+                             # and Steals + Blocks; NHL below)
+        "tri_per": 3,        # NFL three legs: slips a player leads (Kalshi's, Polymarket's and ProphetX's nfltri; Novig's
+                             # three legs read its own per, also 3)
+        "nhl_game_per": 8,   # NHL: game-line slips a game at most, the most lift first (scan.NHL_GAME_PER; every book's NHL game lines)
+        "q1_per": 40,        # NFL 1Q / 1H: slips a game at most, the most lift first (builds.NFL_Q1_PER_GAME)
+        "game_per_leg": 2,   # NBA game lines: each leg is one of its kind's this many lines nearest even money, every pairing
+                             # (scan.nba_game_shapes per_leg; builds.nbagame_candidates, the exchanges' boards; 12-4)
+        # NFL 1Q / 1H (builds.nflq1_candidates, Kalshi's and Polymarket's nflq1)
+        "q1_lo": 0.30,       # a spread or total leg is the line nearest even money inside q1_lo to q1_hi (builds.NFL_Q1_BAND)
+        "q1_hi": 0.70,
+        "q1_max_r": 0.90,    # two legs whose r is over this are the same bet twice: not asked (builds.NFL_Q1_MAX_R)
+        # NBA
+        "mate_pts": 14.5,    # teammates' points: the second scorer's points line is at least this (scan.NBA_MATE_MIN; every book)
+        "line_minutes": 20.0,   # a prop + game line: players at this many minutes a game or more, as the r's were measured (scan.NBA_MIN_MINUTES)
+        "near_even": 0.13,   # a prop + game line: each leg within this of 50%, where the r's were measured (builds.NEAR_EVEN)
+        "dd_other": 0.10,    # the lowest double-double market his 10+ points, rebounds or assists are held to (builds.DD_OTHER_MIN;
+                             # every NBA board's hold, Novig's dd_hold too): under it a cent is a tenth of the price
+        "star_pts": 26.5,    # Novig NBA --scope all: three of his own main lines for anyone whose points line is this or more
+                             # (the builds scan asks from tri_pts, 19.5, as nba_builds' Three of his own)
+        "tri": 12,           # Novig: two-leg rows extended to three legs (0: none; --scope all)
+        "tri_min_ev": -6.0,  # Novig: only two-leg rows at this EV% or better are extended
+        "gate": 0.0,         # Novig NBA: a player's other combos are asked only where his best main-line Points + Threes EV%
+                             # is above this (the builds scan asks everyone)
+        "ladder_gate": -10.0,   # the same on the Ladder boards (11-11: players at -10% to 0% held 46 of 81 ladder slips at +10%)
+        "ladder_r": 0.70,    # Novig NBA: the smallest Points + Threes r for the higher lines
+        "ladder_pts": 10,    # Novig: highest points line above main on the higher-line combos (--scope all)
+        "ladder_3s": 2,      # and highest threes line above main
+        "ladder_board_pts": 15,   # the same on the Ladder boards (--scope ladder)
+        "ladder_board_3s": 3,
+        "ladder_fair_lo": 500.0,  # the Ladder boards: a slip's fair value inside this American band (Max, 11-11: "around +500 to +800")
+        "ladder_fair_hi": 800.0,
+        # College football and basketball, soccer (scan.cfb_candidates and soccer_candidates, which every book's CFB,
+        # CBB and soccer boards run)
+        "alt_lo": 0.25,      # Novig CBB and soccer: a leg moved a line keeps a fair chance of alt_lo to alt_hi (scan.ALT_P)
+        "alt_hi": 0.75,
+        "alt_gate": -8.0,    # Novig CBB: a spread + total slip at this EV% or better is asked again with each leg moved a line
+        "dog_min": 0.10,     # an underdog moneyline leg at least this (scan.CFB_MIN_DOG; CFB, and every book's NBA game lines)
+        "cfb_max_fair": 500,     # CFB: a slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500"; scan.CFB_MAX_FAIR)
+        "soccer_dog_min": 0.26,  # soccer: the mirror slip only where the underdog is at least this to win, about +285 (Max, 11-20)
     },
     "nba": {
         "min_r": 0.15,       # NBA pairs (Max, 12-7: "do it"; 0.25 until then)
         "max_fair": 700.0,   # Max, 12-2: "Cut down on +700 FVs"; 12-8, on Polymarket and ProphetX too: "+700 works"
+    },
+    "nhl": {
+        "per": 3,            # NHL teammates: slips a skater (Kalshi's and ProphetX's nhl_candidates and nhlline_candidates)
     },
     "nfl": {
         "max_fair": 700.0,   # Max, 12-1: the same cutoff for the NFL; 12-8, Novig's from +600: "700"
@@ -106,26 +155,58 @@ OVERRIDES = [
     ("prophetx", "nba", None, "pts_floor_line", 7,
      "Max, 12-8: \"I don't mind bench players. 10 points for Kalshi is fine. Novig and px, use 7\": 30% of 7+ points."),
     # (Novig's double-double legs from 10% until 12-8; the shared 25% since, Max: "Switch to 25%")
+    # --- how many slips (written in scan.py until 12-8; moved here as they were)
+    ("novig", None, None, "per", 3,
+     "UNEXPLAINED: Novig asks three a player of each kind (its NFL stacks and lines, \"three per player\" when they came; "
+     "NFL three legs; NHL teammates), the other books' builders two (11-16, Kalshi's lines: \"each player's two strongest "
+     "pairings\"). No entry says why the two differ."),
+    ("novig", "nhl", "lines", "per", 4,
+     "The NHL Lines board (--kind lines): a skater's points with each of the four game lines, moneyline, puck line, "
+     "total and team total (scan.py --per's help)."),
+    ("novig", "nba", "stocks", "per", 2,
+     "Steals + Blocks: each player's two best by lift, as on Kalshi's and Polymarket's (12-1); also on the builds scan. "
+     "The shared 2, stated here because Novig's every-sport line above is 3."),
+    ("novig", "nba", None, "game_per_leg", 1,
+     "UNEXPLAINED: the Novig NBA Team board asks each game-line shape at the one line nearest even; the exchanges' boards "
+     "at the two nearest, every pairing (12-4). No entry says why the two differ."),
 ]
 
 # The rules that matter on each sport's boards (the printed table shows these). CBB, CFB and soccer slips are the Novig
-# builders' (scan.cfb_candidates, soccer_candidates), whose limits are still constants in scan.py (CFB_MAX_FAIR,
-# ALT_P, SOCCER_DOG_MIN, ...), not in this table.
+# builders' (scan.cfb_candidates, soccer_candidates), which every book's boards for them run.
 SHOWN = {
     "nba": ("game_r", "leg_min", "hi", "stock_leg", "pr_leg", "dd_min", "min_r", "line_r", "pr_r", "stock_r", "tri_pts", "tri_r",
-            "max_fair", "pts_floor", "pts_floor_line", "too_good"),
-    "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "game_r", "max_fair", "too_good"),
+            "max_fair", "pts_floor", "pts_floor_line", "too_good", "max_spread", "book_spread", "alt_spread", "per", "game_per_leg",
+            "dog_min", "mate_pts", "line_minutes", "near_even", "dd_other", "star_pts", "tri", "tri_min_ev", "gate", "ladder_gate",
+            "ladder_r", "ladder_pts", "ladder_3s", "ladder_board_pts", "ladder_board_3s", "ladder_fair_lo", "ladder_fair_hi"),
+    "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "game_r", "max_fair", "too_good", "max_spread", "book_spread",
+            "per", "tri_per", "q1_per", "q1_lo", "q1_hi", "q1_max_r", "tri", "tri_min_ev", "ladder_gate", "ladder_fair_lo",
+            "ladder_fair_hi"),
     "nhl": ("lo", "hi", "min_r", "line_r", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_two",
-            "game_r", "nhl_max_fair", "too_good"),
-    "cbb": ("game_r", "too_good"), "cfb": ("game_r", "too_good"), "soccer": ("game_r", "too_good"),
+            "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),
+    "cbb": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "alt_gate"),
+    "cfb": ("game_r", "too_good", "max_spread", "dog_min", "cfb_max_fair"),
+    "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min"),
 }
+
+# Rules only Novig's scanner has (its Ladder boards, its gates and three-leg extension): the other books have no code for
+# them. (sport, rule)
+NOVIG_ONLY = (("nba", "alt_spread"), ("nba", "star_pts"), ("nba", "tri"), ("nba", "tri_min_ev"), ("nba", "gate"), ("nba", "ladder_gate"),
+              ("nba", "ladder_r"), ("nba", "ladder_pts"), ("nba", "ladder_3s"), ("nba", "ladder_board_pts"), ("nba", "ladder_board_3s"),
+              ("nba", "ladder_fair_lo"), ("nba", "ladder_fair_hi"), ("nfl", "tri"), ("nfl", "tri_min_ev"), ("nfl", "ladder_gate"),
+              ("nfl", "ladder_fair_lo"), ("nfl", "ladder_fair_hi"), ("cbb", "alt_gate"), ("cbb", "alt_lo"), ("cbb", "alt_hi"),
+              ("soccer", "alt_lo"), ("soccer", "alt_hi"))
 
 ABSENT = [
     ("novig", "nba", "leg_min", "No leg floor on Novig's NBA pairs (12-8: \"Novig's own boards (no floor but Steals + Blocks' 30%)\"); "
                                 "its Points + Rebounds slip has pr_leg."),
     ("novig", "nhl", "per_pair", "Novig NHL caps teammates' slips per skater by r (--per 3), not per pair; Kalshi's own "
                                  "r, line share, 15 games, 2+ points at 25% and +1000 apply there since 12-8."),
-]
+    ("prophetx", "nba", "per", "ProphetX NBA asks every pairing its own candidates build: no slips-a-player cap."),
+    ("prophetx", "nba", "line_minutes", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
+    ("prophetx", "nba", "near_even", "ProphetX NBA has no prop + game line slips (its game lines are two of a game's own)."),
+] + [(b, s, k, "Novig's scanner alone has this rule (scan.py).") for s, k in NOVIG_ONLY for b in BOOKS if b != "novig" and s in SERVES[b]] \
+  + [(b, "nfl", k, "No NFL 1Q / 1H board on this book (Kalshi's and Polymarket's nflq1 only).")
+     for b in ("novig", "prophetx") for k in ("q1_per", "q1_lo", "q1_hi", "q1_max_r")]
 
 
 def _check():
@@ -188,7 +269,7 @@ def main():
           "blank = the book has no board for that sport.\n")
     absent = {(b[0], b[1], b[2]) for b in ABSENT}
     for s in SPORTS:
-        print(f"{s.upper():8s} {'rule':14s} {'shared':>8s}" + "".join(f"{b:>12s}" for b in BOOKS))
+        print(f"{s.upper():8s} {'rule':16s} {'shared':>8s}" + "".join(f"{b:>12s}" for b in BOOKS))
         for k in SHOWN[s]:
             shared = get(None, s, k)
             cells = []
@@ -201,7 +282,7 @@ def main():
                     continue
                 v = get(b, s, k)
                 cells.append(f"{v:>11g}{'*' if v != shared else ' '}")
-            print(f"{'':8s} {k:14s} {shared:>8g}" + "".join(cells))
+            print(f"{'':8s} {k:16s} {shared:>8g}" + "".join(cells))
         print()
     print("Per build (not in the table above):")
     for o in OVERRIDES:

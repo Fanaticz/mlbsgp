@@ -238,7 +238,10 @@ def nfl_books():
 LINES = {"nfl": {"game": NFL_GAME, "start": NFL_START, "away": "DAL", "home": "SEA", "fav": "DAL", "ev": "nvg-dalsea",
                  "margin": (3.5, 13.5), "covers": ((1.5, 3.5, 6.5), (1.5, 3.5)), "h1margin": (1.5, 9.0), "h1covers": ((0.5, 1.5), (0.5,)),
                  "total": (46.0, 13.0), "totals": (-3.5, -0.5, 2.5), "h1total": (23.0, 9.0), "h1totals": (-1.5, 0.5),
-                 "tt": {"DAL": (24.5, 9.0), "SEA": (21.5, 9.0)}},
+                 "tt": {"DAL": (24.5, 9.0), "SEA": (21.5, 9.0)},
+                 # Novig words an NFL team total "<full name> <line> TEAM_TOTAL", as its NBA and NHL ones below; scan.line_leg
+                 # finds a player's by the data's team_name (it read none from "DAL team total": no Novig NFL team-total slip)
+                 "names": {"DAL": "Dallas Cowboys", "SEA": "Seattle Seahawks"}},
          "nba": {"game": NBA_GAME, "start": NBA_START, "away": "BOS", "home": "ATL", "fav": "BOS", "ev": "nvg-bosatl",
                  "margin": (4.5, 12.0), "covers": ((2.5, 4.5, 7.5), (2.5,)), "h1margin": (2.5, 8.0), "h1covers": ((1.5, 3.5), (1.5,)),
                  "total": (228.0, 18.0), "totals": (-3.5, -0.5, 2.5), "h1total": (114.0, 11.0), "h1totals": (-1.5, 1.5),
@@ -324,7 +327,9 @@ def lines_books(lg):
                 p = 1 - p
         else:
             names, strike, sub = (f"Over {ln:g}", f"Under {ln:g}"), ln, (subj[team],) * 2 if team else None
-        nv.append(nv_item(g["ev"], nvk[kind], f"{g['away']} @ {g['home']} total" if kind != "tt" else f"{team} team total", mid, strike, names, p,
+        desc = (f"{g['away']} @ {g['home']} total" if kind != "tt" else f"{g['names'][team]} {ln:g} TEAM_TOTAL" if "names" in g
+                else f"{team} team total")
+        nv.append(nv_item(g["ev"], nvk[kind], desc, mid, strike, names, p,
                           g["start"], wobble("nvg", kind, team, ln) if kind == "tt" else 1, sub))   # (only team totals ever too wide)
     return {"kalshi": kal, "novig": nv}
 

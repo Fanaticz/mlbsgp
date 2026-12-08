@@ -528,15 +528,15 @@ NFL_Q1_CODE = {"JAC": "JAX", "WAS": "WSH", "LA": "LAR"}   # either book's team c
 # like this where correlation is .04 or something but priced way off"): it was 0.30, under which a total with a team
 # winning (r about 0) fell. A pair measured under 0 is still not asked. A pair with one of a team's props (NFL_Q1_PROPS:
 # touchdowns, yards, field goals) is a prop with a game line, asked from line_r (0.30) as on every other board.
-NFL_Q1_MIN_R, NFL_Q1_MAX_R = rules.get(None, "nfl", "game_r"), 0.90
+NFL_Q1_MIN_R, NFL_Q1_MAX_R = rules.get(None, "nfl", "game_r"), rules.get(None, "nfl", "q1_max_r")   # 0, 0.90 (rules.py)
 NFL_Q1_PROPS, NFL_Q1_PROP_R = ("tds", "oyds", "fgs"), rules.get(None, "nfl", "line_r")
 
 
 def nflq1_floor(k):
     """The least r the pair kind k ("q1win+ftd") is asked at: game_r for two game lines, line_r with a team prop."""
     return NFL_Q1_PROP_R if any(x in NFL_Q1_PROPS for x in k.split("+")) else NFL_Q1_MIN_R
-NFL_Q1_PER_GAME = 40   # slips a game, the most lift first: a pass reaches more games before the board's cap
-NFL_Q1_BAND = (0.30, 0.70)   # a spread or total leg is the line nearest even money inside this
+NFL_Q1_PER_GAME = rules.get(None, "nfl", "q1_per")   # 40: slips a game, the most lift first: a pass reaches more games before the board's cap (rules.py)
+NFL_Q1_BAND = (rules.get(None, "nfl", "q1_lo"), rules.get(None, "nfl", "q1_hi"))   # (0.30, 0.70): a spread or total leg is the line nearest even money inside this (rules.py)
 
 
 def q1_code(t):
@@ -793,7 +793,8 @@ def nbagame_candidates(a):
             whose = None if about is None else "fav" if about == fav else "dog"
             legs.setdefault((stat, whose, side), []).append(L)
         G = {"spread": spread, "legs": legs}
-        for shape, ls, r, n in scan.nba_game_shapes(G, T, per_leg=2):
+        # each leg at its kind's two lines nearest even (rules.py game_per_leg; Novig's own Team board, one)
+        for shape, ls, r, n in scan.nba_game_shapes(G, T, per_leg=rules.get(BOOK.name if BOOK else None, "nba", "game_per_leg")):
             j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
             out.append({"key": ",".join(L["id"] + ("" if L["yes"] else ":n") for L in ls), "tier": 1, "player": name,
                         "id": code, "team": "NBA", "starts": starts, "legs": [dict(L) for L in ls],
@@ -1465,7 +1466,7 @@ def candidates(a):
 # more, and the worst case of it held Stewart's 10+ points (his double-double 1.4% on 12-5) from +237 to +284.
 # The floor for every board's hold: the Kalshi board's own market under --lo, the Polymarket board's (Kalshi's),
 # the Novig board's (scan.dd_hold).
-DD_OTHER_MIN = 0.10
+DD_OTHER_MIN = rules.get(None, "nba", "dd_other")   # 0.10: the lowest double-double market his 10+ lines are held to (rules.py)
 SAME_GAME_S = 12 * 3600   # the two exchanges' start times for one game are within this (Kalshi's is worked out)
 
 
@@ -2113,7 +2114,7 @@ LINE_SERIES = {"KXNBASPREAD": "cover", "KXNBATOTAL": "tot", "KXNBATEAMTOTAL": "t
                "KXNBA1HTOTAL": "h1tot"}
 LINE_NOVIG = {"SPREAD": "cover", "TOTAL": "tot", "TEAM_TOTAL": "tt", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1tot"}
 LINE_STATS = dict(SERIES, KXNBAPRA="pra")
-NEAR_EVEN = 0.13      # a leg of a prop + line slip is within this of 50%: the r's are measured at about the median
+NEAR_EVEN = rules.get(None, "nba", "near_even")   # 0.13: a leg of a prop + line slip is within this of 50%: the r's are measured at about the median (rules.py)
 
 
 def nbaline_candidates(a):
