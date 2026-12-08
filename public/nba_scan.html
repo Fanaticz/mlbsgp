@@ -1370,7 +1370,7 @@ function nslip(c, on, last, lo) {
   }
   // ProphetX's ↻ is every board's since 12-3 (Max: "dont treat any board different than the other"): the slip priced again on its own board
   const re = c.ghost ? "" : `<button type="button" class="re${BUSY.has(rk(c)) ? " spin" : ""}" data-re="${esc(rk(c))}" title="Price this slip again: today’s leg prices and a new ${pm ? "answer from Polymarket and Novig" : c.book === "prophetx" ? "ProphetX price" : "Novig quote"}"${BUSY.has(rk(c)) ? " disabled" : ""}>↻</button>`;
-  const ageTxt = c.stub ? "saved bet, not priced" : c.ghost ? "not priced by the last Fetch" : agoOf(c);
+  const ageTxt = c.stub ? "saved bet, not priced" : c.ghost ? "your bet · not in the last Fetch" : agoOf(c);
   const t = { c, primary, ibet, re, dc: dcBtn(c), pm, msg: pm ? kmsgOf(c) : "", inn, room: qk ? left : NaN, book, lo };
   ACTS.set(rk(c), t);
   return `<div class="${rowCls(c, last, lo, mine.length || flags.length || KMINE.has(rk(c)))}" data-k="${esc(rk(c))}">` +
@@ -1623,7 +1623,7 @@ function kslip(c, first, last, lo) {
   ACTS.set(rk(c), t);
   return `<div class="${rowCls(c, last, lo, on > 0 || flags.length || KMINE.has(rk(c)))}" data-k="${esc(rk(c))}">` +
     slipCells(c, { mine: inn, room: can ? stake : NaN, book: BKN, price: c.stub ? axc(c.slip_x) : rowPrice(c), other: nv, below: lo,
-      age: c.ghost ? "not priced by the last Fetch" : agoOf(c),
+      age: c.ghost ? "your bet · not in the last Fetch" : agoOf(c),
       sub: [c.board && c.board !== LEAGUE ? esc(String(BOARD[c.board] || "").replace(/^(Kalshi|Polymarket) (NBA |NFL )?/, "")) : null,
         c.also && c.also.length ? `<span title="${esc("The same bet was also asked as: " + c.also.map(o => `${shortLegs(o.label)} at ${ax(o.slip_x)}`).join("; ") + ". A leg that adds nothing does not change the bet; this slip pays most.")}">best of ${c.also.length + 1} ways</span>` : null] }) +
     // Novig pays more for the same legs (Max, 11-28: if Novig is higher than Kalshi, make that clear): an amber

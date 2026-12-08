@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-08 session (a kept bet's note fits a phone: "your bet · not in the last Fetch")
+
+(Max, 12-8, with a phone picture of a greyed slip reading "not priced by t…": "What is this trying to show? Not
+priced by. Grayed out".) It is a slip he has a bet on that the last Fetch did not price: kept on the card, greyed,
+with the numbers from when it was last priced. The note was cut off on a phone and did not say it was his bet.
+
+- `public/nba_scan.html` (all four book tabs): that note reads "your bet · not in the last Fetch" on the row and in
+  the ticket. The card's own line and the "Your bets · not priced by the last Fetch" heading are as they were.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `flag_carry_check.js`. **Not checked:** on his phone (the new
+note is shorter, but a long slip name could still cut it).
+
 ## 2026-12-08 session (the book tabs on Best EV: a stale card under the fresh ones, as on Compare)
 
 The tabs' own comment, and Compare, say a card whose best slip was priced over 30 minutes ago goes under every card
