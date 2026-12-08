@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-08 session (soccer corners: copula r, through this season)
+
+(Max, 12-8: "Soccer - fix". "Underdogs - fix it I think?")
+
+- **Soccer** (`public/data/soccer_corner_correlations.json`, `soccer_matches.json`, rebuilt with
+  `scripts/soccer_corner_correlations.py --fetch 2016 2027`; the script change is in the entry below): the r's are now
+  the copula's own (`copula_r`), and the matches run through 2026-27 so far (20,417, was 19,761, which stopped at
+  2025-26). Each shape's `scale` (the board multiplies the slip's joint by it) was 1.04 to 1.14 on the favourite
+  shapes, making up for the Frechet-scale r; it is now 0.99 to 1.02 there. Worst line's miss after scaling: underdog
+  shape with a 70%+ favourite 10.9% -> 7.0%; the others 2-6% either way, as before. Two scales fall below 1 (60-70%
+  favourites with Over 1.5 / 2.5 goals: 0.961 / 0.936), so those slips' joints are cut by that much. MLS and Liga MX
+  against the top five's numbers ("holds"): within two points of before (MLS favourite shape at a 50% favourite -7.0% -> -8.0%), all within their standard errors.
+  `scan.py`'s soccer docstring: the new match count.
+- **College underdogs: not changed.** The audit found 10-20% CFB underdogs winning 20% less often than closing
+  moneylines said, devigged multiplicatively. The boards devig worst case (the lowest of multiplicative, additive,
+  power, Shin: `sgp.devig_worst`), and on that 863 underdogs at 10-20% won 126 against 128.3 expected (0.98); at
+  10-15% 42 against 55.7, at 15-20% 84 against 72.6, the two halves pulling opposite ways, which is noise. Dogs at
+  20-50% won 2-4% more than the worst case says (the safe side).
+- **Not done**: soccer and the quarters file in the daily job (a workflow edit was not made; both are run by hand).
+
+**Checked**: `python3 scripts/corr_audit_check.py` ALL CORR AUDIT CHECKS PASS; `python3 scripts/smoke_soccer_epl.py`,
+`python3 scripts/smoke_soccer_sweep.py` (below). The underdog counts from the audit's ESPN download of 2021-26 FBS
+closing moneylines (not in the repo). **Not checked**: a live soccer pass; Novig's own college moneyline books.
+
 ## 2026-12-08 session (quarters and halves: r at each leg's own line)
 
 (Max, 12-8, on the audit's proposals: "Quarters - yes. Do it.")

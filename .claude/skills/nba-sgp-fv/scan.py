@@ -234,7 +234,7 @@ underdog's corners Under (a favourite who is behind piles up corners). Each
 three-leg slip is asked again with a corner leg moved one line either way,
 where Pinnacle prices that line. Fair value
 is a Gaussian copula's joint at the legs' own prices, with each pair of
-legs' r measured on 19,761 top-five-league matches (2015-16 on,
+legs' r measured on 20,417 top-five-league matches (2015-16 to 2026-27,
 football-data.co.uk: results, corners, closing odds) by strength of
 favourite, times the shape's scale so it matches the counted hit rate on
 average (scripts/soccer_corner_correlations.py; within 5% at every corner
