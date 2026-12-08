@@ -2289,7 +2289,7 @@ function render() {
   // (the floating "Priced over 30 minutes ago" line is gone, Max, 12-8: a stale slip has its age in amber and "Rescan first")
   cards.sort(SORT === "growth" ? (a, b) => !!a.head.ghost - !!b.head.ghost || rankO(a.head) - rankO(b.head) || cardW(b) - cardW(a) || cardE(b) - cardE(a) :
     SORT === "time" ? (a, b) => !!a.head.ghost - !!b.head.ghost || (a.head.starts || Infinity) - (b.head.starts || Infinity) || cardE(b) - cardE(a) :
-    (a, b) => !!a.head.ghost - !!b.head.ghost || cardE(b) - cardE(a) || rankO(a.head) - rankO(b.head) || cardW(b) - cardW(a));
+    (a, b) => !!a.head.ghost - !!b.head.ghost || rankO(a.head) - rankO(b.head) || cardE(b) - cardE(a) || cardW(b) - cardW(a));   // (stale under fresh first, as the comment above and Compare have it)
   low.sort((a, b) => b.head.ev - a.head.ev);
   if (!TOPRUN) TOP = cards.filter(c => !c.head.ghost).map(c => rk(c.head));
 
