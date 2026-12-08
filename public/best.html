@@ -12,6 +12,7 @@
      PC the list and a ticket side by side, on a phone the list with the slip opened in place (utils/slipview.js). -->
 <link rel="stylesheet" href="utils/theme.css">
 <link rel="stylesheet" href="utils/rows.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -69,9 +70,6 @@
   input[type=search], input[type=number] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; }
   input[type=search] { width:200px; height:36px; }
   label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
-  #minevl { display:flex; align-items:center; height:36px; border:1px solid var(--line); border-radius:8px; padding:0 0 0 11px; overflow:hidden; }
-  #minevl input { width:66px; height:100%; margin:0 0 0 10px; padding:0 4px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; font-weight:600; -moz-appearance:textfield; appearance:textfield; }
-  #minevl input::-webkit-outer-spin-button, #minevl input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }   /* no stepper arrows: they cut "-99" off */
   #sortl { gap:8px; }
   #sort { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font-size:13px; }
   label.chk input { margin:0; width:15px; height:15px; }
@@ -165,8 +163,6 @@
     input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
     input[type=search], input[type=number] { font-size:16px; height:32px; padding:0 8px; }
     input::placeholder { font-size:12px; }
-    #minevl { height:32px; font-size:12px; padding-left:8px; }
-    #minevl input { width:56px; margin-left:6px; }
     #tbr { display:contents; }
     #tbr button { height:32px; padding:0 11px; font-size:12px; }
     #fetch { width:84px; padding:0 4px !important; }

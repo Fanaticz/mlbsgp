@@ -1,0 +1,60 @@
+/* A page's header and toolbar, as the book tabs (nba_scan.html) and Compare (best.html) draw theirs (Max, 12-8: "feel
+   like one app, not like a bunch of things we've just added on in cycles"; "ALWAYS do everything to all tabs.
+   consistency is key"). Linked after utils/theme.css and before the page's own <style>.
+
+   The Min EV box is every page's (#minevl): the label, then the number in its own cell, 66px wide, no stepper arrows
+   (they cut "-99" off). The book tabs and Compare have their own header and toolbar rules; the rest below is under
+   .pghead and .tbar, so it applies only to a page that puts those classes on its header and toolbar. */
+#minevl { display:flex; align-items:center; height:36px; border:1px solid var(--line); border-radius:8px; padding:0 0 0 11px; overflow:hidden; color:var(--muted); }
+#minevl input { width:66px; height:100%; margin:0 0 0 10px; padding:0 4px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; font-weight:600; -moz-appearance:textfield; appearance:textfield; }
+#minevl input::-webkit-outer-spin-button, #minevl input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+@media (max-width:760px) {
+  #minevl { height:32px; font-size:12px; padding-left:8px; }
+  #minevl input { width:56px; margin-left:6px; }
+}
+
+/* The header: the page's name, a line of what it says (.sub), links on the right (.hlinks). */
+.pghead { padding:14px 24px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+.pghead h1 { margin:0; font-size:22px; }
+.pghead .sub { color:var(--muted); font-size:12.5px; min-width:0; }
+.pghead .sub b { color:var(--txt); font-weight:600; }
+.pghead .sub .err, .pghead .sub.err { color:var(--neg); }
+.pghead .hlinks { display:flex; gap:18px; margin-left:auto; font-size:13.5px; font-weight:600; white-space:nowrap; }
+
+/* The toolbar: one row that wraps, sticky under the header. Tabs (.toggle, amber on the one picked), a filter, Min EV,
+   then buttons (.tbtn): each a neutral outline; amber only for a run under way (.stop). .tbr puts its buttons on the right. */
+.tbar { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding:10px 24px; border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+.tbar > * { flex:none; }
+.tbar .toggle { display:inline-flex; height:36px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.tbar .toggle button { background:transparent; color:var(--muted); border:0; padding:0 15px; font:inherit; font-size:13.5px; cursor:pointer; }
+.tbar .toggle button.on { background:var(--accent); color:#1a1a1a; font-weight:600; }
+.tbar input[type=search] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; width:200px; height:36px; }
+.tbar #minevl input { background:var(--panel); color:var(--txt); font-size:13px; }
+.tbar select { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 8px; font:inherit; font-size:13px; }
+.tbar label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+.tbr { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-left:auto; }
+.tbtn { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:36px; padding:0 14px; font:inherit; font-size:13px;
+  cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; }
+.tbtn:hover { border-color:var(--muted); }
+.tbtn.main { font-weight:600; border-color:var(--muted); }
+.tbtn.stop { color:var(--accent); border-color:var(--accent); }
+.tbtn.on { border-color:var(--accent); color:var(--accent); font-weight:600; }   /* a switch that is on (the book tabs' Top 10, Hide maxed): selected */
+.tbtn.bad { color:var(--neg); border-color:var(--neg); }
+.tbtn[disabled] { opacity:.55; cursor:default; }
+.tbtn.sm { height:28px; padding:0 10px; font-size:12px; }
+
+/* A phone: the header tighter, the toolbar's boxes at 16px type (iOS zooms into smaller), the buttons smaller. */
+@media (max-width:760px) {
+  .pghead { padding:7px 10px 5px; }
+  .pghead h1 { font-size:18px; }
+  .tbar { position:relative; padding:6px 8px; gap:6px; }
+  .tbar .toggle button { padding:6px 10px; font-size:12px; }
+  .tbar input[type=search] { flex:1 1 30%; width:auto; min-width:0; }
+  .tbar input[type=search], .tbar #minevl input { font-size:16px; height:32px; padding:0 8px; }
+  .tbar input::placeholder { font-size:12px; }
+  .tbar select { height:32px; font-size:16px; }
+  .tbr { display:contents; }
+  .tbtn { height:32px; padding:0 11px; font-size:12px; }
+  .tbtn.sm { height:28px; padding:0 9px; font-size:11.5px; }
+}

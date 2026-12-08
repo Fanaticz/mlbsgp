@@ -10,15 +10,14 @@
      how old each board's last pass is. Data: GET / POST /api/nba/scanner (server.js). Behind both passcodes, as
      Compare is. -->
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/rows.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
-  h1 { margin:0; font-size:18px; }
-  .sub { color:var(--muted); font-size:12.5px; }
-  .sub .err { color:var(--neg); }
-  .books { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; padding:4px 16px 18px; }
+  /* (the header: utils/bar.css .pghead; the passcode screen: utils/rows.css form.lock) */
+  .books { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; padding:4px 24px 18px; }
   .card { background:var(--panel); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:9px; }
   .card.off { opacity:.8; }
   .top { display:flex; align-items:center; gap:9px; }
@@ -38,28 +37,24 @@
   .now .muted, .muted { color:var(--muted); }
   .bar { height:3px; background:var(--line); border-radius:2px; overflow:hidden; }
   .bar i { display:block; height:100%; background:var(--pos); }
-  .stop { margin-left:auto; background:none; border:1px solid var(--line); color:var(--accent); border-radius:6px; padding:3px 10px; font-size:12px; cursor:pointer; }
-  .ages { display:flex; flex-direction:column; gap:2px; font-size:12.5px; }
+  .now .stop { margin-left:auto; }   /* (a .tbtn: amber, a run under way, as Compare's Stop) */
+  .ages { display:flex; flex-direction:column; gap:2px; font-size:12.5px; font-variant-numeric:tabular-nums; }
   .ages .sp { display:flex; gap:8px; }
   .ages .sp > span:first-child { width:52px; flex:none; color:var(--muted); }
   .ages .old { color:var(--accent); }
   .ages .err { color:var(--neg); }
   .ages .dim { opacity:.55; }
-  .cap { font-size:12px; color:var(--muted); }
+  .cap { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .cap .hot { color:var(--accent); }
-  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
-  input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:16px; }
-  .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; }
   .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
   @media (max-width:760px) {
-    header { padding:10px 12px 6px; }
     .books { grid-template-columns:1fr; padding:4px 8px 14px; gap:9px; }
     .card { padding:10px 11px; }
   }
 </style>
 </head>
 <body>
-<header>
+<header class="pghead">
   <h1>Scanner</h1>
   <div class="sub" id="status">Starting…</div>
 </header>
@@ -72,17 +67,20 @@
   <div id="lockmsg"></div>
 </form>
 <script src="utils/boardnames.js"></script>
+<script src="utils/booklogos.js"></script>
+<script src="utils/fmt.js"></script>
 <script>
 // Passcodes: the scanner page's own, kept on this device (nba_scan.html's nbaScanKey and nbaScanKalshiKey).
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
 const BK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
 const SPORT = { nba: "NBA", nfl: "NFL", cbb: "CBB", cfb: "CFB", nhl: "NHL", soccer: "Soccer" };
-const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-const logo = b => `<img class="logo" src="logos/${b}.png" alt="${BK[b]}" />`;
+// (esc: utils/fmt.js; a book's logo: utils/booklogos.js)
+const logo = b => window.bookLogo(b);
 // a board's or tab's name, without the book's (the card says which book)
 const name = l => esc(String(window.BOARD_NAMES[l] || l).replace(/^(Kalshi|Polymarket|ProphetX) /, ""));
-const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+// How long ago, the app's one wording (utils/fmt.js ago: "12m ago", "3h ago").
+const agoS = ms => ago(ms, "ago");
 const inMin = ms => ms < 20000 ? "now" : ms < 90000 ? "in about a minute" : `in ${Math.round(ms / 60000)} min`;
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
 let S = null, GOT = 0, TIMER = null, BUSY = false;
@@ -106,8 +104,8 @@ function render() {
         R.auto ? (R.resumed ? "Auto-scan (back after Compare)" : "Auto-scan") : `${whose}${R.resumed ? "Fetch (back after Compare)" : "Fetch"}`;
       const pct = R.total ? Math.round(100 * R.done / R.total) : 0;
       what = `<div class="line"><span class="run">Scanning <b>${name(R.league)}</b> ${R.total ? `${R.done} / ${R.total}` : "· reading lines"}</span>` +
-        (R.canStop === false ? "" : `<button type="button" class="stop" data-stop="${b.book}" title="Stop this pass. What was waiting to be resumed on ${BK[b.book]} is dropped too; Auto-scan carries on with its next board.">Stop</button>`) + `</div>` +
-        `<div class="muted">${who}${R.started ? ` · started ${ago(now - R.started)}` : ""}</div>` +
+        (R.canStop === false ? "" : `<button type="button" class="tbtn sm stop" data-stop="${b.book}" title="Stop this pass. What was waiting to be resumed on ${BK[b.book]} is dropped too; Auto-scan carries on with its next board.">Stop</button>`) + `</div>` +
+        `<div class="muted">${who}${R.started ? ` · started ${agoS(now - R.started)}` : ""}</div>` +
         `<div class="bar"><i style="width:${pct}%"></i></div>`;
     } else {
       what = `<div class="line"><span class="what">Idle</span></div>`;
@@ -124,8 +122,8 @@ function render() {
         const t = scanning ? `<b style="color:var(--pos)">scanning</b>` :
           B.error && /^Nothing listed yet/.test(B.error) ? `<span class="muted" title="${esc(B.error)}">no props listed yet</span>` :
           B.error ? `<span class="err" title="${esc(B.error)}">failed</span>` :
-          B.idle > end && B.idle > B.started ? `<span class="muted">no games ${ago(now - B.idle)}</span>` :
-          end ? `<span class="${age > 20 * 60000 ? "old" : ""}">${ago(age)}</span>${B.stopped > B.finished ? " (stopped)" : ""}` : `<span class="muted">never</span>`;
+          B.idle > end && B.idle > B.started ? `<span class="muted">no games ${agoS(now - B.idle)}</span>` :
+          end ? `<span class="${age > 20 * 60000 ? "old" : ""}">${agoS(age)}</span>${B.stopped > B.finished ? " (stopped)" : ""}` : `<span class="muted">never</span>`;
         return (sp.boards.length > 1 ? `${name(B.league)} ` : "") + t;
       });
       return `<div class="sp${sp.picked ? "" : " dim"}"><span>${esc(SPORT[sp.sport])}</span><span>${parts.join(" · ")}</span></div>`;

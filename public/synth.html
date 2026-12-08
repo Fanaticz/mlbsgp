@@ -12,95 +12,86 @@
      pieces. Data: GET /api/nba/synth, POST /api/nba/synth-fetch (server.js; arithmetic in synth.js). Behind both
      passcodes, as Compare is. -->
 <link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/rows.css">
+<link rel="stylesheet" href="utils/bar.css">
 <style>
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   a { color:var(--accent); text-decoration:none; }
-  header { padding:14px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; }
-  h1 { margin:0; font-size:18px; }
-  .sub { color:var(--muted); font-size:12.5px; }
-  .sub b { color:var(--txt); font-weight:600; } .sub .err { color:var(--neg); }
-  .controls { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:center; padding:10px 22px; border-top:1px solid var(--line);
-    border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
-  .toggle { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  .toggle button { background:transparent; color:var(--muted); border:0; padding:7px 13px; font-size:13px; cursor:pointer; }
-  .toggle button.on { background:var(--accent); color:#1a1a1a; font-weight:600; }
-  input[type=search], input[type=number], input[type=password] { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; }
-  input[type=search] { width:170px; } input[type=number] { width:62px; margin-left:4px; }
-  label.muted { color:var(--muted); font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
-  .btn { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; font-size:13px; cursor:pointer; white-space:nowrap; }
-  .btn.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  #fetchtop { background:var(--accent); border-color:var(--accent); color:#1a1a1a; font-weight:600; }
-  #fetchtop.stop { background:none; color:var(--accent); }
+  /* The header and the toolbar are every page's (utils/bar.css): the sport tabs, the filter, Min EV, then the two
+     buttons on the right, neutral outlines; Fetch top 10 amber only while a fetch runs (its Stop). */
+  #fetchtop { min-width:112px; }
   .board { padding:0 12px 24px; }
   /* focus | piece A (split Over) | piece B (split Under) | synth vs FV | fetch */
   .grid { display:grid; grid-template-columns:minmax(170px,1.1fr) minmax(170px,1fr) minmax(170px,1fr) minmax(170px,1fr) 74px; gap:0 12px; align-items:stretch; }
-  .shead { position:sticky; top:53px; z-index:2; background:var(--bg); padding:8px 10px; color:var(--muted); font-size:11px;
-    letter-spacing:.05em; text-transform:uppercase; border-bottom:1px solid var(--line); }
+  /* (.shead, the column names: utils/rows.css) */
   .pair { background:var(--row); padding:10px; border-bottom:1px solid var(--line); }
   .pair:nth-child(even) { background:#202731; }
   .cell { min-width:0; }
   .who b { font-size:15.5px; } .who small { display:block; color:var(--muted); font-size:12px; }
   .focus { margin-top:4px; font-size:15px; font-weight:600; }
   .focus small { color:var(--muted); font-weight:400; font-size:12px; }
-  .tag.q { border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-left:4px; }
+  .tag.q { border:1px solid #b8860b; color:#e0a82e; border-radius:5px; padding:0 5px; font-size:10.5px; font-weight:700; margin-left:4px; }   /* questionable on the injury report, as Compare's */
   .pc { border:1px solid var(--line); border-radius:8px; padding:6px 8px; height:100%; }
   .pc.miss { border-style:dashed; }
   .pc .lab { font-size:12.5px; color:var(--muted); }
   .pc .lab b { color:var(--txt); font-weight:600; }
   .pc .pr { display:flex; align-items:center; gap:6px; margin-top:3px; font-variant-numeric:tabular-nums; }
   .pc .pr b { font-size:16px; } .pc .pr small { color:var(--muted); font-size:12px; }
-  .pc .oth { margin-top:3px; font-size:11.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:2px 8px; }
+  /* the price opens the book: its own colour, not a link's amber (amber is for stale, warning or selected) */
+  .pc a, .sy a { color:inherit; }
+  .pc .pr .stale { color:var(--accent); }   /* a price over 30 minutes old, as on the book tabs */
+  .pc .oth { margin-top:3px; font-size:11.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:2px 8px; font-variant-numeric:tabular-nums; }
   .pc .oth span { white-space:nowrap; }
   .pc .oth .why { white-space:normal; }
-  .pc .fv { font-size:11.5px; color:var(--muted); margin-top:2px; }
-  .pc .stk { font-size:12px; color:var(--accent); margin-top:3px; font-weight:600; }
+  .pc .fv { font-size:11.5px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .pc .stk { font-size:12px; color:var(--txt); margin-top:3px; font-weight:600; font-variant-numeric:tabular-nums; }
   .logo { width:16px; height:16px; border-radius:4px; vertical-align:-3px; flex:none; }
   .sy { border:1px solid var(--line); border-radius:8px; padding:6px 8px; height:100%; font-variant-numeric:tabular-nums; }
   .sy.pos { border-color:var(--pos); background:rgba(62,207,110,.08); }
   .sy .vs { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
   .sy .vs b { font-size:16px; } .sy .vs small { color:var(--muted); font-size:12px; }
-  .evb { display:inline-block; border-radius:6px; padding:1px 7px; font-size:13.5px; font-weight:700; margin-top:3px; }
-  .evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
+  .sy .evb { margin-top:3px; }   /* (the EV pill: utils/rows.css) */
   .sy .note { font-size:11.5px; color:var(--muted); margin-top:3px; }
   .sy .note b { color:var(--txt); }
   .go { display:flex; align-items:center; justify-content:center; }
-  .go button { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 8px; font-size:12px; font-weight:600; cursor:pointer; width:100%; }
-  .go button[disabled] { opacity:.55; cursor:default; }
-  .divh { margin:18px 0 0; padding:8px 10px; color:var(--accent); font-size:12px; border-top:1px solid var(--line); }
+  .go .tbtn { width:100%; }
+  .divh { margin:18px 0 0; padding:8px 10px; color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
-  form.lock { padding:40px 20px; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
-  .foot { padding:4px 22px 60px; color:var(--muted); font-size:12px; line-height:1.7; max-width:900px; }
+  /* (form.lock, the passcode screen: utils/rows.css) */
   @media (max-width:860px) {
     body { font-size:12.5px; }
-    header { padding:7px 10px 5px; } h1 { display:none; }
-    .controls { position:static; padding:6px 8px; gap:6px; }
-    input[type=search] { flex:1 1 40%; width:auto; min-width:0; font-size:16px; }
-    input[type=number] { font-size:16px; width:46px; }
+    .pghead h1 { display:none; }
     .board { padding:0 5px 24px; }
     .shead { display:none; }
     /* a phone: the focus over the two pieces side by side, the synth under them */
-    .grid { grid-template-columns:1fr 1fr; gap:6px; }
-    .pair .who, .pair .sy, .pair .go { grid-column:1 / -1; }
+    .grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; }
+    .pair .who, .pair .syc, .pair .go { grid-column:1 / -1; }   /* (.syc: the synth's cell; .sy inside it never spanned) */
     .pc .pr b, .sy .vs b { font-size:14px; }
+  }
+  @media (max-width:760px) {
+    #sport { flex:1 1 100%; display:grid; grid-template-columns:repeat(2, 1fr); height:32px; }
+    #sport button { padding:0; }
   }
 </style>
 </head>
 <body>
-<header>
+<header class="pghead">
   <h1>Synth</h1>
   <div class="sub" id="status">Starting…</div>
 </header>
-<div class="controls" id="controls" style="display:none">
+<div class="controls tbar" id="controls" style="display:none">
   <div class="toggle" id="sport">
     <button data-sport="nba" class="on">NBA</button>
     <button data-sport="nfl">NFL</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
-  <label class="muted" title="Show full pairs (both pieces priced) at this synth EV or better. Pairs with one piece priced are shown under them.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
-  <button type="button" class="btn" id="half" title="Show or hide pairs with only one bet priced. They have no synth EV yet: each shows the price the other bet needs, and is ranked by the priced bet's own EV. Fetch top 10 asks the books for the 10 best of them, shown or not.">Hide potential plays</button>
-  <button type="button" class="btn" id="fetchtop" title="Asks every book (Novig, Kalshi, Polymarket, ProphetX) for both pieces of the 10 pairs at the top of the list as filtered, one pair after another on the server, so it goes on with your phone locked. Each Kalshi and Polymarket ask is a new combo on the week's allowance.">Fetch top 10</button>
+  <label class="muted" id="minevl" title="Show full pairs (both pieces priced) at this synth EV or better, in %. Pairs with one piece priced are shown under them.">Min EV<input type="number" id="minev" value="0" step="1" /></label>
+  <div class="tbr">
+  <button type="button" class="tbtn" id="half" title="Show or hide pairs with only one bet priced. They have no synth EV yet: each shows the price the other bet needs, and is ranked by the priced bet's own EV. Fetch top 10 asks the books for the 10 best of them, shown or not.">Hide potential plays</button>
+  <button type="button" class="tbtn main" id="fetchtop" title="Asks every book (Novig, Kalshi, Polymarket, ProphetX) for both pieces of the 10 pairs at the top of the list as filtered, one pair after another on the server, so it goes on with your phone locked. Each Kalshi and Polymarket ask is a new combo on the week's allowance.">Fetch top 10</button>
+  </div>
 </div>
 <form class="lock" id="lock" style="display:none">
   <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
@@ -110,6 +101,8 @@
   <div id="lockmsg"></div>
 </form>
 <div class="board" id="rows"></div>
+<script src="utils/booklogos.js"></script>
+<script src="utils/fmt.js"></script>
 <script>
 let KEY = "", KKEY = "";
 try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
@@ -118,13 +111,9 @@ let SPORT = "nba", MINEV = 0, Q = "", HALF = true, S = null, GOT = 0, TIMER = nu
 try { const v = JSON.parse(localStorage.getItem("synthBoard") || "{}"); if (v.sport === "nfl") SPORT = v.sport; if (Number.isFinite(v.minev)) MINEV = v.minev; if (v.potential === false) HALF = false; } catch (_) {}
 const save = () => { try { localStorage.setItem("synthBoard", JSON.stringify({ sport: SPORT, minev: MINEV, potential: HALF })); } catch (_) {} };
 const hdr = () => ({ "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY });
-const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
-const amx = x => (!(x > 1) ? "—" : x >= 2 ? "+" + Math.round(100 * (x - 1)) : "−" + Math.round(100 / (x - 1)));
-const money = v => "$" + (v >= 100 ? Math.round(v) : v.toFixed(2));
-const logo = b => `<img class="logo" src="logos/${b}.png" alt="${BK[b] || b}" title="${BK[b] || b}" />`;
+// (esc, pct, amx, dol, ago, STALE_MS: utils/fmt.js; a book's logo: utils/booklogos.js)
+const logo = b => window.bookLogo(b);
 const serverNow = () => (S ? S.now + (Date.now() - GOT) : Date.now());
-const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? "now" : m < 60 ? m + "m" : Math.round(m / 60) + "h"; };
 const LAB = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA", pr: "PTS+REB", pa: "PTS+AST", ra: "REB+AST", stl: "STL", blk: "BLK", stk: "STL+BLK",
   rec: "REC", yds: "YDS", td: "TD", att: "PASS ATT", cmp: "CMP", pyds: "PASS YDS", ptd: "PASS TD", int: "INT", car: "CAR", ryds: "RUSH YDS", rry: "RUSH+REC YDS" };
 const side = L => L.side || (L.yes === false || L.sell ? "under" : "over");
@@ -140,10 +129,11 @@ function piece(r, x, stake) {
   const fv = x.fair ? `FV ${amx(1 / x.fair)}${x.best ? ` · ${pct(x.fair * x.best.x - 1)}` : ""}${x.j ? "" : " (worked out)"}` : "";
   if (!x.best) return `<div class="pc miss">${lab}<div class="pr"><b>—</b><small>${r.need ? `needs ${amx(r.need)} or better` : "no price can make it"}</small></div>` +
     (fv ? `<div class="fv">${fv}</div>` : "") + (others ? `<div class="oth">${others}</div>` : `<div class="oth">not asked yet: press Fetch</div>`) + `</div>`;
-  const b = x.best, old = b.at ? ago(serverNow() - b.at) : "";
+  // its age, amber over 30 minutes (STALE_MS), as on the book tabs
+  const b = x.best, span = b.at ? serverNow() - b.at : 0, old = b.at ? `<span class="${span > STALE_MS ? "stale" : ""}">${ago(span, "ago")}</span>` : "";
   const p = b.link ? `<a href="${esc(b.link)}" target="_blank" rel="noopener">${amx(b.x)}</a>` : amx(b.x);
-  return `<div class="pc">${lab}<div class="pr">${logo(b.book)}<b>${p}</b><small>${b.x.toFixed(2)}x${old ? " · " + (old === "now" ? "now" : old + " ago") : ""}</small></div>` +
-    (fv ? `<div class="fv">${fv}</div>` : "") + (stake > 0 ? `<div class="stk">Bet ${money(stake)}</div>` : "") + (others ? `<div class="oth">${others}</div>` : "") + `</div>`;
+  return `<div class="pc">${lab}<div class="pr">${logo(b.book)}<b>${p}</b><small>${b.x.toFixed(2)}x${old ? " · " + old : ""}</small></div>` +
+    (fv ? `<div class="fv">${fv}</div>` : "") + (stake > 0 ? `<div class="stk">Bet ${dol(stake)}</div>` : "") + (others ? `<div class="oth">${others}</div>` : "") + `</div>`;
 }
 function synth(r) {
   if (!r.x) return `<div class="sy"><div class="vs"><b>—</b><small>FV ${amx(r.fair_x)}</small></div><div class="note">${esc(legLab(r.focus))} at the fair value. ` +
@@ -152,7 +142,7 @@ function synth(r) {
   const pos = r.ev > 0;
   return `<div class="sy${pos ? " pos" : ""}"><div class="vs"><b>${amx(r.x)}</b><small>vs FV ${amx(r.fair_x)} · ${(r.p * 100).toFixed(1)}%</small></div>` +
     `<span class="evb ${pos ? "pos" : "neg"}">${pct(r.ev)}</span>` +
-    `<div class="note">${esc(legLab(r.focus))} at ${r.x.toFixed(2)}x` + (r.wager > 0 ? ` · QK <b>${money(r.wager)}</b> in all, pays ${money(r.wager * r.x)}` : "") + `</div></div>`;
+    `<div class="note">${esc(legLab(r.focus))} at ${r.x.toFixed(2)}x` + (r.wager > 0 ? ` · QK <b>${dol(r.wager)}</b> in all, pays ${dol(r.wager * r.x)}` : "") + `</div></div>`;
 }
 function render() {
   if (!S) return;
@@ -190,8 +180,8 @@ function render() {
       const label = cur === r.key ? "Asking…" : queued.has(r.key) ? "Queued" : "Fetch";
       return cut + `<div class="grid pair"><div class="cell who"><b>${esc(r.player)}</b>${q2}<small>${esc(r.team)}${r.team ? " · " : ""}${esc(when(r.starts))}</small>` +
         `<div class="focus">${esc(legLab(r.focus))} <small>split by ${esc(LAB[r.split.stat] || r.split.stat)} ${r.split.line}</small></div></div>` +
-        `<div class="cell">${piece(r, r.a, r.stake_a)}</div><div class="cell">${piece(r, r.b, r.stake_b)}</div><div class="cell">${synth(r)}</div>` +
-        `<div class="cell go"><button data-k="${k}"${cur === r.key || queued.has(r.key) ? " disabled" : ""} title="Asks every book for both pieces">${label}</button></div></div>`;
+        `<div class="cell">${piece(r, r.a, r.stake_a)}</div><div class="cell">${piece(r, r.b, r.stake_b)}</div><div class="cell syc">${synth(r)}</div>` +
+        `<div class="cell go"><button type="button" class="tbtn sm" data-k="${k}"${cur === r.key || queued.has(r.key) ? " disabled" : ""} title="Asks every book for both pieces">${label}</button></div></div>`;
     }).join("");
   el.querySelectorAll("button[data-k]").forEach(b => { b.onclick = () => fetchPairs([b.dataset.k]); });
 }
