@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 
 import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+import rules  # noqa: E402  the slip rules every book shares (rules.py)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  devig_worst
@@ -64,7 +65,7 @@ DD_TYPES = {"dd": "DOUBLE_DOUBLE"}
 STOCK_TYPES = {"stl": "STEALS", "blk": "BLOCKS", "stk": "STEALS_BLOCKS"}
 ALL_TYPES = {**TYPES, **NFL_TYPES, **NHL_TYPES, **EXTRA_TYPES, **DD_TYPES, **STOCK_TYPES}
 STAT = {v: k for k, v in ALL_TYPES.items()}
-MAX_SPREAD = 0.04  # ask - bid on the Over, in probability
+MAX_SPREAD = rules.get(None, None, "max_spread")  # 0.04: ask - bid on the Over, in probability (rules.py; every book's --max-spread)
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 # Novig's full name -> ESPN's short one, where they differ (same table in nba.html and server.js's nvNorm).
 # NFL (Max, 12-6, "Name not matching": Novig's catalog has "Kevin Concepcion", its app "K.C.", Kalshi and the

@@ -1735,7 +1735,9 @@ def history(since=None):
 
 
 # The options whose default is rules.py's
-RULE_OPTS = ("leg_min", "max_fair", "pts_floor", "pts_floor_line", "dd_min", "min_r", "stock_r", "tri_pts", "tri_r", "line_r", "lo", "hi")
+RULE_OPTS = dict({k: k for k in ("leg_min", "max_fair", "pts_floor", "pts_floor_line", "dd_min", "min_r", "stock_r", "tri_pts", "tri_r", "line_r",
+                                   "lo", "hi")},
+                 kalshi_spread="book_spread")   # this book's own book where Novig's is not tight: rules.py's book_spread
 
 
 def main():
@@ -1769,7 +1771,7 @@ def main():
     ap.add_argument("--per", type=int, default=None, help="pairings or slips a player (2; 3 on nfltri), as scan_kalshi.py")
     ap.add_argument("--no-unders", dest="unders", action="store_false", help="nfl, nflline: ask no player-prop Unders")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
-    ap.add_argument("--kalshi-spread", type=float, default=0.05, help="widest Polymarket book a leg's fair value is read from when Novig has none")
+    ap.add_argument("--kalshi-spread", type=float, default=None, help="widest Polymarket book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="no combined-stat slips (points + PRA and the like)")
     ap.add_argument("--nest-max", type=int, default=60, help="at most this many combined-stat slips a pass, on top of --max (0: all)")
     # Polymarket's allowance is smaller than Kalshi's (1,500 / 600): one account, 3,000 new combos a week, and less money on it.
@@ -1890,7 +1892,9 @@ def main():
         for lg in GROUPS.get(a.league, (a.league,)):
             b = copy.copy(a)
             b.league, b.max = lg, raw_max if raw_max is not None else MAX[lg]
-            b.per = raw_per if raw_per is not None else 3 if lg == "nfltri" else 2
+            # slips a player: rules.py's per (2), the three-leg board's tri_per (3)
+            b.per = raw_per if raw_per is not None else rules.get("polymarket", lg if lg in COLLEGE else "nfl" if lg.startswith("nfl") else "nba",
+                                                                  "tri_per" if lg == "nfltri" else "per", lg)
             cs, d = build.get(lg, K.candidates)(b)
             if lg.startswith(("nba", "nfl")):   # the longest fair value, +700, cut as Kalshi's main cuts it (Max, 12-8: "+700 works")
                 cs = book_util.cut_long(cs, a.max_fair)

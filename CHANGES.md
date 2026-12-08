@@ -1,5 +1,71 @@
 # Changes
 
+## 2026-12-08 session (a bet whose slip is not priced now is not drawn on the book tabs)
+
+(Max, 12-8: "I don't think I care to show my slips if they aren't priced out. It clogs up the board".)
+
+- `public/nba_scan.html` `render` (all four book tabs): the kept bet rows are no longer made (`GHOSTS` stays empty).
+  A bet on a slip the board prices now is drawn and marked as before. One the last Fetch did not price is on My bets
+  only. Compare never drew them.
+- Left for the dead-code pass: the `c.ghost` branches, the "Your bets · not priced by the last Fetch" heading and the
+  note reworded an entry below, none of which a row can reach now.
+
+**Checked:** `tab_line_cards_check`, `flag_carry_check`, `fetch_pm_check`, `bet_refused_check`, `kalshi_group_e2e`,
+`bet_books_e2e`, `leg_refresh_e2e`, `poly_adopt_e2e`, `kalshi_wife_check`: all pass with no check edited.
+**Not checked:** real data. What a card's header says is in when its only bet slip is no longer priced was not looked
+at on a real board.
+
+## 2026-12-08 session (Novig's rule values out of the scanner and into rules.py; the NFL team-total fixture)
+
+(Max, 12-8: "Yes. One app. One rule"; "keep going on original ask".) No value changes on any board.
+
+**Moved into `rules.py`** (each read back from it; `scan.py`, `scan_kalshi.py`, `scan_polymarket.py`,
+`scan_prophetx.py`, `builds.py`, `novig.py`, `game_lines.py`):
+- How many slips: `per` (shared 2, NHL 3; Novig 3 on every sport, 4 on its NHL Lines, 2 on Steals + Blocks),
+  `tri_per` 3 (every book's three-leg board), `game_per_leg` (Novig NBA Team 1; the exchanges' NBA game lines 2),
+  `nhl_game_per` 8 (`NHL_GAME_PER`), `q1_per` 40 (`NFL_Q1_PER_GAME`).
+- Spreads: `max_spread` 0.04 (`novig.MAX_SPREAD`), `alt_spread` 0.08, `book_spread` 0.05 (`--kalshi-spread`,
+  `--px-spread`, `scan.KALSHI["spread"]`, `game_lines.PM_SPREAD`, `dd_hold`'s fallback).
+- Novig's own options: `tri` 12, `tri_min_ev` -6, `ladder_r` 0.70, `star_pts` 26.5, `alt_gate` -8, `gate` /
+  `ladder_gate`, `ladder_fair_lo` / `_hi`, `ladder_pts` / `ladder_board_pts`, `ladder_3s` / `ladder_board_3s`.
+- Constants: `alt_lo` / `alt_hi` (`ALT_P`), `cfb_max_fair` 500, `dog_min` 0.10, `soccer_dog_min` 0.26, `mate_pts`
+  14.5 (`NBA_MATE_MIN`), `line_minutes` 20; from `builds.py` `q1_lo` / `q1_hi`, `q1_max_r`, `dd_other`, `near_even`.
+- `--line-r` and `--max-fair` help text said old values; they say the table's now.
+
+**Novig against the shared value, now visible in the table, not changed** (Max's to decide): `per` 3 against 2 and
+`game_per_leg` 1 against 2, both marked UNEXPLAINED; `per` 4 on NHL Lines (one slip a game line).
+
+**Not moved:** pass budgets, fees, timing, the unit, `NBA_MATE_R`; two inline literals (0.13 in
+`scan.nba_game_shapes`, the same value as `near_even`; 0.08 on the soccer mirror slip).
+
+**The fixture** (a second step): the snapshot's slate built no Novig NFL team-total slip because its made-up item
+was worded "DAL team total" and `scan.line_leg` matches the team's full name. `scripts/builders_snapshot_check.py`
+words them "<full name> <line> TEAM_TOTAL" as its NBA and NHL ones. `novig:nfl` 194 slips to 207: 19 new (a QB's or
+scorer's prop with his team total), 6 gone to the cap a player. No other run changed. `golden.json` rewritten.
+
+**Checked:** `builders_snapshot_check.py` passed against the old golden after the rule move, before the fixture step
+(by its author; here it passes on the new golden). `scripts/rules_check.py`, extended to the new keys (8 overrides, 2
+UNEXPLAINED), and in a clean copy of `main` plus this: `py_compile`, `line_key_check`, `leg_fair_check`,
+`leg_refresh_check`, `nfl_q1_check`, `nfl_versus_check`, `nhl_tonight_check`, `kalshi_shard_check`,
+`requote_price_only_check`, `nba_feed_check`, `nba_unders_check`, `px_list_check`, `book_lists_check`,
+`poly_held_check`, `novig_gate_check`, `novig_live_check`, `books_ladder_check`, `books_cache_check`,
+`scan_hold_check`, `poly_week_check`, `bet_poll_check`, `nba_builds.py --check`; node `leg_fair_e2e`,
+`leg_refresh_e2e`, `nfl_compare_e2e`, `kalshi_group_e2e`, `fetch_pm_check`.
+**Not checked:** a live scan. Whether Novig words a real NFL team total with the team's full name: if not, the live
+Novig NFL board builds no team-total slip, and that is code, not fixture.
+
+## 2026-12-08 session (a kept bet's note fits a phone: "your bet · not in the last Fetch")
+
+(Max, 12-8, with a phone picture of a greyed slip reading "not priced by t…": "What is this trying to show? Not
+priced by. Grayed out".) It is a slip he has a bet on that the last Fetch did not price: kept on the card, greyed,
+with the numbers from when it was last priced. The note was cut off on a phone and did not say it was his bet.
+
+- `public/nba_scan.html` (all four book tabs): that note reads "your bet · not in the last Fetch" on the row and in
+  the ticket. The card's own line and the "Your bets · not priced by the last Fetch" heading are as they were.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `flag_carry_check.js`. **Not checked:** on his phone (the new
+note is shorter, but a long slip name could still cut it).
+
 ## 2026-12-08 session (the book tabs on Best EV: a stale card under the fresh ones, as on Compare)
 
 The tabs' own comment, and Compare, say a card whose best slip was priced over 30 minutes ago goes under every card

@@ -1821,7 +1821,8 @@ def outside_fair(c, read):
 # The options whose default is rules.py's (scan_polymarket and scan_prophetx read the same rules for their own book).
 RULE_OPTS = dict({k: k for k in ("leg_min", "max_fair", "pts_floor", "pts_floor_line", "min_r", "stock_r", "mate_r", "nhl_own", "mate_games",
                                    "line_share", "per_pair", "nhl_two", "nhl_max_fair", "tri_pts", "tri_r", "line_r", "dd_min", "lo", "hi")},
-                 nhl_game_r="game_r")   # two of a game's lines: rules.py's game_r
+                 nhl_game_r="game_r",   # two of a game's lines: rules.py's game_r
+                 kalshi_spread="book_spread")   # this book's own book where Novig's is not tight: rules.py's book_spread
 
 
 def main():
@@ -1887,7 +1888,7 @@ def main():
     ap.add_argument("--tri-pts", type=float, default=None, help="nbatri: a player's main points line is at least this")
     ap.add_argument("--tri-r", type=float, default=None, help="nbatri: each of the three pair r's is at least this")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book a leg's fair value is read from")
-    ap.add_argument("--kalshi-spread", type=float, default=0.05, help="widest Kalshi book a leg's fair value is read from when Novig has none")
+    ap.add_argument("--kalshi-spread", type=float, default=None, help="widest Kalshi book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--line-r", type=float, default=None, help="nbaline, nflline: smallest |r| between a prop and a game line")
     ap.add_argument("--per", type=int, default=None, help="nbaline, nflline: pairings asked per player, highest r first (each as its Over and its Under slip); nfl: stacks per receiver (2). nfltri: slips a player leads (3)")
     ap.add_argument("--team-lines", nargs="+", default=list(scan.NBA_PROP_LINES), choices=tuple(scan.NBA_PROP_LINES),
@@ -1933,7 +1934,9 @@ def main():
         import copy
         b = copy.copy(a)
         b.league = league
-        b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
+        # slips a player: rules.py's per (2; NHL 3), the three-leg board's tri_per (3)
+        b.per = raw_per if raw_per is not None else rules.get("kalshi", "nba" if league.startswith("nba") else "nfl" if league.startswith("nfl") else league,
+                                                              "tri_per" if league == "nfltri" else "per", league)
         # The NBA builders' own caps doubled with the allowance above (Max, 12-7): Pairs 300 to 600, Points + 3s 400 to 800,
         # game lines 300 to 600, three legs, best players + lines and steals + blocks 200 to 400. NFL, NHL and CBB as they were.
         b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0, "nflq1": 400}.get(league, 200)

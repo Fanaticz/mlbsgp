@@ -559,7 +559,7 @@ def nhl_line_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
-NHL_GAME_PER = 8   # game-line slips a game at most, the most lift over unrelated legs first
+NHL_GAME_PER = rules.get(None, "nhl", "nhl_game_per")   # 8: game-line slips a game at most, the most lift over unrelated legs first (rules.py)
 NHL_GAME_BAND = (rules.get("novig", "nhl", "lo"), rules.get("novig", "nhl", "hi"))   # 0.15 to 0.85: each leg's fair value (ProphetX NHL runs this too)
 
 
@@ -935,7 +935,7 @@ def beside(rows, main):
 
 # spread: widest Kalshi book a leg is read from. size: contracts ($1 each) on the thinner side of
 # Kalshi's best bid and ask for its book to count beside Novig's. props: its NBA props, pulled once a run.
-KALSHI = {"spread": 0.05, "size": 500, "props": None, "series": None}   # series: the Kalshi series read (None: scan_kalshi.SERIES)
+KALSHI = {"spread": rules.get(None, None, "book_spread"), "size": 500, "props": None, "series": None}   # spread 0.05 (rules.py); series: the Kalshi series read (None: scan_kalshi.SERIES)
 
 
 DEPTH = 500.0   # what is bid on a book's thinner side for it to count in full (two_books); under it, in proportion
@@ -1950,7 +1950,7 @@ try:
     SOCCER_R = json.load(open(SOCCER_CORNERS))
 except (OSError, ValueError):
     SOCCER_R = {}
-SOCCER_DOG_MIN = 0.26      # the mirror slip is asked in close games only (Max, 11-20: no big underdogs): the underdog is at least this to win, about +285
+SOCCER_DOG_MIN = rules.get(None, "soccer", "soccer_dog_min")   # 0.26: the mirror slip is asked in close games only (Max, 11-20: no big underdogs): the underdog is at least this to win, about +285 (rules.py)
 
 
 def soccer_candidates(a):
@@ -2131,7 +2131,7 @@ def soccer_candidates(a):
     return out + [v for v in alts if v["alt"] in keys and v["key"] not in keys], {}
 
 
-ALT_P = (0.25, 0.75)       # a leg moved a line keeps a fair chance inside this
+ALT_P = (rules.get(None, "cbb", "alt_lo"), rules.get(None, "cbb", "alt_hi"))   # (0.25, 0.75): a leg moved a line keeps a fair chance inside this (rules.py)
 CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x spread / total
 # Per board: Novig's league, the margin and total sd where a game's ladder is
 # too short to fit, and whether the underdog-moneyline slips are asked.
@@ -2142,8 +2142,8 @@ CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x sprea
 LINE_BOARDS = {"cfb": {"league": "NCAAF", "sd": (14.6, 15.0), "dogml": True, "pin": False, "own": True},
                "cbb": {"league": "NCAAB", "sd": (12.0, 16.5), "dogml": False, "pin": True, "own": False}}
 CBB_LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "public", "data", "cbb_line_correlations.json")
-CFB_MIN_DOG = 0.10         # no underdog-moneyline slips on a longer shot than this
-CFB_MAX_FAIR = 500         # a CFB slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500")
+CFB_MIN_DOG = rules.get(None, "cfb", "dog_min")   # 0.10: no underdog-moneyline slips on a longer shot than this (rules.py; NBA game lines too)
+CFB_MAX_FAIR = rules.get(None, "cfb", "cfb_max_fair")   # 500: a CFB slip is asked only at a fair value shorter than +500 (Max, 12-4: "FV<500"; rules.py)
 
 
 def cfb_fit(points, default_sd):
@@ -2418,7 +2418,7 @@ NBA_LINES = os.path.join(HERE, "..", "..", "..", "public", "data", "nba_line_cor
 NBA_TEAM = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS"}   # the data's (ESPN's) code -> Novig's
 NBA_TEAM_STATS = ("pts", "reb", "ast", "tpm", "pra")
 NBA_MIN_GAMES = 400        # a spread band with fewer games than this uses the all-games r
-NBA_MIN_MINUTES = 20.0     # the prop + line r's are measured on players at 20+ minutes a game: nobody under it is asked
+NBA_MIN_MINUTES = rules.get(None, "nba", "line_minutes")   # 20.0: the prop + line r's are measured on players at 20+ minutes a game: nobody under it is asked (rules.py)
 # Slips across one game's own lines: the six that came nearest fair of the 33
 # asked on three games (11-13), and the underdog's team total with the game
 # total (Max, 12-4: Over 224.5 + DAL team total Over 107.5 at 3.37x on Novig,
@@ -2532,7 +2532,7 @@ def nba_shapes(T):
     return out
 
 
-def nba_game_shapes(g, T, per_leg=1):
+def nba_game_shapes(g, T, per_leg):
     """[(shape, [leg, leg], r, games behind r)]: the nba_shapes slips across one game's own lines, every book's board
     alike (the Novig NBA Team board; scan_kalshi.nbagame_candidates for Kalshi, Polymarket and ProphetX).
     g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
@@ -2661,7 +2661,7 @@ def nba_team_candidates(d, by, a):
     out = []
     if a.team in ("all", "game"):
         for eid, g in games.items():
-            for shape, ls, r, n in nba_game_shapes(g, T):
+            for shape, ls, r, n in nba_game_shapes(g, T, per_leg=rules.get("novig", "nba", "game_per_leg")):   # 1 (rules.py)
                 out.append(row(g, eid, ls, r, n, "game", g["name"], eid, shape=shape))
     if a.team in ("all", "props"):
         # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total
@@ -2939,7 +2939,7 @@ def dd_hold(cands, markets, d, by, a):
     except (SystemExit, Exception) as e:  # noqa: BLE001
         print(f"Novig's double-double markets were not read ({e})", file=sys.stderr)
         nvdd = []
-    b = argparse.Namespace(**dict(vars(a), lo=K.DD_OTHER_MIN, hi=1 - 1e-6, kalshi_spread=getattr(a, "kalshi_spread", 0.05)))
+    b = argparse.Namespace(**dict(vars(a), lo=K.DD_OTHER_MIN, hi=1 - 1e-6, kalshi_spread=getattr(a, "kalshi_spread", rules.get("novig", "nba", "book_spread"))))
     key = {novig.norm(n): n for n in by}
     by_player = {}
     for c in mine:
@@ -3094,7 +3094,7 @@ def stock_candidates(markets, d, by, a):
 # 39% as unrelated legs), and the slip's whole edge is this one number. -0.05
 # is a margin for that, not a measurement.
 NBA_MATE_R = -0.05
-NBA_MATE_MIN = 14.5    # the second scorer's points line is at least this
+NBA_MATE_MIN = rules.get(None, "nba", "mate_pts")   # 14.5: the second scorer's points line is at least this (rules.py; every book)
 
 
 def two_sides(ra, rb, unders):
@@ -3771,7 +3771,7 @@ def scan(a, emit):
             cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
-            per, a.per = a.per, 2   # each player's two best steals / blocks slips, as on its own scan
+            per, a.per = a.per, rules.get("novig", "nba", "per", "stocks")   # each player's two best steals / blocks slips, as on its own scan
             cands = cands + stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a)
             a.per = per
         stats, rfun = STATS, lambda p, x, y: price.shrunk_r(d, by, p, x, y)[0]
@@ -4064,7 +4064,9 @@ def scan_kalshi_series():
 # The options whose default is rules.py's: {option: rule}
 RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "pts_floor": "pts_floor", "pts_floor_line": "pts_floor_line", "stock_r": "stock_r", "stock_leg": "stock_leg",
              "pr_r": "pr_r", "pr_leg": "pr_leg", "mate_r": "mate_r", "dd_leg": "dd_min", "nhl_game_r": "game_r",
-             "mate_games": "mate_games", "line_share": "line_share", "nhl_own": "nhl_own", "nhl_two": "nhl_two", "nhl_max_fair": "nhl_max_fair"}
+             "mate_games": "mate_games", "line_share": "line_share", "nhl_own": "nhl_own", "nhl_two": "nhl_two", "nhl_max_fair": "nhl_max_fair",
+             "per": "per", "tri": "tri", "tri_min_ev": "tri_min_ev", "ladder_r": "ladder_r", "star_pts": "star_pts", "alt_gate": "alt_gate",
+             "alt_spread": "alt_spread"}
 
 
 def main():
@@ -4084,9 +4086,10 @@ def main():
                          "3%% to 8%% under fair on 11-13)")
     ap.add_argument("--per", type=int, default=None,
                     help="NFL stacks / lines / three legs, NHL teammates: combos asked per player of each kind, highest r first "
-                         "(3; NHL lines 4: moneyline, puck line, total and team total)")
+                         "(rules.py per: 3; NHL lines 4: moneyline, puck line, total and team total; Steals + Blocks 2)")
     ap.add_argument("--line-r", type=float, default=None,
-                    help="NFL / NHL lines, NBA Team: smallest |r| between a prop and a game line (0.25; NBA Team 0.42)")
+                    help="NFL / NHL lines: smallest |r| between a prop and a game line (rules.py line_r: 0.30). The NBA Team "
+                         "board's prop + line slips are the best players' builds, asked from nba_builds.STAR_R")
     ap.add_argument("--scope", default="main", choices=("main", "ladder", "all"),
                     help="main (default): NBA asks one slip a player, his main-line Points + Threes, and NFL asks no "
                          "three-leg slips. all: also the second threes milestone, higher lines, other pairs, "
@@ -4096,33 +4099,37 @@ def main():
                          "ladder (NFL): each player's yards lines above his main line with anytime TD, receptions or "
                          "passing TDs at its main line")
     ap.add_argument("--tier", type=int, default=0, choices=(0, 1, 2, 3), help="one two-leg group only (default: all, then three legs)")
-    ap.add_argument("--tri", type=int, default=12, help="two-leg rows to extend to three legs (0 = none)")
-    ap.add_argument("--tri-min-ev", type=float, default=-6.0, help="only extend two-leg rows at this EV%% or better")
+    ap.add_argument("--tri", type=int, default=None, help="two-leg rows to extend to three legs (0 = none; rules.py tri: 12)")
+    ap.add_argument("--tri-min-ev", type=float, default=None, help="only extend two-leg rows at this EV%% or better (rules.py tri_min_ev: -6)")
     ap.add_argument("--max", type=int, default=0, help="quote at most this many combos (default: all)")
-    ap.add_argument("--ladder-r", type=float, default=0.70, help="smallest PTS-3PM r for the higher-line combos")
-    ap.add_argument("--ladder-pts", type=int, default=None, help="highest points line on the ladder, above main (10; ladder scope 15)")
-    ap.add_argument("--ladder-3s", type=int, default=None, help="highest threes line on the ladder, above main (2; ladder scope 3)")
+    ap.add_argument("--ladder-r", type=float, default=None, help="smallest PTS-3PM r for the higher-line combos (rules.py ladder_r: 0.70)")
+    ap.add_argument("--ladder-pts", type=int, default=None,
+                    help="highest points line on the ladder, above main (rules.py ladder_pts 10; ladder scope ladder_board_pts 15)")
+    ap.add_argument("--ladder-3s", type=int, default=None,
+                    help="highest threes line on the ladder, above main (rules.py ladder_3s 2; ladder scope ladder_board_3s 3)")
     ap.add_argument("--ladder-fair", type=float, nargs=2, default=None, metavar=("LOW", "HIGH"),
                     help="ask only ladder slips whose fair value is in this American-odds band "
-                         "(ladder scope: 500 800; '0 0' = every slip)")
+                         "(ladder scope: rules.py ladder_fair_lo, ladder_fair_hi, 500 800; '0 0' = every slip)")
     ap.add_argument("--max-fair", type=float, default=None,
-                    help="ask only slips whose fair value is at most this in American odds "
-                         "(NFL: 600, so its ladder band is 500 to 600; other leagues: no cap; 0 = no cap)")
+                    help="ask only slips whose fair value is at most this in American odds (rules.py max_fair: NFL +700, so "
+                         "its ladder band is 500 to 700; Novig NBA and the other leagues no cap; 0 = no cap)")
     ap.add_argument("--pts-floor", type=float, default=None,
                     help="NBA: no slip on a player whose chance of --pts-floor-line+ points is under this (0: no floor; 30%%)")
     ap.add_argument("--pts-floor-line", type=int, default=None, help="NBA: the points --pts-floor is the chance of (7: 7+)")
     ap.add_argument("--gate", type=float, default=None,
-                    help="ask a player's other combos only if his best main-line PTS+3PM EV%% is above this (-100 = everyone)")
+                    help="ask a player's other combos only if his best main-line PTS+3PM EV%% is above this (-100 = everyone; "
+                         "rules.py gate 0, ladder scope ladder_gate -10; the NBA builds scan -100)")
     ap.add_argument("--no-books", action="store_true",
                     help="don't cap shifted legs at FanDuel's one-way prices")
     ap.add_argument("--no-stars", dest="stars", action="store_false",
                     help="NBA: skip the three-leg main-line slips always asked for the STARS list")
-    ap.add_argument("--star-pts", type=float, default=26.5,
-                    help="NBA: also ask those three-leg slips for anyone whose points main line is this high (0 = the list only)")
+    ap.add_argument("--star-pts", type=float, default=None,
+                    help="NBA: also ask those three-leg slips for anyone whose points main line is this high (0 = the list only; "
+                         "rules.py star_pts 26.5; the NBA builds scan at most tri_pts, 19.5)")
     ap.add_argument("--ladder-fix", action="store_true", help="scale higher-line joints by LADDER_FIX (off: plain model)")
-    ap.add_argument("--alt-gate", type=float, default=-8.0,
+    ap.add_argument("--alt-gate", type=float, default=None,
                     help="CBB: a spread + total slip at this EV%% or better is asked again with each leg moved one line "
-                         "either way (default -8); team-total and first-half slips always are")
+                         "either way (rules.py alt_gate: -8); team-total and first-half slips always are")
     ap.add_argument("--no-mates", dest="mates", action="store_false", help="NBA: skip the teammates' points slips. NFL: skip the teammates slips")
     ap.add_argument("--no-alts", dest="alts", action="store_false", help="CBB: skip the moved-line versions")
     ap.add_argument("--no-unders", dest="unders", action="store_false",
@@ -4159,8 +4166,8 @@ def main():
                     help="NHL teammates: don't read tonight's lines off Daily Faceoff (nhl_tonight.py)")
     ap.add_argument("--nhl-points", action="store_true",
                     help="NHL: also ask pairs with the skater's points (Novig refused them on 11-12)")
-    ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob)")
-    ap.add_argument("--alt-spread", type=float, default=0.08, help="widest book for the second threes milestone")
+    ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob; rules.py max_spread: 0.04)")
+    ap.add_argument("--alt-spread", type=float, default=None, help="widest book for the second threes milestone (rules.py alt_spread: 0.08)")
     ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once")
     ap.add_argument("--unit", type=float, default=None, help="dollars per unit, 1u = 1%% of bankroll (250 on every board, NHL too since 12-4)")
     ap.add_argument("--kelly", type=float, default=0.25, help="Kelly fraction (default quarter)")
@@ -4235,28 +4242,29 @@ def main():
         print(json.dumps(row if row else {"error": why}))
         return
     BOOKS["on"] = not a.no_books
-    if a.per is None:
-        a.per = 4 if a.league == "nhl" and a.kind == "lines" else 2 if a.kind == "stocks" else 3
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
-    # --min-r (NBA 0.15, else 0.25 since 12-8), --line-r (0.25; NBA Team 0.42: on 11-13, priced at the fit less one standard error,
-    # prop + spread slips at a fitted r of 0.42 or better were above fair on 33 of 42 quotes (median +2.0%); at 0.30
-    # to 0.42, 8 of 45 (median -4.0%)) and --max-fair (Max, 11-15: NFL only, +600) are set above, from rules.py.
+    # --min-r (NBA 0.15, else 0.25 since 12-8), --line-r (0.30 since 12-8; NBA Team 0.42 until 12-4: on 11-13, priced at
+    # the fit less one standard error, prop + spread slips at a fitted r of 0.42 or better were above fair on 33 of 42
+    # quotes (median +2.0%); at 0.30 to 0.42, 8 of 45 (median -4.0%)), --max-fair (NFL +700 since 12-8; Max, 11-15: NFL
+    # only, +600), --per (3; NHL lines 4, Steals + Blocks 2) and the others in RULE_OPTS are set above, from rules.py.
+    # The ones that hang on --scope are set here, from rules.py too.
+    on_ladder = a.scope == "ladder"
     if a.gate is None:
         # Ladder scope asks down to a main line 10% under fair: on the ungated
         # pass of 11-11, players at -10% to 0% held 46 of the 81 ladder slips
         # at +10% or better; those under -10% held 4 (of 74 asked).
-        a.gate = -10.0 if a.scope == "ladder" else 0.0
-    if a.ladder_fair is None and a.scope == "ladder":
+        a.gate = rules.get("novig", a.league, "ladder_gate" if on_ladder else "gate")   # -10, else 0
+    if a.ladder_fair is None and on_ladder:
         # Max, 11-11: the +2000 fairs are modelled too far from the main line
         # to trust. Keep the ladder to slips around +500 to +800.
-        a.ladder_fair = [500.0, 800.0]
+        a.ladder_fair = [rules.get("novig", a.league, "ladder_fair_lo"), rules.get("novig", a.league, "ladder_fair_hi")]
     if a.ladder_fair and not any(a.ladder_fair):
         a.ladder_fair = None
     if a.ladder_pts is None:
-        a.ladder_pts = 15 if a.scope == "ladder" else 10
+        a.ladder_pts = rules.get("novig", a.league, "ladder_board_pts" if on_ladder else "ladder_pts")   # 15, else 10
     if a.ladder_3s is None:
-        a.ladder_3s = 3 if a.scope == "ladder" else 2
+        a.ladder_3s = rules.get("novig", a.league, "ladder_board_3s" if on_ladder else "ladder_3s")   # 3, else 2
     if a.kind in ("team", "stocks") and (a.league != "nba" or a.scope == "ladder"):
         raise SystemExit(f"--kind {a.kind} is NBA only (and not with --scope ladder)")
     if a.kind == "tri" and (a.league != "nfl" or a.scope == "ladder"):
@@ -4278,8 +4286,8 @@ def main():
     if a.builds:
         a.scope, a.ladder, a.gate = "all", False, -100.0
         a.pr = a.pr and True   # Points + Rebounds for every player (main scope's rule), beside the other pairs
-        if a.star_pts:   # Three of his own: every scorer whose main points line is 19.5+ (nba_builds), not 26.5+ alone
-            a.star_pts = min(a.star_pts, 19.5)
+        if a.star_pts:   # Three of his own: every scorer whose main points line is 19.5+ (nba_builds; rules.py tri_pts), not 26.5+ alone
+            a.star_pts = min(a.star_pts, rules.get("novig", "nba", "tri_pts"))
     elif a.scope == "main":
         # Max, 11-10: every quote is an auction the pricers see, and plays were
         # being repriced while the wider scans ran. One ask per player.

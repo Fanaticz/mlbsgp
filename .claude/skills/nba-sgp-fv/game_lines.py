@@ -41,9 +41,10 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402
 from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule
+import rules  # noqa: E402  the slip rules every book shares (rules.py)
 
 KEY = json.load(open(os.path.join(HERE, "line_key.json")))
-PM_SPREAD = 0.05     # widest prediction-market book a leg is read from (scan.KALSHI["spread"])
+PM_SPREAD = rules.get(None, None, "book_spread")   # 0.05: widest prediction-market book a leg is read from (rules.py; scan.KALSHI["spread"])
 SAME_MS = 12 * 3600 * 1000
 PM = ("kalshi", "polymarket", "prophetx")
 ERRORS = {}          # book -> why it was not read this run (shown in the board's log)

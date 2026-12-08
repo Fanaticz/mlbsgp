@@ -452,7 +452,7 @@ def nhl_candidates(a):
     kal.use(px_book("nhl"))
     # The teammates' rules are rules.py's for ProphetX NHL (they were Kalshi's defaults, written out here)
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
-                      **{k: rules.get("prophetx", "nhl", k) for k in NHL_MATE_RULES}, per=3,
+                      **{k: rules.get("prophetx", "nhl", k) for k in NHL_MATE_RULES}, per=rules.get("prophetx", "nhl", "per"),   # 3
                       max=a.max if a.max is not None else 60)
     cs, d = kal.nhl_candidates(b)
     for c in cs:
@@ -660,7 +660,8 @@ def nfl_candidates(a):
     out, d = [], None
     for k in kinds:
         b = ap_.Namespace(league=k, before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
-                          min_r=a.min_r, line_r=a.line_r, unders=a.unders, per=3 if k == "nfltri" else 2,
+                          min_r=a.min_r, line_r=a.line_r, unders=a.unders,
+                          per=rules.get("prophetx", "nfl", "tri_per" if k == "nfltri" else "per", k),   # 3 on the three legs, else 2
                           max=a.max if a.max is not None and a.league not in ("nfl", "nflall") else NFL_MAX[k])
         cs, d = build[k](b)
         for c in cs:
@@ -1126,7 +1127,8 @@ GAME_MAX = 200   # game-line slips a pass asks (beside the prop slips' --max)
 
 
 # The options whose default is rules.py's
-RULE_OPTS = dict({k: k for k in ("min_r", "leg_min", "lo", "hi", "line_r", "max_fair", "pts_floor", "pts_floor_line")}, nhl_game_r="game_r")
+RULE_OPTS = dict({k: k for k in ("min_r", "leg_min", "lo", "hi", "line_r", "max_fair", "pts_floor", "pts_floor_line")}, nhl_game_r="game_r",
+                 px_spread="book_spread")   # ProphetX's own book where Novig's is not tight: rules.py's book_spread
 
 
 def cut_long(a, cs):
@@ -1156,7 +1158,7 @@ def main():
     # it used to be 1 less the floor, and 70% would drop legs the other two books keep.
     ap.add_argument("--leg-min", type=float, default=None, help="NBA: every leg of a slip has a fair value of at least this (and at most --hi)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest book a leg's fair value is read from")
-    ap.add_argument("--px-spread", type=float, default=0.05, help="NFL: widest ProphetX book a leg's fair value is read from when Novig has none")
+    ap.add_argument("--px-spread", type=float, default=None, help="NFL: widest ProphetX book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--lo", type=float, default=None, help="NFL: a leg's fair value is at least this")
     ap.add_argument("--hi", type=float, default=None, help="and at most this (NFL, and NBA since 12-8)")
     ap.add_argument("--line-r", type=float, default=None, help="NFL: smallest |r| between a prop and a game line")
