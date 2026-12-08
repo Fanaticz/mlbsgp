@@ -46,5 +46,28 @@ ok(near(scan.nfl_r(wr, "rec", "td"), 0.334, 1e-6), "a 7+ target WR's receptions 
 ok(scan.nfl_r({"group": "QB", "cmp_pyds": {"shrunk": {"r": 0.7}}}, "cmp", "pyds") == 0.7, "a pair not refitted: as the file has it")
 ok(scan.nfl_r({"group": "WR"}, "rec", "td") is None, "too few games: None")
 
+# Roles off tonight's lines, not season averages (Max, 12-8)
+import scan_kalshi  # noqa: E402
+wrp = {"group": "WR", "by_season": {"2026": {"games": 8, "tgt_mean": 8.0, "rec_mean": 5.0, "yds_mean": 64.0}}}
+ladder = lambda line, fo: [{"line": line, "fo": fo, "spread": 0.02, "volume": 1}]   # noqa: E731
+t = scan.targets_today({"rec": ladder(2.5, 0.5)}, wrp, "2026")
+ok(t and near(t[0], 2.5 * 8 / 5, 1e-9) and t[1] == "rec", "targets tonight: his receptions line over his catches a target")
+t = scan.targets_today({"yds": ladder(24.5, 0.5)}, wrp, "2026")
+ok(t and near(t[0], 24.5 * 8 / 64, 1e-9) and t[1] == "yds", "no receptions book: his yards line over his yards a target")
+w2 = scan.with_carries(dict(wrp, tgt_mean=8.0), {"rec": ladder(2.5, 0.5)}, "2026")
+ok(w2.get("tgt_game") == 4.0, "with_carries puts tonight's targets on the player")
+ok(scan.nfl_pos_r(dict(w2, tgt_mean=8.0), "rec", "td") == scan.NFL_R_AT[("WR", "rec_td")],
+   "a WR whose lines say 4 targets tonight is not priced as a 7+ target WR")
+qa = ({"att_game": 21.0, "att_mean": 34.0}, None)
+qb2 = ({"att_game": 33.0, "att_mean": 12.0}, None)
+qn = ({"att_mean": 40.0}, None)
+ok(max([qa, qb2, qn], key=scan.starter_key) is qb2, "starter: tonight's attempts line, not the season's average")
+ok(scan.big({"position": "F", "reb_mean": 11.0}, {"line": 5.5, "fo": 0.5}) is False
+   and scan.big({"position": "F", "reb_mean": 6.0}, {"line": 10.5, "fo": 0.55}) is True
+   and scan.big({"position": "F", "reb_mean": 11.0}) is True, "big man: his rebounds line tonight where he has one")
+m = scan_kalshi.tonight_means({"pts_mean": 30.0, "reb_mean": 8.0, "ast_mean": 5.0},
+                              {"pts": {"line": 19.5, "p": 0.5}, "reb": [{"line": 9.5, "p": 0.2}, {"line": 7.5, "p": 0.48}]})
+ok(near(m["pts"], 20.0) and m["reb"] < 8.5 and m["ast"] == 5.0, "combined stats: tonight's legs, the season where he has none")
+
 print("ALL CORR AUDIT CHECKS PASS" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

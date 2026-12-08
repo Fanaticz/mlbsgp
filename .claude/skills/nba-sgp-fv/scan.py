@@ -372,7 +372,7 @@ def nfl_pos_r(p, x, y, ptd=None):
     g = p.get("group")
     if (g, k) in NFL_R_PTD:
         return NFL_R_PTD[(g, k)][1 if ptd is not None and ptd >= 2.5 else 0]
-    if (g, k) == ("WR", "rec_td") and (p.get("tgt_mean") or 0) >= 7:
+    if (g, k) == ("WR", "rec_td") and (p.get("tgt_game") or p.get("tgt_mean") or 0) >= 7:   # today's targets where his lines say
         return NFL_R_WR1
     return NFL_R_AT.get((g, k))
 
@@ -902,10 +902,18 @@ def shifted(p, stat, row, main):
     return out
 
 
-def big(p):
+def big(p, reb=None):
     """A centre, or a forward who rebounds like one (Wembanyama, Giannis and
-    Sabonis are listed as F)."""
-    return p.get("position") == "C" or (p.get("position") == "F" and (p.get("reb_mean") or 0) >= 9.5)
+    Sabonis are listed as F). reb: his rebounds leg tonight (line, fo), which
+    says how many he is expected to get (nba_role) in place of his season's
+    average where it is given."""
+    if p.get("position") == "C":
+        return True
+    if p.get("position") != "F":
+        return False
+    if reb and reb.get("line") is not None and reb.get("fo", reb.get("p")) is not None:
+        return nba_role("reb", {"line": reb["line"], "fo": reb.get("fo", reb.get("p"))}) >= 9.5
+    return (p.get("reb_mean") or 0) >= 9.5
 
 
 def usable(r, spread):
@@ -1428,11 +1436,69 @@ def carries_today(rows, p=None, cur=None):
     return None
 
 
+def rate_per(p, cur, num, den):
+    """His num a den (targets a catch, targets a yard), this season's with 3+ games, else over the data's seasons."""
+    for s in ((p.get("by_season") or {}).get(cur) or {}, p):
+        n = s.get("n_games", s.get("games", 3))
+        if (len(n) if isinstance(n, list) else n or 0) >= 3 and (s.get(num) or 0) > 0 and (s.get(den) or 0) > 0:
+            return s[num] / s[den]
+    return None
+
+
+def targets_today(rows, p=None, cur=None):
+    """The targets his ladders say he gets in this game, or None (Max, 12-8: "Any where we are using averages to
+    understand a role, we should probably go away from that and use FVs of the game"). His receptions ladder
+    (sd 1 + 0.3 x the line with one line) over his catches a target; with no tight book on it, his receiving-yards
+    ladder (sd 10 + 0.5 x the line) over his yards a target."""
+    c = ladder_median((rows or {}).get("rec"), lambda x: 1.0 + 0.3 * x)
+    k = rate_per(p or {}, cur, "tgt_mean", "rec_mean")
+    if c is not None and k:
+        return c * k, "rec"
+    y = ladder_median((rows or {}).get("yds"), lambda x: 10 + 0.5 * x)
+    k = rate_per(p or {}, cur, "tgt_mean", "yds_mean")
+    if y is not None and k:
+        return y * k, "yds"
+    return None
+
+
+def attempts_today(rows, p=None, cur=None):
+    """A QB's pass attempts his ladders say for this game, or None: his attempts ladder (sd 3 + 0.12 x the line),
+    else his passing-yards ladder (sd 25 + 0.2 x the line) over his yards an attempt. Which of a team's QBs starts
+    goes by this, not by who has thrown most this season."""
+    c = ladder_median((rows or {}).get("att"), lambda x: 3 + 0.12 * x)
+    if c is not None:
+        return c, "att"
+    y = ladder_median((rows or {}).get("pyds"), lambda x: 25 + 0.2 * x)
+    k = rate_per(p or {}, cur, "att_mean", "pyds_mean")
+    if y is not None and k:
+        return y * k, "pyds"
+    return None
+
+
 def with_carries(p, rows, cur=None):
-    """The player with today's carries (car_game, and car_from: "car" or "ryds")
-    when his ladders have them: vol() reads them in place of his season's."""
+    """The player with today's volume where his ladders have it: carries (car_game, car_from "car" or "ryds"),
+    targets for a receiver (tgt_game, tgt_from "rec" or "yds"), attempts for a QB (att_game). vol() and the
+    position r's read these in place of his season's averages; with no tight book his season's are kept."""
+    more = {}
     c = carries_today(rows, p, cur)
-    return p if c is None else dict(p, car_game=round(c[0], 2), car_from=c[1])
+    if c is not None:
+        more.update(car_game=round(c[0], 2), car_from=c[1])
+    if p.get("group") in ("WR", "TE", "RB"):
+        t = targets_today(rows, p, cur)
+        if t is not None:
+            more.update(tgt_game=round(t[0], 2), tgt_from=t[1])
+    if p.get("group") == "QB":
+        t = attempts_today(rows, p, cur)
+        if t is not None:
+            more.update(att_game=round(t[0], 1), att_from=t[1])
+    return dict(p, **more) if more else p
+
+
+def starter_key(x):
+    """Sort key for a team's starting QB among (player, ...) tuples: today's attempts off his ladders first (a QB
+    with a line tonight before one without), else his season's attempts a game."""
+    p = x[0]
+    return (p.get("att_game") is not None, p.get("att_game") or p.get("att_mean") or 0)
 
 
 def rush_share(p, vol):
@@ -1524,6 +1590,8 @@ def nfl_slate(a, game):
     def vol(p, k):
         if k == "car_mean" and p.get("car_game") is not None:
             return p["car_game"]   # his attempts or yards line on Novig for this game (with_carries)
+        if k == "tgt_mean" and p.get("tgt_game") is not None:
+            return p["tgt_game"]   # his receptions or yards line on Novig for this game (with_carries)
         s = (p.get("by_season") or {}).get(cur) or {}
         return (s if s.get("games", 0) >= 3 else p).get(k)
 
@@ -1651,7 +1719,7 @@ def nflx_candidates(a, game):
                 qbs = [x for x in ps if x[0]["group"] == "QB"]
                 if not qbs:
                     continue
-                qb, qmain, qstart = max(qbs, key=lambda x: x[0].get("att_mean") or 0)
+                qb, qmain, qstart = max(qbs, key=starter_key)
                 who = qb["name"].split()[-1] + " "
                 for p, main, starts in ps:
                     if p["group"] == "QB":
@@ -1673,7 +1741,7 @@ def nflx_candidates(a, game):
                 # his passing with the other team's QB's (STACK_VERSUS): Over + Over, and Under + Under
                 them = [x for t, xs in sides.items() if t != team for x in xs if x[0]["group"] == "QB"]
                 if them:
-                    oq, omain, _ = max(them, key=lambda x: x[0].get("att_mean") or 0)
+                    oq, omain, _ = max(them, key=starter_key)
                     owho = oq["name"].split()[-1] + " "
                     for qs, os_ in STACK_VERSUS:
                         r = versus_r(S, qs, os_, ptd_at(qs, qmain[qs]["line"]) if qs in qmain else None)
@@ -1903,7 +1971,7 @@ def nfl_tri_candidates(a):
         ev = events[eid]
         for team, ps in sides.items():
             qbs = [x for x in ps if x[0]["group"] == "QB"]
-            qb, qmain, _ = max(qbs, key=lambda x: x[0].get("att_mean") or 0) if qbs else (None, {}, None)
+            qb, qmain, _ = max(qbs, key=starter_key) if qbs else (None, {}, None)
             who = qb["name"].split()[-1] + " " if qb else ""
             for p, main, starts in ps:
                 L = {s: prop_leg(p, s, main) for s in main}
@@ -2913,7 +2981,7 @@ def candidates(markets, d, by, a):
                 continue
             # Max's cuts (11-10): no Points + Assists or Rebounds + Assists,
             # and Points + Rebounds only for big men. None has paid in any test.
-            if (x, y) in (("pts", "ast"), ("reb", "ast")) or ((x, y) == ("pts", "reb") and not big(p)):
+            if (x, y) in (("pts", "ast"), ("reb", "ast")) or ((x, y) == ("pts", "reb") and not big(p, main.get("reb"))):
                 continue
             if r >= a.min_r and a.tier in (0, 2):
                 rest.append(combo(2, r, leg(x, main[x], 1), leg(y, main[y], 1)))
@@ -3030,7 +3098,7 @@ def stock_trios(d, by, p, stocks, others):
     legs]): one for each of his blocks lines with a fair value, the points and rebounds legs his first
     (main line; on Kalshi the milestone beside it). Only for big(p), and only where no pair of the
     three has a negative r."""
-    if not big(p) or not others.get("pts") or not others.get("reb"):
+    if not others.get("pts") or not others.get("reb") or not big(p, others["reb"][0]):
         return []
     rs = [price.shrunk_r(d, by, p, x, y)[0] for x, y in (("pts", "reb"), ("blk", "pts"), ("blk", "reb"))]
     if any(r is None or r < 0 for r in rs):

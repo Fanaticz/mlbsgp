@@ -649,6 +649,8 @@ def nfl_vol(d):
     def vol(p, k):
         if k == "car_mean" and p.get("car_game") is not None:
             return p["car_game"]   # his attempts or yards line on Novig for this game (scan.with_carries)
+        if k == "tgt_mean" and p.get("tgt_game") is not None:
+            return p["tgt_game"]   # his receptions or yards line on Novig for this game (scan.with_carries)
         s = (p.get("by_season") or {}).get(cur) or {}
         return (s if s.get("games", 0) >= 3 else p).get(k)
     return vol
@@ -694,7 +696,7 @@ def nfl_candidates(a):
         qbs = [x for x in ps if x[0]["group"] == "QB"]
         if not qbs:
             continue
-        qb, _, ql = max(qbs, key=lambda x: x[0].get("att_mean") or 0)
+        qb, _, ql = max(qbs, key=scan.starter_key)
         who = qb["name"].split()[-1] + " "
         named = lambda L: dict(L, text=who + L["text"])   # noqa: E731
         for p, info, legs in ps:
@@ -718,7 +720,7 @@ def nfl_candidates(a):
                 out += sorted(mine, key=lambda c: -c["r"])[:a.per]
     # a QB's passing with the other team's QB's (scan.STACK_VERSUS; Max, 12-7: "qb TDs vs other team pass tempts"):
     # Yes + Yes and No + No, from scan.VERSUS_MIN_R (0.16 for 2+ passing TDs with the other QB's attempts)
-    starters = {k: max((x for x in ps if x[0]["group"] == "QB"), key=lambda x: x[0].get("att_mean") or 0)
+    starters = {k: max((x for x in ps if x[0]["group"] == "QB"), key=scan.starter_key)
                 for k, ps in teams.items() if any(x[0]["group"] == "QB" for x in ps)}
     for (gm, team), (qb, info, ql) in starters.items():
         other = next((v for (g2, t2), v in starters.items() if g2 == gm and t2 != team), None)
@@ -1366,7 +1368,7 @@ def nfltri_candidates(a):
                 if lc:
                     yield [la, lb, lc], (rab, ra * way, rb * way), line
         qbs = [x for x in ps if x[0]["group"] == "QB"]
-        qb, _, ql = max(qbs, key=lambda x: x[0].get("att_mean") or 0) if qbs else (None, None, {})
+        qb, _, ql = max(qbs, key=scan.starter_key) if qbs else (None, None, {})
         who = qb["name"].split()[-1] + " " if qb else ""
         Q = {s: dict(v[0], text=who + v[0]["text"]) for s, v in ql.items()}
         for p, info, legs in ps:
@@ -1516,6 +1518,24 @@ def nest_r(a, b, mean, own=None):
     return sum(cov(x, y) for x in NEST_PARTS[a] for y in NEST_PARTS[b]) / math.sqrt(var(a) * var(b))
 
 
+def tonight_means(p, legs):
+    """{"pts", "reb", "ast"}: what he is expected to get tonight off his legs' fair values (scan.nba_role, the leg
+    nearest even money of each stat), else his season's average where he has no leg (Max, 12-8: "Any where we are
+    using averages to understand a role, we should probably go away from that and use FVs of the game"). legs:
+    {stat: a leg or a list of legs, each with line and p}."""
+    out = {}
+    for k in ("pts", "reb", "ast"):
+        v = legs.get(k)
+        v = [v] if isinstance(v, dict) else [x for x in v or [] if isinstance(x, dict)]
+        v = [x for x in v if x.get("line") is not None and 0 < (x.get("p") or 0) < 1]
+        if v:
+            L = min(v, key=lambda x: abs(x["p"] - 0.5))
+            out[k] = scan.nba_role(k, {"line": L["line"], "fo": L["p"]})
+        else:
+            out[k] = p.get(k + "_mean")
+    return out
+
+
 def dd_tens(p, info, rows, a):
     """{part: his chance of 10+} for the floors under a double-double slip (price.dd_floor): the
     10+ milestone off the tighter of the two books where it has one, else Novig's ladder
@@ -1538,7 +1558,7 @@ def dd_setup(d, by, p, info, rows, legs, opts, a):
     markets (for a refresh to read them again), and the one chance of his double-double that the 10+
     lines and its own market are reconciled to (price.dd_reconcile)."""
     pair = {}
-    nmean = {k: p.get(k + "_mean") for k in price.DD_PARTS}
+    nmean = tonight_means(p, opts)
     nown = nest_own(nest_devs(p.get("recent_games") or []))
 
     def rfun(x, y):
@@ -2039,7 +2059,7 @@ def candidates(a):
         # every player, every such pairing), both Yes (Max, the same day: no No legs, just the
         # Overs). Each leg on the milestone beside his main line only. The lines must leave both ways
         # open (25+ points with 25+ PRA is one leg).
-        mean = {k: p.get(k + "_mean") for k in ("pts", "reb", "ast")}
+        mean = tonight_means(p, legs)
         own = nest_own(nest_devs(p.get("recent_games") or [])) if nest else None
         for n, (x, y) in enumerate(NEST_PAIRS if nest and all(mean.values()) else ()):
             if x not in legs or y not in legs:

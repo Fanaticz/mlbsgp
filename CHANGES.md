@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-08 session (roles off tonight's lines, not season averages)
+
+(Max, 12-8: "Any where we are using averages to understand a role, we should probably go away from that and use
+FVs of the game. Like today, we were using RB carries the last 5 games instead of the yards/carries FV.")
+
+The r tables are fitted by role (a receiver's targets a game, a back's carries, a big man's rebounds). Which role a
+player is in tonight now comes from his own lines tonight wherever a tight book has them, as carries already did
+(12-7, `carries_today`). His season's average is kept only where no book has a line for him.
+
+- **Receivers' targets** (`scan.targets_today`, `rate_per`, `with_carries`; `vol()` in `scan.nfl_slate` and
+  `scan_kalshi.nfl_vol`): his receptions ladder's median over his catches a target, else his receiving-yards ladder
+  over his yards a target. Read by every r bucketed by targets: QB + receiver stacks (`stack_r`), a receiver's
+  prop with a game line (`line_r`), teammates (`nfl_mate_role`), the rushing share of a receiver's TD
+  (`rush_share`), and the 7+ target WR receptions + TD r (`nfl_pos_r`).
+- **Which QB starts** (`scan.starter_key`; `attempts_today`): the team's QB with an attempts line tonight (his
+  attempts ladder, else his passing-yards ladder over his yards an attempt), not the one with the most attempts a
+  game this season. Used for stacks, stacklines, prop + line slips, and QB vs QB (`scan_kalshi` and `scan`, six places).
+- **Big men** (`scan.big`): a forward is a big man by his rebounds line tonight (`nba_role`, 9.5+ expected), not his
+  season's rebounds; centres as before. Decides Points + Rebounds pairs on the Novig board and the points +
+  rebounds + blocks trios.
+- **Combined stats** (`scan_kalshi.tonight_means`, read by `nest_r` in the combined build, `dd_setup` and
+  `price.py`'s double-double slips): each part's spread is read at what his legs tonight say he gets, not his
+  season's points, rebounds and assists a game.
+- **Left as they are**: the role prior for NBA pairs the data file doesn't carry (`price.role_prior`, binned by
+  minutes over his last 15 games: no book prices minutes), the NBA minutes floor (`NBA_MIN_MINUTES`, the same),
+  NHL time on ice (no market for it). A back's yards a carry and the catch rates above are still his own history:
+  they turn tonight's yards line into carries or targets.
+
+**Checked**: `python3 scripts/corr_audit_check.py` (new cases: targets and attempts off the ladders, the starter,
+big men, tonight's means) ALL CORR AUDIT CHECKS PASS; `nba_builds.py --check`, `nba_feed_check.py`,
+`nba_unders_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `leg_fair_check.py`, `kalshi_shard_check.py`,
+`nfl_compare_e2e.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`: PASS; `nba_nested_check.py` output unchanged.
+**Not checked**: a live pass. The sd's used to read a median off a single line (receptions 1 + 0.3 x, yards
+10 + 0.5 x, attempts 3 + 0.12 x, passing yards 25 + 0.2 x) are rough, as the carries ones were; with two lines
+either side of even money they don't enter.
+
 ## 2026-12-08 session (correlation audit: every scanner r checked; four fixed)
 
 (Max, 12-8: "Please audit every correlation the scanners use ... Check that each r is measured correctly, from the

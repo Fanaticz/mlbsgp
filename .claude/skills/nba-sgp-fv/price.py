@@ -823,7 +823,8 @@ def main():
         def rfun(x, y):
             if x in COMBINED or y in COMBINED:   # a sum with one of its parts: the Kalshi board's own r for them
                 import scan_kalshi
-                mean = {k: p.get(k + "_mean") for k in DD_PARTS}
+                mean = scan_kalshi.tonight_means(p, {L["stat"]: {"line": L.get("line"), "p": q if L["side"] > 0 else 1 - q}
+                                                     for L, q in zip(legs, ps) if L["stat"] in DD_PARTS})
                 return scan_kalshi.nest_r(x, y, mean, scan_kalshi.nest_own(scan_kalshi.nest_devs(p.get("recent_games") or [])))
             return shrunk_r(d, by, p, x, y)[0]
         # One chance of the double-double for the whole slip: the lower of its market and what his 10+ lines make.
