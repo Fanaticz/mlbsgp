@@ -17,7 +17,7 @@
     // NHL: Kalshi's "1+ goal", "1+ assist", "2+ points" read as Novig's "1+ G", "1+ AST", "2+ PTS" (Max, 12-4, Compare's
     // Snuggerud + Holloway card: "Snuggerud 1+ goal · Holloway 1+ assist" over "Holloway 1+ AST · Snuggerud 1+ G": "Consistency
     // is important. These aren't. Goal vs G")
-    ["shots on goal", "SOG"], ["goals", "G"], ["goal", "G"], ["assist", "AST"], ["point", "PTS"],
+    ["shots on goal", "SOG"], ["saves", "SV"], ["goals", "G"], ["goal", "G"], ["assist", "AST"], ["point", "PTS"],
     ["PRA", "PRA"], ["TD", "TD"]];
   var AB = {}; WORD.forEach(function (w) { AB[w[0].toLowerCase()] = w[1]; });
   var ALT = WORD.map(function (w) { return w[0].replace(/\+/g, "\\+"); }).join("|");
@@ -49,7 +49,7 @@
   // NHL's goal comes before its points and assists, so a goal with a linemate's assist reads "Snuggerud 1+ G · Holloway 1+ AST"
   // from either book.
   var ORDER = ["PASS ATT", "CMP", "PASS YDS", "PASS TD", "INT", "CAR", "RUSH YDS", "RUSH+REC YDS", "REC", "YDS", "TD",
-    "G", "SOG", "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
+    "SV", "G", "SOG", "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
   var NAME = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ /, NAMED = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ (?=\S*\d)/;
   function rank(t) {
     if (/moneyline|\bML\b|^(Over|Under) \d|team total|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;   // a game line

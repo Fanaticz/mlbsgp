@@ -463,14 +463,14 @@
     <button data-league="nbastk" hidden title="NBA: a player's steals, blocks or steals + blocks with his points, rebounds, assists, threes or PRA, and a big man's points + rebounds + blocks. Fetch only: Auto-scan leaves it out.">NBA Stl + Blk</button>
     <button data-league="nfl">NFL</button>
     <button data-league="nflladder" title="NFL: higher yards lines with a touchdown, receptions or passing TDs, priced on Novig and on Kalshi">NFL Ladder</button>
-    <button data-league="nhl" title="NHL: a skater's goals with his shots on goal, two teammates' points, a skater's points with a game line, and a game's lines with each other">NHL</button>
+    <button data-league="nhl" title="NHL: a skater's goals with his shots on goal, two teammates' points, a skater's points with a game line, a game's lines with each other, and a goalie's saves with a game line or an opposing skater's shots (where the r clears the line r)">NHL</button>
     <button data-league="nhllines" hidden title="NHL: a skater's points with the moneyline, puck line, game total or his team's total">NHL Lines</button>
     <button data-league="soccer">Soccer</button>
     <button data-league="cfb" title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total; team totals (with each other, the game total, his spread or the underdog's moneyline); the first half's spread or total with the game's">CBB</button>
     <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, and a game's own lines with each other (its first-half moneyline among them), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
     <button data-league="pxnfl" title="NFL on ProphetX: the Kalshi NFL boards' slips (a player's pairs and his Unders, a QB with his receiver, a prop with a game line, three legs), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NFL</button>
-    <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
+    <button data-league="pxnhl" title="NHL on ProphetX: the Kalshi NHL board's slips (two linemates' goal, assist and point legs), a game's lines with each other, and a goalie's saves with the moneyline, puck line or game total, asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NHL</button>
     <button data-league="pxcfb" title="College football on ProphetX: the CFB tab's slips (a game's own lines with each other), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CFB</button>
     <button data-league="pxcbb" title="College basketball on ProphetX: the CBB tab's slips, asked as ProphetX parlays. ProphetX lists no college team totals, so it asks the spread with the total and the first half's spread or total with the game's. The price is its public quote less ProphetX’s parlay fee. Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX CBB</button>
     <button data-league="kalshinbaall" hidden title="NBA: every build in one scan, asked as Kalshi combos, best expected value first up to the scan's allowance.">Kalshi NBA</button>
@@ -574,7 +574,7 @@ const PAIR_OPTS = {
   kalshinbastk: [],
   kalshipolynbastk: [],
   nhl: [["g,sog", "Own: GOALS + SOG"], ["k:mate", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"],
-        ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"], ["k:tt", "Skater + team total"]],
+        ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"], ["k:tt", "Skater + team total"], ["k:saves", "Goalie saves"]],
   nhllines: [["k:win", "Points + moneyline"], ["k:cover", "Points + puck line"], ["k:over", "Points + game total"], ["k:tt", "Points + team total"]],
   soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"]],
   cfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
@@ -601,7 +601,7 @@ const PAIR_OPTS = {
   kalshinfltri: [["k:own3", "His own props"], ["k:pairline", "Two props + a game line"], ["k:stackline", "QB + receiver + a game line"], ["k:stack3", "QB + receiver, three props"]],
   kalshicbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],   // the CBB tab's slips (12-8)
   kalshinhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"], ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"]],
-  pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"]],
+  pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:saves", "Goalie saves"]],
   kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"]],
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
@@ -1739,7 +1739,7 @@ const save = () => { try { localStorage.setItem(LS, JSON.stringify({ mode: MODE,
 // (esc, am, amx, ax, axc, ago, STALE_MS, QK_OVER, LINE_CAP and moneyText are utils/fmt.js's, shared with Compare)
 const LABEL = { pts:"PTS", reb:"REB", ast:"AST", tpm:"3PM", dd:"DD", rec:"REC", yds:"YDS", td:"TD",
                 att:"PASS ATT", cmp:"CMP", pyds:"PASS YDS", ptd:"PASS TD", int:"INT",
-                car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
+                car:"CAR", ryds:"RUSH YDS", rry:"RUSH+REC YDS", g:"G", sog:"SOG", sv:"SV", blk:"BLK", pra:"PTS+REB+AST", stl:"STL", stk:"STL+BLK" };
 // (every slip, leg and bet line in one wording and one order, whichever book wrote it: utils/legtext.js)
 const shortLegs = s => window.legText(s);
 const UNIT = 250;   // dollars a unit, for the QK $ column. $250 on every tab (Max, 12-1; it was $200 from 11-24, $100 from 11-19, the Novig tabs $500 before)

@@ -481,36 +481,71 @@ def px_nhl_game_candidates(a):
         if not g:
             continue
         eid, code, full, ms = g
-        legs = []
-        for L in c["legs"]:
-            hit = None
-            for m in ms:
-                if m.get("status") != "active":
-                    continue
-                sub, stat = m.get("subType"), L["stat"]
-                if stat == "win" and sub == "moneyline":
-                    o = next((o for o in m.get("outcomes") or [] if code.get(o.get("competitorId")) == L["team"]), None)
-                    hit = o and (m, o, 0.0)
-                elif stat in ("m15", "p15") and sub == "spread":
-                    want = -1.5 if L["text"].endswith("-1.5") else 1.5
-                    hit = next(((m, o, want) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
-                                if code.get(o.get("competitorId")) == L["team"] and float(o.get("line") or 0) == want), None)
-                elif stat in ("over", "tt") and sub == ("total" if stat == "over" else "team_total_goals"):
-                    if stat == "tt" and full.get((m.get("name") or "").split(":", 1)[0].strip()) != L["team"]:
-                        continue
-                    oid = OVER if L["side"] == "over" else UNDER
-                    hit = next(((m, o, L["line"]) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
-                                if o.get("id") == oid and float(o.get("line") or 0) == L["line"]), None)
-                if hit:
-                    break
-            if not hit:
-                break
-            m, o, ln = hit
-            legs.append(dict(L, id=o["lineID"], market=m["id"], outcome=o["id"], qline=ln, nv=L["id"], src="novig"))
-        if len(legs) != len(c["legs"]):
+        legs = [_px_line_leg(L, ms, code, full) for L in c["legs"]]
+        if None in legs:
             continue
         out.append(dict(c, legs=legs, key=",".join(L["id"] for L in legs), book="prophetx", event=int(eid), game=c["player"]))
     print(f"NHL game lines: {len(novig_rows)} Novig game-line slips, {len(out)} on ProphetX's markets", file=sys.stderr)
+    return out
+
+
+def _px_line_leg(L, ms, code, full):
+    """A Novig NHL game-line leg (win, m15 / p15, over, tt; or a goalie's saves, "sv") on ProphetX's market for the same
+    line, at Novig's fair value: the leg with ProphetX's ids, or None where ProphetX doesn't list it."""
+    hit = None
+    for m in ms:
+        if m.get("status") != "active":
+            continue
+        sub, stat = m.get("subType"), L["stat"]
+        if stat == "win" and sub == "moneyline":
+            o = next((o for o in m.get("outcomes") or [] if code.get(o.get("competitorId")) == L["team"]), None)
+            hit = o and (m, o, 0.0)
+        elif stat in ("m15", "p15") and sub == "spread":
+            want = -1.5 if L["text"].endswith("-1.5") else 1.5
+            hit = next(((m, o, want) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
+                        if code.get(o.get("competitorId")) == L["team"] and float(o.get("line") or 0) == want), None)
+        elif (stat in ("over", "tt") and sub == ("total" if stat == "over" else "team_total_goals")
+              or stat == "sv" and sub == "player_total_saves" and novig.norm((m.get("name") or "")[:-len(" Total Saves")]) == L["who"]):
+            if stat == "tt" and full.get((m.get("name") or "").split(":", 1)[0].strip()) != L["team"]:
+                continue
+            oid = OVER if L["side"] == "over" else UNDER
+            hit = next(((m, o, L["line"]) for ml in m.get("marketLines") or [] for o in ml.get("outcomes") or []
+                        if o.get("id") == oid and float(o.get("line") or 0) == L["line"]), None)
+        if hit:
+            break
+    if not hit:
+        return None
+    m, o, ln = hit
+    return dict(L, id=o["lineID"], market=m["id"], outcome=o["id"], qline=ln, nv=L["id"], src="novig")
+
+
+# A goalie's saves on ProphetX (Max, 12-8: "add goalie saves where it is"): the Novig NHL board's saves slips
+# (scan.nhl_saves_candidates) on ProphetX's markets, at Novig's fair values. Asked of its public quote on 12-8: its
+# makers priced saves with the game total and with a moneyline (3 games of 3 and 2 of 3), and none answered saves with
+# a team's total or with a skater's shots on goal (no_offers_found, 3 games), so those two are not asked here.
+PX_SAVES_WITH = ("win", "m15", "p15", "over")
+
+
+def px_nhl_saves_candidates(a):
+    novig_rows = scan.nhl_saves_candidates(novig.fetch("NHL", scan.NHL_STATS), json.load(open(scan.NHL_DATA)), a)
+    games = {}
+    for starts, eid, teams, names, ms in px_nhl(a.before):
+        code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
+        full = {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}
+        games[frozenset(code.values())] = (eid, code, full, ms)
+    out = []
+    for c in novig_rows:
+        g = games.get(frozenset(c.get("teams") or ()))
+        if not g or c["legs"][1]["stat"] not in PX_SAVES_WITH:
+            continue
+        eid, code, full, ms = g
+        legs = [_px_line_leg(dict(L, who=novig.norm(c["player"])) if L["stat"] == "sv" else L, ms, code, full) for L in c["legs"]]
+        if None in legs:
+            continue
+        for L in legs:
+            L.pop("who", None)
+        out.append(dict(c, legs=legs, key=",".join(L["id"] for L in legs), book="prophetx", event=int(eid), game=" @ ".join(c["teams"])))
+    print(f"NHL saves: {len(novig_rows)} Novig saves slips, {len(out)} on ProphetX's markets", file=sys.stderr)
     return out
 
 
@@ -910,6 +945,8 @@ def requote(a):
         a.before = before
         if a.league == "nhl" and c.get("kind") == "game":   # a game-line slip (px_nhl_game_candidates)
             cands = px_nhl_game_candidates(a)
+        elif a.league == "nhl" and c.get("kind") == "saves":   # a goalie's saves slip (px_nhl_saves_candidates)
+            cands = px_nhl_saves_candidates(a)
         else:
             cands, _ = (nhl_candidates(a) if a.league == "nhl" else cfb_candidates(a, a.league) if a.league in ("cfb", "cbb")
                         else nfl_candidates(a))
@@ -1208,6 +1245,10 @@ def main():
             cands += px_nhl_game_candidates(a)
         except Exception as e:  # noqa: BLE001  the game lines missing is those slips missing, not the board
             print(f"ProphetX's NHL game lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        try:   # a goalie's saves with the game (12-8)
+            cands += px_nhl_saves_candidates(a)
+        except Exception as e:  # noqa: BLE001  the saves slips missing, not the board
+            print(f"ProphetX's NHL saves were not read ({type(e).__name__}: {e})", file=sys.stderr)
     if nba:
         import nba_builds
         for c in cands:

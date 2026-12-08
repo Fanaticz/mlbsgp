@@ -173,6 +173,60 @@ moneyline with anything but the moneyline. The one-minute leg refresh does not r
 Novig id): the board's read stands. Pinnacle's period 3 is read off its feed; not seen blended live (Pinnacle
 answered an error on the dry run).
 
+## 2026-12-08 session (NHL goalie saves)
+
+(Max, 12-8: "no first goal, no winning margin. add goalie saves where it is.")
+
+**Where saves are listed** (asked live 12-8, no key):
+- **Novig**: `SAVES`, 46 lines on 17 goalies, most of them 0.5c to 3c wide. Its keyless quote prices saves with the
+  moneyline, the puck line, the game total, either team's total, a skater's shots or points and the other goalie's saves.
+- **ProphetX**: `player_total_saves` on 19 goalies (public data). Its makers priced saves with the game total (3 games of 3)
+  and with a moneyline (2 of 3) and saves Under with a puck line -1.5 (4 of 4, about 4.5x); none answered saves with a
+  team's total or a skater's shots (`no_offers_found`, 3 games).
+- **Kalshi**: lists `KXNHLSAVE` / `KXNHLSAVES`, but its combo collection `KXMVECROSSCATEGORY-R` takes no saves series
+  (its NHL series there: AST, FIRSTGOAL, GAME, GOAL, PTS, SPREAD, TOTAL). No Kalshi saves slip.
+- **Polymarket** lists `hockey_team_saves`; Polymarket NHL stays off. No board added.
+- No first goal and no winning margin were added.
+
+**The numbers** (`scripts/nhl_fetch_correlations.py`; `public/data/nhl_line_correlations.json` "goalie" and "goalies"):
+- Goalie game logs, new in `nhl_game_logs.json` ("goalies"; `[date, team, opponent, saves, shots against, goals against,
+  ice time, source]`): MoneyPuck's goalie files for 2025-26 and 2026-27 (`moneypuck_goalies`, `--goalies`; 3,787
+  goalie-games, saves = `ongoal` - `goals`), then each night's ESPN box scores (`goalie_rows`, in `espn`). 12-07 checked
+  against ESPN: Nabokov 27 saves on 28, Sorokin 35 on 36, both sources the same.
+- `build_goalies`: every start (his team's goalie with the most ice time that night: a saves bet is void if he doesn't
+  start), goalies with 15+ starts (74). His saves Over a line at his season's average -4, -2, 0, +2, +4 (to the .5
+  below), each outcome centred on that goalie's season, as the line pairs are; the copula r at the league's rates.
+- Saves Over (at his average) with: his team winning **+0.18**; his +1.5 **+0.23**; his -1.5 +0.10; the game Over 5.5
+  **-0.08** (6.5: -0.07); his team's total Over 2.5 +0.09; **the other team's total Over 2.5 -0.14, 3.5 -0.18** (goals
+  against cost saves more than the shots that come with them add); the other team's shots Over 29.5 +0.88 (no book
+  lists team shots). An opposing skater's shots Over, by position and ice time: forwards +0.16 to +0.28, defencemen
+  +0.16 to +0.29, higher for the bigger minutes and the higher line.
+
+**The slips** (`scan.nhl_saves_candidates`, `scan.nhl_saves_r`; on Novig's NHL board, `--kind all` or `--kind saves`):
+a goalie's saves at his main line (tight book nearest even money) with his team's moneyline, the puck line at 1.5, the
+game total, either team's total, or an opposing skater's shots at his main line. Saves Over with the side that goes
+with it, saves Under with the other side, where |r| is at least the board's line r (`rules.py` line_r, 0.30). Each leg
+off Novig's book (`two_way`, devigged worst case, the board's max spread), inside 0.15 to 0.85. His team is the
+goalie's last game in the file. The r is the file's row whose line was hit about as often as this leg's fair chance.
+- **ProphetX NHL** (`scan_prophetx.px_nhl_saves_candidates`): the same slips on ProphetX's markets at Novig's fair
+  values, with the moneyline, puck line or game total only (`PX_SAVES_WITH`: its makers answered no others). The leg
+  lookup of `px_nhl_game_candidates` is now `_px_line_leg`, shared, saves added; its game-line slips are unchanged.
+  A ↻ on a saves row rebuilds it (`requote`, kind "saves").
+- **Today none clear 0.30**: the largest r is +0.23 (+1.5) with a game line and +0.29 with a skater's shots, so both
+  boards build no saves slip at the rule. At `--line-r 0.20` Novig builds 190 slips on 17 goalies and ProphetX 30.
+  Whether to ask them at a lower r is Max's call; the rule was not changed.
+- Page: the NHL and ProphetX NHL buttons say so; a leg reads "25+ SV" / "U24.5 SV" (`legtext.js`, the page's LABEL).
+
+**Checked**: `python3 scripts/nhl_saves_check.py` (new: the sides, the line r, opposing skaters only, ProphetX's ids;
+PASS), `python3 scripts/builders_snapshot_check.py` (5,151 slips as the golden file has them: no golden change; its
+NHL fixtures have no goalie rows), `python3 scripts/nhl_tonight_check.py`, `node scripts/leg_fair_check.js`,
+`node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py`, `python3 scripts/rules_check.py`,
+`python3 scripts/slip_rank_check.py`, `python -m py_compile scripts/*.py .claude/skills/*/*.py`. Live, keyless: the
+builder on Novig's catalog (counts above) and four ProphetX quotes on its saves slips.
+**Not checked**: a full Novig or ProphetX pass with saves slips (none clear the rule today); the nightly ESPN goalie
+read on a real night (written against 12-07's box score keys); grading a saves leg off box scores (`boxScores.js` has
+no saves; a saves slip is not graded); the sportsbooks' blend on a saves leg (not asked: Novig's book alone).
+
 ## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
 
 (Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the

@@ -33,6 +33,11 @@ node scripts/line_key_check.js
 # (scan.nhl_share_r), and the shift charts' shares (nhl_fetch_correlations.py). No network. Expected final line: "PASS"
 python3 scripts/nhl_tonight_check.py
 
+# NHL goalie saves (scan.nhl_saves_candidates, scan_prophetx.px_nhl_saves_candidates): the sides that go together, the
+# line r, opposing skaters' shots only, ProphetX's ids. Stand-in catalogs, the real nhl_line_correlations.json, no network.
+# Expected final line: "PASS"
+python3 scripts/nhl_saves_check.py
+
 # Compare's NHL cards per line (best.html setLines): the pairs on one line tonight (the slip's nhl_line) are one card and share
 # 1.25x the largest QK. Chromium (pre-installed Playwright), stand-in boards, no server, no network.
 # Expected final line: "ALL COMPARE LINE CAP CHECKS PASS"

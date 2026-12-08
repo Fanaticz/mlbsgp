@@ -330,7 +330,7 @@ from book_util import line_fair, line_no  # noqa: E402,F401  a game line's fair 
 from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py: every count 0 since 12-8)
 
 STATS = ("pts", "reb", "ast", "tpm")
-LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
+LABEL = {"sv": "SV", "pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
          "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD", "int": "INT",
          "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
          "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST", "stl": "STL", "stk": "STL+BLK"}
@@ -682,6 +682,119 @@ def nhl_game_candidates(a):
         # the one builder Kalshi's NHL board runs too (builds.nhl_game_pairs): the game's NHL_GAME_PER with the most lift
         out += builds.nhl_game_pairs(legs, rof, fam, min_r, row, lambda c: c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    return out
+
+
+def nhl_saves_r(T, p, ev, strike, sk=None):
+    """The r of a goalie's saves Over with an outcome from his team's side (nhl_line_correlations.json "goalie":
+    win, m15, p15, over, tt, ott), or with an opposing skater's shots Over (ev "sog", sk his row of
+    nhl_correlations.json: by position and ice time). The row whose saves line was hit about as often as this leg's
+    fair chance p (the file measures his line at his average -4, -2, 0, +2, +4). None where the file has no row."""
+    rows = [e for e in T.get("goalie") or [] if e["ev"] == ev and e["strike"] == strike
+            and (sk is None and "grp" not in e or sk is not None and e.get("grp") == sk["grp"]
+                 and e["min"] <= sk["toi_mean"] and (e["max"] is None or sk["toi_mean"] < e["max"]))]
+    return min(rows, key=lambda e: abs(e["p_sv"] - p))["r"] if rows else None
+
+
+def nhl_saves_candidates(markets, d, a):
+    """A goalie's saves with the game (Max, 12-8: "add goalie saves where it is"). Novig lists SAVES (Over / Under at a
+    goalie's lines; Kalshi's combos take no saves series, Polymarket NHL is off). His saves at his main line (the tight
+    line nearest even money) with: his team's moneyline, the puck line at 1.5, the game total, either team's total, and
+    an opposing skater's shots on goal at his main line. Saves Over with the side that goes with it, and saves Under with
+    the other side, where |r| is at least --line-r (rules.py line_r). The r's are measured (nhl_line_correlations.json
+    "goalie", nhl_saves_r): saves Over with his team winning +0.18, +1.5 +0.23, the other team's total Over -0.14 to
+    -0.20, the game's Over about -0.08, an opposing skater's 3+ shots +0.19 to +0.27. Every leg off Novig's book
+    (two_way, the board's --max-spread), each within NHL_GAME_BAND. His team: the file's "goalies" (his last game)."""
+    T = json.load(open(NHL_LINES))
+    who = T.get("goalies") or {}
+    if not T.get("goalie") or not who:
+        print("NHL saves: the correlations file has no goalies yet (scripts/nhl_fetch_correlations.py --goalies)", file=sys.stderr)
+        return []
+    full = {novig.norm(v): k for k, v in T["teams"].items()}
+    lo, hi = NHL_GAME_BAND
+    items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "SAVES,MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
+    events, saves = {}, {}
+    for m in items:
+        ev = events.setdefault(m["eventId"], {"teams": None, "lines": [], "starts": m.get("startsTs")})
+        if m["marketType"] == "TOTAL" and " @ " in m["description"]:
+            ev["teams"] = tuple(NHL_TEAM.get(t, t) for t in m["description"].rsplit(" t", 1)[0].split(" @ "))
+        t = two_way(m)
+        if not t or t["spread"] > a.max_spread + 1e-9 or not over_first(m):
+            continue
+        if m["marketType"] == "SAVES":
+            saves.setdefault((novig.player_name(m), m["eventId"]), []).append(t)
+        else:
+            ev["lines"].append((m["marketType"], t))
+    find = nhl_find(d)
+    sog = {}   # the opposing skaters' shots, each at his main line: team -> [(skater row, ladder row)]
+    for nm in sorted({novig.player_name(m) for m in markets if m.get("marketType") == "SHOTS_ON_GOAL"}):
+        p = find(nm)
+        if not p:
+            continue
+        _, rows = novig.ladder(markets, nm)
+        tight = [r for r in rows.get("sog", []) if usable(r, a.max_spread)]
+        if tight:
+            sog.setdefault(p.get("team_abbr"), []).append((p, main_line(tight)))
+    out = []
+    for (nm, eid), ts in saves.items():
+        key = novig.norm(nm)
+        g = who.get(NHL_ALIAS.get(key, key))
+        ev = events.get(eid) or {}
+        if not g or not ev.get("teams") or g["team"] not in ev["teams"] or (a.before and ev["starts"] and ev["starts"] >= a.before):
+            continue
+        team = g["team"]
+        opp = next(x for x in ev["teams"] if x != team)
+        sv = min(ts, key=lambda t: (abs(t["p"][0] - 0.5) + t["spread"], -t["volume"]))
+        # (event in the file, its strike, the market's two sides as legs, which side is the event, skater row or None)
+        offers = []
+        for typ, t in ev["lines"]:
+            w = [n.split() for n in t["names"]]
+            if typ == "MONEY":
+                tm = [NHL_TEAM.get(x[0], x[0]) for x in w]
+                if team in tm:
+                    offers.append(("win", None, t, tm.index(team), [f"{x} ML" for x in tm], tm, None))
+            elif typ == "SPREAD":
+                tm, ln = [NHL_TEAM.get(x[0], x[0]) for x in w], [x[1] if len(x) > 1 else "" for x in w]
+                if team in tm and abs(t["strike"]) == 1.5:
+                    i = tm.index(team)
+                    offers.append(("m15" if ln[i].startswith("-") else "p15", None, t, i,
+                                   [f"{x} {y}" for x, y in zip(tm, ln)], tm, None))
+            elif typ == "TOTAL":
+                offers.append(("over", t["strike"], t, 0, [f"{ev['teams'][0]} @ {ev['teams'][1]} {x[0]} {t['strike']:g}" for x in w],
+                               [None, None], None))
+            elif typ == "TEAM_TOTAL":
+                tm = full.get(novig.norm(t["desc"].rsplit(" ", 2)[0]))
+                if tm in (team, opp):
+                    offers.append(("tt" if tm == team else "ott", t["strike"], t, 0,
+                                   [f"{tm} team total {x[0]} {t['strike']:g}" for x in w], [tm, tm], None))
+        for p, row in sog.get(opp, []):
+            offers.append(("sog", row["line"], row, 0, None, None, p))
+        for evn, strike, t, i, texts, tms, sk in offers:
+            r = nhl_saves_r(T, sv["p"][0], evn, strike, sk)
+            if r is None or abs(r) < a.line_r:
+                continue
+            for s in (0, 1):   # saves Over with the side that goes with it; saves Under with the other
+                ls = {"stat": "sv", "side": ("over", "under")[s], "line": sv["strike"], "p": sv["p"][s], "fair": sgp.american(sv["p"][s]),
+                      "width": sv["spread"], "id": sv["ids"][s]}
+                ls["text"] = leg_text(ls)   # "25+ SV", "U24.5 SV": the slip's player is the goalie
+                j_ = i if (r > 0) == (s == 0) else 1 - i
+                if sk is not None:
+                    lb = leg("sog", t, 1 if j_ == 0 else -1)
+                    lb.update(text=f"{sk['name']} {leg_text(lb)}", team=opp)
+                else:
+                    lb = {"stat": evn if evn != "ott" else "tt", "side": "over" if j_ == 0 else "under", "line": t["strike"],
+                          "p": t["p"][j_], "fair": sgp.american(t["p"][j_]), "width": t["spread"], "id": t["ids"][j_],
+                          "text": texts[j_], "team": tms[j_]}
+                if not all(lo <= L["p"] <= hi for L in (ls, lb)):
+                    continue
+                j = sgp.joint(abs(r), ls["p"], lb["p"])
+                out.append({"key": f"{ls['id']},{lb['id']}", "tier": 2, "player": nm, "id": f"sv:{key}", "team": team,
+                            "teams": list(ev["teams"]), "starts": ev["starts"], "legs": [ls, lb], "kind": "saves",
+                            "shape": f"sv+{evn}", "label": f"{ls['text']} · {lb['text']}", "r": abs(r), "j": j, "forced": False,
+                            "devig_r": sgp.devig_r(j, ls["p"], lb["p"]), "games": 0, "role": True,
+                            "rough": max(ls["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
+    out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
+    print(f"NHL saves: {len(out)} slips on {len(saves)} goalies' lines (|r| at least {a.line_r:g})", file=sys.stderr)
     return out
 
 
@@ -3533,6 +3646,8 @@ def scan(a, emit):
             cands = cands + nhl_line_candidates(markets, d, a)
         if a.kind in ("all", "games"):
             cands = cands + nhl_game_candidates(a)
+        if a.kind in ("all", "saves"):   # a goalie's saves with the game (12-8)
+            cands = cands + nhl_saves_candidates(markets, d, a)
         stats, rfun, a.tri = (), None, 0
     elif a.kind == "team":
         d, by = sgp.load()
@@ -3887,10 +4002,10 @@ RULE_OPTS = {"min_r": "min_r", "line_r": "line_r", "max_fair": "max_fair", "pts_
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nfl", "nhl", "soccer", "cfb", "cbb"))
-    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games"),
+    ap.add_argument("--kind", default="all", choices=("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games", "saves"),
                     help="NFL: one kind of slip only (default: a player's own props, stacks, game lines, "
                          "then tri, the three-leg slips, and mates, two teammates who are not the QB). "
-                         "NHL: props (a skater's own goals + shots), mates (two teammates) or lines (points + a game line). "
+                         "NHL: props (a skater's own goals + shots), mates (two teammates), lines (points + a game line) or saves (a goalie's saves + a game line or an opposing skater's shots). "
                          "NBA: team (the NBA Team board: a player's prop with a game line, and slips across a game's own lines), "
                          "or stocks (the NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats)")
     ap.add_argument("--team", default="all", choices=("all", "props", "game"),

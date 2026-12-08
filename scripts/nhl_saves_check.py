@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Check the NHL goalie saves slips (Max, 12-8: "add goalie saves where it is"): scan.nhl_saves_candidates (Novig's
+NHL board) and scan_prophetx.px_nhl_saves_candidates (ProphetX's), on a made-up game read from stand-in catalogs, with
+the real public/data/nhl_line_correlations.json. No network, no key.
+
+  - each slip pairs the saves Over with the side that goes with it and the Under with the other side
+    (his team's +1.5 with the Over, the other team's total Under with the Over);
+  - nothing under the board's line r (rules.py line_r) is asked, and a lower --line-r asks more;
+  - an opposing skater's shots go with the Over; a teammate's shots are never paired;
+  - every leg is Novig's devigged price, inside the 0.15 to 0.85 band;
+  - on ProphetX the slip carries ProphetX's ids (the saves Under is outcome 13 at the same line), and saves with a
+    team's total or a skater's shots are not asked there.
+python3 scripts/nhl_saves_check.py   ->   last line PASS
+"""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SK = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
+sys.path.insert(0, SK)
+import novig  # noqa: E402
+import scan  # noqa: E402
+import scan_prophetx as X  # noqa: E402
+import sharp  # noqa: E402
+
+sharp.ON = False   # no sportsbooks
+T = json.load(open(scan.NHL_LINES))
+assert T.get("goalie") and T.get("goalies"), "nhl_line_correlations.json has no goalies: run scripts/nhl_fetch_correlations.py --goalies"
+gk, G = next((k, g) for k, g in sorted(T["goalies"].items()) if g["team"] in T["teams"])
+TEAM = G["team"]
+OPP = next(t for t in sorted(T["teams"]) if t != TEAM and t not in scan.NHL_TEAM.values())
+NV = {v: k for k, v in scan.NHL_TEAM.items()}   # the data's code -> Novig's
+EV, START = "ev-1", 4102444800000
+
+n = [0]
+
+
+def item(typ, desc, strike, sides, eid=EV):
+    """A Novig catalog market: sides [(name, fair chance)], each bid 1c under its fair (2c wide)."""
+    n[0] += 1
+    return {"marketId": f"m{n[0]}", "description": desc, "eventId": eid, "marketType": typ, "strike": str(strike),
+            "status": "OPEN", "startsTs": START, "volume": 100,
+            "outcomes": [{"outcomeId": f"o{n[0]}-{i}", "name": nm, "bid": {"price": f"{p - 0.01:.3f}", "qty": 500}}
+                         for i, (nm, p) in enumerate(sides)]}
+
+
+away, home = NV.get(OPP, OPP), NV.get(TEAM, TEAM)
+SAVES = item("SAVES", f"{G['name']} 24.5 SAVES", 24.5, [("Over 24.5", 0.50), ("Under 24.5", 0.50)])
+LINES = [item("TOTAL", f"{away} @ {home} t6.5", 6.5, [("Over 6.5", 0.45), ("Under 6.5", 0.55)]),
+         item("MONEY", home, 0, [(home, 0.55), (away, 0.45)]),
+         item("SPREAD", f"{home} +1.5", 1.5, [(f"{home} +1.5", 0.70), (f"{away} -1.5", 0.30)]),
+         item("TEAM_TOTAL", f"{T['teams'][OPP]} 3.5 TEAM_TOTAL", 3.5, [("Over 3.5", 0.35), ("Under 3.5", 0.65)]),
+         item("TEAM_TOTAL", f"{T['teams'][TEAM]} 2.5 TEAM_TOTAL", 2.5, [("Over 2.5", 0.55), ("Under 2.5", 0.45)])]
+SOG = [item("SHOTS_ON_GOAL", "Opp Skater 2.5 SHOTS_ON_GOAL", 2.5, [("Over 2.5", 0.45), ("Under 2.5", 0.55)]),
+       item("SHOTS_ON_GOAL", "Own Skater 2.5 SHOTS_ON_GOAL", 2.5, [("Over 2.5", 0.45), ("Under 2.5", 0.55)])]
+D = {"players": [{"athlete_id": "1", "key": "oppskater|F", "name": "Opp Skater", "grp": "F", "team_abbr": OPP, "toi_mean": 18.5},
+                 {"athlete_id": "2", "key": "ownskater|F", "name": "Own Skater", "grp": "F", "team_abbr": TEAM, "toi_mean": 18.5}]}
+
+
+def catalog(q):
+    want = set(q.get("marketType", "").split(","))
+    return [m for m in [SAVES] + LINES + SOG if m["marketType"] in want]
+
+
+novig.catalog = catalog
+fails = []
+
+
+def ok(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        fails.append(what)
+
+
+def run(line_r):
+    return scan.nhl_saves_candidates(SOG, D, argparse.Namespace(max_spread=0.04, line_r=line_r, before=None))
+
+
+rule = scan.rules.get("novig", "nhl", "line_r")
+at_rule, low = run(rule), run(0.10)
+ok(all(c["r"] >= rule for c in at_rule), f"at the board's line r ({rule:g}) every slip clears it ({len(at_rule)} slips)")
+ok(len(low) > len(at_rule), f"a lower --line-r (0.10) asks more ({len(low)})")
+by = {(c["legs"][0]["side"], c["legs"][1]["text"]): c for c in low}
+p15 = scan.nhl_saves_r(T, 0.5, "p15", None)
+ott = scan.nhl_saves_r(T, 0.5, "ott", 3.5)
+ok(p15 > 0 and ott < 0, f"the file: saves Over with his team +1.5 {p15:+.2f}, with the other team's total Over {ott:+.2f}")
+ok(("over", f"{home} +1.5") in by and ("under", f"{away} -1.5") in by,
+   "his team's +1.5 with the saves Over, the other team's -1.5 with the Under")
+ok(("over", f"{OPP} team total Under 3.5") in by and ("under", f"{OPP} team total Over 3.5") in by,
+   "the other team's total: Under with the saves Over, Over with the saves Under")
+ok(("over", f"{OPP} team total Over 3.5") not in by and ("over", f"{away} -1.5") not in by, "no slip on the sides that pull apart")
+sog = [c for c in low if c["legs"][1]["stat"] == "sog"]
+ok(sog and all(c["legs"][1]["text"].startswith("Opp Skater") for c in sog)
+   and {(c["legs"][0]["side"], c["legs"][1]["side"]) for c in sog} == {("over", "over"), ("under", "under")},
+   "an opposing skater's shots go Over with Over and Under with Under; his own teammate's are never paired")
+ok(all(0.15 <= L["p"] <= 0.85 and L["width"] <= 0.04 + 1e-9 for c in low for L in c["legs"]), "every leg inside the band, off a tight book")
+ok(all(abs(c["legs"][0]["p"] - 0.5) < 0.02 and c["kind"] == "saves" and c["legs"][0]["stat"] == "sv" for c in low),
+   "the saves leg is Novig's devigged price at his main line")
+ok(all(abs(c["j"] - scan.sgp.joint(c["r"], c["legs"][0]["p"], c["legs"][1]["p"])) < 1e-9 for c in low), "the joint is the copula at the r")
+
+# ProphetX: the same slips on its markets for the game
+cid = {OPP: 11, TEAM: 12}
+
+
+def ou(mid, sub, name, line):
+    return {"id": mid, "subType": sub, "name": name, "status": "active", "marketLines": [{"outcomes": [
+        {"id": X.OVER, "line": line, "lineID": f"{mid}-o"}, {"id": X.UNDER, "line": line, "lineID": f"{mid}-u"}]}]}
+
+
+PXM = [ou(1, "player_total_saves", f"{G['name']} Total Saves", 24.5), ou(2, "total", "Total", 6.5),
+       {"id": 3, "subType": "moneyline", "name": "Moneyline", "status": "active",
+        "outcomes": [{"id": 4, "competitorId": cid[TEAM], "lineID": "3-a"}, {"id": 5, "competitorId": cid[OPP], "lineID": "3-b"}]},
+       {"id": 4, "subType": "spread", "name": "Spread", "status": "active", "marketLines": [{"outcomes": [
+           {"id": 6, "competitorId": cid[TEAM], "line": 1.5, "lineID": "4-a"}, {"id": 7, "competitorId": cid[OPP], "line": -1.5, "lineID": "4-b"}]}]},
+       ou(5, "team_total_goals", f"{T['teams'][OPP]}: Team Total Goals", 3.5)]
+X._NHLD["games"] = [[START, 77, {cid[OPP]: NV.get(OPP, OPP), cid[TEAM]: NV.get(TEAM, TEAM)},
+                     {T["teams"][OPP]: NV.get(OPP, OPP), T["teams"][TEAM]: NV.get(TEAM, TEAM)}, PXM]]
+novig.fetch = lambda *a_, **k: SOG
+real_load = json.load
+json.load = lambda f, *a_, **k: D if getattr(f, "name", "") == scan.NHL_DATA else real_load(f, *a_, **k)
+px = X.px_nhl_saves_candidates(argparse.Namespace(max_spread=0.04, line_r=0.10, before=None))
+json.load = real_load
+ok(px and all(c["legs"][1]["stat"] in X.PX_SAVES_WITH for c in px), f"ProphetX: {len(px)} slips, none with a team's total or a skater's shots")
+u = next((c for c in px if c["legs"][0]["side"] == "under" and c["legs"][1]["stat"] == "p15"), None) \
+    or next((c for c in px if c["legs"][0]["side"] == "under"), None)
+ok(u is not None and u["legs"][0]["market"] == 1 and u["legs"][0]["outcome"] == X.UNDER and u["legs"][0]["id"] == "1-u"
+   and u["legs"][0]["qline"] == 24.5 and u["event"] == 77, "ProphetX: the saves Under is its outcome 13 at 24.5, on its event")
+ok(all(L["nv"].startswith("o") and L["src"] == "novig" for c in px for L in c["legs"]), "ProphetX: every leg at Novig's fair value")
+ok(all(c["key"] == ",".join(L["id"] for L in c["legs"]) for c in px), "ProphetX: the key is its line ids")
+
+print("FAIL" if fails else "PASS")
+sys.exit(1 if fails else 0)
