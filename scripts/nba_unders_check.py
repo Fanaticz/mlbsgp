@@ -6,7 +6,7 @@ poly (yet). should be same builds just other way around").
 
 No network and no key. Each book's Under builder on made-up rows: Kalshi's (scan_kalshi.nba_unders, which Polymarket's
 pass runs too), ProphetX's (scan_prophetx.unders, and the Under's outcome in what is sent for a price), Novig's
-teammates and passer + scorer (scan.nba_mate_candidates, scan.nba_feed_candidates with unders).
+and Novig's list of what it refuses (nba_builds.CANT_UNDER; its scan runs Kalshi's builder since 12-8).
 """
 import os
 import sys
@@ -119,30 +119,8 @@ ok(X.unders([xrow], types.SimpleNamespace(unders=False, leg_min=0.15)) == [], "P
 
 
 # ---- Novig ----
-def row(line, p, pu, i, under=True):
-    return {"line": line, "fo": p, "fu": pu, "spread": 0.02, "ids": {"over": f"o{i}", **({"under": f"u{i}"} if under else {})}}
-
-
-PL = {k: {"athlete_id": k, "name": n, "team_abbr": "DEN"} for k, n in (("1", "Jamal Murray"), ("2", "Nikola Jokic"))}
-ctx = {"1": (PL["1"], {"ast": row(5.5, 0.52, 0.46, 1), "pts": row(22.5, 0.5, 0.48, 2)}, 1000),
-       "2": (PL["2"], {"ast": row(9.5, 0.5, 0.48, 3), "pts": row(28.5, 0.5, 0.47, 4)}, 1000)}
-markets = [{"description": f"{p['name']} 1.5 POINTS"} for p in PL.values()]
-scan.novig.event_of = lambda m, nm: "g1"
-scan.novig.player_name = lambda m: m["description"].rsplit(" ", 2)[0]
-ms = scan.nba_mate_candidates(markets, ctx, unders=True)
-ok(len(ms) == 2 and [c.get("under") for c in ms] == [None, True], "Novig: teammates Over + Over, then Under + Under")
-mu = ms[1] if len(ms) > 1 else {}
-ok([(L["side"], L["id"], L["p"]) for L in mu.get("legs", [])] == [("under", "u4", 0.47), ("under", "u2", 0.48)] and mu.get("key") == "u4,u2",
-   "Novig: the Unders' own outcomes and fair values")
-ok(near(mu.get("j", 0), sgp.joint(scan.NBA_MATE_R, 0.47, 0.48)), "Novig: at the teammates' r")
-ok(mu.get("label") == "Jokic U28.5 PTS · Murray U22.5 PTS" and nba_builds.track(mu) == "mates:u", f"Novig: label ({mu.get('label')})")
-ok(len(scan.nba_mate_candidates(markets, ctx)) == 1, "Novig: without unders, the Overs alone (as before)")
-fs = scan.nba_feed_candidates(markets, ctx, {("1", "2"): (0.12, 2.5)}, unders=True)
-ok([(c.get("under"), [L["side"] for L in c["legs"]]) for c in fs] == [(None, ["over", "over"]), (True, ["under", "under"])],
-   "Novig: passer + scorer Over + Over, then Under + Under")
-ok(near(fs[1]["j"], sgp.joint(0.12, 0.46, 0.47)) if len(fs) > 1 else False, "Novig: passer + scorer Unders at the pairing's r")
-ctx["2"][1]["pts"]["ids"].pop("under")
-ok(len(scan.nba_mate_candidates(markets, ctx, unders=True)) == 1, "Novig: a line with no Under, no Under slip")
+# Novig's NBA scan runs Kalshi's builder above on its own lines since 12-8 (scan.shared_nba): its Unders are those, by
+# CANT_UNDER. scripts/novig_shared_check.py runs that pass on made-up Novig markets.
 ok(set(nba_builds.CANT_UNDER["novig"]) == set(nba_builds.ONE_PLAYER), "Novig: one player's Unders are never built (Novig refuses them)")
 
 print(f"{bad} NBA UNDERS CHECK(S) FAILED" if bad else "ALL NBA UNDERS CHECKS PASS")

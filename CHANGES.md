@@ -1,5 +1,47 @@
 # Changes
 
+## 2026-12-08 session (one set of slip rules for every book: Novig's NBA on the shared builders; Ladder boards out)
+
+(Max, 12-8: "What does 'Kalshi scanner' code mean? Isn't it all one big code. Don't want to use different code for
+different books", then "So #2. I don't like haven't different codes", "Yes" to the newer rule winning where the two
+disagreed, "Make everything consistent. Even though you can't combine PRA AND POINTS on novig, just don't scan for
+those there. But let's not have multiple files where we treat things differently", and "Delete ladder board. I want
+to redo it anyway")
+
+The slip builders in `scan_kalshi.py` already served Kalshi, Polymarket and ProphetX (each swaps in its own market
+reader). Novig's NBA scan in `scan.py` had its own builder, with older rules: no Points + Assists or Rebounds +
+Assists (11-10 cuts), Points + Rebounds at r 0.25, no 30% leg floor, lines off the main one shifted by the model,
+three legs added to the best pairs and a stars list. Now Novig's NBA builds scan uses the shared builders, so the
+newer rules stand everywhere: every pair at r 0.15, each leg 30%+, 10+ points at 30%+, +700 at most, a line off the
+main one read from the next tight line up (11-29), three legs on main points 19.5+ with points one of them.
+
+- `scan.py`: `novig_props` reads Novig's ladder in the shape the builders read an exchange's milestones in;
+  `shared_nba` runs `scan_kalshi.candidates` (boards nba3, nba, nbatri, each at its own cap) on it with
+  `BOOK_OF_EV = "novig"`; `from_shared` puts each slip back on Novig's outcome ids and Novig's labels. One read of
+  Novig's markets serves both. `two_books` never counts Novig's book twice (a milestone of book "novig" is skipped;
+  Novig's book comes in through its ladder row).
+- What Novig won't quote is not built, by the one list for every book: `nba_builds.CANT["novig"]` now has `dd`
+  beside `combined`, and `scan_kalshi.candidates` reads `CANT` for combined stats, double-double slips (the 10+ hold
+  to the double-double market still applies) and passer + scorer (was `BOOK_OF_EV == "kalshi"`). One player's
+  Unders stay out by `CANT_UNDER`.
+- `scan_kalshi.py`: the options are `parser()` and the per-board caps `board_opts()`, at module level, so the Novig
+  scan reads the same defaults.
+- Deleted from `scan.py`: Novig's NBA `candidates` (pairs, ladder, 10+/10+, triple-doubles, the double-double market
+  slip), `triples`, `star_triples`, `STARS`, `nba_mate_candidates`, `nba_feed_candidates`, `two_sides`, `dd_hold`,
+  `beside`, `PAIRS`, `LADDER_FIX`; the Ladder boards (`--scope ladder`, NBA and NFL: `nfl_ladder_candidates`) and
+  the Kalshi look a Ladder pass made (`--kalshi`, `kalshi_look`, `kalshi_same`, `kalshi_set`, the Kalshi thread) and
+  their options (`--tier`, `--tri`, `--no-stars`, `--ddm`, `--pr`, `--ladder-*` and the rest).
+- `scripts/novig_shared_check.py` (new): the Novig NBA pass on made-up Novig markets. `nba_feed_check.py`,
+  `nba_unders_check.py`: their Novig parts tested the deleted builders; they now point at the new check.
+
+Not yet on the shared code: Novig's NBA steals + blocks and game-line slips, NFL, NHL, CBB and soccer (next).
+
+**Checked:** novig_shared_check, nba_feed_check, nba_unders_check, nba_builds --check, leg_fair_check, nfl_versus,
+nfl_q1, nhl_tonight, line_key, kalshi_shard, scan_hold, books_busy, leg_refresh, bet_poll, kalshi_live, poly_live,
+novig_gate, poly_week, poly_history (all PASS); every Python file compiles.
+**Not checked:** a pass against Novig's live markets. How long a Novig NBA pass now takes (more slips: every pair
+and the second line, about 1 quote a second).
+
 ## 2026-12-08 session (Compare: the explanation under the list taken out)
 
 (Max, 12-8, a screenshot of the text under Compare's list: "Delete all of this at bottom. Don't need it. I know what this does")

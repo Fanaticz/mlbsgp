@@ -32,7 +32,8 @@ NAME = {b[0]: b[1] for b in BUILDS}
 
 # What a book can't build, and why (the page says so).
 CANT = {
-    "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of"},
+    "novig": {"combined": "Novig won't combine a stat with a combined stat it is part of",
+              "dd": "Novig won't quote a slip with a double-double in it (400 Invalid parlay combination, 11-30)"},
     # (12-4: its NBA scan builds Points + 3s, pairs, combined stats, teammates and game lines; the rest are to come)
     "prophetx": {b: "not built on ProphetX yet" for b in ("dd", "three", "stk", "star_spread", "star_total", "feed")},
     "kalshi": {},

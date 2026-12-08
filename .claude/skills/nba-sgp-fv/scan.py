@@ -2,12 +2,7 @@
 """Novig SGP scanner: same-player 2-leg parlays for every open pregame NBA
 player, ranked by EV at what Novig's slip pays.
 
-  python3 scan.py                 # main-line Points + Threes, one slip a player
-  python3 scan.py --scope all     # everything listed below (many more quotes)
-  python3 scan.py --scope ladder  # NBA shooters' higher lines only, one-way lines included
-  python3 scan.py --league nfl --scope ladder   # NFL: higher yards lines + TD / receptions / passing TDs
-  python3 scan.py --scope ladder --kalshi       # the Ladder boards as the server runs them: Kalshi's price for the same slip too
-  python3 scan.py --tier 1        # Points + Threes only (about 2 minutes)
+  python3 scan.py                 # NBA: every build (nba_builds), off the shared builders every book uses
   python3 scan.py --max 120       # stop after 120 quotes
   python3 scan.py --min-ev 3      # print only rows at +3% or better
   python3 scan.py --kind team     # NBA Team board: a player's prop with the spread, and a game's own lines
@@ -31,44 +26,15 @@ correlation in a Gaussian copula (price.py), exactly as
 `price.py ... novig` does. Price: Novig's public parlay quote after its 10%
 parlay fee (novig.slip_multiplier), which is the multiplier on the app's slip.
 
-What gets quoted, in this order (a quote takes about 3 seconds, and Novig
-allows one a second, so the order is the scan's budget):
-  1  Points Over + Threes Over, highest r first: the points main line with
-     the threes main line and the next milestone beside it (that second one
-     may sit on a book up to --alt-spread wide; flagged ~).
-  Everything after 1 is asked only for players whose best main-line Points +
-  Threes quote came back above --gate (0%), or who have no such quote.
-  1b Up the ladder for the shooters (r at least --ladder-r): every higher
-     points line Novig lists (to main + 10) with threes at main, +1 and +2.
-     Fair is modelled, not read off a book: each leg is shifted from the
-     main line (price.py's `from`: normal for points, normal + count model
-     for threes), then the usual copula joint. Rows are marked * on the
-     page. --ladder-fix also scales the joint by LADDER_FIX, the model's
-     shortfall on 128 shooters' game logs (x1.00 at the main lines up to
-     x1.28 at +8 points, +2 threes); it is off by default because other
-     books' SGP prices say that correction is too generous.
-  1d Triple-doubles for players whose rebounds and assists main lines are
-     both 5.5+: 10+ rebounds · 10+ assists with points at the lowest line
-     from 10+, then the next two up (no higher than his main line).
-  1c Build-your-own double-doubles: 10+ with 10+ on points, rebounds and
-     assists, for players whose main lines are both at least 5.5. Modelled
-     like the ladder (legs shifted from the main lines), marked *.
-  2  Over + Over at main lines, where r is at least --min-r: Points +
-     Rebounds for big men only (centres, and forwards averaging 9.5+
-     rebounds), and REB·3PM, AST·3PM for anyone. Points + Assists and
-     Rebounds + Assists are not asked, and nothing is asked Over + Under.
-  4  Three legs: the best --tri two-leg Over + Over rows (at --tri-min-ev or
-     better) each get every other stat's main-line Over added, wherever no
-     pair in the three has a negative r.
-  T  Teammates: each team's two highest points lines, Over + Over, priced
-     as unrelated legs (nba_mate_candidates: that is what four seasons of
-     box scores say, and Novig often prices them as if they pulled against
-     each other). Not gated: one slip a team.
-One player's Under + Under is never asked: Novig rejects it ("400 Invalid parlay
-combination", checked again 12-7 on four pairs). Two players' Unders it prices, so the
-builds scan asks teammates and passer + scorer Under + Under too, at the Overs' r
-(Max, 12-7; nba_builds.UNDER_BUILDS, --no-unders leaves them out). Legs on books
-wider than --max-spread are skipped, not guessed.
+NBA player slips (12-8, Max: "Make everything consistent ... let's not have multiple files where we treat
+things differently"): built by the same builders as the Kalshi, Polymarket and ProphetX boards
+(scan_kalshi.candidates, through shared_nba), on Novig's own lines: Points + 3s, pairs, three of his own, top
+teammates, passer + scorer, and their Unders where Novig takes them. What Novig won't quote is not built, by the
+one list of what each book refuses (nba_builds.CANT, CANT_UNDER): double-doubles, combined stats like PRA with
+points, one player's Under + Under ("400 Invalid parlay combination", checked again 12-7). Until 12-8 this file
+had its own NBA builder (main-line pairs with Max's 11-10 cuts, model-shifted lines, three legs off the best
+pairs and a stars list); the shared builders' rules stand in its place. The Ladder boards (NBA and NFL higher
+lines) were taken out the same day (Max: "Delete ladder board. I want to redo it anyway").
 
 NBA Team (--league nba --kind team): slips with a game line in them
 (nba_team_candidates). A player's main-line Over on points, rebounds,
@@ -295,7 +261,6 @@ quarter Kelly, 1u = 1% of bankroll = --unit dollars.
 """
 import argparse
 import concurrent.futures
-import heapq
 import itertools
 import json
 import math
@@ -303,7 +268,6 @@ import os
 import sys
 import threading
 import time
-import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -320,7 +284,6 @@ LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "re
          "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD", "int": "INT",
          "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
          "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST", "stl": "STL", "stk": "STL+BLK"}
-PAIRS = [("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm")]
 NFL_STATS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry", "int")
 NFL_PAIRS = {("rec", "yds"): "rec_yds", ("rec", "td"): "rec_td", ("yds", "td"): "yds_td",
              # quarterbacks (the data has these pairs for QBs only)
@@ -797,13 +760,6 @@ def nhl_mate_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
-# actual / modelled hit rate of both legs, by (points above main rounded to 2, threes above main):
-# 128 rotation shooters, lines relative to each player's own average (ladder backtest, 11-10).
-LADDER_FIX = {(0, 0): 1.00, (0, 1): 1.06, (0, 2): 1.13, (2, 0): 1.00, (2, 1): 1.05, (2, 2): 1.16,
-              (4, 0): 1.04, (4, 1): 1.09, (4, 2): 1.20, (6, 0): 1.08, (6, 1): 1.12, (6, 2): 1.23,
-              (8, 0): 1.18, (8, 1): 1.20, (8, 2): 1.28}
-
-
 BOOKS = {"on": True, "ladders": None, "check": None, "seen": None}   # pulled once, on the first shifted leg
 
 
@@ -867,15 +823,6 @@ def usable(r, spread):
 def main_line(rows):
     """The line nearest 50/50 among these books, ties to the tighter, busier one."""
     return min(rows, key=lambda r: (abs(r["fo"] - 0.5) + r["spread"], -r["volume"]))
-
-
-def beside(rows, main):
-    """The milestones around even money other than `main`, one line away: the
-    last Over at 50% or better and the first under it (3+ at -130, 4+ at +140)."""
-    fav = [r for r in rows if r["fo"] >= 0.5]
-    dog = [r for r in rows if r["fo"] < 0.5]
-    out = ([max(fav, key=lambda r: r["line"])] if fav else []) + ([min(dog, key=lambda r: r["line"])] if dog else [])
-    return [r for r in out if abs(r["line"] - main["line"]) == 1]
 
 
 # spread: widest Kalshi book a leg is read from. size: contracts ($1 each) on the thinner side of
@@ -943,7 +890,8 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
     ex, seen = [], set()   # (width, fo, fu, name, size), each exchange once, in EXCHANGES' order (the same sum on every board)
     for name, bid, ask, size in [(kname, kbid, kask, ksize)] + list(more):
-        if name == "prophetx" or name in seen or bid is None or ask is None:
+        # Novig's book is `nv` alone: a Novig milestone handed in as the exchange's (shared_nba) is not counted twice
+        if name in ("prophetx", "novig") or name in seen or bid is None or ask is None:
             continue
         seen.add(name)
         if 0 < bid < ask < 1 and ask - bid <= ks + 1e-9:
@@ -1054,77 +1002,6 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
                     r["sharp"] = LAST["note"]
 
 
-# The Ladder boards' second price (Max, 11-27: when we do ladders, look up Novig and Kalshi;
-# make sure a slip taken on Novig isn't better on Kalshi). The Ladder tab then shows each slip at
-# whichever of the two pays more (Max, the same day: make ladders adaptive), so Kalshi is asked for
-# every slip Novig prices, not only the ones that are plays on Novig: ev is the Novig EV% under
-# which it is not asked (-100: none), best first. max: asks a pass. stake: dollars a request is sized at.
-KALSHI_LOOK = {"ev": -100.0, "max": 150, "stake": 100.0, "nfl": None}
-KALSHI_FIELDS = ("kalshi_x", "kalshi_ev", "kalshi_qk", "kalshi_quote", "kalshi_why", "kalshi_url", "kalshi_at", "kalshi_legs")
-
-
-def kalshi_same(c, league):
-    """A Novig slip as the same bet on Kalshi: ([{"id", "event"} a leg], its game's
-    page on Kalshi, None), or (None, None, why) when Kalshi does not list every
-    leg on the same line (its milestones are 5 points or 10 yards apart where
-    Novig's ladder has every line). An Over is Yes on the milestone: Over 24.5
-    is "25+". Reads Kalshi's open props once a run; no key needed."""
-    import scan_kalshi
-    nfl = league == "nfl"
-    try:
-        if nfl and KALSHI_LOOK["nfl"] is None:
-            KALSHI_LOOK["nfl"] = scan_kalshi.kalshi_props(series=scan_kalshi.NFL_SERIES)
-        if not nfl and not KALSHI["props"]:   # not read yet, or the fair values' read failed: once more
-            KALSHI["props"] = scan_kalshi.kalshi_props(series=KALSHI["series"] or scan_kalshi.SERIES)
-        if not nfl and any(L["stat"] in price.STOCKS for L in c["legs"]) and not KALSHI.get("stocks"):
-            # a steals or blocks leg on a row from another run (its refresh): those series are read too
-            KALSHI["series"] = dict(scan_kalshi.SERIES, **scan_kalshi.STOCK_SERIES)
-            KALSHI["props"], KALSHI["stocks"] = scan_kalshi.kalshi_props(series=KALSHI["series"]), True
-    except (SystemExit, Exception) as e:  # noqa: BLE001
-        return None, None, f"Kalshi's props could not be read ({e})"
-    who = (KALSHI_LOOK["nfl"] if nfl else KALSHI["props"]).get(novig.norm(c["player"]))
-    if not who:
-        return None, None, "Kalshi lists no props for him"
-    legs = []
-    for L in c["legs"]:
-        k = next((k for k in who["stats"].get(L["stat"], []) if k["line"] == L["line"]), None) if L["side"] == "over" else None
-        if not k:
-            return None, None, f"Kalshi does not list {leg_text(L)}"
-        legs.append({"id": k["ticker"], "event": k["event"]})
-    game = "kxnflgame" if nfl else "kxnbagame"
-    return legs, f"https://kalshi.com/markets/{game}/game/{game}-{who['game'].lower()}", None
-
-
-def kalshi_look(c, league, stake=None, kelly=0.25):
-    """Kalshi's price for a row Novig has priced, as the fields to put on it:
-    kalshi_x (what $1 pays on the same slip after Kalshi's taker fee),
-    kalshi_ev and kalshi_qk (EV and quarter-Kelly units at this row's fair
-    value), kalshi_quote (Yes a contract before the fee), kalshi_legs (the
-    legs as Kalshi markets, for the Bet button) and kalshi_url; or kalshi_why
-    where there is no price. One
-    request for quote, signed with the server's Kalshi key (scan_kalshi.ask);
-    nothing is accepted. Raises scan_kalshi.Refused, and SystemExit when the
-    key is not set."""
-    import scan_kalshi
-    legs, url, why = kalshi_same(c, league)
-    if not legs:
-        return {"kalshi_why": why, "kalshi_at": time.time()}
-    yes, why = scan_kalshi.ask({"legs": legs}, types.SimpleNamespace(stake=stake or KALSHI_LOOK["stake"], wait=3.0, polls=2))
-    if not yes:
-        return {"kalshi_why": why, "kalshi_url": url, "kalshi_legs": legs, "kalshi_at": time.time()}
-    x, p = scan_kalshi.slip_x(yes), 1 / c["fair_x"]
-    return {"kalshi_x": x, "kalshi_ev": x * p - 1, "kalshi_qk": max(0.0, (p * (x - 1) - (1 - p)) / (x - 1)) * kelly * 100,
-            "kalshi_quote": yes, "kalshi_url": url, "kalshi_legs": legs, "kalshi_at": time.time()}
-
-
-def kalshi_set(c, got):
-    """Put a look's fields on the row, dropping the last look's."""
-    for k in KALSHI_FIELDS:
-        c.pop(k, None)
-    c.update(got)
-    return c
-
-
 def leg(stat, row, side):
     p = row["fo"] if side > 0 else row["fu"]
     return {"stat": stat, "side": "over" if side > 0 else "under", "line": row["line"], "p": p,
@@ -1180,93 +1057,6 @@ def nfl_candidates(markets, by, a):
                             "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
                             "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9})
     out.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
-    return (out[:a.max] if a.max else out), ctx
-
-
-# NFL ladder: a yards line above the main line (one-way lines included) with
-# the partner leg at its own main line.
-NFL_LADDER = (("yds", "td"), ("yds", "rec"), ("ryds", "td"), ("pyds", "ptd"))
-
-
-def nfl_ladder_candidates(markets, by, a):
-    """NFL ladder (--scope ladder): for each player, every yards line Novig
-    lists above his main line, with anytime TD (a QB: passing TDs; a receiver
-    also receptions) at its main line. The yards leg is shifted from the main
-    line with nfl_shift (a gamma at the spread the books' own ladders imply)
-    unless Novig has a tight two-way book on that line. The main line is
-    Novig's when it has a tight one near even money, else FanDuel's
-    two-way line. A shifted leg is held under Novig's ask, over its bid, and
-    under FanDuel's one-way price on that line."""
-    import nfl_shift
-    lad = None
-    if BOOKS["on"]:
-        import books
-        lad = books.load(league="nfl")
-    key = {novig.norm(n): n for n in by}
-    out, ctx = [], {}
-    for nm in sorted({novig.player_name(m) for m in markets}):
-        p = by.get(key.get(novig.norm(nm), ""))
-        if not p:
-            continue
-        _, rows = novig.ladder(markets, nm)
-        tight = {s: [r for r in rows.get(s, []) if usable(r, a.max_spread) and (s != "td" or r["line"] == 0.5)]
-                 for s in NFL_STATS}
-        main = {s: main_line(v) for s, v in tight.items() if v}
-        starts = min((r["starts"] for v in rows.values() for r in v), default=None)
-        ctx[p["athlete_id"]] = (p, main, starts)
-        cvs = {}
-        for y, z in NFL_LADDER:
-            r = nfl_r(p, y, z)
-            if r is None or r < a.min_r or z not in main or not rows.get(y):
-                continue
-            if y not in cvs:   # his own spread, from the book's ladder for him
-                fl = lad and books.fair_ladder(lad, nm, y)
-                cvs[y] = fl and nfl_shift.fit_cv(y, *fl)
-            if y in main and abs(main[y]["fo"] - 0.5) <= 0.15:
-                m_line, m_p, m_w, src = main[y]["line"], main[y]["fo"], main[y]["spread"], None
-            else:
-                bm = lad and books.main_line(lad, nm, y)
-                if not bm:
-                    continue
-                m_line, m_p, src = bm
-                m_w = 0.0
-            lz = leg(z, main[z], 1)
-            for row in rows[y]:
-                if row["line"] <= m_line or "over" not in row["ids"] or row["line"] > 3 * m_line + 0.5:
-                    continue
-                # FanDuel's one-way price on this line, least margin out,
-                # is a ceiling whatever Novig's own book says.
-                cap, _, book_text = books.check(lad, nm, y, row["line"]) if lad else (None, None, "")
-                if usable(row, a.max_spread):
-                    po, frm, width = min(row["fo"], cap or 1), None, row["spread"]
-                else:
-                    try:
-                        po = nfl_shift.over(y, m_line, m_p, row["line"], cvs[y])
-                    except (ValueError, ZeroDivisionError, OverflowError):
-                        continue
-                    asks = [x["ask"] for x in rows[y] if x["line"] <= row["line"] and x["ask"] is not None]
-                    bids = [x["bid"] for x in rows[y] if x["line"] >= row["line"] and x["bid"] is not None]
-                    po = max([min([po] + asks)] + bids)
-                    po, frm, width = min(po, cap or 1), m_line, m_w
-                if not 0 < po < 1:
-                    continue
-                ly = {"stat": y, "side": "over", "line": row["line"], "p": po, "fair": sgp.american(po),
-                      "width": width, "id": row["ids"]["over"], "from": frm}
-                if src and frm is not None:
-                    ly["src"] = src
-                if book_text:
-                    ly["books"] = book_text
-                j = sgp.joint(r, po, lz["p"])
-                if not priceable(j) or (a.ladder_fair and not a.ladder_fair[0] <= sgp.american(j) <= a.ladder_fair[1]):
-                    continue
-                out.append({"key": f"{ly['id']},{lz['id']}", "tier": 2, "player": p["name"], "id": p["athlete_id"],
-                            "team": p.get("team_abbr") or "", "starts": starts, "legs": [ly, lz],
-                            "label": f"{leg_text(ly)} · {leg_text(lz)}", "r": r, "j": j, "forced": False,
-                            "devig_r": None if frm is not None else sgp.devig_r(j, po, lz["p"]),
-                            "model": frm is not None, "fix": 1.0,
-                            "rough": max(width, lz["width"]) > novig.MAX_SPREAD + 1e-9})
-    out.sort(key=lambda c: -c["r"])
-    BOOKS["seen"] = dict({b: len(v) for b, v in (lad or {}).items()}, errors=dict(books.ERRORS)) if BOOKS["on"] else None
     return (out[:a.max] if a.max else out), ctx
 
 
@@ -2676,255 +2466,6 @@ def nba_team_candidates(d, by, a):
     return out[:a.max] if a.max else out
 
 
-def candidates(markets, d, by, a):
-    """(every 2-leg combo worth a quote, in quoting order; {player id: (player,
-    his main-line rows by stat)} for the 3-leg pass)."""
-    key = {novig.norm(n): n for n in by}
-    t1, lad, dds, rest, ctx, ddm = [], [], [], [], {}, []
-    for nm in sorted({novig.player_name(m) for m in markets}):
-        p = by.get(key.get(novig.norm(nm), ""))
-        if not p:
-            continue
-        _, rows = novig.ladder(markets, nm)
-        kalshi_blend(nm, rows, a.max_spread)
-        tight = {s: [r for r in rows.get(s, []) if usable(r, a.max_spread)] for s in STATS}
-        main = {s: main_line(v) for s, v in tight.items() if v}
-        # A stat whose real main line has a wide book has no main line here:
-        # the nearest tight line can be a far milestone (Grant, 11-19: 10.5
-        # points 5.5c wide, so 20+ points at +856 was taken as his main line
-        # and asked with his threes, a ladder slip on the NBA board).
-        for s in list(main):
-            two = [r for r in rows.get(s, []) if r.get("mid") is not None]
-            if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
-                del main[s]
-        starts = min((r["starts"] for v in rows.values() for r in v), default=None)
-        ctx[p["athlete_id"]] = (p, main, starts)
-
-        def combo(tier, r, la, lb):
-            same = la["side"] == lb["side"]
-            # k threes are 3k points: a threes Over that forces the points
-            # Over makes the parlay just the threes leg.
-            forced = (same and la["stat"] == "pts" and lb["stat"] == "tpm" and la["side"] == "over"
-                      and 3 * (math.floor(lb["line"]) + 1) > la["line"])
-            j = min(la["p"], lb["p"]) if forced else sgp.joint(r if same else -r, la["p"], lb["p"])
-            return {"key": f"{la['id']},{lb['id']}", "tier": tier, "player": p["name"], "id": p["athlete_id"],
-                    "team": p.get("team_abbr") or "", "starts": starts, "legs": [la, lb],
-                    "label": f"{leg_text(la)} · {leg_text(lb)}", "r": r, "j": j, "forced": forced,
-                    "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                    "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9}
-
-        if a.tier in (0, 1) and "pts" in main and "tpm" in main:
-            r = price.shrunk_r(d, by, p, "pts", "tpm")[0]
-            if r > 0 and (a.scope != "ladder" or r >= a.ladder_r):
-                P, T = main["pts"], main["tpm"]
-                threes = [T] + beside([x for x in rows.get("tpm", []) if usable(x, a.alt_spread)], T)
-                t1 += [dict(combo(1, r, leg("pts", P, 1), leg("tpm", t, 1)), main=t is T) for t in threes
-                       if t is T or a.scope == "all"]
-                have = {c["key"] for c in t1}
-                if r >= a.ladder_r and a.ladder:
-                    for pr in rows["pts"]:
-                        dp = pr["line"] - P["line"]
-                        for tr in rows["tpm"]:
-                            dt = tr["line"] - T["line"]
-                            if (not 0 <= dp <= a.ladder_pts or dt not in range(a.ladder_3s + 1) or (dp == 0 and dt == 0)
-                                    or "over" not in pr["ids"] or "over" not in tr["ids"]
-                                    or 3 * (math.floor(tr["line"]) + 1) > pr["line"]):
-                                continue
-                            try:
-                                la, lb = shifted(p, "pts", pr, P), shifted(p, "tpm", tr, T)
-                            except (ValueError, ZeroDivisionError, OverflowError):
-                                continue
-                            c = combo(6, r, la, lb)
-                            if c["key"] in have:
-                                continue
-                            # The game-log tail correction is off unless asked for: on the
-                            # two slips checked against other books (McCain 14+/3+ and
-                            # 15+/3+, 11-10) the corrected fair sat right on the books'
-                            # own SGP price, i.e. too generous; the plain model sat about
-                            # 6% under it, where a fair value should.
-                            fix = LADDER_FIX[(min(8, 2 * round(dp / 2)), min(2, int(dt)))] if a.ladder_fix else 1.0
-                            # never past what near-perfect dependence would give
-                            c.update(j=min(c["j"] * fix, sgp.joint(0.97, la["p"], lb["p"])), model=True, fix=fix, devig_r=None)
-                            if not priceable(c["j"]):
-                                continue
-                            if a.ladder_fair and not a.ladder_fair[0] <= sgp.american(c["j"]) <= a.ladder_fair[1]:
-                                continue   # outside the fair-value band the ladder is kept to
-                            lad.append(c)
-        # Novig's own double-double market with his points main line (Max,
-        # 11-30: the slip he was looking at, Doncic's double-double with 35+
-        # points). One slip a player who has a tight double-double book whose
-        # fair value is --dd-leg or better. The leg is that book's fair
-        # value and its r with points is the double-double's own (dd.py).
-        # Not held back by his Points + Threes price, and not on the Ladder board.
-        # Asked only with --ddm: Novig's app prices these slips, but its keyless
-        # quote refused all seven tried 11-30 (Doncic's and Kessler's
-        # double-double with points, rebounds and threes lines: "400 Invalid
-        # parlay combination"), so a pass would only list them as not priced.
-        if a.ddm and a.scope != "ladder" and "pts" in main:
-            dq = next((q for q in rows.get("dd", []) if usable(q, a.max_spread) and "over" in q["ids"]), None)
-            if dq and a.dd_leg - 1e-9 <= dq["fo"] <= 1 - a.dd_leg + 1e-9:
-                c = combo(9, price.shrunk_r(d, by, p, "pts", "dd", main["pts"]["fo"])[0], leg("pts", main["pts"], 1), leg("dd", dq, 1))
-                c["legs"][1]["text"] = leg_text(c["legs"][1])
-                ddm.append(dict(c, ddm=True))
-        if a.tier == 0 and a.dd:
-            for x, y in (("pts", "reb"), ("pts", "ast"), ("reb", "ast")):
-                rx = next((q for q in rows.get(x, []) if q["line"] == 9.5 and "over" in q["ids"]), None)
-                ry = next((q for q in rows.get(y, []) if q["line"] == 9.5 and "over" in q["ids"]), None)
-                if not rx or not ry or x not in main or y not in main or min(main[x]["line"], main[y]["line"]) < 5.5:
-                    continue
-                try:
-                    c = combo(7, price.shrunk_r(d, by, p, x, y)[0], shifted(p, x, rx, main[x]), shifted(p, y, ry, main[y]))
-                except (ValueError, ZeroDivisionError, OverflowError):
-                    continue
-                c.update(model=True, dd=True, fix=1.0, devig_r=None)
-                dds.append(c)
-        # Triple-doubles for the players who threaten one (rebounds and assists
-        # main lines both 5.5+): 10+ rebounds, 10+ assists and points at the
-        # lowest line listed from 10+, then the next two lines up, no higher
-        # than his main line.
-        if a.tier == 0 and a.dd and all(k in main for k in ("pts", "reb", "ast")) \
-                and min(main["reb"]["line"], main["ast"]["line"]) >= 5.5:
-            rr = next((q for q in rows["reb"] if q["line"] == 9.5 and "over" in q["ids"]), None)
-            ra = next((q for q in rows["ast"] if q["line"] == 9.5 and "over" in q["ids"]), None)
-            pts = [q for q in rows["pts"] if 9.5 <= q["line"] <= max(main["pts"]["line"], 9.5) and "over" in q["ids"]][:3]
-            if rr and ra and pts:
-                rpr, rpa, rra = (price.shrunk_r(d, by, p, x, y)[0] for x, y in (("pts", "reb"), ("pts", "ast"), ("reb", "ast")))
-                for pq in pts:
-                    try:
-                        legs = [shifted(p, "pts", pq, main["pts"]), shifted(p, "reb", rr, main["reb"]), shifted(p, "ast", ra, main["ast"])]
-                        j = price.tri_joint([L["p"] for L in legs], [[1, rpr, rpa], [rpr, 1, rra], [rpa, rra, 1]])
-                    except (ValueError, ZeroDivisionError, OverflowError):
-                        continue
-                    dds.append({"key": ",".join(L["id"] for L in legs), "tier": 8, "player": p["name"], "id": p["athlete_id"],
-                                "team": p.get("team_abbr") or "", "starts": starts, "legs": legs,
-                                "label": " · ".join(leg_text(L) for L in legs), "r": min(rpr, rpa, rra), "j": j,
-                                "forced": False, "devig_r": None, "model": True, "td": True, "fix": 1.0,
-                                "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9})
-        if a.tier == 1 and not a.pr:
-            continue
-        for x, y in PAIRS:
-            if x not in main or y not in main:
-                continue
-            r = price.shrunk_r(d, by, p, x, y)[0]
-            if a.pr and (x, y) == ("pts", "reb"):
-                # Max, 11-19: Points + Rebounds is back on the NBA board, for
-                # every player and not big men alone (Burries, a guard, 10+
-                # points with 6+ rebounds on Kalshi: Novig paid the same for
-                # that slip and this board never asked). Main lines, r at
-                # --pr-r or better as on Kalshi NBA, and not held back by his
-                # Points + Threes price (`pr`: the quoting loop's gate).
-                # Each leg at --pr-leg or better, Kalshi NBA's floor: a "main
-                # line" is the tight book nearest even money, and where only a
-                # far line is tight that is a long shot (Burries the same
-                # evening: 20+ points at 8%, the one tight book on his ladder).
-                c = combo(2, r, leg(x, main[x], 1), leg(y, main[y], 1))
-                if r >= a.pr_r and a.tier in (0, 1, 2) and min(L["p"] for L in c["legs"]) >= a.pr_leg - 1e-9:
-                    rest.append(dict(c, pr=True))
-                continue
-            if a.tier == 1:
-                continue
-            # Max's cuts (11-10): no Points + Assists or Rebounds + Assists,
-            # and Points + Rebounds only for big men. None has paid in any test.
-            if (x, y) in (("pts", "ast"), ("reb", "ast")) or ((x, y) == ("pts", "reb") and not big(p)):
-                continue
-            if r >= a.min_r and a.tier in (0, 2):
-                rest.append(combo(2, r, leg(x, main[x], 1), leg(y, main[y], 1)))
-    if a.scope == "ladder":
-        # The Ladder board is the higher lines only: the main-line slips are
-        # the NBA board's, and asking them here doubled those auctions.
-        t1 = []
-    t1.sort(key=lambda c: -c["r"])
-    # Most lift over independent legs first: that's where a price can be off.
-    rest.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
-    lad.sort(key=lambda c: -c["r"])
-    dds.sort(key=lambda c: -c["j"])
-    ddm.sort(key=lambda c: -c["j"] / (c["legs"][0]["p"] * c["legs"][1]["p"]))
-    seen = {c["key"] for c in t1 + lad + rest}
-    out = t1 + lad + rest + ddm + [c for c in dds if c["key"] not in seen]
-    return (out[:a.max] if a.max else out), ctx
-
-
-def dd_hold(cands, markets, d, by, a):
-    """A player's 10+ points, rebounds and assists legs held to his double-double's market, as the Kalshi board
-    holds its own (price.dd_reconcile; scan_kalshi.dd_setup). Max, 12-5: Zach Edey's "10+ PTS · 10+ REB" (tier 7,
-    the two 10+ lines shifted from his main lines) at fair +567, sent to Discord at +23.6% on Polymarket, with
-    Kalshi's double-double at 13 / 14. For a man who never gets 10 assists those are one event: his 10+ lines
-    made 15.2% and the market 13.3%. The lower one prices it.
-    The market is the tighter of Novig's double-double book and Kalshi's (scan_kalshi.pick_leg, Kalshi's read
-    public, once a pass), from scan_kalshi.DD_OTHER_MIN (10%). His 10+ chances are price.dd_parts' (Novig's 10+
-    line where tight, else shifted), the r's of his three stats the board's own. Where the market is the lower,
-    each 10+ leg's chance inside a slip is the lower of its own and the reconciled one, and the slip's chance is
-    scaled by what that does to its joint at its r, so a row's fix or cap stays as it was. Two-leg Over slips of
-    one player only; the leg is still shown at its own fair value and the row says why (dd_held). A refresh
-    carries the hold at the r the row's joint implies (refair). Not held: three legs, the Ladder board."""
-    import scan_kalshi as K
-
-    def holdable(c):
-        return (len(c["legs"]) == 2 and c.get("r") is not None and not c.get("kind") and " + " not in str(c.get("player") or "")
-                and all(L["side"] == "over" for L in c["legs"]) and not any(L["stat"] == "dd" for L in c["legs"])
-                and any(L["stat"] in price.DD_PARTS and L["line"] == 9.5 for L in c["legs"]))
-    mine = [c for c in cands if holdable(c)]
-    if not mine:
-        return
-    try:
-        kd = K.kalshi_props(getattr(a, "before", None), K.DD_SERIES)
-    except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi unread: Novig's double-double book alone
-        print(f"Kalshi's double-double markets were not read ({e})", file=sys.stderr)
-        kd = {}
-    try:
-        nvdd = markets if a.ddm else novig.fetch(stats=("dd",))   # (--ddm: the pass read them already)
-    except (SystemExit, Exception) as e:  # noqa: BLE001
-        print(f"Novig's double-double markets were not read ({e})", file=sys.stderr)
-        nvdd = []
-    b = argparse.Namespace(**dict(vars(a), lo=K.DD_OTHER_MIN, hi=1 - 1e-6, kalshi_spread=getattr(a, "kalshi_spread", 0.05)))
-    key = {novig.norm(n): n for n in by}
-    by_player = {}
-    for c in mine:
-        by_player.setdefault(c["id"], []).append(c)
-    for cs in by_player.values():
-        p = by.get(key.get(novig.norm(cs[0]["player"]), ""))
-        if not p:
-            continue
-        try:
-            dd_rows = novig.ladder(nvdd, p["name"])[1].get("dd", []) if nvdd else []
-            there = kd.get(novig.norm(p["name"]))
-            if there and there["stats"].get("dd") and abs(there["starts"] - (cs[0].get("starts") or 0)) <= K.SAME_GAME_S * 1000:
-                L = K.pick_leg("dd", there["stats"]["dd"], dd_rows, b)
-                mkt = L["p"] if L else None
-            else:   # no Kalshi market for this game: Novig's own book where it is tight
-                q = next((q for q in dd_rows if usable(q, a.max_spread) and q.get("fo") is not None), None)
-                mkt = q["fo"] if q and K.DD_OTHER_MIN - 1e-9 <= q["fo"] < 1 else None
-            if mkt is None:
-                continue
-            pair = {}
-
-            def rfun(x, y):
-                k = tuple(sorted((x, y), key=price.ORDER.index))
-                if k not in pair:
-                    pair[k] = price.shrunk_r(d, by, p, *k)[0]
-                return pair[k]
-            if any(rfun(x, y) is None for x, y in itertools.combinations(price.DD_PARTS, 2)):
-                continue
-            _, rows = novig.ladder(markets, p["name"])
-            tens, _ = price.dd_parts(p, p["name"], rows, a.max_spread)
-            _, fitted, note = price.dd_reconcile(mkt, tens, rfun)
-        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError) as e:
-            print(f"{cs[0]['player']}: his double-double hold was not worked out ({e})", file=sys.stderr)
-            continue
-        for c in cs:
-            ps = [L["p"] for L in c["legs"]]
-            hp = [min(L["p"], fitted[L["stat"]]) if L["stat"] in price.DD_PARTS and L["line"] == 9.5 else L["p"] for L in c["legs"]]
-            if hp == ps:
-                continue
-            if c.get("forced"):
-                j = min(hp)
-            else:
-                j = c["j"] * sgp.joint(c["r"], *hp) / sgp.joint(c["r"], *ps)
-            c.update(j=min(j, c["j"]), dd_held=note, dd_mkt=round(mkt, 4))
-            if c.get("devig_r") is not None:
-                c["devig_r"] = sgp.devig_r(c["j"], *ps)
-
-
 # What a steals, blocks or steals + blocks leg is asked with. Points + rebounds + assists (Max, 12-1: "blocks
 # + PRA and steals + PRA, since more minutes") is the stat that follows his minutes most closely, so it has
 # the highest r's with these: steals + blocks +0.19 on average, steals +0.16, blocks +0.10.
@@ -3036,170 +2577,120 @@ NBA_MATE_R = -0.05
 NBA_MATE_MIN = 14.5    # the second scorer's points line is at least this
 
 
-def two_sides(ra, rb, unders):
-    """The sides a two-player slip is asked on: Over + Over, and Under + Under with unders where both lines have an
-    Under (Max, 12-7: NBA player props Unders; Novig prices two players' Unders, not one player's)."""
-    return (1, -1) if unders and ra["ids"].get("under") and rb["ids"].get("under") else (1,)
+# One set of slip rules for every book (Max, 12-8: "I don't like having different codes"). The NBA builds scan on Novig
+# builds its slips with the same builders as Kalshi, Polymarket and ProphetX (scan_kalshi.candidates), on Novig's own
+# lines: novig_props hands them Novig's ladder in the shape they read each exchange's milestones in, and from_shared
+# turns each slip back into Novig's legs (outcome ids) for its quote. Where the two rule sets differed, the newer one
+# (the shared builders') stands: every pair at r 0.15, each leg 30%+, 10+ points at 30%+, +700 at most, lines off the
+# main one read up and not shifted by the model, three legs on main points 19.5+ (12-8, "Yes").
+SHARED_NBA = ("nba3", "nba", "nbatri")
 
 
-def nba_mate_candidates(markets, ctx, unders=False):
-    """NBA teammates: each team's two highest points lines, Over + Over.
-    Measured on four seasons of box scores (each player's line his median
-    over his previous 15 games, 20+ minutes): a team's top two scorers both
-    go Over as often as unrelated legs would, r +0.02 on 6,578 team-games
-    (two-sigma range -0.03 to +0.06), the same at 20+ and 24+ points a game.
-    Pairs don't differ from one another by more than chance (204 pairs with
-    40+ games together: their r's spread 0.17, what 78 games each gives by
-    itself), so every pair is priced at one number, NBA_MATE_R (the measured r
-    less one standard error until 11-18; -0.05 since, see above). Novig prices many of them as if one scorer's night cost
-    the other's: 11-16, 16 teams, its quotes implied r -0.05 at the median
-    and -0.12 to -0.15 on Jokic + Murray, Davis + Young and Maxey + Brown,
-    +6% to +10% against unrelated legs and the same on a second ask.
-    Opposing stars it prices about right (8 slips, median -2.7%), and one
-    player's Over + Under came back -6% to -30% (6 slips): neither is asked."""
-    event = {}   # the game each player's ladder was read from (novig.event_of: the sooner of two, none for a shared name)
+def novig_props(markets, by, before=None, series=None, stats=STATS):
+    """Novig's NBA props in scan_kalshi.kalshi_props' shape: {normalised name: {"name", "team", "starts" (ms), "game"
+    (Novig's event id), "stats": {stat: [{"line", "ticker" (the Over's outcome id), "event", "bid", "ask", "size",
+    "who", "book": "novig", "sport"}]}}}. Every line Novig lists for the stats asked (of `stats`), one game a player
+    (novig.one_event), on games that have not started and start before `before`. The team is the data's (the
+    builders pair teammates by game and team). bid and ask are Novig's own on the Over (0 and 1 where a side has
+    none); two_books reads Novig's book off its ladder row, never this copy of it."""
+    want = [x for x in (series or {}).values() if x in stats] if series else list(stats)
+    key = {novig.norm(n): p for n, p in by.items()}
+    now, out = time.time() * 1000, {}
     for nm in sorted({novig.player_name(m) for m in markets}):
-        event.setdefault(novig.norm(nm), novig.event_of(markets, nm))
-    teams = {}   # (game, team): the data's team can be out of date, so two teammates must also be in the same game
-    for p, main, starts in ctx.values():
-        ev = event.get(novig.norm(p["name"]))
-        if "pts" in main and p.get("team_abbr") and ev:
-            teams.setdefault((ev, p["team_abbr"]), []).append((p, main["pts"], starts))
-    out = []
-    for (_, team), ps in teams.items():
-        ps.sort(key=lambda x: -x[1]["line"])
-        if len(ps) < 2 or ps[1][1]["line"] < NBA_MATE_MIN:
+        p = key.get(novig.norm(nm))
+        mine = novig.one_event(markets, nm)
+        if not p or not mine:
             continue
-        (pa, ra, starts), (pb, rb, _) = ps[0], ps[1]
-        last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
-        for side in two_sides(ra, rb, unders):   # Under + Under at the same r: the copula's r gives both
-            la, lb = leg("pts", ra, side), leg("pts", rb, side)
-            j = sgp.joint(NBA_MATE_R, la["p"], lb["p"])
-            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts, "legs": [la, lb], "kind": "mates",
-                        "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": NBA_MATE_R, "j": j, "forced": False,
-                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, **({"under": True} if side < 0 else {})})
+        starts = min(m["startsTs"] for m in mine)
+        if starts <= now or (before and starts >= before):
+            continue
+        _, rows = novig.ladder(markets, nm)
+        got = {}
+        for stat in want:
+            for r in rows.get(stat, []):
+                if not r["ids"].get("over"):
+                    continue
+                got.setdefault(stat, []).append({
+                    "line": r["line"], "ticker": r["ids"]["over"], "event": mine[0]["eventId"],
+                    "bid": r["bid"] if r["bid"] is not None else 0.0, "ask": r["ask"] if r["ask"] is not None else 1.0,
+                    "size": r.get("qty"), "who": (nm, stat, r["line"]), "book": "novig", "sport": "nba"})
+        if got:
+            out[novig.norm(nm)] = {"name": nm, "team": p.get("team_abbr") or "", "starts": starts, "game": mine[0]["eventId"], "stats": got}
     return out
 
 
-def nba_feed_candidates(markets, ctx, pairs=None, unders=False):
-    """Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): a passer's assists Over with the points Over of a
-    teammate he feeds 1.5+ assists a game (nba_builds.feed_pairs), each at his main line, at the pairing's r
-    (nba_builds.FEED_TIERS: 0.12 at 2+ a game, 0.08 at 1.5 to 2). Both must be in tonight's same game, as teammates."""
-    pairs = nba_builds.feed_pairs() if pairs is None else pairs
-    if not pairs:
-        return []
-    event = {}   # the game each player's ladder was read from, as nba_mate_candidates
-    for nm in sorted({novig.player_name(m) for m in markets}):
-        event.setdefault(novig.norm(nm), novig.event_of(markets, nm))
-    last = lambda p: p["name"].split(" ", 1)[-1]   # noqa: E731
-    out = []
-    for (a_id, b_id), (r, rate) in pairs.items():
-        if a_id not in ctx or b_id not in ctx:
-            continue
-        (pa, ma, starts), (pb, mb, _) = ctx[a_id], ctx[b_id]
-        ev = event.get(novig.norm(pa["name"]))
-        if "ast" not in ma or "pts" not in mb or not ev or ev != event.get(novig.norm(pb["name"])):
-            continue
-        for side in two_sides(ma["ast"], mb["pts"], unders):   # his assists Under with the scorer's points Under, same r
-            la, lb = leg("ast", ma["ast"], side), leg("pts", mb["pts"], side)
-            j = sgp.joint(r, la["p"], lb["p"])
-            out.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
-                        "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": pa.get("team_abbr") or "", "starts": starts,
-                        "legs": [la, lb], "kind": "feed", "build": "feed", "feeds": rate,
-                        "label": f"{last(pa)} {leg_text(la)} · {last(pb)} {leg_text(lb)}", "r": r, "j": j, "forced": False,
-                        "devig_r": sgp.devig_r(j, la["p"], lb["p"]),
-                        "rough": max(la["width"], lb["width"]) > novig.MAX_SPREAD + 1e-9, **({"under": True} if side < 0 else {})})
+def from_shared(c):
+    """A slip of the shared builders as a Novig slip: each leg on Novig's own outcome (its Over, or its Under for an
+    Under leg), keyed and labelled as the Novig boards' rows are. None for a slip with a leg Novig doesn't list on
+    that line (a double-double, a combined stat: Novig won't quote those)."""
+    legs = []
+    for L in c["legs"]:
+        oid = L.get("nv")   # the Over's id; an Under leg's is its Under's (scan_kalshi.nba_under_leg)
+        if not oid:
+            return None
+        L = dict(L, id=oid)
+        for k in ("nv", "nv_u", "event", "text", "yes", "no"):
+            L.pop(k, None)
+        if L.get("from") is None:
+            L.pop("src", None)   # read off the books again on a refresh (refair), by the same rule (two_books)
+        legs.append(L)
+    out = {k: v for k, v in c.items() if k not in ("book", "event", "url", "board")}
+    out.update(legs=legs, key=",".join(L["id"] for L in legs))
+    if " + " in str(c.get("player") or ""):   # two players: each leg after his last name
+        last = [n.split(" ", 1)[-1] for n in c["player"].split(" + ")]
+        out["label"] = " · ".join(f"{n} {leg_text(L)}" for n, L in zip(last, legs))
+    else:
+        out["label"] = " · ".join(leg_text(L) for L in legs)
+    if len(legs) == 3 and c.get("rs"):
+        out["tri_fix"] = c.get("tri_fix", 1.0 if c.get("stock") else __import__("scan_kalshi").TRI_FIX)   # for the refresh (refair)
     return out
 
 
-def triples(rows, ctx, stats, rfun, a):
-    """Three-leg combos: the best two-leg Over + Over rows, each with one more
-    stat's main-line Over. rfun(player, stat, stat) is the pair's r (or None)."""
-    base = sorted((c for c in rows if len(c["legs"]) == 2 and not c.get("model") and not c.get("kind") and not c.get("ddm") and all(L["side"] == "over" for L in c["legs"])
-                   and c["ev"] * 100 >= a.tri_min_ev), key=lambda c: -c["ev"])[:a.tri]
+def shared_nba(a, leagues=SHARED_NBA):
+    """The NBA builds scan's player slips off the shared builders (scan_kalshi.candidates, the Kalshi NBA boards'
+    nba3, nba and nbatri: Points + 3s, pairs, three of his own, top teammates, passer + scorer, their Unders where
+    Novig takes them), on Novig's lines (novig_props). Each board keeps its own cap (scan_kalshi.board_opts). What
+    Novig won't quote is not built, by the one list every book's is in (nba_builds.CANT, CANT_UNDER: double-doubles,
+    combined stats, one player's Unders); his 10+ lines are still held to his double-double off Kalshi's market
+    (public, no key) and Novig's, as the other books' are (scan_kalshi.dd_setup)."""
+    import scan_kalshi as K
+    d, by = sgp.load()
+    fetch0, real, memo = novig.fetch, K.kalshi_props, {}
+
+    def fetch(league="NBA", stats=tuple(novig.TYPES)):   # one read of Novig's markets for the reader and the builders
+        k = (league, tuple(stats))
+        if k not in memo:
+            memo[k] = fetch0(league, stats)
+        return memo[k]
+
+    def props(before=None, series=K.SERIES):
+        markets = fetch("NBA", STATS + (("dd",) if "dd" in series.values() else ()))
+        return novig_props(markets, by, before, series)
+    dd_memo = {}
+
+    def dd_other(before):
+        if before not in dd_memo:
+            dd_memo[before] = real(before, K.DD_SERIES)
+        return dd_memo[before]
+    b0 = K.parser().parse_args(["--league", "nba"])
+    b0.min_r, b0.unders = 0.15, getattr(a, "unders", True)
+    b0.before, b0.max_spread = a.before, a.max_spread
+    saved = (K.kalshi_props, K.DD_OTHER, K.BOOK_OF_EV)
+    novig.fetch, K.kalshi_props, K.DD_OTHER, K.BOOK_OF_EV = fetch, props, dd_other, "novig"
     out, seen = [], set()
-    for c in base:
-        if c["id"] not in ctx:   # a row from somewhere else: no main lines to add a leg from
-            continue
-        p, main, starts = ctx[c["id"]]
-        la, lb = c["legs"]
-        for s in stats:
-            if s in (la["stat"], lb["stat"]) or s not in main:
-                continue
-            lc = leg(s, main[s], 1)
-            ids = frozenset((la["id"], lb["id"], lc["id"]))
-            if ids in seen:   # the same three legs, reached from another pair
-                continue
-            seen.add(ids)
-            rac, rbc = (rfun(p, L["stat"], s) for L in (la, lb))
-            if rac is None or rbc is None or min(rac, rbc) < 0:
-                continue
-            # Forced points (see candidates): the parlay is threes + the new leg.
-            # Otherwise the three-way joint as the Kalshi board prices the same
-            # slip: never above a pair's own joint (tri_safe), scaled by TRI_FIX.
-            rs = (c["r"], rac, rbc)
-            try:
-                j = sgp.joint(rbc, lb["p"], lc["p"]) if c["forced"] else tri_safe([la["p"], lb["p"], lc["p"]], rs) * TRI_FIX
-            except (TypeError, ValueError, ZeroDivisionError, OverflowError):   # one row's bad numbers: that slip is left out
-                continue
-            if not 0 < j < 1:
-                continue
-            row = {"key": f"{c['key']},{lc['id']}", "tier": 4, "player": c["player"], "id": c["id"], "team": c["team"],
-                   "starts": starts, "legs": [la, lb, lc], "label": f"{c['label']} · {leg_text(lc)}",
-                   "r": min(rs), "j": j, "forced": c["forced"], "devig_r": None,
-                   "rough": c["rough"] or lc["width"] > novig.MAX_SPREAD + 1e-9}
-            if not c["forced"]:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
-                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
-            out.append(row)
-    return out
-
-
-# Max's big-stat players (11-12): their three-leg slips are always asked, at
-# main lines, whatever their two-leg price. --star-pts adds anyone whose points
-# main line is that high, so the list needn't name every star.
-STARS = ("Luka Doncic", "Stephen Curry", "Victor Wembanyama", "Shai Gilgeous-Alexander", "Ty Jerome",
-         "Jayson Tatum", "Nikola Jokic")
-
-
-def star_triples(ctx, rfun, a):
-    """Every three-stat Over slip at main lines (points, rebounds, assists,
-    threes: up to four a player) for the STARS and the --star-pts scorers."""
-    names = {novig.norm(n) for n in STARS}
-    out = []
-    for p, main, starts in ctx.values():
-        pts = main.get("pts")
-        if novig.norm(p["name"]) not in names and not (pts and a.star_pts and pts["line"] >= a.star_pts):
-            continue
-        for trio in itertools.combinations([s for s in STATS if s in main], 3):
-            legs = [leg(s, main[s], 1) for s in trio]
-            rs = [rfun(p, x, y) for x, y in ((trio[0], trio[1]), (trio[0], trio[2]), (trio[1], trio[2]))]
-            if any(r is None for r in rs):
-                continue
-            # k threes are 3k points: when the threes leg alone clears the
-            # points line the slip is just the other two legs.
-            forced = "pts" in trio and "tpm" in trio and 3 * (math.floor(main["tpm"]["line"]) + 1) > main["pts"]["line"]
-            try:
-                if forced:
-                    rest = [L for L in legs if L["stat"] != "pts"]
-                    j = sgp.joint(rfun(p, rest[0]["stat"], rest[1]["stat"]), rest[0]["p"], rest[1]["p"])
-                else:   # as the Kalshi board prices the same slip: tri_safe, scaled by TRI_FIX
-                    j = tri_safe([L["p"] for L in legs], rs) * TRI_FIX
-            except (TypeError, ValueError, ZeroDivisionError, OverflowError):
-                continue
-            if not 0 < j < 1:
-                continue
-            row = {"key": ",".join(L["id"] for L in legs), "tier": 4, "player": p["name"], "id": p["athlete_id"],
-                   "team": p.get("team_abbr") or "", "starts": starts, "legs": legs,
-                   "label": " · ".join(leg_text(L) for L in legs), "r": min(rs), "j": j, "forced": forced,
-                   "devig_r": None, "star": True,
-                   "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9}
-            if not forced:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
-                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
-            out.append(row)
-    out.sort(key=lambda c: -c["j"])
-    return out
+    try:
+        for lg in leagues:
+            cs, _ = K.candidates(K.board_opts(b0, lg))
+            for c in cs:
+                if c.get("kind") == "mates" and not a.mates:
+                    continue
+                n = from_shared(c)
+                if n and n["key"] not in seen:
+                    seen.add(n["key"])
+                    out.append(n)
+    finally:
+        novig.fetch, (K.kalshi_props, K.DD_OTHER, K.BOOK_OF_EV) = fetch0, saved
+    return out, d, by
 
 
 class Pace:
@@ -3571,7 +3062,6 @@ def requote(c, league, max_spread, unit, kelly):
     quote, why = novig.parlay([L["id"] for L in c["legs"]])
     if not quote:
         return None, why
-    kalshi_set(c, {})   # Kalshi's price from the last look does not stay beside a new Novig one
     return finish(c, quote, unit, kelly), None
 
 
@@ -3581,17 +3071,12 @@ def scan(a, emit):
     if a.league == "soccer":
         d = {"generated_at": time.strftime("%Y-%m-%d")}
         cands, ctx = soccer_candidates(a)
-        stats, rfun, a.tri = (), None, 0
     elif a.league in LINE_BOARDS:
         d = {"generated_at": time.strftime("%Y-%m-%d")}
         cands, ctx = cfb_candidates(a)
-        stats, rfun, a.tri = (), None, 0
     elif a.league == "nfl":
         d = json.load(open(NFL_DATA))
         cands, ctx = [], {}
-        if a.scope == "ladder":
-            cands, ctx = nfl_ladder_candidates(novig.fetch("NFL", NFL_STATS), {p["name"]: p for p in d["players"]}, a)
-            a.kind = "ladder"
         if a.kind in ("all", "props"):
             cands, ctx = nfl_candidates(novig.fetch("NFL", NFL_STATS), {p["name"]: p for p in d["players"]}, a)
         if a.kind in ("all", "stacks"):
@@ -3602,7 +3087,6 @@ def scan(a, emit):
             cands = cands + nfl_tri_candidates(a)
         if a.kind in ("all", "mates") and a.mates:   # two teammates, neither the QB
             cands = cands + nfl_mate_candidates(a)
-        stats, rfun = NFL_STATS, nfl_r
     elif a.league == "nhl":
         d = json.load(open(NHL_DATA))
         markets = novig.fetch("NHL", NHL_STATS)
@@ -3618,17 +3102,14 @@ def scan(a, emit):
             cands = cands + nhl_line_candidates(markets, d, a)
         if a.kind in ("all", "games"):
             cands = cands + nhl_game_candidates(a)
-        stats, rfun, a.tri = (), None, 0
     elif a.kind == "team":
         d, by = sgp.load()
         cands, ctx = nba_team_candidates(d, by, a), {}
-        stats, rfun, a.tri, a.stars = (), None, 0, False
     elif a.kind == "stocks":
         import scan_kalshi
         d, by = sgp.load()
         KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi.SERIES, KXNBAPRA="pra", **scan_kalshi.STOCK_SERIES), True
         cands, ctx = stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a), {}
-        stats, rfun, a.tri, a.stars = (), None, 0, False
     else:
         d, by = sgp.load()
         builds = getattr(a, "builds", False)
@@ -3639,22 +3120,15 @@ def scan(a, emit):
             # blocks, the game's lines and the best players with the spread and the total. Higher lines are not
             # built (Max: drop them). Kalshi's books are read for the steals and blocks too.
             KALSHI["series"], KALSHI["stocks"] = dict(scan_kalshi_series(), KXNBAPRA="pra"), True
-        markets = novig.fetch(stats=(*novig.TYPES, "dd") if a.ddm else tuple(novig.TYPES))
-        cands, ctx = candidates(markets, d, by, a)
-        if a.scope != "ladder" and getattr(a, "dd_hold", True):
-            dd_hold(cands, markets, d, by, a)
-        if a.scope != "ladder" and a.mates:   # not under --tier: the NBA board runs at --tier 1
-            # Unders on the builds Novig prices them for (nba_builds.CANT_UNDER: two players' legs, not one's; Max,
-            # 12-7: "lets add NBA player props unders"). On the NBA builds scan only; --no-unders leaves them out.
-            cands = cands + nba_mate_candidates(markets, ctx, unders=builds and a.unders and "mates" not in nba_builds.CANT_UNDER["novig"])
+        # Every player slip off the shared builders, the same as every other book's (shared_nba, 12-8): three legs,
+        # teammates, passer + scorer and the double-double hold too.
+        cands, d, by = shared_nba(a)
         if builds:
-            cands = cands + nba_feed_candidates(markets, ctx, unders=a.unders and "feed" not in nba_builds.CANT_UNDER["novig"])   # Passer + scorer (12-7)
             a.team = "all"
             cands = cands + nba_team_candidates(d, by, a)
             per, a.per = a.per, 2   # each player's two best steals / blocks slips, as on its own scan
             cands = cands + stock_candidates(novig.fetch(stats=(*novig.TYPES, "pra", *novig.STOCK_TYPES)), d, by, a)
             a.per = per
-        stats, rfun = STATS, lambda p, x, y: price.shrunk_r(d, by, p, x, y)[0]
     # Everything else waits for the main-line Points + Threes quotes: a player
     # whose best one isn't above --gate (0%: above fair) gets nothing more
     # asked, no higher lines, other pairs, double-doubles or three-leg slips.
@@ -3743,51 +3217,6 @@ def scan(a, emit):
     # alone 90 seconds and 6.27x on about every other ask 36 seconds apart, so
     # the second ask was itself what found the worse price, and an ask from
     # the board shortly before the app's did the same to the app.
-    # --kalshi (the Ladder boards): each slip Novig prices is then asked of Kalshi
-    # as the same combo, one request at a time on its own thread, the best Novig
-    # EV waiting first. The row goes out with Novig's price at once; Kalshi's
-    # follows as a "kalshi" event that sets its kalshi_* fields.
-    kq, kcv, kst = [], threading.Condition(), {"open": True, "n": 0, "asked": 0, "got": 0, "refused": 0, "off": None}
-
-    def kalshi_worker():
-        import scan_kalshi
-        while True:
-            with kcv:
-                while not kq and kst["open"]:
-                    kcv.wait()
-                if not kq:
-                    return
-                _, _, c = heapq.heappop(kq)
-            if kst["off"]:
-                got = {"kalshi_why": "not asked: " + kst["off"], "kalshi_at": time.time()}
-            elif c["ev"] * 100 < a.kalshi_ev:
-                got = {"kalshi_why": f"not asked: Novig is more than {-a.kalshi_ev:g}% under fair (the row's refresh asks)", "kalshi_at": time.time()}
-            elif kst["asked"] >= a.kalshi_max and kalshi_same(c, a.league)[0]:
-                got = {"kalshi_why": f"not asked: this pass's {a.kalshi_max} Kalshi asks were used (the row's refresh asks)", "kalshi_at": time.time()}
-            else:
-                try:
-                    got = kalshi_look(c, a.league, a.kalshi_stake, a.kelly)
-                    if got.get("kalshi_quote") or got.get("kalshi_url"):   # a request went out
-                        kst["asked"] += 1
-                        kst["got"] += 1 if got.get("kalshi_quote") else 0
-                        time.sleep(scan_kalshi.PACE_S)
-                except scan_kalshi.Refused as e:
-                    kst["refused"] += 1
-                    got = {"kalshi_why": f"Kalshi refused the request: {e}", "kalshi_at": time.time()}
-                    if not kst["got"] and kst["refused"] >= scan_kalshi.REFUSED_AFTER:
-                        kst["off"] = f"Kalshi is refusing this key's requests: {e}{scan_kalshi.refused_fix(str(e))}"
-                except SystemExit as e:   # no key on the server, or one that can't be read
-                    kst["off"] = str(e)
-                    got = {"kalshi_why": "not asked: " + kst["off"], "kalshi_at": time.time()}
-                if kst["off"]:
-                    emit({"type": "kalshi_off", "why": kst["off"]})
-            with lock:
-                kalshi_set(c, got)
-                emit({"type": "kalshi", "key": c["key"], "set": got})
-
-    kthread = threading.Thread(target=kalshi_worker, daemon=True) if a.kalshi else None
-    if kthread:
-        kthread.start()
 
     # The legs read again in the middle of a pass. A quote is Novig's price now; the legs' fair values are
     # from the start of the pass, so a line that has moved since leaves a slip that looks above fair and
@@ -3874,11 +3303,6 @@ def scan(a, emit):
                 emit(dict(c, type="row"))
             else:
                 emit({"type": "miss", "key": c["key"], "player": c["player"], "label": c["label"], "why": why})
-        if quote and kthread:
-            with kcv:
-                kst["n"] += 1
-                heapq.heappush(kq, (-c["ev"], kst["n"], c))
-                kcv.notify()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as pool:
         first = soonest(c for c in cands if c["tier"] == 1)
@@ -3888,7 +3312,7 @@ def scan(a, emit):
             best[c["id"]] = max(best.get(c["id"], -9.0), c["ev"])
 
         def go(c):
-            return c.get("pr") or c.get("ddm") or c["id"] not in asked or best.get(c["id"], -9.0) * 100 > a.gate
+            return c["id"] not in asked or best.get(c["id"], -9.0) * 100 > a.gate
         rest = [c for c in cands if c["tier"] != 1]
         if first:   # leagues with no Points + Threes tier are not gated
             up, kept = [c for c in ladder if go(c)], [c for c in rest if go(c)]
@@ -3899,13 +3323,6 @@ def scan(a, emit):
                 emit({"type": "more", "add": len(up), "players": len({c["id"] for c in up + kept})})
         list(pool.map(one, soonest(up + kept)))
         cands = first + up + kept
-        if a.league == "nba" and a.scope != "ladder" and a.stars:
-            asked_keys = {c["key"] for c in cands}
-            more = mine([c for c in star_triples(ctx, rfun, a) if c["key"] not in asked_keys])
-            if more:
-                emit({"type": "more", "add": len(more)})
-                cands = cands + more
-                list(pool.map(one, soonest(more)))
         if moved:
             # Team-total and first-half slips: always asked. Novig's price on
             # those does not follow the line (11-16, ACU @ MOST: ACU +5.5 +
@@ -3920,16 +3337,6 @@ def scan(a, emit):
                 emit({"type": "more", "add": len(more)})
                 cands = cands + more
                 list(pool.map(one, soonest(more)))
-        if a.tri and a.tier in (0, 4):
-            more = mine(triples([c for c in rows if go(c)], ctx, stats, rfun, a))
-            emit({"type": "more", "add": len(more)})
-            cands = cands + more
-            list(pool.map(one, soonest(more)))
-    if kthread:   # Kalshi's answers for the slips still waiting, before the pass is done
-        with kcv:
-            kst["open"] = False
-            kcv.notify()
-        kthread.join()
     save_asked(a.league, asked_now)
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "at": time.time()})
     return rows
@@ -3961,7 +3368,7 @@ def main():
                          "(3; NHL lines 4: moneyline, puck line, total and team total)")
     ap.add_argument("--line-r", type=float, default=None,
                     help="NFL / NHL lines, NBA Team: smallest |r| between a prop and a game line (0.25; NBA Team 0.42)")
-    ap.add_argument("--scope", default="main", choices=("main", "ladder", "all"),
+    ap.add_argument("--scope", default="main", choices=("main", "all"),
                     help="main (default): NBA asks one slip a player, his main-line Points + Threes, and NFL asks no "
                          "three-leg slips. all: also the second threes milestone, higher lines, other pairs, "
                          "double- and triple-doubles and three legs. ladder (NBA): the shooters at --ladder-r or better, "
@@ -3969,16 +3376,7 @@ def main():
                          "one-way lines included) with threes at main to + 3, inside --ladder-fair (the main-line slips are the NBA board's). "
                          "ladder (NFL): each player's yards lines above his main line with anytime TD, receptions or "
                          "passing TDs at its main line")
-    ap.add_argument("--tier", type=int, default=0, choices=(0, 1, 2, 3), help="one two-leg group only (default: all, then three legs)")
-    ap.add_argument("--tri", type=int, default=12, help="two-leg rows to extend to three legs (0 = none)")
-    ap.add_argument("--tri-min-ev", type=float, default=-6.0, help="only extend two-leg rows at this EV%% or better")
     ap.add_argument("--max", type=int, default=0, help="quote at most this many combos (default: all)")
-    ap.add_argument("--ladder-r", type=float, default=0.70, help="smallest PTS-3PM r for the higher-line combos")
-    ap.add_argument("--ladder-pts", type=int, default=None, help="highest points line on the ladder, above main (10; ladder scope 15)")
-    ap.add_argument("--ladder-3s", type=int, default=None, help="highest threes line on the ladder, above main (2; ladder scope 3)")
-    ap.add_argument("--ladder-fair", type=float, nargs=2, default=None, metavar=("LOW", "HIGH"),
-                    help="ask only ladder slips whose fair value is in this American-odds band "
-                         "(ladder scope: 500 800; '0 0' = every slip)")
     ap.add_argument("--max-fair", type=float, default=None,
                     help="ask only slips whose fair value is at most this in American odds "
                          "(NFL: 600, so its ladder band is 500 to 600; other leagues: no cap; 0 = no cap)")
@@ -3986,11 +3384,6 @@ def main():
                     help="ask a player's other combos only if his best main-line PTS+3PM EV%% is above this (-100 = everyone)")
     ap.add_argument("--no-books", action="store_true",
                     help="don't cap shifted legs at FanDuel's one-way prices")
-    ap.add_argument("--no-stars", dest="stars", action="store_false",
-                    help="NBA: skip the three-leg main-line slips always asked for the STARS list")
-    ap.add_argument("--star-pts", type=float, default=26.5,
-                    help="NBA: also ask those three-leg slips for anyone whose points main line is this high (0 = the list only)")
-    ap.add_argument("--ladder-fix", action="store_true", help="scale higher-line joints by LADDER_FIX (off: plain model)")
     ap.add_argument("--alt-gate", type=float, default=-8.0,
                     help="CBB: a spread + total slip at this EV%% or better is asked again with each leg moved one line "
                          "either way (default -8); team-total and first-half slips always are")
@@ -3999,21 +3392,8 @@ def main():
     ap.add_argument("--no-unders", dest="unders", action="store_false",
                     help="NFL: ask no player-prop Unders (Under + Under, the Over + Under stacks, a prop's Under + a game line). "
                          "NBA builds: ask no teammates' or passer + scorer Under + Under")
-    ap.add_argument("--no-dd", dest="dd", action="store_false", help="skip the build-your-own double-doubles")
-    ap.add_argument("--no-dd-hold", dest="dd_hold", action="store_false",
-                    help="NBA: don't hold 10+ points / rebounds / assists legs to his double-double's market (dd_hold)")
-    ap.add_argument("--ddm", action="store_true",
-                    help="NBA: also ask each player's double-double market + points main line slip. Off: Novig's keyless "
-                         "quote refuses every slip with a double-double in it (400 Invalid parlay combination, 11-30)")
-    ap.add_argument("--dd-leg", type=float, default=0.10,
-                    help="NBA: that slip is asked where the double-double's fair value is at least this (and no more than 1 - this)")
-    ap.add_argument("--no-ladder", dest="ladder", action="store_false", help="skip the higher-line combos")
     ap.add_argument("--min-r", type=float, default=None,
                     help="smallest r for an Over + Over on the other pairs (0.15; NHL 0.10)")
-    ap.add_argument("--no-pr", dest="pr", action="store_false",
-                    help="NBA main scope: skip each player's main-line Points + Rebounds slip")
-    ap.add_argument("--pr-r", type=float, default=0.25, help="NBA main scope: smallest r for that Points + Rebounds slip")
-    ap.add_argument("--pr-leg", type=float, default=0.30, help="NBA main scope: each leg of that slip has a fair value of at least this")
     ap.add_argument("--stock-r", type=float, default=0.15, help="NBA --kind stocks: smallest r for a steals / blocks slip")
     ap.add_argument("--stock-leg", type=float, default=0.30, help="NBA --kind stocks: each leg has a fair value of at least this (and at most 85%%)")
     ap.add_argument("--line-stats", nargs="+", default=["pts"], choices=("pts", "g", "ast", "sog"),
@@ -4024,7 +3404,7 @@ def main():
     ap.add_argument("--nhl-points", action="store_true",
                     help="NHL: also ask pairs with the skater's points (Novig refused them on 11-12)")
     ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob)")
-    ap.add_argument("--alt-spread", type=float, default=0.08, help="widest book for the second threes milestone")
+    ap.add_argument("--alt-spread", type=float, default=0.08, help="accepted for server.js; not used since 12-8 (the second milestone is the shared builders')")
     ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once")
     ap.add_argument("--unit", type=float, default=None, help="dollars per unit, 1u = 1%% of bankroll (250 on every board, NHL too since 12-4)")
     ap.add_argument("--kelly", type=float, default=0.25, help="Kelly fraction (default quarter)")
@@ -4049,14 +3429,6 @@ def main():
     ap.add_argument("--first", default=None, metavar="FILE",
                     help="a JSON list of slip keys to ask before the rest, in that order (server.js: the last pass's best rows)")
     ap.add_argument("--games", action="store_true", help="list the league's open pregame games as JSON and stop")
-    ap.add_argument("--kalshi", action="store_true",
-                    help="--scope ladder, or --requote of a Ladder row: also ask Kalshi for the same slip, where it lists "
-                         "every leg on the same line (needs KALSHI_KEY_ID / KALSHI_PRIVATE_KEY; one request for quote a slip, "
-                         "nothing accepted)")
-    ap.add_argument("--kalshi-ev", type=float, default=KALSHI_LOOK["ev"],
-                    help="--kalshi: ask Kalshi only for slips Novig prices at this EV%% or better (default -100: all of them)")
-    ap.add_argument("--kalshi-max", type=int, default=KALSHI_LOOK["max"], help="--kalshi: Kalshi asks a pass, best Novig EV first (default 150)")
-    ap.add_argument("--kalshi-stake", type=float, default=KALSHI_LOOK["stake"], help="--kalshi: dollars each Kalshi request is sized at")
     a = ap.parse_args()
     if a.league == "nhl":
         # The sportsbooks' blend is NBA and NFL lines only: an NHL "points" was looked up as the NBA's. The Kalshi
@@ -4080,14 +3452,6 @@ def main():
     if a.requote:
         row, why = requote(json.load(sys.stdin), a.league, a.max_spread,
                            a.unit or 250.0, a.kelly)
-        if row and a.kalshi:   # a Ladder row: Kalshi's price for the same slip, whatever Novig's EV
-            try:
-                kalshi_set(row, kalshi_look(row, a.league, a.kalshi_stake, a.kelly))
-            except SystemExit as e:
-                kalshi_set(row, {"kalshi_why": f"not asked: {e}", "kalshi_at": time.time()})
-            except Exception as e:  # noqa: BLE001  scan_kalshi.Refused, or Kalshi unreachable: Novig's new price still stands
-                kalshi_set(row, {"kalshi_why": f"{'Kalshi refused the request' if type(e).__name__ == 'Refused' else 'no answer from Kalshi'}: {e}",
-                                 "kalshi_at": time.time()})
         print(json.dumps(row if row else {"error": why}))
         return
     BOOKS["on"] = not a.no_books
@@ -4103,53 +3467,18 @@ def main():
         # 42 quotes (median +2.0%); at 0.30 to 0.42, 8 of 45 (median -4.0%).
         a.line_r = 0.42 if a.kind == "team" else 0.25
     if a.gate is None:
-        # Ladder scope asks down to a main line 10% under fair: on the ungated
-        # pass of 11-11, players at -10% to 0% held 46 of the 81 ladder slips
-        # at +10% or better; those under -10% held 4 (of 74 asked).
-        a.gate = -10.0 if a.scope == "ladder" else 0.0
+        a.gate = 0.0
     if a.max_fair is None:   # Max, 11-15: NFL only
         a.max_fair = 600.0 if a.league == "nfl" else 0.0
-    if a.ladder_fair is None and a.scope == "ladder":
-        # Max, 11-11: the +2000 fairs are modelled too far from the main line
-        # to trust. Keep the ladder to slips around +500 to +800.
-        a.ladder_fair = [500.0, 800.0]
-    if a.ladder_fair and not any(a.ladder_fair):
-        a.ladder_fair = None
-    if a.ladder_pts is None:
-        a.ladder_pts = 15 if a.scope == "ladder" else 10
-    if a.ladder_3s is None:
-        a.ladder_3s = 3 if a.scope == "ladder" else 2
-    if a.kind in ("team", "stocks") and (a.league != "nba" or a.scope == "ladder"):
-        raise SystemExit(f"--kind {a.kind} is NBA only (and not with --scope ladder)")
-    if a.kind == "tri" and (a.league != "nfl" or a.scope == "ladder"):
-        raise SystemExit("--kind tri is NFL only (and not with --scope ladder)")
-    if a.scope == "ladder":
-        if a.league in ("soccer", "cfb", "cbb"):
-            raise SystemExit("--scope ladder is NBA and NFL only")
-        if a.league == "nhl":
-            raise SystemExit("--scope ladder is NBA and NFL only")
-        a.tri, a.dd, a.ladder = 0, False, True
-        if a.league == "nba":
-            a.tier = 1
-    if a.kalshi and a.scope != "ladder":
-        raise SystemExit("--kalshi is for --scope ladder (and --requote of a Ladder row)")
-    # NBA with no --kind, --scope or --tier: every NBA build (nba_builds), in one scan. 12-4 (Max: "All normal combo
-    # player props", "They should be builds") ends the main scope's one ask a player (Max, 11-10: every quote is an
-    # auction the pricers see, and plays were being repriced while the wider scans ran). Higher lines are not built.
-    a.builds = a.league == "nba" and a.kind == "all" and a.scope == "main" and not a.tier
+    if a.kind in ("team", "stocks") and a.league != "nba":
+        raise SystemExit(f"--kind {a.kind} is NBA only")
+    if a.kind == "tri" and a.league != "nfl":
+        raise SystemExit("--kind tri is NFL only")
+    # NBA with no --kind: every NBA build (nba_builds), in one scan, off the shared builders every book's NBA scan
+    # builds with (shared_nba; Max, 12-4: "They should be builds", and 12-8: one set of rules for every book).
+    a.builds = a.league == "nba" and a.kind == "all"
     if a.builds:
-        a.scope, a.ladder, a.gate = "all", False, -100.0
-        a.pr = a.pr and True   # Points + Rebounds for every player (main scope's rule), beside the other pairs
-        if a.star_pts:   # Three of his own: every scorer whose main points line is 19.5+ (nba_builds), not 26.5+ alone
-            a.star_pts = min(a.star_pts, 19.5)
-    elif a.scope == "main":
-        # Max, 11-10: every quote is an auction the pricers see, and plays were
-        # being repriced while the wider scans ran. One ask per player.
-        a.tri, a.ladder, a.dd = 0, False, False
-        if a.league == "nba":
-            a.tier = 1
-    # Points + Rebounds for every player is the NBA board's slip (main scope, and every build); --scope all keeps its own rule (big men).
-    a.pr = a.pr and a.league == "nba" and (a.scope == "main" or a.builds)
+        a.gate = -100.0
 
     if a.json:
         out = threading.Lock()
@@ -4172,8 +3501,8 @@ def main():
     shown = shown[:a.top] if a.top else shown
     print(f"Novig SGP scan · {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())} · "
           f"{len(rows)} priced, {sum(c['ev'] > 0 for c in rows)} above fair")
-    print("| Player | Legs | Leg fairs | r | Fair | Novig | EV | QK | Wager |" + (" Kalshi |" if a.kalshi else ""))
-    print("|---|---|---|---|---|---|---|---|---|" + ("---|" if a.kalshi else ""))
+    print("| Player | Legs | Leg fairs | r | Fair | Novig | EV | QK | Wager |" )
+    print("|---|---|---|---|---|---|---|---|---|" )
     for c in shown:
         legs = " / ".join(f"{L['fair']:+d}" for L in c["legs"])
         rtxt = "unrel." if c["r"] is None else f"{c['r']:+.2f}"

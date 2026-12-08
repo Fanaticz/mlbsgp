@@ -3,7 +3,7 @@
 
   python3 scripts/nba_feed_check.py      # prints PASS
 
-No network and no key. Novig's builder (scan.nba_feed_candidates) on made-up main lines, Kalshi's
+No network and no key. The one builder every book runs, Novig's included since 12-8
 (scan_kalshi.feed_rows) on made-up legs, the pair list read off the real teammate logs, and the two pages' build menus.
 """
 import os
@@ -13,9 +13,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-ast-pts-sgp"))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "skills", "nba-sgp-fv"))
 import nba_builds  # noqa: E402
-import scan  # noqa: E402
 import scan_kalshi  # noqa: E402
-import sgp  # noqa: E402
 
 bad = 0
 
@@ -27,33 +25,14 @@ def ok(cond, what):
 
 
 # ---- Novig ----
-def row(line, p, i):
-    return {"line": line, "fo": p, "fu": 1 - p, "spread": 0.02, "ids": {"over": f"o{i}", "under": f"u{i}"}}
-
-
-P = {k: {"athlete_id": k, "name": n, "team_abbr": "DEN"} for k, n in (("1", "Jamal Murray"), ("2", "Nikola Jokic"), ("3", "Christian Braun"), ("4", "Other Guy"))}
-ctx = {"1": (P["1"], {"ast": row(5.5, 0.52, 1), "pts": row(22.5, 0.5, 2)}, 1000),
-       "2": (P["2"], {"ast": row(9.5, 0.5, 3), "pts": row(28.5, 0.5, 4)}, 1000),
-       "3": (P["3"], {"pts": row(11.5, 0.48, 5)}, 1000),
-       "4": (P["4"], {"pts": row(10.5, 0.5, 6)}, 1000)}
-games = {scan.novig.norm(n): g for n, g in (("Jamal Murray", "g1"), ("Nikola Jokic", "g1"), ("Christian Braun", "g1"), ("Other Guy", "g2"))}
-markets = [{"description": f"{p['name']} 1.5 POINTS"} for p in P.values()]
-scan.novig.event_of = lambda m, nm: games.get(scan.novig.norm(nm))
-pairs = {("1", "2"): (0.12, 2.5), ("2", "3"): (0.08, 1.6), ("3", "1"): (0.12, 2.1), ("1", "4"): (0.12, 2.2), ("2", "9"): (0.12, 3.0)}
-got = {c["id"]: c for c in scan.nba_feed_candidates(markets, ctx, pairs)}
-ok(set(got) == {"1+2", "2+3"}, "Novig: Murray -> Jokic and Jokic -> Braun; not Braun (no assists line), not another game, not a player not on the slate")
-c = got.get("1+2") or {}
-ok([(L["stat"], L["side"], L["line"]) for L in c.get("legs", [])] == [("ast", "over", 5.5), ("pts", "over", 28.5)],
-   "Novig: the passer's assists Over first, the scorer's points Over second, each at his main line")
-ok(c.get("r") == 0.12 and abs(c.get("j", 0) - sgp.joint(0.12, 0.52, 0.5)) < 1e-12, "Novig: priced at the pairing's r")
-ok(c.get("kind") == "feed" and nba_builds.tag(dict(c)) == "feed" and c.get("player") == "Jamal Murray + Nikola Jokic",
-   "Novig: kind and build feed, the player 'passer + scorer'")
-ok(str(c.get("label", "")).startswith("Murray ") and " · Jokic " in str(c.get("label", "")), f"Novig: the label names both ({c.get('label')})")
-ok(got.get("2+3", {}).get("r") == 0.08, "Novig: 1.5 to 2 a game at 0.08")
-ok(scan.nba_feed_candidates(markets, ctx, {}) == [], "Novig: no pairs, no slips")
+# Novig's NBA scan builds passer + scorer with Kalshi's builder below since 12-8 (scan.shared_nba; its own builder,
+# scan.nba_feed_candidates, is gone). scripts/novig_shared_check.py runs that pass on made-up Novig markets.
+ok("feed" not in nba_builds.CANT["novig"], "Novig: passer + scorer is built there (not in CANT)")
 
 
 # ---- Kalshi ----
+P = {k: {"athlete_id": k, "name": n, "team_abbr": "DEN"} for k, n in (("1", "Jamal Murray"), ("2", "Nikola Jokic"), ("3", "Christian Braun"), ("4", "Other Guy"))}
+pairs = {("1", "2"): (0.12, 2.5), ("2", "3"): (0.08, 1.6), ("3", "1"): (0.12, 2.1), ("1", "4"): (0.12, 2.2), ("2", "9"): (0.12, 3.0)}
 def mk(tier, r, la, lb, who=None, pid=None, label=None, kind=None):
     return {"tier": tier, "r": r, "legs": [la, lb], "player": who, "id": pid, "label": label, "kind": kind}
 

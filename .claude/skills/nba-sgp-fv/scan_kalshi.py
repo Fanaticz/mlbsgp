@@ -1816,8 +1816,11 @@ def feed_rows(ps, feeds):
 def candidates(a):
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
-    nest = a.league == "nba" and getattr(a, "nest", True)   # points with PRA: the Kalshi NBA (pairs) board only
+    cant = nba_builds.CANT.get(BOOK_OF_EV, {})   # what this pass's book won't take: not built (Max, 12-8: "just don't scan for those there")
+    nest = a.league == "nba" and getattr(a, "nest", True) and "combined" not in cant   # points with PRA: the NBA (pairs) board only
     ddm = a.league in ("nba", "nbatri") and getattr(a, "dd", True)   # double-doubles: two legs on the NBA board, three on the 3-Leg board
+    # A book that won't take a double-double slip (Novig) still reads the market: his 10+ lines are held to it all the same
+    dd_slips = ddm and "dd" not in cant
     board = kalshi_props(a.before, dict(SERIES, **(NEST_SERIES if nest else {}), **(DD_SERIES if ddm else {})))
     markets = novig.fetch("NBA", scan.STATS + (tuple(NEST_SERIES.values()) if nest else ()) + (("dd",) if ddm else ()))
     dd_other = {}
@@ -1977,7 +1980,7 @@ def candidates(a):
                 sig = same_bet(c, legs["dd"]["p"], ddx)
                 if sig:
                     c["same"] = f"{p['athlete_id']}|{sig}"
-        if ddm:
+        if dd_slips:
             dds += dd_rows()
         if a.league == "nbatri":
             # Three legs on a high scorer, every pair of them going together (Max, 11-21: Wembanyama, Doncic).
@@ -2080,9 +2083,9 @@ def candidates(a):
                             label=f"{last(pa)} {la['text']} · {last(pb)} {lb['text']}", kind="mates"),
                          alt=0 if la is oa[0] and lb is ob[0] else 1) for la in oa for lb in ob]
         # Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): his assists Over with the points Over of a
-        # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board only: not
-        # built on Polymarket yet (nba_builds.CANT), whose pass runs this same builder.
-        if a.league == "nba" and BOOK_OF_EV == "kalshi":
+        # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Every book that builds it
+        # (not Polymarket's yet: nba_builds.CANT); Novig's scan runs this same builder since 12-8.
+        if a.league == "nba" and "feed" not in nba_builds.CANT.get(BOOK_OF_EV, {}):
             out += feed_rows(ps, nba_builds.feed_pairs())
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;
     # then the rest), and after all of those the slips on the other milestones, so a cut at --max drops those.
@@ -4573,7 +4576,9 @@ def settled_legs(rows):
     return rows
 
 
-def main():
+def parser():
+    """Every board's options, with their defaults: this pass's, and the Novig scan's when it builds its slips here
+    (scan.py shared_nba: one set of slip rules for every book, Max, 12-8)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", default="nba", choices=("nba", "nba3", "nbatri", "nbaline", "nbastk", "nbagame", "nfl", "nflline", "nfltri", "nflq1", "nhl", "cbb", "cfb", "soccer") + tuple(GROUPS))
     ap.add_argument("--json", action="store_true", help="stream events as JSON lines (server.js)")
@@ -4662,7 +4667,25 @@ def main():
     ap.add_argument("--first", default=None, help="accepted for server.js; not used")
     ap.add_argument("--events", nargs="+", default=None, help="accepted for server.js; not used")
     shard_args(ap)
-    a = ap.parse_args()
+    return ap
+
+
+def board_opts(a, league, raw_per=None, raw_max=None):
+    """The options as one board reads them: its own --per and --max where none was given."""
+    import copy
+    b = copy.copy(a)
+    b.league = league
+    b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
+    # The NBA builders' own caps doubled with the allowance above (Max, 12-7): Pairs 300 to 600, Points + 3s 400 to 800,
+    # game lines 300 to 600, three legs, best players + lines and steals + blocks 200 to 400. NFL, NHL and CBB as they were.
+    b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0, "nflq1": 400}.get(league, 200)
+    # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
+    # soonest games' first. Kalshi's own listing is read whole, with no window.
+    return b
+
+
+def main():
+    a = parser().parse_args()
     raw_per, raw_max = a.per, a.max
     if a.min_r is None:   # NBA pairs at r 0.15 or better (Max, 12-7: "do it"; 0.25 until then); NFL stacks keep 0.25
         a.min_r = 0.15 if a.league.startswith("nba") else 0.25
@@ -4673,17 +4696,8 @@ def main():
         sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only (refresh and Bet too)
 
     def board_args(league):
-        """The options as one board reads them: its own --per and --max where none was given."""
-        import copy
-        b = copy.copy(a)
-        b.league = league
-        b.per = raw_per if raw_per is not None else 3 if league == "nfltri" else 3 if league == "nhl" else 2
-        # The NBA builders' own caps doubled with the allowance above (Max, 12-7): Pairs 300 to 600, Points + 3s 400 to 800,
-        # game lines 300 to 600, three legs, best players + lines and steals + blocks 200 to 400. NFL, NHL and CBB as they were.
-        b.max = raw_max if raw_max is not None else {"nba": 600, "nba3": 800, "nbatri": 400, "nbaline": 400, "nbastk": 400, "nhl": 60, "nbagame": 600, "cfb": 0, "nflq1": 400}.get(league, 200)
-        # CFB: every slip on every bowl (Max, 12-7: "It's bowl season. So open it all the way up"); it was 200, the
-        # soonest games' first. Kalshi's own listing is read whole, with no window.
-        return b
+        """The options as one board reads them (board_opts)."""
+        return board_opts(a, league, raw_per, raw_max)
 
     def nhl_all(b):
         """The Kalshi NHL board: the teammates' slips, then the game lines' (nhlline_candidates; --no-nhl-lines: not)."""
