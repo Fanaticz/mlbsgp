@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-08 session (ProphetX: a slip's price filled for $500)
+
+(Max, 12-8: "For Px, switch liquidity to $500", then "I think it's $100".) ProphetX's price on a slip is its makers'
+offers filled from the best down for a set number of dollars; that was $100. It is now $500: `scan_prophetx.STAKE`,
+the default of `--stake` on every ProphetX board, and `scan_books.on_prophetx` (Compare's and Fetch PM's ProphetX ask)
+now uses the same `X.STAKE` in place of the shared $100 `ASK.stake`. Dollars the offers don't cover still count as
+paying only the stake back, so a slip with under $500 behind it now shows a lower price (or less EV) than before.
+Kalshi, Polymarket and Novig are unchanged ($100). Comments in `scan_prophetx.py` and `public/nba_scan.html`
+say $500.
+
+**Checked:** `py_compile` on every script, `scope_check.py`, `px_builds_check.py`, `px_list_check.py`,
+`requote_price_only_check.py`, `scanner_main_check.py` (77 cases), `books_busy_check.py` (its ProphetX stand-in now
+has `STAKE` and asserts Compare asks at $500), `books_ladder_check.py`, `books_cache_check.py`: all PASS.
+**Not checked:** ProphetX's live parlay API at $500; how many slips lose EV on thin books.
+
 ## 2026-12-08 session (the slip picture's price: the decimal in bold)
 
 (The group, 12-8, on the Discord slip picture: "Can we make the 4.62x the bold and the +362 less prominent? Or

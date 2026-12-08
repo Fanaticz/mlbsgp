@@ -68,6 +68,7 @@ ok(not e.get("again") and not e.get("soft") and len(calls) == 1, f"no maker: a p
 # ---- ProphetX: own-book row ----
 X = types.ModuleType("scan_prophetx")
 X._LAST = {}
+X.STAKE = 500.0   # the real one's fill (12-8)
 X.slip_x = lambda g: g
 sys.modules["scan_prophetx"] = X
 pxrow = {"player": "Jonah Coleman", "event": 1, "legs": [{"id": "a", "market": 1, "line": 19.5, "side": "over"}, {"id": "b", "market": 2, "line": 2.5, "side": "over"}]}
@@ -77,6 +78,7 @@ def px(answers, st):
     calls = []
 
     def ask(c, stake):
+        assert stake == 500.0, stake   # Compare asks ProphetX at its own $500 fill (12-8)
         calls.append(1)
         X._LAST.update(st=st)
         return answers[min(len(calls), len(answers)) - 1]

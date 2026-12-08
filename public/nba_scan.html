@@ -2105,7 +2105,7 @@ function drawTicket() {
 }
 // Every maker's price on the slip, best first (Max, 12-4: "I don't see order listed out"): c.quotes, what $1 pays at
 // each after the fee. ProphetX's are its offers, each with the dollars it takes; the row's own ProphetX price fills
-// $100 from the best down, so it can be under the first.
+// $500 from the best down (12-8; it was $100), so it can be under the first.
 function mkList(c) {
   const q = (c.quotes || []).map(v => Array.isArray(v) ? v : [v, null]).filter(v => v[0] > 1);
   if (!q.length) return "";

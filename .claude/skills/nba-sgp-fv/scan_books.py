@@ -604,7 +604,7 @@ def on_prophetx(row, own, gen, find):
     if find:
         return {"ids": ids}
     for n in range(RETRIES + 1):
-        got, why = X.ask(c, ASK.stake)
+        got, why = X.ask(c, X.STAKE)   # ProphetX's own fill, $500 (12-8), as on its boards
         if got or why != "refused" or n == RETRIES or time.time() - T0 + RETRY_GAP > RETRY_BEFORE:
             break
         time.sleep(RETRY_GAP)
