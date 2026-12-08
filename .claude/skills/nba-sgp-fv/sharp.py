@@ -53,6 +53,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
@@ -261,7 +263,7 @@ def pikkit(name, league):
     try:
         q = urllib.parse.urlencode({"name": name, "wait": wait})
         req = urllib.request.Request(f"{PK_URL}/api/internal/pikkit-lines?{q}", headers={"X-Sharp-Key": PK_KEY})
-        with urllib.request.urlopen(req, timeout=wait / 1000 + 4) as r:
+        with keepalive.urlopen(req, timeout=wait / 1000 + 4) as r:
             j = json.load(r)
         if j.get("pending") and wait:
             PK_SLOW["n"] += 1

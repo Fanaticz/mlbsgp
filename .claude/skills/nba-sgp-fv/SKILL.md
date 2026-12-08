@@ -51,7 +51,7 @@ A team or game total rides along as a score leg: `op` = the opponent's team
 total (DK's "Team Total - IND" on a BKN player), `tm` = his team's total,
 `tot` = the game total, e.g. `"op under 116.5 odds -107 -109"`. Vulture's
 player sheet doesn't carry them: take Pinnacle's two-way price
-(`python3 dk_api.py pinnacle-nba-props` prints each game's total and team
+(`python3 pinnacle.py --nba-props` prints each game's total and team
 totals) and name it in the trailing line.
 
 Steals, blocks and steals + blocks are legs too (`stl`, `blk`, `stk`; Max,

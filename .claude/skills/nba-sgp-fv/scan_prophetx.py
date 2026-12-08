@@ -81,6 +81,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
@@ -161,7 +163,7 @@ def _http(url, body=None, headers=None, timeout=30):
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
                                  headers=dict({"Content-Type": "application/json", "Accept": "application/json"}, **(headers or {})))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with keepalive.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read().decode() or "null")
     except urllib.error.HTTPError as e:
         try:

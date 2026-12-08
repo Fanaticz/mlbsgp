@@ -1,5 +1,102 @@
 # Changes
 
+## 2026-12-08 session (speed: legs repriced on a move, kept-open connections, the Bet button's early accept, a warm Bet; MLB, first dunk and DraftKings taken out)
+
+(Max, 12-8, with a post about making an app faster: "Is there anyway we can speed everything up", then "Yes. All of
+it." Then: "Also delete stale code that we don't need anymore. That prob slows us down. Anything on MLB. That's what
+this started as", "Delete first dunk model as well", "Delete everything related to DK. We don't need that anymore",
+"I don't need my old DK bets.")
+
+### Faster
+
+- **Legs priced again when the feed moves, not only each minute.** `server.js`: `nvLegFastTick` looks every second.
+  While `novig_live.json` is under 10 s old, it starts `nvLegRefresh` again once the last run is done, at least
+  `LEG_FAST_S` (5) seconds after the last one began and at least 3× as long as that one took. It stops when a run
+  fails, times out, or takes `LEG_FAST_MAX_S` (8) seconds or more, and the minute's run goes on as before. While the
+  feeds are live, `leg_refresh.py` reads only their files, so a quicker run asks no book anything more.
+  `LEG_FAST=0` turns it off. `nvLegRefreshState` shows `fast`.
+- **One connection a host, kept open.** New `.claude/skills/nba-sgp-fv/keepalive.py`: `urlopen()` in place of
+  `urllib.request.urlopen`, with a pool of up to 8 connections a host, each let go after 4 s idle (CloudFront closes
+  them at about 5). A kept connection that has gone stale is tried again on a new one: a GET, or a POST that never
+  went out. An HTTP error still raises `HTTPError` with its headers and body. A redirect, an HTTP(S)_PROXY or
+  `KEEPALIVE=0` goes through `urllib` as before. Used by `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`,
+  `novig.py`, `books.py`, `sharp.py` and `pinnacle.py`.
+- **The Bet button takes a good quote as soon as it comes.** `scan_kalshi.place()` reads the quotes every
+  `BET_POLL_S` (0.5 s) and accepts the first that clears the slip's minimum payout and EV. Before, it always waited
+  the whole `--wait`. With none good enough it waits the whole `--wait` as before. `scan_polymarket.place()` does the
+  same, one read a second (Polymarket's limit, `READ_S`). The scans' own quote waits are unchanged: their reads
+  are already at Kalshi's rate limit.
+- **A warm Bet.** `server.js` `nvBetSpawn()`: after the owner's Bet, a spare `scan_kalshi.py` / `scan_polymarket.py`
+  with the same arguments is started and waits for the next one. It saves Python's start-up (about a second).
+  It is for the owner only (a group member's Bet starts as before) and is stopped after `NV_WARM_MS` (15 min).
+  `NV_WARM=0` turns it off.
+- **The front page no longer downloads MLB data.** `public/index.html` fetched nine MLB aggregate files, about
+  340 MB before gzip, on every visit, with the MLB tab hidden, and the server gzipped them each time. That is gone
+  with MLB (below). The page is now about 29 KB.
+- Railway region: the service and its volume are in us-west2. Kalshi, Polymarket and Novig are served from the US
+  East, so a move there would take some of each request's time off. Not done: it moves the volume and needs Max's word.
+
+### Taken out
+
+- **MLB.** The MLB pages of `public/index.html` (pitcher, teammate, EV finder, the global page and their scripts),
+  `server.js`'s MLB routes (`/api/extract`, `/api/extract-batter`, `/api/sgp-insight`, `/api/combo-spec`,
+  `/api/dk/games`, `/api/dk/markets`, `/api/dk/featured`, `/api/dk/find-sgps`, `/api/dk/find-sgps-teammate`,
+  `/api/lineups`), `build_aggregates.py`, `build_pitcher_data.py`, `build_teammate_aggregates.py`, the MLB `.xlsx`
+  files, `combo_spec.json`, `espn-2026-pitcher-supplement.json`, `mlb_sgp (1).html`, `mlb_sgp_data (1).json`,
+  `public/data/{aggregates,pitchers,teammate_aggregates}_*.json`, `slot_pair_baselines.json`, the MLB scripts and
+  the MLB steps of `.github/workflows/refresh-data.yml` (now "Refresh NBA + NFL + NHL data"). `?sport=mlb` opens
+  the NBA page.
+- **First dunk.** `public/nba_dunk.html`, `public/utils/firstDunk.js`, `scripts/nba_first_dunk.py` and its check,
+  `nbaLineups.js` (`/api/nba/injuries`, `/api/nba/lineups`), `/api/dk/nba-first-dunk`, its data files and its CI step.
+- **DraftKings.** `dk_api.py`, `scan_dk.py` and the `dknba` board (its tab in `nba_scan.html`, `NV_DK_PY`, its
+  places in `NV_LEAGUES` and the rest), DraftKings in `books.py` (FanDuel stays), the hidden DraftKings tabs of
+  `index.html` (NBA EV, tennis, soccer / World Cup) with their scripts in `public/utils/` and their routes (tennis,
+  World Cup, soccer sweep, `/api/dk/price`, `/api/dk/find-sgps-nba`, `/api/dk/cookies`, the NBA and tennis sheet
+  OCR, and the NBA correlations upload that only the NBA EV tab read), `pinnacleSoccer.js`, the DK and soccer smoke
+  tests and fixtures, `curl_cffi` and `openpyxl` (`requirements.txt`) and `multer` (`package.json`).
+  `/api/pinnacle/nba-props` (the NBA correlations page reads it) went through `dk_api.py`; it now runs
+  `pinnacle.py --nba-props` (`pinnacle.nba_props()`, the same code moved over). Pikkit's sportsbook lines,
+  DraftKings' among them, still feed the sharp blend (`NV_PK_BOOKS`): those are other books' prices, not bets on
+  DraftKings. The Novig, Kalshi, Polymarket and ProphetX boards, the ladder and NBA quarters tabs are unchanged.
+- **The DraftKings bets.** `nvLedgerTrim()` drops every bet with `book: 'dk'` from each ledger (the owner's and each
+  member's) and from Postgres (`nvDbDrop`), a minute after the server starts and every half hour. `nvLedgerImport()`
+  skips a DraftKings bet in an export file or from Pikkit. Bet history no longer offers DraftKings as a book.
+- `ANTHROPIC_API_KEY` is no longer read (the screenshot OCR went with the tabs that used it).
+- Docs: `CLAUDE.md`, `TESTING.md`, `PROJECT_OVERVIEW.md`, `LOCAL_RUN.md` (now short: it was mostly reaching
+  DraftKings from home) and `nba-sgp-fv/SKILL.md`. `NBA_DEPLOY.md` (the correlations upload) is deleted.
+
+**Checked:**
+- New `scripts/bet_poll_check.py` ("ALL BET POLL CHECKS PASS"):
+  - Kalshi's and Polymarket's `place()` against stubbed books. A good quote is taken at about 1.0 s on Kalshi and
+    1.05 s on Polymarket, not at the end of the wait. A price under the minimum is refused after the full wait.
+  - `keepalive.urlopen` against a local server: one connection reused, a dropped one retried, error bodies kept.
+- `scripts/leg_refresh_e2e.js` has a new part 6: with a fresh `novig_live.json` and `LEG_FAST_S=1` the legs are
+  priced 4 or more times in a few seconds; with the feed stale they are not.
+- The DraftKings bet drop: a server started on a stand-in ledger with one DraftKings bet and one Novig bet kept only
+  the Novig bet after its first trim.
+- `/api/pinnacle/nba-props` called live: Pinnacle's NBA lines came back through `pinnacle.py`. On stand-in data the
+  moved `nba_props()` gave the same output as the old `dk_api.pinnacle_nba_props`.
+- `public/index.html` in Chromium: every tab opens, `?sport=mlb`, `nbadunk` and `tennis` open the NBA page, and none of
+  the removed scripts or MLB data is fetched.
+- Every check in `CLAUDE.md`'s table passes, run after the removals:
+  - Python: leg_refresh, leg_fair, kalshi_live, poly_live, novig_gate, novig_live, kalshi_shard, poly_week,
+    scan_hold, books_busy, line_key, nfl_q1, nfl_versus, nba_unders, nba_feed, poly_history, nhl_tonight, px_event,
+    nba_builds --check.
+  - Node: kalshi_group_e2e, kalshi_group_check, poly_adopt_e2e, fetch_pm_check, bet_refused_check,
+    compare_unders_check, synth_check, kalshi_wife_check, kalshi_owner_pool_check, bet_books_e2e,
+    pikkit_sync_check, poly_grade_check, novig_live_server_check, nfl_compare_e2e, novig_alerts_check,
+    line_key_check, box_stack_check, paper_check, leg_fair_check, leg_fair_e2e, leg_refresh_e2e,
+    compare_line_cap_check, tab_line_cards_check, px_pass_log_check.
+  - `py_compile` of every script.
+- The removed checks went with the code they tested: the NBA EV tab's, first dunk's, DraftKings', MLB's and soccer's.
+
+**Not checked:**
+- How much faster any of this is on the real books and on Railway. Nothing was timed there.
+- `keepalive.py` against the real Kalshi, Polymarket, ProphetX, Novig and Pinnacle servers, and how long each keeps
+  an idle connection.
+- A real Bet with the early accept or the warm spare.
+- The DraftKings bet drop on the real ledgers and Postgres: it runs at the first trim after the deploy.
+
 ## 2026-12-08 session (Discord alerts as a bet slip picture, EVC and book logos)
 
 (Max, 12-8, with a question from the channel, "is there a way we can make the discord pings more readable? Or diff

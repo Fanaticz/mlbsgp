@@ -1,0 +1,157 @@
+"""keepalive.urlopen: urllib.request.urlopen, but the connection to a host is kept open and used again.
+
+Every scanner call used to open a new connection: a TCP handshake and a TLS handshake before the request, a few
+round trips to Kalshi, Polymarket, Novig or ProphetX on every call, and a pass makes hundreds (Max, 12-8: "Is there
+any way we can speed everything up"). This keeps up to POOL_MAX idle connections a host and sends the next request
+down one of them.
+
+A drop-in for the callers' use of urlopen: it takes a urllib Request (or a URL) and a timeout, gives back something
+with .status, .headers, .read() that works in a `with`, and raises urllib.error.HTTPError for a 4xx or 5xx (with
+.code, .headers, .read()) and an OSError (urllib.error.URLError) when the host can't be reached, as urlopen does.
+The whole body is read before it returns, so the connection is free for the next call at once.
+
+A connection idle longer than IDLE_S is closed, not used: CloudFront, in front of Kalshi, Novig and ProphetX, drops
+an idle client connection after about 5 seconds, and a request sent down a connection the far end is closing fails.
+When a reused connection fails anyway, the request is sent once more on a new one, but only where that can't place
+anything twice: always for a GET, HEAD or DELETE; for a POST or PUT only when it failed while being sent (the
+server never had it), never once it was sent and the answer didn't come.
+
+With an HTTPS_PROXY / HTTP_PROXY set (this repo's cloud sessions; not Railway), or KEEPALIVE=0, it is plain
+urllib.request.urlopen, as before.
+"""
+import http.client
+import io
+import os
+import ssl
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+IDLE_S = float(os.environ.get("KEEPALIVE_IDLE_S") or 4.0)
+POOL_MAX = 8
+_CTX = ssl.create_default_context()
+_POOL = {}          # (scheme, host, port) -> [(connection, last used)], newest last
+_LOCK = threading.Lock()
+STATS = {"new": 0, "reused": 0, "retried": 0}
+_SAFE = {"GET", "HEAD", "DELETE", "OPTIONS"}
+_STALE = (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, ConnectionAbortedError,
+          http.client.BadStatusLine)
+
+
+def _off():
+    if os.environ.get("KEEPALIVE", "1") == "0":
+        return True
+    return any(os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"))
+
+
+class Response:
+    """What urlopen's answer is used for here: .status, .headers, .read(), getcode(), and `with`."""
+
+    def __init__(self, url, status, reason, headers, body):
+        self.url, self.status, self.code, self.reason, self.headers, self.msg = url, status, status, reason, headers, reason
+        self._fp = io.BytesIO(body)
+
+    def read(self, amt=None):
+        return self._fp.read() if amt is None else self._fp.read(amt)
+
+    def getcode(self):
+        return self.status
+
+    def info(self):
+        return self.headers
+
+    def geturl(self):
+        return self.url
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _take(key, timeout):
+    """An idle connection to this host that is young enough, or a new one: (connection, reused?)."""
+    now = time.monotonic()
+    with _LOCK:
+        idle = _POOL.get(key) or []
+        while idle:
+            conn, at = idle.pop()
+            if now - at <= IDLE_S:
+                STATS["reused"] += 1
+                if conn.sock is not None:
+                    conn.sock.settimeout(timeout)
+                conn.timeout = timeout
+                return conn, True
+            conn.close()
+        STATS["new"] += 1
+    scheme, host, port = key
+    if scheme == "https":
+        return http.client.HTTPSConnection(host, port, timeout=timeout, context=_CTX), False
+    return http.client.HTTPConnection(host, port, timeout=timeout), False
+
+
+def _give(key, conn):
+    with _LOCK:
+        idle = _POOL.setdefault(key, [])
+        idle.append((conn, time.monotonic()))
+        while len(idle) > POOL_MAX:
+            idle.pop(0)[0].close()
+
+
+def urlopen(req, data=None, timeout=30):
+    if _off():
+        return urllib.request.urlopen(req, data=data, timeout=timeout)
+    if isinstance(req, str):
+        req = urllib.request.Request(req, data=data)
+    elif data is not None:
+        req.data = data
+    url = req.full_url
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https"):
+        return urllib.request.urlopen(req, timeout=timeout)
+    key = (u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80))
+    path = (u.path or "/") + ("?" + u.query if u.query else "")
+    method = req.get_method()
+    body = req.data
+    headers = dict(req.header_items())
+    if body is not None and not any(k.lower() == "content-length" for k in headers):
+        headers["Content-Length"] = str(len(body))
+    if body is not None and not any(k.lower() == "content-type" for k in headers):
+        headers["Content-Type"] = "application/x-www-form-urlencoded"   # as urllib sets it
+    for tries in range(2):
+        conn, reused = _take(key, timeout)
+        sent = False
+        try:
+            conn.request(method, path, body=body, headers=headers)
+            sent = True
+            r = conn.getresponse()
+            raw = r.read()
+        except _STALE as e:
+            conn.close()
+            # a reused connection the far end had closed: send again on a new one, where that can't place twice
+            if reused and tries == 0 and (method in _SAFE or not sent):
+                STATS["retried"] += 1
+                continue
+            raise urllib.error.URLError(e)
+        except TimeoutError:   # as urlopen: a read that timed out is a TimeoutError (an OSError)
+            conn.close()
+            raise
+        except (OSError, http.client.HTTPException) as e:
+            conn.close()
+            raise e if isinstance(e, urllib.error.URLError) else urllib.error.URLError(e)
+        if r.will_close:
+            conn.close()
+        else:
+            _give(key, conn)
+        if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+            return urllib.request.urlopen(req, timeout=timeout)   # a redirect: urllib follows it, as before
+        if r.status >= 400:
+            raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(raw))
+        return Response(url, r.status, r.reason, r.headers, raw)
+    raise urllib.error.URLError("no connection")

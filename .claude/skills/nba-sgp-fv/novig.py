@@ -31,6 +31,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402  devig_worst
 import quotelog  # noqa: E402  every quote read, for the server to keep
@@ -102,7 +104,7 @@ def http_catalog(query):
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "nba-sgp-fv"})
         for attempt in range(5):
             try:
-                with urllib.request.urlopen(req, timeout=30) as r:
+                with keepalive.urlopen(req, timeout=30) as r:
                     page = json.load(r)
                 break
             except urllib.error.HTTPError as e:
@@ -406,7 +408,7 @@ def parlay(outcome_ids):
     for _ in range(3):
         gate()
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with keepalive.urlopen(req, timeout=60) as r:
                 q = json.load(r)
                 # When this price expires, on this machine's clock (ms): the
                 # time left is expiresAt - serverNow, as the docs say to

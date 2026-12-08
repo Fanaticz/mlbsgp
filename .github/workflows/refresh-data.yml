@@ -1,15 +1,14 @@
-# Daily data refresh: MLB pitcher correlation data + NBA, NFL and NHL correlations.
+# Daily data refresh: NBA, CBB, NFL and NHL correlations. (MLB and the NBA first-dunk model were removed 12-8,
+# Max: "Anything on MLB", "Delete first dunk model as well".)
 #
-# Pulls new box scores from ESPN's public APIs, rebuilds the derived JSON in
-# public/data/, and commits the result to the default branch. Dedupe against
-# the xlsx feed lives in build_pitcher_data.py (merge by pitcher+date), so
-# rerunning is always safe — no start is ever double-counted.
+# Pulls new box scores from ESPN's public APIs (and nflverse), rebuilds the derived JSON in
+# public/data/, and commits the result to the default branch.
 #
 # 11:00 UTC = 6/7am ET, after even the latest West Coast games are final.
 # If nothing changed (off-day, off-season), no commit is made: every script
 # writes through scripts/_write.py, which leaves a file as it is when only
 # its timestamp would change.
-name: Refresh MLB + NBA + NFL + NHL data
+name: Refresh NBA + NFL + NHL data
 
 on:
   schedule:
@@ -55,21 +54,7 @@ jobs:
       # so a script that does not parse fails without a sound and its data stands still (the first-dunk
       # model, 11-17 to 12-1). This step is the one that stops the run.
       - name: Check that every script parses
-        run: python -m py_compile scripts/*.py build_*.py
-
-      # Only the days since the last game on file are asked for, and nothing
-      # at all once the season is over. If ESPN fails, what was read before
-      # the failure is kept and the run carries on: the two build steps below
-      # need no network, and NBA / NFL / NHL should still refresh.
-      - name: Fetch MLB starting-pitcher box scores from ESPN
-        continue-on-error: true
-        run: python scripts/fetch_espn_2026_pitchers.py
-
-      - name: Rebuild pitcher JSONs (merges ESPN supplement, dedupes vs xlsx)
-        run: python build_pitcher_data.py
-
-      - name: Rebuild correlation aggregates
-        run: python build_aggregates.py
+        run: python -m py_compile scripts/*.py
 
       # The script exits non-zero rather than overwrite the data file when ESPN
       # returns few or no players; that shouldn't block the commit below.
@@ -103,16 +88,8 @@ jobs:
         continue-on-error: true
         run: python scripts/cbb_line_correlations.py --fetch
 
-      # New NBA finals' play-by-play (every made dunk, who was on the floor,
-      # possessions), then the first-dunk rates behind the FIRST DUNK tab
-      # rebuilt and backtested. Only games not already in
-      # public/data/nba_dunk_games.json are asked for.
-      - name: Refresh NBA first-dunk model
-        continue-on-error: true
-        run: python scripts/nba_first_dunk.py --fetch
-
       # The script exits non-zero rather than overwrite the data file when ESPN
-      # returns nothing; that shouldn't block the MLB/NBA commit below.
+      # returns nothing; that shouldn't block the commit below.
       - name: Refresh NFL receiving correlations
         continue-on-error: true
         run: python scripts/nfl_fetch_correlations.py --workers 16
@@ -142,14 +119,14 @@ jobs:
 
       - name: Commit and push if data changed
         run: |
-          git add espn-2026-pitcher-supplement.json public/data/*.json
+          git add public/data/*.json
           if git diff --cached --quiet; then
             echo "No data changes — skipping commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Daily data refresh: MLB pitchers + NBA/NFL/NHL correlations [skip ci]"
+          git commit -m "Daily data refresh: NBA/NFL/NHL correlations [skip ci]"
           # The run takes ~25 min, and a commit landing on main in the
           # meantime rejects a plain push. Rebase onto it (this run's fresh
           # data wins a conflict) and retry.

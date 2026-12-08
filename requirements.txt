@@ -1,4 +1,2 @@
-curl_cffi==0.15.0
-openpyxl==3.1.5
 cryptography>=42
 Pillow>=10

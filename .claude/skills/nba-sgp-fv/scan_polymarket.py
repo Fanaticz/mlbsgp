@@ -92,6 +92,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
@@ -201,7 +203,7 @@ def call(method, path, body=None, query=None, signed=True, retry=True, patient=T
             headers.update({"X-PM-Access-Key": kid, "X-PM-Timestamp": ts,
                             "X-PM-Signature": base64.b64encode(sign((ts + method + path).encode())).decode()})
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
+            with keepalive.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
                 raw = r.read()
                 try:
                     return r.status, (json.loads(raw) if raw else {})
@@ -1346,8 +1348,11 @@ def place(c, a, stake, min_x, min_ev):
         return None, f"not bet: the request for quote was refused ({st} {d.get('message') or d.get('error') or ''})".strip()
     accepted, best, why = False, None, None
     try:
-        for _ in range(max(2, a.polls)):
-            time.sleep(a.wait / max(2, a.polls))
+        # A read every READ_S (the account's 1 a second), not two in --wait: the first answer that clears is
+        # taken a second in, not at 1.5 s (Max, 12-8: "speed everything up"). Still --wait in all.
+        until = time.time() + a.wait
+        while time.time() < until - 0.05:
+            time.sleep(max(0.0, min(READ_S, until - time.time())))   # each read a second after the last, the first a second in
             _pace("read", READ_S)
             st, d = call("GET", "/v1/rfqs/quotes", query={"rfqId": rfq, "limit": 100})
             if st != 200:

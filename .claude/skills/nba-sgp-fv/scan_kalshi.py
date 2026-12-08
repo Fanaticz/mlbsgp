@@ -105,6 +105,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
@@ -139,6 +141,7 @@ COLLECTIONS = ("KXMVECROSSCATEGORY-R", "KXMVESPORTSMULTIGAMEEXTENDED-R")
 TIP_S = 3 * 3600      # a market's occurrence_datetime is about this long after the game starts
 SECOND_S, SECOND_GAP_S, SECOND_ROW = 90, 1.0, 10   # the pass's second go at combos not made: how long, how far apart, and the run of refusals that ends it
 STARTED_GRACE_S = 600   # started(): how long past a row's worked-out start a bet or refresh is still taken
+BET_POLL_S = 0.5        # place(): how often a Bet reads the makers' answers (it takes the first that clears)
 FEE = 0.07            # taker fee = FEE x price x (1 - price) a contract
 PACE_S = 1.0          # between two slips
 # A tab's boards priced in one pass (--league nbaall, nflall), in the order server.js lists them.
@@ -330,7 +333,7 @@ def _call(method, path, body=None, query=None, signed=True, retry=True):
             headers.update({"KALSHI-ACCESS-KEY": kid, "KALSHI-ACCESS-TIMESTAMP": ts,
                             "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sign((ts + method + full).encode())).decode()})
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
+            with keepalive.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as r:
                 raw = r.read()
                 _budget(method, path, r.headers)
                 try:
@@ -4219,8 +4222,12 @@ def place(c, a, stake, min_x, min_ev):
             return None, why or f"request for quote refused: {st} {d.get('code') or d.get('message') or ''}".strip()
         best, accepted = None, False
         try:
-            for _ in range(a.polls):
-                time.sleep(a.wait / a.polls)
+            # Read the answers every BET_POLL_S, not twice in --wait, and take the first one that clears the
+            # price and the EV asked for (Max, 12-8: "speed everything up"): a press used to wait the whole 3 s
+            # even when a maker had answered in half a second. No answer that clears: as before, to --wait.
+            until = time.time() + a.wait
+            while True:
+                time.sleep(max(0.0, min(BET_POLL_S, until - time.time())))
                 st, d = call("GET", "/communications/quotes", query={"rfq_id": rfq, "rfq_user_filter": "self", "limit": 100})
                 if st == 200:
                     best = None   # the answers as they stand on this read: one withdrawn since the last is not accepted
@@ -4231,6 +4238,12 @@ def place(c, a, stake, min_x, min_ev):
                         continue
                     if q.get("status", "open") == "open" and 0 < nb < 1 and q.get("id") and (not best or nb > best[0]):
                         best = (nb, q["id"])
+                if time.time() >= until - 1e-3:
+                    break
+                if best:
+                    x_ = slip_x(1 - best[0])
+                    if x_ >= min_x - 1e-9 and sgp.prob(sgp.american(c["j"])) * x_ - 1 >= min_ev - 1e-9:
+                        break
             if not best:
                 why = why or "no maker answered"
                 continue

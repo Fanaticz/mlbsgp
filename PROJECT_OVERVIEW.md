@@ -14,8 +14,8 @@ too fast for line numbers to stay right.
 A private tool that finds +EV parlays and tracks the bets made on them. One Express server, plain HTML pages, and
 Python scripts that the server runs as child processes.
 
-**Sports:** NBA (the deepest), NFL, NHL, MLB, college basketball (CBB), college football (CFB), soccer, tennis,
-the World Cup.
+**Sports:** NBA (the deepest), NFL, NHL, college basketball (CBB), college football (CFB), soccer, tennis.
+(MLB, where the tool began, and DraftKings were taken out 12-8.)
 
 **Where a slip is priced:**
 
@@ -25,7 +25,6 @@ the World Cup.
 | Kalshi | Kalshi combos (RFQ), signed with the owner's key or a group member's. Bet button buys. | `scan_kalshi.py` |
 | Polymarket US | Polymarket combos (RFQ). Each row also shows Novig's, and optionally Kalshi's, price. Bet button buys. | `scan_polymarket.py` |
 | ProphetX | Its website's public parlay quote, less ProphetX's published parlay fee (`slip_x`). NBA, NFL and NHL; NFL needs no key. | `scan_prophetx.py` |
-| DraftKings | `calculateBets` through `curl_cffi` TLS impersonation. Akamai blocks datacenter IPs, so it works best from home (`LOCAL_RUN.md`). | `dk_api.py`, `scan_dk.py` |
 
 All scanner scripts live in `.claude/skills/nba-sgp-fv/`. The folder is named after the skill it started as.
 
@@ -54,8 +53,8 @@ member, everything behaves as before the group.
 | `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, NHL. |
 | `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
 | `kalshi_group.html` | Members, invites, each key's weekly budget. |
-| `index.html` — "Big4Bot" | The original MLB tool (pitcher SGP +EV, teammate SGP +EV, screenshot OCR, DK pricing). Also the NBA EV tab, soccer, tennis and World Cup tabs, and links to the pages below. |
-| `nba.html`, `nba_teammates.html`, `nba_quarters.html`, `nba_dunk.html`, `nfl.html`, `nhl.html` | Correlation and model viewers: NBA points correlations, teammates, quarter splits, first dunk, NFL receiving, NHL skaters. |
+| `index.html` — "Big4Bot" | The tab bar. Each tab is one of the pages here, in a frame. |
+| `nba.html`, `nba_teammates.html`, `nba_quarters.html`, `nfl.html`, `nhl.html` | Correlation and model viewers: NBA points correlations, teammates, quarter splits, NFL receiving, NHL skaters. |
 
 The scanner answers only to the passcode in `NOVIG_SCAN_KEY`. The Kalshi boards and Bet buttons answer only to
 `KALSHI_TAB_KEY`, or to a group member's own passcode.
@@ -120,41 +119,10 @@ assists lines (`dd.py`, the `dd_*` functions).
 
 ---
 
-## 5. MLB (the original tool, `index.html`)
-
-**Data.** Box-score `.xlsx` files for 2023–2025, and the 2026 feed with ESPN's supplement
-(`scripts/fetch_espn_2026_pitchers.py` → `espn-2026-pitcher-supplement.json`), are built into `public/data/` by:
-- `build_pitcher_data.py`: starters only, slim per-start rows in `pitchers_YYYY.json` and `manifest.json`;
-- `build_aggregates.py`: per pitcher, weighted Pearson on 0/1 leg-hit indicators for pairs and triples (binary
-  phi), plus `raw_corr` for the display-only Margin column. Pooled schemes: `dyn_1_3`, `dyn_4_8`, `dyn_9_15`,
-  `dyn_16plus`, `static` and `unweighted`. The scheme is chosen by the pitcher's 2026 sample;
-- `build_teammate_aggregates.py`: batter pairs by team with slot-pair baselines (`slot_pair_baselines.json`), and
-  HRR = H + R + RBI.
-
-`combo_spec.json` whitelists the legal DK pitcher combos: 166 pairs and 690 triples.
-
-**Math** (`index.html`, `public/utils/sgpMath.js`):
-- `resolveR` reads binary phi, not r_margin. `resolveRMargin` / `resolveRBinary` are for display.
-- Shrinkage (`_blendWeights`): `w = n_eff / (n_eff + K)`.
-  - Pairs: `K_2WAY = 25`, with a floor of `BLEND_MIN_STARTS = 5`. Below the floor, the global prior is used.
-  - Triples (`resolveAll3`): `K_3WAY = 80`, with a floor of 15.
-  - `n_eff` comes from `computeNEff`: a lag-1 autocorrelation and seasons-spanned penalty.
-- `jointFrechet(pa, pb, r)` blends linearly from independence toward the upper (r ≥ 0) or lower (r < 0) Fréchet
-  bound.
-- `evComputeCombo` sums the pairwise log-ratios `log(p_ab) − log(p_a·p_b)` onto the independent joint, then gives
-  EV% and Kelly against DK's decimal price.
-- With DK unreachable, it runs in FV-only mode (`fvFallback.js`).
-
-**NBA EV tab** (`public/utils/nbaEvTab.js`): the same Fréchet pipeline, with correlations uploaded at runtime to
-the volume (`NBA_DEPLOY.md`).
-
----
-
-## 6. Data refresh
+## 5. Data refresh
 
 `.github/workflows/refresh-data.yml` runs daily at 11:00 UTC and pushes to `main` with `[skip ci]`. It:
-- fetches the new MLB starts and rebuilds the pitcher aggregates;
-- refreshes NBA correlations, quarters, teammate logs, game-line correlations and the first-dunk model;
+- refreshes NBA correlations, quarters, teammate logs, and game-line correlations;
 - refreshes CBB game-line correlations;
 - refreshes NFL receiving, stack, game-line and teammate correlations (nflverse);
 - refreshes NHL skater logs and correlations (ESPN on top of the MoneyPuck seed).
@@ -164,13 +132,12 @@ makes no commit. A Python script that doesn't parse stops the run.
 
 ---
 
-## 7. Deploy and state
+## 6. Deploy and state
 
 - Railway builds `main` with `nixpacks.toml`: Node 20, Python 3.11 and `requirements.txt`. The `Dockerfile` is an
   alternative.
 - State that must outlive a redeploy is kept in `NBA_DATA_DIR`, else `/data/nba`, else the temp dir. That covers
-  the boards, ledgers, the Bet button's off switch, the group vault, alerts already sent, and NBA correlation
-  uploads. Mount a volume at `/data`. The boot log says whether it is one.
+  the boards, ledgers, the Bet button's off switch, the group vault and alerts already sent. Mount a volume at `/data`. The boot log says whether it is one.
 - Postgres (`DATABASE_URL`) holds every bet, every slip priced and every reading of it (`bets`, `slips`, `scans`,
   the `scan_ev` view), so a lost volume loses no history.
 - Each feature is switched on by its environment variables (list in `CLAUDE.md`). With them unset, that feature

@@ -162,6 +162,27 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     r = await call(s2, 'GET', '/api/nba/scanner');
     ok(r.j.feeds && r.j.feeds.kalshi.on === false && r.j.feeds.polymarket.on === false && r.j.legs && !r.j.legs.last, 'no keys: both feeds off; no run to show');
     ok(!/\[kalshi-live\]|\[poly-live\]/.test(s2.out), 'and no feed started');
+
+    // 6. faster while Novig's live feed is up (Max, 12-8: "speed everything up"): with the minute's cycle at 60 s, a
+    //    fresh novig_live.json has a run every LEG_FAST_S (here 1); a feed gone stale stops them.
+    s2.kill('SIGTERM');
+    const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-refresh3-')); dirs.push(dir3);
+    const feed = path.join(dir3, 'novig_live.json');
+    fs.writeFileSync(feed, JSON.stringify({ state: 'live', at: Date.now() }));
+    const touch = setInterval(() => { try { fs.writeFileSync(feed, JSON.stringify({ state: 'live', at: Date.now() })); } catch (_) {} }, 500);
+    const s3 = boot(dir3, { 'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] } }, { LEG_REFRESH_S: '60', LEG_FAST_S: '1', STUB_LEGSECS: '0' }); servers.push(s3);
+    await up(s3);
+    const fast = await until(() => { const n = notes(dir3).filter(x => x.script === 'leg_refresh.py').length; return n >= 4 && n; }, 12);
+    ok(fast >= 4, `with the feed fresh, runs come every second or so, not each minute (${fast || notes(dir3).filter(x => x.script === 'leg_refresh.py').length} runs)`);
+    const ts3 = notes(dir3).filter(x => x.script === 'leg_refresh.py').map(x => x.t);
+    ok(ts3.every((t, i) => !i || t - ts3[i - 1] >= 0.9), 'no faster than LEG_FAST_S');
+    r = await call(s3, 'GET', '/api/nba/scanner');
+    ok(r.j.legs && r.j.legs.fast === 1, 'the Scanner state says how fast: ' + JSON.stringify(r.j.legs && r.j.legs.fast));
+    clearInterval(touch);
+    await sleep(11000);   // the feed is now over 10 s old
+    const n0 = notes(dir3).filter(x => x.script === 'leg_refresh.py').length;
+    await sleep(3000);
+    ok(notes(dir3).filter(x => x.script === 'leg_refresh.py').length === n0, 'a stale feed: no more fast runs (the minute\'s cycle goes on)');
   } catch (e) {
     fails++; console.log('FAIL ' + e.stack);
     for (const s of servers) console.log(s.out.slice(-3000));

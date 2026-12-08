@@ -158,7 +158,7 @@ async function load(settle) {
         (j.history.busy ? " · reading Kalshi's and Polymarket's history…" : j.history.at ? ` · history read ${new Date(j.history.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "") : " · reading Kalshi's and Polymarket's history…");
     if (j.history && j.history.error) $("status").className = "sub err";
     // (a book an export file brought in is in the list of books too)
-    const bks = [...new Set(["kalshi", "novig", "polymarket", "dk", "prophetx"].concat(j.bets.map(b => b.book)))].filter(Boolean), curb = $("fbook").value;
+    const bks = [...new Set(["kalshi", "novig", "polymarket", "prophetx"].concat(j.bets.map(b => b.book)))].filter(Boolean), curb = $("fbook").value;
     $("fbook").innerHTML = `<option value="">Every book</option>` + bks.map(k => `<option value="${esc(k)}">${esc(BOOK[k] || k)}</option>`).join("");
     $("fbook").value = bks.includes(curb) ? curb : "";
     const lgs = [...new Set(j.bets.map(b => b.lg))].sort(), cur = $("flg").value;
