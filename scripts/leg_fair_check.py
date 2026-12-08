@@ -344,10 +344,12 @@ ok(scan.two_books(dict(nv3), 0.40, 0.41, 0.04, 0.05, 5000, kname="prophetx", mor
 ok(scan.two_books(None, 0.5, 0.51, 0.04, 0.05, 5000, kname="kalshi", more=[("prophetx", 0.2, 0.21, 9000)])
    == scan.two_books(None, 0.5, 0.51, 0.04, 0.05, 5000, kname="kalshi", more=[]), "ProphetX's book in `more`: left out")
 import scan_prophetx  # noqa: E402
-pxrows = [{"line": 4.5, "over": "ov", "market": "m", "po": 0.55, "pu": 0.50}]
-ok(scan_prophetx.pick_leg("ast", pxrows, [], [], 0.04, "Payton Pritchard") is None,
-   "the ProphetX NBA board: a line only ProphetX prices has no leg (its own offers were the fallback)")
-pxl = scan_prophetx.pick_leg("ast", pxrows, [dict(nv3, line=4.5, ids={"over": "o"})], [], 0.04, "Payton Pritchard")
+# the ProphetX NBA board runs scan_kalshi's builders on px_nba_props' rows since 12-8: its own book prices nothing
+pxn = [{"line": 4.5, "bid": 0.0, "ask": 1.0, "size": None, "ticker": "ov", "event": "E", "who": ("Payton Pritchard", "ast", 4.5),
+        "book": "prophetx", "sport": "nba"}]
+ok(scan_kalshi.pick_leg("ast", pxn, [], a) is None,
+   "the ProphetX NBA board: a line only ProphetX lists has no leg (its own offers were the fallback)")
+pxl = scan_kalshi.pick_leg("ast", pxn, [dict(nv3, line=4.5, ids={"over": "o"}, volume=0)], a)
 ok(pxl and pxl["src"] == "novig" and pxl["p"] == sharp.blend(0.55, 0.43, "Payton Pritchard", "ast", 4.5)[0],
    "and with Novig's book on the line, Novig's (then the sportsbooks)")
 scan_prophetx.TICK["T"] = {"yes": "y", "no": "n", "market": "m", "oy": 1, "on": 2, "ly": 4.5, "ln": 4.5}

@@ -1,5 +1,40 @@
 # Changes
 
+## 2026-12-08 session (ProphetX's NBA board on the shared builders)
+
+(Max, 12-8: "I think for Novig, we can remove the 10 floor. Maybe 7. Same for PX", and before it "let's not have
+multiple files where we treat things differently")
+
+ProphetX's NBA prop slips came from a builder of its own in `scan_prophetx.py` (`pick_leg`, `PAIRS`, `unders`,
+`under_leg`, `leg_text`, `candidates`). Those are gone. `candidates()` now runs `scan_kalshi.candidates` on the
+`nba3` and `nba` boards, as Novig's, Kalshi's and Polymarket's passes do:
+- `px_nba_props()` puts `px_lines()` in `kalshi_props` shape. A row's ticker is its Over's strike id, and `TICK` has
+  its Under's, its market and its quote line, so `px_leg()` turns each leg back into ProphetX's line and outcome (an
+  Under leg into the Under line, outcome 13). A player's team is the data's. Where Kalshi lists the same line, its
+  public book is the row's bid and ask, as `pick_leg` read it before; else 0 / 1, and `scan.two_books` reads Novig's
+  book and the live feeds. ProphetX's own offers still price nothing.
+- His 10+ lines are held to Kalshi's double-double (public, no key), as Polymarket's are.
+- What ProphetX gets now that it didn't: the 7+ points floor (`PTS_FLOOR_LINE`), 10+ / 10+, Points + 3s on the
+  shared rule, the shared leg floor (30%), max fair (+700) and r floor 0.15 (it was 0.25 on ProphetX's pairs). What
+  its `nba_builds.CANT` lists is still not built: three legs, double-doubles, passer + scorer, steals + blocks.
+- Every slip built is asked (`nba_builds.CAPPED`); `--max`, `--nest-max` and `--leg-min` no longer touch NBA.
+  `--min-r` defaults to None: 0.15 on NBA, 0.25 on NFL as before.
+- A leg now sits beside Novig's main line (the shared rule), not on whichever ProphetX line is nearest even money.
+- `requote()` (Fetch, ↻) prices an NBA prop slip the way NFL's always was: the slip as a pass would list it now,
+  found by its key.
+- The Compare tab's ProphetX ask on another book's slip (`scan_books.on_prophetx`) still reads `px_lines()` and is
+  unchanged.
+
+**Checked:** `python3 scripts/novig_shared_check.py` (a new ProphetX section: 39 slips off made-up ProphetX and
+Novig lines; every leg on ProphetX's own line and outcome, keys, event as a number, Points + 3s, pairs, teammates,
+10+ / 10+, one player's Unders, nothing from its CANT list, the module restored), `nba_unders_check` (its ProphetX
+part rewritten for `nba_under_leg` + `px_leg`; the price is asked on outcome 13), `leg_fair_check` (its ProphetX
+part now through `scan_kalshi.pick_leg`), and then every check script in `scripts/` (each `*_check.py`, `*_check.js`, `*_e2e.js`, all PASS;
+`nba_nested_check` prints its report), `nba_builds.py --check` and py_compile.
+
+**Not checked:** ProphetX's live lines and quotes. A full NBA pass will ask more slips than its old 300 cap (no cap
+now), at its pace of 0.3 s a slip across 8 workers.
+
 ## 2026-12-08 session (Novig and ProphetX at 7+ points; the stars back; nothing capped on Novig; Discord alerts deleted)
 
 (Max, 12-8: "I think for Novig, we can remove the 10 floor. Maybe 7. Same for PX. You can't on poly and Kalshi. Add

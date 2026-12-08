@@ -85,37 +85,25 @@ noq.pop("no")
 ok(near(K.nba_under_leg(noq)["p"], 0.48), "Kalshi: no Under of its own kept, 1 - the Over (no_p)")
 
 # ---- ProphetX ----
-B = types.SimpleNamespace(unders=True, leg_min=0.15)
-
-
-def xleg(stat, line, p, pu, i):
-    return {"stat": stat, "side": "over", "line": line, "p": p, "fair": sgp.american(p), "width": 0.02, "id": f"o{i}",
-            "market": f"m{i}", "src": "novig", "nv": f"nvo{i}", "pl": "Jalen Green", "u": {"id": f"u{i}", "p": pu, "nv": f"nvu{i}"}}
-
-
-xp, xt = xleg("pts", 19.5, 0.52, 0.46, 1), xleg("tpm", 1.5, 0.6, 0.38, 2)
-xrow = {"key": "o1,o2", "tier": 1, "player": "Jalen Green", "id": "1", "legs": [xp, xt], "label": f"{X.leg_text(xp)} · {X.leg_text(xt)}",
-        "r": 0.6, "j": sgp.joint(0.6, 0.52, 0.6), "forced": False, "main": True, "event": "123", "book": "prophetx"}
-xn = dict(xrow, key="n", kind="nest")
-xm = dict(xrow, key="m", kind="mates", player="A B + C D", label=f"B {X.leg_text(xp)} · D {X.leg_text(xt)}")
-xl = dict(xrow, key="l", legs=[xp, dict(xt, u={"id": "u9", "p": 0.95})])   # an Under at 95%: over 1 less --leg-min
-got = X.unders([xrow, xn, xm, xl], B)
-ok(len(got) == 2, f"ProphetX: Points + 3s and teammates flipped; combined stats not; a leg past the floor not ({len(got)})")
-u = got[0] if got else {}
-ok(u.get("key") == "u1,u2" and [L["id"] for L in u.get("legs", [])] == ["u1", "u2"], "ProphetX: the Unders' own line ids")
-ok([(L["side"], L["p"], L.get("nv")) for L in u.get("legs", [])] == [("under", 0.46, "nvu1"), ("under", 0.38, "nvu2")],
-   "ProphetX: each Under at its own fair value, Novig's Under id for Novig's price")
-ok(near(u.get("j", 0), sgp.joint(0.6, 0.46, 0.38)), "ProphetX: at the Overs' r")
-ok(u.get("label") == "U19.5 PTS · U1.5 3PM" and got[1].get("label") == "B U19.5 PTS · D U1.5 3PM", f"ProphetX: labels in Unders ({u.get('label')})")
-ok(u.get("under") is True and "main" not in u and not any("u" in L for L in u.get("legs", [])), "ProphetX: marked under, no main mark")
-ok(X.under_leg(dict(xp, u=None)) is None, "ProphetX: a line with no Under, no leg")
+# The ProphetX NBA board runs the shared builders (scan_kalshi.candidates on px_nba_props) since 12-8: its Unders are
+# nba_unders' (above), each leg turned into ProphetX's Under line by px_leg.
+for i, ln in ((1, 19.5), (2, 1.5)):
+    X.TICK[f"o{i}"] = {"yes": f"o{i}", "no": f"u{i}", "market": f"m{i}", "event": 123, "oy": X.OVER, "on": X.UNDER, "ly": ln, "ln": ln}
+xo = [{"stat": "pts", "side": "over", "line": 19.5, "p": 0.52, "no": 0.46, "fair": sgp.american(0.52), "width": 0.02, "id": "o1",
+       "event": "123", "src": "novig", "text": "20+ PTS", "nv": "nvo1", "nv_u": "nvu1"},
+      {"stat": "tpm", "side": "over", "line": 1.5, "p": 0.6, "no": 0.38, "fair": sgp.american(0.6), "width": 0.02, "id": "o2",
+       "event": "123", "src": "novig", "text": "2+ 3PM", "nv": "nvo2", "nv_u": "nvu2"}]
+xu = [X.px_leg(K.nba_under_leg(dict(L))) for L in xo]
+ok([(L["id"], L["outcome"], L["side"], L["p"], L.get("nv")) for L in xu] == [("u1", X.UNDER, "under", 0.46, "nvu1"), ("u2", X.UNDER, "under", 0.38, "nvu2")],
+   "ProphetX: each Under on its own line id and outcome, at its own fair value, Novig's Under id for Novig's price")
+ok([X.px_leg(dict(L))["outcome"] for L in xo] == [X.OVER, X.OVER], "ProphetX: an Over stays the Over")
+ok(nba_builds.under_ok({"tier": 1, "main": True, "legs": xo, "book": "prophetx"}, "prophetx"), "ProphetX: Points + 3s Unders built")
 sent = {}
 X._http = lambda url, body=None, headers=None, timeout=30: (sent.update(body=body) or (412, {"error": "no_offers_found"}))
 X.AGAIN_S = 0
-X.ask(dict(u), 100)
+X.ask({"event": "123", "legs": xu}, 100)
 ok([(m["outcomeId"], m["lineId"]) for m in (sent.get("body") or {}).get("marketLines", [])] == [(X.UNDER, "u1"), (X.UNDER, "u2")],
    "ProphetX: the price is asked on the Under outcome of each Under line")
-ok(X.unders([xrow], types.SimpleNamespace(unders=False, leg_min=0.15)) == [], "ProphetX: --no-unders, none")
 
 
 # ---- Novig ----

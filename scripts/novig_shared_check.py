@@ -138,5 +138,32 @@ ok(all(c["label"] == " · ".join(((n + " ") if n else "") + scan.leg_text(L) for
 ok(len({c["key"] for c in cands}) == len(cands), "no slip twice")
 ok(K.BOOK_OF_EV == "kalshi" and K.kalshi_props is not None, "the shared module is as it was after the pass")
 
+# ---- ProphetX's NBA board: the same builders on its lines (scan_prophetx.candidates, 12-8) ----
+import scan_prophetx as X  # noqa: E402
+STAT_OF = {v: k for k, v in NAMES.items()}
+PXL = {}
+for m in MKTS:
+    p = A_ if m["outcomes"][0]["subjectId"] == A_["athlete_id"] else B_
+    who = PXL.setdefault(novig.norm(p["name"]), {"event": 777, "game": "Denver Nuggets at Somebody", "starts": START, "lines": {}})
+    who["lines"].setdefault(STAT_OF[m["marketType"]], []).append({"line": float(m["strike"]), "market": "px" + m["marketId"],
+                                                                  "over": "px" + m["marketId"] + "o", "under": "px" + m["marketId"] + "u", "po": None, "pu": None})
+X.px_lines = lambda before=None: PXL
+was = (K.kalshi_props, K.BOOK_OF_EV)
+px, _ = X.candidates(argparse.Namespace(before=None, max_spread=novig.MAX_SPREAD, unders=True, min_r=None, no_nest=False))
+ok(bool(px), f"ProphetX: slips built ({len(px)})")
+ok(all(str(L["id"]).startswith("px") and L["market"].startswith("px") for c in px for L in c["legs"]), "ProphetX: every leg is ProphetX's own line")
+ok(all((L["outcome"] == X.OVER) == (L["side"] == "over") and str(L["id"]).endswith("o" if L["side"] == "over" else "u")
+       for c in px for L in c["legs"]), "ProphetX: an Over on its Over line and outcome, an Under on its Under's")
+ok(all(c["key"] == ",".join(str(L["id"]) for L in c["legs"]) and c["book"] == "prophetx" and c["event"] == 777
+       and c["game"] == "Denver Nuggets at Somebody" for c in px), "ProphetX: key, book, event (a number) and game")
+ptags = {nba_builds.tag(c) for c in px}
+ok("pts3" in ptags and "pairs" in ptags and "mates" in ptags, f"ProphetX: Points + 3s, pairs, teammates ({sorted(ptags)})")
+ok(not any(len(c["legs"]) == 3 for c in px) and "feed" not in ptags and not any(L["stat"] == "dd" for c in px for L in c["legs"]),
+   "ProphetX: what its CANT lists (three legs, passer + scorer, double-doubles) not built")
+ok(any(c.get("under") and " + " not in c["player"] for c in px), "ProphetX: one player's Under + Under built (it takes them)")
+ok(any(c.get("ten") for c in px), "ProphetX: 10+ / 10+ built")
+ok(len({c["key"] for c in px}) == len(px), "ProphetX: no slip twice")
+ok((K.kalshi_props, K.BOOK_OF_EV) == was, "ProphetX: the shared module is as it was after the pass")
+
 print("ALL NOVIG SHARED CHECKS PASS" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)
