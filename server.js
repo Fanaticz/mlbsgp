@@ -2980,8 +2980,12 @@ app.get('/api/nba/kalshi-positions', (req, res) => {
   // Kalshi (Max, 12-2, a player's header short of his picture's Novig bets: "Not adding all the bets together
   // for a player"). The page counts them on their player with the positions and its own notes.
   const now = Date.now();
-  const file = Object.values(nvLb().ledger).filter(b => b && b.via === 'export' && !b.res && b.book !== 'kalshi' && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
-    .map(b => ({ player: b.player, stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }));
+  // And a device's own notes of Novig and ProphetX bets, each with its id (nid): the device that made the note leaves
+  // it out (it counts its own), another device counts it (Max, 12-8, of two Novig bets made the night before and
+  // nothing in on the player: "i just dont know why these arent coming over"). A note lived only on its device before.
+  const file = Object.values(nvLb().ledger).filter(b => b && (b.via === 'export' ? b.book !== 'kalshi' : b.via === 'note' && String(b.id || '').startsWith('n:') && (b.book === 'novig' || b.book === 'prophetx')) &&
+      !b.res && b.stake > 0 && b.player && (b.starts ? b.starts + 5 * 3600000 : b.at + 36 * 3600000) > now)
+    .map(b => Object.assign({ player: b.player, stake: b.stake, x: b.x || null, label: b.label || '', book: b.book, starts: b.starts || null }, b.via === 'note' ? { nid: b.id.slice(2) } : {}));
   // `synced`: each device note the book's own record (Pikkit, an export file) has since given its dollars and price,
   // by the note's id: a flagged "I bet" holds $0 on the device until then.
   const synced = {};

@@ -1366,7 +1366,7 @@ async function kposLoad() {
     const j = await r.json().catch(() => ({}));
     // (a position's cost here is every dollar that left the account for it, Kalshi's fee included, as Open bets
     // counts it: Max, 12-2, $476.19 here against $499.86 there, "Total I guess")
-    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = Array.isArray(j.file) ? j.file.filter(b => b && b.player && b.stake > 0) : []; SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
+    if (r.ok) { KPOS = (Array.isArray(j.positions) ? j.positions : []).map(x => (x && x.cost > 0 && x.fees > 0 ? Object.assign({}, x, { cost: Math.round((x.cost + x.fees) * 100) / 100 }) : x)); KPOS_ERR = j.error || ""; KPOS_OK = Array.isArray(j.positions) && !j.error; FBETS = fileBets(j.file); SYNCED = j.synced && typeof j.synced === "object" ? j.synced : {}; KPEEK = !(KPAGE || LPAGE || XPAGE) && !!KPKEY; KPOS_AT = Math.max(KPOS_AT, readAt(j)); }
     else if (!(KPAGE || LPAGE || XPAGE)) KPKEY = "";   // refused on the Novig page: not asked again until the page is reloaded (a wrong passcode counts against the connection)
   } catch (_) { /* the next read will do */ }
   // on every tab (Max, 12-3: "make sure my bet amounts from all books end up on the main tab"): it was the Kalshi tab's only

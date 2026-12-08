@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-08 session (a Novig or ProphetX bet flagged "I bet" on one device counts on the others)
+
+(Max, 12-8, of two Novig bets on Kris Murray made the night before, in Pikkit, and nothing in on his Compare card:
+"i have bets for him but showing $0", "i just dont know why these arent coming over".) A bet flagged "I bet" is a note
+of the device it was flagged on. When Pikkit later finds the same bet it is joined to that note and stays a note, so
+it was never among the bets the server sends every device (`file`: only bets Pikkit brought in on their own). On the
+device that flagged it the card counted it; on any other device, nothing.
+
+- `server.js` `/api/nba/kalshi-positions`: `file` also carries each open Novig and ProphetX note, with its id (`nid`).
+- `public/utils/fmt.js` `fileBets`: a note this device made is left out (the page already counts its own); the rest
+  are counted. `public/best.html` and `public/nba_scan.html` read `file` through it, so Compare and every book tab.
+
+**Checked:** `bet_books_e2e`, `pikkit_sync_check`, `flag_carry_check`, `tab_line_cards_check`, `compare_switch_check`,
+`fetch_pm_check`, `kalshi_group_e2e`: pass.
+**Not checked:** the live ledger was not read, so that these two bets are notes of another device is a reading of the
+code, not seen. No check has a case for a note counted on a second device.
 ## 2026-12-08 session (the ticket: the book's name on one line; no jump when another slip is clicked)
 
 (Max, 12-8, of the ticket's ProphetX box, its logo on one line and its name on the next: "make Px on one line. guess
