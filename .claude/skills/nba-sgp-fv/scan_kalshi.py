@@ -111,6 +111,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import nba_builds  # noqa: E402  the NBA builds list
+from book import KALSHI as KALSHI_BOOK  # noqa: E402  what a book supplies to the builders (book.py; BOOK, use below)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
 import novig  # noqa: E402
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
@@ -157,9 +158,20 @@ GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "
 # their build, not a board, and are asked best expected value first up to --allow (nba_builds.rank): Lines (now the
 # best players with the spread and the total) and Steals + Blocks are back, spent from the one allowance.
 ONE_BOARD = {"nbaall"}
-BOOK_OF_EV = "kalshi"   # nba_builds.save_ev / rank: scan_polymarket.py sets "polymarket"
 NBA_PLAYER_BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbaall")   # the boards whose legs are a player's stats
 REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
+BOOK_OF_EV = "kalshi"   # nba_builds.save_ev / rank; Polymarket's book says "polymarket" (BOOK.book_of_ev)
+# The book the builders run on (book.Book): every read and value that differs by book (book.HOOKS) is asked of it.
+# Kalshi's own here; scan_polymarket.py and scan_prophetx.py put theirs in with use(). A hook a book leaves out
+# is this module's global of the same purpose, read when it is asked for.
+BOOK = KALSHI_BOOK.at(sys.modules[__name__])
+
+
+def use(b):
+    """Run the builders on book b (book.Book) from now on, its left-out hooks read off this module. -> the book in use."""
+    global BOOK
+    BOOK = b.at(sys.modules[__name__])
+    return BOOK
 
 
 WAITED = [0.0]        # seconds a pass has spent backing off Kalshi's 429s, for its "done" line
@@ -456,10 +468,10 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
     priced, notes = [], {}
     for k in kal:
         # The exchange whose book k is: the milestone's own "book" (kalshi_props, poly_props, ProphetX's NFL and NHL
-        # props), else this pass's (BOOK_OF_EV: "polymarket" on scan_polymarket.py's pass). two_books takes the other
+        # props), else this pass's (BOOK.book_of_ev: "polymarket" on scan_polymarket.py's pass). two_books takes the other
         # exchanges' books on the line off their live feeds, by its sport, and never prices off ProphetX's.
         b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
-                           kname=k.get("book") or BOOK_OF_EV, sport=k.get("sport"))   # the Novig boards' rule too
+                           kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport"))   # the Novig boards' rule too
         if b:
             fo, fu, width, src = b
             if a.lo <= fo <= a.hi:
@@ -582,7 +594,7 @@ def nfl_legs(a):
     (Yes) and as his Under (No on that same market). A touchdown leg is the anytime one only."""
     d = json.load(open(scan.NFL_DATA))
     key = {novig.norm(p["name"]): p for p in d["players"]}
-    board = kalshi_props(a.before, NFL_SERIES)
+    board = BOOK.kalshi_props(a.before, NFL_SERIES)
     markets = novig.fetch("NFL", scan.NFL_STATS)
     out = []
     for nm, info in board.items():
@@ -666,7 +678,7 @@ def nfl_candidates(a):
     S, vol = json.load(open(scan.STACK_DATA)), nfl_vol(d)
     out, teams = [], {}
     for p, info, legs in people:
-        if nfl_on_team(p, info):   # a stack needs his quarterback: not asked for a player who has moved
+        if BOOK.nfl_on_team(p, info):   # a stack needs his quarterback: not asked for a player who has moved
             teams.setdefault((info["game"], p.get("team_abbr")), []).append((p, info, legs))
         for x, y in scan.NFL_PAIRS:
             if x not in legs or y not in legs:
@@ -760,13 +772,13 @@ def nfl_game_rows(a, series_map=None, codes=None):
     return games
 
 
-PROP_TEAM = lambda t: t   # noqa: E731  a prop's team in the game lines' code (scan_polymarket.py: Polymarket's two differ)
-kalshi_game_rows = nfl_game_rows   # Kalshi's own, under a name the other books' scans don't swap (game_lines.py)
+PROP_TEAM = lambda t: t   # noqa: E731  a prop's team in the game lines' code (BOOK.prop_team; Polymarket's two differ)
+kalshi_game_rows = nfl_game_rows   # Kalshi's own, under a name no book's hooks replace (game_lines.py)
 
 
 def nba_game_rows(a):
     """This book's NBA game lines in nfl_game_rows' shape: Kalshi's. scan_polymarket.py and scan_prophetx.py put
-    their own reader here for their NBA game-line boards (nbagame_candidates)."""
+    their own reader in their book (BOOK.nba_game_rows) for their NBA game-line boards (nbagame_candidates)."""
     return kalshi_game_rows(a, NBA_GAME_SERIES, {})
 
 
@@ -774,7 +786,7 @@ def nfl_games(a):
     """Kalshi's NFL game lines on games that have not started (nfl_game_rows), each row priced like
     a prop leg (the tighter of Novig's book on the same line and Kalshi's own): {Kalshi's game code:
     {"starts", "teams", "fav" and "spread" where a spread is priced, kind: [row]}}."""
-    games = nfl_game_rows(a)
+    games = BOOK.nfl_game_rows(a)
     # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
     nv, by_event = {}, {}
     for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NFL_LINE_NOVIG)}):
@@ -908,7 +920,7 @@ def nflline_candidates(a):
     out = []
     for p, info, legs in people:
         g, me = games.get(info["game"]), p.get("team_abbr")
-        if not g or len(g["teams"]) != 2 or me not in g["teams"] or not nfl_on_team(p, info):
+        if not g or len(g["teams"]) != 2 or me not in g["teams"] or not BOOK.nfl_on_team(p, info):
             continue   # no lines on his game, or he has changed teams since the data was built
         them = next(t for t in g["teams"] if t != me)
         info["starts"] = g["starts"]
@@ -1001,8 +1013,8 @@ def kalshi_q1_rows(a):
     return games
 
 
-nfl_q1_rows = kalshi_q1_rows   # this book's markets (scan_polymarket.py: Polymarket's)
-NFL_Q1_BOOKS = ("kalshi", "polymarket")   # (this book, the other exchange): each leg's src
+nfl_q1_rows = kalshi_q1_rows   # this book's markets (BOOK.nfl_q1_rows; scan_polymarket.py: Polymarket's)
+NFL_Q1_BOOKS = ("kalshi", "polymarket")   # (this book, the other exchange): each leg's src (BOOK.nfl_q1_books)
 
 
 def nfl_q1_other(a):
@@ -1039,7 +1051,7 @@ def q1_price(a, books, mine, other, yes):
     --kalshi-spread, its own worst-case devig, and the two averaged where both are (Max, 12-7: "can you use the FV of
     the 2 books combined at least?"). One book's alone where only it is tight. None where neither is."""
     got = []
-    for book, x in zip(books or NFL_Q1_BOOKS, (mine, other)):
+    for book, x in zip(books or BOOK.nfl_q1_books, (mine, other)):
         if x and 0 < x["bid"] < x["ask"] < 1 and x["ask"] - x["bid"] <= a.kalshi_spread + 1e-9:
             got.append((x["ask"] - x["bid"], sgp.devig_worst(x["ask"], 1 - x["bid"])[0 if yes else 1], book))
     if not got:
@@ -1100,7 +1112,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
     """NFL quarters, halves and team lines (--league nflq1): on each game, every pair of the data file's at r
     NFL_Q1_MIN_R to NFL_Q1_MAX_R (see NFL_Q1_POINTS), each team's and the game's totals, Over + Over and Under + Under,
     the NFL_Q1_PER_GAME with the most lift, as this book's combos (Kalshi's here; Polymarket's in its scan,
-    which puts its own markets in nfl_q1_rows). The first one asked (Max, 12-7) was a team winning the first quarter
+    which puts its own markets in BOOK.nfl_q1_rows). The first one asked (Max, 12-7) was a team winning the first quarter
     with the same team scoring the game's first touchdown.
 
     Each pair's r is nflverse's, over every game since 2016 (scripts/nfl_q1_td_correlations.py, `pairs`): the rows
@@ -1117,10 +1129,10 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
     R = {k: r for k, r in R.items() if r is not None and nflq1_floor(k) <= r <= NFL_Q1_MAX_R and k.count("+") == 1}
     tot_pairs = [tuple(k.split("+")) for k in R if any(x in NFL_Q1_TOTAL for x in k.split("+"))]
     team_pairs = [tuple(k.split("+")) for k in R if not any(x in NFL_Q1_TOTAL for x in k.split("+"))]
-    games = (rows or nfl_q1_rows)(a)
+    games = (rows or BOOK.nfl_q1_rows)(a)
     other = {}
     try:
-        for g in (other_rows or nfl_q1_other)(a).values():
+        for g in (other_rows or BOOK.nfl_q1_other)(a).values():
             k = q1_teams(g)
             if k:
                 other[k] = g
@@ -1202,7 +1214,7 @@ def nbagame_candidates(a):
     need to add new scans to all the books"): the Novig NBA Team board's slips across one game's own lines (a team's
     total with the game total, the other team's, its cover or moneyline; the first half's with the game's:
     scan.nba_shapes, every shape the data measures at r 0.30 or more), as this book's combos. Read off this book's
-    markets (nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
+    markets (BOOK.nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
     two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
 
     A leg is priced by game_lines.price, as on the Novig board: Novig's book on the same line, else the prediction
@@ -1213,7 +1225,7 @@ def nbagame_candidates(a):
     import game_lines
     import pinnacle
     T = json.load(open(scan.NBA_LINES))
-    games = nba_game_rows(a)
+    games = BOOK.nba_game_rows(a)
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
     nvg = game_lines.novig_games(items)
     ex = game_lines.exchanges(a.before) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
@@ -1333,7 +1345,7 @@ def nfltri_candidates(a):
     S, vol, games = json.load(open(scan.STACK_DATA)), nfl_vol(d), nfl_games(a)
     teams = {}
     for p, info, legs in people:
-        if nfl_on_team(p, info):   # a player who has moved has no quarterback or side of the spread here
+        if BOOK.nfl_on_team(p, info):   # a player who has moved has no quarterback or side of the spread here
             teams.setdefault((info["game"], p.get("team_abbr")), []).append((p, info, legs))
     lifts = {}
 
@@ -1464,7 +1476,7 @@ def dd_tens(p, info, rows, a):
         k = next((k for k in info["stats"].get(s, []) if k["line"] == 9.5), None)
         nv = next((r for r in rows.get(s, []) if r["line"] == 9.5), None)
         b = scan.two_books(nv, k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"), who=k.get("who"),
-                           kname=k.get("book") or BOOK_OF_EV, sport=k.get("sport")) if k else None
+                           kname=k.get("book") or BOOK.book_of_ev, sport=k.get("sport")) if k else None
         if b:
             parts[s], how[s] = b[0], "book"
     return {s: round(x, 4) for s, x in price.dd_tens(p, parts, how).items()}
@@ -1494,7 +1506,7 @@ def dd_setup(d, by, p, info, rows, legs, opts, a):
             raw[s] = round(o["p"], 4)
     mkt = legs["dd"]["p"]
     p_dd, tens, note = price.dd_reconcile(mkt, raw, rfun)
-    # a double-double read off the other exchange (DD_OTHER): this board's 10+ markets are not Kalshi's, so a
+    # a double-double read off the other exchange (BOOK.dd_other): this board's 10+ markets are not Kalshi's, so a
     # refresh (held_again) has none of them to read on Kalshi and keeps the pass's 10+ chances
     other = bool(legs["dd"].get("other"))
     return {"pair": pair, "rfun": rfun, "nmean": nmean, "tens_raw": raw, "tens": {s: round(x, 4) for s, x in tens.items()},
@@ -1547,7 +1559,7 @@ def same_bet(c, p_dd, ddx):
 
 
 def dd_elsewhere(there, info, rows, a, other=True):
-    """His double-double off the other exchange (DD_OTHER: Kalshi's, for the Polymarket board), as the Kalshi
+    """His double-double off the other exchange (BOOK.dd_other: Kalshi's, for the Polymarket board), as the Kalshi
     board reads its own: the tighter of Novig's double-double book and Kalshi's (pick_leg). It is not a leg of
     any slip here, only what his 10+ lines are held to, so it is read from DD_OTHER_MIN, not --lo (15%): Edey's
     on 12-5 was 13%. other=False: the Kalshi board's own market, under --lo (there is info). None where his
@@ -1703,7 +1715,7 @@ def nba_unders(rows, a):
         return []
     out = []
     for c in rows:
-        if not nba_builds.under_ok(c, BOOK_OF_EV):
+        if not nba_builds.under_ok(c, BOOK.book_of_ev):
             continue
         legs = [nba_under_leg(L) for L in c["legs"]]
         if not all(legs):
@@ -1748,12 +1760,12 @@ def candidates(a):
     key = {novig.norm(n): p for n, p in by.items()}
     nest = a.league == "nba" and getattr(a, "nest", True)   # points with PRA: the Kalshi NBA (pairs) board only
     ddm = a.league in ("nba", "nbatri") and getattr(a, "dd", True)   # double-doubles: two legs on the NBA board, three on the 3-Leg board
-    board = kalshi_props(a.before, dict(SERIES, **(NEST_SERIES if nest else {}), **(DD_SERIES if ddm else {})))
+    board = BOOK.kalshi_props(a.before, dict(SERIES, **(NEST_SERIES if nest else {}), **(DD_SERIES if ddm else {})))
     markets = novig.fetch("NBA", scan.STATS + (tuple(NEST_SERIES.values()) if nest else ()) + (("dd",) if ddm else ()))
     dd_other = {}
-    if ddm and DD_OTHER:
+    if ddm and BOOK.dd_other:
         try:
-            dd_other = DD_OTHER(a.before) or {}
+            dd_other = BOOK.dd_other(a.before) or {}
         except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi unread: the 10+ lines are priced off their own books, as before 12-5
             print(f"Kalshi's double-double markets were not read ({e})", file=sys.stderr)
     nested, dds = [], []
@@ -2012,7 +2024,7 @@ def candidates(a):
         # Passer + scorer (nba_builds "feed"; Max, 12-7: "Yes. Build"): his assists Over with the points Over of a
         # teammate he feeds 1.5+ assists a game, at the pairing's r (nba_builds.feed_pairs). Kalshi's board only: not
         # built on Polymarket yet (nba_builds.CANT), whose pass runs this same builder.
-        if a.league == "nba" and BOOK_OF_EV == "kalshi":
+        if a.league == "nba" and BOOK.book_of_ev == "kalshi":
             out += feed_rows(ps, nba_builds.feed_pairs())
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;
     # then the rest), and after all of those the slips on the other milestones, so a cut at --max drops those.
@@ -2048,13 +2060,13 @@ def candidates(a):
     return out + (nested[:nmax] if nmax else nested) + (dds[:dmax] if dmax else dds), d
 
 
-# The other exchange's steals and blocks books, for a board whose own are wide: None here; scan_polymarket.py sets
-# it to a read of Kalshi's (before -> kalshi_props' shape). 12-1, mid-morning: Polymarket's listings showed 47
+# The other exchange's steals and blocks books, for a board whose own are wide (BOOK.stock_other): None here; Polymarket's
+# book has a read of Kalshi's (before -> kalshi_props' shape). 12-1, mid-morning: Polymarket's listings showed 47
 # steals and blocks milestones inside 5c, and with the orders under 10 shares left out (scan_polymarket.book)
 # 1 of the first 25 was; Kalshi had 72.
 STOCK_OTHER = None
-# The double-double's market for a board that lists none of its own: None here; scan_polymarket.py sets it to a
-# read of Kalshi's KXNBA2D (before -> kalshi_props' shape). Max, 12-5, after Edey's "10+ PTS · 10+ REB" on the
+# The double-double's market for a board that lists none of its own (BOOK.dd_other): None here; Polymarket's book has
+# a read of Kalshi's KXNBA2D (before -> kalshi_props' shape). Max, 12-5, after Edey's "10+ PTS · 10+ REB" on the
 # Polymarket board at fair +567 (+23.6%) with Kalshi's double-double at 13 / 14: hold the Polymarket board's 10+
 # lines to it, as the Kalshi board holds its own (dd_reconcile). Only that: no double-double slip is built from it.
 DD_OTHER = None
@@ -2082,15 +2094,15 @@ def stock_candidates(a):
     stl_pts, blk_reb, stk_ast ...; +0.03 to +0.22), so the legs are close to unrelated: a slip is
     asked at --stock-r (0.15) or better, each player's --per (2) best by lift over unrelated legs,
     one slip a pair of stats. Steals + blocks is never asked with steals or with blocks.
-    On Polymarket (STOCK_OTHER) a stock milestone with no tight book of its own takes Kalshi's
+    On Polymarket (BOOK.stock_other) a stock milestone with no tight book of its own takes Kalshi's
     on the same line, held inside Polymarket's own bid and ask (scan.inside); its src says so."""
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
-    board = kalshi_props(a.before, dict(SERIES, KXNBAPRA="pra", **STOCK_SERIES))
+    board = BOOK.kalshi_props(a.before, dict(SERIES, KXNBAPRA="pra", **STOCK_SERIES))
     markets = novig.fetch("NBA", scan.STATS + ("pra",) + price.STOCKS)
     SEEN.update(kalshi=len(board), known=sum(1 for nm in board if nm in key), novig=len(markets))
     try:
-        other = STOCK_OTHER(a.before) if STOCK_OTHER else {}
+        other = BOOK.stock_other(a.before) if BOOK.stock_other else {}
     except (SystemExit, Exception) as e:  # noqa: BLE001  the other exchange unread: this one's own books alone
         print(f"The other exchange's steals and blocks books were not read ({e})", file=sys.stderr)
         other = {}
@@ -2115,9 +2127,9 @@ def stock_candidates(a):
             nv = {r["line"]: r for r in rows.get(stat, [])}
             for k in info["stats"].get(stat, []):
                 b = scan.two_books(nv.get(k["line"]), k["bid"], k["ask"], a.max_spread, a.kalshi_spread, k.get("size"),
-                                   kname=k.get("book") or BOOK_OF_EV, sport="nba")
+                                   kname=k.get("book") or BOOK.book_of_ev, sport="nba")
                 o = None if b else next((x for x in there.get("stats", {}).get(stat, []) if x["line"] == k["line"]), None)
-                if o:   # Kalshi's (STOCK_OTHER)
+                if o:   # Kalshi's (BOOK.stock_other)
                     b = scan.two_books(nv.get(k["line"]), o["bid"], o["ask"], a.max_spread, a.kalshi_spread, o.get("size"),
                                        kname=o.get("book") or "kalshi", sport="nba")
                     if b:
@@ -2298,7 +2310,7 @@ def cbb_candidates(a):
     same lines; a game Novig doesn't list, or whose teams can't be matched
     (cbb_pairs), is left out (Kalshi's own college books are 8 to 10 cents wide)."""
     shapes = json.load(open(scan.CBB_LINES))
-    games = cbb_games(a)
+    games = BOOK.cbb_games(a)
     nv, fv_at = {}, time.time()   # fv_at: when the fair values were read, here; kept on each row (place holds a bet to HELD_S of it)
     for m in novig.catalog({"league": "NCAAB", "marketType": "SPREAD,TOTAL", "eventStatus": "OPEN_PREGAME"}):
         t = scan.two_way(m)
@@ -2410,7 +2422,7 @@ def cfb_candidates(a, sport="cfb"):
     by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name.
     sport "cbb": the Novig CBB board's slips instead, the same way (scan_prophetx.py's ProphetX CBB board; Max, 12-5:
     "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates."""
-    games = cfb_games(a)
+    games = BOOK.cfb_games(a)
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):
@@ -2526,7 +2538,7 @@ def nhl_candidates(a):
     names = {}
     for k, sk in M["skaters"].items():
         names.setdefault(novig.norm(sk["name"]), []).append(k)
-    board = kalshi_props(a.before, NHL_SERIES)
+    board = BOOK.kalshi_props(a.before, NHL_SERIES)
     try:
         markets = novig.fetch("NHL", tuple(NHL_SERIES.values()))
     except (SystemExit, Exception) as e:  # noqa: BLE001  Kalshi's own books still price the legs
@@ -2554,7 +2566,7 @@ def nhl_candidates(a):
             games.setdefault(info["game"], []).append((keys[0], code, legs, info["starts"]))
     out, SEEN_NHL = [], {"pairs": 0, "apart": 0, "split": 0, "weak": 0}
     for game, sk in games.items():
-        sides = nhl_kalshi_teams(game, [x[1] for x in sk])
+        sides = BOOK.nhl_kalshi_teams(game, [x[1] for x in sk])
         for i, (ka, ca, la_, starts) in enumerate(sk):
             for kb, cb, lb_, _ in sk[i + 1:]:
                 if not sides or ca.startswith(sides[0]) != cb.startswith(sides[0]):
@@ -2642,7 +2654,7 @@ def nhl_games(a):
     --max-spread, Kalshi's own inside --kalshi-spread, the tighter (their average within a cent); a No leg is
     the No's own fair value. {Kalshi's game code: {"starts", "teams", kind: [row with p, q, width, src, nv]}}.
     Kalshi's team codes are the data's; Novig's go through scan.NHL_TEAM (NJD, LAK...)."""
-    games = nfl_game_rows(a, NHL_LINE_SERIES, {})
+    games = BOOK.nfl_game_rows(a, NHL_LINE_SERIES, {})
     nv = {}
     for m in novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NHL_LINE_NOVIG)}):
         o, kind = m.get("outcomes") or [], NHL_LINE_NOVIG[m["marketType"]]
@@ -2739,7 +2751,7 @@ def nhlline_candidates(a):
     d = json.load(open(scan.NHL_DATA))
     find = scan.nhl_find(d)
     games = nhl_games(a)
-    board = NHL_READ.get("board") or kalshi_props(a.before, NHL_SERIES)
+    board = NHL_READ.get("board") or BOOK.kalshi_props(a.before, NHL_SERIES)
     markets = NHL_READ.get("markets")
     if markets is None:
         try:
@@ -2846,10 +2858,10 @@ def nbaline_candidates(a):
     T = json.load(open(scan.NBA_LINES))
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
-    # This book's game lines (nba_game_rows: Kalshi's here, Polymarket's in scan_polymarket.py): {game code: {"starts",
+    # This book's game lines (BOOK.nba_game_rows: Kalshi's here, Polymarket's in scan_polymarket.py): {game code: {"starts",
     # kind: [row]}}, in this board's names for the kinds (a game total is "tot"; a moneyline is not a leg here).
     games = {}
-    for code, g in nba_game_rows(a).items():
+    for code, g in BOOK.nba_game_rows(a).items():
         games[code] = {k: v for k, v in g.items() if k != "win"}
         for k, kk in (("over", "tot"), ("h1over", "h1tot")):
             if k in g:
@@ -2928,7 +2940,7 @@ def nbaline_candidates(a):
                 opts.append(L)
         return min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if opts else None
 
-    board = kalshi_props(a.before, LINE_STATS)
+    board = BOOK.kalshi_props(a.before, LINE_STATS)
     markets = novig.fetch("NBA", scan.NBA_TEAM_STATS)
     # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total with
     # best players", each team's best by tonight's points line): his points or PRA with his team's spread (the top
@@ -2937,7 +2949,7 @@ def nbaline_candidates(a):
     seen = []
     for nm, info in board.items():
         p, g = key.get(nm), games.get(info["game"])
-        info = dict(info, team=PROP_TEAM(info["team"]))
+        info = dict(info, team=BOOK.prop_team(info["team"]))
         if not p or not g or "fav" not in g or info["team"] not in g["teams"] or len(g["teams"]) != 2:
             continue
         season = (p.get("by_season") or {}).get(str(p.get("latest_season"))) or {}
@@ -3358,7 +3370,7 @@ SPEED_DAYS = 3        # a note older than this is not used
 
 def _speed_file():
     d = os.path.dirname(_combo_file())
-    return os.path.join(d, f"{BOOK_OF_EV}_speed.{ACCOUNT}.json" if ACCOUNT else f"{BOOK_OF_EV}_speed.json")
+    return os.path.join(d, f"{BOOK.book_of_ev}_speed.{ACCOUNT}.json" if ACCOUNT else f"{BOOK.book_of_ev}_speed.json")
 
 
 def shard_speed():
@@ -4796,7 +4808,7 @@ def main():
                          f"({SEEN['known']} of them in the data), and Novig lists {SEEN['novig']} NBA prop markets.")
     cands, boards = shard_take(a, cands, boards or [(None, cands)])
     if a.league in ONE_BOARD:   # after the split: each key spends its own allowance on its own games
-        cands = nba_queue(a, cands, BOOK_OF_EV, emit)
+        cands = nba_queue(a, cands, BOOK.book_of_ev, emit)
         boards = [(None, cands)]
     for board, cs in boards:
         emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board or "kalshi" + a.league,
@@ -4969,7 +4981,7 @@ def main():
             continue
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     if a.league in ONE_BOARD:
-        nba_builds.save_ev(BOOK_OF_EV, rows)   # what each priced slip paid, for the next scan's queue
+        nba_builds.save_ev(BOOK.book_of_ev, rows)   # what each priced slip paid, for the next scan's queue
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "waited_429": round(WAITED[0], 1), "novig": NV, "at": time.time()})
     if not a.json:
         rows.sort(key=lambda c: -c["ev"])

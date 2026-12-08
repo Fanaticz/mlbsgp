@@ -99,6 +99,7 @@ sys.path.insert(0, HERE)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
+from book import Book  # noqa: E402  Polymarket's hooks for the shared builders (book.py, K.use)
 import book_util  # noqa: E402  the book-neutral helpers (cut_long, is_line)
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
 from scan_kalshi import novig, scan, sgp  # noqa: E402
@@ -1859,14 +1860,6 @@ def main():
         if (lg, stk) not in memo:
             memo[(lg, stk)] = poly_props(before, league=lg, stocks=stk)
         return json.loads(json.dumps(memo[(lg, stk)]))
-    # scan_kalshi's boards read Polymarket's markets for Kalshi's
-    K.kalshi_props, K.nfl_game_rows, K.cbb_games, K.cfb_games = props, nfl_line_rows, cbb_rows, cfb_rows
-    # the NBA game-line board (K.nbagame_candidates) on Polymarket's NBA game markets
-    K.nba_game_rows = lambda a_: nfl_line_rows(a_, league="nba")
-    # NFL first quarter + first touchdown (K.nflq1_candidates) on Polymarket's markets, each leg read off Kalshi's too
-    K.nfl_q1_rows, K.nfl_q1_other, K.NFL_Q1_BOOKS = poly_q1_rows, K.kalshi_q1_rows, ("polymarket", "kalshi")
-    # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)
-    K.STOCK_OTHER = lambda before: kalshi_props(before, K.STOCK_SERIES)
     # Polymarket's double-double markets are not read here, so a player's 10+ points, rebounds and assists lines are
     # held to Kalshi's double-double (public, no key), as the Kalshi board holds them to its own (Max, 12-5: Edey's
     # "10+ PTS · 10+ REB" at fair +567 with Kalshi's double-double at 13 / 14). Read once a scan.
@@ -1876,10 +1869,21 @@ def main():
         if before not in dd_memo:
             dd_memo[before] = kalshi_props(before, K.DD_SERIES)
         return dd_memo[before]
-    K.DD_OTHER = dd_other
-    # The best players' builds read Polymarket's game lines (above), whose team codes are the line key's
-    K.PROP_TEAM = lambda t: NBA_CODE.get(t, t)
-    K.BOOK_OF_EV = "polymarket"   # its own record of what each slip paid (nba_builds.save_ev)
+    # scan_kalshi's boards read Polymarket's markets for Kalshi's: Polymarket's book for the shared builders (book.Book;
+    # what each hook is: book.HOOKS). Every hook not named here is Kalshi's own.
+    K.use(Book(
+        "polymarket",
+        kalshi_props=props, nfl_game_rows=nfl_line_rows, cbb_games=cbb_rows, cfb_games=cfb_rows,
+        # the NBA game-line board (K.nbagame_candidates) on Polymarket's NBA game markets
+        nba_game_rows=lambda a_: nfl_line_rows(a_, league="nba"),
+        # NFL first quarter + first touchdown (K.nflq1_candidates) on Polymarket's markets, each leg read off Kalshi's too
+        nfl_q1_rows=poly_q1_rows, nfl_q1_other=K.kalshi_q1_rows, nfl_q1_books=("polymarket", "kalshi"),
+        # Steals + Blocks: a milestone with no tight book here takes Kalshi's on the same line (public, no key)
+        stock_other=lambda before: kalshi_props(before, K.STOCK_SERIES),
+        dd_other=dd_other,
+        # The best players' builds read Polymarket's game lines (above), whose team codes are the line key's
+        prop_team=lambda t: NBA_CODE.get(t, t),
+        book_of_ev="polymarket"))   # its own record of what each slip paid (nba_builds.save_ev)
     one = a.league in K.ONE_BOARD
     build = {"nfl": K.nfl_candidates, "nflline": K.nflline_candidates, "nfltri": K.nfltri_candidates, "nflq1": K.nflq1_candidates, "cbb": K.cbb_candidates, "cfb": K.cfb_candidates,
              "nbastk": K.stock_candidates, "nbagame": K.nbagame_candidates, "nbaline": K.nbaline_candidates}
@@ -1941,7 +1945,7 @@ def main():
                          f"({K.SEEN['known']} of them in the data), and Novig lists {K.SEEN['novig']} NBA prop markets.")
     cands, boards = K.shard_take(a, cands, boards or [(None, cands)])   # --shard i/n: this pass's share of the games (the Kalshi group's Polymarket keys)
     if one:   # after the split: each key spends its own allowance on its own games
-        cands = K.nba_queue(a, cands, K.BOOK_OF_EV, emit)
+        cands = K.nba_queue(a, cands, K.BOOK.book_of_ev, emit)
         boards = [(None, cands)]
     for board, cs in boards:
         emit(dict({"type": "start", "total": len(cs), "players": len({c["id"] for c in cs}), "league": board or "kalshipoly" + a.league,
@@ -1994,7 +1998,7 @@ def main():
     ask_s = time.time() - t_ask
     K.shard_speed_note(len(cands), ask_s)   # how fast this key asked, for the next split (scan_kalshi.shard_take)
     if one:
-        nba_builds.save_ev(K.BOOK_OF_EV, rows)   # what each priced slip paid, for the next scan's queue
+        nba_builds.save_ev(K.BOOK.book_of_ev, rows)   # what each priced slip paid, for the next scan's queue
     for board, cs in boards if group and not one else ():
         emit({"type": "done", "board": board, "quoted": len(cs), "seconds": time.time() - t0, "at": time.time()})
     emit({"type": "done", "quoted": len(cands), "priced": len(rows), "seconds": time.time() - t0, "ask_seconds": round(ask_s), "at": time.time()})

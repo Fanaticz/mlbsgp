@@ -91,6 +91,7 @@ import novig  # noqa: E402
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import nba_builds  # noqa: E402  which builds take Unders (UNDER_BUILDS, under_ok)
+from book import Book  # noqa: E402  ProphetX's hooks for the shared builders (book.py, px_book)
 import book_util  # noqa: E402  the book-neutral helpers (cut_long, is_line, the combined-stat r)
 import scan_kalshi as kal  # noqa: E402  pick_leg, kalshi_props, the builders; nothing of Kalshi's is asked
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
@@ -426,12 +427,29 @@ def px_nhl_teams(game, codes):
 NHL_MATE_RULES = ("nhl_two", "line_share", "mate_games", "mate_r", "nhl_own", "per_pair", "nhl_max_fair")
 
 
+def px_book(board):
+    """ProphetX's book for scan_kalshi's builders (book.Book; what each hook is: book.HOOKS): ProphetX's markets for
+    the hooks the board's builders read, Kalshi's own for every other one, book_of_ev included (a milestone with no
+    "book" of its own is weighed as Kalshi's on ProphetX's pass, as it always was). Each board's entry puts it in use
+    (kal.use) before it calls the builders: nhl (nhl_candidates), nfl (nfl_candidates, every NFL kind), nba (the game
+    lines, game_candidates; the NBA prop slips are built here, in candidates), cfb or cbb (cfb_candidates)."""
+    if board == "nhl":
+        return Book("prophetx", kalshi_props=px_nhl_props, nhl_kalshi_teams=px_nhl_teams)
+    if board == "nfl":
+        return Book("prophetx", kalshi_props=px_nfl_props, nfl_game_rows=px_nfl_games, nfl_on_team=px_on_team)
+    if board == "nba":
+        return Book("prophetx", nba_game_rows=px_nba_games)
+    if board in ("cfb", "cbb"):
+        return Book("prophetx", cfb_games=px_cbb_games if board == "cbb" else px_cfb_games)
+    raise ValueError(f"px_book: no ProphetX book for {board!r}")
+
+
 def nhl_candidates(a):
     """The Kalshi NHL board's slips (scan_kalshi.nhl_candidates) read off ProphetX's NHL markets in place of
     Kalshi's: each leg priced off Novig's book on the same line and Kalshi's and Polymarket's off their live feeds
     (scan.two_books; ProphetX's own never prices a leg since 12-5). ([slip], the data)."""
     import argparse as ap_
-    kal.kalshi_props, kal.nhl_kalshi_teams = px_nhl_props, px_nhl_teams
+    kal.use(px_book("nhl"))
     # The teammates' rules are rules.py's for ProphetX NHL (they were Kalshi's defaults, written out here)
     b = ap_.Namespace(league="nhl", before=a.before, max_spread=a.max_spread, kalshi_spread=a.px_spread, lo=a.lo, hi=a.hi,
                       **{k: rules.get("prophetx", "nhl", k) for k in NHL_MATE_RULES}, per=3,
@@ -636,7 +654,7 @@ def nfl_candidates(a):
     Polymarket's off their live feeds (scan.two_books; ProphetX's own never prices one since 12-5), on the line
     beside Novig's main line. ([slip], the NFL data)."""
     import argparse as ap_
-    kal.kalshi_props, kal.nfl_game_rows, kal.nfl_on_team = px_nfl_props, px_nfl_games, px_on_team
+    kal.use(px_book("nfl"))
     build = {"nfl": kal.nfl_candidates, "nflline": kal.nflline_candidates, "nfltri": kal.nfltri_candidates}
     kinds = NFL_KINDS if a.league in ("nfl", "nflall") else (a.league,)
     out, d = [], None
@@ -1019,7 +1037,7 @@ def game_candidates(a, cap=None):
     first half's, read off its public market data (px_nba_games). ProphetX listed no NBA team totals on 12-4, so the
     slips here are the ones across its spreads, totals and moneylines. Asked after the board's prop slips."""
     import argparse as ap_
-    kal.nba_game_rows = px_nba_games
+    kal.use(px_book("nba"))
     b = ap_.Namespace(before=a.before, max_spread=a.max_spread, max=cap or GAME_MAX)   # cap: a refresh looks past the pass's cut
     try:
         cs, _ = kal.nbagame_candidates(b)
@@ -1076,7 +1094,7 @@ def cfb_candidates(a, sport="cfb"):
     on ProphetX's lines, each leg its side's line id (px_leg). sport "cbb": the Novig CBB board's, on ProphetX's
     college basketball games (px_cbb_games)."""
     import argparse as ap_
-    kal.cfb_games = px_cbb_games if sport == "cbb" else px_cfb_games
+    kal.use(px_book(sport))
     b = ap_.Namespace(before=a.before, max_spread=a.max_spread, max=a.max or 0)
     cs, d = kal.cfb_candidates(b, sport)
     out = []

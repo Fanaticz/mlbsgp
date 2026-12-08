@@ -2,7 +2,7 @@
 parsing and time, with no book's API and nothing a scanner sets at run time. The first step of splitting
 scan_kalshi.py, so the scanners read as one engine (12-8). Each was moved here from scan_kalshi.py as it was, body
 and all; scan_kalshi imports every one back, so scan_kalshi.<name> (K.<name>, kal.<name>) still works everywhere.
-Nothing here reads a scan_kalshi global that Polymarket or ProphetX overwrite (kalshi_props, BOOK_OF_EV, ...)."""
+Nothing here reads a hook Polymarket's or ProphetX's book replaces (book.HOOKS: kalshi_props, book_of_ev, ...)."""
 import math
 import os
 import sys
