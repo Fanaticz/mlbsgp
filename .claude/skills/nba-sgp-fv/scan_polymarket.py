@@ -994,7 +994,7 @@ def reprice(c, a):
     if a.league != "nba" or c.get("kind") == "game":   # an NBA game-line slip's legs are game lines, read as the NFL's are (Yes or sold)
         # a college leg: Novig's book on it read again, as on Kalshi and the Novig board (K.college_again), then checked
         why = (K.college_again(c, a) or poly_check(c)) if a.league in COLLEGE else reprice_nfl(c, a)
-        return why or rejoin(c)
+        return why or rejoin(c, old)   # old: a forced NFL three-leg slip is moved from its legs before the read
     d, by = sgp.load()
     key = {novig.norm(n): p for n, p in by.items()}
     more = tuple(s for s in ("pra",) + K.price.STOCKS if any(L["stat"] == s for L in c["legs"]))

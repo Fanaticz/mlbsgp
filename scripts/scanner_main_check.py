@@ -72,7 +72,7 @@ SKILL = B.SKILL
 NOW = B.NOW
 SCRIPT = {"novig": "scan.py", "kalshi": "scan_kalshi.py", "polymarket": "scan_polymarket.py", "prophetx": "scan_prophetx.py"}
 # Every time box out of reach (minutes), for the ordinary cases: every slip is asked
-NO_BOX = {"NOVIG_NFL_PASS_MIN": "100000", "POLY_PASS_MIN": "100000", "PX_NBA_PASS_MIN": "100000", "PX_NFL_PASS_MIN": "100000",
+NO_BOX = {"NOVIG_NFL_PASS_MIN": "100000", "NOVIG_NHL_PASS_MIN": "100000", "POLY_PASS_MIN": "100000", "PX_NBA_PASS_MIN": "100000", "PX_NFL_PASS_MIN": "100000",
           "PX_NHL_PASS_MIN": "100000", "PX_SOCCER_PASS_MIN": "100000"}
 NBA_START_MS = B.NBA_START
 CHILD_TIMEOUT_S = 240
@@ -174,6 +174,7 @@ def cases(skill):
          "whole": "polymarket:kalshipolynbaall"},
         # The budgets: a time box reached, Kalshi's new combos a pass
         {"name": "novig:nfl box", "book": "novig", "args": ["--json", "--league", "nfl"], "box": {"NOVIG_NFL_PASS_MIN": "0.2"}},
+        {"name": "novig:nhl box", "book": "novig", "args": ["--json", "--league", "nhl"], "box": {"NOVIG_NHL_PASS_MIN": "0.05"}},
         {"name": "polymarket:polynbaall box", "book": "polymarket", "args": ["--json", "--league", "polynbaall"], "box": {"POLY_PASS_MIN": "0.5"}},
         {"name": "polymarket:polynflall box", "book": "polymarket", "args": ["--json", "--league", "polynflall"], "box": {"POLY_PASS_MIN": "0.5"}},
         {"name": "prophetx:nba box", "book": "prophetx", "args": ["--json"], "box": {"PX_NBA_PASS_MIN": "0.5"}},

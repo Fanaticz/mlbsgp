@@ -73,7 +73,7 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `COMPARE_MAX_AGE_H` (3): Compare does not show a price older than this many hours.
 - How much each book asks a pass (12-8; `rules.BUDGETS`, each an environment variable of the same name): no board
   has a count of slips; every slip is ranked one way (`book_util.rank_slips`) and asked until the book's budget is spent.
-  `NOVIG_NFL_PASS_MIN` (25): Novig's NFL pass time box (its other boards ask everything). `KALSHI_NEW_A_DAY` (700) and
+  `NOVIG_NFL_PASS_MIN` (25), `NOVIG_NHL_PASS_MIN` (15): Novig's NFL and NHL pass time boxes (its other boards ask everything). `KALSHI_NEW_A_DAY` (700) and
   `KALSHI_NEW_A_PASS` (1,000): Kalshi's new combos a key in any 24 hours and in one pass (known combos are re-asked
   free; `KALSHI_WEEK_CAP` 5,000 in 7 days, less 300 on an Auto-scan pass). `POLY_PASS_MIN` (15): a Polymarket pass's
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),

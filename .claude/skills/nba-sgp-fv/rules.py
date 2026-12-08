@@ -107,9 +107,12 @@ RULES = {
         "q1_hi": 0.70,
         "q1_max_r": 0.90,    # two legs whose r is over this are the same bet twice: not asked (builds.NFL_Q1_MAX_R)
         # NFL three legs (builds.nfl_three, every book's)
-        "tri_forced": 1,     # 1: a three-leg slip where one leg decides another (1+ reception with his yards, as many completions
-                             # as attempts: builds.nfl_forced) is not asked; 0: it is. 1 on every book since 12-8 (Novig's NFL
-                             # board was 0): a slip where one leg decides another is priced as if it didn't, so it is not sound
+        "tri_forced": 0,     # a three-leg slip where one leg decides another (1+ reception with his yards, as many completions
+                             # as attempts: builds.nfl_forced): 1, not asked; 0, asked, marked forced and priced as the legs
+                             # that matter (the other two at their pair r, never above the least likely leg), as the NBA's
+                             # threes_forced. 0 on every book since 12-8 (Max, asked if the NFL should match the NBA: "yes").
+                             # Earlier that day it was 1 everywhere: such a slip was then priced as three legs, as if none
+                             # decided another (Novig's NFL board, at 0, did), which is not sound
         # NBA
         "mate_pts": 14.5,    # teammates' points: the second scorer's points line is at least this (scan.NBA_MATE_MIN; every book)
         "line_minutes": 20.0,   # a prop + game line: players at this many minutes a game or more, as the r's were measured (scan.NBA_MIN_MINUTES)
@@ -252,9 +255,13 @@ ABSENT = [
 # (Kalshi NBA 600 / 800 / 400 a pass and 1,000 new, Polymarket 120 / 80 / 300 and 100 new, ProphetX NBA 300 + 300 + 200,
 # NFL 150 / 150 / 100, NHL 60).
 BUDGETS = {
-    # Novig: no count (no weekly limit; one quote a second for the whole server, shared). Only its NFL board has a time
-    # box: a pass stops asking after this many minutes (its full board, Unders in, ran about 50).
+    # Novig: no count (no weekly limit; one quote a second for the whole server, shared). Its NFL and NHL boards have a
+    # time box: a pass stops asking after this many minutes (the full NFL board, Unders in, ran about 50) ...
     "NOVIG_NFL_PASS_MIN": 25,
+    # ... and NHL's (Max, 12-8, a Compare screenshot at 142 of 2,183 NHL slips: "That'd prob to many NHL plays for
+    # Novig"): 2,183 at one quote a second is 36 minutes, the server's one quote budget held the whole time. 15 minutes
+    # is about 900, best first.
+    "NOVIG_NHL_PASS_MIN": 15,
     # Kalshi: every slip whose combo the key has made (kept 4 days: scan_kalshi.combos) is asked again, free. New combos
     # (5,000 a key in any 7 days) are paced: at most this many in any 24 hours a key (5,000 / 7 is 714) ...
     "KALSHI_NEW_A_DAY": 700,

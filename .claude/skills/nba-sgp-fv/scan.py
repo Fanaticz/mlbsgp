@@ -1917,7 +1917,9 @@ def nfl_tri_candidates(a):
     player's own (nfl_correlations.json) for two of his props, the league-wide
     role r's (nfl_stack_correlations.json) across a QB and his receiver or
     with a game line. Each player leads his --per best by lift over unrelated
-    legs, at most two of one shape and one of each kind of game line."""
+    legs, at most two of one shape and one of each kind of game line. A slip
+    where one leg decides another (1+ reception with his yards) is marked
+    forced and priced as the other two legs (builds.nfl_three)."""
     import builds
     S, events, people, vol = nfl_slate(a, True)
     out, seen = [], set()
@@ -1931,12 +1933,15 @@ def nfl_tri_candidates(a):
                 L = {s: prop_leg(p, s, main) for s in main}
                 Q = {s: prop_leg(qb, s, qmain, who) for s in qmain} if qb and p is not qb else {}
 
-                def row(shape, line, legs, rs, fix, j, p=p, starts=starts):
-                    return {"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
-                            "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": shape, "line": line,
-                            "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(r, 3) for r in rs],
-                            "tri_fix": fix, "j": j, "forced": False, "devig_r": None,   # tri_fix: what the joint was scaled by, for the refresh
-                            "rough": max(x["width"] for x in legs) > novig.MAX_SPREAD + 1e-9}
+                def row(shape, line, legs, rs, fix, j, forced, p=p, starts=starts):
+                    c = {"key": ",".join(x["id"] for x in legs), "tier": 9, "player": p["name"], "id": p["athlete_id"],
+                         "team": p.get("team_abbr") or "", "starts": starts, "legs": legs, "kind": shape, "line": line,
+                         "label": " · ".join(x["text"] for x in legs), "r": min(rs), "rs": [round(r, 3) for r in rs],
+                         "tri_fix": fix, "j": j, "forced": forced, "devig_r": None,   # tri_fix: what the joint was scaled by, for the refresh
+                         "rough": max(x["width"] for x in legs) > novig.MAX_SPREAD + 1e-9}
+                    if forced:   # a forced slip is the other two legs: it carries no pair r's and no cut (as the NBA's)
+                        del c["rs"], c["tri_fix"]
+                    return c
                 # the one builder every book runs (builds.nfl_three)
                 out += builds.nfl_three(BOOK.name, p, L, qb, Q, lambda pl, line, way, ev=ev, team=team: line_leg(ev, pl, team, line, way),
                                         side_of(ev, team), S, vol, a, seen, row)
@@ -3586,7 +3591,8 @@ def refair(c, league, max_spread, where=None, read=None):
     if new != old:
         if c.get("forced"):
             # Threes that clear the points line by themselves: the row was priced without its points leg
-            # (candidates, triples, star_triples), and is again (book_util.forced_again, every book's rule)
+            # (candidates, triples, star_triples), and is again (book_util.forced_again, every book's rule).
+            # An NFL three-leg slip whose yards win its 1+ receptions the same way (builds.nfl_three)
             c["j"] = book_util.forced_again(c, old, new)
             if len(new) == 2 and c.get("devig_r") is not None:
                 c["devig_r"] = sgp.devig_r(c["j"], *new)
@@ -3952,22 +3958,23 @@ def scan(a, emit):
             return 0
         return 1 if novig.moved_since([L["id"] for L in c["legs"]], p[0]) is False else 0
 
-    # The NFL board's pass is time-boxed (rules.BUDGETS NOVIG_NFL_PASS_MIN, 25 minutes; Max, 12-8: "as many slips as
-    # possible on every board"): it asks in the one order every book asks in (book_util.rank_slips: last EV on Novig,
-    # else its kind's average, then lift; never-asked slips take turns across kinds) and stops at the box. Every other
-    # Novig board has no budget (no weekly limit): it asks everything, in the order below, as before.
-    boxed = a.league == "nfl"
-    box = book_util.TimeBox(rules.budget("NOVIG_NFL_PASS_MIN") * 60 if boxed else 0)
+    # The NFL and NHL boards' passes are time-boxed (rules.BUDGETS NOVIG_NFL_PASS_MIN, 25 minutes; Max, 12-8: "as many
+    # slips as possible on every board"; NOVIG_NHL_PASS_MIN, 15, Max, 12-8: 2,183 NHL slips "prob to many NHL plays
+    # for Novig"): they ask in the one order every book asks in (book_util.rank_slips: last EV on Novig, else its kind's
+    # average, then lift; never-asked slips take turns across kinds) and stop at the box. Every other Novig board has
+    # no budget (no weekly limit): it asks everything, in the order below, as before.
+    boxed = a.league in ("nfl", "nhl")
+    box = book_util.TimeBox(rules.budget(f"NOVIG_{a.league.upper()}_PASS_MIN") * 60 if boxed else 0)
     nv_seen = nba_builds.load_ev("novig") if boxed else {}
 
     def soonest(cs):
         """The last pass's best rows first (--first), in that order; then, with the live feed, slips whose legs
         have moved since they were last asked before slips whose legs have not; then the earliest game first, so
         a slate's early games are priced before they start; within a game the order the candidates came in. On the
-        time-boxed NFL board, the one ranked order (book_util.rank_slips) in place of the game's start."""
+        time-boxed NFL and NHL boards, the one ranked order (book_util.rank_slips) in place of the game's start."""
         cs = list(cs)
         if boxed:
-            at = {id(c): i for i, c in enumerate(book_util.rank_slips(cs, nv_seen, book_util.kind_of("nfl")))}
+            at = {id(c): i for i, c in enumerate(book_util.rank_slips(cs, nv_seen, book_util.kind_of(a.league)))}
             return sorted(cs, key=lambda c: (lead.get(c["key"], len(lead)), still(c), at[id(c)]))
         return sorted(cs, key=lambda c: (lead.get(c["key"], len(lead)), still(c), c.get("starts") or float("inf")))
 
@@ -4078,7 +4085,7 @@ def scan(a, emit):
         return None
 
     def one(c):
-        if box.over():   # past the NFL pass's time box: not asked, and no "miss" (the last pass's row stays)
+        if box.over():   # past the NFL or NHL pass's time box: not asked, and no "miss" (the last pass's row stays)
             with lock:
                 box.skipped += 1
             return
@@ -4170,7 +4177,7 @@ def scan(a, emit):
             kcv.notify()
         kthread.join()
     save_asked(a.league, asked_now)
-    nba_builds.save_ev("novig", rows, a.league)   # what each priced slip paid (the NFL board's next order; every board's record)
+    nba_builds.save_ev("novig", rows, a.league)   # what each priced slip paid (the NFL and NHL boards' next order; every board's record)
     if box.skipped:
         print(f"time box: {box.skipped} of {len(cands)} slips not asked ({box.seconds / 60:g} minutes a pass)", file=sys.stderr)
     emit({"type": "done", "quoted": len(cands) - box.skipped, "priced": len(rows), "seconds": time.time() - t0, "unasked": box.skipped, "at": time.time()})

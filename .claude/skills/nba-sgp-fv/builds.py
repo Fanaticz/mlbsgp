@@ -397,8 +397,10 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
     The joint is scan.tri_safe on the three, times scan.STACKLINE_FIX for a stackline. He leads every one, the most
     lift over unrelated legs first (--per n: his n best; until 12-8 three, at most two of one shape and one of each
     kind of game line); a set of three legs already asked (seen, across the pass) is not asked again: the same slip
-    twice. rules.py's tri_forced (1 on every book since 12-8): a slip where one leg decides another (nfl_forced) is not
-    asked. row(shape, kind of line, legs, pair r's, the fix, the joint)."""
+    twice. A slip where one leg is true whenever another is (nfl_forced: 1+ reception with his yards, attempts with as
+    many completions) is two legs, not three: rules.py's tri_forced 1, not asked; 0 (every book since 12-8, as the
+    NBA's threes_forced), asked and priced as the other two legs at their pair r, never above the least likely leg.
+    row(shape, kind of line, legs, pair r's, the fix, the joint, forced)."""
     lift = {}
 
     def pair_lift(r, la, lb):
@@ -453,24 +455,31 @@ def nfl_three(book, p, L, qb, Q, line_leg, side, S, vol, a, seen, row):
     def rough(c):
         (la, lb, lc), (rab, rac, rbc) = c[2], c[3]
         return pair_lift(rab, la, lb) * pair_lift(rac, la, lc) * pair_lift(rbc, lb, lc)
-    forced = rules.get(book, "nfl", "tri_forced")
+    drop = rules.get(book, "nfl", "tri_forced")
     out, n = [], 0
     for shape, line, ls, rs in sorted(mine, key=lambda c: -rough(c)):
         ids = frozenset((x["id"], x.get("yes", x["side"])) for x in ls)
         if (a.per and n >= a.per) or ids in seen or len(ids) < 3:
             continue
-        if forced and (nfl_forced([x for x in ls if x["stat"] in L and x in L.values()]) or nfl_forced([x for x in ls if x not in L.values()])):
+        # the leg another of the same player's decides (his own legs, then his quarterback's): the slip is the other two
+        gone = nfl_forced([x for x in ls if x["stat"] in L and x in L.values()]) or nfl_forced([x for x in ls if x not in L.values()])
+        if gone and drop:
             continue
         fix = scan.STACKLINE_FIX if shape == "stackline" else 1.0
         try:
-            j = scan.tri_safe([x["p"] for x in ls], rs) * fix
+            if gone:   # legs (a, b, c), pair r's (ab, ac, bc): without a the pair is bc, without b ac, without c ab
+                i = next(n_ for n_, x in enumerate(ls) if x is gone)
+                la, lb = [x for x in ls if x is not gone]
+                j = min(sgp.joint(rs[2 - i], la["p"], lb["p"]), min(x["p"] for x in ls))
+            else:
+                j = scan.tri_safe([x["p"] for x in ls], rs) * fix
         except (ValueError, ZeroDivisionError, OverflowError):
             continue
         if not 0 < j < 1:
             continue
         seen.add(ids)
         n += 1
-        out.append(row(shape, line, ls, rs, fix, j))
+        out.append(row(shape, line, ls, rs, fix, j, bool(gone)))
     return out
 
 
@@ -1133,12 +1142,17 @@ def nbagame_candidates(a):
 
 
 def nfl_forced(ls):
-    """One leg of the slip decides another of the same player's: a catch under his first with
-    his yards (any yards is a catch), or as many completions as attempts."""
-    at = {L["stat"]: L["line"] for L in ls}
-    if "rec" in at and at["rec"] < 1 and ("yds" in at or "rry" in at):
-        return True
-    return "att" in at and "cmp" in at and at["att"] <= at["cmp"]
+    """The leg of one player's Overs that another of them decides (true whenever the other is), or None: his 1+
+    receptions with his receiving yards (any yards is a catch), his pass attempts with as many completions or more
+    (completions are attempts). The pairs are book_util.IMPLIED's, where every book's refresh finds the leg again.
+    Not 1+ receptions with rush + rec yards (until 12-8 it was): a back wins those on the ground with no catch, so
+    the three legs are priced as three."""
+    at = {L["stat"]: L for L in ls}
+    if "rec" in at and "yds" in at and at["rec"]["line"] < 1:
+        return at["rec"]
+    if "att" in at and "cmp" in at and at["att"]["line"] <= at["cmp"]["line"]:
+        return at["att"]
+    return None
 
 
 def nfltri_candidates(a):
@@ -1155,7 +1169,8 @@ def nfltri_candidates(a):
     (nfl_line_leg). Pair r's: the player's own for two of his props, the league-wide role r's
     across a QB and his receiver or with a game line. The joint is scan.tri_safe on the three,
     times scan.STACKLINE_FIX for a stackline. Each player leads his --per (3) best by lift over
-    unrelated legs, at most two of one shape and one of each kind of game line. No Unders on props."""
+    unrelated legs, at most two of one shape and one of each kind of game line. No Unders on props.
+    A slip where one leg decides another (nfl_forced) is marked forced and priced as the other two (nfl_three)."""
     people, d = nfl_legs(a)
     S, vol, games = json.load(open(scan.STACK_DATA)), nfl_vol(d), nfl_games(a)
     teams = {}
@@ -1181,13 +1196,15 @@ def nfltri_candidates(a):
             if g:
                 info["starts"] = g["starts"]
 
-            def row(shape, line, ls, rs, fix, j, p=p, info=info):
+            def row(shape, line, ls, rs, fix, j, forced, p=p, info=info):
                 c = {"key": ",".join(x["id"] + ("" if x["yes"] else ":n") for x in ls), "tier": 4, "player": p["name"],
                      "id": p.get("athlete_id") or p.get("id") or novig.norm(p["name"]), "team": p.get("team_abbr") or info["team"],
                      "starts": info["starts"], "legs": [dict(x) for x in ls], "kind": shape, "label": " · ".join(x["text"] for x in ls),
-                     "r": min(rs), "rs": [round(r, 3) for r in rs], "tri_fix": fix, "j": j, "forced": False, "devig_r": None,
+                     "r": min(rs), "rs": [round(r, 3) for r in rs], "tri_fix": fix, "j": j, "forced": forced, "devig_r": None,
                      "book": "kalshi", "event": info["game"], "rough": any(x["width"] > a.max_spread + 1e-9 for x in ls),
                      "legs_x": 1 / math.prod(x["p"] for x in ls)}
+                if forced:   # a forced slip is the other two legs: it carries no pair r's and no cut for a refresh (as the NBA's)
+                    del c["rs"], c["tri_fix"]
                 if line:
                     c["line"] = line
                 return c
