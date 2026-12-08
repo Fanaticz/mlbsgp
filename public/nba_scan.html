@@ -1217,13 +1217,7 @@ const playable = c => isPlayable(c, MINEV);
 // Every slip is drawn, folded card or not, so its ticket's pieces (ACTS) are there for the ticket.
 const BELOW = new Set();
 function cardBody(card, slips, below, draw) {
-  const open = BELOW.has(card) || !slips.length, lo = below.slice().sort((a, b) => b.ev - a.ev);
-  const a = slips.map((c, i) => draw(c, i === slips.length - 1 && !below.length, false));
-  const b = lo.map((c, i) => draw(c, i === lo.length - 1, true));
-  if (isShut(card)) return "";
-  const range = lo.length > 1 ? `${pct(lo[0].ev)} to ${pct(lo[lo.length - 1].ev)}` : lo.length ? pct(lo[0].ev) : "";
-  const tg = lo.length && slips.length ? `<button type="button" class="belowtg${open ? "" : " last"}" data-bt="${esc(card)}" title="${open ? "Fold the slips under Min EV again" : "The card's slips under Min EV, dimmed, best first"}">${open ? "Hide" : "Show"} ${lo.length} below min EV (${range})</button>` : "";
-  return a.join("") + tg + (open ? b.join("") : "");
+  return belowFold(card, slips, below, draw, { open: BELOW.has(card) || !slips.length, shut: isShut(card) });   // (utils/slipview.js)
 }
 // "2 playable · 5 below min" beside the name, where some are below
 const pcCount = (slips, below) => below.length && slips.length ? `<small class="pcnt">${slips.filter(c => !c.ghost).length} playable · ${below.length} below min</small>` : "";
@@ -1639,10 +1633,9 @@ const sharpText = L => legBooks(L);
 // on the row in words, its reason beside its books in the opened slip (Max, 12-8: "Replace the warning triangle on a leg
 // with its reason in text next to the book logos"; checked in sharp.py: the ⚠ meant that gap, not one book).
 const legStat = L => String(shortLegs(L.text || "")).split(" ").filter(w => /^[A-Z][A-Z0-9+]*$/.test(w)).pop() || "a leg";
-const sharpWarn = c => { const w = (c.legs || []).filter(L => L.sharp && L.sharp.warn);
-  return (w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">${esc(w.map(legStat).join(" · "))} · books apart</span>` : "") +
+const sharpWarn = c => booksApart(c.legs, legStat) +   // (utils/slipview.js)
   // over 100% EV (Max, 12-4: "Don't drop any over 100%"): shown, with the scanner's reason to check it first
-  (c.too_good ? `<span class="rough" style="color:var(--neg,#ef5b5b)" title="${esc(c.too_good)}">‼</span>` : ""); };
+  (c.too_good ? `<span class="rough" style="color:var(--neg,#ef5b5b)" title="${esc(c.too_good)}">‼</span>` : "");
 let KBETTING = false;
 // A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh
 // button. Don't move it up or down yet. So it doesn't jump and I can't find my spot"). STAY keeps, by slip,
@@ -2011,7 +2004,7 @@ const nvLink = (c, text, bare) => {
 function growth(c) {
   const f = c.qk / 100, x = c.best === "kalshi" ? c.kalshi_x : c.slip_x, p = (1 + c.ev) / x, approx = c.qk * UNIT * c.ev * 0.875;
   if (!(x > 1) || !(p > 0 && p < 1) || !(f > 0 && f < 1)) return approx;
-  return 100 * UNIT * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f));
+  return logGrowth(p, x, c.qk, UNIT);   // (utils/slipview.js)
 }
 
 // The same on a card's line of numbers, under its EV where Compare has the book's logo (Max, 11-30: the cards showed the
@@ -2399,9 +2392,7 @@ function render() {
       one(head, false, others, g) + (GOPEN.has(cardOf(head)) ? others.map(c => one(c, true, null, g)).join("") : "");
     // the cards with no slip at Min EV, behind one line at the foot (Max, 12-8: "1 game below min EV hidden: HOF @ COLU
     // −1.5% · Show"); shown, they are dimmed and in EV order
-    const noun = low.every(d => / @ /.test(d.head.player || "")) ? "game" : low.every(d => !/ @ /.test(d.head.player || "")) ? "player" : "card";
-    const lowLine = low.length ? `<div class="lowline">${low.length} ${noun}${low.length > 1 ? "s" : ""} below min EV ${BELOWALL ? "shown, dimmed" : "hidden: " +
-      low.slice(0, 3).map(d => `${esc(d.head.player)} ${pct(d.head.ev)}`).join(", ") + (low.length > 3 ? ", …" : "")} · <button type="button" data-lowall="1">${BELOWALL ? "Hide" : "Show"}</button></div>` : "";
+    const lowLine = belowLine(low.map(d => [d.head.player, d.head.ev]), BELOWALL);   // (utils/slipview.js)
     rowsEl.innerHTML = (NC() || KNBA() ? SHEAD() : "") + drawn.map((d, i) =>
       (i === firstKept ? `<div class="kept">Your bets · not priced by the last Fetch (numbers from when each was last priced)</div>` : "") + draw(d)).join("") +
       lowLine + lows.map(d => draw(Object.assign({}, d, { others: null }))).join("");

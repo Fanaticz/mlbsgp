@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-12-08 session (Compare takes the book tabs' design)
+
+(Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."; "add novog/poly/kalshi logos. i like the logos".)
+Compare is drawn with the same pieces as the four book tabs. No route, fetch or price changes.
+
+- `public/best.html`: head, styles and drawing rewritten. From 1100px wide: columns BET, FAIR, BEST PRICE, EV, STAKE,
+  PRICED and a sticky ticket; a click selects a slip (amber ring), the top slip is selected on load. Narrower: a tap
+  opens the slip in place, as before. Toolbar: Sort (Best EV, Growth, Start time; kept in `bestBoard`), Hide placed
+  bets, Min EV (the wider box, no stepper), Fetch all and More. New: `bestOf`, `isOldE`, `playOf`, `legsOf`,
+  `growthOf`, `actsOf`, `rescanFirst`, `reBtn`, `venues`, `pmBtn`, `pkBtn`, `detail`, `slipRow`, `ticketOf`,
+  `drawTicket`, `placeMore`. Changed: `pkPanel`, `statusHTML`, `render`, `wire`, `moneyLine`, `sizeOf`, `altOn`,
+  `bet`, `pushDiscord`, `note`.
+- The rules, as on the tabs: Min EV a slip, the rest behind "Show N below min EV", dimmed; the green pill on playable
+  slips only; a slip priced over 30 minutes ago shows an amber age and "Rescan first"; a stale price at another venue
+  is never marked best; Fetch PM, Fetch Pikkit and Discord are plain outlines; a leg's warning is its reason in
+  words; book logos by each venue, in the price pill and the ticket; the ticket draws no scroll bar.
+- **One behaviour change:** the stake, the NHL cap a line, Bet, Discord and "I bet" go by `bestOf(c)`: the best price
+  among books priced in the last 30 minutes, and the best of all only when none is fresh. Before, a stale higher
+  price at another book could set the stake.
+- `public/utils/slipview.js`: `logGrowth`, `booksApart`, `belowFold`, `belowLine`, taken out of `nba_scan.html` so
+  both pages run them; `venueList` takes `o.mark` (which venue is marked best), `ticketHtml` takes `t.venuesHead`.
+  `public/nba_scan.html`: `cardBody`, `sharpWarn`, `growth`, `lowLine` call them. The four tabs' HTML at 1280 and
+  390px is the same byte for byte before and after.
+- `bet(k)`: a refused Bet's message is kept from the row's own time (`MSGAT`), so the next draw does not drop it.
+- Kept as they were: the sport tabs' last lists, Polymarket's Bet on another book's slip, Under slips a line, the NHL
+  cap, a refused Bet's new price, the "I bet" flag across tabs, `COMPARE_MAX_AGE_H`, the warning sign by a game on a
+  later day (Max, 12-4). Compare still keeps stale cards under fresh ones on Best EV; the tabs sort by EV first.
+
+**Checked** (a clean copy of `main` plus this): `compare_unders_check`, `compare_switch_check`,
+`compare_line_cap_check`, `flag_carry_check`, `bet_refused_check` (three runs here, five by its author, all pass),
+`poly_adopt_e2e`, `fetch_pm_check`, `nfl_compare_e2e`, `leg_fair_e2e`, `tab_line_cards_check`, `kalshi_group_e2e`,
+`leg_refresh_e2e`, `synth_check`. No check was edited. Pictures at 1440px, 1000px and phone width on made-up data.
+**Not checked:** real data, the live server, a real phone, a real Bet or Open from the new page.
+
 ## 2026-12-08 session (a game line's fair value: one rule on every sport, board and book)
 
 (Max, 12-8, told a game-line leg had three fair-value rules: "make one. yes".) There were four, and the one-minute
