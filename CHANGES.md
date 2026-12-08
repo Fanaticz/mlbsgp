@@ -1,5 +1,84 @@
 # Changes
 
+## 2026-12-08 session (correlation audit: every scanner r checked; four fixed)
+
+(Max, 12-8: "Please audit every correlation the scanners use ... Check that each r is measured correctly, from the
+right data, for the bet it is used on." Then: "Look to make data tighter. Trying to beat PM so data needs to be
+flawless", "Ignore MLB", "Ignore tennis", "Update anything you think needs updating".)
+
+Every r was measured again at the lines the boards bet: the r whose joint gives the games both legs hit, given what
+the leg prices know (spread, total). NBA from the repo's box scores and closing lines (2023-24 held out of the
+fit); NFL from nflverse 2016-26. Most r's held. Four did not, and are changed:
+
+### NBA three of his own: the cut goes with where the legs sit
+- **Why**: `TRI_FIX` 0.96 is right with his legs at their main lines (measured 0.960; 0.957 held out). On milestones
+  above them three legs hit together less often still: all three near 30%, 0.948 of the model at 0.96 (642 hits
+  held out); one leg at 30% and two at 50%, 0.981. Those slips read about 5 EV points high.
+- **Change** (`scan.nba_tri_fix`, `TRI_FIX_LONG`, `row_tri_fix`): 0.96 with the legs averaging 50% or more, falling
+  in a line to 0.91 at 30%. Held out, every mix of lines then came to 0.99 to 1.01 of the hits. Used by
+  `scan.triples`, `star_triples`, the Kalshi three-leg board (`scan_kalshi`, which Polymarket's
+  nbatri takes), and every refresh (`scan.refair`, `scan_kalshi` repricing and `held_again`, `scan_polymarket.rejoin`,
+  `legFair.moveJoint`): a row carries `tri_line` and its cut is worked out again at its legs now. Kalshi's Under
+  trios (`nba_unders`) keep the flat 0.96 and drop `tri_line`: three Unders measured 0.99 to 1.00, so 0.96 is the
+  safe side there and stays.
+
+### NFL stackline: 0.95 was measured on the old r's
+- **Why**: CHANGES 11-22 said `STACKLINE_FIX` was never measured again after the stack r's came down. Measured now
+  (2017-26, receivers with 5+ targets): a WR's QB prop + his prop + game line came to 0.98 to 1.01 of the model
+  (five shapes, each +-0.027), a TE's 0.96 to 1.04 (+-0.055). At 0.95 every stackline read about 5 EV points low.
+- **Change** (`scan.STACKLINE_FIX_BY`, `stackline_fix`; `scan.nfl_tri_candidates`, `scan_kalshi`'s NFL three-leg
+  board): WR 1.00, TE 0.97; a back keeps 0.95 (not measured again).
+
+### NFL player props: position r's at the boards' cuts
+- **Why**: `nfl_correlations.json` fits a polyserial r over the whole of both stats; the boards bet one cut. Refitted
+  at the cuts (`nfl_stack_correlations.fit_groups`, nflverse 2018-26, each player-season on its own, the spread and
+  implied team total taken out of the yards leg). Over nine seasons the old r's had TE yards + TD 6.7% too many joint
+  hits (8.4% on 2024-26 held out), TE receptions + TD 6.3%, a 7+ target WR's receptions + TD 4.3% (held out); and
+  passing yards + 3+ passing TDs 5.8% too few, RB receiving yards + TD 7.2% too few.
+- **Change** (`scan.NFL_R_AT`, `NFL_R_WR1`, `NFL_R_PTD`, `nfl_prior`, `nfl_pos_r`, `nfl_r`): the position number
+  moves to the refit; a player keeps his own lean off it (his shrunk r less the file's prior). Old -> new, position
+  average: TE yds+TD 0.404 -> 0.324, TE rec+TD 0.419 -> 0.344, WR rec+TD 0.408 -> 0.357 (0.334 at 7+ targets),
+  WR yds+TD 0.465 -> 0.444, WR rec+yds 0.836 -> 0.805, TE rec+yds 0.866 -> 0.829, QB att+cmp 0.878 -> 0.843,
+  att+pyds 0.661 -> 0.631, att+INT 0.253 -> 0.231, cmp+INT 0.124 -> 0.109, pyds+ptd 0.422 -> 0.435 at 2+ and
+  0.462 at 3+ (the TD leg's line now passed in), ptd+INT -0.185 at 2+ and -0.146 at 3+, RB rec+yds 0.757 -> 0.787,
+  RB rec yds+TD 0.192 -> 0.247, rush yds+TD 0.486 -> 0.454, rush+rec yds+TD 0.511 -> 0.464. Pairs not refitted
+  (completions + yards, the TD pairs with attempts or completions, QB rushing, RB carries + TD) are as the file has them.
+- **Interceptions**: the 0.15 floor (`INT_MIN_R`, and the Novig board's own) is now asked of the position's r as well
+  as the player's. Completions + interceptions (position 0.109) is no longer asked: one QB's 0.154 cleared it on noise.
+
+### Measured and left alone
+- NBA player pairs (points with threes, rebounds, assists; rebounds + assists): within 1-2% of the hits at main lines,
+  held out. Under + Under at one line is the same 2x2 table, so the same r is right. Role-prior shrinkage matches an
+  odd/even game split. Double-doubles +-3% held out. Combined stats: the 0.004 claim reproduces on 20+ minute games;
+  on every game the model is 1-9% short (the safe side). Star props with spread or total reproduce.
+- NBA teammates `NBA_MATE_R` -0.05: measured +0.029 +-0.030 (7,554 team-games). Left at Max's margin of 11-18.
+- NFL stacks, prop + game line, QB vs QB (0.164 reproduces exactly; fitted within spread x total cells it is 0.21,
+  so it does not count the spread twice; 2023-26 alone 0.166). NFL teammates. The `nflq1` file's 216 pairs (each
+  reproduced within 0.007; q1win+ftd 0.798, h1win+h1tt 0.780, tt+tds 0.941; held out 2023-26, 80 pairs at z sd 0.54).
+  Its settlement assumptions hold against Polymarket's and Kalshi's rule text: quarter and half winners are three-way
+  (a tie loses the leg), the 4Q leaves out overtime, the 2H and full-game lines include it, team TDs match nflverse
+  in 570 of 570 team-games, offensive yards in 567 of 570.
+- The copula and its three-, four- and many-leg forms against scipy (largest error 1.5e-9 two legs, 1e-5 three), and
+  the Over/Under sign handling on every board.
+
+### Not done (proposals in the audit)
+- `nflq1` r's by line: pairs with a points leg move with the cut (first TD + 1H team total 0.50 at 14.5 to 0.73 at
+  6.5, against one 0.564). A 5x5 grid of r by the legs' chances cut the held-out error from 2.7% to 0.5%. Needs the
+  script and the board changed together.
+- NBA points + assists and rebounds + assists about 0.03 lower given the game's context (an estimate: no historical
+  prop lines); game shapes measured at the lines bet rather than the closing line; Polymarket's double-double counts
+  steals and blocks (`dd.is_dd` does not; no data to measure it).
+- NFL alt lines: at upper-third lines the main-line r runs high (completions + yards 6%, TE yards + TD 9%).
+- NHL, college and soccer: audit still running at this entry.
+
+**Checked**: `python3 scripts/corr_audit_check.py` (new: the cuts and r's above) ALL CORR AUDIT CHECKS PASS;
+`nba_builds.py --check`, `nba_feed_check.py`, `nba_unders_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`,
+`leg_fair_check.py`, `kalshi_shard_check.py`, `line_key_check.py`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`nfl_compare_e2e.js`, `nba_ev_formula_check.js`, `kalshi_group_check.js`, `leg_refresh_e2e.js`: all PASS;
+`py_compile` on every script. The new cuts reproduce the held-out hit counts (audit scripts, not in the repo).
+**Not checked**: a live pass on any board; the refits against real Polymarket or Kalshi prices (the backtests use the
+legs' own hit rates); NFL r's given the player's own prop line (no historical prop lines).
+
 ## 2026-12-08 session (Discord alerts as a bet slip picture, EVC and book logos)
 
 (Max, 12-8, with a question from the channel, "is there a way we can make the discord pings more readable? Or diff

@@ -1050,7 +1050,7 @@ def rejoin(c):
     """The slip's chance from its legs as they are now, at the r (or three pair r's) it was priced with."""
     ps = [L["p"] for L in c["legs"]]
     try:
-        j = scan.tri_safe(ps, c["rs"]) * c.get("tri_fix", K.TRI_FIX) if len(ps) == 3 else sgp.joint(c["r"], ps[0], ps[1])
+        j = scan.tri_safe(ps, c["rs"]) * scan.row_tri_fix(c, ps, K.TRI_FIX) if len(ps) == 3 else sgp.joint(c["r"], ps[0], ps[1])
     except (ValueError, ZeroDivisionError, OverflowError):
         return "the slip's chance could not be worked out from today's legs"
     if not 0 < j < 1:

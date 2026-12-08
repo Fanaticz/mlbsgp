@@ -335,10 +335,58 @@ NFL_PAIRS = {("rec", "yds"): "rec_yds", ("rec", "td"): "rec_td", ("yds", "td"): 
 NFL_DATA = os.path.join(HERE, "..", "..", "..", "public", "data", "nfl_correlations.json")
 
 
-def nfl_r(p, x, y):
-    """The player's shrunk copula r for the pair, or None when he has too few games."""
+# The position r's the boards price at, measured again 12-8 (Max: "Trying to beat PM so data needs to be
+# flawless"). nfl_correlations.json fits each pair as a polyserial r over the whole of both stats; a board bets
+# one cut of each (the yards line, 1+ TD, 2+ or 3+ passing TDs). Refitted at those cuts (the r whose simulated
+# seasons give the games both legs hit, nfl_stack_correlations.fit_groups), nflverse 2018-26, each player's
+# season on its own, with the closing spread and implied team total taken out of the yards leg first (what the
+# leg prices already know). The polyserial r had TE yards + TD 6.7% too many joint hits over nine seasons (8.4%
+# on 2024-26 held out), WR receptions + TD 4.3% too many for 7+ target WRs, passing yards + 3+ passing TDs 5.8%
+# too few. A player keeps his own lean off the position (his shrunk r less the file's prior): only the position
+# number moves. Pairs not here are priced as the file has them.
+NFL_R_AT = {("QB", "att_cmp"): 0.843, ("QB", "att_pyds"): 0.631, ("QB", "att_int"): 0.231, ("QB", "cmp_int"): 0.108,
+            ("WR", "rec_yds"): 0.804, ("WR", "rec_td"): 0.359, ("WR", "yds_td"): 0.443,
+            ("TE", "rec_yds"): 0.828, ("TE", "rec_td"): 0.342, ("TE", "yds_td"): 0.323,
+            ("RB", "rec_yds"): 0.781, ("RB", "yds_td"): 0.247, ("RB", "ryds_td"): 0.454, ("RB", "rry_td"): 0.464}
+NFL_R_WR1 = 0.334   # WR receptions + TD for a 7+ target receiver (the ones the books list most), +-0.025
+# With passing TDs, by the line: 2+ (1.5) and 3+ (2.5 or more).
+NFL_R_PTD = {("QB", "pyds_ptd"): (0.435, 0.462), ("QB", "ptd_int"): (-0.185, -0.147)}
+_NFL_PRIOR = {}
+
+
+def nfl_prior(group, k):
+    """The file's position prior for a pair (shrinkage.fits), or None."""
+    if not _NFL_PRIOR:
+        try:
+            fits = json.load(open(NFL_DATA)).get("shrinkage", {}).get("fits", {})
+        except (OSError, ValueError):
+            fits = {}
+        _NFL_PRIOR.update({kk: v.get("prior") for kk, v in fits.items()} or {"": None})
+    return _NFL_PRIOR.get(f"{group}.{k}")
+
+
+def nfl_pos_r(p, x, y, ptd=None):
+    """The position r the pair is priced at (NFL_R_AT, NFL_R_WR1, NFL_R_PTD at the passing TD line ptd, 1.5 when
+    not given), or None for a pair priced as the file has it."""
     k = NFL_PAIRS.get((x, y)) or NFL_PAIRS.get((y, x))
-    return ((p.get(k) or {}).get("shrunk") or {}).get("r")
+    g = p.get("group")
+    if (g, k) in NFL_R_PTD:
+        return NFL_R_PTD[(g, k)][1 if ptd is not None and ptd >= 2.5 else 0]
+    if (g, k) == ("WR", "rec_td") and (p.get("tgt_mean") or 0) >= 7:
+        return NFL_R_WR1
+    return NFL_R_AT.get((g, k))
+
+
+def nfl_r(p, x, y, ptd=None):
+    """The player's shrunk copula r for the pair, or None when he has too few games. ptd: the passing TD leg's
+    line, where the pair has one. Moved to the position r measured at the boards' cuts (nfl_pos_r), keeping his
+    own lean off the file's prior."""
+    k = NFL_PAIRS.get((x, y)) or NFL_PAIRS.get((y, x))
+    r = ((p.get(k) or {}).get("shrunk") or {}).get("r")
+    at, prior = nfl_pos_r(p, x, y, ptd), nfl_prior(p.get("group"), k)
+    if r is None or at is None or prior is None:
+        return r
+    return max(-0.95, min(0.95, r - prior + at))
 
 
 NHL_STATS = ("g", "ast", "pts", "sog", "blk")
@@ -1159,8 +1207,12 @@ def nfl_candidates(markets, by, a):
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
         ctx[p["athlete_id"]] = (p, main, starts)
         for x, y in NFL_PAIRS:
-            r = nfl_r(p, x, y)
+            r = nfl_r(p, x, y, (main.get("ptd") or {}).get("line"))
             if x not in main or y not in main or r is None or abs(r) < a.min_r:
+                continue
+            # interceptions: the position's r must clear the floor too, not only his own (one QB's completions +
+            # interceptions, 0.154 against a position 0.108, was asked on noise)
+            if "int" in (x, y) and abs(nfl_pos_r(p, x, y, (main.get("ptd") or {}).get("line")) or 0) < a.min_r:
                 continue
             # A pair that goes against itself (passing TDs and interceptions, -0.19) is asked one Over and the
             # other Under, both ways, at |r|: Unders, so only with them on.
@@ -1754,6 +1806,31 @@ def priceable(j):
 # slip reads the same on every board. Kept equal to scan_kalshi's by hand:
 # that file imports this one.
 TRI_FIX = 0.96
+# ... but only with his legs at their main lines. On milestones above them the
+# three hit together less often still (audit 12-8, Max: "Trying to beat PM so
+# data needs to be flawless"): 19+ point scorers, his own season's lines,
+# 2023-24 held out of the fit. All three legs near 30%: 642 hits against 677
+# at 0.96 (0.948); one leg at 30% and two at 50%: 0.981. At 0.96 down to 0.91
+# as the three legs' average chance falls from 50% to 30%, every mix of lines
+# came to 0.99 to 1.01. Overs only: three Unders were measured at 0.99 to
+# 1.00 (scan_kalshi.nba_unders keeps the flat 0.96, the safe side).
+TRI_FIX_LONG = 0.91
+
+
+def nba_tri_fix(ps):
+    """The cut on an NBA player's three Over legs, by where they sit: TRI_FIX with
+    the legs averaging 50% or more, falling in a line to TRI_FIX_LONG at 30%."""
+    m = sum(ps) / len(ps)
+    if m >= 0.5:
+        return TRI_FIX
+    return max(TRI_FIX_LONG, TRI_FIX_LONG + (m - 0.30) * (TRI_FIX - TRI_FIX_LONG) / 0.20)
+
+
+def row_tri_fix(c, ps, default):
+    """The cut a three-leg row is scaled by when its legs are priced again: an NBA
+    Over trio's (tri_line on the row) by where its legs are now; any other row the
+    number it carries, else default."""
+    return nba_tri_fix(ps) if c.get("tri_line") else c.get("tri_fix", default)
 
 
 # A QB prop + his receiver's prop + a game line hits less often than the
@@ -1764,6 +1841,17 @@ TRI_FIX = 0.96
 # receiving yards + Over 0.96, 3+ pass TDs 0.93, tight ends 0.96, pass yards
 # + TD + Over 0.98. The slip's joint is scaled by this.
 STACKLINE_FIX = 0.95
+# ... measured again on 12-8 against the r's in use since 11-22 (lower than the
+# ones 0.95 was measured on), 2017-26, receivers with 5+ targets a game: a WR's
+# slips came to 0.98 to 1.01 of the model (five shapes, each +-0.027), a TE's
+# 0.96 to 1.04 (+-0.055). By the receiver's position; anyone else (a back) keeps
+# 0.95, not measured again.
+STACKLINE_FIX_BY = {"WR": 1.0, "TE": 0.97}
+
+
+def stackline_fix(p):
+    """The cut on a stackline (QB prop + receiver prop + game line), by the receiver."""
+    return STACKLINE_FIX_BY.get((p or {}).get("group"), STACKLINE_FIX)
 
 
 def nfl_tri_candidates(a):
@@ -1853,7 +1941,7 @@ def nfl_tri_candidates(a):
                     ids = frozenset(x["id"] for x in legs)
                     if n >= a.per or shapes.get(shape, 0) >= 2 or line in lines_used or ids in seen:
                         continue
-                    fix = STACKLINE_FIX if shape == "stackline" else 1.0
+                    fix = stackline_fix(p) if shape == "stackline" else 1.0
                     try:
                         j = tri_safe([x["p"] for x in legs], rs) * fix
                     except (ValueError, ZeroDivisionError, OverflowError):
@@ -3140,8 +3228,9 @@ def triples(rows, ctx, stats, rfun, a):
             # Otherwise the three-way joint as the Kalshi board prices the same
             # slip: never above a pair's own joint (tri_safe), scaled by TRI_FIX.
             rs = (c["r"], rac, rbc)
+            fix = nba_tri_fix([la["p"], lb["p"], lc["p"]])
             try:
-                j = sgp.joint(rbc, lb["p"], lc["p"]) if c["forced"] else tri_safe([la["p"], lb["p"], lc["p"]], rs) * TRI_FIX
+                j = sgp.joint(rbc, lb["p"], lc["p"]) if c["forced"] else tri_safe([la["p"], lb["p"], lc["p"]], rs) * fix
             except (TypeError, ValueError, ZeroDivisionError, OverflowError):   # one row's bad numbers: that slip is left out
                 continue
             if not 0 < j < 1:
@@ -3151,7 +3240,7 @@ def triples(rows, ctx, stats, rfun, a):
                    "r": min(rs), "j": j, "forced": c["forced"], "devig_r": None,
                    "rough": c["rough"] or lc["width"] > novig.MAX_SPREAD + 1e-9}
             if not c["forced"]:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
-                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
+                row.update(rs=[round(r, 3) for r in rs], tri_fix=round(fix, 4), tri_line=1)
             out.append(row)
     return out
 
@@ -3184,8 +3273,9 @@ def star_triples(ctx, rfun, a):
                 if forced:
                     rest = [L for L in legs if L["stat"] != "pts"]
                     j = sgp.joint(rfun(p, rest[0]["stat"], rest[1]["stat"]), rest[0]["p"], rest[1]["p"])
-                else:   # as the Kalshi board prices the same slip: tri_safe, scaled by TRI_FIX
-                    j = tri_safe([L["p"] for L in legs], rs) * TRI_FIX
+                else:   # as the Kalshi board prices the same slip: tri_safe, scaled by nba_tri_fix
+                    fix = nba_tri_fix([L["p"] for L in legs])
+                    j = tri_safe([L["p"] for L in legs], rs) * fix
             except (TypeError, ValueError, ZeroDivisionError, OverflowError):
                 continue
             if not 0 < j < 1:
@@ -3196,7 +3286,7 @@ def star_triples(ctx, rfun, a):
                    "devig_r": None, "star": True,
                    "rough": max(L["width"] for L in legs) > novig.MAX_SPREAD + 1e-9}
             if not forced:   # the pair r's and the cut, for the refresh (refair); a forced slip is two legs and carries neither
-                row.update(rs=[round(r, 3) for r in rs], tri_fix=TRI_FIX)
+                row.update(rs=[round(r, 3) for r in rs], tri_fix=round(fix, 4), tri_line=1)
             out.append(row)
     out.sort(key=lambda c: -c["j"])
     return out
@@ -3416,7 +3506,7 @@ def refair(c, league, max_spread, where=None, read=None):
             # The same three pair r's, and the same cut the pass took: tri_fix on the row (NBA's TRI_FIX,
             # a stackline's STACKLINE_FIX, 1 for the other NFL shapes). A row saved before it carried one
             # is told by its kind: a stackline's refresh used to come back without the 0.95.
-            c["j"] = tri_safe(new, c["rs"]) * c.get("tri_fix", STACKLINE_FIX if c.get("kind") == "stackline" else 1.0)
+            c["j"] = tri_safe(new, c["rs"]) * row_tri_fix(c, new, STACKLINE_FIX if c.get("kind") == "stackline" else 1.0)
         else:
             c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         c["rough"] = max(L["width"] for L in c["legs"]) > novig.MAX_SPREAD + 1e-9

@@ -188,6 +188,13 @@ function triSafe(ps, rs) {
   return j;
 }
 
+// scan.nba_tri_fix: the cut on an NBA player's three Over legs, 0.96 with the legs averaging 50% or more, falling in a
+// line to 0.91 at 30% (audit 12-8). Kept equal to scan.py's by hand.
+function nbaTriFix(ps) {
+  const m = ps.reduce((x, y) => x + y, 0) / ps.length;
+  return m >= 0.5 ? 0.96 : Math.max(0.91, 0.91 + (m - 0.30) * 0.05 / 0.20);
+}
+
 // The slip's joint at the new leg chances, moved as scan.refair moves a refreshed row's.
 function moveJoint(row, old, now) {
   const j = Number(row.j), lo = Math.min(...now);
@@ -207,6 +214,8 @@ function moveJoint(row, old, now) {
       row.rs.every(r => Number.isFinite(Number(r)) && Math.abs(r) < 1)) {
     try {
       const was = triSafe(old, row.rs), at = triSafe(now, row.rs);
+      // An NBA Over trio's cut goes with where its legs sit (scan.nba_tri_fix, tri_line on the row): worked out again at the new legs
+      if (was > 0 && at > 0 && row.tri_line && Number(row.tri_fix) > 0) return Math.min(at * nbaTriFix(now) * (j / (was * Number(row.tri_fix))), lo);
       if (was > 0 && at > 0) return Math.min(at * j / was, lo);
     } catch (_) { /* moved with its legs, below */ }
   }

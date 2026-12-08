@@ -103,6 +103,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | MLB / DraftKings client | `node scripts/smoke_fv_fallback.js`, `python3 scripts/smoke_dk_tls_rotation.py`, `python3 scripts/smoke_dk_price_breaker.py`, `python3 scripts/smoke_dk_proxy_mint.py` |
 | Soccer | `python3 scripts/smoke_soccer_epl.py`, `python3 scripts/smoke_soccer_sweep.py` |
+| An r or a cut on a scan board (`scan.nba_tri_fix`, `stackline_fix`, `nfl_r` / `NFL_R_AT`) | `python3 scripts/corr_audit_check.py` |
 | Any Python | `python -m py_compile scripts/*.py build_*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse) |
 
 `TESTING.md` has the expected last line of most of these. `scripts/tennis_model_check.py` rewrites

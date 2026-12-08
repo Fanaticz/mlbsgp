@@ -673,7 +673,10 @@ def nfl_candidates(a):
         for x, y in scan.NFL_PAIRS:
             if x not in legs or y not in legs:
                 continue
-            r = scan.nfl_r(p, x, y)
+            ptd = legs["ptd"][0]["line"] if "ptd" in legs else None
+            r = scan.nfl_r(p, x, y, ptd)
+            if "int" in (x, y) and abs(scan.nfl_pos_r(p, x, y, ptd) or 0) < INT_MIN_R:
+                continue   # the position's r must clear the floor too, not only his own (scan.nfl_r)
             # A QB's interceptions go with his other props at 0.12 to 0.27 (attempts +0.25, passing TDs -0.19): asked
             # at the Novig board's 0.15, not this board's 0.25, which would leave almost none (Max, 12-7: "lets build
             # some builds w/ those").
@@ -1405,7 +1408,7 @@ def nfltri_candidates(a):
                     continue
                 if nfl_forced([x for x in ls if x["stat"] in L and x in L.values()]) or nfl_forced([x for x in ls if x not in L.values()]):
                     continue
-                ps3, fix = [x["p"] for x in ls], scan.STACKLINE_FIX if shape == "stackline" else 1.0
+                ps3, fix = [x["p"] for x in ls], scan.stackline_fix(p) if shape == "stackline" else 1.0
                 try:
                     j = scan.tri_safe(ps3, rs) * fix
                 except (ValueError, ZeroDivisionError, OverflowError):
@@ -1660,7 +1663,7 @@ def held_again(c, a):
         c["j"] = sgp.joint(c["r"], *hp)
         c["devig_r"] = sgp.devig_r(c["j"], *ps)
     else:
-        c["j"] = scan.tri_safe(hp, c["rs"]) * c.get("tri_fix", TRI_FIX)
+        c["j"] = scan.tri_safe(hp, c["rs"]) * scan.row_tri_fix(c, hp, TRI_FIX)
     ref.update(mkt=mkt, tens_raw=tens)
     c.pop("dd_held", None)
     if note and hp != ps:
@@ -1785,10 +1788,13 @@ def nba_unders(rows, a):
         label = c["label"]
         for L, U in zip(c["legs"], legs):
             label = label.replace(L["text"], U["text"])
+        # Under trios keep the flat TRI_FIX (measured 0.99 to 1.00 on three Unders: the safe side), not the Overs' by-line cut
         u = dict(c, key=",".join(L["id"] + ":n" for L in legs), legs=legs, label=label, j=j, under=True,
                  devig_r=sgp.devig_r(j, *ps) if len(legs) == 2 else None, legs_x=1 / math.prod(ps), build=nba_builds.tag(c))
-        for k in ("same", "dd_ref", "main"):
+        for k in ("same", "dd_ref", "main", "tri_line"):
             u.pop(k, None)
+        if len(legs) == 3:
+            u["tri_fix"] = TRI_FIX
         out.append(u)
     return out
 
@@ -1991,8 +1997,9 @@ def candidates(a):
                     if "pts" in at and "tpm" in at and 3 * (math.floor(at["tpm"]) + 1) > at["pts"]:
                         continue
                     ps = [L["p"] for L in ls]
+                    fix = scan.nba_tri_fix([hp(L) for L in ls])   # lower with the legs on milestones above his main lines
                     try:
-                        j = scan.tri_safe([hp(L) for L in ls], rs) * TRI_FIX
+                        j = scan.tri_safe([hp(L) for L in ls], rs) * fix
                     except (ValueError, ZeroDivisionError, OverflowError):
                         continue
                     if not 0 < j < 1:
@@ -2000,6 +2007,7 @@ def candidates(a):
                     c = {"key": ",".join(L["id"] for L in ls), "tier": 4, "player": p["name"], "id": p["athlete_id"],
                          "team": p.get("team_abbr") or info["team"], "starts": info["starts"], "legs": [dict(L) for L in ls],
                          "label": " · ".join(L["text"] for L in ls), "r": min(rs), "rs": rs, "j": j, "forced": False,
+                         "tri_fix": round(fix, 4), "tri_line": 1,
                          "devig_r": None, "book": "kalshi", "event": info["game"], "pts_line": rank,
                          "rough": any(L["width"] > a.max_spread + 1e-9 for L in ls), "legs_x": 1 / math.prod(ps),
                          "alt": 0 if all(L is legs[L["stat"]] for L in ls) else 1}
@@ -4069,7 +4077,7 @@ def reprice(c, a, read=None, memo=None):
         elif plain_held:
             held_again(c, a)
         elif len(new) == 3 and c.get("rs"):   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
-            c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
+            c["j"] = scan.tri_safe(new, c["rs"]) * scan.row_tri_fix(c, new, TRI_FIX)
         elif len(new) == 3 and c.get("hold") and math.prod(old) > 0:
             # A three-leg Ladder row carries no pair r's (server.js sends none: this was a KeyError): its chance
             # moves with its legs', as outside_fair scales a slip it has no r for, and is never above its least likely leg's.
