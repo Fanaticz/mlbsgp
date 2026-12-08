@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-12-08 session (the saved-bet "stub" row's code off the book tabs)
+
+(Max, 12-8: "Not more patchwork"; "keep going on original ask".) Left for a decision two entries down; it could not
+be reached, so it is gone. Nothing a page draws changes.
+
+- `public/nba_scan.html`: `stubRow` had no caller, and nothing else set `stub` or `nox` on a row (no page, no server
+  row). Removed with it: `STUBNOTE`, `pcUnpriced`, `noev`, the ticket's `note`, and every `c.stub` term (about 45),
+  each made what it was with no stub.
+- `public/utils/slipview.js` (`isPlayable`, `isStale`, `ageCellHtml`, `ticketHtml`'s note), `slipview.css` (`.tkstub`).
+  `slipSub`'s `keep` stays: Compare uses it.
+
+**Checked:** the four tabs' rows, ticket and status HTML at 1440 and 390px, the same before and after (by the
+change's author). In a clean copy of `main` plus this: `tab_line_cards_check`, `flag_carry_check`,
+`compare_switch_check`, `compare_unders_check`, `fetch_pm_check`, `bet_refused_check`, `kalshi_group_e2e`,
+`leg_refresh_e2e`: pass.
+**Not checked:** real data.
 ## 2026-12-08 session (the r of points with rebounds or assists moves with where the points line sits)
 
 (Max, 12-8, Wembanyama's U11.5 REB · U3.5 AST and U13.5 REB · U3.5 AST both at r +0.18: "should these have the

@@ -5,9 +5,9 @@
 // utils/legtext.js and utils/legbooks.js. Its look is utils/slipview.css.
 
 // A play: priced, at fair or better, and at Min EV or better (Max, 12-8: "Green pill only on playable slips").
-const isPlayable = (c, minev) => !!c && !c.stub && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
+const isPlayable = (c, minev) => !!c && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
 // Priced over 30 minutes ago (STALE_MS): its age in amber, and its bet becomes "Rescan first" (Max, 12-8).
-const isStale = (c, now) => !!c && !c.stub && c.at > 0 && now - c.at * 1000 > STALE_MS;
+const isStale = (c, now) => !!c && c.at > 0 && now - c.at * 1000 > STALE_MS;
 
 // The line under a slip's name: pre (the r, tonight's line), then its age, then post (the board, the makers). keep: an
 // age that is a note ("saved bet, not priced"), always shown; any other age is hidden on a PC, where it has its
@@ -23,7 +23,7 @@ const priceCellHtml = (c, price, o) => `<div class="px ${price ? (o.play ? "top"
 // The EV: a play's in green (a pill on a phone, text on a PC); under Min EV in text, red under fair, grey above it.
 const evHtml = (c, play) => play ? `<span class="evb pos">${pct(c.ev)}</span>` : `<span class="evt ${c.ev < 0 ? "neg" : "lo"}">${pct(c.ev)}</span>`;
 // The PRICED column (a PC): "20m", amber when stale.
-const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"${c.at ? ` title="Priced ${esc(ago(now - c.at * 1000, "ago"))}"` : ""}>${c.stub || !c.at ? "—" : ago(now - c.at * 1000)}</div>`;
+const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"${c.at ? ` title="Priced ${esc(ago(now - c.at * 1000, "ago"))}"` : ""}>${!c.at ? "—" : ago(now - c.at * 1000)}</div>`;
 // Expected log bankroll growth, in dollars, of a stake of qk units at price x with fair chance p: bankroll x
 // (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll, f the stake's share of it. NaN where it can't be.
 const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
@@ -103,7 +103,7 @@ function venueList(o) {
 // <stake>', I bet + Discord, legs, other venues, sportsbooks via Pikkit"). t: { name, marks, who, book (the price's
 // name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
 // is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues, venuesHead (Compare: "Venues", all
-// four), pikkit, note }.
+// four), pikkit }.
 function ticketHtml(t) {
   const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
   return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${esc(t.who)}</div>` +
@@ -111,7 +111,7 @@ function ticketHtml(t) {
     `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
     (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
     (t.ibet || t.dc ? `<div class="tkb">${t.ibet || ""}${t.dc || ""}</div>` : "") +
-    `<div class="tkm">${t.msg ? esc(t.msg) : ""}</div>${t.mine || ""}${t.form || ""}${t.note ? `<div class="tkstub">${t.note}</div>` : ""}` +
+    `<div class="tkm">${t.msg ? esc(t.msg) : ""}</div>${t.mine || ""}${t.form || ""}` +
     (t.legs ? `<div class="tkh">Legs<span>${t.r || ""}</span></div>${t.legs}` : "") + (t.more || "") +
     (t.venues ? `<div class="tkh">${t.venuesHead || "Other venues"}</div>${t.venues}` : "") + (t.pikkit || "") + `</div>`;
 }
