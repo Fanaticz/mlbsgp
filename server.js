@@ -75,7 +75,7 @@ app.get('/api/pinnacle/nba-props', (req, res) => {
   if (PIN_NBA_CACHE && Date.now() - PIN_NBA_CACHE.ts < PIN_NBA_TTL_MS) {
     return res.json(Object.assign({}, PIN_NBA_CACHE.body, { cached: true }));
   }
-  require('child_process').execFile(PYTHON, [PIN_PY, '--nba-props'], { timeout: 60000, maxBuffer: 16e6 }, (e, out, err) => {
+  nvPyFile([PIN_PY, '--nba-props'], { timeout: 60000, maxBuffer: 16e6 }, (e, out, err) => {
     let result = null;
     try { result = JSON.parse(String(out || '').trim().split('\n').pop() || 'null'); } catch (_) { /* below */ }
     if (!result) return res.status(500).json({ error: 'Pinnacle NBA props failed: ' + ((e && e.message) || String(err || '').slice(-200) || 'no output') });
@@ -134,6 +134,88 @@ app.get('/api/nba/scoreboard', async (req, res) => {
 // button is pressed, or from the auto-scan cycle below while it is switched on.
 const NV_SCAN_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan.py');
 
+// BOOK TABLE BEGIN
+// The four books in one table (Max, 12-8: "We had a Novig scanner, then a Poly scanner, and then we added on a Kalshi
+// scanner. It just felt very patchworky"). Per book: its name as the pages and log say it, its scanner script (a Novig
+// board runs scan.py; the others their own: NV_BOOK_SCRIPT), the NAMES of the variables its keys are in (never their
+// values), its live feed or list reader (feed: the script, the log tag, the variable that turns it off, and whether
+// it waits on a Fetch PM's hold), and what its own routes need: the Bet's time box (betS), the positions read's
+// (positions), the week's combo allowance (comboCap) and what Auto-scan leaves of it (cycleRoom). scanArgs: the
+// --league its script is given for one of its boards. The tables and routes below read this one.
+const NV_PY_DIR = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv');
+const NV_BOOKS = {
+  novig: { name: 'Novig', script: NV_SCAN_PY, keys: ['NOVIG_READ_KEY_ID', 'NOVIG_READ_KEY'],   // (the live feed's alone: the scans quote keyless)
+    feed: { py: 'novig_live.py', tag: 'novig-live', off: 'NOVIG_LIVE' } },
+  kalshi: { name: 'Kalshi', script: path.join(NV_PY_DIR, 'scan_kalshi.py'), keys: ['KALSHI_KEY_ID', 'KALSHI_PRIVATE_KEY'],
+    feed: { py: 'kalshi_live.py', tag: 'kalshi-live', off: 'KALSHI_LIVE', hold: false },
+    scanArgs: board => ['--league', board.slice(6)], betS: 60, positions: { timeout: 45 * 1000, maxBuffer: 4 << 20 },
+    comboCap: 5000, cycleRoom: 300 },
+  // (a Polymarket board is 'kalshipoly...': its --league is the name past 'kalshi', as a Kalshi board's)
+  polymarket: { name: 'Polymarket', script: path.join(NV_PY_DIR, 'scan_polymarket.py'), keys: ['POLYMARKET_KEY_ID', 'POLYMARKET_SECRET_KEY'],
+    feed: { py: 'poly_live.py', tag: 'poly-live', off: 'POLY_LIVE', hold: true },
+    scanArgs: board => ['--league', board.slice(6)], betS: 75, positions: { timeout: 60 * 1000, maxBuffer: 8 << 20 },
+    comboCap: Math.max(1, Number(process.env.POLY_COMBO_CAP) || 3000), cycleRoom: 200 },
+  // (not a websocket: ProphetX's lists of markets read once a minute, px_list.py; ProphetX NBA's script takes no --league)
+  prophetx: { name: 'ProphetX', script: path.join(NV_PY_DIR, 'scan_prophetx.py'), keys: ['PROPHETX_ACCESS_KEY', 'PROPHETX_SECRET_KEY'],
+    feed: { py: 'px_list.py', tag: 'px-list', off: 'PX_LIST', hold: true },
+    scanArgs: board => (board !== 'pxnba' ? ['--league', board.slice(2)] : []) },
+};
+// Every one of a book's key variables set (and not blank).
+const nvBookKeyed = book => NV_BOOKS[book].keys.every(k => (process.env[k] || '').trim());
+// Every Python script the server runs is started through these two: the interpreter, then argv (the script first).
+// nvPy is child_process.spawn, nvPyFile is execFile, with the options as given (no env: the server's own).
+const nvPy = (argv, opts) => require('child_process').spawn(PYTHON, argv, opts);
+const nvPyFile = (argv, opts, cb) => require('child_process').execFile(PYTHON, argv, opts, cb);
+// A script's answer: its last line of output, as JSON (null when it is not).
+const nvJsonLast = out => { try { return JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { return null; } };
+// A script's output one JSON event a line (a scan pass): onEvent gets each; a line that is not JSON, or an event
+// onEvent throws on, is passed over.
+function nvJsonLines(stream, onEvent) {
+  let buf = '';
+  stream.on('data', chunk => {
+    buf += chunk;
+    for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
+      try { onEvent(JSON.parse(buf.slice(0, i))); } catch (_) { /* not an event line */ }
+    }
+  });
+}
+// One question to a script: input (JSON) on its stdin, its answer the last line it prints. o: { env, input, ms (killed
+// after, none: never), stderr ('ignore': not read), spawn (starts it, for the Bet's warm spare) }. done is called once:
+// { start: message } (it could not start), { timeout: true } (killed at ms), or { r, err } (r its answer or null, err
+// the last line it wrote to stderr, or ''). Returns the process (null when it could not start).
+function nvPyAsk(argv, o, done) {
+  let out = '', err = '', over = false, timer = null, proc;
+  const end = v => { if (over) return; over = true; clearTimeout(timer); done(v); };
+  try { proc = o.spawn ? o.spawn() : nvPy(argv, { stdio: ['pipe', 'pipe', o.stderr || 'pipe'], env: o.env }); }
+  catch (e) { end({ start: e.message }); return null; }
+  if (o.ms) timer = setTimeout(() => { proc.kill(); end({ timeout: true }); }, o.ms);
+  proc.stdout.on('data', c => { out += c; });
+  if (proc.stderr && o.stderr !== 'ignore') proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
+  proc.on('error', e => end({ start: e.message }));
+  proc.on('close', () => end({ r: nvJsonLast(out), err: err.trim().split('\n').pop() || '' }));
+  proc.stdin.on('error', () => {});
+  proc.stdin.end(JSON.stringify(o.input));
+  return proc;
+}
+// A feed that runs as long as the server does (Novig's, Kalshi's and Polymarket's websockets, ProphetX's list reader):
+// F is its state ({ tag, proc, wait, timer }), started again by again() with a backoff when it stops.
+function nvFeedRun(F, script, env, again) {
+  const t0 = Date.now();
+  let p;
+  try { p = nvPy([script, '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env }); }
+  catch (e) { console.log(`[${F.tag}] could not start: ${e.message}`); F.timer = setTimeout(again, 60000); return; }
+  F.proc = p;
+  p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log(`[${F.tag}] ` + l.trim().slice(0, 300)); });
+  p.on('error', e => console.log(`[${F.tag}] ` + e.message));
+  p.on('exit', code => {
+    F.proc = null;
+    F.wait = Date.now() - t0 > 120000 ? 5000 : Math.min(300000, F.wait * 2);
+    console.log(`[${F.tag}] stopped (${code}); again in ${Math.round(F.wait / 1000)} s`);
+    if (!F.timer) F.timer = setTimeout(again, F.wait);
+  });
+}
+// BOOK TABLE END
+
 // Novig's live feed (novig_live.py; Max, 12-4: "Let's use websocket"). With a read key set, one process holds
 // Novig's websocket for the whole server and keeps every watched market's best bids in a file beside the boards;
 // novig.catalog() answers from it, so a pass's legs are Novig's as of a second ago and no catalog request is made
@@ -141,7 +223,7 @@ const NV_SCAN_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan
 //   NOVIG_READ_KEY_ID, NOVIG_READ_KEY (a `trading::read` key: scripts/novig_read_key.py makes one)
 //   NOVIG_LIVE=0 turns it off; NOVIG_STREAM_LEAGUES (NBA,NHL,NFL) says what it watches, in that order.
 // The private half is kept here and given to that process alone: the other scripts never see it.
-const NV_LIVE_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'novig_live.py');
+const NV_LIVE_PY = path.join(NV_PY_DIR, NV_BOOKS.novig.feed.py);
 const NV_LIVE_KEY = { id: (process.env.NOVIG_READ_KEY_ID || '').trim(), pem: process.env.NOVIG_READ_KEY || '', file: process.env.NOVIG_READ_KEY_FILE || '' };
 delete process.env.NOVIG_READ_KEY; delete process.env.NOVIG_READ_KEY_FILE;
 const NV_LIVE_DIR = (() => {
@@ -150,25 +232,13 @@ const NV_LIVE_DIR = (() => {
   return require('os').tmpdir();
 })();
 process.env.NOVIG_LIVE_DIR = NV_LIVE_DIR;   // (every script reads the feed's files from here)
-const NV_LIVE = { proc: null, wait: 5000, timer: null };
-const nvLiveOn = () => !!(NV_LIVE_KEY.id && (NV_LIVE_KEY.pem.trim() || NV_LIVE_KEY.file) && process.env.NOVIG_LIVE !== '0');
+const NV_LIVE = { tag: NV_BOOKS.novig.feed.tag, proc: null, wait: 5000, timer: null };
+const nvLiveOn = () => !!(NV_LIVE_KEY.id && (NV_LIVE_KEY.pem.trim() || NV_LIVE_KEY.file) && process.env[NV_BOOKS.novig.feed.off] !== '0');
 function nvLiveStart() {
   NV_LIVE.timer = null;
   if (!nvLiveOn() || NV_LIVE.proc) return;
   const env = Object.assign({}, process.env, { NOVIG_READ_KEY_ID: NV_LIVE_KEY.id, NOVIG_READ_KEY: NV_LIVE_KEY.pem, NOVIG_READ_KEY_FILE: NV_LIVE_KEY.file, PYTHONUNBUFFERED: '1' });
-  const t0 = Date.now();
-  let p;
-  try { p = require('child_process').spawn(PYTHON, [NV_LIVE_PY, '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env }); }
-  catch (e) { console.log('[novig-live] could not start: ' + e.message); NV_LIVE.timer = setTimeout(nvLiveStart, 60000); return; }
-  NV_LIVE.proc = p;
-  p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log('[novig-live] ' + l.trim().slice(0, 300)); });
-  p.on('error', e => console.log('[novig-live] ' + e.message));
-  p.on('exit', code => {
-    NV_LIVE.proc = null;
-    NV_LIVE.wait = Date.now() - t0 > 120000 ? 5000 : Math.min(300000, NV_LIVE.wait * 2);
-    console.log(`[novig-live] stopped (${code}); again in ${Math.round(NV_LIVE.wait / 1000)} s`);
-    if (!NV_LIVE.timer) NV_LIVE.timer = setTimeout(nvLiveStart, NV_LIVE.wait);
-  });
+  nvFeedRun(NV_LIVE, NV_LIVE_PY, env, nvLiveStart);
 }
 process.on('exit', () => { if (NV_LIVE.proc) try { NV_LIVE.proc.kill('SIGTERM'); } catch (_) {} });
 // The feed as the Scanner page shows it (its small status file; the bids stay with the scripts).
@@ -189,36 +259,19 @@ setTimeout(nvLiveStart, 3000);
 //   Kalshi: KALSHI_KEY_ID and KALSHI_PRIVATE_KEY set; KALSHI_LIVE=0 turns it off.
 //   Polymarket: POLYMARKET_KEY_ID and POLYMARKET_SECRET_KEY set; POLY_LIVE=0 turns it off.
 // With the keys unset nothing starts, and every board reads each book as it did before (REST).
-const BOOK_LIVE = {
-  kalshi: { py: 'kalshi_live.py', tag: 'kalshi-live', proc: null, wait: 5000, timer: null,
-    on: () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim() && process.env.KALSHI_LIVE !== '0') },
-  polymarket: { py: 'poly_live.py', tag: 'poly-live', proc: null, wait: 5000, timer: null,
-    on: () => !!((process.env.POLYMARKET_KEY_ID || '').trim() && (process.env.POLYMARKET_SECRET_KEY || '').trim() && process.env.POLY_LIVE !== '0') },
-  // Not a websocket: ProphetX's lists of markets read once a minute and saved for the scans and Fetch PM (px_list.py,
-  // book_lists.py; Max, 12-8: "Do the same for ProphetX"). PROPHETX_ACCESS_KEY and PROPHETX_SECRET_KEY set; PX_LIST=0 turns it off.
-  prophetx: { py: 'px_list.py', tag: 'px-list', proc: null, wait: 5000, timer: null,
-    on: () => !!((process.env.PROPHETX_ACCESS_KEY || '').trim() && (process.env.PROPHETX_SECRET_KEY || '').trim() && process.env.PX_LIST !== '0') },
-};
+// Each book's feed state, read off NV_BOOKS (its script, tag, keys and off switch).
+const BOOK_LIVE = Object.fromEntries(['kalshi', 'polymarket', 'prophetx'].map(book => {
+  const L = NV_BOOKS[book].feed;
+  return [book, { py: L.py, tag: L.tag, hold: L.hold, proc: null, wait: 5000, timer: null, on: () => !!(nvBookKeyed(book) && process.env[L.off] !== '0') }];
+}));
 function bookLiveStart(book) {
   const F = BOOK_LIVE[book];
   F.timer = null;
   if (!F.on() || F.proc) return;
-  const t0 = Date.now();
-  let p;
   // Polymarket's feed reads its games every two minutes on the address Fetch PM asks from: it waits while one runs
   // (NV_HOLD_FILE, hold.py), as the passes do. Its listing runs in a thread of its own, so the websocket doesn't wait.
-  const extra = book === 'polymarket' || book === 'prophetx' ? { NV_HOLD_FILE } : {};   // (ProphetX's reader too: the same address)
-  try { p = require('child_process').spawn(PYTHON, [path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', F.py), '--stream'], { stdio: ['ignore', 'ignore', 'pipe'], env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' }, extra) }); }
-  catch (e) { console.log(`[${F.tag}] could not start: ${e.message}`); F.timer = setTimeout(() => bookLiveStart(book), 60000); return; }
-  F.proc = p;
-  p.stderr.on('data', d => { for (const l of String(d).split('\n')) if (l.trim()) console.log(`[${F.tag}] ` + l.trim().slice(0, 300)); });
-  p.on('error', e => console.log(`[${F.tag}] ` + e.message));
-  p.on('exit', code => {
-    F.proc = null;
-    F.wait = Date.now() - t0 > 120000 ? 5000 : Math.min(300000, F.wait * 2);
-    console.log(`[${F.tag}] stopped (${code}); again in ${Math.round(F.wait / 1000)} s`);
-    if (!F.timer) F.timer = setTimeout(() => bookLiveStart(book), F.wait);
-  });
+  const extra = F.hold ? { NV_HOLD_FILE } : {};   // (ProphetX's reader too: the same address)
+  nvFeedRun(F, path.join(NV_PY_DIR, F.py), Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' }, extra), () => bookLiveStart(book));
 }
 process.on('exit', () => { for (const F of Object.values(BOOK_LIVE)) if (F.proc) try { F.proc.kill('SIGTERM'); } catch (_) {} });
 // A book's feed as the Scanner page shows it, beside Novig's (its status file: <book>_live_status.json).
@@ -260,7 +313,8 @@ let NV_XRUN = null;
 // The ProphetX boards: NBA, and NFL (Max, 12-3: add NFL to ProphetX). One slot for the two, as Kalshi's boards share one.
 // And NHL (Max, 12-4: "Add nhl to prophetx too"): the Kalshi NHL board's linemate slips on ProphetX's NHL markets.
 // And CFB (Max, 12-4: "Add cfb everywhere and to compare tab"): the Novig CFB board's slips on ProphetX's college lines.
-const nvPx = league => league === 'pxnba' || league === 'pxnfl' || league === 'pxnhl' || league === 'pxcfb' || league === 'pxcbb';
+// (read off the board registry below, NV_BOARD_DEFS: its ProphetX boards, by their exact name)
+const nvPx = league => typeof league === 'string' && Object.prototype.hasOwnProperty.call(NV_BOARD_DEFS, league) && NV_BOARD_DEFS[league].book === 'prophetx';
 const nvOwnSlot = league => String(league).startsWith('kalshi') || nvPx(league);   // a board off Novig's slot: kRun / kSet hold its pass
 // What Kalshi's rate limit cost the last Kalshi pass (scan_kalshi.py's "limits" events), for the page's status line.
 let NV_KLIMIT = null;
@@ -420,29 +474,30 @@ for (const [k, b] of NV_BOARDS) if (['nhl', 'kalshinhl', 'pxnhl'].includes(k.spl
 // PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, the price from its website's public quote. Fetch only.
 // ProphetX NFL (Max, 12-3): the Kalshi NFL boards' slips (props and stacks, a prop + a game line, three legs) read off
 // ProphetX's public NFL markets, priced the same way (scan_prophetx.py --league nfl). Needs no key.
-const NV_PX_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_prophetx.py');
-const NV_KALSHI_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_kalshi.py');
+const NV_PX_PY = NV_BOOKS.prophetx.script;
+const NV_KALSHI_PY = NV_BOOKS.kalshi.script;
 // The Polymarket boards: the Kalshi NBA, NFL and CBB slips asked as Polymarket US combos (scan_polymarket.py), signed with
 // POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY. A pass buys nothing; the Bet button on a Polymarket row does (POST /api/nba/poly-bet, scan_polymarket.py --bet).
-const PM_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_polymarket.py');
+const PM_PY = NV_BOOKS.polymarket.script;
 const nvPoly = league => String(league).startsWith('kalshipoly');
 // BOARD REGISTRY BEGIN
 // One row for every board the routes accept (not 'nba', the default, nor the Kalshi and Polymarket NFL group tabs
 // in NV_KGROUPS). book is whose prices the board is for. sport is the league the Python scripts and the saved bets
 // know it by ('nbateam' is NBA's, 'nflladder' NFL's). ladder marks the Ladder boards. A Kalshi, Polymarket or ProphetX
-// board runs its book's own script (NV_BOOK_SCRIPT); a Novig board has none and falls to scan.py. The tables below are
+// board runs its book's own script (NV_BOOK_SCRIPT), with its book's --league (NV_BOOKS scanArgs); a Novig board has
+// none and falls to scan.py, with args (--league and the board, else --league and its name). The tables below are
 // read off this one, so a new board is one line here. The order is the order NV_LEAGUES lists them in.
 const NV_BOARD_DEFS = {
   nfl              : { book: 'novig', sport: 'nfl' },
   nhl              : { book: 'novig', sport: 'nhl' },
-  nhllines         : { book: 'novig', sport: 'nhl' },
+  nhllines         : { book: 'novig', sport: 'nhl', args: ['--league', 'nhl', '--kind', 'lines'] },
   soccer           : { book: 'novig', sport: 'soccer' },
   cfb              : { book: 'novig', sport: 'cfb' },
   cbb              : { book: 'novig', sport: 'cbb' },
-  ladder           : { book: 'novig', sport: 'nba', ladder: true },
-  nflladder        : { book: 'novig', sport: 'nfl', ladder: true },
-  nbateam          : { book: 'novig', sport: 'nba' },
-  nbastk           : { book: 'novig', sport: 'nba' },
+  ladder           : { book: 'novig', sport: 'nba', ladder: true, args: ['--league', 'nba', '--scope', 'ladder'] },
+  nflladder        : { book: 'novig', sport: 'nfl', ladder: true, args: ['--league', 'nfl', '--scope', 'ladder'] },
+  nbateam          : { book: 'novig', sport: 'nba', args: ['--league', 'nba', '--kind', 'team'] },
+  nbastk           : { book: 'novig', sport: 'nba', args: ['--league', 'nba', '--kind', 'stocks'] },
   kalshinbastk     : { book: 'kalshi', sport: 'nba' },
   kalshipolynbastk : { book: 'polymarket', sport: 'nba' },
   pxnba            : { book: 'prophetx', sport: 'nba' },
@@ -476,13 +531,18 @@ const NV_BOARD_DEFS = {
   kalshipolycbb    : { book: 'polymarket', sport: 'cbb' },
   kalshipolycfb    : { book: 'polymarket', sport: 'cfb' },
 };
-const NV_BOOK_SCRIPT = { kalshi: NV_KALSHI_PY, polymarket: PM_PY, prophetx: NV_PX_PY };
+// (Novig's script is scan.py, the default: it is not in this one)
+const NV_BOOK_SCRIPT = Object.fromEntries(Object.entries(NV_BOOKS).filter(([, b]) => b.script !== NV_SCAN_PY).map(([k, b]) => [k, b.script]));
 const NV_PY_SPORT = Object.fromEntries(Object.entries(NV_BOARD_DEFS).map(([k, d]) => [k, d.sport]));
 const NV_PY_LEAGUE = league => NV_PY_SPORT[league] || league;
 // Only the boards with a script of their own are here: a lookup of any other is undefined, as it always was.
 const NV_OWN_SCRIPT = Object.fromEntries(Object.entries(NV_BOARD_DEFS).filter(([, d]) => NV_BOOK_SCRIPT[d.book]).map(([k, d]) => [k, NV_BOOK_SCRIPT[d.book]]));
 const NV_LEAGUES = Object.keys(NV_BOARD_DEFS);
 const NV_LADDERS = Object.keys(NV_BOARD_DEFS).filter(k => NV_BOARD_DEFS[k].ladder);
+// A pass's arguments past the script and --json: an own-script board's --league, else scan.py's board.
+// (a name that is not a board's own key, 'constructor' say, gets none, as before the table)
+const nvScanArgs = league => { const d = Object.prototype.hasOwnProperty.call(NV_BOARD_DEFS, league) ? NV_BOARD_DEFS[league] : null;
+  return NV_OWN_SCRIPT[league] ? (d ? NV_BOOKS[d.book].scanArgs(league) : []) : (d && d.args) || ['--league', league]; };
 // BOARD REGISTRY END
 const nvKalshi = league => String(league).startsWith('kalshi');
 // The Ladder boards (Max, 11-27: their own tab, off the Novig one; and look up Novig and Kalshi,
@@ -674,7 +734,7 @@ function nvLegIdx() {
 // minute. The refresh never changes a stored row (a ↻ stores the row it priced, which starts from these reads:
 // nvPriceOnly). A leg the run can't price keeps the boards' own read.
 //   LEG_REFRESH_S: how often (60). LEG_REFRESH=0 turns it off. LEG_REFRESH_BUDGET_S: a run's time box (40).
-const LEG_REFRESH_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'leg_refresh.py');
+const LEG_REFRESH_PY = path.join(NV_PY_DIR, 'leg_refresh.py');
 const LEG_REFRESH_MS = Math.max(1, Number(process.env.LEG_REFRESH_S) || 60) * 1000;
 function nvLegRefresh(fast) {
   if (process.env.LEG_REFRESH === '0' || NV_LEGLIVE.proc) return;
@@ -691,7 +751,7 @@ function nvLegRefresh(fast) {
   const env = Object.assign({}, process.env, { PYTHONUNBUFFERED: '1' });
   delete env.NV_QUOTES;
   let p, out = '', err = '';
-  try { p = require('child_process').spawn(PYTHON, [LEG_REFRESH_PY, '--once'].concat(fast === true ? ['--live-only'] : []), { stdio: ['ignore', 'pipe', 'pipe'], env }); }
+  try { p = nvPy([LEG_REFRESH_PY, '--once'].concat(fast === true ? ['--live-only'] : []), { stdio: ['ignore', 'pipe', 'pipe'], env }); }
   catch (e) { console.log('[leg-refresh] could not start: ' + e.message); return; }
   NV_LEGLIVE.proc = p;
   NV_LEGLIVE.began = Date.now();
@@ -822,7 +882,7 @@ app.get('/api/nba/novig-games', (req, res) => {
 function nvGames(lg, cb) {
   const hit = NV_GAMES.get(lg);
   if (hit && Date.now() - hit.at < 120000) return cb(hit.games);
-  require('child_process').execFile(PYTHON, [NV_SCAN_PY, '--games', '--league', lg], { timeout: 60000, maxBuffer: 4e6 }, (e, out) => {
+  nvPyFile([NV_SCAN_PY, '--games', '--league', lg], { timeout: 60000, maxBuffer: 4e6 }, (e, out) => {
     let games = null;
     try { games = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
     if (e || !Array.isArray(games)) return cb(null);
@@ -846,11 +906,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   // milestone); the page flags those rows as rough.
   // "ladder" is its own NBA board: the shooters' higher lines (one-way lines
   // included), fair values shifted from the main line (scan.py --scope ladder).
-  const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvKalshi(league) ? ['--league', league.slice(6)] : nvPx(league) && league !== 'pxnba' ? ['--league', league.slice(2)] : []).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(league === 'ladder' ? ['--league', 'nba', '--scope', 'ladder'] :
-    league === 'nflladder' ? ['--league', 'nfl', '--scope', 'ladder'] :
-    league === 'nhllines' ? ['--league', 'nhl', '--kind', 'lines'] :
-    league === 'nbateam' ? ['--league', 'nba', '--kind', 'team'] :
-    league === 'nbastk' ? ['--league', 'nba', '--kind', 'stocks'] : ['--league', league]).concat(wide ? ['--max-spread', '0.08', '--alt-spread', '0.10'] : [])
+  const args = NV_OWN_SCRIPT[league] ? [NV_OWN_SCRIPT[league], '--json'].concat(nvScanArgs(league)).concat(before ? ['--before', String(before)] : []) : [NV_SCAN_PY, '--json'].concat(nvScanArgs(league)).concat(wide ? ['--max-spread', '0.08', '--alt-spread', '0.10'] : [])
     .concat(events.length ? ['--events', ...events] : []).concat(before ? ['--before', String(before)] : [])
     .concat(full ? ['--full-before', String(full)] : []);
   kalshi = !!kalshi && NV_LADDERS.includes(league);
@@ -871,7 +927,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   let proc;
   try {
     const env = Object.assign({}, kenv, { NV_QUOTES: '1', NV_HOLD_FILE });
-    proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
+    proc = nvPy(args, { stdio: ['ignore', 'pipe', 'pipe'], env });
   } catch (e) {
     B.error = 'scan could not start: ' + e.message;
     return;
@@ -885,7 +941,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
   // Fetch priced is on it. A pass stopped part-way keeps the rows it reached.
   if (onKalshi) nvPassClear(key, B);
   const timer = setTimeout(() => { const R = own ? kRun(league) : NV_RUN; if (R && R.proc === proc) proc.kill(); }, NV_SCAN_MAX_MS);
-  let buf = '', err = '', ok = false;
+  let err = '', ok = false;
   const onEvent = e => {
     if (!live) return;
     if (e.type === 'start') { B.total = e.total; B.players = e.players; B.data = e.data; B.books = e.books || null; }
@@ -903,12 +959,7 @@ function startNovigScan(league, wide, events, auto, before, full, kalshi, who) {
     else if (e.type === 'builds') B.builds = { at: B.started, counts: e.counts || {} };   // NBA: { build: [asked, built] } (nba_builds.py)
     else if (e.type === 'done') { ok = true; B.seconds = e.seconds; if (onKalshi) console.log('[kalshi] pass', JSON.stringify({ league, quoted: e.quoted, priced: e.priced, seconds: Math.round(e.seconds), waited_429: e.waited_429, novig: e.novig, limits: NV_KLIMIT })); }
   };
-  proc.stdout.on('data', chunk => {
-    buf += chunk;
-    for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
-      try { onEvent(JSON.parse(buf.slice(0, i))); } catch (_) { /* not an event line */ }
-    }
-  });
+  nvJsonLines(proc.stdout, onEvent);
   proc.stderr.on('data', c => { err = (err + c).slice(-4000); });
   const end = (why, stopped) => {
     if (!live) return;
@@ -977,16 +1028,16 @@ function startKalshiGroup(name, wide, auto, who) {
   let accts = (who && who.accts) || (who && who.acct ? [who.acct] : null) || nvPassAccts(book, 1);
   if (!accts.length) accts = [nvPassAcct(0, book) || KA.owner];   // every key at the week's limit: the one with the most left still asks (its combos already made cost nothing)
   const parts = [], unread = [];
-  for (const acct of accts) { const env = nvAcctEnv(acct); if (env) parts.push({ acct, env, buf: '', err: '', ok: false, closed: false }); else unread.push(acct.name); }
+  for (const acct of accts) { const env = nvAcctEnv(acct); if (env) parts.push({ acct, env, err: '', ok: false, closed: false }); else unread.push(acct.name); }
   if (!parts.length) { for (const B of Bs.values()) B.error = `${unread.join(', ')}'s key can't be read: they add it again on the Group page`; return; }
   const n = parts.length, token = n > 1 ? require('crypto').randomBytes(6).toString('hex') : null;
   try {
     parts.forEach((P, i) => {
-      const args = (poly ? [PM_PY] : [NV_KALSHI_PY]).concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
+      const args = [NV_BOOKS[book].script].concat(['--json', '--league', name.slice(6)], n > 1 ? ['--shard', `${i + 1}/${n}`, '--shard-id', token] : []);
       // Auto-scan's Polymarket pass keeps the week's last new combos for Fetch PM (scan_polymarket.kept_back)
       // and every Polymarket scan pauses new combos once the week's are used (scan_polymarket.pause: NV_POLY_PASS)
       const room = Object.assign(poly ? { NV_POLY_PASS: '1' } : {}, auto && poly ? { NV_POLY_ROOM: String(NV_CYCLE_ROOM.polymarket), NV_POLY_CAP: String(NV_COMBO_CAP.polymarket) } : {});
-      P.proc = require('child_process').spawn(PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }, room) });
+      P.proc = nvPy(args, { stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, P.env, { NV_QUOTES: '1', NV_HOLD_FILE }, room) });
       delete P.env;
     });
   } catch (e) {
@@ -1060,12 +1111,7 @@ function startKalshiGroup(name, wide, auto, who) {
     setImmediate(nvResume);
   };
   for (const P of parts) {
-    P.proc.stdout.on('data', chunk => {
-      P.buf += chunk;
-      for (let i; (i = P.buf.indexOf('\n')) >= 0; P.buf = P.buf.slice(i + 1)) {
-        try { onEvent(JSON.parse(P.buf.slice(0, i)), P); } catch (_) { /* not an event line */ }
-      }
-    });
+    nvJsonLines(P.proc.stdout, e => onEvent(e, P));
     P.proc.stderr.on('data', c => { P.err = (P.err + c).slice(-4000); });
     P.proc.on('error', e => { P.err = 'scan could not start: ' + e.message; P.closed = true; if (parts.every(x => x.closed)) end(''); });
     P.proc.on('close', () => { P.closed = true; if (parts.every(x => x.closed)) end(''); });
@@ -1326,7 +1372,7 @@ const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', '
 // had before, making no new one (scan_polymarket.kept_back), so the boards stay filled and the last 200 are kept for
 // Fetch PM and Max's own bets in the app. Once Polymarket says the week's are used, every Polymarket scan pauses new
 // combos until Monday (scan_polymarket.pause; nvPolyPaused shows it). POLY_COMBO_CAP sets another allowance.
-const NV_COMBO_CAP = { kalshi: 5000, polymarket: Math.max(1, Number(process.env.POLY_COMBO_CAP) || 3000) }, NV_CYCLE_ROOM = { kalshi: 300, polymarket: 200 };
+const NV_COMBO_CAP = { kalshi: NV_BOOKS.kalshi.comboCap, polymarket: NV_BOOKS.polymarket.comboCap }, NV_CYCLE_ROOM = { kalshi: NV_BOOKS.kalshi.cycleRoom, polymarket: NV_BOOKS.polymarket.cycleRoom };
 // Until when Polymarket's scans make no new combo (ms; scan_polymarket.pause after Polymarket said the week's are used),
 // any key's, or 0.
 function nvPolyPaused() {
@@ -1440,7 +1486,7 @@ try {
 // recently stopped first: { group, wide, auto } (a Kalshi or Polymarket tab) or { args } (startNovigScan's), with key.
 const NV_RESUME = { novig: [], kalshi: [], polymarket: [], prophetx: [] };
 // The book whose slot a board's pass runs on, and that slot's run.
-const nvSlotOf = league => (nvPx(league) ? 'prophetx' : nvPoly(league) ? 'polymarket' : nvKalshi(league) ? 'kalshi' : 'novig');
+const nvSlotOf = nvBook4;   // (a board's slot is its book's)
 const nvSlotRun = book => (book === 'novig' ? NV_RUN : book === 'kalshi' ? NV_KRUN : book === 'polymarket' ? NV_PRUN : NV_XRUN);
 // What Auto-scan runs of that book: Novig's boards, or the others' tabs.
 const nvAutoRuns = book => (book === 'novig' ? nvCycleBoards() : nvCycleTabs(book));
@@ -1611,7 +1657,7 @@ const KA = require('./kalshiAccounts').create({ dir: NV_SCAN_FILE ? path.dirname
   alt: { keyId: process.env.KALSHI_WIFE_KEY_ID, pem: process.env.KALSHI_WIFE_PRIVATE_KEY, name: process.env.KALSHI_WIFE_NAME } });
 if (KA.alt) console.log('[kalshi] second account for the Bet button: ' + KA.alt.name);
 console.log(`[kalshi] group: ${KA.enabled ? 'on' : 'off, ' + KA.vaultWhy}; ${KA.count()} member(s)`);
-const nvOwnerKeyed = () => !!((process.env.KALSHI_KEY_ID || '').trim() && (process.env.KALSHI_PRIVATE_KEY || '').trim());
+const nvOwnerKeyed = () => nvBookKeyed('kalshi');   // (KALSHI_KEY_ID and KALSHI_PRIVATE_KEY: NV_BOOKS)
 // Is the owner's Kalshi key one the scans run on? Not once the owner has taken it out of the pool on the Group page
 // (Max, 12-6: "Turn my scans off too. Just use the ones that have been added"; "For Kalshi"): the passes and the
 // price asks then run on the members' pooled keys. It stays in while no member's key is in the pool, so the boards
@@ -2087,17 +2133,13 @@ function nvSynthFetch(sport, key, acct, done) {
   const timer = setTimeout(() => end('the books did not answer'), NV_HOLD_MS + 100 * 1000);
   const run = piece => new Promise(ok => {
     const row = { player: P.player, team: P.team, starts: P.starts, legs: piece.legs.map(L => ({ stat: L.stat, line: Number(L.line), side: SYNTH.sideOf(L) })) };
-    let out = '', err = '', proc;
-    try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'], env }); }
-    catch (e) { return ok({ piece, row, err: 'could not start: ' + e.message }); }
-    procs.push(proc);
-    proc.stdout.on('data', c => { out += c; });
-    proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-    proc.on('error', e => ok({ piece, row, err: 'could not start: ' + e.message }));
-    proc.on('close', () => { let r = null; try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ } ok(r && r.books ? { piece, row, r } : { piece, row, err: err.trim().split('\n').pop() || 'no answer' }); });
-    proc.stdin.on('error', () => {});
     // book "synth": no book's own markets are on these legs, so every book is looked up by name
-    proc.stdin.end(JSON.stringify({ row, book: 'synth', league: sport, ask }));
+    const proc = nvPyAsk([NV_BOOKS_PY], { env, input: { row, book: 'synth', league: sport, ask } }, A => {
+      if (A.start) return ok({ piece, row, err: 'could not start: ' + A.start });
+      const r = A.r;
+      ok(r && r.books ? { piece, row, r } : { piece, row, err: A.err || 'no answer' });
+    });
+    if (proc) procs.push(proc);
   });
   setTimeout(() => {
     if (over) return;
@@ -2396,27 +2438,26 @@ function nvRequote(league, wide, key, cb, kalshi, acct, rowIn, opt) {
   NV_REQUOTE = true;
   const lg = NV_PY_LEAGUE(league);
   const po = nvPriceOnly(league, wide, row, opt);
-  const args = [nvPoly(league) ? PM_PY : onKalshi ? NV_KALSHI_PY : onPx ? NV_PX_PY : NV_SCAN_PY, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
+  // the board's book's own script (NV_BOOKS: a Novig board's is scan.py)
+  const BK = NV_BOOKS[nvBook4(league)];
+  const args = [BK.script, '--requote', '--league', lg].concat(wide ? ['--max-spread', '0.08'] : [])
     .concat(kalshi && NV_LADDERS.includes(league) ? ['--kalshi'] : []).concat(po.on ? ['--price-only'] : []);
   console.log(`[requote] ${league} ${String(row.player || '')} · ${String(row.label || '')}: ` +
     (po.on ? `price only, the legs at the live refresh's reads (${Math.round(po.age)} s old)` : `legs read again (${po.why})`));
-  let out = '', err = '', done = false, timer = null;
-  const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; clearTimeout(timer); cb(why, r, code); };
-  let proc;
+  let done = false;
+  const finish = (why, r, code) => { if (done) return; done = true; NV_REQUOTE = false; cb(why, r, code); };
   // (a price-only ask: the group's pooled keys, nvPriceEnv)
   const PE = onKalshi || (kalshi && NV_LADDERS.includes(league)) ? nvPriceEnv(acct) : null, env = PE ? PE.env : process.env;
   if (!env) return finish('no key of the group can be read: add one again on the Group page', null, 409);
   if (KA.count() && nvPoly(league) && !PE.p) return finish('nobody in the group has added a Polymarket key', null, 409);
-  try { proc = require('child_process').spawn(PYTHON, args, { stdio: ['pipe', 'pipe', 'pipe'], env }); }
-  catch (e) { return finish('could not start: ' + e.message, null, 502); }
-  timer = setTimeout(() => { proc.kill(); finish((nvPoly(league) ? 'Polymarket' : onKalshi ? 'Kalshi' : onPx ? 'ProphetX' : 'Novig') + ' did not answer', null, 504); }, 90 * 1000);
-  proc.stdout.on('data', c => { out += c; });
-  proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-  proc.on('error', e => finish('could not start: ' + e.message, null, 502));
-  proc.on('close', () => {
-    let r = null;
-    try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-    if (!r || r.error || !r.key) return finish((r && r.error) || err.trim().split('\n').pop() || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
+  // price only: the row as the Bet would get it (nvBetRow: its legs' newest reads, read_at stamped). What comes back is
+  // stored as it is, so the stored row then starts from those reads (legFair moves a leg only to a newer read, and to a
+  // value, not by a difference: a page read after it moves nothing twice).
+  nvPyAsk(args, { env, ms: 90 * 1000, input: po.on ? nvBetRow(league, row) : row }, A => {
+    if (A.start) return finish('could not start: ' + A.start, null, 502);
+    if (A.timeout) return finish(BK.name + ' did not answer', null, 504);
+    const r = A.r;
+    if (!r || r.error || !r.key) return finish((r && r.error) || A.err || 'no answer', null, r && r.error ? 409 : 502);   // the script's own refusal is not a gateway error
     r.type = 'row';
     if (B && B.rows.has(r.key)) { if (KA.count() && PE) r.via = (nvPoly(league) ? PE.p : PE.k).id; B.rows.set(r.key, r); B.seen.add(r.key); nvSaveBoards(); }
     else { const g = NV_GONE.get(`${league}:${wide ? 1 : 0}|${r.key}`); if (g) g.row = r; }
@@ -2424,11 +2465,6 @@ function nvRequote(league, wide, key, cb, kalshi, acct, rowIn, opt) {
     nvAlert(league, wide, r);
     finish(null, r);
   });
-  proc.stdin.on('error', () => {});
-  // price only: the row as the Bet would get it (nvBetRow: its legs' newest reads, read_at stamped). What comes back is
-  // stored as it is, so the stored row then starts from those reads (legFair moves a leg only to a newer read, and to a
-  // value, not by a difference: a page read after it moves nothing twice).
-  proc.stdin.end(JSON.stringify(po.on ? nvBetRow(league, row) : row));
 }
 // POST /api/nba/kalshi-bet { league, wide, key, stake, x } — the Bet button on
 // a Kalshi row (and on a Ladder row that pays more on Kalshi, x being its kalshi_x): scan_kalshi.py --bet re-prices the legs, asks Kalshi for
@@ -2457,7 +2493,7 @@ const nvKbetSave = () => { if (NV_KBET_FILE) nvWriteWhole(NV_KBET_FILE, JSON.str
 // a process that sits waiting. A spare not used within NV_WARM_MS is stopped. NV_WARM=0 turns this off.
 const NV_WARM = new Map(), NV_WARM_MS = 15 * 60 * 1000, NV_WARM_ON = process.env.NV_WARM !== '0';
 function nvBetSpawn(script, args, env, warm) {
-  const spawn = () => require('child_process').spawn(PYTHON, [script, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env });
+  const spawn = () => nvPy([script, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env });
   if (!warm || !NV_WARM_ON) return spawn();
   const key = require('crypto').createHash('sha256').update(JSON.stringify([script, args, Object.entries(env || {}).sort()])).digest('hex');
   const w = NV_WARM.get(key);
@@ -2533,20 +2569,17 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
   if (stake > NV_KBET_MAX) return res.status(400).json({ error: `the most one bet can be is $${NV_KBET_MAX}` });
   if (mem ? NV_KBET_MBUSY.has(acct.id) : NV_KBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
   if (mem) NV_KBET_MBUSY.add(acct.id); else NV_KBET_BUSY = true;
-  let out = '', err = '', done = false, timer = null, proc;
-  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
-  try { proc = nvBetSpawn(NV_KALSHI_PY, ['--bet', '--league', NV_PY_LEAGUE(league)], benv, !mem || alt); }   // the Wife button's key is the owner's too
-  catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); nvKposStale(acct); finish(504, { error: 'No answer in 60 seconds. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }, 60 * 1000);
-  proc.stdout.on('data', c => { out += c; });
-  proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-  proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
-  proc.on('close', () => {
-    let r = null;
-    try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
+  let done = false;
+  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(acct.id); else NV_KBET_BUSY = false; res.status(code).json(body); };
+  const BK = NV_BOOKS.kalshi, bargs = ['--bet', '--league', NV_PY_LEAGUE(league)];
+  nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: betRow, stake, min_x: x * 0.99, min_ev: 0 },
+    spawn: () => nvBetSpawn(BK.script, bargs, benv, !mem || alt) }, A => {   // the Wife button's key is the owner's too
+    if (A.start) return finish(502, { error: 'could not start: ' + A.start });
+    if (A.timeout) { nvKposStale(acct); return finish(504, { error: `No answer in ${BK.betS} seconds. The bet may or may not have gone in: look at your ${BK.name} positions before trying again.` }); }
+    const r = A.r;
     // The script's own "not bet: ..." is a refusal (409), said in the log: it was a 502, which is also what
     // Railway answers when the server is down, and left no trace. No JSON at all is the script failing (502).
-    if (!r) { console.log('[kalshi-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }
+    if (!r) { console.log('[kalshi-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: A.err })); return finish(502, { error: (A.err || 'no answer') + '. The bet may or may not have gone in: look at your Kalshi positions before trying again.' }); }
     if (r.error || !r.bet) {
       console.log('[kalshi-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error, ...(mem ? { who: acct.name } : {}) })); nvKposStale(acct);
       // The press read the legs again (Max, 12-3: the row stayed at +9.7% with BET $115 under "not bet: ... -0.5%"):
@@ -2580,8 +2613,6 @@ app.post('/api/nba/kalshi-bet', (req, res) => {
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; if (KA.count() && !alt) r.row.via = acct.id; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct) : NV_KBET.off, now: Date.now() });
   });
-  proc.stdin.on('error', () => {});
-  proc.stdin.end(JSON.stringify({ row: betRow, stake, min_x: x * 0.99, min_ev: 0 }));
 });
 // POST /api/nba/poly-bet { league, wide, key, stake, x } — the Bet button on a Polymarket row (Max, 12-2:
 // "go for polymarket", the Kalshi button's twin). scan_polymarket.py --bet re-prices the legs, asks
@@ -2622,18 +2653,15 @@ app.post('/api/nba/poly-bet', (req, res) => {
   const busyKey = 'p:' + acct.id;
   if (mem ? NV_KBET_MBUSY.has(busyKey) : NV_PBET_BUSY) return res.status(429).json({ error: 'another bet is being placed' });
   if (mem) NV_KBET_MBUSY.add(busyKey); else NV_PBET_BUSY = true;
-  let out = '', err = '', done = false, timer = null, proc;
-  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(busyKey); else NV_PBET_BUSY = false; clearTimeout(timer); res.status(code).json(body); };
-  try { proc = nvBetSpawn(PM_PY, ['--bet', '--league', NV_PY_LEAGUE(league)], penv, !mem); }
-  catch (e) { return finish(502, { error: 'could not start: ' + e.message }); }
-  timer = setTimeout(() => { proc.kill(); nvPposStale(acct); finish(504, { error: 'No answer in 75 seconds. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }, 75 * 1000);
-  proc.stdout.on('data', c => { out += c; });
-  proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-  proc.on('error', e => finish(502, { error: 'could not start: ' + e.message }));
-  proc.on('close', () => {
-    let r = null;
-    try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-    if (!r) { console.log('[poly-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: err.trim().split('\n').pop() })); return finish(502, { error: (err.trim().split('\n').pop() || 'no answer') + '. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }
+  let done = false;
+  const finish = (code, body) => { if (done) return; done = true; if (mem) NV_KBET_MBUSY.delete(busyKey); else NV_PBET_BUSY = false; res.status(code).json(body); };
+  const BK = NV_BOOKS.polymarket, bargs = ['--bet', '--league', NV_PY_LEAGUE(league)];
+  nvPyAsk([BK.script].concat(bargs), { ms: BK.betS * 1000, input: { row: nvBetRow(league, row), stake, min_x: x * 0.99, min_ev: 0 },   // at its legs' newest reads
+    spawn: () => nvBetSpawn(BK.script, bargs, penv, !mem) }, A => {
+    if (A.start) return finish(502, { error: 'could not start: ' + A.start });
+    if (A.timeout) { nvPposStale(acct); return finish(504, { error: `No answer in ${BK.betS} seconds. The bet may or may not have gone in: look at your ${BK.name} positions before trying again.` }); }
+    const r = A.r;
+    if (!r) { console.log('[poly-bet] no answer', JSON.stringify({ label: row.label, player: row.player, err: A.err })); return finish(502, { error: (A.err || 'no answer') + '. The bet may or may not have gone in: look at your Polymarket positions before trying again.' }); }
     if (r.error || !r.bet) {
       console.log('[poly-bet] refused', JSON.stringify({ label: row.label, player: row.player, stake, why: r.error, ...(mem ? { who: acct.name } : {}) })); nvPposStale(acct);
       // The press read the legs again (Max, 12-3: the row stayed at +9.7% with BET $115 under "not bet: ... -0.5%"):
@@ -2655,8 +2683,6 @@ app.post('/api/nba/poly-bet', (req, res) => {
     if (r.row && B && B.rows.has(r.row.key)) { r.row.type = 'row'; B.rows.set(r.row.key, r.row); nvSaveBoards(); }
     finish(200, { bet: r.bet, row: r.row, first, off: mem ? KA.betOff(acct, 'polymarket') : NV_PBET.off, now: Date.now() });
   });
-  proc.stdin.on('error', () => {});
-  proc.stdin.end(JSON.stringify({ row: nvBetRow(league, row), stake, min_x: x * 0.99, min_ev: 0 }));   // at its legs' newest reads
 });
 // GET /api/nba/poly-positions — the Polymarket account's open combo positions (scan_polymarket.py --positions),
 // for the Polymarket tab's player cards and row lines as kalshi-positions is the Kalshi tab's (Max, 12-2: "Poly
@@ -2677,7 +2703,7 @@ function nvPposReadM(acct) {
     const gen = P.gen;
     P.busyGen = gen;
     P.busy = new Promise(done => {
-      require('child_process').execFile(PYTHON, [PM_PY, '--positions'], { timeout: 60 * 1000, maxBuffer: 8 << 20, env }, (e, out, err) => {
+      nvPyFile([PM_PY, '--positions'], Object.assign({}, NV_BOOKS.polymarket.positions, { env }), (e, out, err) => {
         let list = null;
         try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
         if (Array.isArray(list)) Object.assign(P, { at: gen === P.gen ? Date.now() : 0, list, error: null, busy: null });
@@ -2697,7 +2723,7 @@ function nvPposRead() {
     const gen = NV_PPOS_GEN;
     NV_PPOS.busyGen = gen;
     NV_PPOS.busy = new Promise(done => {
-      require('child_process').execFile(PYTHON, [PM_PY, '--positions'], { timeout: 60 * 1000, maxBuffer: 8 << 20 }, (e, out, err) => {
+      nvPyFile([PM_PY, '--positions'], Object.assign({}, NV_BOOKS.polymarket.positions), (e, out, err) => {
         let list = null;
         try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
         if (Array.isArray(list)) NV_PPOS = { at: gen === NV_PPOS_GEN ? Date.now() : 0, list, error: null, busy: null };
@@ -2747,7 +2773,7 @@ function nvKposRead(acct) {
     const set = v => { if (mem) Object.assign(P0, v); else NV_KPOS = v; };
     P0.busy = new Promise(done => {
       if (!env) { set({ at: Date.now(), list: [], error: 'your Kalshi key can\'t be read: add it again on the Group page', busy: null }); return done(); }
-      require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--positions'], { timeout: 45 * 1000, maxBuffer: 4 << 20, env }, (e, out, err) => {
+      nvPyFile([NV_KALSHI_PY, '--positions'], Object.assign({}, NV_BOOKS.kalshi.positions, { env }), (e, out, err) => {
         let list = null;
         try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* not JSON */ }
         const fresh = gen === (mem ? P0.gen : NV_KPOS_GEN);
@@ -2769,7 +2795,7 @@ const nvKTier = upgrade => (req, res) => {
   const env = nvAcctEnv(acct);
   if (!env) return res.status(409).json({ error: 'your Kalshi key can\'t be read: add it again on the Group page' });
   // ?order=1: one 1-cent resting order is placed through the API first and left on the book (scan_kalshi.py --api-order); the page asks before sending it.
-  require('child_process').execFile(PYTHON, [NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'].concat(upgrade && req.query.order === '1' ? ['--api-order'] : []), { timeout: 45 * 1000, maxBuffer: 1 << 20, env }, (e, out, err) => {
+  nvPyFile([NV_KALSHI_PY, upgrade ? '--upgrade' : '--tier'].concat(upgrade && req.query.order === '1' ? ['--api-order'] : []), { timeout: 45 * 1000, maxBuffer: 1 << 20, env }, (e, out, err) => {
     let d = null;
     try { d = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
     if (upgrade) console.log('[kalshi] tier upgrade asked', JSON.stringify({ order: d && d.order, answer: d && d.upgrade, tier: d && d.tier, from: req.ip }));
@@ -2793,7 +2819,7 @@ let NV_GJOIN = 0;
 function nvKeyTry(f) {
   const base = Object.assign({}, process.env, { KALSHI_KEY_ID: String(f.keyId || '').trim(), KALSHI_PRIVATE_KEY: String(f.pem || '').trim(), KALSHI_ACCOUNT: '' });
   delete base.POLYMARKET_KEY_ID; delete base.POLYMARKET_SECRET_KEY;
-  const run = (script, args, env) => new Promise(ok => require('child_process').execFile(PYTHON, [script].concat(args), { timeout: 45 * 1000, maxBuffer: 1 << 20, env }, (e, out, err) => {
+  const run = (script, args, env) => new Promise(ok => nvPyFile([script].concat(args), { timeout: 45 * 1000, maxBuffer: 1 << 20, env }, (e, out, err) => {
     const last = String(out || '').trim().split('\n').pop();
     ok({ e, last, err: String(err || (e && e.message) || '').trim().split('\n').pop().slice(0, 300) });
   }));
@@ -3008,21 +3034,12 @@ function nvReviewer(board, row) {
 }
 function nvReviewRun(py, lg, rows) {
   return new Promise(done => {
-    let out = '', err = '', over = false, proc;
-    const end = v => { if (over) return; over = true; clearTimeout(timer); done(v); };
-    try { proc = require('child_process').spawn(PYTHON, [py, '--review', '--league', lg], { stdio: ['pipe', 'pipe', 'pipe'] }); }
-    catch (e) { return done({ error: 'could not start: ' + e.message }); }
-    const timer = setTimeout(() => { proc.kill(); end({ error: 'no answer in 90 seconds' }); }, 90 * 1000);
-    proc.stdout.on('data', c => { out += c; });
-    proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-    proc.on('error', e => end({ error: 'could not start: ' + e.message }));
-    proc.on('close', () => {
-      let list = null;
-      try { list = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ }
-      end(Array.isArray(list) && list.length === rows.length ? list : { error: err.trim().split('\n').pop() || 'no answer' });
+    nvPyAsk([py, '--review', '--league', lg], { ms: 90 * 1000, input: rows }, A => {
+      if (A.start) return done({ error: 'could not start: ' + A.start });
+      if (A.timeout) return done({ error: 'no answer in 90 seconds' });
+      const list = A.r;
+      done(Array.isArray(list) && list.length === rows.length ? list : { error: A.err || 'no answer' });
     });
-    proc.stdin.on('error', () => {});
-    proc.stdin.end(JSON.stringify(rows));
   });
 }
 const NV_KSTAT = { KXNBAPTS: 'points', KXNBAREB: 'rebounds', KXNBAAST: 'assists', KXNBA3PT: 'threes', KXNBAPRA: 'PRA', KXNBAPR: 'pts + reb', KXNBAPA: 'pts + ast', KXNBARA: 'reb + ast',
@@ -3360,7 +3377,7 @@ const nvUnbetHas = id => { const lb = nvLb(); return !!((lb.pikkit && lb.pikkit.
 // (nvAcctEnv), or null where a member's key can't be read (then nothing is asked).
 const nvLbEnv = () => { const lb = nvLb(); if (lb.owner) return undefined; const a = nvLbAcct(lb); return a ? nvAcctEnv(a) : null; };
 const nvLbPoly = () => { const lb = nvLb(); return lb.owner ? nvPolyKeyed() : KA.hasPoly(nvLbAcct(lb)); };
-const nvBookOf = board => (nvPoly(board) ? 'polymarket' : nvKalshi(board) ? 'kalshi' : nvPx(board) ? 'prophetx' : 'novig');
+const nvBookOf = nvBook4;
 const nvRowP = row => (!row ? null : row.fair_x > 1 ? 1 / row.fair_x : row.j > 0 && row.j < 1 ? row.j : nvProbOf(Number(row.fair)));
 // What a bet is reviewed by the day after (Max, 12-3: "What else do you need saved in database to do this type of
 // analysis"), kept as it was when bought, off the row bet: the game (so a night's bets on one game are seen as one
@@ -3715,9 +3732,8 @@ function nvExportPrice() {
   want.forEach(b => { b.triedAt = now; });
   const ask = want.map(b => ({ player: b.player, legs: b.legs.map(L => ({ stat: NV_STAT1[L.stat] || L.stat, line: L.line, side: L.side === 'under' ? 'under' : 'over' })) }));
   NV_XPRICE_BUSY = new Promise(done => {
-    let out = '', over = false, proc;
     const end = list => {
-      if (over) return; over = true; clearTimeout(timer); NV_XPRICE_BUSY = null;
+      NV_XPRICE_BUSY = null;
       let n = 0;
       want.forEach((b, i) => {
         const row = Array.isArray(list) ? list[i] : null;
@@ -3737,14 +3753,10 @@ function nvExportPrice() {
       if (n) nvLedgerSave();
       done(n);
     };
-    try { proc = require('child_process').spawn(PYTHON, [NV_SCAN_PY, '--price', '--league', 'nba'], { stdio: ['pipe', 'pipe', 'ignore'] }); }
-    catch (_) { return end(null); }
-    const timer = setTimeout(() => { proc.kill(); end(null); }, 60 * 1000);
-    proc.stdout.on('data', c => { out += c; });
-    proc.on('error', () => end(null));
-    proc.on('close', () => { let list = null; try { list = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ } end(Array.isArray(list) && list.length === want.length ? list : null); });
-    proc.stdin.on('error', () => {});
-    proc.stdin.end(JSON.stringify(ask));
+    // (nvPyAsk answers once, a script that could not start included: before, that path threw on a timer not yet made,
+    // and the ask stayed busy until a redeploy)
+    nvPyAsk([NV_SCAN_PY, '--price', '--league', 'nba'], { ms: 60 * 1000, stderr: 'ignore', input: ask },
+      A => end(Array.isArray(A.r) && A.r.length === want.length ? A.r : null));
   });
   return NV_XPRICE_BUSY;
 }
@@ -3901,7 +3913,7 @@ function nvLedgerSettle(force, recon) {
   const heldRead = !notes.length || !acct ? Promise.resolve(null) : nvKposRead(acct).then(() => { const P = nvKposOf(acct); return !P.error && Date.now() - P.at < 5 * 60 * 1000 ? P.list : null; }, () => null);
   return heldRead.then(held => new Promise(done => nvLbRun(lb0, () => {
     // --legs: each settled combo with the markets it was on, for the bets that have no ticker of their own
-    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs', '--since', String(since)], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+    nvPyFile([NV_KALSHI_PY, '--settlements', '--legs', '--since', String(since)], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
       nvLb().settling = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
@@ -4024,7 +4036,7 @@ function nvLedgerBackfill() {
   if (nvLb().backfilling || !NV_KALSHI_ON) return Promise.resolve({ error: NV_KALSHI_ON ? 'already reading' : 'the Kalshi boards are off' });
   nvLb().backfilling = true;
   return new Promise(done => {
-    require('child_process').execFile(PYTHON, [NV_KALSHI_PY, '--settlements', '--legs'], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+    nvPyFile([NV_KALSHI_PY, '--settlements', '--legs'], { timeout: 150 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
       nvLb().backfilling = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
@@ -4078,7 +4090,7 @@ function nvPolySync(full) {
   nvLb().psync = { busy: true, at: Date.now() };
   const args = [PM_PY, '--history'].concat(full ? [] : ['--since', String(Math.floor(Date.now() / 1000) - 30 * 86400)]);
   return new Promise(done => {
-    require('child_process').execFile(PYTHON, args, { timeout: 180 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
+    nvPyFile(args, { timeout: 180 * 1000, maxBuffer: 64 << 20, env }, (e, out, err) => {
       nvLb().psync.busy = false;
       let list = null;
       try { list = JSON.parse(String(out).trim().split('\n').pop()); } catch (_) { /* said below */ }
@@ -5927,7 +5939,7 @@ app.post('/api/nba/novig-requote', (req, res) => {
 // quote, a Kalshi and a Polymarket request for quote, ProphetX's public price. Each answer, or the reason there is
 // none, is kept with the slip (nvBookPut) and shows on every tab that lists it. Needs the Kalshi passcode: three
 // of the four are asked with the owner's keys. Nothing is bought. One slip at a time.
-const NV_BOOKS_PY = path.join(__dirname, '.claude', 'skills', 'nba-sgp-fv', 'scan_books.py');
+const NV_BOOKS_PY = path.join(NV_PY_DIR, 'scan_books.py');
 let NV_BFETCH = null;   // the slip being fetched: league + '|' + key
 // A second press on the slip being fetched waits for that fetch's answer (Max, 12-5: "When I hit fetch PM, takes a time.
 // Often doesn't work."): the phone had given up on the first request while the server went on, and the press again
@@ -5988,16 +6000,11 @@ function nvBooksFetch(league, wide, key, reply, acct, hold) {
       alt[bk] = { league: String(b.board || ''), row: x };
     }
     const run = input => new Promise(ok => {
-      let out = '', err = '', proc;
-      try { proc = require('child_process').spawn(PYTHON, [NV_BOOKS_PY], { stdio: ['pipe', 'pipe', 'pipe'], env }); }
-      catch (e) { return ok({ err: 'could not start: ' + e.message }); }
-      procs.push(proc);
-      proc.stdout.on('data', c => { out += c; });
-      proc.stderr.on('data', c => { err = (err + c).slice(-2000); });
-      proc.on('error', e => ok({ err: 'could not start: ' + e.message }));
-      proc.on('close', () => { let r = null; try { r = JSON.parse(out.trim().split('\n').pop()); } catch (_) { /* not JSON */ } ok(r && r.books ? { r } : { err: err.trim().split('\n').pop() || 'no answer' }); });
-      proc.stdin.on('error', () => {});
-      proc.stdin.end(JSON.stringify(input));
+      const proc = nvPyAsk([NV_BOOKS_PY], { env, input }, A => {
+        if (A.start) return ok({ err: 'could not start: ' + A.start });
+        ok(A.r && A.r.books ? { r: A.r } : { err: A.err || 'no answer' });
+      });
+      if (proc) procs.push(proc);
     });
     timer = setTimeout(() => finish(504, { error: 'the books did not answer' }), 100 * 1000);
     const rest = ask.filter(b => !alt[b]);

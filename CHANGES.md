@@ -1,5 +1,142 @@
 # Changes
 
+## 2026-12-08 session (server: the four books in one table; one way to run a Python script)
+
+(Max, 12-8: "We had a Novig scanner, then a Poly scanner, and then we added on a Kalshi scanner. It just felt very
+patchworky"; "Yes. One app. One rule".) No board, price or route answer changes. `server.js` only.
+
+- `NV_BOOKS` (between `// BOOK TABLE BEGIN` and `END`): per book its name, scanner script, the names of its key
+  variables (never the values), its feed (script, log tag, off switch, whether it waits on a Fetch PM's hold), its
+  `--league` for a board (`scanArgs`), the Bet's time box (`betS`), the positions read's limits, the week's combo
+  allowance and what Auto-scan leaves of it. `BOOK_LIVE`, `NV_BOOK_SCRIPT`, `NV_COMBO_CAP`, `NV_CYCLE_ROOM`,
+  `NV_PX_PY`, `NV_KALSHI_PY`, `PM_PY` and `nvOwnerKeyed` are now read off it. `nvBookKeyed(book)`.
+- `NV_BOARD_DEFS`: a Novig board that is not plain `--league <name>` carries its `args` (`ladder`, `nflladder`,
+  `nhllines`, `nbateam`, `nbastk`). `nvScanArgs(league)` in place of the chain of `league === …` in `startNovigScan`.
+  `nvPx` reads the registry. `nvSlotOf` and `nvBookOf` are `nvBook4` (they were the same test written three times).
+- One way to run a script: `nvPy` / `nvPyFile` (every spawn and execFile), `nvJsonLast`, `nvJsonLines` (a pass's
+  event lines: `startNovigScan`, `startKalshiGroup`), `nvPyAsk` (a question on stdin, the last line back, a time box:
+  `nvRequote`, the Kalshi and Polymarket Bet, `nvReviewer`, `nvBooksFetch`, `nvSynthFetch`, `nvExportPrice`),
+  `nvFeedRun` (the four feeds' start, log and backoff, written twice before).
+- A bug fixed on the way: `nvExportPrice`, when `scan.py --price` could not start, threw on a timer not yet made and
+  left `NV_XPRICE_BUSY` set until a redeploy. It now answers once through `nvPyAsk`.
+- The Bet's timeout message is built from the table ("No answer in 60 seconds… your Kalshi positions"): the same words.
+- `CLAUDE.md`: the server's line count, and where the two tables are.
+
+**Checked:** a script (kept out of the repo) built every board's scan argv, `nvPx` and the requote script the old
+way and the new, wide and not, with and without `--before`: the same for all 42 boards and for names that are not
+boards. `node --check server.js`. In a clean copy of `main` plus this change: `kalshi_group_e2e`,
+`kalshi_group_check`, `poly_adopt_e2e`, `fetch_pm_check`, `bet_refused_check`, `compare_unders_check`,
+`compare_switch_check`, `flag_carry_check`, `synth_check`, `kalshi_wife_check`, `kalshi_owner_pool_check`,
+`bet_books_e2e`, `pikkit_sync_check`, `poly_grade_check`, `leg_refresh_e2e`, `novig_live_server_check`,
+`nfl_compare_e2e`, `novig_alerts_check`, `leg_fair_e2e`, `compare_line_cap_check`, `paper_check`,
+`px_pass_log_check` (node) and `kalshi_shard_check`, `books_busy_check`, `scan_hold_check`,
+`requote_price_only_check`, `poly_held_check`, `bet_poll_check` (python): all pass.
+**Not checked:** the live books. No check covers a script that cannot start, a Bet or ↻ that times out, a feed
+that stops and restarts, or the `nvExportPrice` fix: those were read line by line against the old code only. The
+first live Bet, ↻ and Fetch PM after this deploy are the real test; revert this commit if one misbehaves.
+
+## 2026-12-08 session (book logos on the four book tabs)
+
+(Max, 12-8: "add novog/poly/kalshi logos. i like the logos".)
+
+- `public/utils/slipview.js`: `venueList` draws each book's logo before its name in the other-venues list;
+  `ticketHtml` draws the tab's own book logo in the price box. Both use `window.bookLogo` (`booklogos.js`), the
+  logos the leg rows already use.
+- `public/nba_scan.html`: the price column's heading carries the tab's book logo.
+- `public/utils/slipview.css`: `.logo.vlg` (15px). The venue name column is wider (116px, 100px on a phone) and
+  does not wrap, so "Polymarket" stays beside its logo.
+- Novig, Kalshi, Polymarket and ProphetX tabs all take it: they share the page. Compare takes it with its redesign.
+- A leg's fair value still shows no source logos, as the redesign asked.
+
+**Checked:** `node scripts/tab_line_cards_check.js`, `node scripts/flag_carry_check.js`,
+`node scripts/compare_switch_check.js` pass. Screenshots of the four tabs at 1440px and of the opened slip on a phone,
+against made-up boards.
+**Not checked:** the live site; a real phone.
+
+## 2026-12-08 session (Novig's scanner: helpers written twice now written once; what still differs from the shared builders)
+
+(Max, 12-8: "do you have any more work on the original task this morning? less patchwork. fixing the plumming".)
+Novig's `scan.py` has its own slip builders, older than the shared ones in `builds.py`. This pass changes no slip.
+
+- `book_util.py` now holds three things that were each written twice: `TRI_FIX` (in `scan.py` and `builds.py`, "kept
+  equal by hand"), `nfl_vol` (`builds.py`, and `scan.nfl_slate`'s inner `vol`), `nhl_role` (the same closure in
+  `scan.nhl_line_candidates` and `builds.nhlline_candidates`). Both files import them; the old names still resolve.
+- `scan.py`: `drop_far(main, rows)` in place of a loop copied in `candidates` and `stock_candidates`.
+  `NBA_AGAINST_R` and `NBA_AGAINST_SPREAD` removed: nothing in the repo read them.
+- Found, not changed (each would change the slips a book builds, so each is Max's to decide):
+  a game-line leg's fair value has three rules (Novig's book alone on Novig NFL, NHL and college; the tighter of
+  Novig and Kalshi in `builds.nfl_games`, `nhl_games`, `nbaline_candidates`, `cbb_candidates`; the `game_lines.price`
+  blend on NBA game lines); Novig NFL interception pairs now need r 0.25 where the other books ask from 0.15
+  (`INT_MIN_R`), a side effect of the 12-8 rule move; NBA pairs, three-leg rules and game-line slips a line differ
+  between Novig and the shared builders; NHL teammates differ in kinds and caps; college basketball pairs at a
+  negative r are asked as measured on Novig and flipped on Kalshi. Rule values still written in `scan.py` and not in
+  `rules.py`: `per`, `per_leg`, `NHL_GAME_PER`, `CFB_MAX_FAIR`, `ALT_P`, `SOCCER_DOG_MIN`, `NBA_MATE_MIN`,
+  `ladder_r`, `star_pts`, `alt_spread`, `tri`. `scan_prophetx.py` has its own NBA `candidates` too.
+- A gap in the snapshot: the made-up slate names Novig's NFL team totals in a way `line_leg` does not read, so no
+  Novig NFL team-total slip is held.
+
+**Checked:** on a clean copy of `main`: `builders_snapshot_check.py` (no `--update`, `golden.json` untouched),
+`rules_check.py`, `novig_gate_check.py`, `novig_live_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`,
+`nba_unders_check.py`, `nba_feed_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `nhl_tonight_check.py`,
+`requote_price_only_check.py`, `books_busy_check.py`, `books_ladder_check.py`, `books_cache_check.py`,
+`scan_hold_check.py`, `line_key_check.py`, `kalshi_shard_check.py`, `poly_held_check.py`, `nba_builds.py --check`,
+`py_compile`.
+
+**Not checked:** a live Novig scan.
+
+## 2026-12-08 session (the four book tabs redesigned: a list and a ticket side by side on a PC; the phone's small fixes)
+
+(Max, 12-8, with a mockup: "Redesign the Novig tab. Desktop (>= 1100px) gets a new split-view layout; phone keeps its
+layout with the small fixes listed at the end. Reuse the existing components, colors and data logic." Then: "All 4
+tabs please. not just novig and compare. ALWAYS do everything to all tabs. consistency is key." The 1,000px list of
+the entry below is gone: "you actually think that fixes it? and thats better????")
+
+One code path for Novig, Kalshi, Polymarket and ProphetX, keyed on `PAGEBOOK()`.
+
+- **PC, 1100px and wider** (`public/nba_scan.html` `body.split`, a media query on the frame's own width): a status
+  line (the book, a chip a sport with its scan age, amber over 30 minutes, green with progress while scanning, the
+  count, My bets, Correlations); one toolbar that wraps (sport tabs, name filter, Min EV, Sort, Hide placed bets,
+  Wide books, then Fetch, Rescan top 10, Fold all, Clear all); the list on the left (BET, FAIR, the book, EV, STAKE,
+  PRICED) and a sticky ticket on the right for the selected slip: its name, four stats, its age and Rescan, the bet,
+  I bet and Discord, the legs, the other venues, Pikkit's books. A click selects a slip (amber ring); the top slip
+  is selected on load; the choice is kept by the slip's key through each poll (`SEL`, `drawTicket`). No slip opens
+  in the list on a PC. Under 1100px the phone's layout and its opened slip.
+- **Min EV is a slip's, not a player's** (`cardBody`, `BELOW`, `BELOWALL`). A card shows its slips at Min EV or
+  better; the rest are behind "Show N below min EV (lo to hi)", dimmed and by EV when shown. A card with none is
+  behind one line under the list. Before, a card whose best slip cleared Min EV showed all its slips alike.
+- **Green is for a playable slip.** Below Min EV the price is plain; EV under zero is red, from zero to Min EV grey.
+- **A stale slip** (priced over 30 minutes ago): its age in amber on the row, and Novig's and ProphetX's "Open on"
+  becomes "Rescan first". Kalshi's and Polymarket's Bet stays (it already refuses a slip no longer above fair). The
+  line "Priced over 30 minutes ago" between cards is gone.
+- **Another venue's old price** is muted with its age in amber, never in green (`venueList`).
+- **Amber** is stale, a warning, and the selected tab or slip. Fetch PM, Fetch Pikkit, Discord and Rescan top 10 are
+  plain outlines.
+- **The ⚠ on a leg is now its reason in words.** It did not mean one book: `sharp.py` sets it when the sportsbooks'
+  fair value and the exchanges' are over 3 points of chance apart, and the leg is priced at the lower. The row says
+  "REB · books apart"; the leg says "3+ pts from the exchanges: priced at the lower". A leg reads "fair -111" and
+  "books -103" with the sportsbooks' logos, as before.
+- **"Hide placed bets"**, a checkbox, in place of "Bets hidden · show". It does what that did (`body.nobets`): it
+  hides the marks of Max's own bets for a screenshot, not the slips.
+- **Sort** (`SORT`): Best EV (new default), Growth $ (the old order), Start time.
+- **Phone:** sport tabs, filter and Min EV stay; the rest is behind More (`placeMore`, `moreOpen`). Fetch PM is in
+  Polymarket's line of the venues (Kalshi's on the Polymarket tab), Fetch Pikkit in Pikkit's box; venues that are
+  all dashes are one short line; I bet is filled, Discord an outline; team and time sit in one place on every card;
+  the whole row opens the slip.
+- New `public/utils/slipview.js` and `slipview.css`: the row's cells, `legList`, `venueList`, `ticketHtml`, shared so
+  Compare can take the same design next. `public/utils/legbooks.js` `legBooks(L, o)`: the reason in words when asked.
+  `public/utils/rows.css`: `.onebook` removed.
+- `scripts/flag_carry_check.js`: the assertion that the 30-minute line is on the tab now asserts it is not, and
+  that the old row's age is amber.
+
+**Checked:** `tab_line_cards_check.js`, `flag_carry_check.js`, `compare_switch_check.js`, `compare_unders_check.js`,
+`compare_line_cap_check.js`, `bet_refused_check.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `kalshi_wife_check.js`,
+`kalshi_group_e2e.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `nfl_compare_e2e.js`, `novig_live_server_check.js`,
+`bet_books_e2e.js`, `synth_check.js`, on a clean copy of `main`. Pictures of each tab at 1440px, Novig at 1900px,
+1000px and a phone (list, opened slip, More), from a made-up slate; Max was sent six of them.
+
+**Not checked:** real data, the real frame under the live poll, an iPhone, a real Bet on Kalshi or Polymarket from
+the ticket. A single-sport tab shows one chip (the answer holds no other sport's age). Compare is not redesigned yet.
+
 ## 2026-12-08 session (a book tab on a PC: the list held to a readable width)
 
 (Max, 12-8, circling the gap between a slip's name and its numbers on a wide screen: "still feel like a lot of dead

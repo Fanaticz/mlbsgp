@@ -7,14 +7,18 @@
 // ("books −122" then Pinny, FD, Fanatics; utils/booklogos.js), a name where there is no logo; hover: each book's FV
 // and posted price. Where no book posts the leg's own number, the books' nearest lines within 3, each line's books
 // averaged (L.sharp.near): shown, never blended in. legBooks(L) is that text, "" where the leg has none; needs
-// booklogos.js first.
+// booklogos.js first. o (the book tabs' legs, 12-8): o.bare, no "· " before it; o.why / o.whyShift, the reason in
+// words in place of the ⚠ (Max, 12-8: "Replace the warning triangle on a leg with its reason in text").
 (function () {
   var SHARPBK = { pin: "Pinny", fd: "FD" };   // a row from before the books were named (L.sharp.nm)
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
   var amOf = function (q) { return q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null; };
   var amTxt = function (v) { return v == null ? "" : (v > 0 ? "+" : "\u2212") + Math.abs(v); };
-  window.legBooks = function (L) {
+  window.legBooks = function (L, o) {
     var s = L && L.sharp; if (!s) return "";
+    o = o || {};
+    var dot = o.bare ? "" : "\u00b7 ";
+    var warn = function (t) { return t ? ' <span class="lgwhy">' + esc(t) + "</span>" : " \u26a0"; };
     var i = L.side === "under" || L.yes === false ? 1 : 0;
     var nm = function (b) { return (s.nm && s.nm[b]) || SHARPBK[b] || b; };
     var rank = function (b) { return b === "pin" ? -2 : b === "fd" ? -1 : 0; };
@@ -32,7 +36,7 @@
       var tip = "The sportsbooks' fair value on this line: the average of each book's own, vig out (" + bks.map(nm).join(", ") + ")" + (each ? ". " + each : "") +
         (s.only ? ". No exchange's book prices this line within its spread, so the leg's fair value is this alone." :
         ". The leg's fair value is a blend of the exchanges' books and this" + (s.warn ? "; here they are over 3 points apart, so the leg is priced at the lower of the two" : "") + ".");
-      return ' <small class="lgsh" title="' + esc(tip) + '">\u00b7 books ' + esc(amTxt(amOf(avg))) + " " + logos(bks) + (s.warn ? " \u26a0" : "") + "</small>";
+      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + 'books ' + esc(amTxt(amOf(avg))) + " " + logos(bks) + (s.warn ? warn(o.why) : "") + "</small>";
     }
     if (s.shift && s.shift.from) {
       // an NFL yards leg no book posts, the books' own lines carried to it and over 3 points from the exchanges'
@@ -42,7 +46,7 @@
       var lns = Array.from(new Set(fb.map(function (b) { return lineTxt(sh.from[b].line); }))).join(" / ");
       return q > 0 && q < 1 ? ' <small class="lgsh" title="' + esc("No sportsbook posts this line. Their own lines (" + from + "), carried to this one on the yards curve, put it at " +
         amTxt(amOf(q)) + ", over 3 points from the exchanges' " + amTxt(amOf(i ? 1 - s.ex : s.ex)) + ": the leg is priced at the lower of the two. The line has likely moved (news, a role).") +
-        '">\u00b7 books ' + esc(lns) + " \u2192 " + esc(amTxt(amOf(q))) + " " + logos(fb) + " \u26a0</small>" : "";
+        '">' + dot + 'books ' + esc(lns) + " \u2192 " + esc(amTxt(amOf(q))) + " " + logos(fb) + warn(o.whyShift) + "</small>" : "";
     }
     if (s.near) {
       // the leg's line is L.line (Over x.5 is "x+1+"); the books' nearest lines, each line's books averaged: o / u that line
@@ -52,7 +56,7 @@
       var t = ls.map(function (ln) { var bs = by[ln], q = bs.reduce(function (a, b) { return a + s.near[b].fv[i]; }, 0) / bs.length;
         return esc(lineTxt(ln)) + " " + esc(amTxt(amOf(q))) + " " + logos(bs); }).join(" \u00b7 ");
       var all = order(s.near).map(function (b) { return nm(b) + " " + lineTxt(s.near[b].line) + " " + amTxt(amOf(s.near[b].fv[i])); }).join(", ");
-      return t ? ' <small class="lgsh near" title="' + esc("No sportsbook posts this leg's own line: the books' nearest lines, each line's books averaged, vig out (" + all + "). Another line is another price, so it is shown only, not blended in.") + '">\u00b7 ' + t + "</small>" : "";
+      return t ? ' <small class="lgsh near" title="' + esc("No sportsbook posts this leg's own line: the books' nearest lines, each line's books averaged, vig out (" + all + "). Another line is another price, so it is shown only, not blended in.") + '">' + dot + t + "</small>" : "";
     }
     return "";
   };

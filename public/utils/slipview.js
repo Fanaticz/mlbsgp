@@ -1,0 +1,84 @@
+// A slip's view, the same on every book's tab (nba_scan.html) and, next, on Compare (best.html): the row's rules (a
+// play, a stale price, the age column), the leg list, the other venues and the ticket of the slip picked (Max, 12-8:
+// "Redesign the Novig tab", then "All 4 tabs please ... consistency is key"). Only what no page owns is here; each page
+// passes in its own links, buttons and numbers. Plain script, after utils/fmt.js (esc, am, amx, pct, ago, STALE_MS),
+// utils/legtext.js and utils/legbooks.js. Its look is utils/slipview.css.
+
+// A play: priced, at fair or better, and at Min EV or better (Max, 12-8: "Green pill only on playable slips").
+const isPlayable = (c, minev) => !!c && !c.ghost && !c.stub && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
+// Priced over 30 minutes ago (STALE_MS): its age in amber, and its bet becomes "Rescan first" (Max, 12-8).
+const isStale = (c, now) => !!c && !c.ghost && !c.stub && c.at > 0 && now - c.at * 1000 > STALE_MS;
+
+// The line under a slip's name: pre (the r, tonight's line), then its age, then post (the board, the makers). keep: an
+// age that is a note ("not priced by the last Fetch"), always shown; any other age is hidden on a PC, where it has its
+// own column (.agein). old: the age in amber.
+function slipSub(pre, age, keep, old, post) {
+  pre = pre.filter(Boolean); post = post.filter(Boolean);
+  if (age && keep) { post.unshift(age); age = ""; }
+  const a = age ? `<span class="agein">${pre.length ? " · " : ""}${old ? `<span class="stale" title="Priced over ${STALE_MS / 60000} minutes ago">${age}</span>` : age}${!pre.length && post.length ? " · " : ""}</span>` : "";
+  return pre.join(" · ") + a + (post.length ? (pre.length ? " · " : "") + post.join(" · ") : "");
+}
+// The price box: green on a play only; a slip under Min EV has its price plain (Max, 12-8). o: { play, old, title, other }.
+const priceCellHtml = (c, price, o) => `<div class="px ${price ? (o.play ? "top" : "plain") : "none"}${o.old ? " old" : ""}" title="${esc(o.title || "")}"><b>${price || "—"}</b>${o.other ? `<small>${o.other}</small>` : ""}</div>`;
+// The EV: a play's in green (a pill on a phone, text on a PC); under Min EV in text, red under fair, grey above it.
+const evHtml = (c, play) => c.ghost ? `<span class="evb was" title="EV when last priced: the last Fetch did not price this slip">${pct(c.ev)}</span>` :
+  play ? `<span class="evb pos">${pct(c.ev)}</span>` : `<span class="evt ${c.ev < 0 ? "neg" : "lo"}">${pct(c.ev)}</span>`;
+// The PRICED column (a PC): "20m", amber when stale.
+const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"${c.at ? ` title="Priced ${esc(ago(now - c.at * 1000, "ago"))}"` : ""}>${c.ghost || c.stub || !c.at ? "—" : ago(now - c.at * 1000)}</div>`;
+
+// The legs, one line each: the leg, its fair value, and the sportsbooks' price with their logos (utils/legbooks.js),
+// each number labelled ("fair -111", "books -103": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket)
+// are not shown as logos. Where the books and the exchanges are over 3 points apart, the reason in words, not a ⚠.
+const LEG_WHY = { why: "3+ pts from the exchanges: priced at the lower", whyShift: "no book posts this line: priced at the lower" };
+function legList(legs, o) {
+  o = o || {};
+  const name = o.name || (L => window.legText(L.text || ""));
+  const rows = [...(legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => {
+    const how = [L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "", L.books ? esc(L.books) : ""].filter(Boolean).join(" · ");
+    const bk = window.legBooks ? window.legBooks(L, Object.assign({ bare: true }, LEG_WHY)) : "";
+    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf"><small class="lbl">fair</small> <b>${am(L.fair)}</b></span><span class="tlb">${bk}</span></div>`;
+  }).join("");
+  return rows ? `<div class="tlegs">${rows}</div>` : "";
+}
+
+// The other venues' last price for the slip's legs, one line a venue. o: { books: { venue: { x, at, why, again } },
+// names: { venue: "Kalshi" }, order (the venues, the page's own left out), p (the slip's fair chance), x (its own
+// price), now (server ms), link(venue, e, text), fetch (the Fetch PM button), fetchIn (the venue whose line holds it:
+// Max, 12-8, "Fetch PM goes in the Polymarket venue cell"), msg }. Green: a price under 30 minutes old that pays more
+// than the slip's own. One older is muted with its age in amber, never green (Max, 12-8). Every venue a dash: one
+// compact line (Max, 12-8: "Show venues that are all dashes as one compact line").
+function venueList(o) {
+  const got = o.books || {}, has = b => got[b] && got[b].x > 1, nm = b => (o.names || {})[b] || b;
+  const msg = o.msg ? `<div class="vmsg">${esc(o.msg)}</div>` : "";
+  // each venue's logo before its name (Max, 12-8: "add novog/poly/kalshi logos. i like the logos")
+  const lg = b => (window.bookLogo ? window.bookLogo(b, "vlg") : "");
+  const why = b => got[b] && got[b].why ? got[b].why + (got[b].again ? " (busy: ask again)" : "") : nm(b) + " has no price for these legs yet: press Fetch PM";
+  if (!o.order.some(has)) return `<div class="vens"><div class="vn vone" title="${esc(o.order.map(b => nm(b) + ": " + why(b)).join("\n"))}">` +
+    `<span class="vpx"><b>${o.order.map(b => lg(b) + esc(nm(b))).join(" · ")}</b> · no price yet</span><span class="vtl">${o.fetch || ""}</span></div></div>${msg}`;
+  const fin = o.order.includes(o.fetchIn) ? o.fetchIn : o.order[o.order.length - 1];
+  return `<div class="vens">` + o.order.map(b => {
+    const e = got[b], old = has(b) && o.now - e.at > STALE_MS, best = has(b) && !old && e.x > (o.x || 0) + 1e-9;
+    const px = has(b) ? `<b>${o.link ? o.link(b, e, amx(e.x)) : amx(e.x)}</b> · ${e.x.toFixed(2)}x${o.p ? " · " + pct(o.p * e.x - 1) : ""}` :
+      `<span title="${esc(why(b))}">${e && e.again ? (/new combos/.test(e.why || "") ? "— week's limit" : "— busy") : "—"}</span>`;
+    const age = !has(b) ? "" : old ? `<span class="vage" title="Asked ${esc(ago(o.now - e.at, "ago"))}: over ${STALE_MS / 60000} minutes, so not counted as a better price">${ago(o.now - e.at)} old</span>` :
+      `<span title="Asked ${esc(ago(o.now - e.at, "ago"))}">${ago(o.now - e.at)}</span>`;
+    return `<div class="vn${best ? " best" : ""}${old ? " old" : ""}"><span class="vnm">${lg(b)}${esc(nm(b))}</span><span class="vpx">${px}</span><span class="vtl">${age}${b === fin ? o.fetch || "" : ""}</span></div>`;
+  }).join("") + `</div>${msg}`;
+}
+
+// The ticket of the slip picked (a PC; Max, 12-8: "Right (sticky, ~440px): the ticket for the selected slip, top to
+// bottom: slip name + player/game, four stats (fair, Novig, EV, stake), priced age + Rescan, 'Open on Novig at <price> ·
+// <stake>', I bet + Discord, legs, other venues, sportsbooks via Pikkit"). t: { name, marks, who, book (the price's
+// name), fair, price, x, ev, evCls, growth, stake, stakeSub, priced (html), rescan, primary, primaryForm (the stake box
+// is in it), ibet, dc, msg, mine, form, r, legs, more (makers, Kalshi's words), venues, pikkit, note }.
+function ticketHtml(t) {
+  const st = (k, v, sub, cls, logo) => `<div><span class="k">${logo || ""}${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${v}</b><small>${sub || "&nbsp;"}</small></div>`;
+  return `<div class="tk"><div class="tkl">Selected slip</div><div class="tkn">${esc(t.name)}${t.marks || ""}</div><div class="tks">${esc(t.who)}</div>` +
+    `<div class="tkst">${st("Fair", t.fair)}${st(t.book, t.price, t.x, t.play ? "pos" : "", window.bookLogo ? window.bookLogo(t.book, "vlg") : "")}${st("EV", t.ev, t.growth, t.evCls)}${st("Stake", t.stake, t.stakeSub)}</div>` +
+    `<div class="tkp"><span>${t.priced}</span>${t.rescan || ""}</div>` +
+    (t.primary ? `<div class="tka${t.primaryForm ? " s3 kbetrow betform" : ""}">${t.primary}</div>` : "") +
+    (t.ibet || t.dc ? `<div class="tkb">${t.ibet || ""}${t.dc || ""}</div>` : "") +
+    `<div class="tkm">${t.msg ? esc(t.msg) : ""}</div>${t.mine || ""}${t.form || ""}${t.note ? `<div class="tkstub">${t.note}</div>` : ""}` +
+    (t.legs ? `<div class="tkh">Legs<span>${t.r || ""}</span></div>${t.legs}` : "") + (t.more || "") +
+    (t.venues ? `<div class="tkh">Other venues</div>${t.venues}` : "") + (t.pikkit || "") + `</div>`;
+}

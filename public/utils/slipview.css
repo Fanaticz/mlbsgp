@@ -1,0 +1,109 @@
+/* A slip's view, shared by the book tabs (nba_scan.html) and, next, Compare (best.html): the list's row rules (the
+   price box only on a play, the below-min fold, a stale slip's amber age), a slip's legs, the other venues, the
+   sportsbooks through Pikkit, and the ticket (.tk) a PC shows beside the list. The HTML is drawn by slipview.js.
+   Colors come from the page's own variables (theme.css). Amber is kept for stale or a warning, and for what is
+   selected (Max: "Amber only for stale/warning and the selected tab or slip"). */
+/* The list. A slip's price in the green box only where the slip is a play (Min EV or better and above fair); a slip
+   under Min EV has its price plain and its EV in red text, and sits behind its card's "Show N below min EV". */
+.px.plain b { color:var(--txt); font-weight:500; }
+.evt { font-weight:700; font-variant-numeric:tabular-nums; font-size:14px; }
+.evt.neg { color:var(--neg); } .evt.lo { color:var(--muted); }
+.row.slip.below { opacity:.62; }
+.belowtg { display:block; width:100%; text-align:left; background:var(--row); border:1px solid var(--line); border-top:1px solid var(--line); border-bottom:0;
+  color:var(--muted); padding:9px 12px; font:inherit; font-size:13px; cursor:pointer; font-variant-numeric:tabular-nums; }
+.belowtg:hover { color:var(--txt); }
+.belowtg.last { border-bottom:1px solid var(--line); border-radius:0 0 10px 10px; }
+.lowline { margin:14px 2px 4px; color:var(--muted); font-size:13px; }
+.lowline button { background:none; border:0; color:var(--accent); font:inherit; cursor:pointer; padding:0; }
+.wtag { display:inline-block; margin-left:8px; padding:0 6px; border-radius:4px; background:rgba(247,177,60,.14); color:var(--accent); font-size:11px; font-weight:600;
+  vertical-align:2px; cursor:help; white-space:nowrap; }
+.cage { display:none; color:var(--muted); font-size:14px; }
+.cage.stale { color:var(--accent); font-weight:600; }
+
+/* The opened slip (a phone and a narrow window) and the ticket (a PC): its legs, the other venues with Fetch PM in
+   Polymarket's line, the sportsbooks through Pikkit with Fetch Pikkit in their box. */
+.tlegs { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.tleg { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:baseline; padding:9px 12px; background:var(--row); }
+.tleg + .tleg { border-top:1px solid var(--line); }
+.tleg .tln { font-weight:600; min-width:0; }
+.tleg .tln small { display:block; font-weight:400; color:var(--muted); font-size:11.5px; }
+.tleg .tlf { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.tleg .tlf b { font-weight:700; }
+.tleg small.lbl, .tleg .lgsh { color:var(--muted); font-size:12.5px; }
+.tleg .tlb { grid-column:1 / -1; text-align:right; font-variant-numeric:tabular-nums; }
+.tleg .tlb:empty { display:none; }
+.tleg .lgsh { font-size:12.5px; }
+.tleg img.lgbki { width:15px; height:15px; border-radius:3px; vertical-align:-3px; margin-left:3px; }
+.tleg .lgwhy { color:var(--accent); margin-left:6px; }
+.vens { border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.vn { display:grid; grid-template-columns:116px minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px 12px; min-height:42px; background:var(--row); font-variant-numeric:tabular-nums; }
+.vn + .vn { border-top:1px solid var(--line); }
+.vn .vnm { font-weight:600; white-space:nowrap; }
+.vn .vpx { color:var(--muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vn .vpx b { color:var(--txt); font-weight:600; }
+.vn .vpx a.nv { text-decoration:none; }
+.vn.best .vpx, .vn.best .vpx b { color:var(--pos); }
+.vn.old .vpx, .vn.old .vpx b { color:var(--muted); font-weight:400; }
+.vn .vtl { display:flex; align-items:center; gap:8px; justify-content:flex-end; white-space:nowrap; font-size:12px; color:var(--muted); }
+.vn .vtl .vage { color:var(--accent); font-weight:600; }
+.vn.vone { grid-template-columns:minmax(0,1fr) auto; }
+.vmsg { color:var(--muted); font-size:12px; margin-top:5px; }
+.pkbox { border-radius:9px !important; background:var(--row); padding:10px 12px !important; }
+.pkbox .pkt { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.pkbox .pkt .bkh { margin:0 !important; }
+.pkbox .pknone { color:var(--txt); font-size:13px; margin-top:2px; }
+.tkh { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; margin:16px 0 6px; }
+.tkh span { letter-spacing:0; text-transform:none; font-weight:500; font-size:12px; font-variant-numeric:tabular-nums; }
+/* secondary buttons are neutral outlines (Max: "Fetch PM, Fetch Pikkit, Discord become neutral outlines") */
+.nbtn2, .vn button, .pkbox .pkt button { background:none; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px;
+  padding:0 13px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.vn button[disabled], .pkbox .pkt button[disabled] { opacity:.55; cursor:default; }
+@media (max-width:760px) {
+  .tleg { padding:7px 9px; font-size:12px; }
+  .tleg .lgsh, .tleg small.lbl { font-size:11px; }
+  .vn { grid-template-columns:100px minmax(0,1fr) auto; padding:6px 9px; min-height:36px; font-size:12px; }
+  .vn.vone { grid-template-columns:minmax(0,1fr) auto; }
+  .vn button, .pkbox .pkt button { height:28px; padding:0 10px; font-size:11.5px; }
+  .pkbox { padding:8px 9px !important; }
+}
+
+/* the ticket */
+.tk .tkl { color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
+.tk .tkn { font-size:20px; font-weight:700; line-height:1.25; margin-top:4px; }
+.tk .tks { color:var(--muted); font-size:13px; margin-top:2px; }
+.tk .tkst { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-top:14px; }
+.tk .tkst > div { background:var(--panel); border-radius:8px; padding:9px 11px 10px; min-width:0; }
+.tk .tkst .k { display:block; color:var(--muted); font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
+.tk .tkst b { display:block; font-size:18px; font-weight:700; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tk .tkst small { display:block; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tk .tkst .pos { color:var(--pos); } .tk .tkst .neg { color:var(--neg); }
+.tk .tkp { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; color:var(--muted); font-size:13px; }
+.tk .tkp .stale { color:var(--accent); font-weight:600; }
+.tk .tkp .re { width:auto; height:34px; border-radius:8px; padding:0 14px; font-size:13px; font-weight:600; color:var(--txt); margin:0; }
+.tk .tka { display:flex; flex-wrap:nowrap !important; gap:8px; margin-top:12px; }
+.tk .tka > * { height:46px; border-radius:9px; font-size:15px; font-weight:700; box-sizing:border-box; }
+.tk .tka a.ab, .tk .tka button.kb { flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; padding:0 12px;
+  background:none; border:1px solid var(--line); color:var(--txt); cursor:pointer; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tk .tka .go { background:var(--pos) !important; border-color:var(--pos) !important; color:#10261a !important; }
+.tk .tka input.stk { width:96px; flex:none; background:var(--panel); border:1px solid var(--line); color:var(--txt); padding:0 8px; text-align:center; font-size:15px; -moz-appearance:textfield; appearance:textfield; }
+.tk .tka input.stk::-webkit-inner-spin-button, .tk .tka input.stk::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.tk .tka button[disabled] { opacity:.55; cursor:default; }
+.tk .tkb { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+.tk .tkb > * { height:40px; border-radius:9px; font-size:13.5px; font-weight:600; }
+.tk .tkb .dc { margin:0; height:40px; line-height:normal; padding:0 10px; font-size:13.5px; font-weight:600; color:var(--txt); border-radius:9px; }
+.tk .tkm { margin-top:8px; font-size:12.5px; color:var(--txt); }
+.tk .tkm:empty { display:none; }
+.tk .mine { margin-top:10px; }
+.tk .betform { margin-top:8px; }
+.tk .nvmore { margin-top:12px; display:flex; flex-wrap:wrap; gap:2px 9px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px; background:rgba(247,177,60,.12); font-size:12.5px; }
+.tk .nvmore b { color:var(--accent); font-size:12px; }
+.tk .pkbox { margin-top:14px; }
+.tk .lgwhy { display:block; margin-left:0; }
+.tk .re.spin { animation:none; }
+.tk .mkq { margin-top:10px; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:13px; font-variant-numeric:tabular-nums; }
+.tk .mkq .lab { display:inline; color:var(--muted); font-size:12px; }
+.tk .tech { margin-top:8px; }
+.tk .tkstub { color:var(--muted); font-size:13px; margin-top:12px; }
+
+/* a book's logo before its name: the venues, the price column's head, the ticket's price (Max, 12-8: "i like the logos") */
+.logo.vlg { width:15px; height:15px; border-radius:4px; vertical-align:-3px; margin-right:6px; display:inline-block; }

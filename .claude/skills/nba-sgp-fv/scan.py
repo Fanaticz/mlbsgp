@@ -315,6 +315,7 @@ import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import price  # noqa: E402  shrunk_r
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import sgp  # noqa: E402  joint, american, prob, load
+from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402  one copy, the shared builders' too (builds.py)
 
 STATS = ("pts", "reb", "ast", "tpm")
 LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd": "DD", "rec": "REC", "yds": "YDS", "td": "TD",
@@ -485,12 +486,8 @@ def nhl_line_candidates(markets, d, a):
         if t and t["spread"] <= a.max_spread + 1e-9:
             ev["lines"].setdefault(m["marketType"], []).append(t)
 
-    def role(p, stat, line, ev, strike):
-        for e in T["game"]:
-            if (e["grp"] == p["grp"] and e["stat"] == stat and e["line"] == line and e["ev"] == ev and e["strike"] == strike
-                    and e["min"] <= p["toi_mean"] and (e["max"] is None or p["toi_mean"] < e["max"])):
-                return e["r"]
-        return None
+    def role(p, stat, line, ev, strike):   # (book_util.nhl_role: the Kalshi NHL lines board's too)
+        return nhl_role(T, p, stat, line, ev, strike)
 
     def code(name):   # "TBL -1.5" -> ("TB", "-1.5")
         w = name.split()
@@ -914,6 +911,16 @@ def usable(r, spread):
 def main_line(rows):
     """The line nearest 50/50 among these books, ties to the tighter, busier one."""
     return min(rows, key=lambda r: (abs(r["fo"] - 0.5) + r["spread"], -r["volume"]))
+
+
+def drop_far(main, rows):
+    """Take out of `main` ({stat: his main-line row}) a stat whose main line is over a line from the line nearest
+    even money on its whole ladder (every row with a mid, tight or not): his real main line has a wide book, and the
+    nearest tight one is a far milestone (candidates, stock_candidates)."""
+    for s in list(main):
+        two = [r for r in rows.get(s, []) if r.get("mid") is not None]
+        if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
+            del main[s]
 
 
 def beside(rows, main):
@@ -1501,6 +1508,7 @@ def nfl_slate(a, game):
     lines by stat, start time)]}}, vol(player, "tgt_mean" | "car_mean"))."""
     d, S = json.load(open(NFL_DATA)), json.load(open(STACK_DATA))
     cur = str(max(d["seasons"]))
+    vol = nfl_vol(d)   # (book_util.nfl_vol: the shared builders' too)
     by = {novig.norm(p["name"]): p for p in d["players"]}
     types = [novig.ALL_TYPES[s] for s in STACK_PROPS] + (list(LINE_TYPES.values()) if game else ["TOTAL"])
     items = novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(types)})
@@ -1515,12 +1523,6 @@ def nfl_slate(a, game):
         t = two_way(m)
         if t and t["spread"] <= a.max_spread + 1e-9:
             ev["lines"].setdefault(m["marketType"], []).append(t)
-
-    def vol(p, k):
-        if k == "car_mean" and p.get("car_game") is not None:
-            return p["car_game"]   # his attempts or yards line on Novig for this game (with_carries)
-        s = (p.get("by_season") or {}).get(cur) or {}
-        return (s if s.get("games", 0) >= 3 else p).get(k)
 
     people = {}
     for nm in sorted({novig.player_name(m) for m in props}):
@@ -1795,12 +1797,8 @@ def priceable(j):
 
 
 # An NBA player's three legs (points, rebounds, assists, threes) hit together a
-# little less often than the three pair r's say: the Kalshi board's own cut,
-# measured there (scan_kalshi.TRI_FIX and its comment: 56 players averaging 19+
-# points, three seasons, 0.95 to 0.99 by trio). The same number, so the same
-# slip reads the same on every board. Kept equal to scan_kalshi's by hand:
-# that file imports this one.
-TRI_FIX = 0.96
+# little less often than the three pair r's say: TRI_FIX (0.96, book_util.py, imported above; its comment has the
+# measurement), the one number every board's three legs are cut by, so the same slip reads the same on every board.
 
 
 # A QB prop + his receiver's prop + a game line hits less often than the
@@ -2410,9 +2408,6 @@ NBA_LINES = os.path.join(HERE, "..", "..", "..", "public", "data", "nba_line_cor
 NBA_TEAM = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS"}   # the data's (ESPN's) code -> Novig's
 NBA_TEAM_STATS = ("pts", "reb", "ast", "tpm", "pra")
 NBA_MIN_GAMES = 400        # a spread band with fewer games than this uses the all-games r
-NBA_AGAINST_R = 0.15       # a prop that goes against his own team covering (a star on a big favourite) is asked from here,
-NBA_AGAINST_SPREAD = 11.0  # and only when his team is favoured by this much: on held-out seasons those slips hit 28.8% at 11 to 14
-#                            points and 27.4% beyond (unrelated legs: 24.2%, 20.3%), but 26.9% at 8 to 11 (unrelated 26.6%)
 NBA_MIN_MINUTES = 20.0     # the prop + line r's are measured on players at 20+ minutes a game: nobody under it is asked
 # Slips across one game's own lines: the six that came nearest fair of the 33
 # asked on three games (11-13), and the underdog's team total with the game
@@ -2743,10 +2738,7 @@ def candidates(markets, d, by, a):
         # the nearest tight line can be a far milestone (Grant, 11-19: 10.5
         # points 5.5c wide, so 20+ points at +856 was taken as his main line
         # and asked with his threes, a ladder slip on the NBA board).
-        for s in list(main):
-            two = [r for r in rows.get(s, []) if r.get("mid") is not None]
-            if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
-                del main[s]
+        drop_far(main, rows)
         starts = min((r["starts"] for v in rows.values() for r in v), default=None)
         # No slip on a player whose chance of 7+ points is under --pts-floor (rules.py; Max, 12-8: "Novig and px, use
         # 7"): Novig's own book on 6.5 where tight, else shifted from his points main line, held inside 6.5's book.
@@ -3062,10 +3054,7 @@ def stock_candidates(markets, d, by, a):
         kalshi_blend(nm, rows, a.max_spread)
         tight = {s: [r for r in rows.get(s, []) if usable(r, a.max_spread) and "over" in r["ids"]] for s in STOCK_WITH + price.STOCKS}
         main = {s: main_line(tight[s]) for s in STOCK_WITH if tight[s]}
-        for s in list(main):   # a far milestone is not his main line (candidates)
-            two = [r for r in rows.get(s, []) if r.get("mid") is not None]
-            if abs(main[s]["line"] - min(two, key=lambda r: abs(r["mid"] - 0.5))["line"]) > 1:
-                del main[s]
+        drop_far(main, rows)   # a far milestone is not his main line (candidates)
         ok = lambda r: a.stock_leg - 1e-9 <= r["fo"] <= STOCK_HI   # noqa: E731
         stocks = {s: [leg(s, r, 1) for r in tight[s] if ok(r)] for s in price.STOCKS}
         others = {s: [leg(s, main[s], 1)] for s in main if ok(main[s])}

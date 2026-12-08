@@ -113,7 +113,4 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
   .acts .a1 input.stk { width:84px; padding:0 8px; }
   .acts .a1 > .go { min-width:230px; }
   .acts .a2 { margin-left:6px; padding-left:14px; border-left:1px solid var(--line); }
-  /* One book's column leaves the bet and its numbers a screen apart (Max, 12-8, circling the gap: "still feel like a
-     lot of dead space"). A list with one price column (a book tab; Compare has four) is held to a readable width. */
-  .onebook { max-width:1000px; }
 }
