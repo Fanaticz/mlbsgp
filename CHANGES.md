@@ -227,6 +227,68 @@ builder on Novig's catalog (counts above) and four ProphetX quotes on its saves 
 read on a real night (written against 12-07's box score keys); grading a saves leg off box scores (`boxScores.js` has
 no saves; a saves slip is not graded); the sportsbooks' blend on a saves leg (not asked: Novig's book alone).
 
+## 2026-12-08 session (soccer: the goals slips on Novig and Kalshi)
+
+(Max, 12-8: "add more soccer on novig and kalshi, keep off of poly right now due to number of scans. i have another
+claude code writing that and adding to front page.") Soccer had one shape (the favourite to win + his corners Under +
+the underdog's corners Over, with or without a goals Over). Both soccer boards now also ask two-leg slips off a
+match's own lines. Polymarket has no soccer board and gets none; the front page is left to the other session.
+
+- The shapes (`scan.SOCCER_GOAL_SHAPES`): favourite win + Over 2.5 / Over 3.5; favourite not to win + Under 2.5;
+  BTTS + Over 2.5 / 3.5; BTTS No + Under 2.5; favourite win + BTTS No; favourite win + his goals Over 1.5; his goals
+  Over 1.5 + Over 2.5; favourite -1.5 + Over 2.5 / 3.5; first-half Over 0.5 + Over 2.5; first-half Over 1.5 + Over
+  2.5 / 3.5; a team's corners + the match's total corners, both Over or both Under (favourite's and underdog's; the
+  corner lines both books list and Pinnacle prices, nearest 50/50). Left out because the legs barely move together or
+  go the wrong way on the matches: underdog to win + Under 2.5 (r -0.19 to +0.01) or + Under 3.5, BTTS + favourite to
+  win (r -0.22 to -0.35; BTTS No + the win is asked instead). No anytime goalscorer: there is no sharp price on it.
+- Correlations: `scripts/soccer_corner_correlations.py --fetch-goals 2016 2026` (new) downloads the top five leagues
+  again with the half-time score (football-data.co.uk HTHG / HTAG) into `public/data/soccer_matches_goals.json`
+  (19,760 matches) and `--goals` writes `public/data/soccer_goal_correlations.json`: each pair's Gaussian copula r
+  (`copula_r`, so the joint at the legs' own rates is the count itself) by strength of favourite (the corners
+  slips' four bands), shrunk toward every match's r with 1,000 matches' weight (`GOAL_PRIOR_N`). The corners slips'
+  own file and matches are not changed. Some r's (50-60% favourites): win + Over 2.5 +0.33, BTTS + Over 2.5 +0.76,
+  -1.5 + Over 2.5 +0.34, 1H Over 1.5 + Over 2.5 +0.77, favourite's corners + total corners +0.73.
+- Fair values (`scan.soccer_sharp`): Pinnacle's no-vig price on the line. `pinnacle.board` now also reads each
+  match's spreads (half-goal lines only), team goal totals, first-half goal totals (half-goal lines) and total
+  corners, and its league; `pinnacle.btts` reads both teams to score off the league's specials (two calls a league,
+  kept `BTTS_KEEP_S` 300 s: the sport-wide specials are 50 MB). A favourite not to win is one less his 3-way chance.
+  Where Pinnacle has no price on a leg (most often a first-half Over 0.5, sometimes -1.5), Novig's board takes Novig's
+  own book on it when that is tight (`novig.MAX_SPREAD`), devigged worst case; Kalshi's board does not ask it.
+  The joint is `sgp.joint(r, p1, p2)`.
+- Novig (`scan.soccer_candidates`, `soccer_novig_goals`): the same one catalog call a league, with BOTH_TEAMS_TO_SCORE,
+  SPREAD, TEAM_TOTAL, TOTAL_1H and TOTAL_CORNERS added. Every match matched to Pinnacle gets the goals slips, team
+  corners or not; they come after the corners slips. Each row's `kind` is the shape's name. A dry read 12-8 (no
+  quotes): 966 goals slips on 58 matches beside 148 corners slips.
+- Kalshi (`scan_kalshi.soccer_candidates`, `soccer_goal_markets`, `soccer_goal_rows`, `soccer_nv_id`): reads each
+  league's KX...BTTS, SPREAD, TEAMTOTAL, 1HTOTAL and CORNERS series beside GAME, TOTAL and TCORNERS (a league with no
+  game listed reads nothing more). The goals slips are asked in every league Kalshi lists, corners or not. A win, an
+  Over, BTTS or a spread is Yes on its market; not to win, an Under or BTTS No is No. The EFL Championship
+  (KXEFLCHAMPIONSHIP) is added on Kalshi only (Novig doesn't list it; the top five's r's, as MLS and Liga MX use). The
+  empty-pass reason and `--dry` line now count matches, then those with team corners. A live `--dry` 12-8: 115 matches
+  in nine leagues, 99 found on Pinnacle, 649 slips (all legs off Pinnacle); team totals and first-half
+  totals are listed for the Champions League and one La Liga match only (KXMVECROSSCATEGORY-R, 12-8).
+- `public/nba_scan.html`: the Soccer and Kalshi Soccer buttons' titles say what is asked; the boards' kind lists
+  (`PAIR_OPTS.soccer`, `.kalshisoccer`) carry the new shapes; the soccer board's empty note no longer says corners.
+- `scripts/builders_snapshot_check.py`: the made-up Arsenal v Chelsea match now has BTTS, -1.5, Arsenal's goals 1.5,
+  first-half 0.5 / 1.5, total corners and Over 3.5 on Novig and Kalshi and Pinnacle (no first-half 0.5 there), with
+  `fixtures/builders/soccer_goals.json` (a copy of the new r's). Golden rewritten (`--update`): novig:soccer 12 -> 30
+  slips, kalshi:soccer 4 -> 21 (Novig asks 1H Over 0.5 + Over 2.5 off its own book; Kalshi doesn't). No other run
+  changed; Polymarket's runs are as they were.
+- `scripts/soccer_goals_check.py` (new; in CLAUDE.md's Checks): the r's, the copula r giving back the count, each
+  kind of leg's Pinnacle price, a leg off Pinnacle asked on Novig only, Kalshi's tickers, Pinnacle's BTTS read once a league.
+
+**Checked:** `python3 scripts/soccer_goals_check.py` PASS; `python3 scripts/builders_snapshot_check.py` PASS after
+`--update` (only the two soccer runs changed); `python3 scripts/kalshi_shard_check.py`, `slip_rank_check.py`,
+`rules_check.py`, `scan_hold_check.py`, `books_cache_check.py`, `node scripts/kalshi_group_check.js` PASS;
+`python -m py_compile scripts/*.py .claude/skills/*/*.py`. Live, keyless (12-8): Pinnacle's guest API (spreads, team
+totals, 1H totals, BTTS specials read and matched), Kalshi's public market lists (`scan_kalshi.py --dry --league
+soccer`), Novig's public catalog (`scan.soccer_candidates` with no quotes asked).
+**Not checked:** a real Novig quote or Kalshi combo on any new slip (no keys here): whether Novig and Kalshi will
+combine every pair (ML + its own spread, BTTS + total, 1H + game) is unverified. `node scripts/kalshi_group_e2e.js`
+could not start the server here (no `node_modules`). Pinnacle's total corners were listed on about a sixth of
+matches on 12-8, so the corners-total slips are few. The r's are league averages from the top five, applied to MLS,
+Liga MX, the Champions League and the EFL Championship unmeasured.
+
 ## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
 
 (Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the

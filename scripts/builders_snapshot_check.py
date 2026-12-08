@@ -852,7 +852,9 @@ SOC_START = int(NOW * 1000) + (3 * 24 + 19) * H   # 2026-12-12 15:00 UTC
 SOC = {"home": "Arsenal", "away": "Chelsea", "kx": {"Arsenal": "ARS", "Chelsea": "CHE"}, "ml": {"home": 0.47, "away": 0.27},
        "goals": {1.5: 0.74, 2.5: 0.50}, "corners": {("home", 4.5): 0.66, ("home", 5.5): 0.52, ("home", 6.5): 0.37,
                                                     ("away", 3.5): 0.60, ("away", 4.5): 0.44, ("away", 5.5): 0.30},
-       "kal_corners": {"home": 5.5, "away": 4.5}}
+       "kal_corners": {"home": 5.5, "away": 4.5},
+       # the goals slips (12-8): both teams to score, Arsenal -1.5, his goals Over 1.5, first-half goals, total corners
+       "goals35": 0.27, "btts": 0.55, "spr15": 0.22, "tt15": 0.42, "h1": {0.5: 0.70, 1.5: 0.33}, "ctot": {9.5: 0.52, 10.5: 0.40}}
 
 
 def pin_soccer():
@@ -861,8 +863,12 @@ def pin_soccer():
         return {"over": (p, am(min(0.95, p + 0.025))), "under": (1 - p, am(min(0.95, 1 - p + 0.025)))}
     return [{"home": SOC["home"], "away": SOC["away"], "start": SOC_START / 1000,
              "ml": {s: (p, am(min(0.95, p + 0.02))) for s, p in SOC["ml"].items()},
-             "goals": {ln: two(p) for ln, p in SOC["goals"].items()},
-             "corners": {k: two(p) for k, p in SOC["corners"].items()}}]
+             "goals": {**{ln: two(p) for ln, p in SOC["goals"].items()}, 3.5: two(SOC["goals35"])},
+             "corners": {k: two(p) for k, p in SOC["corners"].items()},
+             "spread": {-1.5: {"home": (SOC["spr15"], am(SOC["spr15"] + 0.02)), "away": (1 - SOC["spr15"], am(min(0.95, 1.02 - SOC["spr15"])))}},
+             "tt": {("home", 1.5): two(SOC["tt15"])}, "h1": {ln: two(p) for ln, p in SOC["h1"].items() if ln != 0.5},   # Pinnacle: no 1H 0.5
+             "ctot": {ln: two(p) for ln, p in SOC["ctot"].items()},
+             "btts": {"yes": (SOC["btts"], am(SOC["btts"] + 0.02)), "no": (1 - SOC["btts"], am(1.02 - SOC["btts"]))}}]
 
 
 def soccer_books():
@@ -879,6 +885,17 @@ def soccer_books():
         t = SOC[s]
         nv.append(nv_item(ev, "TEAM_TOTAL_CORNERS", f"{t} {ln:g} TEAM_TOTAL_CORNERS", f"nv-soc-crn-{t}-{ln:g}", ln, (f"Over {ln:g}", f"Under {ln:g}"),
                           p, SOC_START, wobble("soc", t, ln), (subj[t],) * 2))
+    # the goals slips' markets (12-8): Novig's 1H Over 0.5 is priced off its own book (Pinnacle has no line there)
+    for ln, p in SOC["h1"].items():
+        nv.append(nv_item(ev, "TOTAL_1H", f"Arsenal v Chelsea t{ln:g} 1H", f"nv-soc-h1-{ln:g}", ln, (f"Over {ln:g}", f"Under {ln:g}"), p, SOC_START, 1))
+    nv.append(nv_item(ev, "TOTAL", "Arsenal v Chelsea total", "nv-soc-tot-3.5", 3.5, ("Over 3.5", "Under 3.5"), SOC["goals35"], SOC_START, 1))
+    nv.append(nv_item(ev, "BOTH_TEAMS_TO_SCORE", "Arsenal v Chelsea BOTH_TEAMS_TO_SCORE", "nv-soc-btts", 0, ("Yes", "No"), SOC["btts"], SOC_START, 1))
+    nv.append(nv_item(ev, "SPREAD", "Arsenal -1.5", "nv-soc-spr", -1.5, ("Arsenal -1.5", "Chelsea +1.5"), SOC["spr15"], SOC_START, 1,
+                      (subj["Arsenal"], subj["Chelsea"])))
+    nv.append(nv_item(ev, "TEAM_TOTAL", "Arsenal FC 1.5 TEAM_TOTAL", "nv-soc-tt-1.5", 1.5, ("Over 1.5", "Under 1.5"), SOC["tt15"], SOC_START, 1,
+                      (subj["Arsenal"],) * 2))
+    for ln, p in SOC["ctot"].items():
+        nv.append(nv_item(ev, "TOTAL_CORNERS", "Chelsea @ Arsenal TOTAL_CORNERS", f"nv-soc-ctot-{ln:g}", ln, (f"Over {ln:g}", f"Under {ln:g}"), p, SOC_START, 1))
     kal, code = {}, "26DEC12" + SOC["kx"][SOC["home"]] + SOC["kx"][SOC["away"]]
 
     def mk(s, tail, p, **more):
@@ -892,6 +909,14 @@ def soccer_books():
     mk("KXEPLGAME", "TIE", 1 - sum(SOC["ml"].values()), yes_sub_title="Tie")
     for ln, p in SOC["goals"].items():
         mk("KXEPLTOTAL", f"{int(ln + 0.5)}", p, floor_strike=ln, strike_type="greater")
+    mk("KXEPLTOTAL", "4", SOC["goals35"], floor_strike=3.5, strike_type="greater")
+    mk("KXEPLBTTS", "BTTS", SOC["btts"])
+    mk("KXEPLSPREAD", "ARS2", SOC["spr15"], floor_strike=1.5, strike_type="greater")
+    mk("KXEPLTEAMTOTAL", "ARS2", SOC["tt15"], floor_strike=1.5, strike_type="greater")
+    for ln, p in SOC["h1"].items():
+        mk("KXEPL1HTOTAL", f"{int(ln + 0.5)}", p, floor_strike=ln, strike_type="greater")
+    for ln, p in SOC["ctot"].items():
+        mk("KXEPLCORNERS", f"{int(ln + 0.5)}", p, floor_strike=int(ln + 0.5), strike_type="greater_or_equal")
     return {"kalshi": kal, "novig": nv}
 
 
@@ -946,6 +971,7 @@ def stubs(books):
     scan.NHL_LINES = os.path.join(FIX, "nhl_lines.json")
     scan.CBB_LINES = os.path.join(FIX, "cbb_lines.json")
     scan.SOCCER_R = json.load(open(os.path.join(FIX, "soccer_corners.json")))   # read when scan is imported
+    scan.SOCCER_G = json.load(open(os.path.join(FIX, "soccer_goals.json")))     # the goals slips' r's (12-8)
     nba_builds.feed_pairs = lambda path=None: dict(FEEDS)
     import pinnacle
     import nhl_tonight

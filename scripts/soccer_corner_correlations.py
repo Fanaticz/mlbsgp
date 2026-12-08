@@ -6,6 +6,14 @@ results. Feeds the soccer board of the Novig Scan
   python3 scripts/soccer_corner_correlations.py --fetch 2016 2026   # seasons by the year they end; downloads them
   python3 scripts/soccer_corner_correlations.py --fetch-americas 2016 2026   # MLS and Liga MX, by calendar year
   python3 scripts/soccer_corner_correlations.py                     # rebuild the correlations from the matches on disk
+  python3 scripts/soccer_corner_correlations.py --fetch-goals 2016 2026   # the goals slips' matches (half-time scores too) and r's
+  python3 scripts/soccer_corner_correlations.py --goals             # the goals slips' r's from the matches on disk
+
+The goals slips (soccer_goal_correlations.json, at the bottom of this file):
+two legs off a match's goal lines (win + Over, BTTS + Over, -1.5 + Over,
+first half Over + Over ...) and a team's corners with the match's total
+corners, each pair's copula r by strength of favourite, shrunk toward every
+match's r.
 
 Matches (public/data/soccer_matches.json): the top five leagues from
 football-data.co.uk, each as [favourite's closing win chance, favourite's
@@ -322,12 +330,149 @@ def build():
     print(f"-> {OUT}")
 
 
+# ---- The goals slips (Max, 12-8: "add more soccer on novig and kalshi"): two legs off a match's goal
+# lines, and a team's corners with the match's total corners. Their own matches file, the top five with
+# the half-time score too (football-data.co.uk's HTHG / HTAG): each row is [favourite's closing win
+# chance, favourite's goals, underdog's goals, favourite's corners, underdog's corners, favourite's
+# first-half goals, underdog's first-half goals]. The corners slips' file above is left as it is.
+GOAL_MATCHES = os.path.join(ROOT, "public", "data", "soccer_matches_goals.json")
+GOAL_OUT = os.path.join(ROOT, "public", "data", "soccer_goal_correlations.json")
+GOAL_PRIOR_N = 1000   # each band's r is shrunk toward every match's r as if that had this many matches behind it
+
+
+def fetch_goals(first, last):
+    rows = []
+    for end in range(first, last + 1):
+        season = f"{(end - 1) % 100:02d}{end % 100:02d}"
+        for lg in LEAGUES:
+            url = f"https://www.football-data.co.uk/mmz4281/{season}/{lg}.csv"
+            try:
+                txt = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) \
+                    .read().decode("latin-1").lstrip("﻿").lstrip("ï»¿")
+            except Exception as e:
+                print(f"{url}: {e}", file=sys.stderr)
+                continue
+            for r in csv.DictReader(io.StringIO(txt)):
+                try:
+                    hg, ag, hc, ac = int(r["FTHG"]), int(r["FTAG"]), int(r["HC"]), int(r["AC"])
+                    hh, ah = int(r["HTHG"]), int(r["HTAG"])
+                except (KeyError, ValueError, TypeError):
+                    continue
+                o = None
+                for ks in ODDS:
+                    try:
+                        o = [float(r[k]) for k in ks]
+                        break
+                    except (KeyError, ValueError, TypeError):
+                        o = None
+                if not o or min(o) <= 1:
+                    continue
+                tot = sum(1 / x for x in o)
+                ph, pa = 1 / o[0] / tot, 1 / o[2] / tot
+                rows.append([round(ph, 4), hg, ag, hc, ac, hh, ah] if ph >= pa else [round(pa, 4), ag, hg, ac, hc, ah, hh])
+    json.dump({"source": "football-data.co.uk (results, half-time scores, corners, closing odds)", "leagues": LEAGUES,
+               "seasons": [first, last], "rows": rows}, open(GOAL_MATCHES, "w"), separators=(",", ":"))
+    print(f"{len(rows)} matches -> {GOAL_MATCHES}")
+
+
+def copula_r(j, a, b):
+    """The Gaussian copula's r at which two legs hit a and b of the time hit together j of the time
+    (sgp.joint, by bisection). The board's joint at the legs' own rates is then the count itself."""
+    lo, hi = -0.99, 0.99
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if sgp.joint(mid, a, b) < j:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+# The legs, on a row m. Fixed lines; the corner legs take a line (below).
+GOAL_LEGS = {
+    "fw": lambda m: m[1] > m[2], "fnw": lambda m: m[1] <= m[2], "dw": lambda m: m[2] > m[1],
+    "o15": lambda m: m[1] + m[2] > 1.5, "o25": lambda m: m[1] + m[2] > 2.5, "o35": lambda m: m[1] + m[2] > 3.5,
+    "u25": lambda m: m[1] + m[2] < 2.5,
+    "btts": lambda m: m[1] > 0 and m[2] > 0, "nbtts": lambda m: m[1] == 0 or m[2] == 0,
+    "f2": lambda m: m[1] - m[2] >= 2,               # the favourite -1.5
+    "ft15": lambda m: m[1] >= 2,                    # the favourite's goals Over 1.5
+    "h05": lambda m: m[5] + m[6] >= 1, "h15": lambda m: m[5] + m[6] >= 2,   # first-half goals Over 0.5 / 1.5
+}
+# The pairs the boards ask (scan.SOCCER_GOAL_SHAPES names the same ones): a slip is two legs that go
+# together. A pair with both legs flipped has the same r (BTTS No + Under 2.5 is BTTS + Over 2.5's).
+# Left out for going the wrong way or barely at all (12-8, every match): underdog to win + Under 2.5
+# (r -0.19 to +0.01), + Under 3.5 (+0.04 to +0.26, and a long shot); BTTS + the favourite to win (-0.22 to -0.35:
+# BTTS No + the favourite to win is asked instead).
+GOAL_PAIRS = [("fw", "o25"), ("fw", "o35"), ("fnw", "u25"), ("btts", "o25"), ("btts", "o35"), ("nbtts", "u25"),
+              ("ft15", "fw"), ("ft15", "o25"), ("f2", "o25"), ("f2", "o35"), ("nbtts", "fw"),
+              ("h05", "o25"), ("h15", "o25"), ("h15", "o35")]
+# Corners: a team's corners and the match's, both Over (fo_to: the favourite's; do_to: the underdog's)
+# or both Under (the same r). Measured at the lines nearest 50/50 for the band and one corner either
+# side of each, and averaged, as the corners slips are.
+CORNER_PAIRS = {"fo_to": 3, "do_to": 4}
+
+
+def measure_goals(M, say=print):
+    rate = lambda xs, f: sum(1 for x in xs if f(x)) / len(xs)   # noqa: E731
+
+    def pair_r(xs, f, g):
+        a, b = rate(xs, f), rate(xs, g)
+        return copula_r(rate(xs, lambda m: f(m) and g(m)), a, b), a, b
+
+    def corner_r(xs, col):
+        mid = lambda f: min((k + 0.5 for k in range(25)), key=lambda L: abs(rate(xs, lambda m: f(m) > L) - 0.5))   # noqa: E731
+        T, C = mid(lambda m: m[3] + m[4]), mid(lambda m: m[col])
+        rs = [pair_r(xs, lambda m, c=c: m[col] > c, lambda m, t=t: m[3] + m[4] > t)[0]
+              for c in (C - 1, C, C + 1) if c > 0 for t in (T - 1, T, T + 1)]
+        return sum(rs) / len(rs), {"team": C, "total": T}
+
+    every = {f"{a}_{b}": pair_r(M, GOAL_LEGS[a], GOAL_LEGS[b])[0] for a, b in GOAL_PAIRS}
+    for k, col in CORNER_PAIRS.items():
+        every[k] = corner_r(M, col)[0]
+    out = []
+    for lo, hi in BUCKETS:
+        xs = [m for m in M if lo <= m[0] < hi]
+        if len(xs) < 200:
+            continue
+        n, w = len(xs), len(xs) / (len(xs) + GOAL_PRIOR_N)
+        r, raw, hit = {}, {}, {}
+        for a, b in GOAL_PAIRS:
+            k = f"{a}_{b}"
+            raw[k], pa, pb = pair_r(xs, GOAL_LEGS[a], GOAL_LEGS[b])
+            hit[k] = [round(pa, 3), round(pb, 3)]
+        lines = {}
+        for k, col in CORNER_PAIRS.items():
+            raw[k], lines[k] = corner_r(xs, col)
+        for k, v in raw.items():
+            r[k] = round(w * v + (1 - w) * every[k], 3)
+        out.append({"fav": [lo, min(hi, 1.0)], "n": n, "r": r, "raw": {k: round(v, 3) for k, v in raw.items()}, "hit": hit,
+                    "corner_lines": lines})
+        say(f"fav {lo:.2f}-{hi:.2f}: {n} matches\n   r {r}")
+    return out, {k: round(v, 3) for k, v in every.items()}
+
+
+def build_goals():
+    M = json.load(open(GOAL_MATCHES))["rows"]
+    bands, every = measure_goals(M)
+    json.dump({"generated_at": datetime.date.today().isoformat(), "matches": len(M), "source": "football-data.co.uk, top five leagues",
+               "prior_n": GOAL_PRIOR_N, "every": every, "by_fav": bands}, open(GOAL_OUT, "w"), indent=1)
+    print(f"-> {GOAL_OUT}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--goals", action="store_true", help="the goals slips' correlations only (soccer_goal_correlations.json)")
+    ap.add_argument("--fetch-goals", type=int, nargs=2, metavar=("FIRST", "LAST"),
+                    help="download the top five with half-time scores for these seasons (by the year they end), then --goals")
     ap.add_argument("--fetch", type=int, nargs=2, metavar=("FIRST", "LAST"), help="download these seasons (by the year they end) first")
     ap.add_argument("--fetch-americas", type=int, nargs=2, metavar=("FIRST", "LAST"),
                     help="download MLS and Liga MX for these calendar years first (results and odds from football-data.co.uk, corners from ESPN)")
     a = ap.parse_args()
+    if a.fetch_goals:
+        fetch_goals(*a.fetch_goals)
+    if a.goals or a.fetch_goals:
+        build_goals()
+        sys.exit(0)
     if a.fetch:
         fetch(*a.fetch)
     if a.fetch_americas:

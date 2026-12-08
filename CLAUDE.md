@@ -101,6 +101,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | Novig quoting, rate limits, live feed | `python3 scripts/novig_gate_check.py`, `python3 scripts/novig_live_check.py`, `node scripts/novig_live_server_check.js` |
 | The NFL 1Q / 1H board (`nflq1`: quarters, halves, team to score first) | `python3 scripts/nfl_q1_check.py` |
 | NBA first quarter and half on the game-line boards (Kalshi's 1Q winner, spread, total, 1H winner; the two-way 1H moneyline; `line_key.json` kinds `q1*`, `h1win`, `h1ml`) | `python3 scripts/nba_q1_check.py`, `python3 scripts/line_key_check.py` |
+| Soccer's goals slips (`scan.soccer_goal_slips`, Novig's and Kalshi's soccer boards, `pinnacle.board` / `.btts`, `soccer_corner_correlations.py --goals`) | `python3 scripts/soccer_goals_check.py` |
 | NFL QB stacks across the two teams (`scan.STACK_VERSUS`) | `python3 scripts/nfl_versus_check.py`, `node scripts/nfl_compare_e2e.js` (those and the 1Q / 1H slips on Compare) |
 | Novig alerts | `node scripts/novig_alerts_check.js` |
 | NBA game lines, the line key, Pikkit game lines | `python3 scripts/line_key_check.py`, `node scripts/line_key_check.js` |

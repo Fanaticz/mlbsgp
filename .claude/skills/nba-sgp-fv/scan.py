@@ -243,6 +243,15 @@ line tested; the same r's on MLS and Liga MX, where they were checked
 against each league's own matches). The fixed lifts it replaced (SOCCER_LIFT, x1.25 to x1.61,
 right only at the 50/50 corner lines) are kept for when that file is
 missing. League averages, not match-specific: rows are leads.
+Also (Max, 12-8: "add more soccer on novig and kalshi") two-leg slips off a
+match's own lines: favourite win + Over 2.5 / 3.5, favourite not to win +
+Under 2.5, BTTS + Over 2.5 / 3.5, BTTS No + Under 2.5, favourite win + BTTS
+No, favourite win + his goals Over 1.5, his goals Over 1.5 + Over 2.5, the
+favourite -1.5 + Over 2.5 / 3.5, first-half Over 0.5 / 1.5 + Over 2.5 / 3.5,
+and a team's corners with the match's total corners (both Over or both
+Under). Each leg off Pinnacle (pinnacle.board, .btts), else Novig's own book
+where it is tight; r by strength of favourite from
+soccer_goal_correlations.json (soccer_goal_slips).
 
 College football (--league cfb): Novig lists no player props for NCAAF, only
 game lines, so the slips are across a game's own lines: the underdog's
@@ -1974,7 +1983,7 @@ def soccer_candidates(a):
     is Pinnacle's no-vig price on that line (pinnacle.py), never Novig's own
     book (Max, 11-20): a match Pinnacle doesn't list, or a leg on a line it
     doesn't price, is not asked."""
-    out, failed, alts, seen_alt = [], [], [], set()
+    out, failed, alts, seen_alt, goals = [], [], [], set(), []
     try:
         import pinnacle
         pin = pinnacle.board()
@@ -1983,7 +1992,7 @@ def soccer_candidates(a):
     for lg in SOCCER_LEAGUES:
         try:
             items = novig.catalog({"league": lg, "eventStatus": "OPEN_PREGAME",
-                                   "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS"})
+                                   "marketType": "MONEYLINE_3_WAY_WIN,TOTAL,TEAM_TOTAL_CORNERS," + SOCCER_GOAL_TYPES})
         except Exception as e:   # one league not answering shouldn't lose the rest
             failed.append(f"{lg} ({getattr(e, 'code', None) or type(e).__name__})")
             continue
@@ -2008,7 +2017,8 @@ def soccer_candidates(a):
                 continue
             ev.setdefault(m["eventId"], []).append(
                 {"type": m["marketType"], "desc": m["description"], "strike": m.get("strike"), "starts": m["startsTs"],
-                 "subj": o[0].get("subjectId"), "p": p, "width": width, "ids": (o[0]["outcomeId"], o[1]["outcomeId"])})
+                 "subj": o[0].get("subjectId"), "p": p, "width": width, "ids": (o[0]["outcomeId"], o[1]["outcomeId"]),
+                 "subjs": (o[0].get("subjectId"), o[1].get("subjectId")), "names": (o[0].get("name") or "", o[1].get("name") or "")})
         for eid, ms in ev.items():
             wins = sorted((m for m in ms if m["type"] == "MONEYLINE_3_WAY_WIN" and m["width"] <= 0.08),
                           key=lambda m: -m["p"][0])
@@ -2031,6 +2041,7 @@ def soccer_candidates(a):
             if not game:
                 continue
             dside = "away" if fside == "home" else "home"
+            goals += soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinnacle)
 
             def crn(m, side, way):
                 return game["corners"].get((side, float(m["strike"])), {}).get(way)
@@ -2139,11 +2150,188 @@ def soccer_candidates(a):
                 out.append(c)
                 if a.alts:
                     moved("dog", mirror, c, [(1, fav, fside, fc, 0, "over"), (2, dog, dside, dc, 1, "under")])
-    if failed and not out:
+    if failed and not out and not goals:
         raise SystemExit("Novig's catalog didn't answer for " + ", ".join(failed))
     out = out[:a.max] if a.max else out
     keys = {c["key"] for c in out}
-    return out + [v for v in alts if v["alt"] in keys and v["key"] not in keys], {}
+    return out + [v for v in alts if v["alt"] in keys and v["key"] not in keys] + (goals[:a.max] if a.max else goals), {}
+
+
+# The goals slips (Max, 12-8: "add more soccer on novig and kalshi, keep off of poly right now due to number
+# of scans"). Two legs off one match's lines that go together, each leg's fair value Pinnacle's no-vig price
+# on that line (pinnacle.board, .btts): win + Over, BTTS + Over, BTTS No + Under, BTTS No + the favourite,
+# the favourite -1.5 + Over, his goals Over 1.5 + his win or the Over, first-half Over + Over, and a team's
+# corners with the match's total corners. Novig's board and Kalshi's ask them; Polymarket has no soccer board.
+# The r is the pair's Gaussian copula r on 19,760 top-five-league matches (2015-16 on, football-data.co.uk,
+# half-time scores too) by strength of favourite, shrunk toward every match's r
+# (scripts/soccer_corner_correlations.py --goals: soccer_goal_correlations.json). League averages, as the
+# corners slips' are.
+SOCCER_GOALS = os.path.join(HERE, "..", "..", "..", "public", "data", "soccer_goal_correlations.json")
+try:
+    SOCCER_G = json.load(open(SOCCER_GOALS))
+except (OSError, ValueError):
+    SOCCER_G = {}
+# A leg: (kind, whose, way, line). kind: ml (to win, 3-way: "no" is a draw or the other side), tot (goals),
+# btts, tt (a team's goals), spr (wins by more than the line), h1 (first-half goals), crn (a team's
+# corners), ctot (the match's corners). whose: "fav" / "dog" or None. way: over / under, or yes / no on
+# ml, btts and spr. line None: the line both the book and Pinnacle have, nearest 50/50 by Pinnacle's price.
+# Each shape: (its two legs, the r's name in the file). With both legs flipped the r is the same.
+SOCCER_GOAL_SHAPES = {
+    "fw_o25": ((("ml", "fav", "yes", 0.0), ("tot", None, "over", 2.5)), "fw_o25"),
+    "fw_o35": ((("ml", "fav", "yes", 0.0), ("tot", None, "over", 3.5)), "fw_o35"),
+    "fnw_u25": ((("ml", "fav", "no", 0.0), ("tot", None, "under", 2.5)), "fnw_u25"),
+    "btts_o25": ((("btts", None, "yes", 0.0), ("tot", None, "over", 2.5)), "btts_o25"),
+    "btts_o35": ((("btts", None, "yes", 0.0), ("tot", None, "over", 3.5)), "btts_o35"),
+    "nbtts_u25": ((("btts", None, "no", 0.0), ("tot", None, "under", 2.5)), "nbtts_u25"),
+    "nbtts_fw": ((("ml", "fav", "yes", 0.0), ("btts", None, "no", 0.0)), "nbtts_fw"),
+    "ft15_fw": ((("ml", "fav", "yes", 0.0), ("tt", "fav", "over", 1.5)), "ft15_fw"),
+    "ft15_o25": ((("tt", "fav", "over", 1.5), ("tot", None, "over", 2.5)), "ft15_o25"),
+    "f2_o25": ((("spr", "fav", "yes", 1.5), ("tot", None, "over", 2.5)), "f2_o25"),
+    "f2_o35": ((("spr", "fav", "yes", 1.5), ("tot", None, "over", 3.5)), "f2_o35"),
+    "h05_o25": ((("h1", None, "over", 0.5), ("tot", None, "over", 2.5)), "h05_o25"),
+    "h15_o25": ((("h1", None, "over", 1.5), ("tot", None, "over", 2.5)), "h15_o25"),
+    "h15_o35": ((("h1", None, "over", 1.5), ("tot", None, "over", 3.5)), "h15_o35"),
+    "fo_to": ((("crn", "fav", "over", None), ("ctot", None, "over", None)), "fo_to"),
+    "fu_tu": ((("crn", "fav", "under", None), ("ctot", None, "under", None)), "fo_to"),
+    "do_to": ((("crn", "dog", "over", None), ("ctot", None, "over", None)), "do_to"),
+    "du_tu": ((("crn", "dog", "under", None), ("ctot", None, "under", None)), "do_to"),
+}
+SOCCER_GOAL_P = (0.05, 0.95)   # a leg outside this is all but certain one way: the slip would be a single
+
+
+def soccer_sharp(game, side, spec, line):
+    """Pinnacle's (fair chance, American price or None) on one leg at this line, or None where it
+    doesn't price it. side: {"fav": "home" / "away", "dog": ...}. A favourite not to win is one less
+    his 3-way chance (Pinnacle has no price of its own on it)."""
+    kind, who, way, _ = spec
+    s = side.get(who)
+    if kind == "ml":
+        p = game["ml"].get(s)
+        return None if not p else p if way == "yes" else (1 - p[0], None)
+    if kind == "spr":   # the side wins by more than the line: home -1.5, or the away side's -1.5 (home +1.5)
+        k = -line if s == "home" else line
+        return ((game.get("spread") or {}).get(k) or {}).get(s) if way == "yes" else None
+    if kind == "btts":
+        return (game.get("btts") or {}).get(way)
+    book = {"tot": lambda: game["goals"].get(line), "tt": lambda: (game.get("tt") or {}).get((s, line)),
+            "h1": lambda: (game.get("h1") or {}).get(line), "crn": lambda: game["corners"].get((s, line)),
+            "ctot": lambda: (game.get("ctot") or {}).get(line)}[kind]()
+    return (book or {}).get(way)
+
+
+def soccer_goal_band(p_fav):
+    return next((b for b in SOCCER_G.get("by_fav", []) if b["fav"][0] <= p_fav < b["fav"][1] + 1e-9), None)
+
+
+def soccer_goal_slips(game, fside, find, own=None):
+    """Every goals slip a book can ask on one match: [(shape, [(spec, line, handle, (p, price), sharp)], r, j)].
+    find(spec) -> [(line, handle)]: the book's markets for that leg (the handle is the book's own). own(handle,
+    spec) -> the book's own fair chance on the leg where its book is tight, or None: a leg Pinnacle doesn't
+    price takes that (Novig's board; Kalshi's passes none, so there a leg Pinnacle doesn't price is not asked).
+    The joint is the copula's at the pair's r for this strength of favourite (sgp.joint)."""
+    side = {"fav": fside, "dog": "away" if fside == "home" else "home"}
+    band = soccer_goal_band(game["ml"][fside][0])
+    if not band:
+        return []
+    out = []
+    for shape, (specs, rname) in SOCCER_GOAL_SHAPES.items():
+        r = band["r"].get(rname)
+        if r is None or r <= 0:
+            continue
+        legs = []
+        for spec in specs:
+            got = []
+            for line, h in find(spec):
+                if spec[3] is not None and abs(line - spec[3]) > 1e-9:
+                    continue
+                sh = soccer_sharp(game, side, spec, line)
+                sharp = bool(sh)
+                if not sh and own:
+                    p = own(h, spec)
+                    sh = (p, None) if p is not None else None
+                if sh and SOCCER_GOAL_P[0] <= sh[0] <= SOCCER_GOAL_P[1]:
+                    got.append((spec, line, h, sh, sharp))
+            if not got:
+                break
+            legs.append(min(got, key=lambda x: (abs(x[3][0] - 0.5), x[1])))   # a corners leg: the line nearest 50/50
+        if len(legs) != len(specs):
+            continue
+        out.append((shape, legs, r, sgp.joint(r, legs[0][3][0], legs[1][3][0])))
+    return out
+
+
+def soccer_leg_text(spec, line, names):
+    """The words for a goals slip's leg. names: {"fav": ..., "dog": ...}."""
+    kind, who, way, _ = spec
+    t, o = names.get(who, ""), "O" if way == "over" else "U"
+    return {"ml": f"{t} win" if way == "yes" else f"{t} not to win", "tot": f"{'Over' if way == 'over' else 'Under'} {line:g}",
+            "btts": "Both teams score" if way == "yes" else "Both teams score: No", "tt": f"{t} {o}{line:g} goals",
+            "spr": f"{t} -{line:g}", "h1": f"1H {'Over' if way == 'over' else 'Under'} {line:g}",
+            "crn": f"{t} {o}{line:g} corners", "ctot": f"{o}{line:g} total corners"}[kind]
+
+
+# Novig's markets the goals slips read, beside the corners slips' (one catalog call a league, as before)
+SOCCER_GOAL_TYPES = "BOTH_TEAMS_TO_SCORE,SPREAD,TEAM_TOTAL,TOTAL_1H,TOTAL_CORNERS"
+SOCCER_NV_TYPE = {"tot": "TOTAL", "btts": "BOTH_TEAMS_TO_SCORE", "tt": "TEAM_TOTAL", "spr": "SPREAD", "h1": "TOTAL_1H",
+                  "crn": "TEAM_TOTAL_CORNERS", "ctot": "TOTAL_CORNERS"}
+
+
+def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinnacle):
+    """The goals slips (soccer_goal_slips) on one Novig match, as rows. Each leg's fair value is
+    Pinnacle's no-vig price on the line; where Pinnacle doesn't price it (most often both teams to
+    score), Novig's own book on it when that is tight (novig.MAX_SPREAD), devigged worst case."""
+    names = {"fav": fav, "dog": dog}
+    try:
+        pinnacle.btts(game)
+    except Exception:   # no BTTS price: those legs take Novig's own book, or are not asked
+        game.setdefault("btts", None)
+
+    def find(spec):
+        kind, who, way, line = spec
+        t = names.get(who)
+        if kind == "ml":
+            return [(0.0, (wins[0] if who == "fav" else wins[1], 0 if way == "yes" else 1))]
+        v = []
+        for m in ms:
+            if m["type"] != SOCCER_NV_TYPE[kind]:
+                continue
+            if kind == "spr":   # Novig's spread: one outcome is the side at -line ("Man Utd -1.5")
+                k = next((k for k in (0, 1) if subj.get(t) and m["subjs"][k] == subj[t] and m["names"][k].endswith(f" -{line:g}")), None)
+                if k is not None:
+                    v.append((line, (m, k)))
+                continue
+            if kind == "tt" and not (subj.get(t) and m["subj"] == subj[t]):
+                continue
+            if kind == "crn" and not his(m, t):
+                continue
+            k = next((k for k in (0, 1) if m["names"][k].lower().startswith(way)), None)
+            if k is not None:
+                v.append((0.0 if kind == "btts" else float(m["strike"] or 0), (m, k)))
+        return v
+
+    def own(h, spec):
+        m, k = h
+        return m["p"][k] if m["p"] and m["width"] <= novig.MAX_SPREAD + 1e-9 else None
+
+    out = []
+    for shape, legs, r, j in soccer_goal_slips(game, fside, find, own):
+        Ls = []
+        for spec, line, (m, k), (p, price), sharp in legs:
+            mine = m["p"][k] if m["p"] else None
+            nv = f"Novig's book says {sgp.american(mine):+d}" if mine else "Novig has no two-sided book"
+            Ls.append({"stat": spec[0], "side": "over" if spec[2] in ("over", "yes") else "under", "line": line, "p": p,
+                       "fair": sgp.american(p), "width": m["width"], "id": m["ids"][k], "text": soccer_leg_text(spec, line, names),
+                       "sharp": sharp, "novig_p": mine,
+                       "books": (f"Pinnacle {price:+d}, {nv}" if price is not None else f"Pinnacle's 3-way, {nv}") if sharp
+                       else f"Novig's own book (Pinnacle doesn't price it): {nv}"})
+        unrelated = Ls[0]["p"] * Ls[1]["p"]
+        j = min(j, 0.99, Ls[0]["p"], Ls[1]["p"])
+        out.append({"key": ",".join(x["id"] for x in Ls), "tier": 5, "player": f"{fav} v {dog}", "id": eid, "team": lg,
+                    "starts": wins[0]["starts"], "legs": Ls, "label": " · ".join(x["text"] for x in Ls), "kind": shape,
+                    "r": None, "j": j, "forced": False, "devig_r": None, "pair_rs": [round(r, 2)],
+                    "lift": j / unrelated, "unrelated_x": 1 / unrelated, "sharp": sum(1 for x in Ls if x["sharp"]),
+                    "rough": False})   # a leg off Novig's own book is one whose book is tight
+    return out
 
 
 ALT_P = (rules.get(None, "cbb", "alt_lo"), rules.get(None, "cbb", "alt_hi"))   # (0.25, 0.75): a leg moved a line keeps a fair chance inside this (rules.py)

@@ -465,7 +465,7 @@
     <button data-league="nflladder" title="NFL: higher yards lines with a touchdown, receptions or passing TDs, priced on Novig and on Kalshi">NFL Ladder</button>
     <button data-league="nhl" title="NHL: a skater's goals with his shots on goal, two teammates' points, a skater's points with a game line, a game's lines with each other, and a goalie's saves with a game line or an opposing skater's shots (where the r clears the line r)">NHL</button>
     <button data-league="nhllines" hidden title="NHL: a skater's points with the moneyline, puck line, game total or his team's total">NHL Lines</button>
-    <button data-league="soccer">Soccer</button>
+    <button data-league="soccer" title="Soccer: win + corners slips, and two-leg slips off a match's lines (win + Over, BTTS + Over, BTTS No + Under, -1.5 + Over, first half + game Over, a team's corners + total corners), every leg priced off Pinnacle where it prices the line.">Soccer</button>
     <button data-league="cfb" title="College football: slips across one game's lines (moneyline, spread, total, team total)">CFB</button>
     <button data-league="cbb" title="College basketball: a game's spread with its total; team totals (with each other, the game total, his spread or the underdog's moneyline); the first half's spread or total with the game's">CBB</button>
     <button data-league="pxnba" title="NBA on ProphetX: a player's pairs, his combined stats (PRA, points + rebounds and the like) and each team's top two scorers, and a game's own lines with each other (its first-half moneyline among them), asked as ProphetX parlays. The price is its public quote less ProphetX’s parlay fee (its published schedule, about 4% at +300). Auto-scan runs it when this book and sport are on in the Scanner tab.">ProphetX NBA</button>
@@ -492,7 +492,7 @@
     <button data-league="kalshicbb" hidden title="College basketball: the CBB tab's slips (spread + total, team totals, the first half, the underdog's moneyline with his team total) on the lines Kalshi lists, asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CBB</button>
     <button data-league="kalshicfb" hidden title="College football: slips across one game's lines (moneyline, spread, total, team total, first half), asked as Kalshi combos. Auto-scan runs it when this book and sport are on in the Scanner tab.">Kalshi CFB</button>
     <button data-league="kalshinhl" hidden title="NHL: two linemates' legs (a goal with his linemate's assist or point, both 1+ points, 2+ points for the high scorers), asked as Kalshi combos. Only pairs on one line or defence pair (MoneyPuck) whose own games show the correlation. Auto-scan prices it when NHL is picked for Kalshi on the Scanner tab.">Kalshi NHL</button>
-    <button data-league="kalshisoccer" hidden title="Soccer (EPL and La Liga, where Kalshi lists team corners): the soccer tab's corner slips asked as Kalshi combos, every leg priced off Pinnacle. A probe. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
+    <button data-league="kalshisoccer" hidden title="Soccer: the soccer tab's slips asked as Kalshi combos (the corner slips where Kalshi lists team corners: EPL, La Liga, Champions League; the two-leg goals slips in every league it lists, the EFL Championship too), every leg priced off Pinnacle. Fetch only: Auto-scan leaves it out.">Kalshi Soccer</button>
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <label class="muted" id="minevl" title="A slip at this EV or better is a play. The rest of a card's slips fold behind its &quot;Show N below min EV&quot;.">Min EV<span class="wd"> %</span>
@@ -576,7 +576,7 @@ const PAIR_OPTS = {
   nhl: [["g,sog", "Own: GOALS + SOG"], ["k:mate", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"],
         ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"], ["k:tt", "Skater + team total"], ["k:saves", "Goalie saves"]],
   nhllines: [["k:win", "Points + moneyline"], ["k:cover", "Points + puck line"], ["k:over", "Points + game total"], ["k:tt", "Points + team total"]],
-  soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"]],
+  soccer: [["n3", "Win + corners"], ["n4", "With a goals leg"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"]],
   cfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   cbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
   kalshinflall: [],   // the three Kalshi NFL boards together
@@ -602,7 +602,7 @@ const PAIR_OPTS = {
   kalshicbb: [["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],   // the CBB tab's slips (12-8)
   kalshinhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:win", "Skater + moneyline"], ["k:cover", "Skater + puck line"], ["k:over", "Skater + game total"]],
   pxnhl: [["k:mates", "Teammates"], ["k:game", "Game lines"], ["k:saves", "Goalie saves"]],
-  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"]],
+  kalshisoccer: [["k:fav", "Favourite + corners"], ["k:fav_o15", "With Over 1.5"], ["k:fav_o25", "With Over 2.5"], ["k:dog", "Underdog + corners"], ["k:fw_o25", "Win + Over 2.5"], ["k:fw_o35", "Win + Over 3.5"], ["k:fnw_u25", "Favourite not to win + Under 2.5"], ["k:btts_o25", "BTTS + Over 2.5"], ["k:btts_o35", "BTTS + Over 3.5"], ["k:nbtts_u25", "BTTS No + Under 2.5"], ["k:nbtts_fw", "Win + BTTS No"], ["k:ft15_fw", "Win + his goals Over 1.5"], ["k:ft15_o25", "His goals Over 1.5 + Over 2.5"], ["k:f2_o25", "-1.5 + Over 2.5"], ["k:f2_o35", "-1.5 + Over 3.5"], ["k:h05_o25", "1H Over 0.5 + Over 2.5"], ["k:h15_o25", "1H Over 1.5 + Over 2.5"], ["k:h15_o35", "1H Over 1.5 + Over 3.5"], ["k:fo_to", "His corners + total corners, Over"], ["k:fu_tu", "His corners + total corners, Under"], ["k:do_to", "Underdog corners + total corners, Over"], ["k:du_tu", "Underdog corners + total corners, Under"]],
   kalshicfb: [["k:dogml", "Underdog ML + Under"], ["k:cover", "Spread + total"], ["k:tt", "With a team total"], ["k:half", "First half + game"]],
 };
 PAIR_OPTS.pxnfl = PAIR_OPTS.nfl;
@@ -2301,7 +2301,7 @@ function render() {
         LEAGUE === "cbb" ? `No open game has tight two-sided books on both its spread and its total right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
         LEAGUE === "nbastk" ? "No player has a steals or blocks line with a tight book right now (Novig’s own are wide: the leg is read off Kalshi’s). They fill in through the day." :
         LEAGUE === "nbateam" ? `No open game has a tight spread book and a player whose prop goes with it strongly enough right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
-        SOC() ? "No open match has both teams’ corners on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
+        SOC() ? "No open match has its lines on Novig and priced by Pinnacle right now. They usually appear a day or two before kickoff." :
         `Nothing to price right now: no player has two Novig books tight enough.${S.wide ? "" : ` They tighten ${LEAGUE.startsWith("nfl") ? "toward the weekend" : LEAGUE.startsWith("nhl") ? "toward puck drop" : "through the day"}; tick <b>Wide books</b> for rough numbers.`}`) :
       `No combo at ${MINEV > 0 ? "+" : ""}${MINEV}% or better right now. Best of ${all.length}: ${esc(best.player)}, ${esc(shortLegs(best.label))} at ${pct(best.ev)}. ${
         // The card pages list no slip under fair, All combos included, unless Min EV is under zero: "All combos
