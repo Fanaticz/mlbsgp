@@ -176,6 +176,24 @@
     .pk { padding:6px 8px 8px; }
     .pk .h { font-size:10px; }
   }
+  /* The controls on a fixed grid (Max, 12-8: "I also don't like how the buttons move around. And the filters. And
+     the search box"). Every control has its own cell, the same on every sport and whatever its words say ("Fold
+     all" / "Open all", "Fetch all 4" / "Stop"), so none of them moves. NBA's two menus stay in their cells on the
+     other sports, greyed out. */
+  .controls { display:grid; grid-template-columns:repeat(3, minmax(0, 190px)); gap:8px;
+    grid-template-areas:"sport sport sport" "search search search" "build build side" "fetch rescan clear" "fold hide minev"; }
+  .controls > * { width:100%; min-width:0; margin:0; height:34px; box-sizing:border-box; }
+  #minevl { display:flex; align-items:center; }
+  .controls .btn { text-align:center; overflow:hidden; text-overflow:ellipsis; padding:7px 4px; }
+  #sport { grid-area:sport; display:grid; grid-template-columns:repeat(5, 1fr); align-items:stretch; }
+  #sport button { padding:7px 0; }
+  #search { grid-area:search; } #build { grid-area:build; } #side { grid-area:side; }
+  #fetch { grid-area:fetch; } #rescan { grid-area:rescan; } #clearall { grid-area:clear; }
+  #foldall { grid-area:fold; } #hidebets { grid-area:hide; }
+  #minevl { grid-area:minev; justify-content:space-between; border:1px solid var(--line); border-radius:8px; padding:0 0 0 8px; overflow:hidden; }
+  #minevl input { width:48px; height:100%; margin:0; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; }
+  #build:disabled, #side:disabled { opacity:.35; }
+  @media (max-width:760px) { .controls { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; } .controls .btn { font-size:12px; } }
 </style>
 </head>
 <body>
@@ -193,8 +211,8 @@
   </div>
   <input type="search" id="search" placeholder="Filter by name…" />
   <select id="build" title="Show one build (a kind of SGP): every book builds the same list on its NBA scan" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"></select>
-  <select id="side" title="NBA player props: Overs, Unders or both (Max, 12-7: Unders on Kalshi, ProphetX and Novig's two-player builds)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"><option value="">Overs + Unders</option><option value="over">Overs</option><option value="under">Unders</option></select>
-  <label class="muted" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
+  <select id="side" title="NBA player props: Overs, Unders or both (Max, 12-7: Unders on Kalshi, ProphetX and Novig's two-player builds)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px"><option value="">All sides</option><option value="over">Overs</option><option value="under">Unders</option></select>
+  <label class="muted" id="minevl" title="Show slips whose best book is at this EV or better.">Min EV %<input type="number" id="minev" value="0" step="1" /></label>
   <button type="button" class="btn" id="foldall" title="Fold every player's card to its header, or open them all again. Tap a card's header to fold or open that one.">Fold all</button>
   <button type="button" class="btn" id="rescan" title="Prices again the 10 slips with the best EV in the list (as filtered), each as its Fetch PM does: on its own board, then the other prediction markets asked. One slip after another on the server, so it goes on with your phone locked; about 15 seconds a slip.">Rescan top 10</button>
   <button type="button" class="btn" id="hidebets" title="Hide or show your own bets on this page (each player's money line), for a screenshot. The same switch as the scanner tabs'.">Hide my bets</button>
@@ -909,8 +927,8 @@ let SIDE = "";
 const sideOf = c => (Array.isArray(c.legs) && c.legs.length && c.legs.every(L => L && (L.side === "under" || L.yes === false))) ? "under" : "over";
 const ssel = document.getElementById("side");
 ssel.onchange = () => { SIDE = ssel.value; render(); };
-// NBA's two menus keep their room on the other sports (hidden, not taken out), so the buttons don't move on a switch
-const buildShown = () => { bsel.style.visibility = ssel.style.visibility = SPORT === "nba" ? "" : "hidden"; };
+// NBA's two menus stay in their place on the other sports, greyed out, so nothing moves on a switch
+const buildShown = () => { bsel.disabled = ssel.disabled = SPORT !== "nba"; };
 buildShown();
 const mv = document.getElementById("minev"); mv.value = MINEV; mv.oninput = () => { const v = parseFloat(mv.value); MINEV = Number.isFinite(v) ? v : 0; save(); render(); };
 poll();

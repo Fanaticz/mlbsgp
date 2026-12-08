@@ -98,7 +98,7 @@ const srv = http.createServer((req, res) => {
     ph.on('pageerror', e => errs.push(String(e)));
     await ph.goto(base + '/best.html');
     await ph.waitForFunction(() => /2 slips/.test(document.getElementById('status').textContent) && document.getElementById('kaltBtn'), null, { timeout: 10000 });
-    const at = () => ph.evaluate(() => ['#sport', '#fetch', '#rows'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top)).join(','));
+    const at = () => ph.evaluate(() => ['#sport', '#search', '#build', '#side', '#fetch', '#rescan', '#clearall', '#foldall', '#hidebets', '#minevl', '#rows'].map(q => document.querySelector(q).getBoundingClientRect()).map(r => [r.left, r.top, r.width].map(Math.round).join('/')).join(','));
     const a0 = await at(), seen = [];
     for (const sp of ['nfl', 'nhl', 'cbb', 'nba', 'nhl', 'nfl']) {
       await ph.click(`#sport button[data-sport="${sp}"]`);
@@ -106,7 +106,7 @@ const srv = http.createServer((req, res) => {
       await ph.waitForTimeout(DELAY + 400);
       seen.push(sp + ' loaded ' + await at());
     }
-    ok(seen.every(x => x.endsWith(' ' + a0)), `phone: tabs, Fetch and list stay at ${a0} on every switch (${seen.filter(x => !x.endsWith(' ' + a0)).join('; ') || 'all'})`);
+    ok(seen.every(x => x.endsWith(' ' + a0)), `phone: tabs, search box, menus, every button and the list stay put (${a0}) on every switch (${seen.filter(x => !x.endsWith(' ' + a0)).join('; ') || 'all'})`);
     ok(await ph.$eval('#status', e => e.querySelectorAll('.ln').length === 2), 'phone: the header is the books, then the count');
     ok(!errs.length, `no page error (${errs.join(' | ')})`);
   } catch (e) {

@@ -1,5 +1,33 @@
 # Changes
 
+## 2026-12-08 session (Compare: the buttons, menus and search box on a fixed grid)
+
+(Max, 12-8: "I also don't like how the buttons move around. And the filters. And the search box")
+
+The controls used to wrap as their widths fell. A button's words change ("Fold all" / "Open all", "Fetch all 4" /
+"Fetch all 3" / "Stop", "Hide my bets" / "Bets hidden · show"), and NBA's menus come and go. So the search box and
+buttons moved between rows. In `public/best.html` the controls are now a grid of three even columns, and each
+control has its own cell:
+- the sport tabs, five even tabs across;
+- the search box, the full width;
+- builds (two cells), sides;
+- Fetch all, Rescan top 10, Clear all;
+- Fold all, Hide my bets, Min EV %.
+
+Every cell is 34 px high, and words that don't fit are cut short. NBA's two menus stay in their cells on the other
+sports, greyed out (`buildShown()` now sets `disabled`, replacing the `visibility` added earlier today). The
+Overs / Unders menu's "Overs + Unders" is now "All sides", to fit its cell.
+
+**Checked:**
+- `scripts/compare_switch_check.js`'s phone part now measures every control (left, top, width) and the list
+  across six sport switches, tapped and loaded: none moves.
+- `compare_unders_check.js` checks `disabled`.
+- All PASS: compare_switch, compare_unders, compare_line_cap, fetch_pm, poly_adopt_e2e, bet_refused,
+  nfl_compare_e2e, kalshi_group_e2e, tab_line_cards, leg_fair_e2e.
+- Looked at a 390 px screenshot of NBA and NHL.
+
+**Not checked:** on Max's phone. A wide desktop window is the same grid, at most 190 px a column.
+
 ## 2026-12-08 session (Compare: one header and one set of buttons on every sport, so nothing moves)
 
 (Max, 12-8, a second screen recording of Compare: "Still jumps. Really bugs me"; then: "All of those words at the top
