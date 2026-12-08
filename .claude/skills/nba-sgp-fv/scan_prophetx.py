@@ -389,8 +389,10 @@ def _from_partner(m, comps):
         return None
     out = {"id": m.get("id"), "name": m.get("name") or "", "status": m.get("status") or "active", "subType": sub,
            "type": m.get("type"), "marketLines": [{"outcomes": L["outcomes"], "selections": L["selections"]} for L in lines]}
-    if len(lines) == 1 and not spread and lines[0]["strike"] is None and all(not o["line"] for o in lines[0]["outcomes"]):
-        out.update(outcomes=lines[0]["outcomes"], selections=lines[0]["selections"])   # a moneyline, a yes / no
+    ids = {o["id"] for o in lines[0]["outcomes"]}
+    if len(lines) == 1 and not spread and (ids == {YES, NO} or (ids != {OVER, UNDER} and all(not o["line"] for o in lines[0]["outcomes"]))):
+        # a moneyline, a yes / no (a goal, a touchdown: the key's answer can carry a strike on one, 12-8)
+        out.update(outcomes=lines[0]["outcomes"], selections=lines[0]["selections"])
     return out
 
 
@@ -543,9 +545,11 @@ def px_nhl_props(before=None, series=None):
                     bid, ask = _two(ml.get("selections"), OVER, UNDER)
                     rows.append({"line": ln, "ticker": _ntick(eid, m["id"], oc[OVER], oc[UNDER], code, ln, ln), "event": str(eid),
                                  "bid": bid, "ask": ask, "size": None, **_whose("nhl", name, stat, ln)})
-        for who in out.values():
-            for rows in who["stats"].values():
-                rows.sort(key=lambda r: r["line"])
+        for nm in list(out):
+            who = out[nm]
+            who["stats"] = {k: sorted(v, key=lambda r: r["line"]) for k, v in who["stats"].items() if v}
+            if not who["stats"]:
+                del out[nm]   # (a market with no row read: no empty list, builds.nhl_candidates reads a row's code, 12-8)
         _NHLD["props"] = out
     return json.loads(json.dumps(_NHLD["props"]))
 
@@ -938,9 +942,11 @@ def px_nfl_props(before=None, series=None):
                     bid, ask = _two(ml.get("selections"), OVER, UNDER)
                     rows.append({"line": ln, "ticker": _tick(eid, m["id"], oc[OVER], oc[UNDER], ln, ln), "event": str(eid),
                                  "bid": bid, "ask": ask, "size": None, **_whose("nfl", name, stat, ln)})
-        for who in out.values():
-            for rows in who["stats"].values():
-                rows.sort(key=lambda r: r["line"])
+        for nm in list(out):
+            who = out[nm]
+            who["stats"] = {k: sorted(v, key=lambda r: r["line"]) for k, v in who["stats"].items() if v}
+            if not who["stats"]:
+                del out[nm]   # (no empty list: as px_nhl_props)
         _NFL["props"] = out
     return json.loads(json.dumps(_NFL["props"]))
 

@@ -469,6 +469,16 @@ px_list made six back to back. `get` now spaces the Trading API's reads `KEY_GAP
 and asks a 429 again after 3 s, then 8 s; `partner_markets` keeps the login after a 429 (a new one is one more call).
 ProphetX's docs give no number for the limit.
 
+**Then** (Max, 12-8: CBB "seems to be working": 108 slips, 62 priced, 7 plus; then "NHL failed"): the ProphetX NHL
+pass stopped with `StopIteration`. The key's answer (px_list logged its fields: `category_name, id, name, selections,
+status, strike, sub_type, …`) puts each line in a market of its own with its `strike` on the market, and a goal market
+can carry one: `_from_partner` read a yes / no only with no strike, so a skater's goal market gave no row, his stat list
+was left empty, and `builds.nhl_candidates` took his code off his first row with a `next(...)` that had no default.
+Now a market whose two outcomes are Yes and No (`YES`, `NO`) is a yes / no whatever its strike; `px_nhl_props` and
+`px_nfl_props` drop a stat with no row (and a player with none); `nhl_candidates` passes over a skater with no row.
+`px_partner_check.py` adds the real shape (a market a line, its strike on the market, a goal or touchdown with a
+strike) and the empty skater; run against the code before this fix, those three fail.
+
 **Checked**: `scripts/px_partner_check.py` (new; in `CLAUDE.md`; also the spacing and the 429 retries, `_http` and the
 sleeps stubbed): prophetx.co's public data on one college basketball,
 one NFL and one NHL game (read 12-8 from a cloud session, trimmed: `scripts/fixtures/px_partner/public.json`), each

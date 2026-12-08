@@ -2296,7 +2296,9 @@ def nhl_candidates(a):
         keys = names.get(scan.NHL_ALIAS.get(nm, nm)) or []
         if len(keys) != 1:   # not in the data (no teammate with 15 games beside him), or two skaters of that name
             continue
-        code = next(k["ticker"].split("-")[2] for v in info["stats"].values() for k in v)
+        code = next((k["ticker"].split("-")[2] for v in info["stats"].values() for k in v), None)
+        if code is None:
+            continue   # no prop row on him (12-8: one such skater stopped every ProphetX NHL pass, StopIteration)
         rows = novig_game(scan.nhl_ladder(markets, info["name"])[1], info) if markets else {}   # through NHL_ALIAS
         legs = {}
         for stat, kal in info["stats"].items():
