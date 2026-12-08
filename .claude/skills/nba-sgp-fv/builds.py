@@ -53,7 +53,7 @@ __all__ = [
     "NEST_SERIES", "DD_SERIES", "DD_WITH", "NEST_PAIRS", "NEST_ERR", "NEST_WORD", "dd_tens", "dd_setup", "SAME_TOL",
     "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows", "astpts_rows",
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team", "_same", "CBB_OTHER", "cbb_pairs",
-    "cbb_candidates", "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
+    "cbb_candidates", "CBB_OWN", "cbb_more", "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
     "nhl_together", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
     "nhlline_candidates", "LINE_SERIES", "LINE_NOVIG", "LINE_STATS", "NEAR_EVEN", "nbaline_candidates", "novig_game",
     # the builders Novig's board runs too (12-8: one builder a kind)
@@ -1956,9 +1956,32 @@ def cbb_candidates(a):
             out.append({"key": f"{la['id']}:{x},{lb['id']}:{y}", "tier": 1, "player": e["desc"], "id": code,
                         "team": "CBB", "starts": e["starts"], "legs": [dict(la), dict(lb)], "label": f"{la['text']} · {lb['text']}",
                         "r": rr, "j": j, "forced": False, "devig_r": sgp.devig_r(j, la["p"], lb["p"]), "book": "kalshi",
-                        "event": code, "rough": False, "legs_x": 1 / (la["p"] * lb["p"]), "fv_at": fv_at})
+                        "event": code, "rough": False, "legs_x": 1 / (la["p"] * lb["p"]), "fv_at": fv_at,
+                        **({"kind": "cover"} if BOOK.cbb_lines else {})})   # the CBB tab's menu (Kalshi; not Polymarket's rows)
     out.sort(key=lambda c: (c["starts"], -c["r"]))
+    out += cbb_more(a)
     return (out[:a.max] if a.max else out), {"generated_at": shapes["generated_at"]}
+
+
+CBB_OWN = ("fav_cover+over", "dog_cover+under")   # the shapes cbb_candidates builds itself
+
+
+def cbb_more(a):
+    """The Novig CBB board's other slips (scan.cfb_candidates --league cbb: team totals, the first half, the underdog's
+    moneyline with his team total Over), on the book's college basketball lines (BOOK.cbb_lines) the way cfb_candidates
+    puts the CFB board's on Kalshi (Max, 12-8: "add what you can."). Each leg's fair value is that board's: Novig's book
+    on the game's spread, total and moneyline, Pinnacle's on a team total and the first half. Its spread + total slips
+    are left out: cbb_candidates asks those itself. None on a book with no cbb_lines (Polymarket: its CBB slips stay
+    spread + total). A read that fails leaves the spread + total slips to go."""
+    if not BOOK.cbb_lines:
+        return []
+    try:
+        games = BOOK.cbb_lines(a)
+        cs, _ = cfb_candidates(argparse.Namespace(before=a.before, max_spread=a.max_spread, max=0), "cbb", games=games)
+    except (SystemExit, Exception) as e:  # noqa: BLE001
+        print(f"CBB team totals and first halves were not read ({type(e).__name__}: {e})", file=sys.stderr)
+        return []
+    return [c for c in cs if c.get("shape") not in CBB_OWN]
 
 
 CFB_MATCH = 0.6       # a Novig game is a Kalshi game when each of its teams matches at least this well (cfb_same)
@@ -1975,7 +1998,7 @@ def cfb_same(x, y, code):
     return 1.0 if x == y else 0.8 * difflib.SequenceMatcher(None, x, y).ratio()
 
 
-def cfb_candidates(a, sport="cfb"):
+def cfb_candidates(a, sport="cfb", games=None):
     """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
     the underdog's moneyline with the Under, spread + total, team totals, the first half),
     asked as Kalshi combos. The model, its r's and every leg's fair value are that board's:
@@ -1986,8 +2009,9 @@ def cfb_candidates(a, sport="cfb"):
     is No on the favourite's "wins by over", an Under is No on the Over. A game is matched
     by its day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name.
     sport "cbb": the Novig CBB board's slips instead, the same way (scan_prophetx.py's ProphetX CBB board; Max, 12-5:
-    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates."""
-    games = BOOK.cfb_games(a)
+    "Add px for cbb. Same scans"). Kalshi's own CBB board is still cbb_candidates, which since 12-8 asks the Novig CBB
+    board's other slips through here too, on games (BOOK.cbb_lines' read)."""
+    games = BOOK.cfb_games(a) if games is None else games
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):

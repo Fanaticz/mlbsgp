@@ -1894,6 +1894,8 @@ def main():
     K.use(Book(
         "polymarket",
         kalshi_props=props, nfl_game_rows=nfl_line_rows, cbb_games=cbb_rows, cfb_games=cfb_rows,
+        # no team-total, first-half or moneyline CBB slips here (12-8): Polymarket's CBB board stays spread + total
+        cbb_lines=None,
         # the NBA game-line board (K.nbagame_candidates) on Polymarket's NBA game markets
         nba_game_rows=lambda a_: nfl_line_rows(a_, league="nba"),
         # NFL first quarter + first touchdown (K.nflq1_candidates) on Polymarket's markets, each leg read off Kalshi's too

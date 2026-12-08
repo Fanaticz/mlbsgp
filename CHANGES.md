@@ -61,6 +61,55 @@ slips already). ProphetX's price for an Over with an Under of one player, and No
 The gate reads his main legs off our books, not Pinnacle's lines as the page does, so a player near 0.10 can fall
 on the other side of it from the page. Whether any book prices these above fair is unknown until a pass runs.
 
+## 2026-12-08 session (college basketball: team totals, the first half, the underdog's moneyline)
+
+(Max, 12-8: "add what you can.") The review: the Kalshi CBB board built only spread + total, though
+`cbb_line_correlations.json` already measured team totals and first halves and Kalshi lists them; women's
+college basketball wasn't scanned at all.
+
+- `scripts/cbb_line_correlations.py` measures four more shapes, off the games already on disk (no key, no new
+  fetch; `public/data/cbb_line_correlations.json` rebuilt, the old shapes' numbers unchanged): the first-half total
+  with the game's, Under and Over (+0.69; the first-half line is the closing total x 0.471, the first half's share
+  of the points), and a moneyline (the margin against 0) with a team total or the game total. The underdog's
+  moneyline with his own team total Over is +0.55. The moneyline with the game total is -0.01: not asked. The
+  favourite's moneyline with his team total Over is measured (+0.52) but not asked: its curve runs to +0.94 at big
+  spreads, which looks like the pooling of 50% and 99% favourites, not a real r.
+- `scan.cfb_candidates` (the Novig CBB board, `--league cbb` only; CFB is unchanged): every other measured shape,
+  each at its own r: each team total Over + Over, both team totals Over, the underdog's team total Under + Under,
+  the favourite's spread + his team total Over (+0.57), the underdog's moneyline + his team total Over (floor
+  `CFB_MIN_DOG`), the underdog's first-half spread + his spread, and the first-half total + the game total, Under
+  and Over. Team-total and first-half legs are Pinnacle's no-vig price, as before; the game's spread, total and
+  moneyline are Novig's book. It now reads Novig's `TOTAL_1H` too (for the leg's id; Pinnacle prices it). Fifteen
+  asks a game at most, each moved a line either way as the board's other team-total and first-half slips are.
+- ProphetX CBB (`scan_prophetx.cfb_candidates`, the Novig board's slips on ProphetX's lines) gets the ones ProphetX
+  lists: the underdog's first-half spread with his spread and the first-half total with the game's. It lists no
+  college team totals.
+- Kalshi CBB: `builds.cbb_candidates` keeps its own spread + total slips and adds `builds.cbb_more`: the Novig CBB
+  board's other slips through `builds.cfb_candidates(a, "cbb", games=...)` (new `games` argument) on Kalshi's lines,
+  `scan_kalshi.cbb_lines` (`cfb_games` with `CBB_SERIES`: KXNCAAMBGAME, SPREAD, TOTAL, TEAMTOTAL, 1HSPREAD,
+  1HTOTAL). All six are in KXMVECROSSCATEGORY-R (read live 12-8). KXNCAAMBTEAMTOTAL had 150 open markets and
+  KXNCAAMB1HTOTAL 117; KXNCAAMB1HSPREAD had none open that day. KXNCAAMB1H (first-half winner) is three-way with a
+  tie: not read. Kalshi's own CBB rows now carry `kind: "cover"` for the tab's menu.
+- Polymarket CBB is unchanged: its `Book` sets the new hook `cbb_lines=None` (`book.HOOKS`), so `cbb_more` gives
+  nothing there and its rows carry no `kind`.
+- `public/nba_scan.html`: the Kalshi CBB tab has the CBB tab's menu (Spread + total, With a team total, First half +
+  game); the CBB, ProphetX CBB and Kalshi CBB buttons say what they ask.
+- Women's college basketball: not added. Novig lists it (`NCAAWB`, 70 games 12-8) but its books are wide: 1 of 73
+  two-sided totals and 9 of 136 spreads inside 5c (men's: 747 of 1,005 and 666 of 927). Pinnacle lists no NCAA
+  women's league. No sharp two-way fair value, so nothing to price a Kalshi KXNCAAWB* leg against.
+
+**Checked:** `python3 scripts/builders_snapshot_check.py` (golden updated: novig:cbb 29 -> 69 slips, kalshi:cbb 2 ->
+15, prophetx:cbb 3 -> 6; polymarket:cbb and polymarket:cfb unchanged; prophetx:cfb's 7 slips the same with new
+ProphetX line ids, since the slate's college lines are numbered together and the CBB game now has a first-half total;
+the slate's CBB game gained Kalshi's winner, team totals and first half, Pinnacle's and Novig's first-half total, and
+the frozen `cbb_lines.json` the new shapes), new `python3 scripts/cbb_lines_check.py`, `rules_check.py`,
+`slip_rank_check.py`, `leg_fair_check.py`, `line_key_check.py`, `kalshi_shard_check.py`, `book_lists_check.py`,
+`px_list_check.py`, `node scripts/leg_fair_check.js`, `leg_fair_e2e.js`, `line_key_check.js`, `kalshi_group_e2e.js`,
+`python -m py_compile`. Kalshi's series and the combo collection read live (public REST); Novig's `NCAAWB` catalog and
+Pinnacle's league list read live.
+**Not checked:** a real Kalshi combo quote on a CBB team-total or first-half slip (no key here), Novig's and ProphetX's
+quotes on the new shapes, and matching on a real slate (`cfb_candidates`' team match on Kalshi's CBB names).
+
 ## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
 
 (Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the

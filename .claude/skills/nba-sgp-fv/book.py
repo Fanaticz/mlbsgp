@@ -24,6 +24,10 @@ HOOKS = {
     "nba_game_rows": ("nba_game_rows", "(a) -> nfl_game_rows' shape: the book's NBA game lines. nbagame_candidates, "
                       "nbaline_candidates."),
     "cbb_games": ("cbb_games", "(a) -> {game: ...}: the book's college basketball spreads and totals. cbb_candidates."),
+    "cbb_lines": ("cbb_lines", "None, or (a) -> cfb_games' shape: the book's college basketball moneylines, spreads, "
+                  "totals, team totals and first halves, for the Novig CBB board's team-total, first-half and moneyline "
+                  "slips beside cbb_candidates' own spread + total (12-8). Polymarket's is None: its CBB slips stay "
+                  "spread + total. cbb_candidates."),
     "cfb_games": ("cfb_games", "(a) -> {game: ...}: the book's college football (or, on ProphetX's cbb board, college "
                   "basketball) lines. cfb_candidates."),
     "nfl_q1_rows": ("nfl_q1_rows", "(a) -> {game: {kind: {key: row}}}: the book's NFL quarter and half markets. "

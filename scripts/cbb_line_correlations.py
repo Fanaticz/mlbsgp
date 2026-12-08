@@ -22,9 +22,11 @@ spread the board reads each shape's curve (a quadratic through nine spread
 bands), where the curve is a real change: both team totals Under is +0.37
 to a 10-point spread, +0.32 at 20, +0.26 at 29 and +0.22 at 33. A shape
 with no real change has one r at every spread. by_spread is for reading.
-Posted team totals and first-half spreads aren't in the feed, so a team's
-total line is (total -/+ spread) / 2 and the first-half spread is the
-closing spread times the slope of first-half margin on it. r describes how
+Posted team totals and first-half lines aren't in the feed, so a team's
+total line is (total -/+ spread) / 2, the first-half spread is the
+closing spread times the slope of first-half margin on it, and the
+first-half total is the closing total times the first half's share of
+the points. A moneyline leg is the margin against 0. r describes how
 the legs move together, not where the lines sit, so the board applies it to
 each leg's real price.
 """
@@ -136,12 +138,15 @@ def build():
         s = abs(sp)
         f, u, f1, u1 = (h, a, h1, a1) if sp < 0 else (a, h, a1, h1)
         G.append({"s": s, "tot": tot, "m": f - u - s, "t": f + u - tot, "ef": f - (tot + s) / 2, "eu": u - (tot - s) / 2,
-                  "m1": None if f1 is None else f1 - u1})
+                  "w": f - u, "m1": None if f1 is None else f1 - u1, "t1": None if f1 is None else f1 + u1})
     # First-half spread: the slope of first-half margin on the closing spread.
     H = [g for g in G if g["m1"] is not None]
     slope = sum(g["m1"] * g["s"] for g in H) / sum(g["s"] ** 2 for g in H)
+    # First-half total: the game's closing total times the first half's share of the points (12-8).
+    share = sum(g["t1"] for g in H) / sum(g["tot"] for g in H)
     for g in H:
         g["h"] = g["m1"] - slope * g["s"]
+        g["t1"] = g["t1"] - share * g["tot"]
     # Each shape: the two legs as (value, sign); a leg hits when sign x value > 0, a 0 is a push.
     shapes = {
         "fav_cover+over": (("m", 1), ("t", 1)), "dog_cover+under": (("m", -1), ("t", -1)),
@@ -150,6 +155,11 @@ def build():
         "fav_tt_over+over": (("ef", 1), ("t", 1)), "dog_tt_over+over": (("eu", 1), ("t", 1)),
         "fav_tt_under+dog_tt_under": (("ef", -1), ("eu", -1)), "fav_tt_over+dog_tt_over": (("ef", 1), ("eu", 1)),
         "fav_1h_cover+fav_cover": (("h", 1), ("m", 1)), "dog_1h_cover+dog_cover": (("h", -1), ("m", -1)),
+        # 12-8 (Max: "add what you can"): the first-half total with the game's, and a moneyline with a team total
+        # or the game total. A moneyline leg is the margin against 0 (CUTS moves it 2 and 4 points, as a spread's).
+        "1h_under+under": (("t1", -1), ("t", -1)), "1h_over+over": (("t1", 1), ("t", 1)),
+        "fav_ml+fav_tt_over": (("w", 1), ("ef", 1)), "dog_ml+dog_tt_over": (("w", -1), ("eu", 1)),
+        "dog_ml+under": (("w", -1), ("t", -1)), "fav_ml+over": (("w", 1), ("t", 1)),
     }
 
     for i, g in enumerate(G):
@@ -227,7 +237,7 @@ def build():
         lo, hi = CURVE_AT.index(5), CURVE_AT.index(30)
         z = (full[hi] - full[lo]) / (jse(0, [jk[hi] - jk[lo] for jk in jack]) or 1e-9)
         return {"z": round(z, 2), "used": abs(z) >= CURVE_Z, "at": list(CURVE_AT), "r": [round(v, 3) for v in full], "se": [round(v, 4) for v in se]}
-    out = {"generated_at": time.strftime("%Y-%m-%d"), "games": len(G), "first_half_slope": round(slope, 3),
+    out = {"generated_at": time.strftime("%Y-%m-%d"), "games": len(G), "first_half_slope": round(slope, 3), "first_half_share": round(share, 3),
            "days": [rows[0][0], max(r[0] for r in rows)], "buckets": BUCKETS, "shapes": {}}
     for name, legs in shapes.items():
         out["shapes"][name] = {"all": measure(G, legs), "curve": curve(legs),
@@ -253,7 +263,7 @@ def build():
             if wrong:
                 sys.exit("cbb_line_correlations.json left as it was, the new build does not look right: " + "; ".join(wrong[:6]))
     write_json(OUT, out, indent=1)
-    print(f"{len(G)} games with a closing spread and total, {len(H)} with a halftime score; 1H spread = {slope:.3f} x spread")
+    print(f"{len(G)} games with a closing spread and total, {len(H)} with a halftime score; 1H spread = {slope:.3f} x spread, 1H total = {share:.3f} x total")
     for name, v in out["shapes"].items():
         a = v["all"]
         print(f"{name:28s} n {a['n']:6d}  both {a['both']:.3f}  r {a['r']:+.3f} ({a['r_lo']:+.2f} to {a['r_hi']:+.2f}), on the line alone {a['r_line']:+.2f}  by spread: "

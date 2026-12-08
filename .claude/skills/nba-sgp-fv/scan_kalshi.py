@@ -485,11 +485,19 @@ CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "to
               "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot"}
 
 
-def cfb_games(a):
+# Kalshi's men's college basketball lines for the Novig CBB board's other slips (cbb_lines; 12-8). Every one is in the
+# KXMVECROSSCATEGORY-R combo collection (read 12-8; KXNCAAMB1HSPREAD had no open market that day). KXNCAAMB1H, the
+# first half's winner, is three-way (a tie): no slip reads it.
+CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": "tot", "KXNCAAMBTEAMTOTAL": "tt",
+              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot"}
+
+
+def cfb_games(a, series_map=None):
     """Kalshi's college football games: {game code: {"day" (26DEC05, US Eastern), "teams" {code: name},
-    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place."""
+    "mk" {(kind, team code, line): {"ticker", "event"}}}}. scan_polymarket puts Polymarket's in its place.
+    series_map: CBB_SERIES for college basketball's (cbb_lines)."""
     games = {}
-    for series, kind in CFB_SERIES.items():
+    for series, kind in (series_map or CFB_SERIES).items():
         for m in _markets(series):
             code = m["event_ticker"].split("-", 1)[1]
             g = games.setdefault(code, {"day": code[:7], "teams": {}, "mk": {}})
@@ -505,6 +513,12 @@ def cfb_games(a):
                 continue
             g["mk"][(kind, None if kind.endswith("tot") else re.sub(r"\d+$", "", tail), line)] = row
     return games
+
+
+def cbb_lines(a):
+    """Kalshi's college basketball games in cfb_games' shape (BOOK.cbb_lines): the moneylines, spreads, totals, team
+    totals and first halves the Novig CBB board's other slips are put on (builds.cbb_candidates; 12-8)."""
+    return cfb_games(a, CBB_SERIES)
 
 
 def nhl_kalshi_teams(game, codes):

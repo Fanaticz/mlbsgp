@@ -17,7 +17,7 @@ player, ranked by EV at what Novig's slip pays.
   python3 scan.py --league nfl --kind tri      # NFL three-leg slips alone
   python3 scan.py --league nhl    # NHL: a skater's goals, assists, points and shots on goal, every pair
   python3 scan.py --league cfb    # college football: slips across a game's own lines
-  python3 scan.py --league cbb    # college basketball: spread + total
+  python3 scan.py --league cbb    # college basketball: spread + total, team totals, the first half, the underdog ML
   python3 scan.py --league nfl --games         # the open games and their ids
   python3 scan.py --league nfl --events ID ID  # only those games (the page's game picker)
   python3 scan.py --league nfl --before MS     # only games starting before that time (Auto-scan: today's games)
@@ -261,13 +261,20 @@ results; Novig's own quotes imply about the same). On 182 quotes over four
 games (11-13) Novig priced these within a point or two of that model, so
 after the fee nearly every row is under fair: rows are leads.
 
-College basketball (--league cbb): the same model on NCAAB, six asks a game.
+College basketball (--league cbb): the same model on NCAAB.
 The favourite's spread + Over and the underdog's spread + Under; then, with
 team-total and first-half legs priced off Pinnacle (pinnacle.lines: Novig's
 own books on those run 6c to 28c wide, none of 314 team totals inside 4c on
 11-13): the underdog's spread + the underdog's team total Under, the
 favourite's team total Under + Under, both team totals Under, and the
-favourite's first-half spread + his spread. A leg takes Pinnacle's price
+favourite's first-half spread + his spread. Since 12-8 (Max: "add what you
+can."), every other shape the data measures, fifteen asks a game at most:
+the Overs of those team-total slips (each team total Over + Over, both team
+totals Over, the underdog's team total Under + Under), the favourite's spread
++ his team total Over (+0.57), the underdog's moneyline + his team total
+Over (+0.55), the underdog's first-half spread + his spread, and the
+first-half total + the game total, Under and Over (+0.69; Pinnacle's
+first-half total). A leg takes Pinnacle's price
 only on the same line; a game Pinnacle doesn't list gets the first two
 slips only. The margin is close to unrelated to the total (r 0.01 in a close
 game, 0.10 at a 30-point spread), so there is no underdog-moneyline slip.
@@ -2084,7 +2091,7 @@ def cfb_candidates(a, listed=None):
     items = novig.catalog({"league": board["league"], "eventStatus": "OPEN_PREGAME",
                            "marketType": "MONEY,SPREAD,TOTAL" + (",TEAM_TOTAL" if board["dogml"] or board["pin"] else "")
                                          + (",SPREAD_1H" if board["pin"] or board["own"] else "")
-                                         + (",TOTAL_1H" if board["own"] else "")})
+                                         + (",TOTAL_1H" if board["own"] or board["pin"] else "")})
     pin = []
     if board["pin"]:
         try:
@@ -2259,6 +2266,24 @@ def cfb_candidates(a, listed=None):
                        ("half", "fav_1h_cover+fav_cover", [pick("cover", fav, half=True), pick("cover", fav)])]
         if board["own"]:
             shapes += [("half", "1h_under+under", [pick("tot", side="under", half=True), under])]
+        if board["pin"]:
+            # College basketball, 12-8 (Max: "add what you can."): every other shape cbb_line_correlations.json
+            # measures, each at its own r. The Overs of the team-total slips above, the favourite covering with his own
+            # total Over, the underdog's first-half spread with his spread, the first-half total with the game's
+            # (Pinnacle's first-half total, as its first-half spread), and the underdog winning outright with his own
+            # total Over (+0.55; the moneyline with the game total is -0.01, not asked). An underdog moneyline
+            # shorter than CFB_MIN_DOG is left out, as on the CFB board.
+            fav_tto, dog_tto, over = pick("tt", fav), dog_tt, pick("tot")
+            ml_dog = pick("ml", dog, within=0.5)
+            if ml_dog and ml_dog["p"] < CFB_MIN_DOG:
+                ml_dog = None
+            shapes += [("tt", "fav_tt_over+dog_tt_over", [fav_tto, dog_tto]), ("tt", "fav_tt_over+over", [fav_tto, over]),
+                       ("tt", "dog_tt_under+under", [dog_ttu, under]), ("tt", "dog_tt_over+over", [dog_tto, over]),
+                       ("tt", "fav_cover+fav_tt_over", [pick("cover", fav), fav_tto]),
+                       ("tt", "dog_ml+dog_tt_over", [ml_dog, dog_tto]),
+                       ("half", "dog_1h_cover+dog_cover", [pick("cover", dog, half=True), pick("cover", dog)]),
+                       ("half", "1h_under+under", [pick("tot", side="under", half=True), under]),
+                       ("half", "1h_over+over", [pick("tot", half=True), over])]
         def row(kind, shape, ls):
             R = [[1.0 if i == j else corr(x, y) for j, y in enumerate(ls)] for i, x in enumerate(ls)]
             seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 else None

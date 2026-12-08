@@ -737,7 +737,7 @@ COLLEGE = {
             "margin": (4.5, 12.0), "covers": (1.5, 3.5, 4.5, 6.5, 8.5), "kal_covers": (1.5, 4.5, 6.5),
             "total": (152.0, 16.5), "totals": (146.5, 149.5, 151.5, 152.5, 155.5, 158.5), "kal_totals": (149.5, 151.5, 155.5),
             "tt": {"Duke": (78.25, 10.0, (75.5, 78.5, 81.5)), "UNC": (73.75, 10.0, (70.5, 73.5, 76.5))},
-            "h1margin": (2.5, 8.0), "h1covers": (1.5, 2.5), "h1total": (74.0, 10.0), "h1totals": ()},
+            "h1margin": (2.5, 8.0), "h1covers": (1.5, 2.5), "h1total": (74.0, 10.0), "h1totals": (72.5, 74.5)},
     "cfb": {"lg": "NCAAF", "ev": "nvg-armynavy", "start": int(NOW * 1000) + 4 * 24 * H, "away": "Army", "home": "Navy", "fav": "Navy",
             "names": {"Army": "Army Black Knights", "Navy": "Navy Midshipmen"}, "kal": {"Army": "ARMY", "Navy": "NAVY"},
             "kal_name": {"Army": "Army", "Navy": "Navy"}, "pin": {},
@@ -797,6 +797,17 @@ def college_books(sport):
             mk("KXNCAAMBSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["margin"], ln), title=f"{g['kal_name'][g['fav']]} wins by over {ln:g} Points?")
         for ln in g["kal_totals"]:
             mk("KXNCAAMBTOTAL", f"T{int(ln + 0.5)}", ln, over(*g["total"], ln))
+        # and since 12-8 the winner, team totals and first half (scan_kalshi.CBB_SERIES) for the CBB tab's other slips
+        pf = over(*g["margin"], 0.0)
+        for t, p in ((g["fav"], pf), (dog, 1 - pf)):
+            mk("KXNCAAMBGAME", k[t], None, p, yes_sub_title=g["kal_name"][t])
+        for t, (mu, sd, lns) in g["tt"].items():
+            for ln in lns[:2]:
+                mk("KXNCAAMBTEAMTOTAL", f"{k[t]}{int(ln + 0.5)}", ln, over(mu, sd, ln))
+        for ln in g["h1covers"]:
+            mk("KXNCAAMB1HSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["h1margin"], ln))
+        for ln in g["h1totals"]:
+            mk("KXNCAAMB1HTOTAL", f"{int(ln + 0.5)}", ln, over(*g["h1total"], ln))
     else:                # Kalshi's college football series (scan_kalshi.CFB_SERIES)
         pf = over(*g["margin"], 0.0)
         for t, p in ((g["fav"], pf), (dog, 1 - pf)):
@@ -831,6 +842,8 @@ def pin_college(league):
             mk[(0, "team_total", "home" if t == home else "away", float(ln))] = two(over(mu, sd, ln))
     for ln in g["h1covers"]:   # the favourite (away) -ln is the home team +ln
         mk[(1, "spread", None, float(ln))] = two(1 - over(*g["h1margin"], ln), "home", "away")
+    for ln in g["h1totals"]:   # the first half's total (12-8)
+        mk[(1, "total", None, float(ln))] = two(over(*g["h1total"], ln))
     return [{"home": g["pin"][home], "away": g["pin"][g["away"]], "start": g["start"] / 1000, "mk": mk}]
 
 
