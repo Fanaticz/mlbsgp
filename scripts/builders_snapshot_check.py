@@ -462,7 +462,10 @@ def am(p):
 #   every book): Boston's second scorer has no priced points leg. Ranked by priced legs, Tatum was paired with
 #   Pritchard, the third, at NBA_MATE_R; ranked by main lines as on Kalshi, there is no Boston teammates slip.
 #   McCollum's PTS+REB only above his main line (22.5): the leg is 25+, off Kalshi's book alone (KAL_FIVE, 5c), rough.
-PX_LINES = {("Derrick White", "pts"): (16.5, 20.5, 21.5), ("CJ McCollum", "pr"): (24.5, 25.5)}
+#   Pritchard's assists only at 3.5 and 4.5, his main line (Max, 12-8, the real case: "let ProphetX step to the next
+#   line down, as Kalshi does"). Novig's 4.5 is too wide and Kalshi has no 5+ milestone, so 4.5 is unpriced: the leg
+#   steps down to 3.5 (4+ AST), priced off its own books. It was no assists leg at all.
+PX_LINES = {("Derrick White", "pts"): (16.5, 20.5, 21.5), ("CJ McCollum", "pr"): (24.5, 25.5), ("Payton Pritchard", "ast"): (3.5, 4.5)}
 
 
 def px_books():

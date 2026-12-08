@@ -352,6 +352,23 @@ ok(scan_prophetx.pick_leg("ast", pxrows, [], [], 0.04, "Payton Pritchard") is No
 pxl = scan_prophetx.pick_leg("ast", pxrows, [dict(nv3, line=4.5, ids={"over": "o"}, volume=100)], [], 0.04, "Payton Pritchard")
 ok(pxl and pxl["src"] == "novig" and pxl["p"] == sharp.blend(0.55, 0.43, "Payton Pritchard", "ast", 4.5)[0],
    "and with Novig's book on the line, Novig's (then the sportsbooks)")
+# The step down (Max, 12-8, said yes to ProphetX stepping to the next line down as Kalshi does): Pritchard's main line 4.5 with
+# Novig's book on it too wide to price and no Kalshi milestone there, 3.5 tight. The leg is 4+ AST at 3.5's own fair value.
+pxr2 = [{"line": 3.5, "over": "o35", "under": "u35", "market": "m", "po": None, "pu": None},
+        {"line": 4.5, "over": "o45", "under": "u45", "market": "m", "po": None, "pu": None}]
+nv35 = dict(nv3, line=3.5, fo=0.66, fu=0.32, bid=0.65, ask=0.67, ids={"over": "n35"}, volume=100)
+nv45 = dict(nv3, line=4.5, spread=0.08, fo=0.47, fu=0.45, bid=0.43, ask=0.51, ids={"over": "n45"}, volume=100)
+step = scan_prophetx.pick_leg("ast", pxr2, [dict(nv35), dict(nv45)], [], 0.04, "Payton Pritchard", 0.30, 0.85)
+ok(step and step["line"] == 3.5 and step["id"] == "o35" and step["p"] == scan.two_books(dict(nv35), None, None, 0.04, who=("Payton Pritchard", "ast", 3.5))[0],
+   f"ProphetX NBA: main line 4.5 unpriced, the leg steps down to 3.5 at 3.5's own fair value ({step and step['p']})")
+ok(scan_prophetx.pick_leg("ast", pxr2, [dict(nv35), dict(nv45)], [], 0.04, "Payton Pritchard", 0.30, 0.60) is None,
+   "and not past --hi: a lower line over the board's top is no leg")
+ok(scan_prophetx.pick_leg("pra", pxr2, [dict(nv35), dict(nv45)], [], 0.04, "Payton Pritchard", 0.30, 0.85) is None,
+   "a combined stat does not step, as Kalshi does not shift one")
+ok(scan_kalshi.pick_leg("ast", [{"line": 3.5, "bid": None, "ask": None, "ticker": "o35", "event": None},
+                                {"line": 4.5, "bid": None, "ask": None, "ticker": "o45", "event": None}],
+                        [dict(nv35), dict(nv45)], argparse.Namespace(max_spread=0.04, kalshi_spread=None, lo=0.3, hi=0.85)) is None,
+   "scan_kalshi.pick_leg without down (Kalshi's and Polymarket's boards): no step, as before")
 scan_prophetx.TICK["T"] = {"yes": "y", "no": "n", "market": "m", "oy": 1, "on": 2, "ly": 4.5, "ln": 4.5}
 ok(scan_prophetx.px_leg({"stat": "rec", "line": 4.5, "src": "kalshi", "id": "T"})["src"] == "kalshi"
    and scan_prophetx.px_leg({"stat": "cover", "line": -3.5, "src": "kalshi", "id": "T"})["src"] == "prophetx",

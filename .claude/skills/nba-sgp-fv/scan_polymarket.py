@@ -99,6 +99,7 @@ sys.path.insert(0, HERE)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
+import book_util  # noqa: E402  the book-neutral helpers (cut_long, is_line)
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
 from scan_kalshi import novig, scan, sgp  # noqa: E402
 import nba_builds  # noqa: E402  the NBA builds list
@@ -1125,7 +1126,7 @@ def reprice_nfl(c, a):
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
             scan.noted(L)
             continue
-        got = K.line_books(L, bid, offer, a, memo, not L.get("sell")) if K.is_line(L) else None
+        got = K.line_books(L, bid, offer, a, memo, not L.get("sell")) if book_util.is_line(L) else None
         if got:
             # A game line: Novig's book on the leg's own outcome or Polymarket's, the tighter, as the pass reads it
             # (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read Polymarket's alone, and held
@@ -1216,7 +1217,7 @@ def tidy(c):
         # one. A prop's src is two_books' own, which names each exchange ("kalshi": Kalshi's book, off its feed or
         # Kalshi's double-double), so it is left as it is. (A game-line slip's src names every book it was priced
         # off: game_lines.price.)
-        if c.get("kind") != "game" and K.is_line(L):
+        if c.get("kind") != "game" and book_util.is_line(L):
             L["src"] = L["src"].replace("kalshi", "polymarket")
         if "sell" not in L:
             inv = L["id"].endswith(INV)
@@ -1892,7 +1893,7 @@ def main():
             b.per = raw_per if raw_per is not None else 3 if lg == "nfltri" else 2
             cs, d = build.get(lg, K.candidates)(b)
             if lg.startswith(("nba", "nfl")):   # the longest fair value, +700, cut as Kalshi's main cuts it (Max, 12-8: "+700 works")
-                cs = K.cut_long(cs, a.max_fair)
+                cs = book_util.cut_long(cs, a.max_fair)
             for c in cs:
                 tidy(c)
                 if one:

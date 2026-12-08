@@ -119,6 +119,9 @@ import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
+# The book-neutral helpers (book_util.py), still read here as scan_kalshi.<name> by the other scanners and the checks
+from book_util import (NEST_OWN_K, NEST_OWN_MIN, NEST_PARTS, NEST_RHO, NEST_SD, cut_long, implied_r,  # noqa: E402,F401
+                       is_line, nest_devs, nest_own, nest_r, no_p, shard_game, under_way)
 
 HOST = os.environ.get("KALSHI_HOST", "https://api.elections.kalshi.com")
 API = "/trade-api/v2"
@@ -437,7 +440,7 @@ def kalshi_props(before=None, series=SERIES):
     return out
 
 
-def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
+def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
     """The leg for this stat. Each Kalshi milestone is priced off the tighter
     of two books on that same line: Novig's (inside --max-spread) or Kalshi's
     own Yes bid / ask (inside --kalshi-spread); where the two are within a
@@ -445,7 +448,10 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
     just under or just over Novig's main line (the nearer, if both have a
     book), or nearest even money where Novig lists nothing. None when no milestone has a book to price it from.
     skip: lines not to take, for the player's second leg on the stat (the
-    milestone on the other side of his main line)."""
+    milestone on the other side of his main line).
+    down: where neither line beside the main line is priced, the nearest lower line that is (ProphetX's NBA board,
+    in place of shift_leg; Max, 12-8, said yes to ProphetX stepping to the next line down as Kalshi does). Kalshi's own
+    milestones are the same step: with no milestone on the main line, the one just under it is taken."""
     nv = {r["line"]: r for r in nv_rows}   # wide ones too: two_books holds a thin Kalshi book inside them
     priced, notes = [], {}
     for k in kal:
@@ -472,7 +478,11 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
         lines = [k["line"] for k in kal]
         near = {max((x for x in lines if x <= main), default=None), min((x for x in lines if x > main), default=None)}
         near -= set(skip)
-        priced = [x for x in priced if x[0]["line"] in near]
+        allp, priced = priced, [x for x in priced if x[0]["line"] in near]
+        if not priced and down and not p:
+            # Each line priced off its own books, as above, inside --lo to --hi: the leg's fair value is the line's own
+            low = [x for x in allp if x[0]["line"] < main and x[0]["line"] not in skip]
+            priced = [max(low, key=lambda x: x[0]["line"])] if low else []
         if not priced:
             return shift_leg(stat, kal, nv_rows, a, p, scan.main_line(quoted), near) if p else None
     if not priced or (skip and main is None):
@@ -494,12 +504,6 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=()):
         if same["ids"].get("under"):
             L["nv_u"] = same["ids"]["under"]   # and its Under, for an Under + Under slip's (nba_unders)
     return L
-
-
-def no_p(L):
-    """The chance of a leg's other side (a No on its market): 1 - the Over, or the lower chance pick_leg
-    kept for it where the sportsbooks and the exchanges were far apart on the line (L["no"])."""
-    return L["no"] if L.get("no") is not None else 1 - L["p"]
 
 
 def shift_leg(stat, kal, nv_rows, a, p, main, near):
@@ -1434,14 +1438,8 @@ def nfltri_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
-# A stat with a combined stat it is part of, or two combined stats that share a part (Max, 11-28:
-# points with points + rebounds + assists; then every such pairing, for every player). Kalshi
-# combines them, Novig refuses. Points, rebounds and assists are three counts with the spreads and
-# correlations four seasons of games show (scripts/nba_nested_check.py: each about the player's
-# average of his last 15 games at 20+ minutes); any two sums of them then move together at
-# the r those give, and the slip's chance is the usual copula joint at that r.
-NEST_PARTS = {"pts": ("pts",), "reb": ("reb",), "ast": ("ast",), "pra": ("pts", "reb", "ast"),
-              "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
+# The combined stats' model (NEST_PARTS, NEST_SD, NEST_RHO; his own games: NEST_OWN_MIN, NEST_OWN_K, nest_devs,
+# nest_own; nest_r): book_util.py, with the other book-neutral helpers.
 NEST_SERIES = {"KXNBAPRA": "pra", "KXNBAPR": "pr", "KXNBAPA": "pa", "KXNBARA": "ra"}
 # A combo's own page: the address Kalshi's app shares for one ("kalshi.com/combos?utm_source=kalshiapp_eventdetails&
 # marketTicker=KXMVECROSSCATEGORY-S...", found indexed 11-30). Max opened one the same day: the combo came up
@@ -1452,68 +1450,8 @@ DD_WITH = ("pts", "reb", "ast", "tpm")   # asked with the double-double on both 
 NEST_PAIRS = (("pts", "pra"), ("pts", "pr"), ("pts", "pa"), ("reb", "pra"), ("reb", "pr"), ("reb", "ra"),
               ("ast", "pra"), ("ast", "pa"), ("ast", "ra"), ("pr", "pra"), ("pa", "pra"), ("ra", "pra"),
               ("pr", "pa"), ("pr", "ra"), ("pa", "ra"))
-NEST_SD = {"pts": [(4.4, 4.3), (6.9, 4.8), (9.6, 5.5), (12.4, 6.1), (15.4, 6.8), (18.4, 7.3), (21.8, 7.8), (25.7, 8.3), (30.5, 8.4)],
-           "reb": [(1.7, 1.65), (2.6, 1.85), (3.5, 2.1), (4.4, 2.4), (5.4, 2.6), (6.8, 3.0), (8.9, 3.4), (11.2, 3.8), (13.8, 4.2)],
-           "ast": [(0.8, 1.25), (1.5, 1.4), (2.4, 1.75), (3.4, 2.1), (4.5, 2.4), (5.4, 2.6), (6.7, 2.8), (8.8, 3.25), (11.0, 3.7)]}
-NEST_RHO = {("pts", "reb"): 0.19, ("pts", "ast"): 0.09, ("reb", "ast"): 0.14}
 NEST_ERR = 0.005     # the model's miss on a pairing's counted share (0.004 at most): taken off each slip's chance
 NEST_WORD = {"pra": "PRA", "pr": "pts + reb", "pa": "pts + ast", "ra": "reb + ast"}
-
-
-# His own games on top of the league's (Max, 11-29: add the player's own points, rebounds and
-# assists instead of the league average). His spread of each stat and his three correlations,
-# measured as the league's are (each game against his average of his previous 15 at 20+ minutes),
-# count for n / (n + k) of the number and the league's for the rest: a spread settles in fewer
-# games than a correlation, so its k is smaller. On four seasons (scripts/nba_nested_check.py) the
-# league's numbers alone missed by about a point of chance on players whose own r sits away from
-# it; his own unblended did worse than the league's. Under NEST_OWN_MIN games, the league's alone.
-NEST_OWN_MIN = 30
-NEST_OWN_K = {"sd": 75, "rho": 200}
-
-
-def nest_devs(games):
-    """[(pts, reb, ast) each less his average of his previous 15 games at 20+
-    minutes] from his game log ([{"d", "min", "pts", "reb", "ast"}, ...])."""
-    h, out = [], []
-    for g in sorted(games, key=lambda g: g["d"]):
-        if (g.get("min") or 0) < 20:
-            continue
-        v = tuple(g[k] for k in ("pts", "reb", "ast"))
-        if len(h) >= 15:
-            out.append(tuple(v[i] - sum(x[i] for x in h[-15:]) / 15 for i in range(3)))
-        h.append(v)
-    return out
-
-
-def nest_own(devs):
-    """(games, {stat: his spread}, {(stat, stat): his r}) from nest_devs, or
-    None under NEST_OWN_MIN games."""
-    n = len(devs)
-    if n < NEST_OWN_MIN:
-        return None
-    mu = [sum(d[i] for d in devs) / n for i in range(3)]
-    cov = lambda i, j: sum((d[i] - mu[i]) * (d[j] - mu[j]) for d in devs) / n   # noqa: E731
-    sd = [math.sqrt(cov(i, i)) for i in range(3)]
-    ks = ("pts", "reb", "ast")
-    return (n, dict(zip(ks, sd)),
-            {(ks[i], ks[j]): cov(i, j) / (sd[i] * sd[j]) if sd[i] and sd[j] else None for i in range(3) for j in range(i + 1, 3)})
-
-
-def nest_r(a, b, mean, own=None):
-    """The r between two stats built from points, rebounds and assists
-    (NEST_PARTS), for a player with these averages ({"pts", "reb", "ast"}).
-    own (nest_own) blends his own spreads and correlations into the league's."""
-    sd = {k: price.interp(NEST_SD[k], mean[k]) for k in NEST_SD}
-    rho = dict(NEST_RHO)
-    if own:
-        n, osd, orho = own
-        sd = {k: v + n / (n + NEST_OWN_K["sd"]) * (osd[k] - v) for k, v in sd.items()}
-        rho = {k: v if orho.get(k) is None else v + n / (n + NEST_OWN_K["rho"]) * (orho[k] - v) for k, v in rho.items()}
-
-    def cov(x, y):
-        return sd[x] ** 2 if x == y else (rho[(x, y)] if (x, y) in rho else rho[(y, x)]) * sd[x] * sd[y]
-    var = lambda s_: sum(cov(x, y) for x in NEST_PARTS[s_] for y in NEST_PARTS[s_])   # noqa: E731
-    return sum(cov(x, y) for x in NEST_PARTS[a] for y in NEST_PARTS[b]) / math.sqrt(var(a) * var(b))
 
 
 def dd_tens(p, info, rows, a):
@@ -1668,15 +1606,6 @@ def held_again(c, a):
     c.pop("dd_held", None)
     if note and hp != ps:
         c["dd_held"] = note
-
-
-def implied_r(j, a, b):
-    """The copula r that gives two legs at a and b the joint j."""
-    lo, hi = -0.999, 0.999
-    for _ in range(30):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if sgp.joint(mid, a, b) < j else (lo, mid)
-    return (lo + hi) / 2
 
 
 def dd_again(c, a=None):
@@ -3261,14 +3190,6 @@ def soccer_candidates(a):
     return (out[:a.max] if a.max else out), {"generated_at": scan.SOCCER_R.get("generated_at") or time.strftime("%Y-%m-%d", time.gmtime())}
 
 
-def cut_long(cs, max_fair):
-    """The slips whose fair value is +max_fair or shorter (0 or None: all of them). Every NBA and NFL board of every
-    book that asks for a price (Max, 12-2: "Cut down on +700 FVs"; 12-8, for Polymarket and ProphetX: "+700 works")."""
-    if not max_fair:
-        return cs
-    return [c for c in cs if c["j"] >= 100 / (max_fair + 100) - 1e-9]
-
-
 # A price over twice our fair payout (scan.TOO_GOOD, 1.0): scan.py has the rule now, as Novig's and ProphetX's rows are
 # marked too (Max, 12-8: "sure"). The Bet button here still refuses such a slip (place); Novig and ProphetX have none.
 TOO_GOOD = scan.TOO_GOOD
@@ -3468,15 +3389,6 @@ def shard_speed_note(n, seconds):
         os.replace(tmp, f)
     except OSError:
         pass
-
-
-def shard_game(c):
-    """A slip's game, the same on every board and book: its start (ms) and its game's id (a Kalshi event ticker
-    without its series, KXNBAPTS-25DEC03LALBOS -> 25DEC03LALBOS; a Polymarket game's slug)."""
-    ev = str(c.get("event") or next((L.get("event") for L in c.get("legs") or [] if L.get("event")), "") or "")
-    if ev.upper().startswith("KX") and "-" in ev:
-        ev = ev.split("-", 1)[1]
-    return f"{int(c.get('starts') or 0)}|{ev or c.get('id') or c.get('player') or ''}"
 
 
 def nba_queue(a, cands, book, emit):
@@ -3911,11 +3823,6 @@ def line_books(L, bid, offer, a, memo, yes=True):
     return p, width, src
 
 
-def is_line(L):
-    """A game-line leg (not a player's prop): what line_books reads."""
-    return L.get("stat") not in novig.ALL_TYPES and L.get("stat") != "dd" and L.get("stat") not in price.STOCKS
-
-
 COLLEGE = ("cbb", "cfb")
 
 
@@ -4139,14 +4046,6 @@ def started(c, league=None):
         # (a soccer row's start is Kalshi's own guess, allowed to sit up to SOCCER_KICK_S from the real kickoff: that much is allowed it here too)
         grace = SOCCER_KICK_S if league == "soccer" else STARTED_GRACE_S
         return bool(c.get("starts")) and float(c["starts"]) + grace * 1000 <= time.time() * 1000
-    except (TypeError, ValueError):
-        return False
-
-
-def under_way(c):
-    """Is the row's game past its start ("starts", epoch ms)? A row with none is not held back."""
-    try:
-        return bool(c.get("starts")) and float(c["starts"]) <= time.time() * 1000
     except (TypeError, ValueError):
         return False
 

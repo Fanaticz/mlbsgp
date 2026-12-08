@@ -1,0 +1,133 @@
+"""The book-neutral helpers every scanner shares (scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): maths,
+parsing and time, with no book's API and nothing a scanner sets at run time. The first step of splitting
+scan_kalshi.py, so the scanners read as one engine (12-8). Each was moved here from scan_kalshi.py as it was, body
+and all; scan_kalshi imports every one back, so scan_kalshi.<name> (K.<name>, kal.<name>) still works everywhere.
+Nothing here reads a scan_kalshi global that Polymarket or ProphetX overwrite (kalshi_props, BOOK_OF_EV, ...)."""
+import math
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
+import novig  # noqa: E402  ALL_TYPES (is_line)
+import price  # noqa: E402  interp, STOCKS
+import sgp  # noqa: E402  joint (implied_r)
+
+
+def no_p(L):
+    """The chance of a leg's other side (a No on its market): 1 - the Over, or the lower chance pick_leg
+    kept for it where the sportsbooks and the exchanges were far apart on the line (L["no"])."""
+    return L["no"] if L.get("no") is not None else 1 - L["p"]
+
+
+# A stat with a combined stat it is part of, or two combined stats that share a part (Max, 11-28:
+# points with points + rebounds + assists; then every such pairing, for every player). Kalshi
+# combines them, Novig refuses. Points, rebounds and assists are three counts with the spreads and
+# correlations four seasons of games show (scripts/nba_nested_check.py: each about the player's
+# average of his last 15 games at 20+ minutes); any two sums of them then move together at
+# the r those give, and the slip's chance is the usual copula joint at that r.
+NEST_PARTS = {"pts": ("pts",), "reb": ("reb",), "ast": ("ast",), "pra": ("pts", "reb", "ast"),
+              "pr": ("pts", "reb"), "pa": ("pts", "ast"), "ra": ("reb", "ast")}
+
+
+NEST_SD = {"pts": [(4.4, 4.3), (6.9, 4.8), (9.6, 5.5), (12.4, 6.1), (15.4, 6.8), (18.4, 7.3), (21.8, 7.8), (25.7, 8.3), (30.5, 8.4)],
+           "reb": [(1.7, 1.65), (2.6, 1.85), (3.5, 2.1), (4.4, 2.4), (5.4, 2.6), (6.8, 3.0), (8.9, 3.4), (11.2, 3.8), (13.8, 4.2)],
+           "ast": [(0.8, 1.25), (1.5, 1.4), (2.4, 1.75), (3.4, 2.1), (4.5, 2.4), (5.4, 2.6), (6.7, 2.8), (8.8, 3.25), (11.0, 3.7)]}
+NEST_RHO = {("pts", "reb"): 0.19, ("pts", "ast"): 0.09, ("reb", "ast"): 0.14}
+
+
+# His own games on top of the league's (Max, 11-29: add the player's own points, rebounds and
+# assists instead of the league average). His spread of each stat and his three correlations,
+# measured as the league's are (each game against his average of his previous 15 at 20+ minutes),
+# count for n / (n + k) of the number and the league's for the rest: a spread settles in fewer
+# games than a correlation, so its k is smaller. On four seasons (scripts/nba_nested_check.py) the
+# league's numbers alone missed by about a point of chance on players whose own r sits away from
+# it; his own unblended did worse than the league's. Under NEST_OWN_MIN games, the league's alone.
+NEST_OWN_MIN = 30
+NEST_OWN_K = {"sd": 75, "rho": 200}
+
+
+def nest_devs(games):
+    """[(pts, reb, ast) each less his average of his previous 15 games at 20+
+    minutes] from his game log ([{"d", "min", "pts", "reb", "ast"}, ...])."""
+    h, out = [], []
+    for g in sorted(games, key=lambda g: g["d"]):
+        if (g.get("min") or 0) < 20:
+            continue
+        v = tuple(g[k] for k in ("pts", "reb", "ast"))
+        if len(h) >= 15:
+            out.append(tuple(v[i] - sum(x[i] for x in h[-15:]) / 15 for i in range(3)))
+        h.append(v)
+    return out
+
+
+def nest_own(devs):
+    """(games, {stat: his spread}, {(stat, stat): his r}) from nest_devs, or
+    None under NEST_OWN_MIN games."""
+    n = len(devs)
+    if n < NEST_OWN_MIN:
+        return None
+    mu = [sum(d[i] for d in devs) / n for i in range(3)]
+    cov = lambda i, j: sum((d[i] - mu[i]) * (d[j] - mu[j]) for d in devs) / n   # noqa: E731
+    sd = [math.sqrt(cov(i, i)) for i in range(3)]
+    ks = ("pts", "reb", "ast")
+    return (n, dict(zip(ks, sd)),
+            {(ks[i], ks[j]): cov(i, j) / (sd[i] * sd[j]) if sd[i] and sd[j] else None for i in range(3) for j in range(i + 1, 3)})
+
+
+def nest_r(a, b, mean, own=None):
+    """The r between two stats built from points, rebounds and assists
+    (NEST_PARTS), for a player with these averages ({"pts", "reb", "ast"}).
+    own (nest_own) blends his own spreads and correlations into the league's."""
+    sd = {k: price.interp(NEST_SD[k], mean[k]) for k in NEST_SD}
+    rho = dict(NEST_RHO)
+    if own:
+        n, osd, orho = own
+        sd = {k: v + n / (n + NEST_OWN_K["sd"]) * (osd[k] - v) for k, v in sd.items()}
+        rho = {k: v if orho.get(k) is None else v + n / (n + NEST_OWN_K["rho"]) * (orho[k] - v) for k, v in rho.items()}
+
+    def cov(x, y):
+        return sd[x] ** 2 if x == y else (rho[(x, y)] if (x, y) in rho else rho[(y, x)]) * sd[x] * sd[y]
+    var = lambda s_: sum(cov(x, y) for x in NEST_PARTS[s_] for y in NEST_PARTS[s_])   # noqa: E731
+    return sum(cov(x, y) for x in NEST_PARTS[a] for y in NEST_PARTS[b]) / math.sqrt(var(a) * var(b))
+
+
+def implied_r(j, a, b):
+    """The copula r that gives two legs at a and b the joint j."""
+    lo, hi = -0.999, 0.999
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sgp.joint(mid, a, b) < j else (lo, mid)
+    return (lo + hi) / 2
+
+
+def cut_long(cs, max_fair):
+    """The slips whose fair value is +max_fair or shorter (0 or None: all of them). Every NBA and NFL board of every
+    book that asks for a price (Max, 12-2: "Cut down on +700 FVs"; 12-8, for Polymarket and ProphetX: "+700 works")."""
+    if not max_fair:
+        return cs
+    return [c for c in cs if c["j"] >= 100 / (max_fair + 100) - 1e-9]
+
+
+def shard_game(c):
+    """A slip's game, the same on every board and book: its start (ms) and its game's id (a Kalshi event ticker
+    without its series, KXNBAPTS-25DEC03LALBOS -> 25DEC03LALBOS; a Polymarket game's slug)."""
+    ev = str(c.get("event") or next((L.get("event") for L in c.get("legs") or [] if L.get("event")), "") or "")
+    if ev.upper().startswith("KX") and "-" in ev:
+        ev = ev.split("-", 1)[1]
+    return f"{int(c.get('starts') or 0)}|{ev or c.get('id') or c.get('player') or ''}"
+
+
+def is_line(L):
+    """A game-line leg (not a player's prop): what line_books reads."""
+    return L.get("stat") not in novig.ALL_TYPES and L.get("stat") != "dd" and L.get("stat") not in price.STOCKS
+
+
+def under_way(c):
+    """Is the row's game past its start ("starts", epoch ms)? A row with none is not held back."""
+    try:
+        return bool(c.get("starts")) and float(c["starts"]) <= time.time() * 1000
+    except (TypeError, ValueError):
+        return False

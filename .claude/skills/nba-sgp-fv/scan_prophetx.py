@@ -91,7 +91,8 @@ import novig  # noqa: E402
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import nba_builds  # noqa: E402  which builds take Unders (UNDER_BUILDS, under_ok)
-import scan_kalshi as kal  # noqa: E402  the combined-stat r (nest_r), nothing of Kalshi's is asked
+import book_util  # noqa: E402  the book-neutral helpers (cut_long, is_line, the combined-stat r)
+import scan_kalshi as kal  # noqa: E402  pick_leg, kalshi_props, the builders; nothing of Kalshi's is asked
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import sgp  # noqa: E402  joint, american, devig_worst, prob, load
 
@@ -622,7 +623,7 @@ def px_leg(L):
     t = TICK[L["id"]]
     y = L.get("yes", True)
     L.update(id=t["yes"] if y else t["no"], market=t["market"], outcome=t["oy"] if y else t["on"], qline=t["ly"] if y else t["ln"])
-    if L.get("src") == "kalshi" and kal.is_line(L):
+    if L.get("src") == "kalshi" and book_util.is_line(L):
         # a game line's "kalshi" is the book handed in, ProphetX's. A prop's src is scan.two_books' own: "kalshi"
         # there is Kalshi's book (ProphetX's never prices a prop leg now).
         L["src"] = "prophetx"
@@ -666,7 +667,11 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None, lo=0.0, hi=1.
     nearer, if both are priced), or nearest even money where Novig lists nothing; with neither of the two priced
     there is no leg. It used to be the priced line nearest even money wherever it was, so a leg could be stranded
     far out when the lines beside his main line had no tight book (11-18 on Kalshi: Murray, main 22.5, asked at 30+).
-    Kalshi then shifts Novig's line above to the milestone (shift_leg); ProphetX does not: no leg. A line with a
+    Kalshi then shifts Novig's line above to the milestone (shift_leg); ProphetX steps to its nearest lower line that
+    is priced, at that line's own fair value (Max, 12-8, said yes to ProphetX stepping to the next line down as Kalshi does;
+    Pritchard's 4+ AST was dropped with his main line, 4.5, unpriced and 3.5 priced). As Kalshi shifts, only points,
+    rebounds, assists and threes step (scan_kalshi.SERIES); a combined leg is on a line beside the main one or none.
+    With no lower line priced, no leg. The board's --leg-min and --hi still hold the stepped leg. A line with a
     chance outside lo to hi is not taken (Kalshi's --lo, --hi). None when no book prices a line.
     The Under on the same line (L["u"], for an Under + Under slip) is its own worst-case fair value off the same
     books, held at no more than 1 - the Over, as Kalshi's No is (L["no"] there); it was the books' Under alone.
@@ -683,8 +688,9 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None, lo=0.0, hi=1.
         mile.append({"line": row["line"], "bid": k["bid"] if k else None, "ask": k["ask"] if k else None,
                      "size": k.get("size") if k else None, "ticker": row["over"], "event": None, "book": "kalshi",
                      "who": (name, stat, row["line"]) if name else None, "sport": "nba"})
-    # (kalshi_spread None: two_books' own, as here before; no p: no shift_leg)
-    L = kal.pick_leg(stat, mile, nv_rows, ap_.Namespace(max_spread=max_spread, kalshi_spread=None, lo=lo, hi=hi))
+    # (kalshi_spread None: two_books' own, as here before; no p: no shift_leg; down: the step to a lower line)
+    L = kal.pick_leg(stat, mile, nv_rows, ap_.Namespace(max_spread=max_spread, kalshi_spread=None, lo=lo, hi=hi),
+                     down=stat in kal.SERIES.values())
     if not L:
         # ProphetX's own book no longer prices a leg: a line no other book prices is left out. It used to fall back
         # to ProphetX's best Over and Under offers here (Max, 12-5: "I think we could just do Kalshi and Novig.
@@ -812,15 +818,15 @@ def candidates(a):
                 if r is not None and r >= a.min_r:
                     out.append(row_of(2, r, legs[x], legs[y]))
         mean = {k: p.get(k + "_mean") for k in ("pts", "reb", "ast")}
-        own = None if a.no_nest else kal.nest_own(kal.nest_devs(p.get("recent_games") or []))
+        own = None if a.no_nest else book_util.nest_own(book_util.nest_devs(p.get("recent_games") or []))
         for x, y in () if a.no_nest or not all(mean.values()) else kal.NEST_PAIRS:
             if x not in legs or y not in legs:
                 continue
             la, lb = legs[x], legs[y]
             # the lines must leave both ways open (25+ points with 25+ PRA is one leg)
-            if set(kal.NEST_PARTS[x]) < set(kal.NEST_PARTS[y]) and lb["line"] <= la["line"]:
+            if set(book_util.NEST_PARTS[x]) < set(book_util.NEST_PARTS[y]) and lb["line"] <= la["line"]:
                 continue
-            r = kal.nest_r(x, y, mean, own)
+            r = book_util.nest_r(x, y, mean, own)
             j = sgp.joint(r, la["p"], lb["p"]) - kal.NEST_ERR
             if j <= 0:
                 continue
@@ -849,7 +855,7 @@ def candidates(a):
     under = unders(out, a)
     # The longest fair value, +700, before the cut at --max, as scan_kalshi.candidates cuts it (Max, 12-8: "+700 works")
     max_fair = getattr(a, "max_fair", 0)
-    out, under, nested = kal.cut_long(out, max_fair), kal.cut_long(under, max_fair), kal.cut_long(nested, max_fair)
+    out, under, nested = book_util.cut_long(out, max_fair), book_util.cut_long(under, max_fair), book_util.cut_long(nested, max_fair)
     out = (out[:a.max] if a.max else out) + (under[:a.max] if a.max else under) + (nested[:a.nest_max] if a.nest_max else nested)
     return out, d
 
@@ -1108,7 +1114,7 @@ RULE_OPTS = dict({k: k for k in ("min_r", "leg_min", "lo", "hi", "line_r", "max_
 def cut_long(a, cs):
     """The NBA and NFL slips at +--max-fair or shorter, as Kalshi's main cuts its boards (scan_kalshi.cut_long; Max,
     12-8: "+700 works"). After the builders, so a ↻ (requote, which calls them) still finds a slip it priced."""
-    return kal.cut_long(cs, a.max_fair)
+    return book_util.cut_long(cs, a.max_fair)
 
 
 def main():

@@ -1,5 +1,41 @@
 # Changes
 
+## 2026-12-08 session (ProphetX NBA steps down a line; `book_util.py`, the first cut of one scanner engine)
+
+**ProphetX steps down a line.** ProphetX dropped a player's leg when neither line beside his main line had a price
+(Pritchard's 4+ AST: main line 4.5 unpriced, 3.5 priced). Asked whether ProphetX may step to the next line down as
+Kalshi does, Max, 12-8: "yes".
+
+- `scan_kalshi.py` `pick_leg`: new `down=False`. With it, and neither line beside the main line priced, the leg is
+  the nearest lower line that is priced, at that line's own fair value. Kalshi and Polymarket never pass it.
+- `scan_prophetx.py` `pick_leg` passes `down` for points, rebounds, assists and threes, the stats Kalshi shifts
+  (`SERIES`). A combined stat (PRA and the like) does not step. The 30% floor and 85% top still hold the leg.
+- Not stepped: a line above the main one that is priced but under 30%. The leg is dropped, as before.
+- `scripts/builders_snapshot_check.py`: the Pritchard case in the made-up slate. `golden.json`: `prophetx:nba`
+  246 slips to 251, the five new ones all Pritchard with 4+ AST; no other row moved. `scripts/leg_fair_check.py`:
+  4 new checks.
+
+**`book_util.py`.** (Max, 12-8: "I just want to make it all feel like one app, not like a bunch of things we've just
+added on in cycles"; "Keep going. Make this flawless and consistent. Not more patchwork".) Polymarket and ProphetX
+import `scan_kalshi` and write over its globals. This is the first step away from that: the helpers no book owns.
+
+- New `.claude/skills/nba-sgp-fv/book_util.py`: `no_p`, `nest_devs`, `nest_own`, `nest_r`, `implied_r`, `cut_long`,
+  `shard_game`, `is_line`, `under_way` and the `NEST_*` constants, moved from `scan_kalshi.py` with their bodies
+  unchanged. `scan_kalshi` imports them back, so `K.name` still works for `price.py` and the checks.
+  `scan_polymarket.py` and `scan_prophetx.py` call `book_util` for them.
+- Nothing that reads a global the other scanners write over was moved. `golden.json` did not change in this part.
+- Helpers the books still each keep their own of, for a later step: `slip_x` (each book's fee), `pts_main` /
+  `pts_rank`, `leg_text`, `kalshi_same`, the per-account state files.
+
+**Checked:** `builders_snapshot_check.py`, `rules_check.py`, `leg_fair_check.py` (72), `nba_unders_check.py`,
+`kalshi_shard_check.py`, `requote_price_only_check.py`, `poly_held_check.py`, `nfl_versus_check.py`,
+`nfl_q1_check.py`, `nhl_tonight_check.py`, `leg_refresh_check.py`, `books_ladder_check.py`, `nba_builds.py --check`,
+`kalshi_group_e2e.js`, `leg_refresh_e2e.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `leg_fair_e2e.js`,
+`py_compile` by me; the agent also ran `books_busy`, `books_cache`, `scan_hold`, `poly_week`, `book_lists`,
+`px_list`, `kalshi_live`, `poly_live`, `bet_poll`, `poly_history`, `line_key` (all passed by its report).
+
+**Not checked:** live ProphetX or Novig; a real scan after the move.
+
 ## 2026-12-08 session (the builders snapshot check holds every board on every book)
 
 (Max, 12-8: "Keep going. Make this flawless and consistent. Not more patchwork". Before the scanners are moved onto
