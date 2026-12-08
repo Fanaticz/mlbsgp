@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-08 session (CLAUDE.md: the shared slip view, and the every-tab rule)
+
+`CLAUDE.md` only. The `public/` row names `slipview.js` / `slipview.css` and the other shared files, and carries
+Max's rule (12-8: "ALWAYS do everything to all tabs. consistency is key."). Nothing to check.
+
 ## 2026-12-08 session (the ticket draws no scroll bar)
 
 (Max, 12-8, with a picture of the Novig tab's ticket: "i dont think this needs a scroll bar".)
