@@ -838,6 +838,9 @@ def candidates(a):
                 r = price.shrunk_r(d, by, p, x, y)[0]
                 if r is not None and r >= a.min_r:
                     out.append(row_of(2, r, legs[x], legs[y]))
+        if "pts" in legs and "ast" in legs:   # Assists vs points (nba_builds "astpts"; Max, 12-8: "add that back")
+            out += [c for c in kal.astpts_rows(d, by, p, {s: [legs[s]] for s in ("pts", "ast")}, legs, row_of, under_leg)
+                    if all(a.leg_min - 1e-9 <= L["p"] <= a.hi for L in c["legs"])]
         mean = {k: p.get(k + "_mean") for k in ("pts", "reb", "ast")}
         own = None if a.no_nest else book_util.nest_own(book_util.nest_devs(p.get("recent_games") or []))
         for x, y in () if a.no_nest or not all(mean.values()) else kal.NEST_PAIRS:

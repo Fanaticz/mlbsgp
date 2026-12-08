@@ -51,7 +51,7 @@ __all__ = [
     "NFL_Q1_PROPS", "NFL_Q1_PROP_R", "nflq1_floor", "NFL_Q1_PER_GAME", "NFL_Q1_BAND", "q1_code", "q1_teams",
     "q1_norm", "q1_price", "q1_options", "nflq1_candidates", "nbagame_candidates", "nfl_forced", "nfltri_candidates",
     "NEST_SERIES", "DD_SERIES", "DD_WITH", "NEST_PAIRS", "NEST_ERR", "NEST_WORD", "dd_tens", "dd_setup", "SAME_TOL",
-    "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows",
+    "same_bet", "dd_elsewhere", "dd_ref", "pts_main", "ten_plus", "nba_under_leg", "nba_unders", "feed_rows", "astpts_rows",
     "candidates", "DD_OTHER_MIN", "SAME_GAME_S", "stock_candidates", "_team", "_same", "CBB_OTHER", "cbb_pairs",
     "cbb_candidates", "CFB_MATCH", "CFB_CLEAR", "cfb_same", "cfb_candidates", "NHL_SERIES", "NHL_WORD", "NHL_KINDS",
     "nhl_together", "nhl_candidates", "NHL_READ", "NHL_LINE_SERIES", "NHL_LINE_NOVIG", "nhl_games", "nhl_line_legs",
@@ -1365,6 +1365,33 @@ def nba_unders(rows, a):
     return out
 
 
+def astpts_rows(d, by, p, opts, legs, row_of, under=None):
+    """Assists vs points (nba_builds "astpts"; Max, 12-8: "add that back"): his points Over with his assists Under (a
+    No on the same milestone), and his points Under with his assists Over, on each of his points and assists legs
+    beside his main lines, where nba_builds.astpts_r keeps him (Max, 12-8: "do all players for within .1": the PTS-AST
+    r the correlations page shows, at his main legs, 0.10 or lower). The copula takes -r (one leg each way), moved for
+    where the points line sits by row_of (price.line_r). Kalshi's board, and ProphetX's with its own under; not Novig
+    (it prices these -6% to -30%) or Polymarket (nba_builds.CANT), whose pass runs this same builder. Each leg at its
+    own book's fair value: a 10+ leg is not held to the double-double's market here (a No leg has no hold to carry)."""
+    r = nba_builds.astpts_r(price.shrunk_r(d, by, p, "pts", "ast")[0], legs["pts"]["p"], legs["ast"]["p"])
+    if r is None:
+        return []
+    under = under or nba_under_leg
+    out = []
+    for lp, la in nba_builds.astpts_pairs(opts["pts"], opts["ast"], under):
+        c = row_of(2, -r, lp, la)
+        j = sgp.joint(c["r"], lp["p"], la["p"])
+        if not scan.priceable(j):
+            continue
+        for k in ("dd_held", "dd_ref"):
+            c.pop(k, None)
+        main = lp["line"] == legs["pts"]["line"] and la["line"] == legs["ast"]["line"]
+        c.update(key=",".join(L["id"] + ("" if L.get("yes", True) else ":n") for L in (lp, la)), j=j,
+                 devig_r=sgp.devig_r(j, lp["p"], la["p"]), build="astpts", astpts_r=r, alt=0 if main else 1)
+        out.append(c)
+    return out
+
+
 def feed_rows(ps, feeds):
     """Passer + scorer slips among one team's players in one game. ps: (player, points rank, his points legs, his
     row maker, his assists legs) a player, as candidates() keeps them; feeds: nba_builds.feed_pairs(). Each slip on
@@ -1611,6 +1638,8 @@ def candidates(a):
                 r = price.shrunk_r(d, by, p, x, y)[0]
                 if r is not None and r >= a.min_r:
                     out += [dict(row_of(2, r, la, lb), alt=0 if la is legs[x] and lb is legs[y] else 1) for la in opts[x] for lb in opts[y]]
+        if a.league == "nba" and BOOK.book_of_ev == "kalshi" and "pts" in legs and "ast" in legs:
+            out += astpts_rows(d, by, p, opts, legs, row_of)
         # A stat with a combined stat it is part of, or two combined stats sharing a part (Max, 11-28:
         # every player, every such pairing), both Yes (Max, the same day: no No legs, just the
         # Overs). Each leg on the milestone beside his main line only. The lines must leave both ways

@@ -612,7 +612,7 @@ PAIR_OPTS.pxcbb = PAIR_OPTS.cbb.filter(o => o[0] !== "k:tt");   // the CBB tab's
 // this picks one. A row names its build ("build"); a book that can't build one (Novig won't combine a stat with a
 // combined stat it is part of) just has none of it.
 const NBA_BUILDS = [["pts3", "Points + 3s"], ["pairs", "Player pairs"], ["combined", "Combined stats"], ["dd", "Double-doubles"],
-                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["stk", "Steals + blocks"], ["game", "Game lines"],
+                    ["three", "Three of his own"], ["mates", "Top teammates"], ["feed", "Passer + scorer"], ["astpts", "Assists vs points"], ["stk", "Steals + blocks"], ["game", "Game lines"],
                     ["star_spread", "Best player + spread"], ["star_total", "Best players + total"]];
 for (const t of ["nba", "kalshinbaall", "kalshipolynbaall", "pxnba"]) PAIR_OPTS[t] = NBA_BUILDS.map(([b, n]) => ["b:" + b, n]);
 // A Kalshi or Polymarket group tab: its boards' kinds together, plus three legs (Max, 12-3: "why does Novig

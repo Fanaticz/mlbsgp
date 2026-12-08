@@ -1,5 +1,66 @@
 # Changes
 
+## 2026-12-08 session (NBA Assists vs points: one player's assists against his points, both ways)
+
+(Max, 12-8: "add that back". The review: "The NBA assists Under + points Over pair is never scanned. The
+nba-ast-pts-sgp skill does this by hand, but every scanner asks only Over + Over or Under + Under." Then, with the
+correlations page's PTS·AST column, 0.01 to 0.05 for Mitchell, Jokic, Booker, Harden, Tatum and others: (Max, 12-8:
+"do all players for within .1").)
+
+A new NBA build, **Assists vs points** (`astpts` in `nba_builds.BUILDS`): his points Over with his assists Under, and
+his points Under with his assists Over, each leg on the line beside his main line (`pick_leg`, and the second
+milestone where a pass takes alts), as the `nba-ast-pts-sgp` skill priced them by hand.
+
+- **Who** (`nba_builds.astpts_r`, `astpts_shown`, `ASTPTS_MAX_R` 0.10): every player with a points and an assists
+  leg, under the rules every NBA build has (the points floor, legs 30%+), whose PTS-AST r as the correlations page
+  shows it is 0.10 or lower. No assists or points picker (the skill's 5+ / 17+ is dropped).
+- **Which number**: the page's PTS·AST column (`public/nba.html`, `lineR`) is not the shrunk margin r itself. It is
+  the devig r of the copula's joint at his two lines, off the shrunk margin r, with no move for the points line:
+  (2/pi) asin(r) at even money (Mitchell's margin 0.015 shows 0.01, Tatum's 0.068 shows 0.04). The gate is on that
+  number, since it is what Max sees: `astpts_shown` works it out the same way, at his main legs here (the page
+  uses Pinnacle's lines, or even money without them). At even money 0.10 on the page is a margin r of about 0.156.
+  Off even money the page's number is larger for the same margin r, so the gate is a little tighter there
+  (Pritchard on the snapshot slate: 0.149 shows 0.095 at even money, 0.11 to 0.12 at his lines; out).
+- **Today's data** (12-8): no player's shrunk margin r is below 0. At even money, 138 players of 20+ minutes show
+  0.10 or lower (140 in all), 21 of them on tonight's slate (Alexander-Walker, Okongwu, Tatum, Daniels, Harper,
+  Wembanyama, White, McCollum, Harris, Johnson, Vassell, Fox, Castle, George and others). How many are built
+  depends on their lines and legs. The median margin r of 20+ minute players is +0.17: a book that prices the pair
+  at a usual player's r charges for a correlation he doesn't have. That is the build's case; the ranking
+  (`rank_slips`, the build's EV record) sinks it on a book that prices it as we do.
+- **The price**: his own PTS-AST r shrunk (`price.shrunk_r`, the data file's `pts_ast.shrunk`, the skill's number),
+  turned (-r: one leg each way), then moved for where the points line sits (`price.line_r`: an Over with an Under
+  takes the shift the other way). Gaussian copula as every pair.
+- **Kalshi** (`builds.astpts_rows`, called in `builds.candidates` on Kalshi's NBA pass): the Under is a No on the
+  same milestone (`nba_under_leg`: its own worst-case fair value, `no_p`), the key marks it `:n`, as the Under +
+  Under slips do. A 10+ leg is not held to the double-double's market on these slips (a No leg has no hold to
+  carry); each leg is at its own book's fair value.
+- **ProphetX** (`scan_prophetx.candidates`): the same rows on ProphetX's own Under line (`under_leg`), each leg
+  inside `--leg-min` to `--hi`.
+- **Novig**: not built (`CANT`). Its keyless quote on 11-16 priced points Over + assists Under at -6% to -30% on
+  six stars (the "Probed the same day and not added" note further down). Not quoted again today.
+- **Polymarket**: not built (`CANT`: kept off for the number of scans). Its pass runs the same builder; the Kalshi
+  call is gated on `BOOK.book_of_ev == "kalshi"`, so its slips are unchanged.
+- Not flipped as Unders (`astpts` is not in `UNDER_BUILDS`; `tag` reads one Over and one Under of points and
+  assists as `astpts`).
+- **Page**: "Assists vs points" in `NBA_BUILDS` (`public/nba_scan.html`), the build menu on every book's NBA tab.
+
+**Checked** (on origin/main 1b587a2): `python3 scripts/nba_astpts_check.py` (new; in CLAUDE.md's Checks), on the
+snapshot's made-up slate: Kalshi NBA and the NBA group 23 slips each (Tatum, Daniels, White, McCollum, Johnson),
+ProphetX 8 (the same less White, who has no points line there); both directions for each player, r = line_r(-r),
+the chance at that r, the No leg marked `:n` on Kalshi and ProphetX's own Under line; Pritchard out on the page's
+number at his lines, Queta out on the points floor; none on Polymarket (nba, nbaall) or Novig.
+`builders_snapshot_check.py --update --only kalshi:nba kalshi:nbaall prophetx:nba`: those three runs gain 23, 23
+and 8 slips, none gone or changed; every other run, Polymarket's included, as before. `nba_builds.py --check` (12
+builds; the tag, the page's number, the floor, the pairings), `nba_feed_check.py`, `nba_unders_check.py`,
+`slip_rank_check.py`, `rules_check.py`, `leg_fair_check.py`, `node scripts/leg_fair_check.js`,
+`requote_price_only_check.py`, `node scripts/kalshi_group_check.js`, `py_compile`: all pass.
+
+**Not checked**: any live book. Kalshi taking a Yes on one player's points milestone with a No on his assists
+milestone in one combo is not asked live here (no key; it takes No legs on Under + Under slips and combined-stat
+slips already). ProphetX's price for an Over with an Under of one player, and Novig's price today, are not asked.
+The gate reads his main legs off our books, not Pinnacle's lines as the page does, so a player near 0.10 can fall
+on the other side of it from the page. Whether any book prices these above fair is unknown until a pass runs.
+
 ## 2026-12-08 session (Kalshi passes failing: "queue"; a chip's reason on a tap)
 
 (Max, 12-8, Compare's NHL header with Kalshi and ProphetX at "error": "why did kalsi fail. doenst say"; then the
