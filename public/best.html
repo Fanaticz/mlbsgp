@@ -318,7 +318,12 @@ function onName(n, names) {
   // a bet on two of the line's skaters: one on a skater with someone off the line (Point + Carlson, PP1) is not the line's
   const two = t => { const x = plain(t || ""); return ps.filter(p => x.includes(p)).length >= 2; };
   if (ps ? ps.length < 2 : name.length < 5) return { on: 0, lines: [] };
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : inTitle(x, n)));
+  // or, on a card of one name, a position that is one of its slips' combos (posHit): a game card's name ("MIA @ IND") is
+  // never in Kalshi's words for a game-line combo ("no IND Pacers over 116.5 points, no Over 232.5 points"), so its bet
+  // counted only until the account was read again, then the header said "Nothing in yet" (Max, 12-7: "Missing bet. Says
+  // not in yet", $424 bought at +207 on IND team total Under 116.5 + Under 232.5)
+  const own = ps || !S ? [] : S.rows.filter(c => c.player === n);
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (ps ? two(x.title) : inTitle(x, n) || own.some(c => posHit(x, c))));
   // the notes of Novig, ProphetX and Polymarket bets, and of a Kalshi or Polymarket Bet button's until the account has
   // been read since (pending): from then the bet is its position
   const notes = myBets().filter(b => b.stake > 0 && (ps ? two(b.player) : plain(b.player).includes(name)) &&

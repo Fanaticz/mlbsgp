@@ -1147,7 +1147,10 @@ const NOTED = b => pageOf(b.board) === "novig" || POLY(b.board) || PX(b.board); 
 function nameOn(c) {
   const name = plain(c.player || ""), none = { h: [], kal: 0, nov: 0, on: 0 };
   if (name.length < 5) return none;
-  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && inTitle(x, c.player)).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
+  // also what one of his slips here holds (held): a game card's name ("MIA @ IND") is never in Kalshi's title for a
+  // game-line combo (Max, 12-7, Compare: "Missing bet. Says not in yet")
+  const mine = new Set(S ? S.rows.filter(r => r.player === c.player).flatMap(held) : []);
+  const h = KPOS.concat(PPOS).filter(x => x.contracts > 0 && (inTitle(x, c.player) || mine.has(x))).sort((a, b) => b.cost - a.cost);   // both accounts' holdings
   // (a Polymarket Bet button's note is that position once the account has been read: not counted twice)
   const kal = h.reduce((t, x) => t + x.cost, 0), nov = total(liveBets().filter(b => COUNTED(b) && plain(b.player).includes(name))) + fileOn(name);   // the bets noted on this device, Novig's, Polymarket's and ProphetX's, and the tracker's picture's
   return { h, kal, nov, on: kal + nov };

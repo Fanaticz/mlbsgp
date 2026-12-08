@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-08 session (a game card's Kalshi bet missing from its header)
+
+(Max, 12-7, Compare, MIA @ IND: "Missing bet. Says not in yet. But I have something on lines", $424 bought on Kalshi
+at +207 on IND team total Under 116.5 + Under 232.5; then "I thought we made a matcher for everything. Double check that".)
+
+There is a matcher for every slip: `posHit` in `public/best.html` puts a Kalshi or Polymarket position on the slip
+whose combo ticker or markets (`lk`, from `nvRowLegKey`) it is. But `onName` only handed it positions whose Kalshi
+title held the card's name. A player's name is in his combo's title; a game card's ("MIA @ IND") never is in Kalshi's
+words for a game-line combo ("no IND Pacers over 116.5 points, no Over 232.5 points"). So the Bet button's note counted
+the bet until the account was read again, then it dropped out: header "Nothing in yet", no "In:" on the slip, and the
+stake offered was the whole QK again.
+
+- `public/best.html` `onName`: a position also counts on a card of one name when it is one of that card's slips
+  (`posHit` on the rows with the same `player`). NHL line cards are unchanged.
+- `public/nba_scan.html` `nameOn`: the same, by `held()` on the board's rows with the same `player`.
+
+**Checked**: `kalshi_group_e2e.js`, `kalshi_group_check.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`,
+`bet_refused_check.js`, `compare_unders_check.js`, `compare_line_cap_check.js`, `tab_line_cards_check.js`,
+`leg_fair_e2e.js`: all PASS.
+**Not checked**: no check feeds a game-line position into a game card's header; not tried against the live Kalshi
+account. It relies on the slip's `books.kalshi.combo` / `lk` matching the position's ticker / legs, as `posHit` already
+did for the slip lines.
+
 ## 2026-12-07 session (Compare: Overs / Unders)
 
 (Max, 12-7, of the NBA player-prop Unders below: "Yes. Push to combined tab too")
