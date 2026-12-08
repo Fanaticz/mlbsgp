@@ -1,5 +1,49 @@
 # Changes
 
+## 2026-12-08 session (NHL three legs: two teammates' points with a game line)
+
+(Max, 12-8, after Connor 2+ PTS + Scheifele 2+ PTS at 6.77x on Novig: "Can we add 3 leg hockey. Like these 2 and ML
+or TT or over. Or spread")
+
+- **`scan.nhl_trio_candidates`** (new, Novig NHL): each points + points slip the teammates pass built and kept gets
+  one more leg, a game line of the pair's team: its moneyline, its puck line at 1.5 (-1.5 or +1.5, whichever the team
+  has), the game's Over, the team's total Over. Each is its own slip (`NHL_TRIO_PER`, 4 a pair at most), kind
+  `mateline`, `line` naming the kind of line. The pair passes every teammates rule first, since the slip is built
+  from the teammates slip itself.
+- **The price**: the pair's r is the teammates slip's (their own, shrunk, at tonight's share of ice time). Each
+  skater's r with the line is the league's by position and ice time (`nhl_line_correlations.json`, as the NHL Lines
+  board reads it): both must be `line_r` (0.30) or more. The three are joined by `tri_safe`, with no cut
+  (`tri_fix` 1). The line's fair value is held inside the NHL band (0.15 to 0.85) and the slip is no longer than
+  `nhl_max_fair` (+1000). The row carries `rs`, so the one-minute refresh and Compare price it again from its three
+  r's as they do an NFL three-leg slip.
+- **Why no cut**: `scripts/nhl_trio_backtest.py` (new) on 2025 and 2026's games of 140 linemate pairs (40+ games
+  together, one line for half their 5-on-5 minutes, own r 0.25+). All three legs hit 1.03 to 1.12 times as often as
+  `tri_safe` prices them (moneyline 1.05 to 1.08, -1.5 1.08 to 1.12, Over 1.03 to 1.05, team total 1.05 to 1.09),
+  where the pair alone hits 1.02 to 1.05 times as often as priced. The price is on the low side of what happened,
+  never above it. Each leg's rate on those games stood in for its fair value.
+- **`nhl_line_events`, `nhl_role_r`, `nhl_offers`** (new): the reading of a game's lines and a skater's r with one,
+  moved out of `nhl_line_candidates` so both builders use the same. The NHL Lines board builds what it did.
+- **`nhl_mate_candidates(…, keep=)`** hands over each points + points slip with its two skaters and the game.
+  `--no-nhl-trio` turns the new slips off. They ride on `--kind all` and `--kind mates`, so Auto-scan's NHL pass asks
+  them.
+- **Grading** (`boxScores.js` `CANON`): the Novig NHL boards' game-line legs are filed as `over`, `m15`, `p15`,
+  which the grader did not know, so a slip with one could not be graded. They read as the total and the spread now.
+  This also lets the NHL Lines board's and the game-line board's Over and puck-line slips grade.
+- Kalshi, Polymarket and ProphetX NHL are as they were: Novig only.
+
+**Checked:** one live Novig pass of `scan.py --league nhl --kind mates --json` (12-8 slate): 146 teammates slips and
+75 of the new ones, every one priced by Novig (three legs are accepted). Two came back above fair (McDavid 2+ PTS ·
+Draisaitl 2+ PTS · EDM -1.5 fair +883, +5.4%; Svechnikov 1+ PTS · Aho 2+ PTS · CAR team total Over 3.5, +2.4%); most
+were 5% to 20% under. `node scripts/box_stack_check.js` (new cases: the slip with each kind of line, won and lost),
+`python3 scripts/rules_check.py`, `python3 scripts/builders_snapshot_check.py`, `python3 scripts/nhl_tonight_check.py`,
+`python3 scripts/leg_fair_check.py`, `node scripts/leg_fair_check.js`, `python3 scripts/leg_refresh_check.py`,
+`python3 scripts/novig_gate_check.py`, `py_compile`. A row's joint computed again from its `rs` by hand matched.
+
+**Not checked:** the card on the Novig tab in a browser, a Bet or a ↻ on one of these rows, a Discord alert's
+picture of one, a real slip graded off ESPN. The pass asks about half as many quotes again on the NHL board (75 on
+146 tonight): not timed against the quote budget on the server. The backtest did not hold the r's out of the games
+it was scored on.
+
 ## 2026-12-08 session (Compare and the book tabs: no sideways scroll, one "I bet" flag, one row, one age limit)
 
 (Max, 12-8, Compare pushed off the side of his phone: "This hot messed up. Don't want to be able to scroll left or

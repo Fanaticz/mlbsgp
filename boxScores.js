@@ -28,7 +28,9 @@ const CANON = {
   car: 'car', carries: 'car', ryds: 'ryds', 'rush yards': 'ryds', rec: 'rec', receptions: 'rec', yds: 'yds', 'rec yards': 'yds',
   rry: 'rry', 'rush + rec yards': 'rry', td: 'td', TD: 'td', g: 'g', goals: 'g', sog: 'sog', 'shots on goal': 'sog',
   tt: 'tt', 'team total': 'tt', tot: 'tot', total: 'tot', cover: 'cover', spread: 'cover', ml: 'ml', win: 'ml', moneyline: 'ml',
-  h1cover: 'h1cover', h1over: 'h1tot', h1tot: 'h1tot', h1win: 'h1ml', h1ml: 'h1ml', h1tt: 'h1tt' };
+  h1cover: 'h1cover', h1over: 'h1tot', h1tot: 'h1tot', h1win: 'h1ml', h1ml: 'h1ml', h1tt: 'h1tt',
+  // the Novig NHL boards' game-line legs (scan.py nhl_offers, nhl_game_legs): the game's Over, the puck line at 1.5
+  over: 'tot', m15: 'cover', p15: 'cover' };
 const canon = s => CANON[s] || CANON[String(s || '').toLowerCase()] || null;
 const GAME = new Set(['tt', 'tot', 'cover', 'ml', 'h1cover', 'h1tot', 'h1ml', 'h1tt']);
 // a player's number for a stat (s: the line normalized by readGame)
