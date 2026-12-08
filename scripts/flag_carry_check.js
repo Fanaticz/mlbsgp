@@ -137,13 +137,15 @@ const srv = http.createServer((req, res) => {
     ok(!s.has && s.btn === 'I bet', 'Compare: plain again: ' + JSON.stringify(s));
     await c.close();
 
-    // 6. Compare's age limit on the tab: the 2-hour-old row is on the board (amber age, under the 30-minute divider),
+    // 6. Compare's age limit on the tab: the 2-hour-old row is on the board (its age in amber; the tab has no
+    // 30-minute divider since the redesign, Max: "Remove the 'Priced over 30 minutes ago' divider line"),
     // the 4-hour-old one is not, and the status line counts it as Compare's does
     t = await tab();
     const seen = await t.$$eval('.row.slip', els => els.map(e => e.textContent));
     ok(seen.some(x => /2h ago/.test(x)) && !seen.some(x => /4h ago/.test(x)), 'the tab keeps the 2-hour-old row, drops the 4-hour-old one');
     ok(await t.$eval('#status', e => /1 hidden \(3h\+ old\)/.test(e.textContent)), 'the tab says "1 hidden (3h+ old)"');
-    ok(await t.$('.oldcut') !== null, 'the 30-minute divider is on the tab');
+    ok(await t.$('.oldcut') === null && await t.$$eval('.row.slip', els => els.some(e => /2h ago/.test(e.textContent) && !!e.querySelector('.csub .stale'))),
+      'no 30-minute divider on the tab; the 2-hour-old row\'s age is amber');
     // 7. swiped away on the Novig tab (as the swipe does: hideSlip): gone from Compare and from the ProphetX tab
     await t.evaluate(() => { hideSlip(HIDDEN, S.rows.find(r => r.key === 'nv1')); render(); });
     ok(!(await t.$('.row.slip[data-k="nv1"]')), 'swiped away on the Novig tab');

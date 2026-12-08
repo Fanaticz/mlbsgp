@@ -1,5 +1,58 @@
 # Changes
 
+## 2026-12-08 session (the four book tabs redesigned: a list and a ticket side by side on a PC; the phone's small fixes)
+
+(Max, 12-8, with a mockup: "Redesign the Novig tab. Desktop (>= 1100px) gets a new split-view layout; phone keeps its
+layout with the small fixes listed at the end. Reuse the existing components, colors and data logic." Then: "All 4
+tabs please. not just novig and compare. ALWAYS do everything to all tabs. consistency is key." The 1,000px list of
+the entry below is gone: "you actually think that fixes it? and thats better????")
+
+One code path for Novig, Kalshi, Polymarket and ProphetX, keyed on `PAGEBOOK()`.
+
+- **PC, 1100px and wider** (`public/nba_scan.html` `body.split`, a media query on the frame's own width): a status
+  line (the book, a chip a sport with its scan age, amber over 30 minutes, green with progress while scanning, the
+  count, My bets, Correlations); one toolbar that wraps (sport tabs, name filter, Min EV, Sort, Hide placed bets,
+  Wide books, then Fetch, Rescan top 10, Fold all, Clear all); the list on the left (BET, FAIR, the book, EV, STAKE,
+  PRICED) and a sticky ticket on the right for the selected slip: its name, four stats, its age and Rescan, the bet,
+  I bet and Discord, the legs, the other venues, Pikkit's books. A click selects a slip (amber ring); the top slip
+  is selected on load; the choice is kept by the slip's key through each poll (`SEL`, `drawTicket`). No slip opens
+  in the list on a PC. Under 1100px the phone's layout and its opened slip.
+- **Min EV is a slip's, not a player's** (`cardBody`, `BELOW`, `BELOWALL`). A card shows its slips at Min EV or
+  better; the rest are behind "Show N below min EV (lo to hi)", dimmed and by EV when shown. A card with none is
+  behind one line under the list. Before, a card whose best slip cleared Min EV showed all its slips alike.
+- **Green is for a playable slip.** Below Min EV the price is plain; EV under zero is red, from zero to Min EV grey.
+- **A stale slip** (priced over 30 minutes ago): its age in amber on the row, and Novig's and ProphetX's "Open on"
+  becomes "Rescan first". Kalshi's and Polymarket's Bet stays (it already refuses a slip no longer above fair). The
+  line "Priced over 30 minutes ago" between cards is gone.
+- **Another venue's old price** is muted with its age in amber, never in green (`venueList`).
+- **Amber** is stale, a warning, and the selected tab or slip. Fetch PM, Fetch Pikkit, Discord and Rescan top 10 are
+  plain outlines.
+- **The ⚠ on a leg is now its reason in words.** It did not mean one book: `sharp.py` sets it when the sportsbooks'
+  fair value and the exchanges' are over 3 points of chance apart, and the leg is priced at the lower. The row says
+  "REB · books apart"; the leg says "3+ pts from the exchanges: priced at the lower". A leg reads "fair -111" and
+  "books -103" with the sportsbooks' logos, as before.
+- **"Hide placed bets"**, a checkbox, in place of "Bets hidden · show". It does what that did (`body.nobets`): it
+  hides the marks of Max's own bets for a screenshot, not the slips.
+- **Sort** (`SORT`): Best EV (new default), Growth $ (the old order), Start time.
+- **Phone:** sport tabs, filter and Min EV stay; the rest is behind More (`placeMore`, `moreOpen`). Fetch PM is in
+  Polymarket's line of the venues (Kalshi's on the Polymarket tab), Fetch Pikkit in Pikkit's box; venues that are
+  all dashes are one short line; I bet is filled, Discord an outline; team and time sit in one place on every card;
+  the whole row opens the slip.
+- New `public/utils/slipview.js` and `slipview.css`: the row's cells, `legList`, `venueList`, `ticketHtml`, shared so
+  Compare can take the same design next. `public/utils/legbooks.js` `legBooks(L, o)`: the reason in words when asked.
+  `public/utils/rows.css`: `.onebook` removed.
+- `scripts/flag_carry_check.js`: the assertion that the 30-minute line is on the tab now asserts it is not, and
+  that the old row's age is amber.
+
+**Checked:** `tab_line_cards_check.js`, `flag_carry_check.js`, `compare_switch_check.js`, `compare_unders_check.js`,
+`compare_line_cap_check.js`, `bet_refused_check.js`, `fetch_pm_check.js`, `poly_adopt_e2e.js`, `kalshi_wife_check.js`,
+`kalshi_group_e2e.js`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `nfl_compare_e2e.js`, `novig_live_server_check.js`,
+`bet_books_e2e.js`, `synth_check.js`, on a clean copy of `main`. Pictures of each tab at 1440px, Novig at 1900px,
+1000px and a phone (list, opened slip, More), from a made-up slate; Max was sent six of them.
+
+**Not checked:** real data, the real frame under the live poll, an iPhone, a real Bet on Kalshi or Polymarket from
+the ticket. A single-sport tab shows one chip (the answer holds no other sport's age). Compare is not redesigned yet.
+
 ## 2026-12-08 session (a book tab on a PC: the list held to a readable width)
 
 (Max, 12-8, circling the gap between a slip's name and its numbers on a wide screen: "still feel like a lot of dead
