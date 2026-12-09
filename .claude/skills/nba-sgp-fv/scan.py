@@ -2735,7 +2735,7 @@ def nba_team_candidates(d, by, a):
     import game_lines
     # the prediction markets' books on every NBA game line, read once a pass (Max, 12-4: "We don't have to just use
     # pinny now for FVs. We have Pikkit linked. And all the PMs"): leg_fair
-    ex = game_lines.exchanges() if items and os.environ.get("NBA_GAME_PM", "1") != "0" else []
+    ex = game_lines.exchanges(books=game_lines.PRICED) if items and os.environ.get("NBA_GAME_PM", "1") != "0" else []
     for b, why in game_lines.ERRORS.items():
         print(f"{b} not read for the game lines ({why})", file=sys.stderr)
     by_event = {}

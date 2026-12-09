@@ -1013,12 +1013,26 @@ def reprice(c, a):
         if not got:
             return "Polymarket's book on a leg could not be read"
         bid, ask_, size = got
-        p = key.get(novig.norm(name))
-        rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
-        nv = next((r for r in rows if r["line"] == L["line"]), None)
+        if book_util.is_line(L):
+            # A best-players slip's game-line leg (a spread, total or team total beside his prop): Novig's book on the
+            # leg's own outcome and Polymarket's, by the one rule for a game line, as the pass and reprice_nfl read it
+            # (K.line_books). It went down the prop path, found no Novig prop of that name, and was priced off
+            # Polymarket's book alone: a leg the pass had at 0.50 off Novig came back 0.445 off 12 shares (found 12-9).
+            memo = c.setdefault("_line_memo", {})
+            got = K.line_books(L, bid, ask_, a, memo, not L.get("sell"), "polymarket", size=size)
+            if got:
+                L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time())
+                continue
+            nv = b = None
+        else:
+            p = key.get(novig.norm(name))
+            rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
+            nv = next((r for r in rows if r["line"] == L["line"]), None)
+            b = None
         # Novig's book, Polymarket's, Kalshi's off its live feed where it is up, then the sportsbooks (scan.two_books)
-        b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]),
-                           kname="polymarket", sport="nba")
+        if not book_util.is_line(L):
+            b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]),
+                               kname="polymarket", sport="nba")
         if b and L.get("from") is None:
             # A sold leg (an Under on a star build) is the Under's own worst-case fair value, as the pass and the NFL
             # refresh price it; it used to come back at the Over's (12-5: "Make it all tight under the hood").
@@ -1046,8 +1060,9 @@ def reprice(c, a):
             if L.get("from") is None:   # marked as Kalshi marks a held leg: the row is rough (~)
                 L.update(width=hi - lo, src="held")
                 c["rough"] = True
-        if nv and nv["ids"].get("over") and "nv" in L:
-            L["nv"] = nv["ids"]["over"]
+        if nv and "nv" in L and nv["ids"].get("under" if L.get("sell") else "over"):
+            L["nv"] = nv["ids"]["under" if L.get("sell") else "over"]   # the leg's own side on Novig (a sold leg had the Over's)
+    c.pop("_line_memo", None)
     why = rejoin(c, old)
     if why or not held:
         return why

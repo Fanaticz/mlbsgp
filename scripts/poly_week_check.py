@@ -166,6 +166,7 @@ ok(e.get("again") and e.get("soft") and "new combos" in e["why"] and len(n) == 1
 X = types.ModuleType("scan_prophetx")
 X._LAST, X._SAID = {}, {"st": 400, "body": "{'error': 'invalid_line_id'}"}
 X.slip_x = lambda g: g
+X.STAKE = 500.0   # the real one's fill (12-8); scan_books asks with it
 X.ask = lambda c, stake: (None, "ProphetX won't combine these legs")
 sys.modules["scan_prophetx"] = X
 pxrow = {"player": "Jonah Coleman", "event": 1, "legs": [{"id": "a", "market": 1, "line": 19.5, "side": "over"}, {"id": "b", "market": 2, "line": 2.5, "side": "over"}]}

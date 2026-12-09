@@ -102,6 +102,20 @@ const cut = Object.assign({}, lk3, { kind: 'stackline', tri_fix: 0.95, j: 0.95 *
 near(F.moveJoint(cut, lOld, lNow), 0.95 * F.triSafe(lNow, LR), 1e-9, 'a row\'s cut over the three-way joint is kept');
 const dd = Object.assign({}, lk3, { kind: 'dd' });
 near(F.moveJoint(dd, lOld, lNow), Math.min(dd.j * lNow.reduce((x, y) => x * y) / lOld.reduce((x, y) => x * y), Math.min(...lNow)), 1e-12, 'a double-double slip is moved with its legs, as before');
+// A forced three-leg slip (points beside threes: the points leg is implied) is the other two legs' joint, as
+// book_util.forced_again prices it: the implied leg's move changes nothing.
+{
+  const fl = [{ stat: 'pts', p: 0.80 }, { stat: 'tpm', p: 0.35 }, { stat: 'reb', p: 0.50 }];
+  const fr = { forced: true, legs: fl, j: F.joint(0.2, 0.35, 0.50) };
+  near(F.moveJoint(fr, [0.80, 0.35, 0.50], [0.88, 0.35, 0.50]), fr.j, 1e-6, 'a forced three-leg slip: the implied points leg moving leaves the joint where it was');
+  near(F.moveJoint(fr, [0.80, 0.35, 0.50], [0.80, 0.40, 0.50]), F.joint(0.2, 0.40, 0.50), 1e-6, 'and a leg that counts moves it at the same r');
+  const nf = { forced: true, legs: [{ stat: 'rec', p: 0.9 }, { stat: 'yds', p: 0.3 }, { stat: 'td', p: 0.4 }], j: F.joint(0.6, 0.3, 0.4) };
+  ok(F.moveJoint(nf, [0.9, 0.3, 0.4], [0.2, 0.3, 0.4]) <= 0.2 + 1e-12, 'an NFL forced slip is never above its least likely leg');
+  const py = require('child_process').spawnSync(process.env.PYTHON || 'python3', ['-c',
+    'import sys,json; sys.path.insert(0, sys.argv[1]); import book_util; print(json.dumps([list(x) for x in book_util.IMPLIED]))',
+    require('path').join(__dirname, '..', '.claude', 'skills', 'nba-sgp-fv')], { encoding: 'utf8' });
+  ok(py.status === 0 && JSON.stringify(JSON.parse(py.stdout)) === JSON.stringify(F.IMPLIED), 'legFair.IMPLIED is book_util.IMPLIED');
+}
 
 // 7. every leg each minute (leg_refresh.py; Max, 12-5: "What if we just updated every FV every 1 minute?"): its answers
 // are the newest reads (board "live"), a board's later read still wins, and the stored rows are not touched

@@ -193,11 +193,33 @@ function triSafe(ps, rs) {
   return j;
 }
 
+// A forced slip's leg the pass priced it without (book_util.IMPLIED, implied_leg): [the implied stat, the stat that
+// decides it]. Keep the two tables the same.
+const IMPLIED = [["pts", "tpm"], ["rec", "yds"], ["att", "cmp"]];
+function impliedLeg(legs) {
+  const stats = (legs || []).map(L => L && L.stat);
+  for (const [implied, by] of IMPLIED) if (stats.includes(implied) && stats.includes(by)) return stats.indexOf(implied);
+  return -1;
+}
+
 // The slip's joint at the new leg chances, moved as scan.refair moves a refreshed row's.
 function moveJoint(row, old, now) {
   const j = Number(row.j), lo = Math.min(...now);
   if (!(j > 0 && j < 1)) return null;
   if (now.length === 2 && row.forced) return lo;
+  if (now.length === 3 && row.forced) {
+    // A forced three-leg slip is the other two legs' joint: the implied leg (points beside threes, 1+ receptions
+    // beside his yards, attempts beside completions) does not count, as book_util.forced_again prices it on every
+    // book's refresh. Moved with its legs, a points leg that went 0.80 to 0.88 lifted a slip from +6.5% to +17% EV
+    // though nothing it is priced on had moved (found 12-9), and the Bet's stake was sized on that.
+    const drop = impliedLeg(row.legs), rest = [0, 1, 2].filter(n => n !== drop);
+    if (drop >= 0 && rest.length === 2) {
+      let a = -0.99, b = 0.99;
+      for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (joint(mid, old[rest[0]], old[rest[1]]) < j) a = mid; else b = mid; }
+      const at = joint((a + b) / 2, now[rest[0]], now[rest[1]]);
+      return row.legs[drop].stat === 'pts' ? at : Math.min(at, lo);
+    }
+  }
   if (now.length === 2) {
     let a = -0.99, b = 0.99;
     for (let n = 0; n < 30; n++) { const mid = (a + b) / 2; if (joint(mid, old[0], old[1]) < j) a = mid; else b = mid; }
@@ -274,4 +296,4 @@ function reprice(sport, row, idx, opt) {
   return { row: out, moved };
 }
 
-module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, moveJoint };
+module.exports = { build, reprice, legKey, legPlayer, keySide, watch, addReads, joint, triJoint, triSafe, moveJoint, IMPLIED };

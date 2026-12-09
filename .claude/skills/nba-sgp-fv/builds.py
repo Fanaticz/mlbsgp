@@ -970,7 +970,9 @@ def nba_game_shapes(g, T, per_leg):
         elif not (m and m["n"] >= scan.NBA_MIN_GAMES and not m["r_lo"] <= v["all"]["r"] <= m["r_hi"]):
             m = v["all"]
         for ls in itertools.product(*opts):
-            if shape.startswith("dog_ml") and ls[0]["p"] < scan.CFB_MIN_DOG:
+            # the underdog's moneyline under dog_min, whichever leg it is: the floor was read on a shape that began
+            # with it alone, and the first-quarter and first-half shapes with it second (dog_1q_win+dog_ml...) went by
+            if any(k[0] == "ml" and k[1] == "dog" and L["p"] < scan.CFB_MIN_DOG for k, L in zip(ks, ls)):
                 continue
             out.append((shape, list(ls), m["r"], m["n"]))
     return out
@@ -1059,7 +1061,7 @@ def nbagame_candidates(a):
     games = BOOK.nba_game_rows(a)
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
     nvg = game_lines.novig_games(items)
-    ex = game_lines.exchanges(a.before) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
+    ex = game_lines.exchanges(a.before, game_lines.PRICED) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
     for b, why in game_lines.ERRORS.items():
         print(f"{b} not read for the game lines ({why})", file=sys.stderr)
     out = []
@@ -2551,9 +2553,12 @@ def nbaline_candidates(a):
         book = nv.setdefault(frozenset(sub.values()), {"starts": ms[0]["startsTs"]})
         for m in ms:
             kind, t = LINE_NOVIG.get(m["marketType"]), scan.two_way(m)
-            if not kind or not t or t["spread"] > a.max_spread + 1e-9:
+            if not kind or not t:
                 continue
-            # (line_price's shape: Novig's book on the Yes, Yes id, No id)
+            # (line_price's shape: Novig's book on the Yes, Yes id, No id.) At any width, as nfl_games hands it over:
+            # line_fair holds it to --max-spread, and a wide Novig book still holds a thin exchange book inside it
+            # and keeps the leg's Novig ids. It was dropped here when wide: Novig 0.40 / 0.46 with Kalshi 0.50 / 0.52
+            # for 7 contracts read 0.51, where the NFL's builder reads 0.46 (found 12-9).
             if kind in ("cover", "h1cover"):
                 for i, n in enumerate(t["names"]):   # "LAL -3.5" is Kalshi's "LAL wins by over 3.5"
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)

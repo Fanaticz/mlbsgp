@@ -70,6 +70,7 @@ class Run:
     def __init__(self, max_spread, deadline):
         self.max_spread, self.deadline = max_spread, deadline
         self.markets, self.ladders, self.outcomes, self.errors = {}, {}, {}, []
+        self.off = set()   # sports whose Novig props a fast run could not read off the feed: their props keep their last read
 
     def err(self, what):
         if LIVE_ONLY_WHY in str(what):   # a fast run's leg off the feed: kept at its last read, not an error
@@ -85,6 +86,8 @@ class Run:
             except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: the exchanges' books alone
                 self.err(f"Novig's {sport} props were not read: {e}")
                 self.markets[sport] = []
+                if LIVE_ONLY_WHY in str(e):
+                    self.off.add(sport)
         return self.markets[sport]
 
     def ladder(self, sport, player, stats):
@@ -154,6 +157,11 @@ def price_prop(leg, run, stats):
     if sport not in LEAGUE or not player or stat not in novig.ALL_TYPES:
         return None
     rows = run.ladder(sport, player, stats)
+    if sport in run.off:
+        # A fast run, and Novig's feed does not hold this sport's props now: the leg keeps its last read. Priced on, it
+        # was the exchanges' books alone, with no Novig in it: a leg at 0.29 off Novig came back 0.39 off seven
+        # contracts on Kalshi (found 12-9). The next full run, within the minute, reads Novig's catalog.
+        return None
     row = next((r for r in rows.get(stat, []) if abs(r["line"] - line) < 1e-9), None)
     b = two_books(row, run.max_spread, (player, stat, line), sport, more_books(sport, player, stat, line))
     if not b or not (0 < b[0] < 1) or not (b[1] is None or 0 < b[1] < 1):

@@ -381,8 +381,8 @@ ok(scan_kalshi.pick_leg("ast", [{"line": 3.5, "bid": None, "ask": None, "ticker"
    "scan_kalshi.pick_leg without down (Kalshi's and Polymarket's boards): no step, as before")
 scan_prophetx.TICK["T"] = {"yes": "y", "no": "n", "market": "m", "oy": 1, "on": 2, "ly": 4.5, "ln": 4.5}
 ok(scan_prophetx.px_leg({"stat": "rec", "line": 4.5, "src": "kalshi", "id": "T"})["src"] == "kalshi"
-   and scan_prophetx.px_leg({"stat": "cover", "line": -3.5, "src": "kalshi", "id": "T"})["src"] == "prophetx",
-   "ProphetX NFL: a prop's src is two_books' own (\"kalshi\" is Kalshi's book), a game line's \"kalshi\" is ProphetX's")
+   and scan_prophetx.px_leg({"stat": "cover", "line": -3.5, "src": "kalshi", "id": "T"})["src"] == "kalshi",
+   "ProphetX NFL: a leg's src is the book that priced it (\"kalshi\" is Kalshi's book, on a prop and a game line: ProphetX's prices neither)")
 pxk = [{"line": 4.5, "bid": 0.50, "ask": 0.51, "size": 9000, "ticker": "T", "event": "E", "who": ("Isaiah Likely", "rec", 4.5),
         "book": "prophetx", "sport": "nfl"}]
 ok(scan_kalshi.pick_leg("rec", pxk, [], a) is None, "ProphetX NFL through scan_kalshi.pick_leg: its own book prices nothing")

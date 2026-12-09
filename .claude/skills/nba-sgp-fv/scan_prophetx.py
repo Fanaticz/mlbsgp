@@ -222,7 +222,9 @@ def px_lines(before=None):
     out = {}
     if not evs:
         return out
-    for eid, ms in got.items():
+    # soonest game first: a name on two nights' games keeps tonight's, as Novig's and Kalshi's reads of him do
+    # (it kept whichever came first in ProphetX's answer, and tonight's fair values could price tomorrow's markets)
+    for eid, ms in sorted(got.items(), key=lambda kv: evs[kv[0]][1] if kv[0] in evs else 0):
         if eid not in evs:
             continue
         for m in (ms.get("markets") if isinstance(ms, dict) else ms) or []:
@@ -833,13 +835,16 @@ def px_nhl_game_candidates(a):
     for starts, eid, teams, names, ms in px_nhl(a.before):
         code = {k: scan.NHL_TEAM.get(v, v) for k, v in teams.items()}
         full = {n: scan.NHL_TEAM.get(v, v) for n, v in names.items()}
-        games[frozenset(code.values())] = (eid, code, full, ms)
+        games.setdefault(frozenset(code.values()), []).append((starts, eid, code, full, ms))
     out = []
     for c in novig_rows:
-        g = games.get(frozenset(c.get("teams") or ()))
+        # the same two teams AND the same start, as the saves slips below: a home-and-home inside the window is two
+        # games of one pair of teams, and one game's Novig fair value was set against the other's ProphetX price
+        g = next((g for g in games.get(frozenset(c.get("teams") or ()), [])
+                  if c.get("starts") and abs(g[0] - c["starts"]) <= kal.SAME_GAME_S * 1000), None)
         if not g:
             continue
-        eid, code, full, ms = g
+        _, eid, code, full, ms = g
         legs = [_px_line_leg(L, ms, code, full) for L in c["legs"]]
         if None in legs:
             continue
@@ -1043,10 +1048,6 @@ def px_leg(L, own=True):
     t = TICK[L["id"]]
     y = L.get("yes", True)
     L.update(id=t["yes"] if y else t["no"], market=t["market"], outcome=t["oy"] if y else t["on"], qline=t["ly"] if y else t["ln"])
-    if own and L.get("src") == "kalshi" and book_util.is_line(L):
-        # a game line's "kalshi" is the book handed in, ProphetX's. A prop's src is scan.two_books' own: "kalshi"
-        # there is Kalshi's book (ProphetX's never prices a prop leg now).
-        L["src"] = "prophetx"
     return L
 
 

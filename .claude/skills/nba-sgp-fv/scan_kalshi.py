@@ -1553,15 +1553,23 @@ def reprice(c, a, read=None, memo=None):
             # A Ladder row bet on Kalshi (server.js: the Ladder tab's Bet button): its legs' fair values are the
             # Novig scanner's (Novig's book, or modelled from the main line), and Kalshi's own book on a far
             # milestone is often one-sided. The fair value stands, under Kalshi's ask and over its bid where it has them.
-            p = L["p"]
+            # (bid and offer are the Yes side's; a No leg is held inside 1 − offer and 1 − bid)
+            yes = L.get("yes", True)
+            p = L["p"] if yes else 1 - L["p"]
             p = min(p, offer) if 0 < offer < 1 else p
             p = max(p, bid) if 0 < bid < 1 else p
+            p = p if yes else 1 - p
             L.update(p=p, fair=sgp.american(p))
             continue
         if L.get("from") is not None and 0 < bid < offer < 1:
             # A leg read off a higher Novig line (shift_leg) has no tight book of its own: its
             # fair value stands, held inside Kalshi's bid and ask as they are now.
-            p = min(max(L["p"], bid), offer)
+            # The book is the Yes side's: a No leg (an Under, Assists vs points) is held inside 1 − offer and
+            # 1 − bid. Held inside the Yes side's, a No at 0.38 under a 0.55 / 0.70 book became 0.55 and the slip
+            # read half again as likely as it was (found 12-9).
+            yes = L.get("yes", True)
+            p = min(max(L["p"] if yes else 1 - L["p"], bid), offer)
+            p = p if yes else 1 - p
             L.update(p=p, fair=sgp.american(p))
             continue
         if is_line(L):
@@ -1783,8 +1791,9 @@ def place(c, a, stake, min_x, min_ev):
                 c["_seen"] = yes
                 continue
             if too_good(p * x - 1, x):
-                why = too_good(p * x - 1, x)
-                continue
+                # A price too good to be true is a fair value not to be trusted: nothing is bought at the next
+                # stake either (as Polymarket's place; the request is withdrawn on the way out).
+                return None, too_good(p * x - 1, x)
             # Sent once (retry=False): an acceptance that timed out may have been taken, and a second one would
             # be a second bet.
             try:

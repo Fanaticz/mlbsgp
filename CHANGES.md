@@ -1,5 +1,98 @@
 # Changes
 
+## 2026-12-09 session (a review of the cleanup: three commits it had undone put back, and eleven fixes)
+
+(Max, 12-9: "Yesterday we did a big project cleaning up the patchwork code. Can you review? Make sure everything looks
+good. Also look for any bugs or general improvements? And clean up any old code?")
+
+Six reviewers read the code a part each (the shared builders, Novig's scanner, Kalshi's and Polymarket's, ProphetX's
+and the fair-value modules, the server, the pages and docs); each finding below was read again, and fixed, here.
+
+**Three of 12-8's commits had been undone by a later one.** 3bcad35 ("No count caps on any board", 19:33) was written
+from an older copy of `server.js`, `public/open_bets.html` and `CHANGES.md`, and took out everything b869fd5, 81dea3c
+and ef8bafc had put in half an hour before. Nothing put it back. Lost, all asked for by Max on 12-8: Novig's NHL bets
+from Pikkit kept again ("we dont need to leave NHL out anymore"; `nvKeepLg`, and `pk.lgv` 6 so the history is read
+again); My bets listing the ledger's open Novig and ProphetX notes from other devices ("i only see 3 bets"); a settled
+note's time set once, not on every sync (the "13 brought up to date"); the `[pikkit] open bets read` log line; and the
+refresh button saying "syncing Pikkit…" ("i hit update and nothing happens"). Put back as they were
+(`git diff 6b7ec5a ef8bafc`, which applied cleanly), with their three `CHANGES.md` entries, below in their place.
+
+**Fair values that read too high**
+- **Kalshi's ↻ and Bet, a No leg read off a higher Novig line** (`scan_kalshi.reprice`, the `from` branch, and the
+  Ladder `hold` branch): the leg was held inside the Yes side's bid and ask, whichever side it was. An Assists vs points
+  slip's assists No at 0.38 under a 0.55 / 0.70 Yes book became 0.55, and the slip's chance went 0.163 to 0.249. The
+  Bet's own EV test used that. A No leg is now held inside 1 − offer and 1 − bid, as the `held` branch below it and
+  Polymarket's refresh already did.
+- **A forced three-leg slip on the server and the pages** (`legFair.js moveJoint`): Python prices one as the other two
+  legs' joint (`book_util.forced_again`); the JS moved it with all three legs. The implied points leg going 0.80 to
+  0.88 took a slip from +6.5% to +17% EV with nothing it is priced on moved, and the Bet's stake and the price-only ↻
+  took that. `moveJoint` now does what `forced_again` does (`impliedLeg`, `IMPLIED`: the same table, and
+  `leg_fair_check.js` reads Python's to see that it is).
+- **The fast leg refresh with Novig's feed not holding the sport** (`leg_refresh.Run.off`, `price_prop`): the prop was
+  priced off the exchanges' books alone and stamped as read now. A leg at 0.29 off Novig came back 0.39 off seven
+  contracts on Kalshi. It keeps its last read; the full run, within the minute, reads Novig's catalog.
+- **Polymarket's ↻ and Bet on a best-players slip's game-line leg** (`scan_polymarket.reprice`, the NBA path): the
+  spread or total leg went down the prop path, found no Novig prop of that name and was priced off Polymarket's own
+  book alone. It is read by the game-line rule (`K.line_books`), as the pass and `reprice_nfl` read it. And a sold
+  prop leg keeps Novig's Under id, not the Over's (the slip's Novig price was the wrong side's).
+- **Kalshi's and Polymarket's NBA Lines, Novig's book wider than `--max-spread`** (`builds.nbaline_candidates`): it was
+  dropped before `line_fair` saw it, so a thin exchange book was not held inside it (Novig 0.40 / 0.46 with Kalshi
+  0.50 / 0.52 for 7 contracts read 0.51; the NFL's builder reads 0.46), and the leg lost its Novig ids. Handed over at
+  any width now, as `nfl_games` does.
+- **The underdog's moneyline floor on the NBA game-line boards** (`builds.nba_game_shapes`, `dog_min` 0.10): it was
+  read only on a shape whose name begins `dog_ml`. The first-quarter and first-half shapes with the moneyline second
+  (`dog_1q_win+dog_ml`, `dog_1h_win+dog_ml`...) went by it. Any leg that is the underdog's moneyline now.
+
+**The wrong game**
+- **ProphetX NHL game lines** (`scan_prophetx.px_nhl_game_candidates`): a game was matched by its two teams alone. On a
+  home-and-home with both games open, one game's Novig fair value met the other's ProphetX price. Matched by start as
+  well, as the saves slips already were.
+- **ProphetX NBA props** (`px_lines`): a player on two nights' games kept whichever event came first in ProphetX's
+  answer. Soonest first now, as Novig's and Kalshi's reads of him are.
+
+**The Bet**
+- **Kalshi's Bet after a price too good to be true** (`scan_kalshi.place`): it went on to the second stake, where a
+  slightly lower answer would have been bought. It stops, as Polymarket's does.
+
+**The server**
+- **`/api/bets/history` gave every account's bets to any group member** with both passcodes. A member gets his own
+  account's; the owner and `PAPER_READ_KEY` get all, as before (`nvHistory`).
+- **Pikkit's sportsbook prices were still read every 10 minutes** for every NBA and NFL player on a board
+  (`nvPkLinesWarm`), for a blend that has been off since this morning. It spent the request budget the bet sync
+  shares. It runs only with `SHARP_BLEND=1`.
+- **A promise nobody caught ends a Node process**, and a Bet in flight with it. `process.on('unhandledRejection')` logs
+  it and the server stays up.
+- `novig_cycle.json` is written whole (`nvWriteWhole`), as the comment above it said every state file was; two saves
+  in one millisecond no longer share a tmp file.
+
+**Smaller**
+- ProphetX's game lines were read on every NBA game-line pass of every book and counted for nothing since this
+  morning's rule (`game_lines.PRICED`: Kalshi's and Polymarket's alone; `--cover` still lists ProphetX's).
+- A ProphetX leg Kalshi's book priced was labelled `src: "prophetx"` (`px_leg`); it says Kalshi's.
+- `scripts/poly_week_check.py` failed on `main`: its stand-in for `scan_prophetx` had no `STAKE` (added 12-8 with
+  the $500 fill). The stand-in has it.
+
+**Checked:** every check script in `scripts/` (68) and `nba_builds.py --check`, before and after: before, all passed
+but `poly_week_check.py`; after, all pass. `builders_snapshot_check.py` found the 5,514 slips unchanged: the made-up
+slate has no wide Novig game line and no underdog under 10%, so those two fixes are read, not snapshot. New cases in
+`leg_fair_check.js` (a forced three-leg slip; `IMPLIED` against Python's). The Kalshi No leg, the fast refresh and
+Polymarket's line leg were each reproduced by a reviewer on made-up books before the fix.
+
+**Not checked:** any live API. No fixture has a Kalshi No leg with `from`, a best-players slip on Polymarket's
+refresh, a home-and-home, or a player on two ProphetX events; those fixes are by reading. The Bet paths were not run
+against Kalshi or Polymarket.
+
+**Left for Max** (found, not changed):
+- FanDuel still caps a leg on Novig's Ladder boards and the 10+/10+ double-doubles (`scan.shifted`, `books.py`), and
+  on `nflladder` a main line far from even is FanDuel's two-way price devigged proportionally. It only lowers a
+  shifted leg, but it is a sportsbook in a fair value, which this morning's rule says there is none of.
+- Kalshi's soccer board is on Compare but not in Auto-scan (`NV_CYCLE_MARKETS.kalshi`), so its column is whatever a
+  manual Fetch left.
+- `/api/px/relay` ("temporary, 12-2") has no caller in the repo, and its passcode has no guess limit.
+- The tennis model has no gate on a poor fit to Pinnacle's lines (`tennis.slips`; `fit_miss` is kept, not acted on).
+- Novig's NHL "points + moneyline" and NFL Ladder legs are priced off Novig alone, the same legs elsewhere off all
+  three books.
+
 ## 2026-12-09 session (three fair values made less generous: Assists vs points, the NBA period winners, soccer's near pick'em)
 
 The 12-8 review left three pricing calls with Max, each with a recommendation. (Max, 12-9: "Whatever you think")
@@ -1265,6 +1358,48 @@ quotes, and a Kalshi pass asks again every combo its key made in four days, whic
 scanner's queue, pacing and time box are checked by direct calls, not by a whole run of the scanner. Polymarket now
 asks best first, not a player at a time. Its NBA and NFL passes share the day's allowance but each ranks only its own
 sport. The lower NFL receivers' and backs' pairs use role r's that were never asked before.
+
+## 2026-12-08 session (My bets shows every open Novig bet; Novig's NHL kept again; the 13 settled times)
+
+(Max, 12-8: "i only see 3 bets", "if 49 are open, why does it say 3?", "we dont need to leave NHL out anymore. put
+those back in")
+
+- **Why 3.** The sync read 49 open Novig bets (9 NHL, dropped then; 40 already kept). Most were "I bet" notes made on
+  the phone, and Pikkit's copy had been folded into the note. `nvOpenBets` listed a note only when the device asking
+  sent it, so the PC showed just Pikkit's three plain imports. It now also lists the ledger's open Novig and
+  ProphetX notes the device did not send (same open rule as an import: no result, game not five hours gone).
+- **NHL.** `nvKeepLg`: Novig's NHL is kept, as every other book's. The history is read again once (`pk.lgv` 6) so
+  past Novig NHL bets come back; with the timer off that takes a few presses of ↻ (8 pages a sync).
+- **The 13.** `readPikkit` stamps a settled bet with the time it was read, and `nvExportOnto` copied it onto the note
+  each sync. A note's settled time is now set once.
+
+**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`, `fetch_pm_check.js`, `kalshi_group_e2e.js`: PASS.
+**Not checked:** the live page's count; how the extra notes look on the page.
+
+## 2026-12-08 session (why Pikkit's open Novig bets are not on My bets: a log line)
+
+(Max, 12-8, two Pikkit screenshots: $5,723.99 at risk on Novig there, $569 and three bets on My bets)
+- `server.js` `nvPikkitSync`: each sync logs "[pikkit] open bets read": the open bets Pikkit sent by book, whether
+  the open filter was found or cut short, and for Novig and ProphetX the bets not kept and why (league, not an SGP),
+  with one example each. Nothing kept or dropped changes.
+
+**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`: PASS. **Not checked:** the live sync (the next press says).
+
+## 2026-12-08 session (the refresh button shows the Pikkit sync; the 13 named in the log)
+
+(Max, 12-8: "i hit update and nothing happens")
+
+The press did sync (Railway, 18:59:54 UTC: 116 rows read, nothing new), but the page showed nothing for the ~10 s
+it took, and said nothing after.
+- `public/open_bets.html` `$("again").onclick`: the button spins and reads "syncing Pikkit…" while the sync runs; a
+  sync that brings nothing says "Pikkit <time>: synced, nothing new."
+- The 13 still came back after the last fix, and the new log list was empty: they are not Pikkit's own imports but
+  notes or account buys matched to Pikkit's bets. `nvExportOnto` now returns the fields it changed, and
+  `nvLedgerImport`'s log names them (`note:x`, `got history kalshi`, …), so the next press says which.
+
+**Checked:** `pikkit_sync_check.js`, `bet_books_e2e.js`, `fetch_pm_check.js`: PASS.
+**Not checked:** the live page; the cause of the 13 (read the next "[ledger] Pikkit read" line on Railway).
+
 ## 2026-12-08 session (Novig's slip builders onto the shared ones in `builds.py`; no slip changes)
 
 (Max, 12-8: "Yes. One app. One rule"; "Not more patchwork"; "keep going".) Novig built its NFL, NHL and NBA game

@@ -52,6 +52,8 @@ KEY = json.load(open(os.path.join(HERE, "line_key.json")))
 PM_SPREAD = rules.get(None, None, "book_spread")   # 0.05: widest prediction-market book a leg is read from (rules.py; scan.KALSHI["spread"])
 SAME_MS = 12 * 3600 * 1000
 PM = ("kalshi", "polymarket", "prophetx")
+PRICED = ("kalshi", "polymarket")   # the exchanges whose book prices a line (book_util.LINE_BOOKS, less Novig): a pass reads these alone.
+#                                    ProphetX's was read on every NBA game-line pass of every book and counted for nothing since 12-9; --cover still lists it (PM)
 ERRORS = {}          # book -> why it was not read this run (shown in the board's log)
 
 
