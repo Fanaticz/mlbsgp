@@ -1,5 +1,44 @@
 # Changes
 
+## 2026-12-09 session (the other books' prices under college game lines: CBB and CFB, read in shared slips)
+
+(Max, 12-9, Compare's CBB card "Utah State TT o79.5 · o164.5" with no line under its legs: "still dont see FV from
+pikkit"; "fix"; "we need to be smart how we get them, remember?"; "you can do mutiple ask at a time i thought? just cant
+do same game")
+
+Only NBA game lines got the other books' prices: `nvLegNote` stopped at any league but the NBA, and the read-ahead
+queued NBA games alone. A college leg also has no line key (`L.lk`), and the key (`line_key.json`) knows only NBA teams.
+Shown only, as before: no fair value, EV or stake reads these.
+
+- `lineKey.js`: `college(away, home, full)` makes a game's two teams from Novig's names (and the row's `team_names`);
+  `teamIn` and `gamePicks` take it in place of the NBA teams. Words are compared loosely ("State" / "St", "Saint" /
+  "St", punctuation out), and the longest name wins, so "Kansas St" is Kansas State, not Kansas.
+- `server.js nvPkCollegeKey`: a college leg's key from its own stat, team, line and side (`tt|Utah State|79.5`,
+  `over||164.5`, `cover|BYU|6.5` with "Utah State +6.5" its No, `win|BYU|0` with the away team's its No); `nvLegNote`
+  reads it off `NV_PKG` (`cbb:Utah State@BYU`), each side the way the page reads it. `nvPkCollegeGame`, `nvPkCollege`.
+- Getting them, sparingly (`nvPkLinesWarm`, `nvPkCollegeRound`):
+  - only the college games with a slip at `PIKKIT_COLLEGE_MIN_EV` (0%) or better, the best slip's EV first,
+    `PIKKIT_COLLEGE_GAMES` (12) a round, after the NBA's games; a game read within 20 minutes is not counted;
+  - only the lines the boards' slips are on (not the 3 most even of every market, as an NBA game is read);
+  - the games' picks in shared bet slips: one pick a game in a slip, `PIKKIT_COLLEGE_SLIP` (10) games a slip, a slip
+    all Yes sides or all No sides. Three games with 14 picks are 6 slips; one game at a time was 2 or more slips a game.
+    A pick Pikkit leaves out of a shared slip, or a slip it refuses, is asked again one game a slip (the log says so).
+  - a game's Pikkit id is kept for the day and its list of markets for an hour, as an NBA game's: a second round is
+    the slips alone. Last in Pikkit's line, inside the read-ahead's third of the budget (`nvPkPace` 'bg'), as before.
+  - lines read before stay beside the new ones (up to `NV_PKL_OLD`), since a round asks only its slips' lines.
+- `GET /api/nba/pikkit-game-probe?lg=cbb&game=Utah State@BYU`: reads a college game now (every market, as the NBA's).
+- The NBA's game read is unchanged (one game's markets together in its slips).
+
+Checked: new `node scripts/pk_college_check.js` (a real server.js and a stand-in Pikkit: the words; a game under 0% not
+read; each list read once; one pick a game a slip, several games a slip, the slips' own lines only; 6 slips for 14
+picks; every side under the right leg the right way round; p and EV unchanged; a Pikkit that prices one game a slip:
+asked again and all priced; a second round reads no list again): PK COLLEGE CHECKS PASS. `book_prices_check.js` (now
+with a CBB row: a team total, an Under, a dog's spread, the away moneyline): PASS. `pikkit_sync_check.js`,
+`line_key_check.js`, `line_key_check.py`, `pk_window_check.js`: PASS. `node --check server.js`.
+**Not checked:** a live Pikkit session. Whether Pikkit lists college games' books, how it words a college team total,
+and whether it prices several games' picks "straight" in one slip are all unseen; the fallback (one game a slip) is
+what runs if not. The probe route above shows what it read.
+
 ## 2026-12-09 session (game lines in one order: the team's line, then the total)
 
 (Max, 12-9, Compare's DET @ NJ card, "DET Red Wings -1.5 · o5.5" two rows above "o5.5 · NJ Devils -1.5": "make them

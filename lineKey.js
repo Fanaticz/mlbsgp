@@ -18,7 +18,9 @@ const has = (w, n) => (' ' + w + ' ').includes(' ' + String(n).toLowerCase().rep
 // The key's code of a team from a book's words ("Mavericks", "Dallas Mavericks", "DAL", "Mavs"), among `two` (the
 // game's codes) or every team: nicknames first, then the other names and codes, then the city. null where the words
 // name none, or more than one, at the same step.
-function teamIn(words, two) {
+// tbl: a college game's own two teams (college()), in place of the key's NBA teams.
+function teamIn(words, two, tbl) {
+  if (tbl) return collegeIn(words, two, tbl);
   const w = ' ' + String(words || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
   const pool = (two || Object.keys(TEAMS)).filter(c => TEAMS[c]);
   for (const names of [c => [TEAMS[c].nick], c => TEAMS[c].also.concat([c]), c => [TEAMS[c].city]]) {
@@ -26,6 +28,27 @@ function teamIn(words, two) {
     if (hit.length === 1) return hit[0];
   }
   return null;
+}
+// College basketball and football (Max, 12-9, a CBB card with no other books' prices under its legs: "still dont see
+// FV from pikkit"; "fix"): no key lists every college team, so a game's two teams are named as Novig names them
+// ("Utah State", "BYU"), with their full names where the row has them (team_names). Words are compared loosely:
+// "State" and "St" alike, "Saint" and "St" alike, punctuation out.
+const cnorm = s => ' ' + String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(state|saint)\b/g, 'st')
+  .replace(/\s+/g, ' ').trim() + ' ';
+function college(away, home, full) {
+  const t = {};
+  for (const c of [away, home]) t[c] = { names: [...new Set([c].concat(full && full[c] ? [full[c]] : []).map(cnorm).filter(n => n.trim()))] };
+  return t;
+}
+// The team the words name: the one with the longest name in them (so "Kansas St" is Kansas State, not Kansas), or null.
+function collegeIn(words, two, tbl) {
+  const w = cnorm(words);
+  let best = null, len = 0, tie = false;
+  for (const c of (two || Object.keys(tbl)).filter(x => tbl[x])) for (const n of tbl[c].names) {
+    if (!w.includes(n)) continue;
+    if (n.length > len) { best = c; len = n.length; tie = false; } else if (n.length === len && c !== best) tie = true;
+  }
+  return tie ? null : best;
 }
 // A code as the key has it, from any book's own code for the team ("SA" -> "SAS"), or null.
 function code(c) {
@@ -39,7 +62,7 @@ function code(c) {
 // (yes: the pick is the line's Yes side), and the markets it could not read ({ words: picks }), for the probe.
 // A Pikkit market is { display_name, name, outcomes }, its picks { _id, name: over | under | home | away, value,
 // odds, short_display_name }, or rows { value, outcomes: [picks] } (nvPkOutcomes).
-function gamePicks(data, away, home) {
+function gamePicks(data, away, home, tbl) {
   const two = [away, home], out = [], skipped = {}, seen = new Set();
   const skip = (why, n) => { skipped[why] = (skipped[why] || 0) + (n || 1); };
   const one = (o, mname, rowVal) => {
@@ -50,12 +73,12 @@ function gamePicks(data, away, home) {
     if (RE.skip.test(mname)) return skip(mname);
     const h1 = RE.h1.test(mname) ? 'h1' : '';
     const v = o.value != null && Number.isFinite(Number(o.value)) ? Number(o.value) : rowVal != null && Number.isFinite(Number(rowVal)) ? Number(rowVal) : null;
-    const who = teamIn(String(o.short_display_name || '') + ' ' + String(o.display_name || ''), two);
+    const who = teamIn(String(o.short_display_name || '') + ' ' + String(o.display_name || ''), two, tbl);
     const words = (String(o.short_display_name || o.display_name || '') + ' ' + side + ' ' + (v != null ? v : '') + ' · ' + mname).replace(/\s+/g, ' ').trim().slice(0, 90);
     let key = '', yes = true;
     if ((side === 'over' || side === 'under') && v != null && (RE.tt.test(mname) || RE.over.test(mname))) {
       // a team's total names the team in the market's words or the pick's
-      const team = RE.tt.test(mname) ? (teamIn(mname, two) || who) : teamIn(mname, two);
+      const team = RE.tt.test(mname) ? (teamIn(mname, two, tbl) || who) : teamIn(mname, two, tbl);
       if (RE.tt.test(mname) && !team) return skip(mname + ' (no team)');
       if (h1 && team) return skip(mname + ' (a team\'s first half)');
       key = team ? `tt|${team}|${Math.abs(v)}` : `${h1}over||${Math.abs(v)}`;
@@ -90,4 +113,4 @@ function gamePicks(data, away, home) {
   return { picks: out, skipped };
 }
 
-module.exports = { KEY, NICK, teamIn, code, gamePicks };
+module.exports = { KEY, NICK, teamIn, code, gamePicks, college, cnorm };

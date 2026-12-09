@@ -227,7 +227,7 @@ Polymarket, the other exchanges' books taken off their live feeds (made up here)
 
 `node scripts/fv_books_check.js` ends `fv_books_check: 7 checks · PASS`: the logos of the books a leg's fair value came from.
 
-`node scripts/book_prices_check.js` ends `BOOK PRICES CHECKS PASS` (about a minute; a real server, a stand-in Pikkit):
+`node scripts/book_prices_check.js` ends `BOOK PRICES CHECKS PASS`; `node scripts/pk_college_check.js`: `PK COLLEGE CHECKS PASS` (about a minute; a real server, a stand-in Pikkit):
 the other books' prices under a leg are shown and never used. With made-up book prices for a prop, a teammate's
 prop, a game line and a moneyline, every row a board tab and Compare serve is the row served with none, to the
 byte, the note (`L.sharp`) aside; `BOOK_PRICES=0` gives no note. The page line says "other books (not in fair)";

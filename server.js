@@ -931,6 +931,15 @@ function nvNoteOf(got, names, at, flip) {
 }
 function nvLegNote(league, L, row, i) {
   const now = Date.now();
+  if (!L.lk && NV_PK_COLLEGE_STATS.has(L.stat)) {   // a college game line (CBB, CFB): its key from the leg itself, as lineKey.gamePicks names Pikkit's
+    const G = nvPkCollegeGame(league, row);
+    if (!G) return null;
+    const e = NV_PKG.get(G.lg + ':' + G.away + '@' + G.home);
+    if (!e || !e.lines || now - e.at > NV_PKL_OLD) return null;
+    const k = nvPkCollegeKey(G, L);
+    // the page reads an Under's second; a No that is not an Under is read first, so turned round
+    return k ? nvNoteOf(e.lines[k.key], e.names, e.at, k.no !== (nvLegSide(L) === 'under')) : null;
+  }
   if (typeof L.lk === 'string' && L.lk) {   // a game line, by its key: "cover|SAS|8.5", "~n" its No side
     if (nvPkLeague(league) !== 'nba') return null;
     const LK = require('./lineKey'), two = String(row.player || '').split(' @ ').map(x => LK.code(x.trim()) || LK.teamIn(x));
@@ -5774,6 +5783,33 @@ function nvPkMateLast(L, r) {
   return last && !String(r.player || '').split(' + ').some(n => nvLastName(n) === last) ? last : '';
 }
 // The boards whose players' lines the books are read on: NBA and NFL (an NHL "points" is not the NBA's).
+// College basketball and football: their game lines (no players) are read as the NBA's are, by Novig's team names.
+const nvPkCollege = board => { let lg = ''; try { lg = NV_PY_LEAGUE(String(board).split(':')[0]); } catch (_) { /* a board of no league */ } return lg === 'cbb' || lg === 'cfb' ? lg : ''; };
+const NV_PK_COLLEGE_STATS = new Set(['ml', 'cover', 'tot', 'tt']);
+const NV_PK_COLLEGE_GAMES = Math.max(0, Number.isFinite(Number(process.env.PIKKIT_COLLEGE_GAMES)) && process.env.PIKKIT_COLLEGE_GAMES !== '' ? Number(process.env.PIKKIT_COLLEGE_GAMES) : 12);
+const NV_PK_COLLEGE_EV = Number.isFinite(Number(process.env.PIKKIT_COLLEGE_MIN_EV)) && process.env.PIKKIT_COLLEGE_MIN_EV !== '' ? Number(process.env.PIKKIT_COLLEGE_MIN_EV) / 100 : 0;   // in %: 0, a slip at 0% EV or better
+// A college row's game: { lg, away, home, tbl } from its "AWAY @ HOME" (Novig's names), or null.
+function nvPkCollegeGame(board, row) {
+  const lg = nvPkCollege(board), m = lg && row && String(row.player || '').match(/^(.+?) @ (.+)$/);
+  if (!m) return null;
+  const away = m[1].trim(), home = m[2].trim();
+  return { lg, away, home, tbl: LINE_KEY.college(away, home, row.team_names) };
+}
+// A college leg's line key, as lineKey.gamePicks names Pikkit's picks, and whether the leg is its No side; or null.
+function nvPkCollegeKey(G, L) {
+  const ln = Math.abs(Number(L.line)), h1 = L.half ? 'h1' : '';
+  if (!Number.isFinite(ln)) return null;
+  const team = L.team == null ? null : [G.away, G.home].includes(L.team) ? L.team : LINE_KEY.teamIn(L.team, [G.away, G.home], G.tbl);
+  if (L.stat === 'tot') return { key: h1 + 'over||' + ln, no: L.side === 'under' };
+  if (!team) return null;
+  if (L.stat === 'tt') return h1 ? null : { key: 'tt|' + team + '|' + ln, no: L.side === 'under' };
+  if (L.stat === 'cover') {   // "X -7.5": X wins by over 7.5; "X +7.5": the other team not doing so
+    if (!(ln > 0)) return null;
+    return Number(L.line) < 0 ? { key: h1 + 'cover|' + team + '|' + ln, no: false } : { key: h1 + 'cover|' + (team === G.away ? G.home : G.away) + '|' + ln, no: true };
+  }
+  if (L.stat === 'ml') return h1 ? null : { key: 'win|' + G.home + '|0', no: team !== G.home };   // kept once, the home team's
+  return null;
+}
 const nvPkLeague = board => { let lg = ''; try { lg = NV_PY_LEAGUE(String(board).split(':')[0]); } catch (_) { /* a board of no league */ } return lg === 'nba' || lg === 'nfl' ? lg : ''; };
 // Every player a board's prop legs are on, with the lines: [{ lg, name, st, ln, at }] (at: the game's start), a minute
 // at most old. A leg's player is legFair.js's (legPlayer: the slip's own player, by its order or its words); a
@@ -6115,7 +6151,28 @@ function nvPkLinesWarm() {
     const aw = m && LINE_KEY.code(m[1]), hm = m && LINE_KEY.code(m[2]);
     if (aw && hm) games.set(aw + '@' + hm, Number(r.starts) || 0);
   }
-  (async () => { for (const [g, at] of games) { const [a, h] = g.split('@'); await nvPkGameAsk(a, h, at); } })().catch(() => {});
+  // and the college games (CBB, CFB) the boards have a slip on (Max, 12-9: "still dont see FV from pikkit"; "we need to
+  // be smart how we get them, remember?"). There are many more of them than NBA games, so: only the lines the slips are
+  // on (C.want; not the 3 most even of every market), only games with a slip at PIKKIT_COLLEGE_MIN_EV or better, the
+  // best slip's EV first, PIKKIT_COLLEGE_GAMES (8) a round, after the NBA's; one read fresh (NV_PKL_TTL) is not counted.
+  const cgames = new Map(), cstarts = new Map();
+  for (const [bk, B] of NV_BOARDS) if (nvPkCollege(bk)) for (const r of (B.rows || new Map()).values()) {
+    const G = r && Array.isArray(r.legs) && Number(r.ev) >= NV_PK_COLLEGE_EV && nvPkCollegeGame(bk, r);
+    if (!G) continue;
+    if (Number(r.starts) > now) (cstarts.get(G.lg) || cstarts.set(G.lg, []).get(G.lg)).push(Number(r.starts));
+    const k = G.lg + ':' + G.away + '@' + G.home, g = cgames.get(k) || (cgames.set(k, { G, at: Number(r.starts) || 0, ev: -1, want: new Set() }), cgames.get(k));
+    for (const L of r.legs) { const lk = L && !L.lk && NV_PK_COLLEGE_STATS.has(L.stat) && nvPkCollegeKey(G, L); if (lk) g.want.add(lk.key); }
+    g.ev = Math.max(g.ev, Number(r.ev));
+  }
+  const cend = new Map([...cstarts].map(([lg, st]) => [lg, PK_WINDOW.until(lg, st, now)]));
+  const cwant = [...cgames.entries()].filter(([k, g]) => g.want.size && !(g.at && (g.at <= now || g.at > (cend.get(g.G.lg) || 0)))
+    && !(NV_PKG.get(k) && now - (NV_PKG.get(k).tried || NV_PKG.get(k).at) < (NV_PKG.get(k).lines ? NV_PKL_TTL : 10 * 60000)))
+    .sort((a, b) => b[1].ev - a[1].ev).slice(0, NV_PK_COLLEGE_GAMES).map(([, g]) => g);
+  (async () => {
+    for (const [g, at] of games) { const [a, h] = g.split('@'); await nvPkGameAsk(a, h, at); }
+    if (cwant.length) await nvPkCollegeRound(cwant);
+  })().catch(() => {});
+  if (cwant.length) console.log('[pikkit-game] college: reading ' + cwant.length + ' of ' + cgames.size + ' games (' + [...new Set(cwant.map(g => g.want.size))].join('/') + ' lines a game)');
   let n = 0;
   for (const q of plan) if (nvPkLinesAsk(q)) n++;
   if (n) nvLbRun(nvLbGet('owner'), nvPkLinesRun);
@@ -6140,26 +6197,29 @@ const NV_PKG_RUN = new Map();   // 'AWAY@HOME' -> the read under way
 // kept beside the players' (pikkit_game_lines.json: each game's lines, names and when), so a redeploy doesn't wipe them
 const NV_PKG_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_game_lines.json') : null;
 try { if (NV_PKG_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKG_FILE, 'utf8')))) if (v && v.lines && Date.now() - v.at < NV_PKL_OLD) NV_PKG.set(k, v); } catch (_) { /* none kept yet */ }
-async function nvPkGameRead(away, home, starts, fresh) {   // fresh: the list of markets read now (the probe, or a kept pick not priced)
-  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkGameRead(away, home, starts, fresh));   // the boards' Pikkit prices: the owner's session
+// C: a college game (nvPkCollegeGame): { lg: 'cbb' | 'cfb', tbl: its two teams (lineKey.college) }; its teams are Novig's names, not NBA codes.
+async function nvPkGameRead(away, home, starts, fresh, C) {   // fresh: the list of markets read now (the probe, or a kept pick not priced)
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkGameRead(away, home, starts, fresh, C));   // the boards' Pikkit prices: the owner's session
   const sid = nvLb().pikkit.sid, region = NV_PK_REGION || nvLb().pikkit.region || '';
   const when = e => { for (const k of ['start_time', 'starts_at', 'commence_time', 'start', 'date', 'scheduled', 'game_time', 'start_date']) { const v = e && e[k]; const ms = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); if (Number.isFinite(ms)) return ms; } return null; };
   const notes = [];
   // the game's Pikkit id, kept for the day (pikkit_ids.json): a re-read does not search for it again
-  const gk = away + '@' + home, kev = NV_PK_EVENT.get(gk);
+  const gk = (C ? C.lg + ':' : '') + away + '@' + home, kev = NV_PK_EVENT.get(gk);
   let event = kev && Date.now() - kev.at < 18 * 3600e3 && (!starts || !kev.starts || Math.abs(kev.starts - starts) < 6 * 3600e3) ? kev.event : null;
   if (event) notes.push('the game\'s id kept from an earlier read');
   for (const t of [home, away]) {
     if (event) break;
-    const q = NV_NBA_NICK[t] || t;
+    const q = C ? t : NV_NBA_NICK[t] || t;
     const ev = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
     if (ev && (ev.status === 401 || ev.status === 403)) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
     const list = ev && ev.status === 200 ? (Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results)) : null;
     const hits = Array.isArray(list) ? list.filter(e => e && e._id) : [];
     // the game: its start within 6 hours of Novig's and, where its answer names them, both teams
-    const both = e => { const w = JSON.stringify(e).toLowerCase(); return w.includes(NV_NBA_NICK[away]) && w.includes(NV_NBA_NICK[home]); };
+    const both = C ? e => { const w = LINE_KEY.cnorm(JSON.stringify(e)); return [away, home].every(c => C.tbl[c].names.some(n => w.includes(n))); }
+      : e => { const w = JSON.stringify(e).toLowerCase(); return w.includes(NV_NBA_NICK[away]) && w.includes(NV_NBA_NICK[home]); };
     const near = e => starts && when(e) && Math.abs(when(e) - starts) < 6 * 3600 * 1000;
-    const pick = hits.find(e => near(e) && both(e)) || hits.find(near) || null;
+    // a college team's name is searched among many schools and sports: the game must name both teams, or be the only one near the start
+    const pick = hits.find(e => near(e) && both(e)) || (C ? (hits.filter(near).length === 1 ? hits.find(near) : null) : hits.find(near)) || null;
     notes.push('search "' + q + '": ' + (ev ? ev.status : 'no answer') + ', ' + hits.length + ' games' + (pick ? ', took ' + pick._id : '') + (hits.length && !pick ? ' (' + nvPkShape(hits[0]).slice(0, 200) + ')' : ''));
     if (pick) event = String(pick._id);
   }
@@ -6169,7 +6229,7 @@ async function nvPkGameRead(away, home, starts, fresh) {   // fresh: the list of
   if (e.status !== 200) { NV_PK_EVENT.delete(gk); return { why: 'Pikkit\'s odds on the game answered ' + e.status, event, notes }; }
   if (!usedKept) { NV_PKG_ODDS.set(gk, { at: Date.now(), event, data: e.data }); if (!kev || kev.event !== event) NV_PK_EVENT.set(gk, { at: Date.now(), event, starts: starts || 0 }); }
   let lostPick = false;
-  const { picks, skipped } = LINE_KEY.gamePicks(e.data, away, home);
+  const { picks, skipped } = LINE_KEY.gamePicks(e.data, away, home, C && C.tbl);
   notes.push(picks.length + ' game-line picks read' + (picks.length ? '' : ' (' + nvPkShape(e.data).slice(0, 300) + ')'));
   // each line's two sides: Yes and No picks of one key (a moneyline's two teams: each the other's No)
   const byKey = {};
@@ -6187,7 +6247,11 @@ async function nvPkGameRead(away, home, starts, fresh) {   // fresh: the list of
     const a = nvPkOdds(v.y.odds), b = nvPkOdds(v.n.odds), g = k.split('|').slice(0, 2).join('|');
     (groups[g] || (groups[g] = [])).push({ k, v, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 });
   }
-  const picked = Object.values(groups).map(g => g.sort((x, y) => x.gap - y.gap).slice(0, g[0] && g[0].k.startsWith('win|') ? 1 : NV_PKG_LINES));
+  // a college game: only the lines its slips are on (C.want), each market's lines asked together
+  const picked = C && C.want ? Object.values(groups).map(g => g.filter(x => C.want.has(x.k))).filter(g => g.length)
+    : Object.values(groups).map(g => g.sort((x, y) => x.gap - y.gap).slice(0, g[0] && g[0].k.startsWith('win|') ? 1 : NV_PKG_LINES));
+  if (C && C.want && !picked.length) notes.push('none of the slips\' ' + C.want.size + ' lines is on Pikkit\'s list');
+  if (C && C.collect) return { collect: picked.flat().map(x => ({ k: x.k, y: x.v.y.id, n: x.v.n.id })), event, notes, usedKept };   // priced by nvPkCollegeRound, across games
   const lines = {}, names = {};
   const deep = Math.max(0, ...picked.map(x => x.length));
   for (let j = 0; j < deep; j++) {
@@ -6219,7 +6283,7 @@ async function nvPkGameRead(away, home, starts, fresh) {   // fresh: the list of
     }
   }
   // a kept list of markets with a pick the slip did not price: the list is read again, once
-  if (lostPick && usedKept) { NV_PKG_ODDS.delete(gk); return nvPkGameRead(away, home, starts, true); }
+  if (lostPick && usedKept) { NV_PKG_ODDS.delete(gk); return nvPkGameRead(away, home, starts, true, C); }
   for (const k of Object.keys(lines)) {   // one side alone is no two-way price
     for (const b of Object.keys(lines[k])) if (!(lines[k][b][0] > 0 && lines[k][b][1] > 0)) delete lines[k][b];
     if (!Object.keys(lines[k]).length) delete lines[k];
@@ -6228,13 +6292,15 @@ async function nvPkGameRead(away, home, starts, fresh) {   // fresh: the list of
   return { lines, names, event, notes, picks: picks.map(p => p.words).slice(0, 200), skipped };
 }
 const NV_PKG_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_GAME_LINES) || 3));   // lines of each market asked, the most even first
-function nvPkGameAsk(away, home, starts) {
-  const k = away + '@' + home, had = NV_PKG.get(k);
+function nvPkGameAsk(away, home, starts, C) {
+  const k = (C ? C.lg + ':' : '') + away + '@' + home, had = NV_PKG.get(k);
   if (!NV_BOOK_PRICES) return Promise.resolve(had || null);
   if (had && Date.now() - (had.tried || had.at) < (had.lines ? NV_PKL_TTL : 10 * 60000)) return Promise.resolve(had);
   if (NV_PKG_RUN.has(k)) return NV_PKG_RUN.get(k);
   if (!nvLb().pikkit || (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid)) return Promise.resolve(had || null);
-  const run = NV_PK_ALS.run('bg', () => nvPkGameRead(away, home, starts)).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })).then(r => {
+  const run = NV_PK_ALS.run('bg', () => nvPkGameRead(away, home, starts, false, C)).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })).then(r => {
+    // a college game reads only its slips' lines: the lines read before stay beside them (not past NV_PKL_OLD)
+    if (C && r.lines && had && had.lines && Date.now() - had.at < NV_PKL_OLD) r = Object.assign({}, r, { lines: Object.assign({}, had.lines, r.lines), names: Object.assign({}, had.names, r.names) });
     NV_PKG.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now(), notes: r.notes }));
     const n = Object.keys(r.lines || {}).length, bks = new Set(Object.values(r.lines || {}).flatMap(o => Object.keys(o).map(b => (r.names || {})[b] || b)));
     console.log('[pikkit-game] ' + k + ': ' + (n ? n + ' lines, ' + [...bks].join(' ') : 'no book prices' + (r.why ? ' (' + r.why + ')' : '')) + (r.notes ? ' · ' + r.notes.join(' · ').slice(0, 400) : ''));
@@ -6246,11 +6312,107 @@ function nvPkGameAsk(away, home, starts) {
   NV_PKG_RUN.set(k, run);
   return run;
 }
+// The college games of a round, priced together (Max, 12-9: "you can do mutiple ask at a time i thought? just cant do
+// same game"). Each game's list of markets is read as a game's is (nvPkGameRead: its id kept for the day, its list for
+// an hour), then every game's picks go in shared bet slips: one pick a game in a slip, PIKKIT_COLLEGE_SLIP (10) games a
+// slip, the slip's picks all Yes sides or all No sides. So a round of 8 games with 2 lines each is 4 slips, not 16.
+// A pick Pikkit leaves out of a shared slip (or a slip it refuses) is asked again in a slip of its own game alone, and
+// the log says so once a round. Pikkit's `straight` entry of each pick is its price; never the slip's parlay price.
+const NV_PK_COLLEGE_SLIP = Math.max(1, Math.min(30, Number(process.env.PIKKIT_COLLEGE_SLIP) || 10));
+let NV_PKC_RUN = false;
+function nvPkStraight(bs, ids) {   // a /betslip answer: id -> [{ key, label, x }] of each sportsbook with a price on it
+  const out = new Map(), straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
+  straight.forEach((st, i) => {
+    const own = st && [st.outcome_id, st.parent_outcome_id, st.outcome && st.outcome._id, st.temp_data && st.temp_data.outcome_id].find(v => v != null && ids.includes(String(v)));
+    const id = String(own != null ? own : ids[i]);
+    if (!ids.includes(id) || !Array.isArray(st.options)) return;
+    const got = [];
+    for (const o of st.options) {
+      const nmx = o.institution_name || o.name || (nvLb().pikkit.books || {})[o.institution_id];
+      const bk = nvPkBook(nmx), x = nvPkOdds(o.odds);
+      const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
+      if (nmx && bk && bk.key && !moved && !o.suspended && x > 1) got.push({ key: bk.key, label: bk.label, x });
+    }
+    out.set(id, got);
+  });
+  return out;
+}
+async function nvPkCollegeRound(list) {
+  if (NV_PKC_RUN || !nvLb().pikkit) return;
+  NV_PKC_RUN = true;
+  try {
+    await NV_PK_ALS.run('bg', async () => {
+      if (!nvLb().owner) await new Promise(ok => nvLbRun(nvLbGet('owner'), ok));
+      const sid = nvLb().pikkit.sid, region = NV_PK_REGION || nvLb().pikkit.region || '';
+      const gs = [];
+      for (const g of list) {   // each game's list of markets (no slip yet)
+        const k = g.G.lg + ':' + g.G.away + '@' + g.G.home;
+        let r;
+        try { r = await nvPkGameRead(g.G.away, g.G.home, g.at, false, Object.assign({}, g.G, { want: g.want, collect: true })); }
+        catch (e) { if (e.code === 401) throw e; r = { why: 'Pikkit could not be reached: ' + e.message }; }
+        gs.push({ k, g, r, lines: {}, names: {}, picks: (r && r.collect || []).flatMap(c => [{ k: c.k, id: c.y, side: 0 }, { k: c.k, id: c.n, side: 1 }]) });
+      }
+      const put = (G, p, got) => { for (const b of got) { const L = G.lines[p.k] || (G.lines[p.k] = {}), pair = L[b.key] || (L[b.key] = [null, null]); pair[p.side] = Math.round(10000 / b.x) / 10000; G.names[b.key] = b.label; } };
+      const ask = async items => {   // items: [{ G, p }], one a game; returns the items Pikkit left out
+        const ids = [...new Set(items.map(it => it.p.id))].sort((a, b) => a.localeCompare(b));
+        const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
+        if (bs.status === 401 || bs.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+        const got = nvPkStraight(bs, ids), lost = [];
+        for (const it of items) { if (got.has(it.p.id)) put(it.G, it.p, got.get(it.p.id)); else lost.push(it); }
+        return { lost, status: bs.status };
+      };
+      // slot j: every game's j-th pick (one a game); the Yes sides of slot j and the No sides never share a slip
+      const deep = Math.max(0, ...gs.map(G => G.picks.length));
+      let lost = [], slips = 0, said = null;
+      for (let j = 0; j < deep; j++) {
+        const slot = gs.filter(G => G.picks[j]).map(G => ({ G, p: G.picks[j] }));
+        for (let i = 0; i < slot.length; i += NV_PK_COLLEGE_SLIP) {
+          const r = await ask(slot.slice(i, i + NV_PK_COLLEGE_SLIP)); slips++;
+          if (r.lost.length && !said) said = 'a slip of ' + Math.min(NV_PK_COLLEGE_SLIP, slot.length - i) + ' games was not priced whole: Pikkit answered ' + r.status + ', ' + r.lost.length + ' picks left out';
+          lost = lost.concat(r.lost);
+        }
+      }
+      // the picks left out: a game's, of one side, in a slip of their own
+      const again = new Map();
+      for (const it of lost) { const kk = it.G.k + '|' + it.p.side; (again.get(kk) || again.set(kk, []).get(kk)).push(it); }
+      for (const items of again.values()) { await ask(items); slips++; }
+      if (said) console.log('[pikkit-game] college: ' + said + '; asked again one game a slip');
+      for (const G of gs) {
+        for (const k of Object.keys(G.lines)) {   // one side alone is no two-way price
+          for (const b of Object.keys(G.lines[k])) if (!(G.lines[k][b][0] > 0 && G.lines[k][b][1] > 0)) delete G.lines[k][b];
+          if (!Object.keys(G.lines[k]).length) delete G.lines[k];
+        }
+        const had = NV_PKG.get(G.k), n = Object.keys(G.lines).length;
+        // only this round's lines were asked: the ones read before stay beside them (not past NV_PKL_OLD)
+        const keep = had && had.lines && Date.now() - had.at < NV_PKL_OLD ? had : null;
+        if (n) NV_PKG.set(G.k, { at: Date.now(), lines: Object.assign({}, keep && keep.lines, G.lines), names: Object.assign({}, keep && keep.names, G.names), event: G.r.event, notes: G.r.notes });
+        else NV_PKG.set(G.k, Object.assign({}, keep || { lines: null }, { at: keep ? keep.at : Date.now(), why: G.r.why || 'no book prices on the slips\' lines', tried: Date.now(), notes: G.r.notes }));
+        if (!n && G.r.usedKept) NV_PKG_ODDS.delete(G.k);   // a kept list that priced nothing: read again next round
+      }
+      const priced = gs.filter(G => Object.keys(G.lines).length);
+      console.log('[pikkit-game] college: ' + priced.length + ' of ' + gs.length + ' games priced in ' + slips + ' slips' + (gs.some(G => G.r.why) ? ' · ' + gs.filter(G => G.r.why).map(G => G.k + ': ' + G.r.why).join(' · ').slice(0, 300) : ''));
+      nvPkLinesSave();
+    });
+  } catch (e) { console.log('[pikkit-game] college round stopped: ' + e.message); }
+  finally { NV_PKC_RUN = false; }
+}
 // GET /api/nba/pikkit-game-probe?game=SAS@DAL[&starts=<ms>]: reads the game from Pikkit now: the game found, every pick
 // as read (its words => its key), each book's two-way price on the lines asked, or why there is nothing.
 app.get('/api/nba/pikkit-game-probe', async (req, res) => {
   if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the boards' Pikkit prices: the owner's session)
   if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  // a college game: ?lg=cbb|cfb&game=Utah State@BYU, the teams as Novig names them (the board row's "AWAY @ HOME")
+  const clg = ['cbb', 'cfb'].includes(req.query.lg) ? req.query.lg : '';
+  if (clg) {
+    const [ca, ch] = String(req.query.game || '').split('@').map(x => x.trim());
+    if (!ca || !ch) return res.status(400).json({ error: 'give ?game=AWAY@HOME as Novig names the teams' });
+    let st = Number(req.query.starts) || 0, row = null;
+    for (const [bk, B] of NV_BOARDS) if (nvPkCollege(bk) === clg) for (const r of (B.rows || new Map()).values()) if (!row && r && r.player === ca + ' @ ' + ch) row = r;
+    if (!st && row) st = Number(row.starts) || 0;
+    const G = nvPkCollegeGame(clg, row || { player: ca + ' @ ' + ch });
+    try { return res.json(Object.assign({ game: ca + ' @ ' + ch, lg: clg, starts: st }, await nvPkGameRead(ca, ch, st, true, G))); }
+    catch (e) { return res.status(502).json({ error: e.message }); }
+  }
   const [away, home] = String(req.query.game || '').split('@').map(x => LINE_KEY.code(x.trim()));
   if (!away || !home) return res.status(400).json({ error: 'give ?game=AWAY@HOME as NBA codes (SAS@DAL)' });
   // its start, from the boards' row of the game where there is one (Pikkit's search lists the teams' next games)

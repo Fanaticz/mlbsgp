@@ -70,8 +70,14 @@ const game = row(`${U(9)},${U(10)},${U(11)},${U(12)}`, 'SAS @ DAL', 'SAS @ DAL',
   leg(12, 'cover', 8.5, 'over', -102, 'DAL +8.5', { lk: 'cover|SAS|8.5~n' })], { kind: 'game' });
 const hockey = row(`${U(13)},${U(14)}`, 'Jalen Duren', 'DET', [leg(13, 'pts', 0.5, 'over', -120, '1+ PTS'), leg(14, 'sog', 2.5, 'over', -110, 'o2.5 SOG')]);
 const soccer = row(`${U(15)},${U(16)}`, 'Arsenal @ Lens', 'Arsenal @ Lens', [leg(15, 'win', 0, 'over', -150, 'Arsenal win', { sharp: true, src: 'pinnacle' }), leg(16, 'tot', 2.5, 'over', 105, 'Over 2.5', { sharp: false })], { kind: 'goals' });
+// college basketball (Max, 12-9: "still dont see FV from pikkit"): no line key on the legs, the teams as Novig names them
+const cbb = row(`${U(17)},${U(18)},${U(19)},${U(20)}`, 'Utah State @ BYU', 'NCAAB', [
+  leg(17, 'tt', 79.5, 'over', -115, 'Utah State team total Over 79.5', { team: 'Utah State', half: false }),
+  leg(18, 'tot', 164.5, 'under', 100, 'Under 164.5', { team: null, half: false }),
+  leg(19, 'cover', 6.5, 'over', -110, 'Utah State +6.5', { team: 'Utah State', half: false }),
+  leg(20, 'ml', 0, 'over', 200, 'Utah State ML', { team: 'Utah State', half: false })]);
 const board = rows => ({ started: now - 400e3, finished: now - 300e3, total: rows.length, done: rows.length, rows });
-const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey]), 'soccer:0': board([soccer]) };
+const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb]) };
 // the books' prices, as the read-ahead keeps them: [q Over, q Under] with the vig in (a game line: [q Yes, q No])
 const NM = { fd: 'FD', dk: 'DK', pin: 'Pinny', kalshi: 'Kalshi' };
 const LINES = {
@@ -81,7 +87,8 @@ const LINES = {
   'patrickmahomes': { at: now - 60000, names: NM, lines: { cmp: { 21.5: { dk: [0.55, 0.5] } } } },
   'cadecunningham': { at: now - 50 * 60000, names: NM, lines: { pts: { 24.5: { fd: [0.5, 0.55] } } } },   // read 50 minutes ago: too old to show
 };
-const GAMES = { 'SAS@DAL': { at: now - 2 * 60000, names: NM, lines: { 'tt|DAL|108.5': { fd: [0.53, 0.51] }, 'win|DAL|0': { fd: [0.27, 0.76], dk: [0.28, 0.75] }, 'over||224.5': { pin: [0.5, 0.525] }, 'cover|SAS|8.5': { fd: [0.52, 0.52] } } } };
+const GAMES = { 'SAS@DAL': { at: now - 2 * 60000, names: NM, lines: { 'tt|DAL|108.5': { fd: [0.53, 0.51] }, 'win|DAL|0': { fd: [0.27, 0.76], dk: [0.28, 0.75] }, 'over||224.5': { pin: [0.5, 0.525] }, 'cover|SAS|8.5': { fd: [0.52, 0.52] } } },
+  'cbb:Utah State@BYU': { at: now - 2 * 60000, names: NM, lines: { 'tt|Utah State|79.5': { fd: [0.55, 0.5] }, 'over||164.5': { dk: [0.47, 0.57] }, 'cover|BYU|6.5': { fd: [0.56, 0.48] }, 'win|BYU|0': { fd: [0.74, 0.3] } } } };
 
 // ---- a stand-in Pikkit, for 6: one settled bet for the sync, and any other ask counted by session (a read-ahead's)
 const hex24 = (t, n) => Math.floor(t / 1000).toString(16).padStart(8, '0') + crypto.createHash('md5').update(String(n)).digest('hex').slice(0, 16);
@@ -149,8 +156,8 @@ const stop = p => { if (p) { p.kill('SIGKILL'); fs.rmSync(p.dir, { recursive: tr
 // every row a board tab and Compare serve, by where it was served
 async function served(p) {
   const out = {};
-  for (const lg of ['nba', 'kalshinba', 'nfl', 'nbateam', 'nhl', 'soccer']) { const r = await call(p, 'GET', '/api/nba/novig-scan?league=' + lg); for (const x of r.j.rows || []) out[lg + '|' + x.key] = x; }
-  for (const sp of ['nba', 'nfl']) { const r = await call(p, 'GET', '/api/nba/best?sport=' + sp); for (const x of r.j.rows || []) out['best-' + sp + '|' + x.board + '|' + x.key] = x; }
+  for (const lg of ['nba', 'kalshinba', 'nfl', 'nbateam', 'nhl', 'soccer', 'cbb']) { const r = await call(p, 'GET', '/api/nba/novig-scan?league=' + lg); for (const x of r.j.rows || []) out[lg + '|' + x.key] = x; }
+  for (const sp of ['nba', 'nfl', 'cbb']) { const r = await call(p, 'GET', '/api/nba/best?sport=' + sp); for (const x of r.j.rows || []) out['best-' + sp + '|' + x.board + '|' + x.key] = x; }
   return out;
 }
 const bare = rows => JSON.stringify(Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, Object.assign({}, r, { legs: (r.legs || []).map(L => { const o = Object.assign({}, L); if (o.sharp && typeof o.sharp === 'object') delete o.sharp; return o; }) })])));
@@ -224,6 +231,11 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     ok(gl[1] && gl[1].fv.fd[0] > 0.7 && gl[1].fv.fd[1] < 0.3 && gl[1].fv.dk && gl[1].books.fd[0] < 0, `the away team's moneyline is the home line's No: SAS first (${gl[1] && gl[1].fv.fd})`);
     ok(gl[2] && gl[2].fv.pin[1] > gl[2].fv.pin[0] && gl[2].books.pin.join() === '-100,-111', `an Under: the Over first, the Under second, as the page reads it (${gl[2] && gl[2].books.pin})`);
     ok(gl[3] && gl[3].fv.fd && near4(gl[3].fv.fd[0], gl[3].fv.fd[1]), '"DAL +8.5": the No of "SAS -8.5"');
+    const cb = a['cbb|' + cbb.key], cl = cb ? cb.legs.map(L => L.sharp) : [];
+    ok(cl[0] && cl[0].fv.fd[0] > cl[0].fv.fd[1] && cl[0].books.fd.join() === '-122,-100', `CBB: a team total by Novig's team name, the Over first (${cl[0] && cl[0].books.fd})`);
+    ok(cl[1] && cl[1].fv.dk[1] > cl[1].fv.dk[0] && cl[1].books.dk.join() === '113,-133', `CBB: an Under, the Over first and the Under second as the page reads it (${cl[1] && cl[1].books.dk})`);
+    ok(cl[2] && cl[2].fv.fd[0] < cl[2].fv.fd[1] && cl[2].books.fd.join() === '108,-127', `CBB: "Utah State +6.5" is the No of "BYU -6.5", turned round to read first (${cl[2] && cl[2].books.fd})`);
+    ok(cl[3] && cl[3].fv.fd[0] < 0.3 && cl[3].books.fd.join() === '233,-285', `CBB: the away team's moneyline off the home team's line (${cl[3] && cl[3].books.fd})`);
     ok(notes({ x: a['nhl|' + hockey.key] }) === 0, 'an NHL "points" on a player of the same name: no NBA books under it');
     const so = a['soccer|' + soccer.key];
     ok(so && so.legs[0].sharp === true && so.legs[1].sharp === false, 'soccer: sharp true / false is Pinnacle\'s mark, left as it is');
