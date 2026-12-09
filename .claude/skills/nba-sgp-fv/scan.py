@@ -2364,7 +2364,7 @@ def cfb_fit(points, default_sd):
 CURVE_SD_CBB = ((0.0, 11.0), (12.0, 11.0), (17.0, 11.6), (25.0, 12.2), (35.0, 15.0))   # (|spread|, margin sd), between: a straight line
 CURVE_TOT_SD_CBB = 16.0
 CURVE_MAX = 8.0     # a rung more than this many points from Novig's nearest tight line is not priced off it
-CURVE_RANK = 0.02   # pick ranks a curve leg as if its book were this much wider: a line both list wins a near tie
+CURVE_RANK = 0.01   # pick ranks a curve leg as if its book were this much wider: a line both list wins a near tie
 
 
 def curve_sd(league, stat, spread):
@@ -2400,7 +2400,10 @@ def curve_legs(legs, lines, league, spread, max_spread):
     for L in legs:
         if L["stat"] in ("cover", "tot") and not L["half"] and not L.get("sharp") and L["width"] <= max_spread + 1e-9:
             groups.setdefault((L["stat"], L["team"], L["side"]), []).append(L)
-    have = {(L["stat"], L["team"], L["side"], L["line"]) for L in legs}
+    # a line Novig lists with a wide book is no line to pick (pick holds a leg to --max-spread): the rung is moved
+    # there along the curve too (12-9: Marquette -30.5, Kalshi's main line, was on Novig with a wide book, so neither
+    # Novig's leg nor a curve leg could be picked, and the slip went to -35.5)
+    have = {(L["stat"], L["team"], L["side"], L["line"]) for L in legs if L.get("sharp") or L["width"] <= max_spread + 1e-9}
     for (stat, team, side), g in groups.items():
         sd = curve_sd(league, stat, spread)
         for x in sorted(set(lines(stat, team) or ())):

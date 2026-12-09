@@ -13,7 +13,7 @@ was not made.
 - `scan.curve_legs`: on a Kalshi college board, each Kalshi full-game spread or total rung that Novig doesn't list
   becomes a leg, priced off Novig's nearest tight line on the same side (its fair value as now, with the exchanges'
   books the pass read on it), moved along a normal curve of the margin or the total (`curve_p`). Not more than
-  `CURVE_MAX` (8) points from that line. `pick` ranks a curve leg as if its book were `CURVE_RANK` (2c) wider, so a
+  `CURVE_MAX` (8) points from that line. `pick` ranks a curve leg as if its book were `CURVE_RANK` (1c) wider, so a
   line both list wins a near tie. A leg on a line both list is priced exactly as before.
 - The sd's (`curve_sd`), from 18,948 CBB games in `public/data/cbb_game_lines.json` against their closing lines:
   the margin's 11.0 to a 15-point spread, 11.6 at 17, 12.2 at 25, 15.0 at 35 and past (`CURVE_SD_CBB`, a straight
@@ -29,6 +29,10 @@ was not made.
 - `public/nba_scan.html`: the * on a curve row says "A leg on a Kalshi line Novig doesn't list: priced off Novig's
   nearest line, moved along a normal curve of the margin or total."
 - Polymarket's and ProphetX's college boards and the Novig board: unchanged.
+- The same evening (Max, 12-9, New Hampshire @ Marquette on Kalshi's CBB tab: "so why does Kalshi not have any Marq
+  combos/slips?", "the main line in the app for them is -30.5"): only -35.5 slips were made. Novig lists -30.5, but
+  with a wide book, and `curve_legs` skipped any rung Novig lists at all, so -30.5 was neither Novig's leg (too wide
+  for `pick`) nor a curve leg. Now a rung is skipped only where Novig's book on it is tight. `CURVE_RANK` 2c to 1c.
 
 Checked: `python3 scripts/kalshi_curve_check.py` (new: the curve's math; the builders' made-up CBB game with
 Kalshi's rungs skipping Novig's main lines on Kalshi's board, 12 of 15 slips on curve legs, each within 3 cents of

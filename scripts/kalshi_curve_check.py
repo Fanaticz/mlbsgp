@@ -80,6 +80,14 @@ def main():
           and scan.curve_sd("cbb", "tot", 30) == 16.0 and scan.curve_sd("cfb", "cover", 3) == scan.LINE_BOARDS["cfb"]["sd"][0],
           "the sd's: CBB's margin by the size of spread, its total 16, CFB the board's own")
 
+    # a rung Novig lists with a wide book (12-9, Marquette -30.5): moved there off Novig's nearest tight line
+    mk = lambda line, p, w, i: {"id": i, "stat": "cover", "team": "Marquette", "side": "over", "half": False, "line": line,  # noqa: E731
+                                "p": p, "fair": sgp.american(p), "width": w, "text": f"Marquette {line:g}"}
+    lg = [mk(-30.5, 0.60, 0.12, "w305"), mk(-32.5, 0.50, 0.02, "t325"), mk(-35.5, 0.42, 0.02, "t355")]
+    got = scan.curve_legs(lg, lambda st, t: [-30.5, -35.5] if st == "cover" else [], "cbb", -32.5, 0.05)
+    check([(L["line"], L["curve"]["nv"]) for L in got] == [(-30.5, "t325")],
+          f"Novig's wide -30.5 is moved off its tight -32.5; its tight -35.5 is not: {[(L['line'], L['curve']['nv']) for L in got]}")
+
     base, wide, poly = run("kalshi", False), run("kalshi", True), run("polymarket", True)
     curve = [c for c in wide if any(L.get("curve") for L in c["legs"])]
     check(not any(L.get("curve") for c in base for L in c["legs"]), f"no curve leg where Kalshi lists only Novig's lines ({len(base)} slips)")
