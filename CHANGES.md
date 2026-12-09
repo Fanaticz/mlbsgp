@@ -1,5 +1,66 @@
 # Changes
 
+## 2026-12-09 session (one fair-value rule for a prop and a game line; Pinnacle and the sportsbooks out of everything but soccer)
+
+(Max, 12-9, told Pinnacle still priced CBB team totals and first halves, was in the props' blend, and that a game line
+and a prop were priced by two rules: "The FV should be the same way. Everywhere should but soccer. Liquidity levels.
+Etc. double check".)
+
+**What the double check found.** Outside soccer a leg's fair value had three shapes:
+1. A prop: Novig's, Kalshi's and Polymarket's books weighed by size over width (`scan.two_books`), then blended
+   60 / 40 with the sportsbooks (Pikkit's books and Pinnacle, `sharp.py`) on NBA and NFL.
+2. A game line: the tightest of the three books, averaged with any within a cent of its width (`book_util.line_fair`,
+   12-8). No size. (NBA's was also blended with the sportsbooks until this morning's entry below.)
+3. A CBB team total or first half on Novig's board (and the Kalshi, Polymarket and ProphetX CBB boards built from it):
+   Pinnacle's no-vig price, Novig's own book never used.
+
+**Now one rule** (`book_util.depth_fair`, new): each of Novig's, Kalshi's and Polymarket's books that is tight (Novig
+inside 4c, the others inside 5c), devigged worst case, weighed by what is on its thinner side (to 500) over its width.
+An exchange book with under 500 on it, or of no known size, is left out where Novig's or a deep exchange book prices
+the leg; thin books alone: the tightest, held inside Novig's bid and ask where Novig has them. Novig's size not known:
+counted in full. It is `two_books`' rule to the digit, moved to one place; `two_books` and `line_fair` both call it.
+ProphetX's book never prices a leg, as before.
+
+- `book_util.py`: `depth_fair`, `EXCHANGES`, `THIN`, `DEPTH`; `line_fair` takes `(name, bid, ask, size)` and calls
+  it (`LINE_NEAR` is gone). `scan.two_books` builds its books and calls it.
+- Size carried to every place a line is priced: Novig's (`scan.two_way` "qty", `nv_side`, `game_lines.novig_nv`),
+  Kalshi's (`scan_kalshi.msize` on `nfl_game_rows` and `kalshi_q1_rows`; `line_books(size=)` from `kalshi_now` on the
+  refresh and Bet), Polymarket's (`scan_polymarket._row` off its book; `game_lines._firm`; its refresh), the feeds'
+  on the one-minute refresh (`leg_refresh.price_line`), `builds.line_price` and `q1_price`, ProphetX's rows that carry
+  Polymarket's book (`px_q1_rows`).
+- `sharp.py`: the sportsbooks' blend is off unless `SHARP_BLEND=1` (it was on unless 0). Props on every board are the
+  exchanges alone. The legs' "books -128 (FD, Pinny)" note goes with it.
+- `scan.py` `cfb_candidates`: Pinnacle is not read for CBB. A team total or first half is Novig's own book where it
+  is inside `--max-spread`, as CFB's. The CBB shapes are all still built (`LINE_BOARDS["cbb"]["pin"]` now only means
+  that).
+
+**What moves** (the builders snapshot, 47 runs on the made-up slate; `golden.json` rewritten with `--update`): no
+build is emptied. `novig:cbb` 69 slips to 64 (five team-total slips on Novig books too wide, that Pinnacle priced).
+The NBA game-line boards: 224 to 252 slips a board with a joint moved, 0.04 points of chance on average, 0.14 at most.
+NFL quarters and halves: 0.3 on average, 0.53 at most (two books 1c and 4c wide are now both counted, 4 to 1; it was
+the 1c alone). Polymarket's NFL line boards swap 4 to 10 slips for the same build on another line (the line nearest
+even changed). NBA and NFL props are the same in the snapshot (it always ran with the blend off); live, a prop loses
+the sportsbooks' 40%.
+
+**Not changed, for Max:** tennis. Its legs are Pinnacle's no-vig price and its model is fitted to Pinnacle's lines
+(`novig-tennis-scan/tennis.py`); only Novig lists the markets, so the same rule there is Novig's own book alone and a
+model fitted to it. Soccer is as it was. `docs/live_books_plan.md` still describes the old line rule.
+
+**Checked:** `py_compile`, `scope_check`, `builders_snapshot_check` (after `--update`), `scanner_main_check` (77
+cases), `leg_fair_check.py` (96; section 6 rewritten for the rule, and a prop and a line on the same three books
+giving one number), `line_key_check.py`, `nfl_q1_check` (fixtures given 500 a book; 1c and 4c now 4 to 1),
+`leg_refresh_check` (an NBA line off three books by depth), `nba_q1_check`, `px_builds_check`, `nfl_versus_check`,
+`cbb_lines_check`, `nhl_saves_check`, `nhl_tonight_check`, `soccer_goals_check`, `requote_price_only_check`,
+`poly_held_check`, `nba_unders_check`, `nba_astpts_check`, `nba_feed_check`, `rules_check`, `slip_rank_check`,
+`book_lists_check`, `px_list_check`, `px_partner_check`, `kalshi_live_check`, `poly_live_check`,
+`kalshi_shard_check`, `books_busy_check`, `books_ladder_check`, `books_cache_check`, `scan_hold_check`,
+`bet_poll_check`, `novig_gate_check`, `novig_live_check`, `nba_builds.py --check`; `leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_e2e.js`, `nfl_compare_e2e.js`, `soccer_compare_e2e.js`.
+`poly_week_check` fails one check ("module 'scan_prophetx' has no attribute 'STAKE'") with and without this change.
+**Not checked:** a live pass on any book. Whether every live Kalshi and Polymarket line market gives a size (one that
+does not is thin, and left out beside a tight Novig book); how many live CBB team-total and first-half slips are left
+on Novig's own books; whether `SHARP_BLEND` is set on Railway (1 there would keep the blend on).
+
 ## 2026-12-09 session (NBA game lines: the exchanges alone, no Pinnacle or sportsbooks)
 
 (Max, 12-9, Compare's "Over 53.5 1Q · Over 111.5 1H" slips on Kalshi: "The 2 lines should always use poly and Kalshi

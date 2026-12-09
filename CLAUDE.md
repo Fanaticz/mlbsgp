@@ -11,8 +11,10 @@ book or exchange pays: Novig, Kalshi, Polymarket US and ProphetX. (MLB and Draft
 group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account history, a Postgres copy).
 
 Fair value is the same idea everywhere:
-- each leg's fair chance comes from a sharp, two-way market, devigged worst case. Novig's own book is the
-  usual source, with Pinnacle, Kalshi or a pasted Vulture/book price where that fits.
+- each leg's fair chance comes from the exchanges' own two-way books on it, devigged worst case: Novig's, Kalshi's
+  and Polymarket's, each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
+  prop and a game line, 12-9). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
+  (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
 - a correlation r comes from game logs. It is shrunk toward a league or role prior.
 - the legs are joined with a Gaussian copula.
 - EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly with **$250 units** on every board.

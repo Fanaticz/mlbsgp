@@ -173,42 +173,103 @@ def is_line(L):
 # quarters (builds.q1_price). The one kept is the rule the one-minute refresh already put on every NBA and NFL line
 # (leg_refresh.price_line), so a leg reads the same on the pass as a minute later.
 LINE_BOOKS = ("novig", "kalshi", "polymarket")   # the books whose own book on a line prices it; ProphetX's never does (as on a prop)
-LINE_NEAR = 0.01   # books within a cent of the tightest in width are averaged with it
+EXCHANGES = ("kalshi", "polymarket")   # the exchanges beside Novig, in the order their books are summed (the same sum on every board)
+THIN = 500     # an exchange book with under this on its thinner side (or not known) is thin
+DEPTH = 500.0  # what is bid on a book's thinner side for it to count in full; under it, in proportion
+
+
+def depth_fair(nv, ex, hold=None, thin_size=THIN):
+    """(fair of the leg, fair of its other side, width, src, [names of the books counted]): the one fair value of a
+    leg from the exchanges' books on it, a prop's or a game line's (Max, 12-9: "The FV should be the same way.
+    Everywhere should but soccer. Liquidity levels. Etc."; until then a prop was this rule, scan.two_books, and a
+    game line the tightest book averaged with any within a cent, line_fair). None with no book.
+
+    nv: Novig's book where it is tight, (width, fair, fair of the other side, size on its thinner side or None: not
+    known, counted in full), else None. ex: the exchanges' books that are tight, [(width, fair, other side, name,
+    size)], each exchange once. hold: Novig's (bid, ask) on the leg at any width, or None.
+
+    A thin exchange book (size under thin_size, or not known) is left out where Novig's or a deep exchange's book
+    prices the leg; thin books alone: the tightest. The books that count are averaged by weight, each book's weight
+    being its size (to DEPTH) over its width. src names a book with over 0.8 of the weight ("novig" where the
+    exchanges have under 0.2), else "both"; the width is that book's, or the widest of those averaged. A thin
+    exchange book pricing the leg alone is held inside Novig's bid and ask (hold) where it has them."""
+    ex = sorted(ex, key=lambda e: EXCHANGES.index(e[3]) if e[3] in EXCHANGES else len(EXCHANGES))
+    books = [nv[:3] + ("novig",)] if nv else []
+    if not books and not ex:
+        return None
+    thin = lambda e: e[4] is None or e[4] < thin_size   # noqa: E731
+    deep = [e for e in ex if not thin(e)]
+    ex = deep if books or deep else [min(ex, key=lambda e: e[:3])]
+    allb = books + [e[:4] for e in ex]
+    names = [b[3] for b in allb]
+    if len(allb) >= 2:
+        ws = []
+        if books:
+            nq = nv[3]
+            ws.append((1.0 if nq is None else min(nq, DEPTH) / DEPTH) / max(books[0][0], 0.005))
+        ws += [min(e[4], DEPTH) / DEPTH / max(e[0], 0.005) for e in ex]
+        wn = ws[0] if books else 0.0
+        wx = sum(ws[1:] if books else ws)
+        tot = wn + wx
+        if tot > 0:
+            fo = sum(w * b[1] for w, b in zip(ws, allb)) / tot
+            fu = sum(w * b[2] for w, b in zip(ws, allb)) / tot
+            if books and wx / tot < 0.2:
+                width, src = books[0][0], "novig"
+            else:
+                top = next((i for i, w in enumerate(ws) if w / tot > 0.8 and allb[i][3] != "novig"), None)
+                width, src = (allb[top][0], allb[top][3]) if top is not None else (max(allb)[0], "both")
+            return fo, fu, width, src, names
+    width, fo, fu, src = min(allb)
+    if src != "novig" and thin(next(e for e in ex if e[3] == src)) and hold:
+        # A thin exchange book pricing the leg alone is held inside Novig's own bid and ask there, however wide
+        # (Max, 11-22: Stirtz 15+ points read 0.395 off a Kalshi book 38 / 41 minutes after it opened, Novig's
+        # wider one on 14.5 offering it near 0.29; the slip showed +487, the books +815).
+        bid, ask = hold
+        if ask is not None and 0 < ask < 1:
+            fo, fu = min(fo, ask), max(fu, 1 - ask)
+        if bid is not None and 0 < bid < 1:
+            fo, fu = max(fo, bid), min(fu, 1 - bid)
+    return fo, fu, width, src, [src]
 
 
 def line_fair(books, max_spread, ex_spread, names=None):
     """(fair of the leg, fair of its other side, width, src) of one side of a game line (a spread, total, team total
     or moneyline, a quarter's or half's too), or None where no book is tight on it. Every scanner and the refreshes
-    price a game-line leg here and nowhere else.
+    price a game-line leg here and nowhere else, by the rule a prop is priced by (depth_fair).
 
-    books: [(name, bid, ask)], each book's best bid and ask on the leg's own side (Novig's: the leg's own bid, and 1 -
-    the other side's; an exchange's No: 1 - the Yes ask, 1 - the Yes bid), in any order; None entries are skipped.
-    Each is devigged worst case (sgp.devig_worst), each side its own. Novig's counts inside max_spread, an exchange's
-    inside ex_spread; a book not in LINE_BOOKS (ProphetX) or a second entry of one book doesn't count. The tightest
-    book prices the leg, averaged with every other within LINE_NEAR (a cent) of its width. A book that doesn't list
-    the line is simply not in `books`: one book left is that book's price (Novig's alone on the Novig boards).
-    src: the book's name, or "both" where two or more are averaged; width the widest of those averaged. names, a
-    list, is given the names of the books averaged."""
-    got, seen = [], set()
+    books: [(name, bid, ask) or (name, bid, ask, size)], each book's best bid and ask on the leg's own side (Novig's:
+    the leg's own bid, and 1 - the other side's; an exchange's No: 1 - the Yes ask, 1 - the Yes bid) and what is on
+    the thinner side of the two (None or left out: not known), in any order; None entries are skipped. Each is
+    devigged worst case (sgp.devig_worst), each side its own. Novig's counts inside max_spread, an exchange's inside
+    ex_spread; a book not in LINE_BOOKS (ProphetX) or a second entry of one book doesn't count. A book that doesn't
+    list the line is simply not in `books`: one book left is that book's price (Novig's alone on the Novig boards).
+    src: the book's name, or "both" where two or more share the weight. names, a list, is given the names of the
+    books counted."""
+    nv, ex, hold, seen = None, [], None, set()
     for b in books:
         if not b:
             continue
-        name, bid, ask = b
+        name, bid, ask = b[:3]
+        size = b[3] if len(b) > 3 else None
         if name not in LINE_BOOKS or name in seen or bid is None or ask is None:
             continue
         seen.add(name)
+        if name == "novig":
+            hold = (bid, ask)
         lim = max_spread if name == "novig" else ex_spread
         if 0 < bid < ask < 1 and ask - bid <= lim + 1e-9:
-            got.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name,))
+            f = (ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid))
+            if name == "novig":
+                nv = f + (size,)
+            else:
+                ex.append(f + (name, size))
+    got = depth_fair(nv, ex, hold)
     if not got:
         return None
-    w = min(g[0] for g in got)
-    near = [g for g in got if g[0] - w <= LINE_NEAR + 1e-9]
     if names is not None:
-        names[:] = [g[3] for g in near]
-    if len(near) == 1:
-        return near[0][1], near[0][2], near[0][0], near[0][3]
-    return (sum(g[1] for g in near) / len(near), sum(g[2] for g in near) / len(near), max(g[0] for g in near), "both")
+        names[:] = got[4]
+    return got[:4]
 
 
 def line_no(bid, ask):

@@ -228,14 +228,18 @@ h = legs.get("nhl|nicholas paul|pts|0.5") or {}
 ho, hu = sgp.devig_worst(0.41, 1 - 0.38)
 ok(near(h.get("over"), ho) and near(h.get("under"), hu), f"an NHL skater as Kalshi names him, Novig's Nick Paul ({h})")
 
-# 5. NBA spread: Novig 50 / 47 (3c), Kalshi 50 / 52 (2c), Polymarket 48 / 52 (4c, over a cent wider than the tightest)
+# 5. NBA spread: Novig 50 / 47 (3c), Kalshi 50 / 52 (2c, 2,000 on it), Polymarket 48 / 52 (4c, 3,000). Weighed as a
+# prop is since 12-9 (book_util.depth_fair): each tight book by its size (to 500) over its width. Until then the
+# tightest, averaged with any within a cent of it (Polymarket's left out).
 nv0, nv1 = sgp.devig_worst(1 - 0.47, 1 - 0.50)
 k0, k1 = sgp.devig_worst(0.52, 1 - 0.50)
+p0, p1 = sgp.devig_worst(0.52, 1 - 0.48)
+W3 = lambda a, b, c: (a / 0.03 + b / 0.02 + c / 0.04) / (1 / 0.03 + 1 / 0.02 + 1 / 0.04)   # noqa: E731
 g = legs.get(f"nba|o|{U(1)}") or {}
-ok(near(g.get("x"), (nv0 + k0) / 2), f"an NBA line: Novig's and Kalshi's within a cent averaged, Polymarket's wider left out ({g})")
-ok(fv["src"].get(f"nba|o|{U(1)}") == "kalshi+novig", f"... its sources ({fv['src'].get(f'nba|o|{U(1)}')})")
+ok(near(g.get("x"), W3(nv0, k0, p0)), f"an NBA line: Novig's, Kalshi's and Polymarket's, each by depth over width ({g})")
+ok(fv["src"].get(f"nba|o|{U(1)}") == "kalshi+novig+polymarket", f"... its sources ({fv['src'].get(f'nba|o|{U(1)}')})")
 g2 = legs.get(f"nba|o|{U(2)}") or {}
-ok(near(g2.get("x"), (nv1 + k1) / 2), f"... the other side, a No on Kalshi: each its own fair value ({g2})")
+ok(near(g2.get("x"), (nv1 / 0.03 + k1 / 0.02) / (1 / 0.03 + 1 / 0.02)), f"... the other side, a No on Kalshi (Polymarket not on it): each its own fair value ({g2})")
 ok(set(g) == {"x"}, "a game line is kept as side x")
 
 # 6. CBB

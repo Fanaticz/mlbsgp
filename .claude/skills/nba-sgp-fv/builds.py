@@ -540,7 +540,7 @@ def line_price(r, n, ids, a):
     Yes; 12-5: "I want everything to be the same"), width and src, where a book is tight; and nv, Novig's (Yes id, No
     id) on the line, kept even where its book is too wide to price the leg off (the slip's Novig quote needs every
     leg's id: 12-3, Goff 3+ pass TDs + DET team total Over 31.5 shown as Novig "—" for want of the team total's id)."""
-    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"))], a.max_spread, a.kalshi_spread)
+    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"), r.get("size"))], a.max_spread, a.kalshi_spread)
     r["nv"] = (n and (n[1], n[2])) or ids
     if f:
         r.update(p=f[0], q=min(f[1], 1 - f[0]), width=f[2], src=f[3])
@@ -746,7 +746,7 @@ def q1_price(a, books, mine, other, yes):
     the tighter, the two averaged where their widths are within a cent (Max, 12-7: "can you use the FV of the 2 books
     combined at least?"; 12-8, "One app. One rule": until then the two were averaged at any widths). Novig lists no
     quarters or halves. None where neither book is tight."""
-    f = line_fair([(b, x["bid"], x["ask"]) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))], 0.0, a.kalshi_spread)
+    f = line_fair([(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))], 0.0, a.kalshi_spread)
     if not f:
         return None
     return f[0 if yes else 1], f[2], f[3]

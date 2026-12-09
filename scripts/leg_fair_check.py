@@ -152,8 +152,14 @@ try:
     t = scan.two_way(mt)
     got = scan_kalshi.line_books({"stat": "over", "line": 44.5, "nv": "un"}, 0.40, 0.60, a, {}, yes=False)
     ok(got and abs(got[0] - t["p"][1]) < 1e-12 and got[2] == "novig", "a wide Kalshi book: the Under off Novig's book, its own devig")
+    # (12-9: a line is weighed as a prop is. Kalshi's size not known: thin, left out beside Novig's tight book;
+    # 500 on it: the two by size over width, Novig's 1 contract against Kalshi's 500)
     got = scan_kalshi.line_books({"stat": "over", "line": 44.5, "nv": "un"}, 0.50, 0.52, a, {}, yes=False)
-    ok(got[2] == "both" and abs(got[0] - (t["p"][1] + sgp.devig_worst(0.52, 0.50)[1]) / 2) < 1e-12, "within a cent: the two books' average")
+    ok(got[2] == "novig" and abs(got[0] - t["p"][1]) < 1e-12, "a Kalshi book of no known size beside Novig's tight one: Novig's alone")
+    got = scan_kalshi.line_books({"stat": "over", "line": 44.5, "nv": "un"}, 0.50, 0.52, a, {}, yes=False, size=500)
+    wn, wk = 1 / 500 / 0.03, 1 / 0.02
+    ok(got[2] == "kalshi" and abs(got[0] - (wn * t["p"][1] + wk * sgp.devig_worst(0.52, 0.50)[1]) / (wn + wk)) < 1e-12,
+       "500 on Kalshi's book, 1 on Novig's: the two by size over width")
     # 4e. college: Kalshi's (and Polymarket's) refresh reads Novig's book again; a Pinnacle leg keeps its value
     ca = argparse.Namespace(**dict(vars(a), league="cbb"))
     cc = {"j": sgp.joint(0.3, 0.5, 0.5), "r": 0.3, "fv_at": 1.0,
@@ -531,7 +537,7 @@ finally:
 
 # 6. A game line's fair value: one function every scanner calls (book_util.line_fair; Max, 12-8: "make one. yes",
 #    "One app. One rule"). Each book devigged worst case, each side its own; Novig's inside --max-spread (4c), an
-#    exchange's inside --kalshi-spread (5c); the tightest prices the leg, averaged with any within a cent of it;
+#    exchange's inside --kalshi-spread (5c); weighed by size over width as a prop is (12-9, below);
 #    ProphetX's book never counts. Then each scanner's own way in gives the same number for the same books.
 import book  # noqa: E402
 import book_util  # noqa: E402
@@ -547,23 +553,41 @@ ok(got == (dw(0.50, 0.52)[0], dw(0.50, 0.52)[1], 0.50 - 0.48, "novig"), f"only N
 mk = {"description": "X", "strike": 1.5, "volume": 1, "outcomes": [{"outcomeId": "y", "name": "Over 1.5", "bid": {"price": "0.48"}},
                                                                     {"outcomeId": "n", "name": "Under 1.5", "bid": {"price": "0.50"}}]}
 t = scan.two_way(mk)
-ok(t["p"] == got[:2] and scan.nv_side(t, 0) == NV, "scan.two_way (every Novig board's read of a line) is the same function on Novig's book")
+ok(t["p"] == got[:2] and scan.nv_side(t, 0) == NV + (None,), "scan.two_way (every Novig board's read of a line) is the same function on Novig's book")
 ok(LF([scan.nv_side(t, 1)], 0.04, 0.05)[:2] == got[1::-1], "Novig's other outcome: the same two numbers the other way round")
+# The rule is a prop's since 12-9 (book_util.depth_fair; Max: "The FV should be the same way. Everywhere should but
+# soccer. Liquidity levels. Etc."): each book that is tight, weighed by what is on its thinner side (to 500) over its
+# width; an exchange book under 500, or of no known size, is left out beside Novig's or a deep one.
 got = LF([("novig", 0.45, 0.50), ("kalshi", 0.49, 0.50)], 0.04, 0.05)
 ok(got is not None and got[3] == "kalshi" and got[0] == dw(0.50, 0.51)[0],
-   f"two list it, Novig's 5c (over its 4c): Kalshi's alone ({got})")
-got = LF([("novig", 0.46, 0.50), ("kalshi", 0.49, 0.50)], 0.04, 0.05)
-ok(got[3] == "kalshi" and got[0] == dw(0.50, 0.51)[0], "two list it, 4c and 1c: the tighter (Kalshi's) alone, not their average")
-got = LF([NV, KA], 0.04, 0.05)
-ok(got[3] == "both" and abs(got[0] - (dw(0.50, 0.52)[0] + dw(0.50, 0.53)[0]) / 2) < 1e-15 and abs(got[2] - 0.03) < 1e-12,
-   f"two list it, 2c and 3c: within a cent, averaged; the width the wider ({got})")
+   f"two list it, Novig's 5c (over its 4c): Kalshi's alone, of any size ({got})")
+got = LF([("novig", 0.47, 0.50), ("kalshi", 0.49, 0.50)], 0.04, 0.05)
+ok(got[3] == "novig" and got[0] == dw(0.50, 0.53)[0], "Novig tight, Kalshi's size not known: Kalshi's is thin and left out, however tight")
+got = LF([("novig", 0.47, 0.50), ("kalshi", 0.49, 0.50, 20)], 0.04, 0.05)
+ok(got[3] == "novig" and got[0] == dw(0.50, 0.53)[0], "Novig tight, 20 contracts on Kalshi's: left out")
+W = lambda *bs: sum(w * f for w, f in bs) / sum(w for w, _ in bs)   # noqa: E731
+got = LF([NV, KA + (500,)], 0.04, 0.05)
+ok(got[3] == "both" and abs(got[0] - W((1 / 0.02, dw(0.50, 0.52)[0]), (1 / 0.03, dw(0.50, 0.53)[0]))) < 1e-12 and abs(got[2] - 0.03) < 1e-12,
+   f"Novig 2c and a deep Kalshi 3c: the two by 1 / width; the width the wider ({got})")
+got = LF([NV, KA + (250,)], 0.04, 0.05)
+ok(got[3] == "novig" and got[0] == dw(0.50, 0.52)[0], "250 on Kalshi's (under 500): thin, left out")
+got = LF([NV + (100,), KA + (500,)], 0.04, 0.05)
+ok(abs(got[0] - W((0.2 / 0.02, dw(0.50, 0.52)[0]), (1 / 0.03, dw(0.50, 0.53)[0]))) < 1e-12, "100 on Novig's book: a fifth of its weight")
 names = []
-got = LF([NV, KA, PM, ("polymarket", 0.10, 0.90)], 0.04, 0.05, names)
-want = (dw(0.50, 0.52)[0] + dw(0.50, 0.53)[0] + dw(0.51, 0.51)[0]) / 3
-ok(abs(got[0] - want) < 1e-15 and sorted(names) == ["kalshi", "novig", "polymarket"], f"three list it within a cent: the three averaged ({got}, {names})")
-got = LF([("novig", 0.49, 0.50), KA, PM], 0.04, 0.05, names)
-ok(got[3] == "both" and names == ["novig", "polymarket"] and abs(got[0] - (dw(0.50, 0.51)[0] + dw(0.51, 0.51)[0]) / 2) < 1e-15,
-   f"three list it, 1c, 3c and 2c: the 1c and the 2c averaged, the 3c left out ({names})")
+got = LF([NV, KA + (800,), PM + (1000,), ("polymarket", 0.10, 0.90, 1000)], 0.04, 0.05, names)
+want = W((1 / 0.02, dw(0.50, 0.52)[0]), (1 / 0.03, dw(0.50, 0.53)[0]), (1 / 0.02, dw(0.51, 0.51)[0]))
+ok(abs(got[0] - want) < 1e-12 and sorted(names) == ["kalshi", "novig", "polymarket"], f"three list it, all deep: the three by 1 / width ({got}, {names})")
+got = LF([("novig", 0.49, 0.50), KA + (800,), PM], 0.04, 0.05, names)
+ok(got[3] == "both" and names == ["novig", "kalshi"], f"three list it, Polymarket's size not known: Novig's and Kalshi's ({names})")
+got = LF([KA + (5,), PM + (9,)], 0.04, 0.05, names)
+ok(got[3] == "polymarket" and names == ["polymarket"] and got[0] == dw(0.51, 0.51)[0], "two thin exchange books and no Novig: the tighter alone")
+got = LF([("novig", 0.30, 0.44), ("kalshi", 0.49, 0.50, 5)], 0.04, 0.05)
+ok(got[3] == "kalshi" and got[0] == 0.44, "a thin exchange book alone is held inside Novig's bid and ask, however wide Novig's is")
+# a prop's rule gives the same number for the same books (scan.two_books)
+row = {"fo": dw(0.50, 0.52)[0], "fu": dw(0.50, 0.52)[1], "spread": 0.02, "bid": 0.48, "ask": 0.50, "qty": 100}
+tb = scan.two_books(row, 0.47, 0.50, 0.04, 0.05, 500, more=[("polymarket", 0.49, 0.51, 1000)])
+got = LF([NV + (100,), KA + (500,), PM + (1000,)], 0.04, 0.05)
+ok(tb[3] == got[3] and all(abs(x - y) < 1e-12 for x, y in zip(tb[:3], got[:3])), f"a prop (scan.two_books) and a game line (line_fair) on the same three books: one number ({got[0]:.6f})")
 ok(LF([("prophetx", 0.49, 0.50)], 0.04, 0.05) is None and LF([("prophetx", 0.49, 0.50), NV], 0.04, 0.05)[3] == "novig",
    "ProphetX's book never prices a game line, as on a prop")
 ok(LF([("novig", 0.40, 0.45), ("kalshi", 0.40, 0.46), None], 0.04, 0.05) is None, "no book tight (5c Novig, 6c Kalshi): no fair value")
@@ -571,8 +595,9 @@ y, nn = LF([KA], 0.04, 0.05), LF([("kalshi",) + book_util.line_no(0.47, 0.50)], 
 ok(nn[0] == y[1] and nn[1] == y[0], "a No leg (line_no): the No's own worst-case fair value, not 1 - the Yes")
 
 # each scanner's way in, the same books: the same number
-want = LF([NV, KA], 0.04, 0.05)
-r = {"bid": 0.47, "ask": 0.50}
+KA5, PM5 = KA + (500,), PM + (500,)   # each with 500 on its thinner side: deep, so it counts beside Novig's
+want = LF([NV, KA5], 0.04, 0.05)
+r = {"bid": 0.47, "ask": 0.50, "size": 500}
 builds.line_price(r, (NV, "nv-y", "nv-n"), None, a)
 ok((r["p"], r["width"], r["src"], r["nv"]) == (want[0], want[2], want[3], ("nv-y", "nv-n")) and r["q"] == min(want[1], 1 - want[0]),
    "builds.line_price (nfl_games, nhl_games, nbaline_candidates: Kalshi's, Polymarket's and ProphetX's boards)")
@@ -584,18 +609,18 @@ try:
     ok(r["src"] == "novig" and r["p"] == LF([NV], 0.04, 0.05)[0], "a ProphetX board's own book on the line: not a source (Novig's alone)")
 finally:
     builds.BOOK = was
-q = builds.q1_price(a, ("kalshi", "polymarket"), {"bid": 0.47, "ask": 0.50}, {"bid": 0.49, "ask": 0.51}, True)
-ok(q[0] == LF([KA, PM], 0.04, 0.05)[0] and abs(q[1] - 0.03) < 1e-12 and q[2] == "both", f"builds.q1_price (the NFL quarters and halves): the same function ({q})")
+q = builds.q1_price(a, ("kalshi", "polymarket"), {"bid": 0.47, "ask": 0.50, "size": 500}, {"bid": 0.49, "ask": 0.51, "size": 500}, True)
+ok(q[0] == LF([KA5, PM5], 0.04, 0.05)[0] and abs(q[1] - 0.03) < 1e-12 and q[2] == "both", f"builds.q1_price (the NFL quarters and halves): the same function ({q})")
 nv = {"p": dw(0.50, 0.52), "spread": 0.02, "bid": 0.48, "ask": 0.50}
 cs = game_lines.cands("tt", "DAL", "SAS", 108.5, "over")
-f = game_lines.price(cs, False, nv, {"kalshi": {("tt", "DAL", 108.5): {"bid": 0.47, "ask": 0.50}},
+f = game_lines.price(cs, False, nv, {"kalshi": {("tt", "DAL", 108.5): {"bid": 0.47, "ask": 0.50, "size": 500}},
                                      "prophetx": {("tt", "DAL", 108.5): {"bid": 0.495, "ask": 0.50}}}, {}, None, 0.04)
 ok(f["p"] == want[0] and f["src"] == "novig+kalshi", f"game_lines.price (every book's NBA game lines): the same function, ProphetX's not in it ({f['src']})")
 memo = {("outcomes", "NFL"): {"y": (mk, 0)}}
-lb = scan_kalshi.line_books({"nv": "y"}, 0.47, 0.50, a, memo)
+lb = scan_kalshi.line_books({"nv": "y"}, 0.47, 0.50, a, memo, size=500)
 ok(lb == (want[0], want[2], want[3]), f"scan_kalshi.line_books (Kalshi's and Polymarket's ↻ and Bet): the same function ({lb})")
-lb = scan_kalshi.line_books({"nv": "n"}, 0.50, 0.53, a, {("outcomes", "NFL"): {"n": (mk, 1)}}, yes=False, name="polymarket")
-ok(lb[0] == LF([scan.nv_side(t, 1), ("polymarket", 0.47, 0.50)], 0.04, 0.05)[0], "... a No leg on Polymarket's: the No's own books")
+lb = scan_kalshi.line_books({"nv": "n"}, 0.50, 0.53, a, {("outcomes", "NFL"): {"n": (mk, 1)}}, yes=False, name="polymarket", size=500)
+ok(lb[0] == LF([scan.nv_side(t, 1), ("polymarket", 0.47, 0.50, 500)], 0.04, 0.05)[0], "... a No leg on Polymarket's: the No's own books")
 
 print(f"leg_fair_check.py: {n} checks · PASS")
 

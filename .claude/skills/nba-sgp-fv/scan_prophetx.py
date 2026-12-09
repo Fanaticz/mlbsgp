@@ -798,7 +798,7 @@ def px_q1_rows(a):
             prow = {kal.q1_norm(kind, k): v for k, v in (p.get(kind) or {}).items()}
             for key, r in rows.items():
                 o = prow.get(kal.q1_norm(kind, key))
-                r.update(bid=o["bid"], ask=o["ask"]) if o else r.update(bid=None, ask=None)
+                r.update(bid=o["bid"], ask=o["ask"], size=o.get("size")) if o else r.update(bid=None, ask=None)
         games[code] = g
     return games
 

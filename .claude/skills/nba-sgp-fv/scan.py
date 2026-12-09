@@ -1061,11 +1061,11 @@ def beside(rows, main):
 KALSHI = {"spread": rules.get(None, None, "book_spread"), "size": 500, "props": None, "series": None}   # spread 0.05 (rules.py); series: the Kalshi series read (None: scan_kalshi.SERIES)
 
 
-DEPTH = 500.0   # what is bid on a book's thinner side for it to count in full (two_books); under it, in proportion
+DEPTH = book_util.DEPTH   # what is bid on a book's thinner side for it to count in full (book_util.depth_fair); under it, in proportion
 LAST = {"note": None}   # the sportsbooks' note on the line two_books priced last (sharp.blend), for the leg built from it
 
 
-EXCHANGES = ("kalshi", "polymarket")   # the exchanges whose books price a leg beside Novig's (Max, 12-5)
+EXCHANGES = book_util.EXCHANGES   # the exchanges whose books price a leg beside Novig's (Max, 12-5)
 
 
 def feed_books(sport, who, skip=None):
@@ -1115,57 +1115,21 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     who = (nv or {}).get("who") or who
     if more is None:
         more = feed_books(sport, who, skip=kname)
-    books = []
-    if nv is not None and usable(nv, max_spread):
-        books.append((nv["spread"], nv.get("xo", nv["fo"]), nv.get("xu", nv["fu"]), "novig"))
     ks = KALSHI["spread"] if kalshi_spread is None else kalshi_spread
-    ex, seen = [], set()   # (width, fo, fu, name, size), each exchange once, in EXCHANGES' order (the same sum on every board)
+    ex, seen = [], set()   # (width, fo, fu, name, size), each exchange once
     for name, bid, ask, size in [(kname, kbid, kask, ksize)] + list(more):
         if name == "prophetx" or name in seen or bid is None or ask is None:
             continue
         seen.add(name)
         if 0 < bid < ask < 1 and ask - bid <= ks + 1e-9:
             ex.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
-    ex.sort(key=lambda e: EXCHANGES.index(e[3]) if e[3] in EXCHANGES else len(EXCHANGES))
-    if not books and not ex:
+    tight = nv is not None and usable(nv, max_spread)
+    # the one rule, a game line's too (book_util.depth_fair; line_fair)
+    got = book_util.depth_fair((nv["spread"], nv.get("xo", nv["fo"]), nv.get("xu", nv["fu"]), nv.get("qty")) if tight else None, ex,
+                               (nv.get("bid"), nv.get("ask")) if nv is not None else None, KALSHI["size"])
+    if not got:
         return None
-    thin = lambda e: e[4] is None or e[4] < KALSHI["size"]   # noqa: E731
-    deep = [e for e in ex if not thin(e)]
-    # a thin book is left out where Novig's or a deep one prices the line; thin books alone: the tightest
-    ex = deep if books or deep else [min(ex, key=lambda e: e[:3])]
-    allb = books + [e[:4] for e in ex]
-    if len(allb) >= 2:
-        # each book by what is bid on its thinner side (to DEPTH) over its width; Novig's size not known: in full
-        ws = []
-        if books:
-            nq = nv.get("qty")
-            ws.append((1.0 if nq is None else min(nq, DEPTH) / DEPTH) / max(books[0][0], 0.005))
-        ws += [min(e[4], DEPTH) / DEPTH / max(e[0], 0.005) for e in ex]
-        wn = ws[0] if books else 0.0
-        wx = sum(ws[1:] if books else ws)
-        tot = wn + wx
-        if tot > 0:
-            fo = sum(w * b[1] for w, b in zip(ws, allb)) / tot
-            fu = sum(w * b[2] for w, b in zip(ws, allb)) / tot
-            if books and wx / tot < 0.2:
-                width, src = books[0][0], "novig"
-            else:
-                top = next((i for i, w in enumerate(ws) if w / tot > 0.8 and allb[i][3] != "novig"), None)
-                width, src = (allb[top][0], allb[top][3]) if top is not None else (max(allb)[0], "both")
-            return sharpened(fo, fu, width, src, who)
-    width, fo, fu, src = min(allb)
-    if src != "novig" and thin(next(e for e in ex if e[3] == src)) and nv is not None:
-        # A thin exchange book pricing the line alone is held inside Novig's own
-        # bid and ask there, however wide (Max, 11-22: Stirtz 15+ points read
-        # 0.395 off a Kalshi book 38 / 41 minutes after it opened, Novig's
-        # wider one on 14.5 offering it near 0.29; the slip showed +487, the
-        # books +815).
-        bid, ask = nv.get("bid"), nv.get("ask")
-        if ask is not None and 0 < ask < 1:
-            fo, fu = min(fo, ask), max(fu, 1 - ask)
-        if bid is not None and 0 < bid < 1:
-            fo, fu = max(fo, bid), min(fu, 1 - bid)
-    return sharpened(fo, fu, width, src, who)
+    return sharpened(got[0], got[1], got[2], got[3], who)
 
 
 def sharpened(fo, fu, width, src, who):
@@ -1606,15 +1570,19 @@ def two_way(m):
     # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
     # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
     f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
+    try:   # what is bid on the thinner side, as a prop's row has it (novig.quote's qty); None: not known
+        qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
+    except (KeyError, TypeError, ValueError):
+        qty = None
     return {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
             "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-            "volume": m["volume"], "bids": (b0, b1)}
+            "volume": m["volume"], "bids": (b0, b1), "qty": qty}
 
 
 def nv_side(t, i):
-    """Novig's book on outcome i of a two_way market as line_fair takes a book: ("novig", its bid, its ask), the ask
-    being 1 - the other side's bid. None without t."""
-    return ("novig", t["bids"][i], 1 - t["bids"][1 - i]) if t else None
+    """Novig's book on outcome i of a two_way market as line_fair takes a book: ("novig", its bid, its ask, what is
+    bid on its thinner side), the ask being 1 - the other side's bid. None without t."""
+    return ("novig", t["bids"][i], 1 - t["bids"][1 - i], t.get("qty")) if t else None
 
 
 def nfl_slate(a, game):
@@ -2385,8 +2353,8 @@ ALT_P = (rules.get(None, "cbb", "alt_lo"), rules.get(None, "cbb", "alt_hi"))   #
 CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x spread / total
 # Per board: Novig's league, the margin and total sd where a game's ladder is
 # too short to fit, and whether the underdog-moneyline slips are asked.
-# pin: team-total and first-half legs take Pinnacle's no-vig price (Novig's
-# books on those are too wide in college basketball), and the slips with them are asked.
+# pin: college basketball's team-total and first-half slips and its other measured shapes are asked. (The name is
+# from when those legs took Pinnacle's no-vig price; since 12-9 they are Novig's own book where it is tight.)
 # own: the same slips, and the first-half total's, on Novig's own team-total
 # and first-half books (tight in college football).
 LINE_BOARDS = {"cfb": {"league": "NCAAF", "sd": (14.6, 15.0), "dogml": True, "pin": False, "own": True},
@@ -2440,13 +2408,9 @@ def cfb_candidates(a, listed=None):
                            "marketType": "MONEY,SPREAD,TOTAL" + (",TEAM_TOTAL" if board["dogml"] or board["pin"] else "")
                                          + (",SPREAD_1H" if board["pin"] or board["own"] else "")
                                          + (",TOTAL_1H" if board["own"] or board["pin"] else "")})
+    # Pinnacle is not read (Max, 12-9: "Only FV we use pinny for is soccer"; "Everywhere should but soccer"): a CBB
+    # team total or first half was Pinnacle's no-vig price, and is now Novig's own book where it is tight, as CFB's.
     pin = []
-    if board["pin"]:
-        try:
-            import pinnacle
-            pin = pinnacle.lines(board["league"])
-        except Exception as e:
-            print(f"Pinnacle didn't answer ({type(e).__name__}): no team-total or first-half slips", file=sys.stderr)
     # Measured leg-pair correlations by shape and size of spread
     # (scripts/cbb_line_correlations.py); a shape not in it keeps the model's r.
     measured = {}
@@ -2520,13 +2484,9 @@ def cfb_candidates(a, listed=None):
                     key, des = (0, "team_total", "home" if tm == home else "away", L["line"]), L["side"]
                 else:
                     continue
-                # Pinnacle prices the team totals and the first half; the game's
-                # own spread, total and moneyline stay on Novig's (tight) book.
-                sharp = ((pg["mk"].get(key) or {}).get(des) if pg and (half or L["stat"] == "tt") else None)
-                if sharp:
-                    L.update(p=sharp[0], fair=sgp.american(sharp[0]), sharp=True, width=t["spread"] if t else 1.0,
-                             books=f"Pinnacle {sharp[1]:+d}" + (f", Novig's book says {sgp.american(t['p'][i]):+d}" if t else ""))
-                elif t and not (board["pin"] and (half or L["stat"] == "tt")):
+                # Every leg is Novig's own book (pick holds it to --max-spread). Until 12-9 a CBB team total or first
+                # half was Pinnacle's no-vig price and Novig's book on it was never used.
+                if t:
                     L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
                 else:
                     continue

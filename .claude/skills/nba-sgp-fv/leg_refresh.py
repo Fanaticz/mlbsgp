@@ -184,7 +184,7 @@ def price_line(leg, run, kalshi_spread):
             except Exception:  # noqa: BLE001
                 got = None
             if got:
-                books.append((src,) + ((got[0], got[1]) if e.get("yes", True) else scan.line_no(got[0], got[1])))
+                books.append((src,) + ((got[0], got[1]) if e.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],))   # size: weighed, as a prop's
     names = []
     f = scan.line_fair(books, run.max_spread, kalshi_spread, names)
     if not f or not 0 < f[0] < 1:
