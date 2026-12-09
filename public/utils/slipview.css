@@ -33,6 +33,7 @@
 .tleg .tlb:empty { display:none; }
 .tleg .lgsh { font-size:12.5px; }
 .tleg .lgsh .lgbk { white-space:nowrap; margin-left:6px; }
+.lgsh .lgold { margin-left:6px; color:var(--warn, #d9a441); white-space:nowrap; }
 .tleg .lgsh .lgno { opacity:.75; }
 .tleg .lgsh.near { opacity:.85; }
 .tleg img.lgbki { width:15px; height:15px; border-radius:3px; vertical-align:-3px; margin-left:3px; }

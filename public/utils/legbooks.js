@@ -31,6 +31,8 @@
     var mark = function (b) { return (window.bookLogo && window.bookLogo(b, "lgbki")) || esc(nm(b)); };
     var mins = s.at > 0 ? Math.max(0, Math.round((Date.now() - s.at) / 60000)) : null;
     var age = mins == null ? "" : " Read from Pikkit " + (mins < 1 ? "under a minute" : mins + " min") + " ago.";
+    // a read an hour old or more says so on the line itself (server.js keeps one shown up to PIKKIT_LINES_SHOW_H, 6 hours)
+    var old = mins != null && mins >= 60 ? ' <span class="lgold">' + (mins < 120 ? "1h" : Math.floor(mins / 60) + "h") + " old</span>" : "";
     var NOT = "For reference only: these are not part of the leg's fair value, which is the exchanges' alone.";
     // a line as the slip says it (Max, 12-3: "instead of showing 20.5, show 21+"): Over 20.5 is 21+, Under 20.5 is ≤20;
     // a whole number stays o20 / u20 (a push there)
@@ -42,7 +44,7 @@
       var each = bks.map(function (b) { return nm(b) + " " + amTxt(amOf(s.fv[b][i])) + (s.books && s.books[b] ? " (posted " + amTxt(s.books[b][i]) + ")" : ""); }).join(", ");
       var tip = "Other books' prices on this line, each with its vig out: " + each + "." + (avg > 0 && avg < 1 && bks.length > 1 ? " Their average " + amTxt(amOf(avg)) + "." : "") + " " + NOT + age;
       var shown = bks.slice(0, MOST).map(function (b) { return '<span class="lgbk">' + mark(b) + " " + esc(amTxt(amOf(s.fv[b][i]))) + "</span>"; }).join(" ");
-      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + LABEL + " " + shown + (bks.length > MOST ? " +" + (bks.length - MOST) : "") + "</small>";
+      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + LABEL + " " + shown + (bks.length > MOST ? " +" + (bks.length - MOST) : "") + old + "</small>";
     }
     if (s.near) {
       // no book on the leg's own number: each book's nearest line, the books of one line together and averaged
@@ -52,7 +54,7 @@
       var t = ls.map(function (ln) { var bs = by[ln], q = bs.reduce(function (a, b) { return a + s.near[b].fv[i]; }, 0) / bs.length;
         return '<span class="lgbk">' + esc(lineTxt(ln)) + " " + esc(amTxt(amOf(q))) + " " + bs.map(mark).join("") + "</span>"; }).join(" · ");
       var all = order(s.near).filter(function (b) { return s.near[b] && s.near[b].fv; }).map(function (b) { return nm(b) + " " + lineTxt(s.near[b].line) + " " + amTxt(amOf(s.near[b].fv[i])); }).join(", ");
-      return t ? ' <small class="lgsh near" title="' + esc("No other book posts this leg's own line. Their nearest lines, vig out: " + all + ". Another line is another price. " + NOT + age) + '">' + dot + LABEL + " " + t + "</small>" : "";
+      return t ? ' <small class="lgsh near" title="' + esc("No other book posts this leg's own line. Their nearest lines, vig out: " + all + ". Another line is another price. " + NOT + age) + '">' + dot + LABEL + " " + t + old + "</small>" : "";
     }
     return "";
   };

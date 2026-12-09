@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-09 session (the other books' prices under each leg: shown for hours, not 45 minutes)
+
+(Max, 12-9: "still nothing for pikkit", on Compare's Justin Jefferson U7.5 REC · U89.5 YDS; "i want the FV of the
+individual legs to show up, to compare to the PMs. not the SGP. i didnt hit getch". Display only: "nothing in the bot
+use it".)
+
+Why there was nothing: the read-ahead worked (Railway's log, 21:13 UTC: "Justin Jefferson: 2 lines, theScore CZR FD
+Fanatics Pinny"), but a read was only shown for 45 minutes (`NV_PKL_OLD`). At its share of Pikkit's budget (20 asks in
+5 minutes, about 4 asks a player) one round of the boards' ~190 players takes hours, and every redeploy (a dozen
+between 21:30 and 22:20) started the round again from the plan's top. So most legs never had a read young enough, and
+Jefferson's had gone by the time Max looked.
+
+- `server.js`: `NV_PKL_OLD` is now `PIKKIT_LINES_SHOW_H` (6) hours, was 45 minutes (the same for game lines, `NV_PKG`,
+  and the kept file). The 2,000-player trim keeps that long too.
+- `server.js nvPkLinesWarm`: the players are put in line with no read first, then the oldest read; ties keep the plan's
+  order. A redeploy no longer reads the same top players again while the rest wait.
+- `public/utils/legbooks.js`: a read an hour old or more says so on the line ("2h old"; `slipview.css .lgold`). Under an
+  hour the age stays in the hover as before.
+- Nothing priced moves: the prices are still only the line under a leg (`nvLegNotes`, on the copy sent to a page).
+- The "Sportsbooks via Pikkit" box (the SGP prices, Fetch Pikkit) is unchanged: on its button only.
+
+Checked: `node scripts/book_prices_check.js` (PASS; its old-read case moved from 50 minutes to 7 hours, plus a 2h-old
+read shown with "2h old" and a 4-minute one with no age), `node scripts/pikkit_sync_check.js`,
+`node scripts/flag_carry_check.js` (PASS). Not checked: the live read-ahead's new order and how many of Compare's legs
+now carry a line; whether Jefferson's two lines include REC 7.5 and YDS 89.5 (a book's line more than 3 away from the
+leg's is not shown).
+
 ## 2026-12-09 session (a pass begun just after a redeploy waits for the exchanges' feeds)
 
 (Max, 12-9, Compare's "1H Duquesne -5.5 · Duquesne -9.5", both legs Novig's alone, with Polymarket's Duquesne -9.5 at

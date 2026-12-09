@@ -87,7 +87,7 @@ const LINES = {
   'cjmccollum': { at: now - 60000, names: NM, lines: { pts: { 19.5: { pin: [0.52, 0.51] } } } },
   'patrickmahomes': { at: now - 60000, names: NM, lines: { cmp: { 21.5: { dk: [0.55, 0.5] } } } },
   'connormcdavid': { at: now - 60000, lg: 'nhl', names: NM, lines: { g: { 0.5: { fd: [0.47, 0.57] } }, sog: { 3.5: { dk: [0.52, 0.52] } } } },   // an NHL read (12-9)
-  'cadecunningham': { at: now - 50 * 60000, names: NM, lines: { pts: { 24.5: { fd: [0.5, 0.55] } } } },   // read 50 minutes ago: too old to show
+  'cadecunningham': { at: now - 7 * 3600e3, names: NM, lines: { pts: { 24.5: { fd: [0.5, 0.55] } } } },   // read 7 hours ago: past PIKKIT_LINES_SHOW_H (6), too old to show
 };
 const GAMES = { 'SAS@DAL': { at: now - 2 * 60000, names: NM, lines: { 'tt|DAL|108.5': { fd: [0.53, 0.51] }, 'win|DAL|0': { fd: [0.27, 0.76], dk: [0.28, 0.75] }, 'over||224.5': { pin: [0.5, 0.525] }, 'cover|SAS|8.5': { fd: [0.52, 0.52] } } },
   'cbb:Utah State@BYU': { at: now - 2 * 60000, names: NM, lines: { 'tt|Utah State|79.5': { fd: [0.55, 0.5] }, 'over||164.5': { dk: [0.47, 0.57] }, 'cover|BYU|6.5': { fd: [0.56, 0.48] }, 'win|BYU|0': { fd: [0.74, 0.3] } } } };
@@ -244,7 +244,7 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     const so = a['soccer|' + soccer.key];
     ok(so && so.legs[0].sharp === true && so.legs[1].sharp === false, 'soccer: sharp true / false is Pinnacle\'s mark, left as it is');
     const st = a['nba|' + stale.key], st0 = c['nba|' + stale.key];
-    ok(st && !('sharp' in st.legs[0]) && !('sharp' in st0.legs[0]), 'a row saved before 12-9 with the blend\'s note: taken off (and a read 50 minutes old is not shown)');
+    ok(st && !('sharp' in st.legs[0]) && !('sharp' in st0.legs[0]), 'a row saved before 12-9 with the blend\'s note: taken off (and a read 7 hours old is not shown)');
     const disk = fs.readFileSync(path.join(A.dir, 'novig_scan_boards.json'), 'utf8');
     ok(!/"fv":|"near":/.test(disk), 'the board file on disk has no note: only the copy sent to a page does');
 
@@ -270,6 +270,9 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     ok(/logos\/fanduel\.png[^>]*> [−-]114/.test(tlb(h)) && /logos\/draftkings\.png[^>]*> [−-]110/.test(tlb(h)), 'each book\'s logo and its own no-vig price on the leg\'s side (FD −114, DK −110)');
     ok(/not part of the leg&#39;s fair value/.test(tlb(h)) && /posted [−-]127/.test(tlb(h)) && /Read from Pikkit 4 min ago/.test(tlb(h)), 'the hover: not part of the fair value, each posted price, how old the read is');
     ok(!/blend|lower of the two|books disagree|⚠/i.test(h), 'nothing about a blend, a lower price or a warning');
+    ok(!/ old</.test(h), 'a read 4 minutes old: no age on the line');
+    { const L2 = JSON.parse(JSON.stringify(got.legs[0])); L2.sharp.at = Date.now() - 135 * 60000;
+      ok(/<span class="lgold">2h old<\/span>/.test(tlb(html([L2]))), 'a read over an hour old (kept up to PIKKIT_LINES_SHOW_H, 6 h): still shown, "2h old" on the line'); }
     const fair = h.match(/<span class="tlf">.*?<\/span><span class="tlb">/)[0];
     ok(/fair<\/small> <b>[−-]112<\/b>/.test(fair) && !/fanduel|draftkings/.test(fair), 'the fair value beside it is the leg\'s own, with no sportsbook\'s logo after it');
     h = html([g.legs[2]]);

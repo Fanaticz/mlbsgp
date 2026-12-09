@@ -5732,7 +5732,11 @@ const NV_PKL_LG = new Map();   // nvNorm(name) -> the league he was put in line 
 // and at 5 minutes that was most of what Pikkit limited, 12-3)
 // PIKKIT_LINES_TTL_MIN (20): a player or game is read again after this many minutes. PIKKIT_AHEAD_MIN (10): how often
 // the read-ahead goes round the boards (its first round that long after the start, a minute at most).
-const NV_PKL_TTL = Math.max(1000, (Number(process.env.PIKKIT_LINES_TTL_MIN) > 0 ? Number(process.env.PIKKIT_LINES_TTL_MIN) : 20) * 60000), NV_PKL_OLD = Math.max(45 * 60000, 2 * NV_PKL_TTL);
+// PIKKIT_LINES_SHOW_H (6): how old a read is still shown under a leg, its age beside it (Max, 12-9: "still nothing for
+// pikkit"; "i want the FV of the individual legs to show up, to compare to the PMs"). Was 45 minutes: one round of the
+// boards' ~190 players takes hours at the read-ahead's share of Pikkit's budget, so most legs had no read young enough.
+const NV_PKL_TTL = Math.max(1000, (Number(process.env.PIKKIT_LINES_TTL_MIN) > 0 ? Number(process.env.PIKKIT_LINES_TTL_MIN) : 20) * 60000),
+  NV_PKL_OLD = Math.max(45 * 60000, 2 * NV_PKL_TTL, (Number(process.env.PIKKIT_LINES_SHOW_H) > 0 ? Number(process.env.PIKKIT_LINES_SHOW_H) : 6) * 3600e3);
 const NV_PKL_EVERY = Math.max(5000, (Number(process.env.PIKKIT_AHEAD_MIN) > 0 ? Number(process.env.PIKKIT_AHEAD_MIN) : 10) * 60000);
 // kept beside the boards, so a redeploy (several an hour) doesn't wipe them
 const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
@@ -6166,7 +6170,7 @@ async function nvPkLinesRun() {
   if (round.read) console.log('[pikkit-lines] round done: ' + round.read + ' players read, ' + round.priced + ' priced, ' + asks + ' asks (' + (asks / round.read).toFixed(1) + ' a player), ' +
     Math.round((Date.now() - round.at) / 1000) + ' s' + (NV_PKL_BATCH > 1 ? ' · slips of up to ' + NV_PKL_BATCH + ' players: ' + round.slips + ' asked' + (batch === 1 ? ', then one player a slip (see above)' : '') +
     ' (one player a game, by rank)' : ''));
-  if (NV_PKL.size > 2000) { const cut = Date.now() - 3 * 3600 * 1000; for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
+  if (NV_PKL.size > 2000) { const cut = Date.now() - Math.max(3 * 3600 * 1000, NV_PKL_OLD); for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
 }
 // A player put in line to be read (false: read lately, or Pikkit is refusing the session). Nothing waits on a read and
 // none goes ahead of another: until 12-9 a scan's price could wait on a player and jump the line at the page's pace,
@@ -6207,7 +6211,10 @@ function nvPkLinesWarm() {
   const nbaStarts = [];
   for (const [bk, B] of NV_BOARDS) if (nvPkLeague(bk) === 'nba') for (const r of (B.rows || new Map()).values()) if (r && Number(r.starts) > now) nbaStarts.push(Number(r.starts));
   const open = (at, lg) => !(at && at <= now) && !(at && at > end(lg));
-  const plan = all.filter(q => open(q.at, q.lg));
+  // a player with no read is asked first, then the oldest read: with hours to a round, the plan's own order alone left
+  // the same players read again after each redeploy and the rest never (12-9). Ties keep the plan's order.
+  const lastRead = q => { const e = NV_PKL.get(nvNorm(q.name)); return e && e.lines ? e.at || 0 : 0; };
+  const plan = all.filter(q => open(q.at, q.lg)).map((q, i) => [q, i, lastRead(q)]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]);
   // The games the boards have a game-line slip on, every sport (Max, 12-9: "still dont see FV from pikkit"; "we need to
   // be smart how we get them, remember?"; "add all sports that we have"): only the lines the slips are on (want; not
   // the 3 most even of every market), only games with a slip at PIKKIT_LINE_MIN_EV (0%) or better and in their league's
