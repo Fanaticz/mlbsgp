@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-09 session (Pikkit's game lines: a round in parts, each priced and kept)
+
+(Max, 12-9: "i never saw any CBB get read either?") Since the two Pikkit game-line entries further down, games are found (23:29 to 23:37 UTC:
+"cbb:RMU@DUQ: found ...", "cbb:UIW@Gonzaga", "cbb:UNH@Marquette", "cbb:UAPB@MUR", and the NBA, NFL and NHL games),
+but no round reached its slips: the server was redeployed every two or three minutes, and a round read all 16 games'
+markets before it asked one slip. So still no line had a price.
+
+- `server.js nvPkLineRound`: the round is now parts of `PIKKIT_LINE_SLIP` (10) games (`nvPkLinePart`), each read,
+  priced and kept (`NV_PKG`, the file) before the next. A part's slips still hold one pick of each of its games. The
+  round's one line ("N of M games priced in K slips") is written at its end, the parts added up.
+
+Checked: `node scripts/pk_game_lines_check.js` (PASS), `PK_EMPTY_EVENTS=1 PIKKIT_LINE_SLIP=3` (3 parts: all as before
+but the count of slips, which grows as a slip holds fewer games), `node scripts/book_prices_check.js` (PASS). Not
+checked: a live part priced before the next redeploy.
 ## 2026-12-09 session (Polymarket's race markets as they really are: one a team, both read)
 
 (Max, 12-9, after running the "Save Polymarket markets" job: "Ran again")

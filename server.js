@@ -6417,9 +6417,20 @@ function nvPkStraight(bs, ids) {   // a /betslip answer: id -> [{ key, label, x 
   });
   return out;
 }
+// A round in parts of PIKKIT_LINE_SLIP (10) games, each read, priced and kept before the next (12-9: a redeploy every few
+// minutes cut every round of 16 before its slips, so no game line was priced; a part's slips still hold one pick of
+// each of its games).
 async function nvPkLineRound(list) {
   if (NV_PKC_RUN || !nvLb().pikkit) return;
   NV_PKC_RUN = true;
+  const out = { priced: 0, games: 0, slips: 0, why: [] };
+  try { for (let i = 0; i < list.length && nvLb().pikkit; i += NV_PK_LINE_SLIP) await nvPkLinePart(list.slice(i, i + NV_PK_LINE_SLIP), out); }
+  finally {
+    NV_PKC_RUN = false;
+    if (out.games) console.log('[pikkit-game] ' + out.priced + ' of ' + out.games + ' games priced in ' + out.slips + ' slips' + (out.why.length ? ' · ' + out.why.join(' · ').slice(0, 300) : ''));
+  }
+}
+async function nvPkLinePart(list, out) {
   try {
     await NV_PK_ALS.run('bg', async () => {
       if (!nvLb().owner) await new Promise(ok => nvLbRun(nvLbGet('owner'), ok));
@@ -6473,11 +6484,10 @@ async function nvPkLineRound(list) {
       }
       if (NV_PKG.size > 300) { const cut = Date.now() - 6 * 3600 * 1000; for (const [g, v] of NV_PKG) if ((v.tried || v.at) < cut) NV_PKG.delete(g); }
       const priced = gs.filter(G => Object.keys(G.lines).length);
-      console.log('[pikkit-game] ' + priced.length + ' of ' + gs.length + ' games priced in ' + slips + ' slips' + (gs.some(G => G.r.why) ? ' · ' + gs.filter(G => G.r.why).map(G => G.k + ': ' + G.r.why).join(' · ').slice(0, 300) : ''));
+      out.priced += priced.length; out.games += gs.length; out.slips += slips; out.why.push(...gs.filter(G => G.r.why).map(G => G.k + ': ' + G.r.why));
       nvPkLinesSave();
     });
-  } catch (e) { console.log('[pikkit-game] round stopped: ' + e.message); }
-  finally { NV_PKC_RUN = false; }
+  } catch (e) { console.log('[pikkit-game] round stopped: ' + e.message); if (e.code === 401) throw e; }
 }
 // GET /api/nba/pikkit-game-probe?game=SAS@DAL[&starts=<ms>]: reads the game from Pikkit now: the game found, every pick
 // as read (its words => its key), each book's two-way price on the lines asked, or why there is nothing.
