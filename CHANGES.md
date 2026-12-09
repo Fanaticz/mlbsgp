@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-09 session (a team's first-half winner with its game moneyline: Polymarket's NBA)
+
+(Max, 12-9: "add it everywhere, all books. some MLs push, some are 3 way")
+
+The last book without it. Polymarket's NBA Game lines board (`kalshipolynbagame`) took no first-quarter or first-half
+leg since 12-8 (for its count of scans). It now takes Polymarket's first-half winner, and only with the same team's
+moneyline.
+
+- `line_key.json`: Polymarket's `basketball_team_first_half_winner` is read as `h1win` (three-way: a tied half
+  loses; one market a team, `metadata.teamId`, as its NFL and college ones), and is off the `not_read` list. Its
+  quarters stay off.
+- `builds.nbagame_candidates`: on Polymarket's board the kinds are the game lines and `h1win` (not the other
+  `NBA_PERIOD_KINDS`), and a shape with `_1h_win` is asked only where it ends in `_ml` (`fav_1h_win+fav_ml`, r 0.636;
+  `dog_1h_win+dog_ml`, 0.625: `nba_line_correlations.json`, a tied half a miss). The leg is priced as Kalshi's is,
+  `game_lines.price` (Polymarket's and Kalshi's three-way books by the one rule; Novig lists only the two-way one).
+- Page: the Polymarket NBA Game lines and NFL 1Q / 1H buttons' titles say so.
+
+Checked: `python3 scripts/builders_snapshot_check.py --update` (meant: the fixture's `nba_lines.json` gets the two
+shapes from the real data file; kalshi:nbagame, kalshi:nbaall, polymarket:nbagame, polymarket:nbaall gain 2 slips
+each, "ATL wins 1H · ATL moneyline" and BOS's; nothing else moved), `python3 scripts/nba_q1_check.py` (changed:
+Polymarket's 1H winner slips are each with the same team's moneyline, no 1Q leg), `python3 scripts/line_key_check.py`
+(changed: Polymarket's 1H winner is read, its quarters not), `node scripts/line_key_check.js`, `h1_ml_check.py`,
+`feed_lines_check.py`, `leg_fair_check.py`, `scanner_main_check.py`, `scope_check.py`.
+Not checked: Polymarket's live NBA events (that its first-half winner is one market a team with a teamId, as its
+NFL's), and that its combos take it with the moneyline.
+
 ## 2026-12-09 session (a team's first-half moneyline with its game moneyline: the NFL)
 
 (Max, 12-9: "add it everywhere, all books. some MLs push, some are 3 way. we'll have to make sure we model and price

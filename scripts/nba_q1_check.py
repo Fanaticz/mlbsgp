@@ -192,10 +192,14 @@ ok(abs(hl.get("p", 0) - dw(0.69, 0.33)[0]) < 1e-9 and hl.get("nv") == "h1-1" and
    f"its 1H leg off Novig's two-way MONEY_1H, with Novig's outcome id ({hl.get('p', 0):.4f})")
 ok(any(c["shape"] == "fav_1h_ml+over" for c in cx), "the 1H moneyline with the game total (r +0.05)")
 
-# Polymarket: no new kinds of slip, whatever its rows hold
+# Polymarket: its 1H winner (three-way) with the game's moneyline only (Max, 12-9: "add it everywhere, all books"),
+# no 1Q leg and no other 1H winner shape, whatever its rows hold
 cp = run("polymarket", kalshi, EXK)
-ok(cp and not any(x["stat"] in ("q1win", "q1cover", "q1tot", "h1win", "h1ml") for c in cp for x in c["legs"]),
-   f"Polymarket: {len(cp)} slips, none with a 1Q or 1H winner leg")
+ok(cp and not any(x["stat"] in ("q1win", "q1cover", "q1tot", "h1ml") for c in cp for x in c["legs"]),
+   f"Polymarket: {len(cp)} slips, none with a 1Q leg or a two-way 1H moneyline")
+w = [c for c in cp if any(x["stat"] == "h1win" for x in c["legs"])]
+ok(all(c["shape"] in ("fav_1h_win+fav_ml", "dog_1h_win+dog_ml") for c in w),
+   f"Polymarket: its {len(w)} 1H winner slips are each with the same team's moneyline ({sorted({c['shape'] for c in w})})")
 
 print("ALL NBA Q1 CHECKS PASS" if not fails else f"{len(fails)} NBA Q1 CHECK(S) FAILED")
 sys.exit(1 if fails else 0)

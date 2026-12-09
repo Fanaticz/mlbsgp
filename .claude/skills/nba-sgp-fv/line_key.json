@@ -50,7 +50,8 @@
    "basketball_team_full_game_spread": "cover",
    "basketball_team_full_game_winner": "win",
    "basketball_team_first_half_spread": "h1cover",
-   "basketball_team_first_half_total": "h1over"
+   "basketball_team_first_half_total": "h1over",
+   "basketball_team_first_half_winner": "h1win"
   },
   "prophetx": {
    "team_total_points": "tt",
@@ -69,10 +70,9 @@
   }
  },
  "not_read": {
-  "_why": "markets left out on purpose, as regexes on each book's name for them: Polymarket's quarters and first-half winner (its board takes no new kinds of slip: Max, \"due to number of scans\"); second halves, races and overtime are no board leg; player props are read by each book's prop reader (scan_kalshi, scan_polymarket, scan_prophetx), not here. Kalshi's first-quarter and first-half winners are three-way (a tie loses): h1win / q1win, not Novig's two-way h1ml",
+  "_why": "markets left out on purpose, as regexes on each book's name for them: Polymarket's quarters (its board takes no new kinds of slip: Max, \"due to number of scans\"; its first-half winner is read since 12-9, for the 1H winner + moneyline slip only: Max, \"add it everywhere, all books\"); second halves, races and overtime are no board leg; player props are read by each book's prop reader (scan_kalshi, scan_polymarket, scan_prophetx), not here. Kalshi's first-quarter and first-half winners are three-way (a tie loses): h1win / q1win, not Novig's two-way h1ml",
   "polymarket": [
    "basketball_player_.*",
-   "basketball_team_first_half_winner",
    "basketball_team_(first|second|third|fourth)_quarter_.*",
    "basketball_team_second_half_.*",
    "basketball_team_total_points_(first|second)_half",

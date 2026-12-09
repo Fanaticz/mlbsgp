@@ -65,8 +65,9 @@ ok(G.cands("h1win", "SAS", "DAL", 0, "under") == [] and G.cands("q1win", "SAS", 
    "a three-way winner's No side: nothing (never the Yes price)")
 ok(G.cands("q1cover", "DAL", "SAS", 2.5, "over") == [(("q1cover", "SAS", 2.5), False)] and G.cands("q1tot", None, None, 57.5, "under") == [(("q1over", None, 57.5), False)],
    "1Q: \"DAL +2.5\" is SAS -2.5's No, an Under the total's No")
-ok(set(G.KEY["books"]["kalshi"]) >= {"KXNBA1Q", "KXNBA1QSPREAD", "KXNBA1QTOTAL", "KXNBA1H"} and not any(k.startswith("basketball_team_first_quarter") or k == "basketball_team_first_half_winner" for k in G.KEY["books"]["polymarket"]),
-   "Kalshi's 1Q winner, spread, total and 1H winner are read; Polymarket's quarters and 1H winner are not (no new slips there)")
+ok(set(G.KEY["books"]["kalshi"]) >= {"KXNBA1Q", "KXNBA1QSPREAD", "KXNBA1QTOTAL", "KXNBA1H"} and not any(k.startswith("basketball_team_first_quarter") for k in G.KEY["books"]["polymarket"])
+   and G.KEY["books"]["polymarket"].get("basketball_team_first_half_winner") == "h1win",
+   "Kalshi's 1Q winner, spread, total and 1H winner are read; Polymarket's quarters are not, its 1H winner is (three-way, 12-9)")
 
 # a book's rows on the key: the leg's side, each read as the one rule for a game line takes a book (book_util.line_fair)
 rows = {"kalshi": {("tt", "DAL", 107.5): {"bid": 0.50, "ask": 0.52}, ("tt", "DAL", 109.5): {"bid": 0.43, "ask": 0.45},

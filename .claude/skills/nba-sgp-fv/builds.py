@@ -1137,7 +1137,8 @@ def stock_pairs(d, by, p, stocks, others, min_r, per):
 
 # The first quarter and half's legs on the NBA game-line boards (nbagame_candidates): Kalshi's first-quarter winner,
 # spread and total and first-half winner (three-way), ProphetX's two-way first-half moneyline (line_key.json kinds).
-# Never on Polymarket's board.
+# On Polymarket's board only its first-half winner (three-way), and only with the game's moneyline (Max, 12-9: "add it
+# everywhere, all books"; its board took none of these on 12-8, for its count of scans).
 NBA_PERIOD_KINDS = ("q1win", "q1cover", "q1over", "h1win", "h1ml")
 
 
@@ -1185,7 +1186,8 @@ def nbagame_candidates(a):
         ex_rows = game_lines.for_game(ex, (away, home), starts)
         other = lambda t: home if t == away else away   # noqa: E731
         priced = []   # (kind, team the leg is about, side, leg)
-        kinds = ("tt", "over", "cover", "win", "h1cover", "h1over") + (() if BOOK and BOOK.name == "polymarket" else NBA_PERIOD_KINDS)
+        poly = BOOK is not None and BOOK.name == "polymarket"
+        kinds = ("tt", "over", "cover", "win", "h1cover", "h1over") + (("h1win",) if poly else NBA_PERIOD_KINDS)
         for kind in kinds:
             half = {"h1": " 1H", "q1": " 1Q"}.get(kind[:2], "")
             wins = kind in ("win", "h1ml", "h1win", "q1win")
@@ -1240,6 +1242,8 @@ def nbagame_candidates(a):
         G = {"spread": spread, "legs": legs}
         # each leg on every line of its kind within 13 points of even (rules.py game_per_leg 0, every book's since 12-8)
         for shape, ls, r, n in nba_game_shapes(G, T, per_leg=rules.get(BOOK.name if BOOK else None, "nba", "game_per_leg")):
+            if poly and "_1h_win" in shape and not shape.endswith("_ml"):
+                continue   # Polymarket's first-half winner: with the game's moneyline only (12-9), no other new kind of slip
             j = sgp.joint(r, ls[0]["p"], ls[1]["p"])
             out.append({"key": ",".join(L["id"] + ("" if L["yes"] else ":n") for L in ls), "tier": 1, "player": name,
                         "id": code, "team": "NBA", "starts": starts, "legs": [dict(L) for L in ls],
