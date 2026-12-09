@@ -371,6 +371,34 @@ def shrunk_r(d, by, p, a, b, at=0.5):
     return w * r + (1 - w) * prior, f"game logs, own {r:+.3f} -> prior {prior:+.3f}"
 
 
+def shrunk_se(d, by, p, a, b):
+    """One standard error of shrunk_r's r for the pair (not a double-double): how far his true r may sit from the
+    shrunk one. The shrinkage is w * his own r + (1 - w) * the prior, w = tau2 / (tau2 + s2), s2 = (1 - prior^2)^2 / n
+    the noise of his own r on his n (effective) games: what is left after it is tau2 * s2 / (tau2 + s2) = w * s2, so
+    the error is sqrt(w) * (1 - prior^2) / sqrt(n). About 0.05 on PTS-AST for a regular (12-9: 0.048 to 0.060 over the
+    137 players of 20+ minutes whose r Assists vs points takes). With no shrinkage in the file, his own r's error
+    (1 - r^2) / sqrt(n - 1); with too few games for an r, the spread between players (tau)."""
+    key = tuple(sorted((a, b), key=ORDER.index))
+    if key in DATA_PAIR and DATA_PAIR[key] in p:
+        pair, n = p[DATA_PAIR[key]], p.get("effective_n") or p.get("n_games") or 0
+        if "shrunk" in pair:
+            sh = pair["shrunk"]
+            if n > 0 and sh.get("w"):
+                return math.sqrt(sh["w"]) * (1 - sh["prior"] ** 2) / math.sqrt(n)
+            return (((d.get("shrinkage") or {}).get("pairs") or {}).get(DATA_PAIR[key]) or {}).get("tau") or 0.06
+        r = pair["weighted"]["r"] or 0.0
+        return (1 - r * r) / math.sqrt(max(n - 1, 1))
+    weights = {int(k): v for k, v in d["weighting"]["per_game_season_weights"].items()}
+    knots, tau2 = role_prior(d, by, key, weights)
+    cov = COVARIATE.get(key, "min_mean")
+    prior = interp(knots, (cov == "min_mean" and (p.get("role") or {}).get(cov)) or p[cov])
+    r, n = wcorr(p, a, b, weights)
+    if r is None:
+        return math.sqrt(tau2)
+    s2 = (1 - prior * prior) ** 2 / n
+    return math.sqrt(tau2 * s2 / (tau2 + s2))
+
+
 def tri_joint(ps, R):
     """P(all three legs hit), legs oriented so each hits below its quantile."""
     a, b, c = (sgp.nppf(1 - q) for q in ps)  # same as the upper orthant at 1-p

@@ -342,6 +342,12 @@ def build():
 GOAL_MATCHES = os.path.join(ROOT, "public", "data", "soccer_matches_goals.json")
 GOAL_OUT = os.path.join(ROOT, "public", "data", "soccer_goal_correlations.json")
 GOAL_PRIOR_N = 1000   # each band's r is shrunk toward every match's r as if that had this many matches behind it
+# The goals slips' bands of favourite: the corners slips' (BUCKETS) with the lowest cut at 40% (12-9, a review finding;
+# Max: "Whatever you think"). Under 50% was one band of 9,663 matches; the 3,489 with no team at 40% go together less
+# (the favourite -1.5 with Over 2.5: raw r 0.19 against the band's 0.29, the copula 10.8% over what was counted; with
+# Over 3.5 11.5%; the favourite to win with Over 2.5 3.9%, with Over 3.5 4.6%), and the 6,174 at 40% to 50% a little
+# more. The other three bands are measured on the same matches as before, so nothing of theirs moves.
+GOAL_BUCKETS = [(0.0, 0.40), (0.40, 0.50)] + BUCKETS[1:]
 
 
 def fetch_goals(first, last):
@@ -493,7 +499,7 @@ def measure_goals(M, say=print):
     for a, b in MULTI_PAIRS:
         every[f"{a}_{b}"] = multi_r(M, a, b)
     out = []
-    for lo, hi in BUCKETS:
+    for lo, hi in GOAL_BUCKETS:
         xs = [m for m in M if lo <= m[0] < hi]
         if len(xs) < 200:
             continue

@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-09 session (three fair values made less generous: Assists vs points, the NBA period winners, soccer's near pick'em)
+
+The 12-8 review left three pricing calls with Max, each with a recommendation. (Max, 12-9: "Whatever you think")
+
+- **NBA Assists vs points is priced at his r plus one standard error.** The build takes a player because his
+  points-assists r is low, then priced at that same r: the ones it takes are the ones that ran low. Both ways are
+  one leg Over and one Under, so a higher r is a lower chance for both. `price.shrunk_se` is the error left after
+  the shrinkage (`sqrt(w) × (1 − prior²) / sqrt(n)`, about 0.05); `builds.astpts_rows` prices at `-(r + se)`;
+  `rules.py` `astpts_se` 1.0 is how many. The gate reads the r itself, so no player is lost: 137 of 302 at 20+
+  minutes, as before. Tatum 25+ points · under 6 assists: 0.2335 to 0.2254, about 3.5% less.
+- **NBA 1Q lines and 1Q / 1H winners take the lower of every game's r and the spread band's own**
+  (`builds.nba_game_shapes`, `nba_period_shape`), where the band has `scan.NBA_MIN_GAMES` games. The old rule took
+  the band's only outside its ±2 se, which never happened on these. SAS wins 1Q · SAS moneyline: r 0.401 to 0.329,
+  0.4834 to 0.4727. Every other game-line shape, the 1H spread and total among them, is as before. A shape near
+  r 0 can now be priced a little under unrelated legs; it is still built.
+- **Soccer's goals slips have a fifth band, a favourite under 40%**
+  (`scripts/soccer_corner_correlations.py` `GOAL_BUCKETS`; `public/data/soccer_goal_correlations.json` written by
+  the generator; the corners slips' bands are untouched). The 0 to 50% band ran the -1.5 + Over slips about 11%
+  generous under 40%. `f2_o25`: 0.288 becomes 0.229 under 40% and 0.321 from 40 to 50%. So this one is not only
+  down: a 40 to 50% favourite's shapes are a little more generous, as the matches count (model over counted 0.978
+  to 1.005). The other three bands are byte for byte the same. Under 40% the -1.5 shapes are still about 4 to 5%
+  over the count after the shrinkage, the same shrinkage as every band.
+
+A refresh or ↻ prices each of these from the row's own r, so none undoes it.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (5,514 slips, none added or removed; the Assists vs points rows on kalshi:nba,
+kalshi:nbaall, prophetx:nba all down; the soccer goals rows moved; `--update` once), `rules_check.py`,
+`slip_rank_check.py`, `nba_astpts_check.py` (the r test now works each slip by hand off the same-direction joint,
+so a sign error fails), `nba_q1_check.py` (the r exact; a dog-side 1Q spread and its No added),
+`soccer_goals_check.py` (five bands; the under-40% r recomputed from the matches), `cbb_lines_check.py`,
+`nhl_saves_check.py`, `px_builds_check.py`, `kalshi_shard_check.py`, `requote_price_only_check.py`,
+`nba_feed_check.py`, `nba_unders_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `line_key_check.py`,
+`nfl_q1_check.py`, `nba_builds.py --check`; `kalshi_group_e2e.js`, `leg_refresh_e2e.js`, `leg_fair_check.js`,
+`leg_fair_e2e.js`, `soccer_compare_e2e.js`, `fetch_pm_check.js`. All pass.
+
+**Not checked:** no live book. One standard error is the principled size, not one fitted on held-out games. The
+builders snapshot's slate has no 1Q or 1H-winner slip: `nba_q1_check.py` is that change's only cover.
+`astpts_se` is not in the printed rules table (`rules.SHOWN`).
+
 ## 2026-12-09 session (one fair-value rule for a prop and a game line; Pinnacle and the sportsbooks out of everything but soccer)
 
 (Max, 12-9, told Pinnacle still priced CBB team totals and first halves, was in the props' blend, and that a game line

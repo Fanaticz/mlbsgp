@@ -120,6 +120,11 @@ RULES = {
                              # fit at nba_builds.STAR_R or more, its error as big): 1 asked at r 0, as unrelated legs, on the
                              # side the fit goes; 0 not asked. 1 on every book since 12-8 (the exchanges' was 0): r 0 prices
                              # it as unrelated legs, short of the fit, so the slip is sound and the book's price decides
+        "astpts_se": 1.0,    # Assists vs points (builds.astpts_rows): the slip is priced at his PTS-AST r plus this many standard
+                             # errors of it (price.shrunk_se, about 0.05). The build takes a player because his r is low, so
+                             # the r's it takes are the ones that ran low: priced at the r itself the slip (one leg each
+                             # way, the copula at -r) is too generous. Who is taken does not move (nba_builds.astpts_r reads
+                             # the r itself), so the build loses no player. 12-9, a review finding, Max: "Whatever you think"
         "near_even": 0.13,   # a prop + game line: each leg within this of 50%, where the r's were measured (builds.NEAR_EVEN)
         "game_near": 0.13,   # two of a game's own lines (builds.nba_game_shapes, scan.nba_pick): each leg on a line within this
                              # of 50% (a moneyline: any). Was the literal 0.13 in both, 12-8

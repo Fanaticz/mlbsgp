@@ -117,14 +117,63 @@ ok(bool(q) and q["shape"] == "fav_1q_win+fav_ml" and [L["id"] for L in q["legs"]
 L = q["legs"][0] if q else {}
 ok(abs(L.get("p", 0) - dw(0.62, 0.40)[0]) < 1e-9 and L.get("lk") == "q1win|SAS|0" and L.get("yes") is True,
    f"the 1Q winner off Kalshi's own three-way book, its Yes ({L.get('p', 0):.4f})")
-ok(q and abs(q["r"] - S["fav_1q_win+fav_ml"]["all"]["r"]) < 0.2 and abs(q["j"] - B.sgp.joint(q["r"], *[x["p"] for x in q["legs"]])) < 1e-12,
-   "the shape's r from the data file, the joint at it")
+# The r (12-9): a first-quarter or first-half-winner shape takes the lower of every game's r and its spread band's own
+# (SAS -4.5: the 4 to 8 band), every other shape the band's only where every game's r is outside the band's range.
+BAND = next(i for i, (lo, hi) in enumerate(T["buckets"]) if lo <= 4.5 < hi)
+v = S["fav_1q_win+fav_ml"]
+ok(T["buckets"][BAND] == [4, 8] and v["by_spread"][BAND]["n"] >= B.scan.NBA_MIN_GAMES and v["by_spread"][BAND]["r"] < v["all"]["r"]
+   and v["by_spread"][BAND]["r_lo"] <= v["all"]["r"] <= v["by_spread"][BAND]["r_hi"],
+   f"1Q winner + ML: every game's r {v['all']['r']:+.3f}, the 4 to 8 band's {v['by_spread'][BAND]['r']:+.3f} on {v['by_spread'][BAND]['n']} games; "
+   "the old rule (outside the band's range) kept every game's")
+ok(q and abs(q["r"] - v["by_spread"][BAND]["r"]) < 1e-9 and q["r"] < v["all"]["r"] - 0.03 and q["games"] == v["by_spread"][BAND]["n"],
+   f"SAS wins 1Q · SAS moneyline at the band's r {q.get('r', 0):+.3f}, the lower of the two")
+ps = [x["p"] for x in q["legs"]] if q else [0.5, 0.5]
+ok(q and abs(q["j"] - B.sgp.joint(q["r"], *ps)) < 1e-12 and q["j"] < B.sgp.joint(v["all"]["r"], *ps) - 0.005 and q["j"] > ps[0] * ps[1],
+   f"its chance {q.get('j', 0):.4f} at that r: under the {B.sgp.joint(v['all']['r'], *ps):.4f} every game's r gives, over unrelated legs' {ps[0] * ps[1]:.4f}")
+
+
+def want_r(c):
+    """The r a slip's shape is priced at, worked here from the data file."""
+    w = S[c["shape"]]
+    m = w["by_spread"][BAND]
+    period = any(k[0].startswith("q1") or k[0] in ("h1win", "h1ml") for k in B.nba_shape_legs(c["shape"]))
+    if period:
+        return min(w["all"]["r"], m["r"]) if m and m["n"] >= B.scan.NBA_MIN_GAMES else w["all"]["r"]
+    return m["r"] if m and m["n"] >= B.scan.NBA_MIN_GAMES and not m["r_lo"] <= w["all"]["r"] <= m["r_hi"] else w["all"]["r"]
+
+
+per = [c for c in cs if B.nba_period_shape(B.nba_shape_legs(c["shape"]))]
+rest = [c for c in cs if c not in per]
+ok(len(per) >= 20 and all(abs(c["r"] - want_r(c)) < 1e-9 and c["r"] <= S[c["shape"]]["all"]["r"] + 1e-12 for c in per),
+   f"{len(per)} slips with a 1Q line or a 1H winner: each at the lower of every game's r and the band's")
+ok(any(c["r"] < S[c["shape"]]["all"]["r"] - 1e-9 for c in per) and any(abs(c["r"] - S[c["shape"]]["all"]["r"]) < 1e-12 for c in per),
+   "some at the band's r, some at every game's (where the band's is the higher)")
+ok(rest and all(abs(c["r"] - want_r(c)) < 1e-9 for c in rest) and not B.nba_period_shape(B.nba_shape_legs("dog_1h_cover+dog_cover"))
+   and not B.nba_period_shape(B.nba_shape_legs("fav_tt_over+over")) and B.nba_period_shape(B.nba_shape_legs("fav_1h_ml+fav_ml")),
+   f"the other {len(rest)} slips (team totals, the game's lines, the 1H spread and total) by the rule as it was")
+ok(all(abs(c["j"] - B.sgp.joint(c["r"], c["legs"][0]["p"], c["legs"][1]["p"])) < 1e-12 for c in cs), "every slip's chance is the joint at its r")
 ok(not any(x["id"] == f"KXNBA1H-{C}-MEM" for c in cs for x in c["legs"]), "MEM's 1H winner: Kalshi's book 11c wide, no fair value: not asked")
 ok(not any(x["id"].endswith("-70") for c in cs for x in c["legs"]) and not any(x["id"].endswith("SAS2") for c in cs for x in c["legs"]),
    "a 1Q total far from even and a whole-number 1Q spread are not legs")
 cv = next((x for c in cs for x in c["legs"] if x["id"] == f"KXNBA1QSPREAD-{C}-SAS3" and x["yes"]), None)
 ok(cv is not None and abs(cv["p"] - dw(0.54, 0.47)[0]) < 1e-9 and cv["text"] == "SAS -2.5 1Q" and cv.get("lk") == "q1cover|SAS|2.5",
    "the 1Q spread: Kalshi's book (Pinnacle's period 3 is the books' side, off here with SHARP_BLEND=0)")
+# The underdog's 1Q spread is a No on the favourite's (Kalshi lists one team a line), and the 12-9 r
+dg = by.get("MEM +2.5 1Q · MEM +4.5") or {}
+dl = dg["legs"][0] if dg else {}
+w = S["dog_1q_cover+dog_cover"]
+ok(bool(dg) and dg["shape"] == "dog_1q_cover+dog_cover" and dl.get("yes") is False and dl["id"] == f"KXNBA1QSPREAD-{C}-SAS3"
+   and dg["key"] == f"KXNBA1QSPREAD-{C}-SAS3:n,KXNBASPREAD-{C}-SAS5:n",
+   "the underdog's 1Q spread: MEM +2.5 1Q · MEM +4.5, each leg a No on SAS's spread, the key marked :n twice")
+ok(cv is not None and abs(dl.get("p", 0) - dw(0.47, 0.54)[0]) < 1e-9 and dl.get("p", 0) < 1 - cv["p"] + 1e-9,
+   f"a 1Q spread No: MEM +2.5 1Q at {dl.get('p', 0):.4f}, the No's own worst case (1 - 0.54 bid, 1 - 0.53 ask), not over 1 less the Yes ({cv['p'] if cv else 0:.4f})")
+dp = [x["p"] for x in dg["legs"]] if dg else [0.5, 0.5]
+ok(dg and abs(dg["r"] - w["by_spread"][BAND]["r"]) < 1e-9 and dg["r"] < w["all"]["r"] - 0.02
+   and abs(dg["j"] - B.sgp.joint(w["by_spread"][BAND]["r"], *dp)) < 1e-12 and dg["j"] < B.sgp.joint(w["all"]["r"], *dp) - 0.003,
+   f"at the band's r {dg.get('r', 0):+.3f} (every game's {w['all']['r']:+.3f}): {dg.get('j', 0):.4f}, under the {B.sgp.joint(w['all']['r'], *dp):.4f} every game's r gives")
+fv = by.get("SAS -2.5 1Q · SAS -4.5") or {}
+ok(fv and dg and abs(fv["r"] - dg["r"]) < 1e-9 and fv["legs"][0]["yes"] is True and fv["shape"] == "fav_1q_cover+fav_cover",
+   "the favourite's side of the same line (a Yes) at the same r")
 ok(any(c["shape"] == "1q_over+over" and [x["text"] for x in c["legs"]] == ["Over 57.5 1Q", "Over 231.5"] for c in cs), "1Q Over + game Over")
 ok(any(c["shape"] == "fav_1h_win+fav_ml" for c in cs) and not any(x["stat"] == "h1ml" for c in cs for x in c["legs"]),
    "Kalshi: its three-way 1H winner, never a two-way 1H moneyline")
