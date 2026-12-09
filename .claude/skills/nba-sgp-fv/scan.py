@@ -2477,13 +2477,16 @@ def race_r(a, b, j):
     return (lo + hi) / 2
 
 
-def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs):
-    """Each team's race to x for each x in xs (the book's), priced by the race model (race.py) at the favourite's
-    chance to win (the favourite's moneyline leg where there is one, the exchanges' books devigged; else the margin's
-    curve) and the total's mean. Legs of stat "race", line x; no Novig outcome (the id is the board's own, "race:"),
-    so the one-minute refresh and legFair leave them alone; scan_kalshi.college_again prices them again off the
-    moneyline it reads on ↻ and the Bet. Its "race" says how: {"x", "fav" (the favourite's leg), "win", "total",
-    "ml" (the moneyline leg's Novig outcome, read again), "ml_ex" (the exchanges' books on it), "cell" (the model there)}."""
+def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs, book_of, ex_spread=None):
+    """Each team's race to x for each x in xs (the book's), where the book's own book on it is tight: Polymarket's race
+    is priced by nobody else, so its own book is the fair value, by the one rule (line_fair; Max, 12-9: "Can you only
+    do it for big games where the races are tightly priced? Our only source of FV"). A race with no tight book is no
+    leg. book_of(team, x): (bid, ask, size) of that team's Yes, or None. The race model (race.py) is read at the
+    favourite's chance to win (its moneyline leg, the exchanges' books devigged; with none, the margin's curve) and
+    the total, for the r's of the race with the other legs (race_pair) and to show beside the book ("model").
+    Legs of stat "race", line x; no Novig outcome (the id is the board's own, "race:"), so the one-minute refresh
+    and legFair leave them alone; scan_kalshi.college_again reads the book again on ↻ and the Bet. Its "race":
+    {"x", "fav" (the favourite's leg), "win", "total", "model" (the model's chance), "cell" (the model there)}."""
     ml = next((L for L in legs if L["stat"] == "ml" and L["team"] == fav and not L["half"]), None)
     win = ml["p"] if ml else sgp.ncdf(mu_m / sd_m)
     cell = race.at(win, mu_t)
@@ -2492,13 +2495,14 @@ def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs):
     out = []
     for x in sorted(set(xs)):
         for team, f in ((fav, True), (dog, False)):
-            p = race.p(cell, x, f)
-            if p is None or not 0.02 < p < 0.98:
+            pm = race.p(cell, x, f)
+            got = book_of(team, x) if pm is not None else None
+            fair = line_fair([("polymarket",) + tuple(got)], 0.0, KALSHI["spread"] if ex_spread is None else ex_spread) if got else None
+            if not fair or not 0.02 < fair[0] < 0.98:
                 continue
             out.append({"id": f"race:{eid}:{x:g}:{team}", "stat": "race", "team": team, "line": float(x), "side": "over", "half": False,
-                        "p": p, "fair": sgp.american(p), "width": 0.0, "text": f"{team} race to {x:g}", "model": True,
-                        "race": {"x": x, "fav": f, "win": win, "total": mu_t, "ml": ml["id"] if ml else None,
-                                 "ml_ex": ml.get("ex") if ml else None, "cell": cell}})
+                        "p": fair[0], "fair": sgp.american(fair[0]), "width": fair[2], "text": f"{team} race to {x:g}",
+                        "race": {"x": x, "fav": f, "win": win, "total": mu_t, "model": pm, "cell": cell}})
     return out
 
 
@@ -2620,9 +2624,9 @@ def cfb_candidates(a, listed=None):
             legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
         if on is not None and getattr(on, "races", None) and a.league == "cbb":
             # Polymarket's race to X points (race.py; Max, 12-9: "so we'll do race to 10/15, etc, and then combo it w/
-            # 1H ML and 1H spread"): each team's race on each X the book lists, priced by the model off the game's
-            # moneyline (the legs' own fair value, the exchanges' books devigged) and total
-            legs += race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, on.races())
+            # 1H ML and 1H spread"): each team's race on each X the book lists, where Polymarket's own book on it is
+            # tight ("only do it for big games where the races are tightly priced"); the r's are the race model's
+            legs += race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, on.races(), on.race_book)
         # The two scores: variances and covariance from the margin's and the
         # total's sd, the favourite's share of the variance from CFB_KAPPA.
         rho = min(0.6, max(0.0, CFB_KAPPA * mu_m / mu_t))

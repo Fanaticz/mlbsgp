@@ -2187,7 +2187,27 @@ def cfb_candidates(a, sport="cfb"):
         on.three_way = H1_WIN == "h1win"
         on.win_books = win_books if on.three_way else None
         # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game
-        on.races = (lambda: sorted({ln for (kind, _, ln) in mk if kind == "race"})) if BOOK is not None and BOOK.name == "polymarket" else None
+        pm = BOOK is not None and BOOK.name == "polymarket"
+        on.races = (lambda: sorted({ln for (kind, _, ln) in mk if kind == "race"})) if pm else None
+        seen_books = {}
+
+        def race_book(team, x):
+            """(bid, ask, size) of the team's Yes in the race to x: Polymarket's book (its feed, else REST; dust left
+            out), turned round for the market's short side. None where it can't be read."""
+            r = mk.get(("race", abbr.get(team), float(x)))
+            if not r:
+                return None
+            import scan_polymarket as P
+            tk = r["ticker"]
+            inv = tk.endswith(P.INV)
+            slug = tk[:-len(P.INV)] if inv else tk
+            if slug not in seen_books:
+                seen_books[slug] = P.book(slug, strict=True)
+            got = seen_books[slug]
+            if not got:
+                return None
+            return (round(1 - got[1], 4), round(1 - got[0], 4), got[2]) if inv else got
+        on.race_book = race_book if pm else None
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
     rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)
@@ -2200,10 +2220,10 @@ def cfb_candidates(a, sport="cfb"):
             k = kmap[L["id"]]
             legs.append(dict(L, nv=L["id"], id=k["ticker"], event=k["event"], yes=k["yes"], src="pinnacle" if L.get("sharp") else "novig"))   # CBB: a first-half leg is Pinnacle's
             if L["stat"] == "race":
-                # the race model's (race.py), off the moneyline and total: no Novig outcome (nv None, so the one-minute
-                # refresh and legFair leave it alone); scan_kalshi.college_again prices it again on ↻ and the Bet
-                legs[-1].update(nv=None, src="model", race={k: v for k, v in L["race"].items() if k != "cell"},
-                                **{"from": "the race model, off the moneyline and total"})
+                # Polymarket's own book on the race, where tight (scan.race_legs): no Novig outcome (nv None, so the
+                # one-minute refresh and legFair leave it alone); scan_kalshi.college_again reads the book again on ↻ and the Bet
+                legs[-1].update(nv=None, src="polymarket", race={k: v for k, v in L["race"].items() if k != "cell"},
+                                **{"from": f"Polymarket's own book on the race (the race model: {L['race']['model']:.0%})"})
             if L.get("curve"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"

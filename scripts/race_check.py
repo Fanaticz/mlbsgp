@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Polymarket's college basketball race to X points (12-9; Max: "lets model this on Poly.", "so we'll do race to
 10/15, etc, and then combo it w/ 1H ML and 1H spread"): the race model's file read in between (race.py), Polymarket's
-race markets put on the board's games (scan_polymarket.cfb_rows, race_x), the race legs (scan.race_legs), a race
-with a first-half spread or moneyline priced off the model (cfb_candidates' race_pair, through its pieces here), and
-a race leg priced again off the moneyline on ↻ and the Bet (scan_kalshi.college_again).
+race markets put on the board's games (scan_polymarket.cfb_rows, race_x), the race legs (scan.race_legs: Polymarket's own book
+where tight, 12-9: "only do it for big games where the races are tightly priced"), a race with a first-half spread or
+moneyline at the model's r (cfb_candidates' race_pair, through its pieces here), and a race leg's book read again on ↻
+and the Bet (scan_kalshi.college_again).
 
   python3 scripts/race_check.py     # last line: ALL RACE CHECKS PASS
 
@@ -71,25 +72,35 @@ check(mk.get(("race", "BYU", 10.0), {}).get("ticker") == "r10" and mk.get(("race
 check(mk.get(("race", "USU", 20.0), {}).get("ticker") == "r20u" and mk.get(("race", "BYU", 20.0), {}).get("ticker") == "r20b",
       "a market a team: each team's own Yes")
 
-# --- the race legs
+# --- the race legs: Polymarket's own book where tight (Max, 12-9: "only do it for big games where the races are
+# tightly priced. Our only source of FV"); the model for the r's
 ml = {"id": "nv-byu-ml", "stat": "ml", "team": "BYU", "half": False, "p": 0.675, "ex": None}
-legs = scan.race_legs("ev1", "BYU", "USU", [ml], 5.0, 11.0, 148.0, [10.0, 20.0, 15.0])
+BOOKS = {("BYU", 10.0): (0.53, 0.56, 400.0), ("USU", 10.0): (0.44, 0.47, 400.0),   # 3c: tight
+         ("BYU", 20.0): (0.53, 0.60, 400.0), ("USU", 20.0): (0.40, 0.47, 400.0),   # 7c: not
+         ("BYU", 15.0): (0.55, 0.58, 15.0)}                                         # tight, thin; USU's 15 unread
+legs = scan.race_legs("ev1", "BYU", "USU", [ml], 5.0, 11.0, 148.0, [10.0, 20.0, 15.0], lambda t, x: BOOKS.get((t, x)))
 byx = {(L["team"], L["line"]): L for L in legs}
-check(len(legs) == 6 and all(L["stat"] == "race" and L["model"] and L["width"] == 0 for L in legs), "each team's race on each X listed")
-check(abs(byx[("BYU", 10.0)]["p"] - race.p(c, 10, True)) < 1e-9 and byx[("BYU", 10.0)]["race"]["ml"] == "nv-byu-ml",
-      f"a race leg's fair value is the model's at the moneyline leg's chance (BYU race to 10 {byx[('BYU', 10.0)]['p']:.3f})")
-nm = scan.race_legs("ev1", "BYU", "USU", [], 5.0, 11.0, 148.0, [10.0])
-check(abs(nm[0]["race"]["win"] - sgp.ncdf(5.0 / 11.0)) < 1e-9, "no moneyline leg: the favourite's chance off the margin's curve")
+check(sorted(byx) == [("BYU", 10.0), ("BYU", 15.0), ("USU", 10.0)], "a race is a leg only where its book is tight (5c): " + ", ".join(f"{t} {x:g}" for t, x in sorted(byx)))
+want = scan.line_fair([("polymarket", 0.53, 0.56, 400.0)], 0.0, scan.KALSHI["spread"])[0]
+check(abs(byx[("BYU", 10.0)]["p"] - want) < 1e-9 and abs(byx[("BYU", 10.0)]["race"]["model"] - race.p(c, 10, True)) < 1e-9,
+      f"its fair value is the book's, devigged ({byx[('BYU', 10.0)]['p']:.3f}); the model's ({byx[('BYU', 10.0)]['race']['model']:.3f}) is kept beside it")
+check(all(L["stat"] == "race" and L["width"] <= 0.05 + 1e-9 for L in legs), "each a race leg, as wide as its book")
+nm = scan.race_legs("ev1", "BYU", "USU", [], 5.0, 11.0, 148.0, [10.0], lambda t, x: BOOKS.get((t, x)))
+check(abs(nm[0]["race"]["win"] - sgp.ncdf(5.0 / 11.0)) < 1e-9, "no moneyline leg: the model read at the margin's curve")
 
-# --- college_again: the race leg again off the moneyline read now
-slip = {"legs": [dict(byx[("BYU", 20.0)], nv=None, src="model", race={k: v for k, v in byx[("BYU", 20.0)]["race"].items() if k != "cell"})],
-        "j": byx[("BYU", 20.0)]["p"], "legs_x": 1 / byx[("BYU", 20.0)]["p"]}
-scan.open_outcomes = lambda league: {"nv-byu-ml": ("MKT", 0)}
-scan.two_way = lambda m: {"p": [0.75, 0.25], "spread": 0.02, "names": ["BYU", "USU"]}
+# --- college_again: the race leg's book read again
+L0 = byx[("USU", 10.0)]
+slip = {"legs": [dict(L0, id="r10~", nv=None, src="polymarket", race={k: v for k, v in L0["race"].items() if k != "cell"})], "j": L0["p"], "legs_x": 1 / L0["p"]}
+scan.open_outcomes = lambda league: {}
+PM.book = lambda slug, strict=False: (0.50, 0.52, 300.0) if slug == "r10" else None   # the market's long side (BYU): USU is its short side
 why = K.college_again(slip, type("A", (), {"league": "cbb", "max_spread": 0.05})())
-want = race.p(race.at(0.75, 148), 20, True)
-check(why is None and abs(slip["legs"][0]["p"] - want) < 1e-9 and slip["legs"][0]["race"]["win"] == 0.75 and "fv_at" in slip,
-      f"↻: BYU's moneyline now 75%, its race to 20 again off the model ({slip['legs'][0]['p']:.3f}), and the slip's fair values are new")
+want = scan.line_fair([("polymarket", 0.48, 0.50, 300.0)], 0.0, scan.KALSHI["spread"])[0]
+check(why is None and abs(slip["legs"][0]["p"] - want) < 1e-9 and "fv_at" in slip,
+      f"↻: the race's book read again, turned round for the short side ({slip['legs'][0]['p']:.3f}), and the slip's fair values are new")
+PM.book = lambda slug, strict=False: (0.40, 0.52, 300.0)
+old = slip["legs"][0]["p"]
+K.college_again(slip, type("A", (), {"league": "cbb", "max_spread": 0.05})())
+check(slip["legs"][0]["p"] == old, "↻ on a race book no longer tight: the fair value stands")
 
 print("ALL RACE CHECKS PASS" if not FAILS else f"{len(FAILS)} RACE CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)

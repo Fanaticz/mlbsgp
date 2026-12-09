@@ -1475,26 +1475,19 @@ def college_again(c, a, read=None, memo=None):
             if read is not None:
                 read.append(i)
             continue
-        rc = L.get("race")
-        if rc:
-            # Polymarket's race to X points (scan.race_legs): the race model again at the favourite's moneyline read
-            # now (Novig's book with the exchanges' the pass read on it), at the pass's total. Where the moneyline has
-            # no tight book now, or the game had none, the fair value stands.
-            if not rc.get("ml"):
+        if L.get("race"):
+            # Polymarket's race to X points (scan.race_legs): its own book on the race read again (the feed, else REST),
+            # by the one rule. Where it is no longer tight, the fair value stands.
+            import scan_polymarket as P
+            tk = str(L.get("id") or "")
+            inv = tk.endswith(P.INV)
+            got = P.book(tk[:-len(P.INV)] if inv else tk, strict=True) if tk else None
+            if got and inv:
+                got = (round(1 - got[1], 4), round(1 - got[0], 4), got[2])
+            f = scan.line_fair([("polymarket",) + tuple(got)], 0.0, scan.KALSHI["spread"]) if got else None
+            if not f or not 0 < f[0] < 1:
                 continue
-            if rc["ml"] not in where:
-                return "a leg is no longer open on Novig (the game has started or the line closed)"
-            m, k = where[rc["ml"]]
-            t = scan.two_way(m)
-            if not t:
-                continue
-            pw, w = books_on(t, k, rc.get("ml_ex"))
-            cell = scan.race.at(pw, rc.get("total")) if w <= a.max_spread + 1e-9 else None
-            pk = scan.race.p(cell, rc["x"], rc["fav"]) if cell else None
-            if pk is None or not 0 < pk < 1:
-                continue
-            L.update(p=pk, fair=sgp.american(pk), read_at=time.time())
-            L["race"] = dict(rc, win=pw)
+            L.update(p=f[0], fair=sgp.american(f[0]), width=f[2], read_at=time.time())
             n += 1
             if read is not None:
                 read.append(i)
