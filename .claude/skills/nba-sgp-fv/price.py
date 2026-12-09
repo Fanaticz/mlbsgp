@@ -505,10 +505,10 @@ def dd_joint(parts, rfun, overs=(), unders=()):
 #   - Never more than any leg, or any pair of the legs, by itself.
 DD_IMPLIES = {"pra": 20, "pr": 10, "pa": 10, "ra": 10}
 # Three legs with a double-double: the three-way joint from pair r's runs high, as it does for
-# three stat legs (scan_kalshi.TRI_FIX). Held-out games, 11-30 (scripts/nba_dd_research.py): 1.04 to
+# three stat legs (book_util.TRI_FIX). Held-out games, 11-30 (scripts/nba_dd_research.py): 1.04 to
 # 1.05 of the real rate with two of points, rebounds and assists, 1.08 to 1.11 with a threes leg.
 DD_TRI_FIX = {False: 0.95, True: 0.92}   # keyed by "a threes leg in the slip"
-DD_FLOOR_FIX = 0.96   # a floor that is itself three stats' joint: scan_kalshi.TRI_FIX, measured on three stat legs
+DD_FLOOR_FIX = 0.96   # a floor that is itself three stats' joint: book_util.TRI_FIX, measured on three stat legs
 
 
 def dd_forced(others):
@@ -534,7 +534,7 @@ def dd_floor(others, rfun, tens):
         for o in DD_PARTS:
             if o != s and o in (tens or {}) and all(x in DD_PARTS or x == "tpm" for x, _, _ in others):
                 evs = [(x, q) for x, _, q in others] + [(o, tens[o])]
-                # A floor leans the safe way: three stats' joint from pair r's runs a little high (scan_kalshi.TRI_FIX).
+                # A floor leans the safe way: three stats' joint from pair r's runs a little high (book_util.TRI_FIX).
                 three = len({x for x, q in evs if q < 1 - 1e-6}) >= 3
                 try:
                     best = max(best, orthant(evs, rfun) * (DD_FLOOR_FIX if three else 1.0))
@@ -651,7 +651,7 @@ def dd_two(stat, line, p_dd, p_leg, r_dd, rfun=None, tens=None):
     parts running short three ways), but the board shows the slips where a
     fair value is most off, and the lower one cannot say more than the same
     legs' pair slips on the board do. rfun must then answer for a combined
-    stat with a part (scan_kalshi.nest_r)."""
+    stat with a part (book_util.nest_r)."""
     if stat in DD_EXACT and rfun and tens:
         return min(dd_exact([(stat, line, p_leg)], tens, rfun), p_dd, p_leg), EXACT
     j = sgp.joint(r_dd, p_dd, p_leg)

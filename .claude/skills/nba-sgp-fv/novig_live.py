@@ -50,8 +50,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
 # Market types the scanners read (novig.ALL_TYPES and the game lines in scan.py, scan_kalshi.py, scan_books.py).
 GAME_LINES = ("MONEY", "SPREAD", "TOTAL", "TEAM_TOTAL", "MONEY_1H", "SPREAD_1H", "TOTAL_1H", "TEAM_TOTAL_1H")
-GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}
-BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long   # lifecycle kinds after which a market is not open pregame
+GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}   # lifecycle kinds after which a market is not open pregame
+BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long
 
 
 def _num(name, dflt):

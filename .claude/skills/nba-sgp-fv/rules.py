@@ -62,7 +62,7 @@ RULES = {
                              # Novig's since 11-12; every book's since 12-8 (Max: "add that everywhere (3s)"; the
                              # exchanges' 3-Leg board asked 0.03)
         "versus_r": 0.15,    # NFL: a QB's prop with the other team's (scan.VERSUS_MIN_R; one constant every book's builders read)
-        "int_r": 0.15,       # NFL: a QB's interceptions with his other props (scan_kalshi.INT_MIN_R; the same)
+        "int_r": 0.15,       # NFL: a QB's interceptions with his other props (builds.INT_MIN_R; the same)
         # The longest fair value a slip is asked at, American (0: no limit)
         "max_fair": 0.0,     # no limit, but on the NBA and NFL boards (below)
         "pts_floor": 0.30,   # NBA: no slip on a player whose chance of pts_floor_line+ points is under this (Max, 12-2)
@@ -100,7 +100,7 @@ RULES = {
                              # each kind of game line; those two went with it
         "nhl_game_per": 0,   # NHL: game-line slips a game, the most lift first (scan.NHL_GAME_PER). Was 8
         "q1_per": 0,         # NFL 1Q / 1H: slips a game, the most lift first (builds.NFL_Q1_PER_GAME). Was 40
-        "game_per_leg": 0,   # NBA game lines: each leg on every line of its kind within 13 points of 50% (scan.nba_game_shapes
+        "game_per_leg": 0,   # NBA game lines: each leg on every line of its kind within 13 points of 50% (builds.nba_game_shapes
                              # per_leg; the 13 points is the floor). Was the 2 nearest even (Novig's Team board 1)
         # NFL 1Q / 1H (builds.nflq1_candidates, Kalshi's and Polymarket's nflq1)
         "q1_lo": 0.30,       # a spread or total leg is the line nearest even money inside q1_lo to q1_hi (builds.NFL_Q1_BAND)

@@ -506,14 +506,15 @@ def ladder(markets, player):
     return hits[0], rows
 
 
-SHARP_SPREAD = 0.08   # a Novig book wider than this is not blended with the sportsbooks (it prices no leg)
+SHARP_SPREAD = 0.08   # a Novig book wider than this is not blended with the sportsbooks (it prices no leg; the blend runs with SHARP_BLEND=1 only)
 
 
 def sharpen(name, rows):
-    """Each row's fair values blended with the sportsbooks' two-way price on the same line (sharp.blend;
-    Max, 12-3: Hield Over 3.5 rebounds at +126 off Novig's book with the books at +135). The book's own
-    stay on the row as xo / xu, for scan.two_books to weigh beside Kalshi's before the blend; "who" names
-    the line and "sharp" is the blend's note, for the page."""
+    """Each row is given "who", the name of its line. With SHARP_BLEND=1 only (off since 12-9; Max: "Only FV we use
+    pinny for is soccer"), its fair values are also blended with the sportsbooks' two-way price on the same line
+    (sharp.blend; Max, 12-3: Hield Over 3.5 rebounds at +126 off Novig's book with the books at +135): the book's
+    own then stay on the row as xo / xu, for scan.two_books to weigh beside Kalshi's before the blend, and "sharp"
+    is the blend's note, for the page. With the blend off, sharp.blend hands the row's own values back."""
     import sharp   # here, not at the top: sharp reads names with this module
     for stat, v in rows.items():
         for r in v:

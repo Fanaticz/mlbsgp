@@ -79,10 +79,10 @@ SEEN = {}             # what the NBA props boards read, for the reason an empty 
 
 
 def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
-    """The leg for this stat. Each Kalshi milestone is priced off the tighter
-    of two books on that same line: Novig's (inside --max-spread) or Kalshi's
-    own Yes bid / ask (inside --kalshi-spread); where the two are within a
-    cent of each other in width, off the average of their two fair values. The milestone taken is the one
+    """The leg for this stat. Each Kalshi milestone is priced off the exchanges'
+    books on that same line by the one rule (scan.two_books: book_util.depth_fair):
+    Novig's (inside --max-spread), Kalshi's own Yes bid / ask and Polymarket's (each
+    inside --kalshi-spread), each tight one weighed by its size over its width. The milestone taken is the one
     just under or just over Novig's main line (the nearer, if both have a
     book), or nearest even money where Novig lists nothing. None when no milestone has a book to price it from.
     skip: lines not to take, for the player's second leg on the stat (the
@@ -130,7 +130,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
          "id": k["ticker"], "event": k["event"], "src": src}
     note, fu = notes.get(k["line"]) or (None, None)
     if note:
-        L["sharp"] = note   # the sportsbooks' two-way price on the line, blended in (sharp.blend)
+        L["sharp"] = note   # the sportsbooks' two-way price on the line, blended in (sharp.blend; SHARP_BLEND=1 only, off since 12-9)
     if fu is not None and 0 < fu < 1:
         # The Under (a No leg) is its own worst-case fair value off the same books, as the Novig boards' Under is
         # (Max, 12-5: "We should be pretty tight on how we are calcing FV of individual legs"). It was 1 - the
@@ -184,7 +184,7 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         bids = [x for x, _ in books if x is not None and 0 < x < 1]
         # The lowest ask is a ceiling and the highest bid a floor; outside both, the book's own fair value (scan.inside).
         po = scan.inside(po, max(bids) if bids else None, min(asks) if asks else None)
-        # the sportsbooks on the milestone, as two_books blends them (Max, 12-3, Tyson's 10+ points and 3+ assists with
+        # the sportsbooks on the milestone, as two_books blends them (with SHARP_BLEND=1 only, off since 12-9; Max, 12-3, Tyson's 10+ points and 3+ assists with
         # no books beside them: a leg read off another line never asked them). Their price on this line is blended in;
         # their nearest lines are only shown.
         note = None
@@ -547,12 +547,12 @@ def line_price(r, n, ids, a):
 
 
 def nfl_games(a):
-    """Kalshi's NFL game lines on games that have not started (nfl_game_rows), each row priced like
+    """Kalshi's NFL game lines on games that have not started (nfl_game_rows), each row priced
     by the one rule for a game line (line_price: book_util.line_fair on Novig's book on the same line and this
     book's own; ProphetX's own never counts): {this book's game code:
     {"starts", "teams", "fav" and "spread" where a spread is priced, kind: [row]}}."""
     games = BOOK.nfl_game_rows(a)
-    # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
+    # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (Novig's book on the Yes (scan.nv_side), Yes id, No id)}}
     nv, by_event = {}, {}
     for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NFL_LINE_NOVIG)}):
         by_event.setdefault(m["eventId"], []).append(m)
@@ -743,8 +743,8 @@ def q1_norm(kind, key):
 def q1_price(a, books, mine, other, yes):
     """(chance, width, src) of a Yes (or, yes False, a No) on a market, by the one rule for a game line
     (book_util.line_fair): this exchange's book and the other's, each inside --kalshi-spread and devigged worst case,
-    the tighter, the two averaged where their widths are within a cent (Max, 12-7: "can you use the FV of the 2 books
-    combined at least?"; 12-8, "One app. One rule": until then the two were averaged at any widths). Novig lists no
+    each weighed by its size over its width (Max, 12-7: "can you use the FV of the 2 books
+    combined at least?"; 12-8, "One app. One rule"; 12-9, the rule a prop is priced by). Novig lists no
     quarters or halves. None where neither book is tight."""
     f = line_fair([(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))], 0.0, a.kalshi_spread)
     if not f:
@@ -932,7 +932,7 @@ def nba_shapes(T):
 
 def nba_period_shape(ks):
     """Whether a shape's legs (nba_shape_legs) hold a first quarter's line or a first half's winner (NBA_PERIOD_KINDS:
-    stats q1win, q1cover, q1tot, h1win, h1ml). Not the first half's spread or total, which came before those."""
+    stats q1win, q1cover, q1over, h1win, h1ml). Not the first half's spread or total, which came before those."""
     return any(k[0].startswith("q1") or k[0] in ("h1win", "h1ml") for k in ks)
 
 
@@ -941,7 +941,7 @@ GAME_NEAR = rules.get(None, "nba", "game_near")   # 0.13: a game-line leg within
 
 def nba_game_shapes(g, T, per_leg):
     """[(shape, [leg, leg], r, games behind r)]: the nba_shapes slips across one game's own lines, every book's board
-    alike (the Novig NBA Team board; scan_kalshi.nbagame_candidates for Kalshi, Polymarket and ProphetX).
+    alike (the Novig NBA Team board; nbagame_candidates for Kalshi, Polymarket and ProphetX).
     g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
     one of its kind's per_leg lines nearest 50/50 (within GAME_NEAR, 13 points; a moneyline the only one; per_leg 0, every
     book's since 12-8: every line within the 13 points), every pairing of them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
@@ -1040,9 +1040,9 @@ def nbagame_candidates(a):
     """NBA game lines (--league nbagame; Max, 12-4: "Do these plays find their way to the main page? I think we might
     need to add new scans to all the books"): the Novig NBA Team board's slips across one game's own lines (a team's
     total with the game total, the other team's, its cover or moneyline; the first half's with the game's:
-    nba_shapes, every shape the data measures at r 0.30 or more), as this book's combos. Read off this book's
-    markets (BOOK.nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on one of its
-    two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
+    nba_shapes, every shape the data measures at r scan.NBA_SHAPE_R, 0 since 12-8, or more; 0.30 before), as this book's combos. Read off this book's
+    markets (BOOK.nba_game_rows: Kalshi's here, Polymarket's and ProphetX's in their own scans), each leg on every
+    line of its kind within 13 points of even money (rules.py game_per_leg 0 since 12-8; the two nearest before. Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
 
     A leg is priced by game_lines.price, as on the Novig board: the one rule for a game line (book_util.line_fair) on
     Novig's, Kalshi's and Polymarket's books on the same line, and nothing else (the sportsbooks' side, Pikkit's books
@@ -1174,8 +1174,8 @@ def nfltri_candidates(a):
     0.10 or better with it, one at --line-r); the other team covering and an Under are No legs
     (nfl_line_leg). Pair r's: the player's own for two of his props, the league-wide role r's
     across a QB and his receiver or with a game line. The joint is scan.tri_safe on the three,
-    times scan.STACKLINE_FIX for a stackline. Each player leads his --per (3) best by lift over
-    unrelated legs, at most two of one shape and one of each kind of game line. No Unders on props.
+    times scan.STACKLINE_FIX for a stackline. Each player leads every one, the most lift over
+    unrelated legs first (nfl_three; until 12-8 his 3 best, at most two of one shape and one of each kind of game line). No Unders on props.
     A slip where one leg decides another (nfl_forced) is marked forced and priced as the other two (nfl_three)."""
     people, d = nfl_legs(a)
     S, vol, games = json.load(open(scan.STACK_DATA)), nfl_vol(d), nfl_games(a)
@@ -1237,7 +1237,7 @@ NEST_WORD = {"pra": "PRA", "pr": "pts + reb", "pa": "pts + ast", "ra": "reb + as
 
 def dd_tens(p, info, rows, a):
     """{part: his chance of 10+} for the floors under a double-double slip (price.dd_floor): the
-    10+ milestone off the tighter of the two books where it has one, else Novig's ladder
+    10+ milestone off the exchanges' books by the one rule (pick_leg) where it has one, else Novig's ladder
     (price.dd_parts: its 10+ line, or his nearest tight line shifted), a shifted value no
     higher than his own game-log rate."""
     parts, how = price.dd_parts(p, p["name"], rows, a.max_spread)
@@ -1329,7 +1329,7 @@ def same_bet(c, p_dd, ddx):
 
 def dd_elsewhere(there, info, rows, a, other=True):
     """His double-double off the other exchange (BOOK.dd_other: Kalshi's, for the Polymarket board), as the Kalshi
-    board reads its own: the tighter of Novig's double-double book and Kalshi's (pick_leg). It is not a leg of
+    board reads its own: off Novig's double-double book and Kalshi's by the one rule (pick_leg). It is not a leg of
     any slip here, only what his 10+ lines are held to, so it is read from DD_OTHER_MIN, not --lo (15%): Edey's
     on 12-5 was 13%. other=False: the Kalshi board's own market, under --lo (there is info). None where his
     game there is not this one, or neither book is tight."""
@@ -1844,7 +1844,7 @@ def candidates(a):
         if a.league == "nba" and BOOK.book_of_ev == "kalshi":
             out += feed_rows(ps, nba_builds.feed_pairs())
     # Each pair's slip beside the main lines first (teammates, the shape Novig misprices; then Points + Threes;
-    # then the rest), and after all of those the slips on the other milestones, so a cut at --max drops those.
+    # then the rest), and after all of those the slips on the other milestones, so a cut at --max drops those (--max 0 since 12-8: no cut).
     # Every leg at --leg-min or better (Max, 11-18). Kalshi's milestones are 5 points apart, so a
     # leg can be stranded well over a player's line, where its fair value and the r are least sure.
     # It replaced a +300 limit on the slip's fair value the same evening: that also cut slips of two
@@ -1856,7 +1856,7 @@ def candidates(a):
         out = [c for c in out if c["j"] >= 100 / (a.max_fair + 100) - 1e-9]
     out.sort(key=lambda c: (c.get("alt", 0), c["tier"], c["starts"], -c["r"]))
     out = out[:a.max] if a.max else out
-    # The combined-stat slips have their own allowance (--nest-max), after the board's own. There
+    # The combined-stat slips have their own allowance (--nest-max; 0 since 12-8: every one), after the board's own. There
     # can be more of them than a pass asks (15 a player once Kalshi lists every combined stat), so they go round the players: every
     # player's first slip, then every player's second. Which pairing comes first moves on each
     # hour, so passes through an evening cover them all.
@@ -1867,7 +1867,7 @@ def candidates(a):
         c["turn"] = seen[c["id"]] = seen.get(c["id"], -1) + 1
     nested.sort(key=lambda c: (c["turn"], c["starts"]))
     nmax = getattr(a, "nest_max", 0)
-    # The double-double slips, the same way: their own allowance (--dd-max), every player's first
+    # The double-double slips, the same way: their own allowance (--dd-max; 0 since 12-8: every one), every player's first
     # slip, then every player's second, the pairing that leads moving on each hour.
     first, seen = int(time.time() // 3600) % 12, {}
     for c in sorted(dds, key=lambda c: ((c["turn"] - first) % 12, c["starts"])):
@@ -1893,13 +1893,13 @@ def stock_candidates(a):
     (stock_pairs: every board's rule); and for a big man his points + rebounds + blocks,
     three legs (stock_trios).
     A stock leg is any of his milestones ("2+ steals" is Over 1.5) with a fair value of --leg-min to
-    --hi, priced off the tighter of the two books on that line (scan.two_books), which today is
+    --hi, priced off the exchanges' books on that line by the one rule (scan.two_books), which today is
     Kalshi's own: Novig lists the three markets 20c to 50c wide, so its book only holds a thin Kalshi
     one inside its bid and ask. Nothing is shifted from another line. The other leg is the board's
     usual one (pick_leg): the milestone beside his main line, and the one the other side of it.
     The r's are his own, shrunk toward rotation players of his minutes (nba_correlations.json:
     stl_pts, blk_reb, stk_ast ...; +0.03 to +0.22), so the legs are close to unrelated: a slip is
-    asked at --stock-r (0.15) or better, each player's --per (2) best by lift over unrelated legs,
+    asked at --stock-r (0.15) or better, each player's --per best by lift over unrelated legs (--per 0 since 12-8: every one),
     one slip a pair of stats. Steals + blocks is never asked with steals or with blocks.
     On Polymarket (BOOK.stock_other) a stock milestone with no tight book of its own takes Kalshi's
     on the same line, held inside Polymarket's own bid and ask (scan.inside); its src says so."""
@@ -1973,7 +1973,7 @@ def stock_candidates(a):
             if any(L.get("from") is not None for L in ls):
                 c["model"] = True
             out.append(c)
-    # The most lift over unrelated legs first, so a cut at --max drops the slips nearest to unrelated.
+    # The most lift over unrelated legs first, so a cut at --max (0 since 12-8: none) drops the slips nearest to unrelated.
     out.sort(key=lambda c: -c["j"] * c["legs_x"])
     return (out[:a.max] if a.max else out), d
 
@@ -2172,10 +2172,10 @@ def nhl_candidates(a):
     minutes; we can get most things from MoneyPuck) with --mate-games or more games together this season
     and last (nhl_teammate_correlations.json, 15 at the least), and only a slip whose own r on their
     games is --nhl-own or better and whose shrunk r is --mate-r or better. A pair's --per-pair slips
-    with the most lift over unrelated legs, each skater in at most --per, at most --max a pass.
+    with the most lift over unrelated legs, each skater in at most --per, at most --max a pass (both 0 since 12-8: no count).
     12-3's look: Evangelista 1+ assist with Hischier 1+ goal at 9.22x on Robinhood (Kalshi's combo), fair
-    7.7x at their r of 0.23: Kalshi's makers price teammates near unrelated. Each leg is the tighter of
-    Novig's book on that line and Kalshi's own (pick_leg)."""
+    7.7x at their r of 0.23: Kalshi's makers price teammates near unrelated. Each leg is priced off
+    Novig's book on that line and the exchanges' own by the one rule (pick_leg)."""
     import sharp
     sharp.ON = False   # the sportsbooks' blend reads NBA and NFL lines only: an NHL "points" is not the NBA's
     M = json.load(open(scan.NHL_MATES))
@@ -2520,12 +2520,12 @@ def nba_star_lines(book, p, stats, leg_of, evs, T, my_spread, line_leg, row):
 def nbaline_candidates(a):
     """NBA prop + game line (--league nbaline): a player's milestone with a
     game line on the side that goes with it, and his Under (No on the same
-    milestone) with the other side. The lines: his team covering, his team's
-    total, the other team's total, the game total, the first half's spread
-    and total (--team-lines). The r is scan.nba_prop_r's: league-wide for a
+    milestone) with the other side. The lines: his team covering, the game
+    total, his team's total (nba_star_lines; his points or points + rebounds +
+    assists). The r is scan.nba_prop_r's: league-wide for a
     player with that line on a team with tonight's spread, less one standard
-    error; asked where the fitted |r| is at least --line-r, and each player's
-    --per highest pairings, as on the Novig NBA Team board.
+    error; asked where the fitted |r| is at least nba_builds.STAR_R, every
+    pairing, as on the Novig NBA Team board.
 
     Kalshi lists "X wins by over 7.5", "Over 231.5" and "X over 110.5": the
     other team covering and an Under are No legs on those markets. Every leg
@@ -2542,7 +2542,7 @@ def nbaline_candidates(a):
         for k, kk in (("over", "tot"), ("h1over", "h1tot")):
             if k in g:
                 games[code][kk] = games[code].pop(k)
-    # Novig's books on the same lines: {frozenset of the two team codes: {(kind, team or None, line): (p Yes, width, Yes id, No id)}}
+    # Novig's books on the same lines: {frozenset of the two team codes: {(kind, team or None, line): (Novig's book on the Yes (scan.nv_side), Yes id, No id)}}
     nv, by_event = {}, {}
     for m in novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY," + ",".join(LINE_NOVIG)}):
         by_event.setdefault(m["eventId"], []).append(m)
@@ -2613,8 +2613,9 @@ def nbaline_candidates(a):
     board = BOOK.kalshi_props(a.before, LINE_STATS)
     markets = novig.fetch("NBA", scan.NBA_TEAM_STATS)
     # The best players' builds (nba_builds: star_spread, star_total; Max, 12-4: "Spread with best player", "Total with
-    # best players", each team's best by tonight's points line): his points or PRA with his team's spread (the top
-    # scorer), or with the game total or his team's total (the top two), where the line data's |r| is at least
+    # best players", each team's best by tonight's points line): his points or PRA with his team's spread,
+    # or with the game total or his team's total (every player since 12-8; the top scorer and the top two until then),
+    # where the line data's |r| is at least
     # nba_builds.STAR_R. Until 12-4 this board took any player at --line-r, his --per best pairings.
     seen = []
     for nm, info in board.items():

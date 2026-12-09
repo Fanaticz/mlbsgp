@@ -1,7 +1,9 @@
 """The book-neutral helpers every scanner shares (scan.py, scan_kalshi.py, scan_polymarket.py, scan_prophetx.py): maths,
 parsing and time, with no book's API and nothing a scanner sets at run time. The first step of splitting
-scan_kalshi.py, so the scanners read as one engine (12-8). Each was moved here from scan_kalshi.py as it was, body
+scan_kalshi.py, so the scanners read as one engine (12-8). Most were moved here from scan_kalshi.py as they were, body
 and all; scan_kalshi imports every one back, so scan_kalshi.<name> (K.<name>, kal.<name>) still works everywhere.
+Written here since: a leg's one fair value (depth_fair, line_fair) and the one ranking and each book's budget
+(rank_slips, take, new_allowance, TimeBox).
 Nothing here reads a hook Polymarket's or ProphetX's book replaces (book.HOOKS: kalshi_props, book_of_ev, ...)."""
 import math
 import os
@@ -17,8 +19,8 @@ import sgp  # noqa: E402  joint (implied_r)
 
 
 def no_p(L):
-    """The chance of a leg's other side (a No on its market): 1 - the Over, or the lower chance pick_leg
-    kept for it where the sportsbooks and the exchanges were far apart on the line (L["no"])."""
+    """The chance of a leg's other side (a No on its market): 1 - the Over, or the Under's own worst-case
+    fair value off the same books where pick_leg kept one (L["no"], never above 1 - the Over)."""
     return L["no"] if L.get("no") is not None else 1 - L["p"]
 
 
@@ -170,8 +172,9 @@ def is_line(L):
 # tighter of Novig's and the board's own exchange's (builds.nfl_games, nhl_games, nbaline_candidates and the ↻ in
 # scan_kalshi.line_books), the NBA blend (game_lines.book_fair: Novig's book, else Kalshi's, Polymarket's and
 # ProphetX's averaged by 1 / width and held inside Novig's bid and ask), and the two exchanges averaged on the NFL
-# quarters (builds.q1_price). The one kept is the rule the one-minute refresh already put on every NBA and NFL line
-# (leg_refresh.price_line), so a leg reads the same on the pass as a minute later.
+# quarters (builds.q1_price). The one kept on 12-8 was the tightest book, averaged with any within a cent of it. Since
+# 12-9 it is the rule a prop is priced by (depth_fair, below: each tight book weighed by its size over its width).
+# The one-minute refresh prices by it too (leg_refresh.price_line), so a leg reads the same on the pass as a minute later.
 LINE_BOOKS = ("novig", "kalshi", "polymarket")   # the books whose own book on a line prices it; ProphetX's never does (as on a prop)
 EXCHANGES = ("kalshi", "polymarket")   # the exchanges beside Novig, in the order their books are summed (the same sum on every board)
 THIN = 500     # an exchange book with under this on its thinner side (or not known) is thin
@@ -292,7 +295,7 @@ def under_way(c):
 # Three legs hit together a little less often than the three pair r's say. 56 players averaging
 # 19+ points, three seasons, each season cut at his own median lines (11-21): points + rebounds
 # + assists 672 hits against 708 modelled (0.95), points + rebounds + threes 811 against 821
-# (0.99), points + assists + threes 755 against 787 (0.96); 0.97 together. The joint is scaled by this.
+# (0.99), points + assists + threes 755 against 787 (0.96); 0.97 together. The joint is scaled by TRI_FIX, 0.96.
 # Every board's NBA three legs (builds.candidates, nba_unders; scan.triples, star_triples): the same slip reads the
 # same on every board.
 TRI_FIX = 0.96
