@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-09 session (game lines in one order: the team's line, then the total)
+
+(Max, 12-9, Compare's DET @ NJ card, "DET Red Wings -1.5 · o5.5" two rows above "o5.5 · NJ Devils -1.5": "make them
+consistnet. Team, O/U. it flip flops")
+
+- `public/utils/legtext.js rank()`: a team's line (ML, spread, TT) ranks 1000 and the game's total (o5.5, o44.5 1H)
+  1010, so a slip reads "NJ Devils -1.5 · o5.5" from any book. Before, both ranked 1000 and kept the book's order.
+  Props still come first. Display only: `legText` and `legRank` on every tab; matching on both sides as before.
+
+Checked: `legText` on "Over 5.5 · NJ -1.5" (→ "NJ -1.5 · o5.5"), "DET team total Under 2.5 · Under 5.5",
+"Under 5.5 · NJ +1.5"; `node scripts/compare_unders_check.js`, `flag_carry_check.js`, `tab_line_cards_check.js`,
+`nfl_compare_e2e.js`: all PASS. Not checked: the live page.
 ## 2026-12-09 session (the price box a link on a phone: Novig and ProphetX)
 
 (Max, 12-9, a phone's Compare NCAAB card: "Make the green box of the odds a link for Novig and PX. I click it all the

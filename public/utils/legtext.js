@@ -57,7 +57,10 @@
     "SV", "G", "SOG", "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
   var NAME = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ /, NAMED = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ (?=\S*\d)/;
   function rank(t) {
-    if (/moneyline|\bML\b|^(Over|Under) \d|^[ou]\d|team total|\bTT\b|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;   // a game line
+    // a game line: a team's (ML, spread, TT) before the game's total, so the same two legs never flip (Max, 12-9, Compare's
+    // DET @ NJ card: "DET Red Wings -1.5 · o5.5" over "o5.5 · NJ Devils -1.5": "make them consistent. Team, O/U. it flip flops")
+    if (/^(Over|Under) \d|^[ou]\d/.test(t)) return 1010;
+    if (/moneyline|\bML\b|team total|\bTT\b|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;
     // a name may have a capital inside it (McDavid, DeBrusk, LaVine), but has a small letter (a team's "KC" is not one)
     var mate = NAME.test(t) && !/^(Over|Under|Double|No|Yes) /.test(t) ? 0 : 100;
     var st = t.replace(NAMED, "").replace(/^(U?\d+(?:\.\d+)?\+?|O\d+(?:\.\d+)?) /, "");
