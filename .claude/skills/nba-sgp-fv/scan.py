@@ -1377,6 +1377,7 @@ def two_way(m):
         # same rule; "ex": the market each side was read off, for the leg (ex_leg)
         ps = [line_fair([nv_side(out, i)] + fd[i][0], 1.0, KALSHI["spread"]) for i in (0, 1)]
         out["p"] = tuple(f[0] if f else q for f, q in zip(ps, out["p"]))
+        out["w"] = tuple(f[2] if f else out["spread"] for f in ps)   # each side's width as the books priced it (a tight exchange's where it carried the weight)
         out["ex"] = (fd[0][1], fd[1][1])
     return out
 
@@ -2391,7 +2392,7 @@ def curve_p(p, stat, side, line_from, line_to, sd):
     return sgp.ncdf(z)
 
 
-def curve_legs(legs, lines, league, spread, max_spread):
+def curve_legs(legs, lines, league, spread, max_spread, books=None):
     """Legs on the book's own full-game spread and total lines that Novig doesn't list (lines(stat, team) -> the
     book's lines for that team's spread, or the total's, in Novig's sign), each Novig's nearest tight leg on the same
     side moved there along the curve (curve_p). The leg carries "curve": {"nv": that leg's Novig outcome, "line",
@@ -2413,12 +2414,32 @@ def curve_legs(legs, lines, league, spread, max_spread):
             if abs(A["line"] - x) > CURVE_MAX + 1e-9:
                 continue
             p = curve_p(A["p"], stat, side, A["line"], x, sd)
+            p, w, src = curve_blend(p, A["width"], (books(stat, team, side, x) if books else None) or [])
             text = f"{team} {'+' if x > 0 else ''}{x:g}" if stat == "cover" else f"{'Over' if side == 'over' else 'Under'} {x:g}"
             C = {k: v for k, v in A.items() if k != "ex"}
-            C.update(id=f"{A['id']}@{x:g}", line=x, p=p, fair=sgp.american(p), text=text,
+            C.update(id=f"{A['id']}@{x:g}", line=x, p=p, fair=sgp.american(p), text=text, width=w, curve_src=src,
                      curve={"nv": A["id"], "line": A["line"], "sd": round(sd, 2), "ex": A.get("ex"), "text": A["text"]})
             out.append(C)
     return out
+
+
+def curve_blend(p, width, books):
+    """(chance, width, src) of a rung: the curve's chance (Novig's line moved there, at that line's width) weighed with
+    the exchanges' own books on the rung itself, [(name, bid, ask, size)] on the leg's side, by the one rule
+    (book_util.depth_fair): a tight, deep Kalshi book on the rung carries it (Max, 12-9: "novig's price shouldnt
+    dictate kalshi's board"). src "curve" where the curve carried it, else the book's name or "both"."""
+    ex = []
+    for b in books:
+        if not b:
+            continue
+        name, bid, ask = b[:3]
+        size = b[3] if len(b) > 3 else None
+        if bid is not None and ask is not None and 0 < bid < ask < 1 and ask - bid <= KALSHI["spread"] + 1e-9:
+            ex.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
+    if not ex:
+        return p, width, "curve"
+    got = book_util.depth_fair((width, p, 1 - p, None), ex)
+    return got[0], got[2], "curve" if got[3] == "novig" else got[3]
 
 
 def cbb_r(measured, shape, spread):
@@ -2475,6 +2496,7 @@ def cfb_candidates(a, listed=None):
         on = listed(name, ms) if listed else None
         if listed and not on:
             continue
+        own_w = bool(on is not None and getattr(on, "lines", None))   # Kalshi's board (builds.cfb_candidates' on.lines)
         if tw:
             f = 0 if tw["p"][0] >= 0.5 else 1
             fav, dog = tw["names"][f], tw["names"][1 - f]
@@ -2522,7 +2544,11 @@ def cfb_candidates(a, listed=None):
                 # Polymarket's too where their feeds have it (college_feed). Until 12-9 a CBB team total or first
                 # half was Pinnacle's no-vig price and Novig's book on it was never used.
                 if t:
-                    L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
+                    # On Kalshi's college board a leg is as wide as the books that priced it (Max, 12-9: "novig's price
+                    # shouldnt dictate kalshi's board"): Kalshi's tight book on a line Novig is wide on makes it a leg
+                    # (two_way's "w", off the live feeds). Every other board: Novig's own width, as before.
+                    w = t["w"][i] if own_w and t.get("w") else t["spread"]
+                    L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=w)
                     ex_leg(L, t, i)
                 else:
                     continue
@@ -2537,7 +2563,7 @@ def cfb_candidates(a, listed=None):
             continue
         if on is not None and getattr(on, "lines", None):
             # the book's own rungs Novig doesn't list, priced along the curve (curve_legs; Kalshi's, 12-9)
-            legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread)
+            legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
         # The two scores: variances and covariance from the margin's and the
         # total's sd, the favourite's share of the variance from CFB_KAPPA.
         rho = min(0.6, max(0.0, CFB_KAPPA * mu_m / mu_t))

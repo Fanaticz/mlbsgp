@@ -1435,20 +1435,36 @@ def college_again(c, a, read=None, memo=None):
         memo[("where", a.league)] = scan.open_outcomes(a.league)
     where = memo[("where", a.league)]
     old, n = [L["p"] for L in c["legs"]], 0
+    kal = c.get("book") == "kalshi"   # Kalshi's board: a leg is as wide as the books that price it (Max, 12-9: "novig's price shouldnt dictate kalshi's board")
+
+    def books_on(t, k, ex):
+        """(chance, width) of side k off Novig's book and the exchanges' (ex, off their feeds), by the one rule, as
+        two_way prices it on the pass; Novig's alone (its own width) with no exchange book."""
+        xb = scan.ex_books({"ex": ex}) if ex else []
+        f = scan.line_fair([scan.nv_side(t, k)] + xb, 1.0, scan.KALSHI["spread"]) if xb else None
+        return (f[0], f[2] if kal else t["spread"]) if f else (t["p"][k], t["spread"])
     for i, L in enumerate(c["legs"]):
         cv = L.get("curve")
         if cv and cv.get("nv"):
-            # a Kalshi rung Novig doesn't list (scan.curve_legs): Novig's line it was moved from, read again (with the
-            # exchanges' books the pass read on it), and moved along the same curve
+            # a Kalshi rung Novig doesn't price (scan.curve_legs): Novig's line it was moved from, read again (with the
+            # exchanges' books the pass read on it), moved along the same curve, and weighed with Kalshi's own book on
+            # the rung now (scan.curve_blend)
             if cv["nv"] not in where:
                 return "a leg is no longer open on Novig (the game has started or the line closed)"
             m, k = where[cv["nv"]]
             t = scan.two_way(m)
-            if not t or t["spread"] > max(a.max_spread, L.get("width") or 0) + 1e-9:
-                continue   # no tight book on that line now: the fair value stands
-            pa = scan.ex_p({"ex": cv.get("ex")} if cv.get("ex") else {}, t, k)
-            pk = scan.curve_p(pa, L["stat"], L["side"], cv["line"], L["line"], cv["sd"])
-            L.update(p=pk, fair=sgp.american(pk), width=t["spread"], read_at=time.time())
+            pa, wa = books_on(t, k, cv.get("ex")) if t else (None, None)
+            got = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
+            own = [("kalshi",) + ((got[0], got[1]) if L.get("yes", True) else scan.line_no(got[0], got[1])) + (got[2],)] if got else []
+            if pa is None or wa > max(a.max_spread, L.get("width") or 0) + 1e-9:
+                if not own:
+                    continue   # no tight book on that line now: the fair value stands
+                pk, w, _ = scan.curve_blend(L["p"], 1.0, own)   # Kalshi's book alone (the old value at no weight)
+                if w > scan.KALSHI["spread"] + 1e-9:
+                    continue
+            else:
+                pk, w, _ = scan.curve_blend(scan.curve_p(pa, L["stat"], L["side"], cv["line"], L["line"], cv["sd"]), wa, own)
+            L.update(p=pk, fair=sgp.american(pk), width=w, read_at=time.time())
             n += 1
             if read is not None:
                 read.append(i)
@@ -1459,10 +1475,12 @@ def college_again(c, a, read=None, memo=None):
             return "a leg is no longer open on Novig (the game has started or the line closed)"
         m, k = where[L["nv"]]
         t = scan.two_way(m)
-        if not t or t["spread"] > max(a.max_spread, L.get("width") or 0) + 1e-9:
+        if not t:
+            continue
+        pk, w = books_on(t, k, L.get("ex"))   # a CBB main line: Kalshi's and Polymarket's books again too (scan.college_feed)
+        if w > max(a.max_spread, L.get("width") or 0) + 1e-9:
             continue   # no tight book now: its fair value stands (Novig's own refresh keeps it too)
-        pk = scan.ex_p(L, t, k)   # a CBB main line: Kalshi's and Polymarket's books again too (scan.college_feed)
-        L.update(p=pk, fair=sgp.american(pk), width=t["spread"], src="novig", read_at=time.time())
+        L.update(p=pk, fair=sgp.american(pk), width=w, src="novig", read_at=time.time())
         n += 1
         if read is not None:
             read.append(i)

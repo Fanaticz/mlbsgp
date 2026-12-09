@@ -38,7 +38,7 @@ import scan  # noqa: E402
 import sgp  # noqa: E402
 from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  # noqa: E402
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
-from book_util import line_fair  # noqa: E402  a game line's fair value: the one rule (book_util.py)
+from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule (book_util.py)
 from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py's per and the like: 0 since 12-8)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())
@@ -2150,7 +2150,24 @@ def cfb_candidates(a, sport="cfb"):
             if stat != "cover" or me is None:
                 return []
             return [-ln if t == me else ln for (kind, t, ln) in mk if kind == "cover" and t in abbr.values()]
-        on.lines = lines if BOOK is not None and BOOK.name == "kalshi" else None   # Kalshi's ladder only (Max asked for Kalshi's)
+        def books(stat, team, side, line):
+            """[(book, bid, ask, size)]: the book's own book on one of its rungs, on the leg's side, off its live feed
+            (none without one), for scan.curve_blend."""
+            import game_lines
+            if stat == "tot":
+                key, yes = ("tot", None, line), side == "over"
+            else:
+                me = abbr.get(team)
+                other = next((v for t, v in abbr.items() if t != team), None)
+                key, yes = (("cover", me, -line), True) if line < 0 else (("cover", other, line), False)
+            r = mk.get(key)
+            try:
+                got = game_lines.feed_book(BOOK.name, r) if r else None
+            except Exception:  # noqa: BLE001  no feed: the curve alone
+                got = None
+            return [(BOOK.name,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],)] if got else []
+        kal = BOOK is not None and BOOK.name == "kalshi"   # Kalshi's ladder only (Max asked for Kalshi's)
+        on.lines, on.books = (lines, books) if kal else (None, None)
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
     rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)
@@ -2166,7 +2183,9 @@ def cfb_candidates(a, sport="cfb"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"
                 # says where it came from, and college_again moves it again on ↻ and the Bet
-                legs[-1].update(nv=None, src="curve", **{"from": f"Novig's {L['curve']['text']} on the curve"})
+                own = L.get("curve_src") not in (None, "curve")   # Kalshi's own book on the rung carried the weight
+                legs[-1].update(nv=None, src="curve", **{"from": f"Kalshi's book, with Novig's {L['curve']['text']} on the curve" if own
+                                                          else f"Novig's {L['curve']['text']} on the curve"})
         code = kmap[c["legs"][0]["id"]]["code"]
         p = 1.0
         for L in legs:

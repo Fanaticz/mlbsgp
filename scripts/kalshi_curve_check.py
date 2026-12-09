@@ -88,6 +88,28 @@ def main():
     check([(L["line"], L["curve"]["nv"]) for L in got] == [(-30.5, "t325")],
           f"Novig's wide -30.5 is moved off its tight -32.5; its tight -35.5 is not: {[(L['line'], L['curve']['nv']) for L in got]}")
 
+    # Kalshi's own book on a line (Max, 12-9: "novig's price shouldnt dictate kalshi's board")
+    p, w, src = scan.curve_blend(0.55, 0.02, [("kalshi", 0.60, 0.62, 2000)])
+    check(src == "both" and abs(p - (0.55 + sgp.devig_worst(0.62, 0.40)[0]) / 2) < 1e-9,
+          f"a deep tight Kalshi book on a rung weighs in beside the curve, each by size over width: {p:.3f} ({src})")
+    p, w, src = scan.curve_blend(0.55, 0.10, [("kalshi", 0.60, 0.62, 2000)])
+    check(src == "kalshi", f"beside a curve off a wider Novig line, Kalshi's book carries it: {p:.3f} ({src})")
+    p, w, src = scan.curve_blend(0.55, 0.02, [("kalshi", 0.50, 0.70, 2000)])
+    check(src == "curve" and p == 0.55, "a wide Kalshi book on a rung: the curve alone")
+    p, w, src = scan.curve_blend(0.55, 0.02, [("kalshi", 0.60, 0.62, 50)])
+    check(src == "curve" and p == 0.55, "a thin Kalshi book on a rung: the curve alone (depth_fair leaves a thin book out)")
+    m = {"outcomes": [{"outcomeId": "a", "name": "Marquette -30.5", "bid": {"price": 0.45, "qty": 900}},
+                      {"outcomeId": "b", "name": "New Hampshire +30.5", "bid": {"price": 0.35, "qty": 900}}],
+         "strike": 30.5, "description": "d", "volume": 1,
+         "_feed": [([("kalshi", 0.56, 0.58, 3000)], {"kalshi": {"id": "K", "yes": True}}), ([("kalshi", 0.42, 0.44, 3000)], {"kalshi": {"id": "K", "yes": False}})]}
+    t = scan.two_way(m)
+    check(abs(t["spread"] - 0.20) < 1e-9 and t["w"][0] <= 0.05 and 0.55 < t["p"][0] < 0.59,
+          f"Novig 45 / 65 on -30.5 with Kalshi 56 / 58: the leg's width on Kalshi's board is {t['w'][0]:.2f}, not Novig's {t['spread']:.2f}")
+    import inspect
+    src_ = inspect.getsource(scan.cfb_candidates)
+    check('w = t["w"][i] if own_w and t.get("w") else t["spread"]' in src_ and 'own_w = bool(on is not None and getattr(on, "lines", None))' in src_,
+          "the books' width is used on Kalshi's college board only (on.lines); every other board keeps Novig's width")
+
     base, wide, poly = run("kalshi", False), run("kalshi", True), run("polymarket", True)
     curve = [c for c in wide if any(L.get("curve") for L in c["legs"])]
     check(not any(L.get("curve") for c in base for L in c["legs"]), f"no curve leg where Kalshi lists only Novig's lines ({len(base)} slips)")

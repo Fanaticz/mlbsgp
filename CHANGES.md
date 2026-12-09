@@ -33,6 +33,21 @@ was not made.
   combos/slips?", "the main line in the app for them is -30.5"): only -35.5 slips were made. Novig lists -30.5, but
   with a wide book, and `curve_legs` skipped any rung Novig lists at all, so -30.5 was neither Novig's leg (too wide
   for `pick`) nor a curve leg. Now a rung is skipped only where Novig's book on it is tight. `CURVE_RANK` 2c to 1c.
+- Then (Max, 12-9: "novig has -30.5 as well. its just never getting priced", "novig's price shouldnt dictate kalshi's
+  board"): on Kalshi's college board a leg is as wide as the books that price it, not as wide as Novig's book.
+  - `scan.two_way` keeps each side's width as the books priced it (`t["w"]`, where the live feeds gave it books);
+    `scan.cfb_candidates` uses it for a leg's width on Kalshi's board (`own_w`: `on.lines` is set), so a tight Kalshi
+    book on a line Novig is wide on makes the leg. Every other board keeps Novig's width.
+  - `scan.curve_blend`: a curve leg is weighed with Kalshi's own book on the rung, off its live feed (`on.books` in
+    `builds.cfb_candidates`), by `book_util.depth_fair` (each by size over width; the curve at its Novig line's
+    width). A thin or wide Kalshi book is left out, as anywhere.
+  - `scan_kalshi.college_again` (↻, Bet), on a Kalshi row: a leg's width is the books' (`books_on`), and a curve leg
+    is weighed with Kalshi's book now; with no tight Novig line, a tight Kalshi book alone prices it. Polymarket's
+    rows: as before.
+  Checked: `kalshi_curve_check.py` (Novig 45 / 65 on -30.5 with Kalshi 56 / 58 is 2c wide on Kalshi's board; a deep
+  Kalshi book beside the curve, a wide or thin one left out), `builders_snapshot_check.py` (golden unchanged),
+  `cbb_lines_check.py`, `scanner_main_check.py`, `scope_check.py`, `leg_fair_check.py`, `leg_fair_check.js`,
+  `feed_lines_check.py`. Not checked: a live pass; this needs Kalshi's live feed up (off it, Novig's width as before).
 
 Checked: `python3 scripts/kalshi_curve_check.py` (new: the curve's math; the builders' made-up CBB game with
 Kalshi's rungs skipping Novig's main lines on Kalshi's board, 12 of 15 slips on curve legs, each within 3 cents of
