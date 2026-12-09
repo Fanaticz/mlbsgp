@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-09 session (the page comes back to the top on a phone)
+
+(Max, 12-9, a phone screenshot of Compare with the tab row blurred behind the clock and a gap over the board:
+"Sometimes I'm not able to go to the top".) Since 12-4 (`fitFrame`, `frame-fit`) the outer page can't be swiped on a
+phone, so only the board in its frame scrolls. But iOS still moves the page itself to show a box being typed in (the
+name filter, Min EV, a stake) above the keyboard, and when the keyboard went the page stayed moved: the tabs under
+the clock, and no swipe to bring them back. Not reproduced on the phone; this is the likely cause.
+
+- `public/index.html`: `pinTop` puts the page back at the top whenever it has moved, `frame-fit` is on and nothing is
+  being typed in (`typing`: a text box focused, in the page or in a board's frame). It runs on a scroll of the page,
+  when the visual viewport resizes (the keyboard going), when a box loses focus (in the page or in any board's
+  frame, hooked on each frame's load), and when the app comes back to the front (`visibilitychange`, `pageshow`).
+  While a box is typed in, the page is left where iOS put it, so the box stays above the keyboard.
+- Every tab gets it: it is the page that holds them all.
+
+**Checked:** the new `node scripts/page_top_check.js` (index.html in Chromium at iPhone 13 size, Compare and the
+Kalshi tab: the page moved 120px comes back to 0; moved while a box in the board is focused it stays; the box left,
+it comes back to 0).
+**Not checked:** on the iPhone itself (Chromium has no on-screen keyboard; the move was made by script). If it still
+happens, a note of what was tapped just before would tell which path is left.
+
 ## 2026-12-09 session (a card's Rescan prices only its slips at −1% EV or better)
 
 (Max, 12-9: "On rescan, just refresh ones EV of -1% or something", then "When I scan a play/game. To be clear.")
