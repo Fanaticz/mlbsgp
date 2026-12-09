@@ -1675,9 +1675,9 @@ COLLEGE_MAIN = {"MONEY": "ml", "SPREAD": "cover", "TOTAL": "tot"}   # Novig's ma
 
 
 def college_feed(a, sport="cbb"):
-    """feed(name, ms): one Novig college basketball game's main lines (the winner, the spread, the total) given
+    """feed(name, ms): one Novig college basketball (sport "cfb": football) game's main lines (the winner, the spread, the total) given
     Kalshi's and Polymarket's books on each, off their live feeds, so two_way prices them off all three by the one
-    rule (Max, 12-9: "For CBB main lines, use the other 3"). Until then every college leg was Novig's book alone.
+    rule (Max, 12-9: "For CBB main lines, use the other 3"; "Fix cfb too"). Until then every college leg was Novig's book alone.
     An exchange counts only while its feed is live and fresh; its games are matched to Novig's by day and both
     teams (builds.college_match, as the exchanges' own college boards match them). None with no feed: nothing
     changes. Team totals and first halves stay Novig's alone."""
@@ -1690,7 +1690,8 @@ def college_feed(a, sport="cbb"):
                 continue
             if b == "kalshi":
                 import scan_kalshi as K
-                books[b] = K.cfb_games(aa, {x: k for x, k in K.CBB_SERIES.items() if k in COLLEGE_MAIN.values()})
+                series = K.CBB_SERIES if sport == "cbb" else K.CFB_SERIES
+                books[b] = K.cfb_games(aa, {x: k for x, k in series.items() if k in COLLEGE_MAIN.values()})
             else:
                 import scan_polymarket as P
                 books[b] = P.cfb_rows(aa, sport)
@@ -2599,7 +2600,7 @@ def cfb_candidates(a, listed=None):
     for m in items:
         games.setdefault(m["eventId"], []).append(m)
     out, alts, seen_alt = [], [], set()
-    feed = college_feed(a) if a.league == "cbb" else None   # CBB's main lines: Kalshi's and Polymarket's books beside Novig's (12-9)
+    feed = college_feed(a, a.league) if a.league in ("cbb", "cfb") else None   # the main lines: Kalshi's and Polymarket's books beside Novig's (12-9)
     for eid, ms in games.items():
         money = next((m for m in ms if m["marketType"] == "MONEY"), None)
         name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
@@ -2654,7 +2655,7 @@ def cfb_candidates(a, listed=None):
                              text=f"{tm} team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
                 else:
                     continue
-                # Every leg is Novig's own book (pick holds it to --max-spread), and a CBB main line Kalshi's and
+                # Every leg is Novig's own book (pick holds it to --max-spread), and a main line Kalshi's and
                 # Polymarket's too where their feeds have it (college_feed). Until 12-9 a CBB team total or first
                 # half was Pinnacle's no-vig price and Novig's book on it was never used.
                 if t:

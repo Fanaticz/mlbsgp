@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-09 session (college football's main lines off all three exchanges)
+
+(Max, 12-9: "Fix cfb too")
+
+College football's winner, spread and total are now Novig's, Kalshi's and Polymarket's books by the one rule, as
+college basketball's became earlier today. `scan.cfb_candidates` calls `college_feed(a, a.league)` for "cfb" as for
+"cbb" (Kalshi's `CFB_SERIES` main three, `scan_polymarket.cfb_rows`), and `poly_live.LINES_ALWAYS` has "cfb", so the
+Polymarket feed watches those lines near even money with no board leg on them. Kalshi's feed already watched its
+college football series. The ↻, Bet and refresh paths are the ones college basketball uses. Team totals and first
+halves stay Novig's alone.
+
+**Checked**: `feed_lines_check.py` (53: the football series Kalshi is asked for, the feed's watch rule for cfb),
+`builders_snapshot_check.py`, `scanner_main_check.py`, `scope_check.py`, `cbb_lines_check.py`, `poly_live_check.py`,
+`leg_refresh_check.py`, `kalshi_group_e2e.js`; `py_compile`.
+
+**Not checked**: live. No college football game was matched against the real exchanges or feeds. On the branch.
+
 ## 2026-12-09 session (Polymarket's NHL on the live feed; college basketball's main lines off all three)
 
 (Max, 12-9: "For CBB main lines, use the other 3"; "Add Polymarket websocket for nhl"; and, of the FanDuel cap on

@@ -161,7 +161,8 @@ ok("tsc-nhl-det-nj-2026-12-09-2pt5" not in watch and "asc-nhl-det-nj-2026-12-09-
 ok(not any("-p1-" in x or "-reg-" in x or x.endswith("-ot") for x in watch), "no market the scanners don't read")
 ok(poly_live.line_near("cbb", "ml", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
    and not poly_live.line_near("cbb", "tt", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
-   and not poly_live.line_near("cfb", "ml", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}}), "college basketball's main lines only; no college football")
+   and poly_live.line_near("cfb", "cover", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
+   and not poly_live.line_near("cfb", "h1tot", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}}), "college basketball's and football's main lines only")
 
 # 7. college basketball's main lines off the three (Max, 12-9: "For CBB main lines, use the other 3")
 import scan_kalshi as K  # noqa: E402
@@ -207,6 +208,10 @@ got = leg_refresh.price_line({"sport": "cbb", "nv": "SPREAD-1", "kalshi": {"id":
 ok(got and got[1] == "novig", "a college leg with no ex is Novig's alone on the refresh, as on the pass")
 got = leg_refresh.price_line({"sport": "nhl", "nv": "SPREAD-1", "kalshi": {"id": "KC-DUKE4", "yes": True}}, run, 0.05)
 ok(got and got[1] == "kalshi+novig", "an NHL line is refreshed now, with the exchange's book")
+SER = []
+K.cfb_games = lambda a, sm=None: SER.append(sorted(sm)) or {}
+ok(scan.college_feed(types.SimpleNamespace(league="cfb"), "cfb") is not None and SER[-1] == ["KXNCAAFGAME", "KXNCAAFSPREAD", "KXNCAAFTOTAL"],
+   f"college football: Kalshi's winner, spread and total series ({SER[-1]})")
 LIVE["on"] = False
 ok(scan.college_feed(types.SimpleNamespace(league="cbb")) is None, "no feed: no college book is read")
 
