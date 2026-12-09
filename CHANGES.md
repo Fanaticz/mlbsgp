@@ -1,5 +1,38 @@
 # Changes
 
+## 2026-12-09 session (two teammates with one last name: each leg its own skater)
+
+(Max, 12-9, a Novig card "Hughes 2+ PTS · Hughes 1+ PTS", Jack Hughes + Luke Hughes, the second leg at fair −292 where
+Pikkit's books had Luke 1+ point at −120: "this looks really weird."; then "hockey, they share a lot of last names.
+we'll need to make sure this is a good match")
+
+Luke's leg was priced as Jack's. A teammate's leg says only "Hughes 1+ PTS", and `legFair.js legPlayer` took the
+first of the slip's players with that last name: Jack. So the one-minute leg refresh kept Luke's 1+ point under
+`nhl|jack hughes|pts|0.5` and wrote Jack's 1+ point (about −292) over it. The slip's fair read +191 and +11% EV at
+Novig's +223. With Luke near even money it is well longer than that, so the card's EV was wrong. The same name fed
+the other books' prices under the leg (`server.js nvLegNotes`).
+
+- `legFair.js legPlayer`: two of the slip's players with the leg's last name: the leg's own place in the slip says
+  which (each board lists "A + B" and A's leg first); where the legs and players don't line up, nobody, and the leg
+  is not priced again.
+- `scan.py nhl_mate_candidates`, `builds.py nhl_candidates` (teammates) and the NHL line slips' legs: each leg now
+  carries `pl`, its skater's full name, which `legPlayer` reads first. A new pass's legs need no guess at all. The
+  builders' golden file was rewritten for it (`--update`): 172 differences, every one a leg's new `pl`.
+- `novigAlerts.js slipPairs`: a Discord leg's full name came from a last-name table, so both legs read "Luke Hughes".
+  A last name two of the slip's players share stays a last name.
+- Read and left alone, each already refuses a last name that is not one player: `scan.nhl_find`,
+  `nhl_tonight._who`, `scan_books.find_who`, `server.js nvPkMateLast`. Kalshi's and Polymarket's props are matched on
+  the full name.
+
+**Checked**: `node scripts/leg_fair_check.js` (three new checks: the two Hughes, Luke's key, legs that don't line up),
+`node scripts/leg_fair_e2e.js`, `node scripts/leg_refresh_e2e.js`, `node scripts/novig_alerts_check.js`,
+`python3 scripts/builders_snapshot_check.py` (after `--update`), `python3 scripts/leg_fair_check.py`,
+`nhl_tonight_check.py`, `nhl_saves_check.py`, `px_builds_check.py`, `scope_check.py`, `tab_line_cards_check.js`,
+`compare_line_cap_check.js`, `python3 scripts/scanner_main_check.py`, `node scripts/book_prices_check.js`.
+
+**Not checked**: the live boards. A row already on a board has no `pl` until its next pass; `legPlayer`'s place rule
+covers it meanwhile. A bet already made at the wrong fair value is not marked on the ledger.
+
 ## 2026-12-09 session (FanDuel's cap on a moved leg is taken out)
 
 (Max, 12-9, asked "FanDuel's cap on NBA double-doubles and triple-doubles: keep or remove?": "remove")

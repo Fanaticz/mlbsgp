@@ -190,7 +190,7 @@ function slipPairs(row, board) {
   // A leg's player in full where the slip has his name (Max, 12-8: "Tuch Points" on a two-player slip): the
   // heading gives each leg its player's last name, the row's "player" has them all ("Alex Tuch + Tom Wilson").
   const full = {};
-  for (const n of who.split(' + ').map(x => x.trim()).filter(x => x.indexOf(' ') > 0 && !/ v | @ /.test(x))) full[n.split(' ').slice(-1)[0]] = n;
+  for (const n of who.split(' + ').map(x => x.trim()).filter(x => x.indexOf(' ') > 0 && !/ v | @ /.test(x))) { const l = n.split(' ').slice(-1)[0]; full[l] = l in full ? l : n; }   // two with one last name (Jack and Luke Hughes): the last name stays, not one of them for both
   const whoOf = n => full[n] || n;
   const title = t => t.split(' ').map(w => LEG_WORD[w] || (/^[a-z]/.test(w) && !/^(of|on|to|and)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
   return body.split(', ').filter(Boolean).map(leg => {

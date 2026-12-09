@@ -198,4 +198,11 @@ const s5 = F.reprice('nfl', sr, si5, { stamp: true });
 ok(s5.row.legs[0].read_at === t0 + 840 && !('read_at' in s5.row.legs[1]), 'a kept leg is stamped at its own read, one with no good read time not at all');
 ok(si5.get('nfl|isaiah likely|rec|4.5').under.at === t0 + 900, '... the index\'s "at" (which read wins, what the pages show) is the run\'s, as before');
 
+// two teammates with one last name (Max, 12-9, Jack Hughes 2+ PTS + Luke Hughes 1+ PTS: Luke's leg priced as Jack's):
+// each leg is its own skater's, by its place; where that can't be told, nobody's
+const hh = { player: 'Jack Hughes + Luke Hughes', kind: 'mate', legs: [{ stat: 'pts', line: 1.5, text: 'Hughes 2+ PTS' }, { stat: 'pts', line: 0.5, text: 'Hughes 1+ PTS' }] };
+ok(F.legPlayer(hh.legs[0], hh, 0) === 'Jack Hughes' && F.legPlayer(hh.legs[1], hh, 1) === 'Luke Hughes', 'two Hughes on one slip: each leg its own skater');
+ok(F.legKey('nhl', hh.legs[1], hh, 1) === 'nhl|luke hughes|pts|0.5', '... Luke\'s leg is kept under Luke');
+ok(F.legPlayer(hh.legs[1], Object.assign({}, hh, { legs: hh.legs.concat([{ stat: 'g', line: 0.5, text: 'Hughes 1+ G' }]) }), 1) === null, '... three legs on the two: not told, so not priced again');
+
 console.log(`leg_fair_check: ${n} checks · PASS`);
