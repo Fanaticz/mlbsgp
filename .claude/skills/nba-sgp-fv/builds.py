@@ -91,7 +91,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
     in place of shift_leg; Max, 12-8, said yes to ProphetX stepping to the next line down as Kalshi does). Kalshi's own
     milestones are the same step: with no milestone on the main line, the one just under it is taken."""
     nv = {r["line"]: r for r in nv_rows}   # wide ones too: two_books holds a thin Kalshi book inside them
-    priced, notes = [], {}
+    priced, unders = [], {}
     for k in kal:
         # The exchange whose book k is: the milestone's own "book" (kalshi_props, poly_props, ProphetX's NFL and NHL
         # props), else this pass's (BOOK.book_of_ev: "polymarket" on scan_polymarket.py's pass). two_books takes the other
@@ -102,7 +102,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
             fo, fu, width, src = b
             if a.lo <= fo <= a.hi:
                 priced.append((k, fo, width, src))
-                notes[k["line"]] = (scan.LAST["note"], fu)
+                unders[k["line"]] = fu
     if not priced and not p:
         return None
     # His main line is read off every Novig line with a price, tight or not.
@@ -128,9 +128,7 @@ def pick_leg(stat, kal, nv_rows, a, p=None, skip=(), down=False):
     k, fo, width, src = min(priced, key=lambda x: (abs(x[0]["line"] - main) if main is not None else 0, abs(x[1] - 0.5)))
     L = {"stat": stat, "side": "over", "line": k["line"], "p": fo, "fair": sgp.american(fo), "width": width,
          "id": k["ticker"], "event": k["event"], "src": src}
-    note, fu = notes.get(k["line"]) or (None, None)
-    if note:
-        L["sharp"] = note   # the sportsbooks' two-way price on the line, blended in (sharp.blend; SHARP_BLEND=1 only, off since 12-9)
+    fu = unders.get(k["line"])
     if fu is not None and 0 < fu < 1:
         # The Under (a No leg) is its own worst-case fair value off the same books, as the Novig boards' Under is
         # (Max, 12-5: "We should be pretty tight on how we are calcing FV of individual legs"). It was 1 - the
@@ -184,21 +182,10 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
         bids = [x for x, _ in books if x is not None and 0 < x < 1]
         # The lowest ask is a ceiling and the highest bid a floor; outside both, the book's own fair value (scan.inside).
         po = scan.inside(po, max(bids) if bids else None, min(asks) if asks else None)
-        # the sportsbooks on the milestone, as two_books blends them (with SHARP_BLEND=1 only, off since 12-9; Max, 12-3, Tyson's 10+ points and 3+ assists with
-        # no books beside them: a leg read off another line never asked them). Their price on this line is blended in;
-        # their nearest lines are only shown.
-        note = None
-        if k.get("who"):
-            import sharp
-            pb, _, note = sharp.blend(po, None, *k["who"])
-            if note and not note.get("near"):
-                po = pb
         if not a.lo <= po <= a.hi:
             continue
         L = {"stat": stat, "side": "over", "line": k["line"], "p": po, "fair": sgp.american(po), "width": src["spread"],
              "id": k["ticker"], "event": k["event"], "src": f"Novig {src['line']:g}", "from": src["line"]}
-        if note:
-            L["sharp"] = note
         if k["line"] in nv and nv[k["line"]]["ids"].get("over"):
             L["nv"] = nv[k["line"]]["ids"]["over"]
         return L
@@ -1189,13 +1176,13 @@ def nbagame_candidates(a):
                         stat, about, text, line = kind, t, f"{t} wins{half}", 0.0
                     cs = game_lines.cands(stat, about, other(about) if about else None, line, "over" if yes else "under") if kind == "h1ml" else [(key, yes)]
                     nvb, nid = game_lines.novig_on(nv, cs, scan.two_way)
-                    f = game_lines.price(cs, not yes, nvb, ex_rows, None, None, a.max_spread)
+                    f = game_lines.price(cs, nvb, ex_rows, a.max_spread)
                     if not f:
                         continue
                     L = {"stat": stat, "side": "over" if yes else "under", "yes": yes, "line": line, "id": r["ticker"],
                          "event": r["event"], "text": text}
                     L.update(f)
-                    L.setdefault("src", "novig" if nvb else "books")
+                    L.setdefault("src", "novig")   # (priced at all, and no src: Novig's book alone)
                     if nid:
                         L["nv"] = nid
                     priced.append((stat, about, "over" if (yes or stat.endswith("cover")) else "under", L))
@@ -1463,7 +1450,7 @@ def nba_under_leg(L):
     if not 0 < q < 1:
         return None
     U = dict(L, side="under", yes=False, p=q, fair=sgp.american(q), text=f"under {int(L['line'] + 0.5)} {WORD[L['stat']]}")
-    for k in ("nv", "nv_u", "sharp"):
+    for k in ("nv", "nv_u"):
         U.pop(k, None)
     if L.get("nv_u"):
         U["nv"] = L["nv_u"]
@@ -2267,8 +2254,6 @@ def nhl_candidates(a):
     12-3's look: Evangelista 1+ assist with Hischier 1+ goal at 9.22x on Robinhood (Kalshi's combo), fair
     7.7x at their r of 0.23: Kalshi's makers price teammates near unrelated. Each leg is priced off
     Novig's book on that line and the exchanges' own by the one rule (pick_leg)."""
-    import sharp
-    sharp.ON = False   # the sportsbooks' blend reads NBA and NFL lines only: an NHL "points" is not the NBA's
     M = json.load(open(scan.NHL_MATES))
     names = {}
     for k, sk in M["skaters"].items():
@@ -2503,8 +2488,6 @@ def nhlline_candidates(a):
     together, however weakly (Max: "Just don't want to miss plays like this where correlation is .04"); the game's
     NHL_GAME_PER with the most lift. Legs on the line nearest even money of each kind, inside --lo to --hi; skater legs as
     nhl_candidates prices them (pick_leg)."""
-    import sharp
-    sharp.ON = False
     T = json.load(open(scan.NHL_LINES))
     rof, fam = scan.nhl_line_pair_r(T)
     d = json.load(open(scan.NHL_DATA))

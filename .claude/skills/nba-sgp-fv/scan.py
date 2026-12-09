@@ -978,8 +978,6 @@ def shifted(p, stat, row, main):
            "width": main["spread"], "id": row["ids"]["over"], "from": None if row is main else main["line"]}
     if row is main and row.get("kal"):
         out["kal"] = row["kal"]
-    if row is main and row.get("sharp"):
-        out["sharp"] = row["sharp"]
     return out
 
 
@@ -1043,7 +1041,7 @@ KALSHI = {"spread": rules.get(None, None, "book_spread"), "size": 500, "props": 
 
 
 DEPTH = book_util.DEPTH   # what is bid on a book's thinner side for it to count in full (book_util.depth_fair); under it, in proportion
-LAST = {"note": None, "names": None}   # the sportsbooks' note on the line two_books priced last (sharp.blend; None unless SHARP_BLEND=1), for the leg built from it
+LAST = {"names": None}   # the books two_books counted on the line it priced last, by name
 
 
 EXCHANGES = book_util.EXCHANGES   # the exchanges whose books price a leg beside Novig's (Max, 12-5)
@@ -1089,11 +1087,10 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     the books that count are averaged by weight, each book's weight being what is bid on its thinner side (to
     DEPTH, 500; Novig's not known: in full) over its width. src names a book with over 0.8 of the weight, else
     "both"; the width is that book's, or the widest of those averaged. No sportsbook is in it since 12-9 (Max:
-    "Only FV we use pinny for is soccer"). With SHARP_BLEND=1 only, the result is then blended with the
-    sportsbooks' two-way price on the line (sharp.blend), once: Novig's row carries its own book as xo / xu and
-    the line as "who"; `who`, (player, stat, line), names it where there is no Novig row. LAST["note"] is that
-    blend's note, or None (always None with the blend off). With no feed and no `more`, the answer is the two-book rule's to the digit."""
-    LAST["note"] = LAST["names"] = None
+    "Only FV we use pinny for is soccer"). Novig's row carries the line as "who"; `who`, (player, stat, line),
+    names it where there is no Novig row (the other exchanges' books on it: feed_books). With no feed and no
+    `more`, the answer is the two-book rule's to the digit."""
+    LAST["names"] = None
     who = (nv or {}).get("who") or who
     if more is None:
         more = feed_books(sport, who, skip=kname)
@@ -1107,31 +1104,12 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
             ex.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
     tight = nv is not None and usable(nv, max_spread)
     # the one rule, a game line's too (book_util.depth_fair; line_fair)
-    got = book_util.depth_fair((nv["spread"], nv.get("xo", nv["fo"]), nv.get("xu", nv["fu"]), nv.get("qty")) if tight else None, ex,
+    got = book_util.depth_fair((nv["spread"], nv["fo"], nv["fu"], nv.get("qty")) if tight else None, ex,
                                (nv.get("bid"), nv.get("ask")) if nv is not None else None, KALSHI["size"])
     if not got:
         return None
     LAST["names"] = list(got[4])   # the books counted, by name: the refresh hands them to the pages (leg_refresh.price_prop)
-    return sharpened(got[0], got[1], got[2], got[3], who)
-
-
-def sharpened(fo, fu, width, src, who):
-    """two_books' answer as it is; with SHARP_BLEND=1 only (off since 12-9), blended with the sportsbooks' price on
-    the line where `who` names it (sharp.blend)."""
-    if who:
-        import sharp
-        fo, fu, LAST["note"] = sharp.blend(fo, fu, *who)
-    return fo, fu, width, src
-
-
-def noted(L):
-    """The leg, carrying the sportsbooks' note on the line two_books priced last (the page shows it; there is none
-    unless SHARP_BLEND=1)."""
-    if LAST["note"]:
-        L["sharp"] = LAST["note"]
-    else:
-        L.pop("sharp", None)
-    return L
+    return got[0], got[1], got[2], got[3]
 
 
 def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
@@ -1176,16 +1154,13 @@ def kalshi_blend(nm, rows, max_spread, nhl=False, nfl=False):
                 r.update(fo=b[0], fu=b[1], spread=b[2], src=b[3])
                 if k:
                     r["kal"] = k["ticker"]
-                r.pop("sharp", None)
-                if LAST["note"]:
-                    r["sharp"] = LAST["note"]
 
 
 def leg(stat, row, side):
     p = row["fo"] if side > 0 else row["fu"]
     return {"stat": stat, "side": "over" if side > 0 else "under", "line": row["line"], "p": p,
             "fair": sgp.american(p), "width": row["spread"], "id": row["ids"]["over" if side > 0 else "under"],
-            **({"kal": row["kal"]} if row.get("kal") else {}), **({"sharp": row["sharp"]} if row.get("sharp") else {})}
+            **({"kal": row["kal"]} if row.get("kal") else {})}
 
 
 def leg_text(L):
@@ -2686,8 +2661,8 @@ def nba_prop_r(T, stat, avg, ev, my_spread):
             return r, math.copysign(max(abs(r) - se, 0.0), r), e["all"]["n"]
     return None, None, 0
 
-def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
-    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp, lk} of one NBA Team board
+def leg_fair(m, t, i, L, who, away, home, ex_rows, max_spread):
+    """{p, fair, width, and where a book besides Novig's priced it: src, lk} of one NBA Team board
     game-line leg (outcome i of Novig's market m, t its two_way), or None where nothing prices it: game_lines.price,
     the rule every book's NBA game-line board prices a leg by. Before 12-4 a leg was Novig's book, and a team total
     with a wide Novig book was Pinnacle's alone."""
@@ -2696,7 +2671,7 @@ def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
     line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat == "tt" else 0.0
     cs = game_lines.cands(stat, who, other, line, L["side"])
     nv = game_lines.novig_nv(m, i, two_way) if t else None
-    return game_lines.price(cs, L["side"] == "under", nv, ex_rows, None, None, max_spread)   # (pk, pg: not read since 12-9)
+    return game_lines.price(cs, nv, ex_rows, max_spread)
 
 
 def nba_pick(g, k):
@@ -2762,7 +2737,6 @@ def nba_team_candidates(d, by, a):
                 full[sub[m["outcomes"][0]["subjectId"]]] = m["description"].rsplit(" ", 2)[0]
         # (a team with no team-total market on Novig has no full name here: its code alone. `[full[away]] * (away in full)`
         # read full[away] first, and the whole pass stopped with KeyError 'SAS', 12-2.)
-        pg = pk = None   # the sportsbooks' side (Pinnacle, Pikkit's books) is not read since 12-9: the exchanges alone
         ex_rows = game_lines.for_game(ex, (away, home), ms[0]["startsTs"]) if ex else {}
         legs = {}
         for m in ms:
@@ -2788,7 +2762,7 @@ def nba_team_candidates(d, by, a):
                 else:
                     continue
                 who = o["name"] if typ.startswith("MONEY") else tm if typ.startswith("SPREAD") or typ == "TEAM_TOTAL" else None
-                fair = leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, a.max_spread)
+                fair = leg_fair(m, t, i, L, who, away, home, ex_rows, a.max_spread)
                 if not fair:
                     continue
                 L.update(fair)
@@ -3455,7 +3429,6 @@ def refair(c, league, max_spread, where=None, read=None):
     old = [L["p"] for L in c["legs"]]
     for n, L in enumerate(c["legs"]):
         m, i = where[L["id"]]
-        note = None
         t = two_way(m) if L.get("from") is None and not L.get("src") and L.get("sharp") is not True else None
         b = None
         sport = str(league).lower() if str(league).lower() in ("nba", "nfl", "nhl") else None
@@ -3494,20 +3467,12 @@ def refair(c, league, max_spread, where=None, read=None):
             b = two_books(nv, kb, ka, max_spread, ksize=kz, who=(novig.player_name(m), L["stat"], t["strike"]),
                           kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:
-                t, note = dict(t, p=(b[0], b[1]), spread=b[2]), LAST["note"]
+                t = dict(t, p=(b[0], b[1]), spread=b[2])
         if t and not b and L.get("ex"):   # a game line priced with Kalshi's or Polymarket's book on the pass (feed_blend): the same books again
             t = dict(t, p=tuple(ex_p(L, t, k) if k == i else t["p"][k] for k in (0, 1)))
-        if t and not b and L.get("stat") in novig.ALL_TYPES and t["spread"] <= novig.SHARP_SPREAD and over_first(m):
-            # Novig's book alone (no Kalshi line, or Kalshi not read): as its ladder row had it on the pass
-            # (novig.sharpen), which is the book's own price unless SHARP_BLEND=1 adds the sportsbooks' on the line.
-            import sharp
-            fo, fu, note = sharp.blend(t["p"][0], t["p"][1], novig.player_name(m), L["stat"], t["strike"])
-            t = dict(t, p=(fo, fu))
         if t and t["spread"] <= max(max_spread, L["width"]) + 1e-9:
             L.update(p=t["p"][i], fair=sgp.american(t["p"][i]), width=t["spread"])
-            L.pop("sharp", None)
-            if note:
-                L["sharp"] = note
+            L.pop("sharp", None)   # (a row saved before 12-9 carried the sportsbooks' note on the leg: not its price now)
             if read is not None:
                 read.append(n)
     new = [L["p"] for L in c["legs"]]
@@ -4180,12 +4145,6 @@ def main():
     if a.nhl_game_r is None and a.line_r is not None:
         a.nhl_game_r = a.line_r
     rules.fill(a, "novig", a.league, RULE_OPTS, None if a.kind == "all" else a.kind)
-    if a.league == "nhl":
-        # The sportsbooks' blend is NBA and NFL lines only: an NHL "points" was looked up as the NBA's. The Kalshi
-        # and ProphetX NHL boards turned it off; this board now does too, on the pass, the refresh and the review
-        # (12-5: "I want everything to be the same").
-        import sharp
-        sharp.ON = False
     a.events = set(a.events) if a.events else None
     novig.ONLY_EVENTS = a.events   # a player's props are read from a picked game (novig.one_event)
     if a.games:

@@ -70,12 +70,12 @@ Bet history, Paper and the Kalshi group page where they show the same thing:
 - `fmt.js`: the small formatters and rules both pages used to copy (`pct`, `usd`, `ago`, `legKey`, `fairP`, `STALE_MS`,
   `hiddenSlips` and the rest).
 - `theme.css`: the nine colours (Compare's). `bar.css`: the Min EV box, a page header, the toolbar and the outline button.
-- `booklogos.js`, `legbooks.js`, `legtext.js`, `kalshialt.js`: the book logos, a leg's books and its text.
+- `booklogos.js`, `legtext.js`, `kalshialt.js`: the book logos and a leg's text.
 - A look or behaviour change goes to every tab.
 
 **What a slip row does on every book tab and Compare** (12-8): a slip at Min EV or better is a play (a green pill); the
 rest of a card's slips fold behind "Show N below min EV", dimmed. A slip priced over 30 minutes ago (`STALE_MS`) shows
-its age in amber and its bet becomes "Rescan first". The ⚠ on a leg is its reason in words ("books disagree on REB"; only with `SHARP_BLEND=1`).
+its age in amber and its bet becomes "Rescan first".
 
 ---
 
@@ -147,8 +147,8 @@ The four scanners share one set of slip builders and one table of rules:
   Novig's, Kalshi's and Polymarket's bid and ask on the leg's own side, each devigged worst case, each tight book
   weighed by its size over its width; a thin book is held inside the others; a book that does not list the line is
   not counted.
-- No sportsbook and no Pinnacle outside soccer (Max, 12-9: "Only FV we use pinny for is soccer"). `sharp.py`'s blend
-  of sportsbooks' prices from Pikkit and Pinnacle runs only with `SHARP_BLEND=1`. FanDuel's one-way price still caps
+- No sportsbook and no Pinnacle outside soccer (Max, 12-9: "Only FV we use pinny for is soccer"). The blend
+  of sportsbooks' prices from Pikkit and Pinnacle (`sharp.py`, `SHARP_BLEND`) was taken out 12-9. FanDuel's one-way price still caps
   a shifted leg on Novig's 10+ / 10+ double-doubles (`scan.shifted`; the Ladder boards were taken out 12-9).
 - ProphetX legs also use ProphetX's own best offers both ways.
 - Soccer legs are priced off Pinnacle.

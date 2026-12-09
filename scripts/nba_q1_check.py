@@ -14,7 +14,6 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
 sys.path[:0] = [SKILL, os.path.join(SKILL, "..", "nba-ast-pts-sgp")]
-os.environ["SHARP_BLEND"] = "0"
 import book  # noqa: E402
 import builds as B  # noqa: E402
 import game_lines as G  # noqa: E402
@@ -157,7 +156,7 @@ ok(not any(x["id"].endswith("-70") for c in cs for x in c["legs"]) and not any(x
    "a 1Q total far from even and a whole-number 1Q spread are not legs")
 cv = next((x for c in cs for x in c["legs"] if x["id"] == f"KXNBA1QSPREAD-{C}-SAS3" and x["yes"]), None)
 ok(cv is not None and abs(cv["p"] - dw(0.54, 0.47)[0]) < 1e-9 and cv["text"] == "SAS -2.5 1Q" and cv.get("lk") == "q1cover|SAS|2.5",
-   "the 1Q spread: Kalshi's book (Pinnacle's period 3 is the books' side, off here with SHARP_BLEND=0)")
+   "the 1Q spread: Kalshi's book")
 # The underdog's 1Q spread is a No on the favourite's (Kalshi lists one team a line), and the 12-9 r
 dg = by.get("MEM +2.5 1Q · MEM +4.5") or {}
 dl = dg["legs"][0] if dg else {}

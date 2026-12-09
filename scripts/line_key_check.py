@@ -65,11 +65,6 @@ ok(G.cands("h1win", "SAS", "DAL", 0, "under") == [] and G.cands("q1win", "SAS", 
    "a three-way winner's No side: nothing (never the Yes price)")
 ok(G.cands("q1cover", "DAL", "SAS", 2.5, "over") == [(("q1cover", "SAS", 2.5), False)] and G.cands("q1tot", None, None, 57.5, "under") == [(("q1over", None, 57.5), False)],
    "1Q: \"DAL +2.5\" is SAS -2.5's No, an Under the total's No")
-mk = {(3, "spread", None, -2.5): {"home": (0.52, -108), "away": (0.48, 100)}, (3, "total", None, 57.5): {"over": (0.5, -110), "under": (0.5, -110)},
-      (1, "moneyline", None, 0.0): {"home": (0.6, -150), "away": (0.4, 140)}, (0, "moneyline", None, 0.0): {"home": (0.7, -233), "away": (0.3, 200)}}
-ok(G.pin_pair(mk, G.cands("q1cover", "SAS", "DAL", -2.5, "over"), "SAS") == (-108, 100) and G.pin_pair(mk, G.cands("q1tot", None, None, 57.5, "under"), "SAS") == (-110, -110)
-   and G.pin_pair(mk, G.cands("h1ml", "DAL", "SAS", 0, "over"), "SAS") == (140, -150) and G.pin_pair(mk, G.cands("q1win", "SAS", "DAL", 0, "over"), "SAS") is None,
-   "Pinnacle: 1Q spread and total off its period 3, the two-way 1H moneyline off period 1, no three-way winner")
 ok(set(G.KEY["books"]["kalshi"]) >= {"KXNBA1Q", "KXNBA1QSPREAD", "KXNBA1QTOTAL", "KXNBA1H"} and not any(k.startswith("basketball_team_first_quarter") or k == "basketball_team_first_half_winner" for k in G.KEY["books"]["polymarket"]),
    "Kalshi's 1Q winner, spread, total and 1H winner are read; Polymarket's quarters and 1H winner are not (no new slips there)")
 
@@ -86,13 +81,6 @@ dal = G.exch_books(rows, G.cands("cover", "DAL", "SAS", 8.5, "over"))
 ok(dal and abs(fair(dal)[0] - fair(G.exch_books(rows, G.cands("cover", "SAS", "DAL", -8.5, "over")))[1]) < 1e-9, "DAL +8.5: SAS -8.5's No")
 sas = G.exch_books(rows, G.cands("ml", "SAS", "DAL", 0.0, "over"))
 ok(sas and 0.73 < fair(sas)[0] < 0.76, "SAS moneyline off a book that lists only \"DAL wins\": its No")
-
-# Pikkit's books on the key, either side
-pk = {"win|DAL|0": {"fd": [0.27, 0.76]}, "cover|SAS|8.5": {"fd": [0.52, 0.51]}, "tt|DAL|108.5": {"fd": [0.50, 0.54]}}
-ok(G.posted(pk, G.cands("ml", "SAS", "DAL", 0.0, "over"))["fd"] == [0.76, 0.27], "Pikkit: the away team's moneyline is the home line's No")
-ok(G.posted(pk, G.cands("cover", "DAL", "SAS", 8.5, "over"))["fd"] == [0.51, 0.52], "Pikkit: DAL +8.5 is SAS -8.5's No")
-ok(G.posted(pk, G.cands("tt", "DAL", "SAS", 108.5, "under"))["fd"] == [0.54, 0.50], "Pikkit: a team total's Under")
-ok("pin" in G.posted(pk, G.cands("tt", "DAL", "SAS", 108.5, "over"), (-110, -110)), "Pinnacle's own feed where Pikkit has no Pinnacle")
 
 print("ALL LINE KEY CHECKS PASS" if not bad else f"{len(bad)} LINE KEY CHECK(S) FAILED")
 sys.exit(1 if bad else 0)

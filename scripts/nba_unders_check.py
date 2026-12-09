@@ -38,8 +38,7 @@ A = types.SimpleNamespace(unders=True)
 
 def kleg(stat, line, p, no, t):
     return {"stat": stat, "side": "over", "line": line, "p": p, "no": no, "fair": sgp.american(p), "width": 0.02,
-            "id": t, "event": "EV", "src": "novig", "text": f"{int(line + 0.5)}+ {K.WORD[stat]}", "nv": "nvo-" + t, "nv_u": "nvu-" + t,
-            "sharp": "books"}
+            "id": t, "event": "EV", "src": "novig", "text": f"{int(line + 0.5)}+ {K.WORD[stat]}", "nv": "nvo-" + t, "nv_u": "nvu-" + t}
 
 
 P = kleg("pts", 19.5, 0.52, 0.46, "KXNBAPTS-1")
@@ -67,7 +66,6 @@ ok(near(u.get("j", 0), sgp.joint(0.6, 0.46, 0.38)) and u.get("r") == 0.6, "Kalsh
 ok(u.get("label") == "under 20 points · under 2 threes", f"Kalshi: the label in Unders ({u.get('label')})")
 ok(u.get("under") is True and u.get("build") == "pts3" and nba_builds.track(u) == "pts3:u", "Kalshi: marked under, its build Points + 3s")
 ok([L.get("nv") for L in u.get("legs", [])] == ["nvu-KXNBAPTS-1", "nvu-KXNBA3PT-1"], "Kalshi: Novig's Unders on the same lines, for Novig's price")
-ok(not any("sharp" in L for L in u.get("legs", [])), "Kalshi: the Over's sportsbook note is not carried to the Under")
 ok(not {"same", "main"} & set(u), "Kalshi: the Over's same-bet and main marks are not carried")
 ok(two["legs"][0]["side"] == "over" and two["key"] == "KXNBAPTS-1,KXNBA3PT-1", "Kalshi: the Over slip itself is unchanged")
 t = got[1] if len(got) > 1 else {}

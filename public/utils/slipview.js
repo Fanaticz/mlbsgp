@@ -2,7 +2,7 @@
 // play, a stale price, the age column), the leg list, the other venues and the ticket of the slip picked (Max, 12-8:
 // "Redesign the Novig tab", then "All 4 tabs please ... consistency is key"). Only what no page owns is here; each page
 // passes in its own links, buttons and numbers. Plain script, after utils/fmt.js (esc, am, amx, pct, ago, STALE_MS),
-// utils/legtext.js and utils/legbooks.js. Its look is utils/slipview.css.
+// utils/legtext.js. Its look is utils/slipview.css.
 
 // A play: priced, at fair or better, and at Min EV or better (Max, 12-8: "Green pill only on playable slips").
 const isPlayable = (c, minev) => !!c && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
@@ -28,11 +28,6 @@ const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"$
 // (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll, f the stake's share of it. NaN where it can't be.
 const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
   return x > 1 && p > 0 && p < 1 && f > 0 && f < 1 ? 100 * unit * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f)) : NaN; };
-// A slip's legs the sportsbooks and the exchanges are over 3 points apart on (sharp.py: priced at the lower of the two;
-// only with SHARP_BLEND=1, off since 12-9: no leg carries their note without it), named on the row in words (Max, 12-8: "Replace the warning triangle on a leg with its reason in text"). stat(L): the
-// leg's short name ("REB").
-const booksApart = (legs, stat) => { const w = (legs || []).filter(L => L.sharp && L.sharp.warn);
-  return w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">books disagree on ${esc([...new Set(w.map(stat))].join(", "))}</span>` : ""; };
 // A card's slips: those at Min EV or better, then the rest behind "Show N below min EV", dimmed and by EV when shown
 // (Max, 12-8: "Min EV filters per slip, not per player"). draw(c, last, below) draws one slip; every slip is drawn,
 // a folded card's too, so a page can keep each slip's pieces. o: { open (the below-min slips shown), shut (the card
@@ -68,13 +63,11 @@ function belowLine(low, shown) {
     low.slice(0, 3).map(d => `${esc(d[0])} ${pct(d[1])}`).join(", ") + (low.length > 3 ? ", …" : "")} · <button type="button" data-lowall="1">${shown ? "Hide" : "Show"}</button></div>`;
 }
 
-// The legs, one line each: the leg, its fair value, and the sportsbooks' price with their logos (utils/legbooks.js),
-// each number labelled ("fair -111", "books -103": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket;
+// The legs, one line each: the leg and its fair value, labelled ("fair -111": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket;
 // Pinnacle on soccer) are logos after it (L.fvb, server.js nvLegBooks; Max, 12-9: "Can we add to site where FV is
-// coming from. What exchanges ... with their logos like we do for the other books fair value?"). Where the books and the exchanges are over 3 points apart, the reason in words, not a ⚠.
+// coming from. What exchanges ... with their logos like we do for the other books fair value?").
 // o: { name(L), the leg's words; fair(L), the html of its number in place of "fair -111" (My bets: its fair when bet →
 // now) }.
-const LEG_WHY = { why: "3+ pts apart: priced at the lower", whyShift: "no book posts this line: priced at the lower" };
 const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", pinnacle: "Pinnacle" };
 function fvBooks(L) {
   const order = Object.keys(FVB_NAME);   // Novig first, as the venues are listed
@@ -92,8 +85,7 @@ function legList(legs, o) {
     // (a leg's "Pinnacle +144, Novig's book says +158" line is not drawn since 12-9: Max, "Don't care about that.
     // Just put FV and pinny logo". The logos after the fair value say where it came from.)
     const how = L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "";
-    const bk = window.legBooks ? window.legBooks(L, Object.assign({ bare: true }, LEG_WHY)) : "";
-    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span></div>`;
+    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span></div>`;
   }).join("");
   return rows ? `<div class="tlegs">${rows}</div>` : "";
 }

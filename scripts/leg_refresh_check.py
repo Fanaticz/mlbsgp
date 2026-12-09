@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """leg_refresh.py, every leg priced again each minute (Max, 12-5: "What if we just updated every FV every 1 minute?").
-No network, no key: Novig's catalog stood in for (novig.fetch / novig.catalog), the sportsbooks off (SHARP_BLEND=0),
+No network, no key: Novig's catalog stood in for (novig.fetch / novig.catalog),
 Kalshi's and Polymarket's feeds as files in a temp NOVIG_LIVE_DIR, in the shape docs/live_books_plan.md gives them.
 Where live_books.py isn't there yet, a stand-in reads those files the same way.
 
@@ -28,7 +28,7 @@ import time
 import types
 
 D = tempfile.mkdtemp(prefix="leg-refresh-")
-os.environ.update(NOVIG_LIVE_DIR=D, SHARP_BLEND="0", NOVIG_LIVE="0", NV_QUOTES="0")
+os.environ.update(NOVIG_LIVE_DIR=D, NOVIG_LIVE="0", NV_QUOTES="0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv")
 sys.path.insert(0, SKILL)

@@ -24,9 +24,7 @@ sys.path.insert(0, SK)
 import novig  # noqa: E402
 import scan  # noqa: E402
 import scan_prophetx as X  # noqa: E402
-import sharp  # noqa: E402
 
-sharp.ON = False   # no sportsbooks
 T = json.load(open(scan.NHL_LINES))
 assert T.get("goalie") and T.get("goalies"), "nhl_line_correlations.json has no goalies: run scripts/nhl_fetch_correlations.py --goalies"
 gk, G = next((k, g) for k, g in sorted(T["goalies"].items()) if g["team"] in T["teams"])

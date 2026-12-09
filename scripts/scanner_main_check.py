@@ -457,11 +457,11 @@ def child(skill, book, args):
 # ---------------------------------------------------------------- the parent: run every case, read what it printed
 
 def child_env(data, more):
-    env = dict(os.environ, TZ="UTC", PYTHONHASHSEED="0", BOOK_LIVE="0", BOOK_LIST="0", NOVIG_LIVE="0", NBA_GAME_PM="1", SHARP_BLEND="0",
+    env = dict(os.environ, TZ="UTC", PYTHONHASHSEED="0", BOOK_LIVE="0", BOOK_LIST="0", NOVIG_LIVE="0", NBA_GAME_PM="1",
                KEEPALIVE="0", PX_LIST="0", LEG_REFRESH="0", NBA_DATA_DIR=data, NOVIG_LIVE_DIR=data, PROPHETX_ACCESS_KEY="stub",
                PROPHETX_SECRET_KEY="stub", NV_QUOTES="1", NV_HOLD_FILE=os.path.join(data, "nv_hold"), PYTHONUNBUFFERED="1")
-    for k in ("KALSHI_KEY_ID", "KALSHI_PRIVATE_KEY", "POLYMARKET_KEY_ID", "POLYMARKET_SECRET_KEY", "KALSHI_ACCOUNT", "SHARP_PK_URL",
-              "SHARP_PK_KEY", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY", "NOVIG_HOST", "KALSHI_HOST",
+    for k in ("KALSHI_KEY_ID", "KALSHI_PRIVATE_KEY", "POLYMARKET_KEY_ID", "POLYMARKET_SECRET_KEY", "KALSHI_ACCOUNT",
+              "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY", "NOVIG_HOST", "KALSHI_HOST",
               "POLYMARKET_GATEWAY", "POLYMARKET_HOST", "PROPHETX_API", "PROPHETX_PUBLIC", "NV_KALSHI_ROOM", "NV_POLY_ROOM", "NV_POLY_CAP",
               "NV_POLY_PASS", "SMAIN_CLOCK", "SMAIN_SHARD_WAIT", "NOVIG_READ_KEY_ID", "NOVIG_READ_KEY", "KALSHI_WIFE_KEY_ID",
               "KALSHI_WIFE_PRIVATE_KEY", *NO_BOX, "KALSHI_NEW_A_PASS", "KALSHI_NEW_A_DAY", "KALSHI_WEEK_CAP"):

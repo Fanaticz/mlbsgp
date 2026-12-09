@@ -5,7 +5,7 @@
 // ProphetX NBA parlay. Covers:
 //   1. a full budget that frees in ~20 s: the page is answered "pending" at once, and the sync goes on, waits, and
 //      keeps the bet with its result (before: refused, 502; then, waiting minutes, cut off on the phone)
-//   2. 45 asks in the window: a sync still runs (its room), and a line read is then refused (the room is the sync's)
+//   2. 45 asks in the window: a sync still runs (its room)
 //   3. no page at all: the server syncs on its own (PIKKIT_SYNC_MIN) and the bet is kept with its result
 //   4. a new session's history (25 pages), the budget running out on its third page: the two pages read are kept,
 //      and where it stopped (before: the sync failed whole and the next began again at the first page)
@@ -54,7 +54,7 @@ const pk = http.createServer((req, res) => {
 });
 
 // A server on a fresh data folder: the owner's Pikkit session kept, and the budget's asks of the last 5 minutes as
-// a redeploy would leave them (pikkit_limits.json: [when, read-ahead?]).
+// a redeploy would leave them (pikkit_limits.json: [when, 0]).
 function boot(port, sent, extra, opt) {
   const dir = (opt && opt.dir) || fs.mkdtempSync(path.join(os.tmpdir(), 'pikkit-sync-'));
   if (opt && opt.ledger) fs.writeFileSync(path.join(dir, 'bet_ledger.json'), JSON.stringify(opt.ledger));
@@ -63,7 +63,7 @@ function boot(port, sent, extra, opt) {
   fs.chmodSync(STUB, 0o755);
   const env = Object.assign({}, process.env, { PORT: String(port), NBA_DATA_DIR: dir, PYTHON: STUB, STUB_LOG: path.join(dir, 'stub.log'), STUB_SECS: '1',
     NOVIG_SCAN_KEY: SCAN, KALSHI_TAB_KEY: OWNER, KALSHI_KEY_ID: 'OWNERKEY-1234', KALSHI_PRIVATE_KEY: 'owner pem', DATABASE_URL: '',
-    PIKKIT_API: 'http://127.0.0.1:' + pk.address().port, PIKKIT_GAP_MS: '100', PIKKIT_BG_GAP_MS: '100', PIKKIT_SYNC_MIN: '600' }, extra || {});
+    PIKKIT_API: 'http://127.0.0.1:' + pk.address().port, PIKKIT_GAP_MS: '100', PIKKIT_SYNC_MIN: '600' }, extra || {});
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'KALSHI_VAULT_KEY']) delete env[k];
   const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   p.out = ''; p.dir = dir; p.port = port;
@@ -99,13 +99,11 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     ok(b1 && b1.res === 'won' && b1.pnl === 299.3, '... goes on, and keeps the settled ProphetX bet with its result (' + (b1 ? b1.res + ' ' + b1.pnl + ', ' + Math.round((Date.now() - t1) / 1000) + ' s' : 'none') + ')');
     stop(p); p = null;
 
-    // 2. 45 line reads in the last minute: the sync has its room; a line read then has none
+    // 2. 45 asks in the last minute: the sync has its room
     p = boot(port0 + 1, Array.from({ length: 45 }, (_, i) => [Date.now() - 60000 + i * 100, 0]));
     await up(p);
     const r2 = await call(p, 'POST', '/api/nba/pikkit-sync');
     ok(r2.s === 200 && r2.j.saved >= 1, 'with 45 asks used, the sync runs (' + r2.s + ', ' + r2.j.saved + ' kept)');
-    const before = asks, r3 = await call(p, 'GET', '/api/nba/pikkit-lines-probe?name=' + encodeURIComponent('Nickeil Alexander-Walker'));
-    ok(r3.s === 502 && /budget is used/.test(r3.j.error || '') && asks === before, 'a line read past 45 is refused, nothing asked (' + r3.s + (r3.j.error ? ': ' + r3.j.error : '') + ')');
     stop(p); p = null;
 
     // 3. no page: the server syncs on its own (every 3 s here)

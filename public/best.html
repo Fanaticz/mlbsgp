@@ -288,7 +288,6 @@
 </div>
 <div style="height:40px"></div>
 <script src="utils/booklogos.js"></script>
-<script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
@@ -644,9 +643,7 @@ const link = (c, b, e, text) => { const h = hrefOf(c, b, e); return h ? `<a href
 const legName = L => { if (L.text) return legText(L.text);
   const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
   return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
-const legStat = L => String(legName(L)).split(" ").filter(w => /^[A-Z][A-Z0-9+]*$/.test(w)).pop() || "a leg";
-// each leg's fair value, then the sportsbooks' on it and which books (Max, 12-3: "add these FVs from books to the compare
-// tab"), one line a leg, as on the book tabs (utils/slipview.js legList: "fair -111", "books -103" and their logos)
+// each leg's fair value and the books it came from, one line a leg, as on the book tabs (utils/slipview.js legList)
 const legsOf = c => legList(c.legs, { name: legName });
 // Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
 const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) : 0; return qk > 0 ? logGrowth(p, b.x, qk, UNIT) : NaN; };
@@ -722,7 +719,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (DESK() ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet"><span class="slab">${esc(legText(c.label))}${booksApart(c.legs, legStat)}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
+    `<div class="cbet"><span class="slab">${esc(legText(c.label))}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -738,7 +735,7 @@ function ticketOf(c) {
   const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
-    name: legText(c.label), marks: booksApart(c.legs, legStat),
+    name: legText(c.label),
     who: [c.player, c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),

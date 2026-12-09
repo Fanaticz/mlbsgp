@@ -57,8 +57,8 @@ its ledger, its Pikkit session, and the jobs that keep them up to date.
   owner's. A member taken out loses their files and their rows.
 - **Pikkit's limits stay one for the server** (Pikkit limits our address): the budget, the
   pacing and a 429's pause, kept in `pikkit_limits.json`. A session's 401/403 refusal is its own
-  book's. The boards' Pikkit prices (the Sportsbooks button, the read-ahead, the SGP and lines
-  probes) use the owner's session.
+  book's. The boards' Pikkit prices (the Sportsbooks button's SGP prices) use the owner's
+  session. (The read-ahead of every book's lines and its probes were taken out 12-9.)
 
 ## Owner only (as today)
 

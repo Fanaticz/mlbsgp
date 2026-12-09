@@ -1,5 +1,71 @@
 # Changes
 
+## 2026-12-09 session (cleanup 6: the sportsbooks' blend is taken out)
+
+(Max, 12-9: "Only FV we use pinny for is soccer"; of the cleanup list items 5, 6 and 7: "Do 5 6 and 7 as well". This is item 6.)
+
+The blend of a leg's fair value with the sportsbooks' two-way prices (`SHARP_BLEND`, off since 12-9) is gone, with
+everything only it used. No fair value changed: with the switch unset the blend handed every leg back as it was, and
+the builders' snapshot shows no difference.
+
+Scanner (`.claude/skills/nba-sgp-fv/`):
+- `sharp.py` is deleted (441 lines: Pinnacle's and FanDuel's two-way lines, Pikkit's, `blend`, `shifted`, `nearest`),
+  and `nfl_shift.py` (140 lines), which only it read.
+- `scan.py`: `sharpened`, `noted`, `LAST["note"]` (`LAST` keeps `names`), the note copied onto a leg in `leg`,
+  `shifted`, `kalshi_blend` and `refair`, `refair`'s Novig-alone blend, the NHL pass's `sharp.ON = False`.
+  `two_books` returns `depth_fair`'s answer as it is. `leg_fair` has no `pk`, `pg`.
+- `novig.py`: `sharpen` is `name_rows` (it only names each row's line now: `who`); `SHARP_SPREAD` and a row's `xo` /
+  `xu` (the book's own values kept beside a blended one) are gone.
+- `builds.py`: `pick_leg`'s and `shift_leg`'s notes, the two NHL builders' `sharp.ON = False`, the `"books"` src of a
+  game line no book priced (there is none). `game_lines.price(cs, nv, ex_rows, max_spread)`: no `under`, `pk`, `pin`.
+- `game_lines.py`: `books_fair`, `pikkit` (`PK_WAIT`, `_PKG`), `posted`, `pin_pair`, `blend`, and `--cover`'s Pikkit
+  column. `--cover` still says whether Pinnacle posts a line.
+- `scan_kalshi.py`: `both_books` returns four values (chance, width, src, the other side's chance); the notes in
+  `novig_leg` and `reprice`; `sharp.ON = False`. `scan_polymarket.py`, `scan_prophetx.py`: the same small pieces.
+- `book_util.py`: `prop_league(stat)` (was `sharp.league_of`): the Kalshi and Polymarket refresh still ask whether a
+  prop's stat is the NBA's or the NFL's.
+- `books.py`: `fd_events()` is the NBA's only (`NFL_DAYS` gone).
+- A refresh still drops `L["sharp"]` from a leg it prices again: a row saved before today can carry an old note.
+
+Server (`server.js`, 393 lines less):
+- The read of every sportsbook's lines through Pikkit: a player's (`nvPkLinesRead`, `nvPkLinesRun`, `nvPkLinesAsk`,
+  `nvPkLinesWarm`, `NV_PKL*`, `nvPkBook`, `nvPkWantLines`, `nvPkMateLast`, `GET /api/internal/pikkit-lines`,
+  `GET /api/nba/pikkit-lines-probe`) and a game's (`nvPkGameRead`, `nvPkGameAsk`, `NV_PKG*`,
+  `GET /api/internal/pikkit-game-lines`, `GET /api/nba/pikkit-game-probe`), `NV_SHARP_ON`, and the key and address
+  handed to the scans (`SHARP_PK_KEY`, `SHARP_PK_URL`). `PIKKIT_SHARP_LINES`, `PIKKIT_GAME_LINES` and
+  `PIKKIT_BG_GAP_MS` are read by nothing now. A `pikkit_lines.json` left in the data folder is not read.
+- `nvPkPace` has no read-ahead turn (`bg`, `NV_PK_BG_GAP`, `NV_PK_BG_LAST`, `NV_PK_FG_WAIT`): the bets' sync first
+  and whole, every other ask the budget less the sync's room, as before. The budget's file keeps its shape.
+- Compare (`GET /api/nba/best`) no longer copies a sportsbooks' note from another book's row of the slip.
+- Kept: the Pikkit bet sync, the Sportsbooks button's SGP prices (`nvPkPrice`), and `L.sharp === true` /
+  `src: 'pinnacle'` in `nvLegBooks` (a soccer leg priced off Pinnacle).
+
+Pages:
+- `public/utils/legbooks.js` is deleted (69 lines: "books −122" and the books' logos beside a leg) and its script tag
+  in `nba_scan.html`, `best.html`, `open_bets.html`. `utils/slipview.js`: `booksApart`, `LEG_WHY`, the leg's `.tlb`
+  line. `slipview.css`: `.wtag`, `.tlb`, `.lgsh`, `.lgwhy`. `nba_scan.html`: `sharpWarn` is `tooGood` (the ‼ over
+  100% EV was the other half of it), `legStat` gone; `best.html`: `legStat` gone.
+- A fair value's own books (the logos after "fair", `fvBooks`) are as they were.
+
+Checks: `leg_fair_check.py` no longer stands in for the blend (the Doubs line-shift case went with `sharp.py`; the
+Kalshi-unread refresh is now held to Novig's book on the line); `line_key_check.py` lost `pin_pair` and `posted`;
+`pikkit_sync_check.js` lost the line read refused past 45 asks (its probe is gone; the sync's room and the history
+pages at 45 are still checked); `nba_unders_check.py` lost the note not carried to an Under. `SHARP_BLEND=0` is no
+longer set by the checks. Docs: `CLAUDE.md`, `PROJECT_OVERVIEW.md`, `SKILL.md`, `docs/`.
+
+Left alone, and why:
+- Soccer off Pinnacle (`pinnacle.py`, a leg's `sharp: True`, `scan.soccer_sharp`), tennis, `price.py`'s pasted
+  prices: live.
+- FanDuel's one-way cap on a moved leg (`scan.shifted`, `books.py`): the NBA board's 10+ / 10+ double-doubles and
+  triple-doubles still use it.
+- `lineKey.js gamePicks` and `NICK` (Pikkit's words for an NBA game line) have no caller in the server now; only
+  `scripts/line_key_check.js` reads them. Left for Max to say.
+
+**Checked:** every check in `scripts/` (`*_check.py`, `*_check.js`, `*_e2e.js`) and `nba_builds.py --check`, no
+network. `builders_snapshot_check.py` with no difference and `golden.json` untouched.
+**Not checked:** the live server with a Pikkit session (the sync's pacing without the read-ahead ran only against the
+stand-in), and a real page in a browser beyond `tab_line_cards_check.js`.
+
 ## 2026-12-09 session (cleanup 5: the Ladder boards are taken out)
 
 (Max, 12-9: "We don't use ladder board"; of the cleanup list items 5, 6 and 7: "Do 5 6 and 7 as well". This is item 5.)

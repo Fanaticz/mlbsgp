@@ -2,8 +2,7 @@
 """NBA game lines on every exchange: a game-line leg's fair value from Kalshi's and Polymarket's books beside Novig's
 (book_util.line_fair, the one rule). Until 12-9 that was blended with the sportsbooks' (Pikkit's books and Pinnacle);
 Max, 12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have it, use other 2 only. Only
-FV we use pinny for is soccer". The books' side below (books_fair, posted, pin_pair, blend) is kept but price no
-longer reads it; --cover still lists which books post a line.
+FV we use pinny for is soccer". No sportsbook is read for a price here; --cover still lists whether Pinnacle posts a line.
 
   python3 game_lines.py            # tonight's lines on each exchange, by game
   python3 game_lines.py --cover    # each Novig game line: which books have it; every book's market the key can't read
@@ -17,11 +16,7 @@ The exchanges' side of a leg: the one rule every game line on every board is pri
 PM_SPREAD, each devigged worst case; each tight one weighed by its size over its width, as a prop. ProphetX's book is read
 (its board pays it) but never prices a leg, as on a prop.
 
-The books' side (books_fair; not in price since 12-9): Pinnacle's no-vig price on the line, and every book Pikkit
-posts the line at (server.js: /api/internal/pikkit-game-lines), each devigged worst case, averaged alike. It was
-blended 60 / 40 with the exchanges' (20 for one book), or where the two were over 3 points of chance apart each side
-took the lower: the weights and the gap are sharp.py's. A leg no exchange prices was the books' average alone; now it
-has no fair value.
+A leg no exchange prices has no fair value (until 12-9 it was the sportsbooks' average alone).
 
 A line is matched on its kind, its team and its number: one key for every book's wording, line_key.json (Max, 12-4:
 "we need a key to match all books wording so we make sure we get all the lines and SGPs in"). It names each book's
@@ -300,132 +295,29 @@ def exch_books(rows_by_book, cs):
     return out
 
 
-def books_fair(got):
-    """(fair Yes, fair No, {book: [Yes, No] fair}) averaged over the sportsbooks' two-way prices on the line
-    ({book: [q Yes, q No]} with the vig in), or None."""
-    fair = {b: sgp.devig_worst(q[0], q[1]) for b, q in got.items()
-            if q and q[0] and q[1] and 0 < q[0] < 1 and 0 < q[1] < 1 and q[0] + q[1] >= 1}
-    if not fair:
-        return None
-    return (sum(f[0] for f in fair.values()) / len(fair), sum(f[1] for f in fair.values()) / len(fair), fair)
-
-
-PK_WAIT = 8000   # ms a pass waits on the server for a game Pikkit hasn't read (the first ask of each game)
-_PKG = {}        # "AWAY@HOME" -> (when asked, {key: {book: [q Yes, q No]}} or None)
-
-
-def pikkit(away, home, starts=None):
-    """{key: {book: [q Yes, q No]}} of every book Pikkit posts on the game's lines, from the server
-    (/api/internal/pikkit-game-lines, which reads Pikkit with the owner's session). Keys: "tt|DAL|108.5",
-    "over||224.5", "cover|SAS|8.5", "win|DAL|0" (the home team's; the away team's is its No). {} where it has
-    none yet, or Pikkit is not connected, or the blend is off (it is, unless SHARP_BLEND=1)."""
-    import sharp
-    if not sharp.ON or not sharp.PK_URL or not sharp.PK_KEY:
-        return {}
-    k = f"{away}@{home}"
-    hit = _PKG.get(k)
-    if hit and time.time() - hit[0] < (120 if hit[1] else 30):
-        return hit[1] or {}
-    wait = 0 if hit or sharp.PK_SLOW["n"] >= 3 else PK_WAIT
-    got = None
-    try:
-        import json
-        import urllib.parse
-        import urllib.request
-        q = urllib.parse.urlencode({"away": away, "home": home, "starts": int(starts or 0), "wait": wait})
-        req = urllib.request.Request(f"{sharp.PK_URL}/api/internal/pikkit-game-lines?{q}", headers={"X-Sharp-Key": sharp.PK_KEY})
-        with urllib.request.urlopen(req, timeout=wait / 1000 + 4) as r:
-            j = json.load(r)
-        if j.get("pending") and wait:
-            sharp.PK_SLOW["n"] += 1
-        if j.get("lines") is not None:
-            got = {kk: {b: q for b, q in bk.items() if b not in sharp.EXCH} for kk, bk in j["lines"].items()}
-            sharp._PK_NAMES.update(j.get("names") or {})
-    except Exception as e:  # noqa: BLE001  the server being busy must not stop a price
-        ERRORS["pikkit"] = f"{type(e).__name__}: {e}"[:160]
-    _PKG[k] = (time.time(), got)
-    return got or {}
-
-
-def posted(pk, cs, pin=None):
-    """{book: [q of the leg, q of its other side]} the sportsbooks post on the leg's line: Pikkit's (pk, as pikkit
-    returns it) on the first of cands' keys it has, and Pinnacle's own feed (pin: (American of the leg, of the
-    other side)) where Pikkit has no Pinnacle price."""
-    out = {}
-    for key, yes in cs:
-        got = pk.get(key_str(key)) or {}
-        for b, q in got.items():
-            if b not in out and q and len(q) == 2 and q[0] and q[1]:
-                out[b] = [q[0], q[1]] if yes else [q[1], q[0]]
-    if pin and "pin" not in out:
-        imp = lambda x: 100 / (x + 100) if x > 0 else -x / (-x + 100)   # noqa: E731
-        out["pin"] = [imp(pin[0]), imp(pin[1])]
-    return out
-
-
-def pin_pair(mk, cs, home):
-    """(American of the leg, of its other side) of Pinnacle's own price on the leg's line (cands' first key), from
-    pinnacle.lines' "mk" for the game, or None. Pinnacle's first half is period 1, its first quarter 3. Its
-    first-half moneyline is two-way, as Novig's and ProphetX's (h1ml); none for a three-way winner (h1win, q1win) or
-    a team's first-half total."""
-    if not mk or not cs:
-        return None
-    (k, t, ln), yes = cs[0]
-    per = PERIOD.get(k[:2], 0)
-    base = k[2:] if per else k
-    hs = "home" if t == home else "away"
-    other = {"home": "away", "away": "home"}
-    if base == "tt" and not per:
-        got, d = mk.get((0, "team_total", hs, ln)), "over" if yes else "under"
-        od = "under" if yes else "over"
-    elif base == "over":
-        got, d = mk.get((per, "total", None, ln)), "over" if yes else "under"
-        od = "under" if yes else "over"
-    elif base == "cover":   # Pinnacle's spread is keyed by the home team's points: SAS -8.5 at home is -8.5
-        got, d = mk.get((per, "spread", None, -ln if t == home else ln)), hs if yes else other[hs]
-        od = other[d]
-    elif (base == "win" and not per) or (base == "ml" and per == 1):
-        got, d = mk.get((per, "moneyline", None, 0.0)), hs if yes else other[hs]
-        od = other[d]
-    else:
-        return None
-    return (got[d][1], got[od][1]) if got and d in got and od in got else None
-
-
-def price(cs, under, nv, ex_rows, pk, pin, max_spread):
-    """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp} of a game-line leg, or None
-    where nothing prices it. cs: cands' list for the leg; under: the leg is an Under (the page reads a note as Over,
-    Under); nv: Novig's book on the leg's line ({"p", "spread", "bid", "ask"}: novig_nv), or None; ex_rows: for_game's;
-    pk: pikkit's; pin: pin_pair's.
+def price(cs, nv, ex_rows, max_spread):
+    """{p, fair, width, and where a book besides Novig's priced it: src, lk} of a game-line leg, or None
+    where nothing prices it. cs: cands' list for the leg; nv: Novig's book on the leg's line ({"p", "spread", "bid",
+    "ask"}: novig_nv), or None; ex_rows: for_game's.
 
     The exchanges' side: the one rule for a game line (book_util.line_fair), on Novig's book and Kalshi's and
     Polymarket's on the same line (exch_books; ProphetX's is read but never prices a leg, as on a prop), each devigged
     worst case: each tight one weighed by its size over its width. Novig's counts inside max_spread, the others
     inside PM_SPREAD. Until 12-8 it was Novig's book alone where it was tight, else the others averaged by 1 / width
     and held inside Novig's bid and ask (Max, 12-8: "One app. One rule").
-    The books' side (Pikkit's books and Pinnacle, blended 60 / 40 with the exchanges' until 12-9) is out: pk and pin
-    are not read (Max, 12-9: "Only FV we use pinny for is soccer"). A leg no exchange is tight on is not priced."""
+    No sportsbook is in it (Pikkit's books and Pinnacle were blended 60 / 40 with the exchanges' until 12-9; Max,
+    12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have it, use other 2 only. Only
+    FV we use pinny for is soccer"). A leg no exchange is tight on is not priced."""
     names = []
     books = [("novig", nv["bid"], nv["ask"], nv.get("qty")) if nv else None] + (exch_books(ex_rows, cs) if cs else [])
     ex = line_fair(books, max_spread, PM_SPREAD, names)
-    # The exchanges alone (Max, 12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have
-    # it, use other 2 only. Only FV we use pinny for is soccer"): the sportsbooks' side (Pikkit's books, Pinnacle) is
-    # not read or blended any more, and a leg no exchange is tight on has no fair value (it was the books' alone).
-    got = blend(ex[:2] if ex else None, None)
-    if not got:
+    if not ex:
         return None
-    p, _, note = got
-    out = {"p": p, "fair": sgp.american(p), "width": ex[2] if ex else 0.0}
-    alone = names == ["novig"]
-    if not alone or note:
+    p = ex[0]
+    out = {"p": p, "fair": sgp.american(p), "width": ex[2]}
+    if names != ["novig"]:
         # src: the books it was priced off (a refresh keeps this fair value instead of re-reading Novig's alone)
-        out["src"] = "+".join(names + (["books"] if note else []))
-    if note:
-        if under:   # the page reads a note as Over, Under (utils/legbooks.js); blend's is the leg's first
-            note = dict(note, bk=note["bu"], bu=note["bk"], ex=None if note.get("ex") is None else round(1 - note["ex"], 4),
-                        fv={b: v[::-1] for b, v in note["fv"].items()},
-                        **({"books": {b: v[::-1] for b, v in note["books"].items()}} if "books" in note else {}))
-        out["sharp"] = note
+        out["src"] = "+".join(names)
     if cs:
         out["lk"] = key_str(cs[0][0]) + ("" if cs[0][1] else "~n")   # the line and side, as every book's board names it
     return out
@@ -499,35 +391,9 @@ def novig_on(g, cs, two_way):
     return None, None
 
 
-def blend(ex, bk, names=None, posted=None):
-    """(fair Yes, fair No, note) from the exchanges' (fy, fn) or None and the books' books_fair(...) or None, by
-    sharp.py's weights and gap. note: as sharp.blend's, for the page ("books -128 (FD, Pinny, DK)"), or None."""
-    import sharp
-    if not bk:
-        return (ex[0], ex[1], None) if ex else None
-    bo, bu, fair = bk
-    note = {"bk": round(bo, 4), "bu": round(bu, 4), "fv": {b: [round(f[0], 4), round(f[1], 4)] for b, f in fair.items()},
-            "nm": {b: (names or {}).get(b) or sharp.book_name(b) for b in fair}}
-    if posted:
-        note["books"] = {b: [sgp.american(q[0]), sgp.american(q[1])] for b, q in posted.items() if b in fair}
-    if not ex:
-        note.update(ex=None, warn=False, only=True)
-        return bo, bu, note
-    fo, fu = ex
-    w = sharp.W_BOOKS if len(fair) > 1 else sharp.W_ONE
-    warn = abs(fo - bo) > sharp.GAP or abs(fu - bu) > sharp.GAP
-    if warn:
-        no, nu = min(fo, bo), min(fu, bu)
-    else:
-        no, nu = (sharp.W_EXCH * fo + w * bo) / (sharp.W_EXCH + w), (sharp.W_EXCH * fu + w * bu) / (sharp.W_EXCH + w)
-    note.update(ex=round(fo, 4), warn=bool(warn))
-    return no, nu, note
-
-
 def cover():
     """Each of Novig's NBA game lines (the NBA Team board's legs), with which books have it on the same key: Kalshi,
-    Polymarket, ProphetX (= on the line; ~ only the lines either side, which no leg is priced off), Pinnacle, Pikkit's books (where the
-    server is there to ask). Then what the key could not read: a book's market with no kind, a team with no code."""
+    Polymarket, ProphetX (= on the line; ~ only the lines either side, which no leg is priced off), Pinnacle. Then what the key could not read: a book's market with no kind, a team with no code."""
     import novig
     import pinnacle
     import scan_polymarket
@@ -554,11 +420,10 @@ def cover():
                 unteamed.add(("novig", c))
         starts = ms[0]["startsTs"]
         rows = for_game(ex, (away, home), starts)
-        pk = pikkit(away, home, starts)
         pg = pinnacle.college_match(pin, [away], [home], starts / 1000) if pin else None
         sub = {o.get("subjectId"): o["name"] for m in ms if m["marketType"] == "MONEY" for o in m["outcomes"]}
         print(f"\n{name}  {time.strftime('%m-%d %H:%M', time.gmtime(starts / 1000))} UTC   books: "
-              + " ".join(f"{b}" for b in sorted(rows)) + ("  pikkit" if pk else ""))
+              + " ".join(f"{b}" for b in sorted(rows)))
         for m in sorted(ms, key=lambda m: (m["marketType"], str(m.get("strike")))):
             kind = nv_kind.get(m["marketType"])
             if not kind:
@@ -610,15 +475,10 @@ def cover():
                     pkey = (per, pk_name, None, 0.0)
                 if mk.get(pkey):
                     got.append("pinnacle")
-            if pk.get(key_str(key)):
-                got.append("pikkit(" + ",".join(sorted(pk[key_str(key)])) + ")")
             for g in got:
-                hits[g.split("(")[0].rstrip("=~")] = hits.get(g.split("(")[0].rstrip("=~"), 0) + 1
+                hits[g.rstrip("=~")] = hits.get(g.rstrip("=~"), 0) + 1
             print(f"  {key_str(key):22s} {m['marketType']:11s} " + (" ".join(got) or "-- Novig only"))
     print(f"\n{total} Novig game lines. On the same key: " + ", ".join(f"{b} {n}" for b, n in sorted(hits.items())))
-    if not (os.environ.get("SHARP_PK_URL") and os.environ.get("SHARP_PK_KEY")):
-        print("Pikkit: not asked (run by the server, or with SHARP_PK_URL / SHARP_PK_KEY set): its words are read by "
-              "lineKey.js, and /api/nba/pikkit-game-probe lists what it skipped")
     skip = KEY["not_read"]
     for b, seen in (("polymarket", scan_polymarket.UNKEYED), ("prophetx", scan_prophetx.UNKEYED)):
         new = {k: n for k, n in seen.items() if not any(re.fullmatch(x, str(k)) for x in skip.get(b, []))}

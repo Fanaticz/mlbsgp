@@ -18,6 +18,16 @@ import price  # noqa: E402  interp, STOCKS
 import sgp  # noqa: E402  joint (implied_r)
 
 
+# The league a player prop's stat is in, for the stats both leagues' books list two-way (an NHL stat: None).
+PROP_LEAGUE = dict({s: "nba" for s in ("pts", "reb", "ast", "tpm", "pra", "pr", "pa", "ra")},
+                   **{s: "nfl" for s in ("pyds", "ptd", "yds", "rec", "ryds", "rry", "att", "cmp", "car", "td")})
+
+
+def prop_league(stat):
+    """"nba" or "nfl" for a prop's stat, else None."""
+    return PROP_LEAGUE.get(stat)
+
+
 def no_p(L):
     """The chance of a leg's other side (a No on its market): 1 - the Over, or the Under's own worst-case
     fair value off the same books where pick_leg kept one (L["no"], never above 1 - the Over)."""

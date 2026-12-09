@@ -19,7 +19,7 @@ with the time frozen at NOW, TZ=UTC and PYTHONHASHSEED=0. In the child:
 - Pinnacle answers the CBB game's team totals and first-half spreads and the soccer match (pinnacle.lines, .board),
   Daily Faceoff tonight's NHL lines (nhl_tonight.fetch_html), FanDuel nothing (books.load);
 - the live feeds, the saved market lists, the sportsbooks' blend and Pinnacle's other lines are off (BOOK_LIVE=0, BOOK_LIST=0,
-  NOVIG_LIVE=0, SHARP_BLEND=0) and any other connection is refused and listed in the output. The NBA game-line boards
+  NOVIG_LIVE=0) and any other connection is refused and listed in the output. The NBA game-line boards
   read every exchange's NBA lines off the slate (NBA_GAME_PM=1, game_lines.exchanges: Kalshi's, Polymarket's and
   ProphetX's stand-ins), so a game line priced by the one rule off two or three books is in the file (12-8; it was 0,
   and every NBA game line was Novig's book alone here).
@@ -1202,10 +1202,10 @@ def child(book, board, more=()):
 def run(book, board, tmp=None):
     """One child: (book, board) -> {"rows", "blocked"}. tmp: its temp dir (where dd.py keeps its fitted priors)."""
     env = dict(os.environ, TZ="UTC", PYTHONHASHSEED=os.environ.get("BUILDERS_SEED", "0"), BOOK_LIVE="0", BOOK_LIST="0",
-               NOVIG_LIVE="0", NBA_GAME_PM="1", SHARP_BLEND="0", KEEPALIVE="0", PX_LIST="0", NBA_DATA_DIR=tempfile.mkdtemp(prefix="bsnap-"),
+               NOVIG_LIVE="0", NBA_GAME_PM="1", KEEPALIVE="0", PX_LIST="0", NBA_DATA_DIR=tempfile.mkdtemp(prefix="bsnap-"),
                TMPDIR=tmp or tempfile.mkdtemp(prefix="bsnap-tmp-"), PROPHETX_ACCESS_KEY="stub", PROPHETX_SECRET_KEY="stub")
     for k in ("KALSHI_KEY_ID", "KALSHI_PRIVATE_KEY", "POLYMARKET_KEY_ID", "POLYMARKET_SECRET_KEY", "KALSHI_ACCOUNT", "NV_QUOTES",
-              "SHARP_PK_URL", "SHARP_PK_KEY", "NV_HOLD_FILE", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY",
+              "NV_HOLD_FILE", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY",
               "NOVIG_HOST", "KALSHI_HOST", "POLYMARKET_GATEWAY", "PROPHETX_API", "PROPHETX_PUBLIC"):
         env.pop(k, None)
     p = subprocess.run([sys.executable, os.path.abspath(__file__), "--child", book, board] + MORE.get((book, board), []), env=env, capture_output=True, text=True, timeout=300)

@@ -1106,9 +1106,7 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None, lo=0.0, hi=1.
     chance outside lo to hi is not taken (Kalshi's --lo, --hi). None when no book prices a line.
     The Under on the same line (L["u"], for an Under + Under slip) is its own worst-case fair value off the same
     books, held at no more than 1 - the Over, as Kalshi's No is (L["no"] there); it was the books' Under alone.
-    With SHARP_BLEND=1 only, the leg carries the sportsbooks' note on its line (L["sharp"]: their price blended in,
-    or their nearest lines shown; Max, 12-3, Hield's 14+ points with no books on the ProphetX row, the same line with them on Kalshi's).
-    name: the player, for the books where Novig has no row on the line."""
+    name: the player, for the other exchanges' books where Novig has no row on the line."""
     import argparse as ap_
     ks = {k["line"]: k for k in kal_rows}
     # Each ProphetX line in the shape scan_kalshi.pick_leg reads a milestone: Kalshi's book on the same line (or
@@ -1143,7 +1141,7 @@ def under_leg(L):
     u = L.get("u")
     if not u or L.get("side") != "over":
         return None
-    U = {k: v for k, v in L.items() if k not in ("u", "nv", "sharp")}
+    U = {k: v for k, v in L.items() if k not in ("u", "nv")}
     U.update(side="under", p=u["p"], fair=sgp.american(u["p"]), id=u["id"], **({"nv": u["nv"]} if u.get("nv") else {}))
     return U
 
@@ -1849,9 +1847,6 @@ def main():
         a.max = 0   # no count since 12-8 (NBA was 300): every slip, best first, until the pass's time box (rules.BUDGETS)
     if a.requote:
         return requote(a)
-    if nhl:
-        import sharp
-        sharp.ON = False   # the sportsbooks' blend (off unless SHARP_BLEND=1) is NBA and NFL lines only
     cands, d = (nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else cfb_candidates(a, a.league) if cfb
                 else soccer_candidates(a) if soc else candidates(a))
     nba = not (nfl or nhl or cfb or soc)

@@ -16,7 +16,6 @@ import os
 import sys
 import time
 
-os.environ["SHARP_BLEND"] = "0"
 os.environ["BOOK_LIVE"] = "0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".claude", "skills", "nba-sgp-fv"))

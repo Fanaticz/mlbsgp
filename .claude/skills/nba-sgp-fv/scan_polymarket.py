@@ -1050,7 +1050,7 @@ def reprice(c, a):
             # src is two_books' own: it names each exchange ("kalshi" is Kalshi's book, no longer this one's).
             q = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
             L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3], read_at=time.time())
-            scan.noted(L)   # the sportsbooks' note on the line, where SHARP_BLEND=1 has them on (none otherwise)
+            L.pop("sharp", None)   # (a row saved before 12-9: the sportsbooks' note on the leg)
         else:
             lo, hi = (1 - ask_, 1 - bid) if L.get("sell") else (bid, ask_)   # the sold side's own bid and ask
             if L.get("from") is None:
@@ -1194,8 +1194,7 @@ def nfl_two_books(c, L, name, bid, offer, size, a, memo):
     Kalshi's off its feed. None where it isn't a player prop Novig lists, the leg names a teammate (his line is not
     this player's), or no book is tight."""
     stat = L.get("stat")
-    import sharp
-    if L.get("line") is None or sharp.league_of(stat) != "nfl" or stat not in novig.ALL_TYPES:
+    if L.get("line") is None or book_util.prop_league(stat) != "nfl" or stat not in novig.ALL_TYPES:
         return None
     hit = MATE_LEG.match(L.get("text") or "")
     if hit and hit.group(1).lower() not in ("under", "over", "anytime", "no") and novig.norm(hit.group(1)) not in novig.norm(name):

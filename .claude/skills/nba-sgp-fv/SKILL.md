@@ -78,37 +78,12 @@ each book's implied % divided by (1 + that book's margin on the main two-way,
 about 6.5–7.7% on props). Alts usually carry more margin than that, so the
 check runs slightly high.
 
-## Sportsbooks beside the exchanges (`sharp.py`, 12-3)
+## A leg's fair value off the exchanges (`scan.two_books`)
 
-**Off since 12-9** (Max: "Only FV we use pinny for is soccer"): a leg's fair value is the exchanges' alone
-(`book_util.depth_fair`), and what follows runs only with `SHARP_BLEND=1`. As it was built, Max, 12-3: Hield Over 3.5 rebounds read
-+126 off Novig's book with the sharp screen at +135 (the slip showed +11.8% where +8.8% was
-nearer), and Rattler 2+ passing TDs + Olave's touchdown showed +9.7% on a Fetch and -0.5% on
-its refresh.
+No sportsbook is in a leg's fair value (Max, 12-9: "Only FV we use pinny for is soccer"). The blend with the
+sportsbooks' two-way prices (`sharp.py`, 12-3, read through Pikkit, Pinnacle and FanDuel) was switched off 12-9
+and its code taken out the same day.
 
-- **The books, through Pikkit (Max, 12-3: "pull all books lines via Pikkit instead of just fd
-  and pinny. And just do average FV. Say which books"):** every book Pikkit links (FanDuel,
-  DraftKings, Pinnacle, BetMGM, Caesars, Fanatics...). The server reads each player's picks and
-  Pikkit's bet slip answers each book's price on a pick (`straight[i].options`); the most even
-  line of each stat and the next (`PIKKIT_SHARP_LINES`, 2), every Over in one slip and every
-  Under in another, a player read again every 5 minutes, one at a time, 0.3 s apart
-  (`server.js` `nvPkLinesRead`). A price Pikkit marks adjusted (the book has the pick on
-  another line: the app's orange dot) is left out, so is a book with one side only. Not
-  Novig, Kalshi, Polymarket or ProphetX (the exchanges' side already). `sharp.py` asks
-  `GET /api/internal/pikkit-lines` with the key the server started it with; a pass does not
-  wait for a player not read yet (he is in on the next pass), a row's refresh waits up to 6 s.
-  Pinnacle's guest API and FanDuel's site API are still read and fill in where Pikkit has no
-  price from that book (or Pikkit is not connected). **Two-way lines only** (Max: "Don't do FD
-  one way. Just two way"). Matched on the player, the stat and the exact line.
-- **The blend (`sharp.blend`):** each book devigged worst case; the books' FV is the plain
-  average of the books', every book alike, and has 0.40 beside the exchanges' 0.60 (0.20 when
-  one book posts the line). Books and exchanges more than 3 points of chance apart: each side
-  takes the lower of the two and the leg is flagged (⚠ on the row). No book line: the
-  exchanges', as before.
-- **Where:** Novig's ladder rows are blended as they are read (`novig.sharpen`; the book's own
-  values stay on the row as `xo` / `xu`), and `scan.two_books` blends once after weighing
-  Novig's book and Kalshi's, so every board and `price.py ... novig` get it. A line only
-  Polymarket or ProphetX lists (no Novig row) is not blended on a pass.
 - **By depth (`scan.two_books`):** two books that both count are averaged by what is bid on
   the thinner side (to 500) over the width, in place of "the tighter one" (a game line too,
   since 12-9: `book_util.depth_fair`). Top of book only:
@@ -118,15 +93,6 @@ its refresh.
   Kalshi's, so one slip had two fair values (the Olave swing). Both now go through
   `two_books`. Checked 12-3 on 60 NFL slips: a refresh moved a slip's chance by up to 2.5%
   before, 0.2% after.
-- **Shown on the page (Max, 12-3):** every leg chip has the books' average fair value on the
-  leg's side, vig out, and which books it is: "books −122 (Pinny, FD, Fanatics)" (hover: each
-  book's FV and posted price). Where no book posts the leg's own number, the nearest lines
-  within 3, each line's books averaged: "o7.5 +139 (FD, DK) · o6.5 −124 (Pinny, Fanatics)"
-  (shown, never blended).
-- `python3 sharp.py "Buddy Hield"` prints what the books post; `SHARP_BLEND=1` turns the
-  blend on (it is off without it).
-- First slate, old against new (dry runs, 12-3): NFL 45% of legs had a book line, 15 flagged,
-  141 of 185 slips within 1%; NBA 32% of legs, 13 flagged, 103 of 113 within 1%.
 
 ## Novig
 

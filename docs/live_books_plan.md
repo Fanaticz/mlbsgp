@@ -2,8 +2,8 @@
 
 > 12-9: the sportsbooks and Pinnacle are out of every fair value but soccer (Max: "Only FV we use pinny for is
 > soccer"), and a game line is priced by the prop's own rule (`book_util.depth_fair`). Where this note says "then the
-> sportsbooks", an NBA game line's blend, or a CBB leg off Pinnacle, read it as history: `sharp.blend` runs only
-> with `SHARP_BLEND=1`.
+> sportsbooks", an NBA game line's blend, or a CBB leg off Pinnacle, read it as history: `sharp.blend` was
+> taken out 12-9.
 
 Max, 12-5: "Should we average all 4 books for FV? Use depth and liquidity as well", then "I think we could just do
 Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket", and "What if we just updated every

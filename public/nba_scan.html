@@ -222,7 +222,7 @@
   .lg small.near { opacity:.75; }
   /* the books behind a leg's fair value, as their logos (Pikkit's); a book with no logo shows its name */
   .lg .lgbk { white-space:nowrap; }
-  .lg img.lgbki { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }   /* (utils/legbooks.js) */
+  .lg img.lgbki { width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-left:2px; }   /* (a fair value's books: utils/slipview.js fvBooks) */
   /* A Bet button pressed once: armed, waiting for the second press in the same place (kalshiBet). */
   button[data-kbet].arm { background:var(--accent) !important; border-color:var(--accent) !important; color:#1a1a1a !important; font-weight:700; }
   .slip .kmsg { color:var(--txt); font-size:12.5px; }
@@ -528,7 +528,6 @@
 <div class="tools" id="tools"></div>
 
 <script src="utils/booklogos.js"></script>
-<script src="utils/legbooks.js"></script>
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
@@ -1223,7 +1222,7 @@ function sizeSub(c, room) {
 }
 function slipCells(c, o) {
   const marks = (c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : "") +
-    sharpWarn(c) + (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
+    tooGood(c) + (c.rough ? `<span class="rough" title="A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds.">~</span>` : "");
   const g = growTag(c);
   // The r the fair value was built with (Max, 12-1: list the r we used to calc FV, to spot check them), first
   // under the bet, as on Compare: one r for two legs, each pair's for three. None on a slip priced
@@ -1568,13 +1567,8 @@ function kslip(c, first, last, lo) {
     paysMore(c) + pkLine(c) +
     (OPEN.has(rk(c)) && !DESK() ? detail(c, t) : "") + `</div>`;
 }
-// A leg the sportsbooks and the exchanges are over 3 points apart on (sharp.py: priced at the lower of the two): named
-// on the row in words, its reason beside its books in the opened slip (Max, 12-8: "Replace the warning triangle on a leg
-// with its reason in text next to the book logos"; checked in sharp.py: the ⚠ meant that gap, not one book).
-const legStat = L => String(shortLegs(L.text || "")).split(" ").filter(w => /^[A-Z][A-Z0-9+]*$/.test(w)).pop() || "a leg";
-const sharpWarn = c => booksApart(c.legs, legStat) +   // (utils/slipview.js)
-  // over 100% EV (Max, 12-4: "Don't drop any over 100%"): shown, with the scanner's reason to check it first
-  (c.too_good ? `<span class="rough" style="color:var(--neg,#ef5b5b)" title="${esc(c.too_good)}">‼</span>` : "");
+// over 100% EV (Max, 12-4: "Don't drop any over 100%"): shown, with the scanner's reason to check it first
+const tooGood = c => c.too_good ? `<span class="rough" style="color:var(--neg,#ef5b5b)" title="${esc(c.too_good)}">‼</span>` : "";
 let KBETTING = false;
 // A slip you pressed Bet (or its ↻) on stays where it was (Max, 12-3: "the bet button serves as a refresh
 // button. Don't move it up or down yet. So it doesn't jump and I can't find my spot"). STAY keeps, by slip,
@@ -1994,7 +1988,7 @@ function ticketOf(t) {
   const sport = String(BOARD[c.board || LEAGUE] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const g = growTag(c);
   return ticketHtml({
-    name: shortLegs(c.label), marks: sharpWarn(c),
+    name: shortLegs(c.label), marks: tooGood(c),
     who: [c.player, c.team, c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
@@ -2231,7 +2225,7 @@ function render() {
       `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(c.player)}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
-      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(shortLegs(c.label))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${sharpWarn(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
+      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(shortLegs(c.label))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${am(c.fair)}</div>` +
       `<div class="num">${`<span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${nvLink(c, ax2(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, ax2(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</div>` +

@@ -60,7 +60,7 @@ list, on its own markets, at the same fair value. That's the whole idea; everyth
    A build a book can't offer is skipped, and the page says why ("ProphetX lists no team totals").
 3. **One fair value rule for every leg on every book.** It's the rule the boards already share:
    - the tighter of Novig's book and the exchanges' on that line, devigged worst case;
-   - blended with the sportsbooks (Pikkit, Pinnacle) by sharp.py's weights (Off since 12-9; only with `SHARP_BLEND=1`.)
+   - blended with the sportsbooks (Pikkit, Pinnacle) by sharp.py's weights (Taken out 12-9.)
    No book prices a leg its own way.
 4. **One NBA scan per book runs every build.** Fetch on any book, or on Compare, runs the whole list, player by
    player, game by game, the soonest game first. No more one board per Fetch. Auto-scan does the same.

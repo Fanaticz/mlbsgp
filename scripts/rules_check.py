@@ -300,7 +300,7 @@ def child(book, extra):
 
 def runs(book, *extra):
     out = subprocess.run([sys.executable, __file__, "--child", book, *extra], capture_output=True, text=True, timeout=300,
-                         env=dict(os.environ, BOOK_LIVE="0", BOOK_LIST="0", NOVIG_LIVE="0", NBA_GAME_PM="0", SHARP_BLEND="0",
+                         env=dict(os.environ, BOOK_LIVE="0", BOOK_LIST="0", NOVIG_LIVE="0", NBA_GAME_PM="0",
                                   KALSHI_KEY_ID="", KALSHI_PRIVATE_KEY="", POLYMARKET_KEY_ID="", POLYMARKET_SECRET_KEY="",
                                   PROPHETX_ACCESS_KEY="", PROPHETX_SECRET_KEY=""))
     if out.returncode:

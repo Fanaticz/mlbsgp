@@ -39,7 +39,6 @@ import novig  # noqa: E402  norm, american
 FD = "https://sbapi.nj.sportsbook.fanduel.com/api"
 FD_KEY = os.environ.get("FD_API_KEY", "FhMFpcPWXMeyZxOx")  # the public site's own key
 FD_TABS = {"player-points": "pts", "player-rebounds": "reb", "player-assists": "ast", "player-threes": "tpm"}
-NFL_DAYS = 6.5   # this week's games only
 TTL = 240
 CACHE = os.path.join(tempfile.gettempdir(), "nba_sgp_books.json")
 # (implied chance under this, usual margin, least margin), first match wins
@@ -64,13 +63,11 @@ def _fd_get(path):
         return json.load(r)
 
 
-def fd_events(league="nba"):
-    """[(event id, name)] for today's real NBA games (no futures, no sims), or
-    this week's NFL games."""
-    ev = _fd_get(f"content-managed-page?page=CUSTOM&customPageId={league}&_ak={FD_KEY}&timezone=America/New_York")
-    soon = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() + NFL_DAYS * 86400))
+def fd_events():
+    """[(event id, name)] for today's real NBA games (no futures, no sims)."""
+    ev = _fd_get(f"content-managed-page?page=CUSTOM&customPageId=nba&_ak={FD_KEY}&timezone=America/New_York")
     return [(str(e["eventId"]), e["name"]) for e in ev["attachments"]["events"].values()
-            if " @ " in e["name"] and "(" not in e["name"] and (league == "nba" or e.get("openDate", "") <= soon)]
+            if " @ " in e["name"] and "(" not in e["name"]]
 
 
 def fd_game(event_id):
@@ -130,7 +127,7 @@ def load(team=None):
         try:
             evs = c.get(f"{league}:{book}:events")
             if not evs or now - evs["at"] > TTL:
-                evs = c[f"{league}:{book}:events"] = {"at": now, "list": events(league)}
+                evs = c[f"{league}:{book}:events"] = {"at": now, "list": events()}
                 dirty = True
             for eid, name in evs["list"]:
                 if team and nick(team) not in {nick(t) for t in name.split(" @ ")}:

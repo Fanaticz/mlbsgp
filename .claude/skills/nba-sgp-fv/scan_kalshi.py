@@ -1358,15 +1358,13 @@ def novig_leg(c, i, L, m, a, memo):
         # (both_books: scan.two_books, which leaves a wide Kalshi book out). It used to be held 20 minutes and
         # then fail, though Novig's book had priced it on the pass (12-5: "Make it all tight under the hood").
         bid, offer, _ = kalshi_now(L.get("id"), m)
-        p, width, src, note, no = both_books(c, i, L, m, bid, offer, a, memo)
+        p, width, src, no = both_books(c, i, L, m, bid, offer, a, memo)
         if src == "kalshi" and not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):
             # both_books' Kalshi-alone answer: no tight book on any exchange (a tight Kalshi book off the feed is one)
             return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
         p = p if L.get("yes", True) else no
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
-        L.pop("sharp", None)
-        if note:
-            L["sharp"] = note
+        L.pop("sharp", None)   # (a row saved before 12-9: the sportsbooks' note on the leg)
         return None
     if a.league not in NBA_PLAYER_BOARDS or stat not in LINE_STATS.values() and stat not in NEST_SERIES.values() and stat not in price.STOCKS and stat != "dd":
         return f"{text} has no tight book on Kalshi right now: press Fetch"
@@ -1388,15 +1386,13 @@ def novig_leg(c, i, L, m, a, memo):
     L.update(p=p, fair=sgp.american(p), width=n["width"], src=n["src"], read_at=time.time())
     L.pop("from", None)
     L.pop("sharp", None)
-    if n.get("sharp"):
-        L["sharp"] = n["sharp"]
     if n.get("from") is not None:
         L["from"] = n["from"]
         c["model"] = True
     return None
 
 
-NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # sharp.league_of(stat) -> Novig's league
+NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # book_util.prop_league(stat) -> Novig's league
 
 
 def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None):
@@ -1471,13 +1467,12 @@ def college_again(c, a, read=None, memo=None):
 
 def both_books(c, i, L, m, bid, offer, a, memo):
     """A refreshed leg with a tight Kalshi book, priced as a pass prices it: (chance of the Over, width,
-    src, the sportsbooks' note). Max, 12-3: Rattler 2+ passing TDs + Olave's touchdown read +9.7% on the
+    src, the chance of the other side). Max, 12-3: Rattler 2+ passing TDs + Olave's touchdown read +9.7% on the
     pass and -0.5% on its refresh with Kalshi's price unchanged. The pass had priced each leg off the
     tighter of Novig's book and Kalshi's (pick_leg), the refresh and the Bet button off Kalshi's alone,
     (returned fifth: the chance of the leg's other side, for a No leg)
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
-    (read once a stat, kept in memo) and Kalshi's as it is now (the sportsbooks' two-way price,
-    sharp.blend, only with SHARP_BLEND=1: the note is None without it). A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
+    (read once a stat, kept in memo) and Kalshi's as it is now. A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
     live = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
     if live:   # Kalshi's book off its live feed while it is fresh, else as REST read it (bid, offer and m)
         bid, offer, size = live
@@ -1487,10 +1482,9 @@ def both_books(c, i, L, m, bid, offer, a, memo):
         except (KeyError, TypeError, ValueError):
             size = None
     alone = sgp.devig_worst(offer, 1 - bid)
-    alone = (alone[0], offer - bid, "kalshi", None, alone[1])   # each side its own worst case (pick_leg)
+    alone = (alone[0], offer - bid, "kalshi", alone[1])   # each side its own worst case (pick_leg)
     stat = L.get("stat")
-    import sharp
-    lg = "NHL" if a.league == "nhl" else NOVIG_LEAGUE.get(sharp.league_of(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
+    lg = "NHL" if a.league == "nhl" else NOVIG_LEAGUE.get(book_util.prop_league(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
     if not lg or stat not in novig.ALL_TYPES or L.get("line") is None or a.league in OUTSIDE:
         return alone
     name = (m.get("yes_sub_title") or "").rsplit(":", 1)[0].strip()   # the leg's own player, as kalshi_props reads him
@@ -1510,9 +1504,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
                        kname="kalshi", sport=lg.lower())
     if not b:
         return alone
-    note = scan.LAST["note"]
-    # (chance, width, src, note, the other side's chance: its own worst-case fair value, as pick_leg's L["no"])
-    return b[0], b[2], b[3], note, min(b[1], 1 - b[0])
+    # (chance, width, src, the other side's chance: its own worst-case fair value, as pick_leg's L["no"])
+    return b[0], b[2], b[3], min(b[1], 1 - b[0])
 
 
 def reprice(c, a, read=None, memo=None):
@@ -1584,12 +1577,10 @@ def reprice(c, a, read=None, memo=None):
             continue
         if read is not None:
             read.append(i)
-        p, width, src, note, no = both_books(c, i, L, book[L["id"]], bid, offer, a, memo)
+        p, width, src, no = both_books(c, i, L, book[L["id"]], bid, offer, a, memo)
         p = p if L.get("yes", True) else no   # a No leg: the other side of the same book
         L.update(p=p, fair=sgp.american(p), width=width, src=src, read_at=time.time())
         L.pop("sharp", None)
-        if note:
-            L["sharp"] = note
     new = [L["p"] for L in c["legs"]]
     # A double-double row, and a plain row with a 10+ leg held to his double-double, are always rebuilt:
     # the double-double's market and the 10+ lines are read again too.
@@ -2083,9 +2074,6 @@ def main():
     raw_per, raw_max = a.per, a.max
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
-    if a.league == "nhl":
-        import sharp
-        sharp.ON = False   # the sportsbooks' blend (off unless SHARP_BLEND=1) is NBA and NFL lines only (refresh and Bet too)
 
     def board_args(league):
         """The options as one board reads them: its own --per and --max where none was given."""
