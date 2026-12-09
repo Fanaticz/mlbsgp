@@ -153,6 +153,11 @@ node scripts/compare_switch_check.js
 # card's slips are not drawn. Chromium, a stand-in server. Expected final line: "ALL COMPARE SPEED CHECKS PASS"
 node scripts/compare_speed_check.js
 
+# The name filter on every page (utils/fmt.js slipHit: Compare, the book tabs, Synth, Paper bets): a team by its code,
+# its name in full, its nickname or its city, part of a word, any case, every word typed. No browser, no server.
+# Expected final line: "ALL NAME FILTER CHECKS PASS"
+node scripts/name_filter_check.js
+
 # The Bet button takes a quote as soon as it clears the slip's minimums (scan_kalshi.place, scan_polymarket.place) and
 # waits the full --wait only when none does; keepalive.urlopen keeps one connection a host. Stubbed books, a local
 # server, no network. Expected final line: "ALL BET POLL CHECKS PASS"

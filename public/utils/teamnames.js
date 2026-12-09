@@ -24,5 +24,18 @@ var TEAM_FULL = {
          'TBL TB': 'TB Lightning', 'TOR': 'TOR Maple Leafs', 'UTA UTAH': 'UTA Mammoth', 'VAN': 'VAN Canucks',
          'VGK VEG': 'VGK Golden Knights', 'WSH WAS': 'WSH Capitals', 'WPG WIN': 'WPG Jets' },
 };
-  if (typeof module !== "undefined" && module.exports) module.exports = TEAM_FULL; else window.TEAM_FULL = TEAM_FULL;
+// The city a name's first word stands for ("LA Kings" -> "Los Angeles"), only so the name filter finds a team by its city
+// (Max, 12-9, Compare's NHL tab, "king" finding nothing beside "SJ Sharks @ LA Kings": "search doesnt work"; utils/fmt.js
+// slipFind). Never shown.
+var TEAM_CITY = { ANA: 'Anaheim', ARI: 'Arizona', ATL: 'Atlanta', BAL: 'Baltimore', BKN: 'Brooklyn', BOS: 'Boston', BUF: 'Buffalo',
+  CAR: 'Carolina', CBJ: 'Columbus', CGY: 'Calgary', CHA: 'Charlotte', CHI: 'Chicago', CIN: 'Cincinnati', CLE: 'Cleveland',
+  COL: 'Colorado', DAL: 'Dallas', DEN: 'Denver', DET: 'Detroit', EDM: 'Edmonton', FLA: 'Florida', GB: 'Green Bay',
+  GS: 'Golden State', HOU: 'Houston', IND: 'Indiana Indianapolis', JAX: 'Jacksonville', KC: 'Kansas City', LA: 'Los Angeles',
+  LV: 'Las Vegas', MEM: 'Memphis', MIA: 'Miami', MIL: 'Milwaukee', MIN: 'Minnesota', MTL: 'Montreal', NE: 'New England',
+  NJ: 'New Jersey', NO: 'New Orleans', NSH: 'Nashville', NY: 'New York', OKC: 'Oklahoma City', ORL: 'Orlando', OTT: 'Ottawa',
+  PHI: 'Philadelphia', PHO: 'Phoenix', PIT: 'Pittsburgh', POR: 'Portland', SA: 'San Antonio', SAC: 'Sacramento', SEA: 'Seattle',
+  SF: 'San Francisco', SJ: 'San Jose', STL: 'St. Louis', TB: 'Tampa Bay', TEN: 'Tennessee', TOR: 'Toronto', UTA: 'Utah',
+  VAN: 'Vancouver', VGK: 'Vegas', WAS: 'Washington', WPG: 'Winnipeg', WSH: 'Washington' };
+  if (typeof module !== "undefined" && module.exports) { module.exports = TEAM_FULL; module.exports.TEAM_CITY = TEAM_CITY; }
+  else { window.TEAM_FULL = TEAM_FULL; window.TEAM_CITY = TEAM_CITY; }
 })();

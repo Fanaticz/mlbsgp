@@ -102,6 +102,7 @@
 </form>
 <div class="board" id="rows"></div>
 <script src="utils/booklogos.js"></script>
+<script src="utils/teamnames.js"></script>
 <script src="utils/fmt.js"></script>
 <script>
 let KEY = "", KKEY = "";
@@ -148,7 +149,7 @@ function render() {
   if (!S) return;
   const run = S.run, busy = run && !run.done;
   const q = Q.trim().toLowerCase();
-  let list = S.rows.filter(r => !q || String(r.player).toLowerCase().includes(q));
+  let list = S.rows.filter(r => slipHit(r, q, SPORT));   // (utils/fmt.js, every page's name filter)
   // full pairs, best synth EV first (Max, 12-7: "It should just show the highest 2-leg EV plays first"); half pairs under
   // them when switched on, by the priced bet's own EV (Max: "I think it should just sort by EV. Those have the best chance
   // to be plays"). Fetch top 10 asks for the 10 best half pairs, passing over those asked in the last hour, shown or not.

@@ -123,6 +123,7 @@
 <script src="utils/boardnames.js"></script>
 <script src="utils/booklogos.js"></script>
 <script src="utils/legtext.js"></script>
+<script src="utils/teamnames.js"></script>
 <script src="utils/fmt.js"></script>
 <script>
 let KEY = "", KKEY = "";
@@ -231,7 +232,7 @@ function tables() {
   const sp = [...new Set(S.tickets.map(k => k.sport).filter(Boolean))].sort(), fs = $("fsport"), was = fs.value;
   if (fs.dataset.list !== sp.join()) { fs.innerHTML = `<option value="">Every sport</option>` + sp.map(x => `<option value="${esc(x)}">${esc(x.toUpperCase())}</option>`).join(""); fs.value = sp.includes(was) ? was : ""; fs.dataset.list = sp.join(); }
   const fb = $("fbook").value, fsp = fs.value, q = $("fq").value.trim().toLowerCase(), fr = $("fres").value;
-  const keep = k => (!fb || k.book === fb) && (!fsp || k.sport === fsp) && (!q || `${k.player} ${k.label} ${k.gameName || ""}`.toLowerCase().includes(q));
+  const keep = k => (!fb || k.book === fb) && (!fsp || k.sport === fsp) && slipHit(k, q, k.board || k.sport);   // (utils/fmt.js, every page's name filter)
   const op = sorted(S.tickets.filter(k => !k.res && keep(k)), SORT.open), st = sorted(S.tickets.filter(k => k.res && keep(k) && (!fr || k.res === fr)), SORT.settled);
   for (const tb of ["open", "settled"]) { $("s" + tb).value = SORT[tb].k; document.querySelector(`[data-dir=${tb}]`).textContent = SORT[tb].d > 0 ? "▲" : "▼"; }
   const R0 = S.reprice, anyOpen = S.tickets.some(k => !k.res);

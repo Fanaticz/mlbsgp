@@ -829,7 +829,7 @@ function render1() {
   // slips at Min EV or better, then the rest behind "Show N below min EV"; a card with none behind one line at the foot.
   const q = Q.toLowerCase();
   const rows = S.rows.map(c => Object.assign(c, { _best: bestOf(c) }))
-    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && (!q || String(c.player).toLowerCase().includes(q) || String(c.label).toLowerCase().includes(q) || legText(c.label).toLowerCase().includes(q)));
+    .filter(c => !slipHidden(HID, c) && c._best && c._best.ev != null && slipHit(c, q, SPORT));   // a team by its name, nickname or city too (utils/fmt.js)
   const pass = c => c._best.ev * 100 >= MINEV;
   // the NHL lines' caps, off every priced slip of the sport (not only those the filters show); a pair on a line of two
   // or more pairs goes on the line's card

@@ -60,6 +60,31 @@ const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
   for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
   return L ? s.replace(new RegExp("(^| )([A-Z]{2,4})" + TEAM_AT, "g"), (m, a, k) => a + (teamName(L, k) || k)) : s; };
+// The name filter, one rule on every page (Max, 12-9, Compare's NHL tab: "king" found nothing beside "SJ Sharks @ LA
+// Kings", "la" found it: "search doesnt work"). It read only the row's player and label, which hold a team's code ("LAK",
+// "LA") and not the name on the page. slipFind(c, lg) is every word a row can be found by, small letters: the player
+// (or the game), the label as written and as shown, each team's code, its name in full ("LA Kings", a college's own
+// name), and its city ("Los Angeles"). slipHit(c, q, lg): every word of q is somewhere in it, so "la kings", "kempe
+// la", "kings" and "angeles" all find the game. Kept a row (rows are new objects each read).
+const FIND = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+const teamCity = name => { const C = typeof window !== "undefined" && window.TEAM_CITY; return C && C[String(name).split(" ")[0]] || ""; };
+const slipFind = (c, lg) => {
+  if (!c || typeof c !== "object") return String(c == null ? "" : c).toLowerCase();
+  if (FIND && FIND.has(c)) return FIND.get(c);
+  const n = c.team_names || {}, L = teamLg(c, lg), lt = typeof legText === "function" ? legText(c.label) : "";
+  const out = [c.player, c.label, lt, gameFull(c, lg), teamLegs(lt || c.label, c, lg), c.team, c.gameName, c.game];
+  // every team in the row (the game's, the player's, a game line's: not a stat's "CAR"), in full and with its city
+  const codes = new Set(String([c.player, c.team, c.game].join(" ")).match(/\b[A-Z]{2,4}\b/g) || []);
+  for (const m of String(lt || c.label || "").matchAll(new RegExp("(?:^| )([A-Z]{2,4})" + TEAM_AT, "g"))) codes.add(m[1]);
+  const full = new Set(Object.values(n));
+  for (const k of codes) { const f = n[k] || teamName(L, k); if (f) full.add(f); }
+  for (const f of full) if (f) out.push(f, teamCity(f));
+  const s = out.filter(Boolean).join(" | ").toLowerCase();
+  if (FIND) FIND.set(c, s);
+  return s;
+};
+const slipHit = (c, q, lg) => { const ws = String(q || "").toLowerCase().split(/\s+/).filter(Boolean); if (!ws.length) return true;
+  const s = slipFind(c, lg); return ws.every(w => s.includes(w)); };
 // American odds, rounded: "+115", "−122" ("—" for none).
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
 // A decimal price as American odds.

@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-09 session (the name filter finds a team by its name)
+
+(Max, 12-9, two pictures of Compare's NHL tab: "king" said "No slip for that name.", "la" showed the SJ Sharks @ LA
+Kings game: "search doesnt work")
+
+The filter read only a row's player and label, and those hold a team's code ("SJS @ LAK", "LA"), not the name the
+page shows beside it ("SJ Sharks @ LA Kings", utils/fmt.js `gameFull`, `teamLegs`). So "la" found the game and
+"king" did not. The book tabs read the player alone, Synth the same.
+
+- `public/utils/fmt.js slipFind`, `slipHit`: one rule for every page's name filter. A row is found by its player (or
+  game), its label as written and as shown, each team's code, the team in full ("LA Kings"; a college's own name off
+  `team_names`), and its city ("Los Angeles"). Any case, part of a word, and every word typed must be somewhere
+  ("la kings", "kempe kings"). The teams are the game's, the player's and a game line's, not a stat's: NFL's "15+ CAR"
+  (carries) is not a Panthers slip. Kept per row in a WeakMap, so Compare's 2,200 slips aren't read again a letter.
+- `public/utils/teamnames.js TEAM_CITY`: the city each name's first word stands for (NBA, NFL, NHL). Only searched, never shown.
+- Used by `best.html` (Compare), `nba_scan.html` (every book tab), `synth.html`, `paper.html` (Paper bets' filter box;
+  it read player, label and game name, and still does). Synth and Paper bets now load `utils/teamnames.js`.
+
+**Checked:** `node scripts/name_filter_check.js` (new: "king", "kings", "san jose", "angeles", "la kings" find the SJ @ LA
+game; Kempe's slip by "kings"; NYK @ CHA by "knicks", "new york"; "panthers" does not find carries; a college game by
+its own names; a soccer club by part of its name), `compare_speed_check.js`, `compare_switch_check.js`,
+`flag_carry_check.js`, `tab_line_cards_check.js`, `compare_unders_check.js`, `synth_check.js`, `paper_check.js` (no
+`PAPER_PG`): all PASS. **Not checked:** typing into the live pages on Railway; soccer and tennis have no city table
+(their rows already carry the clubs' and players' names).
+
 ## 2026-12-09 session (Pikkit's game lines: a game found through Pikkit's own search)
 
 (Max, 12-9: "i never saw any CBB get read either?")

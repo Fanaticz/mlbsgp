@@ -2078,7 +2078,7 @@ function render() {
   const plays = all.filter(c => c.ev * 100 >= MINEV);
   const q = document.getElementById("search").value.trim().toLowerCase();
   let rows = all;
-  if (q) rows = rows.filter(c => c.player.toLowerCase().includes(q));
+  if (q) rows = rows.filter(c => slipHit(c, q, LEAGUE));   // a team by its name, nickname or city too, as Compare (utils/fmt.js)
   // (No kind filter: Max, 12-8, "Don't care about pairs drop down. Never use".)
   // One card per player (or match). Its head is his main-line Points + Threes
   // row, the price everything else hangs off; his other rows fold under a
