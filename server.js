@@ -3547,6 +3547,35 @@ function nvLedgerPoly(bet, league, row) {
   delete nvLb().ledger['ps:' + bet.combo];   // the account's history of the same combo: this entry is the bet, with its fair value
   nvLedgerSave();
 }
+// ---- The "I bet" notes on every device of a login (Max, 12-9: "can you make \"bets i flagged\" same on phone and PC?
+// we have logins, so should be able to save them that way vs locally") ----
+// A device sends its notes here (POST { notes }), and has done since 12-1; now it also reads them back
+// (GET /api/nba/bet-ledger?notes=1, utils/fmt.js pullNotes), so a flag made on the phone shows on the PC and one taken
+// off on either is off on both. The answer is in the shape the pages keep a note in (nba_scan.html bets()), and `gone`
+// is each note taken off on a device (POST { del }), or let go by Pikkit's sync or the Kalshi account: the pages drop
+// those. A note taken off is kept as gone two weeks (lb.unbet, bet_unbet*.json), so a device that still holds it
+// does not bring it back. The login is the one the ledger already is: the Kalshi passcode's account (the owner's, or a group member's).
+function nvNoteGone(id) {
+  const lb = nvLb();
+  lb.unbet[id] = Date.now();
+  if (lb.unbetFile) try { fs.writeFileSync(lb.unbetFile, JSON.stringify(lb.unbet), { mode: 0o600 }); } catch (_) { /* kept in memory */ }
+}
+const nvAmerOf = p => (p > 0 && p < 1 ? Math.round(p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p) : null);
+function nvLedgerNotesOut() {
+  const lb = nvLb(), now = Date.now(), notes = [];
+  for (const b of Object.values(lb.ledger)) {
+    if (!b || b.via !== 'note' || !String(b.id || '').startsWith('n:') || !((b.starts || b.at) > now - 3 * 86400000)) continue;
+    // (the note as the device made it: a flag stays a flag at $0 here, and the dollars Pikkit's sync gave it come in
+    // `synced` of /api/nba/kalshi-positions, as for the device that made it)
+    const was = b.noted || b, row = b.row && typeof b.row === 'object' ? b.row : null;
+    notes.push({ id: b.id.slice(2), at: b.at, key: b.key || '', board: b.board || '', player: b.player, team: b.team || '', label: b.label || '',
+      stake: b.flag ? 0 : Number(was.stake) || 0, flag: b.flag ? true : undefined, x: was.x > 1 ? was.x : null,
+      fair: row && Number.isFinite(Number(row.fair)) ? Number(row.fair) : nvAmerOf(b.p0), starts: b.starts || null, row });
+  }
+  const gone = new Set();
+  for (const m of [lb.unbet, lb.pikkit && lb.pikkit.unbet]) for (const k of Object.keys(m || {})) if (k.startsWith('n:')) gone.add(k.slice(2));
+  return { now, notes, gone: [...gone] };
+}
 // An "I bet" note from the scanner page. A note the Bet button made is the button's own entry already.
 function nvLedgerNote(b) {
   if (!b || typeof b !== 'object' || !/^[a-z0-9]{6,40}$/.test(String(b.id || '')) || b.via === 'button') return false;
@@ -4551,6 +4580,7 @@ function nvLedgerHistory(force) {
 }
 app.get('/api/nba/bet-ledger', async (req, res) => {
   if (!nvLedgerAuth(req, res)) return;
+  if (req.query.notes === '1') return res.json(nvLedgerNotesOut());
   if (req.query.settle === '1') { await nvLedgerSettle(true, true); nvLb().psync.at = 0; await nvPolySync(false); await nvLedgerGrade().catch(() => {}); }
   else { nvLedgerSettle(false); nvPolySync(false); nvLedgerGrade().catch(() => {}); }   // opening the page starts a read of the results (shown at the next load)
   // Kalshi's history, and every combo of the Polymarket account's (Max, 12-2: "pull my bets as well"): read on
@@ -4568,7 +4598,12 @@ app.post('/api/nba/bet-ledger', (req, res) => {
   const body = req.body || {};
   let n = 0;
   if (Array.isArray(body.notes)) for (const b of body.notes.slice(0, 500)) if (nvLedgerNote(b)) n++;
-  if (body.del) { const id = 'n:' + String(body.del), b = nvLb().ledger[id]; if (b && b.via === 'note' && !b.res) { delete nvLb().ledger[id]; n++; } }
+  if (body.del) {
+    const id = 'n:' + String(body.del), b = nvLb().ledger[id];
+    if (b && b.via === 'note' && !b.res) { delete nvLb().ledger[id]; n++; }
+    // (kept as gone, so another device that still holds the note neither sends it back nor keeps showing it)
+    if (/^[a-z0-9]{6,40}$/.test(String(body.del)) && (!b || (b.via === 'note' && !b.res))) nvNoteGone(id);
+  }
   if (body.grade && typeof body.grade === 'object') {
     const b = nvLb().ledger[String(body.grade.id)], r = String(body.grade.res || '');   // (nvLb().ledger has no prototype: only a kept bet's id finds one)
     if (!b) return res.status(404).json({ error: 'no such bet' });

@@ -223,6 +223,7 @@ async function load() {
   try {
     const headers = { "X-Scan-Key": KEY, "Content-Type": "application/json" };
     if (KKEY) headers["X-Kalshi-Key"] = KKEY;
+    await pullNotes(headers, true);   // the notes made or taken off on the login's other devices first (utils/fmt.js)
     const { r, j } = await openBets(headers);
     if (r.status === 403) { KEY = ""; try { localStorage.removeItem(KEYLS); } catch (_) {} BUSY = false; busy(false); return lock("Wrong passcode."); }
     if (r.status === 503) { BUSY = false; busy(false); return lock("The scanner is switched off on the server (no NOVIG_SCAN_KEY set)."); }

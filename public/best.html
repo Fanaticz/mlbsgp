@@ -410,6 +410,10 @@ function noteBet(a) {
     fair: Number.isFinite(Number(a.fair)) ? Number(a.fair) : null, starts: Number(a.starts) > 0 ? Number(a.starts) : null, via: a.via === "button" ? "button" : undefined,
     row: a.row ? Object.assign({}, a.row, { board: undefined, _best: undefined, pikkit: undefined }) : null });
   try { localStorage.setItem(BETSLS, JSON.stringify(list)); } catch (_) {}
+  // (and to the login's notes on the server now, as the book tabs send theirs: the phone and the PC show the same flags,
+  // utils/fmt.js pullNotes, even with no book tab open on this device)
+  const n = list[list.length - 1];
+  if (n.via !== "button" && KEY && KKEY) fetch("/api/nba/bet-ledger", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ notes: [n] }) }).catch(() => {});
 }
 async function posLoad() {
   if (!KEY || !KKEY) return;
@@ -932,6 +936,7 @@ async function poll(extra) {
   clearTimeout(TIMER);
   KALT.change = render; KALT.load(KEY, KKEY);
   if (!KEY || !KKEY) return lock("");
+  pullNotes(hdr()).then(ch => { if (ch) render(); });   // the flags made or taken off on the login's other devices
   try {
     const r = await fetch(`/api/nba/best?sport=${SPORT}${extra || ""}`, { cache: "no-store", headers: hdr() });
     const j = await r.json().catch(() => ({}));
@@ -1100,6 +1105,7 @@ function note(k) {
     if (!Array.isArray(list)) list = [];
     const gone = flagsOn(list, c);
     try { localStorage.setItem(BETSLS, JSON.stringify(list.filter(b => !gone.includes(b)))); } catch (_) {}
+    for (const b of gone) noteGone(b.id);
     for (const b of gone) fetch("/api/nba/bet-ledger", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hdr()), body: JSON.stringify({ del: String(b.id) }) }).catch(() => {});
     MSG.delete(k); render();
     return;

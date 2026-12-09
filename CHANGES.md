@@ -22,6 +22,44 @@ ProphetX's boxes lands on their links, Kalshi's and a stale one's on the row); `
 Not checked: the book tabs' box on a phone in a browser (same `nvLink` the PC row and "Open on Novig" use), and the
 links on a real iPhone.
 
+## 2026-12-09 session (the "I bet" flags the same on the phone and the PC)
+
+(Max, 12-9: "can you make \"bets i flagged\" same on phone and PC? we have logins, so should be able to save them that way vs
+locally"; then, with Compare's Robert Morris @ Duquesne card on each: the PC showed "In: $178 at +257 · Novig" on the 1H
+Under, the phone had nothing on it, and the phone's two flags (1H Over, 1H Duquesne -5.5) were not on the PC.)
+
+Each device kept its "I bet" notes in its own localStorage (`nbaScanMyBets`). It already sent them to the login's ledger on
+the server (POST /api/nba/bet-ledger { notes }, a device with the Kalshi passcode), but never read them back, so a flag
+showed only where it was made. The login is the one the ledger already is: the Kalshi passcode's account (the owner's, or a
+group member's).
+
+- `server.js`: GET /api/nba/bet-ledger?notes=1 (`nvLedgerNotesOut`): the login's notes of the last three days in the shape a
+  page keeps them (a flag stays a flag at $0: the dollars Pikkit's sync gave it still come in `synced` of
+  /api/nba/kalshi-positions, as for the device that made it), and `gone`: each note taken off on a device, or let go by
+  Pikkit's sync or the Kalshi account. POST { del } now keeps the id as gone two weeks (`nvNoteGone`, in `lb.unbet`,
+  `bet_unbet*.json`), so a device that still holds the note cannot send it back (`nvLedgerNote` already refuses an id there).
+- `public/utils/fmt.js`: `pullNotes(headers, force)` reads them and puts them in the device's list: a note made on another
+  device is added, one in `gone` is dropped, one already in the list stays as the device has it. At most every 20 seconds
+  across the device's pages. `noteGone(id)`: a note taken off on this device is not added back by a pull that set out
+  before the server heard of it (kept 3 days). A Bet button note stays on its device (the server keeps that bet itself).
+- `public/nba_scan.html` (every book tab): pulls a second after it opens, every 30 seconds, and when the page comes back
+  into view; `bets({ del })` calls `noteGone`.
+- `public/best.html` (Compare): pulls at each poll; "I bet" now sends the note to the server at once (it was sent only by a
+  book tab open on the same device); "I bet ✓" taken off calls `noteGone`.
+- `public/open_bets.html` (My bets): pulls before it prices the bets.
+- No double count: a note pulled onto a device has its id there, so /api/nba/kalshi-positions `file` (other devices' notes
+  with dollars) leaves it out, as it does the device's own.
+
+Checked: new `node scripts/notes_sync_check.js` (a real server.js, two Chromium "devices" with the same passcodes and a
+group member's: flags cross both ways, one taken off is gone on the other and is not sent back, a pull does not undo a
+take-off still on its way, Bet button notes left alone, a member's notes are not the owner's, no Kalshi passcode asks
+nothing): ALL NOTES SYNC CHECKS PASS. `node scripts/bet_books_e2e.js`, `node scripts/flag_carry_check.js`,
+`node scripts/fetch_pm_check.js`, `node scripts/pikkit_sync_check.js`: PASS. `node --check server.js`.
+Not checked: on Railway with the real phone and PC. A device with the scanner passcode alone (no Kalshi passcode) still
+keeps its flags to itself: it has no ledger. A flag made on a device before this was sent to the server only if a book tab
+holding the Kalshi passcode was open there; one never sent stays on its device until it is (the book tabs send the whole
+list when they open).
+
 ## 2026-12-09 session (shorter game lines: TT for a team total, o3.5 / u3.5 for a total)
 
 (Max, 12-9, Compare's NHL TOR @ DAL card, "DAL Stars team total Over 3.5 · TOR Maple Leafs team total Under 3.5":

@@ -164,6 +164,51 @@ const flagsOn = (list, c) => notesOn(list, c).filter(b => b.flag && !(b.stake > 
 // What is in on a flagged slip, under its legs (Pikkit's sync brings the dollars, and the book it was bet on).
 const flagIn = fl => (fl && fl.length ? `<small class="mine" title="Flagged as bet: Pikkit's sync brings the stake, the price and the book">In: ✓ flagged · $ from Pikkit</small>` : "");
 
+// The "I bet" notes are the login's, not the device's (Max, 12-9: "can you make \"bets i flagged\" same on phone and PC?
+// we have logins, so should be able to save them that way vs locally"). Each device still keeps its list here
+// (nbaScanMyBets) and sends it to the server's ledger as before; pullNotes reads the login's notes back
+// (GET /api/nba/bet-ledger?notes=1, both passcodes) and puts them in this device's list: a note made on another device
+// is added, and one taken off anywhere (the server's `gone`, or noteGone on this device) is dropped. A note in the
+// list stays as this device has it (its row is the newest it saw). At most every 20 seconds across this device's pages.
+// Returns true when the list changed. With no Kalshi passcode on the device, nothing is asked: its notes stay its own.
+const NOTES_GONE_LS = "nbaScanNotesGone", NOTES_PULL_LS = "nbaScanNotesPulled";
+function notesGone() {
+  try { const m = JSON.parse(localStorage.getItem(NOTES_GONE_LS) || "{}"); return m && typeof m === "object" ? m : {}; } catch (_) { return {}; }
+}
+// A note taken off on this device: not added back by a pull that set out before the server heard of it.
+function noteGone(id) {
+  const m = notesGone(), now = Date.now();
+  m[String(id)] = now;
+  for (const k of Object.keys(m)) if (!(m[k] > now - 3 * 86400000)) delete m[k];
+  try { localStorage.setItem(NOTES_GONE_LS, JSON.stringify(m)); } catch (_) {}
+}
+async function pullNotes(headers, force) {
+  if (!headers || !headers["X-Scan-Key"] || !headers["X-Kalshi-Key"]) return false;
+  try {
+    const last = Number(localStorage.getItem(NOTES_PULL_LS)) || 0;
+    if (!force && last > Date.now() - 20000 && last <= Date.now()) return false;
+    localStorage.setItem(NOTES_PULL_LS, String(Date.now()));
+  } catch (_) {}
+  let j = null;
+  try { const r = await fetch("/api/nba/bet-ledger?notes=1", { headers }); if (!r.ok) return false; j = await r.json(); } catch (_) { return false; }
+  if (!j || !Array.isArray(j.notes)) return false;
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem("nbaScanMyBets") || "[]"); } catch (_) {}
+  if (!Array.isArray(list)) list = [];
+  const gone = new Set((Array.isArray(j.gone) ? j.gone : []).map(String).concat(Object.keys(notesGone())));
+  const have = new Set(list.map(b => b && String(b.id)));
+  const n0 = list.length;
+  list = list.filter(b => !(b && b.via !== "button" && gone.has(String(b.id))));
+  let changed = list.length !== n0;
+  for (const b of j.notes) {
+    if (!b || !b.id || have.has(String(b.id)) || gone.has(String(b.id)) || !((b.starts || b.at) > Date.now() - 3 * 86400000)) continue;
+    list.push(Object.assign({}, b, { row: b.row ? Object.assign({}, b.row, { board: undefined }) : null }));
+    changed = true;
+  }
+  if (changed) try { localStorage.setItem("nbaScanMyBets", JSON.stringify(list)); } catch (_) { return false; }
+  return changed;
+}
+
 // Slips swiped away (Max, 12-8: "One app. One rule"): kept on this device (localStorage nbaScanHidden: a key -> until
 // when, the game's start), read the same way by the book tabs and Compare. A swipe keeps the row's key and its slip
 // (s:<slipSig>), so the same slip is hidden on every book's tab and on Compare. "Unhide" brings them all back.
