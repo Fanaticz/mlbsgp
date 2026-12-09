@@ -200,17 +200,18 @@ function slipPairs(row, board) {
     // Kalshi's and Polymarket's words (Max, 12-8, "Rhamondre Stevenson under 50 rushing yards" and "no
     // touchdown" on a Polymarket slip: "Looks weird"): "under 50 rushing yards" -> Under 50 │ Rushing Yards,
     // "anytime touchdown" -> Anytime TD, "no touchdown" -> No TD, each with the player's name.
-    let m = /^((?:[A-Z][\w'.-]+ )*?)(under|over) (\d+(?:\.\d+)?) (.+)$/.exec(leg);
+    // (a name's letters are any language's: "Fenerbahçe U4.5 corners" was left as it came, Max 12-9: "lets fix this")
+    let m = /^((?:\p{Lu}[\p{L}\p{N}_'.-]+ )*?)(under|over) (\d+(?:\.\d+)?) (.+)$/u.exec(leg);
     if (m) { const nm = whoOf(m[1].trim()) || lead; return [`${m[2] === 'under' ? 'Under' : 'Over'} ${m[3]}`, `${nm ? nm + ' ' : ''}${title(m[4])}`]; }
-    if ((m = /^((?:[A-Z][\w'.-]+ )*?)(anytime|no) (touchdown|TD|goal|goalscorer)s?$/i.exec(leg))) {
+    if ((m = /^((?:\p{Lu}[\p{L}\p{N}_'.-]+ )*?)(anytime|no) (touchdown|TD|goal|goalscorer)s?$/iu.exec(leg))) {
       const nm = whoOf(m[1].trim()) || lead, td = /^(touchdown|TD)$/i.test(m[3]);
       return [`${/^no$/i.test(m[2]) ? 'No' : 'Anytime'} ${td ? 'TD' : 'Goal'}`, nm || ''];
     }
-    if ((m = /^((?:[A-Z][\w'.-]+ )*?)(no )?double-double$/i.exec(leg))) {
+    if ((m = /^((?:\p{Lu}[\p{L}\p{N}_'.-]+ )*?)(no )?double-double$/iu.exec(leg))) {
       const nm = whoOf(m[1].trim()) || lead;
       return [m[2] ? 'No Double-Double' : 'Double-Double', nm || ''];
     }
-    m = /^((?:[A-Z][\w'.-]+ )*?)([UO]?\d+(?:\.\d+)?\+?)\s+(.+)$/.exec(leg);
+    m = /^((?:\p{Lu}[\p{L}\p{N}_'.-]+ )*?)([UO]?\d+(?:\.\d+)?\+?)\s+(.+)$/u.exec(leg);
     if (m && !/^(Over|Under|Total) $/.test(m[1])) {
       const n = m[2].startsWith('U') ? 'Under ' + m[2].slice(1) : m[2].startsWith('O') ? 'Over ' + m[2].slice(1) : m[2];
       const name = whoOf(m[1].trim()) || lead;

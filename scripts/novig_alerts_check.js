@@ -96,6 +96,10 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   const socLegs = A.embed(A.settings({}), 'soccer', row({ player: 'Galatasaray @ AEK Athens', team: 'SOC',
     label: 'Galatasaray win · Over 2.5 · Galatasaray U3.5 corners · AEK Athens O4.5 corners' })).spec.legs;
   assert.deepStrictEqual(socLegs, [['ML', 'Galatasaray to Win'], ['Over 2.5', 'Total Goals'], ['Under 3.5', 'Galatasaray Corners'], ['Over 4.5', 'AEK Athens Corners']]);
+  // a name with a letter outside a-z (Max, 12-9, "Fenerbahçe U4.5 corners" left as it came)
+  assert.deepStrictEqual(A.embed(A.settings({}), 'soccer', row({ player: 'Fenerbahçe v LASK', team: 'Europa League',
+    label: 'Fenerbahçe win · Over 2.5 · Fenerbahçe U4.5 corners · LASK O4.5 corners' })).spec.legs,
+    [['ML', 'Fenerbahçe to Win'], ['Over 2.5', 'Total Goals'], ['Under 4.5', 'Fenerbahçe Corners'], ['Over 4.5', 'LASK Corners']]);
   assert.deepStrictEqual(legsOf({ player: 'ALST @ OU', label: 'OU team total Under 80.5 · Under 135.5' }), ['**Under 80.5** │ OU Team Total', '**Under 135.5** │ Game Total']);
   assert.deepStrictEqual(legsOf({ player: 'PIT @ BAL', label: 'PIT -3.5 · BAL +3.5 1H · Ohio State moneyline · DAL 1H Over 54.5 · 1H Under 20.5' }),
     ['**-3.5** │ PIT Steelers Spread', '**+3.5** │ BAL Ravens Spread (1H)', '**ML** │ Ohio State to Win', '**Over 54.5** │ DAL Cowboys Team Total (1H)', '**Under 20.5** │ Game Total (1H)']);
