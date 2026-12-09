@@ -5,8 +5,8 @@
 // shows no logos of the books its fair value came from (server.js nvLegBooks). A QB's leg on his receiver's stack was
 // named by his last name alone ("Cousins 2+ PASS TD" on Justin Jefferson's slip), and the slip's player is the
 // receiver, so it had none. The legs read: scripts/fixtures/builders/golden.json, every book's builders on one made-up
-// slate (builders_snapshot_check.py). Left out on purpose: a double-double (its p is off the points and rebounds
-// legs), a leg read off another (from) or held, soccer (Pinnacle's price, NV_BEST_OWN_FAIR). A game line is keyed by
+// slate (builders_snapshot_check.py). Left out: a double-double (its p is Novig's double-double market, else two of
+// 10+ points, rebounds and assists: price.dd_parts; it keeps the pass's value), a leg read off another (from) or held, soccer (Pinnacle's price, NV_BEST_OWN_FAIR). A game line is keyed by
 // Novig's outcome id, which the made-up slate doesn't have, so it is not checked here.
 const path = require('path');
 const LF = require(path.join(__dirname, '..', 'legFair.js'));

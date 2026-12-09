@@ -29,7 +29,8 @@ next pass.
 New check, `scripts/leg_keys_check.js`: every prop leg of every book's builders on the made-up slate has a key, and a
 leg named by another player is keyed to him. On the old snapshot it fails (584 legs).
 
-Left as they are, on purpose: a double-double (its p is off the points and rebounds legs), a leg read off another
+Left as they are: a double-double (its p is Novig's double-double market, else two of his 10+ points, rebounds and
+assists: `price.dd_parts`, `dd_joint`; it keeps the pass's value, as `nvPriceOnly` says), a leg read off another
 (`from`) or held, soccer (Pinnacle's price). NHL game lines are refreshed (`leg_refresh.EXCHANGE_LINES`); the
 server's `LEG_LIVE_LINES` only decides which slips ↻ asks the book alone for a new price.
 
