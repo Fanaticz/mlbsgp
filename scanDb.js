@@ -60,8 +60,10 @@ CREATE INDEX IF NOT EXISTS scans_slip_at ON scans (slip, at);
 CREATE TABLE IF NOT EXISTS quotes (
   id bigserial PRIMARY KEY, at timestamptz NOT NULL, book text NOT NULL, lg text, player text, stat text, line real,
   bid real, ask real, bid_qty real, ask_qty real, volume real, oi real, market text NOT NULL);
-CREATE INDEX IF NOT EXISTS quotes_line ON quotes (lg, player, stat, line, at);
-CREATE INDEX IF NOT EXISTS quotes_market ON quotes (market, at);
+-- No index (12-9): nothing reads this table; its two indexes were 891 MB, never once used (Max: "i just need it to
+-- track that. once that is captured, it can go"). A row goes after QUOTES_KEEP_DAYS (quotesPrune below).
+DROP INDEX IF EXISTS quotes_line;
+DROP INDEX IF EXISTS quotes_market;
 CREATE TABLE IF NOT EXISTS paper_tickets (
   id text PRIMARY KEY, run timestamptz NOT NULL, at timestamptz NOT NULL, book text, board text, sport text, player text, label text,
   game text, starts timestamptz, x double precision, p double precision, ev double precision, need double precision,
@@ -160,6 +162,35 @@ async function flushQuotes() {
   QFLUSHING = false;
 }
 if (on) setInterval(() => { flushQuotes(); }, 5000).unref();
+// The quotes are only there until a game's close is kept: CLV and EV% gained or lost are worked out on the tickets and
+// bets themselves (paper_tickets.close_x, paperTrade.js), never off this table. So a quote is deleted after
+// QUOTES_KEEP_DAYS (2; 0 keeps them all), a batch at a time, at boot and every hour (Max, 12-9: "once that is
+// captured, it can go"). It grew to 4.4M rows and 1.5 GB in six days with nothing deleted.
+const QUOTES_KEEP_DAYS = Number(process.env.QUOTES_KEEP_DAYS ?? 2);
+let QPRUNING = false;
+async function quotesPrune() {
+  if (!on || QPRUNING || !(QUOTES_KEEP_DAYS > 0) || !(await init())) return 0;
+  QPRUNING = true;
+  let gone = 0;
+  try {
+    // ids rise with time, so the newest old id is found once (one pass over the table, there being no index on at)
+    // and the rows up to it go in batches by the primary key.
+    const top = (await pool.query(`SELECT max(id) AS id FROM quotes WHERE at < now() - make_interval(secs => $1)`, [QUOTES_KEEP_DAYS * 86400])).rows[0].id;
+    for (let from = 0; top != null; ) {
+      const r = await pool.query(`WITH d AS (DELETE FROM quotes WHERE id IN (SELECT id FROM quotes WHERE id > $1 AND id <= $2 ORDER BY id LIMIT 20000) RETURNING id)
+        SELECT count(*)::int AS n, max(id) AS last FROM d`, [from, top]);
+      const n = r.rows[0].n;
+      gone += n;
+      if (!n) break;
+      from = r.rows[0].last;
+      await new Promise(res => setTimeout(res, 200));
+    }
+    if (gone) console.log('[db] quotes older than ' + QUOTES_KEEP_DAYS + ' days deleted: ' + gone);
+  } catch (e) { say('quotes not pruned', e); }
+  QPRUNING = false;
+  return gone;
+}
+if (on) { setTimeout(() => { quotesPrune(); }, 60000).unref(); setInterval(() => { quotesPrune(); }, 3600000).unref(); }
 
 // The slips with no result yet whose game is over: [{ id, player, legs, starts }]
 // (two players' slips too, 12-3: each leg is put to its player by the label)
@@ -381,4 +412,4 @@ async function stats() {
     q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
   return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

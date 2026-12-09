@@ -90,7 +90,7 @@ Feature switches are environment variables. With one unset, its feature is off a
   free; `KALSHI_WEEK_CAP` 5,000 in 7 days, less 300 on an Auto-scan pass). `POLY_PASS_MIN` (15): a Polymarket pass's
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
   `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
-- `DATABASE_URL` turns on Postgres. `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history` and
+- `DATABASE_URL` turns on Postgres. `QUOTES_KEEP_DAYS` (2) is how long the `quotes` table keeps a quote (0 keeps all). `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history` and
   `/api/slips/history` with no passcode, and nothing else.
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
 - `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the

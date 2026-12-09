@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-09 session (the quotes table pruned; its unused indexes dropped)
+
+(Max, 12-9, on the database growing: "the history is neat to show CLV and EV% gained/lost, but i just need it to
+track that. once that is captured, it can go")
+
+Railway's memory chart for the app is not a leak: its hourly "Sum" adds every deployment alive in the hour (about
+330 deploys in six days). One container peaked at 1 to 2.5 GB on a normal day, 4.8 GB at worst, of a 32 GB limit,
+and sat flat at about 1.1 GB overnight with no scans. What grows is Postgres: `quotes` (12-3) kept every quote that
+changed and deleted nothing. 4.4M rows, 664 MB, and 891 MB of two indexes that were never used (no code reads the
+table). Postgres's disk went from 0.17 GB on 12-2 to 4.3 GB on 12-9, and its memory followed as cache.
+
+CLV and EV% gained or lost never came from `quotes`: they are on the tickets and bets (`paper_tickets.close_x`,
+`paperTrade.js`). So:
+- `scanDb.js` SCHEMA: `quotes_line` and `quotes_market` are dropped (`DROP INDEX IF EXISTS`), no longer made.
+- `scanDb.js quotesPrune`: deletes quotes older than `QUOTES_KEEP_DAYS` (2; 0 keeps all), a minute after boot and
+  every hour. The newest old id is found once and the rows up to it go 20,000 at a time by the primary key, so the
+  first run (about 4M rows) does not scan the table again for each batch.
+
+The deleted rows' space is reused by the table, not handed back to the disk; a `VACUUM FULL quotes` would hand it
+back (it locks the table while it runs). Not done.
+
+Checked: a throwaway Postgres 16 with 100,000 quotes over 3.5 days: both indexes gone, 42,400 rows older than 2 days
+deleted, none left, the rest kept. `node scripts/paper_check.js`, `node scripts/bet_books_e2e.js` (no database).
+Not checked: the first prune on Railway's 4.4M rows (how long it takes).
+
 ## 2026-12-09 session (a thin exchange book counts in a leg's fair value, weighted by its size)
 
 (Max, 12-9, Compare's "Marquette -31.5 · 1H Marquette -18.5", both legs Novig's alone, with Polymarket's screens at
