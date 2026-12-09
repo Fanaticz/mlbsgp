@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-09 session (Polymarket's market list saved where a Claude session can read it)
+
+(Max, 12-9: "How can you get markets? Can we make a script where the app saves all [markets] down and puts it in a
+place you can see it")
+
+- `scripts/poly_market_dump.py` (new): every game not yet started in Polymarket's CBB, NBA, NFL, NHL and CFB, each with
+  all its markets as the public gateway lists them (no key: the reads `scan_polymarket.events` makes), into
+  `<out>/<league>.json.gz`, and `summary.json`: each league's market types, a count and one market of each in full.
+- `.github/workflows/poly-markets.yml` (new): runs it by hand or every 6 hours and keeps the files 7 days as the run's
+  artifact "poly-markets". Nothing is committed, so Railway does not redeploy. Claude's sessions can't reach
+  Polymarket's API (a 403 at the container's proxy) or Railway's disk, where the live feed keeps its lists; GitHub's
+  artifacts they can read. First use: the shape of `basketball_game_race_to_points` (the race entry below).
+
+Checked: py_compile. Not checked until its first run: that GitHub's runners reach Polymarket's gateway.
+
 ## 2026-12-09 session (Polymarket's college basketball race to X points, priced by a model)
 
 (Max, 12-9, with Polymarket's Utah State vs BYU "Race to X Points" page: "lets model this on Poly."; he chose "The

@@ -1,0 +1,30 @@
+# Polymarket's markets as its public gateway lists them (scripts/poly_market_dump.py), saved as this run's artifact
+# "poly-markets" for a Claude session to read (Max, 12-9: "Can we make a script where the app saves all [markets] down
+# and puts it in a place you can see it"). Nothing is committed, so Railway does not redeploy. Run by hand
+# (workflow_dispatch) or every 6 hours; an artifact is kept 7 days.
+name: Save Polymarket markets
+
+on:
+  schedule:
+    - cron: "15 */6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Read Polymarket's markets
+        run: python scripts/poly_market_dump.py --out poly_markets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poly-markets
+          path: poly_markets/
+          retention-days: 7
