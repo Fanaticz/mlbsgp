@@ -68,6 +68,7 @@ const game = row(`${U(9)},${U(10)},${U(11)},${U(12)}`, 'SAS @ DAL', 'SAS @ DAL',
   leg(10, 'ml', 0, 'over', -300, 'SAS wins', { lk: 'win|SAS|0' }),
   leg(11, 'tot', 224.5, 'under', -104, 'Under 224.5', { lk: 'over||224.5~n' }),
   leg(12, 'cover', 8.5, 'over', -102, 'DAL +8.5', { lk: 'cover|SAS|8.5~n' })], { kind: 'game' });
+const mcdavid = row(`${U(21)},${U(22)}`, 'Connor McDavid', 'EDM', [leg(21, 'g', 0.5, 'over', 120, '1+ G'), leg(22, 'sog', 3.5, 'over', -110, 'o3.5 SOG')]);
 const hockey = row(`${U(13)},${U(14)}`, 'Jalen Duren', 'DET', [leg(13, 'pts', 0.5, 'over', -120, '1+ PTS'), leg(14, 'sog', 2.5, 'over', -110, 'o2.5 SOG')]);
 const soccer = row(`${U(15)},${U(16)}`, 'Arsenal @ Lens', 'Arsenal @ Lens', [leg(15, 'win', 0, 'over', -150, 'Arsenal win', { sharp: true, src: 'pinnacle' }), leg(16, 'tot', 2.5, 'over', 105, 'Over 2.5', { sharp: false })], { kind: 'goals' });
 // college basketball (Max, 12-9: "still dont see FV from pikkit"): no line key on the legs, the teams as Novig names them
@@ -77,7 +78,7 @@ const cbb = row(`${U(17)},${U(18)},${U(19)},${U(20)}`, 'Utah State @ BYU', 'NCAA
   leg(19, 'cover', 6.5, 'over', -110, 'Utah State +6.5', { team: 'Utah State', half: false }),
   leg(20, 'ml', 0, 'over', 200, 'Utah State ML', { team: 'Utah State', half: false })]);
 const board = rows => ({ started: now - 400e3, finished: now - 300e3, total: rows.length, done: rows.length, rows });
-const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb]) };
+const BOARDS = { 'nba:0': board([duren, stale]), 'kalshinba:0': board([mates]), 'nfl:0': board([kelce, mahomes]), 'nbateam:0': board([game]), 'nhl:0': board([hockey, mcdavid]), 'soccer:0': board([soccer]), 'cbb:0': board([cbb]) };
 // the books' prices, as the read-ahead keeps them: [q Over, q Under] with the vig in (a game line: [q Yes, q No])
 const NM = { fd: 'FD', dk: 'DK', pin: 'Pinny', kalshi: 'Kalshi' };
 const LINES = {
@@ -85,6 +86,7 @@ const LINES = {
   'jalenjohnson': { at: now - 60000, names: NM, lines: { pts: { 24.5: { fd: [0.51, 0.54] } } } },
   'cjmccollum': { at: now - 60000, names: NM, lines: { pts: { 19.5: { pin: [0.52, 0.51] } } } },
   'patrickmahomes': { at: now - 60000, names: NM, lines: { cmp: { 21.5: { dk: [0.55, 0.5] } } } },
+  'connormcdavid': { at: now - 60000, lg: 'nhl', names: NM, lines: { g: { 0.5: { fd: [0.47, 0.57] } }, sog: { 3.5: { dk: [0.52, 0.52] } } } },   // an NHL read (12-9)
   'cadecunningham': { at: now - 50 * 60000, names: NM, lines: { pts: { 24.5: { fd: [0.5, 0.55] } } } },   // read 50 minutes ago: too old to show
 };
 const GAMES = { 'SAS@DAL': { at: now - 2 * 60000, names: NM, lines: { 'tt|DAL|108.5': { fd: [0.53, 0.51] }, 'win|DAL|0': { fd: [0.27, 0.76], dk: [0.28, 0.75] }, 'over||224.5': { pin: [0.5, 0.525] }, 'cover|SAS|8.5': { fd: [0.52, 0.52] } } },
@@ -236,6 +238,8 @@ const notes = rows => Object.values(rows).reduce((n, r) => n + (r.legs || []).fi
     ok(cl[1] && cl[1].fv.dk[1] > cl[1].fv.dk[0] && cl[1].books.dk.join() === '113,-133', `CBB: an Under, the Over first and the Under second as the page reads it (${cl[1] && cl[1].books.dk})`);
     ok(cl[2] && cl[2].fv.fd[0] < cl[2].fv.fd[1] && cl[2].books.fd.join() === '108,-127', `CBB: "Utah State +6.5" is the No of "BYU -6.5", turned round to read first (${cl[2] && cl[2].books.fd})`);
     ok(cl[3] && cl[3].fv.fd[0] < 0.3 && cl[3].books.fd.join() === '233,-285', `CBB: the away team's moneyline off the home team's line (${cl[3] && cl[3].books.fd})`);
+    const mc = a['nhl|' + mcdavid.key];
+    ok(mc && mc.legs[0].sharp && mc.legs[0].sharp.books.fd.join() === '113,-133' && mc.legs[1].sharp && mc.legs[1].sharp.fv.dk, `NHL props: McDavid's goal and shots off his NHL read (${mc && mc.legs[0].sharp && mc.legs[0].sharp.books.fd})`);
     ok(notes({ x: a['nhl|' + hockey.key] }) === 0, 'an NHL "points" on a player of the same name: no NBA books under it');
     const so = a['soccer|' + soccer.key];
     ok(so && so.legs[0].sharp === true && so.legs[1].sharp === false, 'soccer: sharp true / false is Pinnacle\'s mark, left as it is');

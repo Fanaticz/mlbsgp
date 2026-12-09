@@ -101,9 +101,10 @@ Feature switches are environment variables. With one unset, its feature is off a
   day's; the NFL's week to Monday night: `node scripts/pk_window_check.js`); `PIKKIT_LINES_TTL_MIN` (20): when a player is read again.
   `PIKKIT_SLIP_PLAYERS` (1): above 1, that many players' picks in one bet slip, one player a game (not yet tried
   against Pikkit: it falls back to one player a slip and says so in the log).
-  College game lines (CBB, CFB) are read too, by Novig's team names (`lineKey.college`): only games with a slip at
-  `PIKKIT_COLLEGE_MIN_EV` (0, in %) or better, `PIKKIT_COLLEGE_GAMES` (12) a round, only the slips' own lines, the games'
-  picks in shared slips, one pick a game, `PIKKIT_COLLEGE_SLIP` (10) games a slip (`server.js nvPkCollegeRound`).
+  Game lines, every sport (NBA, NFL, NHL, CBB, CFB, soccer's goals), are read in one round (`server.js nvPkLineRound`):
+  only games with a slip at `PIKKIT_LINE_MIN_EV` (0, in %) or better, `PIKKIT_LINE_GAMES` (16) a round, only the slips'
+  own lines, the games' picks in shared slips, one pick a game, `PIKKIT_LINE_SLIP` (10) games a slip. Players are read
+  for the NBA, NFL and NHL; each read is marked with its league.
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
   `ALERT_MIN_EV` tune them (`novigAlerts.js`).
 - `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
@@ -123,7 +124,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |
-| The other books' prices under a leg (`server.js nvLegNotes`, `nvPkLinesWarm`, `nvPkLinesRun`, `nvPkPace`'s read-ahead, `nvPkCollegeRound`; `public/utils/legbooks.js`) | `node scripts/pk_college_check.js` (college game lines: the words, shared slips, one pick a game), `node scripts/book_prices_check.js` (no fair value, EV or stake moves with made-up book prices; the line on the page; `fvb` lists no sportsbook; the read-ahead's share of Pikkit's budget; fewer asks a player; one slip across players and its fallback; about a minute), `node scripts/pikkit_sync_check.js` |
+| The other books' prices under a leg (`server.js nvLegNotes`, `nvPkLinesWarm`, `nvPkLinesRun`, `nvPkPace`'s read-ahead, `nvPkLineRound`; `public/utils/legbooks.js`) | `node scripts/pk_game_lines_check.js` (every sport's game lines: the words, shared slips, one pick a game, each side the right way round), `node scripts/book_prices_check.js` (no fair value, EV or stake moves with made-up book prices; the line on the page; `fvb` lists no sportsbook; the read-ahead's share of Pikkit's budget; fewer asks a player; one slip across players and its fallback; about a minute), `node scripts/pikkit_sync_check.js` |
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Polymarket's Bet and ↻ on an old fair value (the 20-minute hold) | `python3 scripts/poly_held_check.py` |
 | ↻ on any book (a new price only, where the leg refresh is live) | `python3 scripts/requote_price_only_check.py`, `node scripts/leg_refresh_e2e.js` |

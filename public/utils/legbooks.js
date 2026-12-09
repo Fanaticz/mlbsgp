@@ -9,7 +9,7 @@
 //   nearest line within 3.
 // legBooks(L) is the line: "other books (not in fair)" then each book's logo (utils/booklogos.js; its short name
 // where there is no logo) and its own no-vig price on the leg's side; hover: the average, each posted price, how old
-// the read is. "" where the leg has no note (L.sharp true or false is soccer's own mark, not a note). o.bare: no
+// the read is. "" where the leg has no note (L.sharp true or false is soccer's own mark, not a note; soccer's is L.obk). o.bare: no
 // "· " before it. Needs booklogos.js first.
 (function () {
   var SHORT = { pin: "Pinny", fd: "FD" };   // a note with no names (nm)
@@ -19,7 +19,8 @@
   var amOf = function (q) { return q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null; };
   var amTxt = function (v) { return v == null ? "" : (v > 0 ? "+" : "−") + Math.abs(v); };
   window.legBooks = function (L, o) {
-    var s = L && L.sharp; if (!s || typeof s !== "object") return "";
+    // (soccer: L.sharp true / false is Pinnacle's mark, so its books' note is L.obk, the same shape: server.js nvLegNotes)
+    var s = L && (L.sharp && typeof L.sharp === "object" ? L.sharp : L.obk); if (!s || typeof s !== "object") return "";
     o = o || {};
     var dot = o.bare ? "" : "· ";
     var i = (L.side || (L.yes === false || L.sell ? "under" : "over")) === "under" ? 1 : 0;   // the leg's side, as server.js nvLegSide

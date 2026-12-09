@@ -1,5 +1,53 @@
 # Changes
 
+## 2026-12-09 session (the other books' prices under every sport's lines: NFL, NHL, NBA, soccer beside college)
+
+(Max, 12-9, after the college lines: "add all sports that we have"; on the asks: "you can do mutiple ask at a time i
+thought? just cant do same game"; "couldnt we, in theory, as every CBB game ML (both sides) in 2 ask??")
+
+Before: a player's lines for the NBA and NFL; game lines for the NBA (a leg with a line key, one game at a time) and,
+since the last entry, college. Shown only, as before: no fair value, EV or stake reads them.
+
+- Game lines, every sport, in one round (`server.js nvPkLinesWarm`, `nvPkLineRound`, was `nvPkCollegeRound`):
+  - `nvPkGameOf(board, row)`: a row's game. The NBA, NFL and NHL by team code and nickname (`NV_PK_PRO`, from
+    `public/utils/teamnames.js`, the pages' table): the row's or a leg's "AWAY @ HOME" ("DAL @ SEA Under 45.5" on Dak's
+    slip), Kalshi's event ticker ("26DEC08BOSATL"), else another row of the same team at the same start
+    (`nvPkGameIdx`). College by Novig's names as before; soccer's "HOME v AWAY" by Novig's names.
+  - `nvPkLineKey(G, L)` (was `nvPkCollegeKey`): a leg's key from its stat, team and words: totals (`tot`, `over`,
+    `h1over`, `h1tot`), team totals, spreads and puck lines (`cover`, `p15`, `m15`, `h1cover`, `h1cov`; the sign as the
+    leg's words have it: "DAL -3.5"), moneylines; an NBA leg's line key as it is. Not read: a quarter's line, a first
+    half's winner or team total, a first touchdown, soccer's moneyline (3-way), both-teams-score, corners and cards.
+  - NBA game rows join the round: only their slips' lines, one pick a game a slip, as every game's. Before, an NBA
+    game's every market's 3 most even lines were asked, the game's own slips each. `nvPkGameAsk` is gone.
+  - Every sport's games in one ranking: a slip at `PIKKIT_LINE_MIN_EV` (0%) or better, the best first,
+    `PIKKIT_LINE_GAMES` (16) a round, `PIKKIT_LINE_SLIP` (10) games a slip (the `PIKKIT_COLLEGE_*` names still read).
+    So every CBB game's moneyline, both sides, is 2 slips for 10 games (Max's "2 asks"); a slip of more games waits on
+    seeing how many picks Pikkit prices in one. Each game's id (a search) and list of markets are still one or two asks
+    the first time, kept for the day and the hour.
+  - `nvLegNote`: one path for every game line, an NBA game's old key (`SAS@DAL`) still read.
+- Soccer: its legs' `sharp: true / false` is Pinnacle's mark and stays; the books' note goes beside it in `L.obk`
+  (`nvLegNotes`); `public/utils/legbooks.js` reads `L.sharp` or `L.obk`.
+- `line_key.json` "pikkit" skip: corners, cards, bookings, shots, fouls, offsides (soccer's "Total Corners" is not
+  read as the goals total).
+- NHL player props (goals, assists, points, shots, saves): `nvPkLeague` takes the NHL; `NV_PKL_STATS` adds `g`,
+  `sog`, `saves` (Pikkit's words already read as them: `betExport.legOf`). Each player's read is marked with the
+  league he was put in line for (`NV_PKL_LG`, the read's `lg`): an NHL leg shows an NHL read only, an NBA or NFL leg
+  never an NHL one (a read from before has none: the NBA's or NFL's).
+- `GET /api/nba/pikkit-game-probe?lg=nba|nfl|nhl|cbb|cfb|soccer&game=AWAY@HOME`: any sport's game as the round reads
+  it (`?game=SAS@DAL` alone is the NBA's old read, as before).
+
+Checked: `node scripts/pk_game_lines_check.js` (was `pk_college_check.js`; now also an NFL player slip with its
+game only in a leg's words, a Kalshi NBA player + line slip with its game only in the ticker, an NBA game row by line
+keys, an NHL game row, soccer with corners at the goals' number and a 3-way result: 36 picks of 8 games in 6 slips,
+each leg's side the right way round): PK GAME LINES CHECKS PASS. `book_prices_check.js` (now with McDavid's NHL read
+under his goal and shots, Duren's NBA read still not under an NHL leg): PASS. `pikkit_sync_check.js`,
+`line_key_check.js`, `line_key_check.py`, `pk_window_check.js`, `soccer_compare_e2e.js`, `leg_fair_e2e.js`,
+`compare_unders_check.js`, `tab_line_cards_check.js`, `nfl_compare_e2e.js`: PASS.
+**Not checked:** a live Pikkit session. Unseen: how Pikkit words the NFL's, NHL's and soccer's markets (the puck line,
+a team's goals, a soccer team's name: "Man City" is not "Manchester City" here), whether it lists them for books at all,
+how many picks it prices in one slip. The probe above shows what it read; the log says when a shared slip came back
+short. A Kalshi ticker read away team first. An NHL and an NBA player of one name share a read (the later league's).
+
 ## 2026-12-09 session ("I bet" and Discord one look on the ticket)
 
 (Max, 12-9, a screenshot of the ticket after the resize: "why do they look different".) "I bet" still had a filled

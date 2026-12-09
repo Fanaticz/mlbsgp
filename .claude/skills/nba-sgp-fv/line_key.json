@@ -85,7 +85,7 @@
  },
  "pikkit": {
   "_why": "Pikkit's NBA market words had not been seen when this was written (12-4): these are the usual ones; /api/nba/pikkit-game-probe lists what it skipped",
-  "skip": "player|quarter|\\b[1-4]q\\b|2nd half|second half|3rd|4th|race|margin|odd|even|overtime|alternate team|exact|range|winning|tie|3.?way|draw|double|parlay|first to|last to|highest|both",
+  "skip": "player|corner|card|booking|shot|foul|offside|quarter|\\b[1-4]q\\b|2nd half|second half|3rd|4th|race|margin|odd|even|overtime|alternate team|exact|range|winning|tie|3.?way|draw|double|parlay|first to|last to|highest|both",
   "h1": "1st half|first half|\\b1h\\b|half time|halftime",
   "tt": "team total|team points|\\btt\\b",
   "over": "total|points|o/u|over/under",
