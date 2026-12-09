@@ -301,6 +301,33 @@ ok(HTTP and fv6["legs"] != prev, f"a full run after it reads the catalog again (
 novig.fetch, novig.catalog, novig.http_catalog = saved
 CALLS.clear()
 
+# 8c. --live-only with the feeds fresh: a CBB line whose Novig book is not on Novig's feed keeps its last read (Novig's
+# and Polymarket's), not Polymarket's book alone written over it every few seconds (Max, 12-9: "why are we just using
+# poly for the over/under?"; Novig 51 / 50 on o164.5). An NBA line on the feeds is still priced.
+for book in feeds:
+    p = os.path.join(D, f"{book}_live.json")
+    b = json.load(open(p))
+    b["at"] = time.time()
+    json.dump(b, open(p, "w"))
+CK = f"cbb|o|{U(3)}"
+w7 = json.loads(json.dumps(WATCH))
+w7["legs"][CK]["ex"] = {"polymarket": {"id": "pm-bos-3", "yes": True}}
+with open(os.path.join(D, "leg_watch.json"), "w") as fh:
+    json.dump(w7, fh)
+cat0 = novig.catalog
+novig.catalog = lambda q: novig.http_catalog(q)
+novig.http_catalog = fake_catalog
+fv7, _ = run()
+ok(fv7["src"].get(CK) == "novig+polymarket", f"a CBB line on a full run: Novig's book and the pass's Polymarket book ({fv7['src'].get(CK)})")
+fv8, out8 = run("--live-only")
+ok(fv8["legs"].get(CK) == fv7["legs"].get(CK) and fv8["src"].get(CK) == "novig+polymarket" and fv8["read"].get(CK) == fv7["read"].get(CK),
+   f"--live-only: that line kept at the full run's read, not Polymarket's alone ({fv8['src'].get(CK)})")
+ok(json.loads(out8[-1])["errors"] == [], "... and no error said for it")
+novig.catalog, novig.http_catalog = cat0, saved[2]
+with open(os.path.join(D, "leg_watch.json"), "w") as fh:
+    json.dump(WATCH, fh)
+CALLS.clear()
+
 # 9. time-boxed
 CALLS.clear()
 fv3, out3 = run("--budget", "0")

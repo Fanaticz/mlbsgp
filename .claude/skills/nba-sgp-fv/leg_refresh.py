@@ -72,6 +72,7 @@ class Run:
         self.max_spread, self.deadline = max_spread, deadline
         self.markets, self.ladders, self.outcomes, self.errors = {}, {}, {}, []
         self.off = set()   # sports whose Novig props a fast run could not read off the feed: their props keep their last read
+        self.lines_off = set()   # the same for a sport's game lines (CBB, CFB: Novig's feed doesn't watch them)
 
     def err(self, what):
         if LIVE_ONLY_WHY in str(what):   # a fast run's leg off the feed: kept at its last read, not an error
@@ -119,6 +120,8 @@ class Run:
             except (SystemExit, Exception) as e:  # noqa: BLE001
                 self.err(f"Novig's {sport} lines were not read: {e}")
                 self.outcomes[sport] = {}
+                if LIVE_ONLY_WHY in str(e):
+                    self.lines_off.add(sport)
         return self.outcomes[sport].get(oid)
 
 
@@ -183,6 +186,13 @@ def price_line(leg, run, kalshi_spread):
     if sport not in EXCHANGE_LINES and sport not in COLLEGE:
         return None
     hit = run.outcome(sport, nv) if nv else None
+    if nv and not hit and sport in run.lines_off:
+        # A fast run, and Novig's book on the line is not on its feed (a college line always): the leg keeps its last
+        # read, as a prop does. Priced on, it was the exchanges' books alone with no Novig in it, written over the
+        # minute's full read every few seconds: o164.5 in Utah State at BYU read Polymarket's alone, then Novig and
+        # Polymarket, then Polymarket's again, Novig's book 51 / 50 (Max, 12-9: "why are we just using poly for the
+        # over/under?"). The next full run, within the minute, reads Novig's catalog.
+        return None
     t = scan.two_way(hit[0]) if hit else None
     books = [scan.nv_side(t, hit[1]) if t else None]
     if (sport in EXCHANGE_LINES or sport in COLLEGE) and live_books is not None:

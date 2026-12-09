@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-12-09 session (a college line's fair value no longer flips to the exchanges alone between full refreshes)
+
+(Max, 12-9, Compare's CBB slip "Utah State TT o79.5 · o164.5", its total's fair value marked Polymarket alone: "why are
+we just using poly for the over/under?"; "we have a rule if 5c tight, novig is" in, Novig's book on it 51 / 50; then
+"oh, it just fixed", Novig and Polymarket again.)
+
+The leg refresh runs two ways: a full run once a minute, which reads Novig's catalog, and fast runs every few seconds
+(`--live-only`), which read only the feeds. Novig's feed does not watch CBB or CFB, so on a fast run a college line had
+no Novig book, but `leg_refresh.price_line` priced it on with the exchanges' books off their feeds and wrote that over
+the full run's read. The leg went Novig + Polymarket for a few seconds after each full run, then Polymarket's alone
+until the next. A prop already kept its last read in that case (`run.off`, 12-9); a game line now does the same:
+`Run.outcome` marks the sport's lines as off the feed (`run.lines_off`) when the catalog is refused on a fast run, and
+`price_line` returns None for a line whose Novig book it then can't find, so the run keeps the full run's read, books
+and read time. An NBA, NFL or NHL line on Novig's feed is priced on every fast run as before.
+
+The slip's own fair value was not stale in the first screenshot: it is repriced off its legs on every serve
+(`legFair.reprice`). Polymarket's -102 with Novig's -112 and the earlier -115 with +100 both give +135 at r 0.84; the
+"24m ago" is the age of Novig's price for the slip, not of the fair value.
+
+**Checked:** `python3 scripts/leg_refresh_check.py` (new 8c: a CBB line read Novig + Polymarket on a full run keeps
+that read, its books and its time on a `--live-only` run with the feeds fresh; it failed on the old code with
+"polymarket"), `python3 scripts/feed_lines_check.py`, `node scripts/leg_refresh_e2e.js`,
+`python3 scripts/requote_price_only_check.py`, `node scripts/leg_fair_check.js`, `python3 scripts/scope_check.py`.
+**Not checked:** the live server. A college line now moves only on the minute's full run, so its fair value can be up
+to a minute old between them, as a college prop's already was.
 ## 2026-12-09 session (the other books' prices under every sport's lines: NFL, NHL, NBA, soccer beside college)
 
 (Max, 12-9, after the college lines: "add all sports that we have"; on the asks: "you can do mutiple ask at a time i
