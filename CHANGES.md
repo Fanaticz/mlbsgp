@@ -18,11 +18,15 @@ CLV and EV% gained or lost never came from `quotes`: they are on the tickets and
   every hour. The newest old id is found once and the rows up to it go 20,000 at a time by the primary key, so the
   first run (about 4M rows) does not scan the table again for each batch.
 
-The deleted rows' space is reused by the table, not handed back to the disk; a `VACUUM FULL quotes` would hand it
-back (it locks the table while it runs). Not done.
+The deleted rows' space is reused by the table, not handed back to the disk. So `quotesPrune` also runs
+`VACUUM FULL quotes` where the table is over 64 MB and over 3 times what its live rows need (about 160 bytes a row;
+`pg_stat_user_tables.n_live_tup`), and logs the sizes before and after (Max, 12-9: "do it, its fine"). It locks the
+table while it runs; the quotes' inserts wait. After that the hourly prune keeps the table near its size, so it
+should not run again. The first prune on Railway deleted 3,896,913 rows (22:15 UTC).
 
 Checked: a throwaway Postgres 16 with 100,000 quotes over 3.5 days: both indexes gone, 42,400 rows older than 2 days
-deleted, none left, the rest kept. `node scripts/paper_check.js`, `node scripts/bet_books_e2e.js` (no database).
+deleted, none left, the rest kept; 600,000 quotes over 11 days: 492,000 deleted, the table rewritten from 72 MB to
+13 MB, and not rewritten on the next run. `node scripts/paper_check.js`, `node scripts/bet_books_e2e.js` (no database).
 Not checked: the first prune on Railway's 4.4M rows (how long it takes).
 
 ## 2026-12-09 session (a thin exchange book counts in a leg's fair value, weighted by its size)

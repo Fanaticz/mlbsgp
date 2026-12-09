@@ -186,6 +186,16 @@ async function quotesPrune() {
       await new Promise(res => setTimeout(res, 200));
     }
     if (gone) console.log('[db] quotes older than ' + QUOTES_KEEP_DAYS + ' days deleted: ' + gone);
+    // The deleted rows' space is reused, not handed back to the disk. Where the table is over 3 times what its live
+    // rows need (about 160 bytes a row), VACUUM FULL rewrites it and hands the rest back (Max, 12-9: "do it, its
+    // fine"). It locks the table while it runs; the quotes' inserts wait. Once done, the hourly prune keeps it near size.
+    const t = (await pool.query(`SELECT pg_relation_size('quotes') AS size, GREATEST(n_live_tup, 1) AS live FROM pg_stat_user_tables WHERE relname = 'quotes'`)).rows[0];
+    if (t && Number(t.size) > 64 * 1048576 && Number(t.size) > 3 * 160 * Number(t.live)) {
+      const t0 = Date.now();
+      await pool.query('VACUUM FULL quotes');
+      const after = (await pool.query(`SELECT pg_relation_size('quotes') AS size`)).rows[0].size;
+      console.log('[db] quotes rewritten (VACUUM FULL): ' + Math.round(Number(t.size) / 1048576) + ' MB to ' + Math.round(Number(after) / 1048576) + ' MB in ' + Math.round((Date.now() - t0) / 1000) + ' s');
+    }
   } catch (e) { say('quotes not pruned', e); }
   QPRUNING = false;
   return gone;
