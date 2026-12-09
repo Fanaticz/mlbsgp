@@ -2134,6 +2134,8 @@ def cfb_candidates(a, sport="cfb"):
                 k, yes = mk.get((H1_WIN, team, 0.0)), True
             elif L["stat"] == "ml":
                 k, yes = mk.get(("ml", team, 0.0)), True
+            elif L["stat"] == "race":   # Polymarket's race to X points (race.py): the team's own side of the race
+                k, yes = mk.get(("race", team, L["line"])), True
             elif L["stat"] == "cover":   # "X -7.5" is X wins by over 7.5; "X +7.5" is the other team not doing so
                 other = next(v for t, v in abbr.items() if t != L["team"])
                 k, yes = (mk.get((pre + "cover", team, -L["line"])), True) if L["line"] < 0 else (mk.get((pre + "cover", other, L["line"])), False)
@@ -2184,6 +2186,8 @@ def cfb_candidates(a, sport="cfb"):
         on.lines, on.books = (lines, books) if kal else (None, None)
         on.three_way = H1_WIN == "h1win"
         on.win_books = win_books if on.three_way else None
+        # Polymarket's races to X points (scan.race_legs; Max, 12-9: "lets model this on Poly."): the X's it lists on the game
+        on.races = (lambda: sorted({ln for (kind, _, ln) in mk if kind == "race"})) if BOOK is not None and BOOK.name == "polymarket" else None
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
     rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)
@@ -2195,6 +2199,11 @@ def cfb_candidates(a, sport="cfb"):
         for L in c["legs"]:
             k = kmap[L["id"]]
             legs.append(dict(L, nv=L["id"], id=k["ticker"], event=k["event"], yes=k["yes"], src="pinnacle" if L.get("sharp") else "novig"))   # CBB: a first-half leg is Pinnacle's
+            if L["stat"] == "race":
+                # the race model's (race.py), off the moneyline and total: no Novig outcome (nv None, so the one-minute
+                # refresh and legFair leave it alone); scan_kalshi.college_again prices it again on ↻ and the Bet
+                legs[-1].update(nv=None, src="model", race={k: v for k, v in L["race"].items() if k != "cell"},
+                                **{"from": "the race model, off the moneyline and total"})
             if L.get("curve"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
                 # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"

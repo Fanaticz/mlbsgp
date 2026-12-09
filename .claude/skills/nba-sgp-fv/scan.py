@@ -317,6 +317,7 @@ import novig  # noqa: E402
 import live_books  # noqa: E402  Kalshi's and Polymarket's books off their live feeds (two_books)
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import price  # noqa: E402  shrunk_r
+import race  # noqa: E402  college basketball's race to X points (Polymarket's): the model's file read
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import book_util  # noqa: E402  the one ranking and the time box (book_util.rank_slips, TimeBox; 12-8)
 import sgp  # noqa: E402  joint, american, prob, load
@@ -2467,6 +2468,40 @@ def cbb_r(measured, shape, spread):
     return {"r": round(r, 3), "n": v["all"]["n"]}
 
 
+def race_r(a, b, j):
+    """The Gaussian copula r that gives P(A and B) = j with P(A) = a and P(B) = b."""
+    lo, hi = -0.99, 0.99
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sgp.joint(mid, a, b) < j else (lo, mid)
+    return (lo + hi) / 2
+
+
+def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs):
+    """Each team's race to x for each x in xs (the book's), priced by the race model (race.py) at the favourite's
+    chance to win (the favourite's moneyline leg where there is one, the exchanges' books devigged; else the margin's
+    curve) and the total's mean. Legs of stat "race", line x; no Novig outcome (the id is the board's own, "race:"),
+    so the one-minute refresh and legFair leave them alone; scan_kalshi.college_again prices them again off the
+    moneyline it reads on ↻ and the Bet. Its "race" says how: {"x", "fav" (the favourite's leg), "win", "total",
+    "ml" (the moneyline leg's Novig outcome, read again), "ml_ex" (the exchanges' books on it), "cell" (the model there)}."""
+    ml = next((L for L in legs if L["stat"] == "ml" and L["team"] == fav and not L["half"]), None)
+    win = ml["p"] if ml else sgp.ncdf(mu_m / sd_m)
+    cell = race.at(win, mu_t)
+    if not cell:
+        return []
+    out = []
+    for x in sorted(set(xs)):
+        for team, f in ((fav, True), (dog, False)):
+            p = race.p(cell, x, f)
+            if p is None or not 0.02 < p < 0.98:
+                continue
+            out.append({"id": f"race:{eid}:{x:g}:{team}", "stat": "race", "team": team, "line": float(x), "side": "over", "half": False,
+                        "p": p, "fair": sgp.american(p), "width": 0.0, "text": f"{team} race to {x:g}", "model": True,
+                        "race": {"x": x, "fav": f, "win": win, "total": mu_t, "ml": ml["id"] if ml else None,
+                                 "ml_ex": ml.get("ex") if ml else None, "cell": cell}})
+    return out
+
+
 def cfb_candidates(a, listed=None):
     """College football or basketball slips across one game's lines (see the module docstring).
     listed (builds.cfb_candidates, the other books' college boards): called once a game with its name and
@@ -2583,6 +2618,11 @@ def cfb_candidates(a, listed=None):
         if on is not None and getattr(on, "lines", None):
             # the book's own rungs Novig doesn't list, priced along the curve (curve_legs; Kalshi's, 12-9)
             legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread, getattr(on, "books", None))
+        if on is not None and getattr(on, "races", None) and a.league == "cbb":
+            # Polymarket's race to X points (race.py; Max, 12-9: "so we'll do race to 10/15, etc, and then combo it w/
+            # 1H ML and 1H spread"): each team's race on each X the book lists, priced by the model off the game's
+            # moneyline (the legs' own fair value, the exchanges' books devigged) and total
+            legs += race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, on.races())
         # The two scores: variances and covariance from the margin's and the
         # total's sd, the favourite's share of the variance from CFB_KAPPA.
         rho = min(0.6, max(0.0, CFB_KAPPA * mu_m / mu_t))
@@ -2686,12 +2726,49 @@ def cfb_candidates(a, listed=None):
                        ("half", "dog_1h_cover+dog_cover", [pick("cover", dog, half=True), pick("cover", dog)]),
                        ("half", "1h_under+under", [pick("tot", side="under", half=True), under]),
                        ("half", "1h_over+over", [pick("tot", half=True), over])]
+        for L in [x for x in legs if x["stat"] == "race" and (not on or on(x))]:
+            # each team's race with its own first-half spread, and with its own first-half moneyline where the board
+            # has that leg (Max, 12-9: "combo it w/ 1H ML and 1H spread")
+            mine = "fav" if L["team"] == fav else "dog"
+            shapes += [("race", f"{mine}_race+{mine}_1h_cover", [L, pick("cover", L["team"], half=True)]),
+                       ("race", f"{mine}_race+{mine}_1h_ml", [L, pick("ml", L["team"], within=0.5, half=True)])]
+
+        def race_pair(ls):
+            """(r, joint) of a race leg with a first-half spread or moneyline, off the model's cell the race leg was
+            priced at (race.py): the spread at the model's r with the first-half margin; the moneyline at the r the
+            model's own chances of the race with that team ahead at the half give. A first-half moneyline where a
+            level half pushes (Novig's two-way) is the model's chances given no level half; one where it loses
+            (L["tie_loses"], a three-way book's) the chances as they are. The r is then put on the legs' own chances
+            (the first-half moneyline is the exchanges' price, not the model's). None for any other pair."""
+            x, y = ls if ls[0]["stat"] == "race" else ls[::-1]
+            cell, f = x["race"]["cell"], x["race"]["fav"]
+            if y["stat"] == "cover" and y["half"]:
+                r = race.r_h1_spread(cell, x["line"], y["team"] == x["team"])
+                return (r, sgp.joint(r, x["p"], y["p"])) if r is not None else None
+            if y["stat"] == "ml" and y["half"]:
+                ahead = y["team"] == fav
+                jm = race.h1_joint(cell, x["line"], f, ahead)
+                pr, tie = race.p(cell, x["line"], f), cell["h1"]["tie"]
+                lead = cell["h1"]["fav" if ahead else "dog"]
+                if jm is None or pr is None:
+                    return None
+                if not y.get("tie_loses"):   # given no level half
+                    jm, pr, lead = jm / (1 - tie), (pr - race.h1_joint(cell, x["line"], f, ahead, 1.0) + jm) / (1 - tie), lead / (1 - tie)
+                if not (0 < pr < 1 and 0 < lead < 1):
+                    return None
+                r = race_r(pr, lead, jm)
+                return r, sgp.joint(r, x["p"], y["p"])
+            return None
+
         def row(kind, shape, ls):
-            R = [[1.0 if i == j else corr(x, y) for j, y in enumerate(ls)] for i, x in enumerate(ls)]
-            seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 else None
+            rc = race_pair(ls) if kind == "race" else None   # a race with a first-half leg: (r, joint) off the model
+            if kind == "race" and not rc:
+                return None   # a race pair the model has no r for: not made
+            R = [[1.0 if i == j else (rc[0] if rc else corr(x, y)) for j, y in enumerate(ls)] for i, x in enumerate(ls)]
+            seen = measured_r(shape, abs(mu_m)) if shape and len(ls) == 2 and not rc else None
             if seen:
                 R[0][1] = R[1][0] = seen["r"]
-            j = sgp.joint(R[0][1], ls[0]["p"], ls[1]["p"]) if len(ls) == 2 else both_scores(ls)
+            j = rc[1] if rc else sgp.joint(R[0][1], ls[0]["p"], ls[1]["p"]) if len(ls) == 2 else both_scores(ls)
             return {"key": ",".join(L["id"] for L in ls), "tier": 9, "player": name, "id": eid, "team": board["league"],
                     "starts": ms[0]["startsTs"], "legs": [dict(L) for L in ls], "kind": kind, "shape": shape,
                     "label": " · ".join(L["text"] for L in ls), "forced": False,
@@ -2713,6 +2790,8 @@ def cfb_candidates(a, listed=None):
             if any(L is None for L in ls) or len({L["id"] for L in ls}) < len(ls):
                 continue
             c = row(kind, shape, ls)
+            if c is None:
+                continue
             out.append(c)
             # The same slip with one leg moved a line (Max, 11-16: U88 + U74
             # paid +230 where U88 + U76 paid +225; Novig's price doesn't move

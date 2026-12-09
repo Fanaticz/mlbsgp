@@ -1475,6 +1475,30 @@ def college_again(c, a, read=None, memo=None):
             if read is not None:
                 read.append(i)
             continue
+        rc = L.get("race")
+        if rc:
+            # Polymarket's race to X points (scan.race_legs): the race model again at the favourite's moneyline read
+            # now (Novig's book with the exchanges' the pass read on it), at the pass's total. Where the moneyline has
+            # no tight book now, or the game had none, the fair value stands.
+            if not rc.get("ml"):
+                continue
+            if rc["ml"] not in where:
+                return "a leg is no longer open on Novig (the game has started or the line closed)"
+            m, k = where[rc["ml"]]
+            t = scan.two_way(m)
+            if not t:
+                continue
+            pw, w = books_on(t, k, rc.get("ml_ex"))
+            cell = scan.race.at(pw, rc.get("total")) if w <= a.max_spread + 1e-9 else None
+            pk = scan.race.p(cell, rc["x"], rc["fav"]) if cell else None
+            if pk is None or not 0 < pk < 1:
+                continue
+            L.update(p=pk, fair=sgp.american(pk), read_at=time.time())
+            L["race"] = dict(rc, win=pw)
+            n += 1
+            if read is not None:
+                read.append(i)
+            continue
         if L.get("src") == "pinnacle" or L.get("sharp") is True or not L.get("nv"):
             continue
         if L["nv"] not in where:

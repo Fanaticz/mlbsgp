@@ -152,7 +152,9 @@ NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupp
 CBB_LINES = {"basketball_team_full_game_winner": "ml", "basketball_team_full_game_spread": "cover",
              "basketball_team_full_game_total": "tot", "basketball_team_total_points": "tt",
              "basketball_team_first_half_spread": "h1cover", "basketball_team_first_half_total": "h1tot",
-             "basketball_team_first_half_winner": "h1win"}   # a team's Yes; a tied half (a draw) loses it: three-way (12-9)
+             "basketball_team_first_half_winner": "h1win",   # a team's Yes; a tied half (a draw) loses it: three-way (12-9)
+             # the race to X points (Max, 12-9: "lets model this on Poly."): its fair value is the race model's (race.py)
+             "basketball_game_race_to_points": "race"}
 AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400, "nhl": 48 * 3600}   # games starting within this are read (a college basketball slate is 100+ games a day)
 # CFB: the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the way up"). It was 8 days.
 COLLEGE = ("cbb", "cfb")   # boards whose legs keep Novig's fair value, checked against Polymarket's own book (poly_check)
@@ -561,7 +563,18 @@ def cfb_rows(a, sport="cfb"):
             except (TypeError, ValueError):
                 continue
             row = lambda inv=False: {"ticker": m["slug"] + (INV if inv else ""), "event": slug}   # noqa: E731
-            if kind == "ml":
+            if kind == "race":
+                x = race_x(m)
+                if not x:
+                    continue
+                if md.get("teamId") in teams:   # a market for one team: Yes, it gets there first
+                    g["mk"][("race", teams[md["teamId"]][0], x)] = row()
+                else:   # one market for the two teams, as the winner's: the long side's team, the short side's
+                    lt = _long(m, teams)
+                    if lt:
+                        g["mk"][("race", teams[lt[0]][0], x)] = row()
+                        g["mk"][("race", teams[lt[1]][0], x)] = row(True)
+            elif kind == "ml":
                 lt = _long(m, teams)
                 if lt:
                     g["mk"][("ml", teams[lt[0]][0], 0.0)] = row()
@@ -581,6 +594,22 @@ def cfb_rows(a, sport="cfb"):
         games[slug] = g
     SEEN[sport] = len(games)
     return games
+
+
+def race_x(m):
+    """The X of a race-to-X-points market: its line, else the number in "Race to 20" in its question or title. None
+    where neither says."""
+    try:
+        if m.get("line") is not None and float(m["line"]) > 0:
+            return float(m["line"])
+    except (TypeError, ValueError):
+        pass
+    import re
+    for k in ("question", "title", "groupItemTitle", "slug"):
+        got = re.search(r"race[ -]to[ -](\d+)", str(m.get(k) or ""), re.I)
+        if got:
+            return float(got.group(1))
+    return None
 
 
 DUST = 10.0   # an order under this many shares is not a quote (book)
@@ -1287,7 +1316,7 @@ def poly_check(c):
         bid, offer, _ = got
         lo, hi = (1 - offer, 1 - bid) if L.get("sell") else (bid, offer)
         if not lo - OFF_BOOK <= L["p"] <= hi + OFF_BOOK:
-            return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on {'Pinnacle' if L.get('src') == 'pinnacle' else 'Novig'}, but Polymarket's own book on "
+            return (f"not the same market: {L.get('text') or L['id']} is {L['p']:.0%} on {'Pinnacle' if L.get('src') == 'pinnacle' else 'the race model' if L.get('src') == 'model' else 'Novig'}, but Polymarket's own book on "
                     f"\"{m.get('question') or L['id']}\" ({'the other side' if L.get('sell') else 'Yes'}) is {lo:.0%} to {hi:.0%}")
     return None
 

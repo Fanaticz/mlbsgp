@@ -458,6 +458,12 @@ def pm_books():
                 e["markets"].append(pm_market(slug, typ[kind], ln, p, books, metadata={"teamId": ids[team]}))
             else:
                 e["markets"].append(pm_market(slug, typ[kind], ln, p, books))
+        if sport == "cbb":
+            # the race to 10, 20, ... 50 points (12-9; Max: "lets model this on Poly."), one market a race for the two
+            # teams, long the favourite, as Polymarket's Utah State vs BYU; priced by the race model (race.py), not its book
+            for x in (10, 20, 30, 40, 50):
+                e["markets"].append(pm_market(f"pm-cbb-race-{x}", "basketball_game_race_to_points", x, 0.55, books,
+                                              marketSides=[{"long": True, "team": {"id": ids[g["fav"]]}}]))
         out[sport] = [e]
     return {"events": out, "books": books}
 
@@ -1047,6 +1053,7 @@ def stubs(books):
     scan.NHL_MATES = os.path.join(FIX, "nhl_mates.json")
     scan.NHL_LINES = os.path.join(FIX, "nhl_lines.json")
     scan.CBB_LINES = os.path.join(FIX, "cbb_lines.json")
+    scan.race.FILE = os.path.join(FIX, "cbb_race_model.json")   # the race model's (12-9), frozen
     scan.SOCCER_R = json.load(open(os.path.join(FIX, "soccer_corners.json")))   # read when scan is imported
     scan.SOCCER_G = json.load(open(os.path.join(FIX, "soccer_goals.json")))     # the goals slips' r's (12-8)
     nba_builds.feed_pairs = lambda path=None: dict(FEEDS)
