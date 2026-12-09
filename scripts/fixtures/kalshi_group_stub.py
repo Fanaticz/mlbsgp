@@ -193,7 +193,7 @@ elif script == "leg_refresh.py" and "--once" in args:
     if os.environ.get("STUB_LEGFV"):
         tmp = os.path.join(d, "leg_fv.json.stub.tmp")
         with open(tmp, "w") as f:
-            json.dump({"at": t0, "legs": legs, "src": {k: "novig" for k in legs}}, f)
+            json.dump({"at": t0, "legs": legs, "src": {k: "kalshi+novig" for k in legs}}, f)
         os.replace(tmp, os.path.join(d, "leg_fv.json"))
     time.sleep(float(os.environ.get("STUB_LEGSECS") or 0))   # a slow run: the server must not start another meanwhile
     print(json.dumps({"type": "done", "legs": len(watch), "priced": len(legs), "props": len(legs), "lines": 0,

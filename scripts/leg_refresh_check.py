@@ -216,7 +216,8 @@ wn, wk = (800 / 500 if 800 < 500 else 1.0) / 0.03, 1.0 / 0.02
 r = legs.get("nfl|isaiah likely|rec|4.5") or {}
 ok(near(r.get("over"), (wn * nfo + wk * kfo) / (wn + wk)) and near(r.get("under"), (wn * nfu + wk * kfu) / (wn + wk)),
    f"a prop on Novig and Kalshi: the two by depth over width ({r})")
-ok(fv["src"].get("nfl|isaiah likely|rec|4.5") == "both", "... its source both")
+ok(fv["src"].get("nfl|isaiah likely|rec|4.5") in ("kalshi+novig", "kalshi+novig+polymarket", "novig+polymarket"),
+   f"... its sources, each book by name ({fv['src'].get('nfl|isaiah likely|rec|4.5')})")
 
 # 2. no Novig row, Kalshi 55 / 57 with 2,000 contracts
 z = legs.get("nfl|zay flowers|rec|5.5") or {}

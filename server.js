@@ -774,7 +774,8 @@ function nvLegRefresh(fast) {
     try { fv = JSON.parse(fs.readFileSync(ffile, 'utf8')); } catch (_) {}
     // this run's answers only (begun after it was started): an old file left by a run that failed is not taken
     if (fv && fv.legs && Number(fv.at) >= now / 1000 - 1 && Number(fv.at) > NV_LEGLIVE.at) {
-      Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), read: fv.read && typeof fv.read === 'object' ? fv.read : null, starts });
+      Object.assign(NV_LEGLIVE, { reads: fv.legs, at: Number(fv.at), read: fv.read && typeof fv.read === 'object' ? fv.read : null, starts,
+                                  src: fv.src && typeof fv.src === 'object' ? fv.src : null });
       NV_LEGIDX.at = 0;   // the index is built again on its next read, with these in it
     }
   });
@@ -864,9 +865,36 @@ function nvPriceOnly(league, wide, row, opt) {
   if (!keyed) return { on: false, why: 'no leg of this slip is one the live leg refresh prices' };
   return { on: true, age };
 }
-// A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh) and the other books' last prices.
+// Which books each leg's fair value came from, for the page (Max, 12-9: "Can we add to site where FV is coming from.
+// What exchanges"; "add with their logos like we do for the other books fair value?"): L.fvb, a list of names
+// ("novig", "kalshi", "polymarket", "pinnacle"). The live refresh's own answer for the leg where it priced it
+// (leg_fv.json's src: the books it counted at the leg's newest read); else what the pass wrote on the leg (L.src:
+// one book's name; "both" names none, so nothing is shown until the refresh has read the leg). Only on the copy
+// that goes to a page: a stored row, and the row a Bet is sent, are not changed.
+const NV_FVB = new Set(['novig', 'kalshi', 'polymarket', 'pinnacle']);
+function nvLegBooks(league, row) {
+  if (!row || !Array.isArray(row.legs)) return row;
+  const sport = nvLegSport(league), src = NV_LEGLIVE.src || {};
+  let any = false;
+  const legs = row.legs.map((L, i) => {
+    if (!L || typeof L !== 'object') return L;
+    let b = null;
+    if (sport && L.from == null && L.src !== 'held') {
+      let k = null;
+      try { k = LEG_FAIR.legKey(sport, L, row, i); } catch (_) { /* a leg with no key */ }
+      const s = k && src[k];
+      if (s) b = String(s).split('+').filter(x => NV_FVB.has(x));
+    }
+    if (!b || !b.length) b = L.sharp === true || L.src === 'pinnacle' ? ['pinnacle'] : NV_FVB.has(L.src) ? [L.src] : null;
+    if (!b) return L;
+    any = true;
+    return Object.assign({}, L, { fvb: b });
+  });
+  return any ? Object.assign({}, row, { legs }) : row;
+}
+// A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), the books each leg's fair value came from (nvLegBooks) and the other books' last prices.
 function nvServe(league, row, all) {
-  const f = nvLegFresh(league, nvFlag(league, row)), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
+  const f = nvLegBooks(league, nvLegFresh(league, nvFlag(league, row))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
   return Object.keys(b).length || pk ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}) : f;
 }
 

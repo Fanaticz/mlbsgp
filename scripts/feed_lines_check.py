@@ -160,9 +160,9 @@ ok("aec-nhl-det-nj-2026-12-09" in watch and "asc-nhl-det-nj-2026-12-09-pos-1pt5"
 ok("tsc-nhl-det-nj-2026-12-09-2pt5" not in watch and "asc-nhl-det-nj-2026-12-09-neg-3pt5" not in watch, "a far alternate is not (Over 2.5 at 97c)")
 ok(not any("-p1-" in x or "-reg-" in x or x.endswith("-ot") for x in watch), "no market the scanners don't read")
 ok(poly_live.line_near("cbb", "ml", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
-   and not poly_live.line_near("cbb", "tt", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
+   and poly_live.line_near("cbb", "tt", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
    and poly_live.line_near("cfb", "cover", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
-   and not poly_live.line_near("cfb", "h1tot", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}}), "college basketball's and football's main lines only")
+   and not poly_live.line_near("cfb", "h1tot", {"bestBidQuote": {"value": "0.02"}, "bestAskQuote": {"value": "0.04"}}), "college basketball's and football's lines near even money")
 
 # 7. college basketball's main lines off the three (Max, 12-9: "For CBB main lines, use the other 3")
 import scan_kalshi as K  # noqa: E402
@@ -185,7 +185,9 @@ def cmarket(typ, names, bids, strike, desc="UNC @ DUKE t"):
 
 
 cms = [cmarket("MONEY", ("UNC", "DUKE"), (0.30, 0.64), 0), cmarket("SPREAD", ("UNC +4.5", "DUKE -4.5"), (0.46, 0.48), 4.5),
-       cmarket("TOTAL", ("Over 150.5", "Under 150.5"), (0.47, 0.49), 150.5), cmarket("TEAM_TOTAL", ("Over 77.5", "Under 77.5"), (0.47, 0.49), 77.5, "Duke 77.5 TEAM_TOTAL")]
+       cmarket("TOTAL", ("Over 150.5", "Under 150.5"), (0.47, 0.49), 150.5), cmarket("TEAM_TOTAL", ("Over 77.5", "Under 77.5"), (0.47, 0.49), 77.5, "Duke 77.5 TEAM_TOTAL"),
+       cmarket("TOTAL_1H", ("Over 70.5", "Under 70.5"), (0.47, 0.49), 70.5)]
+cms[3]["outcomes"][0]["subjectId"] = cms[3]["outcomes"][1]["subjectId"] = 2   # Duke's (the moneyline's second name)
 base = [scan.two_way(m) for m in cms]
 feed = scan.college_feed(types.SimpleNamespace(league="cbb"))
 ok(feed is not None, "a feed is up: the exchanges' college games are read")
@@ -197,7 +199,8 @@ f = scan.line_fair([scan.nv_side(base[1], 1), ("kalshi", 0.50, 0.52, 3000), ("po
 ok(near(cg[1]["p"][1], f[0]) and len(names) == 3 and cg[1]["p"][1] != base[1]["p"][1], "the spread is the one rule's answer off all three")
 ok(cg[0]["ex"][0] == {"kalshi": {"id": "KC-DUKE", "yes": False}} and cg[0]["p"] != base[0]["p"], "the moneyline with Kalshi's, UNC as Duke's No")
 ok(cg[2]["ex"][1] == {"kalshi": {"id": "KC-T150", "yes": False}} and cg[2]["p"] != base[2]["p"], "the total with Kalshi's")
-ok("ex" not in cg[3] and cg[3]["p"] == base[3]["p"], "a team total stays Novig's alone, though Kalshi lists it")
+ok(cg[3]["ex"][0] == {"kalshi": {"id": "KC-TT", "yes": True}} and cg[3]["p"] != base[3]["p"], "Duke's team total with Kalshi's (the other lines, 12-9)")
+ok("ex" not in cg[4] and cg[4]["p"] == base[4]["p"], "a first-half total no exchange lists is Novig's alone")
 Lc = scan.ex_leg({}, cg[1], 1)
 ok(near(scan.ex_p(Lc, base[1], 1), f[0]), "a ↻ reads the same three (ex_p)")
 import leg_refresh  # noqa: E402
@@ -210,8 +213,8 @@ got = leg_refresh.price_line({"sport": "nhl", "nv": "SPREAD-1", "kalshi": {"id":
 ok(got and got[1] == "kalshi+novig", "an NHL line is refreshed now, with the exchange's book")
 SER = []
 K.cfb_games = lambda a, sm=None: SER.append(sorted(sm)) or {}
-ok(scan.college_feed(types.SimpleNamespace(league="cfb"), "cfb") is not None and SER[-1] == ["KXNCAAFGAME", "KXNCAAFSPREAD", "KXNCAAFTOTAL"],
-   f"college football: Kalshi's winner, spread and total series ({SER[-1]})")
+ok(scan.college_feed(types.SimpleNamespace(league="cfb"), "cfb") is not None and SER[-1] == sorted(K.CFB_SERIES),
+   f"college football: every series Kalshi's college board reads ({SER[-1]})")
 LIVE["on"] = False
 ok(scan.college_feed(types.SimpleNamespace(league="cbb")) is None, "no feed: no college book is read")
 

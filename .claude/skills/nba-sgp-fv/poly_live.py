@@ -65,8 +65,8 @@ SPORTS = ("nba", "nfl", "nhl")   # the index's sports
 # game line off this feed's book beside Novig's and Kalshi's (game_lines.feed_lines, scan.college_feed), so the
 # book has to be here before a leg is. Only a line near even money, which is where the boards put a leg (the far
 # alternates are most of a game's markets: 12-5, 12,500 markets watched and the connection closed every minute),
-# and for college basketball and football ("Fix cfb too") only the main lines: the winner, the spread and the total.
-LINES_ALWAYS = {"nba": None, "nfl": None, "nhl": None, "cbb": ("ml", "cover", "tot"), "cfb": ("ml", "cover", "tot")}   # league -> its kinds (None: all)
+# College basketball's and football's too ("Fix cfb too"), every kind the college boards read ("Let's add those").
+LINES_ALWAYS = {"nba": None, "nfl": None, "nhl": None, "cbb": None, "cfb": None}   # league -> its kinds (None: all)
 NEAR = (0.15, 0.85)   # a line's listed bid and ask must both be there, with their middle inside this
 
 

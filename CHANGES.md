@@ -1,5 +1,42 @@
 # Changes
 
+## 2026-12-09 session (which exchanges a leg's fair value came from, on the page; college team totals and first halves off all three)
+
+(Max, 12-9: "Can we add to site where FV is coming from. What exchanges"; "add with their logos like we do for the
+other books fair value?"; and, with Kalshi's Utah St. vs BYU page showing a first-half spread and team totals: "Also
+looks like Kalshi has other lines. Let's add those. Guessing poly does too")
+
+**The books behind a fair value**
+- Every leg on a book tab, Compare and My bets shows the logos of the books its fair value came from, right after
+  "fair −112": Novig, Kalshi, Polymarket (Pinnacle on soccer). Hover says how they are weighed, or that one book is
+  alone on the line. `public/utils/slipview.js` `fvBooks`, in `legList`, so it is one change for every tab.
+- Where the names come from: `server.js` `nvLegBooks` puts `fvb` on each leg of a row as it goes to a page
+  (`nvServe`). It is the live refresh's own answer for the leg (`leg_fv.json`'s `src`, now kept on `NV_LEGLIVE.src`):
+  the books it counted at the leg's newest read. A leg the refresh has not read yet shows what the pass wrote
+  (`L.src`, where that names one book). The stored row and the row a Bet is sent are not changed.
+- A prop's source was "both" where two or more books shared the weight. `scan.two_books` now keeps the names
+  (`LAST["names"]`, `book_util.depth_fair`'s own list) and `leg_refresh.price_prop` writes them
+  ("kalshi+novig+polymarket"), as `price_line` already did for a game line.
+
+**College: the other lines**
+- `scan.college_feed` now reads every kind the college boards use, not the main three: team totals and the first
+  half's spread and total too (`COLLEGE_MAIN`; a team total's team by Novig's subject id). CBB and CFB.
+- `kalshi_live.LINES` watches all of `CBB_SERIES` (team total and first half added). `poly_live.LINES_ALWAYS` takes
+  every college kind near even money. Whether Polymarket lists college team totals and first halves is not seen
+  from here; where it does not, the leg is Novig's and Kalshi's.
+
+**Checked**: `node scripts/fv_books_check.js` (new, 6: three logos Novig first, after the fair value; one book;
+Pinnacle; nothing for a leg with no list); the same four legs drawn in Chromium and looked at;
+`leg_refresh_e2e.js` (a served leg carries `fvb` from the refresh); `leg_refresh_check.py` (a prop's source is the
+books by name: its old "both" assertion updated); `feed_lines_check.py` (54: a college team total with Kalshi's
+book, a first-half total no exchange lists left alone); `builders_snapshot_check.py`, `scanner_main_check.py`,
+`scope_check.py`, `leg_fair_check.js`, `leg_fair_check.py`, `leg_fair_e2e.js`, `kalshi_live_check.py`,
+`poly_live_check.py`, `cbb_lines_check.py`, `requote_price_only_check.py`, `tab_line_cards_check.js`,
+`compare_speed_check.js`, `synth_check.js`, `bet_books_e2e.js`, `kalshi_group_e2e.js`; `py_compile`.
+
+**Not checked**: the real pages on the real server, and anything live. A sport the refresh does not price (tennis)
+shows no logos. On the branch, not `main`.
+
 ## 2026-12-09 session (college football's main lines off all three exchanges)
 
 (Max, 12-9: "Fix cfb too")

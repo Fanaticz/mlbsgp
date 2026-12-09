@@ -69,18 +69,29 @@ function belowLine(low, shown) {
 }
 
 // The legs, one line each: the leg, its fair value, and the sportsbooks' price with their logos (utils/legbooks.js),
-// each number labelled ("fair -111", "books -103": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket)
-// are not shown as logos. Where the books and the exchanges are over 3 points apart, the reason in words, not a ⚠.
+// each number labelled ("fair -111", "books -103": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket;
+// Pinnacle on soccer) are logos after it (L.fvb, server.js nvLegBooks; Max, 12-9: "Can we add to site where FV is
+// coming from. What exchanges ... with their logos like we do for the other books fair value?"). Where the books and the exchanges are over 3 points apart, the reason in words, not a ⚠.
 // o: { name(L), the leg's words; fair(L), the html of its number in place of "fair -111" (My bets: its fair when bet →
 // now) }.
 const LEG_WHY = { why: "3+ pts apart: priced at the lower", whyShift: "no book posts this line: priced at the lower" };
+const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", pinnacle: "Pinnacle" };
+function fvBooks(L) {
+  const order = Object.keys(FVB_NAME);   // Novig first, as the venues are listed
+  const b = Array.isArray(L.fvb) ? L.fvb.filter(x => FVB_NAME[x]).sort((x, y) => order.indexOf(x) - order.indexOf(y)) : [];
+  if (!b.length || !window.bookLogo) return "";
+  const names = b.map(x => FVB_NAME[x]);
+  const tip = b.length > 1 ? `Fair value from ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}: each book's own, vig out, weighed by its size over its width`
+    : `Fair value from ${names[0]}'s ${b[0] === "pinnacle" ? "no-vig price" : "book alone: no other exchange has a tight book on this line"}`;
+  return ` <span class="lgbk fvb" title="${esc(tip)}">${b.map(x => window.bookLogo(x, "lgbki")).join("")}</span>`;
+}
 function legList(legs, o) {
   o = o || {};
   const name = o.name || (L => window.legText(L.text || ""));
   const rows = [...(legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => {
     const how = [L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "", L.books ? esc(L.books) : ""].filter(Boolean).join(" · ");
     const bk = window.legBooks ? window.legBooks(L, Object.assign({ bare: true }, LEG_WHY)) : "";
-    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}</span><span class="tlb">${bk}</span></div>`;
+    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span></div>`;
   }).join("");
   return rows ? `<div class="tlegs">${rows}</div>` : "";
 }

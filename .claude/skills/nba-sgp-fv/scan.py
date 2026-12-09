@@ -1063,7 +1063,7 @@ KALSHI = {"spread": rules.get(None, None, "book_spread"), "size": 500, "props": 
 
 
 DEPTH = book_util.DEPTH   # what is bid on a book's thinner side for it to count in full (book_util.depth_fair); under it, in proportion
-LAST = {"note": None}   # the sportsbooks' note on the line two_books priced last (sharp.blend; None unless SHARP_BLEND=1), for the leg built from it
+LAST = {"note": None, "names": None}   # the sportsbooks' note on the line two_books priced last (sharp.blend; None unless SHARP_BLEND=1), for the leg built from it
 
 
 EXCHANGES = book_util.EXCHANGES   # the exchanges whose books price a leg beside Novig's (Max, 12-5)
@@ -1113,7 +1113,7 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
     sportsbooks' two-way price on the line (sharp.blend), once: Novig's row carries its own book as xo / xu and
     the line as "who"; `who`, (player, stat, line), names it where there is no Novig row. LAST["note"] is that
     blend's note, or None (always None with the blend off). With no feed and no `more`, the answer is the two-book rule's to the digit."""
-    LAST["note"] = None
+    LAST["note"] = LAST["names"] = None
     who = (nv or {}).get("who") or who
     if more is None:
         more = feed_books(sport, who, skip=kname)
@@ -1131,6 +1131,7 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
                                (nv.get("bid"), nv.get("ask")) if nv is not None else None, KALSHI["size"])
     if not got:
         return None
+    LAST["names"] = list(got[4])   # the books counted, by name: the refresh hands them to the pages (leg_refresh.price_prop)
     return sharpened(got[0], got[1], got[2], got[3], who)
 
 
@@ -1671,16 +1672,20 @@ def ex_p(L, t, i):
     return f[0] if f else t["p"][i]
 
 
-COLLEGE_MAIN = {"MONEY": "ml", "SPREAD": "cover", "TOTAL": "tot"}   # Novig's market type -> the college boards' kind
+# Novig's market type -> the college boards' kind. Every line the exchanges list too (Max, 12-9, with Kalshi's Utah
+# St. vs BYU page: "looks like Kalshi has other lines. Let's add those"): the team totals and the first half as well
+# as the winner, spread and total.
+COLLEGE_MAIN = {"MONEY": "ml", "SPREAD": "cover", "TOTAL": "tot", "TEAM_TOTAL": "tt", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1tot"}
 
 
 def college_feed(a, sport="cbb"):
-    """feed(name, ms): one Novig college basketball (sport "cfb": football) game's main lines (the winner, the spread, the total) given
+    """feed(name, ms): one Novig college basketball (sport "cfb": football) game's lines (the winner, the spread, the
+    total, the team totals, the first half's spread and total) given
     Kalshi's and Polymarket's books on each, off their live feeds, so two_way prices them off all three by the one
     rule (Max, 12-9: "For CBB main lines, use the other 3"; "Fix cfb too"). Until then every college leg was Novig's book alone.
     An exchange counts only while its feed is live and fresh; its games are matched to Novig's by day and both
     teams (builds.college_match, as the exchanges' own college boards match them). None with no feed: nothing
-    changes. Team totals and first halves stay Novig's alone."""
+    changes. A line an exchange does not list, or has no tight book on, is Novig's alone."""
     try:
         import builds
         import game_lines
@@ -1691,7 +1696,7 @@ def college_feed(a, sport="cbb"):
             if b == "kalshi":
                 import scan_kalshi as K
                 series = K.CBB_SERIES if sport == "cbb" else K.CFB_SERIES
-                books[b] = K.cfb_games(aa, {x: k for x, k in series.items() if k in COLLEGE_MAIN.values()})
+                books[b] = K.cfb_games(aa, series)
             else:
                 import scan_polymarket as P
                 books[b] = P.cfb_rows(aa, sport)
@@ -1708,6 +1713,11 @@ def college_feed(a, sport="cbb"):
                 continue
             code, abbr = hit
             mk = games[code]["mk"]
+            sub = {}   # Novig's subject id -> the team's short name (a team total names its team by it)
+            for m in ms:
+                if m["marketType"] in ("MONEY", "SPREAD"):
+                    for x in m.get("outcomes") or []:
+                        sub[x.get("subjectId")] = x["name"] if m["marketType"] == "MONEY" else x["name"].rpartition(" ")[0]
             for m in ms:
                 o, kind = m.get("outcomes") or [], COLLEGE_MAIN.get(m["marketType"])
                 if not kind or len(o) != 2:
@@ -1717,7 +1727,7 @@ def college_feed(a, sport="cbb"):
                     if kind == "ml" and nm in abbr:
                         other = next(v for t, v in abbr.items() if t != nm)
                         cs = [((kind, abbr[nm], 0.0), True), ((kind, other, 0.0), False)]
-                    elif kind == "cover":
+                    elif kind.endswith("cover"):
                         tm, _, ln = nm.rpartition(" ")
                         try:
                             ln = float(ln)
@@ -1726,9 +1736,10 @@ def college_feed(a, sport="cbb"):
                         if tm in abbr and ln:
                             other = next(v for t, v in abbr.items() if t != tm)
                             cs = [((kind, abbr[tm], -ln), True)] if ln < 0 else [((kind, other, ln), False)]
-                    elif kind == "tot":
+                    else:   # a total, a team's total, the first half's total: the Over first
+                        tm = abbr.get(sub.get(o[0].get("subjectId"))) if kind == "tt" else None
                         try:
-                            cs = [((kind, None, float(m["strike"])), i == 0)]
+                            cs = [((kind, tm, float(m["strike"])), i == 0)] if kind != "tt" or tm else []
                         except (KeyError, TypeError, ValueError):
                             continue
                     for key, yes in cs:
@@ -2600,7 +2611,7 @@ def cfb_candidates(a, listed=None):
     for m in items:
         games.setdefault(m["eventId"], []).append(m)
     out, alts, seen_alt = [], [], set()
-    feed = college_feed(a, a.league) if a.league in ("cbb", "cfb") else None   # the main lines: Kalshi's and Polymarket's books beside Novig's (12-9)
+    feed = college_feed(a, a.league) if a.league in ("cbb", "cfb") else None   # Kalshi's and Polymarket's books on each line beside Novig's (12-9)
     for eid, ms in games.items():
         money = next((m for m in ms if m["marketType"] == "MONEY"), None)
         name = next((m["description"].rsplit(" t", 1)[0] for m in ms if m["marketType"] == "TOTAL" and " @ " in m["description"]), None)
@@ -2655,7 +2666,7 @@ def cfb_candidates(a, listed=None):
                              text=f"{tm} team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
                 else:
                     continue
-                # Every leg is Novig's own book (pick holds it to --max-spread), and a main line Kalshi's and
+                # Every leg is Novig's own book (pick holds it to --max-spread), and Kalshi's and
                 # Polymarket's too where their feeds have it (college_feed). Until 12-9 a CBB team total or first
                 # half was Pinnacle's no-vig price and Novig's book on it was never used.
                 if t:

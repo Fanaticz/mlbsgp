@@ -214,5 +214,7 @@ node scripts/bet_books_e2e.js
 python -m py_compile scripts/*.py .claude/skills/*/*.py
 ```
 
-`python3 scripts/feed_lines_check.py` ends `feed_lines_check: 53 checks · PASS`: a game line priced off Novig, Kalshi and
+`python3 scripts/feed_lines_check.py` ends `feed_lines_check: 54 checks · PASS`: a game line priced off Novig, Kalshi and
 Polymarket, the other exchanges' books taken off their live feeds (made up here), and nothing changed with no feed.
+
+`node scripts/fv_books_check.js` ends `fv_books_check: 6 checks · PASS`: the logos of the books a leg's fair value came from.

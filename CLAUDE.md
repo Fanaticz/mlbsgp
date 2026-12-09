@@ -14,7 +14,7 @@ Fair value is the same idea everywhere:
 - each leg's fair chance comes from the exchanges' own two-way books on it, devigged worst case: Novig's, Kalshi's
   and Polymarket's, each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
   prop and a game line, 12-9; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and
-  college basketball's and football's winner, spread and total). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
+  college basketball's and football's lines). The pages show which books priced each leg (`fvb`, `server.js nvLegBooks`; `node scripts/fv_books_check.js`). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
   (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
   Two things still read a book outside that rule: tennis is a score model fitted to Pinnacle's lines, and FanDuel's
   one-way price caps a shifted leg on Novig's Ladder boards and 10+/10+ double-doubles (`scan.shifted`, `books.py`).

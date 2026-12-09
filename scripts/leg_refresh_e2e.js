@@ -123,6 +123,7 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     let r = await call(s, 'GET', '/api/nba/novig-scan?league=nfl&min=-100');
     const nb = (r.j.rows || []).find(x => x.key === nov.key);
     ok(nb && nb.legs[0].p === 0.30 && nb.legs[1].p === np[1], 'the Novig NFL tab: the same (its yards leg, not moved, as it was)');
+    ok(nb && Array.isArray(nb.legs[0].fvb) && nb.legs[0].fvb.join() === 'kalshi,novig', 'the leg says which books its fair value came from (the refresh\'s src): ' + JSON.stringify(nb && nb.legs[0].fvb));
     r = await call(s, 'GET', '/api/nba/novig-scan?league=kalshinflall&min=-100');
     const lb = (r.j.rows || []).find(x => x.key === line.key);
     ok(lb && lb.legs[0].p === 0.40 && lb.legs[1].p === gp[1] && Math.abs(lb.j - F.joint(0.2, 0.40, gp[1])) < 2e-4,
