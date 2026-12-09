@@ -16,6 +16,11 @@ Fair value is the same idea everywhere:
   prop and a game line, 12-9; the other exchanges' books on a game line come off their live feeds: NBA, NFL, NHL and
   college basketball's and football's lines). The pages show which books priced each leg (`fvb`, `server.js nvLegBooks`; `node scripts/fv_books_check.js`). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
   (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
+  The sportsbooks' prices on a leg (FanDuel, DraftKings, Pinnacle ... through Pikkit) are SHOWN under it and never used
+  (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used"): the server reads
+  them ahead and writes them on the row it sends a page (`server.js nvLegNotes`, `L.sharp`; the line is
+  `public/utils/legbooks.js`: "other books (not in fair)"). No scanner reads them and there is no route for one to
+  ask; `node scripts/book_prices_check.js` holds that. `BOOK_PRICES=0` turns the read and the line off.
   Two things still read a book outside that rule: tennis is a score model fitted to Pinnacle's lines, and FanDuel's
   one-way price caps a shifted leg on Novig's 10+/10+ double-doubles (`scan.shifted`, `books.py`). The Ladder boards
   were taken out 12-9 (Max: "We don't use ladder board"); an old bet's board name (`ladder`, `nflladder`) stays in the ledgers.
@@ -40,7 +45,7 @@ Fair value is the same idea everywhere:
 | `legFair.js` | A slip priced at its legs' newest reads, on the server and for the pages (the JS side of `scan.refair`; `moveJoint` must agree with `book_util.forced_again`). |
 | `lineKey.js`, `.claude/skills/nba-sgp-fv/line_key.json` | The one key every book's NBA game-line wording is matched on (Novig, Kalshi, Polymarket, ProphetX, Pinnacle, Pikkit; every team's names). `game_lines.py` prices the NBA Team board's game-line legs off Novig's, Kalshi's and Polymarket's books (`book_util.line_fair`); `python3 game_lines.py --cover` lists what each book has and what the key can't read. |
 | `scripts/` | Data fetchers (`*_fetch_*`, `*_correlations.py`, run daily by CI), and the checks (`*_check.*`, `*_e2e.js`). `scripts/fixtures/` holds stand-ins for Novig, Kalshi and the Python scripts. `scripts/_write.py` writes data files only when the content changed. |
-| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `synth.html` = Synth. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = the tab bar; each tab is one of these pages in a frame. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS and CSS: `slipview.js` / `slipview.css` draw a slip's row, ticket, legs and other venues for every book tab (and Compare, as it moves onto them); `bar.css` (page header, toolbar, the outline button, the Min EV box: every page), `theme.css`, `rows.css`, `fmt.js`, `booklogos.js`, `legtext.js`, `boardnames.js`, `kalshialt.js`. A look or behaviour change goes to every tab (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."). |
+| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `synth.html` = Synth. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = the tab bar; each tab is one of these pages in a frame. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS and CSS: `slipview.js` / `slipview.css` draw a slip's row, ticket, legs and other venues for every book tab (and Compare, as it moves onto them); `bar.css` (page header, toolbar, the outline button, the Min EV box: every page), `theme.css`, `rows.css`, `fmt.js`, `booklogos.js`, `legtext.js`, `boardnames.js`, `kalshialt.js`, `legbooks.js` (the other books' prices under a leg: shown, not in the fair value). A look or behaviour change goes to every tab (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."). |
 | `public/data/*.json` | Generated data (correlations, game logs, aggregates). Rewritten daily by `.github/workflows/refresh-data.yml`; don't hand-edit. |
 | `novig-kit/` | A standalone Points + Threes kit for Claude in Chrome. Not used by the server. |
 | `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`, `live_books_plan.md` (one fair value a leg off Novig, Kalshi and Polymarket, every minute), `nba_builds_plan.md`. |
@@ -88,6 +93,13 @@ Feature switches are environment variables. With one unset, its feature is off a
 - `DATABASE_URL` turns on Postgres. `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history` and
   `/api/slips/history` with no passcode, and nothing else.
 - `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
+- `BOOK_PRICES=0` turns off the other books' prices under a leg (the read-ahead of Pikkit's books and the line on the
+  pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under a third of the budget (20 of
+  `PIKKIT_MAX_5MIN`'s 60) has gone in 5 minutes, never while a bets' sync runs. `PIKKIT_SHARP_LINES` (2) and
+  `PIKKIT_GAME_LINES` (3): the lines of a stat or a game market asked; `PIKKIT_BG_GAP_MS` (3000): its spacing;
+  `PIKKIT_AHEAD_MIN` (10): how often it goes round; `PIKKIT_LINES_TTL_MIN` (20): when a player is read again.
+  `PIKKIT_SLIP_PLAYERS` (1): above 1, that many players' picks in one bet slip, one player a game (not yet tried
+  against Pikkit: it falls back to one player a slip and says so in the log).
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
   `ALERT_MIN_EV` tune them (`novigAlerts.js`).
 - `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
@@ -106,6 +118,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
 | Bets, ledgers, Pikkit, Bet history | `node scripts/bet_books_e2e.js` (`BETBOOKS_PG=postgres://…` adds the database part), `node scripts/pikkit_sync_check.js` |
+| The other books' prices under a leg (`server.js nvLegNotes`, `nvPkLinesWarm`, `nvPkLinesRun`, `nvPkPace`'s read-ahead; `public/utils/legbooks.js`) | `node scripts/book_prices_check.js` (no fair value, EV or stake moves with made-up book prices; the line on the page; `fvb` lists no sportsbook; the read-ahead's share of Pikkit's budget; fewer asks a player; one slip across players and its fallback; about a minute), `node scripts/pikkit_sync_check.js` |
 | Polymarket results on the ledger | `node scripts/poly_grade_check.js`, `python3 scripts/poly_history_check.py` |
 | Polymarket's Bet and ↻ on an old fair value (the 20-minute hold) | `python3 scripts/poly_held_check.py` |
 | ↻ on any book (a new price only, where the leg refresh is live) | `python3 scripts/requote_price_only_check.py`, `node scripts/leg_refresh_e2e.js` |

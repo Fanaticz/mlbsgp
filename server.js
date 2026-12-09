@@ -591,7 +591,7 @@ function nvSigs(league, row) {
   if (legs.length && legs.every(L => L && typeof L.lk === 'string' && L.lk) && Number(row.starts) > 0) {
     const day = new Date(Number(row.starts) - 5 * 3600e3).toISOString().slice(0, 10);
     // the teams by the key's codes, whatever the board calls the game ("SAS @ DAL", Novig's "Spurs @ Mavericks")
-    const LK = require('./lineKey'), two = who.split(' @ ').map(x => LK.code(x.trim()) || LK.teamIn(x));
+    const LK = require('./lineKey'), two = who.split(' @ ').map(x => LK.code(x.trim()) || LK.teamIn(x));   // (required here: LINE_KEY is set further down, and boards read at boot are signed before it)
     if (two.length === 2 && two.every(Boolean)) out.push('g:' + two.sort().join('@') + ':' + day + ':' + legs.map(L => L.lk).sort().join(','));
   }
   // An NFL quarters and halves slip (scan_kalshi.nflq1_candidates: "SEA wins 1Q · SEA scores first TD"), by its team or
@@ -889,9 +889,97 @@ function nvLegBooks(league, row) {
   });
   return any ? Object.assign({}, row, { legs }) : row;
 }
-// A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), the books each leg's fair value came from (nvLegBooks) and the other books' last prices.
+// ---- The sportsbooks' prices under a leg (L.sharp), for the page only (Max, 12-9: "i liked showing the FVs from the
+// other books. i just dont know if i want them used"). Written here, on the copy of a row that goes to a page, from
+// what the read-ahead has of Pikkit's books (NV_PKL a player's lines, NV_PKG a game's; further down). Nothing else of
+// the row is read or changed: its p, fair, j, ev, stake and fvb are what they were, and a stored row, the row a Bet is
+// sent and every scanner never see a note. The note, as utils/legbooks.js reads it (Over first, then Under; for a
+// game line the leg's own side first unless the leg is an Under or a No, as the page picks the side):
+//   { bk, bu: the books' average fair Over / Under (each book's vig out, worst case, as sgp.devig_worst),
+//     fv: { book: [Over, Under] fair }, books: { book: [Over, Under] American as posted }, nm: { book: its name }, at }
+//   or, where no book posts the leg's own line: { near: { book: { line, fv } } (its nearest within 3), nm, at }.
+// A leg whose L.sharp is true or false is soccer's (priced off Pinnacle, or not): left as it is. An object there on a
+// row saved before 12-9 is the old blend's note: taken off the copy.
+function nvDevigWorst(po, pu) {   // sgp.devig_worst: each side the lowest of the multiplicative, additive, power and Shin devigs
+  const s = po + pu;
+  if (s <= 1 + 1e-9) return [po, pu];
+  const c = [[po / s, pu / s], [po - (s - 1) / 2, pu - (s - 1) / 2]];
+  let lo = 1, hi = 20, k = 1;
+  for (let i = 0; i < 100; i++) { k = (lo + hi) / 2; if (Math.pow(po, k) + Math.pow(pu, k) > 1) lo = k; else hi = k; }
+  c.push([Math.pow(po, k), Math.pow(pu, k)]);
+  const shin = (z, q) => (Math.sqrt(z * z + 4 * (1 - z) * q * q / s) - z) / (2 * (1 - z));
+  let z = 0; lo = 0; hi = 0.5;
+  for (let i = 0; i < 100; i++) { z = (lo + hi) / 2; if (shin(z, po) + shin(z, pu) > 1) lo = z; else hi = z; }
+  c.push([shin(z, po), shin(z, pu)]);
+  return [Math.min(...c.map(x => x[0])), Math.min(...c.map(x => x[1]))];
+}
+const NV_NOTE_NEAR = 3;   // how far from the leg's line a book's line is still shown beside it
+const nvNoteOk = q => Array.isArray(q) && q[0] > 0 && q[0] < 1 && q[1] > 0 && q[1] < 1 && q[0] + q[1] >= 1;
+const nvNoteAm = q => (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q));
+const nvNote4 = f => [Math.round(f[0] * 1e4) / 1e4, Math.round(f[1] * 1e4) / 1e4];
+// The note of one line's books ({ book: [q first side, q second side] }, vig in), or null. flip: the leg is the second side.
+function nvNoteOf(got, names, at, flip) {
+  const fv = {}, books = {}, nm = {};
+  let bo = 0, bu = 0, n = 0;
+  for (const [b, q0] of Object.entries(got || {})) {
+    if (!nvNoteOk(q0)) continue;
+    const q = flip ? [q0[1], q0[0]] : q0, f = nvDevigWorst(q[0], q[1]);
+    fv[b] = nvNote4(f); books[b] = [nvNoteAm(q[0]), nvNoteAm(q[1])]; nm[b] = (names || {})[b] || b;
+    bo += f[0]; bu += f[1]; n++;
+  }
+  return n ? { bk: Math.round(bo / n * 1e4) / 1e4, bu: Math.round(bu / n * 1e4) / 1e4, fv, books, nm, at } : null;
+}
+function nvLegNote(league, L, row, i) {
+  const now = Date.now();
+  if (typeof L.lk === 'string' && L.lk) {   // a game line, by its key: "cover|SAS|8.5", "~n" its No side
+    if (nvPkLeague(league) !== 'nba') return null;
+    const LK = require('./lineKey'), two = String(row.player || '').split(' @ ').map(x => LK.code(x.trim()) || LK.teamIn(x));
+    if (two.length !== 2 || !two.every(Boolean)) return null;
+    const e = NV_PKG.get(two[0] + '@' + two[1]) || NV_PKG.get(two[1] + '@' + two[0]);
+    if (!e || !e.lines || now - e.at > NV_PKL_OLD) return null;
+    const no = L.lk.endsWith('~n'), key = no ? L.lk.slice(0, -2) : L.lk, parts = key.split('|');
+    let got = e.lines[key], flip = no;
+    if (!got && parts[0] === 'win') {   // a moneyline is kept once, the home team's: the away team's is its No
+      const other = two.find(t => t !== parts[1]);
+      got = other && e.lines['win|' + other + '|0']; flip = !no;
+    }
+    if (nvLegSide(L) === 'under') flip = !flip;   // the page reads an Under's or a No's second
+    return nvNoteOf(got, e.names, e.at, flip);
+  }
+  const lg = nvPkLeague(league), st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line);
+  if (!lg || L.line == null || !Number.isFinite(ln) || !NV_PKL_STATS.has(st)) return null;
+  let who = null; try { who = LEG_FAIR.legPlayer(L, row, i); } catch (_) { /* a leg with no player */ }
+  if (!who) { const last = nvPkMateLast(L, row); who = last ? nvPkMateName(lg, last, Number(row.starts) || 0) : null; }
+  const e = who ? NV_PKL.get(nvNorm(who)) : null, ls = e && e.lines && now - e.at <= NV_PKL_OLD ? e.lines[st] : null;
+  if (!ls) return null;
+  const own = nvNoteOf(ls[ln], e.names, e.at, false);
+  if (own) return own;
+  const near = {}, nm = {};
+  for (const [l2, bk] of Object.entries(ls)) {
+    const d = Math.abs(Number(l2) - ln);
+    if (!(d > 0 && d <= NV_NOTE_NEAR)) continue;
+    for (const [b, q] of Object.entries(bk)) if (nvNoteOk(q) && (!near[b] || d < Math.abs(near[b].line - ln))) { near[b] = { line: Number(l2), fv: nvNote4(nvDevigWorst(q[0], q[1])) }; nm[b] = (e.names || {})[b] || b; }
+  }
+  return Object.keys(near).length ? { near, nm, at: e.at } : null;
+}
+function nvLegNotes(league, row) {
+  if (!row || !Array.isArray(row.legs)) return row;
+  let any = false;
+  const legs = row.legs.map((L, i) => {
+    if (!L || typeof L !== 'object' || typeof L.sharp === 'boolean') return L;
+    let note = null;
+    if (NV_BOOK_PRICES) try { if (NV_PKL.size || NV_PKG.size) note = nvLegNote(league, L, row, i); } catch (_) { /* never between a row and its page */ }
+    if (!note && L.sharp === undefined) return L;
+    any = true;
+    const out = Object.assign({}, L);
+    if (note) out.sharp = note; else delete out.sharp;
+    return out;
+  });
+  return any ? Object.assign({}, row, { legs }) : row;
+}
+// A row as it goes to the page: the injury flag (nvFlag), its legs at their newest reads (nvLegFresh), the books each leg's fair value came from (nvLegBooks), the sportsbooks' prices under each leg (nvLegNotes: shown only) and the other books' last prices.
 function nvServe(league, row, all) {
-  const f = nvLegBooks(league, nvLegFresh(league, nvFlag(league, row))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
+  const f = nvLegNotes(league, nvLegBooks(league, nvLegFresh(league, nvFlag(league, row)))), b = nvBooksOf(league, row, all), pk = all && typeof nvPkOf === 'function' ? nvPkOf(league, row) : null;
   return Object.keys(b).length || pk ? Object.assign({}, f, Object.keys(b).length ? { books: b } : {}, pk ? { pikkit: pk } : {}) : f;
 }
 
@@ -3336,7 +3424,7 @@ const NV_LEDGER_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'bet
 // pikkit_session.json, as before) and each Kalshi group member's (bet_ledger.m_<id>.json and pikkit_session.m_<id>.json).
 // A bets route answers in the caller's book (nvLbRoute sets it for the request); the background jobs go round every
 // book (nvLbEach). Pikkit's budget and pacing stay one for the server, whose address Pikkit limits; a session's
-// refusal is its own book's. The boards' Pikkit prices (the Sportsbooks button) use the owner's
+// refusal is its own book's. The boards' Pikkit prices (the Sportsbooks button, the read-ahead) use the owner's
 // session. Every book's ledger goes to the database, under its account (bets.acct: 'owner' or the member's id).
 const NV_LB_ALS = new (require('async_hooks').AsyncLocalStorage)();
 const NV_LB_DIR = NV_LEDGER_FILE ? path.dirname(NV_LEDGER_FILE) : null;
@@ -4537,23 +4625,31 @@ function nvPikkitSave() {
 //   no settled Novig or ProphetX bet came in. Now the line reads use at most the budget less NV_PK_SYNC_ROOM (a
 //   quarter of it, at least 5), the read-ahead half as before; a sync's asks ('sync') may use all of it, go ahead of
 //   any line read waiting, and wait up to NV_PK_SYNC_WAIT_MS for room before giving up.
-// (The read-ahead of every player's and game's lines at every sportsbook, which fed the sportsbooks' blend of a leg's
-// fair value, was taken out 12-9 with the blend: Max, "Only FV we use pinny for is soccer". What is said of it above
-// is why the budget is what it is. The asks left are the bets' sync and the Sportsbooks button's SGP prices.)
-const NV_PK_ALS = new (require('async_hooks').AsyncLocalStorage)();   // 'sync' inside the bets' sync
+// - The read-ahead was taken out 12-9 with the sportsbooks' blend, and is back the same day to show the books' prices
+//   under a leg (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used").
+//   The prices are shown only: no fair value reads them. So the read-ahead is last in line and takes less than it
+//   did: it asks only while under a third of the budget (it was half) has been used in the last 5 minutes by anyone,
+//   never while a bets' sync is running in any book or a page's ask waits, and nothing waits on it (no "urgent" read:
+//   a scan does not ask for a player). BOOK_PRICES=0 turns it off.
+const NV_BOOK_PRICES = process.env.BOOK_PRICES !== '0';   // the sportsbooks' prices under a leg: read ahead and shown, never in a fair value
+const NV_PK_ALS = new (require('async_hooks').AsyncLocalStorage)();   // 'bg' inside the read-ahead, 'sync' inside the bets' sync
 const NV_PK_FG_GAP = Math.max(100, Number(process.env.PIKKIT_GAP_MS) || 1000);
+const NV_PK_BG_GAP = Math.max(NV_PK_FG_GAP, Number(process.env.PIKKIT_BG_GAP_MS) || 3000);
 const NV_PK_WIN = 5 * 60000, NV_PK_MAX = Math.max(10, Number(process.env.PIKKIT_MAX_5MIN) || 60);
 let NV_PK_CAP = NV_PK_MAX, NV_PK_CAP_AT = 0;   // the budget now; when it last changed
-let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, 0] (the 0 was 1 for a read-ahead's ask)
-let NV_PK_NEXT = 0, NV_PK_SYNC_WAIT = 0;
+let NV_PK_SENT = [];   // when each ask of the last 5 minutes went: [t, 1 for a read-ahead's ask else 0]
+let NV_PK_BG_N = 0;   // the read-ahead's asks since the start (a round's count is the difference)
+let NV_PK_NEXT = 0, NV_PK_BG_LAST = 0, NV_PK_FG_WAIT = 0, NV_PK_SYNC_WAIT = 0;
 const nvPkRoom = () => Math.min(Math.floor(NV_PK_CAP / 2), Math.max(5, Math.round(NV_PK_CAP / 4)));   // kept for the sync
+const nvPkBgMost = () => Math.floor(NV_PK_CAP / 3);   // the read-ahead asks only while fewer asks than this went in the last 5 minutes (20 of 60)
+const nvPkSyncing = () => { for (const lb of NV_LBS.values()) if (lb.pkBusy) return true; return false; };   // a bets' sync running, in any book
 const NV_PK_SYNC_WAIT_MS = 60000;
 let NV_PK_HOLD = 0, NV_PK_429 = 0, NV_PK_429_AT = 0;   // every ask paused until; 429s in a row (counted again after an hour without one)
 const NV_PK_DOWN_MIN = Number(process.env.PIKKIT_RECHECK_MIN) > 0 ? Number(process.env.PIKKIT_RECHECK_MIN) : 5;   // the first wait before the session is checked again
 const nvPkDownWait = () => Math.min(60, NV_PK_DOWN_MIN * Math.pow(2, nvLb().downN)) * 60000;
 const nvPkMin = ms => Math.max(1, Math.round(ms / 60000)) + ' min';
 const nvPkSent = () => { const cut = Date.now() - NV_PK_WIN; while (NV_PK_SENT.length && NV_PK_SENT[0][0] <= cut) NV_PK_SENT.shift(); return NV_PK_SENT; };
-const nvPkUse = () => nvPkSent().length + ' asks in the last 5 min, budget ' + NV_PK_CAP;
+const nvPkUse = () => { const s = nvPkSent(), b = s.filter(x => x[1]).length; return s.length + ' asks in the last 5 min (' + b + ' read-ahead), budget ' + NV_PK_CAP; };
 // The server's pause, budget and asks of the last 5 minutes, kept in pikkit_limits.json (one for every session: Pikkit
 // limits the server's address), and a session's refusal with its session (its book's file), so a redeploy starts where it stopped.
 const NV_PK_LIMITS_FILE = NV_LB_DIR ? path.join(NV_LB_DIR, 'pikkit_limits.json') : null;
@@ -4591,6 +4687,7 @@ function nvPkMarkDown(sid, status, route, data) {
   nvLb().down = { sid, at: now, status, route, body, retry: now + wait };
   const use = nvPkUse();
   nvPkSlash(now);
+  NV_PKL_Q.length = 0;
   console.log('[pikkit] refused (' + status + ')' + nvPkWho() + ' on ' + route + ': ' + body + ' · ' + use + ' · every ask paused, the session checked again in ' + nvPkMin(wait) + ', the budget now ' + NV_PK_CAP);
   clearTimeout(nvLb().downT);
   nvLb().downT = setTimeout(nvPkDownCheck, wait); nvLb().downT.unref();
@@ -4608,6 +4705,7 @@ async function nvPkDownCheck() {
     nvLb().down = null; NV_PK_CAP_AT = Date.now();
     console.log('[pikkit] the session answers again' + nvPkWho() + ' (refused ' + nvPkMin(Date.now() - d.at) + '): asking again, budget ' + NV_PK_CAP + ' in 5 min');
     nvPkKeep(true);
+    setTimeout(() => nvLbRun(nvLbGet('owner'), () => { try { if (NV_BOOK_PRICES) nvPkLinesWarm(); } catch (_) { /* boards not read yet */ } }), 5000).unref();
     return;
   }
   const wait = nvPkDownWait();
@@ -4644,24 +4742,26 @@ function nvPkDownRestore() {
 // would wait more than 15 s (a pause, or the budget used).
 async function nvPkPace(sid) {
   const sync = NV_PK_ALS.getStore() === 'sync';   // the bets' sync (nvPikkitSync): first, and the whole budget
-  if (sync) NV_PK_SYNC_WAIT++;
+  const bg = NV_PK_ALS.getStore() === 'bg';   // the read-ahead of the books' prices: last, a third of the budget at most
+  if (sync) NV_PK_SYNC_WAIT++; else if (!bg) NV_PK_FG_WAIT++;
   try {
     for (;;) {
       if (nvLb().down && nvLb().down.sid === sid) { const e = new Error(nvPkDownWhy()); e.code = 401; throw e; }
       const now = Date.now(), sent = nvPkSent();
       if (NV_PK_CAP < NV_PK_MAX && now - NV_PK_CAP_AT > NV_PK_WIN) { NV_PK_CAP = Math.min(NV_PK_MAX, Math.ceil(NV_PK_CAP * 1.1)); NV_PK_CAP_AT = now; nvPkKeep(); }
-      const most = sync ? NV_PK_CAP : NV_PK_CAP - nvPkRoom();
+      const most = sync ? NV_PK_CAP : bg ? nvPkBgMost() : NV_PK_CAP - nvPkRoom();
       const free = sent.length < most ? 0 : sent[sent.length - most][0] + NV_PK_WIN + 50;   // when the budget has room again
-      const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, free);
-      if (at - now > (sync ? NV_PK_SYNC_WAIT_MS : 15000)) { const e = new Error(NV_PK_HOLD > now + 15000 ? 'Pikkit is limiting asks (429): paused ' + nvPkMin(NV_PK_HOLD - now) + ' more' : 'Pikkit\'s budget is used (' + sent.length + ' asks in 5 min): try again in ' + Math.ceil((at - now) / 1000) + ' s'); e.code = 429; throw e; }
-      if (now >= at && (sync || !NV_PK_SYNC_WAIT)) break;
+      const at = Math.max(NV_PK_NEXT, NV_PK_HOLD, free, bg ? NV_PK_BG_LAST + NV_PK_BG_GAP : 0);
+      if (!bg && at - now > (sync ? NV_PK_SYNC_WAIT_MS : 15000)) { const e = new Error(NV_PK_HOLD > now + 15000 ? 'Pikkit is limiting asks (429): paused ' + nvPkMin(NV_PK_HOLD - now) + ' more' : 'Pikkit\'s budget is used (' + sent.length + ' asks in 5 min): try again in ' + Math.ceil((at - now) / 1000) + ' s'); e.code = 429; throw e; }
+      if (now >= at && (sync || (!NV_PK_SYNC_WAIT && (!bg || (!NV_PK_FG_WAIT && !nvPkSyncing()))))) break;
       await new Promise(ok => setTimeout(ok, Math.min(5000, Math.max(50, at - now))));
     }
     const t = Date.now();
     NV_PK_NEXT = t + NV_PK_FG_GAP;
-    NV_PK_SENT.push([t, 0]);
+    if (bg) { NV_PK_BG_LAST = t; NV_PK_BG_N++; }
+    NV_PK_SENT.push([t, bg ? 1 : 0]);
     nvPkKeep();
-  } finally { if (sync) NV_PK_SYNC_WAIT--; }
+  } finally { if (sync) NV_PK_SYNC_WAIT--; else if (!bg) NV_PK_FG_WAIT--; }
 }
 // What an answer says of the limits: a 429 pauses and halves the budget, a 401 or 403 marks the session refused.
 function nvPkHeard(sid, route, r, data) {
@@ -5557,7 +5657,7 @@ app.post('/api/nba/pikkit-sgp', async (req, res) => {
   NV_PK_BUSY = true;
   const reply = nvReplySoon(req, res, 'pk');
   // The legs priced again too, beside it (Max, 12-3: "why does fetch PM reprice the FVs? i think pikkit button should do
-  // that"): the slip's ↻ on its own board, A board with no ↻ of
+  // that"): the slip's ↻ on its own board. A board with no ↻ of
   // its own (ProphetX), or another slip being refreshed, leaves the legs as they were and says so.
   const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);
   const legs = noOwn ? Promise.resolve('this board prices its slips on a Fetch only')
@@ -5577,6 +5677,549 @@ function nvPkOf(league, row) {
   if ((e.starts && e.starts <= Date.now()) || e.at < Date.now() - 36 * 3600 * 1000) { NV_PKSGP.delete(league + ':' + row.key); return null; }
   return e;
 }
+// ---- Every sportsbook's two-way price on a player's lines, through Pikkit, shown under the leg (Max, 12-3: "We could
+// probably pull all books lines via Pikkit instead of just fd and pinny ... Say which books."). SHOWN ONLY (Max, 12-9:
+// "i liked showing the FVs from the other books. i just dont know if i want them used"): until 12-9 these were blended
+// into a leg's fair value; that blend is gone (26b550d) and is not back. No scanner reads these prices: nothing in a
+// Python process asks for them, and there is no route for one to ask. The server writes them on the copy of a row
+// that goes to a page (nvLegNotes, in nvServe), beside the row's own numbers, which it does not touch.
+// Pikkit's bet slip prices one pick at every linked book (its "Place Bet" screen): POST /betslip answers `straight`,
+// one entry a pick, its `options` each book's { institution_name, odds, suspended, adjustments } (adjustments: the
+// book has the pick on another line, the app's orange dot; not this line's price, left out). So for a player: his
+// picks (GET /player/odds/{id}, read as legs by nvPkOutcomes), the most even line of each stat and the next one
+// (PIKKIT_SHARP_LINES) and the lines the boards' slips are on, every Over in one slip and every Under in another (no
+// slip holds both sides of a line). A book with both sides of a line is a two-way price. Novig, Kalshi, Polymarket
+// and ProphetX are the exchanges, the fair value's own side, and are left out here.
+// Read ahead only (nvPkLinesWarm, every 10 minutes, one player at a time, last in Pikkit's line: nvPkPace's 'bg'). An
+// answer older than NV_PKL_TTL is read again; one older than NV_PKL_OLD is not shown. BOOK_PRICES=0 turns it all off.
+const NV_PKL = new Map();   // nvNorm(name) -> { at, lines: { stat: { line: { book: [q over, q under] } } }, names: { book: label }, why }
+const NV_PKL_Q = [];   // the players to read, in the round's order: { name, lg, rank, game, g } (nvPkIndex's plan)
+let NV_PKL_RUN = false;
+// (read again after 20 minutes, was 5, and used up to 45 minutes old, was 15: every scan pass asks for its players,
+// and at 5 minutes that was most of what Pikkit limited, 12-3)
+// PIKKIT_LINES_TTL_MIN (20): a player or game is read again after this many minutes. PIKKIT_AHEAD_MIN (10): how often
+// the read-ahead goes round the boards (its first round that long after the start, a minute at most).
+const NV_PKL_TTL = Math.max(1000, (Number(process.env.PIKKIT_LINES_TTL_MIN) > 0 ? Number(process.env.PIKKIT_LINES_TTL_MIN) : 20) * 60000), NV_PKL_OLD = Math.max(45 * 60000, 2 * NV_PKL_TTL);
+const NV_PKL_EVERY = Math.max(5000, (Number(process.env.PIKKIT_AHEAD_MIN) > 0 ? Number(process.env.PIKKIT_AHEAD_MIN) : 10) * 60000);
+// kept beside the boards, so a redeploy (several an hour) doesn't wipe them
+const NV_PKL_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_lines.json') : null;
+try { if (NV_PKL_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKL_FILE, 'utf8')))) if (v && Date.now() - (v.tried || v.at) < NV_PKL_OLD) NV_PKL.set(k, v); } catch (_) { /* none kept yet */ }
+let NV_PKL_SAVE = null;
+function nvPkLinesSave() {
+  if (!NV_PKL_FILE || NV_PKL_SAVE) return;
+  NV_PKL_SAVE = setTimeout(() => { NV_PKL_SAVE = null; const cut = Date.now() - NV_PKL_OLD; nvWriteWhole(NV_PKL_FILE, JSON.stringify(Object.fromEntries([...NV_PKL].filter(([, v]) => (v.tried || v.at) > cut))));
+    nvPkIdsSave();
+    if (NV_PKG_FILE) nvWriteWhole(NV_PKG_FILE, JSON.stringify(Object.fromEntries([...NV_PKG].filter(([, v]) => v.lines && v.at > cut).map(([k, v]) => [k, { at: v.at, lines: v.lines, names: v.names || {} }])))); }, 5000);
+}
+const NV_PKL_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_SHARP_LINES) || 2));
+const NV_PKL_STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'rry']);
+const NV_PK_EXCH = /novig|kalshi|polymarket|prophet/i;
+// a book's short key and the name the page shows ("FD, Pinny, DK")
+const NV_PK_BOOKS = [[/fanduel/i, 'fd', 'FD'], [/draft\s*kings/i, 'dk', 'DK'], [/pinnacle/i, 'pin', 'Pinny'], [/mgm/i, 'mgm', 'MGM'],
+  [/caesars/i, 'czr', 'CZR'], [/fanatics/i, 'fan', 'Fanatics'], [/thescore|score\s*bet/i, 'score', 'theScore'], [/espn/i, 'espn', 'ESPN'], [/bet\s*365/i, '365', '365'],
+  [/hard\s*rock/i, 'hr', 'Hard Rock'], [/rivers/i, 'br', 'BetRivers'], [/circa/i, 'circa', 'Circa'], [/bally/i, 'bally', 'Bally'],
+  [/parx/i, 'parx', 'BetParx'], [/sporttrade/i, 'st', 'Sporttrade'], [/fliff/i, 'fliff', 'Fliff'], [/bovada/i, 'bov', 'Bovada'], [/betonline/i, 'bol', 'BetOnline']];
+function nvPkBook(name) {
+  const n = String(name || '').trim();
+  if (!n || NV_PK_EXCH.test(n)) return null;
+  const hit = NV_PK_BOOKS.find(([re]) => re.test(n));
+  return hit ? { key: hit[1], label: hit[2] } : { key: n.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || null, label: n.split(/\s+/)[0].slice(0, 14) };
+}
+// The lines the boards' slips have for a player, by stat ({ pts: Set(14.5, 19.5) }): asked of Pikkit beside the most even
+// ones, so a slip on an alt line gets the books' price on its own line (Max, 12-3: Henderson's 15+ points showed only
+// the books' 14+ and 13+, Pikkit's two most even lines).
+const NV_PKL_WANT = 4;   // a stat's slip lines asked at most, the nearest the most even first
+// A leg's own player when it is a teammate's named by his last name alone (Max, 12-3: "Mahomes 22+ CMP" on Travis
+// Kelce's slip was counted as Kelce's line, so Mahomes's books were never asked for 21.5): that last name, else ''.
+function nvPkMateLast(L, r) {
+  if (!L || L.who) return '';
+  const m = String(L.text || '').trim().match(/^([A-Z][A-Za-z.'-]+)\s/);
+  if (!m || /^(over|under|anytime|no|yes|u\d.*)$/i.test(m[1])) return '';
+  const last = nvLastName(m[1]);
+  return last && !String(r.player || '').split(' + ').some(n => nvLastName(n) === last) ? last : '';
+}
+// The boards whose players' lines the books are read on: NBA and NFL (an NHL "points" is not the NBA's).
+const nvPkLeague = board => { let lg = ''; try { lg = NV_PY_LEAGUE(String(board).split(':')[0]); } catch (_) { /* a board of no league */ } return lg === 'nba' || lg === 'nfl' ? lg : ''; };
+// Every player a board's prop legs are on, with the lines: [{ lg, name, st, ln, at }] (at: the game's start), a minute
+// at most old. A leg's player is legFair.js's (legPlayer: the slip's own player, by its order or its words); a
+// teammate named by his last name alone is the player of that last name on the same league's slips whose game starts
+// within 15 minutes of it, where there is just one.
+let NV_PKL_IDX = { at: 0, legs: [], names: new Map(), plan: [] };
+function nvPkIndex() {
+  if (Date.now() - NV_PKL_IDX.at < 60000) return NV_PKL_IDX;
+  const legs = [], names = new Map(), mates = [];   // names: lg|last name -> [{ name, at }]
+  const who_ = (k, name, lg) => { let w = who.get(k); if (!w) { w = { name, lg, rows: new Set(), at: 0, teams: new Set() }; who.set(k, w); } return w; };
+  // Each player's game, for a slip of several players (nvPkGroup): the players of one row are in one game, and so are
+  // the rows of one event on a board, and of one team at one start, whichever board has them. `up` joins them.
+  const who = new Map();   // nvNorm(name) -> { name, lg, rows: the slips he is on, at: his soonest start, teams }
+  const up = new Map(), find = x => { let r = x; while (up.has(r) && up.get(r) !== r) r = up.get(r); up.set(x, r); return r; }, join = (a, b) => { const x = find(a), y = find(b); if (x !== y) up.set(x, y); };
+  for (const [bk, B] of NV_BOARDS) {
+    const lg = nvPkLeague(bk);
+    if (!lg || !B || !B.rows) continue;
+    for (const r of B.rows.values()) {
+      if (!r || !Array.isArray(r.legs)) continue;
+      r.legs.forEach((L, i) => {
+        if (!L || typeof L !== 'object' || L.line == null) return;
+        const st = NV_STAT1[L.stat] || String(L.stat || ''), ln = Number(L.line), at = Number(r.starts) || 0;
+        if (!NV_PKL_STATS.has(st) || !Number.isFinite(ln)) return;
+        let who = null; try { who = LEG_FAIR.legPlayer(L, r, i); } catch (_) { /* a leg with no player */ }
+        if (who && !String(who).includes(' @ ')) {
+          legs.push({ lg, name: who, st, ln, at });
+          const me = 'p:' + nvNorm(who), w = who_(nvNorm(who), who, lg);
+          w.rows.add(bk + '|' + r.key); if (at && (!w.at || at < w.at)) w.at = at;
+          if (r.game) w.teams.add(String(r.game)); else if (r.team && !String(r.player || '').includes(' + ')) w.teams.add(String(r.team));
+          if (r.event) join(me, 'e:' + String(bk).split(':')[0] + ':' + r.event);
+          if (r.game) join(me, 'g:' + lg + ':' + r.game + ':' + at);
+          if (r.team && !String(r.player || '').includes(' + ')) join(me, 't:' + lg + ':' + r.team + ':' + at);
+          for (const n of String(r.player || '').split(' + ')) if (n.trim() && !n.includes(' @ ')) join(me, 'p:' + nvNorm(n));
+          const k = lg + '|' + nvLastName(who), had = names.get(k) || [];
+          if (!had.some(x => nvNorm(x.name) === nvNorm(who) && x.at === at)) { had.push({ name: who, at }); names.set(k, had); }
+        } else { const last = nvPkMateLast(L, r); if (last) mates.push({ lg, last, st, ln, at }); }
+      });
+    }
+  }
+  // The round's order (Max, 12-9: "i think you could ask for, example, all starting PGs, then all starting SGs, etc
+  // ... a systematic way to ask vs just random"): each game's players ranked, the one on the most board slips first,
+  // then by name; the order is every game's first, then every game's second, and so on, the games by their start.
+  // One league after the other. The same boards give the same order. plan: [{ name, lg, rank, game, g, at }].
+  const games = new Map();
+  for (const [k, w] of who) { const g = w.lg + '|' + find('p:' + k), G = games.get(g) || { g, lg: w.lg, at: 0, teams: new Set(), list: [] }; games.set(g, G); G.list.push(w); if (w.at && (!G.at || w.at < G.at)) G.at = w.at; w.teams.forEach(t => G.teams.add(t)); }
+  const order = [...games.values()].map(G => Object.assign(G, { label: [...G.teams].sort().join(' / ') || G.list.map(w => w.name).sort()[0] + '\'s game',
+    list: G.list.sort((a, b) => b.rows.size - a.rows.size || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) })).sort((a, b) => (a.lg < b.lg ? -1 : a.lg > b.lg ? 1 : 0) || (a.at || Infinity) - (b.at || Infinity) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  const plan = [];
+  for (const lg of [...new Set(order.map(G => G.lg))]) { const gs = order.filter(G => G.lg === lg), deep = Math.max(0, ...gs.map(G => G.list.length));
+    for (let k = 0; k < deep; k++) for (const G of gs) if (G.list[k]) plan.push({ name: G.list[k].name, lg, rank: k + 1, game: G.label, g: G.g, at: G.at }); }
+  NV_PKL_IDX = { at: Date.now(), legs, names, plan };
+  for (const m of mates) { const name = nvPkMateName(m.lg, m.last, m.at); if (name) legs.push({ lg: m.lg, name, st: m.st, ln: m.ln, at: m.at }); }
+  return NV_PKL_IDX;
+}
+function nvPkMateName(lg, last, starts) {
+  const hits = new Set(((nvPkIndex().names.get(lg + '|' + last)) || []).filter(x => !starts || !x.at || Math.abs(x.at - starts) <= 15 * 60000).map(x => nvNorm(x.name)));
+  if (hits.size !== 1) return null;
+  return (NV_PKL_IDX.names.get(lg + '|' + last).find(x => hits.has(nvNorm(x.name))) || {}).name || null;
+}
+function nvPkWantLines(name) {
+  const me = nvNorm(name), out = {};
+  for (const x of nvPkIndex().legs) if (nvNorm(x.name) === me) (out[x.st] || (out[x.st] = new Set())).add(x.ln);
+  return out;
+}
+// ---- Fewer asks a player (Max, 12-9: "is this something we can pull all at once from pikkit?"; of the two ideas
+// below, "yes, do both"). A read was about four asks: /search, /player/odds/{id}, and two bet slips (his Overs, his Unders).
+// 1. What is kept between reads. His Pikkit id, for 12 hours, and now in pikkit_ids.json too, so a redeploy does not
+//    search every player again. His list of markets (/player/odds: each pick's outcome id), for NV_PKL_ODDS_TTL, an
+//    hour, in memory: a pick's id is the market's own and does not change with its price, and the prices themselves
+//    are the slip's, read every time. An hour because a book that moves his main line to a new number makes a new
+//    pick, which a kept list does not have: his leg then shows the books' nearest line until the list is read again.
+//    A kept pick the slip does not price (no `straight` entry for it, or the slip refused) has the list read again at
+//    once. A name Pikkit's search does not have is not searched again for NV_PK_NONE_H, 6 hours (it was every 10 minutes).
+//    So a re-read inside the hour is the two slips.
+// 2. One slip across players: PIKKIT_SLIP_PLAYERS (1: one player a slip, as it was). Above 1, that many players'
+//    Overs go in one slip and their Unders in another. Not known to work: whether Pikkit prices the picks of several
+//    players "straight" in one slip, and how many picks a slip holds, has not been tried against Pikkit. So where an
+//    answer does not carry a `straight` entry for every pick (or the slip is refused), the round goes on with one
+//    player a slip and one line in the log says what Pikkit answered. Which players share a slip is not left to
+//    chance (Max, 12-9: "you'll have to do different games so it doesnt pull back a SGP odds (i think)"; "i think you
+//    could ask for, example, all starting PGs, then all starting SGs, etc ... a systematic way to ask vs just
+//    random"): each game's players are ranked, the one on the most board slips first, then by name (nvPkIndex's
+//    plan); a slip is every game's first player, the next every game's second, and so on, one player a game, one
+//    league a slip, the games by their start where there are more than the setting. So no slip holds two players of
+//    one game, and the same boards give the same slips. The log names each slip's rank, games and players.
+//    Different games is a caution, not something seen to fail: one player's several stats (one game) already share
+//    a slip and are read from `straight`. A pick's price is only ever read from its own `straight` entry, never a
+//    parlay's or an SGP's. Never both sides of one line in a slip.
+// Each round's line in the log: players read, players priced, asks spent, asks a player.
+const NV_PKL_ODDS = new Map();   // nvNorm(name) -> { at, id, odds }: his list of markets, kept for the read-ahead
+const NV_PKL_ODDS_TTL = 60 * 60000;
+const NV_PK_NONE = new Map(), NV_PK_NONE_H = 6;   // nvNorm(name) -> when Pikkit's search had no such player
+const NV_PK_EVENT = new Map();   // 'AWAY@HOME' -> { at, event, starts }: the game's Pikkit id, for the day
+const NV_PKG_ODDS = new Map();   // 'AWAY@HOME' -> { at, event, data }: the game's list of markets, kept as a player's
+const NV_PKL_BATCH = Math.max(1, Math.min(12, Math.round(Number(process.env.PIKKIT_SLIP_PLAYERS)) || 1));
+const NV_PK_IDS_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_ids.json') : null;
+try {
+  if (NV_PK_IDS_FILE) {
+    const j = JSON.parse(require('fs').readFileSync(NV_PK_IDS_FILE, 'utf8')), t = Date.now();
+    for (const [k, v] of Object.entries(j.players || {})) if (v && v.id && t - v.at < 12 * 3600e3) NV_PK_PID.set(k, { at: v.at, id: String(v.id) });
+    for (const [k, v] of Object.entries(j.none || {})) if (t - v < NV_PK_NONE_H * 3600e3) NV_PK_NONE.set(k, v);
+    for (const [k, v] of Object.entries(j.games || {})) if (v && v.event && t - v.at < 18 * 3600e3) NV_PK_EVENT.set(k, v);
+  }
+} catch (_) { /* none kept yet */ }
+function nvPkIdsSave() {
+  if (!NV_PK_IDS_FILE) return;
+  const t = Date.now();
+  for (const [k, v] of NV_PK_NONE) if (t - v >= NV_PK_NONE_H * 3600e3) NV_PK_NONE.delete(k);
+  for (const [k, v] of NV_PKL_ODDS) if (t - v.at >= NV_PKL_ODDS_TTL) NV_PKL_ODDS.delete(k);
+  nvWriteWhole(NV_PK_IDS_FILE, JSON.stringify({ players: Object.fromEntries([...NV_PK_PID].filter(([, v]) => t - v.at < 12 * 3600e3)), none: Object.fromEntries(NV_PK_NONE),
+    games: Object.fromEntries([...NV_PK_EVENT].filter(([, v]) => t - v.at < 18 * 3600e3)) }));
+}
+// A player made ready for the slips: his picks by stat, the lines to ask. { name, picked, kept } or { name, why, none,
+// lines }. o.keep: the read-ahead's (his kept list of markets is used, and kept); o.fresh: his list read now.
+async function nvPkLinesPrep(name, o) {
+  o = o || {};
+  const sid = nvLb().pikkit.sid, k = nvNorm(name), had = o.keep && !o.fresh ? NV_PKL_ODDS.get(k) : null;
+  let pl = had && Date.now() - had.at < NV_PKL_ODDS_TTL ? had : null;
+  const kept = !!pl;
+  if (!pl) {
+    if (o.fresh) NV_PK_PLAYER.delete(k);
+    pl = await nvPkPlayer(sid, name);
+    if (o.keep && pl.id && pl.odds) NV_PKL_ODDS.set(k, { at: Date.now(), id: pl.id, odds: pl.odds });
+  }
+  if (!pl.id || !pl.odds) return { name, why: pl.why || 'Pikkit has nothing for ' + name, none: !pl.id };
+  // his picks by stat and line: { o, u } (the side's pick), and how even Pikkit's own two prices are
+  const by = {};
+  for (const p of nvPkOutcomes(pl.odds, name, true)) {
+    const st = NV_STAT1[p.L.stat] || String(p.L.stat || ''), ln = Number(p.L.line);
+    if (!NV_PKL_STATS.has(st) || p.L.line == null || !Number.isFinite(ln)) continue;
+    const S = by[st] || (by[st] = {}), e = S[ln] || (S[ln] = {});
+    e[nvLegSide(p.L) === 'under' ? 'u' : 'o'] = p;
+  }
+  const picked = [], wants = nvPkWantLines(name);   // per stat, its lines to ask: the most even first, then the slips' own
+  for (const [st, ls] of Object.entries(by)) {
+    const two = Object.entries(ls).filter(([, e]) => e.o && e.u).map(([ln, e]) => {
+      const a = nvPkOdds(e.o.odds), b = nvPkOdds(e.u.odds);
+      return { st, ln: Number(ln), e, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 };
+    }).sort((x, y) => x.gap - y.gap || x.ln - y.ln);
+    if (!two.length) continue;
+    const ask = two.slice(0, NV_PKL_LINES), mid = ask[0].ln;
+    // the slips' own lines where Pikkit has both sides, the nearest the main line first
+    const own = wants[st] ? two.filter(x => wants[st].has(x.ln) && !ask.includes(x)).sort((x, y) => Math.abs(x.ln - mid) - Math.abs(y.ln - mid)).slice(0, NV_PKL_WANT) : [];
+    picked.push(ask.concat(own));
+  }
+  if (!picked.length) return { name, why: 'Pikkit has no two-way line on ' + name, lines: {} };
+  return { name, picked, kept };
+}
+// The players' picks priced through Pikkit's bet slip: every Over of one round of lines in one slip, every Under in
+// another (no slip holds both sides of a line; a stat's second line goes in the next pair of slips). A pick's price
+// is read from its own `straight` entry alone. { out: [{ lines, names, seen }] a player, miss } where miss, or null,
+// is the first slip that was refused or did not answer every pick: { status, of, lost: [the picks with no entry] }.
+async function nvPkSlips(preps) {
+  const sid = nvLb().pikkit.sid, region = NV_PK_REGION || nvLb().pikkit.region || '';
+  const out = preps.map(() => ({ lines: {}, names: {}, seen: { slips: 0, straight: 0, opts: 0, exch: 0, moved: 0, off: 0, noOdds: 0, noName: 0, status: [] } }));
+  const deep = Math.max(...preps.map(p => Math.max(...p.picked.map(x => x.length))));
+  let miss = null;
+  for (let j = 0; j < deep; j++) {
+    for (const side of ['o', 'u']) {
+      const want = [];
+      preps.forEach((p, pi) => p.picked.map(s => s[j]).filter(Boolean).forEach(x => want.push({ id: x.e[side].id, st: x.st, ln: x.ln, pi })));
+      if (!want.length) continue;
+      const ids = want.map(w => w.id).sort((a, b) => a.localeCompare(b));   // as the app sends them
+      const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
+      if (bs.status === 401 || bs.status === 403) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+      const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
+      const got = new Set(), shape = straight.length ? nvPkShape(straight[0]).slice(0, 300) : '';
+      for (const pi of new Set(want.map(w => w.pi))) { const sn = out[pi].seen; sn.slips++; if (bs.status !== 200) sn.status.push(bs.status); if (!sn.shape && shape) sn.shape = shape; }
+      straight.forEach((s, i) => {
+        const own = s && [s.outcome_id, s.parent_outcome_id, s.outcome && s.outcome._id, s.temp_data && s.temp_data.outcome_id].find(v => v != null && ids.includes(String(v)));
+        const w = want.find(x => x.id === String(own != null ? own : ids[i]));
+        if (!w || !Array.isArray(s.options)) return;
+        got.add(w.id);
+        const { lines, names, seen } = out[w.pi];
+        seen.straight++;
+        for (const o of s.options) {
+          const nmx = o.institution_name || o.name || (nvLb().pikkit.books || {})[o.institution_id];
+          const bk = nvPkBook(nmx), x = nvPkOdds(o.odds);
+          const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
+          seen.opts++;
+          if (!nmx) { seen.noName++; continue; }
+          if (!bk || !bk.key) { seen.exch++; continue; }
+          if (moved) { seen.moved++; continue; }
+          if (o.suspended) { seen.off++; continue; }
+          if (!(x > 1)) { seen.noOdds++; continue; }
+          const S = lines[w.st] || (lines[w.st] = {}), L = S[w.ln] || (S[w.ln] = {}), pair = L[bk.key] || (L[bk.key] = [null, null]);
+          pair[side === 'o' ? 0 : 1] = Math.round(10000 / x) / 10000;
+          names[bk.key] = bk.label;
+        }
+      });
+      const lost = want.filter(w => !got.has(w.id));
+      if (!miss && (bs.status !== 200 || lost.length)) miss = { status: bs.status, of: want.length, lost: lost.map(w => preps[w.pi].name + ' ' + (side === 'o' ? 'o' : 'u') + w.ln + ' ' + w.st) };
+    }
+  }
+  return { out, miss };
+}
+// One player's answer as it is kept: { lines, names, note } (a book with only one side of a line is no two-way price).
+function nvPkLinesDone(prep, o) {
+  const { lines, names, seen } = o;
+  for (const st of Object.keys(lines)) for (const ln of Object.keys(lines[st])) {
+    for (const b of Object.keys(lines[st][ln])) if (!(lines[st][ln][b][0] > 0 && lines[st][ln][b][1] > 0)) delete lines[st][ln][b];
+    if (!Object.keys(lines[st][ln]).length) delete lines[st][ln];
+  }
+  const note = prep.picked.length + ' stats, ' + seen.slips + ' slips' + (seen.status.length ? ' (answered ' + seen.status.join(',') + ')' : '') + ', ' + seen.straight + ' picks priced, ' + seen.opts + ' book prices: ' +
+    ['exch', 'moved', 'off', 'noOdds', 'noName'].filter(k => seen[k]).map(k => seen[k] + ' ' + { exch: 'exchanges', moved: 'other line', off: 'suspended', noOdds: 'no odds', noName: 'no book name' }[k]).join(', ') +
+    (seen.opts ? '' : seen.shape ? ' · a pick as sent: ' + seen.shape : '');
+  return { lines, names, note };
+}
+// One player alone, as every read was: his slips; where his list of markets was a kept one and a pick of it was not
+// priced, the list is read again and the slips asked once more.
+async function nvPkLinesOne(prep, o) {
+  let r = await nvPkSlips([prep]);
+  if (r.miss && prep.kept) {
+    const again = await nvPkLinesPrep(prep.name, Object.assign({}, o, { fresh: true }));
+    if (!again.picked) return again;
+    prep = again; r = await nvPkSlips([prep]);
+  }
+  return nvPkLinesDone(prep, r.out[0]);
+}
+async function nvPkLinesRead(name) {   // the probe's: read now, nothing kept
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesRead(name));   // the boards' Pikkit prices: the owner's session
+  const prep = await nvPkLinesPrep(name);
+  return prep.picked ? nvPkLinesOne(prep) : prep;
+}
+// The next players off the line for one pair of slips: the first, and those behind it of the same league and rank,
+// each of another game, n at most. So a slip is "every game's first player", then "every game's second"; with more
+// games than n, the games by start, n a slip. Never two players of one game.
+function nvPkGroup(n) {
+  const first = NV_PKL_Q.shift(), list = [first], games = new Set([first.g]);
+  for (let i = 0; i < NV_PKL_Q.length && list.length < n;) {
+    const q = NV_PKL_Q[i];
+    if (q.lg !== first.lg || q.rank !== first.rank) break;
+    if (games.has(q.g)) { i++; continue; }
+    games.add(q.g); list.push(NV_PKL_Q.splice(i, 1)[0]);
+  }
+  return list;
+}
+async function nvPkLinesRun() {
+  if (NV_PKL_RUN) return;
+  NV_PKL_RUN = true;
+  const round = { asks: NV_PK_BG_N, read: 0, priced: 0, slips: 0, at: Date.now() };
+  let batch = NV_PKL_BATCH;
+  const keep = (name, r) => {
+    const k = nvNorm(name), had = NV_PKL.get(k);
+    round.read++;
+    if (r.none) NV_PK_NONE.set(k, Date.now());
+    // a read that failed keeps the last good one for its time (an old read is still shown as no price past NV_PKL_OLD)
+    NV_PKL.set(k, r.lines ? { at: Date.now(), lines: r.lines, names: r.names || {}, note: r.note, why: r.why } : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now() }));
+    // one line a player (Max, 12-3: "why just FD and pinny????"): which books came back, or why none
+    const bks = new Set(); let n = 0;
+    for (const ls of Object.values(r.lines || {})) for (const bk of Object.values(ls)) { n++; Object.keys(bk).forEach(b => bks.add((r.names || {})[b] || b)); }
+    if (n) round.priced++;
+    console.log('[pikkit-lines] ' + name + ': ' + (n ? n + ' lines, ' + [...bks].join(' ') : 'no book prices' + (r.why ? ' (' + r.why + ')' : '')) + (r.note ? ' · ' + r.note : ''));
+  };
+  try {
+    while (NV_PKL_Q.length && nvLb().pikkit) {
+      const grp = batch > 1 ? nvPkGroup(batch) : [NV_PKL_Q.shift()], done = new Set(), names = grp.map(q => q.name);
+      try {
+        await NV_PK_ALS.run('bg', async () => {
+          const preps = [];
+          for (const name of names) { const p = await nvPkLinesPrep(name, { keep: true }); if (p.picked) preps.push(p); else { keep(name, p); done.add(name); } }
+          let together = null;
+          if (preps.length > 1) {
+            round.slips++;
+            // which players share the slips: the league, the rank, each one's game
+            console.log('[pikkit-lines] slip ' + round.slips + ': ' + grp[0].lg + ', each game\'s #' + grp[0].rank + ' player · ' + preps.map(p => { const q = grp.find(x => x.name === p.name); return q.game + ': ' + p.name; }).join(' · '));
+            together = await nvPkSlips(preps);
+            if (together.miss) {
+              // (said once: what Pikkit answered, never the session)
+              const m = together.miss;
+              console.log('[pikkit-lines] a slip of ' + preps.length + ' players was not priced whole: Pikkit answered ' + m.status + ', ' + m.lost.length + ' of ' + m.of + ' picks with no straight entry' +
+                (m.lost.length ? ' (' + m.lost.slice(0, 6).join(', ') + (m.lost.length > 6 ? ', ...' : '') + ')' : '') + '. One player a slip for the rest of this round (PIKKIT_SLIP_PLAYERS=' + NV_PKL_BATCH + ').');
+              batch = 1; together = null;
+            }
+          }
+          for (let i = 0; i < preps.length; i++) {
+            const r = together ? nvPkLinesDone(preps[i], together.out[i]) : await nvPkLinesOne(preps[i], { keep: true });
+            keep(preps[i].name, r); done.add(preps[i].name);
+          }
+        });
+      } catch (e) {
+        const why = (e.code === 401 || e.code === 429 ? '' : 'Pikkit could not be reached: ') + e.message;
+        for (const name of names) if (!done.has(name)) keep(name, { why });
+        if (e.code === 401) NV_PKL_Q.length = 0;
+      }
+      nvPkLinesSave();
+    }
+  } finally { NV_PKL_RUN = false; }
+  const asks = NV_PK_BG_N - round.asks;
+  // one line a round, to read the saving off the log (Max, 12-9: "is this something we can pull all at once from pikkit?")
+  if (round.read) console.log('[pikkit-lines] round done: ' + round.read + ' players read, ' + round.priced + ' priced, ' + asks + ' asks (' + (asks / round.read).toFixed(1) + ' a player), ' +
+    Math.round((Date.now() - round.at) / 1000) + ' s' + (NV_PKL_BATCH > 1 ? ' · slips of up to ' + NV_PKL_BATCH + ' players: ' + round.slips + ' asked' + (batch === 1 ? ', then one player a slip (see above)' : '') +
+    ' (one player a game, by rank)' : ''));
+  if (NV_PKL.size > 2000) { const cut = Date.now() - 3 * 3600 * 1000; for (const [k, v] of NV_PKL) if ((v.tried || v.at) < cut) NV_PKL.delete(k); }
+}
+// A player put in line to be read (false: read lately, or Pikkit is refusing the session). Nothing waits on a read and
+// none goes ahead of another: until 12-9 a scan's price could wait on a player and jump the line at the page's pace,
+// which is what used the budget the bets' sync needed.
+function nvPkLinesAsk(q) {   // q: one of nvPkIndex's plan
+  if (!NV_BOOK_PRICES) return false;
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesAsk(q));   // the boards' Pikkit prices: the owner's session
+  if (nvLb().down && nvLb().pikkit && nvLb().down.sid === nvLb().pikkit.sid) return false;   // refused: not asked (nor logged) till it answers again
+  const k = nvNorm(q.name), e = NV_PKL.get(k);
+  if (e && Date.now() - (e.tried || e.at) < (e.lines ? NV_PKL_TTL : 10 * 60000)) return false;   // a failed read is tried again after 10 minutes
+  if (NV_PK_NONE.has(k) && Date.now() - NV_PK_NONE.get(k) < NV_PK_NONE_H * 3600e3) return false;   // a name Pikkit's search does not have: not for hours
+  if (NV_PKL_Q.some(x => nvNorm(x.name) === k)) return false;
+  NV_PKL_Q.push(q);
+  return true;
+}
+// GET /api/nba/pikkit-lines-probe?name=Matas Buzelis: reads the player from Pikkit now and shows what each book posted
+// on his lines, the note of what was read (picks, slips, the books left out and why), or why there is nothing.
+app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the boards' Pikkit prices: the owner's session)
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const name = String(req.query.name || '').trim().slice(0, 80);
+  if (!name) return res.status(400).json({ error: 'give ?name=' });
+  try { res.json(Object.assign({ name, region: NV_PK_REGION || nvLb().pikkit.region || '' }, await nvPkLinesRead(name))); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
+// Read ahead: every 10 minutes, every player a board's prop leg is on (NBA and NFL), where the game hasn't started
+// and starts within 12 hours, is put in line in the round's order (nvPkIndex's plan: every game's most-used player, then
+// every game's second, ...); those read in the last 20 minutes are passed over. Then each NBA game the boards have a game-line slip on. A game row's "SAS @ DAL" is not a player and is not asked.
+const NV_PKL_AHEAD = 12 * 3600 * 1000;   // games starting within 12 hours (was 36: the budget goes to the games about to start)
+function nvPkLinesWarm() {
+  if (!NV_BOOK_PRICES) return;
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesWarm());   // the boards' Pikkit prices: the owner's session
+  if (!nvLb().pikkit) return;
+  if (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid) return;   // refused: nothing asked until the session answers again
+  const now = Date.now(), open = at => !(at && at <= now) && !(at && at > now + NV_PKL_AHEAD);
+  const plan = nvPkIndex().plan.filter(q => open(q.at));
+  // the NBA games the boards have a game-line slip on (a leg with a line key, its row "AWAY @ HOME"), one after another
+  const games = new Map();
+  for (const [bk, B] of NV_BOARDS) if (nvPkLeague(bk) === 'nba') for (const r of (B.rows || new Map()).values()) {
+    const m = r && open(Number(r.starts) || 0) && Array.isArray(r.legs) && r.legs.some(L => L && typeof L.lk === 'string' && L.lk) && String(r.player || '').match(/^([A-Z]{2,4}) @ ([A-Z]{2,4})$/);
+    const aw = m && LINE_KEY.code(m[1]), hm = m && LINE_KEY.code(m[2]);
+    if (aw && hm) games.set(aw + '@' + hm, Number(r.starts) || 0);
+  }
+  (async () => { for (const [g, at] of games) { const [a, h] = g.split('@'); await nvPkGameAsk(a, h, at); } })().catch(() => {});
+  let n = 0;
+  for (const q of plan) if (nvPkLinesAsk(q)) n++;
+  if (n) nvLbRun(nvLbGet('owner'), nvPkLinesRun);
+  if (n) console.log('[pikkit-lines] reading ahead: ' + n + ' players of ' + plan.length + ' on the boards (one ask each ' + (NV_PK_BG_GAP / 1000).toFixed(1) + ' s, while under ' + nvPkBgMost() + ' asks went in 5 min)');
+}
+if (NV_BOOK_PRICES) setTimeout(() => { nvPkLinesWarm(); setInterval(nvPkLinesWarm, NV_PKL_EVERY).unref(); }, Math.min(60000, NV_PKL_EVERY)).unref();
+// ---- NBA game lines through Pikkit, shown under the leg as a player's are (Max, 12-4: "We have Pikkit linked. And
+// all the PMs"). In no fair value (game_lines.price reads the exchanges alone, and no scanner asks for these). This
+// reads the game's markets on Pikkit (GET /event/odds/{event}, the game found by /events/search on a team's nickname
+// and its start), and every linked book's price on each of the most even lines of each market through its bet slip,
+// as nvPkLinesRead does a player's: the Yes side of every line in one slip, the other side in another. A book with
+// both sides is a two-way price. Keys, as game_lines.py names a line (a leg's L.lk): "tt|DAL|108.5" (Yes the Over),
+// "over||224.5" (the game total), "cover|SAS|8.5" (SAS wins by over 8.5: "SAS -8.5"; its other side "DAL +8.5"),
+// "win|SAS|0". The first half's the same with h1 in front. What each pick was read as is in the probe
+// (GET /api/nba/pikkit-game-probe?game=SAS@DAL), and a market it can't read is left out, not guessed.
+// Pikkit's words for each line and every name a book has used for each team: the one key the scans read too
+// (lineKey.js, .claude/skills/nba-sgp-fv/line_key.json).
+const LINE_KEY = require('./lineKey');
+const NV_NBA_NICK = LINE_KEY.NICK;   // code -> nickname: Pikkit's search
+const NV_PKG = new Map();   // 'AWAY@HOME' -> { at, lines: { key: { book: [q Yes, q No] } }, names, why, event, picks }
+const NV_PKG_RUN = new Map();   // 'AWAY@HOME' -> the read under way
+// kept beside the players' (pikkit_game_lines.json: each game's lines, names and when), so a redeploy doesn't wipe them
+const NV_PKG_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_game_lines.json') : null;
+try { if (NV_PKG_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKG_FILE, 'utf8')))) if (v && v.lines && Date.now() - v.at < NV_PKL_OLD) NV_PKG.set(k, v); } catch (_) { /* none kept yet */ }
+async function nvPkGameRead(away, home, starts, fresh) {   // fresh: the list of markets read now (the probe, or a kept pick not priced)
+  if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkGameRead(away, home, starts, fresh));   // the boards' Pikkit prices: the owner's session
+  const sid = nvLb().pikkit.sid, region = NV_PK_REGION || nvLb().pikkit.region || '';
+  const when = e => { for (const k of ['start_time', 'starts_at', 'commence_time', 'start', 'date', 'scheduled', 'game_time', 'start_date']) { const v = e && e[k]; const ms = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); if (Number.isFinite(ms)) return ms; } return null; };
+  const notes = [];
+  // the game's Pikkit id, kept for the day (pikkit_ids.json): a re-read does not search for it again
+  const gk = away + '@' + home, kev = NV_PK_EVENT.get(gk);
+  let event = kev && Date.now() - kev.at < 18 * 3600e3 && (!starts || !kev.starts || Math.abs(kev.starts - starts) < 6 * 3600e3) ? kev.event : null;
+  if (event) notes.push('the game\'s id kept from an earlier read');
+  for (const t of [home, away]) {
+    if (event) break;
+    const q = NV_NBA_NICK[t] || t;
+    const ev = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
+    if (ev && (ev.status === 401 || ev.status === 403)) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+    const list = ev && ev.status === 200 ? (Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results)) : null;
+    const hits = Array.isArray(list) ? list.filter(e => e && e._id) : [];
+    // the game: its start within 6 hours of Novig's and, where its answer names them, both teams
+    const both = e => { const w = JSON.stringify(e).toLowerCase(); return w.includes(NV_NBA_NICK[away]) && w.includes(NV_NBA_NICK[home]); };
+    const near = e => starts && when(e) && Math.abs(when(e) - starts) < 6 * 3600 * 1000;
+    const pick = hits.find(e => near(e) && both(e)) || hits.find(near) || null;
+    notes.push('search "' + q + '": ' + (ev ? ev.status : 'no answer') + ', ' + hits.length + ' games' + (pick ? ', took ' + pick._id : '') + (hits.length && !pick ? ' (' + nvPkShape(hits[0]).slice(0, 200) + ')' : ''));
+    if (pick) event = String(pick._id);
+  }
+  if (!event) return { why: 'Pikkit: no game found for ' + away + ' @ ' + home, notes };
+  const ko = !fresh ? NV_PKG_ODDS.get(gk) : null, usedKept = !!(ko && ko.event === event && Date.now() - ko.at < NV_PKL_ODDS_TTL);
+  const e = usedKept ? { status: 200, data: ko.data } : await nvPikkitGet('/event/odds/' + encodeURIComponent(event), null, sid);
+  if (e.status !== 200) { NV_PK_EVENT.delete(gk); return { why: 'Pikkit\'s odds on the game answered ' + e.status, event, notes }; }
+  if (!usedKept) { NV_PKG_ODDS.set(gk, { at: Date.now(), event, data: e.data }); if (!kev || kev.event !== event) NV_PK_EVENT.set(gk, { at: Date.now(), event, starts: starts || 0 }); }
+  let lostPick = false;
+  const { picks, skipped } = LINE_KEY.gamePicks(e.data, away, home);
+  notes.push(picks.length + ' game-line picks read' + (picks.length ? '' : ' (' + nvPkShape(e.data).slice(0, 300) + ')'));
+  // each line's two sides: Yes and No picks of one key (a moneyline's two teams: each the other's No)
+  const byKey = {};
+  for (const p of picks) {
+    // a moneyline is one line, the home team's: its Yes the home pick, its No the away one (game_lines.py turns it round
+    // for the away team), so no slip holds both
+    if (p.key.startsWith('win|')) { if (p.key === `win|${home}|0`) { byKey[p.key] = { y: p, n: picks.find(x => x.id === p.other) }; } continue; }
+    const k = byKey[p.key] || (byKey[p.key] = {});
+    k[p.yes ? 'y' : 'n'] = k[p.yes ? 'y' : 'n'] || p;
+  }
+  // per market (kind and team), its most even lines first by Pikkit's own two prices; NV_PKG_LINES of each
+  const groups = {};
+  for (const [k, v] of Object.entries(byKey)) {
+    if (!v.y || !v.n) continue;
+    const a = nvPkOdds(v.y.odds), b = nvPkOdds(v.n.odds), g = k.split('|').slice(0, 2).join('|');
+    (groups[g] || (groups[g] = [])).push({ k, v, gap: a > 1 && b > 1 ? Math.abs(1 / a - 1 / b) : 1 });
+  }
+  const picked = Object.values(groups).map(g => g.sort((x, y) => x.gap - y.gap).slice(0, g[0] && g[0].k.startsWith('win|') ? 1 : NV_PKG_LINES));
+  const lines = {}, names = {};
+  const deep = Math.max(0, ...picked.map(x => x.length));
+  for (let j = 0; j < deep; j++) {
+    for (const side of ['y', 'n']) {
+      const want = picked.map(g => g[j]).filter(Boolean).map(x => ({ id: x.v[side].id, k: x.k }));
+      if (!want.length) continue;
+      const ids = [...new Set(want.map(w => w.id))].sort((a, b) => a.localeCompare(b));
+      const bs = await nvPikkitPost('/betslip', { outcomes: ids.map(id => ({ outcome_id: id, selected: true })), region_code: region }, sid);
+      if (bs.status === 401 || bs.status === 403) { const er = new Error('Pikkit refused the session: connect again'); er.code = 401; throw er; }
+      const straight = bs.status === 200 && bs.data && Array.isArray(bs.data.straight) ? bs.data.straight : [];
+      if (bs.status !== 200) notes.push('bet slip answered ' + bs.status);
+      const gotIds = new Set();
+      straight.forEach((st, i) => {
+        const own = st && [st.outcome_id, st.parent_outcome_id, st.outcome && st.outcome._id, st.temp_data && st.temp_data.outcome_id].find(v => v != null && ids.includes(String(v)));
+        const w = want.find(x => x.id === String(own != null ? own : ids[i]));
+        if (!w || !Array.isArray(st.options)) return;
+        gotIds.add(w.id);
+        for (const o of st.options) {
+          const nmx = o.institution_name || o.name || (nvLb().pikkit.books || {})[o.institution_id];
+          const bk = nvPkBook(nmx), x = nvPkOdds(o.odds);
+          const moved = Array.isArray(o.adjustments) ? o.adjustments.length > 0 : !!o.adjustments;
+          if (!nmx || !bk || !bk.key || moved || o.suspended || !(x > 1)) continue;
+          const L = lines[w.k] || (lines[w.k] = {}), pair = L[bk.key] || (L[bk.key] = [null, null]);
+          pair[side === 'y' ? 0 : 1] = Math.round(10000 / x) / 10000;
+          names[bk.key] = bk.label;
+        }
+      });
+      if (bs.status !== 200 || ids.some(id => !gotIds.has(id))) lostPick = true;
+    }
+  }
+  // a kept list of markets with a pick the slip did not price: the list is read again, once
+  if (lostPick && usedKept) { NV_PKG_ODDS.delete(gk); return nvPkGameRead(away, home, starts, true); }
+  for (const k of Object.keys(lines)) {   // one side alone is no two-way price
+    for (const b of Object.keys(lines[k])) if (!(lines[k][b][0] > 0 && lines[k][b][1] > 0)) delete lines[k][b];
+    if (!Object.keys(lines[k]).length) delete lines[k];
+  }
+  // skipped: each market the key did not read as a board line, and its picks: a new wording shows up here (the probe)
+  return { lines, names, event, notes, picks: picks.map(p => p.words).slice(0, 200), skipped };
+}
+const NV_PKG_LINES = Math.max(1, Math.min(4, Number(process.env.PIKKIT_GAME_LINES) || 3));   // lines of each market asked, the most even first
+function nvPkGameAsk(away, home, starts) {
+  const k = away + '@' + home, had = NV_PKG.get(k);
+  if (!NV_BOOK_PRICES) return Promise.resolve(had || null);
+  if (had && Date.now() - (had.tried || had.at) < (had.lines ? NV_PKL_TTL : 10 * 60000)) return Promise.resolve(had);
+  if (NV_PKG_RUN.has(k)) return NV_PKG_RUN.get(k);
+  if (!nvLb().pikkit || (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid)) return Promise.resolve(had || null);
+  const run = NV_PK_ALS.run('bg', () => nvPkGameRead(away, home, starts)).catch(e => ({ why: (e.code === 401 ? '' : 'Pikkit could not be reached: ') + e.message })).then(r => {
+    NV_PKG.set(k, r.lines ? Object.assign({ at: Date.now() }, r) : Object.assign({}, had && had.lines ? had : { lines: null }, { at: had && had.lines ? had.at : Date.now(), why: r.why, tried: Date.now(), notes: r.notes }));
+    const n = Object.keys(r.lines || {}).length, bks = new Set(Object.values(r.lines || {}).flatMap(o => Object.keys(o).map(b => (r.names || {})[b] || b)));
+    console.log('[pikkit-game] ' + k + ': ' + (n ? n + ' lines, ' + [...bks].join(' ') : 'no book prices' + (r.why ? ' (' + r.why + ')' : '')) + (r.notes ? ' · ' + r.notes.join(' · ').slice(0, 400) : ''));
+    NV_PKG_RUN.delete(k);
+    if (NV_PKG.size > 200) { const cut = Date.now() - 6 * 3600 * 1000; for (const [g, v] of NV_PKG) if ((v.tried || v.at) < cut) NV_PKG.delete(g); }
+    nvPkLinesSave();
+    return NV_PKG.get(k);
+  });
+  NV_PKG_RUN.set(k, run);
+  return run;
+}
+// GET /api/nba/pikkit-game-probe?game=SAS@DAL[&starts=<ms>]: reads the game from Pikkit now: the game found, every pick
+// as read (its words => its key), each book's two-way price on the lines asked, or why there is nothing.
+app.get('/api/nba/pikkit-game-probe', async (req, res) => {
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the boards' Pikkit prices: the owner's session)
+  if (!nvLb().pikkit) return res.status(409).json({ error: 'Pikkit is not connected' });
+  const [away, home] = String(req.query.game || '').split('@').map(x => LINE_KEY.code(x.trim()));
+  if (!away || !home) return res.status(400).json({ error: 'give ?game=AWAY@HOME as NBA codes (SAS@DAL)' });
+  // its start, from the boards' row of the game where there is one (Pikkit's search lists the teams' next games)
+  let starts = Number(req.query.starts) || 0;
+  if (!starts) for (const B of NV_BOARDS.values()) for (const r of (B.rows || new Map()).values()) if (!starts && r && r.player === away + ' @ ' + home && r.starts > Date.now()) starts = Number(r.starts);
+  try { res.json(Object.assign({ game: away + ' @ ' + home, starts, region: NV_PK_REGION || nvLb().pikkit.region || '' }, await nvPkGameRead(away, home, starts, true))); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
 app.post('/api/nba/novig-requote', (req, res) => {
   if (!nvBetsAuth(req, res)) return;
   const { league, wide, key } = req.body || {};

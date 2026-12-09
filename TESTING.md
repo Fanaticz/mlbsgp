@@ -218,3 +218,12 @@ python -m py_compile scripts/*.py .claude/skills/*/*.py
 Polymarket, the other exchanges' books taken off their live feeds (made up here), and nothing changed with no feed.
 
 `node scripts/fv_books_check.js` ends `fv_books_check: 7 checks · PASS`: the logos of the books a leg's fair value came from.
+
+`node scripts/book_prices_check.js` ends `BOOK PRICES CHECKS PASS` (about a minute; a real server, a stand-in Pikkit):
+the other books' prices under a leg are shown and never used. With made-up book prices for a prop, a teammate's
+prop, a game line and a moneyline, every row a board tab and Compare serve is the row served with none, to the
+byte, the note (`L.sharp`) aside; `BOOK_PRICES=0` gives no note. The page line says "other books (not in fair)";
+`fvb` lists no sportsbook; no scanner file can read a sportsbook's price. The read-ahead stops at a third of
+Pikkit's budget and a bets' sync still runs. A player's second read is 2 asks where the first was 4; with
+`PIKKIT_SLIP_PLAYERS=3` each slip is every game's first player, then every game's second, and a slip Pikkit does not
+price whole falls back to one player a slip.

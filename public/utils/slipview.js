@@ -2,7 +2,7 @@
 // play, a stale price, the age column), the leg list, the other venues and the ticket of the slip picked (Max, 12-8:
 // "Redesign the Novig tab", then "All 4 tabs please ... consistency is key"). Only what no page owns is here; each page
 // passes in its own links, buttons and numbers. Plain script, after utils/fmt.js (esc, am, amx, pct, ago, STALE_MS),
-// utils/legtext.js. Its look is utils/slipview.css.
+// utils/legtext.js and utils/legbooks.js. Its look is utils/slipview.css.
 
 // A play: priced, at fair or better, and at Min EV or better (Max, 12-8: "Green pill only on playable slips").
 const isPlayable = (c, minev) => !!c && c.ev >= 0 && c.ev * 100 >= (Number(minev) || 0);
@@ -65,7 +65,10 @@ function belowLine(low, shown) {
 
 // The legs, one line each: the leg and its fair value, labelled ("fair -111": Max, 12-8). The fair value's own sources (Novig, Kalshi, Polymarket;
 // Pinnacle on soccer) are logos after it (L.fvb, server.js nvLegBooks; Max, 12-9: "Can we add to site where FV is
-// coming from. What exchanges ... with their logos like we do for the other books fair value?").
+// coming from. What exchanges ... with their logos like we do for the other books fair value?"). Under it, on a line of
+// its own, the other books' prices on the leg (utils/legbooks.js: "other books (not in fair)" and each book's no-vig
+// price), for reference: they are not in the fair value (Max, 12-9: "i liked showing the FVs from the other books. i
+// just dont know if i want them used").
 // o: { name(L), the leg's words; fair(L), the html of its number in place of "fair -111" (My bets: its fair when bet →
 // now) }.
 const FVB_NAME = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", pinnacle: "Pinnacle" };
@@ -85,7 +88,8 @@ function legList(legs, o) {
     // (a leg's "Pinnacle +144, Novig's book says +158" line is not drawn since 12-9: Max, "Don't care about that.
     // Just put FV and pinny logo". The logos after the fair value say where it came from.)
     const how = L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "";
-    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span></div>`;
+    const bk = window.legBooks ? window.legBooks(L, { bare: true }) : "";
+    return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span></div>`;
   }).join("");
   return rows ? `<div class="tlegs">${rows}</div>` : "";
 }

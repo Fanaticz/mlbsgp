@@ -1,0 +1,58 @@
+// The other books' prices on a leg, shown under it on every book tab, Compare and My bets (Max, 12-3: "add these FVs
+// from books to the compare tab"; 12-9: "i liked showing the FVs from the other books. i just dont know if i want them
+// used"). For reference only: they are NOT in the leg's fair value, which is the exchanges' alone (the logos after
+// "fair": utils/slipview.js fvBooks). Until 12-9 they were blended into it; that is gone, and this line says so.
+// The server writes the note on the row it sends a page (server.js nvLegNotes, from Pikkit's read-ahead):
+//   L.sharp = { bk, bu: the books' average fair Over / Under, fv: { fd: [Over, Under] fair, ... },
+//               books: { fd: [Over, Under] American as posted }, nm: { fd: "FD" }, at: when read (ms) }
+//   or, where no book posts the leg's own number, { near: { fd: { line, fv: [Over, Under] } }, nm, at }: each book's
+//   nearest line within 3.
+// legBooks(L) is the line: "other books (not in fair)" then each book's logo (utils/booklogos.js; its short name
+// where there is no logo) and its own no-vig price on the leg's side; hover: the average, each posted price, how old
+// the read is. "" where the leg has no note (L.sharp true or false is soccer's own mark, not a note). o.bare: no
+// "· " before it. Needs booklogos.js first.
+(function () {
+  var SHORT = { pin: "Pinny", fd: "FD" };   // a note with no names (nm)
+  var MOST = 8;   // books drawn on the line; the rest are counted ("+2") and named in the hover
+  var LABEL = 'other books <span class="lgno">(not in fair)</span>';
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
+  var amOf = function (q) { return q > 0 && q < 1 ? (q >= 0.5 ? Math.round(-100 * q / (1 - q)) : Math.round(100 * (1 - q) / q)) : null; };
+  var amTxt = function (v) { return v == null ? "" : (v > 0 ? "+" : "−") + Math.abs(v); };
+  window.legBooks = function (L, o) {
+    var s = L && L.sharp; if (!s || typeof s !== "object") return "";
+    o = o || {};
+    var dot = o.bare ? "" : "· ";
+    var i = (L.side || (L.yes === false || L.sell ? "under" : "over")) === "under" ? 1 : 0;   // the leg's side, as server.js nvLegSide
+    var nm = function (b) { return (s.nm && s.nm[b]) || SHORT[b] || b; };
+    var rank = function (b) { return b === "pin" ? -2 : b === "fd" ? -1 : 0; };
+    // Pinny and FD first, then the rest as they came
+    var order = function (x) { return Object.keys(x || {}).sort(function (a, b) { return rank(a) - rank(b); }); };
+    var mark = function (b) { return (window.bookLogo && window.bookLogo(b, "lgbki")) || esc(nm(b)); };
+    var mins = s.at > 0 ? Math.max(0, Math.round((Date.now() - s.at) / 60000)) : null;
+    var age = mins == null ? "" : " Read from Pikkit " + (mins < 1 ? "under a minute" : mins + " min") + " ago.";
+    var NOT = "For reference only: these are not part of the leg's fair value, which is the exchanges' alone.";
+    // a line as the slip says it (Max, 12-3: "instead of showing 20.5, show 21+"): Over 20.5 is 21+, Under 20.5 is ≤20;
+    // a whole number stays o20 / u20 (a push there)
+    var lineTxt = function (ln) { ln = Number(ln); return ln % 1 === 0.5 ? (i ? "≤" + (ln - 0.5) : (ln + 0.5) + "+") : (i ? "u" : "o") + ln; };
+    if (s.fv) {
+      var bks = order(s.fv).filter(function (b) { return s.fv[b] && amOf(s.fv[b][i]) != null; });
+      if (!bks.length) return "";
+      var avg = i ? s.bu : s.bk;
+      var each = bks.map(function (b) { return nm(b) + " " + amTxt(amOf(s.fv[b][i])) + (s.books && s.books[b] ? " (posted " + amTxt(s.books[b][i]) + ")" : ""); }).join(", ");
+      var tip = "Other books' prices on this line, each with its vig out: " + each + "." + (avg > 0 && avg < 1 && bks.length > 1 ? " Their average " + amTxt(amOf(avg)) + "." : "") + " " + NOT + age;
+      var shown = bks.slice(0, MOST).map(function (b) { return '<span class="lgbk">' + mark(b) + " " + esc(amTxt(amOf(s.fv[b][i]))) + "</span>"; }).join(" ");
+      return ' <small class="lgsh" title="' + esc(tip) + '">' + dot + LABEL + " " + shown + (bks.length > MOST ? " +" + (bks.length - MOST) : "") + "</small>";
+    }
+    if (s.near) {
+      // no book on the leg's own number: each book's nearest line, the books of one line together and averaged
+      var by = {};
+      order(s.near).forEach(function (b) { var n = s.near[b]; if (n && n.fv && amOf(n.fv[i]) != null) (by[n.line] = by[n.line] || []).push(b); });
+      var ls = Object.keys(by).sort(function (a, b) { return Math.abs(a - L.line) - Math.abs(b - L.line) || a - b; }).slice(0, 2);
+      var t = ls.map(function (ln) { var bs = by[ln], q = bs.reduce(function (a, b) { return a + s.near[b].fv[i]; }, 0) / bs.length;
+        return '<span class="lgbk">' + esc(lineTxt(ln)) + " " + esc(amTxt(amOf(q))) + " " + bs.map(mark).join("") + "</span>"; }).join(" · ");
+      var all = order(s.near).filter(function (b) { return s.near[b] && s.near[b].fv; }).map(function (b) { return nm(b) + " " + lineTxt(s.near[b].line) + " " + amTxt(amOf(s.near[b].fv[i])); }).join(", ");
+      return t ? ' <small class="lgsh near" title="' + esc("No other book posts this leg's own line. Their nearest lines, vig out: " + all + ". Another line is another price. " + NOT + age) + '">' + dot + LABEL + " " + t + "</small>" : "";
+    }
+    return "";
+  };
+})();

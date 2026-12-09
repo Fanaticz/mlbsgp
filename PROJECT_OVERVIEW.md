@@ -70,7 +70,7 @@ Bet history, Paper and the Kalshi group page where they show the same thing:
 - `fmt.js`: the small formatters and rules both pages used to copy (`pct`, `usd`, `ago`, `legKey`, `fairP`, `STALE_MS`,
   `hiddenSlips` and the rest).
 - `theme.css`: the nine colours (Compare's). `bar.css`: the Min EV box, a page header, the toolbar and the outline button.
-- `booklogos.js`, `legtext.js`, `kalshialt.js`: the book logos and a leg's text.
+- `booklogos.js`, `legbooks.js`, `legtext.js`, `kalshialt.js`: the book logos, the other books' prices under a leg (shown only, never in its fair value) and a leg's text.
 - A look or behaviour change goes to every tab.
 
 **What a slip row does on every book tab and Compare** (12-8): a slip at Min EV or better is a play (a green pill); the
@@ -148,7 +148,7 @@ The four scanners share one set of slip builders and one table of rules:
   weighed by its size over its width; a thin book is held inside the others; a book that does not list the line is
   not counted.
 - No sportsbook and no Pinnacle outside soccer (Max, 12-9: "Only FV we use pinny for is soccer"). The blend
-  of sportsbooks' prices from Pikkit and Pinnacle (`sharp.py`, `SHARP_BLEND`) was taken out 12-9. FanDuel's one-way price still caps
+  of sportsbooks' prices from Pikkit and Pinnacle (`sharp.py`, `SHARP_BLEND`) was taken out 12-9. The books' prices are still shown under a leg, for reference (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used"): the server reads them through Pikkit, last in its budget, and writes them on the row a page gets (`server.js nvLegNotes`; `BOOK_PRICES=0` turns it off); no scanner reads them. FanDuel's one-way price still caps
   a shifted leg on Novig's 10+ / 10+ double-doubles (`scan.shifted`; the Ladder boards were taken out 12-9).
 - ProphetX legs also use ProphetX's own best offers both ways.
 - Soccer legs are priced off Pinnacle.

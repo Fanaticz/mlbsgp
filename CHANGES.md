@@ -1,5 +1,121 @@
 # Changes
 
+## 2026-12-09 session (the other books' prices shown under a leg again, never used; fewer Pikkit asks)
+
+(Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used". Then, of the
+read-ahead's cost: "is this something we can pull all at once from pikkit?", and of the two ideas below, "yes, do
+both"; "you'll have to do different games so it doesnt pull back a SGP odds (i think)"; "i think you could ask for,
+example, all starting PGs, then all starting SGs, etc, for nba. i'm sure we can think of a systematic way to ask vs
+just random".)
+
+The line under a leg with the sportsbooks' prices is back on every book tab, Compare and My bets. The books are not
+in any fair value. Every fair value, EV and stake is what it was before this change.
+
+How it is kept show-only. The blend taken out earlier today (26b550d) read the books inside the scanners
+(`sharp.py`). None of that is back: no file under `.claude/skills/` changed, `sharp.py` and `nfl_shift.py` stay
+deleted, and the server's two internal routes a scanner asked (`/api/internal/pikkit-lines`, `-game-lines`) and
+their key (`SHARP_PK_URL`, `SHARP_PK_KEY`) stay out. There is no `SHARP_BLEND` and no blend code. The server reads
+the books and writes them on the copy of a row it sends a page, so a scanner has no way to see them.
+
+Server (`server.js`):
+- `nvLegNotes(league, row)`, called in `nvServe` after `nvLegBooks`: for each leg of an NBA or NFL board, the note
+  `L.sharp = { bk, bu, fv: { book: [Over, Under] fair }, books: { book: [Over, Under] as posted }, nm, at }`, or
+  `{ near, nm, at }` (each book's nearest line within 3) where no book posts the leg's own line. `nvLegNote` finds a
+  prop's player with `legFair.js legPlayer` (a teammate named by his last name: `nvPkMateName`), a game line by its
+  key `L.lk` (the away team's moneyline is the home line's No). `nvDevigWorst` is `sgp.devig_worst` in JS, for the
+  display only. A leg's `sharp: true / false` (soccer, priced off Pinnacle or not) is left alone. A dict note on a
+  row saved before today (the old blend's) is taken off the copy. A stored row and the row a Bet is sent never
+  carry a note. `fvb` (`nvLegBooks`) is unchanged and lists the exchanges only.
+- The read-ahead is back from 26b550d, cut down: `nvPkLinesWarm`, `nvPkLinesRun`, `nvPkLinesAsk`, `nvPkGameRead`,
+  `nvPkGameAsk`, `nvPkBook`, the two probes (`/api/nba/pikkit-lines-probe`, `-game-probe`). Not back: the "urgent"
+  read (`NV_PKL_URG`, a scan's price waiting on a player at the page's pace), Compare's copy of a note from another
+  book's row (the note is written at serving now). A game row's "SAS @ DAL" is no longer asked of Pikkit as a
+  player. NBA games are read for every board with a game-line slip, not only `nbateam`. A game's lines are kept in
+  `pikkit_game_lines.json` beside `pikkit_lines.json`.
+- Pikkit's budget (`nvPkPace`). The bets' sync keeps first call: it may use all of the budget and goes ahead of
+  everything. The read-ahead (`'bg'`) is last and takes less than it did: it asks only while under a third of the
+  budget has gone in the last 5 minutes by anyone (`nvPkBgMost`: 20 of 60; it was half, 30), never while a bets'
+  sync is running in any book (`nvPkSyncing`) or a page's ask waits, one ask each `PIKKIT_BG_GAP_MS`. Nothing waits
+  on it. A page's ask (the Sportsbooks button, a probe) is as it was: the budget less the sync's room.
+- `BOOK_PRICES=0` turns the read-ahead and the notes off (on unless 0). `PIKKIT_SHARP_LINES`, `PIKKIT_GAME_LINES`
+  and `PIKKIT_BG_GAP_MS` work as before. New: `PIKKIT_AHEAD_MIN` (10, how often it goes round) and
+  `PIKKIT_LINES_TTL_MIN` (20, when a player is read again).
+
+Fewer asks a player (a read was about 4: `/search`, `/player/odds/{id}`, two bet slips):
+- A player's Pikkit id was kept 12 hours in memory; it is now in `pikkit_ids.json` too (`nvPkIdsSave`), so a
+  redeploy does not search every player again. A game's event id is kept there for the day (`NV_PK_EVENT`).
+- His list of markets is kept an hour in memory for the read-ahead (`NV_PKL_ODDS`, `nvPkLinesPrep`; a game's:
+  `NV_PKG_ODDS`). A pick's id is the market's own; the prices are the slip's and are read every time. An hour because
+  a book that moves his main line to a new number makes a new pick the kept list does not have (the leg then shows
+  the nearest line until the list is read again). A kept pick the slip does not price has the list read again at
+  once (`nvPkLinesOne`). So a re-read inside the hour is the two slips: 2 asks, not 4.
+- A name Pikkit's search does not have is not searched again for 6 hours (`NV_PK_NONE`; it was every 10 minutes).
+- Each round logs one line: `[pikkit-lines] round done: N players read, N priced, N asks (x a player), N s`.
+
+One slip across players (`PIKKIT_SLIP_PLAYERS`, default 1: one player a slip, as it was):
+- Above 1, that many players' Overs go in one slip and their Unders in another (`nvPkSlips`). Never both sides of a
+  line in a slip. A pick's price is read from its own `straight` entry only, never a parlay's or an SGP's.
+- Which players share a slip (`nvPkIndex`'s plan, `nvPkGroup`): each game's players are ranked, the one on the most
+  board slips first, then by name. A slip is every game's first player, the next every game's second, and so on:
+  one player a game, one league a slip, the games by their start where there are more than the setting. No slip
+  holds two players of one game, and the same boards give the same slips in the same order. The log names each
+  slip: `[pikkit-lines] slip 1: nba, each game's #1 player · BOS: ... · DET: ...`.
+- Different games is a caution, not something seen to fail: one player's several stats (one game) already shared a
+  slip and were read from `straight`.
+- Where an answer has no `straight` entry for a pick, or Pikkit refuses the slip, the round goes on with one player
+  a slip and the log says once what Pikkit answered (the status and the picks, never the session).
+- To try it live: set `PIKKIT_SLIP_PLAYERS=4` on Railway. Good: `round done: ... · slips of up to 4 players: N asked
+  (one player a game, by rank)` with asks a player near 0.5 to 1.5, and no `was not priced whole` line. Not working:
+  a line `a slip of 4 players was not priced whole: Pikkit answered ...`; set it back to 1.
+
+Pages:
+- `public/utils/legbooks.js` is back, rewritten: `legBooks(L)` draws "other books (not in fair)" and each book's
+  logo (its short name where it has none) with its own no-vig price on the leg's side; the hover says they are for
+  reference and not part of the fair value, each posted price, the average, and how old the read is. The old words
+  about a blend, "priced at the lower of the two", the ⚠ and "books disagree" are not back (`booksApart`, `LEG_WHY`,
+  `.wtag`, `.lgwhy` stay out).
+- `public/utils/slipview.js legList` draws it on a line of its own under the leg (`.tlb`, `slipview.css`). The
+  script tag is on `nba_scan.html` (all four book tabs), `best.html` and `open_bets.html`.
+
+Docs: `CLAUDE.md` (fair-value paragraph, map, switches, checks), `TESTING.md`, `PROJECT_OVERVIEW.md`.
+
+Left out on purpose: `sharp.py`'s own reads of Pinnacle's and FanDuel's feeds (Pikkit lists both books; a scanner
+reading them was how they got into a price), `nfl_shift.py` (the display does not need it), the Ladder boards, the
+leg `books` text. Not touched: FanDuel's cap on double-doubles, tennis, `--price`.
+
+**Checked**
+- `git status -- .claude/skills`: no scanner file changed. `python3 scripts/builders_snapshot_check.py`: no
+  difference, nothing to update (the golden file has no note: notes are written at serving).
+- New `node scripts/book_prices_check.js` (BOOK PRICES CHECKS PASS): with made-up book prices for a prop, a
+  teammate's prop, a game line and a moneyline, every row a board tab and Compare serve is the row served with none,
+  to the byte, the note aside (and each leg's p, fair, width, src, fvb and each slip's j, fair, ev, qk, wager by
+  name); `BOOK_PRICES=0` gives no note; the note's numbers against `sgp.devig_worst`; an Under, a No and the away
+  moneyline the right way round; no NBA books on an NHL "points"; soccer's mark kept; the page line drawn, worded
+  "other books (not in fair)", no blend wording; `fvb` lists no sportsbook; no scanner file names the books' routes;
+  the read-ahead stops at 20 asks of 60, asks nothing with 20 gone or with `BOOK_PRICES=0`, and a sync runs and
+  keeps its bet in each case; a second read is 2 asks a player where the first was 4; a missing name is not searched
+  again; a kept pick no longer priced has the list read again; after a restart no player is searched for;
+  `PIKKIT_SLIP_PLAYERS=3`: the slips are every game's first players, then every game's second, the same twice
+  running, 18 asks where one a slip took 26 and 4 the next round; picks left out of `straight` and a refused slip
+  both fall back, say so once, and every player is still priced.
+- `scripts/pikkit_sync_check.js`: the assertion 26b550d took out is back ("a line read past 45 is refused, nothing
+  asked").
+- Every `scripts/*_check.py`, `*_check.js` and `*_e2e.js` (but `tennis_model_check.py`, `nba_nested_check.py`),
+  `nba_builds.py --check`, `python -m py_compile scripts/*.py .claude/skills/*/*.py`, `node --check server.js`,
+  `scope_check.py`: all 70 scripts and the 3 others ended 0 with their PASS line; none failed.
+
+**Not checked**
+- Anything against live Pikkit: no session here. The stand-in answers in the shapes the old read parsed.
+- Whether Pikkit prices several players' picks "straight" in one slip, and how many picks a slip holds
+  (`PIKKIT_SLIP_PLAYERS` above 1). That is why the default is 1.
+- Whether a pick's outcome id really stays the same for an hour. If not, the fallback (read the list again) costs
+  asks; the round's line would show asks a player near 5.
+- A game's kept event id and list of markets (`nvPkGameRead`): the stand-in has no game, so only the players' path
+  ran. The game probes and `lineKey.gamePicks` are as they were before 26b550d.
+- The page in a browser: the line was drawn in a vm (`legList`), not looked at on a phone.
+- My bets: the line is drawn where a bet's saved legs carry a note (bets made before today do). A new bet's legs
+  are not given a note there; the ledger is not passed through `nvLegNotes`.
+
 ## 2026-12-09 session (cleanup 6: the sportsbooks' blend is taken out)
 
 (Max, 12-9: "Only FV we use pinny for is soccer"; of the cleanup list items 5, 6 and 7: "Do 5 6 and 7 as well". This is item 6.)

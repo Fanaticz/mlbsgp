@@ -27,7 +27,14 @@
 .tleg .tln small { display:block; font-weight:400; color:var(--muted); font-size:11.5px; }
 .tleg .tlf { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .tleg .tlf b { font-weight:700; }
-.tleg small.lbl { color:var(--muted); font-size:12.5px; }
+.tleg small.lbl, .tleg .lgsh { color:var(--muted); font-size:12.5px; }
+/* the other books' prices on the leg, a line of its own under it (utils/legbooks.js): for reference, not in the fair value */
+.tleg .tlb { grid-column:1 / -1; text-align:right; font-variant-numeric:tabular-nums; line-height:1.7; }
+.tleg .tlb:empty { display:none; }
+.tleg .lgsh { font-size:12.5px; }
+.tleg .lgsh .lgbk { white-space:nowrap; margin-left:6px; }
+.tleg .lgsh .lgno { opacity:.75; }
+.tleg .lgsh.near { opacity:.85; }
 .tleg img.lgbki { width:15px; height:15px; border-radius:3px; vertical-align:-3px; margin-left:3px; }
 .vens { border:1px solid var(--line); border-radius:9px; overflow:hidden; }
 .vn { display:grid; grid-template-columns:116px minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px 12px; min-height:42px; background:var(--row); font-variant-numeric:tabular-nums; }
@@ -54,7 +61,7 @@
 .vn button[disabled], .pkbox .pkt button[disabled] { opacity:.55; cursor:default; }
 @media (max-width:760px) {
   .tleg { padding:7px 9px; font-size:12px; }
-  .tleg small.lbl { font-size:11px; }
+  .tleg .lgsh, .tleg small.lbl { font-size:11px; }
   .vn { grid-template-columns:100px minmax(0,1fr) auto; padding:6px 9px; min-height:36px; font-size:12px; }
   .vn.vone { grid-template-columns:minmax(0,1fr) auto; }
   .vn button, .pkbox .pkt button { height:28px; padding:0 10px; font-size:11.5px; }
