@@ -6059,20 +6059,24 @@ app.get('/api/nba/pikkit-lines-probe', async (req, res) => {
   catch (e) { res.status(502).json({ error: e.message }); }
 });
 // Read ahead: every 10 minutes, every player a board's prop leg is on (NBA and NFL), where the game hasn't started
-// and starts within 12 hours, is put in line in the round's order (nvPkIndex's plan: every game's most-used player, then
+// and is in the league's window (pkWindow.js: tonight's games, else the next day's; the NFL's week), is put in line in the round's order (nvPkIndex's plan: every game's most-used player, then
 // every game's second, ...); those read in the last 20 minutes are passed over. Then each NBA game the boards have a game-line slip on. A game row's "SAS @ DAL" is not a player and is not asked.
-const NV_PKL_AHEAD = 12 * 3600 * 1000;   // games starting within 12 hours (was 36: the budget goes to the games about to start)
+const PK_WINDOW = require('./pkWindow');   // which games are read, a league: tonight's, else the next day's; the NFL's week
 function nvPkLinesWarm() {
   if (!NV_BOOK_PRICES) return;
   if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkLinesWarm());   // the boards' Pikkit prices: the owner's session
   if (!nvLb().pikkit) return;
   if (nvLb().down && nvLb().down.sid === nvLb().pikkit.sid) return;   // refused: nothing asked until the session answers again
-  const now = Date.now(), open = at => !(at && at <= now) && !(at && at > now + NV_PKL_AHEAD);
-  const plan = nvPkIndex().plan.filter(q => open(q.at));
+  const now = Date.now(), all = nvPkIndex().plan, ends = new Map();
+  const end = lg => { if (!ends.has(lg)) ends.set(lg, PK_WINDOW.until(lg, all.filter(q => q.lg === lg).map(q => q.at).concat(lg === 'nba' ? nbaStarts : []), now)); return ends.get(lg); };
+  const nbaStarts = [];
+  for (const [bk, B] of NV_BOARDS) if (nvPkLeague(bk) === 'nba') for (const r of (B.rows || new Map()).values()) if (r && Number(r.starts) > now) nbaStarts.push(Number(r.starts));
+  const open = (at, lg) => !(at && at <= now) && !(at && at > end(lg));
+  const plan = all.filter(q => open(q.at, q.lg));
   // the NBA games the boards have a game-line slip on (a leg with a line key, its row "AWAY @ HOME"), one after another
   const games = new Map();
   for (const [bk, B] of NV_BOARDS) if (nvPkLeague(bk) === 'nba') for (const r of (B.rows || new Map()).values()) {
-    const m = r && open(Number(r.starts) || 0) && Array.isArray(r.legs) && r.legs.some(L => L && typeof L.lk === 'string' && L.lk) && String(r.player || '').match(/^([A-Z]{2,4}) @ ([A-Z]{2,4})$/);
+    const m = r && open(Number(r.starts) || 0, 'nba') && Array.isArray(r.legs) && r.legs.some(L => L && typeof L.lk === 'string' && L.lk) && String(r.player || '').match(/^([A-Z]{2,4}) @ ([A-Z]{2,4})$/);
     const aw = m && LINE_KEY.code(m[1]), hm = m && LINE_KEY.code(m[2]);
     if (aw && hm) games.set(aw + '@' + hm, Number(r.starts) || 0);
   }

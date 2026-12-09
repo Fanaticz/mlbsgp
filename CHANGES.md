@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-09 session (the other books' prices: read for the next day's games when there are none tonight; the NFL's week)
+
+(Max, 12-9, NYK @ CHA on Thursday with no line under its legs, on a day with no NBA: "no pikkit lines. game is tomorrow
+but no NBA is today. make a rule for NBA, if not games, look at next day. same for nfl. NFL can look for a week out.
+but if its on like monday, don't look at the next weeks games (thursday).")
+
+The read-ahead of Pikkit's books only read games starting within 12 hours, so a day with no games read nothing.
+
+- `pkWindow.js` (new), `until(lg, starts, now)`: the latest start read for a league.
+  - NBA, and any other league: the games within 12 hours. With none, the next day that has games: every game within
+    12 hours of the soonest one, up to 4 days out.
+  - NFL: this week's games, Thursday's to Monday night's. The week ends the first Tuesday 10:00 UTC after the soonest
+    game; nothing over 7 days out. On a Monday that leaves next Thursday's game out.
+- `server.js nvPkLinesWarm`: players and NBA games are put in line by that window, a league at a time
+  (`NV_PKL_AHEAD` is gone). The order of asking and the read-ahead's third of Pikkit's budget are as they were.
+
+An NFL week is many players at a third of the budget, so the far games fill in slowly; the round goes every game's
+most-used player first.
+
+**Checked:** `node scripts/pk_window_check.js` (new, 10: a Wednesday with no NBA reads Thursday's games and not
+Friday's; a game tonight keeps the 12 hours; the NFL on a Tuesday, Sunday and Monday, and the Tuesday after),
+`book_prices_check.js`, `pikkit_sync_check.js`, `node --check server.js`: PASS.
+**Not checked:** a live Pikkit session; whether Pikkit lists books' prices on a game a day or more out.
+
 ## 2026-12-09 session (FanDuel's cap on a moved leg is taken out)
 
 (Max, 12-9, asked "FanDuel's cap on NBA double-doubles and triple-doubles: keep or remove?": "remove")

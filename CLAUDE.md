@@ -97,7 +97,8 @@ Feature switches are environment variables. With one unset, its feature is off a
   pages; on unless 0). The read-ahead is last in Pikkit's line: it asks only while under a third of the budget (20 of
   `PIKKIT_MAX_5MIN`'s 60) has gone in 5 minutes, never while a bets' sync runs. `PIKKIT_SHARP_LINES` (2) and
   `PIKKIT_GAME_LINES` (3): the lines of a stat or a game market asked; `PIKKIT_BG_GAP_MS` (3000): its spacing;
-  `PIKKIT_AHEAD_MIN` (10): how often it goes round; `PIKKIT_LINES_TTL_MIN` (20): when a player is read again.
+  `PIKKIT_AHEAD_MIN` (10): how often it goes round; which games it reads is `pkWindow.js` (tonight's, else the next
+  day's; the NFL's week to Monday night: `node scripts/pk_window_check.js`); `PIKKIT_LINES_TTL_MIN` (20): when a player is read again.
   `PIKKIT_SLIP_PLAYERS` (1): above 1, that many players' picks in one bet slip, one player a game (not yet tried
   against Pikkit: it falls back to one player a slip and says so in the log).
 - `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,

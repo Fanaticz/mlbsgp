@@ -227,3 +227,6 @@ byte, the note (`L.sharp`) aside; `BOOK_PRICES=0` gives no note. The page line s
 Pikkit's budget and a bets' sync still runs. A player's second read is 2 asks where the first was 4; with
 `PIKKIT_SLIP_PLAYERS=3` each slip is every game's first player, then every game's second, and a slip Pikkit does not
 price whole falls back to one player a slip.
+
+# Which games the other books' prices are read ahead for (pkWindow.js): tonight's, else the next day's; the NFL's week.
+node scripts/pk_window_check.js        # pk_window_check: 10 checks · PASS
