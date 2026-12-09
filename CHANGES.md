@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-12-09 session (shorter game lines: TT for a team total, o3.5 / u3.5 for a total)
+
+(Max, 12-9, Compare's NHL TOR @ DAL card, "DAL Stars team total Over 3.5 · TOR Maple Leafs team total Under 3.5":
+"clean up some of the names. TT for "team total", o3.5 for over 3.5, etc")
+
+- `public/utils/legtext.js part()`: a team total reads "DAL TT o3.5" ("DAL team total Over 3.5"), and a game total
+  "o6.5" / "u224.5" ("Over 6.5", Novig's "KC @ LAR 1H Over 44.5" reads "o44.5 1H"; a 1Q total too). A player's prop
+  keeps its own short style ("21+ CMP", "U20.5 CMP"). `rank()` still puts these lines after the props.
+- `public/utils/fmt.js TEAM_AT`: the team in full before "TT" too, so the card reads "DAL Stars TT o3.5".
+- Every tab gets it: Compare, the book tabs, My bets, Bet history and Paper all write a leg through `legText`. Only
+  what is shown changes; a row's own label, which bets and flags are matched on, stays as the scanner wrote it (both
+  sides of a match go through `legText`, as before).
+
+Checked: `legText` on "DAL team total Over 3.5 · TOR team total Under 3.5" (→ "DAL TT o3.5 · TOR TT u3.5"), "DAL team
+total Over 2.5 · Over 6.5", "KC @ LAR 1H Over 44.5 · Mahomes over 20.5 completions" (→ "Mahomes 21+ CMP · o44.5 1H");
+`node scripts/compare_unders_check.js`, `flag_carry_check.js`, `tab_line_cards_check.js`, `nfl_compare_e2e.js`,
+`soccer_compare_e2e.js`, `leg_fair_e2e.js`: all PASS. Not checked: the live page with real slips (no screenshot taken).
+
 ## 2026-12-09 session (the other books' prices: read for the next day's games when there are none tonight; the NFL's week)
 
 (Max, 12-9, NYK @ CHA on Thursday with no line under its legs, on a day with no NBA: "no pikkit lines. game is tomorrow

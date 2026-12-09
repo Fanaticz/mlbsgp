@@ -5,7 +5,8 @@
 //   an Under    U20.5 CMP        (Kalshi's "under 21 completions", a bet's "under 20.5 completions")
 //   a TD        1+ TD / U0.5 TD  ("anytime touchdown" / "no touchdown")
 //   a moneyline NYK ML           ("NYK moneyline"; Max, 12-9)
-//   a total     Over 44.5 1H     (Novig's "KC @ LAR 1H Over 44.5", Kalshi's "Over 44.5 1H")
+//   a total     o44.5 1H         (Novig's "KC @ LAR 1H Over 44.5", Kalshi's "Over 44.5 1H")
+//   a team total DAL TT o3.5     ("DAL team total Over 3.5"; Max, 12-9: "TT for "team total", o3.5 for over 3.5")
 // Only what is shown: a row's own label, which bets and Kalshi's holdings are matched by, stays as the scanner wrote it.
 // legText(s) is the text shown for s (a label "a · b", or one leg's text); needs nothing else on the page.
 (function () {
@@ -32,7 +33,9 @@
     t = String(t).trim()
       // a game's total: Novig's "KC @ LAR 1H Over 44.5" reads as Kalshi's "Over 44.5 1H"
       .replace(/^[A-Z]{2,4} @ [A-Z]{2,4}( 1H)? (Over|Under) (\d+(?:\.\d+)?)$/, function (m, h, s, n) { return s + " " + n + (h || ""); })
-      .replace(/^(over|under) (\d+(?:\.\d+)?)( 1H)?$/i, function (m, s, n, h) { return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() + " " + n + (h || ""); })
+      .replace(/^(over|under) (\d+(?:\.\d+)?)( 1[HQ])?$/i, function (m, s, n, h) { return s.charAt(0).toLowerCase() + n + (h || ""); })
+      .replace(/\bteam total (over|under) (\d+(?:\.\d+)?)/gi, function (m, s, n) { return "TT " + s.charAt(0).toLowerCase() + n; })
+      .replace(/\bteam total\b/gi, "TT")
       .replace(/\bPTS\+REB\+AST\b/g, "PRA")
       .replace(/\bmoneyline\b/gi, "ML")   // (Max, 12-9: "ML = moneyline")
       .replace(/\banytime touchdown\b/gi, "1+ TD").replace(/\bno touchdown\b/gi, "U0.5 TD")
@@ -54,7 +57,7 @@
     "SV", "G", "SOG", "PTS", "REB", "AST", "3PM", "PRA", "PTS+REB", "PTS+AST", "REB+AST", "STL", "BLK", "STL+BLK", "Double-double", "No double-double"];
   var NAME = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ /, NAMED = /^(?=[A-Z][A-Za-z'.-]*[a-z])[A-Z][A-Za-z'.-]+ (?=\S*\d)/;
   function rank(t) {
-    if (/moneyline|\bML\b|^(Over|Under) \d|team total|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;   // a game line
+    if (/moneyline|\bML\b|^(Over|Under) \d|^[ou]\d|team total|\bTT\b|^[A-Z]{2,4} [+-]\d/.test(t)) return 1000;   // a game line
     // a name may have a capital inside it (McDavid, DeBrusk, LaVine), but has a small letter (a team's "KC" is not one)
     var mate = NAME.test(t) && !/^(Over|Under|Double|No|Yes) /.test(t) ? 0 : 100;
     var st = t.replace(NAMED, "").replace(/^(U?\d+(?:\.\d+)?\+?|O\d+(?:\.\d+)?) /, "");

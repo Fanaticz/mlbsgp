@@ -55,8 +55,8 @@ const teamName = (L, code) => { const T = typeof window !== "undefined" && windo
 // the game in full ("NY Knicks @ CHA Hornets"), else as it is
 const gameFull = (c, lg) => { const n = (c && c.team_names) || {}, g = String((c && c.player) || ""); if (!/ @ /.test(g)) return g;
   const L = teamLg(c, lg); return g.split(/( @ )/).map(p => n[p.trim()] || teamName(L, p.trim()) || p).join(""); };
-// a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks team total Over 110.5"
-const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total))";
+// a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks TT o110.5"
+const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total|TT\\b))";
 const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
   for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
   return L ? s.replace(new RegExp("(^| )([A-Z]{2,4})" + TEAM_AT, "g"), (m, a, k) => a + (teamName(L, k) || k)) : s; };
