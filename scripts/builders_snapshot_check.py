@@ -460,15 +460,19 @@ def pm_books():
             else:
                 e["markets"].append(pm_market(slug, typ[kind], ln, p, books))
         if sport == "cbb":
-            # the race to 10, 20, ... 50 points (12-9; Max: "lets model this on Poly."), one market a race for the two
-            # teams, long the favourite, as Polymarket's Utah State vs BYU; its own book is its fair value where tight
-            # and deep (scan.race_legs), the r's the race model's (race.py)
+            # the race to 10, 20, ... 50 points (12-9; Max: "lets model this on Poly."), one market a team, as Polymarket
+            # lists them ("Will Duke reach 10 points before UNC?", metadata.teamId); a team's book is its own market and
+            # the other team's turned round (builds.cfb_candidates' race_book); its own book is its fair value where
+            # tight and deep (scan.race_legs), the r's the race model's (race.py). 900 shares on each side to 40
+            # (scan.RACE_MIN_SIZE, 500); the race to 50 thin, so no slip on it
             for x in (10, 20, 30, 40, 50):
-                e["markets"].append(pm_market(f"pm-cbb-race-{x}", "basketball_game_race_to_points", x, 0.55, books,
-                                              marketSides=[{"long": True, "team": {"id": ids[g["fav"]]}}]))
-                if x < 50:   # 900 shares on each side: deep enough to price (scan.RACE_MIN_SIZE, 500); the race to 50 is thin
-                    for k in ("bids", "offers"):
-                        books[f"pm-cbb-race-{x}"][k][0]["qty"] = "900"
+                for t, p in ((g["fav"], 0.56), (g["away"] if g["fav"] == g["home"] else g["home"], 0.45)):
+                    slug = f"pm-cbb-race-{x}-{t}".lower()
+                    e["markets"].append(pm_market(slug, "basketball_game_race_to_points", x, p, books, metadata={"teamId": ids[t]},
+                                                  question=f"Will {t} reach {x} points before the other team?"))
+                    if x < 50:
+                        for k in ("bids", "offers"):
+                            books[slug][k][0]["qty"] = "900"
         out[sport] = [e]
     return {"events": out, "books": books}
 

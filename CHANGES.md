@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-09 session (Polymarket's race markets as they really are: one a team, both read)
+
+(Max, 12-9, after running the "Save Polymarket markets" job: "Ran again")
+
+- What the first read of Polymarket's markets showed (the `poly-markets` branch, 23:37 UTC): college basketball's
+  races are one market a team, "Will BYU reach 10 points before Utah State?", `metadata.teamId`, lines 10, 20, 30, 40,
+  50, on 40 of 250 games; `scan_polymarket.cfb_rows`' teamId branch reads them. Polymarket lists no first-half winner
+  on college games (only the NBA's), so on CBB a race is paired with the first-half spread only. Of 370 race markets on
+  games not started, 4 were 5c or tighter on the listing.
+- `builds.cfb_candidates`' `race_book`: a team's race book is its own market and the other team's turned round (one or
+  the other gets there first), the best bid and best ask of the two, the size the thinner of the markets used.
+  Utah State vs BYU's race to 10: BYU's own 54 / 57 ... with Utah State's 43 / 46 it reads 54 / 57; Kent State's own
+  48 / 62 with Central Michigan's 36 / 50 reads 50 / 62. A race leg carries the other team's market (`race.vs`), and
+  `scan_kalshi.college_again` reads both again on ↻ and the Bet.
+- The model against Polymarket: on the 24 race sides 10c or tighter (both markets read together, the listing's quotes),
+  the model at Polymarket's own moneyline and total is +0.1c from the book's middle on average, spread 1.7c. BYU's race
+  to 10: 54 / 57, model 56.2%.
+
+Checked: `python3 scripts/race_check.py` (one more: ↻ with the other team's market), `builders_snapshot_check.py` (the
+slate's races now one market a team, as Polymarket's; golden updated for polymarket:cbb, same 33 slips at the two
+books' prices), `scanner_main_check.py`, `cbb_lines_check.py`, `kalshi_curve_check.py`, `poly_held_check.py`,
+`h1_ml_check.py`, `requote_price_only_check.py`, `scope_check.py`, py_compile.
+Not checked: the order books themselves (the dump has the listing's quotes, which count dust); a pass on Railway.
+
 ## 2026-12-09 session (a team's first-half winner with its game moneyline: Polymarket's NBA)
 
 (Max, 12-9: "add it everywhere, all books. some MLs push, some are 3 way")

@@ -2177,6 +2177,9 @@ def cfb_candidates(a, sport="cfb"):
                 k, yes = mk.get(("ml", team, 0.0)), True
             elif L["stat"] == "race":   # Polymarket's race to X points (race.py): the team's own side of the race
                 k, yes = mk.get(("race", team, L["line"])), True
+                o = mk.get(("race", next((v for t, v in abbr.items() if t != L["team"]), None), L["line"]))
+                if k and o and not o["ticker"].endswith("~") and o["ticker"] != k["ticker"]:
+                    k = dict(k, vs=o["ticker"])   # the other team's market, whose No is this one's Yes too (race_book)
             elif L["stat"] == "cover":   # "X -7.5" is X wins by over 7.5; "X +7.5" is the other team not doing so
                 other = next(v for t, v in abbr.items() if t != L["team"])
                 k, yes = (mk.get((pre + "cover", team, -L["line"])), True) if L["line"] < 0 else (mk.get((pre + "cover", other, L["line"])), False)
@@ -2233,21 +2236,38 @@ def cfb_candidates(a, sport="cfb"):
         seen_books = {}
 
         def race_book(team, x):
-            """(bid, ask, size) of the team's Yes in the race to x: Polymarket's book (its feed, else REST; dust left
-            out), turned round for the market's short side. None where it can't be read."""
-            r = mk.get(("race", abbr.get(team), float(x)))
-            if not r:
-                return None
+            """(bid, ask, size) of the team's Yes in the race to x off Polymarket's books (its feed, else REST; dust left
+            out): the team's own market, and the other team's market turned round, since one or the other gets there
+            first (Polymarket lists one market a team, "Will BYU reach 10 points before Utah State?", seen 12-9). The
+            best bid and best ask of the two; the size the thinner of the markets used. None where neither can be read."""
             import scan_polymarket as P
-            tk = r["ticker"]
-            inv = tk.endswith(P.INV)
-            slug = tk[:-len(P.INV)] if inv else tk
-            if slug not in seen_books:
-                seen_books[slug] = P.book(slug, strict=True)
-            got = seen_books[slug]
-            if not got:
-                return None
-            return (round(1 - got[1], 4), round(1 - got[0], 4), got[2]) if inv else got
+
+            def one(t):
+                r = mk.get(("race", t, float(x)))
+                if not r:
+                    return None
+                tk = r["ticker"]
+                inv = tk.endswith(P.INV)
+                slug = tk[:-len(P.INV)] if inv else tk
+                if slug not in seen_books:
+                    seen_books[slug] = P.book(slug, strict=True)
+                got = seen_books[slug]
+                if not got:
+                    return None
+                return (round(1 - got[1], 4), round(1 - got[0], 4), got[2]) if inv else got
+            me = abbr.get(team)
+            other = next((v for t, v in abbr.items() if t != team), None)
+            own = one(me)
+            them = one(other) if other else None
+            if them and mk.get(("race", other, float(x)), {}).get("ticker") == (mk.get(("race", me, float(x))) or {}).get("ticker", "") + P.INV:
+                them = None   # one market for the two teams: the other side is this market's own
+            if them:
+                them = (round(1 - them[1], 4), round(1 - them[0], 4), them[2])
+            if not own or not them:
+                return own or them
+            bid, ask = max(own[0], them[0]), min(own[1], them[1])
+            sizes = [s for s in (own[2] if own[0] == bid or own[1] == ask else None, them[2] if them[0] == bid or them[1] == ask else None) if s is not None]
+            return bid, ask, (min(sizes) if sizes else None)
         on.race_book = race_book if pm else None
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
@@ -2263,7 +2283,7 @@ def cfb_candidates(a, sport="cfb"):
             if L["stat"] == "race":
                 # Polymarket's own book on the race, where tight (scan.race_legs): no Novig outcome (nv None, so the
                 # one-minute refresh and legFair leave it alone); scan_kalshi.college_again reads the book again on ↻ and the Bet
-                legs[-1].update(nv=None, src="polymarket", race={k: v for k, v in L["race"].items() if k != "cell"},
+                legs[-1].update(nv=None, src="polymarket", race=dict({k: v for k, v in L["race"].items() if k != "cell"}, vs=kmap[L["id"]].get("vs")),
                                 **{"from": f"Polymarket's own book on the race (the race model: {L['race']['model']:.0%})"})
             if L.get("curve"):
                 # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):

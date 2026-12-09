@@ -103,5 +103,12 @@ for got, what in (((0.40, 0.52, 900.0), "tight"), ((0.50, 0.52, 120.0), "deep"))
     K.college_again(slip, type("A", (), {"league": "cbb", "max_spread": 0.05})())
     check(slip["legs"][0]["p"] == old, f"↻ on a race book no longer {what}: the fair value stands")
 
+# the other team's market turned round (Polymarket lists one market a team, 12-9): the best of the two
+slip["legs"][0]["race"]["vs"] = "r10b"
+PM.book = lambda slug, strict=False: {"r10": (0.45, 0.60, 900.0), "r10b": (0.47, 0.50, 800.0)}.get(slug)
+K.college_again(slip, type("A", (), {"league": "cbb", "max_spread": 0.05})())
+want = scan.line_fair([("polymarket", 0.50, 0.53, 800.0)], 0.0, scan.KALSHI["spread"])[0]   # USU: 1 - BYU's 47 / 50 inside its own 40 / 55
+check(abs(slip["legs"][0]["p"] - want) < 1e-9, f"↻ with the other team's market: the two books' best bid and ask ({slip['legs'][0]['p']:.3f})")
+
 print("ALL RACE CHECKS PASS" if not FAILS else f"{len(FAILS)} RACE CHECK(S) FAILED")
 sys.exit(1 if FAILS else 0)
