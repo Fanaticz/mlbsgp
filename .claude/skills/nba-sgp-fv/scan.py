@@ -791,7 +791,7 @@ def nhl_saves_candidates(markets, d, a):
                 j_ = i if (r > 0) == (s == 0) else 1 - i
                 if sk is not None:
                     lb = leg("sog", t, 1 if j_ == 0 else -1)
-                    lb.update(text=f"{sk['name']} {leg_text(lb)}", team=opp)
+                    lb.update(text=f"{sk['name']} {leg_text(lb)}", team=opp, pl=sk["name"])   # pl: the skater's full name (legFair.js legPlayer: not the slip's goalie)
                 else:
                     lb = {"stat": evn if evn != "ott" else "tt", "side": "over" if j_ == 0 else "under", "line": t["strike"],
                           "p": t["p"][j_], "fair": sgp.american(t["p"][j_]), "width": t["spread"], "id": t["ids"][j_],
@@ -1611,6 +1611,8 @@ def nfl_slate(a, game):
 def prop_leg(p, s, main, who="", side=1):
     L = leg(s, main[s], side)
     L["text"] = f"{who}{leg_text(L)}"
+    if who:   # a teammate's leg named by his last name (a QB's on his receiver's stack): his full name, for legFair.js legPlayer
+        L["pl"] = p["name"]
     return L
 
 
@@ -1812,6 +1814,7 @@ def nfl_mate_candidates(a):
                         continue
                     la, lb = leg(sa, ma[sa], 1), leg(sb, mb[sb], 1)
                     la["text"], lb["text"] = f"{last(pa)} {leg_text(la)}", f"{last(pb)} {leg_text(lb)}"
+                    la["pl"], lb["pl"] = pa["name"], pb["name"]   # each his full name: "St. Brown 79+ YDS" was read as "St." and never keyed
                     j = sgp.joint(r, la["p"], lb["p"])
                     out.append({"key": f"{la['id']},{lb['id']}", "tier": 7, "player": f"{pa['name']} + {pb['name']}",
                                 "id": f"{pa['athlete_id']}+{pb['athlete_id']}", "team": team, "starts": starts,

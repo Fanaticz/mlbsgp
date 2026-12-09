@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-09 session (a teammate's leg priced again every minute: the QB on a stack, a skater on saves, "St. Brown")
+
+(Max, 12-9, Compare's Justin Jefferson card, "Cousins 2+ PASS TD · 1+ TD": "No logo for 2 passing TD"; then "How were
+we getting FV before.....kinda concerning"; "Can you check every FV leg like this? Make sure all are being repriced live")
+
+The QB's leg was priced at the pass like any leg: off Novig's, Kalshi's and Polymarket's books on it (`depth_fair`).
+What it lacked was a key. `legFair.js legPlayer` finds a leg's player from the slip's own player, or a last name that
+is one of the slip's players. "Cousins" is neither on Justin Jefferson's slip, so `legKey` was '' and the leg was:
+not priced again each minute (`legFair.watch`, `leg_refresh.py`), not repriced on the pages (`legFair.reprice`), and
+drawn with no logos (`server.js nvLegBooks`: the pass wrote src "both", which names no book). It stayed at the pass's
+read while the receiver's leg beside it moved.
+
+Over the slip history (`/api/slips/history`, 66,814 slips, 70,493 prop legs), every prop leg with no key was one
+that names a player who is not the slip's own:
+- the QB's leg on a receiver's stack, stack3 and stackline (NFL, every book): 3,808 legs;
+- the skater's shots leg on a goalie's saves slip ("Noah Dobson 3+ SOG": his first name read): 131;
+- Novig's NFL teammates with a two-word last name ("St. Brown 79+ YDS" read as "St."): 17.
+Each such leg now carries the player's full name as `pl`, which `legPlayer` reads first:
+- `scan.py prop_leg`: `pl` whenever the leg is named (`who`): Novig's stacks, stackline and QB-vs-QB.
+- `builds.py nfl_candidates` (`qleg`, `named`) and `nfl_line_candidates` (`Q`): the QB's full name; the shared
+  builders, so Kalshi, Polymarket and ProphetX.
+- `scan.py nhl_saves_candidates`' skater leg and `nfl_mate_candidates`' two legs.
+Nothing else of a slip changes: `scripts/fixtures/builders/golden.json` was rewritten with `--update` and differs from
+the old one only by `pl` (checked by loading both with `pl` taken out: equal). Rows on the boards pick it up at their
+next pass.
+
+New check, `scripts/leg_keys_check.js`: every prop leg of every book's builders on the made-up slate has a key, and a
+leg named by another player is keyed to him. On the old snapshot it fails (584 legs).
+
+Left as they are, on purpose: a double-double (its p is off the points and rebounds legs), a leg read off another
+(`from`) or held, soccer (Pinnacle's price). NHL game lines are refreshed (`leg_refresh.EXCHANGE_LINES`); the
+server's `LEG_LIVE_LINES` only decides which slips ↻ asks the book alone for a new price.
+
+Checked: `python -m py_compile`, `scope_check.py`, `builders_snapshot_check.py`, `leg_keys_check.js`,
+`leg_fair_check.js`, `leg_fair_e2e.js`, `leg_fair_check.py`, `nfl_versus_check.py`, `nfl_compare_e2e.js`,
+`fv_books_check.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `nhl_saves_check.py`, `px_builds_check.py`,
+`scanner_main_check.py`, `book_prices_check.js`: all PASS.
+Not checked: game-line legs' keys on live data (the slip history drops Novig's outcome id, and the made-up slate has
+none), and a live pass: that the QB's leg shows its logos and moves each minute on the deployed boards.
+
 ## 2026-12-09 session (game lines in one order: the team's line, then the total)
 
 (Max, 12-9, Compare's DET @ NJ card, "DET Red Wings -1.5 · o5.5" two rows above "o5.5 · NJ Devils -1.5": "make them
