@@ -1389,13 +1389,14 @@ const NV_CYCLE_SPORTS = ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'];
 const NV_CYCLE_SPORT = { nba: 'nba', nbateam: 'nba', nfl: 'nfl', cbb: 'cbb', cfb: 'cfb', nhl: 'nhl', soccer: 'soccer' };
 // CFB on every book (Max, 12-4: "Add cfb everywhere and to compare tab"): Kalshi CFB, Fetch only until then, and the
 // new Polymarket CFB and ProphetX CFB boards (the Novig CFB board's slips, on each book's college lines).
-const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', cfb: 'kalshicfb', nhl: 'kalshinhl' },
+// Kalshi Soccer since 12-9 (Max: "Add Kalshi to auto scan"): Fetch only until then, though on Compare since 12-8.
+const NV_CYCLE_MARKETS = { kalshi: { nba: 'kalshinbaall', nfl: 'kalshinflall', cbb: 'kalshicbb', cfb: 'kalshicfb', nhl: 'kalshinhl', soccer: 'kalshisoccer' },
                            polymarket: { nba: 'kalshipolynbaall', nfl: 'kalshipolynflall', cbb: 'kalshipolycbb', cfb: 'kalshipolycfb' },
                            prophetx: { nba: 'pxnba', nfl: 'pxnfl', cbb: 'pxcbb', cfb: 'pxcfb', nhl: 'pxnhl', soccer: 'pxsoccer' } };
 // Auto-scan by book (Max, 12-4: "a scanner page where I turn what all 4 are scanning and if it's on auto"): each of the
 // four books has its own switch and its own sports, set on the Scanner tab. The sports each can run.
 const NV_AUTO_BOOKS = ['novig', 'kalshi', 'polymarket', 'prophetx'];
-const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'cfb', 'nhl'], polymarket: ['nba', 'nfl', 'cbb', 'cfb'], prophetx: ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'] };
+const NV_AUTO_SPORTS = { novig: NV_CYCLE_SPORTS, kalshi: ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'], polymarket: ['nba', 'nfl', 'cbb', 'cfb'], prophetx: ['nba', 'nfl', 'cbb', 'cfb', 'nhl', 'soccer'] };
 // The weekly combo allowance of each (Kalshi 5,000, Polymarket US 3,000): Auto-scan starts no Kalshi pass once the
 // last 7 days' new combos are within NV_CYCLE_ROOM of it, so Fetch keeps what is left.
 // Polymarket (Max, 12-6: its own app's "Quote failed" on a new combo, "That's for sure it"; "Let's stick to 3,000"):
@@ -1451,7 +1452,7 @@ const NV_CYCLE_REACH_DAYS = {}, NV_CYCLE_REACH = 4;
 // Boards whose Auto-scan window is a fixed look-ahead, not a day (Max, 12-7: "for soccer, turn on a 48 hour look
 // ahead"): every match starting in the next 48 hours. When the soonest open match is further off than that (a quiet
 // midweek), the 48 hours run from its start, so the board is never left with nothing, as the day windows do.
-const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3 };
+const NV_CYCLE_AHEAD = { soccer: 48 * 3600e3, kalshisoccer: 48 * 3600e3 };
 // Boards priced in full only from the day before a game (Max, 11-20: Novig's
 // NFL limits are too small earlier): a game starting after tomorrow's
 // midnight gets its QB 2+ passing TDs + teammate TD slip and nothing else.
@@ -1463,7 +1464,7 @@ const NV_CYCLE_REST_MS = 10 * 60 * 1000;       // a board is not asked again soo
 let NV_CYCLE_ASK = false;   // true while the tick is reading a board's games
 // { since, wide, tz, gen, books: { novig|kalshi|polymarket|prophetx: { on, sports } } }. A book keeps its sports while
 // it is off. since: when the first book went on (0 while all are off). gen: counts changes, for a tick that waited.
-const nvAutoBlank = () => ({ since: 0, wide: false, tz: NV_TZ, gen: 0,
+const nvAutoBlank = () => ({ since: 0, wide: false, tz: NV_TZ, gen: 0, v: 2,   // v: the saved file's version (2: Kalshi has soccer)
   books: Object.fromEntries(NV_AUTO_BOOKS.map(b => [b, { on: false, sports: NV_AUTO_SPORTS[b].slice() }])) });
 let NV_AUTO = null;   // set below, from disk
 const nvAutoOn = book => !!(NV_AUTO && NV_AUTO.books[book] && NV_AUTO.books[book].on && NV_AUTO.books[book].sports.length);
@@ -1502,6 +1503,8 @@ try {
   Object.assign(NV_AUTO, { since: Number(c.since) || 0, wide: !!c.wide, tz: nvTz(c.tz || NV_TZ) });
   if (c.books) {
     for (const b of NV_AUTO_BOOKS) if (c.books[b]) NV_AUTO.books[b] = { on: !!c.books[b].on, sports: pick(b, c.books[b].sports) };
+    // a file saved before Kalshi had soccer (no v): soccer is picked for it, once; unticked after that, it stays off
+    if (!(Number(c.v) >= 2) && !NV_AUTO.books.kalshi.sports.includes('soccer')) NV_AUTO.books.kalshi.sports.push('soccer');
   } else if (Number(c.since) > 0) {
     // the file from before the books had their own switches: Novig on, Kalshi and Polymarket with it if they were
     for (const b of ['novig', 'kalshi', 'polymarket']) NV_AUTO.books[b] = { on: b === 'novig' || !!c.markets, sports: pick(b, c.sports) };

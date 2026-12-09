@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-12-09 session (Kalshi Soccer in Auto-scan)
+
+(Max, 12-9: "Add Kalshi to auto scan and combo tab"; and "Tennis is fine. Can't do any SGPs anyway", so tennis is
+left as it is.)
+
+Kalshi Soccer (`kalshisoccer`) was Fetch only. It is one of Kalshi's Auto-scan sports now: `server.js`
+`NV_CYCLE_MARKETS.kalshi.soccer`, `NV_AUTO_SPORTS.kalshi`. Its pass looks 48 hours ahead, as Novig's soccer does
+(`NV_CYCLE_AHEAD`; Max, 12-7: "for soccer, turn on a 48 hour look ahead"). A saved Auto-scan file from before this
+gets soccer picked for Kalshi once (`v: 2` in the file); unticked on the Scanner tab after that, it stays off.
+The board's new combos come out of Kalshi's same daily and weekly allowance; the one ranking decides what is asked.
+It was already on Compare's Soccer tab (`NV_BEST.soccer`, 12-8), so nothing changed there. The Kalshi Soccer
+button's title no longer says Fetch only.
+
+**Checked**: `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`,
+`node scripts/soccer_compare_e2e.js`, `node scripts/kalshi_owner_pool_check.js`, `node --check server.js`.
+**Not checked**: a real Auto-scan pass of the board. On the branch, not `main`.
+
 ## 2026-12-09 session (a soccer leg: the fair value and Pinnacle's logo, nothing else)
 
 (Max, 12-9, of a soccer leg's "Pinnacle +144, Novig's book says +158": "Don't care about that. Just put FV and pinny
