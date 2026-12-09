@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-09 session (Kalshi's new combos a day opened up on Railway)
+
+(Max, 12-9, the Kalshi NHL tab showing game lines only: "i see no props from kalshi for nhl"; told every key had made
+its 700 new combos in 24 hours: "i think we are good, open it up. i'm sure all of the kalshi NFL ones already were
+asked but we wont reask those all week")
+
+No code changed. `KALSHI_NEW_A_DAY` is set to 5000 on Railway's `mlbsgp` service (it was unset: 700, `rules.BUDGETS`).
+A key's day no longer stops a pass; `KALSHI_NEW_A_PASS` (1,000) and `KALSHI_WEEK_CAP` (5,000 in 7 days) still do.
+Why: the 17:04 UTC Kalshi NHL pass priced 87 slips and made 39 new combos (Ninja 24, Jimmy 15, three keys none),
+where `scan_kalshi.py --league nhl --dry` built 407 off the same live markets (108 teammates, 204 a skater with a line).
+
+**Checked**: the server log's `[kalshi] pass` lines since 19:11 UTC 12-8 (Jimmy 686 made before the pass, 701 after).
+**Not checked**: how much of each key's week is left; the first pass after the change.
+
 ## 2026-12-09 session (two teammates with one last name: each leg its own skater)
 
 (Max, 12-9, a Novig card "Hughes 2+ PTS · Hughes 1+ PTS", Jack Hughes + Luke Hughes, the second leg at fair −292 where
