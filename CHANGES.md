@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-09 session (a thin exchange book counts in a leg's fair value, weighted by its size)
+
+(Max, 12-9, Compare's "Marquette -31.5 · 1H Marquette -18.5", both legs Novig's alone, with Polymarket's screens at
+56 / 45 and 50 / 51: "Why is poly not being used here"; then, on the card, "Count them, weighted by size".)
+
+Polymarket's books were read and matched; they were left out by the thin-book rule in `book_util.depth_fair`: an
+exchange book with under 500 (`THIN`) on its thinner side was dropped wherever Novig's or a deep exchange's book
+priced the leg. Marquette -31.5 was 55 / 56 with 146 shares on the bid; the 1H -18.5 was 48 / 52 with 30 (its 50c bid
+was 6 shares, under the 10-share dust). Now a thin book counts at its own weight, its size over `DEPTH` (500) over its
+width, as every book already did: 146 shares is about 0.3 of a full book. A book whose size is not known is still
+left out beside Novig's or a deep book. Thin books with no Novig and no deep book: still the tightest alone, held
+inside Novig's bid and ask, as before (Max, 11-22). This is the one rule for every leg, prop and game line, on every
+board (`scan.two_books`, `book_util.line_fair`, the leg refresh), so fair values move a little wherever an exchange
+had a thin tight book. The src becomes "both" where the thin book has over 0.2 of the weight.
+
+**Checked:** `python3 scripts/leg_fair_check.py` (the old two_books copy now keeps a thin book of known size; 5c and
+the line_fair cases rewritten to the weights: 40, 12, 20 and 250 shares; Marquette's 146-share book counted),
+`python3 scripts/builders_snapshot_check.py --update` (5,499 slips in 45 runs, the same slips per run before and
+after; leg p, j and src moved where a thin Kalshi or Polymarket book was on a leg), `python3 scripts/scanner_main_check.py`,
+`python3 scripts/leg_refresh_check.py`, `python3 scripts/feed_lines_check.py`, `node scripts/leg_fair_e2e.js`,
+`node scripts/leg_refresh_e2e.js`, `node scripts/leg_fair_check.js`, `python3 scripts/requote_price_only_check.py`,
+`python3 scripts/poly_held_check.py`, `python3 scripts/cbb_lines_check.py`, `python3 scripts/line_key_check.py`,
+`python3 scripts/nfl_q1_check.py`, `python3 scripts/nba_q1_check.py`, `python3 scripts/px_builds_check.py`,
+`python3 scripts/scope_check.py`. Polymarket's two books read off its public gateway at 21:51 UTC.
+**Not checked:** the live boards after the deploy.
+
 ## 2026-12-09 session (Kalshi's college ladder: its rungs Novig doesn't list, priced along a curve)
 
 (Max, 12-9, with Kalshi's New Hampshire vs Marquette page: spread rungs 20.5, 23.5, 26.5, 30.5, 35.5, 40.5, 45.5 and

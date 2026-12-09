@@ -201,8 +201,10 @@ def depth_fair(nv, ex, hold=None, thin_size=THIN):
     known, counted in full), else None. ex: the exchanges' books that are tight, [(width, fair, other side, name,
     size)], each exchange once. hold: Novig's (bid, ask) on the leg at any width, or None.
 
-    A thin exchange book (size under thin_size, or not known) is left out where Novig's or a deep exchange's book
-    prices the leg; thin books alone: the tightest. The books that count are averaged by weight, each book's weight
+    A thin exchange book (size under thin_size, or not known) counts beside Novig's or a deep exchange's book at its
+    own weight, its size over DEPTH (Max, 12-9, picking "Count them, weighted by size": Marquette -31.5 on Polymarket,
+    55 / 56 with 146 shares on the bid, was left out and the leg was Novig's alone); one whose size is not known is
+    still left out there. Thin books alone: the tightest. The books that count are averaged by weight, each book's weight
     being its size (to DEPTH) over its width. src names a book with over 0.8 of the weight ("novig" where the
     exchanges have under 0.2), else "both"; the width is that book's, or the widest of those averaged. A thin
     exchange book pricing the leg alone is held inside Novig's bid and ask (hold) where it has them."""
@@ -212,7 +214,7 @@ def depth_fair(nv, ex, hold=None, thin_size=THIN):
         return None
     thin = lambda e: e[4] is None or e[4] < thin_size   # noqa: E731
     deep = [e for e in ex if not thin(e)]
-    ex = deep if books or deep else [min(ex, key=lambda e: e[:3])]
+    ex = [e for e in ex if e[4] is not None] if books or deep else [min(ex, key=lambda e: e[:3])]
     allb = books + [e[:4] for e in ex]
     names = [b[3] for b in allb]
     if len(allb) >= 2:

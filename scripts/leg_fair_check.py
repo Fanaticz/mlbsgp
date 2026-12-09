@@ -224,7 +224,9 @@ def old_two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, wh
     if not books:
         return None
     thin = ksize is None or ksize < scan.KALSHI["size"]
-    if len(books) == 2 and thin:
+    # (12-9, Max: "Count them, weighted by size": a thin book beside Novig's counts at its size over DEPTH; one whose
+    # size is not known is still left out. Until then any thin book was.)
+    if len(books) == 2 and ksize is None:
         books = books[:1]
     if len(books) == 2:
         nq = nv.get("qty")
@@ -323,12 +325,24 @@ a3 = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=
 b3 = scan.two_books(dict(nv3), *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", more=[("kalshi",) + k3])
 ok(a3 == b3, "Kalshi's book handed in, Polymarket's beside it, or the other way round: one answer")
 
-# 5c. a thin book is left out where a deep one prices the line
+# 5c. a thin book counts at its size over DEPTH where Novig's or a deep book prices the line (Max, 12-9: "Count them,
+# weighted by size"; until then it was left out); one whose size is not known is left out
 deep_only = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[])
-ok(scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket", 0.60, 0.61, 40)]) == deep_only,
-   "a thin Polymarket book beside Novig's and a deep Kalshi one: left out")
-ok(scan.two_books(None, 0.50, 0.51, 0.04, 0.05, 12, kname="kalshi", more=[("polymarket",) + p3])
-   == scan.two_books(None, *p3[:2], 0.04, 0.05, p3[2], kname="polymarket", more=[]), "a thin Kalshi book beside a deep Polymarket one: left out")
+got = scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket", 0.60, 0.61, 40)])
+fpt = sgp.devig_worst(0.61, 1 - 0.60)
+wt = 40 / 500 / 0.01
+ok(abs(got[0] - (wn * 0.55 + wk * fk[0] + wt * fpt[0]) / (wn + wk + wt)) < 1e-12 and got != deep_only,
+   f"a thin Polymarket book (40 shares) beside Novig's and a deep Kalshi one: counted at 40 / 500 of a full book ({got[0]:.4f})")
+ok(scan.two_books(dict(nv3), *k3[:2], 0.04, 0.05, k3[2], kname="kalshi", more=[("polymarket", 0.60, 0.61, None)]) == deep_only,
+   "... and with its size not known: left out")
+got = scan.two_books(None, 0.50, 0.51, 0.04, 0.05, 12, kname="kalshi", more=[("polymarket",) + p3])
+fk2 = sgp.devig_worst(0.51, 1 - 0.50)
+w12 = 12 / 500 / 0.01
+ok(abs(got[0] - (w12 * fk2[0] + wp * fp[0]) / (w12 + wp)) < 1e-12, f"a thin Kalshi book (12) beside a deep Polymarket one: counted by size ({got[0]:.4f})")
+# the case that found it: Marquette -31.5, Polymarket 55 / 56 with 146 shares on its thinner side, beside Novig's
+nvm = {"spread": 0.01, "fo": 0.5537, "fu": 0.4463, "bid": 0.55, "ask": 0.56, "qty": 2000, "line": -31.5}
+got = scan.two_books(dict(nvm), None, None, 0.05, more=[("polymarket", 0.55, 0.56, 146)])
+ok(got[3] == "both" or "polymarket" in str(getattr(scan, "LAST", {}).get("names")), f"Marquette -31.5: Polymarket's 146-share book counted beside Novig's ({got[3]})")
 wide = {"spread": 0.12, "fo": 0.30, "fu": 0.60, "bid": 0.25, "ask": 0.37, "qty": 900, "line": 14.5}
 got = scan.two_books(dict(wide), 0.38, 0.41, 0.04, 0.05, 7, kname="kalshi", more=[("polymarket", 0.38, 0.42, 30)])
 ok(got[3] == "kalshi" and abs(got[0] - 0.37) < 1e-12, f"thin books alone: the tightest, held inside Novig's ask ({got[0]:.3f})")
@@ -520,20 +534,23 @@ ok(t["p"] == got[:2] and scan.nv_side(t, 0) == NV + (None,), "scan.two_way (ever
 ok(LF([scan.nv_side(t, 1)], 0.04, 0.05)[:2] == got[1::-1], "Novig's other outcome: the same two numbers the other way round")
 # The rule is a prop's since 12-9 (book_util.depth_fair; Max: "The FV should be the same way. Everywhere should but
 # soccer. Liquidity levels. Etc."): each book that is tight, weighed by what is on its thinner side (to 500) over its
-# width; an exchange book under 500, or of no known size, is left out beside Novig's or a deep one.
+# width; an exchange book of no known size is left out beside Novig's or a deep one (one under 500 was too, until 12-9).
 got = LF([("novig", 0.45, 0.50), ("kalshi", 0.49, 0.50)], 0.04, 0.05)
 ok(got is not None and got[3] == "kalshi" and got[0] == dw(0.50, 0.51)[0],
    f"two list it, Novig's 5c (over its 4c): Kalshi's alone, of any size ({got})")
 got = LF([("novig", 0.47, 0.50), ("kalshi", 0.49, 0.50)], 0.04, 0.05)
 ok(got[3] == "novig" and got[0] == dw(0.50, 0.53)[0], "Novig tight, Kalshi's size not known: Kalshi's is thin and left out, however tight")
 got = LF([("novig", 0.47, 0.50), ("kalshi", 0.49, 0.50, 20)], 0.04, 0.05)
-ok(got[3] == "novig" and got[0] == dw(0.50, 0.53)[0], "Novig tight, 20 contracts on Kalshi's: left out")
+wn20, wk20 = 1 / 0.03, 20 / 500 / 0.01
+ok(got[3] == "novig" and abs(got[0] - (wn20 * dw(0.50, 0.53)[0] + wk20 * dw(0.50, 0.51)[0]) / (wn20 + wk20)) < 1e-12,
+   "Novig tight, 20 contracts on Kalshi's: counted at 20 / 500 of a full book (12-9), Novig still the src at over 0.8")
 W = lambda *bs: sum(w * f for w, f in bs) / sum(w for w, _ in bs)   # noqa: E731
 got = LF([NV, KA + (500,)], 0.04, 0.05)
 ok(got[3] == "both" and abs(got[0] - W((1 / 0.02, dw(0.50, 0.52)[0]), (1 / 0.03, dw(0.50, 0.53)[0]))) < 1e-12 and abs(got[2] - 0.03) < 1e-12,
    f"Novig 2c and a deep Kalshi 3c: the two by 1 / width; the width the wider ({got})")
 got = LF([NV, KA + (250,)], 0.04, 0.05)
-ok(got[3] == "novig" and got[0] == dw(0.50, 0.52)[0], "250 on Kalshi's (under 500): thin, left out")
+ok(got[3] == "both" and abs(got[0] - W((1 / 0.02, dw(0.50, 0.52)[0]), (0.5 / 0.03, dw(0.50, 0.53)[0]))) < 1e-12,
+   f"250 on Kalshi's (under 500): counted at half a full book's weight (12-9; it was left out) ({got})")
 got = LF([NV + (100,), KA + (500,)], 0.04, 0.05)
 ok(abs(got[0] - W((0.2 / 0.02, dw(0.50, 0.52)[0]), (1 / 0.03, dw(0.50, 0.53)[0]))) < 1e-12, "100 on Novig's book: a fifth of its weight")
 names = []
