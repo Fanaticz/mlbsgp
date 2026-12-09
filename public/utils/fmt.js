@@ -41,6 +41,25 @@ const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9
 
 // Text into HTML, quotes too ("" for null).
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+// Teams in full, the way DraftKings writes them, on a card's header, a slip's legs and the ticket (Max, 12-9: "its really
+// hard to figure out the team names? idk who rmu is duq is", then "do the same for all games (besides soccer, soccer is
+// fine)", "like this would say NY Knicks -5.5"). A college row has its own team_names (scan.py: Novig's names, on every
+// book's college rows): "Robert Morris" for "RMU". NBA, NFL and NHL: utils/teamnames.js by the board's league, "NY
+// Knicks" for "NYK". lg: the board's key, where the row has none of its own. Only what is shown: a row's player, label
+// and legs stay as the scanner wrote them, which cards, bets and flags are matched on.
+const TEAM_CODE = {};
+const teamLg = (c, lg) => { const b = String((c && c.board) || lg || ""); return /nfl/.test(b) ? "nfl" : /nhl/.test(b) ? "nhl" : /nba/.test(b) ? "nba" : ""; };
+const teamName = (L, code) => { const T = typeof window !== "undefined" && window.TEAM_FULL; if (!T || !T[L]) return "";
+  if (!TEAM_CODE[L]) { TEAM_CODE[L] = {}; for (const [codes, name] of Object.entries(T[L])) for (const k of codes.split(" ")) TEAM_CODE[L][k] = name; }
+  return TEAM_CODE[L][code] || ""; };
+// the game in full ("NY Knicks @ CHA Hornets"), else as it is
+const gameFull = (c, lg) => { const n = (c && c.team_names) || {}, g = String((c && c.player) || ""); if (!/ @ /.test(g)) return g;
+  const L = teamLg(c, lg); return g.split(/( @ )/).map(p => n[p.trim()] || teamName(L, p.trim()) || p).join(""); };
+// a label's or a leg's game lines with the team in full: "NY Knicks -5.5", "NY Knicks ML", "NY Knicks team total Over 110.5"
+const TEAM_AT = "(?= (?:ML\\b|moneyline\\b|[+-]\\d|team total))";
+const teamLegs = (t, c, lg) => { const n = (c && c.team_names) || {}, L = teamLg(c, lg); let s = String(t == null ? "" : t);
+  for (const [k, v] of Object.entries(n)) if (k && v) s = s.replace(new RegExp("(^| )" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + TEAM_AT, "g"), (m, a) => a + v);
+  return L ? s.replace(new RegExp("(^| )([A-Z]{2,4})" + TEAM_AT, "g"), (m, a, k) => a + (teamName(L, k) || k)) : s; };
 // American odds, rounded: "+115", "−122" ("—" for none).
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
 // A decimal price as American odds.

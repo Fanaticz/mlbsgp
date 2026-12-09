@@ -4,6 +4,7 @@
 //   an Over     21+ CMP          (Kalshi's "21+ completions", a bet's "over 20.5 completions")
 //   an Under    U20.5 CMP        (Kalshi's "under 21 completions", a bet's "under 20.5 completions")
 //   a TD        1+ TD / U0.5 TD  ("anytime touchdown" / "no touchdown")
+//   a moneyline NYK ML           ("NYK moneyline"; Max, 12-9)
 //   a total     Over 44.5 1H     (Novig's "KC @ LAR 1H Over 44.5", Kalshi's "Over 44.5 1H")
 // Only what is shown: a row's own label, which bets and Kalshi's holdings are matched by, stays as the scanner wrote it.
 // legText(s) is the text shown for s (a label "a · b", or one leg's text); needs nothing else on the page.
@@ -33,6 +34,7 @@
       .replace(/^[A-Z]{2,4} @ [A-Z]{2,4}( 1H)? (Over|Under) (\d+(?:\.\d+)?)$/, function (m, h, s, n) { return s + " " + n + (h || ""); })
       .replace(/^(over|under) (\d+(?:\.\d+)?)( 1H)?$/i, function (m, s, n, h) { return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() + " " + n + (h || ""); })
       .replace(/\bPTS\+REB\+AST\b/g, "PRA")
+      .replace(/\bmoneyline\b/gi, "ML")   // (Max, 12-9: "ML = moneyline")
       .replace(/\banytime touchdown\b/gi, "1+ TD").replace(/\bno touchdown\b/gi, "U0.5 TD")
       .replace(/\b(no )?double-double\b/gi, function (m, no) { return no ? "No double-double" : "Double-double"; })
       .replace(OU, function (m, s, n, w) {

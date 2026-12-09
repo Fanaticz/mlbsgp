@@ -33,8 +33,12 @@ function legPlayer(L, row, i) {
   const m = String(L.text || '').match(/^([A-Z][A-Za-z.'-]+)\s/);
   if (m && !/^(over|under|anytime|no|yes|u\d.*|o\d.*)$/i.test(m[1])) {
     // "Snuggerud 1+ G", "McCarthy 2+ passing TDs": one of the slip's own players by last name, else a teammate
-    const hit = names.find(n => last(n) === last(m[1]));
-    return hit || null;
+    // Two of the slip's players with that last name (Jack Hughes + Luke Hughes, 12-9: Luke's "Hughes 1+ PTS" was read
+    // as Jack's and priced at Jack's −292): the leg's own place in the slip says which, where each leg has a player;
+    // else it can't be told.
+    const hits = names.filter(n => last(n) === last(m[1]));
+    if (hits.length > 1) return names.length === (row.legs || []).length && hits.includes(names[i]) ? names[i] : null;
+    return hits[0] || null;
   }
   if (typeof L.who === 'string' && L.who && names.some(n => norm(n) === norm(L.who))) return L.who;
   if (names.length === 1) return names[0];

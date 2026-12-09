@@ -532,6 +532,7 @@
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
+<script src="utils/teamnames.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/slipview.js"></script>
 <script>
@@ -1182,7 +1183,7 @@ function ncard(head, slips, card, below) {
   placeBets(head, every, card);
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.on, last, lo));
@@ -1244,7 +1245,7 @@ function slipCells(c, o) {
   // Under the bet, Compare's order ("r +0.17 · 2m ago"), then what only this tab says: the board where the tab gathers
   // several, the other ways the same bet was asked, how many makers answered. On a PC the age is its own column.
   const qk = c.qk > 0, old = stale(c);
-  return `<div class="cbet"><span class="slab">${esc(shortLegs(c.label))}${marks}</span><small class="csub">${slipSub([rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
+  return `<div class="cbet"><span class="slab">${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${marks}</span><small class="csub">${slipSub([rTag, tnTag], o.age, false, old, [].concat(o.sub, mkTag))}</small>${o.mine || ""}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, o.price, { play: !o.below && playable(c), old, title: `${o.book}${c.slip_x > 1 ? " " + ax(c.slip_x) : ""}${c.at ? ", priced " + agoOf(c) : ""}`, other: o.other }) +
     `<div class="c cev">${evHtml(c, !o.below && playable(c))}${g ? `<small>${g}</small>` : ""}</div>` +
@@ -1520,7 +1521,7 @@ function kcard(head, slips, card, below) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(gameFull(head, LEAGUE))}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -1976,7 +1977,7 @@ const betsForm = c => { const mine = liveBets().filter(b => b.key === c.key && b
   return mine.length ? `<div class="betform">` + mine.map(b => `<span class="mine">${usd(b.stake)}${b.x ? ` at ${ax(b.x)}` : ""}<button type="button" class="x" data-del="${b.id}" title="Remove this note. It does not sell or cancel anything.">×</button></span>`).join("") + `</div>` : ""; };
 // Kalshi's own words for each leg (the team is named, so a slip put on another game shows)
 const kalTechOf = c => c.legs.some(L => L.kalshi) ? `<div class="tech">The legs on Kalshi: ${c.legs.map(L => esc(L.kalshi || "?")).join(" · ")}</div>` : "";
-const legsOf = c => legList(c.legs, { name: L => L.text ? shortLegs(L.text) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}` });
+const legsOf = c => legList(c.legs, { name: L => L.text ? teamLegs(shortLegs(L.text), c, LEAGUE) : `${LABEL[L.stat]} ${L.side === "over" ? "o" : "u"}${L.line}` });
 function detail(c, t) {
   return `<div class="det">${legsOf(c)}${mkList(c)}${kalTechOf(c)}${t ? phoneActs(t) : ""}${venues(c)}${pkPanel(c)}${betsForm(c)}</div>`;
 }
@@ -1989,8 +1990,8 @@ function ticketOf(t) {
   const sport = String(BOARD[c.board || LEAGUE] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const g = growTag(c);
   return ticketHtml({
-    name: shortLegs(c.label), marks: tooGood(c),
-    who: [c.player, c.team, c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
+    name: teamLegs(shortLegs(c.label), c, LEAGUE), marks: tooGood(c),
+    who: [gameFull(c, LEAGUE), c.team, c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
     stake: qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -2223,10 +2224,10 @@ function render() {
   } else {
     const one = (c, sub, others, group) =>
       `<div class="row${sub ? " sub" : ""}${isOld(c) ? " old" : ""}${kbetOn(c) > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(c.player)}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
+      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(gameFull(c, LEAGUE))}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
-      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(shortLegs(c.label))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
+      `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(teamLegs(shortLegs(c.label), c, LEAGUE))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +
       `<div class="num fair"><span class="lab">Fair</span>${am(c.fair)}</div>` +
       `<div class="num">${`<span class="lab">${c.book === "prophetx" ? "ProphetX" : c.book === "kalshi" ? "Kalshi" : "Novig"}</span>${nvLink(c, ax2(c.slip_x))}${ownBook(c) && ownBook(c) !== "novig" && !allBooks() && (booksOf(c).novig || {}).x > 1 ? `<small style="display:block;color:${booksOf(c).novig.x >= c.slip_x ? "var(--accent)" : "var(--muted)"}" title="What Novig's slip pays for the same legs">NV ${bookLink(c, "novig", booksOf(c).novig, ax2(booksOf(c).novig.x))}</small>` : ""}`}</div>` +
       `<div class="num ev ${c.ev >= 0 ? "pos" : "neg"}">${pct(c.ev)}</div>` +

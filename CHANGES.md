@@ -23,6 +23,134 @@ most-used player first.
 Friday's; a game tonight keeps the 12 hours; the NFL on a Tuesday, Sunday and Monday, and the Tuesday after),
 `book_prices_check.js`, `pikkit_sync_check.js`, `node --check server.js`: PASS.
 **Not checked:** a live Pikkit session; whether Pikkit lists books' prices on a game a day or more out.
+## 2026-12-09 session (teams in full on every card, slip and ticket; "ML" for a moneyline)
+
+(Max, 12-9, an NBA card "NYK @ CHA" with "NYK moneyline · Over 208.5" and "NYK -5.5 · Over 208.5": "do the same for
+all games (besides soccer, soccer is fine). alos ML = moneyline", "like this would say NY Knicks -5.5", "well ML i guess")
+
+This replaces the entry below's small line of names beside the codes. Now the header, the slip's legs and the ticket
+are written in full, the way the Discord picture already is: "NY Knicks @ CHA Hornets", "NY Knicks ML · Over 208.5",
+"NY Knicks -5.5", "1H Robert Morris +5.5 · Robert Morris +9.5". A player's slip with a game line too: "40+ PRA · ATL
+Hawks +4.5". Soccer is left as it is. Only what is shown: a row's `player`, `label` and legs stay as the scanner
+wrote them, which cards, bets, flags and the search box are matched on.
+
+- `public/utils/teamnames.js` (new): the NBA, NFL and NHL table of codes and names, moved out of `novigAlerts.js`
+  (`TEAM_FULL`), which now requires it. One table for the Discord picture and the pages.
+- `public/utils/fmt.js`: `gameFull(c, lg)` (the game in full: the row's `team_names` for a college game, else the
+  table by the board's league), `teamLegs(text, c, lg)` (a team's code before "ML", a spread or "team total", in
+  full), `teamName`, `teamLg`. `gameNames` / `gameNamesDot` are gone.
+- `public/utils/legtext.js` `part`: "moneyline" reads "ML" wherever `legText` writes a leg.
+- `public/nba_scan.html`: the three card headers, the slip's row (both layouts), `legsOf`, `ticketOf`.
+- `public/best.html`: the card header, `slipRow`'s legs, `legsOf`, the ticket.
+
+A college team Novig lists no team total for keeps its code. The "Already on", "also asked as" and holdings lines,
+Auto-scan, Synth, My bets and Bet history keep the codes (they say "ML" now where they use `legText`).
+
+**Checked:** `gameFull`, `teamLegs` and `legText` by hand in node (NBA, NFL, NHL, a college row, a player's slip with
+a line, soccer untouched); `node scripts/novig_alerts_check.js`, `tab_line_cards_check.js`, `compare_switch_check.js`,
+`compare_speed_check.js`, `compare_unders_check.js`, `flag_carry_check.js`, `leg_fair_check.js`,
+`rescan_floor_check.js` (all PASS). `bet_refused_check.js` fails here with MODULE_NOT_FOUND starting `server.js`,
+the same before this change (no `npm ci` in this container). **Not checked:** the live pages; a long name's wrap on a phone.
+
+## 2026-12-09 session (Novig's book prices a leg up to 5 cents wide)
+
+(Max, 12-9, a Compare slip with DeVito 19+ completions at fair +102 and Novig's app on it at 1.97x / 1.86x, a book
+4.5 cents wide: "Is that not a tight enough spread?"; then "is 5 cents big enough? or should we do 10?"; told 5, since
+at 10 a leg's fair value can be off by more than the edge: "make everything 5")
+
+Novig's book on a leg now counts where it is 5 cents wide or tighter. It was 4. Kalshi's and Polymarket's limit was
+already 5 (`book_spread`), so the three exchanges are on one limit. A slip whose widest leg is between 4 and 5 cents
+is no longer marked "rough". Where a second book prices the leg, a wider book still counts for less (its weight is
+its size over its width, `book_util.depth_fair`).
+
+- `.claude/skills/nba-sgp-fv/rules.py`: `max_spread` 0.04 -> 0.05. It is `novig.MAX_SPREAD` and every scanner's,
+  `leg_refresh.py`'s and `price.py`'s `--max-spread` / `--novig-spread` default, so every board on every book moves.
+- `.claude/skills/nba-sgp-fv/novig.py`, `scan.py`: the comment and the help text.
+- `.claude/skills/nba-pts3-daily/daily.py`: `--novig-spread` default 0.05. `.claude/skills/nba-sgp-fv/SKILL.md`: 5¢.
+- `public/nba.html`: the NBA viewer's Fetch FV, `NV_MAX_SPREAD` 0.05.
+- `scripts/rules_check.py`: the expected values. `scripts/fixtures/builders/golden.json`: rewritten (`--update`);
+  the 11 differences were all `rough: True -> False` on CJ McCollum's 25+ points + rebounds slips (Kalshi's and
+  ProphetX's NBA), nothing else.
+
+Left as they were: `alt_spread` (0.08, Novig NBA's second threes milestone), `soccer_spread` (0.08, the three-way
+moneyline), the scan's "wide" option (0.08) and `public/nfl.html`'s Fetch FV (0.06). Those were already wider than 5.
+
+**Checked:** `python -m py_compile`, `scope_check`, `rules_check`, `builders_snapshot_check` (after the update),
+`scanner_main_check`, `leg_fair_check.py`, `feed_lines_check`, `line_key_check.py`, `nba_q1_check`, `nfl_q1_check`,
+`nfl_versus_check`, `nhl_saves_check`, `nhl_tonight_check`, `px_builds_check`, `requote_price_only_check`,
+`poly_held_check`, `leg_refresh_check`, `novig_gate_check`, `novig_live_check`, `soccer_goals_check`,
+`cbb_lines_check`, `nba_unders_check`, `nba_astpts_check`, `slip_rank_check`, `node scripts/leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_e2e.js` (all PASS). **Not checked:** a live scan; how many more legs and slips a
+real slate gives at 5 cents, and whether the slips between 4 and 5 cents hold their EV.
+
+## 2026-12-09 session (a college game's teams in full beside the codes)
+
+(Max, 12-9, a Novig CBB card headed "RMU @ DUQ": "its really hard to figure out the team names? idk who rmu is duq is")
+
+A college card's header and the ticket now write the teams in full, small, after the codes: "RMU @ DUQ" then
+"Robert Morris @ Duquesne · NCAAB · Wed 7:30 PM". The codes stay as they were (the legs are written in them, and
+cards, bets and flags are matched on them). The names are the row's own `team_names`, which `scan.py` has read off
+Novig's team totals since 12-8 for the Discord picture, and which every book's college rows carry (they are all built
+from `scan.cfb_candidates`). Nothing new is read and no scanner changed.
+
+- `public/utils/fmt.js`: `gameNames(c)` (the full game, "" when the row has no names or nothing changes) and
+  `gameNamesDot(c)` (it, escaped, with " · " after).
+- `public/nba_scan.html`: the three card headers (`gameNamesDot`), and `ticketOf`'s line under the slip's name.
+- `public/best.html`: Compare's card header (the first of the card's rows with names) and its ticket.
+
+A team Novig lists no team total for has no full name, and keeps its code. Auto-scan, Synth, My bets and Bet history
+were not changed.
+
+**Checked:** `gameNames` by hand in node (both names, one name, none, a player card, escaping);
+`node scripts/tab_line_cards_check.js`, `node scripts/compare_switch_check.js`, `node scripts/compare_speed_check.js`
+(all PASS). **Not checked:** the live pages with a real CBB board; how often Novig is missing a team's team total.
+
+## 2026-12-09 session (Kalshi's new combos a day opened up on Railway)
+
+(Max, 12-9, the Kalshi NHL tab showing game lines only: "i see no props from kalshi for nhl"; told every key had made
+its 700 new combos in 24 hours: "i think we are good, open it up. i'm sure all of the kalshi NFL ones already were
+asked but we wont reask those all week")
+
+No code changed. `KALSHI_NEW_A_DAY` is set to 5000 on Railway's `mlbsgp` service (it was unset: 700, `rules.BUDGETS`).
+A key's day no longer stops a pass; `KALSHI_NEW_A_PASS` (1,000) and `KALSHI_WEEK_CAP` (5,000 in 7 days) still do.
+Why: the 17:04 UTC Kalshi NHL pass priced 87 slips and made 39 new combos (Ninja 24, Jimmy 15, three keys none),
+where `scan_kalshi.py --league nhl --dry` built 407 off the same live markets (108 teammates, 204 a skater with a line).
+
+**Checked**: the server log's `[kalshi] pass` lines since 19:11 UTC 12-8 (Jimmy 686 made before the pass, 701 after).
+**Not checked**: how much of each key's week is left; the first pass after the change.
+
+## 2026-12-09 session (two teammates with one last name: each leg its own skater)
+
+(Max, 12-9, a Novig card "Hughes 2+ PTS · Hughes 1+ PTS", Jack Hughes + Luke Hughes, the second leg at fair −292 where
+Pikkit's books had Luke 1+ point at −120: "this looks really weird."; then "hockey, they share a lot of last names.
+we'll need to make sure this is a good match")
+
+Luke's leg was priced as Jack's. A teammate's leg says only "Hughes 1+ PTS", and `legFair.js legPlayer` took the
+first of the slip's players with that last name: Jack. So the one-minute leg refresh kept Luke's 1+ point under
+`nhl|jack hughes|pts|0.5` and wrote Jack's 1+ point (about −292) over it. The slip's fair read +191 and +11% EV at
+Novig's +223. With Luke near even money it is well longer than that, so the card's EV was wrong. The same name fed
+the other books' prices under the leg (`server.js nvLegNotes`).
+
+- `legFair.js legPlayer`: two of the slip's players with the leg's last name: the leg's own place in the slip says
+  which (each board lists "A + B" and A's leg first); where the legs and players don't line up, nobody, and the leg
+  is not priced again.
+- `scan.py nhl_mate_candidates`, `builds.py nhl_candidates` (teammates) and the NHL line slips' legs: each leg now
+  carries `pl`, its skater's full name, which `legPlayer` reads first. A new pass's legs need no guess at all. The
+  builders' golden file was rewritten for it (`--update`): 172 differences, every one a leg's new `pl`.
+- `novigAlerts.js slipPairs`: a Discord leg's full name came from a last-name table, so both legs read "Luke Hughes".
+  A last name two of the slip's players share stays a last name.
+- Read and left alone, each already refuses a last name that is not one player: `scan.nhl_find`,
+  `nhl_tonight._who`, `scan_books.find_who`, `server.js nvPkMateLast`. Kalshi's and Polymarket's props are matched on
+  the full name.
+
+**Checked**: `node scripts/leg_fair_check.js` (three new checks: the two Hughes, Luke's key, legs that don't line up),
+`node scripts/leg_fair_e2e.js`, `node scripts/leg_refresh_e2e.js`, `node scripts/novig_alerts_check.js`,
+`python3 scripts/builders_snapshot_check.py` (after `--update`), `python3 scripts/leg_fair_check.py`,
+`nhl_tonight_check.py`, `nhl_saves_check.py`, `px_builds_check.py`, `scope_check.py`, `tab_line_cards_check.js`,
+`compare_line_cap_check.js`, `python3 scripts/scanner_main_check.py`, `node scripts/book_prices_check.js`.
+
+**Not checked**: the live boards. A row already on a board has no `pl` until its next pass; `legPlayer`'s place rule
+covers it meanwhile. A bet already made at the wrong fair value is not marked on the ledger.
 
 ## 2026-12-09 session (FanDuel's cap on a moved leg is taken out)
 

@@ -292,6 +292,7 @@
 <script src="utils/legtext.js"></script>
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
+<script src="utils/teamnames.js"></script>
 <script src="utils/fmt.js"></script>
 <script src="utils/slipview.js"></script>
 <script>
@@ -645,7 +646,7 @@ const legName = L => { if (L.text) return legText(L.text);
   const st = String(L.stat || "").toUpperCase(), ln = Number(L.line), u = L.side === "under";
   return !Number.isFinite(ln) ? st : ln % 1 === 0.5 ? (u ? "U" + ln : (ln + 0.5) + "+") + " " + st : (u ? "u" : "o") + ln + " " + st; };
 // each leg's fair value and the books it came from, one line a leg, as on the book tabs (utils/slipview.js legList)
-const legsOf = c => legList(c.legs, { name: legName });
+const legsOf = c => legList(c.legs, { name: L => teamLegs(legName(L), c) });
 // Expected log bankroll growth at the slip's QK $ and best price, in dollars (utils/slipview.js logGrowth); the Growth $ sort
 const growthOf = c => { const b = c._best, p = fairP(c), qk = b ? qkAt(p, b.x) : 0; return qk > 0 ? logGrowth(p, b.x, qk, UNIT) : NaN; };
 const growTxt = g => (Number.isFinite(g) ? "+$" + (g < 100 ? g.toFixed(2) : Math.round(g).toLocaleString()) : "");
@@ -720,7 +721,7 @@ function slipRow(c, last, lo) {
   const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (DESK() ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
-    `<div class="cbet"><span class="slab">${esc(legText(c.label))}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
+    `<div class="cbet"><span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
     `<div class="c cfair"><b>${am(c.fair)}</b><small>fair</small></div>` +
     priceCellHtml(c, price, { play, old, title: best ? `${BK[best.b]} ${ax(best.x)}, asked ${ago(serverNow() - best.at, "ago")}` : "No book has a price for these legs yet" }) +
     `<div class="c cev">${best ? evHtml({ ev: best.ev }, play) : "<b>—</b>"}${g ? `<small title="Expected log bankroll growth at the QK $">${g}</small>` : ""}</div>` +
@@ -736,8 +737,8 @@ function ticketOf(c) {
   const board = String((window.BOARD_NAMES || {})[c.board] || "").replace(/^(Kalshi|Polymarket|ProphetX) /, "");
   const when = best ? ago(serverNow() - best.at, "ago") : "";
   return ticketHtml({
-    name: legText(c.label),
-    who: [c.player, c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
+    name: teamLegs(legText(c.label), c),
+    who: [gameFull(c), c.team, c.starts ? tip(c.starts) : "", board].filter(Boolean).join(" · "),
     book: best ? BK[best.b] : "Price", fair: am(c.fair), price: best ? amx(best.x) : "—", x: best ? best.x.toFixed(2) + "x" : "", play,
     ev: best && best.ev != null ? pct(best.ev) : "—", evCls: best ? (play ? "pos" : best.ev < 0 ? "neg" : "") : "", growth: growTxt(growthOf(c)),
     stake: size > 0 ? "$" + size.toLocaleString() : "—", stakeSub: size > 0 ? sizeSub(c, size, qk).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -862,7 +863,7 @@ function render1() {
     const ev = h._best.ev, hold = isOldE(h._best), cls = d.slips.length ? "" : ev < 0 ? " neg" : " lo";
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
-    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
+    return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n === h.player ? gameFull(cs.find(c => c.team_names) || h) : n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
       `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };

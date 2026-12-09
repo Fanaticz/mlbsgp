@@ -2325,7 +2325,7 @@ def nhl_candidates(a):
                     last = lambda nm_: nm_.split()[-1]   # noqa: E731
                     # each leg names its skater, as the label does (Max, 12-4, Compare: this row's chips "1+ G", "1+ AST"
                     # under the Novig row's "Snuggerud 1+ G", "Holloway 1+ AST")
-                    N1, N2 = dict(L1, text=f"{last(A)} {L1['text']}"), dict(L2, text=f"{last(B)} {L2['text']}")
+                    N1, N2 = dict(L1, text=f"{last(A)} {L1['text']}", pl=A), dict(L2, text=f"{last(B)} {L2['text']}", pl=B)   # pl: his full name (two Hughes on one team, 12-9)
                     out.append({"key": f"{L1['id']},{L2['id']}", "tier": 1, "player": f"{A} + {B}", "id": f"{pa}+{pb}",
                                 "team": M["skaters"][pa]["team"], "starts": starts, "legs": [N1, N2],
                                 "label": f"{N1['text']} · {N2['text']}", "r": r, "own_r": own,
@@ -2545,7 +2545,7 @@ def nhlline_candidates(a):
                 L = pick_leg(stat, k, rows.get(stat, []), a) if k and (stat == "pts" or line == 0.5) else None
                 if not L or (line > 1 and L["p"] < a.nhl_two):
                     continue
-                L.update(yes=True, text=f"{info['name'].split()[-1]} {int(line + 0.5)}+ {NHL_WORD[stat]}{'s' if line > 1 else ''}")
+                L.update(yes=True, text=f"{info['name'].split()[-1]} {int(line + 0.5)}+ {NHL_WORD[stat]}{'s' if line > 1 else ''}", pl=p["name"])   # pl: his full name, the data's
                 mine.append((stat, line, L))
         keep = nhl_skater_lines(BOOK.name if BOOK else None, p, mine, near(nhl_line_legs(g, p["team_abbr"])), role, a,
                                 lambda L, LL, r, p=p, g=g, info=info:

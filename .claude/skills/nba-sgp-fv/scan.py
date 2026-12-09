@@ -924,6 +924,9 @@ def nhl_mate_candidates(markets, d, a):
                     # both skaters named (Max, 12-4, Compare's "Holloway 1+ AST · 1+ G": Snuggerud's goal read as
                     # Holloway's own once the page put the named leg first), as Kalshi's NHL rows are
                     la["text"], lb["text"] = f"{pa['name'].split()[-1]} {leg_text(la)}", f"{pb['name'].split()[-1]} {leg_text(lb)}"
+                    # and each leg his full name ("pl": legFair.js legPlayer), so nothing tells two skaters apart by
+                    # last name (Max, 12-9, Jack Hughes + Luke Hughes: Luke's "Hughes 1+ PTS" was priced again as Jack's)
+                    la["pl"], lb["pl"] = pa["name"], pb["name"]
                     j = sgp.joint(r, la["p"], lb["p"])
                     mine.append({"key": f"{la['id']},{lb['id']}", "tier": 2, "player": f"{pa['name']} + {pb['name']}",
                                  "id": pa["athlete_id"], "team": pa.get("team_abbr") or "", "starts": starts,
@@ -4095,7 +4098,7 @@ def main():
                     help="NHL teammates: don't read tonight's lines off Daily Faceoff (nhl_tonight.py)")
     ap.add_argument("--nhl-points", action="store_true",
                     help="NHL: also ask pairs with the skater's points (Novig refused them on 11-12)")
-    ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob; rules.py max_spread: 0.04)")
+    ap.add_argument("--max-spread", type=float, default=novig.MAX_SPREAD, help="widest Novig book for a leg (prob; rules.py max_spread: 0.05)")
     ap.add_argument("--alt-spread", type=float, default=None, help="widest book for the second threes milestone (rules.py alt_spread: 0.08)")
     ap.add_argument("--workers", type=int, default=3, help="quotes in flight at once")
     ap.add_argument("--unit", type=float, default=None, help="dollars per unit, 1u = 1%% of bankroll (250 on every board, NHL too since 12-4)")
