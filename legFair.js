@@ -19,7 +19,8 @@
 const MOVE = 0.0005;       // under this a leg is the same price (rounding)
 const KELLY = 0.25;        // the rows' own quarter Kelly (scan.finish, scan_kalshi.finish)
 const STATS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk',
-  'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'int', 'rry', 'g', 'sog']);
+  'yds', 'rec', 'td', 'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'int', 'rry', 'g', 'sog',
+  'dd']);   // a double-double, at line 0.5: Yes is its Over, No its Under (Max, 12-9: "just make those live as well")
 
 const norm = name => String(name || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['.]/g, '')
   .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !/^(jr|sr|ii|iii|iv|v)$/.test(w)).join(' ');
@@ -115,6 +116,11 @@ function watch(items) {
       if (sd === 'over' && L.no != null && !e.sides.includes('under')) e.sides.push('under');   // (its No is kept too: build)
       const st = Number(row.starts) || 0;
       if (st > 0 && (!e.starts || st < e.starts)) e.starts = st;
+      // a double-double is priced as the pass prices it (price.dd_reconcile): its own market, or what his 10+ points,
+      // rebounds and assists make (2 of the 3) where that is lower. The refresh reads both again; his stats' r's
+      // with each other and the pass's 10+ chances (for a 10+ line it can't read) come from the row.
+      if (String(L.stat) === 'dd' && !e.dd && row.dd_pair && typeof row.dd_pair === 'object')
+        e.dd = { pair: row.dd_pair, tens: row.dd_tens_raw || row.dd_tens || {} };
       // the exchange's own market for a game line: Kalshi's ticker (L.yes false: the No), Polymarket's slug (L.sell: the No)
       if (sd === 'x' && (book === 'kalshi' || book === 'polymarket') && typeof L.id === 'string' && L.id && !UUID.test(L.id) && !e[book])
         e[book] = { id: L.id, yes: book === 'kalshi' ? L.yes !== false : !L.sell };

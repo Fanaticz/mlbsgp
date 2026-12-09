@@ -15,6 +15,8 @@ How a leg is priced:
                      scan.nhl_ladder for an NHL skater), with Kalshi's and Polymarket's books on it from their
                      feeds (live_books.find), by scan.two_books: each book that is tight, weighed by depth over
                      width (book_util.depth_fair). The Over and the Under each their own value.
+  a double-double    its own market as a prop's (stat "dd", line 0.5), the Yes held to what 2 of his 10+ points,
+                     rebounds and assists make where that is lower (price_dd: price.dd_reconcile, as a pass)
   a game line        the one rule for a game line, every board's (book_util.line_fair): Novig's book on the leg's
                      own outcome (scan.two_way) and, for an NBA, NFL or NHL line, the exchanges' books on it (by
                      Kalshi ticker / Polymarket slug, from the feeds: the board's own market, and any the leg was
@@ -175,6 +177,35 @@ def price_prop(leg, run, stats):
     return out, "+".join(sorted(names)) if names else b[3]
 
 
+def price_dd(leg, run, stats):
+    """A double-double ({"over": Yes, "under": No} and the source, or None), as a pass prices it (Max, 12-9: "it
+    should be 2 of the 3 10+"; "just make those live as well"). Its own market off Novig's, Kalshi's and
+    Polymarket's books by the one rule (price_prop on stat "dd", line 0.5). Then the Yes is one chance with his
+    10+ points, rebounds and assists lines (price.dd_reconcile): where 2 of the 3 at 10+, on his stats' r's,
+    make less than the market says, the Yes is that (builds.py's pass, scan_kalshi.dd_again). Each 10+ line is
+    read again here; one that can't be read is the pass's (leg_watch's dd.tens). With no r's from the row the
+    market stands. The No is the market's."""
+    got = price_prop(leg, run, stats)
+    if not got:
+        return None
+    fv, src = got
+    dd = leg.get("dd") if isinstance(leg.get("dd"), dict) else {}
+    pair = dd.get("pair") if isinstance(dd.get("pair"), dict) else {}
+    if "over" not in fv or not pair:
+        return fv, src
+    import price   # noqa: E402  (the copula; only a double-double needs it)
+    tens = {s: float(x) for s, x in (dd.get("tens") or {}).items() if s in price.DD_PARTS and isinstance(x, (int, float)) and 0 < x < 1}
+    for s in price.DD_PARTS:
+        t = price_prop(dict(leg, stat=s, line=9.5), run, stats)
+        if t and 0 < t[0].get("over", 0) < 1:
+            tens[s] = t[0]["over"]
+    keys = [",".join(sorted(xy, key=price.ORDER.index)) for xy in (("pts", "reb"), ("pts", "ast"), ("reb", "ast"))]
+    if any(s not in tens for s in price.DD_PARTS) or any(not isinstance(pair.get(k), (int, float)) for k in keys):
+        return fv, src
+    p_dd = price.dd_reconcile(fv["over"], tens, lambda x, y: pair[",".join(sorted((x, y), key=price.ORDER.index))])[0]
+    return dict(fv, over=round(p_dd, 6)), src
+
+
 def price_line(leg, run, kalshi_spread):
     """{"x": p} and the source, or None: the leg's own outcome (one side of one line), by the one rule for a game line
     (scan.line_fair, book_util.py): Novig's book on the outcome and the exchanges' on it from their feeds, each
@@ -239,6 +270,8 @@ def once(a):
     for leg in legs.values():
         if leg.get("player") and leg.get("stat") in novig.ALL_TYPES:
             stats.setdefault(leg.get("sport"), set()).add(leg["stat"])
+            if leg["stat"] == "dd":   # its 10+ points, rebounds and assists lines are read with it (price_dd)
+                stats[leg.get("sport")].update(("pts", "reb", "ast"))
     out, src, n = {}, {}, {"props": 0, "lines": 0, "started": 0}
     timed_out = False
     # lines first (a read or two a sport), then props grouped by player (one ladder each)
@@ -253,7 +286,8 @@ def once(a):
             n["started"] += 1
             continue
         try:
-            got = price_line(leg, run, a.kalshi_spread) if "|o|" in key else price_prop(leg, run, stats.get(leg.get("sport")) or ())
+            got = price_line(leg, run, a.kalshi_spread) if "|o|" in key \
+                else (price_dd if leg.get("stat") == "dd" else price_prop)(leg, run, stats.get(leg.get("sport")) or ())
         except Exception as e:  # noqa: BLE001  one leg's trouble is not the run's
             run.err(f"{key}: {type(e).__name__}: {e}")
             got = None

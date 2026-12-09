@@ -836,7 +836,7 @@ function nvBetRow(league, row) {
 //     legs only (legFair.watch). A board not on Compare, or soccer's (NV_BEST_OWN_FAIR), keeps the old path.
 //   - every leg legFair keys is of a kind leg_refresh.py prices (a prop in NBA, NFL or NHL; a game line in NBA, NFL,
 //     CBB or CFB), and there is at least one. An NHL game line, say, is not, and the row keeps the old path. A leg
-//     legFair does not key (read off another line: from; held; a double-double) keeps the row's value, as it does on
+//     legFair does not key (read off another line: from; held) keeps the row's value, as it does on
 //     every page.
 // opt.reread (the Pikkit button: Max, 12-3, "i think pikkit button should do that") always reads the legs again.
 const LEG_LIVE_MAX_S = Number(process.env.LEG_LIVE_MAX_S) > 0 ? Number(process.env.LEG_LIVE_MAX_S) : Math.max(180, 3 * LEG_REFRESH_MS / 1000);

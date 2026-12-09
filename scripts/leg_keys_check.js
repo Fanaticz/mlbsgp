@@ -5,14 +5,14 @@
 // shows no logos of the books its fair value came from (server.js nvLegBooks). A QB's leg on his receiver's stack was
 // named by his last name alone ("Cousins 2+ PASS TD" on Justin Jefferson's slip), and the slip's player is the
 // receiver, so it had none. The legs read: scripts/fixtures/builders/golden.json, every book's builders on one made-up
-// slate (builders_snapshot_check.py). Left out: a double-double (its p is Novig's double-double market, else two of
-// 10+ points, rebounds and assists: price.dd_parts; it keeps the pass's value), a leg read off another (from) or held, soccer (Pinnacle's price, NV_BEST_OWN_FAIR). A game line is keyed by
+// slate (builders_snapshot_check.py). A double-double is keyed too (12-9: "just make those live as well";
+// leg_refresh.price_dd). Left out: a leg read off another (from) or held, soccer (Pinnacle's price, NV_BEST_OWN_FAIR). A game line is keyed by
 // Novig's outcome id, which the made-up slate doesn't have, so it is not checked here.
 const path = require('path');
 const LF = require(path.join(__dirname, '..', 'legFair.js'));
 const g = require(path.join(__dirname, 'fixtures', 'builders', 'golden.json'));
 const PROPS = new Set(['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk', 'stk', 'yds', 'rec', 'td',
-  'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'int', 'rry', 'g', 'sog', 'sv']);
+  'pyds', 'ryds', 'car', 'att', 'cmp', 'ptd', 'int', 'rry', 'g', 'sog', 'sv', 'dd']);
 const sportOf = b => ['nba', 'nfl', 'nhl', 'cbb', 'cfb', 'soccer'].find(s => b.startsWith(s)) || null;
 let n = 0, named = 0;
 const bad = [];

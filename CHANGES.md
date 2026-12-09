@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-09 session (a double-double priced again every minute)
+
+(Max, 12-9: "Double-doubles - should be assist as well?"; "it should be 2 of the 3 10+"; "just make those live as well")
+
+A double-double was already 2 of the 3 at 10+ (points, rebounds, assists): `price.dd_joint` is P(pts & reb) +
+P(pts & ast) + P(reb & ast) − 2 × P(all three), on his stats' r's. What it lacked was the minute refresh: `legFair.js`
+gave it no key, so the leg stayed at the pass's read while the legs beside it moved.
+- `legFair.js`: `dd` is in `STATS`, so the leg is keyed `nba|player|dd|0.5` (Yes as Over, its No kept as Under).
+  `watch()` hands the refresh the row's `dd_pair` (his stats' r's) and `dd_tens_raw` (the pass's 10+ chances).
+- `leg_refresh.py price_dd`: the double-double's own market off Novig's, Kalshi's and Polymarket's books by the one
+  rule (`price_prop` on stat `dd`, line 0.5), and his 10+ points, rebounds and assists lines read again at 9.5. The
+  Yes is `price.dd_reconcile`'s: the lower of the market and what 2 of the 3 make, as a pass prices it
+  (`builds.py`; `scan_kalshi.dd_again`). A 10+ line not on the books now is the pass's. With no r's on the row, the
+  market stands; with no market, the pass's value stands. The No is the market's, as on a pass. A sport with a
+  double-double leg has pts, reb and ast in its one catalog read.
+- `server.js nvPriceOnly`'s note no longer lists a double-double as a leg that keeps the row's value.
+- The row's joint moves with the leg on the pages as every two-leg row's does (`legFair.moveJoint`: its implied r
+  held). That is not `price.dd_two`'s exact pricing; a pass or ↻ off the live refresh gives that again.
+
+Checked: new `scripts/leg_refresh_dd_check.py` (13: the market and the 2-of-3 build, the lower taken; the build is the
+exact 2-of-3 sum at r 0; a 10+ line unread; no r's; no market; what is read; the key and watch in `legFair.js`;
+through the real `price_prop` off a stood-in Novig catalog). `leg_keys_check.js` now holds double-doubles too (6,111
+legs). `py_compile`, `scope_check.py`, `builders_snapshot_check.py`, `leg_fair_check.js`, `leg_fair_e2e.js`,
+`leg_fair_check.py`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `requote_price_only_check.py`,
+`fv_books_check.js`, `feed_lines_check.py`, `nba_feed_check.py`, `nfl_versus_check.py`, `nfl_compare_e2e.js`,
+`scanner_main_check.py`, `book_prices_check.js`, `kalshi_group_e2e.js`: all PASS.
+Not checked: the live feeds' double-double markets (Kalshi's KXNBA2D is in `kalshi_live.PROPS`; Polymarket's not
+looked at) and a real minute's run on the deployed server.
+
 ## 2026-12-09 session (a teammate's leg priced again every minute: the QB on a stack, a skater on saves, "St. Brown")
 
 (Max, 12-9, Compare's Justin Jefferson card, "Cousins 2+ PASS TD · 1+ TD": "No logo for 2 passing TD"; then "How were
@@ -29,8 +58,7 @@ next pass.
 New check, `scripts/leg_keys_check.js`: every prop leg of every book's builders on the made-up slate has a key, and a
 leg named by another player is keyed to him. On the old snapshot it fails (584 legs).
 
-Left as they are: a double-double (its p is Novig's double-double market, else two of his 10+ points, rebounds and
-assists: `price.dd_parts`, `dd_joint`; it keeps the pass's value, as `nvPriceOnly` says), a leg read off another
+Left as they are: a double-double (made live in the entry above), a leg read off another
 (`from`) or held, soccer (Pinnacle's price). NHL game lines are refreshed (`leg_refresh.EXCHANGE_LINES`); the
 server's `LEG_LIVE_LINES` only decides which slips ↻ asks the book alone for a new price.
 
