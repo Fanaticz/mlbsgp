@@ -87,7 +87,7 @@ RULES = {
         # A price
         "too_good": 1.0,     # a price over this EV is flagged: the fair value may be wrong (scan.TOO_GOOD; every book's rows since 12-8, Max: "sure")
         # How wide a book a leg's fair value is read from (a chance: ask less bid)
-        "max_spread": 0.04,  # Novig's book on the leg's line (novig.MAX_SPREAD; every book's --max-spread; wider is "rough")
+        "max_spread": 0.05,  # Novig's book on the leg's line (novig.MAX_SPREAD; every book's --max-spread; wider is "rough")
         "book_spread": 0.05, # an exchange's own book where Novig's is not tight (Kalshi's and Polymarket's --kalshi-spread,
                              # ProphetX's --px-spread, scan.KALSHI["spread"], game_lines.PM_SPREAD)
         "alt_spread": 0.08,  # Novig NBA: the book under a second threes milestone (scan.py --alt-spread)

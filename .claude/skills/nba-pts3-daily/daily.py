@@ -164,7 +164,7 @@ def main():
     h.add_argument("file", nargs="?", help="legs file (default stdin)")
     h.add_argument("--dummy", type=float, required=True, help="dummy leg fair win prob, e.g. 0.980")
     h.add_argument("--dummy-name", default="the dummy leg", help='e.g. "St. John\'s ML (vs Iona, CBB)"')
-    h.add_argument("--novig-spread", type=float, default=0.04)
+    h.add_argument("--novig-spread", type=float, default=0.05)
     a = ap.parse_args()
     slate(a) if a.cmd == "slate" else handoff(a)
 

@@ -110,7 +110,7 @@ and so is the parlay fee.
 
 - The price is only as good as the book: main lines run 0.5–2¢ wide, alts
   wider, and some are junk (Sabonis 18.5 pts 0.21/0.48, out of order with
-  19.5). A line wider than 4¢ (`--novig-spread 0.04`) is never priced from:
+  19.5). A line wider than 5¢ (`--novig-spread 0.05`) is never priced from:
   the leg shifts from the nearest tight line instead, and the script says so.
   Mention that leg in the trailing line, like any `from` leg.
 - No tight line for a stat → the script stops. Look at the ladder and pass

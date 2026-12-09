@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-09 session (Novig's book prices a leg up to 5 cents wide)
+
+(Max, 12-9, a Compare slip with DeVito 19+ completions at fair +102 and Novig's app on it at 1.97x / 1.86x, a book
+4.5 cents wide: "Is that not a tight enough spread?"; then "is 5 cents big enough? or should we do 10?"; told 5, since
+at 10 a leg's fair value can be off by more than the edge: "make everything 5")
+
+Novig's book on a leg now counts where it is 5 cents wide or tighter. It was 4. Kalshi's and Polymarket's limit was
+already 5 (`book_spread`), so the three exchanges are on one limit. A slip whose widest leg is between 4 and 5 cents
+is no longer marked "rough". Where a second book prices the leg, a wider book still counts for less (its weight is
+its size over its width, `book_util.depth_fair`).
+
+- `.claude/skills/nba-sgp-fv/rules.py`: `max_spread` 0.04 -> 0.05. It is `novig.MAX_SPREAD` and every scanner's,
+  `leg_refresh.py`'s and `price.py`'s `--max-spread` / `--novig-spread` default, so every board on every book moves.
+- `.claude/skills/nba-sgp-fv/novig.py`, `scan.py`: the comment and the help text.
+- `.claude/skills/nba-pts3-daily/daily.py`: `--novig-spread` default 0.05. `.claude/skills/nba-sgp-fv/SKILL.md`: 5¢.
+- `public/nba.html`: the NBA viewer's Fetch FV, `NV_MAX_SPREAD` 0.05.
+- `scripts/rules_check.py`: the expected values. `scripts/fixtures/builders/golden.json`: rewritten (`--update`);
+  the 11 differences were all `rough: True -> False` on CJ McCollum's 25+ points + rebounds slips (Kalshi's and
+  ProphetX's NBA), nothing else.
+
+Left as they were: `alt_spread` (0.08, Novig NBA's second threes milestone), `soccer_spread` (0.08, the three-way
+moneyline), the scan's "wide" option (0.08) and `public/nfl.html`'s Fetch FV (0.06). Those were already wider than 5.
+
+**Checked:** `python -m py_compile`, `scope_check`, `rules_check`, `builders_snapshot_check` (after the update),
+`scanner_main_check`, `leg_fair_check.py`, `feed_lines_check`, `line_key_check.py`, `nba_q1_check`, `nfl_q1_check`,
+`nfl_versus_check`, `nhl_saves_check`, `nhl_tonight_check`, `px_builds_check`, `requote_price_only_check`,
+`poly_held_check`, `leg_refresh_check`, `novig_gate_check`, `novig_live_check`, `soccer_goals_check`,
+`cbb_lines_check`, `nba_unders_check`, `nba_astpts_check`, `slip_rank_check`, `node scripts/leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_e2e.js` (all PASS). **Not checked:** a live scan; how many more legs and slips a
+real slate gives at 5 cents, and whether the slips between 4 and 5 cents hold their EV.
+
 ## 2026-12-09 session (a college game's teams in full beside the codes)
 
 (Max, 12-9, a Novig CBB card headed "RMU @ DUQ": "its really hard to figure out the team names? idk who rmu is duq is")

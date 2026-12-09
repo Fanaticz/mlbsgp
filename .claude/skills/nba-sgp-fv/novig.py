@@ -65,7 +65,7 @@ DD_TYPES = {"dd": "DOUBLE_DOUBLE"}
 STOCK_TYPES = {"stl": "STEALS", "blk": "BLOCKS", "stk": "STEALS_BLOCKS"}
 ALL_TYPES = {**TYPES, **NFL_TYPES, **NHL_TYPES, **EXTRA_TYPES, **DD_TYPES, **STOCK_TYPES}
 STAT = {v: k for k, v in ALL_TYPES.items()}
-MAX_SPREAD = rules.get(None, None, "max_spread")  # 0.04: ask - bid on the Over, in probability (rules.py; every book's --max-spread)
+MAX_SPREAD = rules.get(None, None, "max_spread")  # 0.05 (0.04 until 12-9): ask - bid on the Over, in probability (rules.py; every book's --max-spread)
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 # Novig's full name -> ESPN's short one, where they differ (same table in nba.html and server.js's nvNorm).
 # NFL (Max, 12-6, "Name not matching": Novig's catalog has "Kevin Concepcion", its app "K.C.", Kalshi and the

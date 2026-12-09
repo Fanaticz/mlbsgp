@@ -50,17 +50,17 @@ KEYS = ("lo", "hi", "leg_min", "min_r", "line_r", "max_fair", "pts_floor", "pts_
 K_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'line_share': 0.5, 'lo': 0.15, 'mate_games': 15, 'mate_r': 0.2,
       'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'nhl_max_fair': 1000.0, 'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 0,
       'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': -1.0,
-      'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+      'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05}
 PM_ = {'dd_min': 0.25, 'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'pts_floor': 0.3,
-       'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': -1.0, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+       'pts_floor_line': 10, 'stock_r': 0.15, 'tri_pts': 19.5, 'tri_r': -1.0, 'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05}
 PX_ = {'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pts_floor': 0.3,
-       'pts_floor_line': 10, 'max_spread': 0.04, 'px_spread': 0.05}
+       'pts_floor_line': 10, 'max_spread': 0.05, 'px_spread': 0.05}
 NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
        'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_leg': 0.3, 'stock_r': 0.15, 'mate_games': 15, 'line_share': 0.5,
        'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0,
-       'per': 0, 'max_spread': 0.04, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'star_pts': 26.5,
+       'per': 0, 'max_spread': 0.05, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'star_pts': 26.5,
        'alt_gate': -8.0, 'gate': 0.0}
-PX_NFL = {'hi': 0.85, 'line_r': 0.3, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
+PX_NFL = {'hi': 0.85, 'line_r': 0.3, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05}
 ARGS = {
     'K_OTHER': K_,
     'K_NHL': K_,
@@ -70,7 +70,7 @@ ARGS = {
     'PM': dict(PM_, max_fair=700.0),
     'PM_TRI': dict(PM_, max_fair=700.0),
     'PM_COLLEGE': PM_,
-    'PX_GAMES': {'max_spread': 0.04},
+    'PX_GAMES': {'max_spread': 0.05},
     'PX_OWN': dict(PX_, max_fair=700.0, pts_floor_line=7, min_r=0.15),
     # (12-8, new: the NBA builds ProphetX's own candidates don't make, on the shared builders, scan_prophetx.px_build_candidates:
     # ProphetX's own values for its NBA board, and rules.py's NBA values for the options only those builders read)
@@ -82,7 +82,7 @@ ARGS = {
     'PX_NFL_TRI': PX_NFL,
     'PX_NHL_MATES': {
         'hi': 0.85, 'line_share': 0.5, 'lo': 0.15, 'mate_games': 15, 'mate_r': 0.2, 'nhl_max_fair': 1000.0,
-        'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 0, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05,
+        'nhl_own': 0.25, 'nhl_two': 0.25, 'per_pair': 0, 'per': 0, 'max_spread': 0.05, 'kalshi_spread': 0.05,
     },
     'NV': NV_,
     'NV_NBA': dict(NV_, pts_floor_line=7, min_r=0.15),
@@ -445,7 +445,7 @@ def main():
             ok(const == {"VERSUS_MIN_R": 0.15, "NHL_GAME_BAND": [0.15, 0.85], "STOCK_HI": 0.85, "NBA_SHAPE_R": 0.0,
                          "TOO_GOOD": 1.0, "NHL_GAME_PER": 0, "CFB_MAX_FAIR": 500, "CFB_MIN_DOG": 0.1, "ALT_P": [0.25, 0.75],
                          "SOCCER_DOG_MIN": 0.26, "NBA_MATE_MIN": 14.5, "NBA_MIN_MINUTES": 20.0, "KALSHI_SPREAD": 0.05,
-                         "MAX_SPREAD": 0.04, "PM_SPREAD": 0.05, "SOCCER_SPREAD": 0.08, "GAME_NEAR": 0.13}, f"novig constants {const}")
+                         "MAX_SPREAD": 0.05, "PM_SPREAD": 0.05, "SOCCER_SPREAD": 0.08, "GAME_NEAR": 0.13}, f"novig constants {const}")
     print(f"(a) {n_boards} boards, {n_calls} builder calls: every rule option as before, with Max's 12-8 decisions ({', '.join(map(str, sorted(DECIDED)))})")
     # A value on the command line still wins over rules.py's
     k = runs("kalshi", "--min-r", "0.4", "--max-fair", "500", "--per", "5", "--kalshi-spread", "0.07")

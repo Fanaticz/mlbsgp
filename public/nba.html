@@ -1102,7 +1102,7 @@ function evCell(j, txt) {
 // not priced from; same rule as .claude/skills/nba-sgp-fv/novig.py.
 const NV_URL = "https://api.novig.com/v3/public/catalog/markets";
 const NV_TYPES = { pts:"POINTS", reb:"REBOUNDS", ast:"ASSISTS", tpm:"THREE_POINTERS_MADE" };
-const NV_MAX_SPREAD = 0.04;
+const NV_MAX_SPREAD = 0.05;
 let NV_CACHE = null;  // { t, items }: one slate pull serves every player for a minute
 
 async function novigMarkets() {
