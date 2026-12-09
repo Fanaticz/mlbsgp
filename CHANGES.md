@@ -47,7 +47,9 @@ place you can see it")
   all its markets as the public gateway lists them (no key: the reads `scan_polymarket.events` makes), into
   `<out>/<league>.json.gz`, and `summary.json`: each league's market types, a count and one market of each in full.
 - `.github/workflows/poly-markets.yml` (new): runs it by hand or every 6 hours and keeps the files 7 days as the run's
-  artifact "poly-markets". Nothing is committed, so Railway does not redeploy. Claude's sessions can't reach
+  artifact "poly-markets", and force-pushes them as the one commit of the branch `poly-markets` (a session can't
+  download an artifact: its storage host is closed to it; it can read a branch). Nothing goes on main, so Railway does
+  not redeploy. Claude's sessions can't reach
   Polymarket's API (a 403 at the container's proxy) or Railway's disk, where the live feed keeps its lists; GitHub's
   artifacts they can read. First use: the shape of `basketball_game_race_to_points` (the race entry below).
 

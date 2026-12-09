@@ -1,5 +1,5 @@
 # Polymarket's markets as its public gateway lists them (scripts/poly_market_dump.py), saved as this run's artifact
-# "poly-markets" for a Claude session to read (Max, 12-9: "Can we make a script where the app saves all [markets] down
+# "poly-markets", and on the branch of that name, for a Claude session to read (Max, 12-9: "Can we make a script where the app saves all [markets] down
 # and puts it in a place you can see it"). Nothing is committed, so Railway does not redeploy. Run by hand
 # (workflow_dispatch) or every 6 hours; an artifact is kept 7 days.
 name: Save Polymarket markets
@@ -10,7 +10,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   dump:
@@ -28,3 +28,14 @@ jobs:
           name: poly-markets
           path: poly_markets/
           retention-days: 7
+      # Claude's sessions can't download an artifact (its storage host is closed to them), so the files also go on the
+      # branch "poly-markets", one commit kept: the gh API reads a branch's files. Railway deploys main only.
+      - name: Put them on the poly-markets branch
+        run: |
+          cd poly_markets
+          git init -q -b poly-markets
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Polymarket's markets, $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" poly-markets
