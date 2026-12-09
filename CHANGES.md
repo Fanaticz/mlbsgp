@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-09 session (the NFL 1Q / 1H board: Novig's first-half books in the fair value)
+
+(Max, 12-9: "All FVs should be the same way"; of the list of what was left, "Do number 8.")
+
+The 1Q / 1H board priced every leg off Kalshi's and Polymarket's books, and `q1_price` said "Novig lists no
+quarters or halves". Novig's catalog, read today, lists the NFL's first half two-way: `SPREAD_1H`, `TOTAL_1H`,
+`TEAM_TOTAL_1H` (and `MONEY_1H`). It lists no quarter and no first touchdown team.
+
+- `builds.q1_novig(a)`: Novig's book on each first-half spread, total and team total, by game and line.
+  `q1_price(..., nv)` counts it beside the two exchanges', inside `--max-spread`; `q1_options(..., nv)` hands it
+  over, and `nflq1_candidates` reads it once a pass. So does a ↻ and a Bet (`q1_again` runs the same builder).
+- The first-half moneyline is not read: Novig's has two outcomes, the exchanges' winner has a tie that loses.
+- A leg priced with Novig carries Novig's outcome id (`nv`), and on Kalshi's and Polymarket's boards the other
+  exchange's market (`ex`), so the one-minute refresh reads the same three books. With every leg of a slip on
+  Novig (a first-half spread with a first-half total), the board now asks Novig's price for the slip too, as the
+  NFL line boards do.
+- Quarters, the first touchdown and the first-half winner are the two exchanges' alone, as before.
+
+**Checked**: `builders_snapshot_check.py`: 74 slips differed, every one with a first-half spread, total or team
+total leg now carrying `nv` and a fair value moved by Novig's book (DAL -1.5 1H: +113 to +107); the golden file
+rewritten (`--update`) for that. `nfl_q1_check.py`, `px_builds_check.py`, `scanner_main_check.py`, `scope_check.py`.
+**Not checked**: a live pass. Whether Novig's team codes match on every game is unseen (a miss is no Novig book for
+that game). On the branch, not `main`.
+
 ## 2026-12-09 session (Kalshi Soccer in Auto-scan)
 
 (Max, 12-9: "Add Kalshi to auto scan and combo tab"; and "Tennis is fine. Can't do any SGPs anyway", so tennis is
