@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-09 session (teams in full on every card, slip and ticket; "ML" for a moneyline)
+
+(Max, 12-9, an NBA card "NYK @ CHA" with "NYK moneyline · Over 208.5" and "NYK -5.5 · Over 208.5": "do the same for
+all games (besides soccer, soccer is fine). alos ML = moneyline", "like this would say NY Knicks -5.5", "well ML i guess")
+
+This replaces the entry below's small line of names beside the codes. Now the header, the slip's legs and the ticket
+are written in full, the way the Discord picture already is: "NY Knicks @ CHA Hornets", "NY Knicks ML · Over 208.5",
+"NY Knicks -5.5", "1H Robert Morris +5.5 · Robert Morris +9.5". A player's slip with a game line too: "40+ PRA · ATL
+Hawks +4.5". Soccer is left as it is. Only what is shown: a row's `player`, `label` and legs stay as the scanner
+wrote them, which cards, bets, flags and the search box are matched on.
+
+- `public/utils/teamnames.js` (new): the NBA, NFL and NHL table of codes and names, moved out of `novigAlerts.js`
+  (`TEAM_FULL`), which now requires it. One table for the Discord picture and the pages.
+- `public/utils/fmt.js`: `gameFull(c, lg)` (the game in full: the row's `team_names` for a college game, else the
+  table by the board's league), `teamLegs(text, c, lg)` (a team's code before "ML", a spread or "team total", in
+  full), `teamName`, `teamLg`. `gameNames` / `gameNamesDot` are gone.
+- `public/utils/legtext.js` `part`: "moneyline" reads "ML" wherever `legText` writes a leg.
+- `public/nba_scan.html`: the three card headers, the slip's row (both layouts), `legsOf`, `ticketOf`.
+- `public/best.html`: the card header, `slipRow`'s legs, `legsOf`, the ticket.
+
+A college team Novig lists no team total for keeps its code. The "Already on", "also asked as" and holdings lines,
+Auto-scan, Synth, My bets and Bet history keep the codes (they say "ML" now where they use `legText`).
+
+**Checked:** `gameFull`, `teamLegs` and `legText` by hand in node (NBA, NFL, NHL, a college row, a player's slip with
+a line, soccer untouched); `node scripts/novig_alerts_check.js`, `tab_line_cards_check.js`, `compare_switch_check.js`,
+`compare_speed_check.js`, `compare_unders_check.js`, `flag_carry_check.js`, `leg_fair_check.js`,
+`rescan_floor_check.js` (all PASS). `bet_refused_check.js` fails here with MODULE_NOT_FOUND starting `server.js`,
+the same before this change (no `npm ci` in this container). **Not checked:** the live pages; a long name's wrap on a phone.
+
 ## 2026-12-09 session (Novig's book prices a leg up to 5 cents wide)
 
 (Max, 12-9, a Compare slip with DeVito 19+ completions at fair +102 and Novig's app on it at 1.97x / 1.86x, a book
