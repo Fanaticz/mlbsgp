@@ -2352,6 +2352,72 @@ def cfb_fit(points, default_sd):
     return x + default_sd * sgp.nppf(p), default_sd
 
 
+# Kalshi's college spreads and totals sit on a ladder with uneven gaps (Max, 12-9, with New Hampshire vs Marquette's:
+# "Kalshi does a weird scale thing. Think we can model it out?": 20.5, 23.5, 26.5, 30.5, 35.5, 40.5 on the spread,
+# 128.5, 133.5, 137.5, 141.5, 144.5 on the total), so its lines are seldom Novig's and the slip was not made. A Kalshi
+# rung Novig does not list is priced off Novig's nearest tight line on the same side, moved along a normal curve of
+# the margin or the total (curve_legs). Max chose, 12-9: "New slips on Kalshi rungs only": a leg on a line both list
+# is priced as before. The sd's are from 18,948 CBB games in public/data/cbb_game_lines.json against their closing
+# lines (12-9): the margin's is 11.0 to a 15-point spread, 11.6 to 20, 12.2 to 30 and 15.0 past it (within a cent of
+# the hit rates 1 to 12 points either side of the line); the total's 16.0 (within 1 to 1.5 cents). CFB has no such
+# file: its board's own sd's (LINE_BOARDS) are used.
+CURVE_SD_CBB = ((0.0, 11.0), (12.0, 11.0), (17.0, 11.6), (25.0, 12.2), (35.0, 15.0))   # (|spread|, margin sd), between: a straight line
+CURVE_TOT_SD_CBB = 16.0
+CURVE_MAX = 8.0     # a rung more than this many points from Novig's nearest tight line is not priced off it
+CURVE_RANK = 0.02   # pick ranks a curve leg as if its book were this much wider: a line both list wins a near tie
+
+
+def curve_sd(league, stat, spread):
+    """The sd of the margin (stat "cover") or the total ("tot") that a curve leg is moved along."""
+    if league != "cbb":
+        return LINE_BOARDS[league]["sd"][0 if stat == "cover" else 1]
+    if stat == "tot":
+        return CURVE_TOT_SD_CBB
+    x = abs(spread)
+    for (x0, s0), (x1, s1) in zip(CURVE_SD_CBB, CURVE_SD_CBB[1:]):
+        if x <= x1:
+            return s0 + (s1 - s0) * (x - x0) / (x1 - x0)
+    return CURVE_SD_CBB[-1][1]
+
+
+def curve_cut(stat, side, line):
+    """What the leg's own score (the team's margin, the total, minus the total for an Under) must beat."""
+    return line if stat == "tot" and side == "over" else -line
+
+
+def curve_p(p, stat, side, line_from, line_to, sd):
+    """The chance of the same leg moved from line_from (chance p) to line_to, along a normal curve of sd."""
+    z = sgp.nppf(min(max(p, 1e-6), 1 - 1e-6)) + (curve_cut(stat, side, line_from) - curve_cut(stat, side, line_to)) / sd
+    return sgp.ncdf(z)
+
+
+def curve_legs(legs, lines, league, spread, max_spread):
+    """Legs on the book's own full-game spread and total lines that Novig doesn't list (lines(stat, team) -> the
+    book's lines for that team's spread, or the total's, in Novig's sign), each Novig's nearest tight leg on the same
+    side moved there along the curve (curve_p). The leg carries "curve": {"nv": that leg's Novig outcome, "line",
+    "sd", "ex"}, so a refresh moves the same line again (scan_kalshi.college_again)."""
+    out, groups = [], {}
+    for L in legs:
+        if L["stat"] in ("cover", "tot") and not L["half"] and not L.get("sharp") and L["width"] <= max_spread + 1e-9:
+            groups.setdefault((L["stat"], L["team"], L["side"]), []).append(L)
+    have = {(L["stat"], L["team"], L["side"], L["line"]) for L in legs}
+    for (stat, team, side), g in groups.items():
+        sd = curve_sd(league, stat, spread)
+        for x in sorted(set(lines(stat, team) or ())):
+            if (stat, team, side, x) in have:
+                continue
+            A = min(g, key=lambda L: (abs(L["line"] - x), L["width"]))
+            if abs(A["line"] - x) > CURVE_MAX + 1e-9:
+                continue
+            p = curve_p(A["p"], stat, side, A["line"], x, sd)
+            text = f"{team} {'+' if x > 0 else ''}{x:g}" if stat == "cover" else f"{'Over' if side == 'over' else 'Under'} {x:g}"
+            C = {k: v for k, v in A.items() if k != "ex"}
+            C.update(id=f"{A['id']}@{x:g}", line=x, p=p, fair=sgp.american(p), text=text,
+                     curve={"nv": A["id"], "line": A["line"], "sd": round(sd, 2), "ex": A.get("ex"), "text": A["text"]})
+            out.append(C)
+    return out
+
+
 def cbb_r(measured, shape, spread):
     """A CBB shape's measured r at this size of spread ({"r", "n"}), or None
     for a shape that wasn't measured. Its curve by spread where the curve is
@@ -2466,6 +2532,9 @@ def cfb_candidates(a, listed=None):
         (mu_m, sd_m), (mu_t, sd_t) = cfb_fit(sp, board["sd"][0]), cfb_fit(to, board["sd"][1])
         if mu_t <= 0:
             continue
+        if on is not None and getattr(on, "lines", None):
+            # the book's own rungs Novig doesn't list, priced along the curve (curve_legs; Kalshi's, 12-9)
+            legs += curve_legs(legs, on.lines, a.league, mu_m, a.max_spread)
         # The two scores: variances and covariance from the margin's and the
         # total's sd, the favourite's share of the variance from CFB_KAPPA.
         rho = min(0.6, max(0.0, CFB_KAPPA * mu_m / mu_t))
@@ -2522,7 +2591,8 @@ def cfb_candidates(a, listed=None):
         def pick(stat, team=None, side="over", target=0.5, within=0.12, half=False):
             v = [L for L in legs if L["stat"] == stat and L["team"] == team and L["side"] == side and L["half"] == half
                  and (not on or on(L)) and (L.get("sharp") or L["width"] <= a.max_spread + 1e-9) and abs(L["p"] - target) <= within]
-            return min(v, key=lambda L: abs(L["p"] - target) + (0 if L.get("sharp") else L["width"])) if v else None
+            return min(v, key=lambda L: abs(L["p"] - target) + (0 if L.get("sharp") else L["width"])
+                       + (CURVE_RANK if L.get("curve") else 0)) if v else None
         dog_ml = pick("ml", dog, within=0.5) if board["dogml"] else None
         if dog_ml and dog_ml["p"] < CFB_MIN_DOG:
             dog_ml = None
@@ -2572,7 +2642,8 @@ def cfb_candidates(a, listed=None):
                     "devig_r": sgp.devig_r(j, ls[0]["p"], ls[1]["p"]) if len(ls) == 2 else None,
                     "sharp": sum(1 for L in ls if L.get("sharp")), **({"games": seen["n"]} if seen else {}),
                     "rough": any(L["width"] > novig.MAX_SPREAD + 1e-9 for L in ls if not L.get("sharp")),
-                    **({"team_names": team_names} if team_names else {})}
+                    **({"team_names": team_names} if team_names else {}),
+                    **({"model": True, "curve": True} if any(L.get("curve") for L in ls) else {})}   # a leg off the curve: marked *
 
         def beside(L):
             """The same leg on the next line each way (one easier, one

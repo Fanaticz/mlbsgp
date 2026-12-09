@@ -1,5 +1,44 @@
 # Changes
 
+## 2026-12-09 session (Kalshi's college ladder: its rungs Novig doesn't list, priced along a curve)
+
+(Max, 12-9, with Kalshi's New Hampshire vs Marquette page: spread rungs 20.5, 23.5, 26.5, 30.5, 35.5, 40.5, 45.5 and
+totals 128.5, 133.5, 137.5, 141.5, 144.5: "Kalshi does a weird scale thing. Think we can model it out?"; on the
+choice, "New slips on Kalshi rungs only"; then "kalshi might have MOST lines but this will be a good backup")
+
+Before: Kalshi's college boards (`builds.cfb_candidates`) put a leg only on a line Novig lists too. Where Kalshi's
+ladder skipped Novig's main line (Novig -32.5, Kalshi 30.5 and 35.5) the slip went to a line further from even, or
+was not made.
+
+- `scan.curve_legs`: on a Kalshi college board, each Kalshi full-game spread or total rung that Novig doesn't list
+  becomes a leg, priced off Novig's nearest tight line on the same side (its fair value as now, with the exchanges'
+  books the pass read on it), moved along a normal curve of the margin or the total (`curve_p`). Not more than
+  `CURVE_MAX` (8) points from that line. `pick` ranks a curve leg as if its book were `CURVE_RANK` (2c) wider, so a
+  line both list wins a near tie. A leg on a line both list is priced exactly as before.
+- The sd's (`curve_sd`), from 18,948 CBB games in `public/data/cbb_game_lines.json` against their closing lines:
+  the margin's 11.0 to a 15-point spread, 11.6 at 17, 12.2 at 25, 15.0 at 35 and past (`CURVE_SD_CBB`, a straight
+  line between); the total's 16.0. On that data the curve is within about a cent of the real hit rates 1 to 12 points
+  either side of the line on spreads, and 1 to 1.5 cents on totals. CFB uses its board's own sd's (`LINE_BOARDS`):
+  no CFB file to check them against.
+- `builds.cfb_candidates`: the `listed` test carries `on.lines` (Kalshi's rungs for a team's spread, in Novig's sign,
+  or the total's), on Kalshi only. A curve leg on the row: `nv` None (so the one-minute refresh and `legFair.js`
+  leave it), `src` "curve", `from` "Novig's Duke -6.5 on the curve", `curve` {nv, line, sd, ex, text}. The row is
+  `model` (the * mark) and `curve`.
+- `scan_kalshi.college_again` (↻ and the Bet): a curve leg is moved again off its Novig line's book now; that line
+  gone is "no longer open", as for any leg.
+- `public/nba_scan.html`: the * on a curve row says "A leg on a Kalshi line Novig doesn't list: priced off Novig's
+  nearest line, moved along a normal curve of the margin or total."
+- Polymarket's and ProphetX's college boards and the Novig board: unchanged.
+
+Checked: `python3 scripts/kalshi_curve_check.py` (new: the curve's math; the builders' made-up CBB game with
+Kalshi's rungs skipping Novig's main lines on Kalshi's board, 12 of 15 slips on curve legs, each within 3 cents of
+the game's own chance; slips on shared lines unchanged; none on Polymarket's; ↻ moves the leg again),
+`builders_snapshot_check.py` (golden unchanged: its Kalshi lines are all Novig's), `cbb_lines_check.py`,
+`scanner_main_check.py`, `scope_check.py`, `leg_fair_check.py`, `leg_fair_check.js`, `kalshi_group_check.js`,
+`py_compile`.
+Not checked: Kalshi's real ladder or prices (its API was not reachable from where this was built); how often a
+real CBB slate makes curve slips; the page's * text in a browser.
+
 ## 2026-12-09 session (a college line's fair value no longer flips to the exchanges alone between full refreshes)
 
 (Max, 12-9, Compare's CBB slip "Utah State TT o79.5 · o164.5", its total's fair value marked Polymarket alone: "why are

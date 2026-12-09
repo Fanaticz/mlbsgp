@@ -1436,6 +1436,23 @@ def college_again(c, a, read=None, memo=None):
     where = memo[("where", a.league)]
     old, n = [L["p"] for L in c["legs"]], 0
     for i, L in enumerate(c["legs"]):
+        cv = L.get("curve")
+        if cv and cv.get("nv"):
+            # a Kalshi rung Novig doesn't list (scan.curve_legs): Novig's line it was moved from, read again (with the
+            # exchanges' books the pass read on it), and moved along the same curve
+            if cv["nv"] not in where:
+                return "a leg is no longer open on Novig (the game has started or the line closed)"
+            m, k = where[cv["nv"]]
+            t = scan.two_way(m)
+            if not t or t["spread"] > max(a.max_spread, L.get("width") or 0) + 1e-9:
+                continue   # no tight book on that line now: the fair value stands
+            pa = scan.ex_p({"ex": cv.get("ex")} if cv.get("ex") else {}, t, k)
+            pk = scan.curve_p(pa, L["stat"], L["side"], cv["line"], L["line"], cv["sd"])
+            L.update(p=pk, fair=sgp.american(pk), width=t["spread"], read_at=time.time())
+            n += 1
+            if read is not None:
+                read.append(i)
+            continue
         if L.get("src") == "pinnacle" or L.get("sharp") is True or not L.get("nv"):
             continue
         if L["nv"] not in where:

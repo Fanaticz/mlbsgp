@@ -2139,6 +2139,18 @@ def cfb_candidates(a, sport="cfb"):
             if k:
                 kmap[L["id"]] = dict(k, yes=yes, code=code)
             return bool(k)
+
+        def lines(stat, team):
+            """The book's full-game lines for this team's spread (in Novig's sign: -30.5 where it lays the points)
+            or the total's, for scan.curve_legs: Kalshi's rungs Novig doesn't list (Max, 12-9, "New slips on Kalshi
+            rungs only")."""
+            if stat == "tot":
+                return [ln for (kind, _, ln) in mk if kind == "tot"]
+            me = abbr.get(team)
+            if stat != "cover" or me is None:
+                return []
+            return [-ln if t == me else ln for (kind, t, ln) in mk if kind == "cover" and t in abbr.values()]
+        on.lines = lines if BOOK is not None and BOOK.name == "kalshi" else None   # Kalshi's ladder only (Max asked for Kalshi's)
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
     rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)
@@ -2150,6 +2162,11 @@ def cfb_candidates(a, sport="cfb"):
         for L in c["legs"]:
             k = kmap[L["id"]]
             legs.append(dict(L, nv=L["id"], id=k["ticker"], event=k["event"], yes=k["yes"], src="pinnacle" if L.get("sharp") else "novig"))   # CBB: a first-half leg is Pinnacle's
+            if L.get("curve"):
+                # a Kalshi rung Novig doesn't list, off Novig's nearest tight line along the curve (scan.curve_legs):
+                # no Novig outcome of its own (nv None, so the one-minute refresh and legFair leave it alone); "from"
+                # says where it came from, and college_again moves it again on ↻ and the Bet
+                legs[-1].update(nv=None, src="curve", **{"from": f"Novig's {L['curve']['text']} on the curve"})
         code = kmap[c["legs"][0]["id"]]["code"]
         p = 1.0
         for L in legs:
