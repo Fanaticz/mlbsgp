@@ -113,6 +113,11 @@ const pk = http.createServer((req, res) => {
   const send = (st, j) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
   if (u.pathname === '/login/validate') return send(200, { region_code: 'KS' });
   if (u.pathname === '/user/bets/filters' || u.pathname === '/user/bets') return send(200, []);
+  if (u.pathname === '/events/search' && process.env.PK_EMPTY_EVENTS === '1') return send(200, []);   // 12-9: Pikkit's answer all day
+  if (u.pathname === '/search' && process.env.PK_EMPTY_EVENTS === '1') {
+    const q = (u.searchParams.get('q') || '').toLowerCase(); A.log.push({ kind: 'search', q });
+    return send(200, { players: [{ _id: 'p1', name: 'Someone' }], events: searchHits(q).map(g => ({ _id: gid(g.a, g.h), home_team: g.w[1], away_team: g.w[0], start_time: new Date(starts).toISOString() })) });
+  }
   if (u.pathname === '/events/search') {
     const q = (u.searchParams.get('q') || '').toLowerCase(); A.log.push({ kind: 'search', q });
     return send(200, searchHits(q).map(g => ({ _id: gid(g.a, g.h), start_time: new Date(starts).toISOString(), name: g.w[0] + ' @ ' + g.w[1] })));

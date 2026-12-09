@@ -6263,6 +6263,19 @@ const NV_PKG = new Map();   // 'AWAY@HOME' -> { at, lines: { key: { book: [q Yes
 const NV_PKG_FILE = NV_SCAN_FILE ? path.join(path.dirname(NV_SCAN_FILE), 'pikkit_game_lines.json') : null;
 try { if (NV_PKG_FILE) for (const [k, v] of Object.entries(JSON.parse(require('fs').readFileSync(NV_PKG_FILE, 'utf8')))) if (v && v.lines && Date.now() - v.at < NV_PKL_OLD) NV_PKG.set(k, v); } catch (_) { /* none kept yet */ }
 // C: a game of the line round (nvPkGameOf): { lg, away, home, tbl: each team's names (lineKey.college's shape), q: each team's search word, want, collect }.
+// The games in an answer of Pikkit's search: each object with an _id and its teams (home_team / away_team, or an
+// event_info), at any depth, once each. A player's or a team's own entry has no teams and is left out.
+function nvPkEventHits(data) {
+  const out = [], seen = new Set();
+  const walk = (x, d) => {
+    if (!x || typeof x !== 'object' || d > 8) return;
+    if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
+    if (x._id && (x.home_team || x.away_team || x.event_info || x.teams) && !seen.has(String(x._id))) { seen.add(String(x._id)); out.push(Object.assign({}, x.event_info && typeof x.event_info === 'object' ? x.event_info : {}, x, x.event_id ? { _id: x.event_id } : {})); }
+    Object.values(x).forEach(v => walk(v, d + 1));
+  };
+  walk(data, 0);
+  return out;
+}
 async function nvPkGameRead(away, home, starts, fresh, C) {   // fresh: the list of markets read now (the probe, or a kept pick not priced)
   if (!nvLb().owner) return nvLbRun(nvLbGet('owner'), () => nvPkGameRead(away, home, starts, fresh, C));   // the boards' Pikkit prices: the owner's session
   const sid = nvLb().pikkit.sid, region = NV_PK_REGION || nvLb().pikkit.region || '';
@@ -6278,14 +6291,23 @@ async function nvPkGameRead(away, home, starts, fresh, C) {   // fresh: the list
     const ev = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
     if (ev && (ev.status === 401 || ev.status === 403)) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
     const list = ev && ev.status === 200 ? (Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results)) : null;
-    const hits = Array.isArray(list) ? list.filter(e => e && e._id) : [];
+    let hits = Array.isArray(list) ? list.filter(e => e && e._id) : [], via = '';
+    // (12-9: /events/search answered 200 with no game for every team, NBA, NFL and college alike, all day: not one game
+    // line was read. Pikkit's own search, the one a player is found by, lists games too, each with its teams
+    // (nvPkSearchIds leaves those out): those are tried when /events/search has none.)
+    if (!hits.length) {
+      if (ev && ev.status === 200) notes.push('events/search "' + q + '": ' + nvPkShape(ev.data).slice(0, 160));
+      const s2 = await nvPikkitGet('/search', { q }, sid).catch(() => null);
+      hits = s2 && s2.status === 200 ? nvPkEventHits(s2.data) : [];
+      via = ' (Pikkit\'s search' + (hits.length ? '' : ': ' + (s2 ? s2.status + ' ' + nvPkShape(s2.data).slice(0, 200) : 'no answer')) + ')';
+    }
     // the game: its start within 6 hours of Novig's and, where its answer names them, both teams
     const both = C ? e => { const w = LINE_KEY.cnorm(JSON.stringify(e)); return [away, home].every(c => C.tbl[c].names.some(n => w.includes(n))); }
       : e => { const w = JSON.stringify(e).toLowerCase(); return w.includes(NV_NBA_NICK[away]) && w.includes(NV_NBA_NICK[home]); };
     const near = e => starts && when(e) && Math.abs(when(e) - starts) < 6 * 3600 * 1000;
     // a college team's name is searched among many schools and sports: the game must name both teams, or be the only one near the start
     const pick = hits.find(e => near(e) && both(e)) || (C ? (hits.filter(near).length === 1 ? hits.find(near) : null) : hits.find(near)) || null;
-    notes.push('search "' + q + '": ' + (ev ? ev.status : 'no answer') + ', ' + hits.length + ' games' + (pick ? ', took ' + pick._id : '') + (hits.length && !pick ? ' (' + nvPkShape(hits[0]).slice(0, 200) + ')' : ''));
+    notes.push('search "' + q + '": ' + (ev ? ev.status : 'no answer') + ', ' + hits.length + ' games' + via + (pick ? ', took ' + pick._id : '') + (hits.length && !pick ? ' (' + nvPkShape(hits[0]).slice(0, 200) + ')' : ''));
     if (pick) event = String(pick._id);
   }
   if (!event) return { why: 'Pikkit: no game found for ' + away + ' @ ' + home, notes };

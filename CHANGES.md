@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-12-09 session (Pikkit's game lines: a game found through Pikkit's own search)
+
+(Max, 12-9: "i never saw any CBB get read either?")
+
+Railway's log, all of 12-9: every game-line read ended "Pikkit: no game found", NBA, NFL and college alike, each
+`/events/search` on a team answering 200 with no game ("search \"knicks\": 200, 0 games"; 22:40 UTC "0 of 16 games
+priced"). So no game line on any board ever had the other books' prices under it.
+
+- `server.js nvPkGameRead`: where `/events/search` has no game, the same word is asked of `/search` (Pikkit's search a
+  player is found by, which lists games too: `nvPkSearchIds` already left out its entries with `home_team` /
+  `event_info`). `nvPkEventHits` takes each entry there with an `_id` and its teams (an `event_info`'s fields merged in,
+  an `event_id` used as the id). The game is then picked as before (its start within 6 hours, both teams named). The
+  note says which search found it, and where neither did, the shape of each answer, so the next log shows what Pikkit
+  sends.
+- Display only, as before: nothing priced reads these.
+- `scripts/pk_game_lines_check.js`: with `PK_EMPTY_EVENTS=1` its stand-in Pikkit answers `/events/search` with nothing
+  and lists the games under `/search`'s `events`, with a player beside them.
+
+Checked: `node scripts/pk_game_lines_check.js` and `PK_EMPTY_EVENTS=1 node scripts/pk_game_lines_check.js` (PASS both),
+`node scripts/book_prices_check.js` (PASS). **Not checked, and a guess**: what Pikkit's real `/search` answers for a
+team. The stand-in's shape is made up; if it holds no games either, the log's new note shows its shape and the next
+fix reads that.
+
 ## 2026-12-09 session (the other books' prices under each leg: shown for hours, not 45 minutes)
 
 (Max, 12-9: "still nothing for pikkit", on Compare's Justin Jefferson U7.5 REC · U89.5 YDS; "i want the FV of the
