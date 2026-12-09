@@ -235,6 +235,15 @@ def nfl_on_team(p, info):
     return info["team"].startswith(code[:3])
 
 
+def msize(m):
+    """Contracts on the thinner side of a Kalshi market's best bid and ask, or None where not given: the size the one
+    fair-value rule weighs a book by (book_util.depth_fair), on a game line as on a prop."""
+    try:
+        return min(float(m["yes_bid_size_fp"]), float(m["yes_ask_size_fp"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def nfl_game_rows(a, series_map=None, codes=None):
     """Kalshi's open NFL game-line markets on games that have not started: {Kalshi's game code:
     {"starts", kind: [{"line", "ticker", "event", "bid", "ask", "team" (not on a total)}]}}. A
@@ -249,7 +258,7 @@ def nfl_game_rows(a, series_map=None, codes=None):
             try:
                 starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
                 row = {"line": float(m.get("floor_strike") or 0), "ticker": m["ticker"], "event": m["event_ticker"],
-                       "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
+                       "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"]), "size": msize(m)}
             except (KeyError, TypeError, ValueError):
                 continue
             if starts <= now or (a.before and starts >= a.before) or tail == "TIE":
@@ -292,7 +301,7 @@ def kalshi_q1_rows(a):
             tail = m["ticker"].rsplit("-", 1)[-1]
             try:
                 starts = (calendar.timegm(time.strptime(m["occurrence_datetime"][:19], "%Y-%m-%dT%H:%M:%S")) - TIP_S) * 1000
-                row = {"ticker": m["ticker"], "event": m["event_ticker"], "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"])}
+                row = {"ticker": m["ticker"], "event": m["event_ticker"], "bid": float(m["yes_bid_dollars"]), "ask": float(m["yes_ask_dollars"]), "size": msize(m)}
                 line = float(m.get("floor_strike") or 0)
             except (KeyError, TypeError, ValueError):
                 continue
@@ -1403,7 +1412,7 @@ def novig_leg(c, i, L, m, a, memo):
 NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # sharp.league_of(stat) -> Novig's league
 
 
-def line_books(L, bid, offer, a, memo, yes=True, name="kalshi"):
+def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None):
     """A game-line leg (a spread, total, team total or moneyline) read again as a pass reads it, by the one rule for a
     game line (book_util.line_fair; nfl_games' line_price): Novig's book on the leg's own outcome (L["nv"], two_way)
     and this exchange's (`name`'s: bid, offer are its Yes market's; a No leg is the No's own fair value), the tightest,
@@ -1422,7 +1431,7 @@ def line_books(L, bid, offer, a, memo, yes=True, name="kalshi"):
         hit = memo[("outcomes", lg)].get(L["nv"])
         t = scan.two_way(hit[0]) if hit else None
         nv = scan.nv_side(t, hit[1]) if t else None
-    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer))], a.max_spread, a.kalshi_spread)
+    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)], a.max_spread, a.kalshi_spread)
     return (f[0], f[2], f[3]) if f else None
 
 
@@ -1537,7 +1546,7 @@ def reprice(c, a, read=None, memo=None):
     old, memo = [L["p"] for L in c["legs"]], {} if memo is None else memo
     for i, L in enumerate(c["legs"]):
         try:   # off the live feed while it is fresh (kalshi_now), else as REST read it
-            bid, offer, _ = kalshi_now(L["id"], book[L["id"]])
+            bid, offer, size = kalshi_now(L["id"], book[L["id"]])
         except (KeyError, TypeError, ValueError):
             return "Kalshi's book on a leg could not be read"
         if c.get("hold"):
@@ -1556,7 +1565,7 @@ def reprice(c, a, read=None, memo=None):
             L.update(p=p, fair=sgp.american(p))
             continue
         if is_line(L):
-            got = line_books(L, bid, offer, a, memo, L.get("yes", True))
+            got = line_books(L, bid, offer, a, memo, L.get("yes", True), size=size)
             if got:   # the pass's rule for a game line: Novig's book or Kalshi's, the tighter (line_books)
                 if read is not None:
                     read.append(i)

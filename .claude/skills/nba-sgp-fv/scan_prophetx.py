@@ -798,7 +798,7 @@ def px_q1_rows(a):
             prow = {kal.q1_norm(kind, k): v for k, v in (p.get(kind) or {}).items()}
             for key, r in rows.items():
                 o = prow.get(kal.q1_norm(kind, key))
-                r.update(bid=o["bid"], ask=o["ask"]) if o else r.update(bid=None, ask=None)
+                r.update(bid=o["bid"], ask=o["ask"], size=o.get("size")) if o else r.update(bid=None, ask=None)
         games[code] = g
     return games
 
@@ -1379,6 +1379,9 @@ def requote(a):
     out(c)
 
 
+STAKE = 500.0   # dollars a slip's price is filled for, from the best offer down (Max, 12-8: "For Px, switch liquidity to $500"; it was $100)
+
+
 def ask(c, stake):
     """ProphetX's public price for the slip: (decimal for `stake` dollars filled from the best
     offer down, dollars the offers cover, the best offer's American price), or (None, why).
@@ -1432,7 +1435,7 @@ def ask(c, stake):
             left -= take
             if left <= 1e-9:
                 break
-        # dollars the offers don't cover are counted as paying nothing more than the stake back, so a $10 offer alone is no price for $100
+        # dollars the offers don't cover are counted as paying nothing more than the stake back, so a $10 offer alone is no price for $500
         got = ((pays + left) / stake, sum(size for _, size in offers), offers[0][0])
         if best is None or got[0] > best[0]:
             best = got
@@ -1451,7 +1454,7 @@ def finish(c, got, a):
     c.update(fair=sgp.american(p), fair_x=1 / p, quote=q, raw_x=raw, slip_x=dec, slip=sgp.american(q), top=top, room=room,
              ev=p * dec - 1, qk=qk, wager=qk * a.unit, at=time.time())
     # Each offer, best first, as what $1 pays at it after the fee, with the dollars it takes (Max, 12-4: "I don't see
-    # order listed out"). The row's own price fills $100 from the best down, so it can be under the best offer's.
+    # order listed out"). The row's own price fills $500 from the best down, so it can be under the best offer's.
     ol = c.pop("offer_list", None)
     if ol:
         c["quotes"] = [[round(slip_x(1 / sgp.prob(o), a.fee), 4), round(sz, 2)] for o, sz in ol]
@@ -1821,7 +1824,7 @@ def main():
     ap.add_argument("--line-r", type=float, default=None, help="NFL: smallest |r| between a prop and a game line")
     ap.add_argument("--nhl-game-r", type=float, default=None, help="NHL: smallest r of two game lines (scan.nhl_game_candidates; default: --line-r when given)")
     ap.add_argument("--no-unders", dest="unders", action="store_false", help="NFL: ask no player-prop Unders. NBA: ask no Under + Under slips (unders)")
-    ap.add_argument("--stake", type=float, default=100.0, help="dollars the price is asked and filled for")
+    ap.add_argument("--stake", type=float, default=STAKE, help="dollars the price is asked and filled for ($500 since 12-8; it was $100)")
     ap.add_argument("--fee", type=float, default=None, help="a flat fee, as a share added to the price's implied chance (default: ProphetX's parlay fee schedule)")
     ap.add_argument("--before", type=float, default=None, metavar="MS", help="only games starting before this time (epoch ms)")
     ap.add_argument("--unit", type=float, default=250.0)

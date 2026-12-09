@@ -11,8 +11,10 @@ book or exchange pays: Novig, Kalshi, Polymarket US and ProphetX. (MLB and Draft
 group member's, in one ledger (Pikkit sync, Kalshi and Polymarket account history, a Postgres copy).
 
 Fair value is the same idea everywhere:
-- each leg's fair chance comes from a sharp, two-way market, devigged worst case. Novig's own book is the
-  usual source, with Pinnacle, Kalshi or a pasted Vulture/book price where that fits.
+- each leg's fair chance comes from the exchanges' own two-way books on it, devigged worst case: Novig's, Kalshi's
+  and Polymarket's, each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
+  prop and a game line, 12-9). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
+  (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
 - a correlation r comes from game logs. It is shrunk toward a league or role prior.
 - the legs are joined with a Gaussian copula.
 - EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly with **$250 units** on every board.
@@ -90,7 +92,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 
 | Touched | Run |
 | --- | --- |
-| Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/books_ladder_check.py` (Fetch PM: Kalshi and Polymarket turn down a line they don't list, at once), `python3 scripts/books_cache_check.py` (their market lists kept between asks), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos), `node scripts/bet_refused_check.js` (a Bet refused for its price: the new price on the card), `node scripts/compare_unders_check.js` (Compare's Under slips, each a line), `node scripts/compare_switch_check.js` (Compare's sport tabs: each sport's last list at once, no jump), `node scripts/flag_carry_check.js` (an "I bet" flag set on one book's tab shows on Compare and the others) |
+| Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/books_ladder_check.py` (Fetch PM: Kalshi and Polymarket turn down a line they don't list, at once), `python3 scripts/books_cache_check.py` (their market lists kept between asks), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos), `node scripts/bet_refused_check.js` (a Bet refused for its price: the new price on the card), `node scripts/compare_unders_check.js` (Compare's Under slips, each a line), `node scripts/compare_switch_check.js` (Compare's sport tabs: each sport's last list at once, no jump), `node scripts/flag_carry_check.js` (an "I bet" flag set on one book's tab shows on Compare and the others), `node scripts/compare_speed_check.js` (Compare with 2,200 slips: a redraw stays quick, each name's bets counted once), `node scripts/rescan_floor_check.js` (a card's Rescan: only its slips at −1% EV or better), `node scripts/page_top_check.js` (the tab page back at the top on a phone, `index.html pinTop`) |
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |

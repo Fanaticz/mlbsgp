@@ -540,7 +540,7 @@ def line_price(r, n, ids, a):
     Yes; 12-5: "I want everything to be the same"), width and src, where a book is tight; and nv, Novig's (Yes id, No
     id) on the line, kept even where its book is too wide to price the leg off (the slip's Novig quote needs every
     leg's id: 12-3, Goff 3+ pass TDs + DET team total Over 31.5 shown as Novig "—" for want of the team total's id)."""
-    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"))], a.max_spread, a.kalshi_spread)
+    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"), r.get("size"))], a.max_spread, a.kalshi_spread)
     r["nv"] = (n and (n[1], n[2])) or ids
     if f:
         r.update(p=f[0], q=min(f[1], 1 - f[0]), width=f[2], src=f[3])
@@ -746,7 +746,7 @@ def q1_price(a, books, mine, other, yes):
     the tighter, the two averaged where their widths are within a cent (Max, 12-7: "can you use the FV of the 2 books
     combined at least?"; 12-8, "One app. One rule": until then the two were averaged at any widths). Novig lists no
     quarters or halves. None where neither book is tight."""
-    f = line_fair([(b, x["bid"], x["ask"]) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))], 0.0, a.kalshi_spread)
+    f = line_fair([(b, x["bid"], x["ask"], x.get("size")) if x else None for b, x in zip(books or BOOK.nfl_q1_books, (mine, other))], 0.0, a.kalshi_spread)
     if not f:
         return None
     return f[0 if yes else 1], f[2], f[3]
@@ -930,6 +930,12 @@ def nba_shapes(T):
     return out
 
 
+def nba_period_shape(ks):
+    """Whether a shape's legs (nba_shape_legs) hold a first quarter's line or a first half's winner (NBA_PERIOD_KINDS:
+    stats q1win, q1cover, q1tot, h1win, h1ml). Not the first half's spread or total, which came before those."""
+    return any(k[0].startswith("q1") or k[0] in ("h1win", "h1ml") for k in ks)
+
+
 GAME_NEAR = rules.get(None, "nba", "game_near")   # 0.13: a game-line leg within this of 50% (rules.py; scan.nba_pick too)
 
 
@@ -939,7 +945,7 @@ def nba_game_shapes(g, T, per_leg):
     g: {"spread", "legs": {(stat, "fav" | "dog" | None, side): [leg]}}, each leg with "p" and "width". Each leg is
     one of its kind's per_leg lines nearest 50/50 (within GAME_NEAR, 13 points; a moneyline the only one; per_leg 0, every
     book's since 12-8: every line within the 13 points), every pairing of them; r the shape's measured r for the game's size of spread (nba_line_correlations.json), the band's own only
-    where it is a real difference."""
+    where it is a real difference; a first-quarter or first-half-winner shape (nba_period_shape) the lower of the two."""
     def near(k):
         v = [L for L in g["legs"].get(k, []) if "ml" in k[0] or "win" in k[0] or abs(L["p"] - 0.5) <= GAME_NEAR]
         return top(sorted(v, key=lambda L: abs(L["p"] - 0.5) + L["width"]), per_leg)
@@ -951,8 +957,17 @@ def nba_game_shapes(g, T, per_leg):
         if not v or not all(opts):
             continue
         m = v["by_spread"][band] if band is not None else None
-        # A spread band's own r only where it is a real difference (see cfb_candidates).
-        if not (m and m["n"] >= scan.NBA_MIN_GAMES and not m["r_lo"] <= v["all"]["r"] <= m["r_hi"]):
+        if m and m["n"] >= scan.NBA_MIN_GAMES and nba_period_shape(ks):
+            # A first quarter's or half's winner, spread or total (12-9, a review finding; Max: "Whatever you think"):
+            # the lower of every game's r and the band's own. Both legs go the same way, so the lower r is the lower
+            # chance. Every game's r runs over the band's on these (a first-quarter lead and the game go to the better
+            # team, more so the bigger the spread, and pooling every spread counts that as the two going together:
+            # fav_1q_win+fav_ml 0.401 on every game, 0.329 on the 1,469 at a spread of 4 to 8, 2.5% too generous at a
+            # 55% and a 70% leg), and the rule below never takes the band's: its error on a band's games is wider
+            # than the difference.
+            m = m if m["r"] < v["all"]["r"] else v["all"]
+        # Every other shape, as before: a spread band's own r only where it is a real difference (see cfb_candidates).
+        elif not (m and m["n"] >= scan.NBA_MIN_GAMES and not m["r_lo"] <= v["all"]["r"] <= m["r_hi"]):
             m = v["all"]
         for ls in itertools.product(*opts):
             if shape.startswith("dog_ml") and ls[0]["p"] < scan.CFB_MIN_DOG:
@@ -1028,19 +1043,18 @@ def nbagame_candidates(a):
     two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
 
     A leg is priced by game_lines.price, as on the Novig board: the one rule for a game line (book_util.line_fair) on
-    Novig's, Kalshi's and Polymarket's books on the same line, blended with the sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
+    Novig's, Kalshi's and Polymarket's books on the same line, and nothing else (the sportsbooks' side, Pikkit's books
+    and Pinnacle, is out since 12-9; Max: "Only FV we use pinny for is soccer"). The other team covering and an Under are No legs on this book's
     markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
     book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv).
 
     The first quarter and half's winners (Max, 12-8: "add it"; NBA_PERIOD_KINDS): Kalshi's 1Q winner, spread and
     total and its 1H winner (three-way: a tie loses, so only a team's Yes is a leg), and ProphetX's two-way 1H
     moneyline, each with the game's lines at the data's r (scripts/nba_line_correlations.py, PERIOD_PIECES). Each is
-    priced by the same rule: a 1Q spread or total off Kalshi's book and Pinnacle's first-quarter line, a three-way
-    winner off Kalshi's book alone (no sportsbook posts it three-way), the two-way 1H moneyline off Novig's and
-    Pinnacle's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
+    priced by the same rule: a 1Q spread or total and a three-way winner off Kalshi's book alone (no other exchange's
+    is read on them), the two-way 1H moneyline off Novig's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
     off "due to number of scans")."""
     import game_lines
-    import pinnacle
     T = json.load(open(scan.NBA_LINES))
     games = BOOK.nba_game_rows(a)
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
@@ -1048,12 +1062,6 @@ def nbagame_candidates(a):
     ex = game_lines.exchanges(a.before) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
     for b, why in game_lines.ERRORS.items():
         print(f"{b} not read for the game lines ({why})", file=sys.stderr)
-    try:
-        pin = pinnacle.lines("NBA")
-    except Exception as e:  # noqa: BLE001
-        pin = []
-        print(f"Pinnacle didn't answer ({type(e).__name__})", file=sys.stderr)
-    TM = game_lines.KEY["teams"]
     out = []
     for code, g in games.items():
         teams = {r["team"] for k in ("win", "cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
@@ -1067,11 +1075,7 @@ def nbagame_candidates(a):
             starts, name = g.get("starts"), f"{away} @ {home}"
         if not starts or starts <= time.time() * 1000 or (a.before and starts >= a.before):
             continue
-        full = lambda t: [t, f"{TM[t]['city']} {TM[t]['nick']}"] if t in TM else [t]   # noqa: E731
-        pg = pinnacle.college_match(pin, full(away), full(home), starts / 1000) if pin else None
-        mk = (pg or {}).get("mk")
         ex_rows = game_lines.for_game(ex, (away, home), starts)
-        pk = game_lines.pikkit(away, home, starts)
         other = lambda t: home if t == away else away   # noqa: E731
         priced = []   # (kind, team the leg is about, side, leg)
         kinds = ("tt", "over", "cover", "win", "h1cover", "h1over") + (() if BOOK and BOOK.name == "polymarket" else NBA_PERIOD_KINDS)
@@ -1102,7 +1106,7 @@ def nbagame_candidates(a):
                         stat, about, text, line = kind, t, f"{t} wins{half}", 0.0
                     cs = game_lines.cands(stat, about, other(about) if about else None, line, "over" if yes else "under") if kind == "h1ml" else [(key, yes)]
                     nvb, nid = game_lines.novig_on(nv, cs, scan.two_way)
-                    f = game_lines.price(cs, not yes, nvb, ex_rows, pk, game_lines.pin_pair(mk, cs, home), a.max_spread)
+                    f = game_lines.price(cs, not yes, nvb, ex_rows, None, None, a.max_spread)
                     if not f:
                         continue
                     L = {"stat": stat, "side": "over" if yes else "under", "yes": yes, "line": line, "id": r["ticker"],
@@ -1415,21 +1419,29 @@ def nba_unders(rows, a):
     return out
 
 
+ASTPTS_SE = rules.get(None, "nba", "astpts_se")   # 1.0: Assists vs points is priced at his r plus this many standard errors (rules.py)
+
+
 def astpts_rows(d, by, p, opts, legs, row_of, under=None):
     """Assists vs points (nba_builds "astpts"; Max, 12-8: "add that back"): his points Over with his assists Under (a
     No on the same milestone), and his points Under with his assists Over, on each of his points and assists legs
     beside his main lines, where nba_builds.astpts_r keeps him (Max, 12-8: "do all players for within .1": the PTS-AST
-    r the correlations page shows, at his main legs, 0.10 or lower). The copula takes -r (one leg each way), moved for
-    where the points line sits by row_of (price.line_r). Kalshi's board, and ProphetX's with its own under; not Novig
+    r the correlations page shows, at his main legs, 0.10 or lower). The copula takes -(r + one standard error) (one leg
+    each way; the error since 12-9, see below), moved for where the points line sits by row_of (price.line_r). Kalshi's board, and ProphetX's with its own under; not Novig
     (it prices these -6% to -30%) or Polymarket (nba_builds.CANT), whose pass runs this same builder. Each leg at its
     own book's fair value: a 10+ leg is not held to the double-double's market here (a No leg has no hold to carry)."""
     r = nba_builds.astpts_r(price.shrunk_r(d, by, p, "pts", "ast")[0], legs["pts"]["p"], legs["ast"]["p"])
     if r is None:
         return []
+    # The build takes him because his r is low, so the r's it takes are the ones that ran low (12-9, a review finding;
+    # Max: "Whatever you think"). The slip is one leg each way, both directions: the copula takes -r, and a higher r is a
+    # lower chance for both. So it is priced at his r plus one standard error (rules.py astpts_se; price.shrunk_se,
+    # about 0.05). The gate above reads the r itself: no player is lost.
+    se = ASTPTS_SE * price.shrunk_se(d, by, p, "pts", "ast")
     under = under or nba_under_leg
     out = []
     for lp, la in nba_builds.astpts_pairs(opts["pts"], opts["ast"], under):
-        c = row_of(2, -r, lp, la)
+        c = row_of(2, -(r + se), lp, la)
         j = sgp.joint(c["r"], lp["p"], la["p"])
         if not scan.priceable(j):
             continue
@@ -1437,7 +1449,7 @@ def astpts_rows(d, by, p, opts, legs, row_of, under=None):
             c.pop(k, None)
         main = lp["line"] == legs["pts"]["line"] and la["line"] == legs["ast"]["line"]
         c.update(key=",".join(L["id"] + ("" if L.get("yes", True) else ":n") for L in (lp, la)), j=j,
-                 devig_r=sgp.devig_r(j, lp["p"], la["p"]), build="astpts", astpts_r=r, alt=0 if main else 1)
+                 devig_r=sgp.devig_r(j, lp["p"], la["p"]), build="astpts", astpts_r=r, astpts_se=se, alt=0 if main else 1)
         out.append(c)
     return out
 

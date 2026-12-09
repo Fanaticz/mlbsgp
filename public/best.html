@@ -382,9 +382,15 @@ const readAt = j => (j && j.at > 0 && !j.error && j.now > 0 ? j.at - (j.now - Da
 const shown = b => (isPoly(b.board) ? PPOS : KPOS).some(x => x.contracts > 0 && ((b.row && b.row.books && posHit(x, b.row)) || inTitle(x, b.player)));
 const pending = b => b.via === "button" && isKal(b.board) && (b.at > (isPoly(b.board) ? PPOS_AT : KPOS_AT) || !shown(b));
 const STK = new Map();   // a slip's typed stake, kept across redraws
+let ONCE = null;   // what one redraw has already worked out (render): the bets on this device, each name's bets
 const BETSLS = "nbaScanMyBets";
 const isKal = l => String(l || "").startsWith("kalshi"), isPoly = l => String(l || "").startsWith("kalshipoly");
 function myBets() {
+  // read off the device once a redraw (ONCE, below): every slip row asks for the list, for its bets and its flags
+  if (ONCE) return ONCE.bets || (ONCE.bets = myBets1());
+  return myBets1();
+}
+function myBets1() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(BETSLS) || "[]"); } catch (_) {}
   return (Array.isArray(list) ? list : []).filter(b => b && (b.starts ? b.starts + 5 * 3600000 : b.at + 86400000) > Date.now())
@@ -421,7 +427,18 @@ setInterval(posLoad, 60 * 1000);
 window.addEventListener("storage", e => { if (e.key === BETSLS) render(); });
 // A position is on a card when every name of the card is in its title: a two-skater card's name ("Dylan Holloway +
 // names (an NHL line's skaters, setLines): the bets that name two of them, in place of the card's name
+// During a redraw each name is counted once (ONCE, set by render): every slip of a card asks for its player's bets
+// (roomOf), and with 2,200 slips listed that count, done again for each, was most of a redraw of about 2 seconds on a
+// phone (Max, 12-8, a screen recording: "There is like a 2-3 second delay clicking around"). Outside a redraw (a Bet,
+// a stake typed) it is counted fresh, as before.
 function onName(n, names) {
+  if (!ONCE) return onName1(n, names);
+  const k = names ? "\n" + names.join("\n") : String(n);
+  let v = ONCE.get(k);
+  if (!v) { v = onName1(n, names); ONCE.set(k, v); }
+  return v;
+}
+function onName1(n, names) {
   const name = plain(n || ""), ps = names ? names.map(plain).filter(x => x.length >= 5) : null;
   // a bet on two of the line's skaters: one on a skater with someone off the line (Point + Carlson, PP1) is not the line's
   const two = t => { const x = plain(t || ""); return ps.filter(p => x.includes(p)).length >= 2; };
@@ -571,7 +588,7 @@ function rsLine() {
 function rsBtn(n, cs) {
   RSCARDS.set(n, cs);
   const left = cs.filter(c => rsWhere(rk(c))).length;
-  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="Prices all of ${esc(n)}'s slips listed here again, each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
+  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is), each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
 }
 async function rescan(cs, label) {
   const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "" }));
@@ -783,6 +800,10 @@ document.getElementById("status").addEventListener("click", e => {
 const SHEAD = () => `<div class="shead grid"><div>Bet</div><div class="c">Fair</div><div class="bk" title="Each slip's best price of the books asked in the last ${STALE_MS / 60000} minutes, its book's logo before it">Best price</div><div class="c">EV</div><div class="c" title="Quarter Kelly at $${UNIT} a unit">Stake</div><div class="c cage">Priced</div><div></div></div>`;
 function render() {
   if (!S) return;
+  ONCE = new Map();
+  try { render1(); } finally { ONCE = null; }
+}
+function render1() {
   document.body.classList.toggle("split", DESK());
   const st = document.getElementById("status");
   // slips swiped away on a book tab are hidden here too (utils/fmt.js hiddenSlips; Max, 12-8: "One app. One rule")
@@ -844,8 +865,8 @@ function render() {
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
-      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, d.slips.concat(d.below))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
-      belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length || SEARCHING(), shut, ev: c => c._best.ev });   // (utils/slipview.js)
+      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };
   el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? "" : belowLine(low.map(d => [d.n, head(d)._best.ev]), BELOWALL)) + (BELOWALL || SEARCHING() ? low.map(card).join("") : "");
   CARDS = shown.map(d => d.n);

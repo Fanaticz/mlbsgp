@@ -1,5 +1,249 @@
 # Changes
 
+## 2026-12-09 session (three fair values made less generous: Assists vs points, the NBA period winners, soccer's near pick'em)
+
+The 12-8 review left three pricing calls with Max, each with a recommendation. (Max, 12-9: "Whatever you think")
+
+- **NBA Assists vs points is priced at his r plus one standard error.** The build takes a player because his
+  points-assists r is low, then priced at that same r: the ones it takes are the ones that ran low. Both ways are
+  one leg Over and one Under, so a higher r is a lower chance for both. `price.shrunk_se` is the error left after
+  the shrinkage (`sqrt(w) × (1 − prior²) / sqrt(n)`, about 0.05); `builds.astpts_rows` prices at `-(r + se)`;
+  `rules.py` `astpts_se` 1.0 is how many. The gate reads the r itself, so no player is lost: 137 of 302 at 20+
+  minutes, as before. Tatum 25+ points · under 6 assists: 0.2335 to 0.2254, about 3.5% less.
+- **NBA 1Q lines and 1Q / 1H winners take the lower of every game's r and the spread band's own**
+  (`builds.nba_game_shapes`, `nba_period_shape`), where the band has `scan.NBA_MIN_GAMES` games. The old rule took
+  the band's only outside its ±2 se, which never happened on these. SAS wins 1Q · SAS moneyline: r 0.401 to 0.329,
+  0.4834 to 0.4727. Every other game-line shape, the 1H spread and total among them, is as before. A shape near
+  r 0 can now be priced a little under unrelated legs; it is still built.
+- **Soccer's goals slips have a fifth band, a favourite under 40%**
+  (`scripts/soccer_corner_correlations.py` `GOAL_BUCKETS`; `public/data/soccer_goal_correlations.json` written by
+  the generator; the corners slips' bands are untouched). The 0 to 50% band ran the -1.5 + Over slips about 11%
+  generous under 40%. `f2_o25`: 0.288 becomes 0.229 under 40% and 0.321 from 40 to 50%. So this one is not only
+  down: a 40 to 50% favourite's shapes are a little more generous, as the matches count (model over counted 0.978
+  to 1.005). The other three bands are byte for byte the same. Under 40% the -1.5 shapes are still about 4 to 5%
+  over the count after the shrinkage, the same shrinkage as every band.
+
+A refresh or ↻ prices each of these from the row's own r, so none undoes it.
+
+**Checked:** in a clean copy of `main` with this on top: `py_compile`, `scope_check.py`, `scanner_main_check.py`,
+`builders_snapshot_check.py` (5,514 slips, none added or removed; the Assists vs points rows on kalshi:nba,
+kalshi:nbaall, prophetx:nba all down; the soccer goals rows moved; `--update` once), `rules_check.py`,
+`slip_rank_check.py`, `nba_astpts_check.py` (the r test now works each slip by hand off the same-direction joint,
+so a sign error fails), `nba_q1_check.py` (the r exact; a dog-side 1Q spread and its No added),
+`soccer_goals_check.py` (five bands; the under-40% r recomputed from the matches), `cbb_lines_check.py`,
+`nhl_saves_check.py`, `px_builds_check.py`, `kalshi_shard_check.py`, `requote_price_only_check.py`,
+`nba_feed_check.py`, `nba_unders_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `line_key_check.py`,
+`nfl_q1_check.py`, `nba_builds.py --check`; `kalshi_group_e2e.js`, `leg_refresh_e2e.js`, `leg_fair_check.js`,
+`leg_fair_e2e.js`, `soccer_compare_e2e.js`, `fetch_pm_check.js`. All pass.
+
+**Not checked:** no live book. One standard error is the principled size, not one fitted on held-out games. The
+builders snapshot's slate has no 1Q or 1H-winner slip: `nba_q1_check.py` is that change's only cover.
+`astpts_se` is not in the printed rules table (`rules.SHOWN`).
+
+## 2026-12-09 session (one fair-value rule for a prop and a game line; Pinnacle and the sportsbooks out of everything but soccer)
+
+(Max, 12-9, told Pinnacle still priced CBB team totals and first halves, was in the props' blend, and that a game line
+and a prop were priced by two rules: "The FV should be the same way. Everywhere should but soccer. Liquidity levels.
+Etc. double check".)
+
+**What the double check found.** Outside soccer a leg's fair value had three shapes:
+1. A prop: Novig's, Kalshi's and Polymarket's books weighed by size over width (`scan.two_books`), then blended
+   60 / 40 with the sportsbooks (Pikkit's books and Pinnacle, `sharp.py`) on NBA and NFL.
+2. A game line: the tightest of the three books, averaged with any within a cent of its width (`book_util.line_fair`,
+   12-8). No size. (NBA's was also blended with the sportsbooks until this morning's entry below.)
+3. A CBB team total or first half on Novig's board (and the Kalshi, Polymarket and ProphetX CBB boards built from it):
+   Pinnacle's no-vig price, Novig's own book never used.
+
+**Now one rule** (`book_util.depth_fair`, new): each of Novig's, Kalshi's and Polymarket's books that is tight (Novig
+inside 4c, the others inside 5c), devigged worst case, weighed by what is on its thinner side (to 500) over its width.
+An exchange book with under 500 on it, or of no known size, is left out where Novig's or a deep exchange book prices
+the leg; thin books alone: the tightest, held inside Novig's bid and ask where Novig has them. Novig's size not known:
+counted in full. It is `two_books`' rule to the digit, moved to one place; `two_books` and `line_fair` both call it.
+ProphetX's book never prices a leg, as before.
+
+- `book_util.py`: `depth_fair`, `EXCHANGES`, `THIN`, `DEPTH`; `line_fair` takes `(name, bid, ask, size)` and calls
+  it (`LINE_NEAR` is gone). `scan.two_books` builds its books and calls it.
+- Size carried to every place a line is priced: Novig's (`scan.two_way` "qty", `nv_side`, `game_lines.novig_nv`),
+  Kalshi's (`scan_kalshi.msize` on `nfl_game_rows` and `kalshi_q1_rows`; `line_books(size=)` from `kalshi_now` on the
+  refresh and Bet), Polymarket's (`scan_polymarket._row` off its book; `game_lines._firm`; its refresh), the feeds'
+  on the one-minute refresh (`leg_refresh.price_line`), `builds.line_price` and `q1_price`, ProphetX's rows that carry
+  Polymarket's book (`px_q1_rows`).
+- `sharp.py`: the sportsbooks' blend is off unless `SHARP_BLEND=1` (it was on unless 0). Props on every board are the
+  exchanges alone. The legs' "books -128 (FD, Pinny)" note goes with it.
+- `scan.py` `cfb_candidates`: Pinnacle is not read for CBB. A team total or first half is Novig's own book where it
+  is inside `--max-spread`, as CFB's. The CBB shapes are all still built (`LINE_BOARDS["cbb"]["pin"]` now only means
+  that).
+
+**What moves** (the builders snapshot, 47 runs on the made-up slate; `golden.json` rewritten with `--update`): no
+build is emptied. `novig:cbb` 69 slips to 64 (five team-total slips on Novig books too wide, that Pinnacle priced).
+The NBA game-line boards: 224 to 252 slips a board with a joint moved, 0.04 points of chance on average, 0.14 at most.
+NFL quarters and halves: 0.3 on average, 0.53 at most (two books 1c and 4c wide are now both counted, 4 to 1; it was
+the 1c alone). Polymarket's NFL line boards swap 4 to 10 slips for the same build on another line (the line nearest
+even changed). NBA and NFL props are the same in the snapshot (it always ran with the blend off); live, a prop loses
+the sportsbooks' 40%.
+
+**Not changed, for Max:** tennis. Its legs are Pinnacle's no-vig price and its model is fitted to Pinnacle's lines
+(`novig-tennis-scan/tennis.py`); only Novig lists the markets, so the same rule there is Novig's own book alone and a
+model fitted to it. Soccer is as it was. `docs/live_books_plan.md` still describes the old line rule.
+
+**Checked:** `py_compile`, `scope_check`, `builders_snapshot_check` (after `--update`), `scanner_main_check` (77
+cases), `leg_fair_check.py` (96; section 6 rewritten for the rule, and a prop and a line on the same three books
+giving one number), `line_key_check.py`, `nfl_q1_check` (fixtures given 500 a book; 1c and 4c now 4 to 1),
+`leg_refresh_check` (an NBA line off three books by depth), `nba_q1_check`, `px_builds_check`, `nfl_versus_check`,
+`cbb_lines_check`, `nhl_saves_check`, `nhl_tonight_check`, `soccer_goals_check`, `requote_price_only_check`,
+`poly_held_check`, `nba_unders_check`, `nba_astpts_check`, `nba_feed_check`, `rules_check`, `slip_rank_check`,
+`book_lists_check`, `px_list_check`, `px_partner_check`, `kalshi_live_check`, `poly_live_check`,
+`kalshi_shard_check`, `books_busy_check`, `books_ladder_check`, `books_cache_check`, `scan_hold_check`,
+`bet_poll_check`, `novig_gate_check`, `novig_live_check`, `nba_builds.py --check`; `leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_e2e.js`, `nfl_compare_e2e.js`, `soccer_compare_e2e.js`.
+`poly_week_check` fails one check ("module 'scan_prophetx' has no attribute 'STAKE'") with and without this change.
+**Not checked:** a live pass on any book. Whether every live Kalshi and Polymarket line market gives a size (one that
+does not is thin, and left out beside a tight Novig book); how many live CBB team-total and first-half slips are left
+on Novig's own books; whether `SHARP_BLEND` is set on Railway (1 there would keep the blend on).
+
+## 2026-12-09 session (NBA game lines: the exchanges alone, no Pinnacle or sportsbooks)
+
+(Max, 12-9, Compare's "Over 53.5 1Q · Over 111.5 1H" slips on Kalshi: "The 2 lines should always use poly and Kalshi
+and Novig. If Novig doesn't have it, use other 2 only. Only FV we use pinny for is soccer".)
+
+An NBA game-line leg (spread, total, team total, moneyline, the first half's and first quarter's) was the exchanges'
+fair value (Novig's, Kalshi's and Polymarket's books, `book_util.line_fair`) blended 60 / 40 with the sportsbooks'
+(Pikkit's books and Pinnacle), and the sportsbooks' alone where no exchange was tight. `game_lines.price`'s own note
+said that blend was "left as it was on 12-8 for Max to choose". Now it is the exchanges alone.
+
+- `game_lines.py` `price`: the books' side is not read or blended (`blend(ex, None)`). A leg no exchange is tight
+  on has no fair value and is not asked (it was the sportsbooks' alone). `pk` and `pin` are still in its signature
+  and ignored. `books_fair`, `posted`, `pin_pair`, `pikkit` stay for `--cover`.
+- `builds.py` `nbagame_candidates` (Kalshi's, Polymarket's and ProphetX's NBA game-line builds) and `scan.py`
+  `nba_team_candidates` / `leg_fair` (Novig's): Pinnacle's NBA lines and Pikkit's game lines are no longer fetched
+  (Pikkit's first ask of a game waited up to 8 seconds).
+- `line_fair` is as it was: the tightest of the three books prices the leg, averaged with any within a cent of its
+  width; Novig inside 4c, Kalshi and Polymarket inside 5c. Where Novig has no market on the line it is the other two.
+- What this means for the slips in the screenshot: a 1Q total (and 1Q spread, 1Q / 1H three-way winner) is listed by
+  Kalshi only among the books read, so its fair value is Kalshi's own book, devigged worst case. Polymarket's
+  quarter markets are not read (not in `line_key.json`).
+
+The r on those slips was checked too (Max: "Triple check that correlation"): `1q_over+1h_over` is 0.691 on 4,280
+games in `nba_line_correlations.json`; recomputed from `nba_game_lines.json` the straight correlation is 0.72, each
+season 0.67 to 0.76, and on lines 4 under to 6 over the main one both legs hit within 0.3% of the model on the low
+lines and up to 0.9% more often on the high ones. Nothing changed there.
+
+Not changed, and still on Pinnacle outside soccer: the Novig CBB board's team totals and first half
+(`scan.LINE_BOARDS["cbb"]["pin"]`), the sportsbooks' blend on NBA and NFL player props (`sharp.py`: Pikkit's books and
+Pinnacle), and the tennis model (fitted to Pinnacle's lines). Asked Max which of those to take out.
+
+**Checked:** `python -m py_compile`, `scope_check.py`, `leg_fair_check.py` (89, PASS), `line_key_check.py`,
+`nba_q1_check.py`, `px_builds_check.py`, `builders_snapshot_check.py` (47 runs, 5,519 slips, as the golden file),
+`scanner_main_check.py` (77 cases), `nba_feed_check.py`, `leg_refresh_check.py`; and `price` by hand: a Kalshi book
+at 60 / 63 with a FanDuel and a Pinnacle price beside it gives the same fair value as with neither, and None with no
+exchange book.
+**Not checked:** a live pass. How many slips lose a leg that only the sportsbooks priced is not known until one runs.
+
+## 2026-12-09 session (the page comes back to the top on a phone)
+
+(Max, 12-9, a phone screenshot of Compare with the tab row blurred behind the clock and a gap over the board:
+"Sometimes I'm not able to go to the top".) Since 12-4 (`fitFrame`, `frame-fit`) the outer page can't be swiped on a
+phone, so only the board in its frame scrolls. But iOS still moves the page itself to show a box being typed in (the
+name filter, Min EV, a stake) above the keyboard, and when the keyboard went the page stayed moved: the tabs under
+the clock, and no swipe to bring them back. Not reproduced on the phone; this is the likely cause.
+
+- `public/index.html`: `pinTop` puts the page back at the top whenever it has moved, `frame-fit` is on and nothing is
+  being typed in (`typing`: a text box focused, in the page or in a board's frame). It runs on a scroll of the page,
+  when the visual viewport resizes (the keyboard going), when a box loses focus (in the page or in any board's
+  frame, hooked on each frame's load), and when the app comes back to the front (`visibilitychange`, `pageshow`).
+  While a box is typed in, the page is left where iOS put it, so the box stays above the keyboard.
+- Every tab gets it: it is the page that holds them all.
+
+**Checked:** the new `node scripts/page_top_check.js` (index.html in Chromium at iPhone 13 size, Compare and the
+Kalshi tab: the page moved 120px comes back to 0; moved while a box in the board is focused it stays; the box left,
+it comes back to 0).
+**Not checked:** on the iPhone itself (Chromium has no on-screen keyboard; the move was made by script). If it still
+happens, a note of what was tapped just before would tell which path is left.
+
+## 2026-12-09 session (a card's Rescan prices only its slips at −1% EV or better)
+
+(Max, 12-9: "On rescan, just refresh ones EV of -1% or something", then "When I scan a play/game. To be clear.")
+Since 12-8 a card's Rescan priced every slip of the card ("a rescan should scan the whole player"), down to slips far
+under fair, each a quote asked of the books. Now it prices those that could be a play:
+
+- `public/utils/slipview.js`: `RESCAN_FLOOR` (−1%) and `rescanWorth(slips, ev)`: a card's slips at −1% EV or better,
+  and those with no EV yet. A card with none that close is rescanned whole, so its button still does something.
+- `public/nba_scan.html` (the four book tabs; player cards and game/line cards alike): `pcChev` passes
+  `rescanWorth(every)` to `pcRe`. The button's tip says "at −1% EV or better".
+- `public/best.html` (Compare): the card's `rsBtn` takes `rescanWorth(cs, c => c._best.ev)`, the EV at each slip's
+  best price. Its tip says the same.
+- Rescan top 10, a slip's own Rescan / ↻ and "Rescan first" are unchanged.
+
+**Checked:** the new `node scripts/rescan_floor_check.js` (in Chromium on a made-up Novig NBA board: a card of 8%,
+0.5%, −0.8%, −3%, −12% slips carries the first three on its Rescan; a card of −4% and −9% carries both; `rescanWorth`
+by Compare's best price). `tab_line_cards_check`, `flag_carry_check`, `compare_switch_check`, `compare_unders_check`,
+`compare_line_cap_check`, `compare_speed_check`, `nfl_compare_e2e`, `bet_refused_check`.
+**Not checked:** Compare's card button in a browser (the same function, tested on the tab page); a real Rescan
+against the live books.
+
+## 2026-12-08 session (Compare: the 2 to 3 seconds after every tap)
+
+(Max, 12-8, a screen recording of Compare on his phone: "There is like a 2-3 second delay clicking around".) In the
+recording NBA lists 2,179 slips, Kalshi's pass is running, and a tap on a card or a letter in the name filter shows
+two or three seconds late. Every tap and every letter redraws the list (`render` in `public/best.html`), and so does
+each read while a pass runs, every 4 seconds. One redraw of that list did three things far too many times:
+
+- **Each player's bets, counted again for every one of his slips.** `roomOf` (a slip's stake: its QK $ less what is in
+  on the player) calls `onName` for each slip, and `onName` reads the bets off the device, the positions and every
+  row of the sport. Now `render` keeps what it has counted in `ONCE` for the length of one redraw: `onName` answers a
+  name once (the count itself is `onName1`, unchanged), and `myBets` reads the device once (`myBets1`). Outside a
+  redraw (a Bet, a stake typed) both are worked out fresh, as before.
+- **`plain` (`public/utils/fmt.js`: a name with no accents, lower case)** was over half of the time, asked for the same
+  few hundred names and titles half a million times. It keeps its answers now (`PLAINS`, emptied at 20,000). `tip` (a
+  start time in words) keeps its too (`TIPS`). Both are shared with the book tabs, where they say what they said.
+- **Every folded card's slips were drawn and thrown away.** `belowFold` (`public/utils/slipview.js`) draws a card's
+  slips before it looks at whether the card is folded, because the book tabs' draw keeps each slip's pieces.
+  Compare's keeps nothing, so it passes the new `lazy: true`: a folded card's slips, and the below-min slips not
+  shown, are not drawn. The book tabs don't pass it and are unchanged.
+
+Nothing on the page reads differently. Measured in Chromium on 2,200 made-up slips (110 players), 400 bets on the
+device and 80 Kalshi positions: with the cards folded but one, as in the recording, a redraw went from about 600 ms to
+about 22 ms; with the CPU slowed 4x, a tap to the next paint went from 6.5 s to 0.18 s. With every card open (733 slip
+rows on the page) a redraw went from about 340 ms to about 140 ms, and a tap at 4x from 2.0 s to 0.9 s: what is left
+there is the browser laying out 18,500 elements, not the page's own work. That case is not fixed further here.
+
+**Checked:** the new `node scripts/compare_speed_check.js` (the list above in Chromium: the bets counted once a redraw
+are the bets counted fresh, for all 110 cards; a folded list redraws in under 150 ms; a card tapped draws its own
+slips only; the name filter still lists a folded player's 20 slips). Its limit for every card open (600 ms) is loose
+and would not catch that case going back to 340 ms. Also `compare_switch_check.js`, `compare_unders_check.js`,
+`compare_line_cap_check.js`, `tab_line_cards_check.js`, `flag_carry_check.js`, `nfl_compare_e2e.js`,
+`soccer_compare_e2e.js`, `poly_adopt_e2e.js`, `fetch_pm_check.js`, `bet_refused_check.js`, `leg_fair_e2e.js`,
+`kalshi_group_e2e.js`: all pass. **Not checked:** Max's phone, or Safari at all (the timings are Chromium's on this
+machine; the 4x slow CPU stands in for a phone), and the live list. The book tabs (`nba_scan.html`) were not timed;
+the recording is of Compare.
+
+## 2026-12-08 session (ProphetX: a slip's price filled for $500)
+
+(Max, 12-8: "For Px, switch liquidity to $500", then "I think it's $100".) ProphetX's price on a slip is its makers'
+offers filled from the best down for a set number of dollars; that was $100. It is now $500: `scan_prophetx.STAKE`,
+the default of `--stake` on every ProphetX board, and `scan_books.on_prophetx` (Compare's and Fetch PM's ProphetX ask)
+now uses the same `X.STAKE` in place of the shared $100 `ASK.stake`. Dollars the offers don't cover still count as
+paying only the stake back, so a slip with under $500 behind it now shows a lower price (or less EV) than before.
+Kalshi, Polymarket and Novig are unchanged ($100). Comments in `scan_prophetx.py` and `public/nba_scan.html`
+say $500.
+
+**Checked:** `py_compile` on every script, `scope_check.py`, `px_builds_check.py`, `px_list_check.py`,
+`requote_price_only_check.py`, `scanner_main_check.py` (77 cases), `books_busy_check.py` (its ProphetX stand-in now
+has `STAKE` and asserts Compare asks at $500), `books_ladder_check.py`, `books_cache_check.py`: all PASS.
+**Not checked:** ProphetX's live parlay API at $500; how many slips lose EV on thin books.
+
+## 2026-12-08 session (the slip picture's price: the decimal in bold)
+
+(The group, 12-8, on the Discord slip picture: "Can we make the 4.62x the bold and the +362 less prominent? Or
+both same size?" / "Or flip it?") The price on the picture is now the decimal in bold, "8.19x", with the American
+odds beside it in grey, "(+719)". It was the other way round. `novigAlerts.js` (the slip spec's `price` and
+`decimal`) swaps the two words; `slip_image.py` draws them as before (bold big, then grey small) and only its
+comment changed. The Bet down to box already reads decimal first, "7.50x (+650)". The Fair box is unchanged.
+
+**Checked:** `node scripts/novig_alerts_check.js` (its spec test now expects "3.75x" and "(+275)"), and a picture
+drawn by `slip_image.py` from the EDM @ MIN slip in the screenshot: "8.19x" bold, "(+719)" grey, fits the row.
+**Not checked:** a real alert posted to Discord.
+
 ## 2026-12-08 session (a review of the day's new builds: seven fixes)
 
 (Max, 12-8: "check their new builds.") Two read-only reviews went through Assists vs points, the NBA 1Q / 1H

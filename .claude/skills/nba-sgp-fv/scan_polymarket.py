@@ -388,10 +388,10 @@ def poly_props(before=None, series=None, sizes=True, league="nba", stocks=False)
 def _row(m, slug, line=0.0, inv=False, **more):
     """A market as a row of scan_kalshi's game-line boards. inv: the row's Yes is the market's short side
     (the other team covering or winning), so its bid and ask are the market's turned round and its id ends INV."""
-    bid, ask, _ = quote(m, SEEN.get("spread", scan.KALSHI["spread"]))
+    bid, ask, size = quote(m, SEEN.get("spread", scan.KALSHI["spread"]))
     if inv:
         bid, ask = round(1 - ask, 4), round(1 - bid, 4)
-    return dict({"line": line, "ticker": m["slug"] + (INV if inv else ""), "event": slug, "bid": bid, "ask": ask}, **more)
+    return dict({"line": line, "ticker": m["slug"] + (INV if inv else ""), "event": slug, "bid": bid, "ask": ask, "size": size}, **more)
 
 
 def _long(m, teams):
@@ -1140,7 +1140,7 @@ def reprice_nfl(c, a):
             L.update(p=p, fair=sgp.american(p), width=b[2], src=b[3])   # two_books names each exchange itself
             scan.noted(L)
             continue
-        got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket") if book_util.is_line(L) else None
+        got = K.line_books(L, bid, offer, a, memo, not L.get("sell"), "polymarket", size=size) if book_util.is_line(L) else None
         if got:
             # A game line: Novig's book on the leg's own outcome and Polymarket's, by the one rule for a game line, as
             # the pass reads it (scan_kalshi.line_books; 12-5, "Make it all tight under the hood"). It read

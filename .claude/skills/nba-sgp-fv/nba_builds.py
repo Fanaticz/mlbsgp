@@ -180,8 +180,8 @@ def feed_pairs(path=None):
 # (public/nba.html, the PTS·AST column: lineR) is the binary r the copula gives at his two lines off his shrunk
 # margin r, with no move for the points line: (2/pi) asin(m) at even money. The gate reads it at his main legs (the
 # page reads Pinnacle's lines, even money without them), so it is the number Max sees. The price is the shrunk
-# margin r turned (-m: one leg each way) and moved for where the points line sits (price.line_r), as every pair is
-# priced. At even money 0.10 on the page is a margin r of about 0.156. On 12-8 no player's shrunk r was below 0;
+# margin r plus one standard error of it (12-9, rules.py astpts_se: the build takes the r's that ran low), turned
+# (one leg each way) and moved for where the points line sits (price.line_r), as every pair is priced. At even money 0.10 on the page is a margin r of about 0.156. On 12-8 no player's shrunk r was below 0;
 # 138 players of 20+ minutes were at 0.10 or under at even money (21 on that night's slate), against a median
 # margin r of +0.17. A book that prices the pair at a usual player's r charges for a correlation he doesn't have; the
 # ranking (rank) sinks the build on a book that prices it as we do.

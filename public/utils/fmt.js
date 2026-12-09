@@ -10,10 +10,16 @@ const pct = v => (v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%";
 const usd = v => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
 // A time of day, and the same with its weekday ("" with no time).
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const tip = ms => ms ? new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms) : "";
+// (kept by its time: a page's slips share a few start times, and the browser's date words are slow to make, 2,200 times a redraw)
+const TIPS = new Map();
+const tip = ms => { if (!ms) return ""; let t = TIPS.get(ms); if (t === undefined) { if (TIPS.size > 2000) TIPS.clear(); t = new Date(ms).toLocaleDateString([], { weekday: "short" }) + " " + clock(ms); TIPS.set(ms, t); } return t; };
 
 // A name with no accents, lower case, letters and single spaces only: for matching one book's words to another's.
-const plain = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+// Each answer is kept (Max, 12-8, a screen recording of Compare: "There is like a 2-3 second delay clicking around"):
+// a redraw asked for the same few hundred names and titles half a million times, over half of its time.
+const PLAINS = new Map();
+const plain = v => { v = String(v); let t = PLAINS.get(v); if (t === undefined) { if (PLAINS.size > 20000) PLAINS.clear();
+  t = v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim(); PLAINS.set(v, t); } return t; };
 // A position is on a card when every name of the card is in its title: a two-player card's name ("Dylan Holloway +
 // Robert Thomas") is never in Kalshi's words for the combo whole, and its bets were counted nowhere (Max, 12-4).
 const inTitle = (x, who) => { const t = plain(x.title || ""), ws = String(who || "").split("+").map(plain).filter(Boolean); return ws.length > 0 && ws.every(w => t.includes(w)); };

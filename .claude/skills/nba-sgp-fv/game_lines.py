@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """NBA game lines on every exchange: a game-line leg's fair value from Kalshi's and Polymarket's books beside Novig's
-(book_util.line_fair, the one rule), then blended with the sportsbooks' (Pikkit's books and Pinnacle) as a prop leg is.
+(book_util.line_fair, the one rule). Until 12-9 that was blended with the sportsbooks' (Pikkit's books and Pinnacle);
+Max, 12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have it, use other 2 only. Only
+FV we use pinny for is soccer". The books' side below (books_fair, posted, pin_pair, blend) is kept but price no
+longer reads it; --cover still lists which books post a line.
 
   python3 game_lines.py            # tonight's lines on each exchange, by game
   python3 game_lines.py --cover    # each Novig game line: which books have it; every book's market the key can't read
@@ -140,17 +143,18 @@ def for_game(ex, teams, starts):
 
 
 def _firm(book, r):
-    """(bid, ask) of the row's Yes, off Polymarket's order book without the dust where the listing was read (its
+    """(bid, ask, size on the thinner side) of the row's Yes, off Polymarket's order book without the dust where the listing was read (its
     best bid and ask count orders of a hundredth of a share); the row's own on Kalshi and ProphetX."""
     if book != "polymarket":
-        return r.get("bid"), r.get("ask")
+        return r.get("bid"), r.get("ask"), r.get("size")
     if "firm" not in r:
         import scan_polymarket as P
         tk = r["ticker"]
         inv = tk.endswith(P.INV)
         b = P.book(tk[:-len(P.INV)] if inv else tk, strict=True)
-        r["firm"] = None if not b else ((round(1 - b[1], 4), round(1 - b[0], 4)) if inv else (b[0], b[1]))
-    return r["firm"] or (None, None)
+        size = b[2] if b and len(b) > 2 else None
+        r["firm"] = None if not b else ((round(1 - b[1], 4), round(1 - b[0], 4), size) if inv else (b[0], b[1], size))
+    return r["firm"] or (None, None, None)
 
 
 def cands(stat, team, other, line, side):
@@ -178,7 +182,7 @@ def cands(stat, team, other, line, side):
 
 
 def _side(b, r, yes):
-    """(b, bid, ask) of one exchange's row on the leg's own side, as line_fair takes a book (a No: 1 - the Yes ask,
+    """(b, bid, ask, size) of one exchange's row on the leg's own side, as line_fair takes a book (a No: 1 - the Yes ask,
     1 - the Yes bid), or None. A Polymarket book is read (without its dust: _firm) only where its listing is within
     PM_SPREAD + 2c; line_fair holds every book to PM_SPREAD."""
     if not r:
@@ -186,10 +190,10 @@ def _side(b, r, yes):
     lb, la = r.get("bid"), r.get("ask")   # (the listing's: a Polymarket book is only read where it is near)
     if not (lb is not None and la is not None and 0 < lb < la < 1 and la - lb <= PM_SPREAD + 0.02):
         return None
-    bid, ask = _firm(b, r)
+    bid, ask, size = _firm(b, r)
     if bid is None or ask is None:
         return None
-    return (b,) + ((bid, ask) if yes else line_no(bid, ask))
+    return (b,) + ((bid, ask) if yes else line_no(bid, ask)) + (size,)   # size: on the thinner side (line_fair weighs it)
 
 
 def exch_books(rows_by_book, cs):
@@ -313,16 +317,15 @@ def price(cs, under, nv, ex_rows, pk, pin, max_spread):
     worst case: the tightest, averaged with any within a cent of it. Novig's counts inside max_spread, the others
     inside PM_SPREAD. Until 12-8 it was Novig's book alone where it was tight, else the others averaged by 1 / width
     and held inside Novig's bid and ask (Max, 12-8: "One app. One rule").
-    The books' side (books_fair): every book Pikkit posts the line at, and Pinnacle's own feed where Pikkit has no
-    Pinnacle price, each devigged worst case and averaged. The two blended as a prop leg is (sharp.py: 60 / 40, or the
-    lower of the two where they are over 3 points apart); a leg no exchange prices is the books' alone. (NBA's game
-    lines only: no other sport's board reads the sportsbooks' game lines. Left as it was on 12-8 for Max to choose.)"""
-    import sharp
+    The books' side (Pikkit's books and Pinnacle, blended 60 / 40 with the exchanges' until 12-9) is out: pk and pin
+    are not read (Max, 12-9: "Only FV we use pinny for is soccer"). A leg no exchange is tight on is not priced."""
     names = []
-    books = [("novig", nv["bid"], nv["ask"]) if nv else None] + (exch_books(ex_rows, cs) if cs else [])
+    books = [("novig", nv["bid"], nv["ask"], nv.get("qty")) if nv else None] + (exch_books(ex_rows, cs) if cs else [])
     ex = line_fair(books, max_spread, PM_SPREAD, names)
-    bk_q = posted(pk, cs, pin) if sharp.ON else {}
-    got = blend(ex[:2] if ex else None, books_fair(bk_q), posted=bk_q)
+    # The exchanges alone (Max, 12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have
+    # it, use other 2 only. Only FV we use pinny for is soccer"): the sportsbooks' side (Pikkit's books, Pinnacle) is
+    # not read or blended any more, and a leg no exchange is tight on has no fair value (it was the books' alone).
+    got = blend(ex[:2] if ex else None, None)
     if not got:
         return None
     p, _, note = got
@@ -357,7 +360,7 @@ def novig_nv(m, i, two_way):
         return None
     o = m["outcomes"]
     b = float(o[i]["bid"]["price"]), float(o[1 - i]["bid"]["price"])
-    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1]}
+    return {"p": (t["p"][i], t["p"][1 - i]), "spread": t["spread"], "bid": b[0], "ask": 1 - b[1], "qty": t.get("qty")}
 
 
 def novig_games(items):

@@ -34,7 +34,9 @@ def ok(cond, what):
 # 1. The r's: every shape's pair is in every band and goes the right way.
 G = json.load(open(os.path.join(ROOT, "public", "data", "soccer_goal_correlations.json")))
 names = {r for _, r in scan.SOCCER_GOAL_SHAPES.values()}
-ok(len(G["by_fav"]) == 4, "four bands of favourite")
+ok([b["fav"] for b in G["by_fav"]] == [[0.0, 0.4], [0.4, 0.5], [0.5, 0.6], [0.6, 0.7], [0.7, 1.0]],
+   "five bands of favourite: under 40% its own since 12-9 (" + "/".join(str(b["n"]) for b in G["by_fav"]) + " matches)")
+ok(C.GOAL_BUCKETS[2:] == C.BUCKETS[1:] and len(C.BUCKETS) == 4, "the generator: the corners slips' four bands as they were, the goals slips' lowest cut at 40%")
 ok(all(0 < b["r"][n] < 0.95 for b in G["by_fav"] for n in names), "every shape's r is positive in every band")
 
 # 2. The copula r gives back the count: at the legs' own rates sgp.joint at r is the share that hit together.
@@ -72,7 +74,31 @@ got2 = {s for s, *_ in scan.soccer_goal_slips(game, "away", find, own=lambda h, 
 ok("h05_o25" in got2, "Novig's way: 1H Over 0.5 off Novig's own book")
 legs, r, j = got["fw_o25"]
 ok(abs(j - sgp.joint(r, 0.45, 0.55)) < 1e-12 and j > 0.45 * 0.55, "win + Over 2.5: the copula's joint, above the legs' product")
-ok(abs(r - next(b for b in G["by_fav"] if b["fav"] == [0.0, 0.5])["r"]["fw_o25"]) < 1e-9, "r from the favourite's band (45%: under 50%)")
+ok(abs(r - next(b for b in G["by_fav"] if b["fav"] == [0.4, 0.5])["r"]["fw_o25"]) < 1e-9, "r from the favourite's band (45%: 40% to 50%)")
+# 4b. A match with no team at 40% (12-9): its own band, where a favourite's win or -1.5 goes with the goals less.
+# Under 50% was one band; its r's over-priced these matches (the favourite -1.5 with Over 2.5 by 10.8%).
+lo, mid = (next(b for b in G["by_fav"] if b["fav"] == x) for x in ([0.0, 0.4], [0.4, 0.5]))
+ok(scan.soccer_goal_band(0.35) is not None and scan.soccer_goal_band(0.35)["fav"] == [0.0, 0.4] and scan.soccer_goal_band(0.45)["fav"] == [0.4, 0.5]
+   and scan.soccer_goal_band(0.55)["fav"] == [0.5, 0.6] and scan.soccer_goal_band(0.95)["fav"] == [0.7, 1.0] and scan.soccer_goal_band(0.05)["fav"] == [0.0, 0.4],
+   "soccer_goal_band: 35% the lowest band, 45% the next, 55% and 95% as before")
+ok(all(lo["r"][k] < mid["r"][k] - 0.02 for k in ("fw_o25", "fw_o35", "f2_o25", "f2_o35")) and lo["r"]["f2_o25"] < 0.25 < 0.30 < mid["r"]["f2_o25"],
+   "under 40% the favourite's win and -1.5 go with the goals less: " + ", ".join(f"{k} {lo['r'][k]} / {mid['r'][k]}" for k in ("fw_o25", "fw_o35", "f2_o25", "f2_o35")))
+sub = [m for m in M if m[0] < 0.4]
+f2, o25 = C.GOAL_LEGS["f2"], C.GOAL_LEGS["o25"]
+a2, b2 = sum(map(f2, sub)) / len(sub), sum(map(o25, sub)) / len(sub)
+j2 = sum(1 for m in sub if f2(m) and o25(m)) / len(sub)
+w = len(sub) / (len(sub) + G["prior_n"])
+ok(len(sub) == lo["n"] and abs(lo["raw"]["f2_o25"] - round(C.copula_r(j2, a2, b2), 3)) < 1e-3
+   and abs(lo["r"]["f2_o25"] - (w * C.copula_r(j2, a2, b2) + (1 - w) * G["every"]["f2_o25"])) < 1e-3,
+   f"its r by hand: {len(sub)} matches, -1.5 {a2:.3f}, Over 2.5 {b2:.3f}, both {j2:.4f}: raw r {C.copula_r(j2, a2, b2):.3f}, shrunk toward every match's {G['every']['f2_o25']} as the other bands")
+ok(abs(sgp.joint(lo["r"]["f2_o25"], a2, b2) / j2 - 1) < 0.05 and sgp.joint(0.288, a2, b2) / j2 > 1.09,
+   f"at that r the copula gives {sgp.joint(lo['r']['f2_o25'], a2, b2) / j2:.3f} of what was counted (the shrinkage toward every match's r keeps it over 1); at the old band's 0.288, {sgp.joint(0.288, a2, b2) / j2:.3f}")
+game35 = dict(game, ml={"home": (0.33, 200), "away": (0.37, 170)})
+got35 = {s_: (r_, j_) for s_, _, r_, j_ in scan.soccer_goal_slips(game35, "away", find)}
+ok(set(got35) == set(got) and all(r_ > 0 for r_, _ in got35.values()), f"a 37% favourite: the same {len(got35)} shapes asked, none lost to the new band")
+ok(got35["fw_o25"][0] == lo["r"]["fw_o25"] and abs(got35["fw_o25"][1] - sgp.joint(lo["r"]["fw_o25"], 0.37, 0.55)) < 1e-12
+   and got35["fw_o25"][1] < sgp.joint(0.296, 0.37, 0.55) - 0.002,
+   f"its win + Over 2.5 at the lowest band's r: {got35['fw_o25'][1]:.4f}, under the {sgp.joint(0.296, 0.37, 0.55):.4f} of the old band's 0.296")
 ok(got["fu_tu"][1] == got["fo_to"][1], "both legs flipped: the same r")
 
 # 5. Kalshi's goals markets by ticker
@@ -117,11 +143,11 @@ ok(all(isinstance(b["r"].get(n), float) for b in G["by_fav"] for n in pairs), "e
 ok(all(0.8 < (b.get("check") or {}).get(k, {}).get("scale", 0) < 1.25 for b in G["by_fav"] for k in scan.SOCCER_GOAL_MULTI),
    "and its scale (" + ", ".join(f"{k} " + "/".join(str(b["check"][k]["scale"]) for b in G["by_fav"]) for k in scan.SOCCER_GOAL_MULTI) + ")")
 ok(all(0.3 < b["r"]["dr_u25"] < 0.7 for b in G["by_fav"]), "the draw with Under 2.5 goes together (r " + "/".join(str(b["r"]["dr_u25"]) for b in G["by_fav"]) + ")")
-xs = [m for m in M if m[0] < 0.5]
+xs = [m for m in M if 0.4 <= m[0] < 0.5]
 f, g = C.GOAL_LEGS["dr"], C.GOAL_LEGS["u25"]
 a, b = sum(map(f, xs)) / len(xs), sum(map(g, xs)) / len(xs)
 j = sum(1 for m in xs if f(m) and g(m)) / len(xs)
-ok(abs(next(x for x in G["by_fav"] if x["fav"] == [0.0, 0.5])["raw"]["dr_u25"] - round(C.copula_r(j, a, b), 3)) < 1e-3,
+ok(abs(next(x for x in G["by_fav"] if x["fav"] == [0.4, 0.5])["raw"]["dr_u25"] - round(C.copula_r(j, a, b), 3)) < 1e-3,
    f"the draw with Under 2.5: the file's raw r is the copula r of the count (draw {a:.3f}, Under {b:.3f}, both {j:.3f})")
 game["draw"] = (0.25, 280)
 game["corners"][("home", 4.5)] = two(0.45)
@@ -133,13 +159,13 @@ find2 = lambda spec: crn[spec[1]] if spec[0] == "crn" else book.get(spec[0], [])
 got = {s: (legs, r, j) for s, legs, r, j in scan.soccer_goal_slips(game, "away", find2)}
 ok({"dr_u25", "fnc", "fnc_u25", "dr_u25_fo"} <= set(got), "the draw + Under 2.5, not to win + corners (and Under 2.5), the draw + Under 2.5 + corners: all asked")
 legs, r, j = got["fnc"]
-bd = next(x for x in G["by_fav"] if x["fav"] == [0.0, 0.5])
+bd = next(x for x in G["by_fav"] if x["fav"] == [0.4, 0.5])
 ps = [x[3][0] for x in legs]
 R = [[1, bd["r"]["fnw_fo"], bd["r"]["fnw_du"]], [bd["r"]["fnw_fo"], 1, bd["r"]["fo_du"]], [bd["r"]["fnw_du"], bd["r"]["fo_du"], 1]]
 ok([x[0] for x in legs] == list(scan.SOCCER_GOAL_MULTI["fnc"][0]) and abs(ps[0] - 0.55) < 1e-9 and ps[1:] == [0.5, 0.55],
    "not to win + his corners Over + the underdog's Under: one less his win, his Over 5.5, the underdog's Under 4.5")
-ok(abs(j - scan.price.tri_joint(ps, R) * bd["check"]["fnc"]["scale"]) < 1e-12 and r == [bd["r"]["fnw_fo"], bd["r"]["fnw_du"], bd["r"]["fo_du"]],
-   f"its joint: the copula's at the band's r's times the band's scale (j {j:.4f}, legs' product {ps[0] * ps[1] * ps[2]:.4f})")
+ok(abs(j - scan.price.tri_joint(ps, R) * min(bd["check"]["fnc"]["scale"], 1.0)) < 1e-12 and r == [bd["r"]["fnw_fo"], bd["r"]["fnw_du"], bd["r"]["fo_du"]],
+   f"its joint: the copula's at the band's r's times the band's scale, 1 at most (j {j:.4f}, legs' product {ps[0] * ps[1] * ps[2]:.4f})")
 ok(abs(got["dr_u25"][2] - sgp.joint(bd["r"]["dr_u25"], 0.25, 0.45)) < 1e-12, "the draw + Under 2.5: the copula's joint at its r")
 for x in scan.SOCCER_G["by_fav"]:
     x.setdefault("check", {}).pop("fnc", None)
@@ -185,7 +211,7 @@ ok(scan.soccer_sharp(dict(g3, nowin=None), fav3, ("ml", "fav", "no", 0.0), 0.0)[
 # (b) The three- and four-leg scale never lifts the joint: above 1 it is held at 1, below 1 it applies.
 scan.SOCCER_G = json.load(open(scan.SOCCER_GOALS))
 crn["dog"] = [(4.5, "CD")]
-bd = next(x for x in scan.SOCCER_G["by_fav"] if x["fav"] == [0.0, 0.5])
+bd = next(x for x in scan.SOCCER_G["by_fav"] if x["fav"] == [0.4, 0.5])
 
 
 def multi(shape, scale):

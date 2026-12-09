@@ -35,7 +35,7 @@ points of chance) apart, each side takes the lower of the two and the leg is fla
 The note names the books (note["nm"]), for the page: "books -128 (FD, Pinny, DK)".
 
 A leg is matched on the player's name, the stat and the exact line. Read once a league and
-kept CACHE_S on disk (a refresh is a process of its own). SHARP_BLEND=0 turns it all off.
+kept CACHE_S on disk (a refresh is a process of its own). Off since 12-9 (ON, below); SHARP_BLEND=1 turns it on.
 
 Two checks for a line that moved (Max, 12-6, Doubs 29+ receiving yards at +103 with the books on 19.5 and 20.5):
   moved     Pikkit's read of a player can be 45 minutes old. Where Pinnacle's or FanDuel's own feed is newer and
@@ -63,7 +63,10 @@ import novig  # noqa: E402  norm
 import pinnacle  # noqa: E402  get
 import sgp  # noqa: E402  devig_worst, american
 
-ON = os.environ.get("SHARP_BLEND", "1") != "0"
+# Off since 12-9 (Max: "The 2 lines should always use poly and Kalshi and Novig ... Only FV we use pinny for is soccer";
+# "The FV should be the same way. Everywhere should but soccer"): a leg's fair value is the exchanges' alone, on
+# every board. SHARP_BLEND=1 brings the sportsbooks' blend (Pikkit's books and Pinnacle) back.
+ON = os.environ.get("SHARP_BLEND", "0") == "1"
 W_EXCH, W_BOOKS, W_ONE = 0.60, 0.40, 0.20
 EXCH = {"novig", "kalshi", "polymarket", "prophetx"}   # the exchanges' side of the blend, never a book here
 GAP = 0.03

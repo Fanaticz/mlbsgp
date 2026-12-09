@@ -185,6 +185,33 @@ function fitFrame(){
   if(h > 240){ f.style.height = h + 'px'; root.classList.add('frame-fit'); window.scrollTo(0, 0); }
   else root.classList.remove('frame-fit');
 }
+/* The page held at the top (Max, 12-9, a screenshot of Compare with the tabs blurred behind the clock: "Sometimes I'm
+   not able to go to the top"). frame-fit stops a swipe moving the page, but iOS still moves it itself to show a box
+   being typed in (the name filter, Min EV, a stake) over the keyboard, and left it there when the keyboard went: the
+   tabs under the clock, and no swipe to bring them back. So whenever the page has moved and nothing is being typed
+   in, it goes back to the top: on a scroll, when the keyboard goes (the visual viewport grows), when a box in a
+   board loses focus, and when the app comes back to the front. */
+function typing(){
+  var a = document.activeElement;
+  try { if(a && a.tagName === 'IFRAME') a = a.contentDocument && a.contentDocument.activeElement; } catch(_){ return false; }
+  return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(button|checkbox|radio|submit)$/i.test(a.type || '');
+}
+function pinTop(){
+  if(!document.documentElement.classList.contains('frame-fit') || typing()) return;
+  if(window.scrollY || document.documentElement.scrollTop || document.body.scrollTop){
+    window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+  }
+}
+var pinSoon = function(){ setTimeout(pinTop, 60); setTimeout(pinTop, 400); };
+window.addEventListener('scroll', function(){ pinTop(); }, { passive: true });
+if(window.visualViewport) window.visualViewport.addEventListener('resize', pinSoon);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) pinSoon(); });
+window.addEventListener('pageshow', pinSoon);
+document.addEventListener('focusout', pinSoon);
+/* each board's frame: a box in it losing focus (the keyboard going) puts the page back too */
+document.querySelectorAll('.page > iframe').forEach(function(f){
+  f.addEventListener('load', function(){ try { f.contentDocument.addEventListener('focusout', pinSoon); } catch(_){} });
+});
 window.addEventListener('resize', fitFrame);
 window.addEventListener('load', fitFrame);
 window.addEventListener('orientationchange', function(){ setTimeout(fitFrame, 300); });

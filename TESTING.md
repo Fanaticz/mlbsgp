@@ -149,6 +149,10 @@ node scripts/pikkit_sync_check.js
 # Expected final line: "ALL COMPARE SWITCH CHECKS PASS"
 node scripts/compare_switch_check.js
 
+# Compare with 2,200 slips listed (best.html): a redraw stays quick, each name's bets are counted once, a folded
+# card's slips are not drawn. Chromium, a stand-in server. Expected final line: "ALL COMPARE SPEED CHECKS PASS"
+node scripts/compare_speed_check.js
+
 # The Bet button takes a quote as soon as it clears the slip's minimums (scan_kalshi.place, scan_polymarket.place) and
 # waits the full --wait only when none does; keepalive.urlopen keeps one connection a host. Stubbed books, a local
 # server, no network. Expected final line: "ALL BET POLL CHECKS PASS"
@@ -179,13 +183,17 @@ python3 scripts/books_cache_check.py
 #   bet_refused_check: a Bet refused for its price shows the new price on the card, and the refusal is gone once the
 #     slip is priced again.
 #   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
+#   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
+#   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
-# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS"
+# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS"
 node scripts/flag_carry_check.js
 node scripts/compare_unders_check.js
 node scripts/tab_line_cards_check.js
 node scripts/bet_refused_check.js
 node scripts/poly_adopt_e2e.js
+node scripts/rescan_floor_check.js
+node scripts/page_top_check.js
 
 # The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across
 # keys (kalshi_shard_check.py). The Wife button and the owner's key in or out of the scans' pool have their own checks.

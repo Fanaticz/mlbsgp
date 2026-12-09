@@ -25,7 +25,9 @@ def ok(cond, what):
 
 
 def row(t, bid, ask):
-    return {"ticker": t, "event": t.rsplit("-", 1)[0], "bid": bid, "ask": ask}
+    # size: 500 on the thinner side, a deep book (12-9: a line is weighed by size over width, as a prop; a book of no
+    # known size is thin, and two thin books are the tighter alone)
+    return {"ticker": t, "event": t.rsplit("-", 1)[0], "bid": bid, "ask": ask, "size": 500}
 
 
 T = json.load(open(K.NFL_Q1_DATA))
@@ -79,11 +81,12 @@ ok(q1["src"] == "both" and abs(q1["p"] - (dw(0.48, 0.53)[0] + dw(0.49, 0.52)[0])
 ok(abs(sea["j"] - K.sgp.joint(sea["r"], *[L["p"] for L in sea["legs"]])) < 1e-12, f"joint at the pair's r: {sea['j']:.4f}")
 ok(0.40 <= sea["j"] <= 0.45, "SEA 1Q + SEA first TD lands near the 41-43% worked out by hand on 12-7")
 dal = by.get("DAL wins 1Q · DAL scores first TD") or {}
-# The one rule for a game line (book_util.line_fair; Max, 12-8: "One app. One rule"): the two books are combined where
-# their widths are within a cent (Max, 12-7: "the FV of the 2 books combined"), the tighter alone where they are not.
-# Until 12-8 this board combined them at any widths: this leg read the two's average.
-ok(dal and dal["legs"][0]["src"] == "kalshi" and abs(dal["legs"][0]["p"] - dw(0.31, 0.70)[0]) < 1e-9,
-   "books 1c and 4c wide: the tighter alone (the one rule: combined only within a cent)")
+# The one rule, a prop's too since 12-9 (book_util.depth_fair; Max: "The FV should be the same way ... Liquidity
+# levels"): both books count, each by its size over its width, so the 1c book has four times the 4c book's weight.
+# (12-7: averaged at any widths. 12-8: the tighter alone, the two combined only within a cent.)
+ok(dal and dal["legs"][0]["src"] == "both"
+   and abs(dal["legs"][0]["p"] - (dw(0.31, 0.70)[0] / 0.01 + dw(0.35, 0.69)[0] / 0.04) / (1 / 0.01 + 1 / 0.04)) < 1e-9,
+   "books 1c and 4c wide, both deep: the two by 1 / width")
 
 # the screenshots of 12-7: SEA 1H o13.5 with SEA first TD, and with SEA 1H -3.5
 tt_ftd = by.get("SEA scores first TD · SEA 1H Over 13.5") or {}
@@ -129,7 +132,7 @@ c = copy.deepcopy(sea)
 mine[G]["ftd"]["SEA"] = row(f"KXNFLFIRSTTDTEAM-{G}-SEA", 0.63, 0.64)
 other["nfl-dal-sea-2026-12-07"]["ftd"]["SEA"] = row("ftd-sea", 0.62, 0.64)
 why = K.reprice(c, types.SimpleNamespace(**dict(vars(a), league="nfl")))
-want = (dw(0.64, 0.37)[0] + dw(0.64, 0.38)[0]) / 2
+want = (dw(0.64, 0.37)[0] / 0.01 + dw(0.64, 0.38)[0] / 0.02) / (1 / 0.01 + 1 / 0.02)   # 1c and 2c wide: by 1 / width
 ok(why is None and abs(c["legs"][1]["p"] - want) < 1e-9 and c["legs"][1]["src"] == "both", f"refresh reads both books again: first TD {c['legs'][1]['p']:.4f}")
 ok(abs(c["j"] - K.sgp.joint(sea["r"], c["legs"][0]["p"], c["legs"][1]["p"])) < 1e-12 and c["j"] > sea["j"], "refresh: the joint at the row's r, up with the leg")
 c = copy.deepcopy(cov_tt)

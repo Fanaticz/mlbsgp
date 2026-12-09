@@ -81,7 +81,7 @@ fair = lambda bs: G.line_fair(bs, 0.04, G.PM_SPREAD)   # noqa: E731
 # (until 12-8 Novig's 108.5 was the average of Kalshi's 107.5 and 109.5: the one rule reads a book on the line itself)
 ok(G.exch_books(rows, G.cands("tt", "DAL", "SAS", 108.5, "over")) == [], "DAL Over 108.5: Kalshi lists 107.5 and 109.5, not 108.5: no book on it")
 o, u = (G.exch_books(rows, G.cands("tt", "SAS", "DAL", 112.5, s_)) for s_ in ("over", "under"))
-ok(o == [("kalshi", 0.47, 0.49)] and u and abs(fair(u)[0] - fair(o)[1]) < 1e-9, "SAS Over / Under 112.5: the Yes, and the No's own side of it")
+ok(o == [("kalshi", 0.47, 0.49, None)] and u and abs(fair(u)[0] - fair(o)[1]) < 1e-9, "SAS Over / Under 112.5: the Yes, and the No's own side of it")
 dal = G.exch_books(rows, G.cands("cover", "DAL", "SAS", 8.5, "over"))
 ok(dal and abs(fair(dal)[0] - fair(G.exch_books(rows, G.cands("cover", "SAS", "DAL", -8.5, "over")))[1]) < 1e-9, "DAL +8.5: SAS -8.5's No")
 sas = G.exch_books(rows, G.cands("ml", "SAS", "DAL", 0.0, "over"))
