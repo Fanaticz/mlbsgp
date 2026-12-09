@@ -92,8 +92,10 @@
 .tk .tka input.stk::-webkit-inner-spin-button, .tk .tka input.stk::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 .tk .tka button[disabled] { opacity:.55; cursor:default; }
 .tk .tkb { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
-.tk .tkb > * { height:40px; border-radius:9px; font-size:13.5px; font-weight:600; }
-.tk .tkb .dc { margin:0; height:40px; line-height:normal; padding:0 10px; font-size:13.5px; font-weight:600; color:var(--txt); border-radius:9px; }
+/* "I bet" and Discord one size, on every tab (Max, 12-9: "resize the i bet button"): Compare's Discord was 32px and
+   "I bet" 40px beside it. Both are 32px now; "I bet" keeps its fill so it still stands out. */
+.tk .tkb > * { height:32px; border-radius:8px; font-size:12.5px; font-weight:600; box-sizing:border-box; padding:0 10px; }
+.tk .tkb .dc { margin:0; height:32px; line-height:normal; padding:0 10px; font-size:12.5px; font-weight:600; color:var(--txt); border-radius:8px; }
 .tk .tkm { margin-top:8px; font-size:12.5px; color:var(--txt); }
 .tk .tkm:empty { display:none; }
 .tk .mine { margin-top:10px; }

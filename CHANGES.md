@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-09 session (the "I bet" button the size of Discord)
+
+(Max, 12-9, a screenshot of Compare's Selected slip: "resize the i bet button".) On Compare the ticket's "I bet" was
+40px tall beside a 32px Discord: `best.html`'s `#ticket .dc` rule made Discord smaller than the shared `.tk .tkb`
+row in `public/utils/slipview.css`. That row is 32px now, 8px corners and 12.5px text, for both buttons on every tab
+that draws the ticket (Compare and the Novig, Kalshi, Polymarket and ProphetX tabs). "I bet" keeps its fill and
+lighter border, which is meant to make it stand out more than Discord.
+
+**Checked:** a stand-in ticket drawn in Chromium with `nba_scan.html`'s and `best.html`'s own styles at 1300px wide:
+both buttons 32px tall, 8px corners, 12.5px text on both pages (before: 40 and 40 on the book tabs, 40 and 32 on
+Compare). **Not checked:** the live pages. A phone does not show this panel; its opened slip's buttons are unchanged.
 ## 2026-12-09 session (the other books' prices under college game lines: CBB and CFB, read in shared slips)
 
 (Max, 12-9, Compare's CBB card "Utah State TT o79.5 · o164.5" with no line under its legs: "still dont see FV from
