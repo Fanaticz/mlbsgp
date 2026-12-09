@@ -1,5 +1,32 @@
 # Changes
 
+## 2026-12-09 session (cleanup 7: the scanners stop writing a leg's `books` text)
+
+(Max, 12-9, of the cleanup list items 5, 6 and 7: "Do 5 6 and 7 as well". This is item 7.)
+
+A leg carried a line of words for the page ("Pinnacle +144, Novig's book says +158", "Novig, Kalshi +156").
+No page draws it since this morning (`slipview.js legList`), and nothing else reads it: not the alerts, not the
+slip picture, not the server. So the scanners no longer write it.
+
+- `scan.py`: the soccer corners leg (`L` in `soccer_candidates`) and the soccer goals legs (`soccer_novig_goals`)
+  no longer carry `books`, nor `novig_p` (Novig's own chance on the leg, read by nothing).
+- `scan_kalshi.py`: the same on Kalshi's soccer corners and goals legs. `scan_prophetx.py`: on ProphetX's soccer legs.
+- `game_lines.py` `price`: a game-line leg's `books` text is gone, and `NAMES` with it (it only spelled that text).
+- Left: a row's `books` (the other venues' prices) is another thing and is untouched. A Ladder leg's `books`
+  ("FD +600") goes with the Ladder boards in the next change. The sportsbooks' note inside `L["sharp"]` goes with
+  the blend.
+
+No fair value, price or slip changed: a leg's `p`, `fair`, `src` and `sharp` are as they were.
+
+**Checked**: `builders_snapshot_check.py`: 1,309 differences, every one a leg's `books` or `novig_p` gone (the old
+golden file with those two keys taken off each leg equals the new one, compared by a script); the golden file
+rewritten (`--update`) for that. Then PASS on: `py_compile`, `scope_check.py`, `node --check server.js`,
+`scanner_main_check.py`, `feed_lines_check.py`, `fv_books_check.js`, `leg_fair_check.py`, `leg_fair_check.js`,
+`leg_fair_e2e.js`, `leg_refresh_check.py`, `leg_refresh_e2e.js`, `kalshi_group_e2e.js`, `bet_books_e2e.js`,
+`soccer_compare_e2e.js`, `soccer_goals_check.py`, `tab_line_cards_check.js`, `novig_alerts_check.js`,
+`rules_check.py`, `nba_q1_check.py`, `line_key_check.py`, `line_key_check.js`, `pikkit_sync_check.js`.
+**Not checked**: a live pass. On the branch, not `main`.
+
 ## 2026-12-09 session (the NFL 1Q / 1H board: Novig's first-half books in the fair value)
 
 (Max, 12-9: "All FVs should be the same way"; of the list of what was left, "Do number 8.")

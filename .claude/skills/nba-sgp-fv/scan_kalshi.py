@@ -604,9 +604,7 @@ def soccer_goal_rows(lg, kx, code, g, pg, side, fav, dog, nms, nteam, fv_at, boo
             bid, offer = book(m)
             Ls.append({"nv": soccer_nv_id(spec, line, nms, nteam, t), "stat": spec[0], "side": "over" if yes else "under", "line": line,
                        "p": p, "fair": sgp.american(p), "width": offer - bid, "id": m["ticker"], "event": m["event_ticker"], "yes": yes,
-                       "text": scan.soccer_leg_text(spec, line, names), "sharp": True, "src": "pinnacle",
-                       "books": (f"Pinnacle {price:+d}" if price is not None else "Pinnacle's 3-way")
-                       + f", Kalshi's book {bid if yes else 1 - offer:.2f} to {offer if yes else 1 - bid:.2f}"})
+                       "text": scan.soccer_leg_text(spec, line, names), "sharp": True, "src": "pinnacle"})
         ps = [x["p"] for x in Ls]
         j, unrelated = min(j, 0.99, min(ps)), math.prod(ps)
         rows.append({"key": ",".join(f"{x['id']}:{'yes' if x['yes'] else 'no'}" for x in Ls), "tier": 5,
@@ -769,8 +767,7 @@ def soccer_candidates(a):
             def L(m, yes, stat, way, x, text, sharp, t=None):
                 bid, offer = book(m)
                 return {"nv": nvid(stat, t, x, 0 if way == "over" else 1), "stat": stat, "side": way, "line": x, "p": sharp[0], "fair": sgp.american(sharp[0]), "width": offer - bid,
-                        "id": m["ticker"], "event": m["event_ticker"], "yes": yes, "text": text, "sharp": True, "src": "pinnacle",
-                        "books": f"Pinnacle {sharp[1]:+d}, Kalshi's book {bid if yes else 1 - offer:.2f} to {offer if yes else 1 - bid:.2f}"}
+                        "id": m["ticker"], "event": m["event_ticker"], "yes": yes, "text": text, "sharp": True, "src": "pinnacle"}
 
             def win(t):
                 return L(g["win"][t], True, "ml", "over", 0.0, f"{g['teams'][t]} win", pg["ml"][side[t]], t)

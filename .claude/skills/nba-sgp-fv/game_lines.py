@@ -392,9 +392,6 @@ def pin_pair(mk, cs, home):
     return (got[d][1], got[od][1]) if got and d in got and od in got else None
 
 
-NAMES = {"kalshi": "Kalshi", "polymarket": "Polymarket", "prophetx": "ProphetX", "novig": "Novig"}
-
-
 def price(cs, under, nv, ex_rows, pk, pin, max_spread):
     """{p, fair, width, and where a book besides Novig's priced it: src, books, sharp} of a game-line leg, or None
     where nothing prices it. cs: cands' list for the leg; under: the leg is an Under (the page reads a note as Over,
@@ -423,13 +420,6 @@ def price(cs, under, nv, ex_rows, pk, pin, max_spread):
     if not alone or note:
         # src: the books it was priced off (a refresh keeps this fair value instead of re-reading Novig's alone)
         out["src"] = "+".join(names + (["books"] if note else []))
-        bits = []
-        if ex and not alone:
-            bits.append(", ".join(NAMES.get(b, b) for b in names) + f" {sgp.american(ex[0]):+d}")
-        if nv and "novig" not in names:
-            bits.append(f"Novig's book says {sgp.american(nv['p'][0]):+d}")
-        if bits:
-            out["books"] = ", ".join(bits)
     if note:
         if under:   # the page reads a note as Over, Under (utils/legbooks.js); blend's is the leg's first
             note = dict(note, bk=note["bu"], bu=note["bk"], ex=None if note.get("ex") is None else round(1 - note["ex"], 4),

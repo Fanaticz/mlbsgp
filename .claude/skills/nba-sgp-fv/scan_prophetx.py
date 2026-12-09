@@ -1783,9 +1783,7 @@ def soccer_candidates(a):
                 Ls.append({"stat": spec[0], "side": "over" if spec[2] in ("over", "yes") else "under", "line": line, "p": p,
                            "fair": sgp.american(p), "width": ask - bid, "id": y["lineID"], "market": m["id"], "outcome": y["id"],
                            "qline": float(y.get("line") or 0), "text": scan.soccer_leg_text(spec, line, {"fav": fav, "dog": dog}),
-                           "sharp": True, "src": "pinnacle", "nv": kal.soccer_nv_id(spec, line, nms, nteam, t),
-                           "books": (f"Pinnacle {price:+d}" if price is not None else "Pinnacle's 3-way")
-                           + f", ProphetX's book {bid:.2f} to {ask:.2f}"})
+                           "sharp": True, "src": "pinnacle", "nv": kal.soccer_nv_id(spec, line, nms, nteam, t)})
             ps = [x["p"] for x in Ls]
             j, unrelated = min(j, 0.99, min(ps)), math.prod(ps)
             out.append({"key": ",".join(x["id"] for x in Ls), "tier": 5, "player": f"{fav} v {dog}", "id": str(eid), "event": int(eid),

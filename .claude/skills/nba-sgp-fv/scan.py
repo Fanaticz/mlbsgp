@@ -2216,13 +2216,10 @@ def soccer_candidates(a):
 
             def L(m, i, stat, text, sharp=None):
                 """sharp: Pinnacle's (fair chance, American price) on this leg:
-                every leg has one. width and novig_p are None where Novig has
-                no two-sided book on the market."""
-                mine = m["p"][i] if m["p"] else None
+                every leg has one. width is None where Novig has no two-sided
+                book on the market."""
                 return {"stat": stat, "side": "under" if i else "over", "line": float(m["strike"] or 0), "p": sharp[0],
-                        "fair": sgp.american(sharp[0]), "width": m["width"], "id": m["ids"][i], "text": text, "sharp": True,
-                        "novig_p": mine, "books": f"Pinnacle {sharp[1]:+d}, " + (f"Novig's book says {sgp.american(mine):+d}" if mine
-                                                                            else "Novig has no two-sided book")}
+                        "fair": sgp.american(sharp[0]), "width": m["width"], "id": m["ids"][i], "text": text, "sharp": True}
             base = [L(wins[0], 0, "ml", f"{fav} win", game["ml"][fside]),
                     L(fc, 1, "crn", f"{fav} U{fc['strike']} corners", crn(fc, fside, "under")),
                     L(dc, 0, "crn", f"{dog} O{dc['strike']} corners", crn(dc, dside, "over"))]
@@ -2521,13 +2518,9 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
     for shape, legs, r, j in soccer_goal_slips(game, fside, find, own):
         Ls = []
         for spec, line, (m, k), (p, price), sharp in legs:
-            mine = m["p"][k] if m["p"] else None
-            nv = f"Novig's book says {sgp.american(mine):+d}" if mine else "Novig has no two-sided book"
             Ls.append({"stat": spec[0], "side": "over" if spec[2] in ("over", "yes") else "under", "line": line, "p": p,
                        "fair": sgp.american(p), "width": m["width"], "id": m["ids"][k], "text": soccer_leg_text(spec, line, names),
-                       "sharp": sharp, "novig_p": mine,
-                       "books": (f"Pinnacle {price:+d}, {nv}" if price is not None else f"Pinnacle's 3-way, {nv}") if sharp
-                       else f"Novig's own book (Pinnacle doesn't price it): {nv}"})
+                       "sharp": sharp})
         ps = [x["p"] for x in Ls]
         unrelated = math.prod(ps)
         j = min(j, 0.99, min(ps))
