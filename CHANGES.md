@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-12-09 session ("I bet" and Discord one look on the ticket)
+
+(Max, 12-9, a screenshot of the ticket after the resize: "why do they look different".) "I bet" still had a filled
+background and a lighter border, from the phone's rows where it should stand out. In the ticket's "I bet" + Discord
+row it is now an outline like Discord: `public/utils/slipview.css`, `#ticket .tk .tkb button.note:not(.done)`, on
+every tab that draws the ticket. Once flagged ("I bet ✓") it is still green. The phone's opened slip is unchanged.
+
+**Checked:** the same Chromium stand-in ticket as the resize, with `nba_scan.html`'s and `best.html`'s styles: both
+buttons the same height, border colour, corners, text size and no fill. **Not checked:** the live pages.
+
 ## 2026-12-09 session (the "I bet" button the size of Discord)
 
 (Max, 12-9, a screenshot of Compare's Selected slip: "resize the i bet button".) On Compare the ticket's "I bet" was
