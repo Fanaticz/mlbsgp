@@ -1477,14 +1477,14 @@ def college_again(c, a, read=None, memo=None):
             continue
         if L.get("race"):
             # Polymarket's race to X points (scan.race_legs): its own book on the race read again (the feed, else REST),
-            # by the one rule. Where it is no longer tight, the fair value stands.
+            # by the one rule. Where it is no longer tight or deep (scan.race_book_ok), the fair value stands.
             import scan_polymarket as P
             tk = str(L.get("id") or "")
             inv = tk.endswith(P.INV)
             got = P.book(tk[:-len(P.INV)] if inv else tk, strict=True) if tk else None
             if got and inv:
                 got = (round(1 - got[1], 4), round(1 - got[0], 4), got[2])
-            f = scan.line_fair([("polymarket",) + tuple(got)], 0.0, scan.KALSHI["spread"]) if got else None
+            f = scan.line_fair([("polymarket",) + tuple(got)], 0.0, scan.KALSHI["spread"]) if scan.race_book_ok(got) else None
             if not f or not 0 < f[0] < 1:
                 continue
             L.update(p=f[0], fair=sgp.american(f[0]), width=f[2], read_at=time.time())

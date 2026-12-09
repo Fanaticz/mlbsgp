@@ -5,7 +5,7 @@
 (Max, 12-9, with Polymarket's Utah State vs BYU "Race to X Points" page: "lets model this on Poly."; he chose "The
 model, off the game's lines" for a race leg's fair value; then "so we'll do race to 10/15, etc, and then combo it w/
 1H ML and 1H spread"; and then "Can you only do it for big games where the races are tightly priced? Our only source of
-FV")
+FV", "Tight and volume"; he chose 500 shares)
 
 - The model (`scripts/cbb_race_model.py`, its file `public/data/cbb_race_model.json`): the game played out a
   possession at a time, 60,000 times a cell. The teams take turns with the ball, the tip a coin flip; a possession
@@ -22,7 +22,8 @@ FV")
 - `race.py` (new): reads the file between its cells, by the favourite's chance to win and the total.
 - `scan.race_legs`, in `scan.cfb_candidates`: where the board's `listed` gives `on.races` (Polymarket's only), each
   team's race on each X the book lists, where Polymarket's own book on it is tight (`line_fair`, the one rule; an
-  exchange's 5c, `KALSHI["spread"]`): that book is its fair value, devigged. A race with no tight book is no leg, so
+  exchange's 5c, `KALSHI["spread"]`) and deep (`RACE_MIN_SIZE`, 500 shares on its thinner side at the best bid and
+  ask, `POLY_RACE_MIN_SIZE` sets it; `race_book_ok`): that book is its fair value, devigged. A race with no tight book is no leg, so
   only the big games' races are asked (Max's second ask above replaced his first pick, the model's chance as the fair
   value). The model is read at the favourite's moneyline leg's chance (with no moneyline leg, the margin's curve) and
   the fitted total, for the r's and to show: the leg's `from` is "Polymarket's own book on the race (the race model:
@@ -42,16 +43,16 @@ FV")
 - `builds.cfb_candidates`: `on` takes a race leg to its market; `on.races` (Polymarket only); a race leg keeps
   `race` {x, fav, win, total, model} (not the model's cell).
 - `scan_kalshi.college_again` (↻ and the Bet on Kalshi's and Polymarket's college boards): a race leg's book is read again
-  by the same rule (where it is no longer tight its fair value stands), so the slip's fair values are new (`fv_at`).
+  by the same rule (where it is no longer tight or deep its fair value stands), so the slip's fair values are new (`fv_at`).
 - At most 20 slips a game with Polymarket's five races (2 teams x 5 X x 2 first-half legs), through the one ranking and
   Polymarket's weekly allowance of new combos.
 
 Checked: `python3 scripts/race_check.py` (new: the file read in between; BYU at 67.5% to win, race to 10 ... 50 at
-0.564 ... 0.645; a race to 15; Polymarket's two market shapes; a race a leg only where its book is 5c or tighter, at
-the book's fair; ↻ reads the book again, a short side turned round, a wide book leaving the fair value),
+0.564 ... 0.645; a race to 15; Polymarket's two market shapes; a race a leg only where its book is 5c or tighter and
+500 shares deep, at the book's fair; ↻ reads the book again, a short side turned round, a wide book leaving the fair value),
 `python3 scripts/cbb_race_model.py --fit` (the numbers above), `python3 scripts/builders_snapshot_check.py` (golden
-updated: polymarket:cbb 17 -> 37 slips, the 20 race slips; every other run unchanged; the slate has Duke at UNC's races
-to 10 to 50, one market a race long Duke), `scanner_main_check.py`, `cbb_lines_check.py`, `kalshi_curve_check.py`,
+updated: polymarket:cbb 17 -> 33 slips, 16 race slips; every other run unchanged; the slate has Duke at UNC's races
+to 10 to 50, one market a race long Duke, 900 shares deep to 40 and thin on 50, whose 4 slips are not made), `scanner_main_check.py`, `cbb_lines_check.py`, `kalshi_curve_check.py`,
 `leg_fair_check.py`, `leg_fair_check.js`, `leg_fair_e2e.js`, `poly_held_check.py`, `requote_price_only_check.py`,
 `feed_lines_check.py`, `slip_rank_check.py`, `rules_check.py`, `line_key_check.py`, `book_lists_check.py`,
 `scope_check.py`, py_compile.

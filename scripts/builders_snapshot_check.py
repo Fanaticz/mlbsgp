@@ -460,10 +460,14 @@ def pm_books():
                 e["markets"].append(pm_market(slug, typ[kind], ln, p, books))
         if sport == "cbb":
             # the race to 10, 20, ... 50 points (12-9; Max: "lets model this on Poly."), one market a race for the two
-            # teams, long the favourite, as Polymarket's Utah State vs BYU; priced by the race model (race.py), not its book
+            # teams, long the favourite, as Polymarket's Utah State vs BYU; its own book is its fair value where tight
+            # and deep (scan.race_legs), the r's the race model's (race.py)
             for x in (10, 20, 30, 40, 50):
                 e["markets"].append(pm_market(f"pm-cbb-race-{x}", "basketball_game_race_to_points", x, 0.55, books,
                                               marketSides=[{"long": True, "team": {"id": ids[g["fav"]]}}]))
+                if x < 50:   # 900 shares on each side: deep enough to price (scan.RACE_MIN_SIZE, 500); the race to 50 is thin
+                    for k in ("bids", "offers"):
+                        books[f"pm-cbb-race-{x}"][k][0]["qty"] = "900"
         out[sport] = [e]
     return {"events": out, "books": books}
 

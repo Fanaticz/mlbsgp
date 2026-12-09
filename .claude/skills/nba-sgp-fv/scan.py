@@ -2477,11 +2477,22 @@ def race_r(a, b, j):
     return (lo + hi) / 2
 
 
+# A race's book must have this many shares on its thinner side, best bid and ask, to price it (Max, 12-9: "Tight and
+# volume"): the race book is the leg's only fair value, so a thin one is not used at all. 500: the size a book counts in
+# full by everywhere else (book_util.DEPTH). POLY_RACE_MIN_SIZE sets it.
+RACE_MIN_SIZE = float(os.environ.get("POLY_RACE_MIN_SIZE") or 500)
+
+
+def race_book_ok(got):
+    """Is a race's (bid, ask, size) deep enough to price it (RACE_MIN_SIZE on its thinner side)?"""
+    return bool(got) and got[2] is not None and got[2] >= RACE_MIN_SIZE
+
+
 def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs, book_of, ex_spread=None):
     """Each team's race to x for each x in xs (the book's), where the book's own book on it is tight: Polymarket's race
     is priced by nobody else, so its own book is the fair value, by the one rule (line_fair; Max, 12-9: "Can you only
-    do it for big games where the races are tightly priced? Our only source of FV"). A race with no tight book is no
-    leg. book_of(team, x): (bid, ask, size) of that team's Yes, or None. The race model (race.py) is read at the
+    do it for big games where the races are tightly priced? Our only source of FV", "Tight and volume"). A race with
+    no book 5c or tighter and RACE_MIN_SIZE deep is no leg. book_of(team, x): (bid, ask, size) of that team's Yes, or None. The race model (race.py) is read at the
     favourite's chance to win (its moneyline leg, the exchanges' books devigged; with none, the margin's curve) and
     the total, for the r's of the race with the other legs (race_pair) and to show beside the book ("model").
     Legs of stat "race", line x; no Novig outcome (the id is the board's own, "race:"), so the one-minute refresh
@@ -2497,7 +2508,7 @@ def race_legs(eid, fav, dog, legs, mu_m, sd_m, mu_t, xs, book_of, ex_spread=None
         for team, f in ((fav, True), (dog, False)):
             pm = race.p(cell, x, f)
             got = book_of(team, x) if pm is not None else None
-            fair = line_fair([("polymarket",) + tuple(got)], 0.0, KALSHI["spread"] if ex_spread is None else ex_spread) if got else None
+            fair = line_fair([("polymarket",) + tuple(got)], 0.0, KALSHI["spread"] if ex_spread is None else ex_spread) if race_book_ok(got) else None
             if not fair or not 0.02 < fair[0] < 0.98:
                 continue
             out.append({"id": f"race:{eid}:{x:g}:{team}", "stat": "race", "team": team, "line": float(x), "side": "over", "half": False,
