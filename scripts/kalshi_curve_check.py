@@ -97,7 +97,10 @@ def main():
     p, w, src = scan.curve_blend(0.55, 0.02, [("kalshi", 0.50, 0.70, 2000)])
     check(src == "curve" and p == 0.55, "a wide Kalshi book on a rung: the curve alone")
     p, w, src = scan.curve_blend(0.55, 0.02, [("kalshi", 0.60, 0.62, 50)])
-    check(src == "curve" and p == 0.55, "a thin Kalshi book on a rung: the curve alone (depth_fair leaves a thin book out)")
+    k50 = sgp.devig_worst(0.62, 0.40)[0]
+    check(src == "curve" and abs(p - (0.55 / 0.02 + 0.1 * k50 / 0.02) / (1 / 0.02 + 0.1 / 0.02)) < 1e-9,
+          f"a thin Kalshi book (50) on a rung: counted at 50 / 500 of a full book beside the curve, the curve still the src: {p:.4f}"
+          " (Max, 12-9: thin books count, weighted by size)")
     m = {"outcomes": [{"outcomeId": "a", "name": "Marquette -30.5", "bid": {"price": 0.45, "qty": 900}},
                       {"outcomeId": "b", "name": "New Hampshire +30.5", "bid": {"price": 0.35, "qty": 900}}],
          "strike": 30.5, "description": "d", "volume": 1,

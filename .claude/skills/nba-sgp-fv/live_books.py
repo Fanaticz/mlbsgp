@@ -171,6 +171,42 @@ def status(src):
     return s if isinstance(s, dict) else None
 
 
+WAIT_RECENT_S = 300.0   # a feed whose status was written this recently is one that is running, or starting again
+
+
+def wait_live(src, max_s=None, step=2.0):
+    """The feed's live file, waiting up to max_s (COLLEGE_FEED_WAIT_S, 90) for it while the feed is starting: its
+    status written in the last WAIT_RECENT_S and not "live" yet, or "live" but stale (the server just restarted and
+    the new feed has not written). None at once for a feed that is off (no status, or none written for 5 minutes)
+    or down. Why (Max, 12-9, Duquesne -9.5 and the 1H -5.5 Novig's alone with Polymarket deep on both): after a
+    redeploy Polymarket's feed is live about 65 seconds after the server starts, and Auto-scan starts its passes at
+    once. A pass that read the feeds then priced every game line off Novig alone, and kept no Polymarket market on
+    the legs, so the one-minute refresh never read Polymarket for them until the next pass."""
+    b = _live(src)
+    if b is not None or not _on():
+        return b
+    if max_s is None:
+        try:
+            max_s = float(os.environ.get("COLLEGE_FEED_WAIT_S") or 90)
+        except ValueError:
+            max_s = 90.0
+    end = time.time() + max(0.0, max_s)
+    while True:
+        st = status(src)
+        try:
+            at = float((st or {}).get("at") or 0)
+        except (TypeError, ValueError):
+            at = 0.0
+        if at > 1e11:
+            at /= 1000.0
+        if not st or time.time() - at > WAIT_RECENT_S or st.get("state") == "down" or time.time() >= end:
+            return _live(src)
+        time.sleep(step)
+        b = _live(src)
+        if b is not None:
+            return b
+
+
 def main():
     if len(sys.argv) >= 3:
         print(json.dumps(book(sys.argv[1], sys.argv[2])))

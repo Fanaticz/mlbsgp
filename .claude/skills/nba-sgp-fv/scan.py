@@ -1394,6 +1394,8 @@ def feed_blend(items, league, a, code=None):
     team code as the exchanges' rows have it (NHL: NHL_TEAM). A game's teams are its moneyline's two names."""
     try:
         import game_lines
+        for b in game_lines.PRICED:   # a feed still starting (just after a redeploy) is waited for, as college_feed does
+            live_books.wait_live(b)
         more = game_lines.feed_lines(league, getattr(a, "before", None))
     except (Exception, SystemExit) as e:  # noqa: BLE001  a feed that can't be read adds no book
         print(f"the exchanges' {league} game lines were not read off their feeds ({type(e).__name__}: {e})", file=sys.stderr)
@@ -1482,7 +1484,8 @@ def college_feed(a, sport="cbb"):
         import game_lines
         aa, books = types.SimpleNamespace(before=getattr(a, "before", None)), {}
         for b in game_lines.PRICED:
-            if live_books._live(b) is None:
+            # (a feed still starting, as just after a redeploy, is waited for: live_books.wait_live)
+            if live_books.wait_live(b) is None:
                 continue
             if b == "kalshi":
                 import scan_kalshi as K

@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-12-09 session (a pass begun just after a redeploy waits for the exchanges' feeds)
+
+(Max, 12-9, Compare's "1H Duquesne -5.5 · Duquesne -9.5", both legs Novig's alone, with Polymarket's Duquesne -9.5 at
+52 / 49; a few minutes later, after a new pass: "poly is on there now".)
+
+Polymarket's books on both lines were deep (1,155 and 500 shares on the thinner side, read off its gateway at 22:14
+UTC), so the thin-book rule was not why. The slip was priced by a CBB pass that began at 22:01:35, as the server
+came up after a redeploy (Auto-scan starts its passes again at once). Polymarket's feed went live at 22:02:43, about
+65 seconds after boot (Kalshi's about 20). `scan.college_feed` read the feeds once, at the pass's start, found
+Polymarket's not live and gave every line Novig's book alone, with no Polymarket market on the legs (`L["ex"]`). The
+one-minute leg refresh reads a college leg's exchanges only off `ex`, so the legs stayed Novig's until the next pass.
+Six redeploys in the half hour before made this likely for any pass.
+
+`live_books.wait_live(src)`: a feed that is starting (its status written in the last 5 minutes, and not live yet, or
+"live" but stale: the old container's) is waited for, up to `COLLEGE_FEED_WAIT_S` (90) seconds. A feed that is off
+(no status, or none for 5 minutes) or down is not. `scan.college_feed` and `scan.feed_blend` (NBA, NFL and NHL lines
+on Novig's boards) call it before reading the feeds.
+
+Also: `scripts/kalshi_curve_check.py`, written by another session before the thin-book change, held a 50-contract
+Kalshi book on a rung out of the curve's blend; it now counts it at 50 / 500 of a full book, as Max chose.
+
+**Checked:** `python3 scripts/feed_wait_check.py` (new: no status, an old status and "down" return at once; a feed
+written live after 1.5 s is waited for; one never live gives up at the limit), `python3 scripts/kalshi_curve_check.py`,
+`python3 scripts/scanner_main_check.py` (57 s, no wait added), `python3 scripts/builders_snapshot_check.py`,
+`python3 scripts/feed_lines_check.py`, `python3 scripts/cbb_lines_check.py`, `python3 scripts/leg_fair_check.py`,
+`python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js`, `python3 scripts/soccer_goals_check.py`,
+`python3 scripts/nfl_q1_check.py`, `python3 scripts/nba_q1_check.py`, `python3 scripts/scope_check.py`, py_compile.
+Railway's logs for the boot times. **Not checked:** a real redeploy with the wait in it.
+
 ## 2026-12-09 session (the quotes table pruned; its unused indexes dropped)
 
 (Max, 12-9, on the database growing: "the history is neat to show CLV and EV% gained/lost, but i just need it to
