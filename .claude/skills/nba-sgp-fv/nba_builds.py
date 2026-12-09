@@ -97,7 +97,6 @@ SPREAD_STATS = {"cover", "h1cover", "ml", "h1ml", "win", "h1win"}
 TOTAL_STATS = {"tt", "tot", "h1tot", "over", "h1over"}
 GAME_STATS = SPREAD_STATS | TOTAL_STATS
 STOCK_STATS = {"stl", "blk", "stk"}
-COMBINED_STATS = {"pra", "pr", "pa", "ra"}
 
 
 def tag(c):

@@ -1,64 +1,15 @@
-// The bets of an export file (Max, 12-2: "I can export my bets. Can you make them save when I do? Make sure to
-// not double count Kalshi"). A bet tracker's export (Pikkit's "Export bets": one CSV row a bet, every linked
-// book in the one file) read into bets shaped as the server's ledger keeps them (server.js, nvLedgerImport,
-// which decides what is saved: a Kalshi row is not, the account being read for those).
+// A bet tracker's bets read into bets shaped as the server's ledger keeps them (server.js, nvLedgerImport, which
+// decides what is saved: a Kalshi row is not, the account being read for those). Pikkit's own API (readPikkit)
+// is the only reader now: the export file's CSV reader and the screenshot reader went on 12-9, their routes long
+// retired (Max, 12-2: "I can export my bets. Can you make them save when I do?"; the sync replaced the file).
+// legOf / legsOf read a pick's words; decimalOf, timeOf, resultOf, bookOf, leagueOf a field each.
 //
-// Nothing here knows the server: text in, bets out. scripts/bet_export_check.js runs it on sample files.
+// Nothing here knows the server: rows in, bets out.
 //
-//   readExport(text, { tz })  ->  { columns, bets: [...], bad: [{ line, why }] }
-//
-// tz: minutes to add to a time written with no zone to get UTC (the browser's getTimezoneOffset()).
 // A bet: { xid, book, bookName, type, at, stake, x, res, pnl, settled, open, player, label, legs, lg,
 //          closeX, ev, tags }   (res: 'won' | 'lost' | 'void' | undefined while it is open)
 'use strict';
 
-// One CSV text as rows of cells: quoted cells, "" for a quote inside one, line breaks inside quotes. The
-// separator is the header line's: comma, semicolon or tab.
-function parseCsv(text) {
-  const s = String(text || '').replace(/^﻿/, '');
-  const first = s.slice(0, s.search(/\r|\n|$/));
-  const count = c => first.split(c).length - 1;
-  const sep = count('\t') > count(',') && count('\t') >= count(';') ? '\t' : count(';') > count(',') ? ';' : ',';
-  const rows = [];
-  let row = [], cell = '', q = false, any = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) {
-      if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-      else cell += c;
-    } else if (c === '"' && cell.trim() === '') { q = true; cell = ''; any = true; }
-    else if (c === sep) { row.push(cell); cell = ''; any = true; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && s[i + 1] === '\n') i++;
-      if (any || cell !== '') { row.push(cell); rows.push(row); }
-      row = []; cell = ''; any = false;
-    } else cell += c;
-  }
-  if (any || cell !== '') { row.push(cell); rows.push(row); }
-  return rows;
-}
-
-// The columns a bet is read from, each by the names an export gives it (letters and digits only, lower case).
-const COLS = {
-  id: ['betid', 'id', 'betslipid', 'ticketid', 'ticket', 'uuid'],
-  book: ['sportsbook', 'book', 'bookmaker', 'site', 'operator', 'sportsbookname'],
-  type: ['type', 'bettype', 'wagertype'],
-  status: ['status', 'result', 'outcome', 'betstatus'],
-  odds: ['odds', 'price', 'placedodds', 'oddsdecimal', 'decimalodds', 'americanodds', 'oddsamerican'],
-  close: ['closingline', 'closingodds', 'close', 'closingprice'],
-  ev: ['ev', 'expectedvalue'],
-  amount: ['amount', 'stake', 'wager', 'risk', 'betamount', 'wageramount', 'riskamount'],
-  profit: ['profit', 'pnl', 'net', 'netprofit', 'profitloss', 'winloss'],
-  payout: ['payout', 'return', 'returns', 'topay', 'towin'],
-  placedIso: ['timeplacediso', 'placedatiso', 'dateplacediso'],
-  placed: ['timeplaced', 'placed', 'placedat', 'dateplaced', 'date', 'time', 'createdat', 'betdate'],
-  settledIso: ['timesettlediso', 'settledatiso'],
-  settled: ['timesettled', 'settled', 'settledat', 'datesettled'],
-  info: ['betinfo', 'info', 'description', 'bet', 'selection', 'selections', 'details', 'betdescription', 'legs', 'event'],
-  tags: ['tags', 'tag'],
-  sport: ['sports', 'sport'],
-  league: ['leagues', 'league'],
-};
 const flat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // The ledger's name for a book ('kalshi', 'novig', 'polymarket', 'dk', 'prophetx' are the scanner's own).
@@ -95,7 +46,6 @@ function decimalOf(v, decimal) {
   if (american) return Math.abs(n) < 100 ? null : n > 0 ? 1 + n / 100 : 1 + 100 / -n;
   return n > 1 ? n : null;
 }
-const moneyOf = v => { const t = String(v == null ? '' : v).trim().replace(/[−–]/g, '-').replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); const n = Number(t); return t && Number.isFinite(n) ? n : null; };
 // A time as ms. With a zone (Z, GMT, +00:00) as written; without one, the device's (tz).
 function timeOf(v, tz) {
   let t = String(v == null ? '' : v).trim();
@@ -234,181 +184,7 @@ function legsOf(info) {
   return parts.slice(0, 12).map(legOf);
 }
 
-function readExport(text, opts) {
-  const tz = opts && Number.isFinite(Number(opts.tz)) ? Number(opts.tz) : 0;
-  const rows = parseCsv(text), bad = [];
-  if (rows.length < 2) return { columns: [], bets: [], bad: [{ line: 1, why: rows.length ? 'no bet under the header row' : 'the file is empty' }] };
-  const head = rows[0].map(flat), col = {};
-  for (const [k, names] of Object.entries(COLS)) { const i = names.map(n => head.indexOf(n)).find(i => i >= 0); if (i !== undefined) col[k] = i; }
-  if (col.amount === undefined || (col.info === undefined && col.book === undefined)) {
-    return { columns: rows[0], bets: [], bad: [{ line: 1, why: 'not a bet export: no column for the dollars bet' + (col.info === undefined ? ', none for the bet itself' : '') + ' (its columns: ' + rows[0].join(', ').slice(0, 300) + ')' }] };
-  }
-  const bets = [], seen = new Set();
-  // A file's prices are decimal ("2.05", and "250" for 250x) unless one of them carries a sign.
-  const decimal = col.odds === undefined || !rows.slice(1).some(r => /^\s*[+-]\d/.test(String(r[col.odds] || '')));
-  rows.slice(1).forEach((r, n) => {
-    const get = k => (col[k] === undefined ? '' : String(r[col[k]] == null ? '' : r[col[k]]).trim());
-    if (r.every(c => !String(c || '').trim())) return;
-    const line = n + 2, stake = moneyOf(get('amount'));
-    if (!(stake > 0)) return bad.push({ line, why: 'no dollars bet (' + (get('amount') || 'empty') + ')' });
-    const profit = moneyOf(get('profit')), payout = moneyOf(get('payout'));
-    const res = resultOf(get('status'), profit);
-    if (res === null && get('status')) return bad.push({ line, why: 'a status this does not know: ' + get('status').slice(0, 40) });
-    const at = timeOf(get('placedIso'), 0) || timeOf(get('placed'), tz);
-    if (!at) return bad.push({ line, why: 'no time placed (' + (get('placed') || 'empty').slice(0, 40) + ')' });
-    let x = decimalOf(get('odds'), decimal);
-    // a won bet with no price: what it paid says it
-    if (!x && res === 'won' && profit > 0) x = Math.round((1 + profit / stake) * 10000) / 10000;
-    if (!x && payout > stake && res !== 'lost') x = Math.round(payout / stake * 10000) / 10000;
-    const info = get('info'), legs = legsOf(info), bookName = get('book'), book = bookOf(bookName) || 'other';
-    const who = [...new Set(legs.map(L => L.player).filter(Boolean))];
-    const allProps = legs.length > 0 && legs.every(L => L.player);
-    // The file's own id for the bet, else one made of what the bet is: the same row read twice is the same bet.
-    let xid = get('id').replace(/[^\w.:-]/g, '').slice(0, 80);
-    if (xid) xid = book + '-' + xid;
-    else xid = 'h' + require('crypto').createHash('sha1').update([book, at, stake, get('odds'), info].join('|')).digest('hex').slice(0, 20);
-    if (seen.has(xid)) return bad.push({ line, why: 'the same bet as an earlier row (' + xid.slice(0, 24) + ')' });
-    seen.add(xid);
-    const settled = res ? timeOf(get('settledIso'), 0) || timeOf(get('settled'), tz) || null : null;
-    // dollars won or lost: the file's own, else from the price
-    const pnl = !res ? undefined : profit !== null ? Math.round(profit * 100) / 100 : res === 'won' ? (x ? Math.round((stake * x - stake) * 100) / 100 : null) : res === 'lost' ? -stake : 0;
-    if (res === 'won' && pnl === null) return bad.push({ line, why: 'won, with no profit and no price to pay it at' });
-    if (x) x = Math.round(x * 10000) / 10000;
-    const games = [...new Set(legs.map(L => L.game).filter(Boolean))];
-    // one player's slip is named by its legs alone ("over 17.5 points · over 2.5 threes"); two players' legs each say whose
-    const label = legs.length ? legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ') : info.replace(/\s+/g, ' ');
-    bets.push({ xid, book, bookName: bookName.slice(0, 40), type: get('type').slice(0, 30).toLowerCase(), at, stake: Math.round(stake * 100) / 100, x: x || null,
-      res: res || undefined, pnl, settled, open: !res,
-      // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
-      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: games.length === 1 ? games[0] : '',
-      legs: legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
-      lg: leagueOf(get('league'), get('sport')), closeX: decimalOf(get('close'), decimal), ev: moneyOf(get('ev')), tags: get('tags').trim().slice(0, 80) || undefined });
-  });
-  return { columns: rows[0], bets, bad };
-}
-
-// ---- A tracker's picture of bets ----
-// Max, 12-2: "My file is a picture, not a pdf". The tracker's export is a long picture of bet cards, not a file
-// of rows: the server has it read a piece at a time (server.js nvPictureCards), and what was read comes here as
-// pictures -> pieces, top to bottom -> cards { title, status, amount, odds, legs: [{ pick, what, game, when }],
-// cut, book, league }. A card has no id, no time it was made and (as far as the picture shows) no book, so a
-// bet is known by what it is: its game day, its legs, its dollars and its price.
 const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-// "+177" / "-120" / "EVEN" / "2.77x" -> the decimal price
-function oddsOf(v) {
-  const t = clean(v).replace(/[−–]/g, '-').replace(/,/g, '');
-  if (/^even$/i.test(t)) return 2;
-  let m = t.match(/^([+-])\s*(\d+(?:\.\d+)?)$/);
-  if (m) { const n = Number(m[2]); return n >= 100 ? Math.round((m[1] === '+' ? 1 + n / 100 : 1 + 100 / n) * 10000) / 10000 : null; }
-  m = t.match(/^(\d+(?:\.\d+)?)\s*x?$/i);
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (/\./.test(m[1]) || /x$/i.test(t)) return n > 1 ? Math.round(n * 10000) / 10000 : null;
-  return n >= 100 ? 1 + n / 100 : null;
-}
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-// "6:30 PM" / "Dec 3 · 7:00 PM" / "Tomorrow 7:00 PM" -> when the game starts (ms), by the device's clock
-// (tz: its minutes behind UTC). A time with no day is today's; in the small hours, last evening's.
-function startOf(when, tz, now) {
-  const t = clean(when), m = t.match(/(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/i);
-  if (!m) return null;
-  let h = Number(m[1]) % 12; if (/p/i.test(m[3])) h += 12;
-  const min = Number(m[2] || 0), off = (Number.isFinite(tz) ? tz : 0) * 60000, L = new Date(now - off);   // the device's wall clock, in the UTC fields
-  let y = L.getUTCFullYear(), mo = L.getUTCMonth(), d = L.getUTCDate();
-  const md = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/i), sl = t.match(/\b(\d{1,2})\/(\d{1,2})\b/);
-  if (md || sl) {
-    mo = md ? MONTHS.indexOf(md[1].toLowerCase()) : Number(sl[1]) - 1; d = md ? Number(md[2]) : Number(sl[2]);
-    // the year that puts the day nearest now
-    const near = [y - 1, y, y + 1].map(Y => Date.UTC(Y, mo, d, h, min)).sort((a, b) => Math.abs(a - L.getTime()) - Math.abs(b - L.getTime()))[0];
-    return near + off;
-  }
-  if (/tomorrow/i.test(t)) d += 1;
-  else if (/yesterday/i.test(t)) d -= 1;
-  else if (!/today|tonight/i.test(t) && L.getUTCHours() < 5 && h >= 10) d -= 1;
-  return Date.UTC(y, mo, d, h, min) + off;
-}
-function cardOf(c) {
-  c = c && typeof c === 'object' ? c : {};
-  const title = clean(c.title), status = clean(c.status), amount = clean(c.amount), odds = clean(c.odds);
-  const stake = /^\$?[\d,]+(?:\.\d+)?$/.test(amount.replace(/\s/g, '')) ? moneyOf(amount) : null;
-  const x = oddsOf(odds);
-  const legs = (Array.isArray(c.legs) ? c.legs : []).map(L => {
-    L = L && typeof L === 'object' ? L : {};
-    const raw = (clean(L.pick) + ' ' + clean(L.what)).trim(), teams = clean(L.game).split(/\s+(?:-|–|—|@|at|vs\.?|v)\s+/i).map(clean).filter(Boolean);
-    return Object.assign(legOf(raw), { raw, away: teams[0] || '', home: teams[1] || '', when: clean(L.when) });
-  }).filter(L => L.raw);
-  const n = Number((title.match(/(\d+)\s*-?\s*(?:leg|pick)/i) || [])[1]) || 0;
-  const cut = /top/i.test(c.cut) ? 'top' : /bottom/i.test(c.cut) || (n && legs.length < n) || !legs.length ? 'bottom' : '';
-  let why = '';
-  if (!cut) why = !(stake > 0) ? 'no dollars bet (' + (amount || 'empty') + ')' : !(x > 1) ? 'no price (' + (odds || 'empty') + ')' : n && legs.length > n ? 'more legs than its title says' : '';
-  const games = [...new Set(legs.map(L => (L.away && L.home ? L.away + ' @ ' + L.home : '')).filter(Boolean))];
-  const key = [stake === null ? amount : stake.toFixed(2), flat(odds), legs.map(L => flat(L.raw)).sort().join(';'), games.map(flat).sort().join(';')].join('|');
-  return { title, status, amount, odds, stake, x, legs, games, cut, why, whole: !cut && !why, key, book: clean(c.book), league: clean(c.league) };
-}
-// The cards of one picture, each once. Pieces overlap by half, so a card is read in two of them: the next
-// piece's whole cards begin where the last one's end, and are laid over them at the shift that agrees most.
-function cardsOfPicture(tiles) {
-  const lists = (Array.isArray(tiles) ? tiles : []).map(t => (Array.isArray(t) ? t : []).map(cardOf));
-  const seq = [], bad = [], twice = [];
-  let prev = [], cut = 0;
-  lists.forEach((list, ti) => {
-    list.forEach((c, i) => {
-      if (c.whole) return;
-      const edge = c.cut === 'top' ? i === 0 : c.cut === 'bottom' ? i === list.length - 1 : false;
-      // cut off by the picture itself (its first or last piece), not by a piece the next one covers
-      if (edge && ((c.cut === 'top' && ti === 0) || (c.cut === 'bottom' && ti === lists.length - 1))) cut++;
-      else if (!edge) bad.push({ line: ti + 1, why: (c.why || 'a card read in part') + ': ' + [c.title, c.amount, c.odds].filter(Boolean).join(' ').slice(0, 80) });
-    });
-    const whole = list.filter(c => c.whole);
-    let best = { d: prev.length, hits: 0 };
-    for (let d = 0; d < prev.length; d++) {
-      let hits = 0;
-      for (let j = 0; d + j < prev.length && j < whole.length; j++) if (prev[d + j].key === whole[j].key) hits++;
-      if (hits > best.hits) best = { d, hits };
-    }
-    const over = Math.min(prev.length - best.d, whole.length);
-    for (let j = 0; j < over; j++) if (prev[best.d + j].key !== whole[j].key) twice.push({ a: prev[best.d + j], b: whole[j] });
-    let add = whole.slice(over);
-    // no shift agrees (a piece read badly): still no card twice, by what each is
-    if (!best.hits && prev.length) { const pool = prev.map(c => c.key); add = whole.filter(c => { const i = pool.indexOf(c.key); if (i >= 0) pool.splice(i, 1); return i < 0; }); }
-    seq.push(...add);
-    if (whole.length) prev = whole;
-  });
-  return { cards: seq, cut, bad, twice };
-}
-// The bets of the pictures. Two pictures may show the same bets (the list sent again, a second screen of it):
-// a bet is counted as many times as the picture that shows it most does.
-function readPicture(pictures, opts) {
-  const tz = opts && Number.isFinite(Number(opts.tz)) ? Number(opts.tz) : 0, now = (opts && opts.now) || Date.now();
-  const kinds = new Map(), bad = [], twice = [];
-  let cut = 0, cards = 0;
-  (Array.isArray(pictures) ? pictures : []).forEach((tiles, pi) => {
-    const got = cardsOfPicture(tiles), mine = new Map();
-    cut += got.cut; cards += got.cards.length;
-    got.bad.forEach(b => bad.push({ line: b.line, why: (pictures.length > 1 ? 'picture ' + (pi + 1) + ', ' : '') + 'piece ' + b.line + ': ' + b.why }));
-    got.twice.forEach(t => twice.push([t.a, t.b].map(c => [c.amount, c.odds, c.legs.map(L => L.raw).join(' / ')].join(' ').slice(0, 120))));
-    for (const c of got.cards) { const k = mine.get(c.key) || mine.set(c.key, { c, n: 0 }).get(c.key); k.n++; }
-    for (const [key, k] of mine) { const had = kinds.get(key); if (!had || k.n > had.n) kinds.set(key, k); }
-  });
-  const bets = [];
-  for (const [key, { c, n }] of kinds) {
-    const starts = c.legs.map(L => startOf(L.when, tz, now)).filter(Boolean).sort((a, b) => a - b)[0] || null;
-    const day = new Date((starts || now) - tz * 60000).toISOString().slice(0, 10);
-    const who = [...new Set(c.legs.map(L => L.player).filter(Boolean))], allProps = c.legs.every(L => L.player);
-    const label = c.legs.map(L => (who.length > 1 && L.player ? L.player.split(' ').filter(w => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w)).slice(-1)[0] + ' ' : '') + L.text).join(' · ');
-    const st = c.status, res = /open|pending|live|progress|upcoming/i.test(st) ? undefined : /\b(lost|loss|lose)\b/i.test(st) ? 'lost' : /\b(won|win)\b/i.test(st) ? 'won' : /push|void|refund|cancel/i.test(st) ? 'void' : undefined;
-    const book = bookOf(c.book) || 'pikkit', hash = require('crypto').createHash('sha1').update(day + '|' + key).digest('hex').slice(0, 18);
-    for (let i = 1; i <= n; i++) {
-      bets.push({ xid: 'pk' + hash + '-' + i, book, bookName: c.book ? c.book.slice(0, 40) : 'Pikkit (book not shown)', type: c.title.slice(0, 30).toLowerCase(), at: starts ? Math.min(now, starts - 60000) : now, stake: Math.round(c.stake * 100) / 100, x: c.x,
-        res, pnl: !res ? undefined : res === 'won' ? Math.round(c.stake * (c.x - 1) * 100) / 100 : res === 'lost' ? -c.stake : 0, settled: res ? now : null, open: !res, starts,
-        // (an NFL slip's players with its game lines too: "Emmett Johnson", of 7+ carries with KC -1.5, Max 12-3)
-      player: allProps || (who.length && leagueOf(leagues[lgId] || PIKKIT_LEAGUES[lgId] || '') === 'nfl') ? who.join(' + ').slice(0, 80) : '', label: label.slice(0, 200), game: c.games.length === 1 ? c.games[0] : '',
-        legs: c.legs.map(L => ({ text: L.text, stat: L.stat, side: L.side, line: L.line, p: null, who: L.player || L.team || undefined })),
-        lg: leagueOf(c.league, '') });
-    }
-  }
-  return { cards, bets: bets.sort((a, b) => (a.starts || 0) - (b.starts || 0)), cut, bad, twice };
-}
 
 // ---- Pikkit's own API ----
 // Max, 12-3: "See if you can sync from Pikkit". The rows of Pikkit's /user/bets (server.js nvPikkitSync), read
@@ -501,4 +277,4 @@ function readPikkit(rows, opts) {
   return { bets, bad };
 }
 
-module.exports = { PIKKIT_LEAGUES, parseCsv, readExport, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, oddsOf, startOf, cardOf, cardsOfPicture, readPicture, readPikkit };
+module.exports = { PIKKIT_LEAGUES, legOf, legsOf, decimalOf, timeOf, resultOf, bookOf, leagueOf, readPikkit };

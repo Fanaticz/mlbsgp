@@ -479,7 +479,6 @@ for (const [k, b] of NV_BOARDS) if (['nhl', 'kalshinhl', 'pxnhl'].includes(k.spl
 // PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, the price from its website's public quote. Fetch only.
 // ProphetX NFL (Max, 12-3): the Kalshi NFL boards' slips (props and stacks, a prop + a game line, three legs) read off
 // ProphetX's public NFL markets, priced the same way (scan_prophetx.py --league nfl). Needs no key.
-const NV_PX_PY = NV_BOOKS.prophetx.script;
 const NV_KALSHI_PY = NV_BOOKS.kalshi.script;
 // The Polymarket boards: the Kalshi NBA, NFL and CBB slips asked as Polymarket US combos (scan_polymarket.py), signed with
 // POLYMARKET_KEY_ID / POLYMARKET_SECRET_KEY. A pass buys nothing; the Bet button on a Polymarket row does (POST /api/nba/poly-bet, scan_polymarket.py --bet).
@@ -1496,7 +1495,6 @@ try {
 // recently stopped first: { group, wide, auto } (a Kalshi or Polymarket tab) or { args } (startNovigScan's), with key.
 const NV_RESUME = { novig: [], kalshi: [], polymarket: [], prophetx: [] };
 // The book whose slot a board's pass runs on, and that slot's run.
-const nvSlotOf = nvBook4;   // (a board's slot is its book's)
 const nvSlotRun = book => (book === 'novig' ? NV_RUN : book === 'kalshi' ? NV_KRUN : book === 'polymarket' ? NV_PRUN : NV_XRUN);
 // What Auto-scan runs of that book: Novig's boards, or the others' tabs.
 const nvAutoRuns = book => (book === 'novig' ? nvCycleBoards() : nvCycleTabs(book));
@@ -3812,7 +3810,7 @@ function nvExportPrice() {
 }
 const nvPolyBtn = b => !!b && b.via === 'button' && b.book === 'polymarket';
 function nvLedgerImport(text, tz, pre) {   // pre: bets already read ({ bets, bad }: Pikkit's API, nvPikkitSync)
-  const read = pre || BET_EXPORT.readExport(text, { tz });
+  const read = pre || { bets: [], bad: [] };   // (the export file's own reader is gone, 12-9: every caller hands the bets in)
   const out = { rows: read.bets.length + read.bad.length, saved: 0, updated: 0, same: 0, notes: 0, changed: 0, kalshi: 0, kalshiIn: 0, kalshiHad: 0, open: 0, slips: 0, loose: 0, bad: read.bad.slice(0, 20), nbad: read.bad.length, books: {} };
   if (!read.bets.length) return out;
   const byXid = new Map(Object.values(nvLb().ledger).filter(b => b.xid).map(b => [b.xid, b]));

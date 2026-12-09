@@ -42,7 +42,7 @@ HOOKS = {
                   "nbaline_candidates."),
     "book_of_ev": ("BOOK_OF_EV", "\"kalshi\" / \"polymarket\": the exchange a milestone with no \"book\" of its own is "
                    "(pick_leg, dd_tens, stock_candidates), Unders' book (nba_unders), the NBA scan's own record of what "
-                   "slips paid (main: nba_queue, nba_builds.save_ev) and the speed file (_speed_file)."),
+                   "slips paid (main: queue, nba_builds.save_ev) and the speed file (_speed_file)."),
 }
 
 

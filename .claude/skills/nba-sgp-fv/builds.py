@@ -38,7 +38,7 @@ import scan  # noqa: E402
 import sgp  # noqa: E402
 from book_util import NEST_PARTS, implied_r, nest_devs, nest_own, nest_r, no_p  # noqa: E402
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402,F401  one copy, scan.py's too (book_util.py)
-from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule (book_util.py)
+from book_util import line_fair  # noqa: E402  a game line's fair value: the one rule (book_util.py)
 from book_util import top  # noqa: E402  a count rule's first n, or all at 0 (rules.py's per and the like: 0 since 12-8)
 
 BOOK = None   # the book the builders run on (book.Book): scan_kalshi's BOOK, put here by scan_kalshi (and its use())

@@ -94,22 +94,17 @@ that ask often and rarely accept, an account may have 100 requests open and
 create 5,000 new combos a week. So a pass asks at most --max slips (400 on the Points + Threes board, 300 on the NBA board, 200 on the others; 60 until 11-18).
 """
 import argparse
-import base64
 import calendar
-import datetime
-import difflib
 import itertools
 import json
 import math
 import os
 import re
-import statistics
 import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 
 import keepalive  # noqa: E402  one connection a host, kept open (keepalive.py)
 
@@ -355,7 +350,6 @@ def q1_again(c, a, rows=None, other_rows=None, books=None):
 # A combo's own page: the address Kalshi's app shares for one ("kalshi.com/combos?utm_source=kalshiapp_eventdetails&
 # marketTicker=KXMVECROSSCATEGORY-S...", found indexed 11-30). Max opened one the same day: the combo came up
 # with its three legs on it and a Buy Combo button. server.js and nba_scan.html build the same address from a row's "combo".
-COMBO_URL = "https://kalshi.com/combos?marketTicker={}"
 
 
 def held_again(c, a):
@@ -1021,11 +1015,6 @@ def queue(a, cands, book, emit, is_new, allowed, in_order=False):
     return sorted(kept, key=lambda c: (tip[c["id"]], first[c["id"]]))
 
 
-def nba_queue(a, cands, book, emit):
-    """The NBA scan's queue (queue), new combos as Kalshi's pace allows: kept for scan_polymarket's callers' sake."""
-    return queue(a, cands, book, emit, lambda c: combo_key(c) not in combos(), new_allowed(a))
-
-
 # Every part of a split pass built the whole slate before cutting it to its own games: the same 2 to 3 minutes of work
 # once a key, all at the same time (Max, 12-6: "Don't rebuild the slate"). On 12-6 the server's CPU went past its 8
 # cores during a Fetch, the page stalled for seconds at a time, and three of the five parts built the slate only to get
@@ -1254,7 +1243,7 @@ def ask(c, a, fresh=False):
     if not ticker:
         return None, why or "the combo could not be created"
     # The combo is a market of its own on Kalshi, and its ticker opens it there with the legs on it
-    # (COMBO_URL; Max, 11-30: why does the link not build a Kalshi play). Kept on the row for the page's
+    # (Max, 11-30: why does the link not build a Kalshi play). Kept on the row for the page's
     # link and the Discord message's; a row priced before this has none and links to the game's page.
     c["combo"] = ticker
     TIMES["combo"] += time.time() - t_
@@ -2077,8 +2066,6 @@ def main():
     ap.add_argument("--kalshi-spread", type=float, default=None, help="widest Kalshi book a leg's fair value is read from when Novig has none (rules.py book_spread: 0.05)")
     ap.add_argument("--line-r", type=float, default=None, help="nbaline, nflline: smallest |r| between a prop and a game line")
     ap.add_argument("--per", type=int, default=None, help="nbaline, nflline: pairings asked per player, highest r first (each as its Over and its Under slip); nfl: stacks per receiver (2). nfltri: slips a player leads (3)")
-    ap.add_argument("--team-lines", nargs="+", default=list(scan.NBA_PROP_LINES), choices=tuple(scan.NBA_PROP_LINES),
-                    help="nbaline: the game lines a prop is asked with (default: all six)")
     ap.add_argument("--no-nest", dest="nest", action="store_false", help="nba: no combined-stat slips (points + PRA and the like)")
     ap.add_argument("--no-dd", dest="dd", action="store_false", help="nba, nbatri: no double-double slips")
     ap.add_argument("--dd-min", type=float, default=None,

@@ -86,8 +86,7 @@ when the prop goes against his own team covering, and then only on a
 favourite of 11 or more), and priced at the fit less one standard error;
 each player's --per (3) highest pairings, players at 20+ minutes a game
 only. His role in the data comes from the line and its price (nba_role).
---team-lines adds the first-half spread, his team's total, the other
-team's, the game total or the first half's. Then eight slips across each
+Then eight slips across each
 game's own lines (NBA_GAME_SHAPES: team totals with each other and either
 team's with the game total, the underdog's moneyline + Under, the favourite's first-half
 moneyline + his moneyline) at each shape's measured r. A team total takes
@@ -343,7 +342,6 @@ LABEL = {"sv": "SV", "pts": "PTS", "reb": "REB", "ast": "AST", "tpm": "3PM", "dd
          "att": "PASS ATT", "cmp": "CMP", "pyds": "PASS YDS", "ptd": "PASS TD", "int": "INT",
          "car": "CAR", "ryds": "RUSH YDS", "rry": "RUSH+REC YDS",
          "g": "G", "sog": "SOG", "blk": "BLK", "pra": "PTS+REB+AST", "stl": "STL", "stk": "STL+BLK"}
-PAIRS = [("pts", "reb"), ("pts", "ast"), ("reb", "ast"), ("reb", "tpm"), ("ast", "tpm")]
 NFL_STATS = ("rec", "yds", "td", "att", "cmp", "pyds", "ptd", "car", "ryds", "rry", "int")
 NFL_PAIRS = {("rec", "yds"): "rec_yds", ("rec", "td"): "rec_td", ("yds", "td"): "yds_td",
              # quarterbacks (the data has these pairs for QBs only)
@@ -1408,7 +1406,6 @@ STACK_AGAINST = (("att", "car"), ("pyds", "ryds"))
 # and Under + Under, from VERSUS_MIN_R, under the boards' usual floor, as the interceptions are.
 STACK_VERSUS = (("ptd", "att"), ("pyds", "att"))
 VERSUS_MIN_R = rules.get(None, "nfl", "versus_r")   # 0.15
-INT_MIN_R = rules.get(None, "nfl", "int_r")   # 0.15: a QB's interceptions with his other props, as every book asks them (builds.INT_MIN_R)
 
 
 def versus_r(S, qs, os_, at=None):
@@ -2410,7 +2407,6 @@ def cfb_candidates(a, listed=None):
                                          + (",TOTAL_1H" if board["own"] or board["pin"] else "")})
     # Pinnacle is not read (Max, 12-9: "Only FV we use pinny for is soccer"; "Everywhere should but soccer"): a CBB
     # team total or first half was Pinnacle's no-vig price, and is now Novig's own book where it is tight, as CFB's.
-    pin = []
     # Measured leg-pair correlations by shape and size of spread
     # (scripts/cbb_line_correlations.py); a shape not in it keeps the model's r.
     measured = {}
@@ -2448,18 +2444,13 @@ def cfb_candidates(a, listed=None):
             if m["marketType"] in ("MONEY", "SPREAD"):
                 for o in m["outcomes"]:
                     sub[o.get("subjectId")] = o["name"] if m["marketType"] == "MONEY" else o["name"].rpartition(" ")[0]
-        away, _, home = name.partition(" @ ")
-        pg = None
-        # Each team's full name by its short one, off Novig's team totals ("Oklahoma 80.5 TEAM_TOTAL"): Pinnacle's
-        # match, and the row's team_names, which the Discord slip picture writes the teams in (Max, 12-8, with
+        # Each team's full name by its short one, off Novig's team totals ("Oklahoma 80.5 TEAM_TOTAL"): the row's
+        # team_names, which the Discord slip picture writes the teams in (Max, 12-8, with
         # DraftKings' "Alabama State @ Oklahoma" and "Under 79.5 | Oklahoma: Team Total Points").
         full = {m["outcomes"][0].get("subjectId"): m["description"].rsplit(" ", 2)[0] for m in ms if m["marketType"] == "TEAM_TOTAL"}
         ids = {v: k for k, v in sub.items()}
         team_names = {t: full[i] for t, i in ids.items() if t and i in full and full[i] != t}
-        if pin:
-            both_names = lambda t: [t] + ([full[ids[t]]] if ids.get(t) in full else [])   # noqa: E731
-            pg = pinnacle.college_match(pin, both_names(away), both_names(home), ms[0]["startsTs"] / 1000)
-        legs = []   # every side of every line with a fair value: Novig's two-sided book, or Pinnacle's price
+        legs = []   # every side of every line with a fair value: Novig's two-sided book
         for m in ms:
             t, typ = two_way(m), m["marketType"]
             half = typ.endswith("_1H")
@@ -2467,21 +2458,16 @@ def cfb_candidates(a, listed=None):
                 L = {"id": o["outcomeId"], "line": float(m["strike"]), "side": "over", "half": half}
                 if typ == "MONEY":
                     L.update(stat="ml", team=o["name"], text=f"{o['name']} ML")
-                    key, des = (0, "moneyline", None, 0.0), "home" if o["name"] == home else "away"
                 elif typ in ("SPREAD", "SPREAD_1H"):
                     tm, _, ln = o["name"].rpartition(" ")
                     L.update(stat="cover", team=tm, line=float(ln), text=("1H " if half else "") + o["name"])
-                    des = "home" if tm == home else "away"
-                    key = (1 if half else 0, "spread", None, float(ln) if des == "home" else -float(ln))
                 elif typ in ("TOTAL", "TOTAL_1H"):
                     L.update(stat="tot", team=None, side="over" if i == 0 else "under",
                              text=f"{'1H ' if half else ''}{'Over' if i == 0 else 'Under'} {L['line']:g}")
-                    key, des = (1 if half else 0, "total", None, L["line"]), L["side"]
                 elif typ == "TEAM_TOTAL" and o.get("subjectId") in sub:
                     tm = sub[o["subjectId"]]
                     L.update(stat="tt", team=tm, side="over" if i == 0 else "under",
                              text=f"{tm} team total {'Over' if i == 0 else 'Under'} {L['line']:g}")
-                    key, des = (0, "team_total", "home" if tm == home else "away", L["line"]), L["side"]
                 else:
                     continue
                 # Every leg is Novig's own book (pick holds it to --max-spread). Until 12-9 a CBB team total or first
@@ -4173,10 +4159,6 @@ def main():
                          "or stocks (the NBA Steals + Blocks board: steals, blocks or steals + blocks with another of his stats)")
     ap.add_argument("--team", default="all", choices=("all", "props", "game"),
                     help="NBA Team board: props (a player's prop + a game line) or game (a game's own lines) only")
-    ap.add_argument("--team-lines", nargs="+", default=["cover"], choices=tuple(NBA_PROP_LINES),
-                    help="NBA Team board: the game lines a prop is asked with (default: the spread; the first-half "
-                         "spread, his team's total, the other team's, the game total and the first half's were all "
-                         "3%% to 8%% under fair on 11-13)")
     ap.add_argument("--per", type=int, default=None,
                     help="NFL stacks / lines / three legs, NHL teammates: combos asked per player of each kind, highest r first "
                          "(rules.py per: 0, every one, since 12-8; it was 3, NHL lines 4, Steals + Blocks 2)")
