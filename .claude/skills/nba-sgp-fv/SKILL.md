@@ -323,19 +323,8 @@ QK=1.38u
   lowest ask at that line or below, no lower than the highest bid at that
   line or above (a one-way line gives one of the two; the note says when it
   bit). Score legs shift with the normal.
-- **FanDuel ceiling (`books.py`):** every shifted box-stat leg is also
-  checked against FanDuel's one-way Over on its exact line, pulled live
-  (kept 4 minutes). The leg can't sit above that price with the least margin
-  FanDuel charges taken out (measured against Novig's tight lines: 1.00 to
-  1.02, 1.05 under 15%). The leg's line in the output ends with the price
-  (`FD +600`) and says when it capped it. DraftKings is not asked for NBA:
-  its pull never worked (removed 11-13); NFL still asks both books.
-  On the 11-11 slate, with DK too, that bit on 230 of 1,106 shifted legs, cutting them a
-  median 7%. `--no-books` turns it off; a book that can't be reached is left
-  out. `python3 .claude/skills/nba-sgp-fv/books.py "Player" [stat [line]]`
-  prints the ladder with "about" (usual margin out) and "no shorter than"
-  (least margin out) fairs. One-way prices are never a fair value by
-  themselves and never raise a leg.
+- **No sportsbook ceiling.** FanDuel's one-way price used to cap a shifted leg (`books.py`); taken out 12-9
+  (Max, of the cap: "remove"). A shifted leg is held by Novig's own ladder alone.
 
 ## Data freshness
 
@@ -428,7 +417,7 @@ and the next two up) are asked for players whose rebounds and assists main
 lines are both 5.5+. Rebounds + Assists at main lines is not asked.
 Build-your-own double-doubles (10+ with 10+ on points, rebounds, assists;
 `--no-dd` skips them) ride at the end of the NBA pass, each leg shifted from
-its main line and capped at FanDuel's one-way price (`scan.shifted`, `books.py`). First test 11-10: 2 of 34 above fair, and Novig prices them in line
+its main line and held inside Novig's own bid and ask there (`scan.shifted`; FanDuel's cap was taken out 12-9). First test 11-10: 2 of 34 above fair, and Novig prices them in line
 with its own DOUBLE_DOUBLE market, so expect little.
 
 `--kind team` (NBA) is the NBA Team board: a player's main-line Over with

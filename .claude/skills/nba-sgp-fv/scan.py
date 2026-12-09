@@ -936,9 +936,6 @@ def nhl_mate_candidates(markets, d, a):
     return out[:a.max] if a.max else out
 
 
-BOOKS = {"on": True, "ladders": None, "check": None, "seen": None}   # pulled once, on the first shifted leg
-
-
 def inside(po, bid, ask):
     """A modelled chance held to the line's own book. An ask is a ceiling and
     a bid a floor. With both, a model that falls outside them takes the book's
@@ -967,13 +964,6 @@ def shifted(p, stat, row, main):
     # there, so the true chance is below it however wide the book is. A buyer there is a floor.
     if row is not main:
         po = inside(po, row.get("bid"), row.get("ask"))
-    if row is not main and BOOKS["on"]:   # FanDuel one-way price, least margin out: a ceiling
-        if BOOKS["ladders"] is None:
-            import books
-            BOOKS["ladders"], BOOKS["check"] = books.load(), books.check
-        cap = BOOKS["check"](BOOKS["ladders"], p["name"], stat, row["line"])[0]
-        if cap is not None:
-            po = min(po, cap)
     out = {"stat": stat, "side": "over", "line": row["line"], "p": po, "fair": sgp.american(po),
            "width": main["spread"], "id": row["ids"]["over"], "from": None if row is main else main["line"]}
     if row is main and row.get("kal"):
@@ -3819,11 +3809,8 @@ def scan(a, emit):
     cands = mine(cands)
     moved = [c for c in cands if c.get("alt")]   # CBB: a slip with one leg moved a line, asked after its own slip
     cands = [c for c in cands if not c.get("alt")]
-    if BOOKS["ladders"] is not None:   # FanDuel's lines, pulled on the first moved leg (shifted)
-        import books as _b
-        BOOKS["seen"] = dict({b: len(v) for b, v in BOOKS["ladders"].items()}, errors=dict(_b.ERRORS))
     emit({"type": "start", "total": len(cands), "players": len({c["id"] for c in cands}),
-          "league": a.league, "data": d["generated_at"][:10], "at": t0, "books": BOOKS["seen"]})
+          "league": a.league, "data": d["generated_at"][:10], "at": t0})
     pace, rows, lock = Pace(), [], threading.Lock()
 
     # --first: the slips the last pass left at the top of the board, best
@@ -4065,8 +4052,6 @@ def main():
     ap.add_argument("--gate", type=float, default=None,
                     help="ask a player's other combos only if his best main-line PTS+3PM EV%% is above this (-100 = everyone; "
                          "rules.py gate 0; the NBA builds scan -100)")
-    ap.add_argument("--no-books", action="store_true",
-                    help="don't cap shifted legs at FanDuel's one-way prices")
     ap.add_argument("--no-stars", dest="stars", action="store_false",
                     help="NBA: skip the three-leg main-line slips always asked for the STARS list")
     ap.add_argument("--star-pts", type=float, default=None,
@@ -4163,7 +4148,6 @@ def main():
                            a.unit or 250.0, a.kelly, a.price_only)
         print(json.dumps(row if row else {"error": why}))
         return
-    BOOKS["on"] = not a.no_books
     if a.unit is None:
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
     # --min-r (NBA 0.15, else 0.25 since 12-8), --line-r (0.30 since 12-8; NBA Team 0.42 until 12-4: on 11-13, priced at

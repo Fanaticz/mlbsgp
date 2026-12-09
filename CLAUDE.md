@@ -21,8 +21,8 @@ Fair value is the same idea everywhere:
   them ahead and writes them on the row it sends a page (`server.js nvLegNotes`, `L.sharp`; the line is
   `public/utils/legbooks.js`: "other books (not in fair)"). No scanner reads them and there is no route for one to
   ask; `node scripts/book_prices_check.js` holds that. `BOOK_PRICES=0` turns the read and the line off.
-  Two things still read a book outside that rule: tennis is a score model fitted to Pinnacle's lines, and FanDuel's
-  one-way price caps a shifted leg on Novig's 10+/10+ double-doubles (`scan.shifted`, `books.py`). The Ladder boards
+  One thing still reads a book outside that rule: tennis is a score model fitted to Pinnacle's lines. FanDuel's cap
+  on a shifted double-double leg was taken out 12-9 (Max: "remove"; `books.py` is gone). The Ladder boards
   were taken out 12-9 (Max: "We don't use ladder board"); an old bet's board name (`ladder`, `nflladder`) stays in the ledgers.
 - a correlation r comes from game logs. It is shrunk toward a league or role prior.
 - the legs are joined with a Gaussian copula.
@@ -33,7 +33,7 @@ Fair value is the same idea everywhere:
 | Where | What |
 | --- | --- |
 | `server.js` (~6,300 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. `NV_BOOKS` near the top is the one table of the four books (script, key names, feed, Bet time box); `NV_BOARD_DEFS` is the one table of boards. **Grep it; don't read it whole.** |
-| `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_books.py`; `book_util.py` (helpers no book owns, shared by the scanners), `book.py` (what a book must supply to the shared slip builders: one `Book` a scanner), `builds.py` (the slip builders every book runs), `kalshi_api.py` (Kalshi's client and account reads), `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `kalshi_live.py` / `poly_live.py` (Kalshi's and Polymarket's websockets), `live_books.py` (reads the three feeds' files), `book_lists.py` (Kalshi's, Polymarket's and ProphetX's market lists as their feeds read them, for the scanners in place of REST), `px_list.py` (ProphetX's lists read once a minute), `leg_refresh.py` (every leg priced again every minute), `pinnacle.py`, `books.py`. Also the `/nba-sgp-fv` skill. |
+| `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_books.py`; `book_util.py` (helpers no book owns, shared by the scanners), `book.py` (what a book must supply to the shared slip builders: one `Book` a scanner), `builds.py` (the slip builders every book runs), `kalshi_api.py` (Kalshi's client and account reads), `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `kalshi_live.py` / `poly_live.py` (Kalshi's and Polymarket's websockets), `live_books.py` (reads the three feeds' files), `book_lists.py` (Kalshi's, Polymarket's and ProphetX's market lists as their feeds read them, for the scanners in place of REST), `px_list.py` (ProphetX's lists read once a minute), `leg_refresh.py` (every leg priced again every minute), `pinnacle.py`. Also the `/nba-sgp-fv` skill. |
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
 | `kalshiAccounts.js` | Kalshi group members: encrypted key vault, invites, the pooled-key split (`docs/kalshi_group_plan.md`). |

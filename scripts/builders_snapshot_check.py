@@ -17,7 +17,7 @@ with the time frozen at NOW, TZ=UTC and PYTHONHASHSEED=0. In the child:
   catalog (novig.http_catalog), Polymarket's gateway (scan_polymarket.call), ProphetX's APIs (scan_prophetx._http);
 - the data files are small frozen copies under scripts/fixtures/builders/ (public/data is rewritten every day);
 - Pinnacle answers the CBB game's team totals and first-half spreads and the soccer match (pinnacle.lines, .board),
-  Daily Faceoff tonight's NHL lines (nhl_tonight.fetch_html), FanDuel nothing (books.load);
+  Daily Faceoff tonight's NHL lines (nhl_tonight.fetch_html);
 - the live feeds, the saved market lists, the sportsbooks' blend and Pinnacle's other lines are off (BOOK_LIVE=0, BOOK_LIST=0,
   NOVIG_LIVE=0) and any other connection is refused and listed in the output. The NBA game-line boards
   read every exchange's NBA lines off the slate (NBA_GAME_PM=1, game_lines.exchanges: Kalshi's, Polymarket's and
@@ -1035,8 +1035,6 @@ def stubs(books):
     pinnacle.lines = pin_college
     pinnacle.board = pin_soccer
     nhl_tonight.fetch_html = nhl_page   # Daily Faceoff's lines tonight, made up (NHL_TONIGHT)
-    import books as fd
-    fd.load = lambda team=None: {}   # FanDuel's lines (Novig's moved NBA legs): it lists nothing
     kal = {}
     nv = []
     for b in books:

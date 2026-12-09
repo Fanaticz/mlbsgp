@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-09 session (FanDuel's cap on a moved leg is taken out)
+
+(Max, 12-9, asked "FanDuel's cap on NBA double-doubles and triple-doubles: keep or remove?": "remove")
+
+FanDuel's one-way price was the last sportsbook read in a fair value outside soccer and tennis. A leg moved off its
+main line (the NBA board's 10+/10+ double-doubles and triple-doubles, the star slips) could not sit above FanDuel's
+Over on that line with the least margin out. That is gone. A moved leg is still held inside Novig's own bid and ask
+on its line (`scan.inside`), as before.
+
+- `scan.py`: `shifted` no longer asks FanDuel; `BOOKS`, `--no-books` and the start line's `books` count are gone
+  (the server reads that as `e.books || null`, so nothing else changes).
+- `price.py` (the `/nba-sgp-fv` skill's pricing): `--no-books`, the FanDuel look-up of a shifted leg and the "capped
+  by" note in `leg_prob` are gone.
+- `books.py` is deleted (nothing else read it).
+- `scripts/builders_snapshot_check.py`: its FanDuel stand-in is gone. `CLAUDE.md`, `SKILL.md` say so.
+
+What changes on the boards: a moved leg FanDuel priced lower than the model now keeps the model's chance, so those
+slips' fair values can be higher than before. On the 11-11 slate the cap had cut 230 of 1,106 moved legs by a median 7%.
+
+**Checked:** `builders_snapshot_check.py` (45 runs, 5,499 slips, no difference: its FanDuel listed nothing),
+`scanner_main_check.py`, `rules_check.py`, `leg_fair_check.py`, `leg_refresh_check.py`, `nba_unders_check.py`,
+`nba_feed_check.py`, `nba_builds.py --check`, `kalshi_group_e2e.js`, `scope_check.py`, `py_compile`: PASS.
+**Not checked:** a live pass; how much the double-double slips' fair values move tonight.
+
 ## 2026-12-09 session (the other books' prices shown under a leg again, never used; fewer Pikkit asks)
 
 (Max, 12-9: "i liked showing the FVs from the other books. i just dont know if i want them used". Then, of the
