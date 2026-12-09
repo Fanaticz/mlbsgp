@@ -23,7 +23,7 @@ The slips are scan_kalshi.candidates' own, read off Polymarket's markets in plac
 Kalshi's: its props are milestones too ("25+ points" is Over 24.5), listed for points,
 rebounds, assists, threes and PRA (no points + rebounds, points + assists or rebounds +
 assists, so 5 of the 15 combined-stat pairings). Each leg sits on the milestone beside
-Novig's main line and is priced off the tighter of Novig's book and Polymarket's own,
+Novig's main line and is priced off Novig's book, Polymarket's own and Kalshi's,
 by the same rule as the Kalshi boards (scan.two_books), so a row's fair value is the
 one the Kalshi board would show wherever the two list the same line. Points milestones
 are 5 apart here, as on Kalshi.
@@ -45,9 +45,9 @@ lines; college games have game lines and no props. A market has a long side
 and a short one, and a combo leg buys or sells it: an Under, "no touchdown" and the
 other team covering are sell legs (SIDE_SELL), where Kalshi takes No. Polymarket lists
 one market a spread ("KC +3.5" or "KC -3.5"), so "LAR -3.5" is a sell of "KC +3.5".
-An NFL leg is priced like an NBA one (the tighter of Novig's book and Polymarket's
-own); a college leg off Novig's book on the same line (a team total or first half
-off Pinnacle's, as on the Novig CBB board), its game found on Novig by its day and both
+An NFL leg is priced like an NBA one (Novig's book, Polymarket's own and
+Kalshi's); a college leg off Novig's book on the same line (a team total or first half
+too, as on the Novig CBB board), its game found on Novig by its day and both
 teams (scan_kalshi.cfb_candidates) and each leg checked against Polymarket's own book
 before a price is asked (poly_check). College football (Max, 12-4: "Add cfb everywhere")
 is Kalshi's cfb_candidates on Polymarket's games (cfb_rows); college basketball the same
@@ -72,7 +72,9 @@ Limits (docs.polymarket.us/api-reference/rate-limits, combos/overview): creating
 combos and requests share 1 a second, reading quotes is 1 a second, and an account may
 create 3,000 new combos a week, reset Monday 00:00 UTC (an existing combo does not count; CAP, kept_back, pause). So a slip is two
 seconds of calls: --workers slips are in flight at once so their waits overlap, the
-calls themselves stay a second apart, and a board asks at most MAX slips a pass.
+calls themselves stay a second apart. No board has a count of slips (12-8): every slip is
+ranked one way (book_util.rank_slips) and asked until the pass's time box (POLY_PASS_MIN) or
+its share of the week's new combos is spent.
 
 Every call that asks is signed with the account's API key (polymarket.us/developer):
   POLYMARKET_KEY_ID       the key id
@@ -366,7 +368,7 @@ def poly_props(before=None, series=None, sizes=True, league="nba", stocks=False)
             # bid 0 / ask 1 where a side is empty: no book to scan.two_books, as an unquoted Kalshi market reads
             who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["slug"], "event": slug,
                                                       "bid": bid or 0.0, "ask": ask or 1.0, "size": None,
-                                                      "who": (name, stat, line),   # for the sportsbooks' price on it, as Kalshi's (scan.two_books)
+                                                      "who": (name, stat, line),   # the line's name, as Kalshi's (scan.two_books: the other exchanges' books on it)
                                                       "book": "polymarket", "sport": league})   # whose book, for two_books
     if sizes:
         # the listing's quote may be dust: each tight market's book, read BOOK_WORKERS at a time and kept for the
@@ -982,8 +984,8 @@ def _names(c):
 
 
 def reprice(c, a):
-    """Read each leg's fair value again, as a pass reads it (the tighter of Novig's book and Polymarket's
-    own on that line: scan.two_books), and rebuild the slip's chance at the r it was priced with. A leg
+    """Read each leg's fair value again, as a pass reads it (Novig's book, Polymarket's own and Kalshi's
+    on that line: scan.two_books), and rebuild the slip's chance at the r it was priced with. A leg
     neither has a tight book on now keeps its fair value, held inside Polymarket's bid and ask, for HELD_S
     after it was last read (read_at), and the row is marked rough. None, or why it can't be done."""
     if len(c["legs"]) == 3 and not c.get("rs") and not c.get("forced"):
@@ -1029,7 +1031,7 @@ def reprice(c, a):
             rows = novig.ladder(markets, p["name"])[1].get(L["stat"], []) if p else []
             nv = next((r for r in rows if r["line"] == L["line"]), None)
             b = None
-        # Novig's book, Polymarket's, Kalshi's off its live feed where it is up, then the sportsbooks (scan.two_books)
+        # Novig's book, Polymarket's, Kalshi's off its live feed where it is up (scan.two_books)
         if not book_util.is_line(L):
             b = scan.two_books(nv, bid, ask_, a.max_spread, a.kalshi_spread, size, who=(name, L["stat"], L["line"]),
                                kname="polymarket", sport="nba")
@@ -1039,7 +1041,7 @@ def reprice(c, a):
             # src is two_books' own: it names each exchange ("kalshi" is Kalshi's book, no longer this one's).
             q = min(b[1], 1 - b[0]) if L.get("sell") else b[0]
             L.update(p=q, fair=sgp.american(q), width=b[2], src=b[3], read_at=time.time())
-            scan.noted(L)   # the sportsbooks' price on the line, as on the pass
+            scan.noted(L)   # the sportsbooks' note on the line, where SHARP_BLEND=1 has them on (none otherwise)
         else:
             lo, hi = (1 - ask_, 1 - bid) if L.get("sell") else (bid, ask_)   # the sold side's own bid and ask
             if L.get("from") is None:
@@ -1127,10 +1129,11 @@ def rejoin(c, old=None):
 
 
 def reprice_nfl(c, a):
-    """An NFL row's legs read again. A leg priced off Polymarket's own book on the pass is read off it again
-    while it is inside --kalshi-spread; any other (Novig's book was the tighter) keeps its fair value from the
-    pass, held inside Polymarket's bid and ask as they are now. None, or why it can't be done.
-    A player prop leg is read as the pass reads it, off scan.two_books (nfl_two_books), where Novig lists it."""
+    """An NFL row's legs read again, as the pass reads them. A player prop Novig lists: scan.two_books
+    (nfl_two_books). A game line: Novig's book on its outcome and Polymarket's, by the one rule (K.line_books).
+    A leg neither prices: one the pass priced off Polymarket's own book is read off it again while it is inside
+    --kalshi-spread; any other keeps its fair value from the pass, held inside Polymarket's bid and ask as they
+    are now. None, or why it can't be done."""
     memo = {}
     for L, name in zip(c["legs"], _names(c)):
         m = market(L["id"])
@@ -1147,7 +1150,7 @@ def reprice_nfl(c, a):
         name = ((m.get("metadata") or {}).get("playerName") or name) if isinstance(m, dict) else name
         b = nfl_two_books(c, L, name, bid, offer, size, a, memo)
         if b:
-            # Novig's book on the line, Polymarket's, and the sportsbooks: the pass's rule (scan.two_books), so the
+            # Novig's book on the line, Polymarket's and Kalshi's: the pass's rule (scan.two_books), so the
             # refresh reads a leg as every other board does (Max, 12-5: "We should be pretty tight on how we are
             # calcing FV of individual legs"). It read Polymarket's book alone and kept Novig's from the pass.
             # A sold leg (an Under) is the Under's own worst-case fair value, not 1 - the Over.
@@ -1178,8 +1181,8 @@ MATE_LEG = re.compile(r"^([A-Z][A-Za-z.'-]+)\s")   # "McCarthy 2+ passing TDs": 
 
 def nfl_two_books(c, L, name, bid, offer, size, a, memo):
     """An NFL prop leg's (Over, Under, width, src) off scan.two_books: Novig's book on its line (read once a stat,
-    kept in memo), Polymarket's own Yes book on the market as it is now (the Over's, a sold leg's too), and the
-    sportsbooks. None where it isn't a player prop Novig lists, the leg names a teammate (his line is not
+    kept in memo), Polymarket's own Yes book on the market as it is now (the Over's, a sold leg's too), and
+    Kalshi's off its feed. None where it isn't a player prop Novig lists, the leg names a teammate (his line is not
     this player's), or no book is tight."""
     stat = L.get("stat")
     import sharp
@@ -1192,7 +1195,7 @@ def nfl_two_books(c, L, name, bid, offer, size, a, memo):
         if stat not in memo:
             memo[stat] = novig.fetch("NFL", (stat,))
         nv = next((r for r in novig.ladder(memo[stat], name)[1].get(stat, []) if r["line"] == L["line"]), None)
-    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Polymarket's book and the sportsbooks
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Polymarket's book
         print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
         nv = None
     # the market's own Yes book: the Over's (a sold leg is that same market sold, so its book is the Over's too),

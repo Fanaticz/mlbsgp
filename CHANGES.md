@@ -32,7 +32,8 @@ it went.
 is `depth_fair`: size over width), "then the sportsbooks" and Pinnacle outside soccer (off since this morning), count
 caps (`--max`, `--per`: none since 12-8), builders named as `scan_kalshi`'s (they are `builds.py`'s), NHL shots, the
 Kalshi and ProphetX boards as "Fetch only", DraftKings boards. Comments only: each Python file's code was compared
-with the commit before, comments and docstrings stripped (`ast`), and is the same.
+with the commit before, comments and docstrings stripped (`ast`), and is the same. The three JS files minify to the
+same bytes before and after.
 
 **Docs**
 - `CLAUDE.md`: the two things that still read a book outside the exchanges' rule (tennis, FanDuel's cap on the Ladder

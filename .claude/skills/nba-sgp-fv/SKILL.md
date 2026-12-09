@@ -80,7 +80,8 @@ check runs slightly high.
 
 ## Sportsbooks beside the exchanges (`sharp.py`, 12-3)
 
-A leg's fair value is no longer the exchanges' alone. Max, 12-3: Hield Over 3.5 rebounds read
+**Off since 12-9** (Max: "Only FV we use pinny for is soccer"): a leg's fair value is the exchanges' alone
+(`book_util.depth_fair`), and what follows runs only with `SHARP_BLEND=1`. As it was built, Max, 12-3: Hield Over 3.5 rebounds read
 +126 off Novig's book with the sharp screen at +135 (the slip showed +11.8% where +8.8% was
 nearer), and Rattler 2+ passing TDs + Olave's touchdown showed +9.7% on a Fetch and -0.5% on
 its refresh.
@@ -109,7 +110,8 @@ its refresh.
   Novig's book and Kalshi's, so every board and `price.py ... novig` get it. A line only
   Polymarket or ProphetX lists (no Novig row) is not blended on a pass.
 - **By depth (`scan.two_books`):** two books that both count are averaged by what is bid on
-  the thinner side (to 500) over the width, in place of "the tighter one". Top of book only:
+  the thinner side (to 500) over the width, in place of "the tighter one" (a game line too,
+  since 12-9: `book_util.depth_fair`). Top of book only:
   the books are not walked to a fill size yet.
 - **A refresh is priced as a Fetch is (`scan_kalshi.both_books`):** the Kalshi ↻ and Bet button
   used to price a leg off Kalshi's book alone while a Fetch used the tighter of Novig's and
@@ -121,8 +123,8 @@ its refresh.
   book's FV and posted price). Where no book posts the leg's own number, the nearest lines
   within 3, each line's books averaged: "o7.5 +139 (FD, DK) · o6.5 −124 (Pinny, Fanatics)"
   (shown, never blended).
-- `python3 sharp.py "Buddy Hield"` prints what the books post; `SHARP_BLEND=0` turns the
-  blend off.
+- `python3 sharp.py "Buddy Hield"` prints what the books post; `SHARP_BLEND=1` turns the
+  blend on (it is off without it).
 - First slate, old against new (dry runs, 12-3): NFL 45% of legs had a book line, 15 flagged,
   141 of 185 slips within 1%; NBA 32% of legs, 13 flagged, 103 of 113 within 1%.
 
@@ -255,13 +257,13 @@ the 30% (`--leg-min`):
   points, rebounds, assists and threes on both milestones beside his main
   line, PRA / points + rebounds / points + assists / rebounds + assists on
   the one beside it. Up to 12 slips a player (99 on 16 players on the 11-30
-  slate). Their own allowance, `--dd-max` (200), going
-  round the players; which pairing leads moves on each hour. `--no-dd`
+  slate). No count of their own since 12-8 (`--dd-max` is 0: all);
+  which pairing leads moves on each hour. `--no-dd`
   leaves them out.
 - **Kalshi NBA 3-Leg:** the double-double with two of his points, rebounds,
   assists and threes at the milestones beside his main lines, where no
   pair has a negative r (59 on the 11-30 slate).
-- The double-double leg is the tighter of Novig's double-double book and
+- The double-double leg is priced off Novig's double-double book and
   Kalshi's own, as any leg (`scan.two_books`). Novig is never asked for
   its price on these slips.
 - A refresh, the Bet button and Open bets always rebuild a double-double

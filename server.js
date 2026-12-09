@@ -19,19 +19,13 @@ app.use(express.static(path.join(__dirname, 'public'), {
      aggregator rebuilds and aren't iteration-sensitive. */
   maxAge: '1h',
   /* Override for the three iteration-sensitive asset classes.
-     Motivating case (2026-04-20): PR #37 merged to main + deployed
-     to Railway, but iPhone Safari kept serving the pre-PR bundle for
-     ~an hour because index.html + /utils/*.js were cached under the
-     blanket 1h maxAge. User saw old UI, stale diagnostic-panel rows,
-     and the "Logan O'Hoppe team=(none)" bug that PR #37 had already
-     fixed — until the cache expired.
-     Switching these to `no-cache` means every page load revalidates
+     Under the blanket 1h maxAge a phone kept serving the old pages
+     and /utils/*.js for about an hour after a deploy (2026-04-20).
+     `no-cache` means every page load revalidates
      against the server via ETag/Last-Modified. If the file hasn't
      changed, Express returns 304 and the client uses its local copy
      (fast). If it has, the new bytes go out immediately (correct).
-     Small files (index.html ~133 KB, each utils/*.js ~2-20 KB) so
-     the revalidate cost is negligible vs the stale-bundle confusion
-     it prevents. */
+     The revalidate cost is small beside the stale pages it prevents. */
   setHeaders(res, filePath) {
     if (filePath.endsWith('.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
       res.setHeader('Cache-Control', 'no-cache');
@@ -474,9 +468,9 @@ for (const [k, b] of NV_BOARDS) if (['nhl', 'kalshinhl', 'pxnhl'].includes(k.spl
 // The Kalshi boards: slips asked as Kalshi combos (scan_kalshi.py; 'kalshinba3' is Points + Threes
 // alone, 'kalshinba' the other pairs and teammates: split 11-18; 'kalshinbatri' three legs on the
 // high scorers, 11-21; 'kalshinfltri' the NFL three-leg slips, 11-23), signed with
-// KALSHI_KEY_ID / KALSHI_PRIVATE_KEY. Fetch only.
+// KALSHI_KEY_ID / KALSHI_PRIVATE_KEY. In Auto-scan too (NV_AUTO_SPORTS).
 // The ProphetX NBA board (Max, 12-2): the NBA slips priced as ProphetX parlays (scan_prophetx.py). Lines with
-// PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, the price from its website's public quote. Fetch only.
+// PROPHETX_ACCESS_KEY / PROPHETX_SECRET_KEY, the price from its website's public quote. In Auto-scan too (NV_AUTO_SPORTS).
 // ProphetX NFL (Max, 12-3): the Kalshi NFL boards' slips (props and stacks, a prop + a game line, three legs) read off
 // ProphetX's public NFL markets, priced the same way (scan_prophetx.py --league nfl). Needs no key.
 const NV_KALSHI_PY = NV_BOOKS.kalshi.script;
@@ -1288,7 +1282,7 @@ function nvFlag(league, row) {
 // Discord alerts (novigAlerts.js): while Auto-scan is on, every row a pass or
 // a refresh prices is offered to it, and it sends the ones worth a message. Nothing is priced
 // there and nothing is ever bet: a row carries its own fair value, EV and stake.
-// Wide-book passes and the Kalshi and DK boards don't alert.
+// Wide-book passes are not offered here, nor is a board with a scanner of its own (NV_OWN_SCRIPT: nvAlert).
 const NV_ALERTS = require('./novigAlerts.js').create({ dir: NV_SCAN_FILE ? path.dirname(NV_SCAN_FILE) : null });
 // One button for the page and for Discord (Max, 11-20): alerts go out only
 // while Auto-scan is on. With it off nothing is sent, a Fetch's or a
@@ -2034,7 +2028,7 @@ app.get('/api/nba/best', (req, res) => {
     for (const b of Object.keys(books)) if (books[b].x > 1 && books[b].at < now - NV_BEST_OLD_H * 3600e3) delete books[b];
     if (!Object.values(books).some(e => e.x > 1)) { old++; return null; }
     const row = Object.assign({}, nvServe(base.league, base.r, true), { board: base.league, books, boards: g.rows.map(o => o.league) });
-    // a leg with no sportsbooks' price on its board's row takes the same leg's from another book's row of the slip (L.sharp: sharp.py)
+    // (only with SHARP_BLEND=1: no leg carries the sportsbooks' note without it) a leg with no sportsbooks' note on its board's row takes the same leg's from another book's row of the slip (L.sharp: sharp.py)
     const legId = L => [L.stat, L.line, nvLegSide(L), nvNorm(L.who || '')].join('|');
     if (Array.isArray(row.legs) && row.legs.some(L => !L.sharp)) row.legs = row.legs.map(L => {
       if (L.sharp) return L;
@@ -3525,7 +3519,7 @@ function nvLedgerNote(b) {
 // ---- The bets of an export file ---------------------------------------------------------------------------
 // Max, 12-2, a screenshot of a bet tracker's open bets (Pikkit: every linked book in one list): "I can export
 // my bets. Can you make them save when I do? Make sure to not double count Kalshi". The tracker's export is one
-// CSV row a bet (betExport.js reads it). nvLedgerImport kept its bets in the ledger (now fed by the Pikkit sync; the import route is retired), so a
+// CSV row a bet (betExport.js read it until 12-9; only readPikkit is left there). nvLedgerImport kept its bets in the ledger (now fed by the Pikkit sync; the import route is retired), so a
 // Novig, ProphetX or other book's bet is saved without an "I bet" note pressed for it, with the book's own
 // dollars, price and result. Sending the same file, or a later one, again adds nothing twice.
 // The file is the record (Max, 12-2: "Sometimes I round on the bot. So make this the source of truth always"):
@@ -4051,7 +4045,7 @@ function nvHistoryBoard(lg, legs) {
 for (const b of Object.values(nvLb().ledger)) if (b && b.via === 'history' && !b.board) b.board = nvHistoryBoard(b.lg, b.legs);   // the ones brought in before this
 // An export file's or a picture's bet that no note or scanner row claimed (Max, 12-2: "how can we make it put
 // everything in a category?"): its board worked out from its book, league and legs, as a Kalshi history bet's is
-// above. ProphetX and DK NBA slips are those boards'; an NBA slip with a team leg (spread, total, team total,
+// above. A ProphetX slip is its ProphetX board's; an NBA slip with a team leg (spread, total, team total,
 // moneyline) is NBA Team's, one with steals or blocks NBA Stl + Blk's, one player's one stat at two lines a
 // Ladder's; NHL props are NHL's and its lines NHL Lines'. A league with no board of its own is filed under it.
 // `boardGuess` says the board was worked out, so a scanner row found later (nvExportAttach) still takes its place.
@@ -4470,7 +4464,7 @@ if (SCAN_DB.on) {
 }
 // GET /api/nba/db — what the database holds: bets, slips (and how many have a result), readings. Both passcodes.
 app.get('/api/nba/db', async (req, res) => {
-  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the owner's: the database holds the owner's bets alone)
+  if (!(nvBetsAuth(req, res) && nvOwnerAuth(req, res))) return;   // (the owner's passcode: the database holds every account's bets, each under its acct)
   try { res.json(await SCAN_DB.stats()); } catch (e) { res.status(502).json({ error: 'the database did not answer: ' + e.message }); }
 });
 function nvLedgerHistory(force) {
@@ -4959,9 +4953,9 @@ function nvPikkitSyncRun() {
   return lb.pkBusy;
 }
 // The sync on its own (Max, 12-5: ProphetX bets of 12-4 with no result the next morning): it ran only when Open bets
-// was opened, so a settled Novig or ProphetX bet waited for the page. Now every book with a Pikkit session is synced
-// each PIKKIT_SYNC_MIN minutes (15), unless the page synced it in that time or its session is refused.
-// Off unless PIKKIT_SYNC_MIN is set (Max, 12-8: "instead of an auto refresh, i rather tell it when to refresh"):
+// was opened, so a settled Novig or ProphetX bet waited for the page. From then every book with a Pikkit session was synced
+// every 15 minutes; with PIKKIT_SYNC_MIN set it still is, each that many minutes, unless the page synced it in that time
+// or its session is refused. Off unless PIKKIT_SYNC_MIN is set (Max, 12-8: "instead of an auto refresh, i rather tell it when to refresh"):
 // the page's refresh button syncs Novig's and ProphetX's bets from Pikkit.
 const NV_PK_SYNC_EVERY = Number(process.env.PIKKIT_SYNC_MIN) > 0 ? Math.max(0.05, Number(process.env.PIKKIT_SYNC_MIN)) * 60000 : 0;
 function nvPikkitSyncAll() {
@@ -5600,7 +5594,8 @@ function nvPkOf(league, row) {
   return e;
 }
 // ---- Every sportsbook's two-way price on a player's lines, through Pikkit (Max, 12-3: "We could probably pull all
-// books lines via Pikkit instead of just fd and pinny. And just do average FV. Say which books."). A leg's fair value
+// books lines via Pikkit instead of just fd and pinny. And just do average FV. Say which books."). Read and blended
+// only with SHARP_BLEND=1 since 12-9 (Max: "Only FV we use pinny for is soccer"; NV_SHARP_ON). A leg's fair value
 // was blended with Pinnacle's and FanDuel's own feeds only (sharp.py); Pikkit's bet slip prices one pick at every
 // linked book (its "Place Bet" screen): POST /betslip answers `straight`, one entry a pick, its `options` each
 // book's { institution_name, odds, suspended, adjustments } (adjustments: the book has the pick on another line, the
@@ -5857,7 +5852,8 @@ app.get('/api/internal/pikkit-lines', async (req, res) => {
   res.json({ at: e.at, lines: e.lines, names: e.names || {}, why: e.why || null });
 });
 // ---- NBA game lines through Pikkit (Max, 12-4: "We don't have to just use pinny now for FVs. We have Pikkit linked.
-// And all the PMs"). The NBA Team board's game-line legs (a team total, the total, a spread, a moneyline) had Novig's
+// And all the PMs"). Not in any fair value since 12-9 (game_lines.price reads the exchanges alone; game_lines.pikkit
+// asks this only with SHARP_BLEND=1). The NBA Team board's game-line legs (a team total, the total, a spread, a moneyline) had Novig's
 // book, else Pinnacle's, for their fair value. This reads the game's markets on Pikkit (GET /event/odds/{event}, the
 // game found by /events/search on a team's nickname and its start), and every linked book's price on each of the
 // most even lines of each market through its bet slip, as nvPkLinesRead does a player's: the Yes side of every line in
@@ -6032,7 +6028,7 @@ function nvBooksFetch(league, wide, key, reply, acct, hold) {
   if (NV_BFETCH) return reply(429, { error: 'another slip\'s books are being fetched' });
   NV_BFETCH = id;
   const ladder = NV_LADDERS.includes(league);
-  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);   // a board with no ↻ of its own (DK's, off every tab): its book is asked with the others
+  const noOwn = !!NV_OWN_SCRIPT[league] && !nvKalshi(league) && !nvPx(league);   // a board with no ↻ of its own (none now: DK's was the one, removed 12-8): its book is asked with the others
   const own = cb => (noOwn || (noPoly && book === 'polymarket') ? cb(noOwn ? null : 'nobody in the group has added a Polymarket key')
     : nvRequote(league, wide, key, why => cb(why || null), ladder, acct));
   // The slip's own ↻ and the other books at once (Max, 12-5: "takes a time"): one after the other, a Kalshi slip waited

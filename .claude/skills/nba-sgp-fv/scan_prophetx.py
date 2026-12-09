@@ -14,9 +14,9 @@ NFL (Max, 12-3: add nfl to prophetX): the Kalshi NFL boards' slips (scan_kalshi.
 nflline_candidates, nfltri_candidates) built on ProphetX's markets in place of Kalshi's, as
 scan_polymarket.py does for Polymarket: px_nfl_props and px_nfl_games put prophetx.co's public
 market data (no key) in the shape those read. A prop leg's fair value is Novig's book on its line
-and Kalshi's and Polymarket's off their live feeds (scan.two_books), then the sportsbooks; ProphetX's
+and Kalshi's and Polymarket's off their live feeds (scan.two_books); ProphetX's
 own offers no longer price it (12-5), and a prop no other book prices is left out. A game line is
-priced as before, off Novig's book and ProphetX's own (scan_kalshi.nfl_games). --league nflline or
+priced off Novig's book by the one rule (book_util.line_fair; scan_kalshi.nfl_games): ProphetX's own never counts. --league nflline or
 nfltri asks one kind.
 
 NHL (Max, 12-4: "Add nhl to prophetx too"): the Kalshi NHL board's slips (scan_kalshi.nhl_candidates: two
@@ -30,7 +30,7 @@ leg's fair value is Novig's; a game is matched by day and both teams.
 
 College basketball (Max, 12-5: "Add px for cbb. Same scans"): the Novig CBB board's slips the same way, on ProphetX's
 college basketball lines (px_cbb_games). ProphetX lists no college team totals, so those slips are left out: a spread
-with the total, and the first-half spread with the game's (that leg's fair value Pinnacle's, as on the CBB tab).
+with the total, and the first-half spread with the game's (that leg's fair value Novig's own book, as on the CBB tab).
 
 It began with a slip (Max, 12-2: Pritchard Over 3.5 assists + Over 19.5 PRA at +187 on
 ProphetX; can we do ProphetX). What it asks, per player with ProphetX props on a game that
@@ -47,7 +47,7 @@ has not started, every leg an Over:
 
 Lines and fair value: ProphetX lists a ladder of Over / Under lines a stat (assists 0.5 to
 12.5). Each of those lines is priced off Novig's and Kalshi's books on the same line, by
-the rule every NBA board uses (scan.two_books: the tighter book, devigged worst case; Max,
+the rule every NBA board uses (scan.two_books: each book devigged worst case, weighed by its size over its width; Max,
 12-2: use Novig / Kalshi for 20+ PRA), Polymarket's off its live feed too, and the leg sits on
 the one nearest even money. Where none has a book on any of his lines there is no leg: ProphetX's
 own offers are only what a slip pays, not a fair value (Max, 12-5: "I think we could just do
@@ -498,7 +498,7 @@ def px_nhl(before=None):
 def _whose(sport, name, stat, line):
     """What a ProphetX prop row carries for scan.two_books (through scan_kalshi.pick_leg): whose book it is, so it
     doesn't price the leg, the sport, and the line, (player, stat, line), so Novig's, Kalshi's and Polymarket's books
-    on it (the exchanges' off their live feeds) and the sportsbooks' price it, as on every other board."""
+    on it (the exchanges' off their live feeds) price it, as on every other board."""
     return {"book": "prophetx", "sport": sport, "who": (name.strip(), stat, line)}
 
 
@@ -744,7 +744,7 @@ def px_q1_rows(a):
     builder reads the away and home teams off it; ProphetX lists the home team first). ProphetX's own book never prices
     a leg (book_util.LINE_BOOKS): a row's bid and ask are Polymarket's on the same market, where it lists it (its public
     data, as Kalshi's NFL 1Q / 1H board reads it), and the builder's second book is Kalshi's (px_book's nfl_q1_other), so
-    each leg is priced as on those two boards (q1_price, the tighter of the two). None where Polymarket has no book."""
+    each leg is priced as on those two boards (q1_price: the two by the one rule, book_util.line_fair). None where Polymarket has no book."""
     try:
         import scan_polymarket
         pm = {}
@@ -1044,7 +1044,7 @@ def px_on_team(p, info):
 
 def px_leg(L, own=True):
     """A leg of a scan_kalshi NFL slip, made a ProphetX one: its side's line id, market, outcome and quote line.
-    own False: a 1Q / 1H leg (px_q1_rows), whose src names Polymarket's and Kalshi's books as they are."""
+    own does nothing now (it marked a 1Q / 1H leg, px_q1_rows, whose src names Polymarket's and Kalshi's books)."""
     t = TICK[L["id"]]
     y = L.get("yes", True)
     L.update(id=t["yes"] if y else t["no"], market=t["market"], outcome=t["oy"] if y else t["on"], qline=t["ly"] if y else t["ln"])
@@ -1106,8 +1106,8 @@ def pick_leg(stat, rows, nv_rows, kal_rows, max_spread, name=None, lo=0.0, hi=1.
     chance outside lo to hi is not taken (Kalshi's --lo, --hi). None when no book prices a line.
     The Under on the same line (L["u"], for an Under + Under slip) is its own worst-case fair value off the same
     books, held at no more than 1 - the Over, as Kalshi's No is (L["no"] there); it was the books' Under alone.
-    The leg carries the sportsbooks' note on its line (L["sharp"]: their price blended in, or their nearest lines
-    shown; Max, 12-3, Hield's 14+ points with no books on the ProphetX row, the same line with them on Kalshi's).
+    With SHARP_BLEND=1 only, the leg carries the sportsbooks' note on its line (L["sharp"]: their price blended in,
+    or their nearest lines shown; Max, 12-3, Hield's 14+ points with no books on the ProphetX row, the same line with them on Kalshi's).
     name: the player, for the books where Novig has no row on the line."""
     import argparse as ap_
     ks = {k["line"]: k for k in kal_rows}
@@ -1298,7 +1298,7 @@ def candidates(a):
 def requote(a):
     """One slip priced again, as every other board's --requote does (Max, 12-3: "dont treat any board different than
     the other"): the row on stdin, the row on stdout (its key kept), or {"error"}. NBA: each leg on its own line, priced
-    as a pass prices it (pick_leg: Novig's, Kalshi's and Polymarket's books on the line, and the sportsbooks), the
+    as a pass prices it (pick_leg: Novig's, Kalshi's and Polymarket's books on the line), the
     slip's chance at the r it was priced with, then ProphetX's price for it. NFL: the slip as a pass would list it now
     (nfl_candidates), found by its key, then ProphetX's price."""
     c = json.load(sys.stdin)
@@ -1853,7 +1853,7 @@ def main():
         return requote(a)
     if nhl:
         import sharp
-        sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only
+        sharp.ON = False   # the sportsbooks' blend (off unless SHARP_BLEND=1) is NBA and NFL lines only
     cands, d = (nfl_candidates(a) if nfl else nhl_candidates(a) if nhl else cfb_candidates(a, a.league) if cfb
                 else soccer_candidates(a) if soc else candidates(a))
     nba = not (nfl or nhl or cfb or soc)

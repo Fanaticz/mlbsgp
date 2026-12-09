@@ -234,14 +234,14 @@ def tennis():
     return [g for g in games.values() if g["ml"]]
 
 
-COLLEGE = {"NCAAB": 493, "NCAAF": 880, "NBA": 487}   # Pinnacle's league ids (the NBA Team board reads its team totals the same way)
+COLLEGE = {"NCAAB": 493, "NCAAF": 880, "NBA": 487}   # Pinnacle's league ids (NBA: game_lines.py --cover lists Pinnacle's lines; no NBA leg is priced off them since 12-9)
 
 
 def lines(league):
     """Every pregame game in a college league, with each two-way line's no-vig
     price: [{home, away, start (epoch s), mk: {(period, kind, side, points):
     {designation: (fair chance, American price)}}}]. period 0 is the game, 1
-    the first half, 3 the first quarter (the NBA board's 1Q legs). kind 'spread' is keyed by the home team's points
+    the first half, 3 the first quarter (the NBA's, listed by game_lines.py --cover). kind 'spread' is keyed by the home team's points
     (designations home / away), 'total' by the line (over / under),
     'team_total' by side ('home' / 'away') and line, 'moneyline' by nothing.
     Two calls, alt lines included."""

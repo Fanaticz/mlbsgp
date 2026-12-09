@@ -15,8 +15,11 @@ upgrade is signed as a REST call is: timestamp + "GET" + "/trade-api/ws/v2". KAL
 (the offline check's fake Kalshi).
 
 What it watches: the open markets, on games not started, of every series the scanners read. Player props (NBA,
-NFL, NHL) are indexed by player, stat and line; game lines (NBA, NFL, college basketball and football) are watched
-but not indexed, since the boards' legs carry their tickers. The list is read again from Kalshi's REST listing (no
+NFL, NHL) are indexed by player, stat and line; game lines (NBA, NFL, college football, and college basketball's
+spread and total) are watched but not indexed, since the boards' legs carry their tickers. Not watched (LINES), so
+read by REST: college basketball's moneyline, team total and first half (the rest of scan_kalshi.CBB_SERIES), the
+NFL's first quarter, first-touchdown team and first-half team total (NFL_Q1_SERIES but the first-half winner), and
+NHL game lines. The list is read again from Kalshi's REST listing (no
 key) every KALSHI_LIVE_REFRESH_S (60): new markets are added to the subscription, closed or started ones dropped.
 
 The book is bids only. A market's Yes bid is the best Yes bid; its Yes ask is 1 less the best No bid; its size is

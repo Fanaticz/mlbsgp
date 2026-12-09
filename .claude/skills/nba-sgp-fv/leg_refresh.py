@@ -14,11 +14,12 @@ How a leg is priced:
   a player's prop    Novig's ladder row on the line (novig.fetch + novig.ladder, which read Novig's live feed;
                      scan.nhl_ladder for an NHL skater), with Kalshi's and Polymarket's books on it from their
                      feeds (live_books.find), by scan.two_books: each book that is tight, weighed by depth over
-                     width, then the sportsbooks. The Over and the Under each their own value.
+                     width (book_util.depth_fair). The Over and the Under each their own value.
   a game line        the one rule for a game line, every board's (book_util.line_fair): Novig's book on the leg's
                      own outcome (scan.two_way) and, for an NBA or NFL line, the exchanges' books on it (by Kalshi
-                     ticker / Polymarket slug, from the feeds), the tightest, averaged with any within a cent of it
-                     in width. A CBB / CFB line: Novig's book alone (no exchange's college book is on a feed).
+                     ticker / Polymarket slug, from the feeds), each tight one weighed by its size over its width, as
+                     a prop. A CBB / CFB line: Novig's book alone (no exchange's college book is on a feed).
+                     An NHL game line is not priced again (price_line: None).
 A leg it can't price is left out: the boards' own read of it stands. A leg whose game has started is skipped.
 Novig's catalog is read once a league a run. The run stops pricing at --budget seconds (40) and writes what it has.
 
@@ -174,8 +175,8 @@ def price_prop(leg, run, stats):
 
 def price_line(leg, run, kalshi_spread):
     """{"x": p} and the source, or None: the leg's own outcome (one side of one line), by the one rule for a game line
-    (scan.line_fair, book_util.py): Novig's book on the outcome and the exchanges' on it from their feeds, the
-    tightest, averaged with any within a cent of it."""
+    (scan.line_fair, book_util.py): Novig's book on the outcome and the exchanges' on it from their feeds, each
+    tight one weighed by its size over its width. NBA, NFL and college lines only: None for any other sport's (NHL)."""
     sport, nv = leg.get("sport"), leg.get("nv")
     if sport not in EXCHANGE_LINES and sport not in COLLEGE:
         return None

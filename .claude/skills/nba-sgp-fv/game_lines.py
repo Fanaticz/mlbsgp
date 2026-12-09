@@ -14,13 +14,14 @@ total books run about 13c wide, so most team totals were Pinnacle's alone.
 
 The exchanges' side of a leg: the one rule every game line on every board is priced by (book_util.line_fair; Max,
 12-8: "One app. One rule"): Novig's book within --max-spread (4c), Kalshi's and Polymarket's on the same line within
-PM_SPREAD, each devigged worst case; the tightest, averaged with any within a cent of it. ProphetX's book is read
+PM_SPREAD, each devigged worst case; each tight one weighed by its size over its width, as a prop. ProphetX's book is read
 (its board pays it) but never prices a leg, as on a prop.
 
-The books' side (books_fair): Pinnacle's no-vig price on the line, and every book Pikkit posts the line at
-(server.js: /api/internal/pikkit-game-lines), each devigged worst case, averaged alike. Blended 60 / 40 with the
-exchanges' (20 for one book), or where the two are over 3 points of chance apart each side takes the lower: the
-weights and the gap are sharp.py's. A leg no exchange prices is the books' average alone.
+The books' side (books_fair; not in price since 12-9): Pinnacle's no-vig price on the line, and every book Pikkit
+posts the line at (server.js: /api/internal/pikkit-game-lines), each devigged worst case, averaged alike. It was
+blended 60 / 40 with the exchanges' (20 for one book), or where the two were over 3 points of chance apart each side
+took the lower: the weights and the gap are sharp.py's. A leg no exchange prices was the books' average alone; now it
+has no fair value.
 
 A line is matched on its kind, its team and its number: one key for every book's wording, line_key.json (Max, 12-4:
 "we need a key to match all books wording so we make sure we get all the lines and SGPs in"). It names each book's
@@ -199,7 +200,7 @@ def _side(b, r, yes):
 
 
 def exch_books(rows_by_book, cs):
-    """[(book, bid, ask)] of the exchanges' books on the leg's own line (cands' list: the first key a book has), each
+    """[(book, bid, ask, size)] of the exchanges' books on the leg's own line (cands' list: the first key a book has), each
     on the leg's side, for line_fair. A book that doesn't list the line is not in it. (Until 12-8 a team total a book
     lists only either side of, 107.5 and 109.5 for Novig's 108.5, was the two's average: the one rule reads a book on
     the line itself, as every other sport's board and the one-minute refresh do.)"""
@@ -231,7 +232,7 @@ def pikkit(away, home, starts=None):
     """{key: {book: [q Yes, q No]}} of every book Pikkit posts on the game's lines, from the server
     (/api/internal/pikkit-game-lines, which reads Pikkit with the owner's session). Keys: "tt|DAL|108.5",
     "over||224.5", "cover|SAS|8.5", "win|DAL|0" (the home team's; the away team's is its No). {} where it has
-    none yet, or Pikkit is not connected, or SHARP_BLEND=0."""
+    none yet, or Pikkit is not connected, or the blend is off (it is, unless SHARP_BLEND=1)."""
     import sharp
     if not sharp.ON or not sharp.PK_URL or not sharp.PK_KEY:
         return {}
@@ -316,7 +317,7 @@ def price(cs, under, nv, ex_rows, pk, pin, max_spread):
 
     The exchanges' side: the one rule for a game line (book_util.line_fair), on Novig's book and Kalshi's and
     Polymarket's on the same line (exch_books; ProphetX's is read but never prices a leg, as on a prop), each devigged
-    worst case: the tightest, averaged with any within a cent of it. Novig's counts inside max_spread, the others
+    worst case: each tight one weighed by its size over its width. Novig's counts inside max_spread, the others
     inside PM_SPREAD. Until 12-8 it was Novig's book alone where it was tight, else the others averaged by 1 / width
     and held inside Novig's bid and ask (Max, 12-8: "One app. One rule").
     The books' side (Pikkit's books and Pinnacle, blended 60 / 40 with the exchanges' until 12-9) is out: pk and pin

@@ -36,20 +36,20 @@ What it asks, per player with open Kalshi props on a game that has not started:
      counted share of games within 0.004 for every pairing on four seasons
      (scripts/nba_nested_check.py); 0.005 comes off each slip's chance. Those spreads and
      correlations are the league's for his averages with his own games blended in
-     (nest_own; Max, 11-29), the league's alone under 30 games of his. Their own allowance,
-     --nest-max (600), on top of --max, going round the players. --no-nest leaves them out.
+     (nest_own; Max, 11-29), the league's alone under 30 games of his. No count of their own
+     since 12-8 (--nest-max is 0: all; it was 600). --no-nest leaves them out.
   D  Double-doubles (Max, 11-30: Novig's quote refuses them, Kalshi combines them), for every
      player whose double-double (Kalshi's KXNBA2D market) has a fair value of --dd-min (25%; 15% until 12-2) or
      better; the leg beside it is held to --leg-min, as every other leg on the board: the double-double with each of his other legs, both Yes. Points, rebounds,
      assists and threes on both milestones beside his main line; PRA, points + rebounds,
      points + assists and rebounds + assists on the one beside it. Up to 12 slips a player.
-     The double-double's fair value is the tighter of Novig's own double-double book and
+     The double-double's fair value is off Novig's own double-double book and
      Kalshi's, as any leg. Its r with the other leg is its own, fitted on his game log at
      that leg's line (dd.py), and the slip is held inside what a double-double is
      (price.dd_two): a combined leg the double-double already decides (20+ PRA; 10+ of any
      two parts added) is one leg and not asked, and 10+ rebounds with a double-double is at
-     least 10+ rebounds with 10+ points. Their own allowance, --dd-max (400; 200 until 12-7), going round
-     the players; which pairing leads moves on each hour. --no-dd leaves them out.
+     least 10+ rebounds with 10+ points. No count of their own since 12-8 (--dd-max is 0: all; it was 400);
+     which pairing leads moves on each hour. --no-dd leaves them out.
      Two slips can be one bet (a double-double that is always 10+ assists, asked with and
      without 8+ assists): each slip of his points, rebounds and assists is marked with the bet it
      comes to (same_bet), and the page lists the best-paying slip of each.
@@ -70,10 +70,10 @@ Kalshi's props are milestones ("25+ points" is Over 24.5). Each leg sits on the
 milestone nearest Novig's main line where Novig has a tight book on that same
 line; where it has none, on Kalshi's own milestone nearest even money.
 
-Fair value: each leg is the tighter of two books on that line, devigged worst
-case: Novig's exchange book (inside --max-spread) or Kalshi's own Yes bid /
-ask (inside --kalshi-spread); the average of the two where they are within a
-cent of each other in width. A row with a leg on a book wider than
+Fair value: each leg is off the exchanges' own books on that line, each devigged
+worst case: Novig's exchange book (inside --max-spread), Kalshi's own Yes bid /
+ask (inside --kalshi-spread) and Polymarket's off its live feed; each tight one
+weighed by its size over its width, a thin one left out (book_util.depth_fair). A row with a leg on a book wider than
 --max-spread is marked rough (~). The legs are joined with the same Gaussian copula
 as the Novig board.
 
@@ -91,7 +91,8 @@ Every call that asks is signed with an account's API key:
   KALSHI_PRIVATE_KEY   the private key (PEM text; "\\n" for line breaks is fine)
 Asking costs something: Kalshi charges more rate-limit tokens for accounts
 that ask often and rarely accept, an account may have 100 requests open and
-create 5,000 new combos a week. So a pass asks at most --max slips (400 on the Points + Threes board, 300 on the NBA board, 200 on the others; 60 until 11-18).
+create 5,000 new combos a week. So no board has a count of slips (--max is 0: all, since 12-8): every slip is ranked one way
+(book_util.rank_slips) and asked until the key's allowance of new combos is spent (queue, new_allowance).
 """
 import argparse
 import calendar
@@ -149,12 +150,12 @@ PACE_S = 1.0          # between two slips
 # run one builder alone.
 GROUPS = {"nbaall": ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbagame"), "nflall": ("nfl", "nflline", "nfltri", "nflq1")}
 # A group that is one board: the NBA scan, every build (nba_builds; Max, 12-4: "They should be builds"). Its slips carry
-# their build, not a board, and are asked best expected value first up to --allow (nba_builds.rank): Lines (now the
+# their build, not a board, and are asked best expected value first up to --allow (book_util.rank_slips, take): Lines (now the
 # best players with the spread and the total) and Steals + Blocks are back, spent from the one allowance.
 ONE_BOARD = {"nbaall"}
 NBA_PLAYER_BOARDS = ("nba3", "nba", "nbatri", "nbaline", "nbastk", "nbaall")   # the boards whose legs are a player's stats
 REFUSED_AFTER = 3    # this many 401 / 403 answers with no price at all: stop
-BOOK_OF_EV = "kalshi"   # nba_builds.save_ev / rank; Polymarket's book says "polymarket" (BOOK.book_of_ev)
+BOOK_OF_EV = "kalshi"   # nba_builds.save_ev / load_ev; Polymarket's book says "polymarket" (BOOK.book_of_ev)
 # The book the builders run on (book.Book): every read and value that differs by book (book.HOOKS) is asked of it.
 # Kalshi's own here; scan_polymarket.py and scan_prophetx.py put theirs in with use(). A hook a book leaves out
 # is this module's global of the same purpose, read when it is asked for.
@@ -208,7 +209,7 @@ def kalshi_props(before=None, series=SERIES):
                                                                   "game": parts[1], "stats": {}})
             who["stats"].setdefault(stat, []).append({"line": line, "ticker": m["ticker"], "event": m["event_ticker"],
                                                       "bid": bid, "ask": ask, "size": size,
-                                                      "who": (name, stat, line),   # for the sportsbooks' price on it (scan.two_books)
+                                                      "who": (name, stat, line),   # the line's name for scan.two_books (the other exchanges' books on it)
                                                       "book": "kalshi", "sport": sport})   # whose book, for two_books
     out = {}
     for (key, _), who in games.items():
@@ -1356,7 +1357,7 @@ def novig_leg(c, i, L, m, a, memo):
     pass. m: Kalshi's market for the leg. None, or why the leg has no fair value."""
     text, stat = L.get("text") or "a leg", L.get("stat")
     if a.league not in NBA_PLAYER_BOARDS and stat in novig.ALL_TYPES and a.league not in OUTSIDE:
-        # An NFL or NHL prop: Novig's book on the same line (and the sportsbooks), by the pass's own rule
+        # An NFL or NHL prop: Novig's book on the same line, by the pass's own rule
         # (both_books: scan.two_books, which leaves a wide Kalshi book out). It used to be held 20 minutes and
         # then fail, though Novig's book had priced it on the pass (12-5: "Make it all tight under the hood").
         bid, offer, _ = kalshi_now(L.get("id"), m)
@@ -1404,8 +1405,8 @@ NOVIG_LEAGUE = {"nba": "NBA", "nfl": "NFL"}   # sharp.league_of(stat) -> Novig's
 def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None):
     """A game-line leg (a spread, total, team total or moneyline) read again as a pass reads it, by the one rule for a
     game line (book_util.line_fair; nfl_games' line_price): Novig's book on the leg's own outcome (L["nv"], two_way)
-    and this exchange's (`name`'s: bid, offer are its Yes market's; a No leg is the No's own fair value), the tightest,
-    or their average where the widths are within a cent. (chance, width, src) or None where neither book is tight.
+    and this exchange's (`name`'s: bid, offer are its Yes market's; a No leg is the No's own fair value), each tight
+    one weighed by its size over its width. (chance, width, src) or None where neither book is tight.
     Kalshi's and Polymarket's refresh and Bet used to read the exchange's book alone, and hold or fail where it was
     wide, though the pass had priced the leg off Novig (12-5, Max: "Make it all tight under the hood")."""
     lg = "NFL" if str(a.league).startswith("nfl") else "NBA" if str(a.league).startswith("nba") else "NHL" if str(a.league).startswith("nhl") else None
@@ -1476,8 +1477,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
     tighter of Novig's book and Kalshi's (pick_leg), the refresh and the Bet button off Kalshi's alone,
     (returned fifth: the chance of the leg's other side, for a No leg)
     so one slip had two fair values. Now both go through scan.two_books: Novig's book on the same line
-    (read once a stat, kept in memo), Kalshi's as it is now, and the sportsbooks' two-way price
-    (sharp.blend). A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
+    (read once a stat, kept in memo) and Kalshi's as it is now (the sportsbooks' two-way price,
+    sharp.blend, only with SHARP_BLEND=1: the note is None without it). A leg Novig has no market type for (a game line) is Kalshi's book, as it was."""
     live = scan.live_books.book("kalshi", L["id"]) if L.get("id") else None
     if live:   # Kalshi's book off its live feed while it is fresh, else as REST read it (bid, offer and m)
         bid, offer, size = live
@@ -1501,11 +1502,11 @@ def both_books(c, i, L, m, bid, offer, a, memo):
             memo[(lg, stat)] = novig.fetch(lg, (stat,))
         lad = scan.nhl_ladder if lg == "NHL" else novig.ladder   # an NHL name through NHL_ALIAS, as on the pass
         rows = novig_game(lad(memo[(lg, stat)], name)[1], c)   # his game on Novig must be this row's
-    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Kalshi's book and the sportsbooks
+    except (SystemExit, Exception) as e:  # noqa: BLE001  Novig unread: Kalshi's book
         print(f"Novig's book was not read for the refresh ({e})", file=sys.stderr)
         rows = {}
     nv = next((r for r in rows.get(stat, []) if r["line"] == L["line"]), None)
-    # Novig's book, Kalshi's, Polymarket's off its live feed where it is up, then the sportsbooks (scan.two_books)
+    # Novig's book, Kalshi's, Polymarket's off its live feed where it is up (scan.two_books)
     b = scan.two_books(nv, bid, offer, a.max_spread, a.kalshi_spread, size, who=(name, stat, L["line"]),
                        kname="kalshi", sport=lg.lower())
     if not b:
@@ -1516,8 +1517,8 @@ def both_books(c, i, L, m, bid, offer, a, memo):
 
 
 def reprice(c, a, read=None, memo=None):
-    """Re-read a row's NBA or NFL legs off Kalshi's own book and rebuild its
-    fair value at the same r (see requote). An NBA prop with no tight Kalshi
+    """Read a row's NBA, NFL or NHL legs again as a pass prices them (a prop: both_books; a game
+    line: line_books) and rebuild its fair value at the same r (see requote). An NBA prop with no tight Kalshi
     book is priced off Novig (novig_leg). None, or why it can't be done.
     `read`, a list, is given the place of each leg read off a book again
     (the others kept their fair value, held inside Kalshi's bid and ask);
@@ -1563,7 +1564,7 @@ def reprice(c, a, read=None, memo=None):
             continue
         if is_line(L):
             got = line_books(L, bid, offer, a, memo, L.get("yes", True), size=size)
-            if got:   # the pass's rule for a game line: Novig's book or Kalshi's, the tighter (line_books)
+            if got:   # the pass's rule for a game line: Novig's book and Kalshi's, by the one rule (line_books)
                 if read is not None:
                     read.append(i)
                 L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time())
@@ -1858,9 +1859,10 @@ def place(c, a, stake, min_x, min_ev):
 
 def requote(c, a):
     """One slip again (the page's refresh button; --requote): (the row with a
-    new Kalshi answer and EV, None), or (None, why). Every NBA or NFL leg is
-    re-read off Kalshi's own book (inside --kalshi-spread) and the fair value
-    rebuilt with the r that gave the row's joint; an NBA prop with no such book
+    new Kalshi answer and EV, None), or (None, why). Every NBA, NFL or NHL leg is
+    priced again as a pass prices it (reprice: Novig's book and Kalshi's own, inside
+    --kalshi-spread) and the fair value rebuilt with the r that gave the row's joint;
+    an NBA prop with no tight Kalshi book
     is priced off Novig as a pass would (novig_leg), and any other leg with none
     fails the refresh instead of keeping an old fair value. College legs keep
     theirs (priced off Novig; Kalshi's college books are too wide), and soccer legs theirs (Pinnacle's, as read on the pass)."""
@@ -2100,7 +2102,7 @@ def main():
         a.unit = 250.0   # every board, NHL too (Max, 12-4: "Make everything a $250 unit"; NHL was $500)
     if a.league == "nhl":
         import sharp
-        sharp.ON = False   # the sportsbooks' blend is NBA and NFL lines only (refresh and Bet too)
+        sharp.ON = False   # the sportsbooks' blend (off unless SHARP_BLEND=1) is NBA and NFL lines only (refresh and Bet too)
 
     def board_args(league):
         """The options as one board reads them: its own --per and --max where none was given."""
@@ -2235,8 +2237,8 @@ def main():
     if not a.dry:
         _signer()   # no key, or one that can't be read: say so before anything is fetched
     # A group (--league nbaall, nflall; Max, 11-27: do everything at the same time): every board of the tab
-    # in one pass, each board's slips cut at its own --max as on a pass of its own, then all of them asked
-    # player by player. Each event carries its board ("kalshinba3", ...) for server.js to file it under.
+    # in one pass, each board's slips built as on a pass of its own (no count since 12-8), then all of them
+    # ranked one way and asked (queue). Each event carries its board ("kalshinba3", ...) for server.js to file it under.
     def build_all():
         cands, d, boards = [], None, []
         for lg in group or (a.league,):

@@ -28,8 +28,8 @@ const ageCellHtml = (c, old, now) => `<div class="c cage${old ? " stale" : ""}"$
 // (p ln(1 + f(x - 1)) + (1 - p) ln(1 - f)), a unit 1% of the bankroll, f the stake's share of it. NaN where it can't be.
 const logGrowth = (p, x, qk, unit) => { const f = qk / 100;
   return x > 1 && p > 0 && p < 1 && f > 0 && f < 1 ? 100 * unit * (p * Math.log(1 + f * (x - 1)) + (1 - p) * Math.log(1 - f)) : NaN; };
-// A slip's legs the sportsbooks and the exchanges are over 3 points apart on (sharp.py: priced at the lower of the two),
-// named on the row in words (Max, 12-8: "Replace the warning triangle on a leg with its reason in text"). stat(L): the
+// A slip's legs the sportsbooks and the exchanges are over 3 points apart on (sharp.py: priced at the lower of the two;
+// only with SHARP_BLEND=1, off since 12-9: no leg carries their note without it), named on the row in words (Max, 12-8: "Replace the warning triangle on a leg with its reason in text"). stat(L): the
 // leg's short name ("REB").
 const booksApart = (legs, stat) => { const w = (legs || []).filter(L => L.sharp && L.sharp.warn);
   return w.length ? `<span class="wtag" title="The sportsbooks and the exchanges are over 3 points apart on ${w.length > 1 ? "these legs" : "this leg"}: priced at the lower of the two.">books disagree on ${esc([...new Set(w.map(stat))].join(", "))}</span>` : ""; };

@@ -7,8 +7,8 @@ scan.two_books and the refreshes.
 
 Why (Max, 12-5: "Should we average all 4 books for FV? Use depth and liquidity as well", then "I think we could
 just do Kalshi and Novig. Those are the 2 largest PMs", then "I guess add poly websocket"): a leg's fair value is
-Novig's book, Kalshi's and Polymarket's, each that is tight weighted by its depth over its width (scan.two_books),
-then the sportsbooks. A board that reads one exchange gets the other's book here, as of a second ago, with no
+Novig's book, Kalshi's and Polymarket's, each that is tight weighted by its depth over its width (scan.two_books).
+A board that reads one exchange gets the other's book here, as of a second ago, with no
 request. docs/live_books_plan.md has the files' format.
 
 Files, in novig.live_dir() (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir), <src> "kalshi"

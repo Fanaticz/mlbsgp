@@ -1,6 +1,7 @@
 // A leg's sportsbooks, as a scanner tab and the Compare tab show them (Max, 12-3: "add these FVs from books to the
 // compare tab"). The sportsbooks beside the exchanges (Hield Over 3.5 rebounds at +126 off Novig's book with the books
-// at +135): a leg's fair value is blended with the sportsbooks' two-way price on the same line (sharp.py), and the leg
+// at +135): with SHARP_BLEND=1 only (off since 12-9; Max: "Only FV we use pinny for is soccer"), a leg's fair value is
+// blended with the sportsbooks' two-way price on the same line (sharp.py), and the leg
 // carries what they posted (L.sharp: { ex, bk, bu, warn, books: { fd: [over, under], ... }, fv, nm }). Every book
 // Pikkit links ("pull all books lines via Pikkit instead of just fd and pinny. And just do average FV. Say which
 // books"): the books' FV is the average of each one's, vig out, and the leg shows which books as their logos
