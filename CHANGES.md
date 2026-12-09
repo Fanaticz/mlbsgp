@@ -1,5 +1,61 @@
 # Changes
 
+## 2026-12-09 session (cleanup 5: the Ladder boards are taken out)
+
+(Max, 12-9: "We don't use ladder board"; of the cleanup list items 5, 6 and 7: "Do 5 6 and 7 as well". This is item 5.)
+
+The two Ladder boards (`ladder`: NBA shooters' higher lines; `nflladder`: NFL yards lines above the main line) are
+gone, with everything only they used. No other board's slips, fair values or prices changed.
+
+Server (`server.js`):
+- `NV_BOARD_DEFS` has no `ladder` or `nflladder`. `NV_LADDERS` is gone, and each thing that hung on it: a Ladder pass's
+  Kalshi asks (`startNovigScan`'s `kalshi` argument, the `kalshi` and `kalshi_off` events, `B.kalshi`, `B.knote`),
+  `nvRequote`'s `kalshi` argument, the Ladder row's Kalshi Bet in `/api/nba/kalshi-bet` (`NV_LBET_AGE_MS`, the
+  `hold` row), the Ladder's turn in Fetch PM (`/api/nba/books-fetch`). `nvKGated` is ProphetX's boards alone.
+- A `ladder:` or `nflladder:` board in the saved boards file is not loaded. `?league=ladder` reads as the NBA board,
+  as any name that is not a board does.
+- Kept for old bets: `NV_OLD_BOARDS` (`ladder` is NBA, `nflladder` NFL), so My bets still prices a bet made on a
+  Ladder board again as the slip it is; `nvRowLegKey`'s `kalshi_legs`; `nvExportBoard` still files one player's one
+  stat at two lines under `ladder` / `nflladder` (the ledger's name for that shape, old bets and new).
+
+Pages:
+- `public/nba_scan.html`: the Ladder page (`?ladders=1`: `LPAGE`, `LADDER`, `adapt`, `kalBetter`, `kwhy`, `kalLine`,
+  `priceCell`, `lbetLine`, its buttons, `PAIR_OPTS`, its CSS). `NBA_OLD` sends a page last left on a Ladder tab to
+  NBA or NFL.
+- `public/index.html`: the hidden LADDER SCAN tab and its frame (`?sport=ladderscan` opens the first tab now).
+- Kept: the names "NBA Ladder" and "NFL Ladder" in `utils/boardnames.js`, `open_bets.html` and `bet_review.html`,
+  for bets already in the ledgers.
+
+Scanner (`.claude/skills/nba-sgp-fv/`):
+- `scan.py`: `--scope ladder`, `nfl_ladder_candidates`, `NFL_LADDER`, the NBA higher-line slips (tier 6, in
+  `candidates`), `LADDER_FIX`, `--ladder-r`, `--ladder-pts`, `--ladder-3s`, `--ladder-fair`, `--ladder-fix`,
+  `--no-ladder`; `--kalshi`, `--kalshi-ev`, `--kalshi-max`, `--kalshi-stake`, `kalshi_same`, `kalshi_look`,
+  `kalshi_set`, `KALSHI_LOOK`, `KALSHI_FIELDS` and the pass's Kalshi thread. `--scope` is `main` or `all`.
+- `scan_kalshi.py` `reprice`, `refused_row`: the `hold` row (a Ladder row bought on Kalshi) is gone.
+- `rules.py`: `ladder_gate`, `ladder_r`, `ladder_pts`, `ladder_3s`, `ladder_board_pts`, `ladder_board_3s`,
+  `ladder_fair_lo`, `ladder_fair_hi`.
+- `books.py`: the NFL yards read (`fd_game_nfl`, `_pair`, `FD_NFL_TABS`, `main_line`, `fair_ladder`); `load` is NBA.
+- `novigAlerts.js`: `ladder` and `nflladder` are out of `BOARD_NAME` and the default `ALERT_SPORTS`.
+
+**Left, and why.** FanDuel is still read. `scan.shifted` caps a moved leg at FanDuel's one-way price
+(`books.load`, `books.check`, `BOOKS`, `--no-books`), and the NBA board's 10+ / 10+ double-doubles and
+triple-doubles (`candidates`, `a.dd`) and `price_slips` build their legs with it. Taking the cap out would move
+those fair values, so it stays. `price.py --books` reads `books.py` too. `shifted`'s leg no longer carries the
+`books` words ("FD +600"), which nothing read. `nfl_shift.py` is now used by `sharp.py` alone. A shifted leg on the
+other books (`shift_leg`, `L["from"]`, `model`) is untouched. `novig.ladder` and `scan.nhl_ladder` are a player's
+list of lines, used by every board: untouched.
+
+**Checked**: `builders_snapshot_check.py` with the two Ladder runs taken out of its list: the other 45 runs,
+5,499 slips, as the golden file had them, before any rewrite; then the two runs' 15 slips were taken out of the
+golden file (17 lines). `scanner_main_check.py` (its `novig:ladder --kalshi` case removed), `rules_check.py` (the
+`ladder` scope and rules removed), `leg_refresh_e2e.js` (its Ladder row replaced by the wide-book row it sat
+beside), `novig_alerts_check.js` (the two board names). Every `*_check.py`, `*_check.js` and `*_e2e.js` in
+`scripts/` and `nba_builds.py --check` were run: PASS. `tab_line_cards_check.js` (Chromium) caught a call to the
+removed `adapt` on the first run; fixed. The server was booted on a data folder holding saved `ladder:0` and
+`nflladder:0` boards: it came up, did not load them, and `?league=ladder` answered as NBA.
+**Not checked**: a live pass, and the pages by eye in a browser beyond the Chromium check. A real ledger with an old
+Ladder bet on My bets. On the branch, not `main`.
+
 ## 2026-12-09 session (cleanup 7: the scanners stop writing a leg's `books` text)
 
 (Max, 12-9, of the cleanup list items 5, 6 and 7: "Do 5 6 and 7 as well". This is item 7.)

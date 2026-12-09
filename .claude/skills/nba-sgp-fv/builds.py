@@ -160,7 +160,7 @@ def shift_leg(stat, kal, nv_rows, a, p, main, near):
     (Max, 11-29: always go up and don't adjust or scale, a shift is hard to get
     right): 6+ points is no likelier than 5+, so the leg is never priced
     longer than that book says. Until 11-29 the main line was shifted to the
-    milestone with the Ladder's model (price.leg_prob), up or down. A
+    milestone with the shifted-leg model (price.leg_prob), up or down. A
     milestone with no tight Novig line above it has no leg. The value is then
     held inside both exchanges' own bid and ask on the milestone itself,
     however wide those are (Kalshi's only with size on them, or where Novig

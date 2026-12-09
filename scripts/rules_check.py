@@ -42,8 +42,8 @@ SGP = os.path.join(HERE, "..", ".claude", "skills", "nba-ast-pts-sgp")
 # The rule options a builder reads (when its scanner's namespace has them)
 KEYS = ("lo", "hi", "leg_min", "min_r", "line_r", "max_fair", "pts_floor", "pts_floor_line", "dd_min", "dd_leg", "tri_pts", "tri_r", "stock_r",
         "stock_leg", "pr_r", "pr_leg", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_game_r", "nhl_two",
-        "nhl_max_fair", "per", "max_spread", "kalshi_spread", "px_spread", "tri", "tri_min_ev", "ladder_r", "star_pts", "alt_spread",
-        "alt_gate", "gate", "ladder_fair", "ladder_pts", "ladder_3s")
+        "nhl_max_fair", "per", "max_spread", "kalshi_spread", "px_spread", "tri", "tri_min_ev", "star_pts", "alt_spread",
+        "alt_gate", "gate")
 
 # The rule options each builder is handed, by name below: the values before rules.py (12-8), with Max's decisions of
 # 12-8 applied (DECIDED says which). Each set is the one before it with what differs.
@@ -58,8 +58,8 @@ PX_ = {'hi': 0.85, 'leg_min': 0.3, 'line_r': 0.3, 'lo': 0.15, 'max_fair': 0.0, '
 NV_ = {'dd_leg': 0.25, 'line_r': 0.3, 'mate_r': 0.2, 'max_fair': 0.0, 'min_r': 0.25, 'nhl_game_r': 0.0, 'pr_leg': 0.3, 'pr_r': 0.25,
        'pts_floor': 0.3, 'pts_floor_line': 10, 'stock_leg': 0.3, 'stock_r': 0.15, 'mate_games': 15, 'line_share': 0.5,
        'nhl_own': 0.25, 'nhl_two': 0.25, 'nhl_max_fair': 1000.0,
-       'per': 0, 'max_spread': 0.04, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'ladder_r': 0.7, 'star_pts': 26.5,
-       'alt_gate': -8.0, 'gate': 0.0, 'ladder_fair': None, 'ladder_pts': 10, 'ladder_3s': 2}
+       'per': 0, 'max_spread': 0.04, 'alt_spread': 0.08, 'tri': 12, 'tri_min_ev': -6.0, 'star_pts': 26.5,
+       'alt_gate': -8.0, 'gate': 0.0}
 PX_NFL = {'hi': 0.85, 'line_r': 0.3, 'lo': 0.15, 'min_r': 0.25, 'per': 0, 'max_spread': 0.04, 'kalshi_spread': 0.05}
 ARGS = {
     'K_OTHER': K_,
@@ -91,12 +91,11 @@ ARGS = {
     'NV_NHL': NV_,
 }
 # What differs on a Novig board by its --kind or --scope, as scan.main set it before the 12-8 move (applied in this
-# order, each on top of the set above): main scope asks no three legs; the Ladder boards' gate, band and lines; the
+# order, each on top of the set above): main scope asks no three legs (the Ladder boards' gate, band and lines went 12-9); the
 # NBA builds scan (nba/all/main) asks everyone, three legs too, Three of his own from tri_pts. (Steals + Blocks two a
 # player and the NHL Lines board four until 12-8: no count on any board since, DECIDED 11.)
 NV_BOARD = (
     ("*/*/main", {"tri": 0}),
-    ("*/*/ladder", {"tri": 0, "gate": -10.0, "ladder_fair": [500.0, 800.0], "ladder_pts": 15, "ladder_3s": 3}),
     ("nba/all/main", {"tri": 12, "gate": -100.0, "star_pts": 19.5}),
 )
 # What Max decided on 12-8, and where it shows above (the values before were the ones in each set less these)
@@ -197,15 +196,15 @@ FROZEN = {
             'soccer/stacks/all soccer/stacks/main'
             ).split(),
         'NV_NBA': (
-            'nba/all/all nba/all/ladder nba/all/main nba/games/all nba/games/ladder nba/games/main nba/lines/all '
-            'nba/lines/ladder nba/lines/main nba/mates/all nba/mates/ladder nba/mates/main nba/props/all nba/props/ladder '
-            'nba/props/main nba/stacks/all nba/stacks/ladder nba/stacks/main nba/stocks/all nba/stocks/main'
+            'nba/all/all nba/all/main nba/games/all nba/games/main nba/lines/all '
+            'nba/lines/main nba/mates/all nba/mates/main nba/props/all '
+            'nba/props/main nba/stacks/all nba/stacks/main nba/stocks/all nba/stocks/main'
             ).split(),
         'NV_TEAM': 'nba/team/all nba/team/main'.split(),
         'NV_NFL': (
-            'nfl/all/all nfl/all/ladder nfl/all/main nfl/games/all nfl/games/ladder nfl/games/main nfl/lines/all '
-            'nfl/lines/ladder nfl/lines/main nfl/mates/all nfl/mates/ladder nfl/mates/main nfl/props/all nfl/props/ladder '
-            'nfl/props/main nfl/stacks/all nfl/stacks/ladder nfl/stacks/main nfl/tri/all nfl/tri/main'
+            'nfl/all/all nfl/all/main nfl/games/all nfl/games/main nfl/lines/all '
+            'nfl/lines/main nfl/mates/all nfl/mates/main nfl/props/all '
+            'nfl/props/main nfl/stacks/all nfl/stacks/main nfl/tri/all nfl/tri/main'
             ).split(),
         'NV_NHL': (
             'nhl/all/all nhl/all/main nhl/games/all nhl/games/main nhl/lines/all nhl/lines/main nhl/mates/all '
@@ -284,7 +283,7 @@ def child(book, extra):
         scan.scan = rec("scan.scan", lambda: [])
         for lg in ("nba", "nfl", "nhl", "soccer", "cfb", "cbb"):
             for kind in ("all", "props", "stacks", "lines", "tri", "mates", "team", "stocks", "games"):
-                for scope in ("main", "ladder", "all"):
+                for scope in ("main", "all"):
                     g = run(scan, ["--league", lg, "--kind", kind, "--scope", scope])
                     if g:
                         res[f"{lg}/{kind}/{scope}"] = g

@@ -392,25 +392,8 @@ while the wider scans ran. Everything below about higher lines, other pairs,
 double- and triple-doubles and three legs needs `--scope all`, which Max has
 asked not to run on his board; use it only if he asks.
 
-`--scope ladder` (the **Ladder Scan** tab, its own page since 11-27: `nba_scan.html?ladders=1`; with
-`--kalshi` each slip Novig prices is also asked of Kalshi as the same combo, where
-Kalshi lists every leg on the same line, and the row carries `kalshi_x`) is the one wider scan Max runs
-(asked for 11-11): only shooters with PTS·3PM r at least 0.70 (43 on the
-11-11 slate). The main-line slips are not asked or shown here (the NBA tab
-has them; showing both was all overlap), so there is no gate: every higher
-points line Novig lists to main + 15 with threes
-at main to + 3, one-way lines included (`--ladder-pts`, `--ladder-3s`). Those
-legs are shifted from the main line and capped by Novig's ask and by
-FanDuel's one-way price (Method). Ungated pass of 11-11 (518 quotes, 10
-minutes): 81 ladder slips at +10% or better, 31 on the 11 players whose main
-line was above fair, 46 on the 21 at -10% to 0%, 4 on the 10 under -10%;
-hence the -10% gate. The big ones are far lines (25+ points with 4+ to 6+
-threes at 20x to 50x), which Novig prices close to unrelated legs.
-Max (11-11) doesn't trust fairs that long: the scope now asks only ladder
-slips whose fair is +500 to +800 (`--ladder-fair 500 800`; `0 0` asks every
-slip). In that band the 11-11 pass had 61 slips, 8 above fair and 3 at +10%
-or better (Pritchard 25+ / 3+ at 11.31x against +640, Curry 27+ / 7+ and
-26+ / 7+); most of the +10% slips were at +1200 and longer.
+The Ladder boards (`--scope ladder`, the **Ladder Scan** tab, `--kalshi` on a Novig pass) were taken out 12-9
+(Max: "We don't use ladder board"). There is no higher-lines scan now.
 
 **Passing TDs at 3+** (11-15): the role r's with passing TDs are fitted at
 2+ and again at 3+ (`at` 1.5 / 2.5 in `nfl_stack_correlations.json`), and
@@ -446,12 +429,9 @@ Rodgers 2+ pass TDs + Bernard TD + Over 49.5 went from +559 to +606.
 **Fair-value cap, NFL only** (Max, 11-15: keep the NFL FVs we scan under
 +600): on the NFL boards a slip whose fair value is longer than +600 is not
 asked (`--max-fair`, 600 for `--league nfl`, no cap elsewhere; `0` = no
-cap). The NFL ladder's +500 to +800 band is therefore +500 to +600; the NBA
-ladder keeps +500 to +800. On the 11-15 slate the cap took the NFL board
-from 1,827 slips to 1,438 and the NFL ladder from 420 to 173.
+cap). On the 11-15 slate the cap took the NFL board from 1,827 slips to 1,438.
 
-**Star three-leg slips** (Max, 11-12) ride on every NBA pass except the
-ladder: for `STARS` in scan.py (Doncic, Curry, Wembanyama, Gilgeous-Alexander,
+**Star three-leg slips** (Max, 11-12) ride on every NBA pass: for `STARS` in scan.py (Doncic, Curry, Wembanyama, Gilgeous-Alexander,
 Jerome, Tatum, Jokic) and anyone whose points main line is `--star-pts`
 (26.5) or higher, every three of points, rebounds, assists and threes, all
 Overs at main lines: four slips a player, 32 quotes on the 11-11 slate. Not
@@ -470,48 +450,20 @@ Over rows (-6% EV or better) with each other stat's main-line Over added
 marked ~, rough). About one quote a second. Under + Under is never asked:
 Novig rejects it for one player. A row is a lead: quotes move a few percent
 between asks, so reprice the slip (and check sharp odds) before a bet.
-Higher lines ("the ladder", rows marked *): for shooters with r at least
-0.70 the scan also asks every higher points line Novig lists (to main + 10)
-with threes at main, +1 and +2. Those fairs are modelled: legs shifted from
-the main line as `from` does, then the usual copula joint. Checked against
-other books 11-10 on McCain: 14+ PTS / 3+ 3PM plain model +218 vs Fanatics
-+195; 15+ / 3+ plain model +226 vs Fanatics +210, FD +207, DK +206, so the
-model sits about 6% longer than the books, as a fair value should.
-(Those were priced before 11-11, when shifted legs got the fatter upper
-tail described under Method; ladder fairs are shorter since.)
-`--ladder-fix` scales the joint by a game-log tail correction (`LADDER_FIX`,
-x1.00 to x1.28) measured on the old shift; leave it off, the legs carry the
-tail now.
 The main-line Points + Threes quotes go first and gate the rest (`--gate`,
 0%): a player whose best one isn't above fair gets nothing else asked, no
-ladder, other pairs, double-doubles or three-leg slips, to keep the number
+other pairs, double-doubles or three-leg slips, to keep the number
 of auctions down. Players with no Points + Threes price are not gated. A shifted leg is capped at Novig's own ask on that line (a seller there means
-the true chance is lower). Still model fairs: confirm a ladder play against other books' SGP price or
+the true chance is lower). Still model fairs: confirm a play with a shifted leg against other books' SGP price or
 Vulture before sizing.
 
 Triple-doubles (10+ REB · 10+ AST with points at the lowest line from 10+
 and the next two up) are asked for players whose rebounds and assists main
 lines are both 5.5+. Rebounds + Assists at main lines is not asked.
 Build-your-own double-doubles (10+ with 10+ on points, rebounds, assists;
-`--no-dd` skips them) ride at the end of the NBA pass, modelled like the
-ladder. First test 11-10: 2 of 34 above fair, and Novig prices them in line
+`--no-dd` skips them) ride at the end of the NBA pass, each leg shifted from
+its main line and capped at FanDuel's one-way price (`scan.shifted`, `books.py`). First test 11-10: 2 of 34 above fair, and Novig prices them in line
 with its own DOUBLE_DOUBLE market, so expect little.
-
-`--league nfl --scope ladder` (the page's **NFL Ladder** tab, 11-11): each
-player's yards lines above his main line (receiving, rushing, passing;
-one-way lines included) with anytime TD, receptions or passing TDs at its own
-main line, kept to slips with a fair of +500 to +800 (about 195 on a
-Wednesday board, 3 to 4 minutes). The yards leg is Novig's own book where
-that line is tight, else shifted from the main line by `nfl_shift.py`: a
-gamma through the main line at the spread DK's and FanDuel's own ladders
-imply (CV 1.07 at an 8-yard receiving line down to 0.52 at 85; rushing 0.93
-to 0.46; passing about 0.3), with 15% of the normal above the line. The main
-line is Novig's when it has a tight one within 15 points of even money, else
-DK's or FanDuel's two-way line (`books.py`, which also caps the leg at both
-books' one-way price). Game logs: the normal gave 60-71% of the real hit
-rate at twice the main line, the gamma 95-126%. Not gated, and r is the
-player's shrunk copula r, fitted at median lines. No real pass had been run
-when this was written: check the first plays against another book.
 
 `--kind team` (NBA) is the NBA Team board: a player's main-line Over with
 his game's spread on the side that goes with it (and his Under with the

@@ -4,6 +4,9 @@
   python3 books.py "Payton Pritchard"          # FanDuel's ladder for him
   python3 books.py "Payton Pritchard" pts 24.5 # one line: prices and the ceiling
 
+(Used for a moved NBA leg on the 10+ / 10+ double-doubles and by price.py --books. The Ladder boards, which
+read it most, were taken out 12-9.)
+
 Both books post every milestone ("25+ Points") as a one-way Over. The true
 chance sits under a one-way price by the book's margin, so the price with the
 least margin that book charges taken out is a ceiling on the leg, and with its
@@ -36,11 +39,6 @@ import novig  # noqa: E402  norm, american
 FD = "https://sbapi.nj.sportsbook.fanduel.com/api"
 FD_KEY = os.environ.get("FD_API_KEY", "FhMFpcPWXMeyZxOx")  # the public site's own key
 FD_TABS = {"player-points": "pts", "player-rebounds": "reb", "player-assists": "ast", "player-threes": "tpm"}
-# NFL yards (11-11): both books post 10-yard milestones as one-way Overs and a
-# two-way main line. The main line is kept too ("main:yds": [line, P(over)]),
-# for players Novig has no tight main line on (most of them before Saturday).
-FD_NFL_TABS = {"receiving-props": ("RECEIVING_YARDS", "yds"), "rushing-props": ("RUSHING_YARDS", "ryds"),
-               "passing-props": ("PASSING_YARDS", "pyds")}
 NFL_DAYS = 6.5   # this week's games only
 TTL = 240
 CACHE = os.path.join(tempfile.gettempdir(), "nba_sgp_books.json")
@@ -73,48 +71,6 @@ def fd_events(league="nba"):
     soon = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() + NFL_DAYS * 86400))
     return [(str(e["eventId"]), e["name"]) for e in ev["attachments"]["events"].values()
             if " @ " in e["name"] and "(" not in e["name"] and (league == "nba" or e.get("openDate", "") <= soon)]
-
-
-def _pair(d, stat, line, side, q):
-    """Collect a two-way main line; once both sides are in, store its devig."""
-    m = d.setdefault("_m:" + stat, {})
-    m[side] = (line, q)
-    if "over" in m and "under" in m and m["over"][0] == m["under"][0]:
-        d["main:" + stat] = [m["over"][0], m["over"][1] / (m["over"][1] + m["under"][1]), m["over"][1] + m["under"][1] - 1]
-
-
-def fd_game_nfl(event_id):
-    out = {}
-    for tab, (word, stat) in FD_NFL_TABS.items():
-        try:
-            markets = _fd_get(f"event-page?_ak={FD_KEY}&eventId={event_id}&tab={tab}")["attachments"].get("markets", {})
-        except Exception:
-            continue
-        for m in markets.values():
-            mt = m["marketType"]
-            alt = re.fullmatch(rf"PLAYER_[A-Z]+_ALT_{word}(_[A-Z]+)?", mt)
-            main = re.fullmatch(rf"PLAYER_[A-Z]+_{word}(_[A-Z]+)?", mt)
-            if m.get("marketStatus") != "OPEN" or not (alt or main):
-                continue
-            for rn in m["runners"]:
-                try:
-                    q = implied(rn["winRunnerOdds"]["americanDisplayOdds"]["americanOdds"])
-                except (KeyError, TypeError):
-                    continue
-                if rn.get("runnerStatus") != "ACTIVE":
-                    continue
-                if alt:
-                    mm = re.fullmatch(r"(.+) (\d+)\+ Yards", rn["runnerName"])
-                    if mm:
-                        d = out.setdefault(novig.norm(mm.group(1)), {}).setdefault(stat, {})
-                        line = str(int(mm.group(2)) - 0.5)
-                        d[line] = min(q, d.get(line, 1.0))
-                else:
-                    name, _, side = rn["runnerName"].rpartition(" ")
-                    if side.lower() in ("over", "under") and rn.get("handicap"):
-                        _pair(out.setdefault(novig.norm(name), {}), stat, float(rn["handicap"]), side.lower(), q)
-        time.sleep(0.2)
-    return out
 
 
 def fd_game(event_id):
@@ -161,14 +117,14 @@ def _cache():
         return {}
 
 
-def load(team=None, league="nba"):
-    """{book: {player key: {stat: {line: implied}}}} for the game `team` (his
+def load(team=None):
+    """{book: {player key: {stat: {line: implied}}}} for the NBA game `team` (his
     team's full name) plays in, or for every game. A book that fails is left
-    out. FanDuel only, for both leagues (Max, 11-27: DraftKings refused every pull from the server with 403;
-    its code was taken out 12-8). NFL also carries each
-    two-way main line as "main:<stat>": [line, P(over), hold]."""
+    out. FanDuel only (Max, 11-27: DraftKings refused every pull from the server with 403;
+    its code was taken out 12-8). The NFL's yards lines were read here for the NFL Ladder board until 12-9."""
+    league = "nba"
     c, now, out, dirty = _cache(), time.time(), {}, False
-    games = {"fd": fd_game if league == "nba" else fd_game_nfl}
+    games = {"fd": fd_game}
     for book, events in (("fd", fd_events),):
         game = games[book]
         try:
@@ -196,33 +152,6 @@ def load(team=None, league="nba"):
         except OSError:
             pass
     return out
-
-
-def main_line(ladders, player, stat):
-    """(line, P(over), 'FD 54.5') from a book's two-way main line: the book
-    with the lower hold, or None."""
-    key, best = novig.norm(player), None
-    for book in ("fd",):
-        m = ladders.get(book, {}).get(key, {}).get("main:" + stat)
-        if m and abs(m[1] - 0.5) <= 0.15 and (best is None or m[2] < best[0][2]):
-            best = (m, book)
-    return (best[0][0], best[0][1], f"{NAME[best[1]]} {best[0][0]:g}") if best else None
-
-
-def fair_ladder(ladders, player, stat):
-    """(line, P(over), [(line, fair P(over))]) from the book with the lower
-    hold: its two-way main line and its one-way ladder with the usual margin
-    taken out, for fitting that player's own spread. None without a main."""
-    key, best = novig.norm(player), None
-    for book in ("fd",):
-        d = ladders.get(book, {}).get(key, {})
-        m = d.get("main:" + stat)
-        if m and abs(m[1] - 0.5) <= 0.15 and (best is None or m[2] < best[0][2]):
-            best = (m, book, d.get(stat, {}))
-    if not best:
-        return None
-    m, book, lad = best
-    return m[0], m[1], [(float(ln), q / margins(book, q)[0]) for ln, q in lad.items() if q >= 0.012]
 
 
 def margins(book, q):

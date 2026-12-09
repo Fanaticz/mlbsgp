@@ -50,7 +50,7 @@ H = 3600 * 1000
 RUNS = [("kalshi", b) for b in ("nba", "nba3", "nbatri", "nbaline", "nbagame", "nbastk", "nfl", "nflline", "nfltri", "nflq1")] + \
        [("polymarket", b) for b in ("nba", "nba3", "nbatri", "nbaline", "nbagame", "nbastk", "nfl", "nflline", "nfltri", "nflq1")] + \
        [("prophetx", b) for b in ("nba", "nfl")] + \
-       [("novig", b) for b in ("nba", "ladder", "nbateam", "nbastk", "nfl", "nflladder", "nhl", "nhllines", "cbb", "cfb", "soccer")] + \
+       [("novig", b) for b in ("nba", "nbateam", "nbastk", "nfl", "nhl", "nhllines", "cbb", "cfb", "soccer")] + \
        [("kalshi", b) for b in ("nhl", "cbb", "cfb", "soccer", "nbaall", "nflall")] + \
        [("polymarket", b) for b in ("cbb", "cfb", "nbaall", "nflall")] + \
        [("prophetx", b) for b in ("nhl", "cfb", "cbb", "soccer")]
@@ -1036,7 +1036,7 @@ def stubs(books):
     pinnacle.board = pin_soccer
     nhl_tonight.fetch_html = nhl_page   # Daily Faceoff's lines tonight, made up (NHL_TONIGHT)
     import books as fd
-    fd.load = lambda team=None, league="nba": {}   # FanDuel's ladders (Novig's moved NBA and NFL legs): it lists nothing
+    fd.load = lambda team=None: {}   # FanDuel's lines (Novig's moved NBA legs): it lists nothing
     kal = {}
     nv = []
     for b in books:
@@ -1113,8 +1113,8 @@ def rnd(x):
 
 # Novig's boards: server.js's arguments to scan.py for each (nvScanArgs, the NV_BOARD_DEFS rows with no script of
 # their own, and 'nba', the default)
-NOVIG = {"nba": ["--league", "nba"], "ladder": ["--league", "nba", "--scope", "ladder"], "nbateam": ["--league", "nba", "--kind", "team"],
-         "nbastk": ["--league", "nba", "--kind", "stocks"], "nfl": ["--league", "nfl"], "nflladder": ["--league", "nfl", "--scope", "ladder"],
+NOVIG = {"nba": ["--league", "nba"], "nbateam": ["--league", "nba", "--kind", "team"],
+         "nbastk": ["--league", "nba", "--kind", "stocks"], "nfl": ["--league", "nfl"],
          "nhl": ["--league", "nhl"], "nhllines": ["--league", "nhl", "--kind", "lines"], "cbb": ["--league", "cbb"],
          "cfb": ["--league", "cfb"], "soccer": ["--league", "soccer"]}
 # What scan.finish adds to a slip once Novig has quoted it: left out of the snapshot (the quote here is a stand-in)

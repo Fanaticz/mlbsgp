@@ -28,7 +28,7 @@ weekly combos (12-2). The same idea has a different name, a different rule and a
 | Game lines (TT / total / spread / ML) | inside **NBA Team** | **Game lines** (12-4) | **Game lines** (12-4) | inside **ProphetX NBA** (12-4) |
 | Best player + spread | inside **NBA Team** (any player at r ≥ 0.42: 2 slips tonight) | **Lines**, any player, removed 12-2 | none | none |
 | Best players + total | not asked (team line "over" is off by default) | inside **Lines**, removed 12-2 | none | none |
-| Higher lines | **Ladder** (its own tab) | none | none | none |
+| Higher lines | **Ladder** (its own tab; taken out 12-9) | none | none | none |
 
 What that causes:
 - **A play shows on one book and not the next.** The game-line SGP from SAS @ DAL (12-4) was never built on Novig's

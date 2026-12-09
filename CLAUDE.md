@@ -17,7 +17,8 @@ Fair value is the same idea everywhere:
   college basketball's and football's lines). The pages show which books priced each leg (`fvb`, `server.js nvLegBooks`; `node scripts/fv_books_check.js`). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
   (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
   Two things still read a book outside that rule: tennis is a score model fitted to Pinnacle's lines, and FanDuel's
-  one-way price caps a shifted leg on Novig's Ladder boards and 10+/10+ double-doubles (`scan.shifted`, `books.py`).
+  one-way price caps a shifted leg on Novig's 10+/10+ double-doubles (`scan.shifted`, `books.py`). The Ladder boards
+  were taken out 12-9 (Max: "We don't use ladder board"); an old bet's board name (`ladder`, `nflladder`) stays in the ledgers.
 - a correlation r comes from game logs. It is shrunk toward a league or role prior.
 - the legs are joined with a Gaussian copula.
 - EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly with **$250 units** on every board.

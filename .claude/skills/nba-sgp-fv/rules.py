@@ -145,14 +145,6 @@ RULES = {
         "tri_min_ev": -6.0,  # Novig: only two-leg rows at this EV% or better are extended
         "gate": 0.0,         # Novig NBA: a player's other combos are asked only where his best main-line Points + Threes EV%
                              # is above this (the builds scan asks everyone)
-        "ladder_gate": -10.0,   # the same on the Ladder boards (11-11: players at -10% to 0% held 46 of 81 ladder slips at +10%)
-        "ladder_r": 0.70,    # Novig NBA: the smallest Points + Threes r for the higher lines
-        "ladder_pts": 10,    # Novig: highest points line above main on the higher-line combos (--scope all)
-        "ladder_3s": 2,      # and highest threes line above main
-        "ladder_board_pts": 15,   # the same on the Ladder boards (--scope ladder)
-        "ladder_board_3s": 3,
-        "ladder_fair_lo": 500.0,  # the Ladder boards: a slip's fair value inside this American band (Max, 11-11: "around +500 to +800")
-        "ladder_fair_hi": 800.0,
         # College football and basketball, soccer (scan.cfb_candidates and soccer_candidates, which every book's CFB,
         # CBB and soccer boards run)
         "alt_lo": 0.25,      # Novig CBB and soccer: a leg moved a line keeps a fair chance of alt_lo to alt_hi (scan.ALT_P)
@@ -212,11 +204,9 @@ OVERRIDES = [
 SHOWN = {
     "nba": ("game_r", "leg_min", "hi", "stock_leg", "pr_leg", "dd_min", "min_r", "line_r", "pr_r", "stock_r", "tri_pts", "tri_r",
             "max_fair", "pts_floor", "pts_floor_line", "too_good", "max_spread", "book_spread", "alt_spread", "per", "game_per_leg",
-            "dog_min", "mate_pts", "line_minutes", "line_zero_r", "near_even", "game_near", "pair_cut", "threes_forced", "tri_need_pts", "dd_other", "star_pts", "tri", "tri_min_ev", "gate", "ladder_gate",
-            "ladder_r", "ladder_pts", "ladder_3s", "ladder_board_pts", "ladder_board_3s", "ladder_fair_lo", "ladder_fair_hi"),
+            "dog_min", "mate_pts", "line_minutes", "line_zero_r", "near_even", "game_near", "pair_cut", "threes_forced", "tri_need_pts", "dd_other", "star_pts", "tri", "tri_min_ev", "gate"),
     "nfl": ("lo", "hi", "min_r", "versus_r", "int_r", "line_r", "game_r", "max_fair", "too_good", "max_spread", "book_spread",
-            "per", "tri_per", "tri_forced", "q1_per", "q1_lo", "q1_hi", "q1_max_r", "tri", "tri_min_ev", "ladder_gate", "ladder_fair_lo",
-            "ladder_fair_hi"),
+            "per", "tri_per", "tri_forced", "q1_per", "q1_lo", "q1_hi", "q1_max_r", "tri", "tri_min_ev"),
     "nhl": ("lo", "hi", "min_r", "line_r", "line_each_kind", "mate_r", "nhl_own", "mate_games", "line_share", "per_pair", "nhl_two",
             "game_r", "nhl_max_fair", "too_good", "max_spread", "book_spread", "per", "nhl_game_per"),
     "cbb": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "alt_gate"),
@@ -224,12 +214,10 @@ SHOWN = {
     "soccer": ("game_r", "too_good", "max_spread", "alt_lo", "alt_hi", "soccer_dog_min", "soccer_spread", "soccer_off_book"),
 }
 
-# Rules only Novig's scanner has (its Ladder boards, its gates and three-leg extension): the other books have no code for
+# Rules only Novig's scanner has (its gates and three-leg extension): the other books have no code for
 # them. (sport, rule)
-NOVIG_ONLY = (("nba", "alt_spread"), ("nba", "star_pts"), ("nba", "tri"), ("nba", "tri_min_ev"), ("nba", "gate"), ("nba", "ladder_gate"),
-              ("nba", "ladder_r"), ("nba", "ladder_pts"), ("nba", "ladder_3s"), ("nba", "ladder_board_pts"), ("nba", "ladder_board_3s"),
-              ("nba", "ladder_fair_lo"), ("nba", "ladder_fair_hi"), ("nfl", "tri"), ("nfl", "tri_min_ev"), ("nfl", "ladder_gate"),
-              ("nfl", "ladder_fair_lo"), ("nfl", "ladder_fair_hi"), ("cbb", "alt_gate"), ("cbb", "alt_lo"), ("cbb", "alt_hi"),
+NOVIG_ONLY = (("nba", "alt_spread"), ("nba", "star_pts"), ("nba", "tri"), ("nba", "tri_min_ev"), ("nba", "gate"),
+              ("nfl", "tri"), ("nfl", "tri_min_ev"), ("cbb", "alt_gate"), ("cbb", "alt_lo"), ("cbb", "alt_hi"),
               ("soccer", "alt_lo"), ("soccer", "alt_hi"))
 
 ABSENT = [

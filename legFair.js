@@ -294,7 +294,7 @@ function reprice(sport, row, idx, opt) {
   const at = x => { const b = x - 1; return b > 0 ? { ev: p * x - 1, qk: Math.max(0, (p * b - (1 - p)) / b) * KELLY * 100 } : null; };
   const own = row.slip_x > 1 ? at(Number(row.slip_x)) : null;
   if (own) Object.assign(out, own, { wager: own.qk * unit });
-  // the other books' prices kept on the row (a Ladder row's kalshi_x, a Kalshi row's novig_x, ...)
+  // the other books' prices kept on the row (a Polymarket row's kalshi_x, a Kalshi row's novig_x, ...)
   for (const b of ['novig', 'kalshi', 'polymarket', 'poly', 'prophetx', 'px']) {
     const x = Number(row[b + '_x']), e = x > 1 ? at(x) : null;
     if (!e) continue;

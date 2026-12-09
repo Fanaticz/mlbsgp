@@ -21,7 +21,7 @@
 //                         passes, and the server offers it rows only while Auto-scan is on.
 //   ALERTS_DRY_RUN        1 to print would-be alerts to the log and post nothing.
 //   ALERT_SPORTS          boards that may alert: every Novig tab on the page
-//                         (nba,ladder,nbateam,nfl,nflladder,soccer,cfb,cbb)
+//                         (nba,nbateam,nfl,soccer,cfb,cbb)
 //   ALERT_MIN_EV          EV% a slip needs: 10
 //   ALERT_MIN_EV_PTS3     EV% for NBA main-line Points + Threes: 5
 //   ALERT_ONE_PER_TYPE    boards that get one message a game for each type of slip
@@ -55,7 +55,7 @@ const num = (v, d) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
 const on = v => /^(1|true|yes|on)$/i.test(String(v || '').trim());
 const list = (v, d) => (String(v || '').trim() ? String(v).split(',').map(s => s.trim().toLowerCase()).filter(Boolean) : d);
 
-const BOARD_NAME = { nba: 'NBA', ladder: 'NBA Ladder', nbateam: 'NBA Team', nfl: 'NFL', nflladder: 'NFL Ladder',
+const BOARD_NAME = { nba: 'NBA', nbateam: 'NBA Team', nfl: 'NFL',
                      nhl: 'NHL', nhllines: 'NHL Lines', soccer: 'Soccer', cfb: 'CFB', cbb: 'CBB' };
 
 // A time zone Intl knows, else the East's (a US game's date is the same there as where it is played).
@@ -64,7 +64,7 @@ function zone(v) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch (_) { return 'America/New_York'; }
 }
 function settings(env) {
-  const sports = list(env.ALERT_SPORTS, ['nba', 'ladder', 'nbateam', 'nfl', 'nflladder', 'soccer', 'cfb', 'cbb']).filter(b => BOARD_NAME[b]);
+  const sports = list(env.ALERT_SPORTS, ['nba', 'nbateam', 'nfl', 'soccer', 'cfb', 'cbb']).filter(b => BOARD_NAME[b]);
   return {
     webhook: String(env.DISCORD_WEBHOOK_URL || '').trim(),
     enabled: on(env.ALERTS_ENABLED),
@@ -312,7 +312,7 @@ const TEAM_BY = Object.fromEntries(Object.entries(TEAM_FULL).map(([lg, t]) =>
 function teamFull(board, row, t) {
   const names = (row && row.team_names) || {}, k = String(t || '').trim();
   if (names[k]) return names[k];
-  const lg = (/nba|nbateam|ladder$/.test(board) && !/nfl/.test(board)) ? 'nba' : /nfl/.test(board) ? 'nfl' : /nhl/.test(board) ? 'nhl' : '';
+  const lg = (/nba/.test(board) && !/nfl/.test(board)) ? 'nba' : /nfl/.test(board) ? 'nfl' : /nhl/.test(board) ? 'nhl' : '';
   return (TEAM_BY[lg] || {})[k.toUpperCase()] || t;
 }
 function teamNames(board, game, names) {

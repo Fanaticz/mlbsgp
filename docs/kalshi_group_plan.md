@@ -99,7 +99,7 @@ their Polymarket key, or removes the owner's Polymarket key when they have none.
 | Call                                            | Key used                                          |
 |-------------------------------------------------|---------------------------------------------------|
 | Group tab pass (Fetch, Auto-scan)               | every pooled key, the games split between them    |
-| Single Kalshi board, Ladder with Kalshi asks    | the pooled key with the most left                 |
+| Single Kalshi board (the Ladder's asks: gone 12-9) | the pooled key with the most left                 |
 | ↻ on a row, Fetch all 4 books, rescan, Pikkit ↻ | pooled: most left, per book (`nvPriceEnv`)        |
 | Bet on Kalshi, Bet on Polymarket                | caller's                                          |
 | Positions, API tier                             | caller's                                          |

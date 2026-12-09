@@ -134,7 +134,7 @@ def script_leagues(skill):
 def cases(skill):
     """Every case: {name, book, args, env, passes, box, shard, first}. The server's boards first, then each script's
     --league values no server board starts, then the server's other ways of starting a pass (Auto-scan's --before and
-    room, Novig's wide books and --first, the Kalshi group's split, the Ladder's Kalshi asks), the time boxes, and a
+    room, Novig's wide books and --first, the Kalshi group's split), the time boxes, and a
     second pass on the first one's files."""
     out = []
     seen = {}
@@ -150,14 +150,12 @@ def cases(skill):
                 out.append({"name": f"{book}:{lg} (script only)", "book": book, "args": ["--json", "--league", lg]})
     before = str(NBA_START_MS + 6 * 3600 * 1000)     # Auto-scan's end of today
     out += [
-        # Novig: the wide books (server.js: wide), Auto-scan's --before and --full-before, a Ladder pass with Kalshi's asks
+        # Novig: the wide books (server.js: wide), Auto-scan's --before and --full-before
         {"name": "novig:nba wide", "book": "novig", "args": ["--json", "--league", "nba", "--max-spread", "0.08", "--alt-spread", "0.10"]},
         {"name": "novig:nfl wide", "book": "novig", "args": ["--json", "--league", "nfl", "--max-spread", "0.08", "--alt-spread", "0.10"]},
         {"name": "novig:nba auto", "book": "novig", "args": ["--json", "--league", "nba", "--before", before]},
         {"name": "novig:nfl auto", "book": "novig", "args": ["--json", "--league", "nfl", "--before", str(B.NFL_START + 86400000),
                                                              "--full-before", str(B.NFL_START - 3600000)]},
-        {"name": "novig:ladder --kalshi", "book": "novig", "args": ["--json", "--league", "nba", "--scope", "ladder", "--kalshi"],
-         "env": {"KALSHI_KEY_ID": "stub", "KALSHI_PRIVATE_KEY": "stub"}},
         # Kalshi: Auto-scan's room and --before; a group member's key (KALSHI_ACCOUNT)
         {"name": "kalshi:nbaall auto", "book": "kalshi", "args": ["--json", "--league", "nbaall"], "env": {"NV_KALSHI_ROOM": "300"}},
         {"name": "kalshi:nba before", "book": "kalshi", "args": ["--json", "--league", "nba", "--before", before]},

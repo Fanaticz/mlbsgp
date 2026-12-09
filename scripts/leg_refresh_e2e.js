@@ -13,7 +13,7 @@
 //   5. With no boards nothing is written and nothing runs.
 //   6. Faster runs while Novig's live feed is up.
 //   7. ↻ with the refresh fresh: each of the four books' boards sends the row at the refresh's reads with --price-only;
-//      the stored row takes the new price and a page read after it moves nothing twice. A Ladder or wide-book board,
+//      the stored row takes the new price and a page read after it moves nothing twice. A wide-book board,
 //      a stale refresh and LEG_REFRESH=0 send the stored row with no flag (server.js nvPriceOnly).
 // Expected final line: "ALL LEG REFRESH E2E CHECKS PASS"
 'use strict';
@@ -199,21 +199,19 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
     // 7. ↻ pulls a new price from the book and nothing else (Max, 12-8: "Refresh button should just pull new quote form
     //    the PMs"; "PMs is all 4"). With the live refresh fresh, each of the four books' boards sends its scanner the
     //    row at the refresh's reads (read_at stamped) with --price-only; the stored row takes the new price and EV, and
-    //    a page read after it moves nothing again. A board the refresh doesn't watch (a Ladder, a wide-book board), a
+    //    a page read after it moves nothing again. A board the refresh doesn't watch (a wide-book board), a
     //    refresh gone stale and LEG_REFRESH=0 send the stored row without the flag, as before (server.js nvPriceOnly).
     const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-refresh4-')); dirs.push(dir4);
     const pmRow = Object.assign({}, kal, { key: 'pm:LIKELY', book: 'polymarket', combo: 'pm-combo',
       legs: kal.legs.map(L => Object.assign({}, L, { id: 'pm-' + L.stat + '-' + L.line, sell: true, yes: undefined, no: undefined })) });
     const pxRow = Object.assign({}, kal, { key: 'px:LIKELY', book: 'prophetx', event: 99, combo: undefined,
       legs: kal.legs.map((L, i) => Object.assign({}, L, { id: 'pxline' + i, market: 'm' + i, outcome: 'u' + i, yes: undefined, no: undefined })) });
-    const lad = Object.assign({}, nov, { key: `${U(1)},${U(7)}` });
     const saved4 = {
       'nfl:0': { started: now, finished: now, total: 1, done: 1, rows: [nov] },
       'nfl:1': { started: now, finished: now, total: 1, done: 1, rows: [wide] },
       'kalshinfl:0': { started: now, finished: now, total: 1, done: 1, rows: [kal] },
       'kalshipolynfl:0': { started: now, finished: now, total: 1, done: 1, rows: [pmRow] },
-      'pxnfl:0': { started: now, finished: now, total: 1, done: 1, rows: [pxRow] },
-      'nflladder:0': { started: now, finished: now, total: 1, done: 1, rows: [lad] } };
+      'pxnfl:0': { started: now, finished: now, total: 1, done: 1, rows: [pxRow] } };
     const s4 = boot(dir4, saved4, { LEG_LIVE_MAX_S: '3', STUB_LEGSECS: '0.2' }); servers.push(s4);
     await up(s4);
     const LOG4 = path.join(dir4, 'stub.log');
@@ -262,13 +260,11 @@ async function until(f, secs) { const end = Date.now() + secs * 1000; while (Dat
       ok(sv && !sv.legfair && sv.j === st.j && sv.ev === st.ev && sv.legs[0].p === 0.30,
         `${league}: the next page read moves nothing twice (j ${sv && sv.j && sv.j.toFixed(4)} as stored, no legfair)`);
     }
-    // no live coverage: a Ladder board and a wide-book board keep today's path
-    let o = await rq('nflladder', lad.key);
-    ok(o.q.s === 200 && o.sent && !o.sent.args.includes('--price-only') && o.sent.ps[0] === np[0] && o.sent.at === lad.at,
-      'a Ladder row: no --price-only, the stored row sent (its leg as it was): ' + JSON.stringify(o.sent && o.sent.args));
+    // no live coverage: a wide-book board keeps today's path
+    let o = await rq('nfl', wide.key, true);
+    ok(o.q.s === 200 && o.sent && !o.sent.args.includes('--price-only') && o.sent.args.includes('--max-spread'),
+      'a wide-book row: no --price-only, the stored row sent: ' + JSON.stringify(o.sent && o.sent.args));
     ok(/legs read again \(the live leg refresh does not watch this board\)/.test(o.log), '... and the log says why');
-    o = await rq('nfl', wide.key, true);
-    ok(o.q.s === 200 && o.sent && !o.sent.args.includes('--price-only') && o.sent.args.includes('--max-spread'), 'a wide-book board: the same');
     // the refresh gone stale: today's path
     fs.writeFileSync(LOG4 + '.leghang', '');
     await until(() => notes(dir4).some(x => x.hang), 10);

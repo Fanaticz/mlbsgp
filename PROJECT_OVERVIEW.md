@@ -149,7 +149,7 @@ The four scanners share one set of slip builders and one table of rules:
   not counted.
 - No sportsbook and no Pinnacle outside soccer (Max, 12-9: "Only FV we use pinny for is soccer"). `sharp.py`'s blend
   of sportsbooks' prices from Pikkit and Pinnacle runs only with `SHARP_BLEND=1`. FanDuel's one-way price still caps
-  a shifted leg on Novig's Ladder boards (`scan.shifted`).
+  a shifted leg on Novig's 10+ / 10+ double-doubles (`scan.shifted`; the Ladder boards were taken out 12-9).
 - ProphetX legs also use ProphetX's own best offers both ways.
 - Soccer legs are priced off Pinnacle.
 

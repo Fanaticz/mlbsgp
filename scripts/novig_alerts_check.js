@@ -23,9 +23,9 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   // the two EV bars
   assert.strictEqual(a.consider('nba', row({ ev: 0.049 })), 'under the EV bar');
   assert.strictEqual(a.consider('nfl', row({ ev: 0.071, legs: [{ id: 'x', stat: 'rec' }, { id: 'y', stat: 'yds' }] })), 'under the EV bar');
-  assert.strictEqual(a.consider('ladder', row({ ev: 0.071, model: true })), 'under the EV bar');   // modelled: the 10% bar
+  assert.strictEqual(a.consider('nba', row({ ev: 0.071, model: true })), 'under the EV bar');   // modelled: the 10% bar
   assert.strictEqual(a.consider('nhl', row({ ev: 0.3 })), 'board not in ALERT_SPORTS');
-  assert.deepStrictEqual(a.S.sports, ['nba', 'ladder', 'nbateam', 'nfl', 'nflladder', 'soccer', 'cfb', 'cbb']);
+  assert.deepStrictEqual(a.S.sports, ['nba', 'nbateam', 'nfl', 'soccer', 'cfb', 'cbb']);
   // expiry, start, out, rough
   assert.strictEqual(a.consider('nba', row({ expires: T + 5000 })), 'quote expired or about to');
   assert.strictEqual(a.consider('nba', row({ expires: null })), 'no expiry on the quote');
@@ -285,7 +285,7 @@ const row = (o) => Object.assign({ key: 'a,b', player: 'Cam Spencer', id: 77, te
   // teams in full on the picture, DraftKings' way (Max, 12-8); other sports and names already full stay as they are
   assert.strictEqual(A.teamNames('kalshinba3', 'GS @ NO'), 'GS Warriors @ NO Pelicans');
   assert.strictEqual(A.teamNames('pxnfl', 'PIT @ JAX'), 'PIT Steelers @ JAX Jaguars');
-  assert.strictEqual(A.teamNames('nflladder', 'LAR @ SEA'), 'LA Rams @ SEA Seahawks');
+  assert.strictEqual(A.teamNames('nfl', 'LAR @ SEA'), 'LA Rams @ SEA Seahawks');
   assert.strictEqual(A.teamNames('nhl', 'TBL @ VGK'), 'TB Lightning @ VGK Golden Knights');
   assert.strictEqual(A.teamNames('cbb', 'CAL @ UTAH'), 'CAL @ UTAH');
   // a college row's own names (scan.py's team_names, off Novig): the game and the legs in full, DraftKings' way

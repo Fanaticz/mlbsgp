@@ -1538,18 +1538,6 @@ def reprice(c, a, read=None, memo=None):
             bid, offer, size = kalshi_now(L["id"], book[L["id"]])
         except (KeyError, TypeError, ValueError):
             return "Kalshi's book on a leg could not be read"
-        if c.get("hold"):
-            # A Ladder row bet on Kalshi (server.js: the Ladder tab's Bet button): its legs' fair values are the
-            # Novig scanner's (Novig's book, or modelled from the main line), and Kalshi's own book on a far
-            # milestone is often one-sided. The fair value stands, under Kalshi's ask and over its bid where it has them.
-            # (bid and offer are the Yes side's; a No leg is held inside 1 − offer and 1 − bid)
-            yes = L.get("yes", True)
-            p = L["p"] if yes else 1 - L["p"]
-            p = min(p, offer) if 0 < offer < 1 else p
-            p = max(p, bid) if 0 < bid < 1 else p
-            p = p if yes else 1 - p
-            L.update(p=p, fair=sgp.american(p))
-            continue
         if L.get("from") is not None and 0 < bid < offer < 1:
             # A leg read off a higher Novig line (shift_leg) has no tight book of its own: its
             # fair value stands, held inside Kalshi's bid and ask as they are now.
@@ -1618,10 +1606,6 @@ def reprice(c, a, read=None, memo=None):
                 c["devig_r"] = sgp.devig_r(c["j"], *new)
         elif len(new) == 3 and c.get("rs"):   # a three-leg board: the same three pair r's and the same cut (NBA's where the row carries none)
             c["j"] = scan.tri_safe(new, c["rs"]) * c.get("tri_fix", TRI_FIX)
-        elif len(new) == 3 and c.get("hold") and math.prod(old) > 0:
-            # A three-leg Ladder row carries no pair r's (server.js sends none: this was a KeyError): its chance
-            # moves with its legs', as outside_fair scales a slip it has no r for, and is never above its least likely leg's.
-            c["j"] = min(c["j"] * math.prod(new) / math.prod(old), min(new))
         elif len(new) == 3:
             return "this slip can't be priced again one at a time: press Fetch"
         else:
@@ -1654,7 +1638,7 @@ def refused_row(c, why, a):
     is the maker's answer the press turned down, else the row's own; the server puts the row on the board."""
     seen, fresh = c.pop("_seen", None), c.pop("_repriced", False)
     q = seen if seen is not None else c.get("quote")
-    if not fresh or c.get("hold") or not (0 < (q or 0) < 1) or not (0 < (c.get("j") or 0) < 1):
+    if not fresh or not (0 < (q or 0) < 1) or not (0 < (c.get("j") or 0) < 1):
         return {"error": why}
     return {"error": why, "row": finish(c, q, a.unit, a.kelly)}
 

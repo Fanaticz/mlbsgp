@@ -67,7 +67,7 @@ python3 scripts/leg_fair_check.py
 # stand-in for it). The two feed checks also check that the feeds save the market lists they read (book_lists.py).
 # No network. The e2e also has ↻ with the refresh fresh (server.js nvPriceOnly, 12-8): each of the
 # four books' boards sends the row at the refresh's reads with --price-only, the stored row takes the new price and a
-# page read after it moves nothing twice; a Ladder or wide board, a stale refresh and LEG_REFRESH=0 do as before.
+# page read after it moves nothing twice; a wide board, a stale refresh and LEG_REFRESH=0 do as before.
 # Expected final lines: "ALL KALSHI LIVE CHECKS PASS", "ALL POLY LIVE CHECKS PASS", "ALL LEG REFRESH CHECKS PASS",
 # "ALL LEG REFRESH E2E CHECKS PASS"
 python3 scripts/kalshi_live_check.py
