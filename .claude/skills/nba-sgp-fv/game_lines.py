@@ -79,7 +79,7 @@ def key_str(key):
 
 # The sports an exchange's game lines are read for beside NBA's (feed_lines). Polymarket's NHL game lines have no
 # reader here (scan_polymarket.nfl_line_rows knows the NBA's and NFL's markets).
-LEAGUES = {"kalshi": ("nba", "nfl", "nhl"), "polymarket": ("nba", "nfl")}
+LEAGUES = {"kalshi": ("nba", "nfl", "nhl"), "polymarket": ("nba", "nfl", "nhl")}
 
 
 def _read(book, before, league="nba"):

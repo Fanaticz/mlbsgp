@@ -2026,6 +2026,37 @@ def cfb_same(x, y, code):
     return 1.0 if x == y else 0.8 * difflib.SequenceMatcher(None, x, y).ratio()
 
 
+def college_match(name, ms, games):
+    """(the book's game code, {Novig's team: the book's code}) for one Novig college game (its "A @ B" name and its
+    markets), among a book's games in cfb_games' shape; None where none matches, or two come as close. By the game's
+    day (the date in Kalshi's ticker, US Eastern) and both teams, by code or by name."""
+    away, _, home = name.partition(" @ ")
+    sub, full = {}, {}   # Novig's subject id -> the team's code, and its full name where a team total gives one
+    for m in ms:
+        if m["marketType"] in ("MONEY", "SPREAD"):
+            for o in m["outcomes"]:
+                sub[o.get("subjectId")] = o["name"] if m["marketType"] == "MONEY" else o["name"].rpartition(" ")[0]
+        elif m["marketType"] == "TEAM_TOTAL":
+            full[m["outcomes"][0].get("subjectId")] = m["description"].rsplit(" ", 2)[0]
+    names = {t: [t] + [full[i] for i, c in sub.items() if c == t and i in full] for t in (away, home)}
+    # Kalshi's ticker dates a game by its US Eastern day: four or five hours behind UTC
+    days = {time.strftime("%y%b%d", time.gmtime(ms[0]["startsTs"] / 1000 - h * 3600)).upper() for h in (4, 5)}
+    found = []
+    for code, g in games.items():
+        if g["day"] not in days or len(g["teams"]) != 2:
+            continue
+        (k0, n0), (k1, n1) = g["teams"].items()
+        same = lambda t, k, n: max([cfb_same(t, k, True)] + [cfb_same(x, n, False) for x in names[t][1:]])   # noqa: E731
+        for x, y in ((away, home), (home, away)):
+            s0, s1 = same(x, k0, n0), same(y, k1, n1)
+            if min(s0, s1) >= CFB_MATCH:
+                found.append(((s0 + s1) / 2, code, {x: k0, y: k1}))
+    found.sort(key=lambda f: -f[0])
+    if not found or any(f[1] != found[0][1] and f[0] > found[0][0] - CFB_CLEAR for f in found[1:]):
+        return None
+    return found[0][1], found[0][2]
+
+
 def cfb_candidates(a, sport="cfb"):
     """College football (--league cfb): the Novig CFB board's slips (scan.cfb_candidates:
     the underdog's moneyline with the Under, spread + total, team totals, the first half),
@@ -2046,31 +2077,10 @@ def cfb_candidates(a, sport="cfb"):
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
 
     def listed(name, ms):
-        away, _, home = name.partition(" @ ")
-        sub, full = {}, {}   # Novig's subject id -> the team's code, and its full name where a team total gives one
-        for m in ms:
-            if m["marketType"] in ("MONEY", "SPREAD"):
-                for o in m["outcomes"]:
-                    sub[o.get("subjectId")] = o["name"] if m["marketType"] == "MONEY" else o["name"].rpartition(" ")[0]
-            elif m["marketType"] == "TEAM_TOTAL":
-                full[m["outcomes"][0].get("subjectId")] = m["description"].rsplit(" ", 2)[0]
-        names = {t: [t] + [full[i] for i, c in sub.items() if c == t and i in full] for t in (away, home)}
-        # Kalshi's ticker dates a game by its US Eastern day: four or five hours behind UTC
-        days = {time.strftime("%y%b%d", time.gmtime(ms[0]["startsTs"] / 1000 - h * 3600)).upper() for h in (4, 5)}
-        found = []
-        for code, g in games.items():
-            if g["day"] not in days or len(g["teams"]) != 2:
-                continue
-            (k0, n0), (k1, n1) = g["teams"].items()
-            same = lambda t, k, n: max([cfb_same(t, k, True)] + [cfb_same(x, n, False) for x in names[t][1:]])   # noqa: E731
-            for x, y in ((away, home), (home, away)):
-                s0, s1 = same(x, k0, n0), same(y, k1, n1)
-                if min(s0, s1) >= CFB_MATCH:
-                    found.append(((s0 + s1) / 2, code, {x: k0, y: k1}))
-        found.sort(key=lambda f: -f[0])
-        if not found or any(f[1] != found[0][1] and f[0] > found[0][0] - CFB_CLEAR for f in found[1:]):
+        hit = college_match(name, ms, games)
+        if not hit:
             return None
-        _, code, abbr = found[0]
+        code, abbr = hit
         mk = games[code]["mk"]
 
         def on(L):

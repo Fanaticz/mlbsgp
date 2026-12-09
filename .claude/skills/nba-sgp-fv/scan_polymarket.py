@@ -129,6 +129,15 @@ NFL_LINES = {"football_team_full_game_spread": "cover", "football_team_full_game
              "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1over",
              "football_team_first_half_winner": "h1win"}
 NFL_CODE = {"WAS": "WSH"}   # Polymarket's team code -> Novig's and the data's
+# NHL (Max, 12-9: "Add Polymarket websocket for nhl"): a skater's goals, assists and points ("1+" is the scanners'
+# 0.5), and the game lines in the NFL's kinds, read off Polymarket's own listing on 12-9 (nhl-det-nj-2026-12-09: 6
+# spreads, 8 totals, 12 team totals and one winner a game; the winner counts overtime and the shootout, its
+# regulation winner is another market and is not read). Its team codes are Novig's (LAK, NJD, SJS, TBL), so they go
+# through scan.NHL_TEAM to the data's, which are Kalshi's. No Polymarket NHL board: these are for the live feed
+# (poly_live.py), so an NHL leg's fair value has Polymarket's book in it (game_lines.feed_lines, live_books.find).
+NHL_TYPES = {"hockey_player_goals": "g", "hockey_player_assists": "ast", "hockey_player_points": "pts"}
+NHL_LINES = {"hockey_team_full_game_spread": "cover", "hockey_team_full_game_total": "over",
+             "hockey_team_total_goals": "tt", "hockey_team_full_game_winner": "win"}
 # NBA game lines (game_lines.py), in the NFL's kinds, and Polymarket's NBA codes -> Novig's: from the one key every
 # book's wording is matched on (line_key.json). The first-half winner is left out: it has a draw market, so its Yes is
 # not Novig's first-half moneyline.
@@ -143,7 +152,7 @@ NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupp
 CBB_LINES = {"basketball_team_full_game_winner": "ml", "basketball_team_full_game_spread": "cover",
              "basketball_team_full_game_total": "tot", "basketball_team_total_points": "tt",
              "basketball_team_first_half_spread": "h1cover", "basketball_team_first_half_total": "h1tot"}
-AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400}   # games starting within this are read (a college basketball slate is 100+ games a day)
+AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400, "nhl": 48 * 3600}   # games starting within this are read (a college basketball slate is 100+ games a day)
 # CFB: the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the way up"). It was 8 days.
 COLLEGE = ("cbb", "cfb")   # boards whose legs keep Novig's fair value, checked against Polymarket's own book (poly_check)
 INV = "~"             # ends the id of a row whose Yes is the market's short side (see lines_of): a sell leg in the combo
@@ -329,7 +338,7 @@ def events(league, before=None, workers=4, gap=0.0, fresh=False):
 
 def _code(league, t):
     c = (t.get("displayAbbreviation") or t.get("abbreviation") or "").upper()
-    return NFL_CODE.get(c, c) if league == "nfl" else c
+    return NFL_CODE.get(c, c) if league == "nfl" else scan.NHL_TEAM.get(c, c) if league == "nhl" else c
 
 
 def poly_props(before=None, series=None, sizes=True, league="nba", stocks=False):
@@ -406,7 +415,7 @@ def _long(m, teams):
 
 
 def nfl_line_rows(a, ids_only=False, league="nfl"):
-    """Polymarket's NFL game lines in the shape of scan_kalshi.nfl_game_rows: {the game's slug: {"starts",
+    """Polymarket's NFL game lines (league "nba", "nhl": that league's) in the shape of scan_kalshi.nfl_game_rows: {the game's slug: {"starts",
     kind: [row]}}. Polymarket lists one market a spread, "KC +3.5" or "KC -3.5", and one for the winner:
     Kalshi's row is "team wins by over line" and "team wins", so "KC +3.5" is the row "LAR wins by over 3.5"
     with Yes on the market's short side, and the winner market is a row for each team (_row, inv).
@@ -427,7 +436,7 @@ UNKEYED = {}   # an NBA market's sportsMarketType the key has no kind for -> tim
 
 
 def _nfl_line_rows(a, games, league="nfl"):
-    kinds = NBA_LINES if league == "nba" else NFL_LINES
+    kinds = NBA_LINES if league == "nba" else NHL_LINES if league == "nhl" else NFL_LINES
     for starts, slug, e in events(league, a.before):
         teams = {t.get("id"): (NBA_CODE.get(_code(league, t), _code(league, t)) if league == "nba" else _code(league, t))
                  for t in e.get("teams") or []}

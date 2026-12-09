@@ -1421,7 +1421,8 @@ def line_books(L, bid, offer, a, memo, yes=True, name="kalshi", size=None):
         hit = memo[("outcomes", lg)].get(L["nv"])
         t = scan.two_way(hit[0]) if hit else None
         nv = scan.nv_side(t, hit[1]) if t else None
-    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)], a.max_spread, a.kalshi_spread)
+    # and the other exchange's, where the pass priced the leg with it off its feed (L["ex"]: builds.ex_side)
+    f = line_fair([nv, (name,) + ((bid, offer) if yes else line_no(bid, offer)) + (size,)] + scan.ex_books(L), a.max_spread, a.kalshi_spread)
     return (f[0], f[2], f[3]) if f else None
 
 
@@ -1450,7 +1451,8 @@ def college_again(c, a, read=None, memo=None):
         t = scan.two_way(m)
         if not t or t["spread"] > max(a.max_spread, L.get("width") or 0) + 1e-9:
             continue   # no tight book now: its fair value stands (Novig's own refresh keeps it too)
-        L.update(p=t["p"][k], fair=sgp.american(t["p"][k]), width=t["spread"], src="novig", read_at=time.time())
+        pk = scan.ex_p(L, t, k)   # a CBB main line: Kalshi's and Polymarket's books again too (scan.college_feed)
+        L.update(p=pk, fair=sgp.american(pk), width=t["spread"], src="novig", read_at=time.time())
         n += 1
         if read is not None:
             read.append(i)

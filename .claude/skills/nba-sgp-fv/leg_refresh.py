@@ -19,7 +19,8 @@ How a leg is priced:
                      own outcome (scan.two_way) and, for an NBA, NFL or NHL line, the exchanges' books on it (by
                      Kalshi ticker / Polymarket slug, from the feeds: the board's own market, and any the leg was
                      priced off on the pass, its "ex"), each tight one weighed by its size over its width, as a prop.
-                     A CBB / CFB line: Novig's book alone (no exchange's college book is priced on a pass).
+                     A CBB main line (winner, spread, total): the same, with the exchanges' books the pass priced
+                     it with. Any other CBB line and a CFB line: Novig's book alone.
 A leg it can't price is left out: the boards' own read of it stands. A leg whose game has started is skipped.
 Novig's catalog is read once a league a run. The run stops pricing at --budget seconds (40) and writes what it has.
 
@@ -183,9 +184,11 @@ def price_line(leg, run, kalshi_spread):
     hit = run.outcome(sport, nv) if nv else None
     t = scan.two_way(hit[0]) if hit else None
     books = [scan.nv_side(t, hit[1]) if t else None]
-    if sport in EXCHANGE_LINES and live_books is not None:
+    if (sport in EXCHANGE_LINES or sport in COLLEGE) and live_books is not None:
         for src in EXCHANGES:
-            e = leg.get(src) or {}   # the board's own market, or one the leg was priced off on the pass (its "ex")
+            # the board's own market, or one the leg was priced off on the pass (its "ex"). A college leg: only the
+            # pass's (a CBB main line: scan.college_feed); its team totals and halves stay Novig's, as on the pass
+            e = (leg.get("ex") or {}).get(src) or {} if sport in COLLEGE else leg.get(src) or {}
             if not e.get("id"):
                 continue
             try:

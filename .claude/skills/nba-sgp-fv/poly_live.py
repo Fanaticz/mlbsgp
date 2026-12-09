@@ -19,7 +19,7 @@ What it watches: the open markets, on games not started, of every market type th
 (scan_polymarket.TYPES, STOCK_TYPES) and game lines (NBA_LINES), NFL props (NFL_TYPES) and game lines (NFL_LINES),
 college basketball (CBB_LINES) and college football (CFB_LINES) game lines. The list is scan_polymarket.events,
 one call a game, read again every POLY_LIVE_REFRESH_S (120): new markets are subscribed, closed ones dropped.
-POLY_LIVE_LEAGUES (nba,nfl,cbb,cfb) says which leagues.
+POLY_LIVE_LEAGUES (nba,nfl,nhl,cbb,cfb) says which leagues.
 
 A subscription takes at most 100 markets (the Markets WebSocket page) and a connection at most 10 subscriptions
 (Polymarket's answer to an 11th, 12-6), so the markets go in several subscriptions on several connections, each
@@ -55,11 +55,27 @@ import scan_polymarket as P  # noqa: E402  the key, the listing, the market type
 
 BOOK = "polymarket"
 URL = os.environ.get("POLY_WS_URL") or "wss://api.polymarket.us/v1/ws/markets"
-LEAGUES = ("nba", "nfl", "cbb", "cfb")
+LEAGUES = ("nba", "nfl", "nhl", "cbb", "cfb")   # nhl since 12-9 (Max: "Add Polymarket websocket for nhl")
 # The props the scanners read, by sport, and the game lines (watched, not indexed: the boards' legs carry their slugs).
-PROPS = {"nba": dict(P.TYPES, **P.STOCK_TYPES), "nfl": P.NFL_TYPES}
-LINES = {"nba": P.NBA_LINES, "nfl": P.NFL_LINES, "cbb": P.CBB_LINES, "cfb": P.CFB_LINES}
-SPORTS = ("nba", "nfl", "nhl")   # the index's sports (Polymarket lists no NHL props: an empty one, so a reader finds the key)
+PROPS = {"nba": dict(P.TYPES, **P.STOCK_TYPES), "nfl": P.NFL_TYPES, "nhl": P.NHL_TYPES}
+LINES = {"nba": P.NBA_LINES, "nfl": P.NFL_LINES, "nhl": P.NHL_LINES, "cbb": P.CBB_LINES, "cfb": P.CFB_LINES}
+SPORTS = ("nba", "nfl", "nhl")   # the index's sports
+# Game lines watched whether or not a board holds them (Max, 12-9: "All FVs should be the same way. Use the
+# websockets live feed and a blend based on liquidity"; "For CBB main lines, use the other 3"): every board prices a
+# game line off this feed's book beside Novig's and Kalshi's (game_lines.feed_lines, scan.college_feed), so the
+# book has to be here before a leg is. Only a line near even money, which is where the boards put a leg (the far
+# alternates are most of a game's markets: 12-5, 12,500 markets watched and the connection closed every minute),
+# and for college basketball only the main lines: the winner, the spread and the total.
+LINES_ALWAYS = {"nba": None, "nfl": None, "nhl": None, "cbb": ("ml", "cover", "tot")}   # league -> its kinds (None: all)
+NEAR = (0.15, 0.85)   # a line's listed bid and ask must both be there, with their middle inside this
+
+
+def line_near(lg, kind, m):
+    """This game line is watched with no board holding it (LINES_ALWAYS, NEAR)."""
+    if lg not in LINES_ALWAYS or (LINES_ALWAYS[lg] is not None and kind not in LINES_ALWAYS[lg]):
+        return False
+    bid, ask = P._px(m.get("bestBidQuote")), P._px(m.get("bestAskQuote"))
+    return bool(bid and ask and 0 < bid < ask < 1 and NEAR[0] <= (bid + ask) / 2 <= NEAR[1])
 MAX_SUB = 100   # markets a subscription may take
 BAD_S = 600     # a market whose subscribe was refused: not asked for again for this long
 OPEN = "MARKET_STATE_OPEN"
@@ -116,7 +132,8 @@ def _load(path):
 def wanted(d):
     """What Polymarket's books are needed for (Max, 12-6: "Could we use Novig and Kalshi to help select markets we
     need??"). A Polymarket book counts in a leg's fair value only beside Novig's or Kalshi's on the same player, stat
-    and line (scan.two_books), and a game line only for a leg on a board (leg_refresh, by its slug). On 12-5 the feed
+    and line (scan.two_books), and a game line for a leg on a board (leg_refresh, by its slug) or, since 12-9, one
+    near even money that a board would price a leg off (line_near). On 12-5 the feed
     watched all 12,500 Polymarket markets and the connection was closed every 45-95 s; this is ~4,000.
 
     {"props": {(sport, name, stat, line)} or None, "slugs": {slug} or None, "sports": {sport}}:
@@ -174,8 +191,8 @@ def listing(leagues, gap=None, want=None, every=None, save=False):
     out = {}
     wp, ws = (want or {}).get("props"), (want or {}).get("slugs")
     for lg in leagues:
-        if want and ws is not None and lg not in PROPS and lg not in want["sports"]:
-            out[lg] = ({}, {}, {})   # (a college league: game lines only, and no board holds one of its legs)
+        if want and ws is not None and lg not in PROPS and lg not in LINES_ALWAYS and lg not in want["sports"]:
+            out[lg] = ({}, {}, {})   # (college football: game lines only, and no board holds one of its legs)
             continue
         P._EVENTS.pop(lg, None)   # (events() keeps one read a run: a relist must read again)
         try:
@@ -209,8 +226,8 @@ def listing(leagues, gap=None, want=None, every=None, save=False):
                     if wp is not None and (lg, name, stat, line) not in wp and not board:
                         continue   # (neither Novig nor Kalshi has this line: it never joins a fair value)
                     idx.setdefault(name, {}).setdefault(stat, {}).setdefault(line, s)
-                elif ws is not None and not board:
-                    continue   # (a game line no board holds)
+                elif ws is not None and not board and not line_near(lg, kinds.get(t), m):
+                    continue   # (a game line no board holds, and not one a board would price a leg off)
                 watch[s], starts[s] = lg, st
         out[lg] = (watch, idx, starts)
         if every is not None and lg in PROPS:

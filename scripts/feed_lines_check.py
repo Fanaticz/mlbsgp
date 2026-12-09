@@ -71,7 +71,7 @@ bk, ids = more.leg({"DAL", "PHI"}, 1000, [(("cover", "PHI", 3.5), False)])   # D
 ok(any(b[0] == "kalshi" and near(b[1], 0.48) and near(b[2], 0.50) for b in bk), "a No leg: 1 - the Yes ask, 1 - the Yes bid")
 ok(ids["kalshi"] == {"id": "K-PHI3", "yes": False} and ids["polymarket"] == {"id": "pm-dal-plus", "yes": True}, "a No leg's markets")
 ok(game_lines.feed_lines("nfl", skip="kalshi").books == ("polymarket",), "the board's own exchange is not read twice")
-ok(game_lines.feed_lines("nhl").books == ("kalshi",), "Polymarket has no NHL game lines")
+ok(game_lines.feed_lines("nhl").books == ("kalshi", "polymarket"), "NHL lines on both exchanges")
 ok(more({"DAL", "NYG"}, 1000, "cover", "PHI", 3.5) == ([], {}), "another game: no book")
 ok(more({"DAL", "PHI"}, 1000 + 2 * game_lines.SAME_MS, "cover", "PHI", 3.5) == ([], {}), "the same teams a day later: no book")
 
@@ -138,5 +138,76 @@ ok(len(asked) == n or asked[-1][0] == (), "no exchange's list is read without a 
 ok(all("_feed" not in m for m in items) and [scan.two_way(m) for m in items] == plain, "Novig's board is as it was")
 ok(builds.feed_more("nfl", ak)({"DAL", "PHI"}, 1000, "cover", "PHI", 3.5) == ([], {}), "a Kalshi row gets no third book")
 ok(scan.ex_books(L) == [], "a ↻ reads no book off a feed that is down")
+
+# 6. Polymarket's NHL (Max, 12-9: "Add Polymarket websocket for nhl"): one real game as Polymarket listed it on 12-9
+# (scripts/fixtures/poly_nhl_event.json, cut down: NJ a 66c favourite at home to DET)
+import json  # noqa: E402
+import poly_live  # noqa: E402
+EV = json.load(open(os.path.join(ROOT, "scripts", "fixtures", "poly_nhl_event.json")))
+P._EVENTS["nhl"] = [(4102444800000, EV["slug"], EV)]
+g = P.nfl_line_rows(types.SimpleNamespace(before=None), ids_only=True, league="nhl")[EV["slug"]]
+ok({k: len(v) for k, v in g.items() if isinstance(v, list)} == {"win": 2, "cover": 6, "over": 8, "tt": 12}, "the game's winner, spreads, totals and team totals")
+ok({r["team"] for r in g["win"]} == {"DET", "NJ"}, "Polymarket's NJD is the data's NJ (scan.NHL_TEAM)")
+nj = next(r for r in g["cover"] if r["team"] == "NJ" and r["line"] == 1.5)
+ok(nj["ticker"] == "asc-nhl-det-nj-2026-12-09-pos-1pt5" + P.INV and (nj["bid"], nj["ask"]) == (0.43, 0.44), "NJ -1.5 is the short side of DET +1.5")
+ok(not any("period" in str(r["ticker"]) or "-reg-" in r["ticker"] or "-p1-" in r["ticker"] for k in ("win", "cover", "over", "tt") for r in g[k]), "no period or regulation market")
+ok("nhl" in poly_live.LEAGUES and "nhl" in game_lines.LEAGUES["polymarket"], "the feed and the line reader have the league")
+P.events = lambda lg, *x, **k: [(4102444800000, EV["slug"], EV)] if lg == "nhl" else []
+want = {"props": {("nhl", "jackhughes", "pts", "0.5")}, "slugs": set(), "sports": set()}
+watch, idx, starts = poly_live.listing(["nhl"], gap=0, want=want)["nhl"]
+ok(idx == {"jackhughes": {"pts": {"0.5": "astatc-nhl-det-nj-2026-12-09-pts-jachug-gte1"}}}, f"a skater's 1+ points is the scanners' 0.5, only where Novig or Kalshi has the line: {idx}")
+ok("aec-nhl-det-nj-2026-12-09" in watch and "asc-nhl-det-nj-2026-12-09-pos-1pt5" in watch and "tsc-nhl-det-nj-2026-12-09-5pt5" in watch, "the lines near even money are watched with no board holding them")
+ok("tsc-nhl-det-nj-2026-12-09-2pt5" not in watch and "asc-nhl-det-nj-2026-12-09-neg-3pt5" not in watch, "a far alternate is not (Over 2.5 at 97c)")
+ok(not any("-p1-" in x or "-reg-" in x or x.endswith("-ot") for x in watch), "no market the scanners don't read")
+ok(poly_live.line_near("cbb", "ml", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
+   and not poly_live.line_near("cbb", "tt", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}})
+   and not poly_live.line_near("cfb", "ml", {"bestBidQuote": {"value": "0.40"}, "bestAskQuote": {"value": "0.42"}}), "college basketball's main lines only; no college football")
+
+# 7. college basketball's main lines off the three (Max, 12-9: "For CBB main lines, use the other 3")
+import scan_kalshi as K  # noqa: E402
+LIVE["on"] = True
+DAY = "26DEC09"
+K.cfb_games = lambda a, sm=None: {DAY + "DUKEUNC": {"day": DAY, "teams": {"DUKE": "Duke", "UNC": "North Carolina"}, "mk": {
+    ("ml", "DUKE", 0.0): {"ticker": "KC-DUKE", "event": "E"}, ("cover", "DUKE", 4.5): {"ticker": "KC-DUKE4", "event": "E"},
+    ("tot", None, 150.5): {"ticker": "KC-T150", "event": "E"}, ("tt", "DUKE", 77.5): {"ticker": "KC-TT", "event": "E"}}}}
+P.cfb_rows = lambda a, sport="cfb": {"cbb-unc-duke": {"day": DAY, "starts": 1, "teams": {"UNC": "North Carolina", "DUKE": "Duke"}, "mk": {
+    ("cover", "DUKE", 4.5): {"ticker": "pc-unc-plus" + P.INV, "event": "cbb-unc-duke"}}}}
+FEED.update({("kalshi", "KC-DUKE"): (0.66, 0.68, 3000), ("kalshi", "KC-DUKE4"): (0.50, 0.52, 3000), ("kalshi", "KC-T150"): (0.49, 0.51, 3000),
+             ("kalshi", "KC-TT"): (0.49, 0.51, 3000), ("polymarket", "pc-unc-plus"): (0.47, 0.49, 2500)})
+TS = 1796860800000   # 2026-12-10 00:00 UTC: the evening of the 9th, US Eastern
+
+
+def cmarket(typ, names, bids, strike, desc="UNC @ DUKE t"):
+    m = market(typ, names, bids, strike)
+    m.update(startsTs=TS, description=desc)
+    return m
+
+
+cms = [cmarket("MONEY", ("UNC", "DUKE"), (0.30, 0.64), 0), cmarket("SPREAD", ("UNC +4.5", "DUKE -4.5"), (0.46, 0.48), 4.5),
+       cmarket("TOTAL", ("Over 150.5", "Under 150.5"), (0.47, 0.49), 150.5), cmarket("TEAM_TOTAL", ("Over 77.5", "Under 77.5"), (0.47, 0.49), 77.5, "Duke 77.5 TEAM_TOTAL")]
+base = [scan.two_way(m) for m in cms]
+feed = scan.college_feed(types.SimpleNamespace(league="cbb"))
+ok(feed is not None, "a feed is up: the exchanges' college games are read")
+feed("UNC @ DUKE", cms)
+cg = [scan.two_way(m) for m in cms]
+ok(cg[1]["ex"][1] == {"kalshi": {"id": "KC-DUKE4", "yes": True}, "polymarket": {"id": "pc-unc-plus", "yes": False}}, f"DUKE -4.5 on both exchanges: {cg[1].get('ex')}")
+names = []
+f = scan.line_fair([scan.nv_side(base[1], 1), ("kalshi", 0.50, 0.52, 3000), ("polymarket", 0.51, 0.53, 2500)], 1.0, scan.KALSHI["spread"], names)
+ok(near(cg[1]["p"][1], f[0]) and len(names) == 3 and cg[1]["p"][1] != base[1]["p"][1], "the spread is the one rule's answer off all three")
+ok(cg[0]["ex"][0] == {"kalshi": {"id": "KC-DUKE", "yes": False}} and cg[0]["p"] != base[0]["p"], "the moneyline with Kalshi's, UNC as Duke's No")
+ok(cg[2]["ex"][1] == {"kalshi": {"id": "KC-T150", "yes": False}} and cg[2]["p"] != base[2]["p"], "the total with Kalshi's")
+ok("ex" not in cg[3] and cg[3]["p"] == base[3]["p"], "a team total stays Novig's alone, though Kalshi lists it")
+Lc = scan.ex_leg({}, cg[1], 1)
+ok(near(scan.ex_p(Lc, base[1], 1), f[0]), "a ↻ reads the same three (ex_p)")
+import leg_refresh  # noqa: E402
+run = types.SimpleNamespace(max_spread=0.08, outcome=lambda sport, oid: (cms[1], 1))
+got = leg_refresh.price_line({"sport": "cbb", "nv": "SPREAD-1", "ex": Lc["ex"], "kalshi": {"id": "KC-TT", "yes": True}}, run, 0.05)
+ok(got and near(got[0]["x"], f[0], 1e-5) and got[1] == "kalshi+novig+polymarket", f"the refresh reads the same three: {got}")
+got = leg_refresh.price_line({"sport": "cbb", "nv": "SPREAD-1", "kalshi": {"id": "KC-DUKE4", "yes": True}}, run, 0.05)
+ok(got and got[1] == "novig", "a college leg with no ex is Novig's alone on the refresh, as on the pass")
+got = leg_refresh.price_line({"sport": "nhl", "nv": "SPREAD-1", "kalshi": {"id": "KC-DUKE4", "yes": True}}, run, 0.05)
+ok(got and got[1] == "kalshi+novig", "an NHL line is refreshed now, with the exchange's book")
+LIVE["on"] = False
+ok(scan.college_feed(types.SimpleNamespace(league="cbb")) is None, "no feed: no college book is read")
 
 print(f"feed_lines_check: {N[0]} checks · PASS")

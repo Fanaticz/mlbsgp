@@ -119,7 +119,10 @@ function watch(items) {
       if (sd === 'x' && L.ex && typeof L.ex === 'object')
         for (const b of ['kalshi', 'polymarket']) {
           const x = L.ex[b];
-          if (x && typeof x.id === 'string' && x.id && !e[b]) e[b] = { id: x.id, yes: x.yes !== false };
+          if (!x || typeof x.id !== 'string' || !x.id) continue;
+          if (!e[b]) e[b] = { id: x.id, yes: x.yes !== false };
+          if (!e.ex) e.ex = {};
+          if (!e.ex[b]) e.ex[b] = { id: x.id, yes: x.yes !== false };   // (a college leg's refresh reads only these)
         }
     });
   }

@@ -1,5 +1,57 @@
 # Changes
 
+## 2026-12-09 session (Polymarket's NHL on the live feed; college basketball's main lines off all three)
+
+(Max, 12-9: "For CBB main lines, use the other 3"; "Add Polymarket websocket for nhl"; and, of the FanDuel cap on
+the Ladder boards: "We don't use ladder board", so that is left as it is.)
+
+**Polymarket's NHL**
+- `scan_polymarket.py`: `NHL_LINES` (the game's winner, spread, total and a team's total) and `NHL_TYPES` (a
+  skater's goals, assists, points), read off Polymarket's own listing today (`nhl-det-nj-2026-12-09`).
+  `nfl_line_rows(league="nhl")` gives them in the game rows' shape; `_code` puts Polymarket's codes (NJD, LAK, SJS,
+  TBL: Novig's) through `scan.NHL_TEAM` to the data's, which are Kalshi's. `AHEAD_S["nhl"]`: games within 48 hours.
+  The regulation winner, the periods and overtime are not read.
+- `poly_live.py`: `LEAGUES`, `PROPS` and `LINES` have "nhl". A skater's prop goes in the feed's index ("1+" is 0.5),
+  so `live_books.find("polymarket", "nhl", ...)` now finds a book where it found none.
+- `game_lines.LEAGUES["polymarket"]` has "nhl": an NHL game line on every board is Novig's, Kalshi's and
+  Polymarket's.
+
+**The feed watches a line before a leg is on it** (`poly_live.line_near`, `LINES_ALWAYS`, `NEAR`)
+The Polymarket feed watched a game line only once a board held a leg on it. The 12-9 change above prices a leg off
+the feed, so on a line no Polymarket board held there was never a book to read. Now an NBA, NFL or NHL game line,
+and a college basketball winner, spread or total, is watched while its listed bid and ask are both there with
+their middle between 15c and 85c: where the boards put legs. The far alternates are still left out (on 12-5 the
+feed watched 12,500 markets and was dropped every minute). On the two NHL games read today that is 16 of 27 line
+markets a game. College basketball is now listed with no board leg on it (college football is not).
+
+**College basketball's main lines**
+- `scan.college_feed(a)`: Kalshi's and Polymarket's books on a game's winner, spread and total, off their feeds,
+  given to Novig's markets so `two_way` prices each side off the three (`scan.cfb_candidates`, league "cbb", so
+  every book's CBB board: `builds.cfb_candidates` runs it). A game is matched by day and both teams with
+  `builds.college_match`, the matcher the exchanges' own college boards use, moved out of `cfb_candidates`
+  unchanged. Team totals and first halves stay Novig's alone. College football is unchanged.
+- The leg carries the markets (`ex`). A ↻ or Bet on Kalshi's or Polymarket's college board reads them again
+  (`scan_kalshi.college_again`, `scan.ex_p`), as does Novig's (`scan.refair`) and the one-minute refresh
+  (`leg_refresh.price_line`: a college leg reads only its `ex` markets; `legFair.js watch` hands them over).
+  `scan_kalshi.line_books` (an NFL, NBA or NHL line's ↻ and Bet) adds the leg's `ex` books too.
+- `kalshi_live.LINES` watches `KXNCAAMBGAME`, so Kalshi's college moneyline has a feed book.
+
+**Checked**: `python3 scripts/feed_lines_check.py` (now 52 checks). New: a real Polymarket NHL game
+(`scripts/fixtures/poly_nhl_event.json`, cut down) read into rows, NJ -1.5 as the short side of DET +1.5 at 43 / 44,
+the feed's index and watch list for it (near lines in, Over 2.5 at 97c out, no period market); a made-up CBB game
+whose spread comes out the one rule's answer off all three, the moneyline and total with Kalshi's, the team total
+left alone, the same number from `ex_p` and from `leg_refresh.price_line`, an NHL line refreshed, and nothing read
+with no feed. Also `builders_snapshot_check.py` (5,514 slips unchanged), `scanner_main_check.py`, `scope_check.py`,
+`cbb_lines_check.py`, `poly_live_check.py`, `kalshi_live_check.py`, `book_lists_check.py`, `leg_refresh_check.py`,
+`leg_refresh_e2e.js`, `leg_fair_check.js`, `leg_fair_check.py`, `leg_fair_e2e.js`, `px_builds_check.py`,
+`nhl_saves_check.py`, `nhl_tonight_check.py`, `poly_held_check.py`, `requote_price_only_check.py`,
+`books_ladder_check.py`, `books_cache_check.py`, `poly_week_check.py`, `kalshi_group_e2e.js`; `py_compile`.
+
+**Not checked**: the websocket itself. Polymarket's NHL listing was read over REST from here; whether its feed
+takes NHL subscriptions, and how many markets the feed now holds in all (the near-even lines add to it), is unseen
+until it runs. No CBB game was matched against the real exchanges. If Railway sets `POLY_LIVE_LEAGUES`, it needs
+"nhl" added. On the `claude/clever-mendel-1hnihq` branch, not `main`.
+
 ## 2026-12-09 session (a game line's fair value: all three exchanges, the others off their live feeds)
 
 (Max, 12-9: "All FVs should be the same way. Use the websockets live feed and a blend based on liquidity")
@@ -40,7 +92,8 @@ was: the builders snapshot (5,514 slips, no feed) is unchanged.
 - College football and basketball lines: Novig's book alone on every board. Kalshi and Polymarket list them, in
   another shape; not done here.
 - The NFL 1Q / 1H board: Kalshi's and Polymarket's books, no Novig.
-- Polymarket has no NHL game-line reader, so an NHL line is Novig's and Kalshi's.
+- Polymarket has no NHL game-line reader, so an NHL line is Novig's and Kalshi's. (Added later the same day: the
+  entry above.)
 - FanDuel's one-way price still caps a shifted leg on Novig's Ladder boards. It is a cap on a leg read off another
   line, not a book in the average; taking it out raises those legs' fair values, so it was left for Max to say.
 - Tennis is the score model fitted to Pinnacle. Soccer is Pinnacle, as Max said.
