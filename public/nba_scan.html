@@ -1510,11 +1510,12 @@ function pcRe(card, slips) {
   if (!keys.length) return "";
   // Compare's Rescan button (Max, 12-4: "Make all the tabs look like the main one", "Main is combined"): "2/5…" in amber while it runs
   return `<button type="button" class="prf${mine ? " on" : ""}" data-rp="${esc(card)}" data-keys="${esc(JSON.stringify(keys))}"${!mine && (PRUN || TOPRUN || BUSY.size) ? " disabled" : ""}` +
-    ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} again: today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
+    ` title="${mine ? "Stop pricing his slips" : `Price his ${keys.length} slip${keys.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is): today’s leg prices and a new quote for each`}">${mine ? `${Math.min(PRUN.i + 1, PRUN.n)}/${PRUN.n}…` : "Rescan"}</button>`;
 }
 // (each in a slot of its own width, so the EV, ↻ and arrow sit in the same place on every card, as on Compare)
-// (the Rescan prices every slip of the card, those under Min EV too: Max, 12-8, "a rescan should scan the whole player")
-const pcChev = (card, slips, every) => `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, every || slips) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
+// (the Rescan prices every slip of the card, those under Min EV too: Max, 12-8, "a rescan should scan the whole player";
+// but only those at −1% or better: Max, 12-9, utils/slipview.js rescanWorth)
+const pcChev = (card, slips, every) => `<span class="ptail"><span class="pslot">${slips ? pcEv(slips) : ""}</span><span class="pslot">${slips ? pcRe(card, rescanWorth(every || slips)) : ""}</span><span class="pchev">${isShut(card) ? "▸" : "▾"}</span></span>`;
 let PRUN = null;   // { card, i, n, stop }: a card's slips being priced again
 async function requoteCard(card, keys) {
   if (PRUN) { PRUN.stop = true; return; }

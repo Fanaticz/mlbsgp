@@ -49,6 +49,16 @@ function belowFold(card, slips, below, draw, o) {
   const tg = lo.length && slips.length ? `<button type="button" class="belowtg${o.open ? "" : " last"}" data-bt="${esc(card)}" title="${o.open ? "Fold the slips under Min EV again" : "The card's slips under Min EV, dimmed, best first"}">${o.open ? "Hide" : "Show"} ${lo.length} below min EV (${range})</button>` : "";
   return a.join("") + tg + (o.open ? b.join("") : "");
 }
+// The slips a card's Rescan prices again (Max, 12-9: "On rescan, just refresh ones EV of -1% or something"): those at
+// RESCAN_FLOOR (−1%) or better, or with no EV yet. A slip well under fair is left alone, so a press asks the books
+// for the slips that could be a play, not the whole card. A card with none that close is rescanned whole, so the
+// button still does something. ev(c): a slip's EV (Compare's is its best price's).
+const RESCAN_FLOOR = -0.01;
+function rescanWorth(slips, ev) {
+  ev = ev || (c => c.ev);
+  const near = slips.filter(c => { const v = ev(c); return !Number.isFinite(v) || v >= RESCAN_FLOOR; });
+  return near.length ? near : slips;
+}
 // The line at the foot of the list for the cards with no slip at Min EV (Max, 12-8: "1 game below min EV hidden: HOF @
 // COLU −1.5% · Show"); shown, they are drawn under it, dimmed and in EV order. low: [[name, its best EV]], by EV.
 function belowLine(low, shown) {

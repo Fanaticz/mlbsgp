@@ -588,7 +588,7 @@ function rsLine() {
 function rsBtn(n, cs) {
   RSCARDS.set(n, cs);
   const left = cs.filter(c => rsWhere(rk(c))).length;
-  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="Prices all of ${esc(n)}'s slips listed here again, each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
+  return `<button type="button" class="rs${left ? " on" : ""}" data-rs="${esc(n)}" title="Prices ${esc(n)}'s ${cs.length} slip${cs.length === 1 ? "" : "s"} at −1% EV or better again (all of them if none is), each as its Fetch PM does. Queued on the server after any rescan running.">${left ? `${left} left…` : "Rescan"}</button>`;
 }
 async function rescan(cs, label) {
   const items = cs.map(c => ({ league: c.board, key: c.key, who: c.player || "" }));
@@ -865,7 +865,7 @@ function render1() {
     // "2 playable · 5 below min" beside the name, where some are below (a PC)
     const cnt = d.below.length && d.slips.length ? `<small class="pcnt">${d.slips.length} playable · ${d.below.length} below min</small>` : "";
     return `<div class="pc${shut ? " shut" : ""}${m2 ? " has2" : ""}" data-n="${esc(n)}" title="Tap to fold or open"><span class="who"><b>${esc(n)}</b>${gtdOf(cs) ? `<span class="tag q" title="${esc(gtdOf(cs))}">GTD</span>` : ""}<small>${esc(h.team || "")}${LCARD.has(n) ? " · " + esc(LCARD.get(n).sub) : ""}${h.starts ? " · " + tip(h.starts) + warnDay(h.starts) : ""}</small>${cnt}</span>` +
-      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, d.slips.concat(d.below))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
+      `<span class="best${cls}${hold ? " stale" : ""}"${hold ? ` title="Its best price was asked over ${STALE_MS / 60000} minutes ago"` : ""}>${pct(ev)}${hold ? `<small>${ago(serverNow() - h._best.at)}</small>` : ""}</span>${rsBtn(n, rescanWorth(cs, c => c._best.ev))}<span class="chv">${shut ? "▸" : "▾"}</span></div>${m2}` +
       belowFold(n, d.slips, d.below, slipRow, { open: BELOW.has(n) || !d.slips.length || SEARCHING(), shut, lazy: true, ev: c => c._best.ev });   // (utils/slipview.js)
   };
   el.innerHTML = SHEAD() + list.map(card).join("") + (SEARCHING() ? "" : belowLine(low.map(d => [d.n, head(d)._best.ev]), BELOWALL)) + (BELOWALL || SEARCHING() ? low.map(card).join("") : "");

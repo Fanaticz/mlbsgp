@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-12-09 session (a card's Rescan prices only its slips at −1% EV or better)
+
+(Max, 12-9: "On rescan, just refresh ones EV of -1% or something", then "When I scan a play/game. To be clear.")
+Since 12-8 a card's Rescan priced every slip of the card ("a rescan should scan the whole player"), down to slips far
+under fair, each a quote asked of the books. Now it prices those that could be a play:
+
+- `public/utils/slipview.js`: `RESCAN_FLOOR` (−1%) and `rescanWorth(slips, ev)`: a card's slips at −1% EV or better,
+  and those with no EV yet. A card with none that close is rescanned whole, so its button still does something.
+- `public/nba_scan.html` (the four book tabs; player cards and game/line cards alike): `pcChev` passes
+  `rescanWorth(every)` to `pcRe`. The button's tip says "at −1% EV or better".
+- `public/best.html` (Compare): the card's `rsBtn` takes `rescanWorth(cs, c => c._best.ev)`, the EV at each slip's
+  best price. Its tip says the same.
+- Rescan top 10, a slip's own Rescan / ↻ and "Rescan first" are unchanged.
+
+**Checked:** the new `node scripts/rescan_floor_check.js` (in Chromium on a made-up Novig NBA board: a card of 8%,
+0.5%, −0.8%, −3%, −12% slips carries the first three on its Rescan; a card of −4% and −9% carries both; `rescanWorth`
+by Compare's best price). `tab_line_cards_check`, `flag_carry_check`, `compare_switch_check`, `compare_unders_check`,
+`compare_line_cap_check`, `compare_speed_check`, `nfl_compare_e2e`, `bet_refused_check`.
+**Not checked:** Compare's card button in a browser (the same function, tested on the tab page); a real Rescan
+against the live books.
+
 ## 2026-12-08 session (Compare: the 2 to 3 seconds after every tap)
 
 (Max, 12-8, a screen recording of Compare on his phone: "There is like a 2-3 second delay clicking around".) In the

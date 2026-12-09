@@ -183,13 +183,15 @@ python3 scripts/books_cache_check.py
 #   bet_refused_check: a Bet refused for its price shows the new price on the card, and the refusal is gone once the
 #     slip is priced again.
 #   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
+#   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
-# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS"
+# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS"
 node scripts/flag_carry_check.js
 node scripts/compare_unders_check.js
 node scripts/tab_line_cards_check.js
 node scripts/bet_refused_check.js
 node scripts/poly_adopt_e2e.js
+node scripts/rescan_floor_check.js
 
 # The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across
 # keys (kalshi_shard_check.py). The Wife button and the owner's key in or out of the scans' pool have their own checks.
