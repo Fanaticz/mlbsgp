@@ -1182,7 +1182,7 @@ function ncard(head, slips, card, below) {
   placeBets(head, every, card);
   // (on a PC "Nothing in yet · QK $174" is left off: the stake column says the QK $; a line with money in it stays)
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${gameNamesDot(head)}${esc(head.team || "")}${head.starts ? (head.team ? " · " : "") + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${k.on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => nslip(c, k.on, last, lo));
@@ -1520,7 +1520,7 @@ function kcard(head, slips, card, below) {
   // his bets on other books go on their slips (placeBets), none listed here
   placeBets(head, every, card);
   return pcOpen(card, over) +
-    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
+    `<div class="p1"><span class="pwho"><b>${esc(head.player)}</b>${head.gtd ? `<span class="tag q" title="${esc(head.gtd)}">GTD</span>` : ""}<small>${gameNamesDot(head)}${esc(head.team)}${head.starts ? " · " + tip(head.starts) : ""}</small>${pcCount(slips, below)}</span>${pcChev(card, top, every)}</div>` +
     (p2 ? `<div class="p2${on > 0 ? "" : " none"}">${p2}</div>` : "") +
     `</div>` +
     cardBody(card, slips, below, (c, last, lo) => kslip(c, c === first, last, lo));
@@ -1990,7 +1990,7 @@ function ticketOf(t) {
   const g = growTag(c);
   return ticketHtml({
     name: shortLegs(c.label), marks: tooGood(c),
-    who: [c.player, c.team, c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
+    who: [c.player, gameNames(c), c.team, c.starts ? tip(c.starts) : "", sport].filter(Boolean).join(" · "),
     book: t.book, fair: am(c.fair), price: c.slip_x > 1 ? amx(c.slip_x) : "—", x: c.slip_x > 1 ? c.slip_x.toFixed(2) + "x" : "", play,
     ev: pct(c.ev), evCls: play ? "pos" : c.ev < 0 ? "neg" : "", growth: g || "",
     stake: qk ? "$" + Math.round(c.qk * UNIT).toLocaleString() : "—", stakeSub: qk ? sizeSub(c, t.room).replace(/^<small/, "<span").replace(/<\/small>$/, "</span>") : "",
@@ -2223,7 +2223,7 @@ function render() {
   } else {
     const one = (c, sub, others, group) =>
       `<div class="row${sub ? " sub" : ""}${isOld(c) ? " old" : ""}${kbetOn(c) > 0 ? " has" : ""}" data-k="${esc(rk(c))}">` +
-      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(c.player)}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
+      `<div class="who">${sub ? "" : `${c.board ? `<span class="tag">${BOARD[c.board]}</span>` : ""}<b>${esc(c.player)}</b>${c.gtd ? `<span class="tag q" title="${esc(c.gtd)}">GTD</span>` : ""}<small>${gameNamesDot(c)}${esc(c.team)}${c.starts ? " · " + tip(c.starts) : ""}</small>` +
         (others && others.length ? `<button type="button" class="more" data-g="${esc(cardOf(c))}">${GOPEN.has(cardOf(c)) ? "hide" :
           `+${others.length} more${Math.max(...others.map(o => o.ev)) > c.ev ? `, to ${pct(Math.max(...others.map(o => o.ev)))}` : ""}`}</button>` : "")}</div>` +
       `<div class="legs">${sub && KNBA() && c.board ? `<span class="tag" style="margin-right:6px">${BOARD[c.board]}</span>` : ""}${esc(shortLegs(c.label))}${c.model ? `<span class="rough" title="${c.book === "kalshi" || c.book === "polymarket" ? "A leg with no tight book of its own: priced as Novig’s next line up, as it is." : "A higher line: fair value is modelled from the main line, not read off a book."}">*</span>` : ""}${tooGood(c)}${c.rough ? `<span class="rough" title="${c.stale ? esc("Rough fair value: " + c.stale + ". Press ↻ before betting.") : "A leg sits on a Novig book wider than 4¢: rough fair value. Check sharp odds."}">~</span>` : ""}</div>` +

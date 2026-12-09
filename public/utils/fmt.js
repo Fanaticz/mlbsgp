@@ -41,6 +41,12 @@ const pxUrl = ids => !(Array.isArray(ids) && ids.length && ids.every(i => /^[0-9
 
 // Text into HTML, quotes too ("" for null).
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+// A college game's teams in full ("Robert Morris @ Duquesne" for "RMU @ DUQ"), off the row's own team_names (scan.py:
+// Novig's names, on every book's college rows). Written small beside the codes on a card's header and in the ticket
+// (Max, 12-9: "its really hard to figure out the team names? idk who rmu is duq is"). "" when the row has none.
+const gameNames = c => { const n = c && c.team_names, g = String((c && c.player) || ""); if (!n || !/ @ | v /.test(g)) return "";
+  const f = g.split(/( @ | v )/).map(p => n[p.trim()] || p).join(""); return f === g ? "" : f; };
+const gameNamesDot = c => { const f = gameNames(c); return f ? esc(f) + " · " : ""; };
 // American odds, rounded: "+115", "−122" ("—" for none).
 const am = v => v == null ? "—" : (v > 0 ? "+" : "−") + Math.abs(Math.round(v));
 // A decimal price as American odds.

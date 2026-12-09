@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-09 session (a college game's teams in full beside the codes)
+
+(Max, 12-9, a Novig CBB card headed "RMU @ DUQ": "its really hard to figure out the team names? idk who rmu is duq is")
+
+A college card's header and the ticket now write the teams in full, small, after the codes: "RMU @ DUQ" then
+"Robert Morris @ Duquesne · NCAAB · Wed 7:30 PM". The codes stay as they were (the legs are written in them, and
+cards, bets and flags are matched on them). The names are the row's own `team_names`, which `scan.py` has read off
+Novig's team totals since 12-8 for the Discord picture, and which every book's college rows carry (they are all built
+from `scan.cfb_candidates`). Nothing new is read and no scanner changed.
+
+- `public/utils/fmt.js`: `gameNames(c)` (the full game, "" when the row has no names or nothing changes) and
+  `gameNamesDot(c)` (it, escaped, with " · " after).
+- `public/nba_scan.html`: the three card headers (`gameNamesDot`), and `ticketOf`'s line under the slip's name.
+- `public/best.html`: Compare's card header (the first of the card's rows with names) and its ticket.
+
+A team Novig lists no team total for has no full name, and keeps its code. Auto-scan, Synth, My bets and Bet history
+were not changed.
+
+**Checked:** `gameNames` by hand in node (both names, one name, none, a player card, escaping);
+`node scripts/tab_line_cards_check.js`, `node scripts/compare_switch_check.js`, `node scripts/compare_speed_check.js`
+(all PASS). **Not checked:** the live pages with a real CBB board; how often Novig is missing a team's team total.
+
 ## 2026-12-09 session (Kalshi's new combos a day opened up on Railway)
 
 (Max, 12-9, the Kalshi NHL tab showing game lines only: "i see no props from kalshi for nhl"; told every key had made
