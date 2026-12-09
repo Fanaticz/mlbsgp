@@ -885,7 +885,8 @@ function nvLegBooks(league, row) {
       const s = k && src[k];
       if (s) b = String(s).split('+').filter(x => NV_FVB.has(x));
     }
-    if (!b || !b.length) b = L.sharp === true || L.src === 'pinnacle' ? ['pinnacle'] : NV_FVB.has(L.src) ? [L.src] : null;
+    // (L.sharp false: a soccer leg Pinnacle doesn't price, kept at Novig's own book)
+    if (!b || !b.length) b = L.sharp === true || L.src === 'pinnacle' ? ['pinnacle'] : L.sharp === false ? ['novig'] : NV_FVB.has(L.src) ? [L.src] : null;
     if (!b) return L;
     any = true;
     return Object.assign({}, L, { fvb: b });

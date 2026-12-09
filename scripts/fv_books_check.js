@@ -23,4 +23,6 @@ h = html([{ text: 'A', fair: 120, fvb: ['pinnacle'] }]);
 ok(logos(h).join() === 'pinnacle' && /no-vig price/.test(h), 'soccer: Pinnacle');
 h = html([{ text: 'A', fair: -110 }, { text: 'B', fair: -110, fvb: ['draftkings'] }, { text: 'C', fair: -110, fvb: 'novig' }]);
 ok(logos(h).length === 0, 'no list, a name that is not a source, or not a list: nothing drawn');
+h = html([{ text: 'Lens win', fair: 150, fvb: ['pinnacle'], books: "Pinnacle +144, Novig's book says +158" }]);
+ok(!/book says|\+144/.test(h) && logos(h).join() === 'pinnacle', 'a soccer leg: the fair value and Pinnacle\'s logo, no "Pinnacle +144, Novig\'s book says" line');
 console.log(`fv_books_check: ${n} checks · PASS`);

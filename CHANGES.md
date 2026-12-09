@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-12-09 session (a soccer leg: the fair value and Pinnacle's logo, nothing else)
+
+(Max, 12-9, of a soccer leg's "Pinnacle +144, Novig's book says +158": "Don't care about that. Just put FV and pinny
+logo")
+
+- `public/utils/slipview.js` `legList`: a leg's `books` line is not drawn any more, on any tab. The logos after the
+  fair value say where it came from. A shifted leg's "from ..." stays.
+- `server.js` `nvLegBooks`: a soccer leg Pinnacle doesn't price (`sharp` false, kept at Novig's own book) shows
+  Novig's logo.
+The scanners still write `books` on the leg; nothing reads it on a page now.
+
+**Checked**: `node scripts/fv_books_check.js` (7: a soccer leg draws +150 and Pinnacle's logo, no text line),
+`node scripts/soccer_compare_e2e.js`, `node scripts/tab_line_cards_check.js`, `node scripts/leg_refresh_e2e.js`.
+**Not checked**: the real page. On the branch, not `main`.
+
 ## 2026-12-09 session (which exchanges a leg's fair value came from, on the page; college team totals and first halves off all three)
 
 (Max, 12-9: "Can we add to site where FV is coming from. What exchanges"; "add with their logos like we do for the

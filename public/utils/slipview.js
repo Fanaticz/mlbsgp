@@ -89,7 +89,9 @@ function legList(legs, o) {
   o = o || {};
   const name = o.name || (L => window.legText(L.text || ""));
   const rows = [...(legs || [])].sort((a, b) => window.legRank(a.text || "") - window.legRank(b.text || "")).map(L => {
-    const how = [L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "", L.books ? esc(L.books) : ""].filter(Boolean).join(" · ");
+    // (a leg's "Pinnacle +144, Novig's book says +158" line is not drawn since 12-9: Max, "Don't care about that.
+    // Just put FV and pinny logo". The logos after the fair value say where it came from.)
+    const how = L.from != null ? `from ${L.src ? esc(L.src) : L.from}` : "";
     const bk = window.legBooks ? window.legBooks(L, Object.assign({ bare: true }, LEG_WHY)) : "";
     return `<div class="tleg"><span class="tln">${esc(name(L))}${how ? `<small>${how}</small>` : ""}</span><span class="tlf">${o.fair ? o.fair(L) : `<small class="lbl">fair</small> <b>${am(L.fair)}</b>`}${fvBooks(L)}</span><span class="tlb">${bk}</span></div>`;
   }).join("");
