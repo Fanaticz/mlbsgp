@@ -2,7 +2,7 @@
 
 ## 2026-12-09 session (Pikkit's game lines: its own search first, each game logged)
 
-Follow-up to the entry below. After that deploy no round of game lines finished between redeploys (23:05 to 23:21
+Follow-up to "Pikkit's game lines: a game found through Pikkit's own search" (12-9, further down). After that deploy no round of game lines finished between redeploys (23:05 to 23:21
 UTC: "reading 16 of 72 games" four times, never its end line), so nothing showed whether the fallback found a game.
 
 - `server.js nvPkGameRead`: Pikkit's `/search` is asked first and `/events/search` only where it has no game (it had
