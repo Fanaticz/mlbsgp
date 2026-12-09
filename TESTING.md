@@ -185,8 +185,11 @@ python3 scripts/books_cache_check.py
 #   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
+#   price_link_check: on a phone, Compare's price box is a link where the price is Novig's or ProphetX's (the whole
+#     box, not just its number); a Kalshi or stale price stays part of the row.
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
-# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS"
+# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS",
+# "ALL PRICE LINK CHECKS PASS"
 node scripts/flag_carry_check.js
 node scripts/compare_unders_check.js
 node scripts/tab_line_cards_check.js
@@ -194,6 +197,7 @@ node scripts/bet_refused_check.js
 node scripts/poly_adopt_e2e.js
 node scripts/rescan_floor_check.js
 node scripts/page_top_check.js
+node scripts/price_link_check.js
 
 # The Kalshi group (kalshiAccounts.js and its routes in server.js): the server end to end, and a pass split across
 # keys (kalshi_shard_check.py). The Wife button and the owner's key in or out of the scans' pool have their own checks.

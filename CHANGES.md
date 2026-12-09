@@ -1,5 +1,27 @@
 # Changes
 
+## 2026-12-09 session (the price box a link on a phone: Novig and ProphetX)
+
+(Max, 12-9, a phone's Compare NCAAB card: "Make the green box of the odds a link for Novig and PX. I click it all the
+time thinking it is")
+
+- `public/best.html slipRow`: on a phone the price box is now a link where the best price is Novig's or ProphetX's
+  and fresh: Novig's opens the Novig app with the legs on the slip (`novigapp://`, from the top window as before),
+  ProphetX's its add-to-slip link. A PC's box was a link already. A Kalshi or Polymarket price stays part of the row
+  on a phone (their Bet is on the opened slip), and so does a price over 30 minutes old (its button is "Rescan
+  first", 12-8).
+- `public/nba_scan.html rowPrice`: the same on the Novig and ProphetX tabs (`nvLink`), so every tab agrees.
+- The whole box is the link, not only its number (a `::after` over the box, in both pages' CSS). A link in the box's
+  small line (another book's price beside it) sits above it and stays its own.
+- The rest of the row still opens the slip: both pages' row handlers already pass a tap on a link through.
+
+Checked: `node scripts/price_link_check.js` (new: Compare on an iPhone in Chromium; a tap in the corner of Novig's and
+ProphetX's boxes lands on their links, Kalshi's and a stale one's on the row); `compare_speed_check`,
+`compare_switch_check`, `flag_carry_check`, `tab_line_cards_check`, `page_top_check`, `compare_unders_check`,
+`rescan_floor_check`: all PASS.
+Not checked: the book tabs' box on a phone in a browser (same `nvLink` the PC row and "Open on Novig" use), and the
+links on a real iPhone.
+
 ## 2026-12-09 session (shorter game lines: TT for a team total, o3.5 / u3.5 for a total)
 
 (Max, 12-9, Compare's NHL TOR @ DAL card, "DAL Stars team total Over 3.5 · TOR Maple Leafs team total Under 3.5":

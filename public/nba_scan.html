@@ -200,6 +200,9 @@
   .slip .csub .mkr.one { color:var(--accent); }
   /* the price box is the link into the book, as Compare's is */
   .slip .px a.nv { text-decoration:none; color:inherit; white-space:nowrap; }
+  /* the whole box is the link, not just its number (a phone's thumb lands on the box) */
+  .slip .px:has(a.nv) { position:relative; cursor:pointer; } .slip .px a.nv::after { content:""; position:absolute; inset:0; }
+  .slip .px small a { position:relative; z-index:1; }   /* a link beside the price (another book's) stays its own */
   .slip .px a.nv small.axx { display:inline; width:auto; }
   .slip small.full { color:var(--muted); font-style:italic; }
   .slip .px small .nvb, .slip .px small .nvb a { color:var(--accent); font-weight:600; }
@@ -1268,9 +1271,12 @@ function phoneActs(t) {
 }
 // A stale slip's primary action (Max, 12-8: "the primary action becomes 'Rescan first' instead of 'Open on Novig'")
 const rescanFirst = c => `<button type="button" class="kb rsf" data-re="${esc(rk(c))}" title="Priced over ${STALE_MS / 60000} minutes ago: price it again before betting"${BUSY.has(rk(c)) ? " disabled" : ""}>${BUSY.has(rk(c)) ? "Pricing…" : "Rescan first"}</button>`;
-// The row's own price is the link into the book on a PC only: on a phone the whole row is the tap target (Max, 12-8:
-// "The whole slip row is the tap target, not just the chevron"), and the opened slip has the book's button.
-const rowPrice = c => (DESK() ? nvLink(c, axc(c.slip_x), true) : axc(c.slip_x));
+// The row's own price is the link into the book. On a phone the rest of the row is the tap target (Max, 12-8: "The
+// whole slip row is the tap target, not just the chevron"), and the price box is a link there too on Novig and
+// ProphetX, where the link puts the legs on the slip (Max, 12-9: "Make the green box of the odds a link for Novig and
+// PX. I click it all the time"). Not on a stale price: that slip's button is "Rescan first" (12-8). Kalshi's and
+// Polymarket's boxes stay part of the row on a phone: their Bet is on the opened slip.
+const rowPrice = c => (DESK() || (c.book !== "kalshi" && c.book !== "polymarket" && !stale(c)) ? nvLink(c, axc(c.slip_x), true) : axc(c.slip_x));
 const rowCls = (c, last, lo, has) => `row slip grid${last ? " last" : ""}${isOld(c) ? " old" : ""}${has ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === rk(c) ? " sel" : ""}`;
 function nslip(c, on, last, lo) {
   const mine = liveBets().filter(b => b.key === c.key), qk = nqk(c), left = Math.max(0, Math.round(qk - on));   // (its dollars on other books' rows come through placeBets, KMINE; its flags from any book, flagsOn)

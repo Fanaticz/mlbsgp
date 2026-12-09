@@ -122,6 +122,9 @@
   .csub .rsq { color:var(--accent); }
   .sub .rsl b { color:var(--accent); }
   .slip .px a { text-decoration:none; color:inherit; white-space:nowrap; }
+  /* the whole box is the link, not just its number (a phone's thumb lands on the box) */
+  .slip .px:has(a) { position:relative; cursor:pointer; } .slip .px a::after { content:""; position:absolute; inset:0; }
+  .slip .px small a { position:relative; z-index:1; }
   .slip small.full { color:var(--muted); font-style:italic; }
   .empty { padding:28px 14px; color:var(--muted); text-align:center; line-height:1.7; }
   /* the sportsbooks' own SGP prices through Pikkit, with Fetch Pikkit in their box (Max, 12-8: "put each fetch inside
@@ -718,7 +721,11 @@ function slipRow(c, last, lo) {
   const qk = best ? qkAt(p, best.x) : 0, size = Math.round(qk * UNIT), old = isOldE(best), play = !lo && playOf(c), mine = mineOf(c);
   const rq = rsWhere(k) ? `<span class="rsq">${rsWhere(k) === "now" ? "rescanning…" : "queued"}</span>` : null;
   const rTag = rTxt(c) ? `<span class="rused" title="The correlation of the legs the fair value was built with">${rTxt(c)}</span>` : null;
-  const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (DESK() ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
+  // The price is the link into the book on a PC; on a phone too where the best price is Novig's or ProphetX's and
+  // fresh (Max, 12-9: "Make the green box of the odds a link for Novig and PX. I click it all the time"): those links
+  // put the legs on the slip. The rest of the row still opens it.
+  const lk = DESK() || ((best && (best.b === "novig" || best.b === "prophetx")) && !old);
+  const price = best ? (window.bookLogo ? window.bookLogo(best.b, "vlg") : "") + (lk ? link(c, best.b, best, axc(best.x)) : axc(best.x)) : "";
   const g = growTxt(growthOf(c));
   return `<div class="row slip grid${last ? " last" : ""}${mine ? " has" : ""}${lo ? " below" : ""}${DESK() && SEL === k ? " sel" : ""}" data-k="${esc(k)}">` +
     `<div class="cbet"><span class="slab">${esc(teamLegs(legText(c.label), c))}</span><small class="csub">${slipSub([rTag, tnTag(c)], best ? ago(serverNow() - best.at, "ago") : "no price", !best, old, [rq])}</small>${mine}</div>` +
