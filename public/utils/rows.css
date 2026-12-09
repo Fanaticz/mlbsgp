@@ -32,15 +32,6 @@
 .evb.pos { background:rgba(62,207,110,.15); color:var(--pos); } .evb.neg { background:rgba(239,91,91,.12); color:var(--neg); }
 .chev { color:var(--muted); text-align:center; cursor:pointer; }
 
-/* An opened slip's four books (utils/books4.js), each book's logo centred over its price box. Compare shows them on a
-   phone only (on a PC they are its columns); a book tab at every width. */
-.books4 { display:grid; grid-template-columns:repeat(var(--nb, 4), minmax(0, 1fr)); gap:6px; margin-top:8px; max-width:520px; }
-.books4 > div { text-align:center; min-width:0; }
-.books4 .px { display:block; }
-.books4 .logo { display:block; margin:0 auto 4px; width:15px; height:15px; border-radius:4px; }
-.books4 .px .axx { display:block; font-size:11px; line-height:1.2; }
-.books4 .px .axx .pp { display:none; }
-
 /* the opened slip's actions, every book in one shape: [a small box][the bet, wide] / [Fetch PM][Fetch Pikkit][Discord] */
 .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; }
 .acts button, .acts a.ab { background:none; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
@@ -98,12 +89,6 @@ form.lock .btn, .lockask .btn { background:none; border:1px solid var(--line); c
    opened on a PC: "i like this view for phone but for PC, it looks odd"). Each book is its logo and its price on one
    line, the four side by side; the bet and the three fetch buttons share one line. */
 @media (min-width:761px) {
-  .books4 { display:flex; flex-wrap:wrap; gap:8px 14px; max-width:none; }
-  .books4 > div { display:flex; align-items:center; gap:6px; }
-  .books4 .logo { margin:0; width:16px; height:16px; }
-  .books4 .px { display:flex; align-items:baseline; gap:8px; padding:4px 10px; }
-  .books4 .px b, .books4 .px small, .books4 .px .axx, .slip .books4 .px b a.nv small.axx { display:inline; }
-  .books4 .px .axx { margin-left:5px; }
   /* the buttons at their own width, not stretched: the stake box, the bet, then the three fetches and the redo */
   .acts .a1, .acts .a2 { flex:0 0 auto; display:flex; gap:8px; max-width:none; }
   .acts .a1 > *, .acts .a2 > * { width:auto; height:32px; padding:0 16px; font-size:12.5px; }

@@ -306,7 +306,7 @@ function render() {
       (hand && (!b.starts || b.starts < Date.now()) ? `<div class="grade">` + ["won", "lost", "void"].map(r => `<button type="button" class="ghost${b.res === r ? " on" : ""}" data-id="${esc(b.id)}" data-res="${b.res === r ? "" : r}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("") +
         ((b.book === "kalshi" || (b.book === "polymarket" && b.combo)) && !b.res ? `<span class="sub">${b.book === "kalshi" ? "Kalshi" : "Polymarket"}'s own result is read when the combo settles</span>` : "") + `</div>` : "") + `</div>`;
   }
-  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit (connect it on Open bets)."}</div>`;
+  $("rows").innerHTML = html || `<div class="empty">${D.bets.length ? "No bet matches." : "No bet has been kept yet. Every Bet button buy is kept from now on, every “I bet” note made on a device that holds the Kalshi passcode, the Kalshi and Polymarket accounts' bets, and Novig's from Pikkit (connect it on My bets)."}</div>`;
   $("rows").querySelectorAll("[data-id]").forEach(el => el.onclick = () => grade(el.dataset.id, el.dataset.res));
 }
 async function grade(id, res) {

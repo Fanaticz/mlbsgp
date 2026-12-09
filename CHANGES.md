@@ -1,5 +1,67 @@
 # Changes
 
+## 2026-12-09 session (the review, second part: old code out, comments and docs brought up to date)
+
+(Max, 12-9: "And clean up any old code?")
+
+Nothing here changes a price or a slip. Each name was searched for across the repo (`*.py`, `*.js`, `*.html`) before
+it went.
+
+**Out**
+- `betExport.js`: the export file's CSV reader and the screenshot reader (`parseCsv`, `readExport`, `oddsOf`,
+  `startOf`, `cardOf`, `cardsOfPicture`, `readPicture`, `COLS`, `moneyOf`, `MONTHS`; 504 lines to 280). Their routes
+  were retired when the Pikkit sync took over, and `readExport` and `readPicture` used two names (`leagues`, `lgId`)
+  that only `readPikkit` has: a ReferenceError waiting for a caller. `nvLedgerImport`'s fallback to `readExport` went
+  with it (its one caller always hands the bets in).
+- `scan.py`: the college builder's Pinnacle branch (`pin = []`, `if pin:`, `pg`, the `key` and `des` built for each
+  leg), which named a module the function no longer imports; `PAIRS`, `INT_MIN_R` (the builders have their own in
+  `builds.py`); the `--team-lines` flag, read by nothing. `scan_kalshi.py`: `nba_queue`, `COMBO_URL`,
+  `--team-lines`, five unused standard-library imports. `novig_live.EMPTY_SHA`, `nba_builds.COMBINED_STATS`,
+  `builds.py`'s unused `line_no` import.
+- `server.js`: `NV_PX_PY`, `nvSlotOf`. `novigAlerts.js`: `isKalshi`.
+- `public/utils/books4.js` (called by nothing since the tabs moved to `slipview.js`), its `<script>` tag on
+  `nba_scan.html` and its rules in `rows.css`; the unreachable body of `nba_scan.html loadGames` (the game picker has
+  been off since 12-3); `scripts/fixtures/first_dunk_case.json` (the first-dunk model went 12-8).
+
+**Pages**
+- Compare's stake line reads "1u", as the book tabs write it (it read "1.00u"). Bet history says "connect it on My
+  bets" (it said Open bets).
+
+**Comments and docstrings** that described a rule that is gone, in the scanners, the builders, `book_util.py`,
+`game_lines.py`, `server.js` and the shared page scripts: "the tighter of the two books, averaged within a cent" (it
+is `depth_fair`: size over width), "then the sportsbooks" and Pinnacle outside soccer (off since this morning), count
+caps (`--max`, `--per`: none since 12-8), builders named as `scan_kalshi`'s (they are `builds.py`'s), NHL shots, the
+Kalshi and ProphetX boards as "Fetch only", DraftKings boards. Comments only: each Python file's code was compared
+with the commit before, comments and docstrings stripped (`ast`), and is the same.
+
+**Docs**
+- `CLAUDE.md`: the two things that still read a book outside the exchanges' rule (tennis, FanDuel's cap on the Ladder
+  boards); `legFair.js` on the map; the switches nobody had written down (`SHARP_BLEND`, `PAPER_READ_KEY`,
+  `PIKKIT_SYNC_MIN`, the alerts' variables, `KALSHI_BET_MAX` / `POLY_BET_MAX`); three checks that were in no table
+  (`px_event_check.py`, `px_pass_log_check.js`, `nba_nested_check.py`); CI compiles `scripts/*.py` only, not the
+  scanners; `CHANGES.md`'s real size.
+- `PROJECT_OVERVIEW.md`, `TESTING.md`, `docs/live_books_plan.md`, `docs/nba_builds_plan.md`: the 12-9 fair-value
+  rule, soccer on ProphetX and Compare, the checks' counts.
+
+**Checked:** after the removals, `py_compile` on every script, `scope_check.py`, `builders_snapshot_check.py` (5,514
+slips, unchanged), `scanner_main_check.py`, `rules_check.py`, `cbb_lines_check.py`, `slip_rank_check.py`,
+`novig_live_check.py`, `kalshi_shard_check.py`, `books_cache_check.py`, `kalshi_group_e2e.js`, `fetch_pm_check.js`,
+`paper_check.js`, `bet_books_e2e.js`, `pikkit_sync_check.js`, `novig_alerts_check.js`, and the eight page checks
+(`tab_line_cards`, `compare_speed`, `compare_switch`, `compare_unders`, `rescan_floor`, `flag_carry`, `page_top`,
+`compare_line_cap`). A reviewer loaded every page in Chromium against the server with stand-in scripts, at 1300 px and
+390 px, and pressed every button: no page error (before these removals).
+
+**Not checked:** the pages were not loaded again in a browser after `books4.js` and `loadGames`' body went, beyond
+the eight page checks. Nothing was run against a live book.
+
+**Found and left** (for another day, none of it wrong today): `nba_scan.html`'s `PAIR_OPTS` labels (70 lines, read
+only as "is this a league"), its `[data-add]` handler and `MODE`; `betTicket` / `betSend` written twice (Compare and
+the tabs); My bets and Bet history keep their own board-name map beside `utils/boardnames.js`; the Min EV box is
+labelled "Min EV %" on the book tabs and "Min EV" on Compare and Synth; `sharp.py` and the Pikkit prices' 400 lines in
+`server.js` only run with `SHARP_BLEND=1`; `game_lines.py`'s blend half (`posted`, `pin_pair`, `books_fair`);
+`public/data/manifest.json` and `nba_teammates.json` are read by nothing; a 1Q / 1H spread's No leg carries
+`side: "over"` (`builds.q1_options`; the price is right).
+
 ## 2026-12-09 session (a review of the cleanup: three commits it had undone put back, and eleven fixes)
 
 (Max, 12-9: "Yesterday we did a big project cleaning up the patchwork code. Can you review? Make sure everything looks

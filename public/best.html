@@ -657,7 +657,7 @@ function sizeSub(c, size, qk) {
   const room = roomOf(c);
   if (room < 1) return `<small class="full" title="What is already on this name covers this slip's QK $">full</small>`;
   if (room < size) return `<small title="This slip's QK $ less what is already on this name">$${room.toLocaleString()} left</small>`;
-  return `<small>${qk.toFixed(2)}u</small>`;
+  return `<small>${+qk.toFixed(2)}u</small>`;   // "1u", not "1.00u": as the book tabs write it
 }
 // What is already in on a slip (moneyLine put it here, off the player's header); a flag with no dollars yet says so
 const mineOf = c => mineLine(ONSLIP.get(rk(c)) || []) || (HIDEBETS ? "" : flagIn(flagsOn(myBets(), c)));

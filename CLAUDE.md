@@ -15,6 +15,8 @@ Fair value is the same idea everywhere:
   and Polymarket's, each that is tight weighed by its size over its width (`book_util.depth_fair`: one rule for a
   prop and a game line, 12-9). No sportsbook and no Pinnacle, except soccer, which is Pinnacle's no-vig price
   (Max, 12-9: "Only FV we use pinny for is soccer"). The `/nba-sgp-fv` skill can still take a pasted Vulture or book price.
+  Two things still read a book outside that rule: tennis is a score model fitted to Pinnacle's lines, and FanDuel's
+  one-way price caps a shifted leg on Novig's Ladder boards and 10+/10+ double-doubles (`scan.shifted`, `books.py`).
 - a correlation r comes from game logs. It is shrunk toward a league or role prior.
 - the legs are joined with a Gaussian copula.
 - EV% is `p_joint × decimal payout − 1`. Stakes are quarter Kelly with **$250 units** on every board.
@@ -23,7 +25,7 @@ Fair value is the same idea everywhere:
 
 | Where | What |
 | --- | --- |
-| `server.js` (~6,200 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. `NV_BOOKS` near the top is the one table of the four books (script, key names, feed, Bet time box); `NV_BOARD_DEFS` is the one table of boards. **Grep it; don't read it whole.** |
+| `server.js` (~6,300 lines) | The whole Express server: static pages, every `/api/*` route, the scan boards, Auto-scan, bet ledgers, Pikkit, the Kalshi group. It starts each Python script as a child process and reads its JSON lines. `NV_BOOKS` near the top is the one table of the four books (script, key names, feed, Bet time box); `NV_BOARD_DEFS` is the one table of boards. **Grep it; don't read it whole.** |
 | `.claude/skills/nba-sgp-fv/` | The scanner engine, despite the name. `scan.py` (Novig boards, all sports), `scan_kalshi.py`, `scan_polymarket.py`, `scan_prophetx.py`, `scan_books.py`; `book_util.py` (helpers no book owns, shared by the scanners), `book.py` (what a book must supply to the shared slip builders: one `Book` a scanner), `builds.py` (the slip builders every book runs), `kalshi_api.py` (Kalshi's client and account reads), `price.py` (copula, shrinkage, double-doubles), `novig.py` / `novig_live.py` (Novig REST and websocket), `kalshi_live.py` / `poly_live.py` (Kalshi's and Polymarket's websockets), `live_books.py` (reads the three feeds' files), `book_lists.py` (Kalshi's, Polymarket's and ProphetX's market lists as their feeds read them, for the scanners in place of REST), `px_list.py` (ProphetX's lists read once a minute), `leg_refresh.py` (every leg priced again every minute), `sharp.py`, `pinnacle.py`, `books.py`. Also the `/nba-sgp-fv` skill. |
 | `.claude/skills/nba-ast-pts-sgp/sgp.py` | Shared math (`prob`, `american`, `joint`, `nppf`…) imported by `price.py`. |
 | `.claude/skills/{nba-pts3-daily,novig-tennis-scan}/` | Other skills; `tennis.py` is the tennis model. |
@@ -33,13 +35,14 @@ Fair value is the same idea everywhere:
 | `paperTrade.js` | The paper account: after each Kalshi or Polymarket pass it decides by its `RULES`, keeps paper tickets, grades them off box scores. Page: `public/paper.html` (from My bets). |
 | `scanDb.js` | Postgres (`DATABASE_URL`): `bets`, `slips`, `scans`, the `scan_ev` view; the paper account's `paper_tickets`, `paper_marks`, `paper_passes`, `paper_ev`. Does nothing without the variable. |
 | `betExport.js`, `boxScores.js` | Bet export; grading slips off box scores. |
-| `lineKey.js`, `.claude/skills/nba-sgp-fv/line_key.json` | The one key every book's NBA game-line wording is matched on (Novig, Kalshi, Polymarket, ProphetX, Pinnacle, Pikkit; every team's names). `game_lines.py` prices the NBA Team board's game-line legs off every book; `python3 game_lines.py --cover` lists what each book has and what the key can't read. |
+| `legFair.js` | A slip priced at its legs' newest reads, on the server and for the pages (the JS side of `scan.refair`; `moveJoint` must agree with `book_util.forced_again`). |
+| `lineKey.js`, `.claude/skills/nba-sgp-fv/line_key.json` | The one key every book's NBA game-line wording is matched on (Novig, Kalshi, Polymarket, ProphetX, Pinnacle, Pikkit; every team's names). `game_lines.py` prices the NBA Team board's game-line legs off Novig's, Kalshi's and Polymarket's books (`book_util.line_fair`); `python3 game_lines.py --cover` lists what each book has and what the key can't read. |
 | `scripts/` | Data fetchers (`*_fetch_*`, `*_correlations.py`, run daily by CI), and the checks (`*_check.*`, `*_e2e.js`). `scripts/fixtures/` holds stand-ins for Novig, Kalshi and the Python scripts. `scripts/_write.py` writes data files only when the content changed. |
-| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `synth.html` = Synth. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = the tab bar; each tab is one of these pages in a frame. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS and CSS: `slipview.js` / `slipview.css` draw a slip's row, ticket, legs and other venues for every book tab (and Compare, as it moves onto them); `bar.css` (page header, toolbar, the outline button, the Min EV box: every page), `theme.css`, `rows.css`, `fmt.js`, `booklogos.js`, `legbooks.js`. A look or behaviour change goes to every tab (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."). |
+| `public/` | Plain HTML pages, no build step. `nba_scan.html` = every scan board (Novig/Kalshi/Polymarket/ProphetX tabs). `scanner.html` = Auto-scan. `best.html` = Compare. `synth.html` = Synth. `open_bets.html`, `bet_review.html` = My bets, Bet history. `kalshi_group.html`. `index.html` = the tab bar; each tab is one of these pages in a frame. `nba*.html`, `nfl.html`, `nhl.html` = correlation viewers. `public/utils/` = shared browser JS and CSS: `slipview.js` / `slipview.css` draw a slip's row, ticket, legs and other venues for every book tab (and Compare, as it moves onto them); `bar.css` (page header, toolbar, the outline button, the Min EV box: every page), `theme.css`, `rows.css`, `fmt.js`, `booklogos.js`, `legbooks.js`, `legtext.js`, `boardnames.js`, `kalshialt.js`. A look or behaviour change goes to every tab (Max, 12-8: "ALWAYS do everything to all tabs. consistency is key."). |
 | `public/data/*.json` | Generated data (correlations, game logs, aggregates). Rewritten daily by `.github/workflows/refresh-data.yml`; don't hand-edit. |
 | `novig-kit/` | A standalone Points + Threes kit for Claude in Chrome. Not used by the server. |
-| `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`, `live_books_plan.md` (one fair value a leg off Novig, Kalshi and Polymarket, every minute). |
-| `CHANGES.md` | The changelog (~3,200 lines, 600 KB). **Grep it; don't read it whole.** Newest session first. |
+| `docs/` | Design notes: `kalshi_group_plan.md`, `novig_live_feed.md`, `live_books_plan.md` (one fair value a leg off Novig, Kalshi and Polymarket, every minute), `nba_builds_plan.md`. |
+| `CHANGES.md` | The changelog (~9,500 lines, 1.2 MB). **Grep it; don't read it whole.** Newest session first. |
 | `TESTING.md`, `LOCAL_RUN.md` | Check list, running at home. |
 | `novig_3s_combos.xlsx`, `share/` | Old artifacts. Leave them alone. |
 
@@ -80,8 +83,14 @@ Feature switches are environment variables. With one unset, its feature is off a
   free; `KALSHI_WEEK_CAP` 5,000 in 7 days, less 300 on an Auto-scan pass). `POLY_PASS_MIN` (15): a Polymarket pass's
   time box; its new combos are paced at what is left of `POLY_COMBO_CAP` over the days to Monday. `PX_NBA_PASS_MIN` (10),
   `PX_NFL_PASS_MIN` (15), `PX_NHL_PASS_MIN` (5): ProphetX's time boxes. `NV_SCAN_MAX_MIN` (150): a pass is killed after this.
-- `DATABASE_URL` turns on Postgres.
-- `PIKKIT_*` tune the Pikkit sync.
+- `DATABASE_URL` turns on Postgres. `PAPER_READ_KEY` (16+ chars) reads `/api/paper/history`, `/api/bets/history` and
+  `/api/slips/history` with no passcode, and nothing else.
+- `PIKKIT_*` tune the Pikkit sync. It runs on My bets' refresh button; `PIKKIT_SYNC_MIN` makes it run by itself too.
+- `DISCORD_WEBHOOK_URL` is where the alerts post; `ALERTS_ENABLED`, `ALERTS_AUTO`, `ALERTS_DRY_RUN`, `ALERT_SPORTS`,
+  `ALERT_MIN_EV` tune them (`novigAlerts.js`).
+- `KALSHI_BET_MAX` / `POLY_BET_MAX` cap one Bet's dollars on the server (no cap unset).
+- `SHARP_BLEND=1` brings back the sportsbooks' blend on a prop (`sharp.py`) and the Pikkit read-ahead that feeds it.
+  Off since 12-9; game lines and college basketball no longer read it.
 
 Never print, log or commit a key's value.
 
@@ -92,7 +101,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 
 | Touched | Run |
 | --- | --- |
-| Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/books_ladder_check.py` (Fetch PM: Kalshi and Polymarket turn down a line they don't list, at once), `python3 scripts/books_cache_check.py` (their market lists kept between asks), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos), `node scripts/bet_refused_check.js` (a Bet refused for its price: the new price on the card), `node scripts/compare_unders_check.js` (Compare's Under slips, each a line), `node scripts/compare_switch_check.js` (Compare's sport tabs: each sport's last list at once, no jump), `node scripts/flag_carry_check.js` (an "I bet" flag set on one book's tab shows on Compare and the others), `node scripts/compare_speed_check.js` (Compare with 2,200 slips: a redraw stays quick, each name's bets counted once), `node scripts/rescan_floor_check.js` (a card's Rescan: only its slips at −1% EV or better), `node scripts/page_top_check.js` (the tab page back at the top on a phone, `index.html pinTop`) |
+| Kalshi group, boards, Compare, Auto-scan, splitting passes | `node scripts/kalshi_group_e2e.js`, `node scripts/kalshi_group_check.js`, `python3 scripts/kalshi_shard_check.py`, `node scripts/poly_adopt_e2e.js` (Compare's Polymarket Bet on another book's slip), `node scripts/fetch_pm_check.js` (Fetch PM, ↻, Bet and My bets when the phone gives up on the answer), `python3 scripts/books_busy_check.py` (a book that turns Fetch PM away), `python3 scripts/books_ladder_check.py` (Fetch PM: Kalshi and Polymarket turn down a line they don't list, at once), `python3 scripts/px_event_check.py` (Fetch PM's ProphetX ask sends the game's id as a number), `python3 scripts/books_cache_check.py` (their market lists kept between asks), `python3 scripts/scan_hold_check.py` (the scans make way for a Fetch PM), `python3 scripts/poly_week_check.py` (Polymarket's week of new combos), `node scripts/bet_refused_check.js` (a Bet refused for its price: the new price on the card), `node scripts/compare_unders_check.js` (Compare's Under slips, each a line), `node scripts/compare_switch_check.js` (Compare's sport tabs: each sport's last list at once, no jump), `node scripts/flag_carry_check.js` (an "I bet" flag set on one book's tab shows on Compare and the others), `node scripts/compare_speed_check.js` (Compare with 2,200 slips: a redraw stays quick, each name's bets counted once), `node scripts/rescan_floor_check.js` (a card's Rescan: only its slips at −1% EV or better), `node scripts/page_top_check.js` (the tab page back at the top on a phone, `index.html pinTop`) |
 | The Synth tab (`synth.js`, its routes, `public/synth.html`) | `node scripts/synth_check.js` |
 | The Wife button (the owner's second Kalshi account) | `node scripts/kalshi_wife_check.js` |
 | The owner's Kalshi key in or out of the scans' pool | `node scripts/kalshi_owner_pool_check.js` |
@@ -115,7 +124,7 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | NHL teammates, tonight's lines (Daily Faceoff) | `python3 scripts/nhl_tonight_check.py` |
 | NHL goalie saves (Novig's and ProphetX's NHL boards) | `python3 scripts/nhl_saves_check.py` |
 | A leg's fair value on any board, Compare's repricing, Unders, `legFair.js`, `scan.two_books`, `live_books.py` | `node scripts/leg_fair_check.js`, `node scripts/leg_fair_e2e.js`, `python3 scripts/leg_fair_check.py` |
-| The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/px_list_check.py` (ProphetX's), `python3 scripts/px_partner_check.py` (ProphetX's game lines and NFL / NHL props read with the key, the public read's pause after a 403), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
+| The Kalshi / Polymarket live feeds, the one-minute leg refresh | `python3 scripts/book_lists_check.py` (the scanners' market lists off the feeds), `python3 scripts/px_list_check.py` (ProphetX's), `python3 scripts/px_partner_check.py` (ProphetX's game lines and NFL / NHL props read with the key, the public read's pause after a 403), `node scripts/px_pass_log_check.js` (a ProphetX pass's line in the server log), `python3 scripts/kalshi_live_check.py`, `python3 scripts/poly_live_check.py`, `python3 scripts/leg_refresh_check.py`, `node scripts/leg_refresh_e2e.js` |
 | Compare's NHL cap per line; NHL line cards on the book tabs | `node scripts/compare_line_cap_check.js`, `node scripts/tab_line_cards_check.js` (Chromium, no server) |
 | The Bet button's early accept, `keepalive.py` (one connection a host) | `python3 scripts/bet_poll_check.py` |
 | A slip rule's value on any book (`rules.py`: the table every scanner's rule options default to) | `python3 scripts/rules_check.py` (each board's rule options against the values before the move; the UNEXPLAINED overrides listed) |
@@ -123,9 +132,10 @@ takes seconds. Run the ones for the area you touched before pushing, and say in 
 | College basketball's slips (the CBB boards' team totals, first half, moneyline; `builds.cfb_candidates` with sport "cbb", each book's `cbb_games`, `cbb_line_correlations.py`) | `python3 scripts/cbb_lines_check.py` |
 | A scanner's main, the queue, pacing or time boxes on any book | `python3 scripts/scanner_main_check.py` (each book's real `main()` on every board, off the builders' made-up slate, a fake clock and fake quotes; about a minute) |
 | The slip builders (`*_candidates` in `builds.py`, and each book's use of them; Novig's in `scan.py`): any move or change | `python3 scripts/builders_snapshot_check.py` (every slip built from one made-up slate, against `scripts/fixtures/builders/golden.json`; `--update` rewrites it when a change is meant) |
-| Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script that doesn't parse), `python3 scripts/scope_check.py` (a name imported again inside a function and used where that import has not run: it stopped every Kalshi pass on 12-8) |
+| Any Python | `python -m py_compile scripts/*.py .claude/skills/*/*.py` (CI stops on a script in `scripts/` that doesn't parse; it does not compile the scanners), `python3 scripts/scope_check.py` (a name imported again inside a function and used where that import has not run: it stopped every Kalshi pass on 12-8) |
 
-`TESTING.md` has the expected last line of most of these. `scripts/tennis_model_check.py` rewrites
+`TESTING.md` has the expected last line of most of these. `scripts/nba_nested_check.py` is research on a combined
+stat's r with its parts (`book_util.nest_r`): it prints a table, not a PASS line. `scripts/tennis_model_check.py` rewrites
 `public/data/tennis_model_check.json`. Don't commit that change unless the model changed.
 
 ## House rules

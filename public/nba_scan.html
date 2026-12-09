@@ -201,7 +201,6 @@
   /* the price box is the link into the book, as Compare's is */
   .slip .px a.nv { text-decoration:none; color:inherit; white-space:nowrap; }
   .slip .px a.nv small.axx { display:inline; width:auto; }
-  .slip .books4 .px a.nv small.axx { display:block; }   /* the four books' boxes: the multiplier under the odds at every width (utils/rows.css) */
   .slip small.full { color:var(--muted); font-style:italic; }
   .slip .px small .nvb, .slip .px small .nvb a { color:var(--accent); font-weight:600; }
   .row.slip > .nvmore, .row.slip > .pkl { grid-column:1 / -1; margin-top:7px; }
@@ -544,7 +543,6 @@
 <script src="utils/boardnames.js"></script>
 <script src="utils/kalshialt.js"></script>
 <script src="utils/fmt.js"></script>
-<script src="utils/books4.js"></script>
 <script src="utils/slipview.js"></script>
 <script>
 // The board comes from the server: /api/nba/novig-scan runs
@@ -637,30 +635,7 @@ function pairOpts() {
 async function loadGames() {
   const el = document.getElementById("game"), league = LEAGUE;
   el.innerHTML = `<option value="">All games</option>`;
-  return;   // the picker is off on every tab (Max, 12-3): nothing to load
-  if (!KEY || ALL()) return;
-  let games = [];
-  try {
-    const r = await fetch(`/api/nba/novig-games?league=${league}`, { cache: "no-store", headers: { "X-Scan-Key": KEY } });
-    if (r.ok) games = (await r.json()).games || [];
-  } catch (_) { /* the picker stays at All games */ }
-  if (league !== LEAGUE) return;
-  const day = ms => new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-  const soon = games.filter(g => g.starts > Date.now() && g.starts < Date.now() + 8 * 86400000);
-  const days = new Map();
-  for (const g of soon) (days.get(day(g.starts)) || days.set(day(g.starts), []).get(day(g.starts))).push(g);
-  const opt = (gs, text) => `<option value="${gs.slice(0, 40).map(g => g.id).join(",")}">${esc(text)}</option>`;
-  let html = `<option value="">All games</option>`;
-  for (const [d, gs] of days) {
-    html += `<optgroup label="${esc(d)}">`;
-    if (gs.length > 1) html += opt(gs, `All ${gs.length} games ${d}`);
-    const times = new Map();
-    for (const g of gs) (times.get(g.starts) || times.set(g.starts, []).get(g.starts)).push(g);
-    for (const [t, ts] of times) if (ts.length > 1 && ts.length < gs.length) html += opt(ts, `${clock(t)} slate · ${ts.length} games`);
-    for (const g of gs) html += opt([g], `${g.name} · ${clock(g.starts)}`);
-    html += `</optgroup>`;
-  }
-  el.innerHTML = html;
+  // the picker is off on every tab (Max, 12-3): nothing to load (the code that filled it went 12-9)
 }
 // Inside the site's tab frame the Open bets link opens the site's own Open bets tab, not the page in this frame.
 document.getElementById("openbets").onclick = e => { try { if (window.top !== window && typeof window.top.setSport === "function") { e.preventDefault(); window.top.setSport("openbets"); } } catch (_) {} };

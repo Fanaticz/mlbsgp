@@ -5,7 +5,7 @@ Each check needs no network and no real key, and ends on the line given. Run the
 
 ```bash
 # The slip builders (builds.py's, which every book runs through book.py; Novig's own are in scan.py) run on every
-# board of every book off frozen books and data (scripts/fixtures/builders): 46 runs, about 3,100 slips (12-8), each
+# board of every book off frozen books and data (scripts/fixtures/builders): 47 runs, about 5,500 slips (12-9), each
 # slip held to golden.json. Novig's boards run as server.js starts them, with a stand-in for novig.parlay. --update
 # rewrites the golden file when a change is meant. Any move or change in a builder: run it.
 # It also asserts Max's shape (12-8): the underdog's moneyline with the Under on kalshi:nbagame, at r under 0.10.
@@ -27,7 +27,7 @@ python3 scripts/slip_rank_check.py
 # starts and every --league the script takes, with the server's arguments (--json, Kalshi's and Polymarket's shards,
 # Auto-scan's --before, two passes in a row, small time boxes). Off builders_snapshot_check.py's slate, a made-up
 # clock (no sleeping) and fake quotes that price most slips and turn some down. Each pass must end on a "done" with
-# no traceback and lines server.js can read. 73 cases, about a minute. Expected final line: "ALL SCANNER MAIN CHECKS PASS"
+# no traceback and lines server.js can read. 77 cases, about a minute. Expected final line: "ALL SCANNER MAIN CHECKS PASS"
 python3 scripts/scanner_main_check.py
 
 # The one key every book's NBA game-line wording is matched on (line_key.json, lineKey.js, game_lines.py).

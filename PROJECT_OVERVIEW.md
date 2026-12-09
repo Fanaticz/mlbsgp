@@ -24,7 +24,7 @@ Python scripts that the server runs as child processes.
 | Novig (exchange) | Its public parlay quote, after its 10% parlay fee. One quote a second, one bucket for the whole server (`NOVIG_QUOTE_BURST` / `NOVIG_QUOTE_RATE`). | `scan.py`, `novig.py` |
 | Kalshi | Kalshi combos (RFQ), signed with the owner's key or a group member's. Bet button buys. | `scan_kalshi.py` |
 | Polymarket US | Polymarket combos (RFQ). Each row also shows Novig's, and optionally Kalshi's, price. Bet button buys. | `scan_polymarket.py` |
-| ProphetX | Its website's public parlay quote, less ProphetX's published parlay fee (`slip_x`). NBA, NFL, NHL, CFB and CBB; NFL needs no key. | `scan_prophetx.py` |
+| ProphetX | Its website's public parlay quote, less ProphetX's published parlay fee (`slip_x`). NBA, NFL, NHL, CFB, CBB and soccer; NFL needs no key. | `scan_prophetx.py` |
 
 All scanner scripts live in `.claude/skills/nba-sgp-fv/`. The folder is named after the skill it started as. Section 3 says how
 the four scanners share their builders and rules.
@@ -51,7 +51,7 @@ member, everything behaves as before the group.
 | --- | --- |
 | `nba_scan.html` — the four book tabs | One page, drawn four ways: Novig (no query), Kalshi (`?kalshi=1`), Polymarket (`?kalshi=1&poly=1`) and ProphetX (`?px=1`). Each has a tab for each of its boards (sport by sport, and the NBA builds), some of them hidden in the page, and an All view. A PC (frame 1100px or wider) gets a list and a sticky ticket for the slip picked; a phone gets the list with each slip opening in place. Fetch, Rescan top 10, Sort, Min EV, ↻ re-quote, Bet buttons. |
 | `scanner.html` — "Scanner" | Auto-scan: which books and sports run on a cycle, and their status. Novig's live feed status. |
-| `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, CFB, NHL. Drawn with the book tabs' pieces (12-8): the same split view, ticket and rules. |
+| `best.html` — "Compare" | One sport's slips side by side across books, with one Fetch for all of them. NBA, NFL, CBB, CFB, NHL, soccer. Drawn with the book tabs' pieces (12-8): the same split view, ticket and rules. |
 | `synth.html` — "Synth" | Two slips that split a leg Over and Under, bet together as the leg they share (`synth.js`). |
 | `paper.html` — "Paper bets" | The paper account: tickets it keeps, decided by its rules (`paperTrade.js`). Reached from My bets. |
 | `open_bets.html` / `bet_review.html` | My bets (open), Bet history (settled, by book and sport, with the EV that was shown). |
@@ -70,12 +70,12 @@ Bet history, Paper and the Kalshi group page where they show the same thing:
 - `fmt.js`: the small formatters and rules both pages used to copy (`pct`, `usd`, `ago`, `legKey`, `fairP`, `STALE_MS`,
   `hiddenSlips` and the rest).
 - `theme.css`: the nine colours (Compare's). `bar.css`: the Min EV box, a page header, the toolbar and the outline button.
-- `booklogos.js`, `legbooks.js`, `legtext.js`, `books4.js`, `kalshialt.js`: the book logos, a leg's books and its text.
+- `booklogos.js`, `legbooks.js`, `legtext.js`, `kalshialt.js`: the book logos, a leg's books and its text.
 - A look or behaviour change goes to every tab.
 
 **What a slip row does on every book tab and Compare** (12-8): a slip at Min EV or better is a play (a green pill); the
 rest of a card's slips fold behind "Show N below min EV", dimmed. A slip priced over 30 minutes ago (`STALE_MS`) shows
-its age in amber and its bet becomes "Rescan first". The ⚠ on a leg is its reason in words ("books apart").
+its age in amber and its bet becomes "Rescan first". The ⚠ on a leg is its reason in words ("books disagree on REB"; only with `SHARP_BLEND=1`).
 
 ---
 
@@ -143,12 +143,13 @@ The four scanners share one set of slip builders and one table of rules:
   over width (`scan.two_books`, `live_books.py`). Kalshi's and Polymarket's books come off their live feeds, and every
   leg on every board is priced again each minute (`leg_refresh.py`), so a leg reads the same on a pass as a minute
   later. ProphetX's own book does not price a leg. Details: `docs/live_books_plan.md`.
-- A game line's fair value is one rule on every sport, board and book (`book_util.line_fair`): each book's bid and ask
-  on the leg's own side, devigged worst case; the tightest book prices it, averaged with any book within a cent of its
-  width; a book that does not list the line is not counted. On NBA game lines the sportsbooks are still blended in
-  after it (`game_lines.price`).
-- `sharp.py` blends in sportsbooks' two-way prices from Pikkit and Pinnacle, so the exchanges leaning one way get
-  caught.
+- A game line's fair value is the same rule as a prop's since 12-9 (`book_util.depth_fair`, through `line_fair`):
+  Novig's, Kalshi's and Polymarket's bid and ask on the leg's own side, each devigged worst case, each tight book
+  weighed by its size over its width; a thin book is held inside the others; a book that does not list the line is
+  not counted.
+- No sportsbook and no Pinnacle outside soccer (Max, 12-9: "Only FV we use pinny for is soccer"). `sharp.py`'s blend
+  of sportsbooks' prices from Pikkit and Pinnacle runs only with `SHARP_BLEND=1`. FanDuel's one-way price still caps
+  a shifted leg on Novig's Ladder boards (`scan.shifted`).
 - ProphetX legs also use ProphetX's own best offers both ways.
 - Soccer legs are priced off Pinnacle.
 
