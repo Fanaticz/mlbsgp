@@ -452,14 +452,16 @@ DD_OTHER = None
 
 
 CFB_SERIES = {"KXNCAAFGAME": "ml", "KXNCAAFSPREAD": "cover", "KXNCAAFTOTAL": "tot", "KXNCAAFTEAMTOTAL": "tt",
-              "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot"}
+              "KXNCAAF1HSPREAD": "h1cover", "KXNCAAF1HTOTAL": "h1tot", "KXNCAAF1H": "h1win"}
 
 
 # Kalshi's men's college basketball lines for the Novig CBB board's slips (cbb_games; 12-8). Every one is in the
 # KXMVECROSSCATEGORY-R combo collection (read 12-8; KXNCAAMB1HSPREAD had no open market that day). KXNCAAMB1H, the
-# first half's winner, is three-way (a tie): no slip reads it.
+# first half's winner, is three-way (a tie loses the leg): since 12-9 (Max: "add it everywhere, all books. some MLs
+# push, some are 3 way") it is "h1win", one row a team, the first-half moneyline + moneyline slip's leg here. KXNCAAF1H
+# alike for college football (not seen listed: a series with no market costs one read).
 CBB_SERIES = {"KXNCAAMBGAME": "ml", "KXNCAAMBSPREAD": "cover", "KXNCAAMBTOTAL": "tot", "KXNCAAMBTEAMTOTAL": "tt",
-              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot"}
+              "KXNCAAMB1HSPREAD": "h1cover", "KXNCAAMB1HTOTAL": "h1tot", "KXNCAAMB1H": "h1win"}
 
 
 def cfb_games(a, series_map=None):
@@ -476,6 +478,10 @@ def cfb_games(a, series_map=None):
             if kind == "ml":
                 g["teams"][tail] = m.get("yes_sub_title") or tail
                 g["mk"][(kind, tail, 0.0)] = row
+                continue
+            if kind == "h1win":   # a team's row ("...-DUKE"); the tie's ("...-TIE") is not a leg
+                if tail != "TIE":
+                    g["mk"][(kind, tail, 0.0)] = row
                 continue
             try:
                 line = float(m["floor_strike"])
@@ -1478,6 +1484,12 @@ def college_again(c, a, read=None, memo=None):
         if not t:
             continue
         pk, w = books_on(t, k, L.get("ex"))   # a CBB main line: Kalshi's and Polymarket's books again too (scan.college_feed)
+        if L.get("tie_loses"):
+            # a three-way first-half winner (scan.cfb_candidates): Novig's two-way less a tied half, with the book's own
+            # three-way book on it now
+            got = scan.live_books.book(c.get("book") or "kalshi", L["id"]) if L.get("id") else None
+            own = [(c.get("book") or "kalshi",) + tuple(got[:3])] if got else []
+            pk, w, _ = scan.curve_blend(pk * (1 - scan.TIE_1H.get(a.league, 0.0)), w, own)
         if w > max(a.max_spread, L.get("width") or 0) + 1e-9:
             continue   # no tight book now: its fair value stands (Novig's own refresh keeps it too)
         L.update(p=pk, fair=sgp.american(pk), width=w, src="novig", read_at=time.time())

@@ -2326,6 +2326,9 @@ def soccer_novig_goals(lg, eid, fav, dog, wins, ms, subj, his, game, fside, pinn
     return out
 
 
+# How often the first half ends tied (12-9): college basketball's off 20,828 games in public/data/cbb_game_lines.json;
+# college football's is the NFL's (2,761 games, nflverse 2016-2025): no college football half scores are on disk.
+TIE_1H = {"cbb": 0.034, "cfb": 0.074}
 ALT_P = (rules.get(None, "cbb", "alt_lo"), rules.get(None, "cbb", "alt_hi"))   # (0.25, 0.75): a leg moved a line keeps a fair chance inside this (rules.py)
 CFB_KAPPA = 0.5            # corr(favourite's margin, total) = CFB_KAPPA x spread / total
 # Per board: Novig's league, the margin and total sd where a game's ladder is
@@ -2473,7 +2476,8 @@ def cfb_candidates(a, listed=None):
     items = novig.catalog({"league": board["league"], "eventStatus": "OPEN_PREGAME",
                            "marketType": "MONEY,SPREAD,TOTAL" + (",TEAM_TOTAL" if board["dogml"] or board["pin"] else "")
                                          + (",SPREAD_1H" if board["pin"] or board["own"] else "")
-                                         + (",TOTAL_1H" if board["own"] or board["pin"] else "")})
+                                         + (",TOTAL_1H" if board["own"] or board["pin"] else "")
+                                         + ",MONEY_1H"})   # the first half's moneyline, two-way (Max, 12-9: "add it everywhere, all books")
     # Pinnacle is not read (Max, 12-9: "Only FV we use pinny for is soccer"; "Everywhere should but soccer"): a CBB
     # team total or first half was Pinnacle's no-vig price, and is now Novig's own book where it is tight, as CFB's.
     # Measured leg-pair correlations by shape and size of spread
@@ -2529,8 +2533,8 @@ def cfb_candidates(a, listed=None):
             half = typ.endswith("_1H")
             for i, o in enumerate(m["outcomes"]):
                 L = {"id": o["outcomeId"], "line": float(m["strike"]), "side": "over", "half": half}
-                if typ == "MONEY":
-                    L.update(stat="ml", team=o["name"], text=f"{o['name']} ML")
+                if typ in ("MONEY", "MONEY_1H"):
+                    L.update(stat="ml", team=o["name"], text=f"{o['name']} {'1H ' if half else ''}ML")
                 elif typ in ("SPREAD", "SPREAD_1H"):
                     tm, _, ln = o["name"].rpartition(" ")
                     L.update(stat="cover", team=tm, line=float(ln), text=("1H " if half else "") + o["name"])
@@ -2556,6 +2560,18 @@ def cfb_candidates(a, listed=None):
                 else:
                     continue
                 legs.append(L)
+        three = bool(on is not None and getattr(on, "three_way", False))
+        if three:
+            # A book whose first-half winner has a tie that loses (Kalshi's, Polymarket's): Novig's two-way first-half
+            # moneyline is the chance given no tied half, so the leg is that times (1 - TIE_1H), weighed with the
+            # book's own three-way book where it is tight (on.win_books). The leg carries tie_loses, and "from" so the
+            # one-minute refresh (which reads Novig's two-way book) leaves it to college_again.
+            for L in legs:
+                if L["stat"] == "ml" and L["half"]:
+                    p3 = L["p"] * (1 - TIE_1H[a.league])
+                    p3, w, _ = curve_blend(p3, L["width"], (on.win_books(L["team"]) if getattr(on, "win_books", None) else None) or [])
+                    L.update(p=p3, fair=sgp.american(p3), width=w, tie_loses=True, text=L["text"].replace("1H ML", "1H winner"),
+                             **{"from": f"Novig's 1H ML less a tied half ({TIE_1H[a.league]:.1%})"})
         fit = [L for L in legs if L["width"] <= 0.05 + 1e-9 and not L["half"] and not L.get("sharp")]   # the ladders the model is fitted to
         sp = [(-L["line"], L["p"]) for L in fit if L["stat"] == "cover" and L["team"] == fav]
         to = [(L["line"], L["p"]) for L in fit if L["stat"] == "tot" and L["side"] == "over"]
@@ -2643,6 +2659,15 @@ def cfb_candidates(a, listed=None):
                        ("half", "fav_1h_cover+fav_cover", [pick("cover", fav, half=True), pick("cover", fav)])]
         if board["own"]:
             shapes += [("half", "1h_under+under", [pick("tot", side="under", half=True), under])]
+        # A team's first-half moneyline with its game moneyline, every college board and book (Max, 12-9: "add it
+        # everywhere, all books. some MLs push, some are 3 way"). Two-way (a tied half no bet: Novig, ProphetX) is
+        # measured as fav_1h_ml; three-way (a tied half loses: Kalshi, Polymarket) as fav_1h_win (cbb_line_correlations).
+        hw = "win" if three else "ml"
+        ml_fav, ml_dog2 = pick("ml", fav, within=0.5), pick("ml", dog, within=0.5)
+        if ml_dog2 and ml_dog2["p"] < CFB_MIN_DOG:
+            ml_dog2 = None
+        shapes += [("half", f"fav_1h_{hw}+fav_ml", [pick("ml", fav, within=0.5, half=True), ml_fav]),
+                   ("half", f"dog_1h_{hw}+dog_ml", [pick("ml", dog, within=0.5, half=True), ml_dog2])]
         if board["pin"]:
             # College basketball, 12-8 (Max: "add what you can."): every other shape cbb_line_correlations.json
             # measures, each at its own r. The Overs of the team-total slips above, the favourite covering with his own

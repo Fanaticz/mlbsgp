@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-09 session (a team's first-half moneyline with its game moneyline: college, every book)
+
+(Max, 12-9: "do we have ML 1st half and ML game in the builds??", then "add it everywhere, all books. some MLs push,
+some are 3 way. we'll have to make sure we model and price that right")
+
+Before: only the NBA's game-line boards had it (`fav_1h_ml+fav_ml`). This entry is college basketball and football,
+on Novig, Kalshi, Polymarket and ProphetX. The NFL and Polymarket's NBA come in a later entry.
+
+- Two kinds of first-half moneyline. Two-way (Novig's MONEY_1H, ProphetX's first_half_moneyline of two outcomes): a
+  tied half is no bet, so the leg's chance is the chance given no tie (Novig's devigged book, as it is). Three-way
+  (Kalshi's KXNCAAMB1H / KXNCAAF1H, Polymarket's basketball_ / football_team_first_half_winner): a tied half loses the
+  leg, so its chance is Novig's two-way times (1 - `scan.TIE_1H`): CBB 0.034 (20,828 games in
+  `cbb_game_lines.json`), CFB 0.074 (the NFL's halftime ties, 2,761 nflverse games 2016-2025: no college football
+  half scores on disk). The book's own three-way book is weighed in where tight (`scan.curve_blend`, `on.win_books`).
+  The leg carries `tie_loses` and `from` ("Novig's 1H ML less a tied half (3.4%)"), so the one-minute refresh (which
+  reads Novig's two-way book) leaves it; `scan_kalshi.college_again` (↻, Bet) reads it again the same way.
+- The r: `scripts/cbb_line_correlations.py` measures `fav_1h_ml+fav_ml` / `dog_1h_ml+dog_ml` (two-way: tied halves
+  left out, as any push) and `fav_1h_win+fav_ml` / `dog_1h_win+dog_ml` (three-way: tied halves kept, as misses). Two
+  winners both lean on who is favoured, so over all games at once the r reads high (+0.71); these four take the
+  games-weighted r inside the spread bands (`WITHIN`): +0.66 two-way, +0.64 three-way. CFB: the board's own model
+  (a first half sees half the game: 0.71), no data. `public/data/cbb_line_correlations.json` rebuilt from the games
+  on disk (no fetch): the four new shapes, every other shape as it was.
+- `scan.cfb_candidates`: Novig's MONEY_1H read on both college boards; its legs are `stat` "ml", `half` True
+  ("Duke 1H ML"; "Duke 1H winner" on a three-way book). New shapes: `fav_1h_{ml|win}+fav_ml`, `dog_..+dog_ml`
+  (the underdog's game moneyline at `CFB_MIN_DOG` or more, as elsewhere).
+- `builds.cfb_candidates`: `H1_WIN` ("h1win" on Kalshi and Polymarket, "h1ml" on ProphetX); `on.three_way`,
+  `on.win_books`. `scan_kalshi.CBB_SERIES` / `CFB_SERIES` read KXNCAAMB1H / KXNCAAF1H (`cfb_games`: a team's row, not
+  the tie's); `scan_polymarket.CBB_LINES` / `CFB_LINES` the first-half winner (`cfb_rows`: one market a team);
+  `scan_prophetx.CFB_SUB` / `CFB_KIND` "first_half_moneyline" (two outcomes only, `px_nfl_games`).
+- Not modelled: on a two-way book a tied half voids the leg and the slip pays the game moneyline alone. The slip is
+  priced given no tied half, so that part's EV is taken as the game leg's own.
+
+Checked: `python3 scripts/h1_ml_check.py` (new: the data's four shapes; the made-up slate's 1H ML + ML slips on all
+four books and both sports, two-way on Novig and ProphetX, three-way at Novig's x (1 - tie) on Kalshi and
+Polymarket; ↻ on a three-way leg), `builders_snapshot_check.py --update` (the slate gains Novig's MONEY_1H, Kalshi's
+and Polymarket's three-way first-half winners and ProphetX's two-way: 16 new slips, ProphetX's line ids renumbered,
+nothing else moved), `cbb_lines_check.py`, `kalshi_curve_check.py`, `scanner_main_check.py`, `px_builds_check.py`,
+`soccer_goals_check.py`, `leg_fair_check.py`, `leg_fair_check.js`, `feed_lines_check.py`, `scope_check.py`, `py_compile`.
+Not checked: that Kalshi lists KXNCAAF1H, or Polymarket the college first-half winner, or ProphetX a two-outcome
+college first-half moneyline (none could be read from here); Novig's MONEY_1H outcome names on college games.
 ## 2026-12-09 session (the name filter finds a team by its name)
 
 (Max, 12-9, two pictures of Compare's NHL tab: "king" said "No slip for that name.", "la" showed the SJ Sharks @ LA

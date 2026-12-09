@@ -138,7 +138,8 @@ def build():
         s = abs(sp)
         f, u, f1, u1 = (h, a, h1, a1) if sp < 0 else (a, h, a1, h1)
         G.append({"s": s, "tot": tot, "m": f - u - s, "t": f + u - tot, "ef": f - (tot + s) / 2, "eu": u - (tot - s) / 2,
-                  "w": f - u, "m1": None if f1 is None else f1 - u1, "t1": None if f1 is None else f1 + u1})
+                  "w": f - u, "m1": None if f1 is None else f1 - u1, "t1": None if f1 is None else f1 + u1,
+                  "w1": None if f1 is None else f1 - u1, "w1t": None if f1 is None else f1 - u1})
     # First-half spread: the slope of first-half margin on the closing spread.
     H = [g for g in G if g["m1"] is not None]
     slope = sum(g["m1"] * g["s"] for g in H) / sum(g["s"] ** 2 for g in H)
@@ -160,7 +161,15 @@ def build():
         "1h_under+under": (("t1", -1), ("t", -1)), "1h_over+over": (("t1", 1), ("t", 1)),
         "fav_ml+fav_tt_over": (("w", 1), ("ef", 1)), "dog_ml+dog_tt_over": (("w", -1), ("eu", 1)),
         "dog_ml+under": (("w", -1), ("t", -1)), "fav_ml+over": (("w", 1), ("t", 1)),
+        # 12-9 (Max: "add it everywhere, all books. some MLs push, some are 3 way. we'll have to make sure we model and
+        # price that right"): a team's first-half moneyline with its game moneyline. w1 is the two-way first-half
+        # moneyline (Novig's, ProphetX's: a tied half is no bet, so the game is left out, as any push); w1t is the
+        # three-way first-half winner (Kalshi's: a tied half loses the leg, so the game is kept and counts as a miss).
+        "fav_1h_ml+fav_ml": (("w1", 1), ("w", 1)), "dog_1h_ml+dog_ml": (("w1", -1), ("w", -1)),
+        "fav_1h_win+fav_ml": (("w1t", 1), ("w", 1)), "dog_1h_win+dog_ml": (("w1t", -1), ("w", -1)),
     }
+    WITHIN = {"fav_1h_ml+fav_ml", "dog_1h_ml+dog_ml", "fav_1h_win+fav_ml", "dog_1h_win+dog_ml"}
+    THREE_WAY = {"w1t"}   # a tie on the line loses the leg (counted), not a push (left out)
 
     for i, g in enumerate(G):
         g["b"] = i * 7919 % BLOCKS   # its jackknife block
@@ -175,7 +184,7 @@ def build():
                 continue
             x, y = sa * g[ka], sb * g[kb]
             for c, (ca, cb) in zip(t[g["b"]], cells):
-                if x != ca and y != cb:
+                if (x != ca or ka in THREE_WAY) and (y != cb or kb in THREE_WAY):
                     c[0] += 1
                     c[1] += x > ca
                     c[2] += y > cb
@@ -242,6 +251,14 @@ def build():
     for name, legs in shapes.items():
         out["shapes"][name] = {"all": measure(G, legs), "curve": curve(legs),
                                "by_spread": [measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in BUCKETS]}
+        if name in WITHIN:
+            # Two winners both lean on who is favoured: over every game at once, a big favourite winning both reads as
+            # correlation (+0.71 against +0.66 inside each band, 12-9). The r is the games-weighted average of FINE's
+            # bands' own, the r a slip priced off each leg's own fair value (which knows the spread) needs.
+            bs = [m for m in (measure([g for g in G if lo <= g["s"] < hi], legs) for lo, hi in FINE) if m]
+            a = out["shapes"][name]["all"]
+            a["r_pooled"] = a["r"]
+            a["r"] = round(sum(m["r"] * m["n"] for m in bs) / sum(m["n"] for m in bs), 3)
     # These r's price real slips, and this runs unattended every day: a build that does not look like
     # yesterday's with a day's games added is not written. A day adds about 0.5% of the games, which cannot
     # lose 2% of them, drop a shape, or move a shape's r by 0.03.

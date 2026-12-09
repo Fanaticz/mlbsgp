@@ -1493,8 +1493,9 @@ CFB = 27653          # ProphetX's tournament id for college football games
 CFB_AHEAD_S = 60 * 86400   # the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the
 #                            way up"). It was 8 days.
 CFB_SUB = {"spread": "cover", "total": "over", "team_total_points": "tt", "moneyline": "win",
-           "first_half_spread": "h1cover", "first_half_total": "h1over"}
-CFB_KIND = {"win": "ml", "cover": "cover", "over": "tot", "tt": "tt", "h1cover": "h1cover", "h1over": "h1tot"}
+           "first_half_spread": "h1cover", "first_half_total": "h1over", "first_half_moneyline": "h1ml"}
+# h1ml: the first half's moneyline of two outcomes only (a tie no bet, as Novig's; px_nfl_games leaves a three-way out)
+CFB_KIND = {"win": "ml", "cover": "cover", "over": "tot", "tt": "tt", "h1cover": "h1cover", "h1over": "h1tot", "h1ml": "h1ml"}
 _CFBD = {}           # one read of ProphetX's college games a run
 
 
@@ -1514,7 +1515,7 @@ def px_cfb_games(a, tid=CFB, ahead_s=CFB_AHEAD_S, cache=_CFBD):
                 continue
             for r in rows:
                 team = None if CFB_KIND[kind].endswith("tot") else r.get("team")
-                mk[(CFB_KIND[kind], team, 0.0 if kind == "win" else float(r["line"]))] = {"ticker": r["ticker"], "event": str(eid)}
+                mk[(CFB_KIND[kind], team, 0.0 if kind in ("win", "h1ml") else float(r["line"]))] = {"ticker": r["ticker"], "event": str(eid)}
         out[str(eid)] = {"day": time.strftime("%y%b%d", time.gmtime(starts / 1000 - 5 * 3600)).upper(),
                          "teams": {code: name for name, code in names.items() if code}, "mk": mk}
     return out

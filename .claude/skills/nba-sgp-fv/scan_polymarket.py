@@ -151,7 +151,8 @@ NBA_CODE = {a: c for c, t in _KEY["teams"].items() for a in t["also"] if a.isupp
 # those slips. The first-half winner is left out, as on the NBA (it has a draw).
 CBB_LINES = {"basketball_team_full_game_winner": "ml", "basketball_team_full_game_spread": "cover",
              "basketball_team_full_game_total": "tot", "basketball_team_total_points": "tt",
-             "basketball_team_first_half_spread": "h1cover", "basketball_team_first_half_total": "h1tot"}
+             "basketball_team_first_half_spread": "h1cover", "basketball_team_first_half_total": "h1tot",
+             "basketball_team_first_half_winner": "h1win"}   # a team's Yes; a tied half (a draw) loses it: three-way (12-9)
 AHEAD_S = {"nfl": 8 * 86400, "cbb": 36 * 3600, "cfb": 60 * 86400, "nhl": 48 * 3600}   # games starting within this are read (a college basketball slate is 100+ games a day)
 # CFB: the whole bowl season, through the title game (Max, 12-7: "It's bowl season. So open it all the way up"). It was 8 days.
 COLLEGE = ("cbb", "cfb")   # boards whose legs keep Novig's fair value, checked against Polymarket's own book (poly_check)
@@ -533,7 +534,8 @@ def cbb_rows(a):
 # A team's first-half total and the first-half winner are left out: Kalshi's college board asks neither (the winner has a draw).
 CFB_LINES = {"football_team_full_game_winner": "ml", "football_team_full_game_spread": "cover",
              "football_team_full_game_total": "tot", "football_team_points_full_game_total": "tt",
-             "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1tot"}
+             "football_team_first_half_spread": "h1cover", "football_game_first_half_total": "h1tot",
+             "football_team_first_half_winner": "h1win"}   # three-way, as the NFL's (poly_q1_rows)
 
 
 def cfb_rows(a, sport="cfb"):
@@ -571,6 +573,9 @@ def cfb_rows(a, sport="cfb"):
             elif kind == "tt":
                 if md.get("teamId") in teams:
                     g["mk"][("tt", teams[md["teamId"]][0], line)] = row()
+            elif kind == "h1win":   # one market a team, its Yes the team winning the half (a draw loses it)
+                if md.get("teamId") in teams:
+                    g["mk"][("h1win", teams[md["teamId"]][0], 0.0)] = row()
             else:
                 g["mk"][(kind, None, line)] = row()
         games[slug] = g

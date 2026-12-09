@@ -2115,6 +2115,9 @@ def cfb_candidates(a, sport="cfb"):
     college team totals; Polymarket's are not seen)."""
     games = BOOK.cbb_games(a) if sport == "cbb" else BOOK.cfb_games(a)
     kmap = {}    # a Novig outcome id -> the Kalshi leg that wins with it
+    # The first half's winner as this book lists it (12-9): Kalshi's and Polymarket's have a tie that loses the leg
+    # ("h1win"), ProphetX's is two-way, a tie no bet ("h1ml"), as Novig's
+    H1_WIN = "h1win" if BOOK is not None and BOOK.name in ("kalshi", "polymarket") else "h1ml"
 
     def listed(name, ms):
         hit = college_match(name, ms, games)
@@ -2127,7 +2130,9 @@ def cfb_candidates(a, sport="cfb"):
             if L["team"] is not None and L["team"] not in abbr:
                 return False
             pre, team = "h1" if L["half"] else "", abbr.get(L["team"])
-            if L["stat"] == "ml":
+            if L["stat"] == "ml" and L["half"]:   # the first half's: three-way (a tie loses) on Kalshi and Polymarket, two-way on ProphetX
+                k, yes = mk.get((H1_WIN, team, 0.0)), True
+            elif L["stat"] == "ml":
                 k, yes = mk.get(("ml", team, 0.0)), True
             elif L["stat"] == "cover":   # "X -7.5" is X wins by over 7.5; "X +7.5" is the other team not doing so
                 other = next(v for t, v in abbr.items() if t != L["team"])
@@ -2166,8 +2171,19 @@ def cfb_candidates(a, sport="cfb"):
             except Exception:  # noqa: BLE001  no feed: the curve alone
                 got = None
             return [(BOOK.name,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],)] if got else []
+        def win_books(team):
+            """[(book, bid, ask, size)]: the book's own three-way first-half winner for this team, off its live feed."""
+            import game_lines
+            r = mk.get((H1_WIN, abbr.get(team), 0.0))
+            try:
+                got = game_lines.feed_book(BOOK.name, r) if r else None
+            except Exception:  # noqa: BLE001
+                got = None
+            return [(BOOK.name,) + tuple(got[:3])] if got else []
         kal = BOOK is not None and BOOK.name == "kalshi"   # Kalshi's ladder only (Max asked for Kalshi's)
         on.lines, on.books = (lines, books) if kal else (None, None)
+        on.three_way = H1_WIN == "h1win"
+        on.win_books = win_books if on.three_way else None
         return on
     fv_at = time.time()   # when the fair values were read, here (Novig's, by the Novig CFB board); kept on each row for place
     rows, _ = scan.cfb_candidates(argparse.Namespace(league=sport, max_spread=a.max_spread, alts=False, max=0), listed)

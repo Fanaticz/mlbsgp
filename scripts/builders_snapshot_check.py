@@ -441,12 +441,17 @@ def pm_books():
              "teams": [{"id": ids[t], "abbreviation": g["kal"][t], "name": g["kal_name"][t]} for t in ids], "markets": []}
         typ = {v: k for k, v in (PM.CBB_LINES if sport == "cbb" else PM.CFB_LINES).items()}
         typ.setdefault("win", typ.get("ml"))
+        typ.setdefault("h1ml", typ.get("h1win"))
         for kind, team, ln, p in college_lines(sport):
             if kind not in typ or not typ[kind]:
                 continue
             slug = f"pm-{sport}-{kind}-{team or 'game'}-{ln:g}".lower().replace(".", "p")
             if kind == "win":
                 e["markets"].append(pm_market(slug, typ[kind], None, p, books, marketSides=[{"long": True, "team": {"id": ids[team]}}]))
+            elif kind == "h1ml":   # Polymarket's first-half winner: a market a team, three-way (a draw loses it)
+                dog_ = g["home"] if g["fav"] == g["away"] else g["away"]
+                for t, q in ((team, p), (dog_, 1 - p)):
+                    e["markets"].append(pm_market(f"{slug}-{t.lower()}", typ[kind], None, q * (1 - COLLEGE_TIE[sport]), books, metadata={"teamId": ids[t]}))
             elif kind.endswith("cover"):
                 e["markets"].append(pm_market(slug, typ[kind], -ln, p, books, marketSides=[{"long": True, "team": {"id": ids[team]}}]))
             elif kind == "tt":
@@ -602,6 +607,11 @@ def px_books():
                 mk.append({"id": mid, "subType": "moneyline", "name": "Moneyline", "status": "active",
                            "outcomes": [line_of(31, 0.0, competitorId=ids[g["fav"]]), line_of(32, 0.0, competitorId=ids[dog])],
                            "selections": sel((31, p1), (32, 1 - p1), vig=0.02)})
+            elif kind == "h1ml":   # two outcomes: a tied half no bet
+                p1 = rows[0][2]
+                mk.append({"id": mid, "subType": "first_half_moneyline", "name": "1st Half Moneyline", "status": "active",
+                           "outcomes": [line_of(33, 0.0, competitorId=ids[g["fav"]]), line_of(34, 0.0, competitorId=ids[dog])],
+                           "selections": sel((33, p1), (34, 1 - p1), vig=0.02)})
             elif kind.endswith("cover"):
                 mk.append({"id": mid, "subType": "first_half_spread" if kind == "h1cover" else "spread", "name": "Spread", "status": "active", "marketLines": [
                     {"outcomes": [line_of(41, -ln, competitorId=ids[t]), line_of(42, ln, competitorId=ids[dog])], "selections": sel((41, p), (42, 1 - p), vig=0.02)}
@@ -801,7 +811,12 @@ def college_lines(sport):
     out += [("tt", t, ln, over(mu, sd, ln)) for t, (mu, sd, lns) in g["tt"].items() for ln in lns]
     out += [("h1cover", g["fav"], ln, over(*g["h1margin"], ln)) for ln in g["h1covers"]]
     out += [("h1tot", None, ln, over(*g["h1total"], ln)) for ln in g["h1totals"]]
+    # the first half's moneyline (12-9): the favourite's chance given no tied half; COLLEGE_TIE of halves end tied
+    out += [("h1ml", g["fav"], 0.0, over(*g["h1margin"], 0.0))]
     return out
+
+
+COLLEGE_TIE = {"cbb": 0.034, "cfb": 0.074}   # a three-way book's team rows are the two-way chance times (1 - this)
 
 
 def college_books(sport):
@@ -814,10 +829,10 @@ def college_books(sport):
     for kind, team, ln, p in college_lines(sport):
         mid = f"nv-{sport}-{kind}-{team or 'game'}-{ln:g}"
         w = wobble("nv", sport, kind, team, ln) if kind == "tt" else 1
-        if kind == "win":
+        if kind in ("win", "h1ml"):
             pa = p if g["fav"] == g["away"] else 1 - p
-            nv.append(nv_item(g["ev"], "MONEY", f"{g['away']} @ {g['home']} moneyline", mid, 0.0, (g["away"], g["home"]), pa, g["start"], 1,
-                              (subj[g["away"]], subj[g["home"]])))
+            nv.append(nv_item(g["ev"], "MONEY_1H" if kind == "h1ml" else "MONEY", f"{g['away']} @ {g['home']} {'1H ' if kind == 'h1ml' else ''}moneyline",
+                              mid, 0.0, (g["away"], g["home"]), pa, g["start"], 1, (subj[g["away"]], subj[g["home"]])))
         elif kind.endswith("cover"):
             nv.append(nv_item(g["ev"], "SPREAD_1H" if kind == "h1cover" else "SPREAD", f"{g['away']} @ {g['home']} spread", mid, ln,
                               (f"{team} -{ln:g}", f"{dog} +{ln:g}"), p, g["start"], w, (subj[team], subj[dog])))
@@ -852,6 +867,9 @@ def college_books(sport):
             mk("KXNCAAMB1HSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["h1margin"], ln))
         for ln in g["h1totals"]:
             mk("KXNCAAMB1HTOTAL", f"{int(ln + 0.5)}", ln, over(*g["h1total"], ln))
+        p1 = over(*g["h1margin"], 0.0)   # the first half's winner, three-way (12-9): a team's row, and the tie's
+        for t, q in ((g["fav"], p1 * (1 - COLLEGE_TIE[sport])), (dog, (1 - p1) * (1 - COLLEGE_TIE[sport])), ("TIE", COLLEGE_TIE[sport])):
+            mk("KXNCAAMB1H", k.get(t, t), None, q)
     else:                # Kalshi's college football series (scan_kalshi.CFB_SERIES)
         pf = over(*g["margin"], 0.0)
         for t, p in ((g["fav"], pf), (dog, 1 - pf)):
@@ -867,6 +885,9 @@ def college_books(sport):
             mk("KXNCAAF1HSPREAD", f"{k[g['fav']]}{int(ln + 0.5)}", ln, over(*g["h1margin"], ln))
         for ln in g["h1totals"]:
             mk("KXNCAAF1HTOTAL", f"{int(ln + 0.5)}", ln, over(*g["h1total"], ln))
+        p1 = over(*g["h1margin"], 0.0)
+        for t, q in ((g["fav"], p1 * (1 - COLLEGE_TIE[sport])), (dog, (1 - p1) * (1 - COLLEGE_TIE[sport])), ("TIE", COLLEGE_TIE[sport])):
+            mk("KXNCAAF1H", k.get(t, t), None, q)
     return {"kalshi": kal, "novig": nv}
 
 
