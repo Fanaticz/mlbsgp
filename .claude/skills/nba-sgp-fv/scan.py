@@ -2737,8 +2737,7 @@ def leg_fair(m, t, i, L, who, away, home, ex_rows, pk, pg, max_spread):
     line = L["line"] if stat.endswith("cover") or stat.endswith("tot") or stat == "tt" else 0.0
     cs = game_lines.cands(stat, who, other, line, L["side"])
     nv = game_lines.novig_nv(m, i, two_way) if t else None
-    pin = game_lines.pin_pair((pg or {}).get("mk"), cs, home)
-    return game_lines.price(cs, L["side"] == "under", nv, ex_rows, pk, pin, max_spread)
+    return game_lines.price(cs, L["side"] == "under", nv, ex_rows, None, None, max_spread)   # (pk, pg: not read since 12-9)
 
 
 def nba_pick(g, k):
@@ -2755,9 +2754,9 @@ NBA_SHAPE_R = rules.get(None, "nba", "game_r")
 
 def nba_team_candidates(d, by, a):
     """NBA Team board (--league nba --kind team): slips with a game line in
-    them. A game line's fair value is leg_fair's: Novig's book or the
-    prediction markets' (Kalshi, Polymarket, ProphetX), blended with the
-    sportsbooks' (Pikkit's and Pinnacle's) on the same line.
+    them. A game line's fair value is leg_fair's: Novig's, Kalshi's and
+    Polymarket's books on the same line (the sportsbooks' side, Pikkit's
+    and Pinnacle's, is out since 12-9).
 
     props: a player's main-line Over (points, rebounds, assists, threes,
     points + rebounds + assists) with a game line on the side that goes with
@@ -2773,12 +2772,6 @@ def nba_team_candidates(d, by, a):
     T = json.load(open(NBA_LINES))
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME",
                            "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL,SPREAD_1H,TOTAL_1H,MONEY_1H"})
-    try:
-        import pinnacle
-        pin = pinnacle.lines("NBA")
-    except Exception as e:
-        pin = []
-        print(f"Pinnacle didn't answer ({type(e).__name__}): game lines without its own feed (Pikkit's Pinnacle price stays)", file=sys.stderr)
     import game_lines
     # the prediction markets' books on every NBA game line, read once a pass (Max, 12-4: "We don't have to just use
     # pinny now for FVs. We have Pikkit linked. And all the PMs"): leg_fair
@@ -2809,10 +2802,8 @@ def nba_team_candidates(d, by, a):
                 full[sub[m["outcomes"][0]["subjectId"]]] = m["description"].rsplit(" ", 2)[0]
         # (a team with no team-total market on Novig has no full name here: its code alone. `[full[away]] * (away in full)`
         # read full[away] first, and the whole pass stopped with KeyError 'SAS', 12-2.)
-        pg = pinnacle.college_match(pin, [away, full[away]] if away in full else [away],
-                                    [home, full[home]] if home in full else [home], ms[0]["startsTs"] / 1000) if pin else None
+        pg = pk = None   # the sportsbooks' side (Pinnacle, Pikkit's books) is not read since 12-9: the exchanges alone
         ex_rows = game_lines.for_game(ex, (away, home), ms[0]["startsTs"]) if ex else {}
-        pk = game_lines.pikkit(away, home, ms[0]["startsTs"])
         legs = {}
         for m in ms:
             t, typ = two_way(m), m["marketType"]

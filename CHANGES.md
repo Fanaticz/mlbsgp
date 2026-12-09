@@ -1,5 +1,43 @@
 # Changes
 
+## 2026-12-09 session (NBA game lines: the exchanges alone, no Pinnacle or sportsbooks)
+
+(Max, 12-9, Compare's "Over 53.5 1Q · Over 111.5 1H" slips on Kalshi: "The 2 lines should always use poly and Kalshi
+and Novig. If Novig doesn't have it, use other 2 only. Only FV we use pinny for is soccer".)
+
+An NBA game-line leg (spread, total, team total, moneyline, the first half's and first quarter's) was the exchanges'
+fair value (Novig's, Kalshi's and Polymarket's books, `book_util.line_fair`) blended 60 / 40 with the sportsbooks'
+(Pikkit's books and Pinnacle), and the sportsbooks' alone where no exchange was tight. `game_lines.price`'s own note
+said that blend was "left as it was on 12-8 for Max to choose". Now it is the exchanges alone.
+
+- `game_lines.py` `price`: the books' side is not read or blended (`blend(ex, None)`). A leg no exchange is tight
+  on has no fair value and is not asked (it was the sportsbooks' alone). `pk` and `pin` are still in its signature
+  and ignored. `books_fair`, `posted`, `pin_pair`, `pikkit` stay for `--cover`.
+- `builds.py` `nbagame_candidates` (Kalshi's, Polymarket's and ProphetX's NBA game-line builds) and `scan.py`
+  `nba_team_candidates` / `leg_fair` (Novig's): Pinnacle's NBA lines and Pikkit's game lines are no longer fetched
+  (Pikkit's first ask of a game waited up to 8 seconds).
+- `line_fair` is as it was: the tightest of the three books prices the leg, averaged with any within a cent of its
+  width; Novig inside 4c, Kalshi and Polymarket inside 5c. Where Novig has no market on the line it is the other two.
+- What this means for the slips in the screenshot: a 1Q total (and 1Q spread, 1Q / 1H three-way winner) is listed by
+  Kalshi only among the books read, so its fair value is Kalshi's own book, devigged worst case. Polymarket's
+  quarter markets are not read (not in `line_key.json`).
+
+The r on those slips was checked too (Max: "Triple check that correlation"): `1q_over+1h_over` is 0.691 on 4,280
+games in `nba_line_correlations.json`; recomputed from `nba_game_lines.json` the straight correlation is 0.72, each
+season 0.67 to 0.76, and on lines 4 under to 6 over the main one both legs hit within 0.3% of the model on the low
+lines and up to 0.9% more often on the high ones. Nothing changed there.
+
+Not changed, and still on Pinnacle outside soccer: the Novig CBB board's team totals and first half
+(`scan.LINE_BOARDS["cbb"]["pin"]`), the sportsbooks' blend on NBA and NFL player props (`sharp.py`: Pikkit's books and
+Pinnacle), and the tennis model (fitted to Pinnacle's lines). Asked Max which of those to take out.
+
+**Checked:** `python -m py_compile`, `scope_check.py`, `leg_fair_check.py` (89, PASS), `line_key_check.py`,
+`nba_q1_check.py`, `px_builds_check.py`, `builders_snapshot_check.py` (47 runs, 5,519 slips, as the golden file),
+`scanner_main_check.py` (77 cases), `nba_feed_check.py`, `leg_refresh_check.py`; and `price` by hand: a Kalshi book
+at 60 / 63 with a FanDuel and a Pinnacle price beside it gives the same fair value as with neither, and None with no
+exchange book.
+**Not checked:** a live pass. How many slips lose a leg that only the sportsbooks priced is not known until one runs.
+
 ## 2026-12-09 session (the page comes back to the top on a phone)
 
 (Max, 12-9, a phone screenshot of Compare with the tab row blurred behind the clock and a gap over the board:

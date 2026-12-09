@@ -1028,19 +1028,18 @@ def nbagame_candidates(a):
     two lines nearest even money (Max, 12-4: "We have 20,000 scans a week now so we can look for more. Wider net").
 
     A leg is priced by game_lines.price, as on the Novig board: the one rule for a game line (book_util.line_fair) on
-    Novig's, Kalshi's and Polymarket's books on the same line, blended with the sportsbooks' (Pikkit's books, Pinnacle). The other team covering and an Under are No legs on this book's
+    Novig's, Kalshi's and Polymarket's books on the same line, and nothing else (the sportsbooks' side, Pikkit's books
+    and Pinnacle, is out since 12-9; Max: "Only FV we use pinny for is soccer"). The other team covering and an Under are No legs on this book's
     markets. Each leg carries its line key (lk: "tt|DAL|108.5", "cover|SAS|8.5~n"), so the same slip on another
     book's board is one line on Compare, and Novig's outcome id on the same line where Novig has it (nv).
 
     The first quarter and half's winners (Max, 12-8: "add it"; NBA_PERIOD_KINDS): Kalshi's 1Q winner, spread and
     total and its 1H winner (three-way: a tie loses, so only a team's Yes is a leg), and ProphetX's two-way 1H
     moneyline, each with the game's lines at the data's r (scripts/nba_line_correlations.py, PERIOD_PIECES). Each is
-    priced by the same rule: a 1Q spread or total off Kalshi's book and Pinnacle's first-quarter line, a three-way
-    winner off Kalshi's book alone (no sportsbook posts it three-way), the two-way 1H moneyline off Novig's and
-    Pinnacle's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
+    priced by the same rule: a 1Q spread or total and a three-way winner off Kalshi's book alone (no other exchange's
+    is read on them), the two-way 1H moneyline off Novig's. A leg no book is tight on is not asked. Not Polymarket's board: no new kinds of slip there (Max: kept
     off "due to number of scans")."""
     import game_lines
-    import pinnacle
     T = json.load(open(scan.NBA_LINES))
     games = BOOK.nba_game_rows(a)
     items = novig.catalog({"league": "NBA", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(game_lines.KEY["books"]["novig"])})
@@ -1048,12 +1047,6 @@ def nbagame_candidates(a):
     ex = game_lines.exchanges(a.before) if os.environ.get("NBA_GAME_PM", "1") != "0" else []
     for b, why in game_lines.ERRORS.items():
         print(f"{b} not read for the game lines ({why})", file=sys.stderr)
-    try:
-        pin = pinnacle.lines("NBA")
-    except Exception as e:  # noqa: BLE001
-        pin = []
-        print(f"Pinnacle didn't answer ({type(e).__name__})", file=sys.stderr)
-    TM = game_lines.KEY["teams"]
     out = []
     for code, g in games.items():
         teams = {r["team"] for k in ("win", "cover", "tt", "h1cover") for r in g.get(k, []) if r.get("team")}
@@ -1067,11 +1060,7 @@ def nbagame_candidates(a):
             starts, name = g.get("starts"), f"{away} @ {home}"
         if not starts or starts <= time.time() * 1000 or (a.before and starts >= a.before):
             continue
-        full = lambda t: [t, f"{TM[t]['city']} {TM[t]['nick']}"] if t in TM else [t]   # noqa: E731
-        pg = pinnacle.college_match(pin, full(away), full(home), starts / 1000) if pin else None
-        mk = (pg or {}).get("mk")
         ex_rows = game_lines.for_game(ex, (away, home), starts)
-        pk = game_lines.pikkit(away, home, starts)
         other = lambda t: home if t == away else away   # noqa: E731
         priced = []   # (kind, team the leg is about, side, leg)
         kinds = ("tt", "over", "cover", "win", "h1cover", "h1over") + (() if BOOK and BOOK.name == "polymarket" else NBA_PERIOD_KINDS)
@@ -1102,7 +1091,7 @@ def nbagame_candidates(a):
                         stat, about, text, line = kind, t, f"{t} wins{half}", 0.0
                     cs = game_lines.cands(stat, about, other(about) if about else None, line, "over" if yes else "under") if kind == "h1ml" else [(key, yes)]
                     nvb, nid = game_lines.novig_on(nv, cs, scan.two_way)
-                    f = game_lines.price(cs, not yes, nvb, ex_rows, pk, game_lines.pin_pair(mk, cs, home), a.max_spread)
+                    f = game_lines.price(cs, not yes, nvb, ex_rows, None, None, a.max_spread)
                     if not f:
                         continue
                     L = {"stat": stat, "side": "over" if yes else "under", "yes": yes, "line": line, "id": r["ticker"],

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """NBA game lines on every exchange: a game-line leg's fair value from Kalshi's and Polymarket's books beside Novig's
-(book_util.line_fair, the one rule), then blended with the sportsbooks' (Pikkit's books and Pinnacle) as a prop leg is.
+(book_util.line_fair, the one rule). Until 12-9 that was blended with the sportsbooks' (Pikkit's books and Pinnacle);
+Max, 12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have it, use other 2 only. Only
+FV we use pinny for is soccer". The books' side below (books_fair, posted, pin_pair, blend) is kept but price no
+longer reads it; --cover still lists which books post a line.
 
   python3 game_lines.py            # tonight's lines on each exchange, by game
   python3 game_lines.py --cover    # each Novig game line: which books have it; every book's market the key can't read
@@ -313,16 +316,15 @@ def price(cs, under, nv, ex_rows, pk, pin, max_spread):
     worst case: the tightest, averaged with any within a cent of it. Novig's counts inside max_spread, the others
     inside PM_SPREAD. Until 12-8 it was Novig's book alone where it was tight, else the others averaged by 1 / width
     and held inside Novig's bid and ask (Max, 12-8: "One app. One rule").
-    The books' side (books_fair): every book Pikkit posts the line at, and Pinnacle's own feed where Pikkit has no
-    Pinnacle price, each devigged worst case and averaged. The two blended as a prop leg is (sharp.py: 60 / 40, or the
-    lower of the two where they are over 3 points apart); a leg no exchange prices is the books' alone. (NBA's game
-    lines only: no other sport's board reads the sportsbooks' game lines. Left as it was on 12-8 for Max to choose.)"""
-    import sharp
+    The books' side (Pikkit's books and Pinnacle, blended 60 / 40 with the exchanges' until 12-9) is out: pk and pin
+    are not read (Max, 12-9: "Only FV we use pinny for is soccer"). A leg no exchange is tight on is not priced."""
     names = []
     books = [("novig", nv["bid"], nv["ask"]) if nv else None] + (exch_books(ex_rows, cs) if cs else [])
     ex = line_fair(books, max_spread, PM_SPREAD, names)
-    bk_q = posted(pk, cs, pin) if sharp.ON else {}
-    got = blend(ex[:2] if ex else None, books_fair(bk_q), posted=bk_q)
+    # The exchanges alone (Max, 12-9: "The 2 lines should always use poly and Kalshi and Novig. If Novig doesn't have
+    # it, use other 2 only. Only FV we use pinny for is soccer"): the sportsbooks' side (Pikkit's books, Pinnacle) is
+    # not read or blended any more, and a leg no exchange is tight on has no fair value (it was the books' alone).
+    got = blend(ex[:2] if ex else None, None)
     if not got:
         return None
     p, _, note = got
