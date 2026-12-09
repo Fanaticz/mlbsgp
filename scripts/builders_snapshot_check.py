@@ -269,7 +269,8 @@ def line_book(lg):
 
 
 # ---- the NFL game's quarters and halves (the nflq1 board): (kind, key, chance of the Yes). A three-way market's key is
-# a team or TIE / NONE; a spread's or a team's points' (team, line); a total's its line.
+# a team or TIE / NONE; a spread's or a team's points' (team, line); a total's its line. The game's winner (ml, read
+# with these since 12-9) is the game lines' own market on each book (lines_books, pm_lines).
 Q1 = [("q1win", "DAL", 0.40), ("q1win", "SEA", 0.33), ("q1win", "TIE", 0.27),
       ("h1win", "DAL", 0.52), ("h1win", "SEA", 0.42), ("h1win", "TIE", 0.06),
       ("ftd", "DAL", 0.53), ("ftd", "SEA", 0.45), ("ftd", "NONE", 0.02),

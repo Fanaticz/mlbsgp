@@ -735,7 +735,9 @@ PX_Q1_SUB = {**{f"{w}_quarter_moneyline_3_way": f"q{k}win" for k, w in ((1, "1st
              **{f"{w}_quarter_spread": f"q{k}cov" for k, w in ((1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"))},
              **{f"{w}_quarter_total": f"q{k}tot" for k, w in ((1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"))},
              "first_half_spread": "h1cov", "first_half_total": "h1tot", "second_half_spread": "h2cov", "second_half_total": "h2tot",
-             "first_half_team_total_points": "h1tt", "second_half_team_total_points": "h2tt", "team_total_points": "tt"}
+             "first_half_team_total_points": "h1tt", "second_half_team_total_points": "h2tt", "team_total_points": "tt",
+             # the game's moneyline and the first half's two-way one (a tied half no bet), each team a row (12-9)
+             "moneyline": "ml", "first_half_moneyline": "h1ml"}
 
 
 def px_q1_rows(a):
@@ -768,6 +770,12 @@ def px_q1_rows(a):
             kind = PX_Q1_SUB.get(m.get("subType"))
             if not kind or m.get("status") != "active":
                 continue
+            if kind in ("ml", "h1ml"):   # two outcomes, one a team; a market with a third (a tie) is not the two-way one
+                oc = [o for o in m.get("outcomes") or [] if o.get("competitorId") in cid]
+                if len(oc) == 2 and len(m.get("outcomes") or []) == 2:
+                    for y, n in (oc, oc[::-1]):
+                        g.setdefault(kind, {})[cid[y["competitorId"]]] = {"ticker": _tick(eid, m["id"], y, n), "event": str(eid)}
+                continue
             if kind.endswith("win"):
                 who = (m.get("name") or "").split(" To Win", 1)[0].strip()
                 oc = {o["id"]: o for o in m.get("outcomes") or []}
@@ -793,7 +801,7 @@ def px_q1_rows(a):
                 if OVER in by and UNDER in by:
                     ln = float(by[OVER]["line"])
                     g.setdefault(kind, {})[(team, ln) if team else ln] = {"ticker": _tick(eid, m["id"], by[OVER], by[UNDER], ln, ln), "event": str(eid)}
-        p = pm.get(frozenset((home, away))) or {}
+        p = builds.q1_two_way(pm.get(frozenset((home, away))) or {})   # its two-way 1H ML off Polymarket's three-way
         for kind, rows in g.items():
             if kind == "starts":
                 continue

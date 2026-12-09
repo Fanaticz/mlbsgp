@@ -284,7 +284,8 @@ def nba_game_rows(a):
 # Kinds: three-way (each team, and TIE or NONE), keyed by team; spreads ("team wins by over line"), keyed (team, line);
 # a team's first-half points, keyed (team, line); the game's totals, keyed by line.
 NFL_Q1_SERIES = {"KXNFL1Q": "q1win", "KXNFL1H": "h1win", "KXNFLFIRSTTDTEAM": "ftd", "KXNFL1QSPREAD": "q1cov", "KXNFL1HSPREAD": "h1cov",
-                 "KXNFL1QTOTAL": "q1tot", "KXNFL1HTOTAL": "h1tot", "KXNFL1HTEAMTOTAL": "h1tt"}
+                 "KXNFL1QTOTAL": "q1tot", "KXNFL1HTOTAL": "h1tot", "KXNFL1HTEAMTOTAL": "h1tt",
+                 "KXNFLGAME": "ml"}   # the game's winner, with the first half's (12-9, Max: "add it everywhere, all books")
 
 
 def kalshi_q1_rows(a):

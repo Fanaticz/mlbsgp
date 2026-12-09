@@ -119,7 +119,16 @@ ok(set(cov) == {("NE", 2.5), ("MIN", 1.5)} and X.TICK[cov[("MIN", 1.5)]["ticker"
    "a spread line: the team giving points wins by over it (Yes), no book where Polymarket has none")
 tt = G.get("h1tt") or {}
 ok(list(tt) == [("MIN", 10.5)] and (tt[("MIN", 10.5)]["bid"], tt[("MIN", 10.5)]["ask"]) == (0.48, 0.50), "a team's first-half points: (team, line)")
-ok(not any(k in G for k in ("h1win", "ftd")), "the two-way half moneyline and First Team to Score are not read")
+ok(not any(k in G for k in ("h1win", "ftd")), "First Team to Score is not read, nor a three-way half winner")
+h1 = G.get("h1ml") or {}
+ok(set(h1) == {"NE", "MIN"} and X.TICK[h1["MIN"]["ticker"]]["yes"] == "h1ml-min" and X.TICK[h1["MIN"]["ticker"]]["no"] == "h1ml-ne",
+   "the two-way half moneyline (12-9): a row a team, Yes on the team, No on the other")
+ok(h1["NE"]["bid"] is None, "no book where Polymarket has no first-half winner")
+scan_polymarket.poly_q1_rows = lambda a: {"nfl-min-ne": {"starts": NOW, "h1win": {"NE": {"bid": 0.50, "ask": 0.52}, "MIN": {"bid": 0.38, "ask": 0.40},
+                                                                                "TIE": {"bid": 0.07, "ask": 0.09}}}}
+h1 = X.px_q1_rows(A())["88-MIN-NE"]["h1ml"]
+ok(abs(h1["NE"]["bid"] - 0.50 / 0.92) < 1e-9 and abs(h1["MIN"]["ask"] - 0.40 / 0.92) < 1e-9,
+   "its book is Polymarket's three-way winner over one less the tie (8c mid): a tied half no bet")
 
 # (b2) the two-way first-half moneyline (the NBA's h1ml): a market with a third outcome (a tie) is three-way, not read
 h1 = lambda *more: [[NOW + 3600e3, 77, {21: "ATL", 22: "BOS"}, {}, [  # noqa: E731

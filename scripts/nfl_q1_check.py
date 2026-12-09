@@ -147,8 +147,8 @@ ok(any(L["src"] == "polymarket" for c in cs for L in c["legs"]), "on Polymarket'
 
 # the Polymarket reader's shape: its spread keys by the team laying points
 import scan_polymarket as PM  # noqa: E402
-ok(set(K.NFL_Q1_SERIES.values()) < set(PM.Q1_TYPES.values()) and len(PM.Q1_TYPES) == 25,
-   "Polymarket's market types: Kalshi's eight kinds and seventeen more")
+ok(set(K.NFL_Q1_SERIES.values()) < set(PM.Q1_TYPES.values()) and len(PM.Q1_TYPES) == 26,
+   "Polymarket's market types: Kalshi's nine kinds and seventeen more")
 ok(set(PM.Q1_TYPES.values()) <= set(K.NFL_Q1_THREE + K.NFL_Q1_COVER + K.NFL_Q1_TOTAL) | set(K.NFL_Q1_POINTS), "each a kind the board reads")
 
 # a game with more slips than NFL_Q1_PER_GAME: the most lift kept; a refresh still finds a slip past it

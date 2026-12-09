@@ -1,5 +1,45 @@
 # Changes
 
+## 2026-12-09 session (a team's first-half moneyline with its game moneyline: the NFL)
+
+(Max, 12-9: "add it everywhere, all books. some MLs push, some are 3 way. we'll have to make sure we model and price
+that right"; then "Poly CFB", a picture of Polymarket's CFB Indiana v BYU half winner: IND 47%, Tie 16%, BYU 52%)
+
+The NFL's 1Q / 1H board (`nflq1`) on Kalshi, Polymarket and ProphetX now asks a team's first-half winner with the
+same team's game moneyline.
+
+- The data: `scripts/nfl_q1_td_correlations.py` gives each row the game's margin (`gm`), adds the kinds `ml` (the
+  game's winner) and `h1ml` (the half's two-way moneyline: a tied half is left out, as a push), and the pairs
+  `h1win+ml` and `h1ml+ml`. `public/data/nfl_q1_td.json` was made again by the script (nflverse 2016-2025, 2,761
+  games): `h1win+ml` 0.685 (a tied half is a miss), `h1ml+ml` 0.726. The other pairs are as they were.
+- The markets: `builds.NFL_Q1_THREE` takes `ml` and `h1ml`; `q1_options` writes "DAL ML" and "DAL 1H ML". Kalshi's
+  `NFL_Q1_SERIES` reads `KXNFLGAME`; Polymarket's `Q1_TYPES` reads `football_team_full_game_winner` (one market, a row
+  for each team, the other on its short side); ProphetX's `PX_Q1_SUB` reads `moneyline` and `first_half_moneyline`
+  (two outcomes only: one with a tie outcome is not the two-way one).
+- Each book's half leg is the one it lists: Kalshi's and Polymarket's three-way winner (`h1win`, at `h1win+ml`'s r),
+  ProphetX's two-way one (`h1ml`, at `h1ml+ml`'s r).
+- ProphetX's own book never prices a leg, and neither exchange lists a two-way half moneyline. So its `h1ml` leg is
+  priced off their three-way books: `builds.q1_two_way` makes a two-way book of a team's bid and ask over one less
+  the tie (the Tie market's mid, or what the two teams' mids leave). It is used on Polymarket's rows in
+  `scan_prophetx.px_q1_rows` and on the other exchange's rows in `nflq1_candidates`. A row it makes has no ticker,
+  and `q1_options` skips a row with none, so it is never asked.
+- Novig's books: `builds.Q1_NOVIG` reads `MONEY` and `MONEY_1H` too, keyed by team, so the game's moneyline leg
+  weighs Novig's book with the exchanges' (the one rule, `book_util.line_fair`).
+- The tie in Max's picture: 16% on Polymarket's IND v BYU half. Over 2,761 NFL games a half ended tied 7.4% of the
+  time, and a logistic fit on the spread and the total barely moves it (7.7% at a pick'em with a 43.5 total; 6.0% at
+  20 points and 65). The three numbers on Polymarket's card add to 115%, so its Tie (a thin side) is well over fair.
+  `scan.TIE_1H` (7.4% for college football, off the NFL's halves) stays. No college football half scores are on disk to check it.
+
+Checked: `python3 scripts/h1_ml_check.py` (new NFL part: the data's two pairs, `q1_two_way` with and without a tie
+market, ProphetX's 1H ML + ML slips off the exchanges' three-way books), `python3 scripts/nfl_q1_check.py` (Polymarket's
+market types are now 26), `python3 scripts/px_builds_check.py` (ProphetX's two-way half moneyline now read: a row a
+team; its book off Polymarket's three-way), `python3 scripts/builders_snapshot_check.py --update` (meant: the NFL
+fixture's `nfl_q1_td.json` gets the two pairs; four runs gain 2 slips each, DAL and SEA "wins 1H · ML" on kalshi:nflq1,
+kalshi:nflall, polymarket:nflq1, polymarket:nflall; nothing else moved), `python3 scripts/scanner_main_check.py`,
+`python3 scripts/scope_check.py`, `kalshi_curve_check.py`, `cbb_lines_check.py`, `py_compile`.
+Not checked: the live markets. That Kalshi's `KXNFLGAME` and Polymarket's full-game winner sit in the same events the
+1Q / 1H readers read, ProphetX's `first_half_moneyline` names on an NFL game, and that the books' combos take a half
+winner with the game's winner. Novig's MONEY_1H on the NFL is read but no Kalshi or Polymarket leg uses it (theirs are three-way).
 ## 2026-12-09 session (a dummy leg: the bet keeps the same-game parlay's price, and says what the dummy added)
 
 (Max, 12-9, a Novig SGP+ of Over 130.5 + Robert Morris O 60.5 (RMU @ DUQ) with GTWN to win beside them, 3.66x, $170:

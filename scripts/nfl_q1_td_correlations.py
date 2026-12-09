@@ -150,7 +150,7 @@ def rows_of(games: list[dict], lines: dict) -> list[dict]:
                 per[k] = (e[k][i] - (e[k - 1][i] if k > 1 else 0), e[k][1 - i] - (e[k - 1][1 - i] if k > 1 else 0))
             h2 = (f[i] - mh, f[1 - i] - oh)   # the second half, overtime in (as Polymarket settles it)
             rows.append({**{f"q{k}m": per[k][0] - per[k][1] for k in (2, 3, 4)}, **{f"q{k}t": per[k][0] + per[k][1] for k in (2, 3, 4)},
-                         "h2m": h2[0] - h2[1], "h2t": h2[0] + h2[1], "h2p": h2[0], "fp": f[i],
+                         "h2m": h2[0] - h2[1], "h2t": h2[0] + h2[1], "h2p": h2[0], "fp": f[i], "gm": f[i] - f[1 - i],
                          "tds": g["tds"].get(me, 0), "fgs": g["fgs"].get(me, 0), "oyds": g["yds"].get(me, 0),"gid": g["game_id"], "season": g["season"], "sp": s, "tot": tot, "band": max(-4, min(4, round(s / 3))),
                          "tband": round(tot / 3) if tot is not None else None, "pts": mh, "margin": mh - oh, "ht": mh + oh,
                          "q1m": m1 - o1, "q1t": m1 + o1,
@@ -188,7 +188,11 @@ LEGS = {"q1win": ("q1m", "win"), "h1win": ("margin", "win"), "ftd": ("ftd", "as 
         **{f"q{k}win": (f"q{k}m", "win") for k in (2, 3, 4)}, **{f"q{k}cov": (f"q{k}m", "cut") for k in (2, 3, 4)},
         **{f"q{k}tot": (f"q{k}t", "cut") for k in (2, 3, 4)},
         "h2win": ("h2m", "win"), "h2cov": ("h2m", "cut"), "h2tot": ("h2t", "cut"), "h2tt": ("h2p", "cut"),
-        "tt": ("fp", "cut"), "tds": ("tds", "cut"), "oyds": ("oyds", "cut"), "fgs": ("fgs", "cut")}
+        "tt": ("fp", "cut"), "tds": ("tds", "cut"), "oyds": ("oyds", "cut"), "fgs": ("fgs", "cut"),
+        # 12-9 (Max: "add it everywhere, all books. some MLs push, some are 3 way"): the game's moneyline (overtime in; a
+        # tied game loses it, as a three-way winner) and the two-way first-half moneyline (Novig's, ProphetX's: a tied
+        # half is no bet, so the game is left out of that pair, as a push)
+        "ml": ("gm", "win"), "h1ml": ("margin", "push")}
 PERIODS = ("q1", "q2", "q3", "q4", "h1", "h2")
 TEAM_KINDS = [f"{p}win" for p in PERIODS] + [f"{p}cov" for p in PERIODS] + ["ftd", "h1tt", "h2tt", "tt", "tds", "oyds", "fgs"]
 GAME_KINDS = [f"{p}tot" for p in PERIODS]
@@ -196,7 +200,8 @@ POINTS = ("h1tt", "h2tt", "tt", "tds", "oyds", "fgs")   # a team's own line, Ove
 # Every pair the board could ask: a team's two legs (not a period's winner with its own spread: one bet), and the game's
 # totals with each other or with a team's points line. Fitted Over + Over; the board asks those at r 0.30 or more.
 PAIRS = tuple((x, y) for i, x in enumerate(TEAM_KINDS) for y in TEAM_KINDS[i + 1:] if not (x[:2] == y[:2] and {x[2:], y[2:]} == {"win", "cov"})) + \
-    tuple((x, y) for i, x in enumerate(GAME_KINDS) for y in GAME_KINDS[i + 1:]) + tuple((x, y) for x in GAME_KINDS for y in POINTS)
+    tuple((x, y) for i, x in enumerate(GAME_KINDS) for y in GAME_KINDS[i + 1:]) + tuple((x, y) for x in GAME_KINDS for y in POINTS) + \
+    (("h1win", "ml"), ("h1ml", "ml"))   # a team's first-half winner (three-way) or moneyline (two-way) with its game moneyline
 
 
 _LEG_CACHE, _GROUPS = {}, {}   # (a group, a kind) -> its legs; the rows -> their groups: across the pairs
@@ -226,6 +231,8 @@ def half_fit(rows: list[dict], x: str, y: str) -> dict | None:
             return [bool(r[field]) for r in g]
         if how == "win":
             return [r[field] > 0 for r in g]
+        if how == "push":   # a 0 is no bet: None, and the row is left out of the pair
+            return [None if r[field] == 0 else r[field] > 0 for r in g]
         v = [r[field] for r in g]
         line = min({int(t) - 0.5 for t in v} | {int(t) + 0.5 for t in v}, key=lambda L: abs(sum(t > L for t in v) / len(v) - 0.5))
         return [t > line for t in v]
@@ -234,12 +241,18 @@ def half_fit(rows: list[dict], x: str, y: str) -> dict | None:
         if len(g) < 30:
             continue
         a_, b_ = legs(g, x), legs(g, y)
-        pa, pb = sum(a_) / len(g), sum(b_) / len(g)
+        if None in a_ or None in b_:   # a push on either leg: that row is left out
+            a_, b_ = zip(*[(i, j) for i, j in zip(a_, b_) if i is not None and j is not None]) if any(
+                i is not None and j is not None for i, j in zip(a_, b_)) else ((), ())
+        k = len(a_)
+        if k < 30:
+            continue
+        pa, pb = sum(a_) / k, sum(b_) / k
         if not (0 < pa < 1 and 0 < pb < 1):
             continue
-        ab.append((len(g), pa, pb))
+        ab.append((k, pa, pb))
         both += sum(1 for i, j in zip(a_, b_) if i and j)
-        n += len(g)
+        n += k
     if not ab:
         return None
     lo, hi = -0.99, 0.99

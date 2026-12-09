@@ -10,7 +10,9 @@ Checks, no network, no key:
   - the builders' made-up college games (builders_snapshot_check's slate): Novig's and ProphetX's slips take the
     two-way leg at Novig's chance; Kalshi's and Polymarket's the three-way leg at that times (1 - TIE_1H), marked
     tie_loses, with "from" (so the one-minute refresh leaves it);
-  - ↻ (scan_kalshi.college_again) on a three-way leg: Novig's two-way now, less a tied half.
+  - ↻ (scan_kalshi.college_again) on a three-way leg: Novig's two-way now, less a tied half;
+  - the NFL: nfl_q1_td.json's h1win+ml and h1ml+ml; builds.q1_two_way; ProphetX's 1H ML + ML slips off the
+    exchanges' three-way books.
 Ends with ALL H1 ML CHECKS PASS.
 """
 import json
@@ -72,6 +74,39 @@ def main():
     why = K.college_again(c, types.SimpleNamespace(league="cbb", max_spread=0.05), memo={("where", "cbb"): where})
     want = sgp.devig_worst(0.62, 0.40)[0] * (1 - tie["cbb"])
     check(why is None and abs(c["legs"][0]["p"] - want) < 1e-9, f"↻ on a three-way leg: Novig's two-way now less a tied half ({c['legs'][0]['p']:.4f})")
+    # the NFL (nflq1 board): the data's two pairs, and ProphetX's two-way leg priced off the exchanges' three-way books
+    N = json.load(open(os.path.join(ROOT, "public", "data", "nfl_q1_td.json")))["pairs"]
+    check(all(isinstance(N.get(k), float) and 0.5 < N[k] < 0.9 for k in ("h1win+ml", "h1ml+ml")) and N["h1ml+ml"] > N["h1win+ml"],
+          f"NFL data: 1H winner + ML r {N.get('h1win+ml')} (a tied half a miss), 1H ML + ML {N.get('h1ml+ml')} (a tied half left out)")
+    import builds
+    three = {"h1win": {"DAL": {"bid": 0.50, "ask": 0.52}, "SEA": {"bid": 0.38, "ask": 0.40}, "TIE": {"bid": 0.07, "ask": 0.09}}}
+    g = builds.q1_two_way(dict(three))
+    check(abs(g["h1ml"]["DAL"]["bid"] - 0.50 / 0.92) < 1e-9 and g["h1ml"]["DAL"]["ticker"] is None,
+          "q1_two_way: a two-way book off a three-way one (a team over one less the tie), no ticker")
+    g = builds.q1_two_way({"h1win": {"DAL": {"bid": 0.50, "ask": 0.52}, "SEA": {"bid": 0.38, "ask": 0.40}}})
+    check(abs(g["h1ml"]["SEA"]["ask"] - 0.40 / 0.90) < 1e-9, "q1_two_way: no tie market, the tie is what the teams' mids leave")
+    rows = {"nfl-dal-sea": {"starts": "2026-12-14T21:00:00Z",
+                            "h1ml": {t: {"ticker": f"px-h1-{t}", "event": "9"} for t in ("DAL", "SEA")},
+                            "ml": {t: {"ticker": f"px-ml-{t}", "event": "9"} for t in ("DAL", "SEA")}}}
+    px = builds.q1_two_way({"starts": 0, **three, "ml": {"DAL": {"bid": 0.59, "ask": 0.61}, "SEA": {"bid": 0.39, "ask": 0.41}}})
+    for kd in ("h1ml", "ml"):
+        for t, r in rows["nfl-dal-sea"][kd].items():
+            r.update(bid=px[kd][t]["bid"], ask=px[kd][t]["ask"], size=None)
+    other = {"x": {"starts": 0, **three, "ml": {"DAL": {"bid": 0.59, "ask": 0.61}, "SEA": {"bid": 0.39, "ask": 0.41}}}}
+    old_novig = builds.q1_novig
+    builds.q1_novig = lambda a: {}
+    try:
+        cs, _ = builds.nflq1_candidates(types.SimpleNamespace(max_spread=0.05, kalshi_spread=0.05, max=0, q1_all=True),
+                                        rows=lambda a: rows, other_rows=lambda a: other, books=("polymarket", "kalshi"))
+    finally:
+        builds.q1_novig = old_novig
+    got = [c for c in cs if c["shape"] == "nfl:h1ml+ml"]
+    dal = next((c for c in got if c["team"] == "DAL"), None)
+    check(len(got) == 2 and dal and dal["r"] == N["h1ml+ml"] and [L["id"] for L in dal["legs"]] == ["px-h1-DAL", "px-ml-DAL"],
+          "ProphetX's NFL: both teams' 1H ML + ML slips at the two-way r, on its own markets")
+    p1 = dal and next(L["p"] for L in dal["legs"] if L["id"] == "px-h1-DAL")
+    check(p1 and abs(p1 - sgp.devig_worst(0.51 / 0.92, 0.39 / 0.92)[0]) < 0.02,
+          f"ProphetX's 1H ML leg: the three-way books over one less the tie ({p1 and round(p1, 4)})")
     print("ALL H1 ML CHECKS PASS" if not fails else f"{len(fails)} FAILED")
     sys.exit(1 if fails else 0)
 

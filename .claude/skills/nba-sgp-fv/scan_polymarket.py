@@ -472,6 +472,7 @@ def _nfl_line_rows(a, games, league="nfl"):
 
 
 Q1_TYPES = {"football_team_first_quarter_winner": "q1win", "football_team_first_half_winner": "h1win",
+            "football_team_full_game_winner": "ml",   # the game's winner, with the first half's (12-9)
             "football_game_first_touchdown": "ftd", "football_team_first_quarter_spread": "q1cov",
             "football_team_first_half_spread": "h1cov", "football_game_first_quarter_total": "q1tot",
             "football_game_first_half_total": "h1tot", "football_team_first_half_total": "h1tt",
@@ -506,6 +507,12 @@ def poly_q1_rows(a):
             except (TypeError, ValueError):
                 continue
             inv = False
+            if kind == "ml":   # one market, long one team: a row for each (the other on its short side)
+                lt = _long(m, teams)
+                if lt:
+                    want.append((g, kind, teams[lt[0]], m, slug, False))
+                    want.append((g, kind, teams[lt[1]], m, slug, True))
+                continue
             if kind in K.NFL_Q1_THREE:
                 key = teams.get(tid) if tid is not None else ("TIE" if kind != "ftd" else "NONE")
             elif kind in K.NFL_Q1_TOTAL:

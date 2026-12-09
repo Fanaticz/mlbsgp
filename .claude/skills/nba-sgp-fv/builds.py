@@ -708,7 +708,11 @@ def nflline_candidates(a):
 # its first-half, second-half and game points, its touchdowns, offensive yards and field goals). The second half and
 # a team's game lines count overtime, as Polymarket settles them.
 NFL_Q1_PERIODS = {"q1": "1Q", "q2": "2Q", "q3": "3Q", "q4": "4Q", "h1": "1H", "h2": "2H"}
-NFL_Q1_THREE = tuple(f"{p}win" for p in NFL_Q1_PERIODS) + ("ftd",)   # a team, or TIE / NONE
+NFL_Q1_THREE = tuple(f"{p}win" for p in NFL_Q1_PERIODS) + ("ftd", "ml", "h1ml")   # a team, or TIE / NONE
+# ml: the game's moneyline; h1ml: the first half's two-way moneyline (a tied half no bet: ProphetX's, Novig's). Each
+# book's first-half leg is the one it lists: Kalshi's and Polymarket's h1win (a tied half loses), ProphetX's h1ml
+# (Max, 12-9: "add it everywhere, all books. some MLs push, some are 3 way"). Their r's with ml are nflverse's,
+# a push left out on the two-way one (scripts/nfl_q1_td_correlations.py).
 NFL_Q1_COVER = tuple(f"{p}cov" for p in NFL_Q1_PERIODS)
 NFL_Q1_TOTAL = tuple(f"{p}tot" for p in NFL_Q1_PERIODS)
 NFL_Q1_POINTS = {"h1tt": "1H {} {:g}", "h2tt": "2H {} {:g}", "tt": "{} {:g} pts", "tds": "{} {:g} TDs", "oyds": "{} {:g} yds", "fgs": "{} {:g} FGs"}
@@ -769,7 +773,7 @@ def q1_price(a, books, mine, other, yes, nv=None):
     return f[0 if yes else 1], f[2], f[3]
 
 
-Q1_NOVIG = {"SPREAD_1H": "h1cov", "TOTAL_1H": "h1tot", "TEAM_TOTAL_1H": "h1tt"}
+Q1_NOVIG = {"SPREAD_1H": "h1cov", "TOTAL_1H": "h1tot", "TEAM_TOTAL_1H": "h1tt", "MONEY": "ml", "MONEY_1H": "h1ml"}
 
 
 def q1_novig(a):
@@ -781,7 +785,7 @@ def q1_novig(a):
     read. {} where Novig can't be read: the legs are the exchanges' alone, as before."""
     out, by = {}, {}
     try:
-        for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY," + ",".join(Q1_NOVIG)}):
+        for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(Q1_NOVIG)}):
             by.setdefault(m["eventId"], []).append(m)
     except (SystemExit, Exception) as e:  # noqa: BLE001
         print(f"Novig's first-half lines were not read ({type(e).__name__}: {e})", file=sys.stderr)
@@ -800,6 +804,10 @@ def q1_novig(a):
                     x = re.match(r"(\S+) -(\d+(?:\.\d+)?)$", n)
                     if x:
                         book[(kind, (q1_code(x.group(1)), float(x.group(2))))] = (scan.nv_side(t, i), t["ids"][i], t["ids"][1 - i])
+            elif kind in ("ml", "h1ml"):   # a team's winner, two-way (Novig's: a tie no bet), keyed by team
+                for i, o in enumerate(m["outcomes"]):
+                    tm = sub.get(o.get("subjectId")) or q1_code(str(o.get("name") or "?").split()[0])
+                    book[(kind, tm)] = (scan.nv_side(t, i), t["ids"][i], t["ids"][1 - i])
             elif kind == "h1tt":
                 tm = sub.get(m["outcomes"][0].get("subjectId"))
                 if tm:
@@ -807,6 +815,31 @@ def q1_novig(a):
             else:
                 book[(kind, t["strike"])] = (scan.nv_side(t, 0), t["ids"][0], t["ids"][1])
     return out
+
+
+def q1_two_way(g):
+    """g with a first-half two-way moneyline ("h1ml": a tied half no bet) worked out of its three-way winner (h1win:
+    Kalshi's and Polymarket's) where it has none: a team's chance over one less the tie's, its bid and ask each
+    (12-9). This is the book ProphetX's two-way leg is priced off; a row made here has no ticker and is never asked."""
+    w = g.get("h1win") or {}
+    if g.get("h1ml") or len([k for k in w if k not in ("TIE", "NONE")]) != 2:
+        return g
+    mid = lambda r: (r["bid"] + r["ask"]) / 2 if r and r.get("bid") is not None and r.get("ask") is not None else None   # noqa: E731
+    teams = [k for k in w if k not in ("TIE", "NONE")]
+    tie = mid(w.get("TIE"))
+    if tie is None:
+        ms = [mid(w[t]) for t in teams]
+        tie = None if None in ms else max(0.0, 1 - sum(ms))
+    if tie is None or not 0 <= tie < 0.5:
+        return g
+    out = {}
+    for t in teams:
+        r = w[t]
+        if r.get("bid") is None or r.get("ask") is None:
+            continue
+        out[t] = {"ticker": None, "event": r.get("event"), "bid": r["bid"] / (1 - tie), "ask": min(0.99, r["ask"] / (1 - tie)),
+                  "size": r.get("size")}
+    return {**g, "h1ml": out} if out else g
 
 
 def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
@@ -822,7 +855,7 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
 
     def add(key, yes, text, line, side="over"):
         r = rows.get(key)
-        if not r:
+        if not r or not r.get("ticker"):
             return
         n, orow = (nv or {}).get((kind, q1_norm(kind, key))), orows.get(q1_norm(kind, key))
         f = q1_price(a, books, r, orow, yes, n and n[0])
@@ -839,6 +872,10 @@ def q1_options(a, kind, team, them, g, o, books=None, over=True, nv=None):
         opts.append(L)
     if kind == "ftd":
         add(team, True, f"{team} scores first TD", 0.0)
+    elif kind == "ml":
+        add(team, True, f"{team} ML", 0.0)
+    elif kind == "h1ml":
+        add(team, True, f"{team} 1H ML", 0.0)
     elif kind in NFL_Q1_THREE:
         add(team, True, f"{team} wins {half}", 0.0)
     elif kind in NFL_Q1_COVER:
@@ -910,7 +947,7 @@ def nflq1_candidates(a, rows=None, other_rows=None, books=None):
         k = q1_teams(g)
         if not k:
             continue
-        o, nv = other.get(k, {}), nvall.get(k)
+        o, nv = q1_two_way(other.get(k, {})), nvall.get(k)
         teams = sorted({key if kd in NFL_Q1_THREE else key[0] for kd in g if kd != "starts" for key in g[kd]
                         if (kd in NFL_Q1_THREE and key not in ("TIE", "NONE")) or isinstance(key, tuple)})
         if len(teams) != 2:
