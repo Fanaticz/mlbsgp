@@ -23,6 +23,21 @@ most-used player first.
 Friday's; a game tonight keeps the 12 hours; the NFL on a Tuesday, Sunday and Monday, and the Tuesday after),
 `book_prices_check.js`, `pikkit_sync_check.js`, `node --check server.js`: PASS.
 **Not checked:** a live Pikkit session; whether Pikkit lists books' prices on a game a day or more out.
+## 2026-12-09 session (the slip picture: a name with a letter outside a-z)
+
+(Max, 12-9, a Novig soccer picture whose third leg read "Fenerbahçe U4.5 corners" under "**Over 2.5** | Total Goals"
+and over "**Over 4.5** | LASK Corners": "lets fix this"; and of the teams in full: "does it make its way to the pictures?")
+
+`novigAlerts.js slipPairs` read a leg's name with `[A-Z][\w'.-]+`, and `\w` has no "ç", so that leg matched nothing and
+was drawn as it came. The four name patterns now take any language's letters (`\p{Lu}[\p{L}\p{N}_'.-]+`, the `u`
+flag): the leg is "**Under 4.5** | Fenerbahçe Corners". The same goes for a player ("Dončić 30+ PTS").
+
+The pictures already write teams in full ("NY Knicks @ CHA Hornets", "**-5.5** | NY Knicks Spread", "**ML** | NY Knicks
+to Win"): that is where the pages' table came from (the entry below). Nothing changed there.
+
+**Checked:** `node scripts/novig_alerts_check.js` (PASS), with a new case: the Fenerbahçe v LASK slip's four legs.
+**Not checked:** a picture posted to Discord.
+
 ## 2026-12-09 session (teams in full on every card, slip and ticket; "ML" for a moneyline)
 
 (Max, 12-9, an NBA card "NYK @ CHA" with "NYK moneyline · Over 208.5" and "NYK -5.5 · Over 208.5": "do the same for
