@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-12-09 session (Pikkit's game lines: its own search first, each game logged)
+
+Follow-up to the entry below. After that deploy no round of game lines finished between redeploys (23:05 to 23:21
+UTC: "reading 16 of 72 games" four times, never its end line), so nothing showed whether the fallback found a game.
+
+- `server.js nvPkGameRead`: Pikkit's `/search` is asked first and `/events/search` only where it has no game (it had
+  none all day): the same asks where `/search` works, half where it does.
+- `server.js nvPkLineRound`: each game logs as it is read ("[pikkit-game] cbb:Utah State@BYU: found <id> · search ..."
+  or why not, with the shape of each answer), so one game is enough to see what Pikkit sends.
+
+Checked: `node scripts/pk_game_lines_check.js`, `PK_EMPTY_EVENTS=1 node scripts/pk_game_lines_check.js`,
+`node scripts/book_prices_check.js` (PASS). Not checked: Pikkit's real `/search` answer for a team.
 ## 2026-12-09 session (Polymarket's market list saved where a Claude session can read it)
 
 (Max, 12-9: "How can you get markets? Can we make a script where the app saves all [markets] down and puts it in a

@@ -6288,18 +6288,18 @@ async function nvPkGameRead(away, home, starts, fresh, C) {   // fresh: the list
   for (const t of [home, away]) {
     if (event) break;
     const q = C ? (C.q && C.q[t]) || t : NV_NBA_NICK[t] || t;
-    const ev = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
-    if (ev && (ev.status === 401 || ev.status === 403)) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
-    const list = ev && ev.status === 200 ? (Array.isArray(ev.data) ? ev.data : ev.data && (ev.data.events || ev.data.data || ev.data.results)) : null;
-    let hits = Array.isArray(list) ? list.filter(e => e && e._id) : [], via = '';
     // (12-9: /events/search answered 200 with no game for every team, NBA, NFL and college alike, all day: not one game
     // line was read. Pikkit's own search, the one a player is found by, lists games too, each with its teams
-    // (nvPkSearchIds leaves those out): those are tried when /events/search has none.)
+    // (nvPkSearchIds leaves those out). It is asked first; /events/search only where it has no game.)
+    const ev = await nvPikkitGet('/search', { q }, sid).catch(() => null);
+    if (ev && (ev.status === 401 || ev.status === 403)) { const e = new Error('Pikkit refused the session: connect again'); e.code = 401; throw e; }
+    let hits = ev && ev.status === 200 ? nvPkEventHits(ev.data) : [], via = ' (Pikkit\'s search)';
     if (!hits.length) {
-      if (ev && ev.status === 200) notes.push('events/search "' + q + '": ' + nvPkShape(ev.data).slice(0, 160));
-      const s2 = await nvPikkitGet('/search', { q }, sid).catch(() => null);
-      hits = s2 && s2.status === 200 ? nvPkEventHits(s2.data) : [];
-      via = ' (Pikkit\'s search' + (hits.length ? '' : ': ' + (s2 ? s2.status + ' ' + nvPkShape(s2.data).slice(0, 200) : 'no answer')) + ')';
+      notes.push('search "' + q + '": ' + (ev ? ev.status + ' ' + nvPkShape(ev.data).slice(0, 200) : 'no answer'));
+      const e2 = await nvPikkitGet('/events/search', { q }, sid).catch(() => null);
+      const list = e2 && e2.status === 200 ? (Array.isArray(e2.data) ? e2.data : e2.data && (e2.data.events || e2.data.data || e2.data.results)) : null;
+      hits = Array.isArray(list) ? list.filter(e => e && e._id) : [];
+      via = ' (events/search' + (hits.length || !e2 ? '' : ': ' + nvPkShape(e2.data).slice(0, 120)) + ')';
     }
     // the game: its start within 6 hours of Novig's and, where its answer names them, both teams
     const both = C ? e => { const w = LINE_KEY.cnorm(JSON.stringify(e)); return [away, home].every(c => C.tbl[c].names.some(n => w.includes(n))); }
@@ -6417,6 +6417,8 @@ async function nvPkLineRound(list) {
         let r;
         try { r = await nvPkGameRead(g.G.away, g.G.home, g.at, false, Object.assign({}, g.G, { want: g.want, collect: true })); }
         catch (e) { if (e.code === 401) throw e; r = { why: 'Pikkit could not be reached: ' + e.message }; }
+        // each game as it is found or not, with how (12-9: a round's one line at its end never came, a redeploy first)
+        console.log('[pikkit-game] ' + k + ': ' + (r && r.why ? r.why : 'found' + (r && r.event ? ' ' + r.event : '')) + (r && r.notes && r.notes.length ? ' · ' + r.notes.join(' · ').slice(0, 600) : ''));
         gs.push({ k, g, r, lines: {}, names: {}, picks: (r && r.collect || []).flatMap(c => [{ k: c.k, id: c.y, side: 0 }, { k: c.k, id: c.n, side: 1 }]) });
       }
       const put = (G, p, got) => { for (const b of got) { const L = G.lines[p.k] || (G.lines[p.k] = {}), pair = L[b.key] || (L[b.key] = [null, null]); pair[p.side] = Math.round(10000 / b.x) / 10000; G.names[b.key] = b.label; } };
