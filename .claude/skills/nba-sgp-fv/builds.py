@@ -533,17 +533,43 @@ def nfl_candidates(a):
     return (out[:a.max] if a.max else out), d
 
 
-def line_price(r, n, ids, a):
+def line_price(r, n, ids, a, more=None):
     """One of this book's game-line rows priced by the one rule (book_util.line_fair): Novig's book on the same line
     (n: (Novig's book on the Yes, Yes id, No id), or None) and this book's own, the row's bid and ask (a ProphetX
     board's own never counts). The row is given p (the Yes), q (the No: its own worst-case fair value, not 1 - the
     Yes; 12-5: "I want everything to be the same"), width and src, where a book is tight; and nv, Novig's (Yes id, No
     id) on the line, kept even where its book is too wide to price the leg off (the slip's Novig quote needs every
-    leg's id: 12-3, Goff 3+ pass TDs + DET team total Over 31.5 shown as Novig "—" for want of the team total's id)."""
-    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"), r.get("size"))], a.max_spread, a.kalshi_spread)
+    leg's id: 12-3, Goff 3+ pass TDs + DET team total Over 31.5 shown as Novig "—" for want of the team total's id).
+    more: the other exchanges' Yes books on the same line off their live feeds, and the market each was read off
+    (feed_more's: ([(name, bid, ask, size)], {name: {"id", "yes"}})), so the leg is all three books' wherever they
+    list it, as a prop's is (12-9). The markets are kept on the row as ex, and go on its legs (ex_side), so the
+    refresh reads the same books."""
+    f = line_fair([n and n[0], (BOOK.name, r.get("bid"), r.get("ask"), r.get("size"))] + list((more or ((),))[0]), a.max_spread, a.kalshi_spread)
     r["nv"] = (n and (n[1], n[2])) or ids
+    if more and more[1]:
+        r["ex"] = more[1]
     if f:
         r.update(p=f[0], q=min(f[1], 1 - f[0]), width=f[2], src=f[3])
+
+
+def feed_more(league, a):
+    """game_lines.feed_lines for this board: the other exchanges' books on a game line off their live feeds, for
+    line_price. A feed or a list that can't be read adds no book (the leg is Novig's and the board's own, as before)."""
+    try:
+        import game_lines
+        return game_lines.feed_lines(league, getattr(a, "before", None), skip=BOOK.name)
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        print(f"the other exchanges' {league} game lines were not read off their feeds ({type(e).__name__}: {e})", file=sys.stderr)
+        return lambda *x: ([], {})
+
+
+def ex_side(L, r, yes):
+    """The other exchanges' markets a row was priced off (line_price's ex) put on its leg L, turned to the leg's
+    side: {"ex": {book: {"id", "yes"}}}. The one-minute refresh and a ↻ read those books again (legFair.watch,
+    scan.ex_books), so the leg is the same three books' after the pass as on it."""
+    if r.get("ex"):
+        L["ex"] = {b: {"id": e["id"], "yes": e["yes"] == bool(yes)} for b, e in r["ex"].items()}
+    return L
 
 
 def nfl_games(a):
@@ -551,7 +577,7 @@ def nfl_games(a):
     by the one rule for a game line (line_price: book_util.line_fair on Novig's book on the same line and this
     book's own; ProphetX's own never counts): {this book's game code:
     {"starts", "teams", "fav" and "spread" where a spread is priced, kind: [row]}}."""
-    games = BOOK.nfl_game_rows(a)
+    games, more = BOOK.nfl_game_rows(a), feed_more("nfl", a)
     # Novig's books on the same lines: {the two team codes: {(kind, team or None, line): (Novig's book on the Yes (scan.nv_side), Yes id, No id)}}
     nv, by_event = {}, {}
     for m in novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NFL_LINE_NOVIG)}):
@@ -609,7 +635,8 @@ def nfl_games(a):
         g["starts"] = book.get("starts", g["starts"])
         for kind in NFL_LINE_SERIES.values():
             for r in g.get(kind, []):
-                line_price(r, book.get((kind, r.get("team"), r["line"])), book.get("ids", {}).get((kind, r.get("team"), r["line"])), a)
+                line_price(r, book.get((kind, r.get("team"), r["line"])), book.get("ids", {}).get((kind, r.get("team"), r["line"])), a,
+                           more(g["teams"], g["starts"], kind, r.get("team"), r["line"]))
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:
@@ -645,6 +672,7 @@ def nfl_line_leg(a, g, kind, team, yes):
                  "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
             if r.get("nv") and r["nv"][0 if y else 1]:
                 L["nv"] = r["nv"][0 if y else 1]
+            ex_side(L, r, y)
             opts.append(L)
     return min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if opts else None
 
@@ -2331,7 +2359,7 @@ def nhl_games(a):
     that have not started, each priced as nfl_games prices the NFL's (line_price: the one rule, book_util.line_fair,
     on Novig's book on the same line and this book's own); a No leg is the No's own fair value. {Kalshi's game code: {"starts", "teams", kind: [row with p, q, width, src, nv]}}.
     Kalshi's team codes are the data's; Novig's go through scan.NHL_TEAM (NJD, LAK...)."""
-    games = BOOK.nfl_game_rows(a, NHL_LINE_SERIES, {})
+    games, more = BOOK.nfl_game_rows(a, NHL_LINE_SERIES, {}), feed_more("nhl", a)
     nv = {}
     for m in novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(NHL_LINE_NOVIG)}):
         o, kind = m.get("outcomes") or [], NHL_LINE_NOVIG[m["marketType"]]
@@ -2364,7 +2392,7 @@ def nhl_games(a):
         for kind in NHL_LINE_SERIES.values():
             for r in g.get(kind, []):
                 k = (kind, r.get("team"), r["line"])
-                line_price(r, book.get(k), None, a)
+                line_price(r, book.get(k), None, a, more(g["teams"], g["starts"], kind, r.get("team"), r["line"]))
                 r["nv"] = book.get("ids", {}).get(k)
     return games
 
@@ -2394,6 +2422,7 @@ def nhl_line_legs(g, me):
                      "src": r["src"], "text": text}
                 if r.get("nv") and r["nv"][0 if yes else 1]:
                     L["nv"] = r["nv"][0 if yes else 1]
+                ex_side(L, r, yes)
                 out.append((ev, None if kind != "over" else r["line"], sign, L))
     return out
 
@@ -2536,7 +2565,7 @@ def nbaline_candidates(a):
     key = {novig.norm(n): p for n, p in by.items()}
     # This book's game lines (BOOK.nba_game_rows: Kalshi's here, Polymarket's in scan_polymarket.py): {game code: {"starts",
     # kind: [row]}}, in this board's names for the kinds (a game total is "tot"; a moneyline is not a leg here).
-    games = {}
+    games, more = {}, feed_more("nba", a)
     for code, g in BOOK.nba_game_rows(a).items():
         games[code] = {k: v for k, v in g.items() if k != "win"}
         for k, kk in (("over", "tot"), ("h1over", "h1tot")):
@@ -2577,7 +2606,7 @@ def nbaline_candidates(a):
         for kind in LINE_SERIES.values():
             for r in g.get(kind, []):
                 # each book's Yes and No, each its own worst-case devig (as nfl_games): a No leg is the No's own fair value
-                line_price(r, book.get((kind, r.get("team"), r["line"])), None, a)
+                line_price(r, book.get((kind, r.get("team"), r["line"])), None, a, more(teams, g["starts"], kind, r.get("team"), r["line"]))
         # who is favoured and by how much: the full-game "wins by over" nearest even money
         sp = [r for r in g.get("cover", []) if "p" in r and 0.25 <= r["p"] <= 0.75]
         if sp:
@@ -2607,6 +2636,7 @@ def nbaline_candidates(a):
                      "width": r["width"], "id": r["ticker"], "event": r["event"], "src": r["src"], "text": text}
                 if r.get("nv") and r["nv"][0 if y else 1]:
                     L["nv"] = r["nv"][0 if y else 1]
+                ex_side(L, r, y)
                 opts.append(L)
         return min(opts, key=lambda L: abs(L["p"] - 0.5) + L["width"]) if opts else None
 

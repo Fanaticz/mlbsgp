@@ -501,6 +501,7 @@ def nhl_line_candidates(markets, d, a):
     full = {novig.norm(v): k for k, v in T["teams"].items()}
     find = nhl_find(d)
     items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
+    feed_blend(items, "nhl", a, lambda n: NHL_TEAM.get(n, n))
     events = {}
     for m in items:
         ev = events.setdefault(m["eventId"], {"teams": None, "lines": {}})
@@ -561,9 +562,9 @@ def nhl_line_candidates(markets, d, a):
         lines = []   # each offer's two sides, read from his team's side: (event, strike, +1 / -1, leg, kind of line)
         for kind, evn, strike, m, i, texts in offers:
             for k, sign, text in ((i, 1, texts[0]), (1 - i, -1, texts[1])):   # the other side when they move apart
-                lines.append((evn, strike, sign, {"stat": evn, "side": "over" if k == 0 else "under", "line": m["strike"],
-                                                  "p": m["p"][k], "fair": sgp.american(m["p"][k]), "width": m["spread"],
-                                                  "id": m["ids"][k], "text": text, "kind": kind}))
+                lines.append((evn, strike, sign, ex_leg({"stat": evn, "side": "over" if k == 0 else "under", "line": m["strike"],
+                                                         "p": m["p"][k], "fair": sgp.american(m["p"][k]), "width": m["spread"],
+                                                         "id": m["ids"][k], "text": text, "kind": kind}, m, k)))
         legs = []
         for s in main:
             if s in a.line_stats:
@@ -649,6 +650,7 @@ def nhl_game_candidates(a):
         return []
     full = {novig.norm(v): k for k, v in T["teams"].items()}
     items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
+    feed_blend(items, "nhl", a, lambda n: NHL_TEAM.get(n, n))
     events = {}
     for m in items:
         ev = events.setdefault(m["eventId"], {"teams": None, "ms": [], "starts": m.get("startsTs")})
@@ -678,6 +680,7 @@ def nhl_game_candidates(a):
             for si, (ev_, strike, sign, text, tm) in enumerate(sides):
                 L = {"stat": ev_ if ev_ != "ott" else "tt", "side": "over" if si == 0 else "under", "line": t["strike"],
                      "p": t["p"][si], "fair": sgp.american(t["p"][si]), "width": t["spread"], "id": t["ids"][si], "text": text, "team": tm}
+                ex_leg(L, t, si)
                 if NHL_GAME_BAND[0] <= L["p"] <= NHL_GAME_BAND[1]:   # the r's are measured near the middle
                     legs.append((ev_, strike, sign, L))
 
@@ -731,6 +734,7 @@ def nhl_saves_candidates(markets, d, a):
     full = {novig.norm(v): k for k, v in T["teams"].items()}
     lo, hi = NHL_GAME_BAND
     items = novig.catalog({"league": "NHL", "eventStatus": "OPEN_PREGAME", "marketType": "SAVES,MONEY,SPREAD,TOTAL,TEAM_TOTAL"})
+    feed_blend(items, "nhl", a, lambda n: NHL_TEAM.get(n, n))
     events, saves = {}, {}
     for m in items:
         ev = events.setdefault(m["eventId"], {"teams": None, "lines": [], "starts": m.get("startsTs")})
@@ -802,6 +806,7 @@ def nhl_saves_candidates(markets, d, a):
                     lb = {"stat": evn if evn != "ott" else "tt", "side": "over" if j_ == 0 else "under", "line": t["strike"],
                           "p": t["p"][j_], "fair": sgp.american(t["p"][j_]), "width": t["spread"], "id": t["ids"][j_],
                           "text": texts[j_], "team": tms[j_]}
+                    ex_leg(lb, t, j_)
                 if not all(lo <= L["p"] <= hi for L in (ls, lb)):
                     continue
                 j = sgp.joint(abs(r), ls["p"], lb["p"])
@@ -1565,16 +1570,111 @@ def two_way(m):
         strike = float(m["strike"])
     except (KeyError, TypeError, ValueError):   # no line on the market: it is skipped, as one with no bid is
         return None
-    # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
-    # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
-    f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
     try:   # what is bid on the thinner side, as a prop's row has it (novig.quote's qty); None: not known
         qty = min(float(o[0]["bid"]["qty"]), float(o[1]["bid"]["qty"]))
     except (KeyError, TypeError, ValueError):
         qty = None
-    return {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
-            "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
-            "volume": m["volume"], "bids": (b0, b1), "qty": qty}
+    # Novig's book alone, by the one rule for a game line (book_util.line_fair), with no width limit here: each
+    # caller holds the book to its own (--max-spread), or prices the leg with other books beside it (nv_side)
+    f0, f1, _, _ = line_fair([("novig", b0, 1 - b1)], 1.0, 0.0)
+    out = {"desc": m["description"], "strike": strike, "p": (f0, f1), "spread": 1 - b1 - b0,
+           "ids": (o[0]["outcomeId"], o[1]["outcomeId"]), "names": (o[0]["name"], o[1]["name"]),
+           "volume": m["volume"], "bids": (b0, b1), "qty": qty}
+    fd = m.get("_feed")
+    if fd:
+        # Kalshi's and Polymarket's books on the line off their live feeds (feed_blend), weighed with Novig's by the
+        # same rule; "ex": the market each side was read off, for the leg (ex_leg)
+        ps = [line_fair([nv_side(out, i)] + fd[i][0], 1.0, KALSHI["spread"]) for i in (0, 1)]
+        out["p"] = tuple(f[0] if f else q for f, q in zip(ps, out["p"]))
+        out["ex"] = (fd[0][1], fd[1][1])
+    return out
+
+
+FEED_KINDS = {"SPREAD": "cover", "TOTAL": "over", "TEAM_TOTAL": "tt", "MONEY": "win", "SPREAD_1H": "h1cover", "TOTAL_1H": "h1over"}
+
+
+def feed_blend(items, league, a, code=None):
+    """Novig's game-line markets (a catalog read's items) given the other exchanges' books on each line, off their
+    live feeds: two_way then prices each side off Novig's, Kalshi's and Polymarket's books by the one rule (Max,
+    12-9: "All FVs should be the same way. Use the websockets live feed and a blend based on liquidity"). Until then
+    a game line on Novig's NFL and NHL boards was Novig's book alone. An exchange counts only while its feed is live
+    and fresh and it lists the line itself (game_lines.feed_lines); with none, nothing is changed. code: Novig's
+    team code as the exchanges' rows have it (NHL: NHL_TEAM). A game's teams are its moneyline's two names."""
+    try:
+        import game_lines
+        more = game_lines.feed_lines(league, getattr(a, "before", None))
+    except (Exception, SystemExit) as e:  # noqa: BLE001  a feed that can't be read adds no book
+        print(f"the exchanges' {league} game lines were not read off their feeds ({type(e).__name__}: {e})", file=sys.stderr)
+        return
+    if not more.books:
+        return
+    code = code or (lambda n: n)
+    by = {}
+    for m in items:
+        if m.get("marketType") in FEED_KINDS and len(m.get("outcomes") or []) == 2:
+            by.setdefault(m["eventId"], []).append(m)
+    for ms in by.values():
+        sub = {o.get("subjectId"): code(str(o.get("name") or "?").split()[0]) for m in ms if m["marketType"] == "MONEY" for o in m["outcomes"]}
+        if len(sub) != 2 or len(set(sub.values())) != 2:
+            continue
+        teams = set(sub.values())
+        for m in ms:
+            kind, got = FEED_KINDS[m["marketType"]], []
+            for i, x in enumerate(m["outcomes"]):
+                cs = feed_cands(kind, m, x, i, sub, teams, code)
+                got.append(more.leg(teams, m.get("startsTs"), cs) if cs else ([], {}))
+            if got[0][0] or got[1][0]:
+                m["_feed"] = got
+
+
+def feed_cands(kind, m, x, i, sub, teams, code):
+    """[(the exchanges' (kind, team, line), whether Novig's outcome x is its Yes)] for outcome i of market m
+    (game_lines.cands' shape). A spread is listed by the team laying points ("DAL +8.5" is "SAS -8.5"'s No); a
+    moneyline is tried both ways round. [] where the outcome can't be read."""
+    w = str(x.get("name") or "").split()
+    if kind.endswith("cover") or kind == "win":
+        tm = code(w[0]) if w else None
+        if tm not in teams:
+            return []
+        other = next(t for t in teams if t != tm)
+        if kind == "win":
+            return [((kind, tm, 0.0), True), ((kind, other, 0.0), False)]
+        try:
+            pts = float(w[1])
+        except (IndexError, ValueError):
+            return []
+        return [((kind, tm, -pts), True)] if pts < 0 else [((kind, other, pts), False)] if pts > 0 else []
+    try:
+        strike = float(m["strike"])
+    except (KeyError, TypeError, ValueError):
+        return []
+    over = w[0].lower() == "over" if w and w[0].lower() in ("over", "under") else i == 0
+    if kind == "tt":
+        tm = sub.get(m["outcomes"][0].get("subjectId"))
+        return [((kind, tm, strike), over)] if tm else []
+    return [((kind, None, strike), over)]
+
+
+def ex_leg(L, t, i):
+    """A game-line leg L, made from side i of two_way's t, given the other exchanges' markets it was priced off
+    ("ex": {book: {"id", "yes"}}; none: L as it is). The refresh and ↻ read those books again (ex_books)."""
+    if t and t.get("ex") and t["ex"][i]:
+        L["ex"] = t["ex"][i]
+    return L
+
+
+def ex_books(L):
+    """[(book, bid, ask, size)] on the leg's own side, off the live feeds of the exchanges it was priced with on the
+    pass (L["ex"]), for line_fair beside Novig's book. A feed that is not fresh gives no book."""
+    out = []
+    for b, e in (L.get("ex") or {}).items():
+        try:
+            got = live_books.book(b, e["id"])
+        except Exception:  # noqa: BLE001
+            got = None
+        if got:
+            out.append((b,) + ((got[0], got[1]) if e.get("yes", True) else line_no(got[0], got[1])) + (got[2],))
+    return out
 
 
 def nv_side(t, i):
@@ -1594,6 +1694,7 @@ def nfl_slate(a, game):
     by = {novig.norm(p["name"]): p for p in d["players"]}
     types = [novig.ALL_TYPES[s] for s in STACK_PROPS] + (list(LINE_TYPES.values()) if game else ["TOTAL"])
     items = novig.catalog({"league": "NFL", "eventStatus": "OPEN_PREGAME", "marketType": ",".join(types)})
+    feed_blend(items, "nfl", a)
     props = [m for m in items if m["marketType"] in novig.STAT]
     events = {}
     for m in items:
@@ -1691,8 +1792,8 @@ def line_leg(ev, p, team, line, side):
         i = 0 if side > 0 else 1
         what = team + " team total" if line == "tt" else " @ ".join(ev["teams"]) + half
         text = f"{what} {'Over' if i == 0 else 'Under'} {m['strike']:g}"
-    return {"stat": line, "side": "over" if i == 0 else "under", "line": m["strike"], "p": m["p"][i],
-            "fair": sgp.american(m["p"][i]), "width": m["spread"], "id": m["ids"][i], "text": text}
+    return ex_leg({"stat": line, "side": "over" if i == 0 else "under", "line": m["strike"], "p": m["p"][i],
+                   "fair": sgp.american(m["p"][i]), "width": m["spread"], "id": m["ids"][i], "text": text}, m, i)
 
 
 def _nfl_row(p, starts, la, lb, r, kind, tier, ta=None, tb=None):
@@ -3519,6 +3620,11 @@ def refair(c, league, max_spread, where=None, read=None):
                           kname="kalshi", sport=sport, more=more or None) if st == 200 else None
             if b:
                 t, note = dict(t, p=(b[0], b[1]), spread=b[2]), LAST["note"]
+        xb = ex_books(L) if t and not b and L.get("ex") else []
+        if xb:   # a game line priced with Kalshi's or Polymarket's book on the pass (feed_blend): the same books again
+            f = line_fair([nv_side(t, i)] + xb, 1.0, KALSHI["spread"])
+            if f:
+                t = dict(t, p=tuple(f[0] if k == i else t["p"][k] for k in (0, 1)))
         if t and not b and L.get("stat") in novig.ALL_TYPES and t["spread"] <= novig.SHARP_SPREAD and over_first(m):
             # Novig's book alone (no Kalshi line, or Kalshi not read): as its ladder row had it on the pass
             # (novig.sharpen), which is the book's own price unless SHARP_BLEND=1 adds the sportsbooks' on the line.

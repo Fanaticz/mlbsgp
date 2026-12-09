@@ -16,10 +16,10 @@ How a leg is priced:
                      feeds (live_books.find), by scan.two_books: each book that is tight, weighed by depth over
                      width (book_util.depth_fair). The Over and the Under each their own value.
   a game line        the one rule for a game line, every board's (book_util.line_fair): Novig's book on the leg's
-                     own outcome (scan.two_way) and, for an NBA or NFL line, the exchanges' books on it (by Kalshi
-                     ticker / Polymarket slug, from the feeds), each tight one weighed by its size over its width, as
-                     a prop. A CBB / CFB line: Novig's book alone (no exchange's college book is on a feed).
-                     An NHL game line is not priced again (price_line: None).
+                     own outcome (scan.two_way) and, for an NBA, NFL or NHL line, the exchanges' books on it (by
+                     Kalshi ticker / Polymarket slug, from the feeds: the board's own market, and any the leg was
+                     priced off on the pass, its "ex"), each tight one weighed by its size over its width, as a prop.
+                     A CBB / CFB line: Novig's book alone (no exchange's college book is priced on a pass).
 A leg it can't price is left out: the boards' own read of it stands. A leg whose game has started is skipped.
 Novig's catalog is read once a league a run. The run stops pricing at --budget seconds (40) and writes what it has.
 
@@ -54,7 +54,7 @@ except ImportError:
 
 WATCH, FV = "leg_watch.json", "leg_fv.json"
 LEAGUE = {"nba": "NBA", "nfl": "NFL", "nhl": "NHL"}   # a sport's props on Novig
-EXCHANGE_LINES = ("nba", "nfl")   # the sports whose game lines the exchanges' books also price
+EXCHANGE_LINES = ("nba", "nfl", "nhl")   # the sports whose game lines the exchanges' books also price
 COLLEGE = ("cbb", "cfb")
 EXCHANGES = ("kalshi", "polymarket")
 LIVE_ONLY_WHY = "not on the live feed"
@@ -176,7 +176,7 @@ def price_prop(leg, run, stats):
 def price_line(leg, run, kalshi_spread):
     """{"x": p} and the source, or None: the leg's own outcome (one side of one line), by the one rule for a game line
     (scan.line_fair, book_util.py): Novig's book on the outcome and the exchanges' on it from their feeds, each
-    tight one weighed by its size over its width. NBA, NFL and college lines only: None for any other sport's (NHL)."""
+    tight one weighed by its size over its width. NBA, NFL, NHL and college lines: None for any other sport's."""
     sport, nv = leg.get("sport"), leg.get("nv")
     if sport not in EXCHANGE_LINES and sport not in COLLEGE:
         return None
@@ -185,7 +185,7 @@ def price_line(leg, run, kalshi_spread):
     books = [scan.nv_side(t, hit[1]) if t else None]
     if sport in EXCHANGE_LINES and live_books is not None:
         for src in EXCHANGES:
-            e = leg.get(src) or {}
+            e = leg.get(src) or {}   # the board's own market, or one the leg was priced off on the pass (its "ex")
             if not e.get("id"):
                 continue
             try:

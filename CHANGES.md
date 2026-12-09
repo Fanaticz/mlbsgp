@@ -1,5 +1,63 @@
 # Changes
 
+## 2026-12-09 session (a game line's fair value: all three exchanges, the others off their live feeds)
+
+(Max, 12-9: "All FVs should be the same way. Use the websockets live feed and a blend based on liquidity")
+
+A prop was already Novig's, Kalshi's and Polymarket's books by the one rule (`book_util.depth_fair`: each tight book
+devigged worst case, weighed by its size over its width). A game line was not, outside the NBA Team board: on a
+Kalshi or Polymarket board it was Novig's book and the board's own, and the third exchange was never read; on Novig's
+own NFL and NHL boards it was Novig's book alone. Now every NBA, NFL and NHL game-line leg is all three wherever they
+list the line.
+
+**How**
+- `game_lines.feed_lines(league, before, skip)`: the other exchanges' books on one line. An exchange counts only
+  while its live feed is up and fresh (`live_books._live`). Its list of markets is then the one the feed saved
+  (`book_lists.py`), and its bid, ask and size are the feed's (`feed_book`), so a pass asks the exchange nothing more.
+  `more.leg(teams, starts, cands)` gives the books on the leg's own side and the market each was read off
+  (`feed_id`; a Polymarket market listed from the short side is turned round). `exchanges()` takes a league and
+  `firm=False` (no REST order books); `LEAGUES` says which exchange has which sport's lines (Kalshi: NBA, NFL, NHL;
+  Polymarket: NBA, NFL).
+- Kalshi's and Polymarket's boards (`builds.py`): `line_price(r, n, ids, a, more)` adds those books to Novig's and
+  the row's own; `feed_more` reads them for `nfl_games`, `nhl_games` and `nbaline_candidates`. The row keeps the
+  markets as `ex`, and `ex_side` puts them on its legs.
+- Novig's own boards (`scan.py`): `feed_blend(items, league, a)` runs after the catalog read in `nfl_slate` and the
+  three NHL builders (`nhl_line_candidates`, `nhl_game_candidates`, the saves board), and `two_way` then prices each
+  side off the three books (`feed_cands` maps Novig's outcome to the exchanges' line: a spread by the team laying
+  points, a moneyline either way round). Novig's own bid, ask, width and ids are unchanged, and a board still drops a
+  line whose Novig book is wider than `--max-spread`. `ex_leg` puts the markets on the leg.
+- After the pass: `legFair.js watch` hands a leg's `ex` markets to the one-minute refresh, so
+  `leg_refresh.price_line` reads the same three books whichever board the leg is on. NHL lines are refreshed now
+  (`EXCHANGE_LINES` has "nhl"; until now an NHL line kept its pass price). A ↻ on a Novig slip reads them too
+  (`scan.refair`, `ex_books`).
+- `kalshi_live.LINES` watches Kalshi's NHL game lines (`NHL_LINE_SERIES`: three more series), so there is a feed
+  book to read.
+
+With no feed (no key, `KALSHI_LIVE=0`, `POLY_LIVE=0`, the feed stale) nothing is added and every leg is priced as it
+was: the builders snapshot (5,514 slips, no feed) is unchanged.
+
+**Not the same way yet** (for Max)
+- College football and basketball lines: Novig's book alone on every board. Kalshi and Polymarket list them, in
+  another shape; not done here.
+- The NFL 1Q / 1H board: Kalshi's and Polymarket's books, no Novig.
+- Polymarket has no NHL game-line reader, so an NHL line is Novig's and Kalshi's.
+- FanDuel's one-way price still caps a shifted leg on Novig's Ladder boards. It is a cap on a leg read off another
+  line, not a book in the average; taking it out raises those legs' fair values, so it was left for Max to say.
+- Tennis is the score model fitted to Pinnacle. Soccer is Pinnacle, as Max said.
+
+**Checked**: `python3 scripts/feed_lines_check.py` (new, 31 checks, made-up lists and feeds: the books and markets
+`feed_lines` gives, a No leg, Polymarket's short side, another game, Novig's NFL lines blended to the one rule's own
+answer with all three names, a Kalshi row the same number, the leg's `ex`, a ↻'s books, and nothing changed with no
+feed); `builders_snapshot_check.py`, `scanner_main_check.py`, `scope_check.py`, `leg_fair_check.js`,
+`leg_fair_check.py`, `leg_refresh_check.py`, `leg_fair_e2e.js`, `leg_refresh_e2e.js`, `kalshi_live_check.py`,
+`book_lists_check.py`, `nhl_saves_check.py`, `nfl_versus_check.py`, `nfl_q1_check.py`, `nba_q1_check.py`,
+`line_key_check.py`, `requote_price_only_check.py`, `px_builds_check.py`, `nhl_tonight_check.py`,
+`poly_held_check.py`, `slip_rank_check.py`, `rules_check.py`; `py_compile` on every script.
+
+**Not checked**: anything live. No pass has run against the real feeds, so whether Novig's team codes match the
+exchanges' rows on every NFL and NHL game, and how many lines each exchange really lists, is unseen. On the
+`claude/clever-mendel-1hnihq` branch, not `main`.
+
 ## 2026-12-09 session (the review, second part: old code out, comments and docs brought up to date)
 
 (Max, 12-9: "And clean up any old code?")

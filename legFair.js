@@ -114,6 +114,13 @@ function watch(items) {
       // the exchange's own market for a game line: Kalshi's ticker (L.yes false: the No), Polymarket's slug (L.sell: the No)
       if (sd === 'x' && (book === 'kalshi' || book === 'polymarket') && typeof L.id === 'string' && L.id && !UUID.test(L.id) && !e[book])
         e[book] = { id: L.id, yes: book === 'kalshi' ? L.yes !== false : !L.sell };
+      // the other exchanges' markets the leg was priced off on the pass, off their feeds (L.ex: builds.ex_side,
+      // scan.ex_leg), so the refresh reads the same three books whichever board the leg is on (12-9)
+      if (sd === 'x' && L.ex && typeof L.ex === 'object')
+        for (const b of ['kalshi', 'polymarket']) {
+          const x = L.ex[b];
+          if (x && typeof x.id === 'string' && x.id && !e[b]) e[b] = { id: x.id, yes: x.yes !== false };
+        }
     });
   }
   return out;

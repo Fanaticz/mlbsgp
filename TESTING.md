@@ -213,3 +213,6 @@ node scripts/bet_books_e2e.js
 # Any Python: CI stops on a script that does not parse. It prints nothing when all parse.
 python -m py_compile scripts/*.py .claude/skills/*/*.py
 ```
+
+`python3 scripts/feed_lines_check.py` ends `feed_lines_check: 31 checks · PASS`: a game line priced off Novig, Kalshi and
+Polymarket, the other exchanges' books taken off their live feeds (made up here), and nothing changed with no feed.

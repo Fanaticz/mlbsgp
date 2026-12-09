@@ -77,16 +77,27 @@ def key_str(key):
     return f"{k}|{t or ''}|{float(ln):g}"
 
 
-def _read(book, before):
-    """{game: {"starts", kind: [row]}} of one exchange's NBA game lines, or {} (ERRORS says why)."""
+# The sports an exchange's game lines are read for beside NBA's (feed_lines). Polymarket's NHL game lines have no
+# reader here (scan_polymarket.nfl_line_rows knows the NBA's and NFL's markets).
+LEAGUES = {"kalshi": ("nba", "nfl", "nhl"), "polymarket": ("nba", "nfl")}
+
+
+def _read(book, before, league="nba"):
+    """{game: {"starts", kind: [row]}} of one exchange's game lines in a league (NBA's unless said), or {} (ERRORS
+    says why)."""
     a = argparse.Namespace(before=before)
     try:
         if book == "kalshi":
             import scan_kalshi as K
+            if league == "nfl":
+                return K.kalshi_game_rows(a)
+            if league == "nhl":
+                import builds
+                return K.kalshi_game_rows(a, builds.NHL_LINE_SERIES, {})
             return K.kalshi_game_rows(a, K.NBA_GAME_SERIES, {})
         if book == "polymarket":
             import scan_polymarket as P
-            return P.nfl_line_rows(a, ids_only=True, league="nba")
+            return P.nfl_line_rows(a, ids_only=True, league=league)
         import scan_prophetx as X
         return X.px_nba_games(a)
     except (Exception, SystemExit) as e:  # noqa: BLE001  one exchange down is that exchange's lines missing, not the board's
@@ -100,11 +111,14 @@ TOTALS = ("over", "h1over", "q1over")   # the kinds with no team: a game's or a 
 PERIOD = {"h1": 1, "q1": 3}   # a kind's period, as its prefix ("h1cover"); Pinnacle's period number
 
 
-def exchanges(before=None, books=PM):
+def exchanges(before=None, books=PM, league="nba", firm=True):
     """[{"book", "teams": {codes}, "starts", "rows": {(kind, team or None, line): row}}]: every game each exchange
-    lists, read at once (each on a thread)."""
+    lists, read at once (each on a thread). league: another sport's (feed_lines). firm False: Polymarket's order
+    books are not read (a caller that takes each book off the live feed)."""
+    if not books:
+        return []
     with concurrent.futures.ThreadPoolExecutor(len(books)) as pool:
-        got = dict(zip(books, pool.map(lambda b: _read(b, before), books)))
+        got = dict(zip(books, pool.map(lambda b: _read(b, before, league), books)))
     out = []
     for b, games in got.items():
         for g in games.values():
@@ -117,8 +131,80 @@ def exchanges(before=None, books=PM):
                     rows[(k, t if k not in TOTALS else None, float(r["line"]))] = r
             if rows:
                 out.append({"book": b, "teams": teams, "starts": g.get("starts"), "rows": rows})
-    _firm_all(out)
+    if firm:
+        _firm_all(out)
     return out
+
+
+def feed_book(book, r):
+    """(bid, ask, size) of a row's Yes off the exchange's live feed (kalshi_live.py, poly_live.py: live_books), or
+    None where the feed is not fresh or does not hold the market. A Polymarket row whose Yes is its market's short
+    side (its id ends INV) is the market's book turned round."""
+    import live_books
+    tk = str(r.get("ticker") or "")
+    inv = False
+    if book == "polymarket":
+        import scan_polymarket as P
+        inv = tk.endswith(P.INV)
+        tk = tk[:-len(P.INV)] if inv else tk
+    got = live_books.book(book, tk) if tk else None
+    if not got:
+        return None
+    bid, ask, size = got
+    return (round(1 - ask, 4), round(1 - bid, 4), size) if inv else (bid, ask, size)
+
+
+def feed_id(book, r, yes):
+    """{"id", "yes"}: the market a row is, as the exchange's feed names it (live_books.book), and whether a leg that
+    is the row's Yes (yes) or its No is that market's Yes. A Polymarket row whose id ends INV is its market's No."""
+    tk, inv = str(r.get("ticker") or ""), False
+    if book == "polymarket":
+        import scan_polymarket as P
+        inv = tk.endswith(P.INV)
+        tk = tk[:-len(P.INV)] if inv else tk
+    return {"id": tk, "yes": bool(yes) != inv}
+
+
+FEED_KIND = {"tot": "over", "h1tot": "h1over"}   # a board's name for a kind -> the readers' (the NBA lines board's totals)
+
+
+def feed_lines(league, before=None, skip=None):
+    """more(teams, starts, kind, team, line) -> ([(book, bid, ask, size)], {book: {"id", "yes"}}): the Yes book of each exchange OTHER than
+    `skip` (the board's own, which the board reads itself) on one game line, off its live feed and nowhere else (Max,
+    12-9: "All FVs should be the same way. Use the websockets live feed and a blend based on liquidity"). For
+    book_util.line_fair, beside Novig's book and the board's own: until 12-9 an NFL or NHL game line, and an NBA
+    best-player slip's, was Novig's and the board's own exchange alone, and the third book was never read.
+    An exchange counts only while its feed is live and fresh: its market list is then the feed's own saved one
+    (book_lists.py), so this asks the exchange nothing. With no feed it adds nothing, and the leg is priced as before.
+    teams: the game's two team codes as the board's rows name them; starts: ms; kind: "cover", "over", "tt", "win",
+    "h1cover", "h1over", "h1win" ("tot" and "h1tot" are read as the totals); team: None on a total."""
+    import live_books
+    books = [b for b in PRICED if b != skip and league in LEAGUES.get(b, ()) and live_books._live(b) is not None]
+    ex = exchanges(before, books, league, firm=False)
+
+    def leg(teams, starts, cs):
+        """([(book, bid, ask, size)] on the leg's own side, {book: {"id", "yes"}}: the market each was read off, as
+        its feed names it, and whether the leg is its Yes) for cands' kind of list [(key, the leg is the row's Yes)]:
+        the first key a book lists. The ids go on the leg ("ex"), so the refresh reads the same books again."""
+        out, ids = [], {}
+        if not ex or not teams:
+            return out, ids
+        for b, rows in for_game(ex, teams, starts).items():
+            for key, yes in cs:
+                r = rows.get(key)
+                got = feed_book(b, r) if r else None
+                if got:
+                    out.append((b,) + ((got[0], got[1]) if yes else line_no(got[0], got[1])) + (got[2],))
+                    ids[b] = feed_id(b, r, yes)
+                    break
+        return out, ids
+
+    def more(teams, starts, kind, team, line):
+        kind = FEED_KIND.get(kind, kind)
+        return leg(teams, starts, [((kind, None if kind in TOTALS else team, float(line)), True)])
+    more.leg = leg
+    more.books = tuple(books)
+    return more
 
 
 FIRM_WORKERS = 8   # Polymarket books read at once by _firm_all (its public gateway; poly_props reads 16 at once)
