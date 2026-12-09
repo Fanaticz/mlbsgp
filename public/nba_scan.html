@@ -1751,7 +1751,7 @@ function bets(body) {
       localStorage.setItem("nvFlagged1", "1");
     }
   } catch (_) { /* as it was */ }
-  if (body && body.del) list = list.filter(b => b.id !== String(body.del));
+  if (body && body.del) { list = list.filter(b => b.id !== String(body.del)); noteGone(body.del); }
   if (body && body.add) {
     const a = body.add, stake = Math.round(Number(a.stake) * 100) / 100, x = Number(a.x);
     if ((stake > 0 || a.flag) && a.player) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(),
@@ -1824,6 +1824,14 @@ function keepRows() {
 // half minute. The event is not sent to the page that wrote, and a write that changes nothing sends none, so
 // two pages can't keep answering each other.
 window.addEventListener("storage", e => { if (e.key === BETSLS) bets(); });
+// The login's notes made or taken off on another device (utils/fmt.js pullNotes): read now and every half minute.
+function pullMine(force) {
+  const k = KKEY || KPKEY;
+  if (KEY && k) pullNotes({ "X-Scan-Key": KEY, "X-Kalshi-Key": k }, force).then(ch => { if (ch) bets(); });
+}
+setTimeout(() => pullMine(true), 1500);
+setInterval(() => pullMine(false), 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pullMine(false); });
 const rowBy = k => (S && S.rows.find(r => rk(r) === k));
 // A bet shows until about five hours after tip (a day after it was added when
 // the row had no start time).

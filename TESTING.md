@@ -174,6 +174,10 @@ python3 scripts/px_list_check.py
 python3 scripts/books_ladder_check.py
 python3 scripts/books_cache_check.py
 
+# The "I bet" flags the same on every device of a login (GET /api/nba/bet-ledger?notes=1, utils/fmt.js pullNotes): a real
+# server.js and two Chromium "devices". Expected final line: "ALL NOTES SYNC CHECKS PASS"
+node scripts/notes_sync_check.js
+
 # Compare and the four book tabs (public/best.html, public/nba_scan.html, public/utils/slipview.js) in Chromium
 # against stand-in servers. No network.
 #   flag_carry_check: an "I bet" flag set on one book's tab shows on Compare and the other tabs; the 30-minute line is
