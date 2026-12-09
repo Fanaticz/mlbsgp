@@ -196,6 +196,28 @@ const port0 = 20000 + Math.floor(Math.random() * 20000);
     const kp7 = await call(p, 'GET', '/api/nba/kalshi-positions');
     const sy7 = kp7.j && kp7.j.synced && kp7.j.synced.flag01;
     ok(kp7.s === 200 && sy7 && sy7.book === 'novig' && sy7.stake === 80, 'the positions reply\'s synced names its book: ' + JSON.stringify(sy7 || kp7.j));
+    stop(p); p = null;
+
+    // 8. A dummy leg (Max, 12-9, a Novig SGP+ of Over 130.5 + Robert Morris O 60.5 with GTWN to win beside them,
+    //    3.66x, $170: "Do bets with dummy legs map to main SGP?"): the note made on the slip of the two RMU @ DUQ legs
+    //    takes Pikkit's bet, keeps the price its board showed for those two legs, and names the dummy. (Pikkit gives
+    //    Novig's quote before its parlay fee: 3.9349 is the 3.66x Novig shows.)
+    const CBB = '5fc19b4e542917b3cedce7cb', now8 = Date.now(), game8 = new Date(now8 + 3 * H).toISOString(), early8 = new Date(now8 + H).toISOString();
+    const pick8 = (name, a, b, t, ev) => ({ pick_name: name, pick_context: [{ type: 'string', value: a }, { type: 'string', value: b }, { type: 'time', value: t }], linking_context: { league: CBB, event: ev } });
+    FRONT = [{ _id: hex24(now8 - 40 * 60000, 'nvdummy'), type: 'parlay', institution_id: 'inst-nv', odds: 3.9349, is_sgp: false, status: 'PLACED', amount: 170, profit: null,
+      picks: [pick8('Over 130.5 · Total', 'RMU', 'DUQ', game8, 'ev-rmu'), pick8('Robert Morris O 60.5 · Team Total', 'RMU', 'DUQ', game8, 'ev-rmu'), pick8('GTWN · Winner', 'RID', 'GTWN', early8, 'ev-gtwn')] }];
+    const L8 = {
+      'n:dummy1': { id: 'n:dummy1', book: 'novig', via: 'note', board: 'cbb', lg: 'cbb', at: now8 - 45 * 60000, stake: 170, x: 3.45, p0: 0.31, player: '', team: 'Robert Morris', label: 'Over 130.5 · Robert Morris O 60.5',
+        starts: now8 + 3 * H, legs: [{ stat: 'total', line: 130.5, side: 'over' }, { stat: 'team total', line: 60.5, side: 'over' }] },
+    };
+    p = boot(port0 + 7, [], {}, { ledger: L8, session: { books: { 'inst-px': 'ProphetX', 'inst-nv': 'Novig' }, leagues: { [CBB]: 'NCAAB' } } });
+    await up(p);
+    const r8 = await call(p, 'POST', '/api/nba/pikkit-sync');
+    const all8 = ((await call(p, 'GET', '/api/nba/bet-ledger')).j.bets || []).filter(b => b.book === 'novig' && b.stake === 170);
+    const d8 = all8.find(b => b.id === 'n:dummy1');
+    ok(r8.s === 200 && all8.length === 1 && d8 && d8.xid, `the dummy bet is the note's slip, one bet (${r8.s}, ${all8.map(b => b.id).join(', ')})`);
+    ok(d8 && d8.x === 3.45 && Math.abs(d8.xAll - 3.66) < 0.001 && d8.dummyX === 1.061 && /GTWN/.test(d8.dummy || ''), `... at the board's 3.45x for the two legs, 3.66x in all, the dummy named (${d8 && [d8.x, d8.xAll, d8.dummyX, d8.dummy].join(' | ')})`);
+    ok(d8 && Math.abs(d8.p0 * d8.x - 1 - 0.0695) < 1e-3, '... so its EV is the slip\'s own, 6.95%, not ' + (0.31 * 3.66 - 1).toFixed(4) + ' at the whole price');
   } catch (e) { fails++; console.log('FAIL ' + e.stack); if (p) console.log(p.out.slice(-3000)); }
   finally { stop(p); pk.close(); }
   console.log(fails ? fails + ' PIKKIT SYNC CHECK(S) FAILED' : 'PIKKIT SYNC CHECKS PASS');

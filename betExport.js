@@ -247,7 +247,8 @@ function readPikkit(rows, opts) {
     const evN = ev0.reduce((m, e) => { m[e] = (m[e] || 0) + 1; return m; }, {}), evK = Object.keys(evN);
     const lone = picks0.length >= 3 && picks0.length <= 12 && evK.length === 2 && !evK.includes('') && evK.filter(e => evN[e] === 1).length === 1 ? evK.find(e => evN[e] === 1) : null;
     const picks = lone ? picks0.filter((p, i) => ev0[i] !== lone) : picks0;
-    const dummy = lone ? clean(legOf(pikkitWords(picks0[ev0.indexOf(lone)])).text || '').slice(0, 80) || 'another game' : undefined;
+    // (its own words, "GTWN · Winner": legOf reads no winner of a game, and gave "GTWN · Winner RID")
+    const dummy = lone ? clean(String(picks0[ev0.indexOf(lone)].pick_name || '').replace(/\s*\([^()]*\)/g, '')).slice(0, 80) || 'another game' : undefined;
     const legs = picks.slice(0, 12).map(p => legOf(pikkitWords(p)));
     const legGot = picks.slice(0, 12).map((p, i) => pikkitLegGot(p, legs[i]));
     const who = [...new Set(legs.map(L => L.player).filter(Boolean))];

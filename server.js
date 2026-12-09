@@ -3754,15 +3754,28 @@ function nvGotFits(bet, e) {
 function nvExportOnto(note, e) {
   let changed = false;
   const set = (k, v) => { if (v !== undefined && v !== null && note[k] !== v) { note[k] = v; changed = (changed ? changed + '+' : '') + k; } };
-  if (!note.xid) { note.noted = { stake: note.stake, x: note.x }; note.xid = e.xid; changed = 'xid'; }
+  if (!note.xid) { note.noted = { stake: note.stake, x: note.x, book: note.book }; note.xid = e.xid; changed = 'xid'; }
   // (a Novig parlay's price in the file is Novig's quote before its parlay fee: the note's own, the slip's
   // multiplier as Novig showed it, is the price where the note has one, and was made on that book's board)
-  const x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
+  let x = e.rawX && note.x > 1 && note.book === e.book ? note.x : e.x;
+  // A dummy leg (betExport.js readPikkit; Max, 12-9, Over 130.5 + Robert Morris O 60.5 with GTWN to win beside
+  // them, 3.66x: "Do bets with dummy legs map to main SGP?"): Pikkit's price is the whole parlay's, the dummy in it,
+  // and the note's fair value is the same-game parlay's alone. The note keeps the price its board showed for that
+  // parlay, so its EV, CLV and Kelly are the slip's own; the dummy is taken as a fair bet at what it added
+  // (dummyX: Pikkit's price over the note's, up to 2x for a heavy favourite; from 0.97x, as Pikkit's price can be
+  // the book's quote after its fee). Only a price the same book showed: a flag pressed on another book's board
+  // showed that board's. Pikkit's whole price is xAll, and the dollars won or lost are Pikkit's. With no price on
+  // the note, or a ratio outside that, Pikkit's price stands.
+  if (e.dummy) {
+    set('dummy', e.dummy);
+    const own = note.noted && (note.noted.book || note.book) === e.book && note.noted.x > 1 ? note.noted.x : null, d = own && e.x > 1 ? e.x / own : null;
+    if (d >= 0.97 && d <= 2) { x = own; set('xAll', e.x); set('dummyX', Math.round(d * 1000) / 1000); }
+  }
   // A flag pressed on another book's board takes the book it was really bet on (nvSameBet): the ledger says where.
   if (note.flag && e.book) set('book', e.book);
   set('stake', e.stake); set('x', x); set('closeX', e.closeX);
   if (e.got && nvGotFits(note, e) && JSON.stringify(note.got) !== JSON.stringify(e.got)) { note.got = e.got; note.gotSrc = 'pikkit'; changed = (changed ? changed + '+' : '') + 'got'; }
-  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && x > 1 ? Math.round(e.stake * (x - 1) * 100) / 100 : e.pnl); if (!note.settled) set('settled', e.settled || Date.now());   /* (kept once: readPikkit stamps a settled bet with the time it was read, 12-8, and every sync moved 13 notes' times) */ set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
+  if (e.res) { set('res', e.res); set('pnl', Number.isFinite(e.pnl) ? e.pnl : e.res === 'won' && (note.xAll || x) > 1 ? Math.round(e.stake * ((note.xAll || x) - 1) * 100) / 100 : e.pnl); if (!note.settled) set('settled', e.settled || Date.now());   /* (kept once: readPikkit stamps a settled bet with the time it was read, 12-8, and every sync moved 13 notes' times) */ set('graded', 'export'); if (note.gradeNote) { delete note.gradeNote; changed = (changed ? changed + '+' : '') + 'gradeNote'; } }
   return changed;
 }
 function nvLedgerNoteOfExport(note) {

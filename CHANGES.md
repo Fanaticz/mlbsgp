@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-12-09 session (a dummy leg: the bet keeps the same-game parlay's price, and says what the dummy added)
+
+(Max, 12-9, a Novig SGP+ of Over 130.5 + Robert Morris O 60.5 (RMU @ DUQ) with GTWN to win beside them, 3.66x, $170:
+"Do bets with dummy legs map to main SGP?")
+
+The mapping was already there (12-8 below): `readPikkit` drops the lone pick of the other game and keeps the two RMU
+legs, and `nvSameBet` matches the note by the game and the hours, not the price. This fills in what it left out.
+
+- `server.js` `nvExportOnto`: a dummy bet's note keeps the price its board showed for the same-game parlay as `x`, so
+  its EV, CLV and Kelly are the slip's own and the dummy is taken as fair at what it added. Pikkit's whole price is
+  kept as `xAll`, the dummy's part as `dummyX` (whole over the note's, 0.97x to 2x), the dummy named in `dummy`. Only
+  a price the same book showed (`noted.book`, new): a flag pressed on another book's board showed that board's. A
+  win's dollars stay Pikkit's; worked out from a price, it is the whole price. On Novig this was already so by the fee
+  rule (`rawX`: the note's own price stands); this makes it hold for any book and keeps the numbers.
+- `betExport.js` `readPikkit`: the dummy is named by its own words ("GTWN · Winner"); `legOf` read it as "GTWN · Winner RID".
+- `public/bet_review.html` (Bet history): a dummy bet shows "+ GTWN · Winner (3.66x in all)" after its price.
+
+**Checked:** `pikkit_sync_check.js` (new case 8: the RMU @ DUQ bet on a CBB note, one bet, at the board's 3.45x,
+3.66x in all, `dummyX` 1.061, EV the slip's own), `bet_books_e2e.js`, `flag_carry_check.js`, `notes_sync_check.js`.
+
+**Not checked:** a real Pikkit sync of a dummy bet. Pikkit had not synced since the bet was placed (no sync in the
+log from 20:30 UTC on), so whether Pikkit sends an SGP+ as flat picks on two events, as `readPikkit` assumes, is
+still not seen on real data. A game-line slip flagged on another book's board (Kalshi, Compare) still does not
+match a Novig bet: across books only legs that can be compared match. My bets' "pays" for such a bet is the stake
+at the parlay's own price, not the whole price.
+
 ## 2026-12-09 session (Pikkit's game lines: its own search first, each game logged)
 
 Follow-up to "Pikkit's game lines: a game found through Pikkit's own search" (12-9, further down). After that deploy no round of game lines finished between redeploys (23:05 to 23:21
