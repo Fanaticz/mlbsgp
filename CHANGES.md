@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-10 session (a slip's page: just fair and odds under the price)
+
+(Max, 12-10: "Idk if we need to show that. Just fair and odds")
+
+- `public/utils/slipview.js sheetHtml`: the row under a slip's price and edge reads Fair and Odds only. Breakeven is
+  now labelled Fair, and the Min EV floor ("≈ 3% floor") is gone. `floor` / `floorLbl` are still passed by the pages but
+  no longer drawn. Every tab and Compare draw through it.
+
+Checked: `node --check public/utils/slipview.js`; `node scripts/tab_line_cards_check.js`, `node scripts/flag_carry_check.js`.
+Not checked: a real phone.
+
 ## 2026-12-10 session (a slip's page: Other prices above Other slips)
 
 (Max, 12-10: "Move other PMs above other slips. Where will FV of legs from FD? Etc. go?")

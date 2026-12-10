@@ -168,7 +168,7 @@ function ticketStick(e) {
 // expanding 3 times. i like this besides the ability to scroll through differnt Joe bets at the top"). So no "Slip 1 of
 // 4" or arrows at the top: the card's other slips are a list on the page ("Other slips in this group"), each one a tap
 // into its own page. Top to bottom: back, the name and the game, Rescan; the slip's legs as pills; the price and the
-// edge, with breakeven (fair), the Min EV floor and now; the stake; the legs with their fair values (the other books'
+// edge, with fair and the odds; the stake; the legs with their fair values (the other books'
 // prices on each leg under it, utils/legbooks.js); the other books' prices with one Fetch all; the card's other slips; the bet, "I bet" and Discord held at the foot. A PC keeps its
 // ticket beside the list (ticketHtml). The book tabs and Compare draw the same page from their own numbers.
 // s: { title, sub, rescan (html), pills [leg], book, price, x, play, ev, evCls, growth, fair, floor, floorLbl,
@@ -195,7 +195,8 @@ function sheetHtml(s) {
     `<div class="shcard shpx"><div class="shpr"><div><span class="shk">${window.bookLogo ? window.bookLogo(s.book, "vlg") : ""}${esc(s.book)} price</span>` +
     `<b class="shbig${s.play ? " pos" : ""}">${s.price}</b><small>${s.x || ""}</small></div>` +
     `<div class="shev"><span class="shk">Edge</span><b class="shbig ${s.evCls || ""}">${s.ev}</b><small>${s.growth || ""}</small></div></div>` +
-    `<div class="shst">${st("Breakeven", s.fair)}${s.floor ? st(s.floorLbl, "≈ " + s.floor) : ""}${st("Now", s.price, s.play ? "pos" : "")}</div>` +
+    // Just the fair price and the odds (Max, 12-10: "Idk if we need to show that. Just fair and odds"): no Min EV floor.
+    `<div class="shst">${st("Fair", s.fair)}${st("Odds", s.price, s.play ? "pos" : "")}</div>` +
     stake + (s.form || "") + `</div>` +
     (s.legs ? `<div class="shcard"><div class="shh">Legs<span>Fair</span></div>${s.legs}` +
       ((s.legRows || []).length ? `<div class="shkv">${s.legRows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</div>` : "") + (s.more || "") + `</div>` : "") +
