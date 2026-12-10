@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Builds</title>
+<!-- Each build's slips on each book over the last days (Max, 12-10: "Any other builds we should remove?"): how many it
+     priced, how many showed +3% and +8% at any reading, the average EV of its readings, the best, and of the +3% ones
+     how many won and lost. A build with many slips and almost none at +3% costs passes and shows nothing.
+     Data: GET /api/builds/stats (server.js, scanDb.buildStats). Behind both passcodes, as Paper bets. -->
+<link rel="stylesheet" href="utils/theme.css">
+<link rel="stylesheet" href="utils/bar.css">
+<style>
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  button, select { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px; height:32px; padding:0 10px; font-size:13px; font-weight:600; font-family:inherit; }
+  header, .wrap { max-width:820px; margin:0 auto; padding:12px 16px 4px; }
+  .links { font-size:13px; margin-bottom:6px; }
+  .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; flex:1; }
+  h2 { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:20px 0 6px; font-weight:600; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .mut { color:var(--muted); }
+  .box { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th { text-align:left; color:var(--muted); font-weight:500; font-size:11.5px; padding:4px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:6px; border-bottom:1px solid var(--row); white-space:nowrap; }
+  td.n, th.n { text-align:right; }
+  tr.dead td { opacity:.6; }
+  .lock { max-width:360px; margin:40px auto; display:flex; flex-direction:column; gap:8px; padding:0 16px; }
+  .lock input { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--txt); padding:0 10px; font-size:16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="links"><a href="open_bets.html">← My bets</a></div>
+  <div class="top">
+    <h1>Builds</h1>
+    <select id="lg" title="Sport"><option value="nba">NBA</option><option value="nfl">NFL</option><option value="nhl">NHL</option><option value="cbb">CBB</option><option value="cfb">CFB</option><option value="soccer">Soccer</option></select>
+    <select id="days" title="How far back"><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select>
+  </div>
+  <div class="mut" id="upd" style="font-size:12px;margin-top:4px"></div>
+</header>
+<form class="lock" id="lock" style="display:none">
+  <div>Private. Enter the scanner passcode and the Kalshi passcode.</div>
+  <input type="password" id="k1" placeholder="scanner passcode" autocomplete="off" />
+  <input type="password" id="k2" placeholder="Kalshi passcode" autocomplete="off" />
+  <button type="submit">Open</button>
+  <div id="lockmsg"></div>
+</form>
+<div class="wrap" id="wrap" style="display:none"></div>
+<script>
+let KEY = "", KKEY = "";
+try { KEY = localStorage.getItem("nbaScanKey") || ""; KKEY = localStorage.getItem("nbaScanKalshiKey") || ""; } catch (_) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const BOOK = { novig: "Novig", kalshi: "Kalshi", polymarket: "Polymarket", prophetx: "ProphetX" };
+// the pages' names for the NBA builds (nba_builds.BUILDS); anything else as the scan tags it
+const NAME = { pts3: "Points + 3s", pairs: "Player pairs", combined: "Combined stats", dd: "Double-doubles", three: "Three of his own",
+  mates: "Top teammates", feed: "Passer + scorer", astpts: "Assists vs points", stk: "Steals + blocks", stocks: "Steals + blocks",
+  game: "Game lines", star_spread: "Best player + spread", star_total: "Best players + total", nest: "Combined stats" };
+const nm = b => { const u = b.endsWith(":u"), k = u ? b.slice(0, -2) : b; return esc(NAME[k] || k) + (u ? " (Unders)" : ""); };
+const pct = v => (v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1) + "%");
+const cls = v => (v == null ? "" : v >= 0 ? "pos" : "neg");
+
+function render(rows) {
+  const by = {};
+  for (const r of rows) (by[r.book] = by[r.book] || []).push(r);
+  const books = Object.keys(by).sort((a, b) => Object.keys(BOOK).indexOf(a) - Object.keys(BOOK).indexOf(b));
+  $("wrap").innerHTML = !books.length ? `<p class="mut">No priced slips in this window.</p>` : books.map(b => {
+    const rs = by[b], tot = rs.reduce((t, r) => t + r.slips, 0);
+    return `<h2>${esc(BOOK[b] || b)} · ${tot.toLocaleString()} slips</h2><div class="box"><table>
+      <tr><th>Build</th><th class="n">Slips</th><th class="n">Share</th><th class="n">+3%</th><th class="n">+8%</th><th class="n">Avg EV</th><th class="n">Best</th><th class="n" title="Of the slips that showed +3%: won / lost by the box scores">+3% W–L</th></tr>
+      ${rs.map(r => `<tr class="${r.at3 ? "" : "dead"}"><td>${nm(r.build)}</td><td class="n">${r.slips.toLocaleString()}</td>
+        <td class="n mut">${Math.round(100 * r.slips / tot)}%</td><td class="n ${r.at3 ? "pos" : "mut"}">${r.at3}</td><td class="n">${r.at8}</td>
+        <td class="n ${cls(r.avg_ev)}">${pct(r.avg_ev)}</td><td class="n ${cls(r.best_ev)}">${pct(r.best_ev)}</td>
+        <td class="n">${r.won || r.lost ? r.won + "–" + r.lost : "–"}</td></tr>`).join("")}
+    </table></div>`;
+  }).join("") + `<p class="mut" style="font-size:12px">A slip counts once a book. +3% and +8%: at any reading in the window. Avg EV: every reading's.
+    W–L: only slips the box scores grade (one player's own props).</p>`;
+}
+async function load() {
+  if (!KEY || !KKEY) return lock("");
+  $("upd").textContent = "Reading…";
+  try {
+    const r = await fetch(`/api/builds/stats?days=${$("days").value}&lg=${$("lg").value}`, { cache: "no-store", headers: { "X-Scan-Key": KEY, "X-Kalshi-Key": KKEY } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403 || r.status === 423) return lock(j.error || "Wrong passcode.");
+    if (!r.ok) { $("upd").textContent = j.error || `error ${r.status}`; return; }
+    $("lock").style.display = "none"; $("wrap").style.display = "";
+    $("upd").textContent = `Read ${new Date(j.now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    render(j.builds || []);
+  } catch (_) { $("upd").textContent = "No connection."; }
+}
+function lock(msg) { $("lock").style.display = ""; $("wrap").style.display = "none"; $("lockmsg").textContent = msg || ""; }
+$("lock").onsubmit = e => {
+  e.preventDefault();
+  KEY = $("k1").value.trim(); KKEY = $("k2").value.trim();
+  try { localStorage.setItem("nbaScanKey", KEY); localStorage.setItem("nbaScanKalshiKey", KKEY); } catch (_) {}
+  load();
+};
+$("days").onchange = load; $("lg").onchange = load;
+load();
+</script>
+</body>
+</html>

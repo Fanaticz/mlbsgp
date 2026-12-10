@@ -2708,6 +2708,9 @@ app.get('/api/bets/history', nvHistory(async (req, me) => {
   return b && { bets: b.filter(x => !mine || x.acct === mine).map(x => Object.assign({ name: KA.nameOf(x.acct) }, x)) };
 }));
 app.get('/api/slips/history', nvHistory(async req => { const s = await SCAN_DB.slipsHistory(req.query.days); return s && { slips: s }; }));
+// GET /api/builds/stats?days=7&lg=nba: each build's slips, +3% and +8% counts, average EV and results on each book
+// (scanDb.buildStats; Max, 12-10: "Any other builds we should remove?"). Page: public/builds.html, from My bets.
+app.get('/api/builds/stats', nvHistory(async req => { const b = await SCAN_DB.buildStats(req.query.days, req.query.lg); return b && { builds: b }; }));
 // POST /api/paper/reprice { id? }: one ticket (answered once it is priced) or every open one (answered at once; the page
 // polls). Anyone with both passcodes: it buys nothing, and runs on the pooled keys as a row's ↻.
 app.post('/api/paper/reprice', async (req, res) => {

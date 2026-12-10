@@ -411,6 +411,27 @@ async function slipsHistory(days) {
     return r.rows.map(x => Object.assign(x, { starts: Number(x.starts), last: (x.last || []).map(c => Object.assign(c, { at: Number(c.at) })) }));
   } catch (e) { say('slips not read', e); return null; }
 }
+// Each build's slips on each book over the last `days` days (GET /api/builds/stats; Max, 12-10: "Any other builds we
+// should remove?"): how many slips it priced, how many showed +3% and +8% at any reading, the average EV of its readings,
+// and of the slips that showed +3%, how many the box scores settled won and lost. Reads only.
+async function buildStats(days, lg) {
+  if (!(await init())) return null;
+  days = Math.max(1, Math.min(30, Math.round(Number(days) || 7)));
+  try {
+    const r = await pool.query(`SELECT book, build, count(*)::int AS slips, count(*) FILTER (WHERE best >= 0.03)::int AS at3,
+        count(*) FILTER (WHERE best >= 0.08)::int AS at8, round((sum(ev_sum) / NULLIF(sum(n), 0) * 100)::numeric, 1)::float AS avg_ev,
+        round((max(best) * 100)::numeric, 1)::float AS best_ev,
+        count(*) FILTER (WHERE best >= 0.03 AND res = 'won')::int AS won, count(*) FILTER (WHERE best >= 0.03 AND res = 'lost')::int AS lost
+      FROM (SELECT c.book, s.id, s.res,
+              COALESCE(NULLIF(s.row->>'build', ''), NULLIF(s.kind, ''), '?') || CASE WHEN s.row->>'under' = 'true' THEN ':u' ELSE '' END AS build,
+              max(c.p * c.x - 1) AS best, sum(c.p * c.x - 1) AS ev_sum, count(*) AS n
+            FROM scans c JOIN slips s ON s.id = c.slip
+            WHERE s.lg = $2 AND c.at > now() - make_interval(days => $1) AND c.x IS NOT NULL AND c.p IS NOT NULL
+            GROUP BY c.book, s.id, s.res, build) t
+      GROUP BY book, build ORDER BY book, slips DESC`, [days, String(lg || 'nba')]);
+    return r.rows;
+  } catch (e) { say('build stats not read', e); return null; }
+}
 async function stats() {
   if (!(await init())) return { on: false };
   const q = async s => (await pool.query(s)).rows[0];
@@ -422,4 +443,4 @@ async function stats() {
     q(`SELECT (SELECT count(*)::int FROM paper_tickets) AS tickets, (SELECT count(*)::int FROM paper_marks) AS marks, (SELECT count(*)::int FROM paper_passes) AS passes`)]);
   return { on: true, bets: b, slips: s, scans: c, paper: pa, waiting: QUEUE.length };
 }
-module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };
+module.exports = { on, init, scan, flush, quotes, quotesPrune, paperTicket, paperMark, paperPass, flushPaper, loadPaper, paperHistory, betsHistory, slipsHistory, buildStats, ungraded, reopenPushes, grade, readings, readingsOf, slipsOn, syncBets, loadBets, dropBets, dropAcct, stats, end: () => (pool ? pool.end() : Promise.resolve()) };

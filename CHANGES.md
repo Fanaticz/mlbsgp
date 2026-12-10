@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-12-10 session (a Builds page: each build's slips, +3% plays and results on each book)
+
+(Max, 12-10: "Any other builds we should remove?"; the scan history answers that, and the Railway Data tab has no
+place to run a query: "Don't see a run button".)
+
+- `scanDb.js` `buildStats(days, lg)`: for each book and build (the slip row's `build`, else its `kind`; ":u" for an
+  Unders slip), over the last `days` (1 to 30, 7 by default): slips priced, slips that showed +3% and +8% at any
+  reading, the average EV of every reading, the best, and of the +3% slips how many the box scores settled won and
+  lost. Reads only.
+- `server.js` `GET /api/builds/stats?days=&lg=`: behind both passcodes or the read key, as `/api/slips/history`.
+- `public/builds.html` (new): one table a book, a build a line, greyed where no slip reached +3%. Sport and window
+  pickers. Linked from My bets ("Builds").
+
+**Checked:** `buildStats` on a local Postgres with made-up slips and readings (the counts, the average, the Unders
+mark, a reading older than the window left out, a slip counted once a book); the page in Chromium at 390px with a
+stubbed answer (no errors; the table scrolls in its own box); `bet_books_e2e`, `paper_check`: pass.
+**Not checked:** the live database: how long the query takes on the real `scans` table (no index on `at` alone; it
+reads the window's readings once).
+
 ## 2026-12-10 session (fewer NBA game-line and star + line slips)
 
 (Max, 12-10, a Compare screenshot at Novig 3,388/11,406, Kalshi 801/6,530, ProphetX 79/9,171: "I feel like that's a lot
