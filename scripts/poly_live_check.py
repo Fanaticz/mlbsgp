@@ -32,6 +32,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from fake_polymarket import FakePoly  # noqa: E402
 import novig  # noqa: E402
+os.environ["LEG_DEPTH_USD"] = "0"   # the books' bookkeeping, priced off the top: depth_check.py walks them to $1,000 (12-10)
 
 fails = 0
 T0 = time.time()
@@ -219,7 +220,7 @@ try:
     ok(len(ats) >= 3 and max(gaps) <= 1.6, f"the live file is written every second with nothing changing (gaps {[round(g, 2) for g in gaps]})")
     s, lv = status(), live()
     ok("m" not in s and {"book", "gen", "index", "at", "state", "why", "n"} <= set(s) and s["n"] == lv["n"], "the status file is the live file without \"m\"")
-    ok(lv["n"] == len(lv["m"]) and all(isinstance(v, list) and len(v) == 4 for v in lv["m"].values()), "\"m\": [bid, ask, size, changed ms] a market; n counts them")
+    ok(lv["n"] == len(lv["m"]) and all(isinstance(v, list) and len(v) == 6 for v in lv["m"].values()), "\"m\": [bid, ask, size, changed ms, top bid, top ask] a market; n counts them")
     ok(isinstance(lv.get("beat"), (int, float)) and time.time() - lv["beat"] < 2, "heartbeats are read (the last one under 2 s ago)")
     ok(fake.stats["pings"] >= 2, f"the feed keeps the link alive with Pings ({fake.stats['pings']})")
     out = subprocess.run([sys.executable, PY, "--status"], env=env, capture_output=True, text=True, timeout=30)

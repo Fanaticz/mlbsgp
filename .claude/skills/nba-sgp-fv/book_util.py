@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import novig  # noqa: E402  ALL_TYPES (is_line)
 import price  # noqa: E402  interp, STOCKS
 import sgp  # noqa: E402  joint (implied_r)
+import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width)
 
 
 # The league a player prop's stat is in, for the stats both leagues' books list two-way (an NHL stat: None).
@@ -273,8 +274,9 @@ def line_fair(books, max_spread, ex_spread, names=None):
         if name == "novig":
             hold = (bid, ask)
         lim = max_spread if name == "novig" else ex_spread
-        if 0 < bid < ask < 1 and ask - bid <= lim + 1e-9:
-            f = (ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid))
+        # tight by the top of its book, priced off each side walked to $1,000 (depth.py; Max, 12-10)
+        if 0 < bid < ask < 1 and depth.width(bid, ask) <= lim + 1e-9:
+            f = (depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid))
             if name == "novig":
                 nv = f + (size,)
             else:
@@ -289,7 +291,7 @@ def line_fair(books, max_spread, ex_spread, names=None):
 
 def line_no(bid, ask):
     """(bid, ask) of a market's No from its Yes bid and ask (None where either is None): line_fair's book on a No leg."""
-    return (None, None) if bid is None or ask is None else (1 - ask, 1 - bid)
+    return (None, None) if bid is None or ask is None else depth.flip(bid, ask)
 
 
 def under_way(c):

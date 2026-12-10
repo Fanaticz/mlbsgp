@@ -30,6 +30,7 @@ from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 
 import scan_kalshi as sk  # noqa: E402  TIP_S
+os.environ["LEG_DEPTH_USD"] = "0"   # the books' bookkeeping, priced off the top: depth_check.py walks them to $1,000 (12-10)
 from fake_kalshi import FakeKalshi  # noqa: E402
 
 fails = 0

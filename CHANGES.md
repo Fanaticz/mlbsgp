@@ -1,5 +1,65 @@
 # Changes
 
+## 2026-12-10 session (a leg priced off $1,000 of each book, not its top)
+
+(Max, 12-10, sending Vulture's post: "look at multiple price levels until at least $1,000 in liquidity has been
+accumulated, and do a weighted average price of those levels", then "But a big wall sitting at under? We are counting
+that. Idk how all of this works", "Whatever you think is best!", Isaiah Joe 3+ threes' book as "another one to think
+about", and "are we updating kalshi and poly to be the same way as novig?")
+
+Every exchange book a leg is priced off (Novig's, Kalshi's, Polymarket's) is now read walked to $1,000 a side, not
+off its top:
+- `depth.py` (new): `walk` takes one side's resting bids best first until `LEG_DEPTH_USD` (1000) dollars of a taker's
+  stake are filled (a bid of q contracts at p is q x (1 - p) dollars for the other side), and averages their prices by
+  those dollars; a side with less in all is all of it. `two_sided` gives a market's (bid, ask, size) that way, size
+  the contracts walked on the thinner side (what `book_util.depth_fair` weighs a book by). The bid and ask are `Px`:
+  floats that carry the best price of their side as `.top`.
+- Which books count is still read off the top: `depth.width(bid, ask)` is the top's width, and the 5c rule (Novig's
+  `max_spread`, the exchanges' `kalshi_spread`) and a book's weight use it. Why: Isaiah Joe 3+ is 3.5c wide at its
+  top and 15.4c at $1,000 (Yes 70.4 / No 45.0); read off the walk, Novig would drop out of a leg like that altogether.
+  The fair value is off the walk: Joe's Yes 61.0% (-156), not 63.3% (-172). Hunter Henry 23+ receiving yards: the No
+  walked is 50.1% ($10 at 48.5, $799 at 50.0, $191 at 50.5), the Over -104, not -107.
+- Novig: the feed (`novig_live.py`) subscribes the `book` channel (every resting order, 16 tokens a market against
+  bbo's 8; `NOVIG_BOOK=0` is bbo again). It keeps each market's orders (`add`, `update` with `remaining`, `remove`;
+  a seq gap still asks a snapshot), and writes a third entry a market to `novig_live.json`: each outcome's levels
+  walked to the fill (`from_orders`, `depth.levels_to`), not the whole book. `novig._live_item` puts them on the
+  outcome as `levels`, and `novig.quote` (`deep`) prices the row off them: `bid`, `ask` the walk's, `top_bid`,
+  `top_ask` the top, `spread` the top's width, `qty` the contracts walked. The quote log still gets the top.
+- Kalshi: `kalshi_live.top` is `depth.two_sided` of its Yes and No bids. Polymarket: `poly_live.top` and
+  `scan_polymarket.book`'s REST read are `depth.poly` (orders under DUST left out, the offers walked as No bids).
+  Their files' rows are `[bid, ask, size, changed ms, top bid, top ask]`; `live_books.book` makes the `Px` again (an
+  older four-number row is the top, as before).
+- The gates moved to `depth.width`: `scan.two_books`, `scan.curve_legs`' rung books, `book_util.line_fair`,
+  `scan_kalshi`'s refresh and Bet (`both_books`' Kalshi-alone answer, the leg with no tight book), `scan_polymarket`'s
+  refresh, `game_lines`' Polymarket read-ahead. Turning a book round to its No (`book_util.line_no`,
+  `game_lines`, `scan_polymarket._row` and its sold legs) is `depth.flip`, so the top turns round with it.
+- Not walked: with a feed down, Novig's catalog and Kalshi's REST listing give the top alone, so those legs are
+  priced off the top until the feed is back. ProphetX never prices a leg (only what a ProphetX slip pays), so it is
+  unchanged. Sportsbook prices stay shown only.
+- `scripts/depth_report.py`: run on the server, it reads the three feeds' files and says, a book, how many legs are
+  tight at the top and how far their fair moved from top to walk (`--list 20`: the legs that moved most).
+- `LEG_DEPTH_USD=0` prices off the top again, everywhere.
+
+**Checked:** `scripts/depth_check.py` (new: the two books above to the tenth of a point, LEG_DEPTH_USD=0, Novig's book
+channel snapshot and deltas into the file and `novig.quote`, Kalshi's rows read back, a book 3.5c at its top and 15c at
+$1,000 counted by `two_books` and `line_fair` at the walk's price); `builders_snapshot_check.py` passes as it was with
+`LEG_DEPTH_USD=0`, and with the walk 12 legs of the made-up slate move (its Polymarket books have more than one level),
+at most 0.1 pt, so the golden was rewritten (`--update`); `kalshi_live_check.py` and `poly_live_check.py` now run at
+`LEG_DEPTH_USD=0` (they check the books' bookkeeping) and take the six-number row; and leg_fair_check.py / .js,
+leg_fair_e2e.js, feed_lines_check.py, leg_refresh_check.py, leg_refresh_e2e.js, novig_live_check.py,
+novig_live_server_check.js, book_lists_check.py, scanner_main_check.py, poly_held_check.py,
+requote_price_only_check.py, cbb_lines_check.py, kalshi_curve_check.py, soccer_goals_check.py, nba_q1_check.py,
+h1_ml_check.py, books_ladder_check.py, kalshi_game_lookup_check.py, px_builds_check.py, nfl_q1_check.py,
+nhl_saves_check.py, nba_unders_check.py, nba_astpts_check.py, novig_gate_check.py, novig_cache_check.py,
+px_list_check.py, feed_wait_check.py, slip_rank_check.py, rules_check.py, line_key_check.py, poly_fee_check.py,
+book_prices_check.js, scope_check.py, py_compile: all PASS.
+
+**Not checked:** Novig's live `book` channel (the messages are as docs.novig.com/api/streaming/book gives them; not
+seen on the wire), and whether Polymarket's market-data message carries more than its top level (if it carries one,
+its legs are priced as before). How far real slips' fair values and EV move: this session could not reach Novig,
+Kalshi or Polymarket, so `scripts/depth_report.py` is for the server after the deploy. Whether Novig's app's dollars
+are a taker's stake, as the walk counts them, is read off Max's screenshot, not a document.
+
 ## 2026-12-10 session (the money line on a card: a bar, the number left, "No bets")
 
 (Max, 12-10, a phone screenshot of Compare with "$181 in of QK $446 · $265 to go" and "Nothing in yet · QK $310"

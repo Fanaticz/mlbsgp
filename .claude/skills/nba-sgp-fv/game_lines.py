@@ -43,6 +43,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "nba-ast-pts-sgp"))
 import sgp  # noqa: E402
 from book_util import line_fair, line_no  # noqa: E402  a game line's fair value: the one rule
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
+import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width; 12-10)
 
 KEY = json.load(open(os.path.join(HERE, "line_key.json")))
 PM_SPREAD = rules.get(None, None, "book_spread")   # 0.05: widest prediction-market book a leg is read from (rules.py; scan.KALSHI["spread"])
@@ -146,7 +147,7 @@ def feed_book(book, r):
     if not got:
         return None
     bid, ask, size = got
-    return (round(1 - ask, 4), round(1 - bid, 4), size) if inv else (bid, ask, size)
+    return depth.flip(bid, ask) + (size,) if inv else (bid, ask, size)
 
 
 def feed_id(book, r, yes):
@@ -211,7 +212,7 @@ def _firm_all(ex):
     NBA Team pass (Max, 12-6: "Look now", the two minutes each Kalshi pass spent before its first ask)."""
     rows = [r for g in ex if g["book"] == "polymarket" for r in g["rows"].values() if "firm" not in r
             and r.get("bid") is not None and r.get("ask") is not None and 0 < r["bid"] < r["ask"] < 1
-            and r["ask"] - r["bid"] <= PM_SPREAD + 0.02]
+            and depth.width(r["bid"], r["ask"]) <= PM_SPREAD + 0.02]
     if len(rows) > 1:
         with concurrent.futures.ThreadPoolExecutor(FIRM_WORKERS) as pool:
             list(pool.map(lambda r: _firm("polymarket", r), rows))

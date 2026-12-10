@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""A side of an exchange's book priced by its depth, not its top: the levels walked, best first, until LEG_DEPTH_USD
+($1,000) is filled, and their prices averaged by the dollars at each (Max, 12-10, on Vulture's way of pricing an
+exchange as a sharp: "look at multiple price levels until at least $1,000 in liquidity has been accumulated, and do
+a weighted average price of those levels"; then "But a big wall sitting at under? We are counting that.").
+
+Why: the top of a book is often a few dollars. Hunter Henry 23+ receiving yards on Novig, 12-10: the Yes $3,070 at
+52.0, the No $10 at 48.5, $799 at 50.0 and $252 at 50.5. Off the top the Over read 52.0 / 48.5 (fair -107); walked to
+$1,000 the No is 50.1, and the Over -104.
+
+The dollars are what a taker would stake: a resting bid of q contracts at p on one side is q x (1 - p) dollars for a
+taker on the other side, at 1 - p. A side with less than the fill in all is all of it. The contracts walked are
+returned too: what book_util.depth_fair weighs a book by (its "size") is now the contracts behind the price it uses.
+
+Every book is fed through here as the bids on each of its two sides (Kalshi's Yes and No bids, Novig's two outcomes'
+bids, Polymarket's bids and its offers as No bids at 1 - the price). LEG_DEPTH_USD=0 prices off the top again
+(the best level alone), as before 12-10.
+
+No import here but os: the feeds (kalshi_live.py, poly_live.py, novig_live.py) and the scanners all load it.
+"""
+import os
+
+FILL = 1000.0   # dollars walked on a side (LEG_DEPTH_USD)
+
+
+def fill():
+    """The dollars a side is walked to; 0 is the top of the book alone."""
+    try:
+        v = float(os.environ.get("LEG_DEPTH_USD") if os.environ.get("LEG_DEPTH_USD") not in (None, "") else FILL)
+        return v if v >= 0 else FILL
+    except ValueError:
+        return FILL
+
+
+def walk(bids, usd=None):
+    """(price, contracts) of one side's resting bids walked best (highest) first until `usd` dollars of a taker's
+    stake on the other side (contracts x (1 - price)) is filled: the bids' prices averaged by those dollars, and the
+    contracts taken. bids: [(price, contracts)] in any order, a price given more than once added up. None where
+    there is no bid. usd 0 (or LEG_DEPTH_USD=0): the best price and the contracts at it."""
+    usd = fill() if usd is None else usd
+    lv = {}
+    for p, q in bids or ():
+        try:
+            p, q = float(p), float(q)
+        except (TypeError, ValueError):
+            continue
+        if 0 < p < 1 and q > 0:
+            lv[p] = lv.get(p, 0.0) + q
+    if not lv:
+        return None
+    rows = sorted(lv.items(), reverse=True)
+    if usd <= 0:
+        return rows[0]
+    got_usd = got_px = got_q = 0.0
+    for p, q in rows:
+        per = 1 - p                      # a taker's stake a contract
+        take = min(q, (usd - got_usd) / per)
+        got_usd += take * per
+        got_px += take * per * p
+        got_q += take
+        if got_usd >= usd - 1e-9:
+            break
+    return (got_px / got_usd if got_usd > 0 else rows[0][0]), got_q
+
+
+def levels_to(bids, usd=None):
+    """The bids that walk() takes, best first, as [[price, contracts]] (the last cut to what is taken): what a feed
+    writes to its file in place of the whole book."""
+    usd = fill() if usd is None else usd
+    lv = {}
+    for p, q in bids or ():
+        try:
+            p, q = float(p), float(q)
+        except (TypeError, ValueError):
+            continue
+        if 0 < p < 1 and q > 0:
+            lv[p] = lv.get(p, 0.0) + q
+    out, got = [], 0.0
+    for p, q in sorted(lv.items(), reverse=True):
+        out.append([p, q])
+        got += q * (1 - p)
+        if usd <= 0 or got >= usd - 1e-9:
+            break
+    return out
+
+
+class Px(float):
+    """A price walked to the fill, carrying the top of the book it came off as .top. Which books count on a leg (the
+    5c rule: Max, "if Novig is within 5c it should be in the fair") is still read off the top of the book, where the
+    market is quoted (width()); the fair value and its weight are off the walked prices. Arithmetic on a Px is a plain
+    float, and so is a Px through JSON: the feeds write the top beside it (live_books.book makes it again)."""
+    __slots__ = ("top",)
+
+    def __new__(cls, v, top=None):
+        x = float.__new__(cls, v)
+        x.top = float(v) if top is None else float(top)
+        return x
+
+
+def top(x):
+    """The top of the book a price came off (a Px), or the price itself."""
+    return getattr(x, "top", x)
+
+
+def width(bid, ask):
+    """The width a book is judged tight by: its top ask less its top bid (each side's best price, where bid and ask
+    are Px walked to the fill), else ask - bid."""
+    return top(ask) - top(bid)
+
+
+def two_sided(yes_bids, no_bids, usd=None):
+    """(Yes bid, Yes ask, size) of a market off both sides' bids, each walked to `usd`: the Yes bid is the Yes bids'
+    price, the Yes ask 1 less the No bids' price, size the fewer contracts of the two walks. 0.0 / 1.0 where a side
+    is empty, size then None (the shape every feed and scanner reads a book in). bid and ask are Px: each carries the
+    best price on its side as .top."""
+    y, n = walk(yes_bids, usd), walk(no_bids, usd)
+    yt, nt = walk(yes_bids, 0), walk(no_bids, 0)
+    bid = Px(round(y[0], 4), yt[0]) if y else Px(0.0)
+    ask = Px(round(1 - n[0], 4), round(1 - nt[0], 4)) if n else Px(1.0)
+    return bid, ask, (min(y[1], n[1]) if y and n else None)
+
+
+def row(q):
+    """[bid, ask, size, top bid, top ask] of a (Px bid, Px ask, size), for a feed's file (plain numbers)."""
+    return [float(q[0]), float(q[1]), q[2], top(q[0]), top(q[1])]
+
+
+def poly(md, dust):
+    """(bid, ask, size) of a Polymarket market-data message or REST book ({"bids", "offers": [{"px": {"value"},
+    "qty"}]}), every order under `dust` shares left out (scan_polymarket.DUST): the bids walked as Yes bids, the
+    offers as No bids at 1 - their price (two_sided)."""
+    def rows(side):
+        out = []
+        for x in side or []:
+            try:
+                p, q = float(x["px"]["value"]), float(x["qty"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            if q >= dust and 0 < p < 1:
+                out.append((p, q))
+        return out
+    return two_sided(rows(md.get("bids")), [(1 - p, q) for p, q in rows(md.get("offers"))])
+
+
+def flip(bid, ask):
+    """(bid, ask) of the other side of a market (its No from its Yes), each keeping its top turned round too."""
+    return Px(round(1 - float(ask), 4), 1 - top(ask)), Px(round(1 - float(bid), 4), 1 - top(bid))

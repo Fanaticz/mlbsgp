@@ -23,14 +23,14 @@ POLY_LIVE_LEAGUES (nba,nfl,nhl,cbb,cfb) says which leagues.
 
 A subscription takes at most 100 markets (the Markets WebSocket page) and a connection at most 10 subscriptions
 (Polymarket's answer to an 11th, 12-6), so the markets go in several subscriptions on several connections, each
-subscription with its own requestId, full market data, debounced. Each market-data message is the whole top of the book for one market,
+subscription with its own requestId, full market data, debounced. Each market-data message is the whole book for one market,
 and replaces what was held. Its bid and ask are read as scan_polymarket.book reads the REST book: orders under
-DUST (10) shares are not a quote.
+DUST (10) shares are not a quote, and each side is walked to LEG_DEPTH_USD ($1,000) and averaged (depth.py, 12-10).
 
 Files, beside Novig's (novig.live_dir(): NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir),
 written whole to a temp name and renamed:
   polymarket_live.json           {"book": "polymarket", "gen", "index", "at" (s), "state", "why", "n",
-                                  "m": {market slug: [bid, ask, size, changed ms]}}   every second
+                                  "m": {market slug: [bid, ask, size, changed ms, top bid, top ask]}}   every second
   polymarket_live_index.<gen>.json  {"gen", "props": {sport: {novig.norm(name): {stat: {line: slug}}}},
                                   "lines": {sport: {novig.norm(name): {stat: [line, ...]}}},
                                   "starts": {slug: starts ms}}   a new one when the market list changes
@@ -52,6 +52,7 @@ sys.path.insert(0, HERE)
 import novig  # noqa: E402  norm, live_dir
 from novig_live import WS, Closed, UpgradeRefused  # noqa: E402  the websocket client, the standard library only
 import scan_polymarket as P  # noqa: E402  the key, the listing, the market types, DUST
+import depth  # noqa: E402  each side walked to $1,000
 
 BOOK = "polymarket"
 URL = os.environ.get("POLY_WS_URL") or "wss://api.polymarket.us/v1/ws/markets"
@@ -109,16 +110,9 @@ def signed_headers(path):
 def top(md):
     """(bid, ask, shares on the thinner of the two) off one market-data message, by scan_polymarket.book's rule:
     every order under DUST shares left out, bid 0.0 / ask 1.0 where a side has no other order, the shares None then.
-    (book() reads the REST book and keeps its rule inside it, so it is written again here, the same.)"""
-    def side(rows, best):
-        try:
-            real = [(float(x["px"]["value"]), float(x["qty"])) for x in rows or []]
-        except (ValueError, KeyError, TypeError):
-            return None
-        real = [x for x in real if x[1] >= P.DUST and 0 < x[0] < 1]
-        return best(real) if real else None
-    b, o = side(md.get("bids"), max), side(md.get("offers"), min)
-    return (b[0] if b else 0.0, o[0] if o else 1.0, min(b[1], o[1]) if b and o else None)
+    Each side walked to LEG_DEPTH_USD ($1,000) and priced at the average of what it took, the shares those taken
+    (depth.poly; Max, 12-10). (book() reads the REST book by the same depth.poly.)"""
+    return depth.poly(md, P.DUST)
 
 
 def _load(path):
@@ -405,10 +399,10 @@ class Feed:
                 if self.books.pop(slug, None) is not None:
                     self.dirty = True
                 return
-            b = list(top(md))
+            b = depth.row(top(md))   # [bid, ask, size, top bid, top ask] (depth.py)
             cur = self.books.get(slug)
-            if not cur or cur[:3] != b:
-                self.books[slug] = b + [now_ms()]
+            if not cur or cur[:3] + cur[4:] != b:
+                self.books[slug] = b[:3] + [now_ms()] + b[3:]
                 self.dirty = True
 
     # -- the connections

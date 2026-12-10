@@ -108,6 +108,7 @@ sys.path.insert(0, HERE)
 import hold  # noqa: E402  a pass makes way for a Fetch PM
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
+import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width; 12-10)
 from book import Book  # noqa: E402  Polymarket's hooks for the shared builders (book.py, K.use)
 import book_util  # noqa: E402  the book-neutral helpers (cut_long, is_line)
 import scan_kalshi as K  # noqa: E402  candidates, pick_leg, novig_price, ask (Kalshi's price for the same slip)
@@ -421,7 +422,7 @@ def _row(m, slug, line=0.0, inv=False, **more):
     (the other team covering or winning), so its bid and ask are the market's turned round and its id ends INV."""
     bid, ask, size = quote(m, SEEN.get("spread", scan.KALSHI["spread"]))
     if inv:
-        bid, ask = round(1 - ask, 4), round(1 - bid, 4)
+        bid, ask = depth.flip(bid, ask)
     return dict({"line": line, "ticker": m["slug"] + (INV if inv else ""), "event": slug, "bid": bid, "ask": ask, "size": size}, **more)
 
 
@@ -669,9 +670,11 @@ def book(slug, strict=False):
         real = [x for x in real if x[1] >= DUST and 0 < x[0] < 1]
         return best(real) if real else None
     b, o = side(md.get("bids"), max), side(md.get("offers"), min)
-    if quotelog.ON:
+    if quotelog.ON:   # (the top of the book, as read: what the blend's weights are fitted from)
         _pq(slug, b, o, md)
-    return (b[0] if b else 0.0, o[0] if o else 1.0, min(b[1], o[1]) if b and o else None)
+    # each side walked to LEG_DEPTH_USD ($1,000) and averaged, as the live feed reads it (depth.poly; Max, 12-10)
+    import depth
+    return depth.poly(md, DUST)
 
 
 _META = {}   # slug -> the market as listed (quote), for the quote log's player, stat and line
@@ -1257,10 +1260,10 @@ def reprice_nfl(c, a):
             L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], fvb=fvb)
             continue
         if L.get("sell"):
-            bid, offer = 1 - offer, 1 - bid
-        if L.get("src") != "novig" and 0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9:
+            bid, offer = depth.flip(bid, offer)
+        if L.get("src") != "novig" and 0 < bid < offer < 1 and depth.width(bid, offer) <= a.kalshi_spread + 1e-9:
             p = sgp.devig_worst(offer, 1 - bid)[0]
-            L.update(p=p, fair=sgp.american(p), width=offer - bid, src="polymarket")
+            L.update(p=p, fair=sgp.american(p), width=depth.width(bid, offer), src="polymarket")
         else:
             p = min(max(L["p"], bid), offer)
             L.update(p=p, fair=sgp.american(p))

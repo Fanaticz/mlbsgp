@@ -18,14 +18,16 @@ read key can watch books but never place or cancel. scripts/novig_read_key.py ma
 What it watches: the open pregame markets of NOVIG_STREAM_LEAGUES (default NBA,NHL,NFL), the market types the
 scanners use, a whole (league, market type) at a time so a board is either all live or read from the catalog,
 the leagues in that order, up to the connection's cap (GET /v3/limits maxWatchedMarkets, 8,192 at the base tier).
-The `bbo` channel: the best bid of each outcome, which is what the catalog gives (8 tokens a market to
-subscribe; the `stream` bucket, 512 at 32 a second at the base tier, is kept here). The market list is read again
+The `book` channel since 12-10 (every resting order, 16 tokens a market; NOVIG_BOOK=0: `bbo`, the best bid of each
+outcome, which is what the catalog gives, 8 tokens): a leg is priced off each side walked to $1,000 (depth.py; Max,
+12-10: "But a big wall sitting at under? We are counting that."). The tokens to subscribe: the `stream` bucket, 512 at 32 a second at the base tier, is kept here). The market list is read again
 from the catalog every NOVIG_STREAM_REFRESH_S (60): new markets are added, closed ones dropped.
 
 Files, beside the boards (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else the temp dir), written whole and renamed:
   novig_live_markets.<gen>.json  {"gen", "leagues": {league: [catalog items]}}   a new one when the market list changes
   novig_live.json        {"gen", "markets": that file's name, "at", "state", "cover",
-                          "m": {market id: [changed ms, {outcome id: [price, qty]}]}}
+                          "m": {market id: [changed ms, {outcome id: [price, qty]}, {outcome id: [[price, qty], ...]}]}}
+                         (the third, off the book channel: each outcome's bids walked to LEG_DEPTH_USD, best first)
                          every second (a heartbeat when nothing changed). A reader takes it only while "at" is under
                          NOVIG_LIVE_MAX_AGE_S (10) old, with the markets file it names. A market in that file and not
                          in "m" has gone (closed, started) since the list was written.
@@ -52,6 +54,35 @@ HOST = os.environ.get("NOVIG_HOST", "https://api.novig.com")
 GAME_LINES = ("MONEY", "SPREAD", "TOTAL", "TEAM_TOTAL", "MONEY_1H", "SPREAD_1H", "TOTAL_1H", "TEAM_TOTAL_1H")
 GONE = {"START", "GOLIVE", "CLOSE", "GRADE", "END"}   # lifecycle kinds after which a market is not open pregame
 BAD_S = 600   # a market the websocket refused (MARKET_NOT_FOUND): not asked for again for this long
+
+
+def channel():
+    """"book" (every resting order, 16 tokens a market: each side walked to LEG_DEPTH_USD, depth.py; Max, 12-10), or
+    "bbo" (the best bid alone, 8 tokens, as before) with NOVIG_BOOK=0."""
+    return "bbo" if os.environ.get("NOVIG_BOOK") == "0" else "book"
+
+
+def cost():
+    return 16 if channel() == "book" else 8
+
+
+def from_orders(orders):
+    """({outcome id: [best price, contracts there]}, {outcome id: [[price, contracts], ...]}) of a market's resting
+    orders ({order id: [outcome id, price, contracts]}): the best bid of each outcome as the bbo channel gives it, and
+    its levels walked to LEG_DEPTH_USD (depth.levels_to), all the file keeps of the book."""
+    import depth
+    by = {}
+    for o, p, q in orders.values():
+        if q > 0:
+            by.setdefault(o, {})
+            by[o][p] = by[o].get(p, 0.0) + q
+    bids, lv = {}, {}
+    for o, at in by.items():
+        best = max(at, key=float)
+        q = at[best]
+        bids[o] = [best, int(q) if q == int(q) else q]
+        lv[o] = depth.levels_to([(float(p), q) for p, q in at.items()])
+    return bids, lv
 
 
 def _num(name, dflt):
@@ -443,7 +474,9 @@ class Feed:
                    "why": self.why, "watched": len(self.items), "cover": self.cover() if live else {},
                    # each market's bids copied here, under the lock: the reader changes them while the file is
                    # written, and json.dump then stopped the writer for good ("dictionary changed size", 12-6)
-                   "m": {mid: [s["t"], dict(s["bids"])] for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
+                   # (and, off the book channel, each outcome's levels walked to LEG_DEPTH_USD: novig.quote prices from them)
+                   "m": {mid: [s["t"], dict(s["bids"])] + ([dict(s["lv"])] if s.get("lv") is not None else [])
+                         for mid, s in self.mk.items() if s["live"] and mid in self.items} if live else {}}
             obj["live"] = len(obj["m"])
             self.dirty = False
         self._write("novig_live.json", obj)
@@ -519,14 +552,14 @@ class Feed:
         return msg, find_code(msg)
 
     def subscribe(self, mids):
-        """Subscribe these markets on bbo, a chunk at a time, each when the bucket has room. A refusal for a market
+        """Subscribe these markets on channel() (book, or bbo), a chunk at a time, each when the bucket has room. A refusal for a market
         that has gone (MARKET_NOT_FOUND names none) splits the chunk until the gone ones are found and left out."""
         todo = [list(mids[i:i + self.chunk]) for i in range(0, len(mids), self.chunk)]
         while todo and not self.stop.is_set():
             part = todo.pop(0)
-            if not self.bucket.take(8 * len(part), self.stop):
+            if not self.bucket.take(cost() * len(part), self.stop):
                 return
-            msg, code = self.request({"subscribe": {"markets": {m: "bbo" for m in part}}})
+            msg, code = self.request({"subscribe": {"markets": {m: channel() for m in part}}})
             if code is None and msg is not None:
                 self.apply_snapshot(msg.get("snapshot") or {})
                 continue
@@ -576,10 +609,24 @@ class Feed:
                     self.gone(mid)
                     continue
                 cur = self.mk.get(mid)
-                bids = {o: [str(v.get("price")), v.get("qty")] for o, v in (bb.get("bbo") or {}).items() if v}
-                changed = not cur or cur["bids"] != bids
-                self.mk[mid] = {"bids": bids, "seq": bb.get("seq", 0), "lseq": lc.get("seq", 0), "live": True,
-                                "t": t if changed else cur["t"], "gap": None}
+                bk = s.get("book")
+                if bk is not None:   # the book channel: every resting order, by outcome (best first)
+                    orders = {}
+                    for o, rows in (bk.get("orders") or {}).items():
+                        for r in rows or []:
+                            try:
+                                orders[r["orderId"]] = [o, str(r["price"]), float(r["qty"])]
+                            except (KeyError, TypeError, ValueError):
+                                continue
+                    bids, lv = from_orders(orders)
+                    seq = bk.get("seq", 0)
+                else:
+                    orders, lv = None, None
+                    bids = {o: [str(v.get("price")), v.get("qty")] for o, v in (bb.get("bbo") or {}).items() if v}
+                    seq = bb.get("seq", 0)
+                changed = not cur or cur["bids"] != bids or cur.get("lv") != lv
+                self.mk[mid] = {"bids": bids, "orders": orders, "lv": lv, "seq": seq, "lseq": lc.get("seq", 0),
+                                "live": True, "t": t if changed else cur["t"], "gap": None}
                 self.resnap.discard(mid)
             self.dirty = True
 
@@ -606,7 +653,8 @@ class Feed:
                         self.gone(mid)
                         continue
                     s["lseq"] = lc.get("seq", s["lseq"])
-                bb = d.get("bbo")
+                bk = d.get("book")
+                bb = bk if bk is not None and s.get("orders") is not None else d.get("bbo")
                 if not bb:
                     continue
                 seq = bb.get("seq")
@@ -617,6 +665,25 @@ class Feed:
                     if not s["gap"]:
                         s["gap"] = time.time()
                     self.resnap.add(mid)
+                    continue
+                if bb is bk:   # the book channel: orders added, partly filled, removed; then the levels again
+                    od = s["orders"]
+                    for x in bb.get("deltas") or []:
+                        k, oid = x.get("kind"), x.get("orderId")
+                        try:
+                            if k == "add" and oid and x.get("outcomeId"):
+                                od[oid] = [x["outcomeId"], str(x["price"]), float(x["qty"])]
+                            elif k == "update" and oid in od:
+                                od[oid][2] = float(x["remaining"])
+                            elif k == "remove":
+                                od.pop(oid, None)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                    bids, lv = from_orders(od)
+                    if bids != s["bids"] or lv != s["lv"]:
+                        s["bids"], s["lv"], s["t"] = bids, lv, t
+                    s["seq"] = seq
+                    self.dirty = True
                     continue
                 for x in bb.get("deltas") or []:
                     o, v = x.get("outcomeId"), x.get("bbo")
@@ -722,8 +789,8 @@ class Feed:
                 if self.resnap:
                     with self.lock:
                         want = sorted(self.resnap)[:self.chunk]
-                    if self.bucket.take(8 * len(want), self.stop):
-                        msg, code = self.request({"snapshot": {"markets": {m: "bbo" for m in want}}})
+                    if self.bucket.take(cost() * len(want), self.stop):
+                        msg, code = self.request({"snapshot": {"markets": {m: channel() for m in want}}})
                         if code is None and msg:
                             self.apply_snapshot(msg.get("snapshot") or {})
                         elif code == "MARKET_NOT_FOUND":

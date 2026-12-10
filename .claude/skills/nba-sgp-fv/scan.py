@@ -321,6 +321,7 @@ import race  # noqa: E402  college basketball's race to X points (Polymarket's):
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
 import book_util  # noqa: E402  the one ranking and the time box (book_util.rank_slips, TimeBox; 12-8)
 import sgp  # noqa: E402  joint, american, prob, load
+import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width; 12-10)
 from book import NOVIG as BOOK  # noqa: E402  this board's book: the name the shared builders read its rules by (book.py)
 from book_util import TRI_FIX, nfl_vol, nhl_role  # noqa: E402  one copy, the shared builders' too (builds.py)
 from book_util import line_fair, line_no  # noqa: E402,F401  a game line's fair value: the one rule (book_util.py)
@@ -1094,8 +1095,9 @@ def two_books(nv, kbid, kask, max_spread, kalshi_spread=None, ksize=None, who=No
         if name == "prophetx" or name in seen or bid is None or ask is None:
             continue
         seen.add(name)
-        if 0 < bid < ask < 1 and ask - bid <= ks + 1e-9:
-            ex.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
+        # tight by the top of its book (the 5c rule), priced off each side walked to $1,000 (depth.py; Max, 12-10)
+        if 0 < bid < ask < 1 and depth.width(bid, ask) <= ks + 1e-9:
+            ex.append((depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
     tight = nv is not None and usable(nv, max_spread)
     # the one rule, a game line's too (book_util.depth_fair; line_fair)
     got = book_util.depth_fair((nv["spread"], nv["fo"], nv["fu"], nv.get("qty")) if tight else None, ex,
@@ -2447,8 +2449,8 @@ def curve_blend(p, width, books):
             continue
         name, bid, ask = b[:3]
         size = b[3] if len(b) > 3 else None
-        if bid is not None and ask is not None and 0 < bid < ask < 1 and ask - bid <= KALSHI["spread"] + 1e-9:
-            ex.append((ask - bid,) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
+        if bid is not None and ask is not None and 0 < bid < ask < 1 and depth.width(bid, ask) <= KALSHI["spread"] + 1e-9:
+            ex.append((depth.width(bid, ask),) + tuple(sgp.devig_worst(ask, 1 - bid)) + (name, size))
     if not ex:
         return p, width, "curve"
     got = book_util.depth_fair((width, p, 1 - p, None), ex)

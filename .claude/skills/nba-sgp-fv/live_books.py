@@ -14,7 +14,9 @@ request. docs/live_books_plan.md has the files' format.
 Files, in novig.live_dir() (NOVIG_LIVE_DIR, else NBA_DATA_DIR, else /data/nba, else the temp dir), <src> "kalshi"
 or "polymarket":
   <src>_live.json            {"book", "gen", "index", "at" (seconds), "state", "why", "n",
-                              "m": {market id: [bid, ask, size, changed ms]}}   every second
+                              "m": {market id: [bid, ask, size, changed ms, top bid, top ask]}}   every second
+                             (bid and ask each side walked to LEG_DEPTH_USD, $1,000, and averaged; size the contracts
+                             walked; the top: each side's best price, what a book is judged tight by. depth.py, 12-10)
   <src>_live_index.<gen>.json {"gen", "props": {sport: {novig.norm(name): {stat: {str(float(line)): market id}}}},
                               "starts": {market id: starts ms}}                 a new gen when the market list changes
   <src>_live_status.json     <src>_live.json without "m"
@@ -30,6 +32,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import novig  # noqa: E402  live_dir, norm (novig imports neither scan nor this)
+import depth  # noqa: E402  Px: a side walked to $1,000 and its top
 
 BOOK_LIVE_MAX_AGE_S = 10.0
 SOURCES = ("kalshi", "polymarket")
@@ -128,6 +131,8 @@ def book(src, mid):
     try:
         bid, ask = float(q[0]), float(q[1])
         size = None if len(q) < 3 or q[2] is None else float(q[2])
+        if len(q) >= 6 and q[4] is not None and q[5] is not None:   # each side walked to $1,000, with its top (depth.py)
+            bid, ask = depth.Px(bid, float(q[4])), depth.Px(ask, float(q[5]))
     except (TypeError, ValueError):
         return None
     return bid, ask, size

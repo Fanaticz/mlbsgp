@@ -21,14 +21,15 @@ first quarter, first-touchdown team and first-half team total (NFL_Q1_SERIES but
 The list is read again from Kalshi's REST listing (no
 key) every KALSHI_LIVE_REFRESH_S (60): new markets are added to the subscription, closed or started ones dropped.
 
-The book is bids only. A market's Yes bid is the best Yes bid; its Yes ask is 1 less the best No bid; its size is
-the contracts on the thinner of the two (as scan_kalshi.kalshi_props reads the listing). A side with no bid: the
+The book is bids only. A market's Yes bid is the Yes bids walked to LEG_DEPTH_USD ($1,000) and averaged; its Yes ask
+is 1 less the No bids' so walked; its size is the contracts taken on the thinner of the two walks (depth.py; Max,
+12-10. LEG_DEPTH_USD=0: the best bids and the contracts at them, as scan_kalshi.kalshi_props reads the listing). A side with no bid: the
 bid is 0.0 or the ask 1.0, and the size null. Kalshi numbers each message of a subscription; a missed one means
 some book is wrong, so the subscription is made again (fresh snapshots) and the books held back till they come.
 
 Files, beside Novig's feed (novig.live_dir()), written whole to a temp name and renamed:
   kalshi_live.json         {"book", "gen", "index", "at" (seconds), "state", "why", "n", "m": {ticker: [bid, ask,
-                           size, changed ms]}} every second. A reader takes it only while "at" is under 10 s old.
+                           size, changed ms, top bid, top ask]}} every second. A reader takes it only while "at" is under 10 s old.
   kalshi_live_index.<gen>.json  {"gen", "props": {sport: {novig.norm(name): {stat: {line: ticker}}}},
                            "starts": {ticker: starts ms}}, a new gen when the market list changes
   kalshi_live_status.json  kalshi_live.json without "m", for the server's Scanner page
@@ -48,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import novig  # noqa: E402  norm, live_dir
 import scan_kalshi as sk  # noqa: E402  _signer, _markets, the series
 import book_lists  # noqa: E402  the list as read, for the other scripts
+import depth  # noqa: E402  each side walked to $1,000
 
 from novig_live import WS, Closed, UpgradeRefused, now_ms, _num  # noqa: E402  (Novig's feed: the same websocket client)
 
@@ -94,13 +96,10 @@ def levels(msg, side):
 
 
 def top(yes, no):
-    """(Yes bid, Yes ask, size) from the two sides' bids: 0.0 / 1.0 where a side is empty, size then None."""
-    yb = max(yes) if yes else None
-    nb = max(no) if no else None
-    bid = yb if yb is not None else 0.0
-    ask = round(1 - nb, 4) if nb is not None else 1.0
-    size = min(yes[yb], no[nb]) if yb is not None and nb is not None else None
-    return bid, ask, size
+    """(Yes bid, Yes ask, size) from the two sides' bids: 0.0 / 1.0 where a side is empty, size then None. Each side
+    walked to LEG_DEPTH_USD ($1,000) and priced at the average of what it took, size the contracts taken on the
+    thinner walk (depth.two_sided; Max, 12-10). LEG_DEPTH_USD=0: the best bids and the contracts at them, as before."""
+    return depth.two_sided(yes.items(), no.items())
 
 
 def refused_why(e):
@@ -164,7 +163,8 @@ class Feed:
     def write_live(self):
         with self.lock:
             live, now = self.state == "live", now_ms()
-            m = {t: [b["top"][0], b["top"][1], b["top"][2], b["t"]] for t, b in self.books.items()
+            # [bid, ask, size, changed, top bid, top ask]: each side walked to LEG_DEPTH_USD, and its best price (depth.py)
+            m = {t: depth.row(b["top"])[:3] + [b["t"]] + depth.row(b["top"])[3:] for t, b in self.books.items()
                  if b["ok"] and self.mk.get(t, 0) > now} if live else {}
             mine = self.gen > self.gen0
             obj = {"book": BOOK, "gen": self.gen if mine else 0, "index": f"kalshi_live_index.{self.gen}.json" if mine else None,

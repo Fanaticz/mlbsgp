@@ -236,6 +236,10 @@ node scripts/bet_books_e2e.js
 python -m py_compile scripts/*.py .claude/skills/*/*.py
 ```
 
+`python3 scripts/depth_check.py` ends `ALL DEPTH CHECKS PASS`: each side of a book walked to $1,000 (Hunter Henry's
+and Isaiah Joe's books, 12-10), Novig's book channel kept as orders, the feeds' rows with their top, and a book 3.5c
+wide at its top and 15c at $1,000 still counted, at the walk's price.
+
 `python3 scripts/feed_lines_check.py` ends `feed_lines_check: 54 checks · PASS`: a game line priced off Novig, Kalshi and
 Polymarket, the other exchanges' books taken off their live feeds (made up here), and nothing changed with no feed.
 

@@ -182,6 +182,11 @@ def _live_item(m, got):
             o["bid"] = {"price": v[0], "qty": v[1]}
         else:
             o.pop("bid", None)
+        lv = got[2].get(o.get("outcomeId")) if len(got) > 2 and isinstance(got[2], dict) else None
+        if lv:   # (the feed's book channel: the outcome's bids walked to LEG_DEPTH_USD, best first; quote prices off them)
+            o["levels"] = lv
+        else:
+            o.pop("levels", None)
         outs.append(o)
     it["outcomes"] = outs
     return it
@@ -270,14 +275,35 @@ def quote(m):
         row["qty"] = None
     quotelog.note("novig", player_name(m), row["stat"], row["line"], row["bid"], row["ask"],
                   bo.get("qty") if bo else None, bu.get("qty") if bu else None, m.get("volume"), m.get("openInterest"), m["marketId"])
+    deep(row, side.get("over", {}).get("levels"), side.get("under", {}).get("levels"))
     if row["bid"] is not None and row["ask"] is not None:
         row["mid"] = (row["bid"] + row["ask"]) / 2
-        row["spread"] = row["ask"] - row["bid"]
+        # the width the 5c rule reads: the top of the book's (depth.width), the fair off the walked prices
+        row["spread"] = row.get("top_ask", row["ask"]) - row.get("top_bid", row["bid"])
         # The two asks are a two-way price with the spread as its vig:
         # each side's fair is its worst-case devig (sgp.devig_worst).
         row["fo"], row["fu"] = sgp.devig_worst(row["ask"], 1 - row["bid"])
     else:
         row["mid"] = row["spread"] = row["fo"] = row["fu"] = None
+    return row
+
+
+def deep(row, over, under):
+    """A row's bid, ask and qty off each side's levels walked to LEG_DEPTH_USD ($1,000), where the live feed's book
+    channel gave them (Max, 12-10, on Vulture's way: "look at multiple price levels until at least $1,000 in
+    liquidity has been accumulated, and do a weighted average price of those levels"; depth.py). The top of the book
+    stays as "top_bid" / "top_ask", and the row's "spread" is its width: which books count (the 5c rule) is read
+    where the market is quoted, the fair value (fo, fu) and the book's weight (qty) off the walk. The catalog (no feed) gives the best bid alone: that row stays the top."""
+    if not over or not under:
+        return row
+    import depth
+    y, n = depth.walk(over), depth.walk(under)
+    if not y or not n:
+        return row
+    row["top_bid"], row["top_ask"] = row["bid"], row["ask"]
+    row["bid"] = depth.Px(round(y[0], 4), row["top_bid"])
+    row["ask"] = depth.Px(round(1 - n[0], 4), row["top_ask"])
+    row["qty"] = round(min(y[1], n[1]), 2)
     return row
 
 

@@ -119,6 +119,7 @@ import novig  # noqa: E402
 import nhl_tonight  # noqa: E402  tonight's NHL lines (Daily Faceoff)
 import quotelog  # noqa: E402  every quote read, for the server to keep
 import rules  # noqa: E402  the slip rules every book shares (rules.py)
+import depth  # noqa: E402  a book's sides walked to $1,000, and its top (width; 12-10)
 import price  # noqa: E402  shrunk_r
 import scan  # noqa: E402  leg_text, usable, main_line, NBA_MATE_R, NBA_MATE_MIN
 import sgp  # noqa: E402  joint, american, devig_worst, load
@@ -1366,7 +1367,7 @@ def novig_leg(c, i, L, m, a, memo):
         # then fail, though Novig's book had priced it on the pass (12-5: "Make it all tight under the hood").
         bid, offer, _ = kalshi_now(L.get("id"), m)
         p, width, src, no = both_books(c, i, L, m, bid, offer, a, memo)
-        if src == "kalshi" and not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):
+        if src == "kalshi" and not (0 < bid < offer < 1 and depth.width(bid, offer) <= a.kalshi_spread + 1e-9):
             # both_books' Kalshi-alone answer: no tight book on any exchange (a tight Kalshi book off the feed is one)
             return f"{text} has no tight book on Kalshi right now, and Novig has none to price it from"
         p = p if L.get("yes", True) else no
@@ -1556,7 +1557,7 @@ def both_books(c, i, L, m, bid, offer, a, memo):
         except (KeyError, TypeError, ValueError):
             size = None
     alone = sgp.devig_worst(offer, 1 - bid)
-    alone = (alone[0], offer - bid, "kalshi", alone[1])   # each side its own worst case (pick_leg)
+    alone = (alone[0], depth.width(bid, offer), "kalshi", alone[1])   # each side its own worst case (pick_leg)
     stat = L.get("stat")
     lg = "NHL" if a.league == "nhl" else NOVIG_LEAGUE.get(book_util.prop_league(stat) or ("nba" if stat in price.STOCKS or stat == "dd" else ""))
     if not lg or stat not in novig.ALL_TYPES or L.get("line") is None or a.league in OUTSIDE:
@@ -1625,7 +1626,7 @@ def reprice(c, a, read=None, memo=None):
                 L.update(p=got[0], fair=sgp.american(got[0]), width=got[1], src=got[2], read_at=time.time(), fvb=fvb)
                 L.pop("sharp", None)
                 continue
-        if not (0 < bid < offer < 1 and offer - bid <= a.kalshi_spread + 1e-9):
+        if not (0 < bid < offer < 1 and depth.width(bid, offer) <= a.kalshi_spread + 1e-9):
             # No Kalshi book to price the leg from now. An NBA prop is priced as a pass would price it (novig_leg:
             # Novig's book on the line, or its main line shifted); with neither, an old fair value under a new
             # price is worse than no row.
