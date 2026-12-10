@@ -504,7 +504,9 @@ def on_kalshi(row, own, gen, find):
         K.combos_save()
     if not yes:
         raise No("Kalshi: " + str(why or "no maker answered"))
-    return {"x": K.slip_x(yes), "combo": c.get("combo")}
+    # (the legs as Kalshi lists them, so the server can put the slip on Kalshi's NBA board and its Bet buys these:
+    # server.js nvKalshiAdopt)
+    return {"x": K.slip_x(yes), "combo": c.get("combo"), "yes": yes, "legs": legs}
 
 
 def on_polymarket(row, own, gen, find):

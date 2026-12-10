@@ -6858,6 +6858,7 @@ function nvBooksFetch(league, wide, key, reply, acct, hold) {
         }
       }
       if (book !== 'polymarket') nvPolyAdopt(league, row, r.books.polymarket);
+      if (book !== 'kalshi') nvKalshiAdopt(league, row, r.books.kalshi);
       // a slip with no signature (a leg Novig has no id for, on a slip that is not one player's props) keeps nothing: the answer still shows now
       const served = Object.assign({}, nvServe(league, row, true));
       if (!sigs.length) served.books = Object.fromEntries(Object.entries(r.books).map(([b, e]) => [b, { x: e.x, why: e.why, again: e.again || undefined, at: Math.round((e.at || 0) * 1000), ids: e.ids, combo: e.combo, url: e.url }]).filter(([b]) => b !== book));
@@ -6892,6 +6893,38 @@ function nvPolyAdopt(league, row, e) {
     novig_x: own === 'novig' ? row.slip_x : row.novig_x });
   for (const k of ['combo', 'kalshi_x', 'kalshi_ev', 'kalshi_qk', 'kalshi_why', 'kalshi_url', 'kalshi_at', 'quote']) delete pm[k];
   B.rows.set(key, pm);
+  nvSaveBoards();
+}
+// A Kalshi price asked off another book's NBA slip (Fetch PM or Compare's Rescan on a Novig or ProphetX row, a slip
+// from the Pikkit tab), put on Kalshi's NBA board as a row of its own, as nvPolyAdopt does for Polymarket (Max, 12-10:
+// Klay Thompson 15+ PTS · 4+ 3PM at Kalshi +183 on Compare from a Rescan, "Not showing up on Kalshi tab. And no Kalshi
+// bet button"). Compare's Bet and the Kalshi tab both need a row on a Kalshi board: before this only a slip Kalshi's
+// own pass had found could be bought, and with Auto-scan's Kalshi switched off that board was 6 hours old. The row is
+// the asking row with Kalshi's markets for its legs (scan_books.on_kalshi's legs: ticker, event, Yes or No), at the
+// price just asked. Only what scan_kalshi's Bet re-reads as its own NBA rows (reprice): one player's props, two legs
+// with their r or three with their three r's, and a fair value. The Bet reads every leg again and buys only at the
+// price shown or better and above fair (scan_kalshi.place). The board's next pass that runs to its end takes it off
+// unless it finds the slip itself.
+function nvKalshiAdopt(league, row, e) {
+  if (!e || !(e.x > 1) || e.via || !Array.isArray(e.legs) || nvKalshi(league) || NV_PY_LEAGUE(league) !== 'nba' || !row) return;
+  const legs = row.legs || [], n = legs.length, j = row.j;
+  if (e.legs.length !== n || !e.legs.every(L => L && typeof L.id === 'string' && L.id && typeof L.event === 'string' && L.event && typeof L.yes === 'boolean')) return;
+  if (['mates', 'mate', 'game'].includes(row.kind) || String(row.player || '').includes(' + ') || !(j > 0 && j < 1)) return;
+  if (!legs.every((L, i) => L && L.stat && Number.isFinite(L.line) && (nvLegSide(L) !== 'under') === e.legs[i].yes)) return;
+  if (n === 2 ? !Number.isFinite(row.r) : !(n === 3 && Array.isArray(row.rs) && row.rs.length === 3)) return;
+  const board = NV_BEST.nba.kalshi, B = nvBoard(`${board}:0`), own = nvBook4(league);
+  const key = e.legs.map(L => `${L.id}:${L.yes ? 'yes' : 'no'}`).join(','), had = B.rows.get(key);
+  if (had && !had.adopted) return;   // the board's own pass has this slip: its row is the one bought
+  const x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25, at = e.at || Date.now() / 1000;
+  const k = Object.assign({}, row, {
+    key, type: 'row', book: 'kalshi', adopted: league,
+    legs: legs.map((L, i) => Object.assign({}, L, { id: e.legs[i].id, event: e.legs[i].event, yes: e.legs[i].yes, side: nvLegSide(L),
+      nv: own === 'novig' ? L.id : L.nv })),
+    slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at, fair_x: 1 / j, combo: e.combo || null,
+    novig_x: own === 'novig' ? row.slip_x : row.novig_x });
+  if (e.yes > 0 && e.yes < 1) Object.assign(k, { quote: e.yes, raw_x: 1 / e.yes });
+  for (const f of ['url', 'kalshi_x', 'kalshi_ev', 'kalshi_qk', 'kalshi_why', 'kalshi_url', 'kalshi_at', 'via', 'ids']) delete k[f];
+  B.rows.set(key, k);
   nvSaveBoards();
 }
 app.post('/api/nba/books-fetch', (req, res) => {

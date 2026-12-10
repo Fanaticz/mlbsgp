@@ -1,5 +1,49 @@
 # Changes
 
+## 2026-12-10 session (a Kalshi price from a Rescan goes on the Kalshi tab, with Bet; an aged-off board says so)
+
+(Max, 12-10, three screenshots at 1:25 PM ET: the Kalshi NBA tab "0 slips priced · 2057 hidden (1h+ old)" and "Kalshi
+gave no price for any of the 832 slips asked"; Compare's Klay Thompson 15+ PTS · 4+ 3PM at Kalshi +183 from a Rescan.
+"Not showing up on Kalshi tab. And no Kalshi bet button", "This was fetched from Pikkit tab", "If I go to Novig tab, I
+would expect a Novig button. But on compare always the best")
+
+What it was, from Railway's log:
+- Kalshi gave prices fine. Auto-scan had Kalshi, Polymarket and ProphetX switched off: every restart through 12-10
+  02:13 UTC logged "still on from before the restart (novig, kalshi, polymarket, prophetx)", every one since 16:14 UTC
+  "(novig)". The only changes to it are the Scanner tab's switches (`POST /api/nba/scanner`): four from the iPhone at
+  02:15 UTC and four at 14:13 UTC. So the Kalshi NBA board's last pass was about 7:30 AM ET, its 2,057 slips had all
+  passed the hour's age limit (`COMPARE_MAX_AGE_H`, 12-10), and the page then fell through to the words for a pass
+  that priced nothing. Switching Kalshi back on in the Scanner tab's Auto-scan brings the boards back; that was not
+  done from here.
+- The Klay slip's Kalshi price came from Fetch PM's ask on a Novig NBA row (`[books] nba Klay Thompson ... kalshi =
+  2.83x`, no "via"): it was kept with the slip on Compare, but no Kalshi board had a row for it, so the Kalshi tab did
+  not list it and Compare showed "Open on Kalshi" in place of Bet (`best.html actsOf` needs a board and key).
+  Polymarket has had this since 12-5 (`nvPolyAdopt`); Kalshi had nothing like it.
+
+Changed:
+- `scan_books.py on_kalshi`: the answer carries Kalshi's legs (ticker, event, Yes or No) and the Yes price, beside the
+  price and the combo.
+- `server.js nvKalshiAdopt` (called from `nvBooksFetch`, so Fetch PM and Compare's Rescan both): a Kalshi price asked
+  off another book's NBA slip goes on Kalshi's NBA board (`kalshinbaall`) as a row of its own, keyed as Kalshi's pass
+  keys a row (`ticker:yes,...`), at the Novig row's fair value, marked `adopted`. The Kalshi tab lists it and Compare's
+  Kalshi price names that board and key, so both show Kalshi's Bet. Only what `scan_kalshi.reprice` re-reads as an NBA
+  row: one player's props, two legs with an r or three with three r's, a fair value. Not done where Kalshi's own pass
+  has the slip (its row is the one bought), nor for a teammates or game-line slip. The Bet still reads every leg again
+  and buys only at the price shown or better and above fair.
+- `public/nba_scan.html`: a board whose every row has aged off says so ("Every slip on this board was last priced over
+  1 h ago, so all N are hidden. Press Fetch ..., or switch Kalshi on in Auto-scan (it is off for this tab)") in place of
+  "gave no price for any of the N slips asked", and the header's "no price: ..." is not shown for it.
+
+Checked: new `node scripts/kalshi_adopt_e2e.js` (Fetch PM on a Novig NBA slip with a stub Kalshi answer: the row on the
+Kalshi tab with Kalshi's tickers and Novig's ids, Compare's price naming `kalshinbaall` and the key, Kalshi's Bet
+buying those tickers; a teammates slip left off): PASS. `poly_adopt_e2e`, `fetch_pm_check`, `kalshi_group_e2e`,
+`kalshi_group_check`, `bet_seen_check`, `flag_carry_check`, `synth_check`, `tab_line_cards_check`,
+`compare_line_cap_check`, `scope_check.py`, `py_compile scan_books.py`: all PASS.
+Not checked: a real Kalshi Bet on an adopted row (the stub stands in for `scan_kalshi.py --bet`; its `reprice` reads
+the legs' tickers, events and fair values, which the row carries as Kalshi's own NBA rows do). A three-leg Novig slip is
+re-priced on the Bet by Kalshi's three-leg rule (`scan.tri_safe` x `TRI_FIX`), which may sit a little off Novig's.
+Auto-scan's Kalshi, Polymarket and ProphetX were left as Max set them.
+
 ## 2026-12-10 session (My bets: only ⟳ syncs Pikkit, and only ⟳ spins)
 
 (Max, 12-10: "my bets still trys to reync w/ pikkit before i click the refresh button")

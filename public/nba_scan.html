@@ -2258,7 +2258,7 @@ function render() {
     S.tab ? plain1(tabLine(false)) : "", autoLine() || ""].filter(Boolean).join("\n");
   const line1 = `<b>${plays.length}</b> at ${MINEV > 0 ? "+" : ""}${MINEV}% or better · ${priced.toLocaleString()} slips priced` +
     // (the slips past the age limit, in Compare's words: best.html's status)
-    (aged ? ` · <span title="Their last price is over ${OLD_H} hours old. A Fetch or a pass that prices them again brings them back.">${aged} hidden (${OLD_H}h+ old)</span>` : "") + (whys.length && !priced ? ` · <span style="color:var(--accent)">no price: ${esc(String(whys[0][0]).replace(/\s+/g, " ").slice(0, 60))}</span>` : "");
+    (aged ? ` · <span title="Their last price is over ${OLD_H} hours old. A Fetch or a pass that prices them again brings them back.">${aged} hidden (${OLD_H}h+ old)</span>` : "") + (whys.length && !priced && !aged ? ` · <span style="color:var(--accent)">no price: ${esc(String(whys[0][0]).replace(/\s+/g, " ").slice(0, 60))}</span>` : "");
   const line2 = boards.map(chip).join("");
   const extra = [S.busy ? `<span style="color:var(--accent)">${esc(busyName)} is running</span>` : "", NOTE ? `<span style="color:var(--accent)">${esc(NOTE)}</span>` : ""].filter(Boolean).join(" · ");
   // (Compare's order, Max, 12-8: the ages first, then the count)
@@ -2282,6 +2282,9 @@ function render() {
         idle ? esc(S.error) :
         !S.finished ? "Nothing fetched yet. Press <b>Fetch</b> to price the slate." :
         started ? "Every game on this board has started. Press <b>Fetch</b> to price the next slate." :
+        // Every row aged off (Max, 12-10: the Kalshi NBA tab said Kalshi "gave no price for any of the 832 slips asked"
+        // when its last pass, 6 hours before, had priced them and Auto-scan's Kalshi was off): say that, not a refusal.
+        aged ? `Every slip on this board was last priced over ${OLD_H} h ago, so all ${aged} are hidden. Press <b>Fetch</b> to price them again${S.tab && !S.tab.auto ? `, or switch ${VEN()} on in Auto-scan (it is off for this tab)` : ""}.` :
         KALSHI(LEAGUE) && S.done ? `${VEN()} gave no price for any of the ${S.done} slips asked. The reasons are in the line at the top.` :
         LEAGUE === "cfb" ? "No open game has tight two-sided books on its lines right now. Bowl games fill in as the books list them." :
         LEAGUE === "cbb" ? `No open game has tight two-sided books on both its spread and its total right now.${S.wide ? "" : " Tick <b>Wide books</b> for rough numbers."}` :
