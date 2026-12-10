@@ -1,5 +1,36 @@
 # Changes
 
+## 2026-12-10 session (Kalshi's Bet on a slip of one NBA game's lines)
+
+(Max, 12-10, Compare's slip page for DAL Mavericks TT o112.5 · o116.5 1H at Kalshi +209 with "Open on Kalshi" in place
+of Bet: "On wife Kalshi, why can't I bet on app"; then "Yes" to giving such slips Kalshi's Bet.)
+
+What it was: the Wife button had nothing to do with it. Compare shows Kalshi's Bet only where a Kalshi board has a row
+for the slip (`best.html actsOf` needs its board and key). This was a Novig NBA game-line slip. Its Kalshi price was kept
+from a Kalshi pass's row that has since left the board, and Fetch PM or a Rescan could not ask Kalshi for it again: the
+log says "not looked up on Kalshi: only NBA player props, and NFL player props and game lines, are"
+(`scan_books.generic`). And `nvKalshiAdopt` (12-10, earlier) put only one player's props on the board, never kind "game".
+
+Changed:
+- `scan_books.py kalshi_nba_lines`, `nba_line_key`: an NBA slip of one game's lines (kind "game") is looked up on Kalshi
+  by each leg's line key (`lk`, game_lines.py: "tt|DAL|112.5", "cover|BOS|2.5~n"), which is the exchanges' own key for the
+  line: the game by its two team codes (`game_lines.code`, `for_game`), Kalshi's market by kind, team and line, and Yes or No
+  by the key's `~n`. Kalshi's NBA lines are read alone (`game_lines.exchanges(books=["kalshi"], firm=False)`). `on_kalshi`
+  takes that path only for an NBA game slip (`LEAGUE`, set by `price`); others are as before.
+- `server.js nvKalshiAdopt`: a game slip is put on Kalshi's NBA board too, keyed as Kalshi's pass keys a game row
+  (`ticker`, `ticker:n`), each leg keeping its line key (which joins it to the Novig row on Compare) with Kalshi's Yes or
+  No as its side. Kalshi's Bet reads a game line again by `scan_kalshi.line_books`, off Novig's book on the leg's own
+  outcome (its `nv`, the Novig id) and Kalshi's, and buys only at the price shown or better and above fair.
+- So a Rescan or Fetch PM on such a slip now gives Kalshi's price and, with it, Bet (and the Wife button with it).
+
+Checked: new `python3 scripts/kalshi_game_lookup_check.py` (a made-up list of Kalshi's lines: a team total Over and a
+first-half Under, an underdog's spread as the favourite's No; a line not listed, no line key, another game, unknown teams
+refused; a CBB game slip not looked up as NBA): PASS. `node scripts/kalshi_adopt_e2e.js`, with a new game slip (Compare's
+Kalshi price naming the Kalshi row, the row on the Kalshi tab, Kalshi's Bet buying its two markets): PASS.
+`fetch_pm_check`, `poly_adopt_e2e`, `books_ladder_check.py`, `books_busy_check.py`, `px_event_check.py`,
+`line_key_check.py`, `scope_check.py`, `py_compile scan_books.py`: PASS.
+Not checked: against Kalshi's real NBA game-line list (the stub stands in for it), and a real Bet on an adopted game row.
+A first-quarter or three-way winner leg is found only where its line key matches Kalshi's listing.
 ## 2026-12-10 session (the fair value's logos on a game line the live refresh doesn't price)
 
 (Max, 12-10, Compare's CLE @ MIA "u58.5 1Q · u112.5 1H" at Kalshi +206: "No FV logo on this guy". The 1Q leg showed

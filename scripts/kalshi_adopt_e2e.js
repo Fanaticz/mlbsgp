@@ -4,7 +4,7 @@
 // script (scripts/fixtures/kalshi_group_stub.py), a Novig NBA board saved in a temporary state directory. No network,
 // no real key. Fetch PM on the Novig slip gets a Kalshi price with its markets: the slip goes on the Kalshi NBA board
 // (nvKalshiAdopt), Compare's line for it names that board, and Kalshi's Bet buys that row's markets. A slip of two
-// teammates is left as it was.
+// teammates is left as it was. A slip of one game's lines (a team total and a first-half total) is adopted too (12-10).
 // Expected final line: "ALL KALSHI ADOPT CHECKS PASS"
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
@@ -26,7 +26,11 @@ const nvRow = (key, player, n, extra) => Object.assign({ key, type: 'row', playe
   legs: [{ id: U(n), stat: 'pts', line: 14.5, side: 'over', p: 0.472, fair: 112, text: '15+ PTS' },
          { id: U(n + 1), stat: 'tpm', line: 3.5, side: 'over', p: 0.452, fair: 121, text: '4+ 3PM' }] }, extra || {});
 fs.writeFileSync(path.join(dir, 'novig_scan_boards.json'), JSON.stringify({
-  'nba:0': { started: now, finished: now, total: 2, done: 2, rows: [nvRow('klay', 'Klay Thompson', 1), nvRow('mates1', 'A One + B Two', 3, { kind: 'mates' })] } }));
+  'nba:0': { started: now, finished: now, total: 3, done: 3, rows: [nvRow('klay', 'Klay Thompson', 1), nvRow('mates1', 'A One + B Two', 3, { kind: 'mates' }),
+    // a slip of one game's own lines (Max, 12-10: a Novig DAL team total + 1H total at Kalshi +209 with "Open on Kalshi")
+    nvRow('dalgame', 'POR @ DAL', 5, { kind: 'game', build: 'game', team: 'NBA', label: 'DAL team total Over 112.5 · POR @ DAL 1H Under 116.5', r: 0.55,
+      legs: [{ id: U(5), stat: 'tt', line: 112.5, side: 'over', p: 0.535, fair: -115, text: 'DAL team total Over 112.5', lk: 'tt|DAL|112.5' },
+             { id: U(6), stat: 'h1tot', line: 116.5, side: 'under', p: 0.52, fair: -108, text: 'POR @ DAL 1H Under 116.5', lk: 'h1over||116.5~n' }] })] } }));
 const T1 = 'KXNBAPTS-26DEC10MIATOR-KTHOMPSON-15', T2 = 'KXNBA3PT-26DEC10MIATOR-KTHOMPSON-4', EV1 = 'KXNBAPTS-26DEC10MIATOR', EV2 = 'KXNBA3PT-26DEC10MIATOR';
 const books = () => JSON.stringify({ books: { kalshi: { x: 2.83, yes: 0.345, combo: 'KXMVE-STUB-1', at: now / 1000,
   legs: [{ id: T1, event: EV1, yes: true }, { id: T2, event: EV2, yes: true }] } } });
@@ -89,6 +93,27 @@ const line = (b, who) => b.j.rows.find(r => r.player === who);
     r = await call('POST', '/api/nba/books-fetch', { league: 'nba', wide: false, key: 'mates1' });
     r = await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100');
     ok((r.j.rows || []).filter(x => x.adopted).length === 1, 'a teammates slip: no board row made for it');
+
+    // ---- 4. a slip of one game's lines: on the Kalshi board too, keyed as Kalshi's pass keys it, and bought ----
+    const G1 = 'KXNBATEAMTOTAL-26DEC10PORDAL-DAL112', G2 = 'KXNBA1HTOTAL-26DEC10PORDAL-116', GE1 = 'KXNBATEAMTOTAL-26DEC10PORDAL', GE2 = 'KXNBA1HTOTAL-26DEC10PORDAL';
+    fs.writeFileSync(LOG + '.books', JSON.stringify({ books: { kalshi: { x: 3.09, yes: 0.31, combo: 'KXMVE-STUB-2', at: now / 1000,
+      legs: [{ id: G1, event: GE1, yes: true }, { id: G2, event: GE2, yes: false }] } } }));
+    r = await call('POST', '/api/nba/books-fetch', { league: 'nba', wide: false, key: 'dalgame' });
+    ok(r.s === 200, 'Fetch PM on the Novig game slip answered (' + r.s + ' ' + (r.j.error || '') + ')');
+    const GKEY = `${G1},${G2}:n`;
+    r = await call('GET', '/api/nba/best?sport=nba');
+    const gk = line(r, 'POR @ DAL') && line(r, 'POR @ DAL').books.kalshi;
+    ok(gk && gk.x === 3.09 && gk.board === 'kalshinbaall' && gk.key === GKEY,
+      'Compare\'s Kalshi price on the game slip names the Kalshi row (Bet, not "Open on Kalshi"): ' + JSON.stringify(gk && { board: gk.board, key: gk.key }));
+    r = await call('GET', '/api/nba/novig-scan?league=kalshinbaall&min=-100');
+    const grow = (r.j.rows || []).find(x => x.key === GKEY);
+    ok(grow && grow.kind === 'game' && grow.legs[0].nv === U(5) && grow.legs[1].yes === false && grow.legs[1].side === 'under' && grow.legs[1].lk === 'h1over||116.5~n' &&
+      Math.abs(grow.ev - (0.386 * 3.09 - 1)) < 1e-9, 'the game row on the Kalshi tab: Kalshi\'s markets, Novig\'s outcome ids, the line keys kept');
+    fs.writeFileSync(LOG, '');
+    r = await call('POST', '/api/nba/kalshi-bet', { league: gk.board, wide: false, key: gk.key, stake: 50, x: gk.x });
+    const gbet = runs().find(x => x.args.includes('--bet'));
+    ok(r.s === 200 && gbet && JSON.stringify(gbet.legs.map(x => x[0])) === JSON.stringify([G1, G2]),
+      'Kalshi\'s Bet on the game slip buys its Kalshi markets (' + r.s + ' ' + (r.j.error || '') + '): ' + JSON.stringify(gbet && gbet.legs));
     fs.unlinkSync(LOG + '.books');
 
     ok(!/owner-secret|owner pem/.test(srv.out), 'the server log shows no key');

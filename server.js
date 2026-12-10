@@ -6936,16 +6936,23 @@ function nvKalshiAdopt(league, row, e) {
   if (!e || !(e.x > 1) || e.via || !Array.isArray(e.legs) || nvKalshi(league) || NV_PY_LEAGUE(league) !== 'nba' || !row) return;
   const legs = row.legs || [], n = legs.length, j = row.j;
   if (e.legs.length !== n || !e.legs.every(L => L && typeof L.id === 'string' && L.id && typeof L.event === 'string' && L.event && typeof L.yes === 'boolean')) return;
-  if (['mates', 'mate', 'game'].includes(row.kind) || String(row.player || '').includes(' + ') || !(j > 0 && j < 1)) return;
-  if (!legs.every((L, i) => L && L.stat && Number.isFinite(L.line) && (nvLegSide(L) !== 'under') === e.legs[i].yes)) return;
+  // (a slip of one game's own lines, kind "game", too since 12-10: Max, "On wife Kalshi, why can't I bet on app", a Novig
+  // DAL team total + 1H total at Kalshi +209 with "Open on Kalshi", then "Yes" to its Bet. Its legs were found by their
+  // line keys (scan_books.kalshi_nba_lines), so each keeps its line key, which is what joins it to the Novig row on
+  // Compare; a spread's or moneyline's Yes or No is Kalshi's, not the leg's Over or Under. Kalshi's Bet reads a game
+  // line again by line_books, off Novig's book on the leg's own outcome (nv) and Kalshi's.)
+  const game = row.kind === 'game';
+  if (['mates', 'mate'].includes(row.kind) || String(row.player || '').includes(' + ') || !(j > 0 && j < 1)) return;
+  if (!legs.every((L, i) => L && L.stat && Number.isFinite(L.line) && (game ? typeof L.lk === 'string' && L.lk : (nvLegSide(L) !== 'under') === e.legs[i].yes))) return;
   if (n === 2 ? !Number.isFinite(row.r) : !(n === 3 && Array.isArray(row.rs) && row.rs.length === 3)) return;
   const board = NV_BEST.nba.kalshi, B = nvBoard(`${board}:0`), own = nvBook4(league);
-  const key = e.legs.map(L => `${L.id}:${L.yes ? 'yes' : 'no'}`).join(','), had = B.rows.get(key);
+  // (keyed as Kalshi's own pass keys the row, so a row its pass found is the one bought: a game's "ticker" or "ticker:n")
+  const key = e.legs.map(L => game ? L.id + (L.yes ? '' : ':n') : `${L.id}:${L.yes ? 'yes' : 'no'}`).join(','), had = B.rows.get(key);
   if (had && !had.adopted) return;   // the board's own pass has this slip: its row is the one bought
   const x = e.x, qk = Math.max(0, (j * (x - 1) - (1 - j)) / (x - 1)) * 25, at = e.at || Date.now() / 1000;
   const k = Object.assign({}, row, {
     key, type: 'row', book: 'kalshi', adopted: league,
-    legs: legs.map((L, i) => Object.assign({}, L, { id: e.legs[i].id, event: e.legs[i].event, yes: e.legs[i].yes, side: nvLegSide(L),
+    legs: legs.map((L, i) => Object.assign({}, L, { id: e.legs[i].id, event: e.legs[i].event, yes: e.legs[i].yes, side: game ? (e.legs[i].yes ? 'over' : 'under') : nvLegSide(L),
       nv: own === 'novig' ? L.id : L.nv })),
     slip_x: x, ev: j * x - 1, qk, wager: qk * 250, at, fair_x: 1 / j, combo: e.combo || null,
     novig_x: own === 'novig' ? row.slip_x : row.novig_x });

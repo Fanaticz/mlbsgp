@@ -51,6 +51,7 @@ WORD_NFL = {"rec": "receptions", "yds": "receiving yards", "td": "touchdowns", "
 WORD = {"pts": "points", "reb": "rebounds", "ast": "assists", "tpm": "threes", "pra": "PRA", "pr": "points + rebounds",
         "pa": "points + assists", "ra": "rebounds + assists", "stl": "steals", "blk": "blocks", "stk": "steals + blocks"}
 SAME_GAME_MS = 12 * 3600 * 1000   # the books' start times for one game are within this (Kalshi's is worked out)
+LEAGUE = ["nba"]   # the slip's league, as price() was asked (on_kalshi: an NBA game-line slip is looked up by its line keys)
 ASK = argparse.Namespace(stake=100.0, wait=3.0, polls=2)   # the boards' own request: $100, three seconds for the makers
 
 
@@ -473,10 +474,54 @@ def looked_up(gen, row, book, read):
     return lookup(gen, row, props, games, book)
 
 
+def nba_line_key(L):
+    """(the exchanges' key of an NBA game-line leg, the leg is its Yes) off its line key (L["lk"], game_lines.py:
+    "tt|DAL|112.5", "cover|BOS|2.5~n" for BOS -2.5's No), or None."""
+    m = re.match(r"^([a-z0-9]+)\|([A-Z]*)\|(-?\d+(?:\.\d+)?)(~n)?$", str(L.get("lk") or ""))
+    if not m:
+        return None
+    return (m.group(1), m.group(2) or None, float(m.group(3))), not m.group(4)
+
+
+def kalshi_nba_lines(row):
+    """Kalshi's markets for a slip of one NBA game's own lines (kind "game": team totals, totals, spreads,
+    moneylines, the first half's and quarter's), [{"id", "event", "yes"}] a leg, or raises No (Max, 12-10: "On wife
+    Kalshi, why can't I bet on app", a Novig DAL team total + 1H total slip at Kalshi +209 on Compare with "Open on
+    Kalshi" in place of Bet; "Yes" to Kalshi's Bet on such slips). Each leg is found by its line key, which is the
+    exchanges' own key for the line (game_lines.exchanges): the game by its two teams, the market by kind, team and
+    line, Yes or No by the key's ~n. Until then these slips were "not looked up on Kalshi", and only Kalshi's own
+    pass could price them."""
+    import game_lines
+    two = [game_lines.code(x.strip()) for x in str(row.get("player") or "").split(" @ ")]
+    if len(two) != 2 or not all(two):
+        raise No("Kalshi: the game's teams are not known")
+    keys = [nba_line_key(L) for L in row.get("legs") or []]
+    if not keys or not all(keys):
+        raise No("Kalshi: a leg has no line key")
+    ex = game_lines.exchanges(None, ["kalshi"], "nba", firm=False)
+    rows = game_lines.for_game(ex, two, row.get("starts")).get("kalshi")
+    if not rows:
+        raise No("Kalshi does not list this game's lines" + (f" ({game_lines.ERRORS['kalshi']})" if game_lines.ERRORS.get("kalshi") else ""))
+    legs = []
+    for (key, yes), L in zip(keys, row["legs"]):
+        r = rows.get(key)
+        if not r or not r.get("ticker") or not r.get("event"):
+            raise No("Kalshi does not list " + str(L.get("text") or key_words(key)))
+        legs.append({"id": r["ticker"], "event": r["event"], "yes": yes})
+    return legs
+
+
+def key_words(key):
+    k, t, ln = key
+    return f"{k} {t or ''} {ln:g}".replace("  ", " ")
+
+
 def on_kalshi(row, own, gen, find):
     import scan_kalshi as K
     if own == "kalshi":
         legs = [{"id": L["id"], "event": L["event"], "yes": L.get("yes", True)} for L in row["legs"]]
+    elif gen is None and row.get("kind") == "game" and LEAGUE[0] == "nba":
+        legs = kalshi_nba_lines(row)
     else:
         gen = need(gen, "kalshi")
         off_ladder(gen, row, "kalshi")
@@ -626,6 +671,7 @@ ON = {"novig": on_novig, "kalshi": on_kalshi, "polymarket": on_polymarket, "prop
 def price(row, own, league, ask, find=False):
     """{book: {"x", "at", ...} or {"why", "at"}} for the books in `ask`, each asked on a thread of its own."""
     gen, out = generic(row, league), {}
+    LEAGUE[0] = league
 
     def one(b):
         try:

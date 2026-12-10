@@ -195,13 +195,15 @@ node scripts/notes_sync_check.js
 #     slip's legs on every board (a ↻ on another board's row, a Bet's offer); the Bet's offer said under the slip,
 #     after a restart too; a slip with money on it stays on the card under Min EV on Compare too.
 #   poly_adopt_e2e: Compare's Polymarket Bet on another book's slip.
-#   kalshi_adopt_e2e: a Kalshi price from Fetch PM or a Rescan on another book's NBA slip goes on the Kalshi tab, with Bet.
+#   kalshi_adopt_e2e: a Kalshi price from Fetch PM or a Rescan on another book's NBA slip goes on the Kalshi tab, with Bet
+#     (one player's props, and since 12-10 a slip of one game's lines).
+#   kalshi_game_lookup_check: an NBA game-line slip's Kalshi markets found by each leg's line key (scan_books.kalshi_nba_lines).
 #   rescan_floor_check: a card's Rescan carries only its slips at −1% EV or better (all of them if none is).
 #   page_top_check: on a phone the page (public/index.html) comes back to the top when iOS has moved it.
 #   price_link_check: on a phone, Compare's price box is a link where the price is Novig's or ProphetX's (the whole
 #     box, not just its number); a Kalshi or stale price stays part of the row.
 # Expected final lines: "ALL FLAG CARRY CHECKS PASS", "ALL COMPARE UNDERS CHECKS PASS", "ALL TAB LINE CARD CHECKS PASS",
-# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL KALSHI ADOPT CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS",
+# "ALL BET REFUSED CHECKS PASS", "ALL POLY ADOPT CHECKS PASS", "ALL KALSHI ADOPT CHECKS PASS", "ALL KALSHI GAME LOOKUP CHECKS PASS", "ALL RESCAN FLOOR CHECKS PASS", "ALL PAGE TOP CHECKS PASS",
 # "ALL PRICE LINK CHECKS PASS", "ALL BET SEEN CHECKS PASS"
 node scripts/flag_carry_check.js
 node scripts/compare_unders_check.js
@@ -210,6 +212,7 @@ node scripts/bet_refused_check.js
 node scripts/bet_seen_check.js
 node scripts/poly_adopt_e2e.js
 node scripts/kalshi_adopt_e2e.js
+python3 scripts/kalshi_game_lookup_check.py
 node scripts/rescan_floor_check.js
 node scripts/page_top_check.js
 node scripts/price_link_check.js
